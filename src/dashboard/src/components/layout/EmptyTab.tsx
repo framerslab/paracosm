@@ -33,8 +33,15 @@ export function EmptyTab({ kind, missingReplay = false }: { kind: 'watch' | 'rep
   return (
     <div className={styles.empty}>
       <div className={styles.copy}>
-        <h2 data-text="heading">{missingReplay ? 'This saved run could not be found.' : watch ? EMPTY_WATCH_TITLE : EMPTY_REPORTS_TITLE}</h2>
-        <p data-text="body">{watch ? EMPTY_WATCH_BODY : EMPTY_REPORTS_BODY}</p>
+        {missingReplay ? (
+          <div role="alert">
+            <h2 data-text="heading">This saved run could not be found.</h2>
+            <p data-text="body">Check the replay link, or start a new run.</p>
+          </div>
+        ) : <>
+          <h2 data-text="heading">{watch ? EMPTY_WATCH_TITLE : EMPTY_REPORTS_TITLE}</h2>
+          <p data-text="body">{watch ? EMPTY_WATCH_BODY : EMPTY_REPORTS_BODY}</p>
+        </>}
         <div className={styles.links}>
           <a
             href={runHref}
