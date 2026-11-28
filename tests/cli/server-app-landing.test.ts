@@ -23,7 +23,8 @@ import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { createMarsServer } from '../../src/server/server-app.js';
 import * as builtInScenarioModule from '../../src/engine/scenarios/index.js';
-import { DEMO_EXECUTION, minutesForTurns } from '../../src/cli/sim-config.js';
+import { DEMO_EXECUTION, minutesForTurns, scenarioKeyPersonnel } from '../../src/cli/sim-config.js';
+import { generateInitialPopulation } from '../../src/engine/core/agent-generator.js';
 import { buildLandingReplay, type SavedRun } from '../../src/dashboard/src/landing/replayDigest.js';
 import { minutesForTurns as dashboardMinutesForTurns } from '../../src/dashboard/src/components/quickstart/first-screen/effectiveLaunch.js';
 
@@ -564,6 +565,60 @@ test('GET /landing-replay.json sends the digest the dashboard build wrote from t
   assert.equal(digest.cost.llmCalls, 121);
 });
 
+test('turn 0 uses the Mars Genesis roster before either commander assigns department heads', () => {
+  const replay = buildLandingReplay(pinnedRun);
+  const mars = builtInScenarioModule.marsScenario;
+  const generated = generateInitialPopulation(replay.seed, replay.start.year, scenarioKeyPersonnel(mars), 30);
+  assert.deepEqual(
+    replay.start.people.map(([name, department, alive, named]) => ({
+      name: replay.names[name], department: replay.departments[department], alive: !!alive, featured: !!named,
+    })),
+    generated.map(agent => ({
+      name: agent.core.name, department: agent.core.department, alive: agent.health.alive, featured: agent.narrative.featured,
+    })),
+  );
+  const { start: _start, ...withoutStart } = pinnedRun as SavedRun & { start?: unknown };
+  assert.throws(() => buildLandingReplay(withoutStart), /has no starting colony/);
+});
+
+test('each timeline keeps the birth name recorded for a shared agent id', () => {
+  const replay = buildLandingReplay(pinnedRun);
+  const snapshots = pinnedRun.events
+    .filter(event => event.event === 'sim')
+    .map(event => event.data as { type: string; leader: string; data: { turn: number; agents?: { agentId: string; name: string }[] } });
+  const frame = replay.frames.find(frame => frame.turn === 5)!;
+  const names = frame.sides.map((side, index) => {
+    const snapshot = snapshots.find(event => event.type === 'systems_snapshot' && event.leader === replay.leaders[index].name && event.data.turn === frame.turn);
+    const personIndex = snapshot?.data.agents?.findIndex(agent => agent.agentId === 'col-born-2066-8807') ?? -1;
+    assert.notEqual(personIndex, -1);
+    return replay.names[side.people[personIndex][0]];
+  });
+  assert.deepEqual(names, ['Sol Tanaka', 'Sol Yamamoto']);
+  assert.equal(frame.sides[0].people[0][0], frame.sides[1].people[0][0], 'the same starting person shares a name index');
+});
+
+test('the replay reports only divergences recorded in the saved frames', () => {
+  type TurnEvent = { type: string; leader: string; data: { turn: number; title?: string; outcome?: string } };
+  const withoutDifferences = (types: string[]): SavedRun => ({
+    ...pinnedRun,
+    events: pinnedRun.events.map(event => {
+      if (event.event !== 'sim') return event;
+      const sim = event.data as TurnEvent;
+      if (sim.leader !== 'Dietrich Voss' || !types.includes(sim.type)) return event;
+      const peer = pinnedRun.events.filter(candidate => candidate.event === 'sim')
+        .map(candidate => candidate.data as TurnEvent)
+        .findLast(candidate => candidate.type === sim.type && candidate.leader === 'Aria Chen' && candidate.data.turn === sim.data.turn);
+      assert.ok(peer);
+      return { ...event, data: { ...sim, data: { ...sim.data, title: peer.data.title, outcome: peer.data.outcome } } };
+    }),
+  });
+
+  const outcomeOnly = buildLandingReplay(withoutDifferences(['turn_start']));
+  assert.ok(outcomeOnly.verdict.splitTurn);
+  assert.equal(outcomeOnly.verdict.eventSplitTurn, null);
+  assert.throws(() => buildLandingReplay(withoutDifferences(['turn_start', 'outcome'])), /has no event or outcome split/);
+});
+
 test('the build refuses a pinned run that is not a pair of 6 to 8 turns, naming the run', () => {
   const status = pinnedRun.events.find(event => event.event === 'status') as { data: { actors: unknown[] } };
   const three: SavedRun = {
@@ -580,8 +635,9 @@ test('the build refuses a pinned run that is not a pair of 6 to 8 turns, naming 
   assert.throws(() => buildLandingReplay(short), new RegExp(`${pinnedRun.session} has 5 turns`));
 });
 
-test('the served landing page links the pinned run in the demo, says what a run costs, and asks npm and GitHub nothing', async () => {
-  assert.ok(html.includes(`href="/sim?replay=${pinnedRun.session}&amp;tab=sim"`), 'Open this run in the demo opens the pinned run');
+test('the served landing page falls back to the demo when the pinned run is absent and says what a run costs', async () => {
+  assert.equal((await fetch(`${localSite}/sessions/${pinnedRun.session}`)).status, 404);
+  assert.match(html, /class="lp-open" href="\/sim"/);
   assert.doesNotMatch(html, /__LANDING_[A-Z_]+__/, 'every landing fill is filled');
   assert.doesNotMatch(html, /registry\.npmjs\.org|api\.github\.com/, 'the page asks npm and GitHub nothing');
   assert.match(html, /<span class="lp-key-line">Runs on this server’s API keys\.<\/span>/, 'a copy from the package or a clone runs on its own keys');
@@ -595,6 +651,7 @@ test('the served landing page links the pinned run in the demo, says what a run 
     assert.equal(minutesForTurns(turns), dashboardMinutesForTurns(turns), `the server and the dashboard time ${turns} turns alike`);
   }
   const hosted = await (await fetch(`${await hostedSite()}/`)).text();
+  assert.match(hosted, /class="lp-open" href="\/sim"/);
   const minutes = minutesForTurns(DEMO_EXECUTION.maxTurns);
   const figure = `${Math.floor(minutes) || ''}${minutes % 1 ? '½' : ''}`;
   assert.ok(hosted.includes(`<span class="lp-key-line">A free run, about ${figure} minutes</span>`), `the hosted demo's key says a free run takes about ${figure} minutes`);

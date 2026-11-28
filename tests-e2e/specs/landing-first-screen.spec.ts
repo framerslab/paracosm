@@ -14,7 +14,7 @@
  *   drawing both timelines from the digest: the turn's event, each leader's
  *   decision and outcome, and one cell a person, alive or not;
  * - under reduced motion the replay rests on the verdict and nothing moves;
- * - "Open this run in the demo" opens the same saved run in /sim;
+ * - "Open this run in the demo" opens the dashboard on a fresh server;
  * - body text is 18 px at 12:1 or more and every other word 15 px at 7:1
  *   or more, apart from the primary key's label and the logotype, the two
  *   named exceptions;
@@ -79,8 +79,8 @@ test.beforeAll(async ({ request }) => {
 });
 
 /** Opens / in one look and size, collecting every page error. */
-async function open(browser: Browser, look: Look, options: BrowserContextOptions & { base?: string } = {}): Promise<{ page: Page; errors: string[]; close: () => Promise<void> }> {
-  const { base = BASE, ...contextOptions } = options;
+async function open(browser: Browser, look: Look, options: BrowserContextOptions & { base?: string; beforeGoto?: (page: Page) => Promise<void> } = {}): Promise<{ page: Page; errors: string[]; close: () => Promise<void> }> {
+  const { base = BASE, beforeGoto, ...contextOptions } = options;
   const context = await browser.newContext({ baseURL: base, viewport: { width: 1440, height: 900 }, ...contextOptions });
   await context.addInitScript((chosen) => {
     try { localStorage.setItem('paracosm-theme', chosen); } catch { /* storage refused: the look stays the default */ }
@@ -88,6 +88,7 @@ async function open(browser: Browser, look: Look, options: BrowserContextOptions
   const page = await context.newPage();
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
+  await beforeGoto?.(page);
   await page.goto('/');
   return { page, errors, close: () => context.close() };
 }
@@ -163,7 +164,7 @@ for (const viewport of VIEWPORTS) {
         await expect(replay(page).getByText('A replay of a finished run. No model is called.')).toBeVisible();
 
         const demoLink = page.getByRole('link', { name: 'Open this run in the demo' });
-        await expect(demoLink).toHaveAttribute('href', `/sim?replay=${digest.session}&tab=sim`);
+        await expect(demoLink).toHaveAttribute('href', '/sim');
 
         // Words at their floors in the bar and the first screen. The primary
         // key's label and the logotype are the page's two named exceptions.
@@ -306,7 +307,9 @@ for (const viewport of VIEWPORTS) {
           const want = frame.sides[index];
           await expect(side.locator('.lp-name')).toContainText(digest.leaders[index].name);
           await expect(side.locator('.lp-event')).toHaveText(want.event);
-          await expect(side.locator('.lp-decision')).toHaveText(want.decision);
+          const decision = side.locator('.lp-decision');
+          await expect(decision).toHaveText(want.decision);
+          expect(await decision.evaluate(el => el.scrollHeight - el.clientHeight), `turn ${turn}: full decision for ${digest.leaders[index].name}`).toBeLessThanOrEqual(1);
           await expect(side.locator('.lp-outcome')).toHaveText({
             risky_success: 'RISKY WIN', risky_failure: 'RISKY LOSS', conservative_success: 'SAFE WIN', conservative_failure: 'SAFE LOSS',
           }[want.outcome] ?? '');
@@ -347,17 +350,56 @@ test('under reduced motion the replay rests on the verdict and nothing moves', a
   }
 });
 
-test('Open this run in the demo opens the saved run in /sim', async ({ browser }) => {
+test('Open this run in the demo opens the dashboard on a fresh server', async ({ browser }) => {
   const { page, errors, close } = await open(browser, 'dark', { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   try {
     await ready(page);
+    expect((await page.request.get(`/sessions/${digest.session}`)).status()).toBe(404);
+    const dashboard = page.waitForResponse(response => response.request().isNavigationRequest() && new URL(response.url()).pathname === '/sim');
     await page.getByRole('link', { name: 'Open this run in the demo' }).click();
-    await expect(page).toHaveURL(new RegExp(`/sim\\?replay=${digest.session}&tab=sim$`));
+    expect((await dashboard).ok()).toBe(true);
+    await expect(page).toHaveURL(/\/sim$/);
     expect(errors).toEqual([]);
   } finally {
     await close();
   }
 });
+
+for (const control of ['Next turn', 'Turns']) {
+  test(`manual replay control (${control}) before visibility keeps playback paused`, async ({ browser }) => {
+    const { page, close } = await open(browser, 'dark', { viewport: { width: 390, height: 390 } });
+    try {
+      await ready(page);
+      const region = replay(page);
+      expect((await region.boundingBox())?.y).toBeGreaterThanOrEqual(390);
+      await expect(playKey(page)).toHaveText('Play');
+      if (control === 'Next turn') {
+        // Dispatch directly to exercise the control before scrolling, which a pointer click would do first.
+        await region.getByRole('button', { name: control }).dispatchEvent('click');
+      } else {
+        await runLine(page).evaluate((input: HTMLInputElement) => {
+          input.value = '1';
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+      }
+      expect(await frameOf(page)).toBe(1);
+      await region.evaluate(el => new Promise<void>(resolve => {
+        const observer = new IntersectionObserver(([entry]) => {
+          if (entry.intersectionRatio >= 0.25) {
+            observer.disconnect();
+            resolve();
+          }
+        }, { threshold: 0.25 });
+        observer.observe(el);
+        el.scrollIntoView({ behavior: 'instant', block: 'start' });
+      }));
+      await expect(playKey(page)).toHaveText('Play');
+      expect(await frameOf(page)).toBe(1);
+    } finally {
+      await close();
+    }
+  });
+}
 
 /** The count events the hosted server forwarded for one browser, by its user agent. */
 async function forwarded(agent: string): Promise<Array<{ name?: string; url?: string; props?: Record<string, string> }>> {
@@ -390,9 +432,27 @@ for (const look of LOOKS) {
 test('the key, Copy, the replay and the look switch send their fixed events as the landing page’s', async ({ browser }) => {
   const agent = `paracosm-landing-e2e/${Math.random().toString(36).slice(2, 10)}`;
   // A tall window keeps the replay's keys above the analytics choices bar, which stays up unanswered so the count runs.
-  const { page, errors, close } = await open(browser, 'dark', { base: HOSTED, viewport: { width: 1440, height: 1400 }, userAgent: agent });
+  const { page, errors, close } = await open(browser, 'dark', {
+    base: HOSTED,
+    viewport: { width: 1440, height: 1400 },
+    userAgent: agent,
+    beforeGoto: page => page.addInitScript(() => {
+      const digest = crypto.subtle.digest.bind(crypto.subtle);
+      const consentGate = new Promise<void>(resolve => {
+        document.addEventListener('release-consent-digest', () => resolve(), { once: true });
+      });
+      crypto.subtle.digest = async (algorithm, data) => {
+        await consentGate;
+        return digest(algorithm, data);
+      };
+    }),
+  });
   try {
     await ready(page);
+    await expect(playKey(page)).toHaveText('Pause');
+    await expect(page.getByRole('region', { name: 'Analytics choices' })).toBeHidden();
+    expect(await forwarded(agent)).toEqual([]);
+    await page.evaluate(() => document.dispatchEvent(new Event('release-consent-digest')));
     await expect.poll(async () => (await forwarded(agent)).some(event => event.name === 'lp_replay' && event.props?.action === 'auto_start'), { timeout: 12_000 }).toBe(true);
     await playKey(page).click();
     await page.getByRole('button', { name: 'Copy the install command' }).click();
