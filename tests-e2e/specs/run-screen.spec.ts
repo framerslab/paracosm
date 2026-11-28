@@ -565,3 +565,13 @@ test('the run identifies its payer and stops only its own run', async ({ browser
     await context.close();
   }
 });
+
+test('Watch announces a missing replay and returns to Run without it', async ({ page }) => {
+  await page.goto(`${host}/sim?tab=sim&replay=00000000-0000-0000-0000-000000000000`);
+  const watch = page.locator('#tabpanel-sim');
+  const alert = watch.getByRole('alert').filter({ hasText: 'Check the replay link' });
+  await expect(alert.getByRole('heading', { name: 'This saved run could not be found.' })).toBeVisible();
+  await expect(watch.getByRole('slider', { name: 'Run line' })).toHaveCount(0);
+  await watch.getByRole('link', { name: 'Go to Run', exact: true }).click();
+  await expect(page).toHaveURL(url => url.searchParams.get('tab') === 'quickstart' && !url.searchParams.has('replay'));
+});
