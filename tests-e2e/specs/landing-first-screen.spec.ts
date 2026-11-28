@@ -463,12 +463,17 @@ test('the key, Copy, the replay and the look switch send their fixed events as t
     await page.getByRole('link', { name: /^Run a what-if in the demo/ }).click();
     await expect(page).toHaveURL(/\/sim$/);
 
-    await expect.poll(async () => (await forwarded(agent)).map(event => event.name).sort(), { timeout: 10_000 })
-      .toEqual(expect.arrayContaining(['lp_copy', 'lp_demo_open', 'lp_look', 'lp_replay']));
+    const pause = expect.objectContaining({ name: 'lp_replay', props: { action: 'pause', motion: 'full' } });
+    await expect.poll(() => forwarded(agent), { timeout: 10_000 }).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'lp_copy' }),
+      expect.objectContaining({ name: 'lp_demo_open' }),
+      expect.objectContaining({ name: 'lp_look' }),
+      pause,
+    ]));
     const events = await forwarded(agent);
     const landing = events.filter(event => event.name?.startsWith('lp_'));
     for (const event of landing) expect(event.url, `${event.name} counts as the landing page`).toBe('https://paracosm.agentos.sh/');
-    expect(landing).toContainEqual(expect.objectContaining({ name: 'lp_replay', props: { action: 'pause', motion: 'full' } }));
+    expect(landing).toContainEqual(pause);
     expect(landing).toContainEqual(expect.objectContaining({ name: 'lp_look', props: { to: 'light' } }));
     expect(landing).toContainEqual(expect.objectContaining({ name: 'lp_demo_open', props: { from: 'hero', state: 'unknown' } }));
     const copy = landing.find(event => event.name === 'lp_copy');

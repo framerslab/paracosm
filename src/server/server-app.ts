@@ -466,11 +466,14 @@ function streamFile(
 /**
  * The landing page's link into the demo for the saved pair run it replays:
  * the session named by the digest the dashboard's build wrote beside itself
- * (dist/landing-replay.json), or the demo itself when the build holds none.
- * A digest found is kept for the life of the process.
+ * (dist/landing-replay.json), when the session store can serve it. The
+ * digest id is cached, while availability follows the store on each request.
  */
 let landingRunSession: string | null = null;
-function landingRunHref(distDir: string): string {
+async function landingRunHref(
+  distDir: string,
+  savedSessionIds: (ids: readonly string[]) => Promise<ReadonlySet<string>>,
+): Promise<string> {
   if (landingRunSession === null) {
     try {
       const digest = JSON.parse(readFileSync(resolve(distDir, 'landing-replay.json'), 'utf-8')) as { session?: unknown };
@@ -479,7 +482,9 @@ function landingRunHref(distDir: string): string {
       // No digest in this build: the link opens the demo.
     }
   }
-  return landingRunSession === null ? '/sim' : `/sim?replay=${landingRunSession}&amp;tab=sim`;
+  const id = landingRunSession;
+  if (id === null || !(await savedSessionIds([id])).has(id)) return '/sim';
+  return `/sim?replay=${id}&amp;tab=sim`;
 }
 
 /** A free run's length as the landing page's key says it, written and spoken: "3½" and "3 and a half". */
@@ -5233,7 +5238,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // The Run key says what a run costs and how long it takes: on the
         // hosted demo a free run on the host's keys, elsewhere a run on this
         // server's own keys. The replay's link opens the run the build's
-        // digest names.
+        // digest names when this server holds that saved session.
         const freeRun = freeRunMinutes();
         const keyLine = serverMode === 'hosted_demo' ? `A free run, about ${freeRun.written} minutes` : 'Runs on this server’s API keys.';
         const keySpoken = serverMode === 'hosted_demo' ? `a free run, about ${freeRun.spoken} minutes` : 'runs on this server’s API keys';
@@ -5241,7 +5246,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           /__PARACOSM_VERSION__/g,
           PARACOSM_VERSION,
         ).replaceAll('__VISITOR_KEY_IDLE_MINUTES__', String(visitorKeyIdleMinutes))
-          .replaceAll('__LANDING_RUN_HREF__', landingRunHref(distDir))
+          .replaceAll('__LANDING_RUN_HREF__', await landingRunHref(distDir, savedSessionIds))
           .replaceAll('__LANDING_KEY_LINE__', keyLine)
           .replaceAll('__LANDING_KEY_SPOKEN__', keySpoken);
         res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-cache' });

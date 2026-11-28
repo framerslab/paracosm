@@ -187,6 +187,7 @@
   var timer = 0;
   var playing = false;
   var started = false;
+  var stepped = false;
 
   function el(tag, className, text) {
     var node = doc.createElement(tag);
@@ -392,10 +393,15 @@
     timer = setTimeout(tick, FRAME_MS);
   }
 
-  function step(to) {
+  function selectFrame(to) {
+    stepped = true;
     if (playing) setPlaying(false);
     draw(to, true);
     playKey.textContent = at === last() && started ? 'Play again' : 'Play';
+  }
+
+  function step(to) {
+    selectFrame(to);
     send('lp_replay', { action: 'step', motion: motion }, true);
   }
 
@@ -424,9 +430,7 @@
     previousKey.addEventListener('click', function () { step(at - 1); });
     nextKey.addEventListener('click', function () { step(at + 1); });
     range.addEventListener('input', function () {
-      if (playing) setPlaying(false);
-      draw(Number(range.value), true);
-      playKey.textContent = at === last() && started ? 'Play again' : 'Play';
+      selectFrame(Number(range.value));
     });
     range.addEventListener('change', function () {
       send('lp_replay', { action: 'step', motion: motion }, true);
@@ -440,10 +444,18 @@
     draw(0, false);
     setPlaying(false);
     var begin = function () {
-      if (started) return;
+      if (started || stepped) return;
       started = true;
       setPlaying(true);
-      send('lp_replay', { action: 'auto_start', motion: motion }, true);
+      var countStart = function () {
+        send('lp_replay', { action: 'auto_start', motion: motion }, true);
+      };
+      var consent = window.paracosmConsent;
+      if (consent && !consent.ready) {
+        window.addEventListener('paracosm:consent-ready', countStart, { once: true });
+      } else {
+        countStart();
+      }
     };
     if (typeof IntersectionObserver === 'function') {
       var watch = new IntersectionObserver(function (entries) {

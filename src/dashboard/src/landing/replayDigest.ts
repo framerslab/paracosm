@@ -24,6 +24,8 @@ export interface SavedRun {
   title?: string;
   scenario?: string;
   eventCount?: number;
+  /** The shared roster before either commander makes an assignment. */
+  start?: { agents: unknown[] };
   events: SavedRunEvent[];
 }
 
@@ -99,7 +101,7 @@ export interface LandingReplay {
     /** The first turn whose event or outcome differs between the two timelines. */
     splitTurn: number;
     /** The first turn whose event, as the scenario or the event director wrote it, differs between the two timelines. */
-    eventSplitTurn: number;
+    eventSplitTurn: number | null;
   };
 }
 
@@ -170,7 +172,8 @@ function agentsOf(snapshot: Fields): Agent[] {
 /**
  * Builds the landing page's digest from a saved pair run. Throws, naming the
  * run, when it is not a pair of 6 to 8 turns or lacks a turn's start,
- * decision, outcome or snapshot for a leader, or the verdict.
+ * decision, outcome or snapshot for a leader, the shared starting colony,
+ * a divergence, or the verdict.
  */
 export function buildLandingReplay(run: SavedRun): LandingReplay {
   const named = `The pinned run ${run.session}`;
@@ -213,11 +216,13 @@ export function buildLandingReplay(run: SavedRun): LandingReplay {
   const nameIndex = new Map<string, number>();
   const departments: string[] = [];
   const indexOf = (id: string, name: string): number => {
-    let index = nameIndex.get(id);
+    // Birth IDs can coincide across timelines even when their recorded names differ.
+    const key = JSON.stringify([id, name]);
+    let index = nameIndex.get(key);
     if (index === undefined) {
       index = names.length;
       names.push(name);
-      nameIndex.set(id, index);
+      nameIndex.set(key, index);
     }
     return index;
   };
@@ -230,15 +235,26 @@ export function buildLandingReplay(run: SavedRun): LandingReplay {
     return index;
   };
 
-  // Turn 0: the people of each leader's first snapshot who were not born on
-  // Mars in it. Both timelines start from the same people.
-  const firstAgents = leaders.map(leader => agentsOf(needed('systems_snapshot', leader.name, 1)).filter(agent => !agent.marsborn));
-  const firstIds = firstAgents.map(agents => agents.map(agent => agent.id).sort().join(','));
-  if (firstIds[0] !== firstIds[1]) {
-    throw new Error(`${named} starts its two timelines with different people.`);
+  // Turn 1 snapshots already contain the commanders' department assignments.
+  // Check their original people against the pinned roster and draw turn 0 from that roster.
+  if (!isFields(run.start) || !Array.isArray(run.start.agents) || run.start.agents.length === 0) {
+    throw new Error(`${named} has no starting colony.`);
   }
-  const featuredByBoth = new Set(firstAgents[1].filter(agent => agent.featured).map(agent => agent.id));
-  const namedIds = new Set(firstAgents[0].filter(agent => agent.featured && featuredByBoth.has(agent.id)).slice(0, REPLAY_NAMED).map(agent => agent.id));
+  const startingPeople = agentsOf(run.start);
+  const startingNames = new Map(startingPeople.map(agent => [agent.id, agent.name]));
+  if (startingNames.size !== run.start.agents.length ||
+      startingPeople.some(agent => !agent.name || !agent.department || !agent.alive || agent.marsborn)) {
+    throw new Error(`${named} has an invalid starting colony.`);
+  }
+  for (const leader of leaders) {
+    const firstAgents = agentsOf(needed('systems_snapshot', leader.name, 1)).filter(agent => !agent.marsborn);
+    const firstNames = new Map(firstAgents.map(agent => [agent.id, agent.name]));
+    if (firstNames.size !== firstAgents.length || firstNames.size !== startingNames.size ||
+        startingPeople.some(agent => firstNames.get(agent.id) !== agent.name)) {
+      throw new Error(`${named} has different starting people in ${leader.name}’s timeline.`);
+    }
+  }
+  const namedIds = new Set(startingPeople.filter(agent => agent.featured).slice(0, REPLAY_NAMED).map(agent => agent.id));
   const personOf = (agent: Agent, alive: boolean): ReplayPerson => [
     indexOf(agent.id, agent.name),
     departmentOf(agent.department),
@@ -246,7 +262,7 @@ export function buildLandingReplay(run: SavedRun): LandingReplay {
     namedIds.has(agent.id) ? 1 : 0,
   ];
   const firstYear = figure(needed('turn_start', leaders[0].name, 1).time);
-  const start = { year: firstYear, people: firstAgents[0].map(agent => personOf(agent, true)) };
+  const start = { year: firstYear, people: startingPeople.map(agent => personOf(agent, true)) };
 
   const tools = (leader: string, turn: number): ReplayTool[] => sim
     .filter(event => event.type === 'forge_attempt' && event.leader === leader && event.data.turn === turn)
@@ -298,6 +314,7 @@ export function buildLandingReplay(run: SavedRun): LandingReplay {
   const verdict = streamEvent(run, 'verdict');
   if (!verdict || text(verdict.winnerName) === '') throw new Error(`${named} has no verdict.`);
   const split = frames.find(frame => frame.sides[0].event !== frame.sides[1].event || frame.sides[0].outcome !== frame.sides[1].outcome);
+  if (!split) throw new Error(`${named} has no event or outcome split.`);
   const eventSplit = frames.find(frame => frame.sides[0].event !== frame.sides[1].event);
   const end = frames[frames.length - 1].sides;
 
@@ -330,8 +347,8 @@ export function buildLandingReplay(run: SavedRun): LandingReplay {
       winner: text(verdict.winnerName),
       headline: text(verdict.headline),
       population: [end[0].population, end[1].population],
-      splitTurn: split ? split.turn : turns,
-      eventSplitTurn: eventSplit ? eventSplit.turn : turns,
+      splitTurn: split.turn,
+      eventSplitTurn: eventSplit?.turn ?? null,
     },
   };
 }
