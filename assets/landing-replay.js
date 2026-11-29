@@ -458,6 +458,47 @@
     send('lp_replay', { action: 'step', motion: motion }, true);
   }
 
+  function watchForPause(begin) {
+    var header = doc.querySelector('.lp-bar');
+    var watch = typeof IntersectionObserver === 'function' ? new IntersectionObserver(check, { threshold: 1 }) : null;
+    var covers = typeof ResizeObserver === 'function' ? new ResizeObserver(check) : null;
+
+    function stop() {
+      if (watch) watch.disconnect();
+      if (covers) covers.disconnect();
+      window.removeEventListener('scroll', check);
+      window.removeEventListener('resize', check);
+      window.removeEventListener('paracosm:consent-ready', watchConsent);
+    }
+
+    function check() {
+      if (started || stepped) return stop();
+      var key = playKey.getBoundingClientRect();
+      var top = header ? Math.max(0, header.getBoundingClientRect().bottom) : 0;
+      var bottom = root.clientHeight;
+      var consentBar = doc.getElementById('pcc');
+      if (consentBar && !consentBar.hidden) bottom = Math.min(bottom, consentBar.getBoundingClientRect().top);
+
+      // Intersections include the areas covered by fixed and sticky bars.
+      if (!key.width || !key.height || key.top < top || key.bottom > bottom || key.left < 0 || key.right > root.clientWidth) return;
+      stop();
+      begin();
+    }
+
+    function watchConsent() {
+      var consentBar = doc.getElementById('pcc');
+      if (covers && consentBar) covers.observe(consentBar);
+      check();
+    }
+
+    window.addEventListener('scroll', check, { passive: true });
+    window.addEventListener('resize', check);
+    window.addEventListener('paracosm:consent-ready', watchConsent);
+    if (watch) watch.observe(playKey);
+    if (covers && header) covers.observe(header);
+    watchConsent();
+  }
+
   function setup(digest) {
     run = digest;
     turnContents = [drawStart()].concat(run.frames.map(drawTurn));
@@ -514,16 +555,7 @@
         countStart();
       }
     };
-    if (typeof IntersectionObserver === 'function') {
-      var watch = new IntersectionObserver(function (entries) {
-        var entry = entries[entries.length - 1];
-        if (entry.isIntersecting && entry.intersectionRatio === 1) {
-          watch.disconnect();
-          begin();
-        }
-      }, { threshold: 1 });
-      watch.observe(playKey);
-    }
+    watchForPause(begin);
   }
 
   function showProblem(kind) {
