@@ -888,7 +888,7 @@ details[open] > .lp-legal-summary::after { transform: rotate(225deg); }
 }
 
 #privacy .sec-inner {
-  max-width: max(640px, var(--privacy-reading-width));
+  max-width: max(720px, var(--privacy-reading-width));
 }
 #privacy .lp-legal-body {
   max-width: var(--privacy-reading-width);
