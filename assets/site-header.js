@@ -415,6 +415,23 @@ export function mountSiteHeader(bar, hooks) {
     menu.style.width = width + 'px';
   }
 
+  /** What names a menu row across a rebuild: its address, its tab and whether it is How it works. */
+  function rowKey(element) {
+    return [element.getAttribute('href') || '', element.getAttribute('data-tab') || '', element.hasAttribute('data-how') ? 'how' : ''].join('|');
+  }
+
+  /** Builds the open menu again, as when the status changes, with focus on the same row. */
+  function rebuild() {
+    if (!open) return;
+    const active = doc.activeElement;
+    const kept = active && menu.contains(active) ? rowKey(active) : null;
+    build();
+    place();
+    if (kept === null) return;
+    const rows = Array.from(menu.querySelectorAll('[role="menuitem"]'));
+    (rows.find((row) => rowKey(row) === kept) || rows[0])?.focus();
+  }
+
   function openMenu() {
     hooks.onMenuOpen?.();
     build();
@@ -490,7 +507,9 @@ export function mountSiteHeader(bar, hooks) {
       hooks.onTab(tab);
       return;
     }
-    close(false);
+    // A link that opens another tab leaves this page where it is, so focus
+    // goes back to MORE; a link that replaces the page needs none.
+    close(modified || chosen.getAttribute('target') === '_blank');
   });
   listen(doc, 'pointerdown', (event) => {
     if (!open || !(event.target instanceof win.Node)) return;
@@ -616,6 +635,7 @@ export function mountSiteHeader(bar, hooks) {
     /** Updates the open tab, the visitor's state and How it works's state. */
     update(next) {
       let refold = false;
+      let statusChanged = false;
       if ('current' in next && next.current !== current) {
         current = next.current;
         bar.setAttribute('data-current', current);
@@ -640,10 +660,13 @@ export function mountSiteHeader(bar, hooks) {
           if (state) status.removeAttribute('data-empty');
           else status.setAttribute('data-empty', '');
           refold = true;
+          statusChanged = true;
         }
       }
       if ('howOpen' in next && page === 'sim') how.setAttribute('aria-expanded', next.howOpen ? 'true' : 'false');
       if (refold) measure();
+      // An open menu shows the new status, or drops it, at once.
+      if (statusChanged) rebuild();
     },
     /** Closes the menu. */
     close(restore) { close(!!restore); },
