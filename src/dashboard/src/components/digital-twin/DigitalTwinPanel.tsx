@@ -133,7 +133,8 @@ function formatDelta(initial: number, final: number): { text: string; direction:
   };
 }
 
-function formatProfileValue(value: unknown): string {
+/** Formats a subject profile value for the result card. */
+export function formatProfileValue(value: unknown, _key?: string): string {
   if (value == null) return '—';
   if (typeof value === 'number') return formatNumber(value);
   if (typeof value === 'boolean') return value ? 'true' : 'false';
