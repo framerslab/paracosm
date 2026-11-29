@@ -705,8 +705,16 @@ async function expectReleaseGrid(page: Page) {
   }
 }
 
-async function paintTurn3(page: Page, runKey: string) {
-  for (const turn of [1, 2, 3]) await releaseTurn(page, runKey, turn);
+async function paintTurn3(page: Page, runKey: string, prior = false) {
+  await releaseTurn(page, runKey, 1);
+  if (!prior) {
+    const watch = page.getByRole('main', { name: 'Watch', exact: true });
+    // Let the visitor see the first stamp before sending the next turn.
+    // Otherwise the first explanation can land on turn 3 in some captures.
+    await expect(watch.getByText('RISKY: took the bold option.', { exact: false }).filter({ visible: true })).toHaveCount(1);
+  }
+  await releaseTurn(page, runKey, 2);
+  await releaseTurn(page, runKey, 3);
 }
 
 async function readPictureMatrix(page: Page, runKey: string, width: number, look: string, side: 'before' | 'after') {
@@ -721,7 +729,7 @@ async function readPictureMatrix(page: Page, runKey: string, width: number, look
     await capture(page, side, `${state}-${width}-${look}`);
   };
 
-  await paintTurn3(page, runKey);
+  await paintTurn3(page, runKey, prior);
   if (prior) await expect(page.locator('#turn-row-3')).toBeVisible();
   else {
     await expect(line).toHaveAttribute('aria-valuenow', '3');
@@ -808,7 +816,7 @@ for (const [lookIndex, look] of looks.entries()) {
 
         const { page, context, runKey } = await openPair(browser, origin, width, look, visitor++, 'reduce', true, true);
         try {
-          await paintTurn3(page, runKey);
+          await paintTurn3(page, runKey, prior);
           await release(page, runKey, 'usage', 3);
           if (prior) await expect(page.locator('#turn-row-3')).toBeVisible();
           else await expect(page.getByRole('slider', { name: 'Run line' })).toHaveAttribute('aria-valuenow', '3');
