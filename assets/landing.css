@@ -1625,7 +1625,8 @@ html.light { color-scheme: light; }
   margin: 0 auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "words" "lead" "key" "replay" "open" "install" "trust";
+  /* The page's own order at every width, so keyboard focus moves as the page reads. */
+  grid-template-areas: "words" "lead" "key" "install" "trust" "replay" "open";
   row-gap: 16px;
 }
 .lp-words-a { grid-area: words; }
@@ -1887,12 +1888,13 @@ html.light { color-scheme: light; }
   color: var(--lp-ink);
 }
 
-/* The control row: Play, the run line, the two turn keys. */
+/* The control row: Play, the two turn keys, the run line, in the page's own
+   order at every width so keyboard focus moves as the row reads. */
 .lp-controls {
   margin-top: 14px;
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr);
-  grid-template-areas: "line line line" "play keys .";
+  grid-template-areas: "play keys ." "line line line";
   gap: 8px;
 }
 .lp-controls[hidden] { display: none; }
@@ -1901,8 +1903,8 @@ html.light { color-scheme: light; }
 .lp-steps { grid-area: keys; display: flex; gap: 8px; }
 @media (min-width: 600px) {
   .lp-controls {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas: "play line keys";
+    grid-template-columns: auto auto minmax(0, 1fr);
+    grid-template-areas: "play keys line";
     align-items: start;
     gap: 12px;
   }

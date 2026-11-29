@@ -208,20 +208,20 @@
       <p class="lp-verdict" hidden></p>
       <div class="lp-controls" hidden>
         <button type="button" class="lp-play">Play</button>
-        <div class="lp-line">
-          <input class="lp-range" type="range" min="0" max="1" step="1" value="0" aria-label="Turns">
-          <ol class="lp-ticks" aria-hidden="true"></ol>
-        </div>
         <div class="lp-steps">
           <button type="button" class="lp-prev" aria-label="Previous turn"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <button type="button" class="lp-next" aria-label="Next turn"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         </div>
+        <div class="lp-line">
+          <input class="lp-range" type="range" min="0" max="1" step="1" value="0" aria-label="Turns">
+          <ol class="lp-ticks" aria-hidden="true"></ol>
+        </div>
       </div>
       <p class="lp-sr" aria-live="polite"></p>
       <div class="lp-replay-problem" hidden></div>
-      <noscript><p class="lp-replay-note">The replay plays with scripts on. Open this run in the demo to watch it there.</p></noscript>
+      <noscript><p class="lp-replay-note">The replay plays with scripts on.</p></noscript>
     </section>
-    <p class="lp-open-row"><a class="lp-open" href="__LANDING_RUN_HREF__" data-lp-demo="replay">Open this run in the demo</a></p>
+    <p class="lp-open-row"><a class="lp-open" href="__LANDING_RUN_HREF__" data-lp-demo="replay">__LANDING_RUN_WORDS__</a></p>
   </div>
 </section>
 
@@ -431,9 +431,34 @@ console.<span class="fn">log</span>(<span class="str">'replay matches:'</span>, 
 });
 console.<span class="fn">log</span>(<span class="str">'twin under disruption:'</span>, twin.fingerprint);
 
-<span class="cm">// (For digital-twin runs against a *subject* + *intervention* — e.g.</span>
-<span class="cm">// "company X under a 25% RIF policy" — see</span>
-<span class="cm">// wm.intervene({ subject, intervention, actor, ...opts }) in COOKBOOK.md.)</span></div>
+<span class="cm">// 5. Run a persona as the subject under a product change. The departments,</span>
+<span class="cm">//    the actor and the event director read both; the artifact records them.</span>
+<span class="kw">const</span> treated = <span class="kw">await</span> wm.<span class="fn">intervene</span>({
+  actor: reyes,
+  subject: {
+    id: <span class="str">'persona-dana'</span>,
+    name: <span class="str">'Dana Okafor'</span>,
+    profile: { age: <span class="num">31</span>, job: <span class="str">'shift nurse'</span>, device: <span class="str">'phone'</span>, sessionMinutes: <span class="num">10</span> },
+    personality: {
+      openness: <span class="num">0.72</span>, conscientiousness: <span class="num">0.4</span>, extraversion: <span class="num">0.3</span>,
+      agreeableness: <span class="num">0.66</span>, emotionality: <span class="num">0.58</span>, honestyHumility: <span class="num">0.61</span>,
+    },
+    conditions: [<span class="str">'uses the product in short breaks'</span>, <span class="str">'new to tools of this kind'</span>],
+  },
+  intervention: {
+    id: <span class="str">'three-step-setup'</span>,
+    name: <span class="str">'Three-step setup'</span>,
+    description: <span class="str">'First use asks three questions in place of twelve and offers a worked example.'</span>,
+    category: <span class="str">'product change'</span>,
+    mechanism: <span class="str">'A shorter first session lets a new person reach a first result before a break ends.'</span>,
+    targetBehaviors: [<span class="str">'finishes setup'</span>, <span class="str">'returns the next day'</span>],
+    duration: { value: <span class="num">7</span>, unit: <span class="str">'days'</span> },
+    adherenceProfile: { expected: <span class="num">0.9</span>, risks: [<span class="str">'skips the worked example'</span>] },
+  },
+  maxTurns: <span class="num">4</span>,
+  seed: <span class="num">11</span>,
+});
+console.<span class="fn">log</span>(<span class="str">'persona under the change:'</span>, treated.fingerprint);</div>
         </div>
       </div>
 
@@ -1084,7 +1109,7 @@ npm run dashboard     <span class="cm"># opens http://localhost:3456</span>
 <section class="sec sec-alt" id="privacy">
   <div class="sec-inner">
     <h2 class="sec-title rv" data-text="heading">Privacy</h2>
-    <div class="privacy-updated rv">Updated <time datetime="2026-11-28">28 November 2026</time></div>
+    <div class="privacy-updated rv">Updated <time datetime="2026-11-29">29 November 2026</time></div>
     <p class="rv" data-text="body">This page, the dashboard at <a href="/sim">/sim</a> and the API docs use up to three tools to understand which pages people visit and where they get stuck. The count runs before you answer. A bar at the bottom of the page offers Reject all, Choose and Accept all. Analytics choices, in the footer of every page, opens the same choices again, and this browser keeps your answer for each purpose.</p>
     <ul class="rv" data-text="body">
       <li><strong>Count visits: Plausible Analytics</strong>, on until you turn it off. It runs on our own server and uses no cookies. Page views and dashboard events reach it through this site's server, which sends the page as one of this site's pages (the landing page, the dashboard or an API docs page, with no query or other address details) and no referrer. It also sends the full User-Agent your browser sends and one IP address, yours. Plausible uses them for a daily visitor identifier, a hash of them and this site's domain under a salt it deletes every 24 hours, and works out your browser, operating system, device type and an approximate location (country, region and city) from them. It stores neither, as its <a href="https://plausible.io/data-policy" target="_blank" rel="noopener">data policy</a> says. To limit repeated counts, this site's server holds your IP address in memory for one minute from your first count (an IPv6 address by its first 64 bits), then deletes it; it never writes it to disk. Reject all or its switch stops it, and this browser sends no more counts.</li>
@@ -1092,11 +1117,11 @@ npm run dashboard     <span class="cm"># opens http://localhost:3456</span>
       <li><strong>Record sessions: Microsoft Clarity</strong>, off until you turn it on. Microsoft and we are each an independent controller of what Clarity collects, under <a href="https://clarity.microsoft.com/terms" target="_blank" rel="noopener">Clarity's terms</a>. It records clicks, scrolling and mouse movement as session replays and heatmaps. It masks the text and images on the page before anything leaves your browser, apart from the page title. Its cookies, <code>_clck</code> and <code>_clsk</code> plus Microsoft's own, recognize a returning browser and connect the pages of one visit. Turning it off removes <code>_clck</code> and <code>_clsk</code> from this site in your browser.</li>
     </ul>
     <p class="rv" data-text="body">Viewing the Run screen, opening a leader’s full prompt, pressing Start, a run opening or failing to start, seeing the daily limit and choosing a replay or Settings at that limit each send an event. Plausible counts these actions while count is on. Google Analytics 4 measures them with your permission. Microsoft Clarity marks them by name when you allow recording.</p>
-    <p class="rv" data-text="body">On this page, pressing Run a what-if, Demo or Open this run in the demo, copying the install line, and playing, pausing or stepping the saved run each send an event. Plausible counts these actions while count is on. Google Analytics 4 measures them with your permission. Microsoft Clarity marks them by name when you allow recording. Switching between the light and dark looks sends an event to Plausible and Google Analytics 4 alone.</p>
+    <p class="rv" data-text="body">On this page, pressing Run a what-if, Demo or the replay’s link to the demo, copying the install line, the saved run starting by itself or reaching its verdict, and playing, pausing or stepping it each send an event. Plausible counts these actions while count is on. Google Analytics 4 measures them with your permission. Microsoft Clarity marks them by name when you allow recording. Switching between the light and dark looks sends an event to Plausible and Google Analytics 4 alone.</p>
     <p class="rv" data-text="body">Opening How it works, switching between the two leaders and choosing a section also send events to Plausible while count is on and to Google Analytics 4 with your permission. The event fields carry only fixed choices and ranges for the number of leaders. The count also sends the User-Agent and IP address described above.</p>
     <p class="rv" data-text="body">If your browser sends a privacy signal, Global Privacy Control or Do Not Track, these pages show no bar and run none of the three tools, the count included. Analytics choices then says so in place of the choices.</p>
     <p class="rv" data-text="body">Strictly necessary, and always on: the dashboard sets two cookies of its own. <code>paracosm_scenario</code> is set when you pick a scenario or start a run in a scenario other than the one you picked. It holds only that scenario's id and lasts 30 days, so the dashboard reopens on your pick. <code>paracosm_visitor</code> holds a random id this server gives your browser the first time you open the dashboard. It lasts 30 days and identifies your browser to this server alone.</p>
-    <p class="rv" data-text="body">To run a simulation, we send its prompts to OpenAI or Anthropic, depending on the model used. This includes any orders you write for a leader.</p>
+    <p class="rv" data-text="body">To run a simulation, we send its prompts to OpenAI or Anthropic, depending on the model used. This includes any orders you write for a leader and, in a Digital Twin run, the subject and the change you describe. A Digital Twin run is not saved for replay. Our server holds its events, which can repeat what you typed, until you start another run or clear it, or until nobody has read or watched it for __VISITOR_KEY_IDLE_MINUTES__ minutes. Until then anyone who has that run's key can read them.</p>
     <p class="rv" data-text="body">Our server saves finished runs for replay. A saved run includes the scenario, its leaders, the sequence of turns, decisions and results. It can also hold the brief you started from. Your visitor cookie lets this browser list your saved runs. Everyone can also see runs our team has pinned.</p>
     <p class="rv" data-text="body">Anyone with a replay link can watch that run and see what it shows, including any orders you wrote that appear in the replay. For your own unpinned run, the original brief is visible only to your browser.</p>
     <p class="rv" data-text="body">We keep your saved replay until ten newer runs are saved for your browser. The demo has room for 50 unpinned replays in total, so a replay can be removed sooner. Team runs that we pin stay outside these limits.</p>

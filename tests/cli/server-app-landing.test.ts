@@ -404,6 +404,9 @@ test('the served privacy section explains who receives the first-screen events',
 test('the served privacy section explains which saved run data can be seen and when it expires', () => {
   const privacy = section('privacy');
   assert.match(privacy, /send its prompts to OpenAI or Anthropic.*includes any orders you write for a leader/);
+  assert.match(privacy, /in a Digital Twin run, the subject and the change/);
+  assert.match(privacy, /Digital Twin run is not saved for replay/);
+  assert.match(privacy, /run's key can read them/);
   assert.match(privacy, /saves finished runs for replay.*scenario, its leaders, the sequence of turns, decisions and results.*brief you started from/);
   assert.match(privacy, /visitor cookie lets this browser list your saved runs.*Everyone can also see runs our team has pinned/);
   assert.match(privacy, /Anyone with a replay link can watch.*including any orders you wrote that appear in the replay/);
@@ -458,7 +461,7 @@ test('the served landing page describes what differs between timelines', () => {
   assert.equal(html.match(/<p class="hero-positioning[^"]*"[^>]*>([^<]*)<\/p>/)?.[1].trim(), lead);
   const closing = 'Compile a brief. Run it as timelines from the same seed and change one thing between them: who leads or an event at any turn. Watch the trajectories diverge.';
   assert.equal(html.match(/<section class="banner">[\s\S]*?<p class="rv">([^<]*)<\/p>/)?.[1], closing);
-  // A run reads no intervention: WorldModel.intervene() keeps it on the artifact only, so the page never offers one as the thing to change.
+  // The lead offers two things to change between timelines, a leader's personality and an event at a past turn; an intervention on one subject is the Digital Twin's own surface.
   assert.doesNotMatch(html, /change one thing between them:[^.<]*intervention/);
   assert.doesNotMatch(html, /LLM leaders with HEXACO personalities play it out|Generate three actors/);
 });
@@ -542,7 +545,11 @@ test('the privacy section says what the server keeps of a page view and for how 
 /** The pinned pair run the landing page replays, as the repository keeps it. */
 const pinnedRun = JSON.parse(readFileSync(resolve(root, 'src/dashboard/src/landing/pinned-run.json'), 'utf-8')) as SavedRun;
 
-test('GET /landing-replay.json sends the digest the dashboard build wrote from the pinned pair run', async () => {
+test('GET /landing-replay.json sends the digest the dashboard build wrote from the pinned pair run', async (t) => {
+  if ((await fetch(`${localSite}/sim`)).status === 503) {
+    t.skip('the dashboard is not built in this checkout (CI builds it before the tests)');
+    return;
+  }
   const res = await fetch(`${localSite}/landing-replay.json`);
   assert.equal(res.status, 200, 'CI builds the dashboard, which writes the digest, before the tests');
   assert.match(res.headers.get('content-type') ?? '', /^application\/json/);
@@ -637,7 +644,8 @@ test('the build refuses a pinned run that is not a pair of 6 to 8 turns, naming 
 
 test('the served landing page falls back to the demo when the pinned run is absent and says what a run costs', async () => {
   assert.equal((await fetch(`${localSite}/sessions/${pinnedRun.session}`)).status, 404);
-  assert.match(html, /class="lp-open" href="\/sim"/);
+  assert.match(html, /class="lp-open" href="\/sim" data-lp-demo="replay">Open the demo<\/a>/, 'with no saved run to open, the link says it opens the demo');
+  assert.doesNotMatch(html, /Open this run in the demo/, 'nothing promises a run this server does not hold');
   assert.doesNotMatch(html, /__LANDING_[A-Z_]+__/, 'every landing fill is filled');
   assert.doesNotMatch(html, /registry\.npmjs\.org|api\.github\.com/, 'the page asks npm and GitHub nothing');
   assert.match(html, /<span class="lp-key-line">Runs on this server’s API keys\.<\/span>/, 'a copy from the package or a clone runs on its own keys');
@@ -651,7 +659,7 @@ test('the served landing page falls back to the demo when the pinned run is abse
     assert.equal(minutesForTurns(turns), dashboardMinutesForTurns(turns), `the server and the dashboard time ${turns} turns alike`);
   }
   const hosted = await (await fetch(`${await hostedSite()}/`)).text();
-  assert.match(hosted, /class="lp-open" href="\/sim"/);
+  assert.match(hosted, /class="lp-open" href="\/sim" data-lp-demo="replay">Open the demo<\/a>/);
   const minutes = minutesForTurns(DEMO_EXECUTION.maxTurns);
   const figure = `${Math.floor(minutes) || ''}${minutes % 1 ? '½' : ''}`;
   assert.ok(hosted.includes(`<span class="lp-key-line">A free run, about ${figure} minutes</span>`), `the hosted demo's key says a free run takes about ${figure} minutes`);

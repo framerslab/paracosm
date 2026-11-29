@@ -362,7 +362,7 @@ For non-TypeScript consumers, `npm run export:json-schema` emits `schema/run-art
 
 ## Digital twins: subjects and interventions
 
-For simulations that revolve around a single subject under an intervention, paracosm exposes a `DigitalTwin` subpath plus `SubjectConfig` and `InterventionConfig` as first-class input primitives.
+For simulations that revolve around a single subject under an intervention, paracosm exposes a `DigitalTwin` subpath plus `SubjectConfig` and `InterventionConfig` as first-class input primitives. The subject can be a persona: a person with a HEXACO personality, a profile and conditions, with a product change as the intervention.
 
 ```typescript
 import { DigitalTwin } from 'paracosm/digital-twin';
@@ -371,25 +371,33 @@ import { SubjectConfigSchema, InterventionConfigSchema } from 'paracosm/schema';
 const twin = await DigitalTwin.fromJson(scenarioJson);
 
 const subject = SubjectConfigSchema.parse({
-  id: 'user-42',
-  name: 'Alice',
-  profile: { age: 34, diet: 'mediterranean' },
-  signals: [{ label: 'HRV', value: 48.2, unit: 'ms', recordedAt: '2026-04-21T08:00:00Z' }],
-  markers: [{ id: 'rs4680', category: 'genome', value: 'AA' }],
+  id: 'persona-dana',
+  name: 'Dana Okafor',
+  profile: { age: 31, job: 'shift nurse', device: 'phone', sessionMinutes: 10 },
+  personality: {
+    openness: 0.72, conscientiousness: 0.4, extraversion: 0.3,
+    agreeableness: 0.66, emotionality: 0.58, honestyHumility: 0.61,
+  },
+  conditions: ['uses the product in short breaks', 'new to tools of this kind'],
 });
 
 const intervention = InterventionConfigSchema.parse({
-  id: 'intv-1',
-  name: 'Creatine + Sleep Hygiene',
-  description: '5g daily + 11pm bedtime.',
-  duration: { value: 12, unit: 'weeks' },
-  adherenceProfile: { expected: 0.7 },
+  id: 'three-step-setup',
+  name: 'Three-step setup',
+  description: 'First use asks three questions in place of twelve and offers a worked example.',
+  category: 'product change',
+  mechanism: 'A shorter first session lets a new person reach a first result before a break ends.',
+  targetBehaviors: ['finishes setup', 'returns the next day'],
+  duration: { value: 7, unit: 'days' },
+  adherenceProfile: { expected: 0.9, risks: ['skips the worked example'] },
 });
 
-const artifact = await twin.intervene({ subject, intervention, actor });
+const treated = await twin.intervene({ subject, intervention, actor, maxTurns: 4, seed: 11 });
+// The control arm: the same subject, actor and seed, with no intervention.
+const baseline = await twin.simulate({ subject, actor, maxTurns: 4, seed: 11 });
 ```
 
-`DigitalTwin` is an alias of `WorldModel`. The subpath names the use case in the import path. `RunArtifact.subject` and `RunArtifact.intervention` carry through to any consumer.
+`DigitalTwin` is an alias of `WorldModel`. The subpath names the use case in the import path. The run's departments read the subject and the intervention in their system text, the actor in each decision request (its session keeps the block once, and a later decision prompt names them in one line) and the Event Director in each prompt it is sent; the run's start (the actor's system text, its opening message and the promotions) reads neither, so both arms start alike. `RunArtifact.subject` and `RunArtifact.intervention` record them, and `scenarioExtensions.paracosmInternal.twinContext` holds the block the models were sent. A fork applies only the subject and intervention its own call passes.
 
 ---
 
