@@ -61,16 +61,19 @@
       }, { once: true });
     }
   }
-  window.addEventListener('hashchange', function () { openFold(window.location.hash.slice(1), false); });
+  window.addEventListener('hashchange', function () {
+    var id = window.location.hash.slice(1);
+    if (!openExample(id)) openFold(id, false);
+  });
   // A press on a link to the fragment already in the address fires no hashchange.
   doc.addEventListener('click', function (event) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     var link = event.target && event.target.closest ? event.target.closest('a[href^="#"]') : null;
     if (!link) return;
     var id = link.getAttribute('href').slice(1);
-    if (id && id === window.location.hash.slice(1) && foldOf(id)) {
+    if (id && id === window.location.hash.slice(1) && (exampleOf(id) >= 0 || foldOf(id))) {
       event.preventDefault();
-      openFold(id, false);
+      if (!openExample(id)) openFold(id, false);
     }
   });
 
@@ -141,6 +144,24 @@
     });
     if (key) key.textContent = tabs[index].textContent + ', ' + (index + 1) + ' of ' + tabs.length;
     if (focusTab) tabs[index].focus();
+  }
+
+  /** The place of the example a fragment names, or -1. */
+  function exampleOf(id) {
+    for (var i = 0; i < panels.length; i++) if (panels[i] && panels[i].id === id) return i;
+    return -1;
+  }
+
+  /** Shows the example a fragment names and lands the examples under the header, with focus on its tab or, on a phone, on the key. */
+  function openExample(id) {
+    var index = id ? exampleOf(id) : -1;
+    if (index < 0) return false;
+    show(index, false);
+    var target = tabs[index] && tabs[index].getClientRects().length ? tabs[index] : key;
+    if (target) target.focus({ preventScroll: true });
+    var examples = doc.getElementById('cookbook');
+    if (examples) examples.scrollIntoView({ block: 'start', behavior: reduced ? 'instant' : 'smooth' });
+    return true;
   }
 
   function mark() {

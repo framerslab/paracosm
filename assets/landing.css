@@ -2532,6 +2532,8 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
 @media (min-width: 600px) { .lp-closing-keys { display: flex; align-items: center; gap: 16px; } }
 /* The first screen names the key's grid area; this row has no such area, so the key takes its place in the row's own order. */
 .lp-closing-keys .lp-key { grid-area: auto; width: auto; min-width: 260px; min-height: 64px; }
+/* The band's link rule underlines its links; the filled key is a key, as on the first screen. */
+.banner .lp-key, .banner .lp-key:hover { text-decoration: none; }
 .lp-closing-keys .lp-field { flex: 1; }
 .lp-closing-who { display: grid; gap: 12px; align-content: start; }
 .lp-closing-who p { margin: 0; }
