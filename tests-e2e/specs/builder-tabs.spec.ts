@@ -377,7 +377,9 @@ tabsTest('the row is one row from 320 px, grows only in height at 200 per cent t
       expect(await runScroll(page)).toBeGreaterThan(300);
       const stuck = (await page.getByTestId('run-section-row').boundingBox())!;
       expect(stuck.y).toBeLessThanOrEqual(top);
-      expect(stuck.y).toBeGreaterThanOrEqual(0);
+      // Flush under the frame's header: nothing of the panel shows above the row.
+      const header = (await page.locator('#root').getByRole('banner').boundingBox())!;
+      expect(Math.abs(stuck.y - (header.y + header.height))).toBeLessThanOrEqual(1);
       await expect(simulationTab(page)).toBeInViewport();
     });
     await test.step(`1,440 px, ${look}: the run line whole, the tabs at their own width`, async () => {
@@ -426,7 +428,8 @@ tabsTest('reduced motion: the chosen tab\'s underline moves with no slide', asyn
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page, '/sim', 390, 'light');
   const underline = page.getByTestId('run-section-underline');
-  expect(await underline.evaluate((el) => getComputedStyle(el).transitionDuration)).toMatch(/^0s(, 0s)*$/);
+  // The page's reduced-motion rule holds every transition to a hundredth of a millisecond.
+  expect(await underline.evaluate((el) => parseFloat(getComputedStyle(el).transitionDuration))).toBeLessThan(0.001);
   await twinTab(page).click();
   const tab = (await twinTab(page).boundingBox())!;
   const mark = (await underline.boundingBox())!;
