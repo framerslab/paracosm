@@ -40,6 +40,8 @@ async function openPair(browser: Browser, origin: string, width: number, look: s
   });
   const page = await context.newPage();
   if (releaseSweep) {
+    page.setDefaultTimeout(10_000);
+    page.setDefaultNavigationTimeout(15_000);
     await page.clock.setFixedTime(captureDate);
     await page.addInitScript(() => {
       const fill = CanvasRenderingContext2D.prototype.fillText;
@@ -171,14 +173,18 @@ test('one turn compares the two decisions while they arrive', async ({ browser }
           const featured = grid.getByTestId('watch-grid-panel').nth(1).getByRole('button', { name: /^Spotlight:/ }).first();
           await expect(featured).toBeVisible();
           const spotlightColors = await featured.evaluate(element => {
-            const swatch = document.createElement('span');
-            // Resolve reference tones outside the key so its label rules cannot recolor them.
-            document.body.append(swatch);
-            swatch.style.color = 'var(--text-1)';
-            const ink = getComputedStyle(swatch).color;
-            swatch.style.color = 'var(--forge-quiet)';
-            const quiet = getComputedStyle(swatch).color;
-            swatch.remove();
+            // Independent swatches also avoid sampling a just-started color transition.
+            const paletteColor = (token: string) => {
+              const swatch = document.createElement('span');
+              swatch.style.color = `var(${token})`;
+              swatch.style.transition = 'none';
+              document.body.append(swatch);
+              const color = getComputedStyle(swatch).color;
+              swatch.remove();
+              return color;
+            };
+            const ink = paletteColor('--text-1');
+            const quiet = paletteColor('--forge-quiet');
             return {
               ink,
               quiet,
@@ -635,9 +641,15 @@ async function expectReleaseLayout(page: Page, width: number) {
       const next = scroller.getByRole('button', { name: /^Show next/ });
       await expect(previous).toBeDisabled();
       await expect(next).toBeEnabled();
+      if (name === 'Leader statistics') await expect.soft(row).toHaveAttribute('tabindex', '0');
       await next.focus();
       await expect(next).toBeFocused();
-      for (let step = 0; step < 10 && await next.isEnabled(); step++) await next.press('Enter');
+      const travel = await row.evaluate(node => Math.ceil(node.scrollWidth / (node.clientWidth * 0.8)));
+      for (let step = 0; step <= travel && await next.isEnabled(); step++) {
+        const left = await row.evaluate(node => node.scrollLeft);
+        await next.press('Enter');
+        await expect.poll(() => row.evaluate(node => node.scrollLeft)).toBeGreaterThan(left);
+      }
       await expect(next).toBeDisabled();
       await expect(previous).toBeFocused();
       await previous.press('Enter');
@@ -714,14 +726,16 @@ async function readPictureMatrix(page: Page, runKey: string, width: number, look
   if (prior) await expect(page.getByRole('menuitem', { name: 'Clear local data' })).toBeVisible();
   else if (width < 600) await expect(page.getByRole('menuitem', { name: 'Stop the run' })).toBeVisible();
   await snap('stop-menu');
-  await menu.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
 
   if (prior) {
     await releaseTurn(page, runKey, 4);
-    await openTab(page, 'viz');
+    await page.goto('/sim?tab=viz');
+    await waitForRunConnection(page);
     const scrubber = page.getByRole('slider', { name: 'Scrub timeline' });
     await expect(scrubber).toHaveAttribute('aria-valuetext', 'Turn 4 of 4');
-    await page.getByRole('button', { name: 'Previous turn', exact: true }).click();
+    await scrubber.press('ArrowLeft');
     await expect(scrubber).toHaveAttribute('aria-valuetext', 'Turn 3 of 4');
   } else {
     await page.getByRole('button', { name: 'Pause', exact: true }).click();
@@ -731,7 +745,10 @@ async function readPictureMatrix(page: Page, runKey: string, width: number, look
   }
   await snap('held');
 
-  await openTab(page, 'sim');
+  if (prior) {
+    await page.goto('/sim?tab=sim');
+    await waitForRunConnection(page);
+  }
   for (const turn of [5, 6]) await releaseTurn(page, runKey, turn);
   await release(page, runKey, 'verdict');
   if (!prior) {
@@ -749,18 +766,19 @@ async function readPictureMatrix(page: Page, runKey: string, width: number, look
   } else await snap('finish');
 }
 
-test('captures the released pair and the previous dashboard in both looks', async ({ browser }, info) => {
-  test.setTimeout(420_000);
-  let visitor = 190 + info.retry * 24;
-  for (const look of looks) {
-    for (const width of pictureWidths) {
+for (const [lookIndex, look] of looks.entries()) {
+  for (const [widthIndex, width] of pictureWidths.entries()) {
+    test(`captures the pair at ${width}px in ${look}`, async ({ browser }, info) => {
+      test.setTimeout(120_000);
+      let visitor = 190 + lookIndex * 24 + widthIndex * 12 + info.retry * 4;
       const sides = process.env.WATCH_BASE_DIST ? ['before', 'after'] as const : ['after'] as const;
       for (const side of sides) {
         const prior = side === 'before';
         const origin = prior ? base : host;
         const live = await openPair(browser, origin, width, look, visitor++, 'reduce', false, true);
         try {
-          await readPictureMatrix(live.page, live.runKey, width, look, side);
+          await test.step(`${side}: playing, run actions, held and finished`, () =>
+            readPictureMatrix(live.page, live.runKey, width, look, side));
         } finally {
           await live.page.request.post('/clear');
           await live.context.close();
@@ -802,9 +820,9 @@ test('captures the released pair and the previous dashboard in both looks', asyn
           await context.close();
         }
       }
-    }
+    });
   }
-});
+}
 
 test('the released pair holds its rows, words and controls in both looks', async ({ browser }, info) => {
   test.setTimeout(420_000);
