@@ -397,7 +397,7 @@ const treated = await twin.intervene({ subject, intervention, actor, maxTurns: 4
 const baseline = await twin.simulate({ subject, actor, maxTurns: 4, seed: 11 });
 ```
 
-`DigitalTwin` is an alias of `WorldModel`. The subpath names the use case in the import path. The run's departments read the subject and the intervention in their system text, the actor in each decision prompt and the Event Director in each prompt it is sent; the run's start (the actor's system text, its opening message and the promotions) reads neither, so both arms start alike. `RunArtifact.subject` and `RunArtifact.intervention` record them, and `scenarioExtensions.paracosmInternal.twinContext` holds the block the models were sent. A fork applies only the subject and intervention its own call passes.
+`DigitalTwin` is an alias of `WorldModel`. The subpath names the use case in the import path. The run's departments read the subject and the intervention in their system text, the actor in each decision request (its session keeps the block once, and a later decision prompt names them in one line) and the Event Director in each prompt it is sent; the run's start (the actor's system text, its opening message and the promotions) reads neither, so both arms start alike. `RunArtifact.subject` and `RunArtifact.intervention` record them, and `scenarioExtensions.paracosmInternal.twinContext` holds the block the models were sent. A fork applies only the subject and intervention its own call passes.
 
 ---
 

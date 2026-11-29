@@ -498,7 +498,7 @@ Both `subject` and `intervention` carry through verbatim. Full output: [`output/
 
 ### What just happened
 
-`wm.intervene` is `wm.simulate` with a subject and an intervention, named for the digital-twin pattern at the call site. The turn loop prints both in one block that each department's system text, each decision prompt and each Event Director prompt carry, and the first played turn's department prompts open with one sentence naming them; the run's start (the actor's system text, its opening message and the promotions) reads neither. The artifact records both verbatim, and `scenarioExtensions.paracosmInternal.twinContext` holds the block the models were sent. The output above was captured before the run applied them; it shows the fields the artifact records. The artifact is still a universal `RunArtifact` validated against the same Zod shape every other entry point produces.
+`wm.intervene` is `wm.simulate` with a subject and an intervention, named for the digital-twin pattern at the call site. The turn loop prints both in one block that each department's system text, each decision request and each Event Director prompt carry (a decision prompt whose session already holds the block names them in one line), and the first played turn's department prompts open with one sentence naming them; the run's start (the actor's system text, its opening message and the promotions) reads neither. The artifact records both verbatim, and `scenarioExtensions.paracosmInternal.twinContext` holds the block the models were sent. The output above was captured before the run applied them; it shows the fields the artifact records. The artifact is still a universal `RunArtifact` validated against the same Zod shape every other entry point produces.
 
 ---
 

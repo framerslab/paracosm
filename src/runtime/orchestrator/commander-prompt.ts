@@ -484,9 +484,11 @@ export interface CommanderTurnPromptArgs {
   decisionRule?: string;
   labels?: Partial<ScenarioLabels>;
   /**
-   * A digital-twin run's block for its subject and intervention
-   * (twin-context.ts), printed after the event's description with a blank
-   * line each side. Absent, the prompt is a plain run's.
+   * A digital-twin run's block for its subject and intervention, or the
+   * one-line reminder while the session's history holds the block
+   * (`twinForDecision` in twin-context.ts), printed after the event's
+   * description with a blank line each side. Absent, the prompt is a plain
+   * run's.
    */
   twinContext?: string;
 }

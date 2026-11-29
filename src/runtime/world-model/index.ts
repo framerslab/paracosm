@@ -427,12 +427,14 @@ export class WorldModel {
    * person, an organization, a system) is held constant, an intervention
    * (a treatment, a policy, a product change) is applied, and the actor
    * drives the run. The run's departments read both in their system text,
-   * the actor in each decision prompt and the Event Director in each
-   * prompt, and the first played turn's department prompts open with one
-   * sentence naming them. The run's start (the commander's system text,
-   * its opening message and the promotions) reads neither, so two arms
-   * from one seed and one actor start alike. The returned RunArtifact
-   * records `subject` and `intervention` verbatim, and
+   * the actor in each decision request (its session keeps the block once,
+   * and a later decision prompt names them in one line) and the Event
+   * Director in each prompt, and the first played turn's department
+   * prompts open with one sentence naming them. The run's start (the
+   * commander's system text, its opening message and the promotions)
+   * reads neither, so two arms from one seed and one actor start alike.
+   * The returned RunArtifact records `subject` and `intervention`
+   * verbatim, and
    * `scenarioExtensions.paracosmInternal.twinContext` holds the block the
    * models were sent. For a subject's baseline, call `simulate` with the
    * subject alone. A fork applies only what its own call passes.
