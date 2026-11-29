@@ -552,6 +552,25 @@ test('a move to an example’s fragment after the page has loaded shows that exa
   }
 });
 
+test('a system diagram that does not load says so and shows no broken picture', async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: BASE, viewport: { width: 1440, height: 900 } });
+  await context.route(url => url.pathname === '/diagrams/paracosm-flow.svg', route => route.fulfill({ status: 404, body: '' }));
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  try {
+    await page.goto('/');
+    const fold = section(page, 'how-it-works').locator('details#diagram');
+    await fold.locator('summary').click();
+    await expect(fold.getByText('The diagram did not load.')).toBeVisible();
+    await expect(fold.getByRole('button', { name: 'Try again' })).toBeVisible();
+    await expect(fold.locator('.lp-diagram-img')).toBeHidden();
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
 /** The count events the hosted server forwarded for one browser, by its user agent. */
 async function forwarded(agent: string): Promise<Array<{ name?: string; url?: string; props?: Record<string, string> }>> {
   const all = await (await fetch(`${SINK}/received`)).json() as Array<{ body: { name?: string; url?: string; props?: Record<string, string> }; userAgent: string | null }>;
