@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { readFileSync } from 'node:fs';
 
 import {
   handleFetchSeed, handleCompileFromSeed, handleCompileFromSeedStatus,
@@ -8,6 +9,7 @@ import {
   _resetCompileJobsForTest,
   type QuickstartDeps,
 } from '../../src/server/routes/quickstart.js';
+import { compileScenario } from '../../src/engine/compiler/index.js';
 import { WorldModel } from '../../src/runtime/world-model/index.js';
 import { marsScenario } from '../../src/engine/scenarios/index.js';
 import type { ScenarioPackage } from '../../src/engine/types.js';
@@ -558,6 +560,66 @@ test('Digital Twin sends filled orders or the default evaluator orders to the co
     }, {
       env: { PARACOSM_HOSTED_DEMO: 'true', OPENAI_API_KEY: key },
       extra: { getDigitalTwinWorld: async () => WorldModel.fromScenario(marsScenario) },
+    });
+  } finally {
+    restore();
+  }
+});
+
+/** The line only the commander's decision prompt carries (its options block). */
+const DECISION_PROMPT_MARK = 'You MUST include "selectedOptionId"';
+
+test("a Digital Twin run sends the visitor's subject and intervention to the actor and the departments", async () => {
+  const key = 'openai-for-twin-inputs-test';
+  const restore = setHostKeys({ OPENAI_API_KEY: key });
+  const route = '/api/quickstart/simulate-intervention';
+  // The world the hosted tab runs: the T2D clinic, compiled with no model,
+  // so turn 1 and turn 2 are its milestones and the run asks no director.
+  const t2d = await compileScenario(
+    JSON.parse(readFileSync(new URL('../../scenarios/t2d-glp1-protocol.json', import.meta.url), 'utf-8')),
+    { cache: false, generateText: async () => 'not a hook' },
+  ) as ScenarioPackage;
+  const subject = { id: 'patient-1', name: 'Maria Chen', profile: { age: 52, a1c: 7.8 } };
+  const intervention = {
+    id: 'glp1', name: 'Semaglutide', description: 'A 12-week semaglutide and lifestyle protocol.',
+    duration: { value: 12, unit: 'weeks' }, adherenceProfile: { expected: 0.8, risks: ['nausea'] },
+  };
+  const other = { ...intervention, description: 'A 24-week tirzepatide protocol with a dietitian.' };
+  try {
+    await withVisitors(async api => {
+      // Every call is answered, so the run sends every prompt: a promotions
+      // call that failed at the provider would end the run.
+      const post = (change: typeof intervention) => withProviderWire(async calls => {
+        const response = await api.cookied().post(route, { subject, intervention: change, options: { maxTurns: 2, seed: 11, costPreset: 'economy' } });
+        assert.equal(response.status, 200);
+        const answer = await response.json() as { artifact: { subject?: unknown; intervention?: unknown } };
+        return { answer, calls: modelCalls(calls) };
+      }, () => '{}');
+      const first = await post(intervention);
+      const second = await post(other);
+
+      const turnOneDecision = (calls: typeof first.calls) => calls.find(c => c.lastUser.includes(DECISION_PROMPT_MARK) && /^TURN 1,/m.test(c.lastUser))?.lastUser;
+      const decision = turnOneDecision(first.calls);
+      assert.ok(decision, "the run sends turn 1's decision prompt");
+      for (const text of [subject.name, intervention.name, intervention.description]) {
+        assert.ok(decision.includes(text), `turn 1's decision prompt names ${JSON.stringify(text)}`);
+      }
+      const departments = first.calls.filter(c => c.system.includes('forge_tool('));
+      assert.ok(departments.some(c => [subject.name, intervention.name, intervention.description].every(t => c.system.includes(t))),
+        "a department's system text names the subject and the intervention");
+
+      const otherDecision = turnOneDecision(second.calls);
+      assert.ok(otherDecision?.includes(other.description), "the second run's decision prompt names its own intervention");
+      assert.notEqual(otherDecision, decision, 'a different intervention sends a different decision prompt');
+      const commanderSystem = (calls: typeof first.calls) => calls.find(c => c.lastUser.includes('You receive department reports and make strategic decisions'))?.system;
+      assert.ok(commanderSystem(first.calls));
+      assert.equal(commanderSystem(second.calls), commanderSystem(first.calls), "the commander's system text is the same in both runs");
+
+      assert.deepEqual(first.answer.artifact.subject, subject);
+      assert.deepEqual(first.answer.artifact.intervention, intervention);
+    }, {
+      env: { PARACOSM_HOSTED_DEMO: 'true', OPENAI_API_KEY: key },
+      extra: { getDigitalTwinWorld: async () => WorldModel.fromScenario(t2d) },
     });
   } finally {
     restore();

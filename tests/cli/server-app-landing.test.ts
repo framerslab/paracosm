@@ -398,6 +398,9 @@ test('the served privacy section explains who receives the first-screen events',
 test('the served privacy section explains which saved run data can be seen and when it expires', () => {
   const privacy = section('privacy');
   assert.match(privacy, /send its prompts to OpenAI or Anthropic.*includes any orders you write for a leader/);
+  assert.match(privacy, /in a Digital Twin run, the subject and the change/);
+  assert.match(privacy, /Digital Twin run is not saved for replay/);
+  assert.match(privacy, /run's key can read them/);
   assert.match(privacy, /saves finished runs for replay.*scenario, its leaders, the sequence of turns, decisions and results.*brief you started from/);
   assert.match(privacy, /visitor cookie lets this browser list your saved runs.*Everyone can also see runs our team has pinned/);
   assert.match(privacy, /Anyone with a replay link can watch.*including any orders you wrote that appear in the replay/);
