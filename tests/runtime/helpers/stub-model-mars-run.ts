@@ -27,6 +27,7 @@ import { runSimulation } from '../../../src/runtime/orchestrator/index.js';
 import { WorldModel } from '../../../src/runtime/world-model/index.js';
 import { marsScenario } from '../../../src/engine/scenarios/index.js';
 import type { RunArtifact } from '../../../src/engine/schema/index.js';
+import type { ScenarioPackage } from '../../../src/engine/types.js';
 import { withStubOpenAi } from './stub-openai-transport.js';
 
 /** The line only the commander's decision prompt carries (the options block). */
@@ -108,19 +109,20 @@ function replyTo(prompt: string, log: StubModelLog): string {
  * Run Mars Genesis for two turns with Aria Chen, the turn loop's snapshots
  * on, and the stub model. Returns the artifact the run saved and what the
  * stub answered. `onEvent` is handed each event the run emits, as a server
- * that streams the run is.
+ * that streams the run is. `scenario` replaces Mars Genesis with a copy of
+ * it (a changed milestone, say).
  */
-export async function runMarsWithStubModel(options: { onEvent?: (event: unknown) => void; outputDir?: string; writeOutputFile?: boolean; intervene?: boolean } = {}): Promise<{ artifact: RunArtifact; log: StubModelLog }> {
+export async function runMarsWithStubModel(options: { onEvent?: (event: unknown) => void; outputDir?: string; writeOutputFile?: boolean; intervene?: boolean; scenario?: ScenarioPackage } = {}): Promise<{ artifact: RunArtifact; log: StubModelLog }> {
   const log: StubModelLog = { urls: [], decisions: [], reactions: 0 };
   // The reply reads the last user message alone: every prompt of the turn loop sits there.
   const artifact = await withStubOpenAi(request => replyTo(request.lastUser, log), async (seen) => {
     try {
       const leader = marsScenario.presets[0].leaders[0];
-      const { intervene, ...runOptions } = options;
+      const { intervene, scenario = marsScenario, ...runOptions } = options;
       const actor = { ...leader, unit: 'Colony Alpha' } as never;
       const opts = {
         ...runOptions,
-        scenario: marsScenario,
+        scenario,
         maxTurns: 2,
         seed: 950,
         initialPopulation: 30,

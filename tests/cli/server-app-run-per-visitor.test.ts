@@ -381,6 +381,30 @@ test('a Clear that names a run the visitor has replaced stops nothing; one that 
   }, { runner: held.runner });
 });
 
+test('the opening frame names who pays by the hosting mode, never by the day limit', async () => {
+  // A server of one's own that keeps the default day limit pays with its own
+  // keys; the hosted demo with no day limit still pays with the host's.
+  for (const [options, payer] of [
+    [{ maxSimsPerDay: 1 }, 'server'],
+    [{ env: { PARACOSM_HOSTED_DEMO: 'true', OPENAI_API_KEY: 'host-openai-key-of-this-test' } }, 'host'],
+  ] as const) {
+    const held = heldRun();
+    await withVisitors(async ({ cookied }) => {
+      const visitor = cookied();
+      const stream = await openStream(visitor);
+      try {
+        const run = await setup(visitor, settingsBody(mars));
+        assert.equal(run.status, 200, JSON.stringify(run.answer));
+        const opening = await stream.next(frame => frame.event === 'active_scenario', 'opening run');
+        assert.equal(opening.data.payer, payer, JSON.stringify(options));
+        (await waitFor(() => held.runs[0], 'runner')).release();
+      } finally {
+        stream.close();
+      }
+    }, { runner: held.runner, ...options });
+  }
+});
+
 test('named Stop retains a finished run and leaves ordinary Clear available', async () => {
   const held = heldRun();
   await withVisitors(async ({ cookied }) => {

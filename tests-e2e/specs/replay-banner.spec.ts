@@ -6,7 +6,7 @@
  *
  * This spec runs against any cached session the test server happens to
  * have. On a fresh server with zero sessions it skips. The structural
- * regression (no inline opacity, "· No model is called." separator) is
+ * regression (no inline opacity, ". No model is called." separator) is
  * covered by the SSR unit test in
  * `src/cli/dashboard/src/components/layout/ReplayBanner.test.tsx` so
  * the fix is locked in even when the e2e skips.
@@ -44,7 +44,7 @@ test.describe('Replay banner @replay', () => {
     // The cached-playback tag must have a separator preceding it. The
     // bug surfaced as "8:28 AMNo model is called." with no visual break.
     const text = await banner.innerText();
-    expect(text).toMatch(/No model is called\./);
+    expect(text).toMatch(/\.\s+No model is called\./);
   });
 
   test('exit button removes ?replay= query param', async ({ page, request }) => {

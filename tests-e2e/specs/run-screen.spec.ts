@@ -419,6 +419,13 @@ test('one playhead follows the pair from Watch into Viz', async ({ browser }, in
     await turn(2);
     await key('Back').click();
     await turn(1);
+    // Forward from the last turn opens the verdict, which removes the turn's
+    // heading and the Forward key: focus moves to the run line.
+    await mark(6).click();
+    await turn(6);
+    await key('Forward').click();
+    await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
+    await expect(line).toBeFocused();
   } finally {
     await page.request.post('/clear');
     await context.close();
@@ -445,6 +452,17 @@ test('one playhead follows the pair from Watch into Viz', async ({ browser }, in
       await expect(line).toHaveAttribute('aria-valuetext', `Turn 3 of ${total} on screen`);
       await expect(line.locator('[data-run-number]:visible')).toHaveCount(0);
       await page.setViewportSize({ width: 1440, height: 900 });
+      if (total === 12) {
+        // The log link of a turn opens Reports at that turn; the report's
+        // follow of its newest turn must not carry it away to turn 12.
+        await line.press('Home');
+        await page.getByRole('link', { name: 'See the run’s log in Reports' }).first().click();
+        await expect(page).toHaveURL(/[?&]tab=reports\b.*#turn-1$/);
+        await expect(page.locator('#turn-1')).toBeFocused();
+        await page.waitForTimeout(1_500);
+        await expect(page.locator('#turn-1')).toBeInViewport();
+        await openTab(page, 'sim');
+      }
     }
     await loadPairRecording(page, watchPairReplay(3, true));
     await expect(line.locator('[data-run-mark="3"]')).toHaveAttribute('data-interrupted', 'true');
@@ -604,6 +622,38 @@ test('the run identifies its payer and stops only its own run', async ({ browser
     await expect(page.getByText('The run has already ended.', { exact: true })).toBeVisible();
     const current = await page.request.get('/results');
     expect((await current.json()).runKey).toBe(runKey);
+  } finally {
+    await page.request.post('/clear');
+    await context.close();
+  }
+});
+
+test('a stopped turn says what never came, and a phone heads the shown colony’s crisis', async ({ browser }, info) => {
+  const { page, context, runKey } = await openPair(browser, host, 390, 'dark', 60 + info.retry * 2, 'reduce', true);
+  try {
+    const watch = page.locator('#tabpanel-sim');
+    const line = page.getByRole('slider', { name: 'Run line' });
+    await release(page, runKey, 'crisis', 1);
+    await release(page, runKey, 'decisions', 1);
+    await release(page, runKey, 'crisis', 2);
+    await expect(line).toHaveAttribute('aria-valuenow', '2');
+    // Turn 2 gives the two colonies different crises: the phone's heading
+    // names the one of the colony it shows.
+    const heading = watch.locator('#watch-turn-heading');
+    await expect(heading).toContainText('Dust Season');
+    await watch.getByRole('button', { name: '2 Dietrich Voss' }).click();
+    await expect(heading).toContainText('Water Shortage');
+    await expect(heading).not.toContainText('Dust Season');
+    await expect(watch.getByText('Deciding…', { exact: true }).filter({ visible: true }).first()).toBeVisible();
+
+    const stop = page.getByRole('button', { name: 'Stop the run', exact: true });
+    await stop.click();
+    await expect(page.getByRole('button', { name: 'Keep watching', exact: true })).toBeFocused();
+    await stop.click();
+    await expect(page.getByText('You stopped the run at turn 2.', { exact: true })).toBeVisible();
+    await expect(line).toHaveAttribute('aria-valuenow', '2');
+    await expect(watch.getByText('Deciding…', { exact: true })).toHaveCount(0);
+    await expect(watch.getByText('The run stopped before this decision.', { exact: true }).filter({ visible: true }).first()).toBeVisible();
   } finally {
     await page.request.post('/clear');
     await context.close();
