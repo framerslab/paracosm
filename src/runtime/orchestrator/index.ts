@@ -722,22 +722,6 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
   console.log(`  Turns: ${maxTurns} | Live search: ${opts.liveSearch ? 'yes' : 'no'}`);
   console.log(`${'═'.repeat(60)}\n`);
 
-  // A digital-twin run's subject and intervention, as its prompts carry them
-  // (twin-context.ts): each department's system text, each decision prompt
-  // and each director prompt get the block, and the first played turn's
-  // department prompts the framing sentence. A run given neither gets no
-  // block and sends a plain run's prompts. The run's start (the commander's
-  // system text, its opening message and the promotions) reads no block, so
-  // two arms from one seed and one actor promote the same heads.
-  const twin = buildTwinContext(opts.subject, opts.intervention);
-  const twinContext = twin.context;
-  if (twin.skipped.length > 0) {
-    console.warn(`[twin] Not applied, outside the schema or of the wrong type: ${twin.skipped.join(', ')}`);
-  }
-  // Set when a request that carries the block is sent, so the artifact
-  // records the block only for a run whose models were given it.
-  let twinSent = false;
-
   const seed = opts.seed ?? 950;
   // WorldModel.fork() path: resume from a prior KernelSnapshot instead
   // of constructing a fresh kernel. fromSnapshot validates
@@ -761,6 +745,25 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
       }, leader, sc);
   // When forking, start the turn loop after the snapshot's turn.
   const firstTurn = opts._resumeFrom ? opts._resumeFrom.turn + 1 : 1;
+  // A digital-twin run's subject and intervention, as its prompts carry them
+  // (twin-context.ts): each department's system text, each decision prompt
+  // and each director prompt get the block, and the first played turn's
+  // department prompts the framing sentence. A run given neither gets no
+  // block and sends a plain run's prompts. The run's start (the commander's
+  // system text, its opening message and the promotions) reads no block, so
+  // two arms from one seed and one actor promote the same heads.
+  // The block names the time of the first played turn, as the turn's prompts
+  // write it ("Week 1"), so a model can tell when an intervention's duration ends.
+  const twinStart = buildTimeSchedule(startTime, maxTurns, timePerTurn)[firstTurn - 1] ?? startTime;
+  const twin = buildTwinContext(opts.subject, opts.intervention, { start: `${scenarioWords(sc.labels).TimeUnit} ${twinStart}` });
+  const twinContext = twin.context;
+  if (twin.skipped.length > 0) {
+    console.warn(`[twin] Not applied, outside the schema or of the wrong type: ${twin.skipped.join(', ')}`);
+  }
+  // Set when a request that carries the block is sent, so the artifact
+  // records the block only for a run whose models were given it.
+  let twinSent = false;
+
   // Per-turn kernel snapshots captured when opts.captureSnapshots is on.
   // Populates RunArtifact.scenarioExtensions.kernelSnapshotsPerTurn.
   const kernelSnapshotsPerTurn: import('../../engine/core/snapshot.js').KernelSnapshot[] = [];
