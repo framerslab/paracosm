@@ -469,7 +469,12 @@ test('every row of keys below the first screen is one row holding more than one 
         }
       }
       const page_scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-      expect(page_scroll, `nothing scrolls the page sideways at ${width} px`).toBeLessThanOrEqual(0);
+      // The widest parts past the window's right edge, named, so a failure says what overflows.
+      const past = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('main *, footer *')]
+        .filter(el => el.getClientRects().length > 0 && el.getBoundingClientRect().right > document.documentElement.clientWidth + 0.5)
+        .map(el => `${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} ${Math.round(el.getBoundingClientRect().right)}`)
+        .slice(0, 8));
+      expect(page_scroll, `nothing scrolls the page sideways at ${width} px: ${past.join(', ')}`).toBeLessThanOrEqual(0);
       expect(errors).toEqual([]);
     } finally {
       await close();
