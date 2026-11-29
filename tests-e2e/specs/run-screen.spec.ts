@@ -168,14 +168,24 @@ test('one turn compares the two decisions while they arrive', async ({ browser }
         if (width >= 768) {
           const featured = grid.getByTestId('watch-grid-panel').nth(1).getByRole('button', { name: /^Spotlight:/ }).first();
           await expect(featured).toBeVisible();
-          expect(await featured.evaluate(element => {
-            const ink = document.createElement('span');
-            ink.style.color = 'var(--text-1)';
-            element.append(ink);
-            const expected = getComputedStyle(ink).color;
-            ink.remove();
-            return getComputedStyle(element.querySelector('[aria-hidden]')!).color === expected;
-          })).toBe(true);
+          const spotlightColors = await featured.evaluate(element => {
+            const swatch = document.createElement('span');
+            // Resolve reference tones outside the key so its label rules cannot recolor them.
+            document.body.append(swatch);
+            swatch.style.color = 'var(--text-1)';
+            const ink = getComputedStyle(swatch).color;
+            swatch.style.color = 'var(--forge-quiet)';
+            const quiet = getComputedStyle(swatch).color;
+            swatch.remove();
+            return {
+              ink,
+              quiet,
+              glyph: getComputedStyle(element.querySelector('[aria-hidden]')!).color,
+              department: getComputedStyle(element.lastElementChild!).color,
+            };
+          });
+          expect(spotlightColors.glyph).toBe(spotlightColors.ink);
+          expect(spotlightColors.department).toBe(spotlightColors.quiet);
         }
         await expectInkOutsideCanvas(watch);
         for (const text of ['RISKY WIN', 'SAFE WIN', 'RISKY LOSS', 'SAFE LOSS']) {
