@@ -455,7 +455,7 @@ test('the served landing page describes what differs between timelines', () => {
   assert.equal(html.match(/<p class="hero-positioning"[^>]*>([^<]*)<\/p>/)?.[1].trim(), lead);
   const closing = 'Compile a brief. Run it as timelines from the same seed and change one thing between them: who leads or an event at any turn. Watch the trajectories diverge.';
   assert.equal(html.match(/<section class="banner">[\s\S]*?<p class="rv">([^<]*)<\/p>/)?.[1], closing);
-  // A run reads no intervention: WorldModel.intervene() keeps it on the artifact only, so the page never offers one as the thing to change.
+  // The lead offers two things to change between timelines, a leader's personality and an event at a past turn; an intervention on one subject is the Digital Twin's own surface.
   assert.doesNotMatch(html, /change one thing between them:[^.<]*intervention/);
   assert.doesNotMatch(html, /LLM leaders with HEXACO personalities play it out|Generate three actors/);
 });
