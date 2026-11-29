@@ -793,7 +793,19 @@ async function readPictureMatrix(page: Page, runKey: string, width: number, look
   if (prior) {
     await verdict.scrollIntoViewIfNeeded();
     await capture(page, side, `finish-${width}-${look}`);
-  } else await snap('finish');
+  } else {
+    await snap('finish');
+    if (width === 1440) {
+      for (const viewport of widths) {
+        await page.setViewportSize({ width: viewport, height: pictureHeight(viewport) });
+        const body = page.locator('body');
+        await settle(body);
+        await expectReleaseLayout(page, viewport);
+        if (measuredWidths.has(viewport)) await expectReleaseWords(page, `${look}, ${viewport}px, finished`);
+      }
+      expect.soft(await axeFindings(page, 'body')).toEqual([]);
+    }
+  }
 }
 
 for (const [lookIndex, look] of looks.entries()) {
