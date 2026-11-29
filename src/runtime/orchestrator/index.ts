@@ -95,7 +95,7 @@ import type { ActorConfig } from '../../engine/types.js';
 import type { ResolvedEconomicsProfile } from '../economics/economics-profile.js';
 import { projectSystemBags } from '../io/world-snapshot.js';
 import { ageInYears } from '../../engine/core/time-unit.js';
-import { buildTwinContext } from './twin-context.js';
+import { buildTwinContext, twinForDecision } from './twin-context.js';
 export type { ActorConfig };
 
 
@@ -491,7 +491,7 @@ export interface RunOptions extends RuntimeCredentialOptions {
   /**
    * The subject of the run (a person, an organization, a character). The
    * turn loop prints it, with the intervention, in a block that each
-   * department's system text, each decision prompt and each Event Director
+   * department's system text, each decision request and each Event Director
    * prompt carry, and records it verbatim on `RunArtifact.subject`. Alone,
    * without an intervention, it is the subject's baseline. The run's start
    * (the commander's system text, its opening message and the promotions)
@@ -746,9 +746,12 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
   // When forking, start the turn loop after the snapshot's turn.
   const firstTurn = opts._resumeFrom ? opts._resumeFrom.turn + 1 : 1;
   // A digital-twin run's subject and intervention, as its prompts carry them
-  // (twin-context.ts): each department's system text, each decision prompt
-  // and each director prompt get the block, and the first played turn's
-  // department prompts the framing sentence. A run given neither gets no
+  // (twin-context.ts): each department's system text and each director
+  // prompt get the block, each decision request holds it once (the
+  // commander's session keeps its history, so a decision prompt carries the
+  // block only while that history lacks it, and a one-line reminder
+  // otherwise), and the first played turn's department prompts the framing
+  // sentence. A run given neither gets no
   // block and sends a plain run's prompts. The run's start (the commander's
   // system text, its opening message and the promotions) reads no block, so
   // two arms from one seed and one actor promote the same heads.
@@ -1681,6 +1684,9 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
       };
       const decisionRule = buildDecisionRule(ruleArgs);
       const ruleNumbers = decisionRuleNumbers(ruleArgs);
+      // The block once per request: in this prompt while the commander's
+      // kept history lacks it, else the line that points back to it.
+      const decisionTwin = twinForDecision(twinContext, twinContext ? cmdSess.messages() : []);
       const cmdPrompt = buildCommanderTurnPrompt({
         turn,
         time,
@@ -1695,7 +1701,7 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
         effectsText,
         decisionRule,
         labels: sc.labels,
-        twinContext: twinContext?.block,
+        twinContext: decisionTwin,
       });
 
       // Abort gate: skip the commander LLM call if the client left

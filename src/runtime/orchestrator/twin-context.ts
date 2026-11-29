@@ -3,10 +3,13 @@
  * subject) and what it tests (its intervention), written from the caller's
  * `SubjectConfig` and `InterventionConfig`.
  *
- * The turn loop adds the block to each department's system text, to each
- * decision prompt and to each Event Director prompt, and the framing
- * sentence to the department prompts of the first played turn. A run given
- * neither input gets no block, and its prompts are those of a plain run.
+ * The turn loop adds the block to each department's system text and to
+ * each Event Director prompt, and the framing sentence to the department
+ * prompts of the first played turn. The commander's session keeps its
+ * history, so a decision prompt carries the block only while that history
+ * lacks it ({@link twinForDecision}) and the one-line reminder otherwise:
+ * each decision request holds the block once. A run given neither input
+ * gets no block, and its prompts are those of a plain run.
  *
  * Every value is caller text. Each is put on one line, cut to its own limit
  * and printed as a fact under a line that says it is not an instruction, so
@@ -20,10 +23,12 @@ import { traitZone } from '../../engine/traits/index.js';
 
 /** What a run's prompts carry for its subject and intervention. */
 export interface TwinContext {
-  /** Carried by each department's system text, each decision prompt and each director prompt. */
+  /** Carried by each department's system text, each director prompt and each decision request. */
   block: string;
   /** One sentence for the department prompts of the first played turn. */
   framing: string;
+  /** One line a decision prompt carries in place of the block while the commander's kept history holds the block. */
+  reminder: string;
 }
 
 /** What {@link buildTwinContext} returns. */
@@ -449,6 +454,14 @@ function framingSentence(subject: Section | undefined, intervention: Section | u
   return `This run tests "${intervention!.label}". Read each event as a test of it.`;
 }
 
+const REMINDER_TAIL = 'as RUN SUBJECT AND INTERVENTION earlier in this conversation describes.';
+
+function reminderSentence(subject: Section | undefined, intervention: Section | undefined): string {
+  if (subject && intervention) return `This decision concerns ${subject.label} under "${intervention.label}", ${REMINDER_TAIL}`;
+  if (subject) return `This decision concerns ${subject.label}, ${REMINDER_TAIL}`;
+  return `This decision tests "${intervention!.label}", ${REMINDER_TAIL}`;
+}
+
 /** The block with the given optional lines, and a left-out line naming `leftOut` when it holds any. */
 function assemble(
   subject: Section | undefined,
@@ -516,5 +529,30 @@ export function buildTwinContext(subject?: unknown, intervention?: unknown, opti
     }
     block = assemble(s, i, include, presentInOrder.filter(n => !include.has(n)), how);
   }
-  return { context: { block, framing: framingSentence(s, i) }, skipped: skipped.names };
+  return { context: { block, framing: framingSentence(s, i), reminder: reminderSentence(s, i) }, skipped: skipped.names };
+}
+
+/** A kept message's text: a string as it is, a list of parts as their text joined. */
+function messageText(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content
+    .map(part => (part && typeof part === 'object' && typeof (part as { text?: unknown }).text === 'string' ? (part as { text: string }).text : ''))
+    .join('\n');
+}
+
+/**
+ * What a decision prompt carries, given the messages the commander's
+ * session keeps: the block while none of them holds it (the first decision,
+ * and again once the session has dropped the message that held it to stay
+ * within its history bound), the reminder otherwise. So each decision
+ * request holds the block once, and a run's later decisions do not resend
+ * a copy per earlier event. Absent for a run with neither input.
+ */
+export function twinForDecision(
+  context: TwinContext | undefined,
+  history: ReadonlyArray<{ content?: unknown }>,
+): string | undefined {
+  if (!context) return undefined;
+  return history.some(m => messageText(m.content).includes(context.block)) ? context.reminder : context.block;
 }
