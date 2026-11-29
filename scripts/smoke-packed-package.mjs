@@ -74,7 +74,8 @@ const REQUIRED_FILES = [
 const PAGES = [
   ['/', 'text/html', '<title>Paracosm'],
   // The landing page's first screen replays the saved pair run the build's digest holds.
-  ['/', 'text/html', 'Open this run in the demo'],
+  // A packed copy holds no saved session, so the replay's link opens the demo.
+  ['/', 'text/html', 'data-lp-demo="replay">Open the demo</a>'],
   ['/brand/landing-replay.js', 'application/javascript', '/landing-replay.json'],
   ['/landing-replay.json', 'application/json', '"leaders"'],
   ['/sim', 'text/html', '<div id="root">'],

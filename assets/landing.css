@@ -1625,7 +1625,8 @@ html.light { color-scheme: light; }
   margin: 0 auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "words" "lead" "key" "replay" "open" "install" "trust";
+  /* The page's own order at every width, so keyboard focus moves as the page reads. */
+  grid-template-areas: "words" "lead" "key" "install" "trust" "replay" "open";
   row-gap: 16px;
 }
 .lp-words-a { grid-area: words; }
