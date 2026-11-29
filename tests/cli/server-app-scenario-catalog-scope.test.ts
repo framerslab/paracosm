@@ -201,7 +201,7 @@ test('catalog facts follow the resolved visitor row', async () => {
     'atlas-lab.json': 'Two lab directors decide whether a new model is ready to release.',
     'corporate-quarterly.json': 'Two executives decide when to hire, cut costs and ship products.',
     'dual-superintelligence-council.json': 'A council weighs whether to expand the work of two AI systems or keep them under tighter control.',
-    't2d-glp1-protocol.json': 'Two fictional doctors follow a group of patients over two years.',
+    't2d-glp1-protocol.json': 'Two fictional doctors follow one patient over two years.',
   };
   const files = Object.keys(summaries);
 
