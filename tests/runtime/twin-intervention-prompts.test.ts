@@ -99,7 +99,7 @@ const BLOCK = [
   '- Duration: 7 days',
   '- Expected adherence: 0.90',
   '- Adherence risks: ["skips the worked example"]',
-  'HOW TO USE THIS: Every event, analysis and decision in this run concerns Dana Okafor under "Three-step setup". Ground them in the subject\'s profile, personality, conditions and signals, and treat each condition as true throughout. The personality above is the subject\'s, not yours; a trait marked high or low is pronounced. A signal is a measurement recorded before the run; where it differs from the State line of a prompt, the State line is the run\'s current value. The intervention starts when the run starts; when it gives a duration, judge from the turn\'s time whether it is still running or has ended. Test whether its mechanism holds and how its target behaviors move, and name an adherence risk when it bears on the turn.',
+  'HOW TO USE THIS: Every event, analysis and decision in this run concerns Dana Okafor under "Three-step setup". Ground them in the subject\'s profile, personality, conditions and signals, and treat each condition as true throughout. The personality above is the subject\'s, not yours; a trait marked high or low is pronounced. A signal is a measurement recorded before the run; where it differs from the State line of a prompt, the State line is the run\'s current value. The intervention starts when the run starts, at Week 1; when it gives a duration, judge from the turn\'s time whether it is still running or has ended. Test whether its mechanism holds and how its target behaviors move, and name an adherence risk when it bears on the turn.',
   'END OF RUN SUBJECT AND INTERVENTION',
 ].join('\n');
 

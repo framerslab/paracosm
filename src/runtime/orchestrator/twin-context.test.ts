@@ -162,3 +162,15 @@ test('a list longer than its limit says how many items it holds, and the cut is 
   assert.ok(whole.context?.block.includes('"condition 12"]\n'), 'a list at its limit prints whole, with no count');
   assert.equal(whole.skipped.length, 0);
 });
+
+test('the block says when the run starts, so a model can tell when an intervention with a duration has ended', () => {
+  const sevenYears = { ...INTERVENTION, duration: { value: 7, unit: 'years' } };
+  const dated = block(undefined, sevenYears);
+  assert.ok(!dated.includes('starts when the run starts, at'), 'with no start given the sentence names none');
+  const result = buildTwinContext(undefined, sevenYears, { start: 'Year 2035' });
+  assert.ok(result.context?.block.includes('The intervention starts when the run starts, at Year 2035; when it gives a duration, judge from the turn\'s time whether it is still running or has ended.'));
+  const flat = buildTwinContext(undefined, sevenYears, { start: `Year\n${'9'.repeat(100)}` });
+  assert.ok(flat.context?.block.includes(`at Year ${'9'.repeat(35)} (cut); when it gives`), 'the start is one line and cut to 40 characters');
+  const baseline = buildTwinContext({ id: 's', name: 'Dana' }, undefined, { start: 'Year 2035' });
+  assert.ok(!baseline.context?.block.includes('Year 2035'), "a subject's baseline has no intervention to start");
+});
