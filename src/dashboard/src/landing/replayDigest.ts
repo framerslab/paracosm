@@ -94,8 +94,10 @@ export interface LandingReplay {
   start: { year: number; people: ReplayPerson[] };
   frames: ReplayFrame[];
   verdict: {
-    winner: 'A' | 'B' | 'tie';
-    winnerName: string;
+    /** The verdict's display name, kept for existing replay readers. */
+    winner: string;
+    /** The winner field from the run's verdict. */
+    winnerCode: 'A' | 'B' | 'tie';
     headline: string;
     /** Each leader's people at the end, in the leaders' order. */
     population: [number, number];
@@ -347,8 +349,8 @@ export function buildLandingReplay(run: SavedRun): LandingReplay {
     start,
     frames,
     verdict: {
-      winner,
-      winnerName: text(verdict.winnerName),
+      winner: text(verdict.winnerName),
+      winnerCode: winner,
       headline: text(verdict.headline),
       population: [end[0].population, end[1].population],
       splitTurn: split.turn,

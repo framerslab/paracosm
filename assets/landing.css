@@ -1785,6 +1785,7 @@ html.light { color-scheme: light; }
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
+  align-content: start;
   justify-content: space-between;
   gap: 4px 16px;
 }
@@ -1826,9 +1827,8 @@ html.light { color-scheme: light; }
 @keyframes lp-glow { 50% { opacity: 0.55; } }
 .lp-status-word { color: var(--lp-ink); font-weight: 600; }
 .lp-replay-note { margin-top: 2px !important; font: 400 var(--lp-small)/1.4 var(--sans); color: var(--lp-quiet); }
-.lp-stage { margin-top: 14px; min-height: max(240px, var(--lp-turn-height, 0px)); }
-.lp-stage-measuring { display: grid; grid-template-columns: minmax(0, 1fr); }
-.lp-stage-measuring > * { grid-area: 1 / 1; align-self: start; }
+.lp-turn-panel { display: flow-root; }
+.lp-stage { margin-top: 14px; min-height: 240px; }
 .lp-replay[data-state="loading"] .lp-stage { background: var(--lp-panel); border-radius: 4px; }
 
 .lp-sides { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
