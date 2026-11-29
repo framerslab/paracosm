@@ -372,6 +372,35 @@ test('the replay reserves turn space on window resize without ResizeObserver', a
   }
 });
 
+for (const withObserver of [true, false]) {
+  test(`Pause must clear the sticky header before autoplay, with IntersectionObserver ${withObserver ? 'present' : 'absent'}`, async ({ browser }) => {
+    const { page, close } = await open(browser, 'dark', {
+      viewport: { width: 390, height: 844 },
+      beforeGoto: async page => {
+        if (!withObserver) await page.addInitScript(() => { Object.defineProperty(window, 'IntersectionObserver', { value: undefined }); });
+      },
+    });
+    try {
+      await ready(page);
+      const key = playKey(page);
+      await key.evaluate(el => window.scrollTo({ top: window.scrollY + el.getBoundingClientRect().top, behavior: 'instant' }));
+      await expect(key).toBeInViewport({ ratio: 1 });
+      const button = await key.boundingBox();
+      const header = await page.locator('.lp-bar').boundingBox();
+      expect(button && header && button.y + button.height <= header.y + header.height).toBe(true);
+      await page.waitForTimeout(2_750);
+      expect(await frameOf(page)).toBe(0);
+      await expect(key).toHaveText('Play');
+
+      await key.evaluate(el => window.scrollTo({ top: window.scrollY + el.getBoundingClientRect().top - window.innerHeight / 2, behavior: 'instant' }));
+      await expect(key).toHaveText('Pause');
+      await expect.poll(() => frameOf(page), { timeout: 8_000 }).toBeGreaterThan(0);
+    } finally {
+      await close();
+    }
+  });
+}
+
 test('the replay plays by itself with Pause already in view on desktop, and can pause and resume', async ({ browser }) => {
   const { page, errors, close } = await open(browser, 'dark', { viewport: { width: 1440, height: 1400 } });
   try {
