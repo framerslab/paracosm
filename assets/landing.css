@@ -1466,6 +1466,15 @@ html:not(.js) .rv {
   --lp-small: 15px;
   --lp-wordmark: 36px;
   --lp-claim: 24px;
+  /* The timelines' type scale: one face, size and weight a role, wherever
+     the page sets a timeline (FEATURES.md, Readability). Inter for the words
+     a person reads, JetBrains Mono for the run's labels and figures. */
+  --lp-type-heading: 600 var(--lp-read)/1.4 var(--sans);
+  --lp-type-event: 600 var(--lp-read)/1.35 var(--sans);
+  --lp-type-body: 400 var(--lp-read)/1.55 var(--sans);
+  --lp-type-note: 400 var(--lp-small)/1.4 var(--sans);
+  --lp-type-data: 400 var(--lp-small)/1.4 var(--mono);
+  --lp-type-data-strong: 600 var(--lp-small)/1.4 var(--mono);
 }
 html.light {
   --lp-ground: #f0e6d2;
@@ -1488,129 +1497,15 @@ html.light { color-scheme: light; }
 @media (min-width: 1100px) { :root { --lp-wordmark: 72px; --lp-claim: 36px; } }
 @media (min-width: 1440px) { :root { --lp-claim: 40px; } }
 
-.lp-bar :focus-visible,
-.lp-first :focus-visible,
-.lp-skip:focus-visible {
+.lp-first :focus-visible {
   outline: 2px solid var(--lp-amber);
   outline-offset: 2px;
 }
-.lp-bar :focus:not(:focus-visible),
 .lp-first :focus:not(:focus-visible) { outline: none; }
 
-/* Skip link: hidden at rest, shown on focus over the bar. */
-.lp-skip {
-  position: absolute;
-  left: 8px;
-  top: -200px;
-  z-index: 400;
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  padding: 0 14px;
-  background: var(--lp-ground);
-  color: var(--lp-ink);
-  border: 1px solid var(--lp-edge);
-  font: 400 var(--lp-small)/1.4 var(--sans);
-  text-decoration: none;
-}
-.lp-skip:focus { top: 6px; }
-
-/* The header row: the page ground and one rule, one row at every width. */
-.lp-bar {
-  position: sticky;
-  top: 0;
-  z-index: 300;
-  background: var(--lp-ground);
-  border-bottom: 1px solid var(--lp-rule);
-  padding-left: env(safe-area-inset-left);
-  padding-right: env(safe-area-inset-right);
-}
-.lp-bar-row {
-  box-sizing: border-box;
-  max-width: calc(var(--lp-column) + 2 * var(--lp-pad));
-  height: 56px;
-  margin: 0 auto;
-  padding: 0 var(--lp-pad);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: nowrap;
-}
-.lp-mark {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 44px;
-  min-height: 44px;
-  justify-content: center;
-  color: var(--lp-ink);
-  text-decoration: none;
-  touch-action: manipulation;
-}
-.lp-mark svg { width: 28px; height: 28px; flex-shrink: 0; }
-/* The mark holds still: the replay is the one thing on the first screen that moves by itself. */
-.lp-mark .pc-hub, .lp-mark .pc-orbit line, .lp-mark .pc-cross line { animation: none; }
-.lp-wordmark {
-  display: none;
-  font: 600 18px/1 var(--mono);
-  letter-spacing: 0.08em;
-  color: var(--lp-ink);
-}
+/* The header is the one header of every page: assets/site-header.css. The
+   logotype's second half keeps the accent on the page's own nameplate. */
 .lp-cosm { color: var(--lp-amber); }
-@media (min-width: 430px) { .lp-wordmark { display: inline; } .lp-mark { justify-content: flex-start; } }
-.lp-mark:hover { text-decoration: none; }
-.lp-mark:hover .lp-wordmark { text-decoration: underline; text-underline-offset: 6px; }
-.lp-nav {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: nowrap;
-}
-@media (min-width: 1100px) { .lp-nav { gap: 24px; } }
-.lp-nav a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  min-width: 44px;
-  padding: 0 8px;
-  color: var(--lp-ink);
-  font: 600 var(--lp-small)/1 var(--mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  text-decoration: none;
-  text-underline-offset: 6px;
-  white-space: nowrap;
-  touch-action: manipulation;
-}
-.lp-nav a:hover { text-decoration: underline; text-decoration-thickness: 2px; }
-.lp-nav a:active { background: var(--lp-panel); text-decoration: underline; text-decoration-thickness: 2px; }
-.lp-nav .lp-wide { display: none; }
-@media (min-width: 600px) { .lp-nav .lp-wide { display: inline-flex; } }
-.lp-look {
-  width: 44px;
-  height: 44px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  color: var(--lp-ink);
-  border: 1px solid var(--lp-edge);
-  border-radius: 4px;
-  font: 400 18px/1 var(--sans);
-  cursor: pointer;
-  touch-action: manipulation;
-}
-.lp-look:hover { border-color: var(--lp-ink); }
-.lp-look-note:empty { display: none; }
-.lp-look-note {
-  max-width: var(--lp-column);
-  margin: 0 auto;
-  padding: 6px var(--lp-pad) 10px;
-  color: var(--lp-ink);
-  font: 400 var(--lp-small)/1.4 var(--sans);
-}
 
 /* The first screen. */
 .lp-first {
@@ -1789,7 +1684,7 @@ html.light { color-scheme: light; }
   justify-content: space-between;
   gap: 4px 16px;
 }
-.lp-replay-title { font: 600 var(--lp-read)/1.4 var(--sans); color: var(--lp-ink); }
+.lp-replay-title { font: var(--lp-type-heading); color: var(--lp-ink); }
 .lp-replay-figures,
 .lp-status,
 .lp-tag,
@@ -1799,9 +1694,7 @@ html.light { color-scheme: light; }
 .lp-tool,
 .lp-named-dept,
 .lp-ticks li {
-  font-family: var(--mono);
-  font-size: var(--lp-small);
-  line-height: 1.4;
+  font: var(--lp-type-data);
   font-variant-numeric: tabular-nums;
 }
 .lp-replay-figures { color: var(--lp-quiet); }
@@ -1826,7 +1719,7 @@ html.light { color-scheme: light; }
 }
 @keyframes lp-glow { 50% { opacity: 0.55; } }
 .lp-status-word { color: var(--lp-ink); font-weight: 600; }
-.lp-replay-note { margin-top: 2px !important; font: 400 var(--lp-small)/1.4 var(--sans); color: var(--lp-quiet); }
+.lp-replay-note { margin-top: 2px !important; font: var(--lp-type-note); color: var(--lp-quiet); }
 .lp-turn-panel { display: flow-root; }
 .lp-stage { margin-top: 14px; min-height: 240px; }
 .lp-replay[data-state="loading"] .lp-stage { background: var(--lp-panel); border-radius: 4px; }
@@ -1834,7 +1727,7 @@ html.light { color-scheme: light; }
 .lp-sides { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 @media (min-width: 600px) { .lp-sides { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; } }
 .lp-side { min-width: 0; }
-.lp-name { font: 600 var(--lp-read)/1.4 var(--sans); color: var(--lp-ink); display: flex; align-items: center; gap: 8px; }
+.lp-name { font: var(--lp-type-heading); color: var(--lp-ink); display: flex; align-items: center; gap: 8px; }
 .lp-swatch { width: 12px; height: 12px; border-radius: 2px; flex-shrink: 0; }
 .lp-side-a .lp-swatch { background: var(--lp-side-a); }
 .lp-side-b .lp-swatch { background: var(--lp-side-b); }
@@ -1862,12 +1755,12 @@ html.light { color-scheme: light; }
 
 .lp-side-log { display: grid; gap: 4px; align-content: start; }
 .lp-tag { color: var(--lp-quiet); letter-spacing: 0.04em; }
-.lp-event { font: 600 20px/1.35 var(--sans); color: var(--lp-ink); text-wrap: balance; }
+.lp-event { font: var(--lp-type-event); color: var(--lp-ink); text-wrap: balance; }
 .lp-decision {
-  font: 400 var(--lp-read)/1.55 var(--sans);
+  font: var(--lp-type-body);
   color: var(--lp-ink);
 }
-.lp-outcome { color: var(--lp-ink); font-weight: 600; letter-spacing: 0.04em; }
+.lp-outcome { color: var(--lp-ink); font: var(--lp-type-data-strong); letter-spacing: 0.04em; }
 .lp-tools { list-style: none; padding: 0; display: grid; gap: 2px; margin-top: 2px !important; }
 .lp-tool { display: flex; flex-wrap: wrap; gap: 0 10px; color: var(--lp-quiet); }
 .lp-tool-name { color: var(--lp-ink); overflow-wrap: anywhere; min-width: 0; }
@@ -1876,17 +1769,17 @@ html.light { color-scheme: light; }
 .lp-fail .lp-judge-glyph::before { content: "\2715"; color: var(--lp-amber); }
 
 .lp-start { display: grid; gap: 10px; }
-.lp-start-line { font: 400 var(--lp-read)/1.55 var(--sans); color: var(--lp-ink); max-width: 60ch; }
+.lp-start-line { font: var(--lp-type-body); color: var(--lp-ink); max-width: 60ch; }
 .lp-named { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; }
 .lp-named li { display: inline-flex; gap: 8px; align-items: baseline; }
-.lp-named-name { font: 400 var(--lp-small)/1.4 var(--sans); color: var(--lp-ink); }
+.lp-named-name { font: var(--lp-type-note); color: var(--lp-ink); }
 .lp-named-dept { color: var(--lp-quiet); }
 
 .lp-verdict {
   margin-top: 14px !important;
   padding-top: 12px;
   border-top: 1px solid var(--lp-rule);
-  font: 400 var(--lp-read)/1.55 var(--sans);
+  font: var(--lp-type-body);
   color: var(--lp-ink);
 }
 

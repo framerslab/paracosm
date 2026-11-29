@@ -93,7 +93,14 @@
 {"@context":"https://schema.org","@type":"WebSite","@id":"https://paracosm.agentos.sh/#website","name":"Paracosm","alternateName":"Paracosm by AgentOS","url":"https://paracosm.agentos.sh","description":"Agent swarm simulation for structured world modeling with LLMs.","publisher":{"@id":"https://paracosm.agentos.sh/#publisher"},"inLanguage":"en-US","potentialAction":{"@type":"SearchAction","target":"https://paracosm.agentos.sh/sim?q={search_term_string}","query-input":"required name=search_term_string"}}
 </script>
 <link rel="stylesheet" href="/brand/landing.css?v=__PARACOSM_VERSION__">
+<link rel="stylesheet" href="/brand/site-header.css?v=__PARACOSM_VERSION__">
 <script defer src="/brand/landing-replay.js?v=__PARACOSM_VERSION__"></script>
+<script type="module">
+  // The one header of every page (assets/site-header.js): the fold, MORE, the look switch and the mark.
+  import { mountSiteHeader } from '/brand/site-header.js?v=__PARACOSM_VERSION__';
+  const bar = document.querySelector('.sh-bar');
+  if (bar) mountSiteHeader(bar);
+</script>
 </head>
 <body>
 
@@ -150,23 +157,9 @@
   </defs>
 </svg>
 
-<!-- The header row: one row from 320 px, the mark, Demo and the look switch, with Docs and GitHub from 600 px. -->
-<a class="lp-skip" href="#lp-title">Skip to the page</a>
-<header class="lp-bar">
-  <div class="lp-bar-row">
-    <a class="lp-mark" href="/" aria-label="Paracosm, home">
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="28" height="28" aria-hidden="true" focusable="false"><g class="pc-orbit"><line x1="32" y1="32" x2="37.63" y2="10.98" stroke="var(--pc-line)" stroke-width="1.6" opacity=".5"/><line x1="32" y1="32" x2="53.02" y2="26.37" stroke="var(--pc-line)" stroke-width="1.6" opacity=".5"/><line x1="32" y1="32" x2="47.39" y2="47.39" stroke="var(--pc-line)" stroke-width="1.6" opacity=".5"/><line x1="32" y1="32" x2="26.37" y2="53.02" stroke="var(--pc-line)" stroke-width="1.6" opacity=".5"/><line x1="32" y1="32" x2="10.98" y2="37.63" stroke="var(--pc-line)" stroke-width="1.6" opacity=".5"/><line x1="32" y1="32" x2="16.61" y2="16.61" stroke="var(--pc-line)" stroke-width="1.6" opacity=".5"/></g><g class="pc-cross"><line x1="37.63" y1="10.98" x2="47.39" y2="47.39" stroke="var(--pc-line)" stroke-width="1.1" opacity=".18"/><line x1="53.02" y1="26.37" x2="26.37" y2="53.02" stroke="var(--pc-line)" stroke-width="1.1" opacity=".18"/><line x1="47.39" y1="47.39" x2="10.98" y2="37.63" stroke="var(--pc-line)" stroke-width="1.1" opacity=".18"/><line x1="26.37" y1="53.02" x2="16.61" y2="16.61" stroke="var(--pc-line)" stroke-width="1.1" opacity=".18"/><line x1="10.98" y1="37.63" x2="37.63" y2="10.98" stroke="var(--pc-line)" stroke-width="1.1" opacity=".18"/><line x1="16.61" y1="16.61" x2="53.02" y2="26.37" stroke="var(--pc-line)" stroke-width="1.1" opacity=".18"/></g><circle cx="32" cy="32" r="9.2" fill="var(--amber)" opacity=".08"/><circle class="pc-hub" cx="32" cy="32" r="5.12" fill="var(--amber)"/><g class="pc-orbit"><circle cx="37.63" cy="10.98" r="3.52" fill="var(--rust)"/><circle cx="53.02" cy="26.37" r="3.52" fill="var(--amber)"/><circle cx="47.39" cy="47.39" r="3.52" fill="var(--teal)"/><circle cx="26.37" cy="53.02" r="3.52" fill="var(--rust)"/><circle cx="10.98" cy="37.63" r="3.52" fill="var(--teal)"/><circle cx="16.61" cy="16.61" r="3.52" fill="var(--amber)"/></g></svg>
-      <span class="lp-wordmark" translate="no" aria-hidden="true">PARA<span class="lp-cosm">COSM</span></span>
-    </a>
-    <nav class="lp-nav" aria-label="Main">
-      <a href="/sim" data-lp-demo="header">Demo</a>
-      <a href="/docs" class="lp-wide">Docs</a>
-      <a href="https://github.com/framerslab/paracosm" class="lp-wide">GitHub</a>
-      <button class="lp-look" id="theme-toggle" type="button" aria-label="Switch to the light look"></button>
-    </nav>
-  </div>
-  <p class="lp-look-note" role="status" aria-live="polite"></p>
-</header>
+<!-- The one header of every page, written by the server from assets/site-header.js. -->
+__SITE_SKIP__
+__SITE_HEADER__
 
 
 <main id="main-content">
@@ -190,7 +183,7 @@
       <p class="lp-copy-status" role="status"></p>
     </div>
     <ul class="lp-trust">
-      <li>Open-source simulation engine in TypeScript</li>
+      <li><a href="https://github.com/framerslab/paracosm">Open-source simulation engine in TypeScript</a></li>
       <li>Apache-2.0</li>
       <li>Built on <a href="https://agentos.sh">AgentOS</a></li>
       <li><a href="https://www.npmjs.com/package/paracosm" aria-label="Paracosm on npm" translate="no">v__PARACOSM_VERSION__ on npm</a></li>

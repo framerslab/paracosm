@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import type { ScenarioClientPayload } from '../../hooks/useScenario';
-import type { DashboardTab } from '../../tab-routing';
-import { TabBar } from './TabBar';
+import { createDashboardTabHref, createSettingsKeyHref, type DashboardTab } from '../../tab-routing';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
-import { HOME_NAME, HOW_IT_WORKS, NO_FREE_RUNS, SWITCH_TO_DARK, SWITCH_TO_LIGHT } from './frameWords';
-import { useRowFit } from './useRowFit';
+import { mountSiteHeader, siteHeaderHtml, type SiteHeaderHandle } from '../../../../../assets/site-header.js';
+import '../../../../../assets/site-header.css';
 import { useVisitorState } from './visitorState';
 import styles from './TopBar.module.scss';
 
@@ -30,9 +30,10 @@ interface TopBarProps {
    */
   onRunActionsOpen?: () => void;
   /**
-   * Opens and closes the How it works card. The key shows where this is
-   * given, says whether the card is open, and is reached through
-   * `howItWorksKeyRef`, which the card stands under and returns focus to.
+   * Opens and closes the How it works card. The header's key says whether
+   * the card is open; `howItWorksKeyRef` holds the key the card stands under
+   * and returns focus to: How it works where the row shows it, else MORE,
+   * whose menu holds How it works on a narrow row.
    */
   onHowItWorks: () => void;
   howItWorksOpen?: boolean;
@@ -49,30 +50,63 @@ interface TopBarProps {
   runExists: boolean;
 }
 
-function LookMark({ dark }: { dark: boolean }) {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" className={styles.glyph}
-      fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-      {dark ? (
-        <>
-          <circle cx="12" cy="12" r="4" />
-          <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M19 5l-1.5 1.5m-11 11L5 19" />
-        </>
-      ) : <path d="M21 13.2A9.1 9.1 0 0 1 10.8 3a9.1 9.1 0 1 0 10.2 10.2Z" />}
-    </svg>
-  );
-}
-
-/** Shows the shared dashboard controls and the visitor's payer or quota. */
+/**
+ * The dashboard's header: the one header of every page (assets/site-header.js),
+ * the same markup the server writes into the landing page and the API docs,
+ * with the dashboard's tabs, How it works, the look and the visitor's state
+ * moved through its hooks. The run's actions stand in its slot while a run
+ * is on screen.
+ */
 export function TopBar({
   activeTab, onTabChange, scenario, hasEvents, onSave, onClear, onWipeServer, onRunActionsOpen,
   onHowItWorks, howItWorksOpen = false, howItWorksKeyRef, onCopy, onShareViz, runExists,
 }: TopBarProps) {
-  const { resolved, setTheme } = useTheme();
-  const dark = resolved === 'dark';
+  const { setTheme } = useTheme();
   const visitor = useVisitorState();
-  const row = useRef<HTMLDivElement>(null);
-  const fold = useRowFit(row, 4);
+  const host = useRef<HTMLDivElement>(null);
+  const header = useRef<SiteHeaderHandle | null>(null);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  // The markup is written once; the open tab, the state and How it works
+  // move through the header's update, so focus stays where it is.
+  const [html] = useState(() => siteHeaderHtml({ page: 'sim', current: activeTab, status: null }));
+  const latest = useRef({ onTabChange, onHowItWorks, howItWorksOpen, setTheme, chat: scenario.policies.characterChat });
+  latest.current = { onTabChange, onHowItWorks, howItWorksOpen, setTheme, chat: scenario.policies.characterChat };
+
+  useLayoutEffect(() => {
+    const bar = host.current?.querySelector<HTMLElement>('.sh-bar');
+    if (!bar) return undefined;
+    const keyRef = howItWorksKeyRef as MutableRefObject<HTMLElement | null> | undefined;
+    const handle = mountSiteHeader(bar, {
+      onTab: tab => latest.current.onTabChange(tab),
+      tabHref: tab => (tab === 'about' ? '/' : createDashboardTabHref(window.location.href, tab)),
+      onHowItWorks: anchor => {
+        if (keyRef) keyRef.current = anchor;
+        latest.current.onHowItWorks();
+      },
+      onLook: to => latest.current.setTheme(to),
+      onStatus: () => {
+        latest.current.onTabChange('settings');
+        window.history.replaceState({}, '', createSettingsKeyHref(window.location.href));
+      },
+      // MORE's menu holds How it works on a narrow row: opening the menu closes the card.
+      onMenuOpen: () => {
+        if (latest.current.howItWorksOpen) latest.current.onHowItWorks();
+      },
+      showChat: () => latest.current.chat,
+    });
+    header.current = handle;
+    if (keyRef) keyRef.current = handle.how;
+    setSlot(handle.slot);
+    return () => {
+      handle.destroy();
+      header.current = null;
+    };
+    // The header mounts once; `latest` carries the newest props into its hooks.
+  }, []);
+
+  useLayoutEffect(() => {
+    header.current?.update({ current: activeTab, status: visitor, howOpen: howItWorksOpen });
+  }, [activeTab, visitor, howItWorksOpen]);
 
   const [overflowOpen, setOverflowOpen] = useState(false);
   const overflowRootRef = useRef<HTMLDivElement | null>(null);
@@ -127,133 +161,91 @@ export function TopBar({
     actions[next]?.focus();
   }
 
-  return (
-    <header role="banner" className={styles.bar}>
-      <div ref={row} data-row="Header" data-row-fold={fold} className={styles.row}>
-        <a href="/" aria-label={HOME_NAME} className={styles.home}>
-          <span className={styles.logo}>
-            <img src="/favicon.svg" alt="" width="24" height="24" className={styles.glyph} />
-            <span className={`pc-logo-glow ${styles.logoGlow}`} aria-hidden="true" />
-          </span>
-          <span className={styles.wordmark} translate="no">
-            PARA<span data-read-exception="wordmark" className={styles.accent}>COSM</span>
-          </span>
-        </a>
-        <div className={styles.sections}>
-          <TabBar active={activeTab} onTabChange={onTabChange} scenario={scenario}
-            moreFirstLine={visitor?.long ?? null} headerFold={fold} />
-        </div>
-        <div className={styles.visitor} role="status" aria-live="polite" aria-atomic="true"
-          data-reserve-long={NO_FREE_RUNS.long} data-reserve-short={NO_FREE_RUNS.short}>
-          <span className={styles.shortState}>{visitor?.short}</span>
-          <span className={styles.longState}>{visitor?.long}</span>
-        </div>
-        <div className={styles.actions}>
-          <button
-            ref={howItWorksKeyRef}
-            type="button"
-            onClick={onHowItWorks}
-            className={`${styles.button} ${styles.help}`}
-            aria-label={HOW_IT_WORKS}
-            aria-expanded={howItWorksOpen}
-            aria-haspopup="dialog"
-          >
-            <span className={styles.helpLabel}>{HOW_IT_WORKS}</span>
-            <svg aria-hidden="true" viewBox="0 0 24 24" className={`${styles.helpIcon} ${styles.glyph}`}
-              fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-              <path d="M9 8a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.3-1.5 2.4v1m0 4h.01" />
-            </svg>
-          </button>
-          {runExists && (
-            <div ref={overflowRootRef} className={styles.overflowAnchor}>
-              <button
-                type="button"
-                onClick={() => setOverflowOpen(o => !o)}
-                aria-haspopup="menu"
-                aria-expanded={overflowOpen}
-                aria-label={overflowOpen ? 'Close run actions' : 'Open run actions menu'}
-                title="Save · Share · Copy · Wipe"
-                className={styles.iconButton}
-              >
-                ⋯
-              </button>
-              {overflowOpen && (
-                <div
-                  ref={overflowMenuRef}
-                  role="menu"
-                  tabIndex={-1}
-                  className={styles.overflowMenu}
-                  onKeyDown={moveInRunActions}
-                >
-                  {hasEvents && onSave && (
-                    <button
-                      role="menuitem"
-                      type="button"
-                      onClick={() => { setOverflowOpen(false); onSave(); }}
-                      className={styles.overflowItem}
-                      title="Export simulation data as .json"
-                    >
-                      Save
-                    </button>
-                  )}
-                  {hasEvents && onShareViz && (
-                    <button
-                      role="menuitem"
-                      type="button"
-                      onClick={() => { setOverflowOpen(false); onShareViz(); }}
-                      className={styles.overflowItem}
-                      title="Copy a deep link that opens this run on the visualization tab"
-                    >
-                      Share viz link
-                    </button>
-                  )}
-                  {hasEvents && onCopy && (
-                    <button
-                      role="menuitem"
-                      type="button"
-                      onClick={() => { setOverflowOpen(false); onCopy(); }}
-                      className={styles.overflowItem}
-                      title="Copy simulation summary to clipboard"
-                    >
-                      Copy
-                    </button>
-                  )}
-                  {onClear && (
-                    <button
-                      role="menuitem"
-                      type="button"
-                      onClick={() => { setOverflowOpen(false); onClear(); }}
-                      className={styles.overflowItem}
-                      title="Clear in-browser simulation buffer + cached events, and let go of this browser's run on the server, stopping it if it is running. Run history, saved sessions and output files are kept."
-                    >
-                      Clear local data
-                    </button>
-                  )}
-                  {onWipeServer && (
-                    <button
-                      role="menuitem"
-                      type="button"
-                      onClick={() => { setOverflowOpen(false); onWipeServer(); }}
-                      className={styles.overflowItem}
-                      title="Delete the server's stored runs, saved sessions and run output files, for every visitor. Pages showing a finished run this server holds, this one included, empty their view of it."
-                    >
-                      Delete server data
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
+  const runActions = runExists ? (
+    <div ref={overflowRootRef} className={styles.overflowAnchor}>
+      <button
+        type="button"
+        onClick={() => setOverflowOpen(o => !o)}
+        aria-haspopup="menu"
+        aria-expanded={overflowOpen}
+        aria-label={overflowOpen ? 'Close run actions' : 'Open run actions menu'}
+        title="Save · Share · Copy · Wipe"
+        className={styles.iconButton}
+      >
+        ⋯
+      </button>
+      {overflowOpen && (
+        <div
+          ref={overflowMenuRef}
+          role="menu"
+          tabIndex={-1}
+          className={styles.overflowMenu}
+          onKeyDown={moveInRunActions}
+        >
+          {hasEvents && onSave && (
+            <button
+              role="menuitem"
+              type="button"
+              onClick={() => { setOverflowOpen(false); onSave(); }}
+              className={styles.overflowItem}
+              title="Export simulation data as .json"
+            >
+              Save
+            </button>
           )}
-          <button
-            type="button"
-            onClick={() => setTheme(dark ? 'light' : 'dark')}
-            className={`${styles.button} ${styles.iconButton}`}
-            aria-label={dark ? SWITCH_TO_LIGHT : SWITCH_TO_DARK}
-          >
-            <LookMark dark={dark} />
-          </button>
+          {hasEvents && onShareViz && (
+            <button
+              role="menuitem"
+              type="button"
+              onClick={() => { setOverflowOpen(false); onShareViz(); }}
+              className={styles.overflowItem}
+              title="Copy a deep link that opens this run on the visualization tab"
+            >
+              Share viz link
+            </button>
+          )}
+          {hasEvents && onCopy && (
+            <button
+              role="menuitem"
+              type="button"
+              onClick={() => { setOverflowOpen(false); onCopy(); }}
+              className={styles.overflowItem}
+              title="Copy simulation summary to clipboard"
+            >
+              Copy
+            </button>
+          )}
+          {onClear && (
+            <button
+              role="menuitem"
+              type="button"
+              onClick={() => { setOverflowOpen(false); onClear(); }}
+              className={styles.overflowItem}
+              title="Clear in-browser simulation buffer + cached events, and let go of this browser's run on the server, stopping it if it is running. Run history, saved sessions and output files are kept."
+            >
+              Clear local data
+            </button>
+          )}
+          {onWipeServer && (
+            <button
+              role="menuitem"
+              type="button"
+              onClick={() => { setOverflowOpen(false); onWipeServer(); }}
+              className={styles.overflowItem}
+              title="Delete the server's stored runs, saved sessions and run output files, for every visitor. Pages showing a finished run this server holds, this one included, empty their view of it."
+            >
+              Delete server data
+            </button>
+          )}
         </div>
-      </div>
-    </header>
+      )}
+    </div>
+  ) : null;
+
+  return (
+    <>
+      <div ref={host} className={styles.host} dangerouslySetInnerHTML={{ __html: html }} />
+      {slot && runActions ? createPortal(runActions, slot) : null}
+    </>
   );
 }

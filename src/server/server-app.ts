@@ -92,6 +92,7 @@ import type { RunScope } from './stores/run-history.js';
 import { createWaitlistStore } from './stores/waitlist.js';
 import { handleWaitlistClosed } from './routes/waitlist.js';
 import { handlePublicDemoRoute } from './routes/public-demo.js';
+import { freeRuns, NO_FREE_RUNS, SERVER_KEYS, siteHeaderHtml, siteSkipHtml, type SiteHeaderState } from '../../assets/site-header.js';
 import { handlePlatformApiRoute } from './routes/platform-api.js';
 import { validateForkSetupPreconditions } from './fork-preconditions.js';
 import { fetchSeedFromUrl } from '../cli/fetch-seed-url.js';
@@ -5225,6 +5226,20 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       return;
     }
 
+    /**
+     * The visitor's state the header's status shows on the pages the server
+     * writes whole (the landing page and the API docs), in the order the
+     * dashboard reads it (src/dashboard/src/components/layout/visitorState.ts):
+     * a server on its own keys says so; the hosted demo says how many free
+     * runs the visitor's address has left today, without spending one.
+     */
+    const headerState = (request: IncomingMessage): SiteHeaderState | null => {
+      if (serverMode !== 'hosted_demo') return SERVER_KEYS;
+      if (!rateLimiter) return null;
+      const { remaining } = rateLimiter.check(IpRateLimiter.getIp(request, clientIpHeader));
+      return remaining === 0 ? NO_FREE_RUNS : freeRuns(remaining);
+    };
+
     // Landing page at /
     if (pathname === '/' || pathname === '/index.html') {
       const landingPath = resolve(__dirname, '../dashboard/landing.html');
@@ -5245,10 +5260,15 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         const runWords = runHref === '/sim' ? 'Open the demo' : 'Open this run in the demo';
         const keyLine = serverMode === 'hosted_demo' ? `A free run, about ${freeRun.written} minutes` : 'Runs on this server’s API keys.';
         const keySpoken = serverMode === 'hosted_demo' ? `a free run, about ${freeRun.spoken} minutes` : 'runs on this server’s API keys';
+        // The one header of every page, with the visitor's free-run state
+        // read as the dashboard reads it.
+        const header = siteHeaderHtml({ page: 'landing', status: headerState(req) });
         const page = readFileSync(landingPath, 'utf-8').replace(
           /__PARACOSM_VERSION__/g,
           PARACOSM_VERSION,
-        ).replaceAll('__VISITOR_KEY_IDLE_MINUTES__', String(visitorKeyIdleMinutes))
+        ).replaceAll('__SITE_SKIP__', () => siteSkipHtml('lp-title'))
+          .replaceAll('__SITE_HEADER__', () => header)
+          .replaceAll('__VISITOR_KEY_IDLE_MINUTES__', String(visitorKeyIdleMinutes))
           .replaceAll('__LANDING_RUN_HREF__', runHref)
           .replaceAll('__LANDING_RUN_WORDS__', runWords)
           .replaceAll('__LANDING_KEY_LINE__', keyLine)
@@ -5334,104 +5354,41 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             // TypeDoc toolbar + page title hidden via CSS (kept in DOM so JS doesn't crash)
             // Add our CSS override + fonts + favicon + inline mobile styles
             html = html.replace('</head>',
-              `<link rel="icon" href="/favicon.png" sizes="32x32"><link rel="icon" type="image/svg+xml" href="/icon.svg"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link href="/brand/fonts/fonts.css" rel="stylesheet"><link rel="stylesheet" href="/docs/assets/paracosm-override.css">
+              `<link rel="icon" href="/favicon.png" sizes="32x32"><link rel="icon" type="image/svg+xml" href="/icon.svg"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link href="/brand/fonts/fonts.css" rel="stylesheet"><link rel="stylesheet" href="/docs/assets/paracosm-override.css"><link rel="stylesheet" href="/brand/site-header.css?v=${PARACOSM_VERSION}">
+<script>
+// The look a visitor chose on any page holds here: paracosm-theme first,
+// then the docs' own choice, then the system's.
+(function(){var r=document.documentElement,s=null,t=null;try{s=localStorage.getItem('paracosm-theme');t=localStorage.getItem('tsd-theme')}catch(e){}
+if(s==='light'||s==='dark'){try{localStorage.setItem('tsd-theme',s)}catch(e){}}else{s=(t==='light'||t==='dark')?t:(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}
+r.dataset.theme=s;r.classList.toggle('light',s==='light');r.style.colorScheme=s;})();
+</script>
 <style>
-/* Hamburger button (hidden on desktop) */
-.pdh-hamburger{display:none;background:none;border:1px solid var(--color-text-aside);border-radius:6px;width:32px;height:32px;cursor:pointer;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:7px;flex-shrink:0;opacity:.6;transition:opacity .2s}
-.pdh-hamburger:hover{opacity:1}
-.pdh-hamburger span{display:block;width:16px;height:2px;background:var(--color-text);border-radius:1px;transition:transform .25s,opacity .25s}
-.pdh-hamburger.open span:nth-child(1){transform:translateY(6px) rotate(45deg)}
-.pdh-hamburger.open span:nth-child(2){opacity:0}
-.pdh-hamburger.open span:nth-child(3){transform:translateY(-6px) rotate(-45deg)}
-/* Mobile nav dropdown (site links, not API sidebar) */
-.pdh-mobile-nav{display:none;position:fixed;top:44px;left:0;right:0;z-index:99999;background:var(--color-background);border-bottom:1px solid var(--color-background-active);padding:8px 16px;flex-direction:column;gap:0}
-.pdh-mobile-nav.open{display:flex}
-.pdh-mobile-nav a{display:block;padding:12px 8px;font-size:15px;font-weight:500;color:var(--color-text-aside);text-decoration:none;border-bottom:1px solid var(--color-background-active);font-family:'Inter',system-ui,sans-serif}
-.pdh-mobile-nav a:last-child{border-bottom:none}
-.pdh-mobile-nav a:hover{color:var(--color-text)}
 @media(max-width:1100px){
   header.tsd-page-toolbar{height:0!important;overflow:hidden!important;visibility:hidden!important;padding:0!important;margin:0!important;border:none!important}
   .container-main{display:block!important;grid-template-columns:none!important}
   .col-sidebar{display:none!important}
-  .pdh-hamburger{display:flex}
-  .pdh-right a,.pdh-right .pdh-search{display:none!important}
-}
-/* Below 600px the AGENTOS tag, separator, and "API Reference vX" text
- * all squeeze between the brand and the theme/hamburger buttons,
- * forcing the version label to wrap onto 3 lines. The user is already
- * on /docs at that point so the breadcrumb is redundant — drop it. */
-@media(max-width:600px){
-  .pdh-tag,.pdh-sep,.pdh-current{display:none!important}
 }
 </style></head>`
             );
             // Inject nav header after <body>
             html = html.replace(/<body[^>]*>/, `$&
-<div class="paracosm-docs-header">
-  <div class="pdh-left">
-    <a href="/" style="display:flex;align-items:center;text-decoration:none" aria-label="Paracosm home">
-      <svg class="pdh-logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="22" height="22" style="margin-right:8px;flex-shrink:0;display:block" role="img" aria-label="Paracosm"><line x1="32" y1="32" x2="37.63" y2="10.98" stroke="var(--pc-line)" stroke-width="1.6" opacity=".5"/><line x1="32" y1="32" x2="53.02" y2="26.37" stroke="var(--pc-line)" stroke-width="1.6" opacity=".5"/><line x1="32" y1="32" x2="47.39" y2="47.39" stroke="var(--pc-line)" stroke-width="1.6" opacity=".5"/><line x1="32" y1="32" x2="26.37" y2="53.02" stroke="var(--pc-line)" stroke-width="1.6" opacity=".5"/><line x1="32" y1="32" x2="10.98" y2="37.63" stroke="var(--pc-line)" stroke-width="1.6" opacity=".5"/><line x1="32" y1="32" x2="16.61" y2="16.61" stroke="var(--pc-line)" stroke-width="1.6" opacity=".5"/><line x1="37.63" y1="10.98" x2="47.39" y2="47.39" stroke="var(--pc-line)" stroke-width="1.1" opacity=".18"/><line x1="53.02" y1="26.37" x2="26.37" y2="53.02" stroke="var(--pc-line)" stroke-width="1.1" opacity=".18"/><line x1="47.39" y1="47.39" x2="10.98" y2="37.63" stroke="var(--pc-line)" stroke-width="1.1" opacity=".18"/><line x1="26.37" y1="53.02" x2="16.61" y2="16.61" stroke="var(--pc-line)" stroke-width="1.1" opacity=".18"/><line x1="10.98" y1="37.63" x2="37.63" y2="10.98" stroke="var(--pc-line)" stroke-width="1.1" opacity=".18"/><line x1="16.61" y1="16.61" x2="53.02" y2="26.37" stroke="var(--pc-line)" stroke-width="1.1" opacity=".18"/><circle cx="32" cy="32" r="9.2" fill="var(--pc-amber)" opacity=".08"/><circle cx="32" cy="32" r="5.12" fill="var(--pc-amber)"/><circle cx="37.63" cy="10.98" r="3.52" fill="var(--pc-rust)"/><circle cx="53.02" cy="26.37" r="3.52" fill="var(--pc-amber)"/><circle cx="47.39" cy="47.39" r="3.52" fill="var(--pc-teal)"/><circle cx="26.37" cy="53.02" r="3.52" fill="var(--pc-rust)"/><circle cx="10.98" cy="37.63" r="3.52" fill="var(--pc-teal)"/><circle cx="16.61" cy="16.61" r="3.52" fill="var(--pc-amber)"/></svg>
-      <span class="pdh-brand">PARA<span style="color:#e8b44a">COSM</span></span>
-    </a>
-    <a href="https://agentos.sh/en" target="_blank" rel="noopener" class="pdh-tag">AGENTOS</a>
-    <span class="pdh-sep">|</span>
-    <span class="pdh-current">API Reference v${PARACOSM_VERSION}</span>
-  </div>
-  <div class="pdh-right">
-    <a href="/">Home</a>
-    <a href="/sim">Simulation</a>
-    <a href="/docs">API Docs</a>
-    <a href="https://github.com/framerslab/paracosm" target="_blank" rel="noopener">GitHub</a>
-    <a href="https://www.npmjs.com/package/paracosm" target="_blank" rel="noopener">npm</a>
-    <button class="pdh-search" onclick="document.getElementById('tsd-search-trigger')?.click()" aria-label="Search docs"><svg width="14" height="14" viewBox="0 0 16 16" fill="none"><circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.5"/><line x1="11" y1="11" x2="15" y2="15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
-    <button class="pdh-theme" id="pdh-theme-toggle" aria-label="Toggle theme"></button>
-    <button class="pdh-hamburger" id="pdh-hamburger" aria-label="Toggle menu"><span></span><span></span><span></span></button>
-  </div>
+${siteSkipHtml('sh-page')}${siteHeaderHtml({ page: 'docs', status: headerState(req) })}
+<div class="pdh-first" id="sh-page" tabindex="-1">
+  <span class="pdh-current">API reference v${PARACOSM_VERSION}</span>
+  <button type="button" class="pdh-search" aria-label="Search the docs" onclick="document.getElementById('tsd-search-trigger')?.click()"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.5"/><line x1="11" y1="11" x2="15" y2="15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span>Search</span></button>
 </div>
-<div class="pdh-mobile-nav" id="pdh-mobile-nav">
-  <a href="/">Home</a>
-  <a href="/sim">Simulation</a>
-  <a href="/docs">API Docs</a>
-  <a href="https://github.com/framerslab/paracosm" target="_blank" rel="noopener">GitHub</a>
-  <a href="https://www.npmjs.com/package/paracosm" target="_blank" rel="noopener">npm</a>
-  <a href="https://agentos.sh/en" target="_blank" rel="noopener">AgentOS</a>
-  <a href="https://wilds.ai/discord" target="_blank" rel="noopener">Discord</a>
-</div>
+<script type="module">
+import { mountSiteHeader } from '/brand/site-header.js?v=${PARACOSM_VERSION}';
+const bar = document.querySelector('.sh-bar');
+if (bar) mountSiteHeader(bar);
+</script>
 <script>
 (function(){
   // Search: intercept showModal -> show() so CSS can position it as popover
   var d=document.getElementById('tsd-search');
   if(d){
-    d.showModal=function(){d.show();d.style.position='fixed';d.style.top='54px';d.style.right='24px';d.style.left='auto';d.style.bottom='auto';d.style.width='420px';d.style.maxWidth='calc(100vw - 48px)';d.style.maxHeight='480px';d.style.margin='0';d.style.borderRadius='8px';d.style.boxShadow='0 12px 40px rgba(0,0,0,.5)';d.style.zIndex='99999';var i=d.querySelector('input');if(i)i.focus();};
+    d.showModal=function(){var b=document.querySelector('.sh-bar');d.show();d.style.position='fixed';d.style.top=Math.round((b?b.getBoundingClientRect().bottom:56)+8)+'px';d.style.right='24px';d.style.left='auto';d.style.bottom='auto';d.style.width='420px';d.style.maxWidth='calc(100vw - 48px)';d.style.maxHeight='480px';d.style.margin='0';d.style.borderRadius='8px';d.style.boxShadow='0 12px 40px rgba(0,0,0,.5)';d.style.zIndex='99999';var i=d.querySelector('input');if(i)i.focus();};
     document.addEventListener('click',function(e){if(d.open&&!d.contains(e.target)&&!e.target.closest('.pdh-search'))d.close();});
-  }
-  // Theme toggle
-  var btn=document.getElementById('pdh-theme-toggle');
-  if(btn){
-    function applyTheme(t){
-      document.documentElement.dataset.theme=t;
-      localStorage.setItem('tsd-theme',t);
-      btn.textContent=t==='dark'?'\\u2600':'\\u263D';
-    }
-    var saved=localStorage.getItem('tsd-theme')||'os';
-    if(saved==='os') saved=window.matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';
-    applyTheme(saved);
-    btn.addEventListener('click',function(){
-      var next=document.documentElement.dataset.theme==='dark'?'light':'dark';
-      applyTheme(next);
-    });
-  }
-  // Hamburger: toggle mobile nav dropdown
-  var hb=document.getElementById('pdh-hamburger');
-  var mn=document.getElementById('pdh-mobile-nav');
-  if(hb&&mn){
-    hb.addEventListener('click',function(){
-      hb.classList.toggle('open');
-      mn.classList.toggle('open');
-    });
-    mn.querySelectorAll('a').forEach(function(a){
-      a.addEventListener('click',function(){hb.classList.remove('open');mn.classList.remove('open');});
-    });
   }
   // a11y: typedoc renders <details><summary><a>...</a></summary></details>
   // for module accordion entries in the left nav. axe flags this as
@@ -5471,6 +5428,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
               `<div class="paracosm-docs-footer">
   <div class="pdf-links">
     <a href="https://agentos.sh/en">agentos.sh</a>
+    <a href="https://wilds.ai/discord">Discord</a>
     <a href="https://github.com/framerslab/paracosm">GitHub</a>
     <a href="https://www.npmjs.com/package/paracosm">npm</a>
     <a href="https://frame.dev">Frame.dev</a>
