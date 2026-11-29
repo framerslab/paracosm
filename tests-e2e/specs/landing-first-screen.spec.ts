@@ -929,7 +929,10 @@ test('Copy stays visible on a device that has a touchscreen as well as a mouse',
   // Playwright cannot report a fine primary pointer beside a coarse one, so
   // this reads the served stylesheet: every rule that hides Copy must exclude
   // devices with any coarse pointer.
-  const css = await (await request.get(`${BASE}/assets/landing.css`)).text();
+  const sheet = await request.get(`${BASE}/brand/landing.css`);
+  expect(sheet.status(), 'the server sends the landing stylesheet the page links').toBe(200);
+  expect(sheet.headers()['content-type']).toContain('text/css');
+  const css = await sheet.text();
   const hiding = [...css.matchAll(/@media([^{]+)\{[^@]*?\.lp-copy\s*\{[^}]*opacity:\s*0/g)].map(match => match[1].trim());
   expect(hiding.length, 'one media rule hides Copy until hover or focus').toBe(1);
   expect(hiding[0].replace(/\s+/g, '')).toContain('not(any-pointer:coarse)');
@@ -938,7 +941,10 @@ test('Copy stays visible on a device that has a touchscreen as well as a mouse',
 test('the nameplate mark has a size in a browser without the cap unit', async ({ request }) => {
   // Safari before 17.2 drops both cap declarations; with nothing before them
   // the inline SVG fell back to its default replaced size and stretched the row.
-  const css = await (await request.get(`${BASE}/assets/landing.css`)).text();
+  const sheet = await request.get(`${BASE}/brand/landing.css`);
+  expect(sheet.status(), 'the server sends the landing stylesheet the page links').toBe(200);
+  expect(sheet.headers()['content-type']).toContain('text/css');
+  const css = await sheet.text();
   const rule = css.match(/\.lp-hero-mark\s*\{([^}]*)\}/);
   expect(rule, 'the stylesheet sizes the nameplate mark').not.toBeNull();
   const declarations = rule![1].split(';').map(part => part.trim()).filter(Boolean);
