@@ -9,8 +9,8 @@
  * to N are the run's turns, each leader's colony side by side with the turn's
  * event, the leader's decision, its outcome and the tools the departments
  * forged; the last frame is the verdict. It plays once by itself when it
- * comes into view and stops at the verdict; under reduced motion it rests on
- * the verdict until a press.
+ * can be paused with the key fully in view and stops at the verdict. Under
+ * reduced motion it rests on the verdict until a press.
  *
  * Each event follows the fixed contract of src/analytics/first-screen-events.ts
  * and goes through the site's count route as the landing page's, under the
@@ -158,6 +158,8 @@
   var frame = doc.getElementById('lp-replay');
   if (!frame) return;
 
+  var replayHead = frame.querySelector('.lp-replay-head');
+  var turnPanel = frame.querySelector('.lp-turn-panel');
   var stage = frame.querySelector('.lp-stage');
   var figuresLine = frame.querySelector('.lp-replay-figures');
   var statusFigures = frame.querySelector('.lp-status-figures');
@@ -183,6 +185,8 @@
   };
 
   var run = null;
+  var turnContents = [];
+  var layoutReserved = false;
   var at = 0;
   var timer = 0;
   var playing = false;
@@ -326,39 +330,88 @@
   }
 
   function verdictWords() {
-    var winner = run.verdict.winner;
-    var w = run.leaders[0].name === winner ? 0 : 1;
-    var other = 1 - w;
-    var words = 'Verdict: ' + winner + '. ' + winner + '’s colony ends with ' + run.verdict.population[w] +
-      ' people and ' + run.leaders[other].name + '’s with ' + run.verdict.population[other] + '. ' +
-      'Where they split: turn ' + run.verdict.splitTurn + '.';
+    var verdict = run.verdict;
+    var a = run.leaders[0].name;
+    var b = run.leaders[1].name;
+    var legacyTie = !verdict.winnerCode && verdict.winner === 'Tie' && a !== 'Tie' && b !== 'Tie';
+    var words;
+    if (verdict.winnerCode === 'tie' || legacyTie) {
+      words = 'Verdict: Tie. ' + a + '’s colony ends with ' + verdict.population[0] +
+        ' people and ' + b + '’s with ' + verdict.population[1] + '. ';
+    } else {
+      var firstWon = verdict.winnerCode ? verdict.winnerCode === 'A' : verdict.winner === a;
+      var w = firstWon ? 0 : 1;
+      var other = 1 - w;
+      var winner = verdict.winnerCode ? run.leaders[w].name : verdict.winner;
+      words = 'Verdict: ' + winner + '. ' + winner + '’s colony ends with ' + verdict.population[w] +
+        ' people and ' + run.leaders[other].name + '’s with ' + verdict.population[other] + '. ';
+    }
+    words += 'Where they split: turn ' + verdict.splitTurn + '.';
     if (run.verdict.eventSplitTurn && run.verdict.eventSplitTurn !== run.verdict.splitTurn) {
       words += ' Their event directors write different crises from turn ' + run.verdict.eventSplitTurn + '.';
     }
     return words;
   }
 
+  function drawTurn(current) {
+    var sides = el('div', 'lp-sides');
+    sides.appendChild(drawSide(0, current.sides[0], current.turn));
+    sides.appendChild(drawSide(1, current.sides[1], current.turn));
+    return sides;
+  }
+
+  function statusWords(index) {
+    var current = run.frames[Math.min(index, run.turns) - 1];
+    var year = current ? current.year : run.start.year;
+    var cost = current ? current.cost : { usd: 0, tokens: 0 };
+    return (index === last() ? 'VERDICT' : 'T' + index) + ' · Y' + year + ' · ' + money(cost.usd) + ' · ' + thousands(cost.tokens);
+  }
+
+  function drawContent(index) {
+    stage.replaceChildren(turnContents[Math.min(index, run.turns)]);
+    verdictLine.hidden = index !== last();
+    statusFigures.textContent = statusWords(index);
+  }
+
+  /** Reserve the tallest turn and status at the current width, including the verdict. */
+  function reserveTurnHeight() {
+    turnPanel.style.removeProperty('min-height');
+    replayHead.style.removeProperty('min-height');
+    var turnHeight = 0;
+    var headHeight = 0;
+    for (var i = 0; i <= last(); i++) {
+      drawContent(i);
+      turnHeight = Math.max(turnHeight, turnPanel.getBoundingClientRect().height);
+      headHeight = Math.max(headHeight, replayHead.getBoundingClientRect().height);
+    }
+    drawContent(at);
+    turnPanel.style.minHeight = turnHeight + 'px';
+    replayHead.style.minHeight = headHeight + 'px';
+  }
+
+  function preparePlayback() {
+    if (layoutReserved) return;
+    layoutReserved = true;
+    reserveTurnHeight();
+    var stageWidth = stage.getBoundingClientRect().width;
+    var resize = function () {
+      var width = stage.getBoundingClientRect().width;
+      if (width === stageWidth) return;
+      stageWidth = width;
+      reserveTurnHeight();
+    };
+    if (typeof ResizeObserver === 'function') {
+      new ResizeObserver(resize).observe(stage);
+    } else {
+      window.addEventListener('resize', resize);
+    }
+    if (doc.fonts && doc.fonts.status === 'loading') doc.fonts.ready.then(reserveTurnHeight);
+  }
+
   function draw(index, announce) {
     at = Math.max(0, Math.min(last(), index));
-    var turn = Math.min(at, run.turns);
-    stage.replaceChildren();
-    if (at === 0) {
-      stage.appendChild(drawStart());
-    } else {
-      var sides = el('div', 'lp-sides');
-      var current = run.frames[turn - 1];
-      sides.appendChild(drawSide(0, current.sides[0], turn));
-      sides.appendChild(drawSide(1, current.sides[1], turn));
-      stage.appendChild(sides);
-    }
+    drawContent(at);
     var atVerdict = at === last();
-    verdictLine.hidden = !atVerdict;
-    verdictLine.textContent = atVerdict ? verdictWords() : '';
-
-    var year = at === 0 ? run.start.year : run.frames[turn - 1].year;
-    var cost = at === 0 ? { usd: 0, tokens: 0 } : run.frames[turn - 1].cost;
-    statusFigures.textContent = (atVerdict ? 'VERDICT' : 'T' + at) + ' · Y' + year + ' · ' + money(cost.usd) + ' · ' + thousands(cost.tokens);
-
     range.value = String(at);
     range.setAttribute('aria-valuetext', atVerdict ? 'Verdict' : 'Turn ' + at + ' of ' + run.turns);
     previousKey.disabled = at === 0;
@@ -405,8 +458,51 @@
     send('lp_replay', { action: 'step', motion: motion }, true);
   }
 
+  function watchForPause(begin) {
+    var header = doc.querySelector('.lp-bar');
+    var watch = typeof IntersectionObserver === 'function' ? new IntersectionObserver(check, { threshold: 1 }) : null;
+    var covers = typeof ResizeObserver === 'function' ? new ResizeObserver(check) : null;
+
+    function stop() {
+      if (watch) watch.disconnect();
+      if (covers) covers.disconnect();
+      window.removeEventListener('scroll', check);
+      window.removeEventListener('resize', check);
+      window.removeEventListener('paracosm:consent-ready', watchConsent);
+    }
+
+    function check() {
+      if (started || stepped) return stop();
+      var key = playKey.getBoundingClientRect();
+      var top = header ? Math.max(0, header.getBoundingClientRect().bottom) : 0;
+      var bottom = root.clientHeight;
+      var consentBar = doc.getElementById('pcc');
+      if (consentBar && !consentBar.hidden) bottom = Math.min(bottom, consentBar.getBoundingClientRect().top);
+
+      // Intersections include the areas covered by fixed and sticky bars.
+      if (!key.width || !key.height || key.top < top || key.bottom > bottom || key.left < 0 || key.right > root.clientWidth) return;
+      stop();
+      begin();
+    }
+
+    function watchConsent() {
+      var consentBar = doc.getElementById('pcc');
+      if (covers && consentBar) covers.observe(consentBar);
+      check();
+    }
+
+    window.addEventListener('scroll', check, { passive: true });
+    window.addEventListener('resize', check);
+    window.addEventListener('paracosm:consent-ready', watchConsent);
+    if (watch) watch.observe(playKey);
+    if (covers && header) covers.observe(header);
+    watchConsent();
+  }
+
   function setup(digest) {
     run = digest;
+    turnContents = [drawStart()].concat(run.frames.map(drawTurn));
+    verdictLine.textContent = verdictWords();
     figuresLine.textContent = run.scenario + ' · 2 leaders · ' + run.turns + ' turns · seed ' + run.seed;
     range.max = String(last());
     ticks.replaceChildren();
@@ -423,6 +519,7 @@
       }
       var again = at === last();
       if (again) draw(0, false);
+      preparePlayback();
       started = true;
       setPlaying(true);
       send('lp_replay', { action: again ? 'again' : 'play', motion: motion }, true);
@@ -436,13 +533,10 @@
       send('lp_replay', { action: 'step', motion: motion }, true);
     });
 
-    if (reduced) {
-      draw(last(), false);
-      setPlaying(false);
-      return;
-    }
-    draw(0, false);
+    draw(reduced ? last() : 0, false);
     setPlaying(false);
+    if (reduced) return;
+    preparePlayback();
     var begin = function () {
       if (started || stepped) return;
       started = true;
@@ -461,20 +555,7 @@
         countStart();
       }
     };
-    if (typeof IntersectionObserver === 'function') {
-      var watch = new IntersectionObserver(function (entries) {
-        for (var i = 0; i < entries.length; i++) {
-          if (entries[i].isIntersecting) {
-            watch.disconnect();
-            begin();
-            return;
-          }
-        }
-      }, { threshold: 0.25 });
-      watch.observe(frame);
-    } else {
-      begin();
-    }
+    watchForPause(begin);
   }
 
   function showProblem(kind) {
