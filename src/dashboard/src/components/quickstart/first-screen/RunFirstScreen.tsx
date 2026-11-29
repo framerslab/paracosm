@@ -15,7 +15,10 @@
  * which links to the draft and can clear it.
  *
  * The screen tells the page the run's turns, which the How it works card
- * names from any tab.
+ * names from any tab, and tells the Run tab's row whether a run is starting,
+ * whether the brief holds a draft, and the run line the row shows from
+ * 1,100 px. The brief is kept as this tab's draft, so a reload or Back keeps
+ * it; a landing prompt in the address comes first.
  *
  * The parts kept from the earlier screen (the launch error, the replay link
  * and the digital twin card) come in as children and stand after the first
@@ -28,7 +31,9 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { KEY_OVERRIDES_CHANGED } from '../../../hooks/useLastLaunchConfig';
 import { useScenarioContext, useScenarioReady } from '../../../App';
 import { readPromptFromUrl, SeedInput, type SeedInputProps } from '../SeedInput';
-import { effectiveTurns, payer, readLaunchSettings, safeLocalStorage } from './effectiveLaunch';
+import { readDraft, writeDraft } from '../builder-draft';
+import type { RunSectionLine } from '../RunSectionTabs';
+import { effectiveTurns, minutesForTurns, payer, readLaunchSettings, safeLocalStorage } from './effectiveLaunch';
 import { FictionalNote, FirstScreenNotes } from './FirstScreenNotes';
 import { formatResetTime } from './launchFailure';
 import { LeaderPair } from './LeaderPair';
@@ -41,7 +46,7 @@ import { SharedColonyPanel } from './SharedColonyPanel';
 import { StartBand, type RunEntry, type StartRun } from './StartBand';
 import { noFreeRunLeft, useServerFacts } from './useServerFacts';
 import { useRunSetup } from './useRunSetup';
-import { WRITE_YOUR_OWN } from './words';
+import { countOf, leadersCount, minutesFigure, WRITE_YOUR_OWN } from './words';
 import styles from './RunFirstScreen.module.scss';
 
 /** The shortest draft the paste form takes: a draft this long holds Start. */
@@ -53,11 +58,22 @@ export interface RunFirstScreenProps {
   onStart: StartRun;
   /** Compiles and runs the scenario written in Write your own scenario. */
   onSeedReady: SeedInputProps['onSeedReady'];
+  /** Told true from Start's press until the run opens or fails. */
+  onStarting?: (starting: boolean) => void;
+  /** Told whether the brief holds a draft. */
+  onDraft?: (holds: boolean) => void;
+  /** Told the run line the Run tab's row shows, once the scenario and its payer are known. */
+  onRunLine?: (line: RunSectionLine | null) => void;
   /** The kept parts of the earlier screen, shown after the first screen. */
   children?: ReactNode;
 }
 
-function FirstScreen({ entry, onStart, onSeedReady }: Pick<RunFirstScreenProps, 'entry' | 'onStart' | 'onSeedReady'>) {
+/** The brief a page opens with: a landing prompt in the address, else this tab's kept draft. */
+const firstBrief = (): string => readPromptFromUrl() || readDraft('simulation:write');
+
+type FirstScreenProps = Pick<RunFirstScreenProps, 'entry' | 'onStart' | 'onSeedReady' | 'onStarting' | 'onDraft' | 'onRunLine'>;
+
+function FirstScreen({ entry, onStart, onSeedReady, onStarting, onDraft, onRunLine }: FirstScreenProps) {
   const facts = useServerFacts();
   const scenario = useScenarioContext();
   const scenarioReady = useScenarioReady();
@@ -67,7 +83,12 @@ function FirstScreen({ entry, onStart, onSeedReady }: Pick<RunFirstScreenProps, 
   // no other scenario loads and the paste form starts no second run.
   const [starting, setStarting] = useState(false);
   // The paste form's draft, held here so Start can wait for it.
-  const [draft, setDraft] = useState(readPromptFromUrl);
+  const [draft, setDraft] = useState(firstBrief);
+  useEffect(() => {
+    writeDraft('simulation:write', draft);
+    onDraft?.(draft.trim().length > 0);
+  }, [draft, onDraft]);
+  useEffect(() => { onStarting?.(starting); }, [starting, onStarting]);
   const goToDraft = useRef<() => void>(() => undefined);
   const registerGoToDraft = useCallback((go: () => void) => { goToDraft.current = go; }, []);
 
@@ -87,7 +108,18 @@ function FirstScreen({ entry, onStart, onSeedReady }: Pick<RunFirstScreenProps, 
   // The run's turns, for the How it works card, once the scenario has loaded
   // and the server has said whose keys a run uses: the scenario line's rule.
   const payerKnown = who === 'own' || facts.adminConfig.status !== 'loading';
-  useTellRunTurns(scenarioReady && payerKnown ? effectiveTurns(facts, scenario, settings, who) : null);
+  const turns = scenarioReady && payerKnown ? effectiveTurns(facts, scenario, settings, who) : null;
+  useTellRunTurns(turns);
+
+  // The row's run line: the scenario and its leaders, then its turns, and on the host's keys about how long.
+  const scenarioName = scenario.labels.name;
+  const short = turns === null ? null : `${scenarioName} · ${leadersCount(runSize)}`;
+  const minutes = turns === null || who !== 'host' ? null : minutesForTurns(turns);
+  const whole = short === null || turns === null ? null
+    : [short, countOf(turns, 'turn', 'turns'), minutes === null ? null : `about ${minutesFigure(minutes)}\u00a0min`].filter(Boolean).join(' · ');
+  useEffect(() => {
+    onRunLine?.(short === null || whole === null ? null : { short, whole });
+  }, [short, whole, onRunLine]);
 
   // No free run left on the host's keys: the paste form says so above its key, with the reset time.
   const resetAt = facts.rateLimit.status === 'ready' ? facts.rateLimit.answer?.resetAt : undefined;
@@ -126,10 +158,10 @@ function FirstScreen({ entry, onStart, onSeedReady }: Pick<RunFirstScreenProps, 
   );
 }
 
-export function RunFirstScreen({ entry, onStart, onSeedReady, children }: RunFirstScreenProps) {
+export function RunFirstScreen({ entry, onStart, onSeedReady, onStarting, onDraft, onRunLine, children }: RunFirstScreenProps) {
   return (
     <>
-      <FirstScreen entry={entry} onStart={onStart} onSeedReady={onSeedReady} />
+      <FirstScreen entry={entry} onStart={onStart} onSeedReady={onSeedReady} onStarting={onStarting} onDraft={onDraft} onRunLine={onRunLine} />
       {children}
     </>
   );

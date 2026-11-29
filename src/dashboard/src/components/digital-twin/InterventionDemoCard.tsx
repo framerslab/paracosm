@@ -14,9 +14,14 @@
  * forwarded to the parent, which parks it and switches to the SIM tab so
  * DigitalTwinPanel renders the result.
  *
+ * The card stands on the Run tab's Digital twin tab. Its fields are kept as
+ * that tab's draft in this browser tab, so a reload or Back keeps them, and
+ * it tells the tab row whether it holds a draft and when a launch is pending.
+ *
  * @module paracosm/dashboard/digital-twin/InterventionDemoCard
  */
 import { useEffect, useRef, useState } from 'react';
+import { draftString, readDraftObject, writeDraft } from '../quickstart/builder-draft';
 import type { RunArtifact } from '../../../../engine/schema/index.js';
 import styles from './InterventionDemoCard.module.scss';
 import { emitLaunched } from '../../scenario-sync';
@@ -34,6 +39,10 @@ export interface InterventionDemoCardProps {
     subject: { id: string; name: string; profile?: Record<string, unknown> };
     intervention: { id: string; name: string; description: string; duration?: { value: number; unit: string } };
   }) => void | Promise<void>;
+  /** Told true from the Run press until the page has the run, false after. */
+  onLaunchPending?: (pending: boolean) => void;
+  /** Told whether the card's fields hold a draft. */
+  onDraft?: (holds: boolean) => void;
 }
 
 interface SubjectForm {
@@ -176,6 +185,55 @@ const PRESETS: Record<string, Preset> = {
   },
 };
 
+/** The card's fields as this tab keeps them. */
+interface TwinDraft {
+  subject: SubjectForm;
+  intervention: InterventionForm;
+  signalsJson: string;
+  activePreset: string | null;
+}
+
+const EMPTY_SIGNALS = '[]';
+
+/** The draft this tab keeps for the card, or null when it keeps none. */
+function readTwinDraft(): TwinDraft | null {
+  const draft = readDraftObject('twin');
+  if (!draft) return null;
+  const part = (name: string) => {
+    const value = draft[name];
+    return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  };
+  const subject = part('subject');
+  const intervention = part('intervention');
+  const preset = draft.activePreset;
+  return {
+    subject: {
+      id: draftString(subject, 'id', EMPTY_SUBJECT.id),
+      name: draftString(subject, 'name', EMPTY_SUBJECT.name),
+      description: draftString(subject, 'description', EMPTY_SUBJECT.description),
+      profileJson: draftString(subject, 'profileJson', EMPTY_SUBJECT.profileJson),
+    },
+    intervention: {
+      id: draftString(intervention, 'id', EMPTY_INTERVENTION.id),
+      name: draftString(intervention, 'name', EMPTY_INTERVENTION.name),
+      description: draftString(intervention, 'description', EMPTY_INTERVENTION.description),
+      durationValue: draftString(intervention, 'durationValue', EMPTY_INTERVENTION.durationValue),
+      durationUnit: draftString(intervention, 'durationUnit', EMPTY_INTERVENTION.durationUnit),
+      adherence: draftString(intervention, 'adherence', EMPTY_INTERVENTION.adherence),
+    },
+    signalsJson: draftString(draft, 'signalsJson', EMPTY_SIGNALS),
+    activePreset: typeof preset === 'string' && Object.hasOwn(PRESETS, preset) ? preset : null,
+  };
+}
+
+/** Whether the fields are the card's empty form. */
+function isEmptyDraft(draft: TwinDraft): boolean {
+  return draft.activePreset === null
+    && draft.signalsJson === EMPTY_SIGNALS
+    && JSON.stringify(draft.subject) === JSON.stringify(EMPTY_SUBJECT)
+    && JSON.stringify(draft.intervention) === JSON.stringify(EMPTY_INTERVENTION);
+}
+
 function safeParseJson(value: string, fallback: unknown): unknown {
   if (!value || !value.trim()) return fallback;
   try {
@@ -193,10 +251,11 @@ function newRunKey(): string {
 const CONNECTION_ERROR = 'Paracosm could not reach the server. Check your connection and try again.';
 const RUN_ERROR = 'The run failed on the server. Try again.';
 
-export function InterventionDemoCard({ onResult, onError, onRunStart }: InterventionDemoCardProps) {
-  const [subject, setSubject] = useState<SubjectForm>(EMPTY_SUBJECT);
-  const [intervention, setIntervention] = useState<InterventionForm>(EMPTY_INTERVENTION);
-  const [signalsJson, setSignalsJson] = useState<string>('[]');
+export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunchPending, onDraft }: InterventionDemoCardProps) {
+  const [kept] = useState(readTwinDraft);
+  const [subject, setSubject] = useState<SubjectForm>(kept?.subject ?? EMPTY_SUBJECT);
+  const [intervention, setIntervention] = useState<InterventionForm>(kept?.intervention ?? EMPTY_INTERVENTION);
+  const [signalsJson, setSignalsJson] = useState<string>(kept?.signalsJson ?? EMPTY_SIGNALS);
   const [running, setRunning] = useState(false);
   const [transportNotice, setTransportNotice] = useState<string>();
   const [runError, setRunError] = useState<string>();
@@ -206,7 +265,15 @@ export function InterventionDemoCard({ onResult, onError, onRunStart }: Interven
   }, [runError]);
 
   const [elapsedSec, setElapsedSec] = useState(0);
-  const [activePreset, setActivePreset] = useState<string | null>(null);
+  const [activePreset, setActivePreset] = useState<string | null>(kept?.activePreset ?? null);
+
+  // The fields are this tab's draft: kept for a reload or Back, and told to the tab row.
+  useEffect(() => {
+    const draft: TwinDraft = { subject, intervention, signalsJson, activePreset };
+    const empty = isEmptyDraft(draft);
+    writeDraft('twin', empty ? '' : JSON.stringify(draft));
+    onDraft?.(!empty);
+  }, [subject, intervention, signalsJson, activePreset, onDraft]);
 
   const loadPreset = (key: string) => {
     const p = PRESETS[key];
@@ -220,7 +287,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart }: Interven
   const clearForm = () => {
     setSubject(EMPTY_SUBJECT);
     setIntervention(EMPTY_INTERVENTION);
-    setSignalsJson('[]');
+    setSignalsJson(EMPTY_SIGNALS);
     setActivePreset(null);
   };
 
@@ -272,6 +339,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart }: Interven
     const reportFailure = (message: string) => {
       if (onError?.(message, runKey) !== false) setRunError(message);
     };
+    onLaunchPending?.(true);
     try {
       // Wait for the previous run's reset so its /clear cannot stop this run.
       await onRunStart?.({
@@ -284,6 +352,8 @@ export function InterventionDemoCard({ onResult, onError, onRunStart }: Interven
           duration: interventionPayload.duration,
         },
       });
+      // The page has the run: the Run tab's row is free again.
+      onLaunchPending?.(false);
 
       // Forget my keys may have run while /clear was out.
       const providerKeys = sessionProviderKeys(readTabKeyOverrides());
@@ -325,13 +395,14 @@ export function InterventionDemoCard({ onResult, onError, onRunStart }: Interven
     } finally {
       window.clearInterval(tick);
       setRunning(false);
+      onLaunchPending?.(false);
     }
   };
 
   return (
     <div className={styles.card}>
       <div className={styles.heading}>
-        <h3 className={styles.title}>Run a digital twin</h3>
+        <h2 className={styles.title}>Run a digital twin</h2>
         <span className={styles.eyebrow}>any subject · any intervention</span>
       </div>
       <p className={styles.copy}>

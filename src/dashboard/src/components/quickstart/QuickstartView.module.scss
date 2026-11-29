@@ -15,6 +15,51 @@
   }
 }
 
+// A Run tab's panel: Simulation or Digital twin, under the tab row. A
+// hidden panel leaves the layout and keeps its state.
+.runPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-inline-size: 0;
+
+  &[hidden] { display: none; }
+}
+
+// The Digital twin tab's heading and lead, in the first screen's column and
+// in the type of the scenario's name and its sentences.
+.twinHead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--frame-gap);
+  inline-size: 100%;
+  max-inline-size: var(--frame-column);
+  margin-inline: auto;
+}
+
+.twinHeading {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: var(--font-display);
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text-1);
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+
+.twinLead {
+  margin: 0;
+  max-inline-size: calc(85 * var(--frame-gap));
+  font-family: var(--sans);
+  font-size: var(--font-read-body);
+  line-height: 1.55;
+  font-weight: 400;
+  color: var(--text-1);
+  text-wrap: pretty;
+}
+
 .header {
   max-width: 640px;
   margin: 0 auto;

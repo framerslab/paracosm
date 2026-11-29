@@ -66,11 +66,15 @@ import { HowItWorksCard } from './components/quickstart/first-screen/HowItWorksC
 import { RunTurnsProvider } from './components/quickstart/first-screen/runTurns';
 import {
   createDashboardTabHref,
+  createRunSectionHref,
   createSettingsKeyHref,
   createToolLogHref,
   DASHBOARD_TABS,
   getDashboardTabAndSubFromHref,
+  getRunSectionFromHref,
+  withoutUnknownRunSection,
   type DashboardTab,
+  type RunSection,
 } from './tab-routing';
 import styles from './App.module.scss';
 
@@ -336,6 +340,21 @@ function AppContent() {
   const [settingsInitialSubTab, setSettingsInitialSubTab] = useState<'config' | 'log'>(
     initialRoute.tab === 'settings' && initialRoute.sub === 'log' ? 'log' : 'config',
   );
+  // The Run tab's section, Simulation or Digital twin: the address names it
+  // while Run is open, and the page keeps it while another tab is, so Run
+  // opens the section it last showed. An address with a `make` that names
+  // no section loses it and keeps the rest.
+  const [runSection, setRunSectionState] = useState<RunSection>(() => getRunSectionFromHref(window.location.href));
+  const runSectionRef = useRef(runSection);
+  useEffect(() => {
+    const cleaned = withoutUnknownRunSection(window.location.href);
+    if (cleaned) window.history.replaceState(window.history.state, '', cleaned);
+  }, []);
+  const chooseRunSection = useCallback((section: RunSection) => {
+    runSectionRef.current = section;
+    setRunSectionState(section);
+    window.history.replaceState(window.history.state, '', createRunSectionHref(window.location.href, section));
+  }, []);
   const setActiveTab = useCallback((tab: DashboardTab) => {
     if (tab === 'about') {
       window.location.href = '/';
@@ -343,7 +362,8 @@ function AppContent() {
     }
     if (tab === 'settings') setSettingsInitialSubTab('config');
     setActiveTabState(tab);
-    window.history.replaceState({}, '', createDashboardTabHref(window.location.href, tab));
+    const href = createDashboardTabHref(window.location.href, tab);
+    window.history.replaceState({}, '', tab === 'quickstart' && runSectionRef.current === 'twin' ? createRunSectionHref(href, 'twin') : href);
   }, []);
   const changeFrameTab = useCallback((tab: DashboardTab) => {
     if (tab !== activeTab) sendEvent('tab_change', { to: tab });
@@ -974,6 +994,9 @@ function AppContent() {
     twinRunKeyRef.current = null;
     setInterventionRunning(null);
     sse.leaveOwnRun();
+    // Back to the twin's own tab, where its card keeps the fields to try again.
+    runSectionRef.current = 'twin';
+    setRunSectionState('twin');
     setActiveTab('quickstart');
     toast('error', 'Digital twin failed', message);
     return true;
@@ -1164,6 +1187,8 @@ function AppContent() {
               >
                 <QuickstartView
                   entry={runEntry}
+                  section={runSection}
+                  onSection={chooseRunSection}
                   sse={sse}
                   sessionId={replaySessionId ?? undefined}
                   onRunStarted={leaveDigitalTwin}

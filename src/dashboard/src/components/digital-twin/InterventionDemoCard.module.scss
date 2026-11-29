@@ -22,14 +22,15 @@
   flex-wrap: wrap;
 }
 
-// "Run a digital twin" — sentence case.
+// "Run a digital twin": a section heading under the Digital twin tab's
+// heading, in the Run tab's section heading type.
 .title {
-  @include typo.card-title;
-  font-size: var(--font-read);
-  color: var(--amber);
   margin: 0;
-  text-transform: none;
-  letter-spacing: 0.4px;
+  font-family: var(--sans);
+  font-size: var(--font-read-body);
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--text-1);
 }
 
 // "any subject · any intervention" — sentence-case prose, not a single

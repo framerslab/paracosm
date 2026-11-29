@@ -11,7 +11,7 @@ import { AdminTokenField } from './AdminTokenField';
 import { LoadPriorRunsCTA } from './LoadPriorRunsCTA';
 import { EventLogPanel } from '../log/EventLogPanel';
 import { SubTabNav } from '../shared/SubTabNav';
-import { createDashboardTabHref, getDashboardTabFromHref, resolveSetupRedirectHref, setSubTabUrlParam, settingsKeyFocusField } from '../../tab-routing';
+import { createDashboardTabHref, getDashboardTabFromHref, requestsRunSettingsFocus, resolveSetupRedirectHref, setSubTabUrlParam, settingsKeyFocusField } from '../../tab-routing';
 import { emitLaunched, markScenarioSwitched, subscribeScenarioUpdates } from '../../scenario-sync';
 import type { SimEvent } from '../../hooks/useSSE';
 import {
@@ -249,6 +249,16 @@ function useShowFragmentTarget() {
   }, []);
 }
 
+/** The Simulation settings, which Run settings opens. */
+const RUN_SETTINGS_ID = 'run-settings';
+
+/** The first Simulation setting a visitor can change, or the settings' group when the hosted demo locks them all. */
+function runSettingsTarget(): HTMLElement | null {
+  const group = document.getElementById(RUN_SETTINGS_ID);
+  if (!group) return null;
+  return group.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea:not([disabled])') ?? group;
+}
+
 export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLocal, onWipeServer, onOpenStoredData }: SettingsPanelProps = {}) {
   const [subTab, setSubTab] = useState<SettingsSubTab>(initialSubTab);
   const openAiField = useRef<HTMLInputElement>(null);
@@ -256,8 +266,12 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
   const focusedKeyField = useRef(false);
   useEffect(() => {
     if (focusedKeyField.current) return;
-    const named = settingsKeyFocusField(window.location.href);
-    const target = named === 'anthropic' ? anthropicField.current : named === 'openai' ? openAiField.current : null;
+    const href = window.location.href;
+    const named = settingsKeyFocusField(href);
+    // A key link focuses its provider's key field; Run settings focuses the run's turns, the first of the Simulation settings.
+    const target = named === 'anthropic' ? anthropicField.current
+      : named === 'openai' ? openAiField.current
+        : requestsRunSettingsFocus(href) ? runSettingsTarget() : null;
     if (!target) return;
     focusedKeyField.current = true;
     target.focus();
@@ -708,7 +722,7 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
       </div>
 
       {/* Simulation config */}
-      <fieldset className={styles.fieldset}>
+      <fieldset className={styles.fieldset} id={RUN_SETTINGS_ID} tabIndex={-1}>
         <legend style={SETTINGS_SECTION_HEADER_STYLE} className={styles.legend}>
           Simulation
         </legend>
