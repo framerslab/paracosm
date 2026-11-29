@@ -133,13 +133,11 @@ function lookSvgs() {
     '<path d="M21 13.2A9.1 9.1 0 0 1 10.8 3a9.1 9.1 0 1 0 10.2 10.2Z"/></svg>';
 }
 
-/** The label MORE shows: the name of the open section when it stands in the menu, else More. */
-function moreLabelOf(page, current, fold) {
+/** The label MORE shows before the row is measured: Docs on the docs, the open section when it stands in the menu, else More. */
+function moreLabelOf(page, current) {
   if (page === 'docs') return PACKAGE_LINKS[0].label;
   if (page !== 'sim' || !current) return HEADER_WORDS.more;
   if (MENU_TABS.includes(current)) return TAB_NAMES[current];
-  if (current === 'reports' && fold >= 4) return TAB_NAMES.reports;
-  if (current === 'sim' && fold >= 5) return TAB_NAMES.sim;
   return HEADER_WORDS.more;
 }
 
@@ -172,7 +170,7 @@ export function siteHeaderHtml(options) {
   const page = options.page;
   const current = page === 'sim' ? (options.current || 'quickstart') : null;
   const state = options.status || null;
-  const moreLabel = moreLabelOf(page, current, 0);
+  const moreLabel = moreLabelOf(page, current);
   const moreOpen = moreLabel !== HEADER_WORDS.more;
   const keys = ROW_TABS.map((tab) => {
     const extra = page === 'landing' && tab === 'quickstart' ? ' data-lp-demo="header"' : '';
@@ -252,8 +250,14 @@ export function mountSiteHeader(bar, hooks) {
 
   // ------------------------------------------------------------ the fold
 
+  /** MORE names the open section when the row does not show its key: a menu section, or Reports or Watch once folded. */
+  function labelNow() {
+    if (page === 'sim' && (current === 'reports' || current === 'sim') && !shown(key(current))) return TAB_NAMES[current];
+    return moreLabelOf(page, current);
+  }
+
   function setMoreLabel() {
-    const label = moreLabelOf(page, current, fold);
+    const label = labelNow();
     moreText.textContent = label;
     if (label === HEADER_WORDS.more) {
       more.removeAttribute('aria-current');
