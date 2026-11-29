@@ -67,7 +67,7 @@ interface Digest {
   leaders: Array<{ name: string; archetype: string }>;
   start: { year: number; people: Array<[number, number, 0 | 1, 0 | 1]> };
   frames: Array<{ turn: number; year: number; cost: { usd: number; tokens: number }; sides: [Side, Side] }>;
-  verdict: { winner: 'A' | 'B' | 'tie'; winnerName: string; population: [number, number]; splitTurn: number };
+  verdict: { winner: string; winnerCode: 'A' | 'B' | 'tie'; population: [number, number]; splitTurn: number };
 }
 
 let digest: Digest;
@@ -158,7 +158,7 @@ for (const viewport of VIEWPORTS) {
         const last = digest.turns + 1;
         expect(await frameOf(page)).toBe(last);
         await expect(playKey(page)).toHaveText('Play');
-        await expect(replay(page).locator('.lp-verdict')).toContainText(digest.verdict.winnerName);
+        await expect(replay(page).locator('.lp-verdict')).toContainText(digest.verdict.winner);
         expect(await aliveCells(page)).toEqual(digest.verdict.population);
 
         await expect(replay(page).getByText('A saved run', { exact: true })).toBeVisible();
@@ -248,6 +248,7 @@ test('the header stays one row from 320 to 768 px, three controls under 600 px a
 });
 
 test('the replay waits for the whole Pause key on a phone and keeps the controls in place', async ({ browser }) => {
+  test.setTimeout(45_000);
   const viewport = { width: 390, height: 844 };
   const { page, close } = await open(browser, 'dark', { viewport, reducedMotion: 'no-preference' });
   try {
@@ -269,11 +270,15 @@ test('the replay waits for the whole Pause key on a phone and keeps the controls
     const controls = replay(page).locator('.lp-controls');
     const controlsTop = () => controls.evaluate(el => el.getBoundingClientRect().top + window.scrollY);
     const initialTop = await controlsTop();
-    for (const turn of [1, 2, 3]) {
+    for (let turn = 1; turn <= digest.turns + 1; turn++) {
       await expect.poll(() => frameOf(page), { timeout: 8_000 }).toBe(turn);
       expect(await controlsTop(), `the controls stay in place at turn ${turn}`).toBe(initialTop);
       await expect(key).toBeInViewport({ ratio: 1 });
     }
+    await expect(key).toHaveText('Play again');
+    await key.click();
+    expect(await frameOf(page)).toBe(0);
+    expect(await controlsTop(), 'restarting keeps the controls in place').toBe(initialTop);
   } finally {
     await close();
   }
@@ -286,6 +291,7 @@ test('the status figures are accessible without announcing each change', async (
     const last = digest.frames[digest.turns - 1];
     const status = replay(page).locator('.lp-status');
     expect(await status.getAttribute('aria-live')).toBeNull();
+    await expect(status.locator('[aria-live], [role="status"], [role="alert"], [role="log"]')).toHaveCount(0);
     const snapshot = await replay(page).ariaSnapshot();
     const year = `Y${last.year}`;
     const spend = `$${last.cost.usd.toFixed(2)}`;
@@ -296,21 +302,71 @@ test('the status figures are accessible without announcing each change', async (
   }
 });
 
-test('a tied replay verdict names both colonies and neither leader as winner', async ({ browser }) => {
-  const tied = { ...digest, verdict: { ...digest.verdict, winner: 'tie', winnerName: 'Tie' } };
+for (const format of ['current', 'legacy'] as const) {
+  test(`a tied replay verdict names both colonies in the ${format} digest`, async ({ browser }) => {
+    const tied = {
+      ...digest,
+      verdict: { ...digest.verdict, winner: 'Tie', winnerCode: format === 'current' ? 'tie' : undefined },
+    };
+    const { page, close } = await open(browser, 'dark', {
+      reducedMotion: 'reduce',
+      beforeGoto: async page => {
+        await page.route('**/landing-replay.json', route => route.fulfill({ json: tied }));
+      },
+    });
+    try {
+      await ready(page);
+      const [a, b] = tied.leaders;
+      const [populationA, populationB] = tied.verdict.population;
+      await expect(replay(page).locator('.lp-verdict')).toContainText(
+        `Verdict: Tie. ${a.name}’s colony ends with ${populationA} people and ${b.name}’s with ${populationB}.`,
+      );
+    } finally {
+      await close();
+    }
+  });
+}
+
+test('the verdict code keeps the winner and population on the same side', async ({ browser }) => {
+  const [a, b] = digest.leaders;
+  const verdict = { ...digest.verdict, winner: b.name, winnerCode: 'A' };
   const { page, close } = await open(browser, 'dark', {
     reducedMotion: 'reduce',
     beforeGoto: async page => {
-      await page.route('**/landing-replay.json', route => route.fulfill({ json: tied }));
+      await page.route('**/landing-replay.json', route => route.fulfill({ json: { ...digest, verdict } }));
     },
   });
   try {
     await ready(page);
-    const [a, b] = tied.leaders;
-    const [populationA, populationB] = tied.verdict.population;
+    const [populationA, populationB] = verdict.population;
     await expect(replay(page).locator('.lp-verdict')).toContainText(
-      `Verdict: Tie. ${a.name}’s colony ends with ${populationA} people and ${b.name}’s with ${populationB}.`,
+      `Verdict: ${a.name}. ${a.name}’s colony ends with ${populationA} people and ${b.name}’s with ${populationB}.`,
     );
+  } finally {
+    await close();
+  }
+});
+
+test('the replay reserves turn space on window resize without ResizeObserver', async ({ browser }) => {
+  const { page, close } = await open(browser, 'dark', {
+    viewport: { width: 1440, height: 900 },
+    beforeGoto: async page => {
+      await page.addInitScript(() => { Object.defineProperty(window, 'ResizeObserver', { value: undefined }); });
+    },
+  });
+  try {
+    await ready(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const controls = replay(page).locator('.lp-controls');
+    const controlsTop = () => controls.evaluate(el => el.getBoundingClientRect().top + window.scrollY);
+    const initialTop = await controlsTop();
+    const next = replay(page).getByRole('button', { name: 'Next turn' });
+    for (let turn = 1; turn <= digest.turns; turn++) {
+      await next.click();
+      expect(await frameOf(page)).toBe(turn);
+      expect(await controlsTop()).toBe(initialTop);
+    }
   } finally {
     await close();
   }
