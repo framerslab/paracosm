@@ -29,6 +29,13 @@
   opacity: 0.85;
 }
 
+// The figures' spoken names are absolutely placed (.sr-only): the scrolling
+// row is their containing block, so they stay inside it and never widen the
+// page past the window.
+.recordedRow {
+  position: relative;
+}
+
 .recorded {
   > button {
     border-color: var(--edge-control);
