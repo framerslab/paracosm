@@ -898,6 +898,17 @@ test('feature 2: large text', async ({ page }) => {
   expect(await banner(page).evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   await next.click();
   await expect.poll(() => row.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+  // The arrows read as the dashboard's other one-row scrollers do, and a
+  // focused arrow whose end the row reaches hands focus to the other one.
+  await expect(previous).toHaveAccessibleName('Show previous sections');
+  await expect(next).toHaveAccessibleName('Show next sections');
+  await next.focus();
+  for (let step = 0; step < 8 && await next.isEnabled(); step++) {
+    await next.press('Enter');
+    await page.waitForTimeout(400);
+  }
+  await expect(next).toBeDisabled();
+  await expect(previous).toBeFocused();
 });
 
 test('feature 3: no old words from the header down', async ({ page }) => {
@@ -1209,7 +1220,7 @@ test('sweep: the frame at 320, 390 and 1,440 px in both looks', async ({ page })
             await layoutExpect.poll(() => spacingFaults(row)).toEqual({ cut: [], overlaps: [] });
           }
           const nav = sections(page);
-          if (await nav.getByRole('button', { name: 'Next sections', exact: true }).isVisible()) {
+          if (await nav.getByRole('button', { name: 'Show next sections', exact: true }).isVisible()) {
             const viewport = nav.locator('[data-fade-start][data-fade-end]');
             for (const key of await viewport.locator(':scope > :is(a, button):visible').all()) {
               await key.scrollIntoViewIfNeeded();
