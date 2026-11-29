@@ -79,8 +79,8 @@ test.beforeAll(async ({ request }) => {
 });
 
 /** Opens / in one look and size, collecting every page error. */
-async function open(browser: Browser, look: Look, options: BrowserContextOptions & { base?: string; beforeGoto?: (page: Page) => Promise<void> } = {}): Promise<{ page: Page; errors: string[]; close: () => Promise<void> }> {
-  const { base = BASE, beforeGoto, ...contextOptions } = options;
+async function open(browser: Browser, look: Look, options: BrowserContextOptions & { base?: string; beforeGoto?: (page: Page) => Promise<void>; waitUntil?: 'load' | 'commit' } = {}): Promise<{ page: Page; errors: string[]; close: () => Promise<void> }> {
+  const { base = BASE, beforeGoto, waitUntil = 'load', ...contextOptions } = options;
   const context = await browser.newContext({ baseURL: base, viewport: { width: 1440, height: 900 }, ...contextOptions });
   await context.addInitScript((chosen) => {
     try { localStorage.setItem('paracosm-theme', chosen); } catch { /* storage refused: the look stays the default */ }
@@ -89,7 +89,7 @@ async function open(browser: Browser, look: Look, options: BrowserContextOptions
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await beforeGoto?.(page);
-  await page.goto('/');
+  await page.goto('/', { waitUntil });
   return { page, errors, close: () => context.close() };
 }
 
@@ -476,5 +476,79 @@ test('the key, Copy, the replay and the look switch send their fixed events as t
     expect(errors).toEqual([]);
   } finally {
     await close();
+  }
+});
+
+test('the replay’s start is counted when the analytics choices arrive after it starts', async ({ browser }) => {
+  const agent = `paracosm-landing-e2e/${Math.random().toString(36).slice(2, 10)}`;
+  // Hold the consent bar's script back, as a slow network can, until the
+  // replay has started by itself. The page cannot reach its load event
+  // meanwhile, so it is opened at its first byte.
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const { page, errors, close } = await open(browser, 'dark', {
+    base: HOSTED,
+    viewport: { width: 1440, height: 1400 },
+    userAgent: agent,
+    waitUntil: 'commit',
+    beforeGoto: page => page.route('**/brand/consent/consent.js*', async route => {
+      await held;
+      await route.continue();
+    }),
+  });
+  try {
+    await ready(page);
+    await expect(playKey(page)).toHaveText('Pause');
+    expect(await page.evaluate(() => 'paracosmConsent' in window), 'the bar’s script has not run yet').toBe(false);
+    expect(await forwarded(agent)).toEqual([]);
+    release();
+    await expect(page.getByRole('region', { name: 'Analytics choices' })).toBeVisible();
+    await expect.poll(async () => (await forwarded(agent)).filter(event => event.name === 'lp_replay' && event.props?.action === 'auto_start'), { timeout: 12_000 })
+      .toEqual([expect.objectContaining({ url: 'https://paracosm.agentos.sh/', props: { action: 'auto_start', motion: 'full' } })]);
+    expect(errors).toEqual([]);
+  } finally {
+    release();
+    await close();
+  }
+});
+
+test('a missing or failed saved run: the page says so and the rest of the first screen works', async ({ browser }) => {
+  const missing = await open(browser, 'dark', {
+    beforeGoto: page => page.route('**/landing-replay.json', route => route.fulfill({ status: 404, contentType: 'text/plain', body: 'No saved run ships with this copy.' })),
+  });
+  try {
+    const { page } = missing;
+    await expect(replay(page)).toHaveAttribute('data-state', 'empty');
+    await expect(replay(page).locator('.lp-replay-problem')).toHaveText('This copy ships without the saved run. Start a run of your own in the demo.');
+    await expect(replay(page).getByRole('link', { name: 'Start a run of your own in the demo' })).toHaveAttribute('href', '/sim');
+    await expect(replay(page).locator('.lp-controls')).toBeHidden();
+    await page.getByRole('button', { name: 'Copy the install command' }).click();
+    await expect(page.locator('.lp-copy-status')).not.toBeEmpty();
+    await page.getByRole('button', { name: 'Switch to the light look' }).click();
+    await expect(page.locator('html')).toHaveClass(/\blight\b/);
+    await expect(page.getByRole('link', { name: /^Run a what-if in the demo/ })).toHaveAttribute('href', '/sim');
+    expect(missing.errors).toEqual([]);
+  } finally {
+    await missing.close();
+  }
+
+  let failing = true;
+  const failed = await open(browser, 'dark', {
+    beforeGoto: page => page.route('**/landing-replay.json', route => failing
+      ? route.fulfill({ status: 503, contentType: 'text/plain', body: 'unavailable' })
+      : route.continue()),
+  });
+  try {
+    const { page } = failed;
+    await expect(replay(page)).toHaveAttribute('data-state', 'error');
+    await expect(replay(page).locator('.lp-problem-line')).toHaveText('The saved run did not load.');
+    failing = false;
+    await replay(page).getByRole('button', { name: 'Try again' }).click();
+    await ready(page);
+    await expect(replay(page).locator('.lp-replay-problem')).toBeHidden();
+    await expect(replay(page).locator('.lp-controls')).toBeVisible();
+    expect(failed.errors).toEqual([]);
+  } finally {
+    await failed.close();
   }
 });
