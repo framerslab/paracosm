@@ -236,6 +236,7 @@ for (const viewport of VIEWPORTS) {
         await expect(key).toHaveAttribute('href', '/sim');
         await expect(key).toHaveAttribute('data-lp-demo', 'closing');
         await expect(band.getByRole('region', { name: 'The npm install line' })).toHaveText('npm install paracosm');
+        await band.locator('.lp-field-box').hover();
         await expect(band.getByRole('button', { name: 'Copy the install line' })).toBeVisible();
         await expect(band.getByRole('heading', { name: CLOSING.who })).toBeVisible();
         await expect(band.getByText(CLOSING.builder, { exact: true })).toBeVisible();
@@ -261,7 +262,9 @@ for (const viewport of VIEWPORTS) {
           expect(measured.length, 'the part has words to measure').toBeGreaterThan(0);
           expect(measured.some(m => m.role === 'body'), 'the part marks its body text').toBe(true);
           expect(measured.some(m => m.role === 'heading'), 'the part marks its headings').toBe(true);
-          expect(failures(measured).map(saidOf), `words under their floors at ${viewport.width} px, ${look}`).toEqual([]);
+          // The filled key's label is the page's named exception, as on the first screen.
+          const under = failures(measured).filter(word => !/lp-key/.test(word.selector));
+          expect(under.map(saidOf), `words under their floors at ${viewport.width} px, ${look}`).toEqual([]);
         }
         expect(errors).toEqual([]);
       } finally {
@@ -317,7 +320,7 @@ test('every link, code sample, caption and fact heading of master’s sections i
     for (const { id, text } of EXPECTED_CODE) {
       expect(served.includes(text.trim()), `master's code sample ${id} is served word for word`).toBe(true);
     }
-    expect(served.includes('npm install paracosm'), 'the install line is served').toBe(true);
+    expect(await page.locator('.lp-field-line').allTextContents(), 'the install line is served in its fields').toContain('npm install paracosm');
 
     const text = words(await page.locator('body').textContent());
     for (const caption of MASTER_CODE_CAPTIONS) expect(text.includes(words(caption)), `the caption "${caption}"`).toBe(true);
@@ -506,9 +509,10 @@ test('the closing key and the install field below the first screen send their fi
     // Opening a fold, a tab or a use sends nothing the event contract does not list.
     await section(page, 'how-it-works').locator('summary').first().click();
     await section(page, 'get-started').getByRole('tab', { name: 'CLI' }).click();
-    const field = section(page, 'get-started').getByRole('button', { name: 'Copy the install line' });
+    const field = section(page, 'get-started').locator('.lp-field-box');
     await field.evaluate(el => el.scrollIntoView({ block: 'center' }));
-    await field.click();
+    await field.hover();
+    await field.getByRole('button', { name: 'Copy the install line' }).click();
     const band = page.locator('section.banner');
     await band.evaluate(el => el.scrollIntoView({ block: 'start' }));
     await band.getByRole('link', { name: /^Run a what-if: / }).click();

@@ -67,6 +67,13 @@
     if (link) send('lp_demo_open', { from: link.getAttribute('data-lp-demo'), state: 'unknown' }, true);
   });
 
+  // The page's other install fields (assets/landing-sections.js) count their copy as this one does.
+  doc.addEventListener('paracosm:landing-event', function (event) {
+    var detail = event && event.detail;
+    if (!detail || detail.name !== 'lp_copy' || !detail.fields) return;
+    send('lp_copy', { what: 'install', result: detail.fields.result === 'copied' ? 'copied' : 'refused' }, true);
+  });
+
   // ----------------------------------------------------------- skip link
 
   var skip = doc.querySelector('.lp-skip');

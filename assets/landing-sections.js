@@ -1,0 +1,321 @@
+/**
+ * The landing page below its first screen: a fold's fragment, the uses held
+ * one open at a time, the examples' tabs and the phone's examples key, Copy
+ * on the examples and on the install fields, the comparison's switch on a
+ * phone and the system diagram's fold.
+ *
+ * Every fold is the browser's own disclosure, so each opens with scripts
+ * off and every example stands one under another; this script adds what a
+ * disclosure does not do alone. It sends one event, an install line's copy,
+ * through the landing page's own event route (assets/landing-replay.js),
+ * which holds it to the fixed contract of src/analytics/first-screen-events.ts.
+ */
+(function () {
+  'use strict';
+
+  var doc = document;
+  var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function all(root, selector) {
+    return Array.prototype.slice.call(root.querySelectorAll(selector));
+  }
+
+  /** Writes the address's fragment without a jump. */
+  function name(id) {
+    if (!id || !window.history || typeof window.history.replaceState !== 'function') return;
+    try { window.history.replaceState(null, '', '#' + id); } catch (error) { /* the address stays */ }
+  }
+
+  // ------------------------------------------------------- folds and fragments
+
+  /** The fold a fragment names: the disclosure with that id, or the one holding it. */
+  function foldOf(id) {
+    var target = null;
+    try { target = doc.getElementById(decodeURIComponent(id)); } catch (error) { return null; }
+    if (!target || !target.closest('main')) return null;
+    return target.tagName === 'DETAILS' ? target : target.closest('details');
+  }
+
+  /** Opens the fold a fragment names, and every fold around it, then lands it under the header with focus on its row. */
+  function openFold(id, instant) {
+    var fold = id ? foldOf(id) : null;
+    if (!fold) return false;
+    for (var outer = fold; outer; outer = outer.parentElement ? outer.parentElement.closest('details') : null) outer.open = true;
+    var row = fold.querySelector(':scope > summary');
+    if (row) row.focus({ preventScroll: true });
+    fold.scrollIntoView({ block: 'start', behavior: instant || reduced ? 'instant' : 'smooth' });
+    return true;
+  }
+
+  var startHash = window.location.hash.slice(1);
+  if (startHash) {
+    var example = doc.getElementById(startHash);
+    if (!(example && example.getAttribute('role') === 'tabpanel')) {
+      openFold(startHash, true);
+      // A reload may restore an old scroll position once the page has loaded.
+      window.addEventListener('load', function () {
+        if (window.location.hash.slice(1) === startHash) {
+          var fold = foldOf(startHash);
+          if (fold) fold.scrollIntoView({ block: 'start', behavior: 'instant' });
+        }
+      }, { once: true });
+    }
+  }
+  window.addEventListener('hashchange', function () { openFold(window.location.hash.slice(1), false); });
+  // A press on a link to the fragment already in the address fires no hashchange.
+  doc.addEventListener('click', function (event) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    var link = event.target && event.target.closest ? event.target.closest('a[href^="#"]') : null;
+    if (!link) return;
+    var id = link.getAttribute('href').slice(1);
+    if (id && id === window.location.hash.slice(1) && foldOf(id)) {
+      event.preventDefault();
+      openFold(id, false);
+    }
+  });
+
+  // A fold opened by a press names itself in the address.
+  all(doc, 'main details[id] > summary').forEach(function (row) {
+    row.addEventListener('click', function () {
+      var fold = row.parentElement;
+      window.setTimeout(function () { if (fold.open) name(fold.id); }, 0);
+    });
+  });
+
+  // ------------------------------------------------------------------- uses
+
+  var uses = doc.querySelector('.lp-uses');
+  var wide = window.matchMedia ? window.matchMedia('(min-width: 1100px)') : null;
+
+  /** From the desktop up the open use stands beside the list: the list's box is as tall as the taller of the two. */
+  function sizeUses() {
+    if (!uses) return;
+    if (!wide || !wide.matches) { uses.style.removeProperty('--lp-uses-h'); return; }
+    var list = 0;
+    all(uses, ':scope > details > summary').forEach(function (row) { list += row.offsetHeight + 1; });
+    var body = uses.querySelector(':scope > details[open] > .lp-fold-body');
+    var height = 0;
+    if (body) {
+      body.style.bottom = 'auto';
+      height = body.offsetHeight;
+      body.style.bottom = '';
+    }
+    uses.style.setProperty('--lp-uses-h', Math.max(list, height) + 'px');
+  }
+  if (uses) {
+    var rows = all(uses, ':scope > details > summary');
+    all(uses, ':scope > details').forEach(function (use) { use.addEventListener('toggle', sizeUses); });
+    rows.forEach(function (row, index) {
+      row.addEventListener('keydown', function (event) {
+        var next = event.key === 'ArrowDown' ? index + 1 : event.key === 'ArrowUp' ? index - 1 : -1;
+        if (next < 0 || next >= rows.length) return;
+        event.preventDefault();
+        rows[next].focus();
+      });
+    });
+    window.addEventListener('resize', sizeUses);
+    if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(sizeUses);
+    sizeUses();
+  }
+
+  // ---------------------------------------------------------------- examples
+
+  var tabRow = doc.querySelector('.lp-tabs');
+  var tabs = tabRow ? all(tabRow, '[role="tab"]') : [];
+  var panels = tabs.map(function (tab) { return doc.getElementById(tab.getAttribute('aria-controls')); });
+  var key = doc.querySelector('.lp-tabkey');
+  var list = doc.getElementById('lp-example-list');
+  var options = list ? all(list, '[role="option"]') : [];
+  var current = 0;
+  var active = 0;
+
+  /** Shows one example, and names it on the tab row, on the phone's key and in its list. */
+  function show(index, focusTab) {
+    current = index;
+    tabs.forEach(function (tab, i) {
+      var on = i === index;
+      tab.setAttribute('aria-selected', on ? 'true' : 'false');
+      tab.tabIndex = on ? 0 : -1;
+      if (panels[i]) panels[i].hidden = !on;
+      if (options[i]) options[i].setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    if (key) key.textContent = tabs[index].textContent + ', ' + (index + 1) + ' of ' + tabs.length;
+    if (focusTab) tabs[index].focus();
+  }
+
+  function mark() {
+    options.forEach(function (option, i) { option.classList.toggle('lp-active', i === active); });
+    if (list && options[active]) list.setAttribute('aria-activedescendant', options[active].id);
+  }
+
+  function closeList(focusKey) {
+    if (!list || list.hidden) return;
+    list.hidden = true;
+    key.setAttribute('aria-expanded', 'false');
+    if (focusKey) key.focus();
+  }
+
+  function choose(index) {
+    show(index, false);
+    if (panels[index]) name(panels[index].id);
+    closeList(true);
+  }
+
+  if (tabs.length) {
+    var opened = -1;
+    tabs.forEach(function (tab, i) {
+      if (startHash && panels[i] && panels[i].id === startHash) opened = i;
+      tab.addEventListener('click', function () {
+        show(i, false);
+        if (panels[i]) name(panels[i].id);
+      });
+    });
+    show(opened >= 0 ? opened : 0, false);
+    if (opened >= 0) {
+      var examples = doc.getElementById('cookbook');
+      if (examples) examples.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
+    tabRow.addEventListener('keydown', function (event) {
+      var next = -1;
+      if (event.key === 'ArrowRight') next = (current + 1) % tabs.length;
+      else if (event.key === 'ArrowLeft') next = (current - 1 + tabs.length) % tabs.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = tabs.length - 1;
+      if (next < 0) return;
+      event.preventDefault();
+      show(next, true);
+      if (panels[next]) name(panels[next].id);
+    });
+  }
+
+  if (key && list && options.length) {
+    key.addEventListener('click', function () {
+      if (!list.hidden) { closeList(true); return; }
+      list.hidden = false;
+      key.setAttribute('aria-expanded', 'true');
+      active = current;
+      mark();
+      list.focus();
+    });
+    options.forEach(function (option, i) {
+      option.addEventListener('click', function () { choose(i); });
+    });
+    list.addEventListener('keydown', function (event) {
+      if (event.key === 'ArrowDown') active = Math.min(active + 1, options.length - 1);
+      else if (event.key === 'ArrowUp') active = Math.max(active - 1, 0);
+      else if (event.key === 'Home') active = 0;
+      else if (event.key === 'End') active = options.length - 1;
+      else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); choose(active); return; }
+      else if (event.key === 'Escape') { event.preventDefault(); closeList(true); return; }
+      else if (event.key === 'Tab') { closeList(false); return; }
+      else return;
+      event.preventDefault();
+      mark();
+      if (options[active]) options[active].scrollIntoView({ block: 'nearest' });
+    });
+    doc.addEventListener('click', function (event) {
+      if (!list.hidden && !event.target.closest('.lp-tabkey-row')) closeList(false);
+    });
+  }
+
+  // -------------------------------------------------------------------- Copy
+
+  /** Copies text, then shows Copied on the key for two seconds or says in one line that the browser refused. */
+  function copier(button, read, status, words, done) {
+    var press = 0;
+    var timer = 0;
+    button.hidden = false;
+    button.addEventListener('click', function () {
+      var mine = ++press;
+      clearTimeout(timer);
+      button.textContent = 'Copy';
+      button.classList.remove('lp-copied');
+      status.textContent = '';
+      status.classList.remove('lp-refused');
+      var copied = function () {
+        if (mine !== press) return;
+        button.textContent = 'Copied';
+        button.classList.add('lp-copied');
+        status.textContent = words.copied;
+        if (done) done('copied');
+        timer = setTimeout(function () {
+          button.textContent = 'Copy';
+          button.classList.remove('lp-copied');
+          status.textContent = '';
+        }, 2000);
+      };
+      var refused = function () {
+        if (mine !== press) return;
+        status.textContent = words.refused;
+        status.classList.add('lp-refused');
+        if (done) done('refused');
+      };
+      var clipboard = navigator.clipboard;
+      if (!clipboard || typeof clipboard.writeText !== 'function') return refused();
+      var write;
+      try { write = clipboard.writeText(read()); } catch (error) { return refused(); }
+      write.then(copied, refused);
+    });
+  }
+
+  all(doc, '.lp-code').forEach(function (pane) {
+    var button = pane.querySelector('.lp-code-copy');
+    var body = pane.querySelector('.lp-code-body');
+    var status = pane.querySelector('.lp-code-status');
+    if (!button || !body || !status) return;
+    copier(button, function () { return body.textContent.trim(); }, status, {
+      copied: 'The code was copied.',
+      refused: 'The browser did not copy the code. Select it and copy it.',
+    });
+  });
+
+  all(doc, '.lp-field').forEach(function (field) {
+    var button = field.querySelector('.lp-field-copy');
+    var line = field.querySelector('.lp-field-line');
+    var status = field.querySelector('.lp-field-status');
+    if (!button || !line || !status) return;
+    copier(button, function () { return line.textContent.trim(); }, status, {
+      copied: 'The line was copied.',
+      refused: 'The browser did not copy the line. Select it and copy it.',
+    }, function (result) {
+      var detail = { name: 'lp_copy', fields: { what: 'install', result: result } };
+      try { doc.dispatchEvent(new CustomEvent('paracosm:landing-event', { detail: detail })); } catch (error) { /* the count is optional */ }
+    });
+  });
+
+  // ------------------------------------------------------ comparison switch
+
+  all(doc, '.lp-compare-keys').forEach(function (group) {
+    var table = group.parentElement.querySelector('.lp-compare');
+    var keys = all(group, '.lp-switch');
+    keys.forEach(function (button) {
+      button.addEventListener('click', function () {
+        keys.forEach(function (other) { other.setAttribute('aria-pressed', other === button ? 'true' : 'false'); });
+        if (table) table.setAttribute('data-show', button.getAttribute('data-show'));
+      });
+    });
+  });
+
+  // --------------------------------------------------------- system diagram
+
+  all(doc, '.lp-diagram-fold').forEach(function (fold) {
+    var picture = fold.querySelector('.lp-diagram-img');
+    var problem = fold.querySelector('.lp-diagram-problem');
+    var retry = fold.querySelector('.lp-diagram-retry');
+    if (!picture || !problem) return;
+    var source = picture.getAttribute('src');
+    var failed = function () { problem.hidden = false; picture.hidden = true; };
+    picture.addEventListener('error', failed);
+    picture.addEventListener('load', function () { problem.hidden = true; picture.hidden = false; });
+    fold.addEventListener('toggle', function () {
+      if (fold.open && picture.complete && picture.naturalWidth === 0 && picture.currentSrc) failed();
+    });
+    if (retry) {
+      retry.addEventListener('click', function () {
+        problem.hidden = true;
+        picture.hidden = false;
+        picture.src = source + (source.indexOf('?') === -1 ? '?' : '&') + 'again=' + String(new Date().getTime());
+      });
+    }
+  });
+})();
