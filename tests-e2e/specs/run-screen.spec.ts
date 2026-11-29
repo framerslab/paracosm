@@ -723,6 +723,7 @@ async function readPictureMatrix(page: Page, runKey: string, width: number, look
   for (const turn of [5, 6]) await releaseTurn(page, runKey, turn);
   await release(page, runKey, 'verdict');
   if (!prior) {
+    await expect(page.getByText(/The verdict is in\. Press Latest/)).toBeVisible();
     await page.getByRole('button', { name: 'Latest', exact: true }).click();
     await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
     await expect(page.getByRole('button', { name: 'Play from turn 1' })).toBeVisible();
@@ -841,7 +842,7 @@ test('the released pair holds its rows, words and controls in both looks', async
       await menu.click();
       await page.getByRole('menuitem', { name: 'Stop the run' }).click();
       await page.getByRole('button', { name: 'Stop the run', exact: true }).click();
-      await expect(page.getByText('You stopped the run at turn 3.', { exact: true })).toBeVisible();
+      await expect(page.getByText('You stopped the run at turn 4.', { exact: true })).toBeVisible();
       await measure('stopped');
       await page.reload();
       await expect(page.getByRole('heading', { name: 'No run yet.', exact: true })).toBeVisible();
