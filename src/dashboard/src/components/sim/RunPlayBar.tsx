@@ -56,8 +56,11 @@ export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, turnTitl
   const step = (direction: -1 | 1, focus: boolean) => {
     if (direction === -1 ? !hasBack : !hasForward) return;
     sendEvent('watch_play', { key: direction === -1 ? 'back' : 'forward' });
+    // Forward from the last turn opens the verdict, which has no turn heading.
+    const toVerdict = direction === 1 && endReady && selected === newest;
     playhead.step(direction);
-    if (focus) focusTurn();
+    if (focus && toVerdict) line.current?.focus({ preventScroll: true });
+    else if (focus) focusTurn();
   };
 
   const toggle = () => {

@@ -4928,7 +4928,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // page that connects later replays it too.
         const payer = setupRouting?.payer === 'visitor' ||
           (!setupRouting && apiKeyForProvider(launchConfig.provider, requestCredentials))
-          ? 'own' : rateIp !== null ? 'host' : 'server';
+          ? 'own' : setupRouting?.payer === 'host' ? 'host' : 'server';
         const launched = (() => {
           try {
             return marsServer.startWithConfig(launchConfig, {

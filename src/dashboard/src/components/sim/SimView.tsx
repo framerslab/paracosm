@@ -268,6 +268,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, watchRun = fa
         metrics={scenario.ui.headerMetrics}
         reportHref={reportHref}
         firstEvidence={!firstEvidence || firstEvidence.run !== shownRun || firstEvidence.turn === turn}
+        stopped={stoppedPair}
         openReport={openReportTurn ? event => {
           if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           event.preventDefault();

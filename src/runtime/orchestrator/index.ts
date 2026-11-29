@@ -214,6 +214,8 @@ export interface SimEventPayloadMap {
     systemDeltas: Record<string, number>;
     /** Changes to the politics bag, when the outcome made any. */
     politicsDeltas?: Record<string, number>;
+    /** The decision's chance against the leader's bar, when the decision had a bold option. */
+    barCheck?: BarCheck;
     eventIndex: number;
   };
   /** Per-turn HEXACO drift for promoted agents + the commander. */
@@ -1298,7 +1300,7 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
       // A twin run's event titles and categories can repeat its subject,
       // which the caller wrote, so its log line leaves both out.
       console.log(`  Event ${ei + 1}/${turnEvents.length}${twinContext ? '' : `: ${event.title} (${event.category})`}`);
-      emit('event_start', { turn, time, eventIndex: ei, totalEvents: turnEvents.length, title: event.title, description: event.description?.slice(0, 200), category: event.category, emergent: !milestone, turnSummary: event.turnSummary, pacing: batchPacing, aiWrittenFields });
+      emit('event_start', { turn, time, eventIndex: ei, totalEvents: turnEvents.length, title: event.title, description: event.description, category: event.category, emergent: !milestone, turnSummary: event.turnSummary, pacing: batchPacing, aiWrittenFields });
       turnEventTitles.push(event.title);
 
       // Research

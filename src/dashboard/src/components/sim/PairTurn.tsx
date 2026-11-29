@@ -62,7 +62,7 @@ function changesOf(outcome: Record<string, unknown>, metrics: DisplayMetrics) {
   }).join(' · ');
 }
 
-function Decision({ name, nameAuthored, side, place, noun, metrics, firstStamp, firstBar, reportHref, openReport }: {
+function Decision({ name, nameAuthored, side, place, noun, metrics, firstStamp, firstBar, reportHref, openReport, stopped }: {
   name: string;
   nameAuthored: boolean;
   side?: PairDecision;
@@ -73,6 +73,7 @@ function Decision({ name, nameAuthored, side, place, noun, metrics, firstStamp, 
   firstBar: boolean;
   reportHref: string;
   openReport?: (e: MouseEvent<HTMLAnchorElement>) => void;
+  stopped: boolean;
 }) {
   const heading = useId();
   const explanation = useId();
@@ -120,6 +121,8 @@ function Decision({ name, nameAuthored, side, place, noun, metrics, firstStamp, 
       </> : choice || side?.outcome ? <>
         <p>No decision came back for this {noun}.</p>
         <a href={reportHref} onClick={openReport} className={styles.watchKey}>See the run’s log in Reports</a>
+      </> : stopped ? <>
+        <p>The run stopped before this decision.</p>
       </> : <>
         <p>Deciding…</p>
         {reportNames.length > 0 && <p>{new Intl.ListFormat('en', { type: 'conjunction' }).format(reportNames)} {reportNames.length === 1 ? 'is' : 'are'} reporting.</p>}
@@ -131,7 +134,7 @@ function Decision({ name, nameAuthored, side, place, noun, metrics, firstStamp, 
   );
 }
 
-export function PairTurn({ data, turn, maxTurns, noun, place, grid, metrics, reportHref, openReport, firstEvidence }: {
+export function PairTurn({ data, turn, maxTurns, noun, place, grid, metrics, reportHref, openReport, firstEvidence, stopped = false }: {
   data: PairTurnData;
   turn: number;
   maxTurns: number;
@@ -142,10 +145,13 @@ export function PairTurn({ data, turn, maxTurns, noun, place, grid, metrics, rep
   reportHref: string;
   openReport?: (e: MouseEvent<HTMLAnchorElement>) => void;
   firstEvidence: boolean;
+  /** The run stopped: work that never came reads as stopped, not pending. */
+  stopped?: boolean;
 }) {
   const label = `Turn ${turn}${maxTurns > 0 ? ` of ${maxTurns}` : ''}`;
   const heading = `${label}${data.time !== undefined ? `, ${data.time}` : ''}`;
-  const first = data.crises[0]?.sides.find(side => side?.crisis)?.crisis;
+  // The phone shows one colony: its heading names that colony's crisis.
+  const first = data.crises[0]?.sides[place]?.crisis ?? data.crises[0]?.sides.find(side => side?.crisis)?.crisis;
   const title = String(first?.title || '');
   const plural = noun === 'crisis' ? 'crises' : noun + 's';
   let showStampHelp = firstEvidence;
@@ -159,7 +165,7 @@ export function PairTurn({ data, turn, maxTurns, noun, place, grid, metrics, rep
           {data.crises.length > 1 && ` and ${data.crises.length - 1} more ${data.crises.length > 2 ? plural : noun}`}
         </span>
       </h2>
-      {data.crises.length === 0 && <p className={styles.watchWaiting}>Turn {turn} is on its way.</p>}
+      {data.crises.length === 0 && <p className={styles.watchWaiting}>{stopped ? `The run stopped before turn ${turn} came.` : `Turn ${turn} is on its way.`}</p>}
       {grid}
       {data.crises.map(({ index, sides }) => {
         const a = sides[0]?.crisis;
@@ -186,7 +192,7 @@ export function PairTurn({ data, turn, maxTurns, noun, place, grid, metrics, rep
                 return <div data-watch-side={i + 1} className={styles.watchDecisionColumn} key={name}>
                   <Decision name={name} nameAuthored={info?.aiAuthorship?.fields.includes('name') === true}
                     place={i} side={side} noun={noun} metrics={metrics} firstStamp={firstStamp} firstBar={firstBar}
-                    reportHref={reportHref} openReport={openReport} />
+                    reportHref={reportHref} openReport={openReport} stopped={stopped} />
                 </div>;
               })}
             </div>

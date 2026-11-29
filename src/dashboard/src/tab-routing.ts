@@ -165,16 +165,19 @@ export function resolveSetupRedirectHref(currentHref: string, redirect: string |
   return targetUrl.toString();
 }
 
+/** The colony a phone shows, from the address: `watchPlace=2` is the second (1); any other value is the first (0). */
 export function watchPlaceFromHref(href: string): number {
   return new URL(href).searchParams.get('watchPlace') === '2' ? 1 : 0;
 }
 
+/** The address with the shown colony: `watchPlace` reads 2 for the second colony (place 1) and 1 otherwise. */
 export function createWatchPlaceHref(href: string, place: number): string {
   const url = new URL(href);
   url.searchParams.set('watchPlace', place === 1 ? '2' : '1');
   return url.toString();
 }
 
+/** The address of the Reports tab opened at one turn: `tab=reports` with the `turn-N` hash its section carries. */
 export function createReportTurnHref(href: string, turn: number): string {
   const url = new URL(createDashboardTabHref(href, 'reports'));
   url.hash = `turn-${turn}`;

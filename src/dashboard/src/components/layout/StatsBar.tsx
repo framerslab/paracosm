@@ -112,11 +112,11 @@ function RecordedStats({ actors, turn }: { actors: StatsBarLeader[]; turn: numbe
           {sides.map(({ id, current, previous }, index) => {
             const value = (current?.data.metrics as Record<string, unknown> | undefined)?.[metric.id];
             const prior = (previous?.data.metrics as Record<string, unknown> | undefined)?.[metric.id];
-            const shown = typeof value === 'number' ? formatHeaderMetric(value, metric) : 'Figure unavailable';
+            const shown = typeof value === 'number' ? `${formatHeaderMetric(value, metric)}${fmtSuffix(metric.id)}` : 'Figure unavailable';
             const change = typeof value === 'number' && typeof prior === 'number'
               ? delta(headerMetricValue(value, metric), headerMetricValue(prior, metric)) : '';
-            return <span key={id} aria-label={`${id}: ${shown}${change ? `, ${change}` : ''}`}>
-              <span aria-hidden="true">{index + 1} </span><span>{shown}</span>{change && <> ({change})</>}
+            return <span key={id}>
+              <span className="sr-only">{`${id}: `}</span><span aria-hidden="true">{index + 1} </span><span>{shown}</span>{change && <> ({change})</>}
             </span>;
           })}
         </div>;
