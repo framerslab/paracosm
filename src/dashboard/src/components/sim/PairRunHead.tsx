@@ -1,6 +1,7 @@
 import { useEffect, useRef, type MouseEvent } from 'react';
 import type { RunFacts } from '../../hooks/useSSE';
 import { useForgeView } from '../forge/ForgeViewProvider';
+import { OneRowScroller } from '../shared/OneRowScroller';
 import styles from './SimView.module.scss';
 
 export type RunHeadAction = 'stop' | 'details' | null;
@@ -119,12 +120,12 @@ export function PairRunHead({
         <div className={styles.runFold} role="group" aria-labelledby="watch-stop-question">
           <p id="watch-stop-question">Stop the run? Turns that arrived stay on this page.</p>
           {payer === 'host' && <p>Stopping keeps this free run used.</p>}
-          <div className={styles.runKeys}>
+          <OneRowScroller label="Stop choices" rowClassName={styles.runKeys}>
             <button ref={firstKey} type="button" className={styles.runKey} onClick={keepWatching}
               disabled={stopping}>Keep watching</button>
             <button type="button" className={styles.runKey} onClick={onConfirmStop}
               disabled={stopping}>{stopping ? 'Stopping…' : 'Stop the run'}</button>
-          </div>
+          </OneRowScroller>
         </div>
       )}
       {stopMessage && <p className={styles.runState} aria-live="polite">{stopMessage}</p>}
@@ -137,10 +138,10 @@ export function PairRunHead({
             hour: 'numeric', minute: '2-digit',
           })}</p>}
           <p>{toolCount} {toolCount === 1 ? 'tool' : 'tools'} forged</p>
-          <div className={styles.runKeys}>
+          <OneRowScroller label="run details actions" rowClassName={styles.runKeys}>
             <button ref={firstKey} type="button" className={styles.runKey} onClick={closeDetails}>Close</button>
             <button type="button" className={styles.runKey} onClick={seeTools}>See the tools</button>
-          </div>
+          </OneRowScroller>
         </section>
       )}
     </section>

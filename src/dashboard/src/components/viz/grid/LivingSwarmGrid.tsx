@@ -557,7 +557,11 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
 
     const resolvedSide = resolveCssColor(sideColor, containerRef.current);
     const cs = containerRef.current ? getComputedStyle(containerRef.current) : null;
-    const textSize = vizPanel ? parseFloat(cs?.getPropertyValue('--viz-read-size') || '15') : undefined;
+    const watchTextSize = parseFloat(cs?.getPropertyValue('--watch-grid-label-size') ?? '');
+    const watchLabels = Number.isFinite(watchTextSize);
+    const textSize = watchLabels ? watchTextSize
+      : vizPanel ? parseFloat(cs?.getPropertyValue('--viz-read-size') || '15') : undefined;
+    const labelInk = watchLabels ? cs?.getPropertyValue('--watch-grid-ink').trim() : undefined;
     const hexToRgba = (hex: string, alpha: number): string | null => {
       if (!hex.startsWith('#') || hex.length !== 7) return null;
       const n = parseInt(hex.slice(1), 16);
@@ -567,7 +571,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
       return `rgba(${r}, ${g}, ${b}, ${alpha})`;
     };
     const labelBg =
-      (cs && hexToRgba(cs.getPropertyValue('--bg-deep').trim(), 0.85)) ||
+      (cs && hexToRgba(cs.getPropertyValue('--bg-deep').trim(), watchLabels ? 1 : 0.85)) ||
       'rgba(10, 8, 6, 0.85)';
     const textMuted =
       (cs && hexToRgba(cs.getPropertyValue('--text-2').trim(), 0.8)) ||
@@ -766,13 +770,11 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         // Always-on labels for featured + diverged, unless the names are
         // set as text over the field.
         !domNames,
-        textMuted,
-        // labelChipBg — theme-aware bg-deep at 55% opacity. Was
-        // hardcoded near-black in GlyphLayer which stamped dark
-        // splotches across light-mode cohort canvases on cached-run
-        // loads (100+ colonist labels per panel × 6 panels).
+        labelInk || textMuted,
+        // Use the current theme for labels against the field.
         labelBg,
         textSize,
+        watchLabels ? 3 : undefined,
       );
     // Mode-specific overlays. Each runs AFTER the base layers so its
     // own visual signature rides on top of the RD backdrop, and
@@ -820,6 +822,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         previousSnapshot,
         labelBg,
         textMuted,
+        labelInk,
         deptLabels: settings.deptLabels,
         textSize,
         timeUnitShort: scenarioLabels.Time,

@@ -573,14 +573,14 @@
 }
 
 .runKeys {
-  display: grid;
-  grid-auto-columns: minmax(0, max-content);
-  grid-auto-flow: column;
-  justify-content: start;
+  align-items: center;
   gap: var(--frame-gap);
+
+  > button { white-space: nowrap; }
 }
 
 @media (width < 600px) {
+  .runHeading > .runState { max-inline-size: 24ch; }
   .runKey[data-phone-stop='menu'] { display: none; }
 }
 

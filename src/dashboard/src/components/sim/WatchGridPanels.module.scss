@@ -87,6 +87,15 @@
 // Keep the data and interaction of the grid's strip and field. Its drawing
 // still reads each colony's palette, while the surrounding UI reads in ink.
 .pair .panel {
+  --watch-grid-label-size: var(--font-read);
+  --viz-read-size: var(--watch-grid-label-size);
+  --watch-grid-ink: var(--text-1);
+  --watch-grid-quiet: var(--forge-quiet);
+
+  [data-grid-spotlight] {
+    font-family: var(--sans);
+  }
+
   [style*='--side-color:'] { --side-color: var(--text-1) !important; }
   [style*='--age-bg:']:not([style*='--age-bg: transparent']) { --age-bg: var(--edge-control) !important; }
   button[aria-label^='Spotlight:'] {

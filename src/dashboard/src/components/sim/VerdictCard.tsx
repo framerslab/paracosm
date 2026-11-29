@@ -384,6 +384,7 @@ export function VerdictPanel({ verdict: raw, shownRun, pairTone = false }: Verdi
       <button
         type="button"
         className={styles.panelCollapsed}
+        data-watch-verdict={pairTone || undefined}
         style={{ '--win-color': winColor } as CSSProperties}
         onClick={() => setExpanded(true)}
         aria-label="Expand verdict"
@@ -397,6 +398,7 @@ export function VerdictPanel({ verdict: raw, shownRun, pairTone = false }: Verdi
   return (
     <div
       className={styles.panel}
+      data-watch-verdict={pairTone || undefined}
       style={{ '--win-color': winColor } as CSSProperties}
     >
       <button
