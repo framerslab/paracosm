@@ -138,9 +138,9 @@ interface TwinRun {
   events: unknown[];
 }
 
-async function runTwin(input: { subject?: SubjectConfig; intervention?: InterventionConfig; signal?: AbortSignal }): Promise<TwinRun> {
+async function runTwin(input: { subject?: SubjectConfig; intervention?: InterventionConfig; signal?: AbortSignal; answer?: (request: StubRequest) => string }): Promise<TwinRun> {
   const events: unknown[] = [];
-  return withStubOpenAi(reply, async (seen) => {
+  return withStubOpenAi(input.answer ?? reply, async (seen) => {
     const opts = {
       actor: actor as never,
       maxTurns: 3,
@@ -370,4 +370,78 @@ test('each decision request holds the block once, however many decisions came be
     assert.ok(!prompt.includes(BLOCK), 'a later decision prompt does not repeat the block the session keeps');
     assert.ok(prompt.includes(`\n\n${REMINDER}\n`), 'a later decision prompt names the subject and the intervention in one line');
   }
+});
+
+/** A director batch its schema takes, one event whose title and summary name the run's subject. */
+const DIRECTOR_REPLY_NAMING_SUBJECT = JSON.stringify({
+  events: [{
+    title: 'Dana Okafor misses the second session',
+    description: 'A night shift runs long and the second session does not start.',
+    options: [
+      { id: 'option_a', label: 'Wait', description: 'Wait for the next break.', isRisky: false },
+      { id: 'option_b', label: 'Nudge', description: 'Send one reminder now.', isRisky: true },
+    ],
+    riskyOptionId: 'option_b',
+    riskSuccessProbability: 0.5,
+    category: 'Dana Okafor adherence',
+    researchKeywords: [],
+    relevantDepartments: ['endocrinology'],
+    turnSummary: 'Dana Okafor misses a session',
+  }],
+  pacing: 'normal',
+  reasoning: 'The subject works shifts.',
+});
+
+test("a twin run's log lines carry none of the text, categories, keys or ids its models write, which can repeat the subject the caller wrote (A.11)", async () => {
+  await runN();
+  const answer = (request: StubRequest): string => {
+    if (request.lastUser.startsWith('GENERATE EVENT FOR TURN')) return DIRECTOR_REPLY_NAMING_SUBJECT;
+    if (request.lastUser.includes(DECISION_PROMPT_MARK)) {
+      return JSON.stringify({ ...JSON.parse(DECISION_REPLY), decision: 'Start Dana Okafor on Three-step setup.', selectedEffectIds: ['dana_okafor_plan'] });
+    }
+    if (request.system.includes(DEPARTMENT_MARK)) {
+      // Turn 1 and its retries (a session's later requests resend its turn-1 prompt, so a request is
+      // placed by the latest turn its text holds): a reply its schema refuses, out of range in one
+      // field and naming an effect key the run does not hold, so the run falls back with an issue
+      // whose path holds that key, and reports what the model wrote.
+      if (!/^TURN [23],/m.test(request.text)) {
+        return JSON.stringify({
+          department: 'endocrinology',
+          summary: 'Dana Okafor needs a shorter session.',
+          confidence: 2,
+          recommendedEffects: [{ id: 'shorter-session', type: 'risk_mitigation', description: 'Shorten the session.', systemDelta: { dana_okafor_alert: 1 } }],
+        });
+      }
+      // Later turns: a report whose one fault is an effect key the run does not hold, so the run keeps the rest.
+      return JSON.stringify({
+        department: 'nutrition',
+        summary: 'A shorter session fits the shift.',
+        recommendedEffects: [{ id: 'dana_okafor_effect', type: 'risk_mitigation', description: 'Shorten the session.', systemDelta: { dana_okafor_score: 1 } }],
+      });
+    }
+    return reply(request);
+  };
+  const lines: string[] = [];
+  const kept = { log: console.log, warn: console.warn, error: console.error, info: console.info };
+  const record = (...args: unknown[]) => { lines.push(args.map(String).join(' ')); };
+  console.log = record;
+  console.warn = record;
+  console.error = record;
+  console.info = record;
+  let run: TwinRun;
+  try {
+    run = await runTwin({ subject: SUBJECT, intervention: INTERVENTION, answer });
+  } finally {
+    Object.assign(console, kept);
+  }
+  const events = JSON.stringify(run.events);
+  assert.match(events, /Start Dana Okafor on Three-step setup/, "the decision the model wrote names the subject, and the run's events carry it");
+  assert.match(events, /Dana Okafor misses the second session/, "the event the director wrote names the subject, and the run's events carry it");
+  assert.match(events, /Dana Okafor needs a shorter session/, "the department reply its schema refused names the subject, and the run's events carry it");
+  assert.match(events, /Dana Okafor adherence/, "the category the director wrote names the subject, and the run's events carry it");
+  assert.match(events, /dana_okafor_score/, "the effect key a department wrote names the subject, and the run's events carry it");
+  assert.match(events, /dana_okafor_alert/, "the effect key in the refused reply names the subject, and the run's events carry it");
+  assert.ok(lines.length > 0, 'the run writes log lines');
+  const named = lines.filter(line => /Dana Okafor|dana_okafor|persona-dana|Three-step setup|three-step-setup/.test(line));
+  assert.deepEqual(named, [], 'no log line names the subject or the intervention');
 });

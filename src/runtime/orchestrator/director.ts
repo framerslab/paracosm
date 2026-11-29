@@ -403,7 +403,9 @@ export class EventDirector {
           pacing: object.pacing,
           reasoning: object.reasoning,
         };
-        console.log(`  [director] Generated ${batch.events.length} events (${batch.pacing}) for ${ctx.actorName}: ${batch.events.map(e => `"${e.title}"`).join(', ')}`);
+        // A twin run's titles can repeat its subject, which the caller wrote,
+        // so its log line counts the events and names none.
+        console.log(`  [director] Generated ${batch.events.length} events (${batch.pacing}) for ${ctx.actorName}${ctx.twinContext ? '' : `: ${batch.events.map(e => `"${e.title}"`).join(', ')}`}`);
         return batch;
       }
     } catch (err) {
