@@ -75,25 +75,34 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # Each artifact holds its phase's folder (before/ or after/), so both
+      # are downloaded into the workspace and land side by side.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: landing-full-page-before
-          path: before
+          path: .
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: landing-full-page-after
-          path: after
+          path: .
       - name: Compare the heights
         run: |
           node -e '
             const fs = require("node:fs");
-            let taller = 0;
-            for (const file of fs.readdirSync("after").filter((name) => name.endsWith(".json")).sort()) {
-              const after = JSON.parse(fs.readFileSync(`after/${file}`, "utf8"));
-              const before = JSON.parse(fs.readFileSync(`before/${file}`, "utf8"));
+            const captures = ["390-dark", "390-light", "1440-dark", "1440-light"];
+            let failed = 0;
+            for (const capture of captures) {
+              const read = (phase) => {
+                const file = `${phase}/${capture}.json`;
+                if (!fs.existsSync(file)) { console.error(`${file} is missing`); failed += 1; return null; }
+                return JSON.parse(fs.readFileSync(file, "utf8"));
+              };
+              const before = read("before");
+              const after = read("after");
+              if (!before || !after) continue;
               const verdict = after.height <= before.height ? "no taller" : "TALLER";
               console.log(`${after.width} px, ${after.look}: base ${before.height} px, head ${after.height} px, ${verdict}`);
-              if (after.height > before.height) taller += 1;
+              if (after.height > before.height) failed += 1;
             }
-            if (taller) { console.error(`${taller} capture(s) taller than the base`); process.exit(1); }
+            if (failed) { console.error(`${failed} capture(s) missing or taller than the base`); process.exit(1); }
           '
