@@ -485,7 +485,8 @@ test('under reduced motion nothing below the first screen moves', async ({ brows
     await section(page, 'use-cases').locator('summary').nth(3).click();
     const moving = await page.evaluate(() => document.getAnimations()
       .map(animation => (animation.effect as KeyframeEffect | null)?.target as Element | null)
-      .filter((target): target is Element => !!target && !target.closest('.lp-first, .lp-bar'))
+      // The rebuilt sections, the closing band and the foot; Privacy and Terms keep their own reveal.
+      .filter((target): target is Element => !!target && !!target.closest('.lp-sec, .banner, footer'))
       .map(target => target.className || target.tagName));
     expect(moving, 'animations running below the first screen').toEqual([]);
     expect(errors).toEqual([]);
