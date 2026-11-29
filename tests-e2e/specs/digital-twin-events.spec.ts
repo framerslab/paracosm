@@ -52,9 +52,12 @@ const pairRunning = (page: Page) => page.getByRole('status', { name: /^Simulatio
 const RUN_DID_NOT_START = 'The run did not start. Press Start again.';
 const stat = (page: Page, label: string) => page.locator('[class*="statsBar"]').getByText(label, { exact: true }).locator('xpath=..');
 
+/** The Run tab's Digital twin tab, which holds the twin's card. */
+const TWIN_TAB = '/sim?tab=quickstart&make=twin';
+
 /** Opens the Digital Twin card and presses Run on its first preset. */
 async function startRun(page: Page): Promise<void> {
-  await page.goto('/sim?tab=quickstart');
+  await page.goto(TWIN_TAB);
   await page.getByRole('button', { name: 'Patient · treatment' }).click();
   await page.getByRole('button', { name: 'Run digital twin' }).click();
 }
@@ -530,7 +533,7 @@ const resultSection = (page: Page, name: string) => resultPanel(page).getByRole(
 
 async function showAtlasResult(page: Page, artifact = atlasArtifact): Promise<void> {
   await page.route(TWIN_ROUTE, route => route.fulfill({ json: { artifact, durationMs: 1 } }));
-  await page.goto('/sim?tab=quickstart');
+  await page.goto(TWIN_TAB);
   await page.getByRole('button', { name: 'Market · launch' }).click();
   await twinButton(page).click();
   await expect(result(page)).toBeVisible();
@@ -588,7 +591,7 @@ for (const failure of [
 ]) {
   test(`${failure.name} returns to the twin card with its inputs ready to retry`, async ({ page }) => {
     await page.route(TWIN_ROUTE, failure.respond);
-    await page.goto('/sim?tab=quickstart');
+    await page.goto(TWIN_TAB);
     const card = twinCard(page);
     await card.getByRole('button', { name: 'Market · launch' }).click();
     const subjectName = card.getByRole('group', { name: 'Subject' }).getByLabel('Name', { exact: true });
@@ -619,7 +622,7 @@ test('a transport check after reset reports that the twin POST did not reach the
     posted = true;
     return route.abort();
   });
-  await page.goto('/sim?tab=quickstart');
+  await page.goto(TWIN_TAB);
   await page.getByRole('button', { name: 'Market · launch' }).click();
 
   let releaseClear = () => {};
@@ -645,7 +648,7 @@ test('a transport check after reset reports that the twin POST did not reach the
 
 test('all twin card text is at least 15 px on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/sim?tab=quickstart');
+  await page.goto(TWIN_TAB);
   const card = twinCard(page);
   await card.getByRole('button', { name: 'Market · launch' }).click();
   const undersized = await card.locator('*').evaluateAll(nodes => nodes.flatMap(node => {
@@ -683,7 +686,7 @@ test.describe('Digital Twin pictures', () => {
       await page.setViewportSize(viewport);
       await page.emulateMedia({ colorScheme: 'dark' });
       await page.route(TWIN_ROUTE, route => route.abort('internetdisconnected'));
-      await page.goto('/sim?tab=quickstart');
+      await page.goto(TWIN_TAB);
       await page.getByRole('button', { name: 'Market · launch' }).click();
       await twinButton(page).click();
       await expect(twinActions(page).getByRole('alert')).toHaveText(offlineMessage);

@@ -347,7 +347,8 @@ test('a key forgotten while a Digital Twin run waits on its reset never reaches 
   await field(page, 'openai').fill(VISITOR_KEY);
   await field(page, 'openai').blur();
   await expect.poll(async () => (await stores(page)).session ?? '').toContain(VISITOR_KEY);
-  await page.goto(`http://localhost:${SCRIPTED_SERVER_PORT}/sim?tab=quickstart`);
+  // The twin's card is on the Run tab's Digital twin tab.
+  await page.goto(`http://localhost:${SCRIPTED_SERVER_PORT}/sim?tab=quickstart&make=twin`);
 
   // Hold the reset's /clear, which the card awaits before it posts the run.
   let releaseClear = () => {};
