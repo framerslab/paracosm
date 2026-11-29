@@ -383,16 +383,10 @@ for (const control of ['Next turn', 'Turns']) {
         });
       }
       expect(await frameOf(page)).toBe(1);
-      await region.evaluate(el => new Promise<void>(resolve => {
-        const observer = new IntersectionObserver(([entry]) => {
-          if (entry.intersectionRatio >= 0.25) {
-            observer.disconnect();
-            resolve();
-          }
-        }, { threshold: 0.25 });
-        observer.observe(el);
-        el.scrollIntoView({ behavior: 'instant', block: 'start' });
-      }));
+      // At the original height the two timelines can be too tall to reach
+      // the observer's threshold even after a scroll. Make room for both.
+      await page.setViewportSize({ width: 390, height: 2_000 });
+      await expect(region).toBeInViewport({ ratio: 0.25 });
       await expect(playKey(page)).toHaveText('Play');
       expect(await frameOf(page)).toBe(1);
     } finally {
