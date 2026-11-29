@@ -1264,8 +1264,8 @@ function copyCode(btn, text) {
 }
 
 // Smooth scroll for anchor links
-// The skip link moves focus itself (assets/landing-replay.js).
-document.querySelectorAll('a[href^="#"]:not(.lp-skip)').forEach(a => {
+// The skip link moves focus itself (assets/site-header.js).
+document.querySelectorAll('a[href^="#"]:not(.sh-skip)').forEach(a => {
   a.addEventListener('click', e => {
     e.preventDefault();
     const t = document.querySelector(a.getAttribute('href'));

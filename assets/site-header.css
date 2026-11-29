@@ -362,6 +362,11 @@ html.light .sh-moon { display: block; }
   animation: sh-menu-in 120ms ease-out;
 }
 .sh-menu[hidden] { display: none; }
+/* On a phone the menu is a sheet across the page's column, whatever width
+   the script placed it at before the window narrowed. */
+@media (max-width: 599.98px) {
+  .sh-menu { left: 16px !important; right: 16px !important; width: auto !important; }
+}
 @keyframes sh-menu-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .sh-menu { animation: none; } }
 .sh-item {

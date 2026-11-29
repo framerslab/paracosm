@@ -7,6 +7,10 @@
 
   :global(.sh-bar) {
     flex: none;
+    // The app's column scrolls its panels under the header; where the page
+    // itself scrolls (a window too short for the column), the header goes
+    // with it, so it never stands over the grid or a panel's words.
+    position: relative;
     // Over the page's popovers, under its dialogs and drawers.
     --sh-z: 150;
   }

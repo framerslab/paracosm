@@ -144,6 +144,8 @@ function moreLabelOf(page, current) {
 /**
  * The status's words. Two hidden copies of the longest state hold the row's
  * width while the state is unknown or changes, so the fold does not move.
+ * The words are a live region with no role of their own: a role such as
+ * status would keep them out of the link's name.
  */
 function statusInner(state) {
   const long = state ? state.long : '';
@@ -151,7 +153,7 @@ function statusInner(state) {
   return '<span class="sh-status-box">' +
     `<span class="sh-reserve sh-reserve-long" aria-hidden="true">${esc(NO_FREE_RUNS.long)}</span>` +
     `<span class="sh-reserve sh-reserve-short" aria-hidden="true">${esc(NO_FREE_RUNS.short)}</span>` +
-    `<span class="sh-status-words" role="status" aria-live="polite" aria-atomic="true"><span class="sh-long">${esc(long)}</span><span class="sh-short">${esc(short)}</span></span>` +
+    `<span class="sh-status-words" aria-live="polite" aria-atomic="true"><span class="sh-long">${esc(long)}</span><span class="sh-short">${esc(short)}</span></span>` +
     '</span>' +
     `<span class="sh-sr">${isFreeDemoState(state) ? ' ' + esc(HEADER_WORDS.statusLine) : ''}</span>`;
 }
@@ -378,22 +380,27 @@ export function mountSiteHeader(bar, hooks) {
     }
   }
 
+  /**
+   * Places the open menu under the header. On a phone the stylesheet lays it
+   * across the page's column by the same media query the row folds by, so
+   * its width follows the window as the browser lays it out; from 600 px
+   * the menu is 360 px wide, under MORE and inside the column.
+   */
   function place() {
     if (!open) return;
-    const phone = win.innerWidth < 600;
-    const pad = phone ? 16 : 24;
     const top = bar.getBoundingClientRect().bottom;
     menu.style.top = top + 'px';
     menu.style.maxHeight = Math.max(160, win.innerHeight - top - 16) + 'px';
-    if (phone) {
-      menu.style.left = pad + 'px';
-      menu.style.width = (root.clientWidth - 2 * pad) + 'px';
-    } else {
-      const width = 360;
-      const left = Math.min(Math.max(more.getBoundingClientRect().left, pad), root.clientWidth - width - pad);
-      menu.style.left = left + 'px';
-      menu.style.width = width + 'px';
+    if (phoneQuery.matches) {
+      menu.style.left = '';
+      menu.style.width = '';
+      return;
     }
+    const pad = 24;
+    const width = 360;
+    const left = Math.min(Math.max(more.getBoundingClientRect().left, pad), root.clientWidth - width - pad);
+    menu.style.left = left + 'px';
+    menu.style.width = width + 'px';
   }
 
   function openMenu() {

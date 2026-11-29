@@ -424,7 +424,7 @@
   }
 
   function watchForPause(begin) {
-    var header = doc.querySelector('.lp-bar');
+    var header = doc.querySelector('.sh-bar');
     var watch = typeof IntersectionObserver === 'function' ? new IntersectionObserver(check, { threshold: 1 }) : null;
     var covers = typeof ResizeObserver === 'function' ? new ResizeObserver(check) : null;
 
