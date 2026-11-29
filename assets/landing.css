@@ -2564,6 +2564,7 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
 }
 .lp-diagram { display: grid; gap: 8px; }
 .lp-diagram-img { display: block; width: 100%; height: auto; border-radius: 4px; }
+.lp-diagram-img[hidden] { display: none; }
 .lp-diagram-row, .lp-diagram-problem { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
 .lp-diagram-problem[hidden] { display: none; }
 .lp-diagram-problem { font: 400 var(--lp-read)/1.55 var(--sans); color: var(--lp-ink); }
