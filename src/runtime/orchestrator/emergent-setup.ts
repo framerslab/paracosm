@@ -440,6 +440,12 @@ export function wrapForgeTool(
   sessionId: string,
   dept: string,
   capture: (record: CapturedForge) => void,
+  /**
+   * `twinRun`: the run has a subject or an intervention, whose text a model
+   * can repeat in a tool's name or a judge in its reason, so the lines name
+   * no tool and give no reason.
+   */
+  options: { twinRun?: boolean } = {},
 ): ITool {
   return wrapForgeToolAgentOS({
     raw,
@@ -465,18 +471,18 @@ export function wrapForgeTool(
       const scopeLabel = event.scope ?? dept;
       switch (event.kind) {
         case 'start':
-          console.log(`    🔧 [${scopeLabel}] Forging "${event.toolName}" (${event.mode})...`);
+          console.log(`    🔧 [${scopeLabel}] Forging ${options.twinRun ? 'a tool' : `"${event.toolName}"`} (${event.mode})...`);
           break;
         case 'approved':
           console.log(
-            `    🔧 [${scopeLabel}] ✓ "${event.toolName}" approved (conf ${event.confidence.toFixed(2)})`,
+            `    🔧 [${scopeLabel}] ✓ ${options.twinRun ? 'a tool' : `"${event.toolName}"`} approved (conf ${event.confidence.toFixed(2)})`,
           );
           break;
         case 'rejected':
-          console.log(`    🔧 [${scopeLabel}] ✗ "${event.toolName}" — ${event.reason}`);
+          console.log(`    🔧 [${scopeLabel}] ✗ ${options.twinRun ? 'a tool rejected' : `"${event.toolName}" — ${event.reason}`}`);
           break;
         case 'error':
-          console.log(`    🔧 [${scopeLabel}] ERR: ${event.error}`);
+          console.log(`    🔧 [${scopeLabel}] ERR${options.twinRun ? ' (left out in a twin run)' : `: ${event.error}`}`);
           break;
       }
     },
