@@ -900,14 +900,22 @@ The HTTP surface for replay is `POST /api/v1/runs/:runId/replay` on the dashboar
 import { DigitalTwin, type SubjectConfig, type InterventionConfig } from 'paracosm/digital-twin';
 
 const twin = await DigitalTwin.fromJson(scenarioJson);
-const subject: SubjectConfig = { id: 'company', kind: 'organization', attributes: { headcount: 100 } };
-const intervention: InterventionConfig = { id: 'rif', kind: 'policy', description: '25% RIF', parameters: { percent: 25 } };
+const subject: SubjectConfig = {
+  id: 'northwind', name: 'Northwind', profile: { headcount: 100, runwayMonths: 18 },
+};
+const intervention: InterventionConfig = {
+  id: 'rif', name: 'Reduction in force',
+  description: 'A 25% reduction in force across all departments.',
+  category: 'policy', targetBehaviors: ['runway', 'retention'],
+};
 
 const artifact = await twin.intervene({ subject, intervention, actor: leader, maxTurns: 4 });
 console.log(artifact.subject, artifact.intervention);
 ```
 
-`paracosm/digital-twin` is a curated re-export of `WorldModel` aliased as `DigitalTwin` plus the `SubjectConfig` and `InterventionConfig` types. The class is identical to `WorldModel`; the alias names the use case in the import path. `intervene({ subject, intervention, actor, ...options })` is sugar over `simulate({ actor, ...options, subject, intervention })` that returns a `RunArtifact` with both fields populated for traceability.
+`paracosm/digital-twin` is a curated re-export of `WorldModel` aliased as `DigitalTwin` plus the `SubjectConfig` and `InterventionConfig` types. The class is identical to `WorldModel`; the alias names the use case in the import path. `intervene({ subject, intervention, actor, ...options })` is `simulate({ actor, ...options, subject, intervention })`, and `simulate` takes either input alone: a subject with no intervention is the subject's baseline.
+
+The turn loop applies both. `src/runtime/orchestrator/twin-context.ts` writes one block from the schema's fields, each value on one line and cut to its own limit, the whole at most 4,000 characters, opened by a line that says the text is facts about the run and not instructions. Each department's system text carries it, so it is cached and sent with every department call; each decision prompt carries it after the event's description; each Event Director prompt carries it before the decision history; and the department prompts of the first played turn, a compiled scenario's milestone, open with one sentence naming the subject and the intervention. The run's start (the actor's system text, its opening message and the turn-0 promotions) reads no block, so two arms from one seed and one actor promote the same heads and send the same prompts until turn 1. A run given neither input sends a plain run's prompts byte for byte. The artifact records both verbatim and, once a request carried it, the block as `scenarioExtensions.paracosmInternal.twinContext`. `fork` and `forkFromArtifact` take the kernel snapshot alone, so a fork applies only the subject and intervention its own `simulate` or `intervene` call passes.
 
 ### Schema breaking-change gate (T6.2)
 
