@@ -5,7 +5,8 @@ import { expect, test } from '@playwright/test';
  * px in both looks, at 2x, for a pull request's before and after
  * (.github/workflows/landing-first-screen-pictures.yml runs it on the base
  * and on the head). Motion is reduced, so the replay rests on its verdict
- * and the picture holds still.
+ * and the picture holds still. The head also shows both legal disclosures
+ * closed at desktop width.
  */
 const phase = process.env.LANDING_CAPTURE;
 test.skip(!phase, 'The CI pictures job runs these captures.');
@@ -26,6 +27,14 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       if (await replay.count()) await expect(replay).toHaveAttribute('data-state', 'ready', { timeout: 15_000 });
       await page.waitForTimeout(800);
       await page.screenshot({ path: `test-pictures/landing-first-screen/${phase}/${viewport.width}-${look}.png` });
+      if (phase === 'after' && viewport.width === 1440) {
+        for (const id of ['privacy', 'terms']) {
+          await expect(page.locator(`#${id} details`)).toHaveJSProperty('open', false);
+        }
+        await page.locator('#privacy').evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+        await expect(page.locator('#terms summary')).toBeInViewport({ ratio: 1 });
+        await page.screenshot({ path: `test-pictures/landing-first-screen/${phase}/1440-${look}-legal.png` });
+      }
       await context.close();
     });
   }

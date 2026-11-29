@@ -212,6 +212,21 @@ function toneColor(tone: 'pos' | 'neg' | 'neutral' | undefined): string {
 }
 
 export function ReportView({ state, verdict, shownRun, reportSections }: ReportViewProps) {
+  const focusedTurn = useRef<string | null>(null);
+  // Tail-to-bottom: auto-scroll on new turns only when the user is
+  // already near the bottom. Releases as soon as they scroll up to
+  // read an earlier turn, or when the address opens one.
+  const pinnedRef = useRef(true);
+  useEffect(() => {
+    const hash = window.location.hash.slice(1);
+    if (!/^turn-\d+$/.test(hash) || focusedTurn.current === hash) return;
+    const section = document.getElementById(hash);
+    if (!section) return;
+    focusedTurn.current = hash;
+    pinnedRef.current = false;
+    section.focus();
+    section.scrollIntoView({ block: 'start' });
+  }, [state]);
   const citationRegistry = useCitationContext();
   const toolRegistry = useToolContext();
   // User's expand/collapse preference for References + Toolbox in this tab,
@@ -478,10 +493,6 @@ export function ReportView({ state, verdict, shownRun, reportSections }: ReportV
   // React throws #310 ("rendered more hooks than during the previous
   // render") when the empty-state early-return branch stops taking.
   const scrollRef = useRef<HTMLDivElement>(null);
-  // Tail-to-bottom: auto-scroll on new turns only when the user is
-  // already near the bottom. Releases as soon as they scroll up to
-  // read an earlier turn.
-  const pinnedRef = useRef(true);
   const onScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
@@ -802,6 +813,7 @@ export function ReportView({ state, verdict, shownRun, reportSections }: ReportV
           <section
             key={turnNum}
             id={`turn-${turnNum}`}
+            tabIndex={-1}
             className={[styles.turnSection, diverged ? styles.diverged : ''].filter(Boolean).join(' ')}
           >
             <div className={styles.turnHeader}>
@@ -864,6 +876,7 @@ export function ReportView({ state, verdict, shownRun, reportSections }: ReportV
           <section
             key={turnNum}
             id={`turn-${turnNum}`}
+            tabIndex={-1}
             className={[styles.turnSection, diverged ? styles.diverged : ''].filter(Boolean).join(' ')}
           >
             <div className={styles.turnHeader}>

@@ -25,6 +25,8 @@ export interface OneRowScrollerProps {
   role?: string;
   /** The row's accessible name, given with `role`. */
   ariaLabel?: string;
+  /** Give a scrolling row of static content its own keyboard stop. */
+  focusRow?: boolean;
 }
 
 /** How far one press of an arrow key moves the row: about one view. */
@@ -42,7 +44,7 @@ const VIEW_SHARE = 0.8;
  */
 export function OneRowScroller({
   label, previousName = `Show previous ${label}`, nextName = `Show next ${label}`,
-  overflow, children, className, rowClassName, role, ariaLabel,
+  overflow, children, className, rowClassName, role, ariaLabel, focusRow = false,
 }: OneRowScrollerProps) {
   const rowRef = useRef<HTMLDivElement>(null);
   const previousRef = useRef<HTMLButtonElement>(null);
@@ -147,6 +149,7 @@ export function OneRowScroller({
         ref={rowRef}
         role={role}
         aria-label={ariaLabel}
+        tabIndex={focusRow && scrolls ? 0 : undefined}
         className={[styles.row, rowClassName].filter(Boolean).join(' ')}
         data-fade-start={edges.previous ? 'true' : 'false'}
         data-fade-end={edges.next ? 'true' : 'false'}
