@@ -451,11 +451,13 @@ test('every row of keys below the first screen is one row holding more than one 
           fieldTop: box(field).top,
           lineHeight: box(line).height,
           oneLine: parseFloat(getComputedStyle(line).lineHeight),
+          keyDecoration: getComputedStyle(key).textDecorationLine,
         };
       });
       expect(closing, 'the closing band holds its key and its install field').not.toBeNull();
       if (closing) {
         expect(closing.lineHeight, `the closing install line is one line at ${width} px`).toBeLessThan(closing.oneLine * 1.5);
+        expect(closing.keyDecoration, `the closing key's words carry no link underline at ${width} px`).toBe('none');
         if (width < 600) {
           expect(closing.fieldTop, `the install field stands under the key at ${width} px`).toBeGreaterThanOrEqual(closing.keyBottom);
           expect(closing.key, `the key is as wide as the band at ${width} px`).toBeGreaterThanOrEqual(closing.row - 1);
@@ -520,6 +522,28 @@ test('a link to a fold’s fragment opens that fold and puts focus on it', async
     } finally {
       await close();
     }
+  }
+});
+
+test('a move to an example’s fragment after the page has loaded shows that example', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'dark');
+  try {
+    const today = section(page, 'get-started');
+    await expect(today.getByRole('tab', { name: 'Quickstart' })).toHaveAttribute('aria-selected', 'true');
+    // A same-page link, or a step back or forward, changes only the fragment.
+    await page.evaluate(() => { window.location.hash = '#example-http'; });
+    await expect(today.getByRole('tab', { name: 'HTTP' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#example-http')).toBeVisible();
+    await expect(page.locator('#example-quickstart')).toBeHidden();
+    await page.evaluate(() => { window.location.hash = '#example-cli'; });
+    await expect(today.getByRole('tab', { name: 'CLI' })).toHaveAttribute('aria-selected', 'true');
+    await page.goBack();
+    await expect(page).toHaveURL(/#example-http$/);
+    await expect(today.getByRole('tab', { name: 'HTTP' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#example-http')).toBeVisible();
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
   }
 });
 
