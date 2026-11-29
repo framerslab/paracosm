@@ -104,6 +104,8 @@ const BLOCK = [
 ].join('\n');
 
 const FRAMING = 'This run follows Dana Okafor under "Three-step setup". Read each event as it bears on Dana Okafor.';
+/** What a decision prompt carries in place of the block while the commander's kept history holds the block. */
+const REMINDER = 'This decision concerns Dana Okafor under "Three-step setup", as RUN SUBJECT AND INTERVENTION earlier in this conversation describes.';
 const BASELINE_LINE = 'No intervention is under test: this run is the subject\'s baseline.';
 
 /** Text only the commander's opening message carries. */
@@ -194,12 +196,19 @@ function decisionPrompts(run: TwinRun): string[] {
   return prompts;
 }
 
+/** Each request that asks the commander for a decision, as its whole text: the session's kept history and the new prompt. */
+function decisionRequests(run: TwinRun): string[] {
+  const texts = run.calls.filter(c => c.lastUser.includes(DECISION_PROMPT_MARK)).map(c => c.text);
+  assert.ok(texts.length >= 2, 'the run asks the commander for its decisions');
+  return texts;
+}
+
 /** The three places a run's subject and intervention must reach. */
 function places(run: TwinRun): Array<{ where: string; texts: string[] }> {
   return [
     { where: "the director's turn-2 prompt", texts: [directorPrompt(run)] },
     { where: "each department's system text", texts: departmentSystems(run) },
-    { where: 'each decision prompt', texts: decisionPrompts(run) },
+    { where: 'each decision request', texts: decisionRequests(run) },
   ];
 }
 
@@ -244,7 +253,7 @@ function partsOf(call: StubExchange): string[] {
 const serialize = (call: StubExchange, edit: (text: string) => string = t => t) => partsOf(call).map(edit).join('\n\u0000\n');
 
 /** A request with the block and the sentence taken out, each with the separator it was added with. */
-const withoutTwin = (text: string) => text.split(`\n\n${BLOCK}`).join('').split(`${FRAMING}\n\n`).join('');
+const withoutTwin = (text: string) => text.split(`\n\n${BLOCK}`).join('').split(`\n\n${REMINDER}`).join('').split(`${FRAMING}\n\n`).join('');
 
 test('two runs that differ only in their intervention send different prompts (A.1)', async () => {
   const [a, b] = [await runA(), await runB()];
@@ -266,7 +275,7 @@ test("the persona's block reaches the director, a department and the actor whole
   const a = await runA();
   assert.ok(directorPrompt(a).includes(BLOCK), "the director's turn-2 prompt carries the block");
   assert.ok(departmentSystems(a).every(s => s.includes(`\n\n${BLOCK}`)), "each department's system text carries the block after a blank line");
-  assert.ok(decisionPrompts(a).every(p => p.includes(`\n\n${BLOCK}\n`)), 'each decision prompt carries the block');
+  assert.ok(decisionRequests(a).every(t => t.includes(`\n\n${BLOCK}\n`)), 'each decision request carries the block');
 });
 
 test('a run with neither sends the prompts of a run that never had them (A.4)', async () => {
@@ -347,4 +356,18 @@ test('no event of the run carries the subject or the intervention (A.9)', async 
   const a = await runA();
   assert.ok(a.events.length > 0);
   assert.doesNotMatch(JSON.stringify(a.events), /persona-dana|Dana Okafor|three-step-setup|Three-step setup/);
+});
+
+test('each decision request holds the block once, however many decisions came before it (A.10)', async () => {
+  const a = await runA();
+  const requests = decisionRequests(a);
+  requests.forEach((text, i) => {
+    assert.equal(text.split(BLOCK).length - 1, 1, `decision request ${i + 1} of ${requests.length} holds the block once`);
+  });
+  const [first, ...later] = decisionPrompts(a);
+  assert.ok(first.includes(`\n\n${BLOCK}\n`), 'the first decision prompt carries the block');
+  for (const prompt of later) {
+    assert.ok(!prompt.includes(BLOCK), 'a later decision prompt does not repeat the block the session keeps');
+    assert.ok(prompt.includes(`\n\n${REMINDER}\n`), 'a later decision prompt names the subject and the intervention in one line');
+  }
 });

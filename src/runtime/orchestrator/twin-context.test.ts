@@ -5,7 +5,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTwinContext } from './twin-context.js';
+import { buildTwinContext, twinForDecision } from './twin-context.js';
 
 const MAX = 4000;
 const END = 'END OF RUN SUBJECT AND INTERVENTION';
@@ -173,4 +173,26 @@ test('the block says when the run starts, so a model can tell when an interventi
   assert.ok(flat.context?.block.includes(`at Year ${'9'.repeat(35)} (cut); when it gives`), 'the start is one line and cut to 40 characters');
   const baseline = buildTwinContext({ id: 's', name: 'Dana' }, undefined, { start: 'Year 2035' });
   assert.ok(!baseline.context?.block.includes('Year 2035'), "a subject's baseline has no intervention to start");
+});
+
+test('the reminder names the subject and the intervention a run has', () => {
+  assert.equal(buildTwinContext({ id: 's', name: 'Dana' }, INTERVENTION).context?.reminder,
+    'This decision concerns Dana under "Three-step setup", as RUN SUBJECT AND INTERVENTION earlier in this conversation describes.');
+  assert.equal(buildTwinContext({ id: 's', name: 'Dana' }).context?.reminder,
+    'This decision concerns Dana, as RUN SUBJECT AND INTERVENTION earlier in this conversation describes.');
+  assert.equal(buildTwinContext(undefined, INTERVENTION).context?.reminder,
+    'This decision tests "Three-step setup", as RUN SUBJECT AND INTERVENTION earlier in this conversation describes.');
+});
+
+test('a decision prompt carries the block while the kept history lacks it, and the reminder while the history holds it', () => {
+  const context = buildTwinContext({ id: 's', name: 'Dana' }, INTERVENTION).context;
+  assert.ok(context);
+  assert.equal(twinForDecision(undefined, []), undefined, 'a plain run carries neither');
+  assert.equal(twinForDecision(context, []), context.block, 'the first decision carries the block');
+  const kept = [{ role: 'user', content: `Event.\n\n${context.block}\nOptions.` }, { role: 'assistant', content: '{}' }];
+  assert.equal(twinForDecision(context, kept), context.reminder, 'a decision after one that carried the block names it in one line');
+  assert.equal(twinForDecision(context, [{ role: 'user', content: [{ type: 'text', text: context.block }] }]), context.reminder,
+    'a message written as parts counts');
+  assert.equal(twinForDecision(context, [{ role: 'user', content: 'Event.\n\nOptions.' }, { role: 'assistant', content: '{}' }]), context.block,
+    'once the session has dropped the message that held it, the block goes again');
 });
