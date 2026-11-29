@@ -9,7 +9,7 @@
  * to N are the run's turns, each leader's colony side by side with the turn's
  * event, the leader's decision, its outcome and the tools the departments
  * forged; the last frame is the verdict. It plays once by itself when it
- * comes into view and stops at the verdict; under reduced motion it rests on
+ * can be paused with the key fully in view and stops at the verdict; under reduced motion it rests on
  * the verdict until a press.
  *
  * Each event follows the fixed contract of src/analytics/first-screen-events.ts
@@ -183,6 +183,7 @@
   };
 
   var run = null;
+  var turnContents = [];
   var at = 0;
   var timer = 0;
   var playing = false;
@@ -326,31 +327,51 @@
   }
 
   function verdictWords() {
-    var winner = run.verdict.winner;
-    var w = run.leaders[0].name === winner ? 0 : 1;
-    var other = 1 - w;
-    var words = 'Verdict: ' + winner + '. ' + winner + '’s colony ends with ' + run.verdict.population[w] +
-      ' people and ' + run.leaders[other].name + '’s with ' + run.verdict.population[other] + '. ' +
-      'Where they split: turn ' + run.verdict.splitTurn + '.';
+    var verdict = run.verdict;
+    var words;
+    if (verdict.winner === 'tie') {
+      words = 'Verdict: Tie. ' + run.leaders[0].name + '’s colony ends with ' + verdict.population[0] +
+        ' people and ' + run.leaders[1].name + '’s with ' + verdict.population[1] + '. ';
+    } else {
+      var winner = verdict.winnerName || verdict.winner;
+      // Older digests kept the name in winner.
+      var w = verdict.winnerName ? (verdict.winner === 'A' ? 0 : 1) : (run.leaders[0].name === winner ? 0 : 1);
+      var other = 1 - w;
+      words = 'Verdict: ' + winner + '. ' + winner + '’s colony ends with ' + verdict.population[w] +
+        ' people and ' + run.leaders[other].name + '’s with ' + verdict.population[other] + '. ';
+    }
+    words += 'Where they split: turn ' + verdict.splitTurn + '.';
     if (run.verdict.eventSplitTurn && run.verdict.eventSplitTurn !== run.verdict.splitTurn) {
       words += ' Their event directors write different crises from turn ' + run.verdict.eventSplitTurn + '.';
     }
     return words;
   }
 
+  function drawTurn(current) {
+    var sides = el('div', 'lp-sides');
+    sides.appendChild(drawSide(0, current.sides[0], current.turn));
+    sides.appendChild(drawSide(1, current.sides[1], current.turn));
+    return sides;
+  }
+
+  /** Stack the pinned run's turns briefly to measure their tallest layout at this width. */
+  function reserveTurnHeight() {
+    var current = stage.firstElementChild;
+    stage.classList.add('lp-stage-measuring');
+    stage.replaceChildren.apply(stage, turnContents);
+    var height = 0;
+    for (var i = 0; i < turnContents.length; i++) {
+      height = Math.max(height, turnContents[i].getBoundingClientRect().height);
+    }
+    stage.replaceChildren(current);
+    stage.classList.remove('lp-stage-measuring');
+    stage.style.setProperty('--lp-turn-height', height + 'px');
+  }
+
   function draw(index, announce) {
     at = Math.max(0, Math.min(last(), index));
     var turn = Math.min(at, run.turns);
-    stage.replaceChildren();
-    if (at === 0) {
-      stage.appendChild(drawStart());
-    } else {
-      var sides = el('div', 'lp-sides');
-      var current = run.frames[turn - 1];
-      sides.appendChild(drawSide(0, current.sides[0], turn));
-      sides.appendChild(drawSide(1, current.sides[1], turn));
-      stage.appendChild(sides);
-    }
+    stage.replaceChildren(turnContents[turn]);
     var atVerdict = at === last();
     verdictLine.hidden = !atVerdict;
     verdictLine.textContent = atVerdict ? verdictWords() : '';
@@ -407,6 +428,7 @@
 
   function setup(digest) {
     run = digest;
+    turnContents = [drawStart()].concat(run.frames.map(drawTurn));
     figuresLine.textContent = run.scenario + ' · 2 leaders · ' + run.turns + ' turns · seed ' + run.seed;
     range.max = String(last());
     ticks.replaceChildren();
@@ -436,13 +458,20 @@
       send('lp_replay', { action: 'step', motion: motion }, true);
     });
 
-    if (reduced) {
-      draw(last(), false);
-      setPlaying(false);
-      return;
+    draw(reduced ? last() : 0, false);
+    reserveTurnHeight();
+    var stageWidth = stage.getBoundingClientRect().width;
+    if (typeof ResizeObserver === 'function') {
+      new ResizeObserver(function () {
+        var width = stage.getBoundingClientRect().width;
+        if (width === stageWidth) return;
+        stageWidth = width;
+        reserveTurnHeight();
+      }).observe(stage);
     }
-    draw(0, false);
+    if (doc.fonts) doc.fonts.ready.then(reserveTurnHeight);
     setPlaying(false);
+    if (reduced) return;
     var begin = function () {
       if (started || stepped) return;
       started = true;
@@ -463,17 +492,13 @@
     };
     if (typeof IntersectionObserver === 'function') {
       var watch = new IntersectionObserver(function (entries) {
-        for (var i = 0; i < entries.length; i++) {
-          if (entries[i].isIntersecting) {
-            watch.disconnect();
-            begin();
-            return;
-          }
+        var entry = entries[entries.length - 1];
+        if (entry.isIntersecting && entry.intersectionRatio === 1) {
+          watch.disconnect();
+          begin();
         }
-      }, { threshold: 0.25 });
-      watch.observe(frame);
-    } else {
-      begin();
+      }, { threshold: 1 });
+      watch.observe(playKey);
     }
   }
 

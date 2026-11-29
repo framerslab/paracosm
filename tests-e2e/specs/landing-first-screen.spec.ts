@@ -67,7 +67,7 @@ interface Digest {
   leaders: Array<{ name: string; archetype: string }>;
   start: { year: number; people: Array<[number, number, 0 | 1, 0 | 1]> };
   frames: Array<{ turn: number; year: number; cost: { usd: number; tokens: number }; sides: [Side, Side] }>;
-  verdict: { winner: string; population: [number, number]; splitTurn: number };
+  verdict: { winner: 'A' | 'B' | 'tie'; winnerName: string; population: [number, number]; splitTurn: number };
 }
 
 let digest: Digest;
@@ -158,7 +158,7 @@ for (const viewport of VIEWPORTS) {
         const last = digest.turns + 1;
         expect(await frameOf(page)).toBe(last);
         await expect(playKey(page)).toHaveText('Play');
-        await expect(replay(page).locator('.lp-verdict')).toContainText(digest.verdict.winner);
+        await expect(replay(page).locator('.lp-verdict')).toContainText(digest.verdict.winnerName);
         expect(await aliveCells(page)).toEqual(digest.verdict.population);
 
         await expect(replay(page).getByText('A saved run', { exact: true })).toBeVisible();

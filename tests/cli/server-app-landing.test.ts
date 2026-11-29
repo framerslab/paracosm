@@ -567,7 +567,8 @@ test('GET /landing-replay.json sends the digest the dashboard build wrote from t
       assert.equal(side.people.filter(person => person[2] === 1).length, side.population, `turn ${frame.turn}: the living people are the population`);
     }
   }
-  assert.equal(digest.verdict.winner, 'Dietrich Voss');
+  assert.equal(digest.verdict.winner, 'B');
+  assert.equal(digest.verdict.winnerName, 'Dietrich Voss');
   assert.deepEqual(digest.verdict.population, [37, 43]);
   assert.equal(digest.cost.llmCalls, 121);
 });
