@@ -444,7 +444,10 @@
 
   .headerLeft { min-inline-size: 0; }
   .headerWinner, .matchupSide { overflow-wrap: anywhere; }
-  .headerRow { gap: var(--frame-gap); }
+  .headerRow {
+    gap: var(--frame-gap);
+    padding-inline-end: var(--frame-target-size);
+  }
   .exportWrap { margin-inline-start: 0; }
   .matchupRow { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
 
