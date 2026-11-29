@@ -2377,7 +2377,8 @@ html.light { color-scheme: light; }
 @media (hover: none) { .lp-field-copy { visibility: visible; } }
 .lp-field-copy:hover { border-color: var(--lp-ink); }
 .lp-field-copy.lp-copied::before { content: "\2713\00a0"; color: var(--lp-amber); }
-.lp-field-status:empty { display: none; }
+/* Empty, it stays in the page and takes no room: a screen reader announces what is put in it. */
+.lp-field-status:empty { margin-top: 0 !important; }
 .lp-field-status { margin-top: 6px !important; font: 400 var(--lp-small)/1.4 var(--sans); color: var(--lp-ink); }
 .lp-field-status:not(.lp-refused) {
   position: absolute;
@@ -2418,7 +2419,8 @@ html.light { color-scheme: light; }
 }
 .lp-code-copy:hover { border-color: #f5f0e4; }
 .lp-code-copy.lp-copied::before { content: "\2713\00a0"; color: #e8b44a; }
-.lp-code-status:empty { display: none; }
+/* Empty, it stays in the page and takes no room: a screen reader announces what is put in it. */
+.lp-code-status:empty { padding: 0; border-bottom: 0; }
 .lp-code-status { padding: 10px 16px; border-bottom: 1px solid #302a22; font: 400 var(--lp-small)/1.45 var(--sans); color: #f5f0e4; }
 .lp-code-status:not(.lp-refused) {
   position: absolute;
@@ -2594,6 +2596,8 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
 @media (max-width: 767px) {
   html.js .lp-compare-keys { display: flex; gap: 8px; }
   html.js .lp-compare { overflow-x: visible; }
+  html.js .lp-compare-table { table-layout: fixed; }
+  html.js .lp-compare-table th, html.js .lp-compare-table td { overflow-wrap: anywhere; }
   html.js .lp-compare-table tr > :nth-child(n+3) { display: none; }
   html.js .lp-compare[data-show="autogen"] tr > :nth-child(3),
   html.js .lp-compare[data-show="crewai"] tr > :nth-child(4),
@@ -2619,6 +2623,8 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
 
 /* -------------------------------------------------------------- the foot */
 footer { padding: 40px var(--lp-pad) 32px; }
+/* The old light look gave the foot a darker ground; the foot reads on the page's own. */
+.light footer { background: var(--lp-ground); border-top-color: var(--lp-rule); }
 .ft-inner { max-width: var(--lp-column); margin: 0 auto; display: grid; gap: 24px; justify-content: stretch; }
 .ft-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 16px; font-size: inherit; }
 @media (min-width: 600px) { .ft-links { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
