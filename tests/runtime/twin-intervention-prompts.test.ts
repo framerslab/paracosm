@@ -383,7 +383,7 @@ const DIRECTOR_REPLY_NAMING_SUBJECT = JSON.stringify({
     ],
     riskyOptionId: 'option_b',
     riskSuccessProbability: 0.5,
-    category: 'adherence',
+    category: 'Dana Okafor adherence',
     researchKeywords: [],
     relevantDepartments: ['endocrinology'],
     turnSummary: 'Dana Okafor misses a session',
@@ -392,15 +392,25 @@ const DIRECTOR_REPLY_NAMING_SUBJECT = JSON.stringify({
   reasoning: 'The subject works shifts.',
 });
 
-test("a twin run's log lines carry neither its decisions' text, its events' titles nor a refused reply, which can repeat the subject the caller wrote (A.11)", async () => {
+test("a twin run's log lines carry none of the text, categories, keys or ids its models write, which can repeat the subject the caller wrote (A.11)", async () => {
   await runN();
   const answer = (request: StubRequest): string => {
     if (request.lastUser.startsWith('GENERATE EVENT FOR TURN')) return DIRECTOR_REPLY_NAMING_SUBJECT;
     if (request.lastUser.includes(DECISION_PROMPT_MARK)) {
-      return JSON.stringify({ ...JSON.parse(DECISION_REPLY), decision: 'Start Dana Okafor on Three-step setup.' });
+      return JSON.stringify({ ...JSON.parse(DECISION_REPLY), decision: 'Start Dana Okafor on Three-step setup.', selectedEffectIds: ['dana_okafor_plan'] });
     }
-    // A department reply its schema refuses: the run falls back and reports what the model wrote.
-    if (request.system.includes(DEPARTMENT_MARK)) return 'Dana Okafor needs a shorter session.';
+    if (request.system.includes(DEPARTMENT_MARK)) {
+      // Turn 1 and its retries (a session's later requests resend its turn-1 prompt, so a request is
+      // placed by the latest turn its text holds): a reply its schema refuses, so the run falls back
+      // and reports what the model wrote.
+      if (!/^TURN [23],/m.test(request.text)) return 'Dana Okafor needs a shorter session.';
+      // Later turns: a report whose one fault is an effect key the run does not hold, so the run keeps the rest.
+      return JSON.stringify({
+        department: 'nutrition',
+        summary: 'A shorter session fits the shift.',
+        recommendedEffects: [{ id: 'dana_okafor_effect', type: 'risk_mitigation', description: 'Shorten the session.', systemDelta: { dana_okafor_score: 1 } }],
+      });
+    }
     return reply(request);
   };
   const lines: string[] = [];
@@ -420,7 +430,9 @@ test("a twin run's log lines carry neither its decisions' text, its events' titl
   assert.match(events, /Start Dana Okafor on Three-step setup/, "the decision the model wrote names the subject, and the run's events carry it");
   assert.match(events, /Dana Okafor misses the second session/, "the event the director wrote names the subject, and the run's events carry it");
   assert.match(events, /Dana Okafor needs a shorter session/, "the department reply its schema refused names the subject, and the run's events carry it");
+  assert.match(events, /Dana Okafor adherence/, "the category the director wrote names the subject, and the run's events carry it");
+  assert.match(events, /dana_okafor_score/, "the effect key a department wrote names the subject, and the run's events carry it");
   assert.ok(lines.length > 0, 'the run writes log lines');
-  const named = lines.filter(line => /Dana Okafor|persona-dana|Three-step setup|three-step-setup/.test(line));
+  const named = lines.filter(line => /Dana Okafor|dana_okafor|persona-dana|Three-step setup|three-step-setup/.test(line));
   assert.deepEqual(named, [], 'no log line names the subject or the intervention');
 });
