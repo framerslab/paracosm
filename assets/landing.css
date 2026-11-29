@@ -869,6 +869,10 @@ details[open] > .lp-legal-summary::after { transform: rotate(225deg); }
   font: 400 var(--lp-small)/1.5 var(--sans);
   letter-spacing: normal;
 }
+@media (min-width: 768px) {
+  /* Keep the desktop summary on a whole-pixel line before the disclosure body. */
+  #privacy .lp-legal-note { line-height: 24px; }
+}
 .lp-legal-body { display: flow-root; }
 #terms .lp-legal-body { margin-top: 12px; }
 
