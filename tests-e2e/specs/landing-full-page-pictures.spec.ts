@@ -1,0 +1,47 @@
+import { expect, test } from '@playwright/test';
+import { mkdirSync, writeFileSync } from 'node:fs';
+
+/**
+ * Pictures of the whole landing page, top to foot, at 390 by 844 and 1,440
+ * by 900 px in both looks, for a pull request's before and after
+ * (.github/workflows/landing-first-screen-pictures.yml runs it on the base
+ * and on the head). Motion is reduced and every fold rests as a visitor
+ * meets it. Beside each picture it writes the page's height in CSS pixels,
+ * which the workflow's height job holds the head to: no taller than the base.
+ * The pictures are 1x: a whole page at 2x passes the browser's largest
+ * picture.
+ */
+const phase = process.env.LANDING_CAPTURE;
+test.skip(!phase, 'The CI pictures job runs these captures.');
+
+for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+  for (const look of ['dark', 'light'] as const) {
+    test(`the whole page at ${viewport.width} px in the ${look} look`, async ({ browser }) => {
+      const context = await browser.newContext({ viewport, deviceScaleFactor: 1, reducedMotion: 'reduce', baseURL: 'http://127.0.0.1:3456' });
+      await context.addInitScript((chosen) => {
+        try { localStorage.setItem('paracosm-theme', chosen); } catch { /* the default look */ }
+      }, look);
+      const page = await context.newPage();
+      await page.goto('/');
+      await page.evaluate(() => document.fonts.ready);
+      const replay = page.locator('#lp-replay');
+      if (await replay.count()) await expect(replay).toHaveAttribute('data-state', 'ready', { timeout: 15_000 });
+      // Scroll through once, so anything that shows on reaching the view has shown, then back to the top.
+      await page.evaluate(async () => {
+        const step = window.innerHeight;
+        for (let y = 0; y < document.documentElement.scrollHeight; y += step) {
+          window.scrollTo(0, y);
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        window.scrollTo(0, 0);
+      });
+      await page.waitForTimeout(1800);
+      const height = await page.evaluate(() => document.documentElement.scrollHeight);
+      const dir = `test-pictures/landing-full-page/${phase}`;
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(`${dir}/${viewport.width}-${look}.json`, JSON.stringify({ width: viewport.width, look, height }));
+      await page.screenshot({ path: `${dir}/${viewport.width}-${look}.png`, fullPage: true });
+      await context.close();
+    });
+  }
+}
