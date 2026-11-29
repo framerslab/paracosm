@@ -554,12 +554,12 @@ test('the twin keeps a colony metric declared by its own scenario', async ({ pag
   const artifact = {
     ...atlasArtifact,
     metadata: { ...atlasArtifact.metadata, scenario: { id: scenario.id, name: scenario.labels.name } },
-    scenarioExtensions: { declaredMetricKeys: Object.keys(scenario.world.metrics) },
+    scenarioExtensions: { declaredMetricKeys: Object.keys({ ...scenario.world.metrics, ...scenario.world.capacities }) },
   };
   await showAtlasResult(page, artifact);
   const metrics = resultSection(page, 'Final state · delta vs initial');
   await expect(metrics.getByText('powerKw', { exact: true })).toBeVisible();
-  await expect(metrics.getByText('lifeSupportCapacity', { exact: true })).toHaveCount(0);
+  await expect(metrics.getByText('lifeSupportCapacity', { exact: true })).toBeVisible();
 });
 
 test('the Atlas Lab fingerprint fits each chip inside the desktop panel', async ({ page }) => {
@@ -611,6 +611,37 @@ for (const failure of [
     ))).toEqual(before);
   });
 }
+
+test('a transport check after reset reports that the twin POST did not reach the server', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(window, 'isSecureContext', { value: false }));
+  let posted = false;
+  await page.route(TWIN_ROUTE, route => {
+    posted = true;
+    return route.abort();
+  });
+  await page.goto('/sim?tab=quickstart');
+  await page.getByRole('button', { name: 'Market · launch' }).click();
+
+  let releaseClear = () => {};
+  const clearHeld = new Promise<void>(resolve => { releaseClear = resolve; });
+  await page.route('**/clear', async route => {
+    await clearHeld;
+    await route.continue();
+  });
+  const clearArrived = page.waitForRequest(request => new URL(request.url()).pathname === '/clear');
+  await twinButton(page).click();
+  await clearArrived;
+  try {
+    await openTab(page, 'settings');
+    await page.locator('#key-openai').fill('test-provider-credential');
+  } finally {
+    releaseClear();
+  }
+
+  await expect(twinActions(page).getByRole('alert')).toHaveText(offlineMessage);
+  await expect(twinButton(page)).toBeEnabled();
+  expect(posted).toBe(false);
+});
 
 test('all twin card text is at least 15 px on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
