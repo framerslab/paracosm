@@ -13,9 +13,8 @@
  * a value cannot start a line of its own, imitate a heading or grow the
  * block past {@link TWIN_BLOCK_MAX}. The builder reads only the schema's
  * fields (`SubjectConfigSchema`, `InterventionConfigSchema`), never throws,
- * draws no random number and touches no kernel state.
- *
- * @module paracosm/runtime/orchestrator/twin-context
+ * draws no random number and touches no kernel state. Internal: the package
+ * does not export it.
  */
 import { traitZone } from '../../engine/traits/index.js';
 
