@@ -35,13 +35,17 @@ export function sectionMenuItem(page: Page, title: string) {
     .filter({ has: page.getByText(title, { exact: true }) });
 }
 
-/** Opens a dashboard tab by its accessible key. */
+/**
+ * Opens a dashboard tab by its accessible key: the row's key where the row
+ * shows it, else its row in MORE's menu (Watch folds there under 350 px and
+ * Reports under 470 px).
+ */
 export async function openTab(page: Page, tab: DashboardTab): Promise<void> {
   const nav = page.getByRole('navigation', { name: 'Sections', exact: true });
   const label = TAB_NAMES[tab];
   await expect(nav).toBeVisible();
   const link = nav.getByRole('link', { name: label, exact: true });
-  if (tab === 'quickstart' || tab === 'sim' || (tab === 'reports' && await link.isVisible())) {
+  if (tab === 'quickstart' || ((tab === 'sim' || tab === 'reports') && await link.isVisible())) {
     await link.click();
     return;
   }

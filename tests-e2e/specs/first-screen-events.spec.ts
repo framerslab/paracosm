@@ -70,6 +70,15 @@ const helpKey = (page: Page) => page.getByRole('button', { name: 'How it works',
 const moreKey = (page: Page) => page.getByRole('navigation', { name: 'Sections' })
   .getByRole('button').filter({ has: page.locator('[data-more-label]') });
 const consent = (page: Page) => page.getByRole('region', { name: 'Analytics choices' });
+/** Opens How it works from its key where the header's row shows it, else from its row in MORE's menu. */
+async function pressHelp(page: Page): Promise<void> {
+  if (await helpKey(page).isVisible()) {
+    await helpKey(page).click();
+    return;
+  }
+  await moreKey(page).click();
+  await page.getByRole('menu', { name: 'Sections', exact: true }).getByRole('menuitem', { name: 'How it works', exact: true }).click();
+}
 
 function gate() {
   let release = () => {};
@@ -469,7 +478,7 @@ test('the installed dashboard sends nothing during actual Run and frame actions'
     await leaders(page).getByRole('button', { name: 'See the full prompt', exact: true }).click();
     await expect(page.getByRole('dialog', { name: /'s full prompt$/ }).getByRole('status')).toHaveText('Prompt loaded');
     await page.keyboard.press('Escape');
-    await helpKey(page).click();
+    await pressHelp(page);
     await page.keyboard.press('Escape');
     await openTab(page, 'sim');
     await openTab(page, 'quickstart');

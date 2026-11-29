@@ -84,7 +84,7 @@ test('feature 1: the page’s script did not load', async ({ page }) => {
     expect(await measureReadability(page, '.boot-row')).toEqual([]);
     // The skip link reaches the page's words before the dashboard mounts.
     await page.keyboard.press('Tab');
-    await expect(page.getByRole('link', { name: 'Skip to main content', exact: true })).toBeFocused();
+    await expect(page.getByRole('link', { name: 'Skip to the page', exact: true })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.locator('#main-content')).toBeFocused();
     await expect(page.locator('#main-content #boot-failed')).toHaveCount(1);
@@ -109,7 +109,7 @@ test('feature 1: one skip link, first in the tab order', async ({ page }) => {
       await page.emulateMedia({ colorScheme: look });
       await page.goto(SIM);
       const main = page.getByRole('main');
-      const skip = page.getByRole('link', { name: 'Skip to main content', exact: true });
+      const skip = page.getByRole('link', { name: 'Skip to the page', exact: true });
       await expect(page.locator('#main-content')).toHaveCount(1);
       await expect(main).toHaveCount(1);
       await expect(skip).toHaveCount(1);
@@ -462,14 +462,29 @@ test('no tour', async ({ browser }) => {
   }
 });
 
+// The dashboard's header is the one header of every page (assets/site-header.js
+// and assets/site-header.css; tests-e2e/specs/site-header.spec.ts holds it to
+// the landing page's and the docs'). These tests read it on the dashboard.
 const banner = (page: Page) => page.locator('#root').getByRole('banner');
-const home = (page: Page) => banner(page).getByRole('link', { name: 'Paracosm home' });
-const how = (page: Page) => banner(page).getByRole('button', { name: 'How it works', exact: true });
+const home = (page: Page) => banner(page).getByRole('link', { name: 'Paracosm, home' });
+// The header's How it works key, hidden from 840 px down, where it stands in MORE's menu.
+const how = (page: Page) => banner(page).locator('.sh-how');
 const switchLook = (page: Page, look?: Look) => banner(page).getByRole('button', {
-  name: look ? `Switch to ${look} look` : /^Switch to (light|dark) look$/,
+  name: look ? `Switch to the ${look} look` : /^Switch to the (light|dark) look$/,
 });
-const visitor = (page: Page) => banner(page).getByRole('status');
+// The visitor's state in the row; it folds into MORE's menu under 580 px.
+const visitor = (page: Page) => banner(page).locator('.sh-status-words');
 const demo = SERVERS.demo + '/sim';
+
+/** Opens How it works from its key where the row shows it, else from its row in MORE's menu. */
+async function openHow(page: Page): Promise<void> {
+  if (await how(page).isVisible()) {
+    await how(page).click();
+    return;
+  }
+  await more(page).click();
+  await sectionMenu(page).getByRole('menuitem', { name: 'How it works', exact: true }).click();
+}
 
 test('feature 1: the row on a first visit', async ({ page }) => {
   await page.setExtraHTTPHeaders({ 'x-real-ip': '192.0.2.85' });
@@ -477,11 +492,22 @@ test('feature 1: the row on a first visit', async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.emulateMedia({ colorScheme: look });
     await page.goto(demo);
-    await expect(visitor(page)).toHaveText(look === 'light' ? 'Free demo: 1 run left today' : '1 free run', { useInnerText: true });
     expect(await lookOf(page)).toEqual(EXPECTED_LOOK[look]);
-    if (look === 'light') await expect(home(page)).toHaveText('PARACOSM');
-    await expect(how(page)).toBeVisible();
     await expect(switchLook(page, look === 'light' ? 'dark' : 'light')).toBeVisible();
+    if (width === 1440) {
+      await expect(visitor(page)).toHaveText('Free demo: 1 run left today', { useInnerText: true });
+      await expect(home(page)).toHaveText('PARACOSM');
+      await expect(how(page)).toBeVisible();
+    } else {
+      // On a phone the status and How it works lead MORE's menu.
+      await expect(how(page)).toBeHidden();
+      await more(page).click();
+      const status = sectionMenu(page).getByRole('menuitem').first();
+      await expect(status).toHaveAccessibleName('Free demo: 1 run left today Replaying a saved run is free. Your own API key runs more.');
+      await expect(status).toHaveAttribute('href', '/sim?tab=settings#key-openai');
+      await expect(sectionMenu(page).getByRole('menuitem').nth(1)).toHaveAccessibleName('How it works');
+      await page.keyboard.press('Escape');
+    }
     await page.waitForTimeout(10_000);
     await expect(page.locator('[data-tour-overlay]')).toHaveCount(0);
     await expect(page.getByRole('dialog', { name: /Guided tour/i })).toHaveCount(0);
@@ -512,19 +538,21 @@ test('feature 1: one row from 320 px', async ({ page }) => {
     for (const width of [320, 360, 390, 430, 480, 768]) {
       await test.step(`${width} px, ${look}`, async () => {
         await page.setViewportSize({ width, height: 844 });
-        await expect(visitor(page)).toHaveText(width < 600 ? '1 free run' : 'Free demo: 1 run left today', { useInnerText: true });
+        if (width >= 600) await expect(visitor(page)).toHaveText('1 free run', { useInnerText: true });
+        else await expect(banner(page).locator('.sh-status')).toBeHidden();
         await expect(visitor(page)).toHaveAttribute('aria-live', 'polite');
-        await expect(home(page).locator('img')).toHaveAttribute('src', '/favicon.svg');
-        if (width < 430) await expect(home(page).getByText('PARA')).toBeHidden();
+        await expect(home(page).locator('svg.sh-mark')).toBeVisible();
+        if (width < 600) await expect(home(page).getByText('PARA')).toBeHidden();
         else await expect(home(page).getByText('PARA')).toBeVisible();
-        await expect(how(page)).toHaveText(width < 360 ? '' : 'How it works', { useInnerText: true });
+        await expect(how(page)).toBeHidden();
         const row = banner(page).locator('[data-row="Header"]');
-        expect((await sections(page).boundingBox())!.y - (await banner(page).boundingBox())!.y).toBe(55);
+        expect((await banner(page).boundingBox())!.height).toBe(56);
         expect(await rowsOnOneRow(page)).toEqual([]);
         expect(await row.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         await expect(start(page)).toHaveCount(1);
-        await expect(banner(page).getByRole('button')).toHaveCount(3);
+        // MORE and the look switch.
+        await expect(banner(page).getByRole('button')).toHaveCount(2);
       });
     }
   }
@@ -546,13 +574,10 @@ test('feature 1: names, sizes and the live tokens', async ({ page }) => {
     expect(await axeFindings(page, '[role="banner"]')).toEqual([]);
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 844 });
-      const [brand, help, toggle] = await Promise.all([home(page).boundingBox(), how(page).boundingBox(), switchLook(page).boundingBox()]);
-      expect(brand!.height).toBeGreaterThanOrEqual(44);
-      expect(help!.height).toBeGreaterThanOrEqual(44);
-      if (width === 320) expect(help!.width).toBe(44);
-      else expect(help!.width).toBeGreaterThanOrEqual(120);
+      const [brand, key, toggle] = await Promise.all([home(page).boundingBox(), more(page).boundingBox(), switchLook(page).boundingBox()]);
+      expect(brand).toMatchObject({ width: 44, height: 44 });
+      expect(key!.height).toBe(44);
       expect(toggle).toMatchObject({ width: 44, height: 44 });
-      expect(toggle!.x - help!.x - help!.width).toBeCloseTo(8);
     }
   }
 });
@@ -560,7 +585,7 @@ test('feature 1: names, sizes and the live tokens', async ({ page }) => {
 test('feature 1: the visitor’s state by who pays', async ({ page }, info) => {
   test.setTimeout(90_000);
   await page.setExtraHTTPHeaders({ 'x-real-ip': `192.0.2.${87 + info.retry}` });
-  await page.setViewportSize({ width: 768, height: 844 });
+  await page.setViewportSize({ width: 1440, height: 844 });
   await page.goto(demo);
   await expect(visitor(page)).toHaveText('Free demo: 1 run left today', { useInnerText: true });
   const keys = () => Promise.all([home(page).boundingBox(), how(page).boundingBox(), switchLook(page).boundingBox()]);
@@ -583,19 +608,19 @@ test('feature 1: the visitor’s state by who pays', async ({ page }, info) => {
     await page.request.post(SERVERS.demo + '/clear').catch(() => undefined);
   }
   await page.goto(demo);
-  for (const width of [768, 1440, 320, 390]) {
+  for (const width of [768, 1440]) {
     await page.setViewportSize({ width, height: 844 });
-    await expect(visitor(page)).toHaveText(width < 600 ? 'No free run' : 'Free demo: no run left today', { useInnerText: true });
+    await expect(visitor(page)).toHaveText(width < 960 ? 'No free run' : 'Free demo: no run left today', { useInnerText: true });
   }
   await page.evaluate(() => sessionStorage.setItem('paracosm:keyOverrides', JSON.stringify({ openai: 'test-provider-key' })));
   await page.reload();
-  await expect(visitor(page)).toHaveText('Your key', { useInnerText: true });
-  await page.setViewportSize({ width: 1440, height: 844 });
   await expect(visitor(page)).toHaveText('Your API key', { useInnerText: true });
+  await page.setViewportSize({ width: 768, height: 844 });
+  await expect(visitor(page)).toHaveText('Your key', { useInnerText: true });
   await page.goto(SIM);
-  await expect(visitor(page)).toHaveText("This server's API keys", { useInnerText: true });
-  await page.setViewportSize({ width: 320, height: 844 });
   await expect(visitor(page)).toHaveText('Server keys', { useInnerText: true });
+  await page.setViewportSize({ width: 1440, height: 844 });
+  await expect(visitor(page)).toHaveText("This server's API keys", { useInnerText: true });
 });
 
 test('feature 1: the same row on every tab, and offline', async ({ page, context }) => {
@@ -605,7 +630,7 @@ test('feature 1: the same row on every tab, and offline', async ({ page, context
     await page.goto(SIM);
     await expect(visitor(page)).toContainText(width < 600 ? 'Server keys' : "This server's API keys");
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    const keys = () => Promise.all([home(page).boundingBox(), how(page).boundingBox(), switchLook(page).boundingBox()]);
+    const keys = () => Promise.all([home(page).boundingBox(), switchLook(page).boundingBox()]);
     const before = await keys();
     for (const tab of ['sim', 'reports'] as const) {
       await openTab(page, tab);
@@ -615,13 +640,15 @@ test('feature 1: the same row on every tab, and offline', async ({ page, context
     await context.setOffline(true);
     try {
       const card = page.getByRole('dialog', { name: 'How it works' });
-      await how(page).click();
+      await openHow(page);
       await expect(card).toBeVisible();
       await expect(how(page)).toHaveAttribute('aria-expanded', 'true');
-      const key = (await how(page).boundingBox())!;
+      // The same key closes it; on a phone the sheet is modal and a press on the page behind it closes it.
+      const key = (await (width < 840 ? more(page) : how(page)).boundingBox())!;
       await page.mouse.click(key.x + key.width / 2, key.y + key.height / 2);
       await expect(card).toHaveCount(0);
       await expect(how(page)).toHaveAttribute('aria-expanded', 'false');
+      if (await sectionMenu(page).isVisible()) await page.keyboard.press('Escape');
       const opposite = (await lookOf(page)).light ? 'dark' : 'light';
       await switchLook(page, opposite).click();
       expect(await lookOf(page)).toEqual(EXPECTED_LOOK[opposite]);
@@ -637,7 +664,7 @@ test('feature 1: large text in the header', async ({ page }) => {
     await page.goto(SIM);
     await expect(switchLook(page)).toBeVisible();
     await scaleText(page, 2);
-    await expect(how(page)).toBeVisible();
+    await expect(switchLook(page)).toBeVisible();
     await expect.poll(() => spacingFaults(banner(page))).toEqual({ cut: [], overlaps: [] });
     await expect.poll(() => banner(page).evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   }
@@ -649,26 +676,32 @@ const more = (page: Page) => sections(page).getByRole('button').filter({ has: pa
 const sectionLink = (page: Page, name: string) => sections(page).getByRole('link', { name, exact: true });
 const sectionMenu = (page: Page) => page.getByRole('menu', { name: 'Sections' });
 
-test('feature 2: four keys on one row', async ({ page }) => {
+/** The keys each width shows (the design round's feature 1): REPORTS folds under 470 px, WATCH under 350 px. */
+const KEYS_AT: Record<number, string[]> = {
+  320: ['Run', 'More'],
+  390: ['Run', 'Watch', 'More'],
+  430: ['Run', 'Watch', 'More'],
+  480: ['Run', 'Watch', 'Reports', 'More'],
+  768: ['Run', 'Watch', 'Reports', 'More'],
+};
+
+test('feature 2: the keys on one row', async ({ page }) => {
   for (const look of LOOKS) {
     await page.emulateMedia({ colorScheme: look });
     await page.goto(SIM);
     for (const width of [320, 360, 390, 430, 480, 768]) {
       await page.setViewportSize({ width, height: 844 });
       const keys = sections(page).getByRole('link').or(more(page));
-      await expect(keys).toHaveCount(4);
-      await expect(keys).toHaveText(['Run', 'Watch', 'Reports', 'More']);
+      if (KEYS_AT[width]) await expect(keys).toHaveText(KEYS_AT[width]);
       const boxes = await Promise.all((await keys.all()).map(key => key.boundingBox()));
       for (const [index, key] of (await keys.all()).entries()) {
         await expect(key).toHaveCSS('font-family', /JetBrains Mono/);
         await expect(key).toHaveCSS('font-size', '15px');
         await expect(key).toHaveCSS('text-transform', 'uppercase');
-        await expect(key).toHaveCSS('letter-spacing', width < 360 ? 'normal' : '1px');
+        await expect(key).toHaveCSS('letter-spacing', '1px');
         expect(boxes[index]!.y).toBe(boxes[0]!.y);
-        if (width === 320) {
-          expect(boxes[index]!.height).toBe(48);
-          expect(boxes[index]!.width).toBeGreaterThanOrEqual(72);
-        }
+        expect(boxes[index]!.height).toBe(44);
+        expect(boxes[index]!.width).toBeGreaterThanOrEqual(44);
       }
       await expect(sections(page).getByRole('button', { name: 'Next sections' })).toHaveCount(0);
       expect(await sections(page).evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
@@ -676,25 +709,19 @@ test('feature 2: four keys on one row', async ({ page }) => {
   }
 });
 
-test('feature 2 and 1: one bar from 1,100 px, two rows on a tablet', async ({ page }) => {
+test('feature 2 and 1: one row at every width', async ({ page }) => {
   await page.setExtraHTTPHeaders({ 'x-real-ip': '192.0.2.96' });
   await page.goto(demo);
   for (const width of [1440, 1100, 768, 600, 390]) {
     await page.setViewportSize({ width, height: 844 });
-    await expect(visitor(page)).toHaveText(width < 600 ? '1 free run' : 'Free demo: 1 run left today', { useInnerText: true });
-    const [brand, nav, help, toggle] = await Promise.all(
-      [home(page), sections(page), how(page), switchLook(page)].map(key => key.boundingBox()),
-    );
-    expect(brand!.x).toBeLessThan(help!.x);
-    expect(help!.x).toBeLessThan(toggle!.x);
-    if (width >= 1100) {
-      expect((await banner(page).boundingBox())!.height).toBe(56);
-      expect(nav!.x).toBeGreaterThan(brand!.x);
-      expect(nav!.x + nav!.width).toBeLessThan(help!.x);
-      if (width === 1440) expect(brand!.x).toBe(120);
-    } else {
-      expect(nav!.y).toBeGreaterThan(brand!.y + brand!.height);
-    }
+    if (width >= 960) await expect(visitor(page)).toHaveText('Free demo: 1 run left today', { useInnerText: true });
+    else if (width >= 600) await expect(visitor(page)).toHaveText('1 free run', { useInnerText: true });
+    const [brand, nav, toggle] = await Promise.all([home(page), sections(page), switchLook(page)].map(key => key.boundingBox()));
+    expect((await banner(page).boundingBox())!.height).toBe(56);
+    expect(nav!.x).toBeGreaterThan(brand!.x);
+    expect(nav!.x + nav!.width).toBeLessThanOrEqual(toggle!.x);
+    expect(Math.abs(nav!.y + nav!.height / 2 - (brand!.y + brand!.height / 2))).toBeLessThanOrEqual(1);
+    if (width === 1440) expect(brand!.x).toBe(120);
   }
   await more(page).click();
   await expect(sectionMenu(page).getByText('Free demo: 1 run left today', { exact: true })).toBeVisible();
@@ -709,12 +736,15 @@ test('feature 2: MORE lists six tabs and three links', async ({ page }) => {
     'Talk with a character from the run.', 'Your saved runs.', 'Leaders, models and your own API key.',
     'What Paracosm is.', 'The API reference and guides.', 'The source code.', 'The package to install.',
   ];
-  for (const [width, menuWidth] of [[390, 390], [600, 320], [1100, 360], [1440, 520]]) {
+  // From 840 px up the row holds every key, the status and How it works; on a
+  // phone the status, How it works and Reports lead the menu.
+  for (const [width, menuWidth, folded] of [[390, 358, ["This server's API keys", 'How it works', 'Reports']], [1100, 360, []], [1440, 360, []]] as const) {
     await page.setViewportSize({ width, height: 844 });
     await more(page).click();
     expect((await menu.boundingBox())!.width).toBe(menuWidth);
-    if (width === 390) await expect(menu).toHaveCSS('position', 'fixed');
-    await expect(menu.getByRole('menuitem')).toHaveCount(labels.length);
+    await expect(menu).toHaveCSS('position', 'fixed');
+    await expect(menu.getByRole('menuitem')).toHaveCount(folded.length + labels.length);
+    await expect(menu.locator('.sh-item-name')).toHaveText([...folded, ...labels]);
     await expect(menu.getByRole('separator')).toHaveCount(1);
     for (const [index, label] of labels.entries()) {
       await expect(menuItem(page, label)).toHaveAccessibleName(`${label} ${descriptions[index]}`);
@@ -728,6 +758,7 @@ test('feature 2: MORE lists six tabs and three links', async ({ page }) => {
       await expect(menuItem(page, label!)).toHaveAttribute('target', '_blank');
       await expect(menuItem(page, label!)).toHaveAttribute('rel', 'noopener noreferrer');
     }
+    expect(await menu.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
     await page.keyboard.press('Escape');
   }
   await more(page).click();
@@ -817,39 +848,35 @@ test('feature 2: the row read aloud', async ({ page }) => {
 });
 
 test('feature 2: large text', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 844 });
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(SIM);
   await expect(sections(page)).toBeVisible();
+  // At 200 per cent text WATCH folds into MORE too, and the row stays one row.
   await scaleText(page, 2);
-  await expect(sections(page)).toHaveAttribute('data-row-fold', '1');
-  await expect(sectionLink(page, 'Reports')).toHaveCount(0);
+  await expect(sectionLink(page, 'Watch')).toHaveCount(0);
   await expect(sections(page).getByRole('button', { name: 'Next sections' })).toHaveCount(0);
   await expect.poll(() => spacingFaults(sections(page))).toEqual({ cut: [], overlaps: [] });
   await more(page).click();
-  await expect(sectionMenu(page).getByRole('menuitem').first()).toHaveAccessibleName('Reports');
+  await expect(sectionMenu(page).getByRole('menuitem', { name: 'Watch', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
+  // Past the last fold the keys scroll in one row behind previous and next keys.
+  await page.setViewportSize({ width: 320, height: 844 });
   await page.reload();
   await expect(sections(page)).toBeVisible();
-  await scaleText(page, 4);
+  await scaleText(page, 2);
   const nav = sections(page);
-  await expect(nav).toHaveAttribute('data-row-fold', '2');
-  await expect.poll(() => nav.evaluate(element => {
-    const bounds = element.getBoundingClientRect();
-    const padding = parseFloat(getComputedStyle(element).getPropertyValue('--frame-side-padding'));
-    return { left: bounds.left, right: bounds.right, columnRight: window.innerWidth - padding, padding };
-  })).toMatchObject({ left: 16, right: 304, columnRight: 304, padding: 16 });
   const previous = nav.getByRole('button', { name: 'Previous sections' });
-  const next = sections(page).getByRole('button', { name: 'Next sections' });
+  const next = nav.getByRole('button', { name: 'Next sections' });
   const row = nav.locator('[data-fade-end]');
-  await expect.poll(() => row.evaluate(element => element.clientWidth)).toBeGreaterThan(0);
+  await expect(next).toBeVisible();
   await expect.poll(() => row.evaluate(element => element.scrollLeft)).toBe(0);
   await expect.poll(() => row.evaluate(element => element.scrollWidth - element.clientWidth)).toBeGreaterThan(1);
   await expect(previous).toBeDisabled();
   await expect(next).toBeEnabled();
   for (const key of [previous, next]) expect(await key.boundingBox()).toMatchObject({ width: 44, height: 44 });
-  const scroll = () => row.evaluate(element => element.scrollLeft / element.clientWidth);
+  expect(await banner(page).evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   await next.click();
-  await expect.poll(scroll).toBeGreaterThan(0.7);
+  await expect.poll(() => row.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
 });
 
 test('feature 3: no old words from the header down', async ({ page }) => {
@@ -870,11 +897,13 @@ test('feature 3: no old words from the header down', async ({ page }) => {
   expect(words).not.toMatch(/\b(HEXACO|typed world|LLM|actor|seed|compile|Quickstart)\b/i);
 });
 
-test('the banner holds eight controls on the idle first screen', async ({ page }) => {
+test('the banner holds five controls on the idle first screen at 390 px', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(SIM);
-  await expect(banner(page).getByRole('link').or(banner(page).getByRole('button'))).toHaveCount(7);
-  await expect(page.getByRole('link', { name: 'Skip to main content' })).toHaveCount(1);
+  await expect(visitor(page)).toContainText('Server keys');
+  // The mark, RUN, WATCH, MORE and the look switch.
+  await expect(banner(page).getByRole('link').or(banner(page).getByRole('button'))).toHaveCount(5);
+  await expect(page.getByRole('link', { name: 'Skip to the page' })).toHaveCount(1);
 });
 
 test('reduced motion: MORE and the row move at once', async ({ page }) => {

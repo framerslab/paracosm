@@ -22,6 +22,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { createMarsServer } from '../../src/server/server-app.js';
+import { PACKAGE_LINKS } from '../../assets/site-header.js';
 import * as builtInScenarioModule from '../../src/engine/scenarios/index.js';
 import { DEMO_EXECUTION, minutesForTurns, scenarioKeyPersonnel } from '../../src/cli/sim-config.js';
 import { generateInitialPopulation } from '../../src/engine/core/agent-generator.js';
@@ -110,11 +111,15 @@ function wordsOf(markup: string): string {
   return words;
 }
 
-test('the footer and the get-started section link the API reference, the HTTP API reference and the Cookbook; the header’s one Docs link opens the API reference', () => {
+test('the footer and the get-started section link the API reference, the HTTP API reference and the Cookbook; the header’s Docs link under MORE opens the API reference', () => {
   const httpApi = 'href="https://github.com/framerslab/paracosm/blob/master/docs/HTTP_API.md"';
   const cookbook = 'href="https://github.com/framerslab/paracosm/blob/master/docs/COOKBOOK.md"';
-  // The header is one row with no menu, so its Docs link names the API reference alone.
-  assert.match(between('<nav class="lp-nav"', '</nav>'), /<a href="\/docs" class="lp-wide">Docs<\/a>/);
+  // The header is the one header of every page: RUN opens the demo and MORE's
+  // menu holds Docs, which names the API reference alone.
+  const header = between('<header class="sh-bar"', '</header>');
+  assert.match(header, /<a class="sh-key" data-tab="quickstart" data-fold-key="quickstart" href="\/sim" data-lp-demo="header">/);
+  assert.match(header, /<button type="button" class="sh-key sh-more" aria-haspopup="menu"/);
+  assert.deepEqual(PACKAGE_LINKS.find((link) => link.label === 'Docs'), { label: 'Docs', href: '/docs', external: false, description: 'The API reference and guides.' });
   const places: Record<string, string> = {
     'the footer': between('<nav class="ft-links"', '</nav>'),
     'the get-started section': section('get-started'),
