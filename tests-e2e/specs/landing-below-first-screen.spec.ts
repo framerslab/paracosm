@@ -436,6 +436,32 @@ test('every row of keys below the first screen is one row holding more than one 
         expect(shape.rows, `${selector} is one row at ${width} px`).toBe(1);
         expect(shape.scroll, `${selector} does not overflow at ${width} px`).toBeLessThanOrEqual(0);
       }
+      // The closing band's install line reads on one line; under 600 px its key and its field stand one above the other, each as wide as the band.
+      const closing = await page.locator('.lp-closing-keys').evaluate(row => {
+        const key = row.querySelector<HTMLElement>('.lp-key');
+        const field = row.querySelector<HTMLElement>('.lp-field');
+        const line = row.querySelector<HTMLElement>('.lp-field-line');
+        if (!key || !field || !line) return null;
+        const box = (el: HTMLElement) => el.getBoundingClientRect();
+        return {
+          row: box(row).width,
+          key: box(key).width,
+          field: box(field).width,
+          keyBottom: box(key).bottom,
+          fieldTop: box(field).top,
+          lineHeight: box(line).height,
+          oneLine: parseFloat(getComputedStyle(line).lineHeight),
+        };
+      });
+      expect(closing, 'the closing band holds its key and its install field').not.toBeNull();
+      if (closing) {
+        expect(closing.lineHeight, `the closing install line is one line at ${width} px`).toBeLessThan(closing.oneLine * 1.5);
+        if (width < 600) {
+          expect(closing.fieldTop, `the install field stands under the key at ${width} px`).toBeGreaterThanOrEqual(closing.keyBottom);
+          expect(closing.key, `the key is as wide as the band at ${width} px`).toBeGreaterThanOrEqual(closing.row - 1);
+          expect(closing.field, `the install field is as wide as the band at ${width} px`).toBeGreaterThanOrEqual(closing.row - 1);
+        }
+      }
       const page_scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(page_scroll, `nothing scrolls the page sideways at ${width} px`).toBeLessThanOrEqual(0);
       expect(errors).toEqual([]);
