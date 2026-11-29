@@ -122,3 +122,24 @@ test('the forge guidance lists the synchronous rule among the rules that cost an
   assert.match(hardRules, /synchronous/i, 'the hard rules say the code is synchronous');
   assert.match(hardRules, /async/, 'they name the word that is refused');
 });
+
+test("a twin run's forge lines name no tool, since a model can name one after the run's subject", async () => {
+  const lines: string[] = [];
+  const kept = console.log;
+  console.log = (...args: unknown[]) => { lines.push(args.map(String).join(' ')); };
+  try {
+    await withStubOpenAi(() => APPROVE, async () => {
+      const { forgeTool } = createEmergentEngine(
+        new Map(), 'openai', 'gpt-4o', {}, undefined, undefined, undefined, 'placeholder-key-for-a-test',
+      );
+      const tool = wrapForgeTool(forgeTool, 'sess-test-medical', 'sess-test', 'medical', () => {}, { twinRun: true });
+      await tool.execute({ ...forgeRequest('async function execute(input) { return { ok: true } }'), name: 'dana_okafor_risk' }, {} as never);
+      await tool.execute({ ...forgeRequest('function execute(input) { return { ok: true } }'), name: 'dana_okafor_score' }, {} as never);
+    });
+  } finally {
+    console.log = kept;
+  }
+  const forgeLines = lines.filter(line => line.includes('[medical]'));
+  assert.ok(forgeLines.length >= 2, `the forges write their lines (${JSON.stringify(lines)})`);
+  assert.deepEqual(forgeLines.filter(line => line.includes('dana_okafor')), [], 'no forge line names the tool');
+});

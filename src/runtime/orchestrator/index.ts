@@ -690,13 +690,22 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
     // hid an actionable shape mismatch behind a generic message.
     const zodIssues = (details.err as { validationErrors?: { issues?: Array<{ path?: unknown[]; message?: string; code?: string }> } } | undefined)?.validationErrors?.issues;
     const issueSummary = Array.isArray(zodIssues) && zodIssues.length > 0
-      ? zodIssues.slice(0, 5).map(i => `${(i.path ?? []).join('.') || '<root>'}:${i.code ?? ''}=${i.message ?? ''}`).join(' | ')
+      // A message can quote the value a model wrote and a path can hold a key
+      // it wrote (an effect key the run does not hold), so a twin run's line
+      // keeps the field the issue starts at and its code alone.
+      ? zodIssues.slice(0, 5).map(i => (twinContext
+        ? `${String((i.path ?? [])[0] ?? '<root>')}:${i.code ?? ''}`
+        : `${(i.path ?? []).join('.') || '<root>'}:${i.code ?? ''}=${i.message ?? ''}`)).join(' | ')
       : '';
     const headline = (details.err as { message?: string })?.message ?? String(details.err);
     console.warn(
       `  [${site}] SCHEMA FALLBACK on ${details.schemaName ?? '<unknown>'}: ${headline}` +
       (issueSummary ? `\n    issues: ${issueSummary}` : '') +
-      `\n    raw[:600]: ${details.rawText.slice(0, 600).replace(/\n/g, '\\n')}`,
+      // A twin run's replies can repeat its subject, which the caller wrote,
+      // so its line leaves the reply out; the event below still carries it.
+      (twinContext
+        ? `\n    raw: left out in a twin run (${details.rawText.length} characters)`
+        : `\n    raw[:600]: ${details.rawText.slice(0, 600).replace(/\n/g, '\\n')}`),
     );
     emit('validation_fallback', validationFallbackData(site, details));
   };
@@ -766,6 +775,13 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
   // Set when a request that carries the block is sent, so the artifact
   // records the block only for a run whose models were given it.
   let twinSent = false;
+  // A twin run's models can repeat its subject, which the caller wrote, in
+  // the names they give (an effect key, an effect id), so a log line that
+  // ends in such names keeps its lead and leaves them out. A policy line
+  // that lists the effects applied names only keys the run holds.
+  const twinLog = (line: string) => console.log(
+    line.startsWith('  [policy] effects: ') ? line : line.replace(/^(\s*\[[^\]]*\] [^:]*): .*$/s, '$1: left out in a twin run'),
+  );
 
   // Per-turn kernel snapshots captured when opts.captureSnapshots is on.
   // Populates RunArtifact.scenarioExtensions.kernelSnapshotsPerTurn.
@@ -989,7 +1005,7 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
     const dept = p.promotion!.department;
     const cfg = sc.departments.find(c => c.id === dept);
     if (!cfg) continue;
-    const wrapped = wrapForgeTool(forgeTool, `${sid}-${dept}`, sid, dept, captureForge(dept));
+    const wrapped = wrapForgeTool(forgeTool, `${sid}-${dept}`, sid, dept, captureForge(dept), { twinRun: !!twinContext });
     // call_forged_tool lets this dept execute any tool another dept
     // (or this one) forged in a prior turn. Reuse costs ~zero vs a
     // fresh forge, so including it in the tools array on turn 1 is
@@ -1279,7 +1295,9 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
       // (from inside parallel dept calls) is attributed to the right slot.
       currentEmitContext = { turn, time, eventIndex: ei };
 
-      console.log(`  Event ${ei + 1}/${turnEvents.length}: ${event.title} (${event.category})`);
+      // A twin run's event titles and categories can repeat its subject,
+      // which the caller wrote, so its log line leaves both out.
+      console.log(`  Event ${ei + 1}/${turnEvents.length}${twinContext ? '' : `: ${event.title} (${event.category})`}`);
       emit('event_start', { turn, time, eventIndex: ei, totalEvents: turnEvents.length, title: event.title, description: event.description?.slice(0, 200), category: event.category, emergent: !milestone, turnSummary: event.turnSummary, pacing: batchPacing, aiWrittenFields });
       turnEventTitles.push(event.title);
 
@@ -1368,6 +1386,7 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
           // schemaRetries and go out as a validation_fallback event
           // (sendDepartmentReport).
           const sendResult = await sendDepartmentReport({
+            ...(twinContext ? { log: twinLog } : {}),
             session: sess,
             prompt: ctx,
             department: dept,
@@ -1732,7 +1751,13 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
       }
       const decisionAiWrittenFields: DecisionAuthorship = decisionFallback ? [] : ['decision', 'rationale', 'reasoning'];
       const decision = Object.assign(decisionParsed as unknown as CommanderDecision, { aiWrittenFields: decisionAiWrittenFields });
-      console.log(`  [commander] ${decision.decision.slice(0, 120)}...`);
+      // A twin run's decision text can repeat its subject, which the caller
+      // wrote, so its log line names the chosen option alone, and only when
+      // it is one of the event's own option ids.
+      const loggedOption = event.options.some(o => o.id === decision.selectedOptionId) ? decision.selectedOptionId : 'no option of the event';
+      console.log(twinContext
+        ? `  [commander] turn ${turn} event ${ei + 1}: chose ${loggedOption}`
+        : `  [commander] ${decision.decision.slice(0, 120)}...`);
       emit('decision_made', {
         turn, time,
         decision: decision.decision,
@@ -1746,7 +1771,7 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
         eventIndex: ei,
       });
 
-      const policyApplied = applyCommanderPolicy(kernel, decision, reports, turn, time, console.log, policyTables);
+      const policyApplied = applyCommanderPolicy(kernel, decision, reports, turn, time, twinContext ? twinLog : console.log, policyTables);
       for (const key of policyApplied.notHeld) if (!turnPolicyKeysDropped.includes(key)) turnPolicyKeysDropped.push(key);
       for (const [key, { asked, applied }] of Object.entries(policyApplied.limited)) turnPolicyLimited.push({ eventIndex: ei, key, asked, applied });
       const agentUpdates = reports.flatMap(r => (r.featuredAgentUpdates || []).filter(u => u && u.agentId && u.updates).map(u => ({ agentId: u.agentId, health: u.updates?.health, career: u.updates?.career, narrativeEvent: u.updates?.narrative?.event })));
@@ -1825,7 +1850,8 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
       lastEventCategory = event.category;
 
       const movedPolitics = Object.keys(politicsDeltas).length > 0;
-      console.log(`  [outcome] ${outcome} (${event.category}) effects: ${JSON.stringify(systemDeltas)}${movedPolitics ? ` politics: ${JSON.stringify(politicsDeltas)}` : ''}`);
+      // A twin run's category can repeat its subject; its line leaves it out.
+      console.log(`  [outcome] ${outcome}${twinContext ? '' : ` (${event.category})`} effects: ${JSON.stringify(systemDeltas)}${movedPolitics ? ` politics: ${JSON.stringify(politicsDeltas)}` : ''}`);
       emit('outcome', { turn, time, outcome, category: event.category, emergent: !milestone, systemDeltas, ...(movedPolitics ? { politicsDeltas } : {}), eventIndex: ei, ...(barCheck ? { barCheck } : {}) });
       } catch (err) {
         // Classify event-loop errors. Provider-side failures (auth,
