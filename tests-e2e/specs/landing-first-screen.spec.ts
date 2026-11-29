@@ -921,3 +921,65 @@ for (const viewport of VIEWPORTS) {
     }
   });
 }
+
+// Review findings on the install line and the nameplate mark (pull request #381).
+test('Copy stays visible on a device that has a touchscreen as well as a mouse', async ({ request }) => {
+  // A laptop with a touchscreen and a mouse reports a fine primary pointer, so
+  // the hover-only rule applied there and a tap could not reach the hidden key.
+  // Playwright cannot report a fine primary pointer beside a coarse one, so
+  // this reads the served stylesheet: every rule that hides Copy must exclude
+  // devices with any coarse pointer.
+  const css = await (await request.get(`${BASE}/assets/landing.css`)).text();
+  const hiding = [...css.matchAll(/@media([^{]+)\{[^@]*?\.lp-copy\s*\{[^}]*opacity:\s*0/g)].map(match => match[1].trim());
+  expect(hiding.length, 'one media rule hides Copy until hover or focus').toBe(1);
+  expect(hiding[0].replace(/\s+/g, '')).toContain('not(any-pointer:coarse)');
+});
+
+test('the nameplate mark has a size in a browser without the cap unit', async ({ request }) => {
+  // Safari before 17.2 drops both cap declarations; with nothing before them
+  // the inline SVG fell back to its default replaced size and stretched the row.
+  const css = await (await request.get(`${BASE}/assets/landing.css`)).text();
+  const rule = css.match(/\.lp-hero-mark\s*\{([^}]*)\}/);
+  expect(rule, 'the stylesheet sizes the nameplate mark').not.toBeNull();
+  const declarations = rule![1].split(';').map(part => part.trim()).filter(Boolean);
+  const firstWidth = declarations.findIndex(part => /^width\s*:/.test(part));
+  const firstHeight = declarations.findIndex(part => /^height\s*:/.test(part));
+  expect(declarations[firstWidth], 'a width in em comes before the cap width').toMatch(/^width\s*:\s*[\d.]+em$/);
+  expect(declarations[firstHeight], 'a height in em comes before the cap height').toMatch(/^height\s*:\s*[\d.]+em$/);
+  expect(declarations.slice(firstWidth + 1).some(part => /^width\s*:\s*1cap$/.test(part))).toBe(true);
+  expect(declarations.slice(firstHeight + 1).some(part => /^height\s*:\s*1cap$/.test(part))).toBe(true);
+});
+
+test('a refused copy says so, leaves the row under it clickable and clears by itself', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'dark', {
+    viewport: { width: 1440, height: 900 },
+    reducedMotion: 'reduce',
+    beforeGoto: async (p) => {
+      await p.addInitScript(() => {
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: { writeText: () => Promise.reject(new Error('refused')) },
+        });
+      });
+    },
+  });
+  try {
+    const field = page.locator('.lp-install-field');
+    await field.hover();
+    await page.locator('.lp-copy').click();
+    const note = page.locator('.lp-copy-status');
+    await expect(note).toHaveText('The browser did not copy the line. Select it and copy it.');
+    const link = page.locator('.lp-trust a').first();
+    const box = (await link.boundingBox())!;
+    const hit = await page.evaluate(([x, y]) => {
+      const element = document.elementFromPoint(x, y);
+      return element ? (element.closest('a') ? 'link' : element.className || element.tagName) : null;
+    }, [box.x + box.width / 2, box.y + box.height / 2]);
+    expect(hit, 'the row under the install line takes the click while the note shows').toBe('link');
+    await expect(note).toBeEmpty({ timeout: 10_000 });
+    await expect(note).not.toHaveClass(/lp-refused/);
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
