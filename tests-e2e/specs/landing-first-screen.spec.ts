@@ -947,7 +947,7 @@ test('the nameplate mark has a size in a browser without the cap unit', async ({
   const css = await sheet.text();
   const rule = css.match(/\.lp-hero-mark\s*\{([^}]*)\}/);
   expect(rule, 'the stylesheet sizes the nameplate mark').not.toBeNull();
-  const declarations = rule![1].split(';').map(part => part.trim()).filter(Boolean);
+  const declarations = rule![1].replace(/\/\*[\s\S]*?\*\//g, '').split(';').map(part => part.trim()).filter(Boolean);
   const firstWidth = declarations.findIndex(part => /^width\s*:/.test(part));
   const firstHeight = declarations.findIndex(part => /^height\s*:/.test(part));
   expect(declarations[firstWidth], 'a width in em comes before the cap width').toMatch(/^width\s*:\s*[\d.]+em$/);
