@@ -765,7 +765,13 @@ async function readPictureMatrix(page: Page, runKey: string, width: number, look
     await waitForRunConnection(page);
   }
   for (const turn of [5, 6]) await releaseTurn(page, runKey, turn);
-  await release(page, runKey, 'verdict');
+  const notifications = page.getByRole('status', { name: 'Notifications' });
+  // A desktop notice can cover Latest until it expires. Watch for the save
+  // alongside the verdict request, then let the notices clear before clicking.
+  const saveNotice = prior ? Promise.resolve() :
+    expect(notifications.getByText('Saved to cache', { exact: true })).toBeVisible();
+  await Promise.all([saveNotice, release(page, runKey, 'verdict')]);
+  await expect(notifications.getByRole('button', { name: 'Dismiss' })).toHaveCount(0, { timeout: 16_000 });
   if (!prior) {
     await expect(page.getByText(/The verdict is in\. Press Latest/)).toBeVisible();
     await page.getByRole('button', { name: 'Latest', exact: true }).click();
@@ -786,9 +792,6 @@ async function readPictureMatrix(page: Page, runKey: string, width: number, look
     const overlapHeight = Math.min(close.y + close.height, copy.y + copy.height) - Math.max(close.y, copy.y);
     expect(overlapWidth <= 0 || overlapHeight <= 0, 'Collapse and Export MD have separate targets').toBe(true);
   }
-  const notifications = page.getByRole('status', { name: 'Notifications' });
-  if (!prior) await expect(notifications.getByText('Saved to cache', { exact: true })).toBeVisible();
-  await expect(notifications.getByRole('button', { name: 'Dismiss' })).toHaveCount(0, { timeout: 16_000 });
   await settle(page.locator('body'));
   if (prior) {
     await verdict.scrollIntoViewIfNeeded();
