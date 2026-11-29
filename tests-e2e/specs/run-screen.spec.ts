@@ -23,7 +23,9 @@ function pictureHeight(width: number) {
 }
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The pair screen uses its own fixture server.');
-test.describe.configure({ mode: 'serial' });
+// The fixture serves one active run at a time. Retry each journey independently
+// so a regression in an earlier journey still leaves release picture evidence.
+test.describe.configure({ mode: 'default' });
 
 async function openPair(browser: Browser, origin: string, width: number, look: string, visitor: number, reducedMotion: 'reduce' | 'no-preference' = 'reduce', ownKey = false, releaseSweep = false) {
   const context = await browser.newContext({
