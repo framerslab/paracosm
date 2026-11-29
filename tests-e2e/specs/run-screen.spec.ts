@@ -46,6 +46,12 @@ async function release(page: Page, runKey: string, phase: WatchPhase, turn = 1) 
   expect(response.status()).toBe(204);
 }
 
+async function releaseTurn(page: Page, runKey: string, turn: number) {
+  for (const phase of ['crisis', 'departments', 'decisions'] as const) {
+    await release(page, runKey, phase, turn);
+  }
+}
+
 async function capture(page: Page, side: 'before' | 'after', name: string) {
   const dir = `${pictures}/${side}`;
   await mkdir(dir, { recursive: true });
@@ -226,16 +232,38 @@ async function loadPairRecording(page: Page, recording: ReturnType<typeof watchP
 
 test('one playhead follows the pair from Watch into Viz', async ({ browser }, info) => {
   test.setTimeout(240_000);
-  const { page, context, runKey } = await openPair(browser, host, 1440, 'dark', 40 + info.retry, 'no-preference');
+  const visitor = 40 + info.retry;
+  if (process.env.WATCH_BASE_DIST) {
+    const prior = await openPair(browser, base, 1440, 'dark', visitor);
+    try {
+      for (const turn of [1, 2, 3, 4]) await releaseTurn(prior.page, prior.runKey, turn);
+      // The earlier dashboard holds a turn in Visualization.
+      await openTab(prior.page, 'viz');
+      const scrubber = prior.page.getByRole('slider', { name: 'Scrub timeline' });
+      await expect(scrubber).toHaveAttribute('aria-valuetext', 'Turn 4 of 4');
+      await prior.page.getByRole('button', { name: 'Previous turn', exact: true }).click();
+      await expect(scrubber).toHaveAttribute('aria-valuetext', 'Turn 3 of 4');
+      await capture(prior.page, 'before', 'held-1440-dark');
+      await openTab(prior.page, 'sim');
+      for (const turn of [5, 6]) await releaseTurn(prior.page, prior.runKey, turn);
+      await release(prior.page, prior.runKey, 'verdict');
+      const verdict = prior.page.locator('#tabpanel-sim').getByText('Stored water protected the colony.', { exact: true });
+      await expect(verdict).toBeVisible();
+      await verdict.scrollIntoViewIfNeeded();
+      await capture(prior.page, 'before', 'finish-1440-dark');
+    } finally {
+      await prior.page.request.post('/clear');
+      await prior.context.close();
+    }
+  }
+  const { page, context, runKey } = await openPair(browser, host, 1440, 'dark', visitor, 'no-preference');
   const watch = page.locator('#tabpanel-sim');
   const line = page.getByRole('slider', { name: 'Run line' });
   const turn = (value: number) => expect(line).toHaveAttribute('aria-valuenow', String(value));
   const key = (name: string | RegExp) => watch.getByRole('button', { name });
   const mark = (value: number) => line.locator(`[data-run-mark="${value}"]`);
   const fields = (root: Locator, value: number) => root.getByRole('img', { name: new RegExp(`colony, turn ${value}\\b`, 'i') });
-  const sendTurn = async (n: number) => {
-    for (const phase of ['crisis', 'departments', 'decisions'] as const) await release(page, runKey, phase, n);
-  };
+  const sendTurn = (turn: number) => releaseTurn(page, runKey, turn);
   const pace = async (speed: string) => {
     await key(/^Speed,/).click();
     await expect(watch.getByRole('menu', { name: 'Pace of the turns that have arrived' })).toBeVisible();
@@ -438,6 +466,32 @@ test('the run identifies its payer and stops only its own run', async ({ browser
     [host, 1440, 'light', 'on your own API key', true],
     [host, 1440, 'dark', 'on your own API key', true],
   ] as const) {
+    const suffix = `${width}-${look}-${own ? 'own' : origin === host ? 'host' : 'server'}`;
+    if (process.env.WATCH_BASE_DIST) {
+      const prior = await openPair(browser, origin === host ? base : 'http://127.0.0.1:3479', width, look, visitor, 'reduce', own);
+      try {
+        await release(prior.page, prior.runKey, 'usage', 1);
+        for (const turn of [1, 2, 3]) await releaseTurn(prior.page, prior.runKey, turn);
+        await release(prior.page, prior.runKey, 'usage', 3);
+        await expect(prior.page.locator('#turn-row-3')).toBeVisible();
+        await prior.page.getByRole('button', { name: 'Open run actions menu' }).click();
+        const clear = prior.page.getByRole('menuitem', { name: 'Clear local data', exact: true });
+        await expect(clear).toBeVisible();
+        await capture(prior.page, 'before', `stop-confirm-${suffix}`);
+        // The earlier dashboard uses a browser confirmation for Clear local data.
+        prior.page.once('dialog', dialog => dialog.accept());
+        const cleared = prior.page.waitForResponse(response => new URL(response.url()).pathname === '/clear' && response.request().method() === 'POST');
+        await clear.click();
+        await expect(prior.page).toHaveURL(/[?&]tab=settings\b/);
+        expect((await cleared).ok()).toBe(true);
+        await openTab(prior.page, 'sim');
+        await expect(prior.page.getByRole('heading', { name: 'No run yet.', exact: true })).toBeVisible();
+        await capture(prior.page, 'before', `stopped-${suffix}`);
+      } finally {
+        await prior.page.request.post('/clear');
+        await prior.context.close();
+      }
+    }
     const { context, page, runKey } = await openPair(browser, origin, width, look, visitor++, 'reduce', own);
     try {
       const run = page.getByRole('region', { name: 'Run', exact: true });
@@ -490,7 +544,7 @@ test('the run identifies its payer and stops only its own run', async ({ browser
       await expect(stopOpener).toBeFocused();
       await ask();
       if (payer === 'today’s free run') await expect(page.getByText('Stopping keeps this free run used.')).toBeVisible();
-      await capture(page, 'after', `stop-confirm-${width}-${look}-${own ? 'own' : payer === 'today’s free run' ? 'host' : 'server'}`);
+      await capture(page, 'after', `stop-confirm-${suffix}`);
       const second = await context.newPage();
       await second.goto('/sim?tab=sim');
       await expect(second.getByRole('slider', { name: 'Run line' })).toHaveAttribute('aria-valuenow', '3');
@@ -512,7 +566,7 @@ test('the run identifies its payer and stops only its own run', async ({ browser
       await expect(stop).toHaveCount(0);
       expect(posts).toBe(1);
       await expect(second.getByRole('heading', { name: 'No run yet.' })).toBeVisible();
-      await capture(page, 'after', `stopped-${width}-${look}-${own ? 'own' : payer === 'today’s free run' ? 'host' : 'server'}`);
+      await capture(page, 'after', `stopped-${suffix}`);
       await page.getByRole('button', { name: 'Back', exact: true }).click();
       await expect(page.getByRole('slider', { name: 'Run line' })).toHaveAttribute('aria-valuenow', '2');
       await page.unroute('**/clear');
