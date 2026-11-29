@@ -2196,6 +2196,8 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
     subject: opts.subject,
     intervention: opts.intervention,
     scenarioExtensionsExtra: {
+      // A twin result can be viewed without its original scenario loaded.
+      ...(opts.subject && opts.intervention ? { declaredMetricKeys: Object.keys(sc.world.metrics ?? {}) } : {}),
       paracosmInternal: {
         simulation: `${sc.id}-v3`,
         leader: {

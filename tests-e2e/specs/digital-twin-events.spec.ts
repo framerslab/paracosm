@@ -522,10 +522,10 @@ const colonyMetrics = [
 ];
 const offlineMessage = 'Paracosm could not reach the server. Check your connection and try again.';
 const runTab = (page: Page) => page.getByRole('link', { name: 'Run', exact: true });
-const twinCard = (page: Page) => page.getByRole('heading', { name: 'Run a digital twin' }).locator('../..');
+const twinCard = (page: Page) => page.getByRole('heading', { name: 'Run a digital twin' }).locator('xpath=../..');
 const twinButton = (page: Page) => twinCard(page).getByRole('button', { name: 'Run digital twin' });
 const twinActions = (page: Page) => twinButton(page).locator('..');
-const resultPanel = (page: Page) => result(page).locator('../../..');
+const resultPanel = (page: Page) => result(page).locator('xpath=../../..');
 const resultSection = (page: Page, name: string) => resultPanel(page).getByRole('heading', { name, exact: true }).locator('..');
 
 async function showAtlasResult(page: Page, artifact = atlasArtifact): Promise<void> {
@@ -558,11 +558,8 @@ test('the twin keeps a colony metric declared by its own scenario', async ({ pag
   };
   await showAtlasResult(page, artifact);
   const metrics = resultSection(page, 'Final state · delta vs initial');
-  for (const key of colonyMetrics) {
-    if (Object.hasOwn(scenario.world.metrics, key)) {
-      await expect(metrics.getByText(key, { exact: true })).toBeVisible();
-    }
-  }
+  await expect(metrics.getByText('powerKw', { exact: true })).toBeVisible();
+  await expect(metrics.getByText('lifeSupportCapacity', { exact: true })).toHaveCount(0);
 });
 
 test('the Atlas Lab fingerprint fits each chip inside the desktop panel', async ({ page }) => {
@@ -631,4 +628,40 @@ test('all twin card text is at least 15 px on a phone', async ({ page }) => {
       : [];
   }));
   expect(undersized).toEqual([]);
+});
+
+test.describe('Digital Twin pictures', () => {
+  test.skip(!process.env.TWIN_RESULT_PICTURES, 'Captured by the Digital Twin pictures workflow.');
+  test.use({ deviceScaleFactor: 2, reducedMotion: 'reduce' });
+
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+    for (const look of ['light', 'dark'] as const) {
+      test(`Atlas Lab result at ${viewport.width} in ${look} @twin-picture`, async ({ page }) => {
+        await page.setViewportSize(viewport);
+        await page.emulateMedia({ colorScheme: look });
+        await showAtlasResult(page);
+        await expect(page.locator('html')).toHaveCSS('color-scheme', look);
+        await page.screenshot({
+          path: `test-pictures/twin-result/result-${viewport.width}-${look}.png`,
+          animations: 'disabled',
+        });
+      });
+    }
+
+    test(`retry after a failed twin run at ${viewport.width} @twin-picture`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await page.route(TWIN_ROUTE, route => route.abort('internetdisconnected'));
+      await page.goto('/sim?tab=quickstart');
+      await page.getByRole('button', { name: 'Market · launch' }).click();
+      await twinButton(page).click();
+      await expect(twinActions(page).getByRole('alert')).toHaveText(offlineMessage);
+      await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
+      await twinActions(page).scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: `test-pictures/twin-result/failure-${viewport.width}-dark.png`,
+        animations: 'disabled',
+      });
+    });
+  }
 });
