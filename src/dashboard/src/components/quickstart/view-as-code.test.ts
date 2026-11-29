@@ -54,11 +54,39 @@ test('renderTsRecipe: omits sourceUrl from brief branch', () => {
   assert.ok(!out.includes('new URL'));
 });
 
-test('renderTsRecipe: emits count for any value (always shown in v0.9)', () => {
-  const out5 = renderTsRecipe({ ...baseInput, actorCount: 5 });
-  const out1 = renderTsRecipe({ ...baseInput, actorCount: 1 });
-  assert.match(out5, /\{ count: 5 \}/);
-  assert.match(out1, /\{ count: 1 \}/);
+test('renderTsRecipe: the three-leader shortcut is unchanged', () => {
+  assert.equal(renderTsRecipe({ ...baseInput, actorCount: 3 }), [
+    '// Recreate this Quickstart run from your code.',
+    "import { runMany } from 'paracosm';",
+    '',
+    'const { runs } = await runMany(',
+    '  `A coastal mayor must evacuate.`,',
+    '  { count: 3 },',
+    ');',
+    '',
+    'runs.forEach(({ actor, artifact }) => console.log(actor.name, artifact.fingerprint));',
+  ].join('\n'));
+});
+
+test('renderTsRecipe: six leaders still use runMany', () => {
+  const out = renderTsRecipe({ ...baseInput, actorCount: 6 });
+  assert.match(out, /await runMany\(/);
+  assert.match(out, /\{ count: 6 \}/);
+});
+
+test('renderTsRecipe: 24 leaders use the SDK batch with the generated actors', () => {
+  const out = renderTsRecipe({ ...baseInput, actorCount: 24 });
+  assert.match(out, /WorldModel\.fromPrompt\(\{ seedText: `A coastal mayor must evacuate\.` \}\)/);
+  assert.match(out, /const actors = await generateQuickstartActors\(wm\.scenario, 24\)/);
+  assert.match(out, /wm\.batch\(\{\s*actors,/);
+  assert.match(out, /^\/\/ runMany takes 2 to 6 leaders\./m);
+  assert.doesNotMatch(out, /\brunMany\(/);
+});
+
+test('renderTsRecipe: a batch uses the source URL when the form has one', () => {
+  const out = renderTsRecipe({ ...baseInput, actorCount: 24, sourceUrl: 'https://example.com/article' });
+  assert.match(out, /WorldModel\.fromPrompt\(\{ seedText: '', sourceUrl: new URL\('https:\/\/example\.com\/article'\)\.toString\(\) \}\)/);
+  assert.doesNotMatch(out, /A coastal mayor must evacuate/);
 });
 
 test('renderTsRecipe: empty seedText falls back to placeholder, recipe still copies as a recipe', () => {
