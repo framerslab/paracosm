@@ -6,6 +6,7 @@ on:
       - src/dashboard/landing.html
       - assets/landing.css
       - assets/landing-replay.js
+      - assets/landing-sections.js
       - src/dashboard/src/landing/**
       - tests-e2e/specs/landing-first-screen-pictures.spec.ts
       - tests-e2e/specs/landing-full-page-pictures.spec.ts

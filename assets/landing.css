@@ -2253,6 +2253,7 @@ html.light { color-scheme: light; }
   white-space: nowrap;
 }
 .lp-refs { display: flex; flex-wrap: nowrap; gap: 0 20px; }
+@media (min-width: 768px) { .lp-refs { display: grid; gap: 0; } }
 .lp-refs a { display: inline-flex; align-items: center; min-height: 44px; font: 400 var(--lp-small)/1.4 var(--sans); white-space: nowrap; }
 
 /* An install field: a quiet "$", the line in JetBrains Mono at 18 px, and Copy

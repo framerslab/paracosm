@@ -422,7 +422,8 @@ test('every row of keys below the first screen is one row holding more than one 
     const { page, errors, close } = await open(browser, 'light', { viewport: { width, height: 900 } });
     try {
       await page.locator('details#compare').evaluate((fold: HTMLDetailsElement) => { fold.open = true; });
-      const rows = ['.lp-refs', width < 768 ? '.lp-tabkey-row' : '.lp-tabs', ...(width < 768 ? ['.lp-compare-keys'] : [])];
+      // From 768 px the three references stand as a short list in their column, and the examples' tabs take one row.
+      const rows = width < 768 ? ['.lp-refs', '.lp-tabkey-row', '.lp-compare-keys'] : ['.lp-tabs'];
       for (const selector of rows) {
         const row = page.locator(selector).first();
         await expect(row, `${selector} shows at ${width} px`).toBeVisible();
