@@ -55,7 +55,7 @@ test('feature 1: a stored look wins, junk and a throwing storage do not', async 
         await page.emulateMedia({ colorScheme: 'dark' });
         await expect.poll(() => lookOf(page)).toEqual(EXPECTED_LOOK.dark);
         if (stored === null) {
-          await page.getByRole('button', { name: /switch to light/i }).click();
+          await page.getByRole('button', { name: 'Switch to the light look', exact: true }).click();
           expect(await lookOf(page)).toEqual(EXPECTED_LOOK.light);
           await page.emulateMedia({ colorScheme: 'light' });
           await page.emulateMedia({ colorScheme: 'dark' });
@@ -443,18 +443,18 @@ test('no tour', async ({ browser }) => {
       const page = await context.newPage();
       await page.setViewportSize({ width, height: 844 });
       await page.goto(SIM);
-      const how = page.getByRole('button', { name: 'How it works', exact: true });
-      await expect(how).toBeVisible();
+      // How it works stands in the row at 1,440 px and in MORE's menu at 390 px.
+      await expect(page.locator('#root .sh-bar[data-measured]')).toHaveCount(1);
       await page.waitForTimeout(30_000);
       await expect(page.locator('[data-tour-overlay]')).toHaveCount(0);
       await expect(page.getByRole('dialog', { name: /Guided tour/i })).toHaveCount(0);
       await expect(page.getByText('Take the guided tour')).toHaveCount(0);
       const card = page.getByRole('dialog', { name: 'How it works' });
-      await how.click();
+      await openHow(page);
       await expect(card).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(card).toHaveCount(0);
-      await how.click();
+      await openHow(page);
       await expect(card).toBeVisible();
     }));
   } finally {
@@ -475,6 +475,23 @@ const switchLook = (page: Page, look?: Look) => banner(page).getByRole('button',
 // The visitor's state in the row; it folds into MORE's menu under 580 px.
 const visitor = (page: Page) => banner(page).locator('.sh-status-words');
 const demo = SERVERS.demo + '/sim';
+const ONE_FREE_RUN = { long: 'Free demo: 1 run left today', short: '1 free run' } as const;
+const NO_FREE_RUN = { long: 'Free demo: no run left today', short: 'No free run' } as const;
+
+/**
+ * The visitor's state as the header holds it, in its long and short words.
+ * The row shows the long words from 960 px and the short ones from 580 px;
+ * under 580 px the state leads MORE's menu and the row hides it.
+ */
+async function expectState(page: Page, state: { long: string; short: string }): Promise<void> {
+  const status = banner(page).locator('.sh-status');
+  await expect(status.locator('.sh-long')).toHaveText(state.long);
+  await expect(status.locator('.sh-short')).toHaveText(state.short);
+  const width = page.viewportSize()!.width;
+  if (width >= 960) await expect(visitor(page)).toHaveText(state.long, { useInnerText: true });
+  else if (width >= 580) await expect(visitor(page)).toHaveText(state.short, { useInnerText: true });
+  else await expect(status).toBeHidden();
+}
 
 /** Opens How it works from its key where the row shows it, else from its row in MORE's menu. */
 async function openHow(page: Page): Promise<void> {
@@ -859,16 +876,20 @@ test('feature 2: large text', async ({ page }) => {
   await more(page).click();
   await expect(sectionMenu(page).getByRole('menuitem', { name: 'Watch', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
-  // Past the last fold the keys scroll in one row behind previous and next keys.
+  // Past the last fold the keys scroll in one row behind previous and next
+  // keys: at 320 px RUN and MORE still fit at twice the text, not at four times.
   await page.setViewportSize({ width: 320, height: 844 });
   await page.reload();
   await expect(sections(page)).toBeVisible();
-  await scaleText(page, 2);
+  await expect(banner(page)).toHaveAttribute('data-measured', '');
+  await scaleText(page, 4);
+  await expect(banner(page)).toHaveAttribute('data-scroll', '');
   const nav = sections(page);
   const previous = nav.getByRole('button', { name: 'Previous sections' });
   const next = nav.getByRole('button', { name: 'Next sections' });
   const row = nav.locator('[data-fade-end]');
   await expect(next).toBeVisible();
+  await expect.poll(() => row.evaluate(element => element.clientWidth)).toBeGreaterThan(0);
   await expect.poll(() => row.evaluate(element => element.scrollLeft)).toBe(0);
   await expect.poll(() => row.evaluate(element => element.scrollWidth - element.clientWidth)).toBeGreaterThan(1);
   await expect(previous).toBeDisabled();
@@ -920,6 +941,8 @@ test('reduced motion: MORE and the row move at once', async ({ page }) => {
   await scaleText(page, 4);
   const next = sections(page).getByRole('button', { name: 'Next sections' });
   await expect(next).toBeEnabled();
+  // The row has measured its keys behind the arrows before the press.
+  await expect.poll(() => sections(page).locator('[data-fade-end]').evaluate(row => row.scrollWidth - row.clientWidth)).toBeGreaterThan(1);
   const left = await next.evaluate(key => {
     (key as HTMLButtonElement).click();
     return key.parentElement!.querySelector('[data-fade-end]')!.scrollLeft;
@@ -1049,8 +1072,10 @@ test('feature 2: a slow tab shows its shapes, offline says so', async ({ page, c
       });
       await openTab(page, 'reports');
       await expect(page.getByTestId('tab-loading')).toBeVisible();
-      await expect(sections(page).getByRole('link')).toHaveText(['Run', 'Watch', 'Reports'], { ignoreCase: true });
-      await expect(more(page)).toHaveAccessibleName('More', { ignoreCase: true });
+      // Under 470 px Reports stands in MORE's menu, so MORE names the open tab.
+      await expect(sections(page).getByRole('link')).toHaveText(['Run', 'Watch'], { ignoreCase: true });
+      await expect(more(page)).toHaveAccessibleName('Reports', { ignoreCase: true });
+      await expect(more(page)).toHaveAttribute('aria-current', 'page');
       await expect(emptyTitle(page, 'No report yet.')).toBeVisible();
       await page.unroute(tabScripts);
     }
@@ -1098,7 +1123,7 @@ test('feature 2: nothing refused at the day’s limit', async ({ page }, info) =
       await page.request.post(SERVERS.demo + '/clear').catch(() => undefined);
     }
     await page.goto(demo);
-    await expect(visitor(page)).toHaveText('No free run', { useInnerText: true });
+    await expectState(page, NO_FREE_RUN);
     for (const [tab, name] of [['sim', 'Watch'], ['reports', 'Reports'], ['quickstart', 'Run']] as const) {
       await openTab(page, tab);
       await expect(page.getByRole('main', { name, exact: true })).toBeVisible();
@@ -1150,12 +1175,13 @@ test('sweep: the frame at 320, 390 and 1,440 px in both looks', async ({ page })
       for (const [tab, name] of tabs) {
         await test.step(`${name}, ${width} px, ${look}`, async () => {
           await page.goto(`${demo}?tab=${tab}`);
-          await expect(visitor(page)).toHaveText(width < 600 ? '1 free run' : 'Free demo: 1 run left today', { useInnerText: true });
+          await expectState(page, ONE_FREE_RUN);
           await expect(page.getByRole('main', { name, exact: true })).toBeVisible();
           expect(await lookOf(page)).toEqual(EXPECTED_LOOK[look]);
           expect.soft(await rowsOnOneRow(page)).toEqual([]);
-          await expect(banner(page).locator('img')).toHaveAttribute('src', '/favicon.svg');
-          await expect(banner(page).locator('picture, canvas, video')).toHaveCount(0);
+          // The mark is drawn in the page's own HTML; the header holds no other picture.
+          await expect(banner(page).locator('svg.sh-mark')).toHaveCount(1);
+          await expect(banner(page).locator('img, picture, canvas, video')).toHaveCount(0);
           await expect(foot.locator('img, picture, canvas, video')).toHaveCount(0);
 
           await foot.scrollIntoViewIfNeeded();
@@ -1224,7 +1250,7 @@ test('pictures', async ({ browser }, info) => {
           await page.goto(demo);
           await page.getByRole('button', { name: 'Reject all', exact: true }).click();
           await expect(start(page)).toBeEnabled();
-          await expect(visitor(page)).toHaveText(width < 600 ? '1 free run' : 'Free demo: 1 run left today', { useInnerText: true });
+          await expectState(page, ONE_FREE_RUN);
           await expect(page.getByTestId('scenario-figures')).toBeVisible();
           await capture('free-run');
 
@@ -1258,7 +1284,7 @@ test('pictures', async ({ browser }, info) => {
             await page.request.post(SERVERS.demo + '/clear').catch(() => undefined);
           }
           await page.goto(demo);
-          await expect(visitor(page)).toHaveText(width < 600 ? 'No free run' : 'Free demo: no run left today', { useInnerText: true });
+          await expectState(page, NO_FREE_RUN);
           await capture('no-free-run');
         } finally {
           await context.close();
@@ -1293,42 +1319,51 @@ async function setTextScale(page: Page, factor: number): Promise<void> {
 }
 
 test('feature 2: the More menu closes when the row refolds', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 844 });
+  // At 390 px WATCH folds into MORE at twice the text and comes back at the
+  // page's own size: the open menu closes and focus returns to MORE.
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(SIM);
-  await expect(sections(page)).toBeVisible();
+  await expect(banner(page)).toHaveAttribute('data-measured', '');
+  await expect(banner(page)).toHaveAttribute('data-fold', '0');
   await scaleText(page, 2);
-  await expect(sections(page)).toHaveAttribute('data-row-fold', '1');
+  await expect(sectionLink(page, 'Watch')).toHaveCount(0);
+  await expect(banner(page)).not.toHaveAttribute('data-fold', '0');
   await more(page).focus();
   await page.keyboard.press('Enter');
   await expect(sectionMenu(page).getByRole('menuitem').first()).toBeFocused();
   await setTextScale(page, 1);
-  await expect(sections(page)).toHaveAttribute('data-row-fold', '0');
+  await expect(banner(page)).toHaveAttribute('data-fold', '0');
+  await expect(sectionLink(page, 'Watch')).toBeVisible();
   await expect(sectionMenu(page)).toHaveCount(0);
   await expect(more(page)).toHaveAttribute('aria-expanded', 'false');
   await expect(more(page)).toBeFocused();
 });
 
-test('feature 2: the More menu follows its key when the row scrolls', async ({ page }) => {
+test('feature 2: the More menu stays in place when the row scrolls', async ({ page }) => {
+  // Past the last fold the keys scroll behind the arrows. On a phone MORE's
+  // menu is a sheet across the page's column under the header, so a wheel or
+  // a swipe on the row leaves it open where it stands.
   await page.setViewportSize({ width: 320, height: 844 });
   await page.goto(SIM);
-  await expect(sections(page)).toBeVisible();
+  await expect(banner(page)).toHaveAttribute('data-measured', '');
   await scaleText(page, 4);
-  const nav = sections(page);
-  await expect(nav).toHaveAttribute('data-row-fold', '2');
-  await more(page).click();
+  await expect(banner(page)).toHaveAttribute('data-scroll', '');
+  const row = sections(page).locator('[data-fade-end]');
+  await expect.poll(() => row.evaluate(element => element.scrollWidth - element.clientWidth)).toBeGreaterThan(1);
+  await more(page).focus();
+  await page.keyboard.press('Enter');
   await expect(sectionMenu(page)).toBeVisible();
-  const row = nav.locator('[data-fade-end]');
+  const place = () => sectionMenu(page).evaluate(menu => {
+    const box = menu.getBoundingClientRect();
+    const bar = document.querySelector('#root .sh-bar')!.getBoundingClientRect();
+    return { left: Math.round(box.left), width: Math.round(box.width), top: Math.round(box.top - bar.bottom) };
+  });
+  expect(await place()).toEqual({ left: 16, width: 288, top: 0 });
   const before = await more(page).evaluate(key => key.getBoundingClientRect().left);
-  // A wheel or a swipe moves the row without a press on More.
-  await row.evaluate(element => { element.scrollLeft = 0; });
+  await row.evaluate(element => { element.scrollLeft = element.scrollLeft > 0 ? 0 : element.scrollWidth; });
   await expect.poll(() => more(page).evaluate(key => key.getBoundingClientRect().left)).not.toBe(before);
   await expect(sectionMenu(page)).toBeVisible();
-  await expect.poll(() => page.evaluate(() => {
-    const menu = document.querySelector<HTMLElement>('[role="menu"][aria-label="Sections"]');
-    const key = document.querySelector('nav[aria-label="Sections"] [data-more-label]')?.closest('button');
-    if (!menu || !key) return Number.NaN;
-    return Math.abs(parseFloat(menu.style.getPropertyValue('--more-anchor-left')) - key.getBoundingClientRect().left);
-  })).toBeLessThanOrEqual(1);
+  expect(await place()).toEqual({ left: 16, width: 288, top: 0 });
 });
 
 test('feature 2: a tab whose stylesheet did not load, and Try again', async ({ page }) => {

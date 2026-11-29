@@ -3795,7 +3795,7 @@ screenTest('feature 11: layouts', async ({ page }) => {
       pageSideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     };
   });
-  /** Opens the card at one width; the key is pressed in the page, since under 360 px the header row is wider than the window. */
+  /** Opens the card at one width: from How it works where the row shows it, else from its row in MORE's menu. */
   const openCardAt = async (width: number, look: Look) => {
     await openReadyAt(page, '/sim', sizeAt(width), look);
     await pressHow(page);
@@ -3887,7 +3887,8 @@ screenTest('feature 11: layouts', async ({ page }) => {
   await test.step('200 per cent text at 320 in the light look', async () => {
     await openReadyAt(page, '/sim', sizeAt(320), 'light');
     await page.setViewportSize({ width: 160, height: 422 });
-    await pressHow(page);
+    // At 160 px the header row is wider than the window, so the key is pressed in the page.
+    await pressInPage(howKey(page));
     const card = await expectHowCard(page, MARS_LINES);
     await card.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished.catch(() => undefined))));
     const at = await layoutOf(card);
