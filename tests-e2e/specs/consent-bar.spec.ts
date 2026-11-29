@@ -405,6 +405,11 @@ test.describe('the consent bar on the hosted demo', () => {
 
         // The server forwards it under the site's Plausible domain, path only.
         // The landing page's replay starts by itself in view and counts that start as the landing page's.
+        if (pathname === '/') {
+          const pause = page.locator('#lp-replay .lp-play');
+          await pause.scrollIntoViewIfNeeded();
+          await expect(pause).toBeInViewport({ ratio: 1 });
+        }
         await expect.poll(async () => (await forwarded(agent)).map(row => row.body.name).sort())
           .toEqual(pathname === '/sim' ? ['pageview', 'qs_view'] : pathname === '/' ? ['lp_replay', 'pageview'] : ['pageview']);
         const events = await forwarded(agent);

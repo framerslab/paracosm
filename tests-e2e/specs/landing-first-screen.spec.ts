@@ -285,7 +285,7 @@ test('the status figures are accessible without announcing each change', async (
     await ready(page);
     const last = digest.frames[digest.turns - 1];
     const status = replay(page).locator('.lp-status');
-    await expect(status).not.toHaveAttribute('aria-live', /.+/);
+    expect(await status.getAttribute('aria-live')).toBeNull();
     const snapshot = await replay(page).ariaSnapshot();
     const year = `Y${last.year}`;
     const spend = `$${last.cost.usd.toFixed(2)}`;
@@ -316,10 +316,11 @@ test('a tied replay verdict names both colonies and neither leader as winner', a
   }
 });
 
-test('the replay plays by itself, pauses on Pause and plays again on Play', async ({ browser }) => {
-  const { page, errors, close } = await open(browser, 'dark', { viewport: { width: 1440, height: 900 } });
+test('the replay plays by itself with Pause already in view on desktop, and can pause and resume', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'dark', { viewport: { width: 1440, height: 1400 } });
   try {
     await ready(page);
+    await expect(playKey(page)).toBeInViewport({ ratio: 1 });
     await expect.poll(() => frameOf(page), { timeout: 12_000, message: 'the replay moves on from turn 0 by itself' }).toBeGreaterThanOrEqual(1);
     await expect(playKey(page)).toHaveText('Pause');
     await playKey(page).click();
@@ -415,6 +416,7 @@ test('under reduced motion the replay rests on the verdict and nothing moves', a
     await page.waitForTimeout(3_000);
     expect(await frameOf(page)).toBe(last);
     await expect(playKey(page)).toHaveText('Play');
+    await expect(playKey(page)).toBeInViewport({ ratio: 1 });
     expect(errors).toEqual([]);
   } finally {
     await close();
