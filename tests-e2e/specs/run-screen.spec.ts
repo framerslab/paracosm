@@ -507,6 +507,8 @@ test('the run identifies its payer and stops only its own run', async ({ browser
       });
       await stop.click();
       await expect(page.getByText('You stopped the run at turn 3.', { exact: true })).toBeVisible();
+      await expect(page.getByText('Simulation ended early', { exact: true })).toHaveCount(0);
+      await expect(page.getByText(/Reload to resume/)).toHaveCount(0);
       await expect(stop).toHaveCount(0);
       expect(posts).toBe(1);
       await expect(second.getByRole('heading', { name: 'No run yet.' })).toBeVisible();
