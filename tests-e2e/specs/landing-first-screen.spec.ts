@@ -14,7 +14,9 @@
  *   drawing both timelines from the digest: the turn's event, each leader's
  *   decision and outcome, and one cell a person, alive or not;
  * - under reduced motion the replay rests on the verdict and nothing moves;
- * - "Open this run in the demo" opens the dashboard on a fresh server;
+ * - on a fresh server the replay's link says "Open the demo" and opens the
+ *   dashboard, since the server holds no saved run to open;
+ * - keyboard focus moves through the first screen in the order it is shown;
  * - body text is 18 px at 12:1 or more and every other word 15 px at 7:1
  *   or more, apart from the primary key's label and the logotype, the two
  *   named exceptions;
@@ -163,7 +165,7 @@ for (const viewport of VIEWPORTS) {
         await expect(replay(page).locator('.lp-replay-figures')).toHaveText(`${digest.scenario} · 2 leaders · ${digest.turns} turns · seed ${digest.seed}`);
         await expect(replay(page).getByText('A replay of a finished run. No model is called.')).toBeVisible();
 
-        const demoLink = page.getByRole('link', { name: 'Open this run in the demo' });
+        const demoLink = page.getByRole('link', { name: 'Open the demo', exact: true });
         await expect(demoLink).toHaveAttribute('href', '/sim');
 
         // Words at their floors in the bar and the first screen. The primary
@@ -350,13 +352,14 @@ test('under reduced motion the replay rests on the verdict and nothing moves', a
   }
 });
 
-test('Open this run in the demo opens the dashboard on a fresh server', async ({ browser }) => {
+test('on a fresh server the replay’s link says Open the demo and opens the dashboard', async ({ browser }) => {
   const { page, errors, close } = await open(browser, 'dark', { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   try {
     await ready(page);
     expect((await page.request.get(`/sessions/${digest.session}`)).status()).toBe(404);
     const dashboard = page.waitForResponse(response => response.request().isNavigationRequest() && new URL(response.url()).pathname === '/sim');
-    await page.getByRole('link', { name: 'Open this run in the demo' }).click();
+    await expect(page.getByRole('link', { name: 'Open this run in the demo' })).toHaveCount(0);
+    await page.getByRole('link', { name: 'Open the demo', exact: true }).click();
     expect((await dashboard).ok()).toBe(true);
     await expect(page).toHaveURL(/\/sim$/);
     expect(errors).toEqual([]);
@@ -552,3 +555,37 @@ test('a missing or failed saved run: the page says so and the rest of the first 
     await failed.close();
   }
 });
+
+for (const viewport of VIEWPORTS) {
+  test(`keyboard focus moves through the first screen in the order it is shown at ${viewport.width} px`, async ({ browser }) => {
+    const { page, errors, close } = await open(browser, 'dark', { viewport, reducedMotion: 'reduce' });
+    try {
+      await ready(page);
+      await page.getByRole('link', { name: /^Run a what-if in the demo/ }).focus();
+      const stops: Array<{ name: string; top: number }> = [];
+      for (let press = 0; press < 20; press++) {
+        await page.keyboard.press('Tab');
+        const stop = await page.evaluate(() => {
+          const focused = document.activeElement as HTMLElement | null;
+          if (!focused || !focused.closest('.lp-col')) return null;
+          return {
+            name: focused.getAttribute('aria-label') || focused.textContent?.trim() || focused.tagName,
+            top: Math.round(focused.getBoundingClientRect().top + window.scrollY),
+          };
+        });
+        if (!stop) break;
+        stops.push(stop);
+      }
+      const names = stops.map(stop => stop.name);
+      expect(names).toEqual(expect.arrayContaining(['Copy the install command', 'Paracosm on npm', 'Play', 'Turns']));
+      // Keys that share a row may sit a few pixels apart; a key shown higher
+      // up the page than the one before it moves focus backwards.
+      for (let i = 1; i < stops.length; i++) {
+        expect(stops[i].top, `${stops[i].name} is shown after ${stops[i - 1].name}`).toBeGreaterThanOrEqual(stops[i - 1].top - 24);
+      }
+      expect(errors).toEqual([]);
+    } finally {
+      await close();
+    }
+  });
+}
