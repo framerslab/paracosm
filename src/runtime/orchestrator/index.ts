@@ -1692,7 +1692,7 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
         effectsText,
         decisionRule,
         labels: sc.labels,
-        ...(twinContext ? { twinContext: twinContext.block } : {}),
+        twinContext: twinContext?.block,
       });
 
       // Abort gate: skip the commander LLM call if the client left
