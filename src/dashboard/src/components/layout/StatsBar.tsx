@@ -104,7 +104,7 @@ function RecordedStats({ actors, turn }: { actors: StatsBarLeader[]; turn: numbe
   });
   if (!sides.some(side => side.current)) return null;
   return (
-    <OneRowScroller label="figures" role="region" ariaLabel="Leader statistics">
+    <OneRowScroller label="figures" role="region" ariaLabel="Leader statistics" className={styles.recorded} focusRow>
       {scenario.ui.headerMetrics.map(metric => {
         const label = SHORT_LABELS[metric.id] ?? metric.id.replace(/([A-Z])/g, ' $1').trim();
         return <div className={styles.pill} key={metric.id} style={{ color: 'var(--text-1)', font: '400 var(--font-read)/1.4 var(--sans)' }}>

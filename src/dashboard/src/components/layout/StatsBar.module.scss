@@ -29,6 +29,23 @@
   opacity: 0.85;
 }
 
+.recorded {
+  > button {
+    border-color: var(--edge-control);
+    color: var(--text-1);
+
+    &:disabled {
+      opacity: 1;
+      color: var(--forge-quiet);
+    }
+  }
+
+  > [tabindex='0']:focus-visible {
+    outline: var(--frame-rule-width) solid var(--amber);
+    outline-offset: calc(-1 * var(--frame-rule-width));
+  }
+}
+
 .crisis {
   flex-shrink: 1;
   font-size: var(--font-sm);
