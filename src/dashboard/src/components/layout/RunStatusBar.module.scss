@@ -47,3 +47,14 @@
 }
 
 .costMuted { color: var(--text-3); }
+
+.watchStatus {
+  line-height: 1.4;
+
+  .statusChip, .cost, .costAmount {
+    color: var(--text-1);
+    font-family: var(--sans);
+  }
+
+  .costMuted { color: var(--forge-quiet); }
+}

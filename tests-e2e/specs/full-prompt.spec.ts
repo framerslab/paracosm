@@ -452,12 +452,11 @@ for (const width of [390, 1440]) {
         await expect(dialog(page).getByRole('status')).toHaveText('Prompt loaded');
         await snap('dialog');
         await close(page).click();
-        await page.goto(SERVERS.demo + '/');
+        await page.goto(SERVERS.demo + '/#privacy');
         await page.evaluate(() => document.fonts.ready.then(() => undefined));
-        // Set the hash without a competing anchor scroll. Center the disclosure
+        // Open via the privacy link's destination and center the disclosure
         // after the page's own layout and fonts have loaded.
         await page.addStyleTag({ content: 'html { scroll-behavior: auto; overflow-anchor: none; }' });
-        await page.evaluate(() => history.replaceState(history.state, '', '#privacy'));
         const paragraph = page.locator('#privacy p').filter({ hasText: 'opening a leader’s full prompt' });
         await expect(paragraph).toBeVisible();
         await expect.poll(async () => {
