@@ -72,6 +72,8 @@ header.tsd-page-toolbar {
 
 /* ═══ The site's one header (assets/site-header.css) stands in the page's flow, sticky at the top ═══ */
 body { padding-top: 0 !important; margin: 0 !important; }
+/* A linked heading or a focused control never rests under the sticky header. */
+html { scroll-padding-top: 72px; }
 
 /* ═══ Layout: hide "On This Page" toc, 2-column grid ═══ */
 .page-menu { display: none !important; }

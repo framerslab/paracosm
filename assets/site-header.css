@@ -234,10 +234,10 @@ html.light {
 }
 .sh-status:hover { color: var(--sh-ink); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .sh-status[data-empty] { visibility: hidden; }
-.sh-status-words { display: inline-grid; justify-items: end; }
-.sh-status-words > span,
-.sh-status-words::before { grid-area: 1 / 1; }
-.sh-status-words::before { content: attr(data-reserve-long); visibility: hidden; }
+.sh-status-box { display: inline-grid; justify-items: end; }
+.sh-status-box > * { grid-area: 1 / 1; }
+.sh-reserve { visibility: hidden; }
+.sh-reserve-short,
 .sh-short { display: none; }
 .sh-sr {
   position: absolute;
@@ -283,7 +283,7 @@ html.light {
   color: var(--sh-ink);
 }
 .sh-look:hover { border-color: var(--sh-ink); }
-.sh-glyph { display: block; width: 20px; height: 20px; }
+.sh-glyph { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; }
 .sh-moon { display: none; }
 html.light .sh-sun { display: none; }
 html.light .sh-moon { display: block; }
@@ -300,18 +300,16 @@ html.light .sh-moon { display: block; }
 /* The fold: what does not fit goes into MORE, in one order. The window's
    width folds the row before the script runs; the script folds it further
    while it still does not fit. */
-.sh-bar:is([data-fold="1"], [data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"]) .sh-long { display: none; }
-.sh-bar:is([data-fold="1"], [data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"]) .sh-short { display: inline; }
-.sh-bar:is([data-fold="1"], [data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"]) .sh-status-words::before { content: attr(data-reserve-short); }
+.sh-bar:is([data-fold="1"], [data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"]) :is(.sh-long, .sh-reserve-long) { display: none; }
+.sh-bar:is([data-fold="1"], [data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"]) :is(.sh-short, .sh-reserve-short) { display: inline; }
 .sh-bar:is([data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"]) .sh-how { display: none; }
 .sh-bar:is([data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"]) .sh-status { display: none; }
 .sh-bar:is([data-fold="4"], [data-fold="5"], [data-fold="6"]) .sh-key[data-tab="reports"] { display: none; }
 .sh-bar:is([data-fold="5"], [data-fold="6"]) .sh-key[data-tab="sim"] { display: none; }
 .sh-bar[data-fold="6"] .sh-wordmark { display: none; }
 @media (max-width: 959.98px) {
-  .sh-long { display: none; }
-  .sh-short { display: inline; }
-  .sh-status-words::before { content: attr(data-reserve-short); }
+  .sh-long, .sh-reserve-long { display: none; }
+  .sh-short, .sh-reserve-short { display: inline; }
 }
 @media (max-width: 839.98px) { .sh-how { display: none; } }
 @media (max-width: 579.98px) { .sh-status { display: none; } }

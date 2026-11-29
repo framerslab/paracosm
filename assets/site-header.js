@@ -143,12 +143,19 @@ function moreLabelOf(page, current, fold) {
   return HEADER_WORDS.more;
 }
 
-function statusInner(state, line) {
+/**
+ * The status's words. Two hidden copies of the longest state hold the row's
+ * width while the state is unknown or changes, so the fold does not move.
+ */
+function statusInner(state) {
   const long = state ? state.long : '';
   const short = state ? state.short : '';
-  return `<span class="sh-status-words" role="status" aria-live="polite" aria-atomic="true" data-reserve-long="${esc(NO_FREE_RUNS.long)}" data-reserve-short="${esc(NO_FREE_RUNS.short)}">` +
-    `<span class="sh-long">${esc(long)}</span><span class="sh-short">${esc(short)}</span></span>` +
-    (line ? `<span class="sh-sr"> ${esc(HEADER_WORDS.statusLine)}</span>` : '');
+  return '<span class="sh-status-box">' +
+    `<span class="sh-reserve sh-reserve-long" aria-hidden="true">${esc(NO_FREE_RUNS.long)}</span>` +
+    `<span class="sh-reserve sh-reserve-short" aria-hidden="true">${esc(NO_FREE_RUNS.short)}</span>` +
+    `<span class="sh-status-words" role="status" aria-live="polite" aria-atomic="true"><span class="sh-long">${esc(long)}</span><span class="sh-short">${esc(short)}</span></span>` +
+    '</span>' +
+    `<span class="sh-sr">${isFreeDemoState(state) ? ' ' + esc(HEADER_WORDS.statusLine) : ''}</span>`;
 }
 
 /** The skip link, the first stop of the tab order, placed before the header. */
@@ -187,7 +194,7 @@ export function siteHeaderHtml(options) {
     `<div class="sh-keys" data-fade-start data-fade-end>${keys}${more}</div>` +
     `<button type="button" class="sh-arrow sh-next" aria-label="${esc(HEADER_WORDS.next)}" hidden><span aria-hidden="true">›</span></button>` +
     `</nav>` +
-    `<a class="sh-status" href="${STATUS_HREF}"${state ? '' : ' data-empty'}>${statusInner(state, isFreeDemoState(state))}</a>` +
+    `<a class="sh-status" href="${STATUS_HREF}"${state ? '' : ' data-empty'}>${statusInner(state)}</a>` +
     how +
     `<span class="sh-slot" data-slot="actions"></span>` +
     `<button type="button" class="sh-look" aria-label="${esc(HEADER_WORDS.switchToLight)}">${lookSvgs()}</button>` +
@@ -594,7 +601,9 @@ export function mountSiteHeader(bar, hooks) {
         const value = next.status || null;
         if ((value && value.long) !== (state && state.long) || (value && value.short) !== (state && state.short)) {
           state = value;
-          status.innerHTML = statusInner(state, isFreeDemoState(state));
+          status.querySelector('.sh-long').textContent = state ? state.long : '';
+          status.querySelector('.sh-short').textContent = state ? state.short : '';
+          status.querySelector('.sh-sr').textContent = isFreeDemoState(state) ? ' ' + HEADER_WORDS.statusLine : '';
           if (state) status.removeAttribute('data-empty');
           else status.setAttribute('data-empty', '');
           refold = true;
