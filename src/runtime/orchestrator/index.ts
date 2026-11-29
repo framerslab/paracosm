@@ -690,8 +690,12 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
     // hid an actionable shape mismatch behind a generic message.
     const zodIssues = (details.err as { validationErrors?: { issues?: Array<{ path?: unknown[]; message?: string; code?: string }> } } | undefined)?.validationErrors?.issues;
     const issueSummary = Array.isArray(zodIssues) && zodIssues.length > 0
-      // A message can quote the value a model wrote, so a twin run's line keeps the path and the code alone.
-      ? zodIssues.slice(0, 5).map(i => `${(i.path ?? []).join('.') || '<root>'}:${i.code ?? ''}${twinContext ? '' : `=${i.message ?? ''}`}`).join(' | ')
+      // A message can quote the value a model wrote and a path can hold a key
+      // it wrote (an effect key the run does not hold), so a twin run's line
+      // keeps the field the issue starts at and its code alone.
+      ? zodIssues.slice(0, 5).map(i => (twinContext
+        ? `${String((i.path ?? [])[0] ?? '<root>')}:${i.code ?? ''}`
+        : `${(i.path ?? []).join('.') || '<root>'}:${i.code ?? ''}=${i.message ?? ''}`)).join(' | ')
       : '';
     const headline = (details.err as { message?: string })?.message ?? String(details.err);
     console.warn(
