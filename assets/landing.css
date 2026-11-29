@@ -2530,7 +2530,8 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
 .banner p { max-width: 60ch; margin: 12px 0 0; font: 400 var(--lp-read)/1.55 var(--sans); color: var(--lp-ink); text-align: left; }
 .lp-closing-keys { display: grid; gap: 12px; margin-top: 24px; }
 @media (min-width: 600px) { .lp-closing-keys { display: flex; align-items: center; gap: 16px; } }
-.lp-closing-keys .lp-key { width: auto; min-width: 260px; min-height: 64px; }
+/* The first screen names the key's grid area; this row has no such area, so the key takes its place in the row's own order. */
+.lp-closing-keys .lp-key { grid-area: auto; width: auto; min-width: 260px; min-height: 64px; }
 .lp-closing-keys .lp-field { flex: 1; }
 .lp-closing-who { display: grid; gap: 12px; align-content: start; }
 .lp-closing-who p { margin: 0; }
