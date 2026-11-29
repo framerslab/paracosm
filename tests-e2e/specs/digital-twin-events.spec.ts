@@ -25,6 +25,7 @@
  * pages showing one. A finished twin's result is such a view, so it empties
  * too: the server holds nothing of that run to show again.
  */
+import { readFileSync } from 'node:fs';
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { openTab } from '../support/frame.js';
 import { TWIN_ENGINE_ERROR, TWIN_ENGINE_FAILS, TWIN_ENGINE_FALLBACK, TWIN_ENGINE_SLOW, twinArtifact, twinEvents, twinRows } from '../support/digital-twin-run.js';
@@ -401,9 +402,9 @@ test.describe('Digital Twin events @twin', () => {
       return route.continue({ postData: JSON.stringify({ ...body, subject: { ...body.subject, id: TWIN_ENGINE_FAILS } }) });
     });
     await startRun(page);
-    await expect(page.getByText(TWIN_ENGINE_ERROR).filter({ visible: true }).first()).toBeVisible();
+    await expect(twinActions(page).getByRole('alert')).toHaveText(`Intervention run failed: ${TWIN_ENGINE_ERROR}`);
     await expect(running(page)).toHaveCount(0);
-    await expect(noRunOnPage(page)).toBeVisible();
+    await expect(runTab(page)).toHaveAttribute('aria-current', 'page');
   });
 
   test('a run in the page\'s scenario that takes the feed leaves the twin\'s progress and playback as they were', async ({ page }) => {
@@ -508,6 +509,190 @@ test.describe('Digital Twin events @twin', () => {
         await expect(finishedRun(page)).toHaveCount(0);
         await expect(page.getByText('Week 8 labs')).toHaveCount(0);
       }
+    });
+  }
+});
+
+const atlasArtifact = JSON.parse(readFileSync(
+  new URL('../../output/cookbook/06-output-digital-twin-artifact.json', import.meta.url), 'utf8',
+));
+const colonyMetrics = [
+  'powerKw', 'foodMonthsReserve', 'waterLitersPerDay', 'pressurizedVolumeM3',
+  'lifeSupportCapacity', 'infrastructureModules', 'scienceOutput',
+];
+const offlineMessage = 'Paracosm could not reach the server. Check your connection and try again.';
+const runTab = (page: Page) => page.getByRole('link', { name: 'Run', exact: true });
+const twinCard = (page: Page) => page.getByRole('heading', { name: 'Run a digital twin' }).locator('xpath=../..');
+const twinButton = (page: Page) => twinCard(page).getByRole('button', { name: 'Run digital twin' });
+const twinActions = (page: Page) => twinButton(page).locator('..');
+const resultPanel = (page: Page) => result(page).locator('xpath=../../..');
+const resultSection = (page: Page, name: string) => resultPanel(page).getByRole('heading', { name, exact: true }).locator('..');
+
+async function showAtlasResult(page: Page, artifact = atlasArtifact): Promise<void> {
+  await page.route(TWIN_ROUTE, route => route.fulfill({ json: { artifact, durationMs: 1 } }));
+  await page.goto('/sim?tab=quickstart');
+  await page.getByRole('button', { name: 'Market · launch' }).click();
+  await twinButton(page).click();
+  await expect(result(page)).toBeVisible();
+}
+
+test('the Atlas Lab twin prints its founding year as written', async ({ page }) => {
+  await showAtlasResult(page);
+  const subject = resultPanel(page).getByText('Atlas Lab', { exact: true }).locator('..');
+  await expect(subject.getByText('foundedYear', { exact: true }).locator('..')).toContainText('2018');
+});
+
+test('the Atlas Lab twin omits undeclared colony metrics', async ({ page }) => {
+  await showAtlasResult(page);
+  const metrics = resultSection(page, 'Final state · delta vs initial');
+  await expect(metrics.getByText('Revenue ARR', { exact: true })).toBeVisible();
+  for (const key of colonyMetrics) await expect(metrics.getByText(key, { exact: true })).toHaveCount(0);
+});
+
+test('the twin keeps a colony metric declared by its own scenario', async ({ page }) => {
+  const scenario = JSON.parse(readFileSync(new URL('../../scenarios/mars.json', import.meta.url), 'utf8'));
+  const artifact = {
+    ...atlasArtifact,
+    metadata: { ...atlasArtifact.metadata, scenario: { id: scenario.id, name: scenario.labels.name } },
+    scenarioExtensions: { declaredMetricKeys: Object.keys({ ...scenario.world.metrics, ...scenario.world.capacities }) },
+  };
+  await showAtlasResult(page, artifact);
+  const metrics = resultSection(page, 'Final state · delta vs initial');
+  await expect(metrics.getByText('powerKw', { exact: true })).toBeVisible();
+  await expect(metrics.getByText('lifeSupportCapacity', { exact: true })).toBeVisible();
+});
+
+test('the Atlas Lab fingerprint fits each chip inside the desktop panel', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await showAtlasResult(page);
+  const chips = resultSection(page, 'Fingerprint').locator('div > span');
+  await expect(chips).toHaveCount(6);
+  const panel = (await resultPanel(page).boundingBox())!;
+  for (const chip of await chips.all()) {
+    const box = (await chip.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(panel.x + panel.width);
+    expect(await chip.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(
+      await chip.evaluate(element => element.clientWidth),
+    );
+  }
+});
+
+for (const failure of [
+  { name: 'an offline POST', respond: (route: Route) => route.abort('internetdisconnected'), message: offlineMessage },
+  { name: 'a POST with a server error', respond: (route: Route) => route.fulfill({
+    status: 500, json: { error: 'Intervention run failed: the analysis did not complete.' },
+  }), message: 'Intervention run failed: the analysis did not complete.' },
+  { name: 'a POST with no server message', respond: (route: Route) => route.fulfill({
+    status: 500, contentType: 'text/plain', body: 'Server error',
+  }), message: 'The run failed on the server. Try again.' },
+]) {
+  test(`${failure.name} returns to the twin card with its inputs ready to retry`, async ({ page }) => {
+    await page.route(TWIN_ROUTE, failure.respond);
+    await page.goto('/sim?tab=quickstart');
+    const card = twinCard(page);
+    await card.getByRole('button', { name: 'Market · launch' }).click();
+    const subjectName = card.getByRole('group', { name: 'Subject' }).getByLabel('Name', { exact: true });
+    await subjectName.fill(atlasArtifact.subject.name);
+    const fields = card.locator('input, textarea, select');
+    const before = await fields.evaluateAll(nodes => nodes.map(node =>
+      (node as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).value,
+    ));
+    expect(before.length).toBeGreaterThan(0);
+
+    await twinButton(page).click();
+
+    await expect(runTab(page)).toHaveAttribute('aria-current', 'page');
+    await expect(twinButton(page)).toBeEnabled();
+    await expect(twinActions(page).getByRole('alert')).toHaveText(failure.message);
+    await expect(page.getByText('Digital twin failed', { exact: true })).toBeVisible();
+    await expect(page.getByText('Failed to fetch')).toHaveCount(0);
+    expect(await fields.evaluateAll(nodes => nodes.map(node =>
+      (node as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).value,
+    ))).toEqual(before);
+  });
+}
+
+test('a transport check after reset reports that the twin POST did not reach the server', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(window, 'isSecureContext', { value: false }));
+  let posted = false;
+  await page.route(TWIN_ROUTE, route => {
+    posted = true;
+    return route.abort();
+  });
+  await page.goto('/sim?tab=quickstart');
+  await page.getByRole('button', { name: 'Market · launch' }).click();
+
+  let releaseClear = () => {};
+  const clearHeld = new Promise<void>(resolve => { releaseClear = resolve; });
+  await page.route('**/clear', async route => {
+    await clearHeld;
+    await route.continue();
+  });
+  const clearArrived = page.waitForRequest(request => new URL(request.url()).pathname === '/clear');
+  await twinButton(page).click();
+  await clearArrived;
+  try {
+    await openTab(page, 'settings');
+    await page.locator('#key-openai').fill('test-provider-credential');
+  } finally {
+    releaseClear();
+  }
+
+  await expect(twinActions(page).getByRole('alert')).toHaveText(offlineMessage);
+  await expect(twinButton(page)).toBeEnabled();
+  expect(posted).toBe(false);
+});
+
+test('all twin card text is at least 15 px on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/sim?tab=quickstart');
+  const card = twinCard(page);
+  await card.getByRole('button', { name: 'Market · launch' }).click();
+  const undersized = await card.locator('*').evaluateAll(nodes => nodes.flatMap(node => {
+    const ownsText = Array.from(node.childNodes).some(child =>
+      child.nodeType === Node.TEXT_NODE && child.textContent?.trim(),
+    );
+    const isField = node.matches('input, textarea, select');
+    const size = getComputedStyle(node).fontSize;
+    return (ownsText || isField) && parseFloat(size) < 15
+      ? [{ text: node.textContent?.trim() || node.getAttribute('placeholder') || node.tagName, size }]
+      : [];
+  }));
+  expect(undersized).toEqual([]);
+});
+
+test.describe('Digital Twin pictures', () => {
+  test.skip(!process.env.TWIN_RESULT_PICTURES, 'Captured by the Digital Twin pictures workflow.');
+  test.use({ deviceScaleFactor: 2, reducedMotion: 'reduce' });
+
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+    for (const look of ['light', 'dark'] as const) {
+      test(`Atlas Lab result at ${viewport.width} in ${look} @twin-picture`, async ({ page }) => {
+        await page.setViewportSize(viewport);
+        await page.emulateMedia({ colorScheme: look });
+        await showAtlasResult(page);
+        await expect(page.locator('html')).toHaveCSS('color-scheme', look);
+        await page.screenshot({
+          path: `test-pictures/twin-result/result-${viewport.width}-${look}.png`,
+          animations: 'disabled',
+        });
+      });
+    }
+
+    test(`retry after a failed twin run at ${viewport.width} @twin-picture`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await page.route(TWIN_ROUTE, route => route.abort('internetdisconnected'));
+      await page.goto('/sim?tab=quickstart');
+      await page.getByRole('button', { name: 'Market · launch' }).click();
+      await twinButton(page).click();
+      await expect(twinActions(page).getByRole('alert')).toHaveText(offlineMessage);
+      await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
+      await twinActions(page).scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: `test-pictures/twin-result/failure-${viewport.width}-dark.png`,
+        animations: 'disabled',
+      });
     });
   }
 });
