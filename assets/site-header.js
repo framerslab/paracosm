@@ -34,8 +34,8 @@ export const HEADER_WORDS = Object.freeze({
   switchToDark: 'Switch to the dark look',
   lookNotKept: 'This browser did not keep the look. It holds until you leave this page.',
   statusLine: 'Replaying a saved run is free. Your own API key runs more.',
-  previous: 'Previous sections',
-  next: 'Next sections',
+  previous: 'Show previous sections',
+  next: 'Show next sections',
 });
 
 /** Each dashboard tab's name, as the header and its MORE menu show it. */
@@ -321,8 +321,13 @@ export function mountSiteHeader(bar, hooks) {
     next.hidden = !scrolling;
     if (!scrolling) return;
     const end = keysRow.scrollWidth - keysRow.clientWidth;
+    // A focused arrow the row's end disables hands focus to the other arrow,
+    // never to the page.
+    const active = doc.activeElement;
     prev.disabled = keysRow.scrollLeft <= 1;
     next.disabled = keysRow.scrollLeft >= end - 1;
+    if (active === next && next.disabled && !prev.disabled) prev.focus();
+    else if (active === prev && prev.disabled && !next.disabled) next.focus();
   }
 
   function scrollKeys(direction) {
