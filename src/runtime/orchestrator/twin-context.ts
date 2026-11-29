@@ -125,7 +125,7 @@ const SUBJECT_LINES: readonly OptionalLine[] = ['profile', 'signals', 'markers',
 const INTERVENTION_LINES: readonly OptionalLine[] = ['category', 'mechanism', 'targetBehaviors', 'duration', 'expectedAdherence', 'risks'];
 
 /** Line breaks, tabs and every other control character, U+0085, U+2028 and U+2029 among them. */
-const CONTROL_RUN = /[\u0000-\u001f\u007f-\u009f  ]+/g;
+const CONTROL_RUN = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
