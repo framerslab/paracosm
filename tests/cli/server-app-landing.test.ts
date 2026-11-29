@@ -545,7 +545,11 @@ test('the privacy section says what the server keeps of a page view and for how 
 /** The pinned pair run the landing page replays, as the repository keeps it. */
 const pinnedRun = JSON.parse(readFileSync(resolve(root, 'src/dashboard/src/landing/pinned-run.json'), 'utf-8')) as SavedRun;
 
-test('GET /landing-replay.json sends the digest the dashboard build wrote from the pinned pair run', async () => {
+test('GET /landing-replay.json sends the digest the dashboard build wrote from the pinned pair run', async (t) => {
+  if ((await fetch(`${localSite}/sim`)).status === 503) {
+    t.skip('the dashboard is not built in this checkout (CI builds it before the tests)');
+    return;
+  }
   const res = await fetch(`${localSite}/landing-replay.json`);
   assert.equal(res.status, 200, 'CI builds the dashboard, which writes the digest, before the tests');
   assert.match(res.headers.get('content-type') ?? '', /^application\/json/);
@@ -640,7 +644,8 @@ test('the build refuses a pinned run that is not a pair of 6 to 8 turns, naming 
 
 test('the served landing page falls back to the demo when the pinned run is absent and says what a run costs', async () => {
   assert.equal((await fetch(`${localSite}/sessions/${pinnedRun.session}`)).status, 404);
-  assert.match(html, /class="lp-open" href="\/sim"/);
+  assert.match(html, /class="lp-open" href="\/sim" data-lp-demo="replay">Open the demo<\/a>/, 'with no saved run to open, the link says it opens the demo');
+  assert.doesNotMatch(html, /Open this run in the demo/, 'nothing promises a run this server does not hold');
   assert.doesNotMatch(html, /__LANDING_[A-Z_]+__/, 'every landing fill is filled');
   assert.doesNotMatch(html, /registry\.npmjs\.org|api\.github\.com/, 'the page asks npm and GitHub nothing');
   assert.match(html, /<span class="lp-key-line">Runs on this server’s API keys\.<\/span>/, 'a copy from the package or a clone runs on its own keys');
@@ -654,7 +659,7 @@ test('the served landing page falls back to the demo when the pinned run is abse
     assert.equal(minutesForTurns(turns), dashboardMinutesForTurns(turns), `the server and the dashboard time ${turns} turns alike`);
   }
   const hosted = await (await fetch(`${await hostedSite()}/`)).text();
-  assert.match(hosted, /class="lp-open" href="\/sim"/);
+  assert.match(hosted, /class="lp-open" href="\/sim" data-lp-demo="replay">Open the demo<\/a>/);
   const minutes = minutesForTurns(DEMO_EXECUTION.maxTurns);
   const figure = `${Math.floor(minutes) || ''}${minutes % 1 ? '½' : ''}`;
   assert.ok(hosted.includes(`<span class="lp-key-line">A free run, about ${figure} minutes</span>`), `the hosted demo's key says a free run takes about ${figure} minutes`);

@@ -450,8 +450,12 @@
       var countStart = function () {
         send('lp_replay', { action: 'auto_start', motion: motion }, true);
       };
+      // The bar's script loads after this one, and on a slow network it can
+      // run after the replay starts: its configuration is on the page from
+      // the start, so the count waits for the bar to read the visitor's answer.
       var consent = window.paracosmConsent;
-      if (consent && !consent.ready) {
+      var barOnPage = !!doc.getElementById('paracosm-consent-config');
+      if (consent ? !consent.ready : barOnPage) {
         window.addEventListener('paracosm:consent-ready', countStart, { once: true });
       } else {
         countStart();

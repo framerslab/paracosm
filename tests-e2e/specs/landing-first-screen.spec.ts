@@ -14,7 +14,9 @@
  *   drawing both timelines from the digest: the turn's event, each leader's
  *   decision and outcome, and one cell a person, alive or not;
  * - under reduced motion the replay rests on the verdict and nothing moves;
- * - "Open this run in the demo" opens the dashboard on a fresh server;
+ * - on a fresh server the replay's link says "Open the demo" and opens the
+ *   dashboard, since the server holds no saved run to open;
+ * - keyboard focus moves through the first screen in the order it is shown;
  * - body text is 18 px at 12:1 or more and every other word 15 px at 7:1
  *   or more, apart from the primary key's label and the logotype, the two
  *   named exceptions;
@@ -79,8 +81,8 @@ test.beforeAll(async ({ request }) => {
 });
 
 /** Opens / in one look and size, collecting every page error. */
-async function open(browser: Browser, look: Look, options: BrowserContextOptions & { base?: string; beforeGoto?: (page: Page) => Promise<void> } = {}): Promise<{ page: Page; errors: string[]; close: () => Promise<void> }> {
-  const { base = BASE, beforeGoto, ...contextOptions } = options;
+async function open(browser: Browser, look: Look, options: BrowserContextOptions & { base?: string; beforeGoto?: (page: Page) => Promise<void>; waitUntil?: 'load' | 'commit' } = {}): Promise<{ page: Page; errors: string[]; close: () => Promise<void> }> {
+  const { base = BASE, beforeGoto, waitUntil = 'load', ...contextOptions } = options;
   const context = await browser.newContext({ baseURL: base, viewport: { width: 1440, height: 900 }, ...contextOptions });
   await context.addInitScript((chosen) => {
     try { localStorage.setItem('paracosm-theme', chosen); } catch { /* storage refused: the look stays the default */ }
@@ -89,7 +91,7 @@ async function open(browser: Browser, look: Look, options: BrowserContextOptions
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await beforeGoto?.(page);
-  await page.goto('/');
+  await page.goto('/', { waitUntil });
   return { page, errors, close: () => context.close() };
 }
 
@@ -163,7 +165,7 @@ for (const viewport of VIEWPORTS) {
         await expect(replay(page).locator('.lp-replay-figures')).toHaveText(`${digest.scenario} · 2 leaders · ${digest.turns} turns · seed ${digest.seed}`);
         await expect(replay(page).getByText('A replay of a finished run. No model is called.')).toBeVisible();
 
-        const demoLink = page.getByRole('link', { name: 'Open this run in the demo' });
+        const demoLink = page.getByRole('link', { name: 'Open the demo', exact: true });
         await expect(demoLink).toHaveAttribute('href', '/sim');
 
         // Words at their floors in the bar and the first screen. The primary
@@ -350,13 +352,14 @@ test('under reduced motion the replay rests on the verdict and nothing moves', a
   }
 });
 
-test('Open this run in the demo opens the dashboard on a fresh server', async ({ browser }) => {
+test('on a fresh server the replay’s link says Open the demo and opens the dashboard', async ({ browser }) => {
   const { page, errors, close } = await open(browser, 'dark', { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   try {
     await ready(page);
     expect((await page.request.get(`/sessions/${digest.session}`)).status()).toBe(404);
     const dashboard = page.waitForResponse(response => response.request().isNavigationRequest() && new URL(response.url()).pathname === '/sim');
-    await page.getByRole('link', { name: 'Open this run in the demo' }).click();
+    await expect(page.getByRole('link', { name: 'Open this run in the demo' })).toHaveCount(0);
+    await page.getByRole('link', { name: 'Open the demo', exact: true }).click();
     expect((await dashboard).ok()).toBe(true);
     await expect(page).toHaveURL(/\/sim$/);
     expect(errors).toEqual([]);
@@ -478,3 +481,111 @@ test('the key, Copy, the replay and the look switch send their fixed events as t
     await close();
   }
 });
+
+test('the replay’s start is counted when the analytics choices arrive after it starts', async ({ browser }) => {
+  const agent = `paracosm-landing-e2e/${Math.random().toString(36).slice(2, 10)}`;
+  // Hold the consent bar's script back, as a slow network can, until the
+  // replay has started by itself. The page cannot reach its load event
+  // meanwhile, so it is opened at its first byte.
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const { page, errors, close } = await open(browser, 'dark', {
+    base: HOSTED,
+    viewport: { width: 1440, height: 1400 },
+    userAgent: agent,
+    waitUntil: 'commit',
+    beforeGoto: page => page.route('**/brand/consent/consent.js*', async route => {
+      await held;
+      await route.continue();
+    }),
+  });
+  try {
+    await ready(page);
+    await expect(playKey(page)).toHaveText('Pause');
+    expect(await page.evaluate(() => 'paracosmConsent' in window), 'the bar’s script has not run yet').toBe(false);
+    expect(await forwarded(agent)).toEqual([]);
+    release();
+    await expect(page.getByRole('region', { name: 'Analytics choices' })).toBeVisible();
+    await expect.poll(async () => (await forwarded(agent)).filter(event => event.name === 'lp_replay' && event.props?.action === 'auto_start'), { timeout: 12_000 })
+      .toEqual([expect.objectContaining({ url: 'https://paracosm.agentos.sh/', props: { action: 'auto_start', motion: 'full' } })]);
+    expect(errors).toEqual([]);
+  } finally {
+    release();
+    await close();
+  }
+});
+
+test('a missing or failed saved run: the page says so and the rest of the first screen works', async ({ browser }) => {
+  const missing = await open(browser, 'dark', {
+    beforeGoto: page => page.route('**/landing-replay.json', route => route.fulfill({ status: 404, contentType: 'text/plain', body: 'No saved run ships with this copy.' })),
+  });
+  try {
+    const { page } = missing;
+    await expect(replay(page)).toHaveAttribute('data-state', 'empty');
+    await expect(replay(page).locator('.lp-replay-problem')).toHaveText('This copy ships without the saved run. Start a run of your own in the demo.');
+    await expect(replay(page).getByRole('link', { name: 'Start a run of your own in the demo' })).toHaveAttribute('href', '/sim');
+    await expect(replay(page).locator('.lp-controls')).toBeHidden();
+    await page.getByRole('button', { name: 'Copy the install command' }).click();
+    await expect(page.locator('.lp-copy-status')).not.toBeEmpty();
+    await page.getByRole('button', { name: 'Switch to the light look' }).click();
+    await expect(page.locator('html')).toHaveClass(/\blight\b/);
+    await expect(page.getByRole('link', { name: /^Run a what-if in the demo/ })).toHaveAttribute('href', '/sim');
+    expect(missing.errors).toEqual([]);
+  } finally {
+    await missing.close();
+  }
+
+  let failing = true;
+  const failed = await open(browser, 'dark', {
+    beforeGoto: page => page.route('**/landing-replay.json', route => failing
+      ? route.fulfill({ status: 503, contentType: 'text/plain', body: 'unavailable' })
+      : route.continue()),
+  });
+  try {
+    const { page } = failed;
+    await expect(replay(page)).toHaveAttribute('data-state', 'error');
+    await expect(replay(page).locator('.lp-problem-line')).toHaveText('The saved run did not load.');
+    failing = false;
+    await replay(page).getByRole('button', { name: 'Try again' }).click();
+    await ready(page);
+    await expect(replay(page).locator('.lp-replay-problem')).toBeHidden();
+    await expect(replay(page).locator('.lp-controls')).toBeVisible();
+    expect(failed.errors).toEqual([]);
+  } finally {
+    await failed.close();
+  }
+});
+
+for (const viewport of VIEWPORTS) {
+  test(`keyboard focus moves through the first screen in the order it is shown at ${viewport.width} px`, async ({ browser }) => {
+    const { page, errors, close } = await open(browser, 'dark', { viewport, reducedMotion: 'reduce' });
+    try {
+      await ready(page);
+      await page.getByRole('link', { name: /^Run a what-if in the demo/ }).focus();
+      const stops: Array<{ name: string; top: number }> = [];
+      for (let press = 0; press < 20; press++) {
+        await page.keyboard.press('Tab');
+        const stop = await page.evaluate(() => {
+          const focused = document.activeElement as HTMLElement | null;
+          if (!focused || !focused.closest('.lp-col')) return null;
+          return {
+            name: focused.getAttribute('aria-label') || focused.textContent?.trim() || focused.tagName,
+            top: Math.round(focused.getBoundingClientRect().top + window.scrollY),
+          };
+        });
+        if (!stop) break;
+        stops.push(stop);
+      }
+      const names = stops.map(stop => stop.name);
+      expect(names).toEqual(expect.arrayContaining(['Copy the install command', 'Paracosm on npm', 'Play', 'Turns']));
+      // Keys that share a row may sit a few pixels apart; a key shown higher
+      // up the page than the one before it moves focus backwards.
+      for (let i = 1; i < stops.length; i++) {
+        expect(stops[i].top, `${stops[i].name} is shown after ${stops[i - 1].name}`).toBeGreaterThanOrEqual(stops[i - 1].top - 24);
+      }
+      expect(errors).toEqual([]);
+    } finally {
+      await close();
+    }
+  });
+}

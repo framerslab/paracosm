@@ -462,7 +462,6 @@ function streamFile(
   res.once('close', () => { if (!res.writableFinished) file.destroy(); });
 }
 
-/** Resolved paracosm version from package.json (for docs header and API responses). */
 /**
  * The landing page's link into the demo for the saved pair run it replays:
  * the session named by the digest the dashboard's build wrote beside itself
@@ -496,6 +495,7 @@ function freeRunMinutes(): { written: string; spoken: string } {
   return { written: half ? `${whole}½` : String(whole), spoken: half ? `${whole} and a half` : String(whole) };
 }
 
+/** Resolved paracosm version from package.json (for docs header and API responses). */
 const PARACOSM_VERSION: string = (() => {
   try {
     const pkgPath = resolve(__dirname, '..', '..', 'package.json');
@@ -5238,15 +5238,19 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // The Run key says what a run costs and how long it takes: on the
         // hosted demo a free run on the host's keys, elsewhere a run on this
         // server's own keys. The replay's link opens the run the build's
-        // digest names when this server holds that saved session.
+        // digest names when this server holds that saved session, and says
+        // so; otherwise it says it opens the demo.
         const freeRun = freeRunMinutes();
+        const runHref = await landingRunHref(distDir, savedSessionIds);
+        const runWords = runHref === '/sim' ? 'Open the demo' : 'Open this run in the demo';
         const keyLine = serverMode === 'hosted_demo' ? `A free run, about ${freeRun.written} minutes` : 'Runs on this server’s API keys.';
         const keySpoken = serverMode === 'hosted_demo' ? `a free run, about ${freeRun.spoken} minutes` : 'runs on this server’s API keys';
         const page = readFileSync(landingPath, 'utf-8').replace(
           /__PARACOSM_VERSION__/g,
           PARACOSM_VERSION,
         ).replaceAll('__VISITOR_KEY_IDLE_MINUTES__', String(visitorKeyIdleMinutes))
-          .replaceAll('__LANDING_RUN_HREF__', await landingRunHref(distDir, savedSessionIds))
+          .replaceAll('__LANDING_RUN_HREF__', runHref)
+          .replaceAll('__LANDING_RUN_WORDS__', runWords)
           .replaceAll('__LANDING_KEY_LINE__', keyLine)
           .replaceAll('__LANDING_KEY_SPOKEN__', keySpoken);
         res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-cache' });
