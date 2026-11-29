@@ -81,7 +81,7 @@
 ]}
 </script>
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"TechArticle","@id":"https://paracosm.agentos.sh/#article","headline":"Paracosm: Agent Swarm Simulation for Structured World Modeling with LLMs","description":"Agent swarm simulation for structured world modeling with LLMs. Compile prompts, briefs, URLs into typed ScenarioPackages. Run a scenario as timelines from the same seed, roster and dice, and compare outcomes after changing who leads or an event at a past turn. An LLM event director writes each timeline’s unscripted crises from what happens in it.","url":"https://paracosm.agentos.sh","mainEntityOfPage":"https://paracosm.agentos.sh","author":{"@id":"https://paracosm.agentos.sh/#author"},"publisher":{"@id":"https://paracosm.agentos.sh/#publisher"},"datePublished":"2026-04-13","dateModified":"2026-10-10","articleSection":"AI Engineering","keywords":"agent swarm, agent swarm simulation, multi-agent simulation, world model, structured world model, LLM world model, world modeling, digital twin, HEXACO, agent-based modeling, AgentOS, paracosm","proficiencyLevel":"Expert","about":[{"@type":"Thing","name":"Agent-based modeling"},{"@type":"Thing","name":"Multi-agent simulation"},{"@type":"Thing","name":"Large language models"},{"@type":"Thing","name":"World model"},{"@type":"Thing","name":"HEXACO personality model"},{"@type":"Thing","name":"Digital twin"}],"image":"https://paracosm.agentos.sh/brand/social/paracosm-social-1200x630.png"}
+{"@context":"https://schema.org","@type":"TechArticle","@id":"https://paracosm.agentos.sh/#article","headline":"Paracosm: Agent Swarm Simulation for Structured World Modeling with LLMs","description":"Paracosm simulates any what-if as divergent timelines from one shared start. Change who leads or an event at a past turn, and an AI event director writes each timeline's crises. Open-source TypeScript, on npm.","url":"https://paracosm.agentos.sh","mainEntityOfPage":"https://paracosm.agentos.sh","author":{"@id":"https://paracosm.agentos.sh/#author"},"publisher":{"@id":"https://paracosm.agentos.sh/#publisher"},"datePublished":"2026-04-13","dateModified":"2026-10-10","articleSection":"AI Engineering","keywords":"agent swarm, agent swarm simulation, multi-agent simulation, world model, structured world model, LLM world model, world modeling, digital twin, HEXACO, agent-based modeling, AgentOS, paracosm","proficiencyLevel":"Expert","about":[{"@type":"Thing","name":"Agent-based modeling"},{"@type":"Thing","name":"Multi-agent simulation"},{"@type":"Thing","name":"Large language models"},{"@type":"Thing","name":"World model"},{"@type":"Thing","name":"HEXACO personality model"},{"@type":"Thing","name":"Digital twin"}],"image":"https://paracosm.agentos.sh/brand/social/paracosm-social-1200x630.png"}
 </script>
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"Person","@id":"https://paracosm.agentos.sh/#author","name":"Johnny Dunn","alternateName":"jddunn","url":"https://github.com/jddunn","jobTitle":"Founder & Engineer","worksFor":{"@id":"https://paracosm.agentos.sh/#publisher"},"affiliation":{"@id":"https://paracosm.agentos.sh/#publisher"},"sameAs":["https://github.com/jddunn","https://www.linkedin.com/in/johnnyddunn","https://twitter.com/jddunn","https://x.com/jddunn","https://frame.dev"],"knowsAbout":["Agent swarm simulation","Multi-agent systems","Large language models","Structured world modeling","HEXACO personality model","AI agent runtimes","Digital twins","TypeScript","Node.js","Deterministic simulation","Counterfactual modeling","Runtime tool forging","Sandboxed code execution","AgentOS"],"description":"Founder of Frame. Builds open-source AI agent runtimes and structured world-model engines. Author of AgentOS and Paracosm."}
@@ -90,7 +90,7 @@
 {"@context":"https://schema.org","@type":"Organization","@id":"https://paracosm.agentos.sh/#publisher","name":"Frame","alternateName":["Frame.dev"],"url":"https://frame.dev","logo":"https://paracosm.agentos.sh/brand/favicons/favicon-32.png","sameAs":["https://github.com/framerslab","https://www.npmjs.com/~framers","https://frame.dev","https://twitter.com/framerslab","https://x.com/framerslab","https://www.linkedin.com/company/framerslab"],"foundingDate":"2017","founder":{"@id":"https://paracosm.agentos.sh/#author"},"knowsAbout":["AI agent frameworks","Open-source software","TypeScript","Multi-agent simulation","World models","HEXACO personality model","Agent runtimes"]}
 </script>
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"WebSite","@id":"https://paracosm.agentos.sh/#website","name":"Paracosm","alternateName":"Paracosm by AgentOS","url":"https://paracosm.agentos.sh","description":"Agent swarm simulation for structured world modeling with LLMs.","publisher":{"@id":"https://paracosm.agentos.sh/#publisher"},"inLanguage":"en-US","potentialAction":{"@type":"SearchAction","target":"https://paracosm.agentos.sh/sim?q={search_term_string}","query-input":"required name=search_term_string"}}
+{"@context":"https://schema.org","@type":"WebSite","@id":"https://paracosm.agentos.sh/#website","name":"Paracosm","alternateName":"Paracosm by AgentOS","url":"https://paracosm.agentos.sh","description":"Paracosm simulates any what-if as divergent timelines from one shared start. Change who leads or an event at a past turn, and an AI event director writes each timeline's crises. Open-source TypeScript, on npm.","publisher":{"@id":"https://paracosm.agentos.sh/#publisher"},"inLanguage":"en-US","potentialAction":{"@type":"SearchAction","target":"https://paracosm.agentos.sh/sim?q={search_term_string}","query-input":"required name=search_term_string"}}
 </script>
 <link rel="stylesheet" href="/brand/landing.css?v=__PARACOSM_VERSION__">
 <script defer src="/brand/landing-replay.js?v=__PARACOSM_VERSION__"></script>
@@ -1302,7 +1302,19 @@ function openLegalFragment() {
   if (details) details.open = true;
 }
 
-openLegalFragment();
+const initialLegalHash = window.location.hash;
+const initialDisclosure = legalDisclosure(initialLegalHash);
+if (initialDisclosure) {
+  initialDisclosure.open = true;
+  // On a reload the browser may restore a scroll position from the old
+  // layout. Align the link again once the new layout and fonts are ready.
+  window.addEventListener('load', async () => {
+    await document.fonts.ready;
+    if (window.location.hash === initialLegalHash && initialDisclosure.open) {
+      initialDisclosure.closest('section').scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
+  }, { once: true });
+}
 window.addEventListener('hashchange', openLegalFragment);
 // A new click on the same fragment will not fire hashchange.
 document.addEventListener('click', event => {

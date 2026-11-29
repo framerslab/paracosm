@@ -888,7 +888,11 @@ details[open] > .lp-legal-summary::after { transform: rotate(225deg); }
 }
 
 #privacy .sec-inner {
+  max-width: max(640px, var(--privacy-reading-width));
+}
+#privacy .lp-legal-body {
   max-width: var(--privacy-reading-width);
+  margin-inline: auto;
 }
 
 #privacy .sec-title {
@@ -1787,7 +1791,11 @@ html.light { color-scheme: light; }
 }
 .lp-copy:hover { border-color: var(--lp-ink); }
 @media (hover: hover) and (pointer: fine) {
-  .lp-install-field:not(:hover):not(:focus-within) .lp-copy { visibility: hidden; }
+  /* Keep Copy in the tab order so keyboard focus can reveal it. */
+  .lp-install-field:not(:hover):not(:focus-within) .lp-copy {
+    opacity: 0;
+    pointer-events: none;
+  }
 }
 .lp-copy.lp-copied { color: var(--lp-amber); }
 .lp-copy-status {
