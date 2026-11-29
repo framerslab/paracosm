@@ -96,6 +96,8 @@ export function RunSectionTabs({ section, onSection, locked, drafts, line }: Run
           {RUN_SECTIONS.map((id) => {
             const chosen = id === section;
             const dot = drafts[id] && !chosen;
+            // The spoken name: the tab's name, then whether it keeps a draft and whether it is unavailable.
+            const spoken = RUN_SECTION_NAMES[id] + (dot ? DRAFT_KEPT : '') + (locked ? UNAVAILABLE_WHILE_STARTING : '');
             return (
               <button
                 key={id}
@@ -104,6 +106,7 @@ export function RunSectionTabs({ section, onSection, locked, drafts, line }: Run
                 role="tab"
                 id={runTabId(id)}
                 aria-controls={runPanelId(id)}
+                aria-label={spoken}
                 aria-selected={chosen}
                 aria-disabled={locked || undefined}
                 tabIndex={chosen ? 0 : -1}
@@ -114,8 +117,6 @@ export function RunSectionTabs({ section, onSection, locked, drafts, line }: Run
               >
                 <span className={styles.name}>{RUN_SECTION_NAMES[id]}</span>
                 {dot && <span className={styles.dot} data-draft-dot aria-hidden="true" />}
-                {dot && <span className="sr-only">{DRAFT_KEPT}</span>}
-                {locked && <span className="sr-only">{UNAVAILABLE_WHILE_STARTING}</span>}
               </button>
             );
           })}

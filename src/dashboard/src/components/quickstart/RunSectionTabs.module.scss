@@ -19,9 +19,11 @@
   background: var(--bg-deep);
   border-block-end: var(--frame-rule-width) solid var(--edge-control);
 
+  // The Run view's scroll keeps its top padding clear of a stuck row, so the
+  // row rises by that padding to sit flush under the frame's header.
   @media (min-width: 1100px) {
     position: sticky;
-    inset-block-start: 0;
+    inset-block-start: calc(-1 * var(--run-view-pad-top, 0px));
     z-index: 2;
   }
 }
