@@ -44,6 +44,8 @@ function promisesIn(text: string): string[] {
   return PROMISES.filter(([, pattern]) => pattern.test(text)).map(([label]) => label);
 }
 
+const LANDING_DESCRIPTION = "Paracosm simulates any what-if as divergent timelines from one shared start. Change who leads or an event at a past turn, and an AI event director writes each timeline's crises. Open-source TypeScript, on npm.";
+
 let html = '';
 let localSite = '';
 let closeServer: () => Promise<void> = async () => {};
@@ -199,10 +201,7 @@ test("the landing page's structured data parses and every FAQ entry has an answe
     },
   );
   const software = blocks.find((block) => block['@type'] === 'SoftwareApplication');
-  assert.equal(
-    software?.description,
-    'Agent swarm simulation for structured world modeling with LLMs. Run one scenario as timelines from the same start and compare outcomes after changing one thing, such as who leads or an event at a past turn. An LLM event director writes each timeline’s unscripted crises from what happens in it.',
-  );
+  assert.equal(software?.description, LANDING_DESCRIPTION);
 
   const faq = blocks.find((block) => block['@type'] === 'FAQPage');
 
@@ -447,20 +446,23 @@ test('/docs and /docs/ answer a permanent redirect to the API reference', async 
   }
 });
 
-test('the landing page title fits in 60 characters', () => {
+test('the landing page title fits in 60 characters and matches the social titles', () => {
   const title = html.match(/<title>([^<]*)<\/title>/)?.[1] ?? '';
   assert.ok(title.length > 0 && title.length <= 60, `the title has ${title.length} characters: ${title}`);
+  assert.equal(title, 'Paracosm: Simulate Any What-If as Divergent Timelines');
+  assert.equal(html.match(/<meta property="og:title" content="([^"]*)">/)?.[1], title);
+  assert.equal(html.match(/<meta name="twitter:title" content="([^"]*)">/)?.[1], title);
 });
 
 test('the served landing page describes what differs between timelines', () => {
-  const description = 'Open-source TypeScript agent swarm simulator. Run one what-if as timelines from the same seed and change one thing between them: a leader’s HEXACO personality or an event at a past turn. An LLM event director writes each timeline’s unscripted crises from what happens in it.';
-  const lead = 'Type a scenario in plain English. Paracosm runs it as timelines side by side, all from the same start. An AI event director writes each timeline’s unscripted crises from what has happened in it so far. Change one thing between them, such as a leader’s personality or an event at a past turn, and see where each one ends up.';
-  assert.equal(html.match(/<meta name="description" content="([^"]*)">/)?.[1], description);
-  assert.equal(html.match(/<meta property="og:description" content="([^"]*)">/)?.[1], description);
-  assert.equal(html.match(/<meta name="twitter:description" content="([^"]*)">/)?.[1], description);
+  const lead = "Type a scenario in plain English. Paracosm runs it from one shared start and changes one thing between the timelines, such as a leader's personality or an event at a past turn. An AI event director writes each timeline's unscripted crises from what has happened in it so far, so you can compare where each one ends up and why.";
+  assert.equal(html.match(/<meta name="description" content="([^"]*)">/)?.[1], LANDING_DESCRIPTION);
+  assert.equal(html.match(/<meta property="og:description" content="([^"]*)">/)?.[1], LANDING_DESCRIPTION);
+  assert.equal(html.match(/<meta name="twitter:description" content="([^"]*)">/)?.[1], LANDING_DESCRIPTION);
   assert.equal(html.match(/<p class="hero-positioning[^"]*"[^>]*>([^<]*)<\/p>/)?.[1].trim(), lead);
-  const closing = 'Compile a brief. Run it as timelines from the same seed and change one thing between them: who leads or an event at any turn. Watch the trajectories diverge.';
-  assert.equal(html.match(/<section class="banner">[\s\S]*?<p class="rv">([^<]*)<\/p>/)?.[1], closing);
+  const banner = between('<section class="banner">', '</section>');
+  assert.equal(banner.match(/<h2 class="rv">([^<]*)<\/h2>/)?.[1], 'Same start, same seed, divergent timelines.');
+  assert.equal(banner.match(/<p class="rv">([^<]*)<\/p>/)?.[1], 'Compile a brief, change one thing between the timelines, such as who leads or an event at any turn, and watch where each one ends up.');
   // The lead offers two things to change between timelines, a leader's personality and an event at a past turn; an intervention on one subject is the Digital Twin's own surface.
   assert.doesNotMatch(html, /change one thing between them:[^.<]*intervention/);
   assert.doesNotMatch(html, /LLM leaders with HEXACO personalities play it out|Generate three actors/);
