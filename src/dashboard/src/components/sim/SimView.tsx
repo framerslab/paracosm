@@ -457,7 +457,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, watchRun = fa
   );
 
   return (
-    <div className={styles.root}>
+    <div className={styles.root} data-watch-pair={pair || undefined}>
       {pair && <RunPlayBar playhead={playhead} arrivedTurns={pairTurns} maxTurns={state.maxTurns}
         stopped={stoppedPair} turnTitle={turnTitle} focusTurn={focusTurn} />}
       <div className={styles.scrollableBody}>

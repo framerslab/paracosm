@@ -92,16 +92,23 @@
   --watch-grid-ink: var(--text-1);
   --watch-grid-quiet: var(--forge-quiet);
 
-  [data-grid-spotlight] {
-    font-family: var(--sans);
-  }
-
   [style*='--side-color:'] { --side-color: var(--text-1) !important; }
   [style*='--age-bg:']:not([style*='--age-bg: transparent']) { --age-bg: var(--edge-control) !important; }
   button[aria-label^='Spotlight:'] {
     border-color: var(--edge-control) !important;
+    min-block-size: var(--frame-target-size);
+    font-family: var(--sans) !important;
+    line-height: 1.4;
 
+    > span:last-child { color: var(--forge-quiet) !important; }
     > span[aria-hidden='true'] { color: var(--text-1) !important; }
+  }
+
+  button[aria-label$=' roster'] {
+    --btn-color: var(--text-1) !important;
+    --btn-border: var(--edge-control) !important;
+    inline-size: var(--frame-target-size);
+    block-size: var(--frame-target-size);
   }
 
   [data-testid^='living-colony-field-'] {

@@ -83,3 +83,23 @@
     text-align: center;
   }
 }
+
+:global([data-watch-pair]) .panel {
+  font: 400 var(--font-read)/1.4 var(--sans);
+
+  .label {
+    color: var(--forge-quiet);
+    font: 600 var(--font-read)/1.4 var(--sans);
+  }
+
+  .button {
+    min-block-size: var(--frame-target-size);
+    min-inline-size: var(--frame-target-size);
+    border: var(--frame-rule-width) solid var(--edge-control);
+    background: transparent;
+    color: var(--text-1);
+    font: 600 var(--font-read)/1.4 var(--sans);
+
+    &:disabled { opacity: 1; color: var(--forge-quiet); }
+  }
+}
