@@ -462,7 +462,6 @@ function streamFile(
   res.once('close', () => { if (!res.writableFinished) file.destroy(); });
 }
 
-/** Resolved paracosm version from package.json (for docs header and API responses). */
 /**
  * The landing page's link into the demo for the saved pair run it replays:
  * the session named by the digest the dashboard's build wrote beside itself
@@ -496,6 +495,7 @@ function freeRunMinutes(): { written: string; spoken: string } {
   return { written: half ? `${whole}½` : String(whole), spoken: half ? `${whole} and a half` : String(whole) };
 }
 
+/** Resolved paracosm version from package.json (for docs header and API responses). */
 const PARACOSM_VERSION: string = (() => {
   try {
     const pkgPath = resolve(__dirname, '..', '..', 'package.json');
