@@ -1,19 +1,34 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile, readdir } from 'node:fs/promises';
 import { test, expect, type Browser, type Locator, type Page } from '@playwright/test';
-import { openTab, waitForRunConnection } from '../support/frame.js';
+import { openTab, scaleText, waitForRunConnection } from '../support/frame.js';
 import { watchPairReplay, type WatchPhase } from '../support/watch-pair-frames.js';
 import { pressStart } from '../support/start-run.js';
+import { axeFindings, rowsOnOneRow } from '../support/first-screen-measure.js';
+import { FIGURES, measureGlyphs, measureText, saidOf, settle } from '../support/readability.js';
 
 const host = 'http://127.0.0.1:3476';
 const base = 'http://127.0.0.1:3478';
 const pictures = 'test-pictures/run-screen-a';
+const published = 'docs/design/sim-first-screen/run-screen-a';
+const captureDate = new Date('2026-01-01T12:00:00Z');
+const looks = ['light', 'dark'] as const;
+const widths = [320, 360, 390, 430, 480, 600, 768, 1100, 1440] as const;
+const measuredWidths = new Set<number>([320, 390, 600, 768, 1100, 1440]);
+const pictureWidths = [390, 1440] as const;
+const pictureStates = ['playing', 'held', 'stop-menu', 'stop-confirm-own', 'stopped', 'finish'] as const;
+const comparePictures = process.env.WATCH_COMPARE_PICTURES === '1';
+
+function pictureHeight(width: number) {
+  return width < 600 ? 844 : 900;
+}
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The pair screen uses its own fixture server.');
 test.describe.configure({ mode: 'serial' });
 
-async function openPair(browser: Browser, origin: string, width: number, look: string, visitor: number, reducedMotion: 'reduce' | 'no-preference' = 'reduce', ownKey = false) {
+async function openPair(browser: Browser, origin: string, width: number, look: string, visitor: number, reducedMotion: 'reduce' | 'no-preference' = 'reduce', ownKey = false, releaseSweep = false) {
   const context = await browser.newContext({
-    baseURL: origin, viewport: { width, height: width === 390 ? 844 : 900 },
+    baseURL: origin, viewport: { width, height: pictureHeight(width) },
+    locale: 'en-US', timezoneId: 'UTC',
     deviceScaleFactor: 2, reducedMotion,
     extraHTTPHeaders: { 'x-real-ip': `192.0.2.${visitor}` },
   });
@@ -22,6 +37,27 @@ async function openPair(browser: Browser, origin: string, width: number, look: s
     sessionStorage.setItem('paracosm:keyOverrides', '{"openai":"sk-fixture"}');
   });
   const page = await context.newPage();
+  if (releaseSweep) {
+    await page.clock.setFixedTime(captureDate);
+    await page.addInitScript(() => {
+      const fill = CanvasRenderingContext2D.prototype.fillText;
+      const clear = CanvasRenderingContext2D.prototype.clearRect;
+      const texts = new WeakMap<HTMLCanvasElement, Array<{ text: string; font: string; color: string; alpha: number }>>();
+      Object.assign(window, { watchCanvasWords: (canvas: HTMLCanvasElement) => texts.get(canvas) ?? [] });
+      CanvasRenderingContext2D.prototype.clearRect = function (...args) {
+        texts.delete(this.canvas);
+        clear.apply(this, args);
+      };
+      CanvasRenderingContext2D.prototype.fillText = function (...args) {
+        if (this.canvas.getAttribute('role') === 'img') {
+          const words = texts.get(this.canvas) ?? [];
+          words.push({ text: args[0], font: this.font, color: String(this.fillStyle), alpha: this.globalAlpha });
+          texts.set(this.canvas, words);
+        }
+        fill.apply(this, args);
+      };
+    });
+  }
   await page.goto('/sim?tab=quickstart');
   const reject = page.getByRole('button', { name: 'Reject all', exact: true });
   if (await reject.isVisible()) await reject.click();
@@ -92,20 +128,6 @@ test('one turn compares the two decisions while they arrive', async ({ browser }
   let visitor = 1 + 5 * info.retry;
   for (const look of ['light', 'dark']) {
     for (const width of [390, 1440]) {
-      const suffix = `${width}-${look}`;
-      if (process.env.WATCH_BASE_DIST) {
-        const prior = await openPair(browser, base, width, look, visitor);
-        try {
-          for (const phase of ['crisis', 'departments', 'decisions'] as const) await release(prior.page, prior.runKey, phase);
-          await expect(prior.page.getByTestId('watch-grid-panel').first()).toBeVisible();
-          await capture(prior.page, 'before', `playing-${suffix}`);
-          await prior.page.locator('#turn-row-1').getByText('Landfall', { exact: true }).first().scrollIntoViewIfNeeded();
-          await capture(prior.page, 'before', `crisis-open-${suffix}`);
-        } finally {
-          await prior.page.request.post('/clear');
-          await prior.context.close();
-        }
-      }
       const { page, context, runKey } = await openPair(browser, host, width, look, visitor++);
       try {
         const watch = page.locator('#tabpanel-sim');
@@ -168,10 +190,8 @@ test('one turn compares the two decisions while they arrive', async ({ browser }
         await expect(watch.getByText('Retain a reserve', { exact: true }).filter({ visible: true })).toHaveAttribute('data-ai-generated', 'true');
         await reason.click();
         const crisis = watch.getByRole('button', { name: 'Read the whole crisis' }).first();
-        await capture(page, 'after', `playing-${suffix}`);
         await crisis.click();
         await expect(crisis).toHaveAttribute('aria-expanded', 'true');
-        await capture(page, 'after', `crisis-open-${suffix}`);
 
         if (width === 390) await pick('2 Dietrich Voss').click();
         await expect(watch.getByText('No decision came back for this crisis.', { exact: true })).toBeVisible();
@@ -233,29 +253,6 @@ async function loadPairRecording(page: Page, recording: ReturnType<typeof watchP
 test('one playhead follows the pair from Watch into Viz', async ({ browser }, info) => {
   test.setTimeout(240_000);
   const visitor = 40 + info.retry;
-  if (process.env.WATCH_BASE_DIST) {
-    const prior = await openPair(browser, base, 1440, 'dark', visitor);
-    try {
-      for (const turn of [1, 2, 3, 4]) await releaseTurn(prior.page, prior.runKey, turn);
-      // The earlier dashboard holds a turn in Visualization.
-      await openTab(prior.page, 'viz');
-      const scrubber = prior.page.getByRole('slider', { name: 'Scrub timeline' });
-      await expect(scrubber).toHaveAttribute('aria-valuetext', 'Turn 4 of 4');
-      await prior.page.getByRole('button', { name: 'Previous turn', exact: true }).click();
-      await expect(scrubber).toHaveAttribute('aria-valuetext', 'Turn 3 of 4');
-      await capture(prior.page, 'before', 'held-1440-dark');
-      await openTab(prior.page, 'sim');
-      for (const turn of [5, 6]) await releaseTurn(prior.page, prior.runKey, turn);
-      await release(prior.page, prior.runKey, 'verdict');
-      const verdict = prior.page.locator('#tabpanel-sim').getByText('Stored water protected the colony.', { exact: true });
-      await expect(verdict).toBeVisible();
-      await verdict.scrollIntoViewIfNeeded();
-      await capture(prior.page, 'before', 'finish-1440-dark');
-    } finally {
-      await prior.page.request.post('/clear');
-      await prior.context.close();
-    }
-  }
   const { page, context, runKey } = await openPair(browser, host, 1440, 'dark', visitor, 'no-preference');
   const watch = page.locator('#tabpanel-sim');
   const line = page.getByRole('slider', { name: 'Run line' });
@@ -304,7 +301,6 @@ test('one playhead follows the pair from Watch into Viz', async ({ browser }, in
       return Math.abs(fillEnd - (arrived.left + arrived.width / 2));
     })).toBeLessThanOrEqual(1);
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await capture(page, 'after', 'held-1440-dark');
     await expect(watch.getByText('Turn 3: Ration the water for the greenhouse.', { exact: true }).first()).toBeVisible();
     await expect(fields(watch, 3)).toHaveCount(2);
     await expect(watch.getByRole('region', { name: 'Leader statistics' }).getByText('430', { exact: true })).toBeVisible();
@@ -395,7 +391,6 @@ test('one playhead follows the pair from Watch into Viz', async ({ browser }, in
     await expect(key('Forward')).toHaveCount(0);
     await expect(key('Latest')).toHaveCount(0);
     await expect(watch.getByText('Stored water protected the colony.', { exact: true })).toBeVisible();
-    await capture(page, 'after', 'finish-1440-dark');
     await key('Play from turn 1').click();
     await turn(1);
     await expect(key('Latest')).toHaveCount(0);
@@ -466,32 +461,6 @@ test('the run identifies its payer and stops only its own run', async ({ browser
     [host, 1440, 'light', 'on your own API key', true],
     [host, 1440, 'dark', 'on your own API key', true],
   ] as const) {
-    const suffix = `${width}-${look}-${own ? 'own' : origin === host ? 'host' : 'server'}`;
-    if (process.env.WATCH_BASE_DIST) {
-      const prior = await openPair(browser, origin === host ? base : 'http://127.0.0.1:3479', width, look, visitor, 'reduce', own);
-      try {
-        await release(prior.page, prior.runKey, 'usage', 1);
-        for (const turn of [1, 2, 3]) await releaseTurn(prior.page, prior.runKey, turn);
-        await release(prior.page, prior.runKey, 'usage', 3);
-        await expect(prior.page.locator('#turn-row-3')).toBeVisible();
-        await prior.page.getByRole('button', { name: 'Open run actions menu' }).click();
-        const clear = prior.page.getByRole('menuitem', { name: 'Clear local data', exact: true });
-        await expect(clear).toBeVisible();
-        await capture(prior.page, 'before', `stop-confirm-${suffix}`);
-        // The earlier dashboard uses a browser confirmation for Clear local data.
-        prior.page.once('dialog', dialog => dialog.accept());
-        const cleared = prior.page.waitForResponse(response => new URL(response.url()).pathname === '/clear' && response.request().method() === 'POST');
-        await clear.click();
-        await expect(prior.page).toHaveURL(/[?&]tab=settings\b/);
-        expect((await cleared).ok()).toBe(true);
-        await openTab(prior.page, 'sim');
-        await expect(prior.page.getByRole('heading', { name: 'No run yet.', exact: true })).toBeVisible();
-        await capture(prior.page, 'before', `stopped-${suffix}`);
-      } finally {
-        await prior.page.request.post('/clear');
-        await prior.context.close();
-      }
-    }
     const { context, page, runKey } = await openPair(browser, origin, width, look, visitor++, 'reduce', own);
     try {
       const run = page.getByRole('region', { name: 'Run', exact: true });
@@ -544,7 +513,6 @@ test('the run identifies its payer and stops only its own run', async ({ browser
       await expect(stopOpener).toBeFocused();
       await ask();
       if (payer === 'today’s free run') await expect(page.getByText('Stopping keeps this free run used.')).toBeVisible();
-      await capture(page, 'after', `stop-confirm-${suffix}`);
       const second = await context.newPage();
       await second.goto('/sim?tab=sim');
       await expect(second.getByRole('slider', { name: 'Run line' })).toHaveAttribute('aria-valuenow', '3');
@@ -566,7 +534,6 @@ test('the run identifies its payer and stops only its own run', async ({ browser
       await expect(stop).toHaveCount(0);
       expect(posts).toBe(1);
       await expect(second.getByRole('heading', { name: 'No run yet.' })).toBeVisible();
-      await capture(page, 'after', `stopped-${suffix}`);
       await page.getByRole('button', { name: 'Back', exact: true }).click();
       await expect(page.getByRole('slider', { name: 'Run line' })).toHaveAttribute('aria-valuenow', '2');
       await page.unroute('**/clear');
@@ -630,4 +597,289 @@ test('Watch announces a missing replay and returns to Run without it', async ({ 
   await expect(watch.getByRole('slider', { name: 'Run line' })).toHaveCount(0);
   await watch.getByRole('link', { name: 'Go to Run', exact: true }).click();
   await expect(page).toHaveURL(url => url.searchParams.get('tab') === 'quickstart' && !url.searchParams.has('replay'));
+});
+
+async function expectReleaseLayout(page: Page, width: number) {
+  expect.soft(await page.evaluate(() => document.documentElement.scrollWidth), 'document width').toBeLessThanOrEqual(width);
+  expect.soft(await rowsOnOneRow(page)).toEqual([]);
+  const rows = page.locator('[data-fade-start]:visible, [data-watch-play-keys]:visible, [data-watch-run-keys]:visible');
+  for (const row of await rows.all()) {
+    const { name, centres, overflow } = await row.evaluate(node => ({
+      name: node.getAttribute('aria-label') ?? node.className,
+      centres: Array.from(node.children)
+        .map(child => child.getBoundingClientRect())
+        .filter(box => box.width > 0 && box.height > 0)
+        .map(box => box.top + box.height / 2),
+      overflow: node.scrollWidth > node.clientWidth + 1,
+    }));
+    if (centres.length > 1) expect.soft(Math.max(...centres) - Math.min(...centres), String(name)).toBeLessThanOrEqual(1);
+    if (overflow) {
+      const scroller = row.locator('..');
+      const previous = scroller.getByRole('button', { name: /^Show previous/ });
+      const next = scroller.getByRole('button', { name: /^Show next/ });
+      await expect(previous).toBeDisabled();
+      await expect(next).toBeEnabled();
+      await next.focus();
+      await expect(next).toBeFocused();
+      for (let step = 0; step < 10 && await next.isEnabled(); step++) await next.press('Enter');
+      await expect(next).toBeDisabled();
+      await expect(previous).toBeFocused();
+      await previous.press('Enter');
+      await expect(next).toBeEnabled();
+      await row.evaluate(node => { node.scrollLeft = 0; });
+    }
+  }
+  if (width < 768) {
+    const keys = page.locator('[data-watch-play-keys] button:visible');
+    for (const key of await keys.all()) {
+      const box = await key.boundingBox();
+      expect.soft(box?.width, 'play key width').toBeGreaterThanOrEqual(FIGURES.phoneTarget);
+      expect.soft(box?.height, 'play key height').toBeGreaterThanOrEqual(FIGURES.phoneTarget);
+    }
+  }
+}
+
+async function expectReleaseWords(page: Page, state: string) {
+  const body = page.locator('body');
+  await settle(body);
+  const words = await measureText(page, body, { unroundedContrast: true });
+  const faults = words.filter(word => {
+    if (!/[\p{L}\p{N}]/u.test(word.text) || word.selector.includes('[data-read-exception="wordmark"]')) return false;
+    const prose = word.role === 'body' || word.role === 'heading';
+    const primary = word.selector.includes('[data-read-exception="primary-key-label"]');
+    const minRatio = primary ? FIGURES.glyphRatio : prose ? FIGURES.bodyRatio : FIGURES.otherRatio;
+    return word.px < (prose ? FIGURES.bodyPx : FIGURES.otherPx) || word.ratio < minRatio;
+  });
+  expect.soft(faults.map(saidOf), state).toEqual([]);
+  const glyphs = await measureGlyphs(page, body);
+  expect.soft(glyphs.filter(glyph => glyph.ratio < FIGURES.glyphRatio), state).toEqual([]);
+}
+
+async function expectReleaseGrid(page: Page) {
+  const labels = await page.getByTestId('watch-grid').getByRole('img', { name: /colony, turn/ }).evaluateAll(canvases => {
+    const read = (window as unknown as {
+      watchCanvasWords: (canvas: HTMLCanvasElement) => Array<{ text: string; font: string; color: string; alpha: number }>;
+    }).watchCanvasWords;
+    return canvases.map(canvas => read(canvas as HTMLCanvasElement));
+  });
+  for (const words of labels) {
+    expect.soft(words.length).toBeGreaterThan(0);
+    for (const { text, font } of words) {
+      expect.soft(Number(font.match(/([\d.]+)px/)?.[1]), text).toBeGreaterThanOrEqual(FIGURES.otherPx);
+    }
+  }
+}
+
+async function paintTurn3(page: Page, runKey: string) {
+  for (const turn of [1, 2, 3]) await releaseTurn(page, runKey, turn);
+}
+
+async function readPictureMatrix(page: Page, runKey: string, width: number, look: string, side: 'before' | 'after') {
+  const prior = side === 'before';
+  const menu = page.getByRole('button', { name: 'Open run actions menu' });
+  const line = page.getByRole('slider', { name: 'Run line' });
+  const snap = async (state: typeof pictureStates[number]) => {
+    await page.mouse.move(0, 0);
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await settle(page.locator('body'));
+    await capture(page, side, `${state}-${width}-${look}`);
+  };
+
+  await paintTurn3(page, runKey);
+  if (prior) await expect(page.locator('#turn-row-3')).toBeVisible();
+  else {
+    await expect(line).toHaveAttribute('aria-valuenow', '3');
+    await expect(page.getByRole('img', { name: /Aria Chen colony, turn 3/ })).toBeVisible();
+  }
+  await snap('playing');
+  await menu.click();
+  if (prior) await expect(page.getByRole('menuitem', { name: 'Clear local data' })).toBeVisible();
+  else if (width < 600) await expect(page.getByRole('menuitem', { name: 'Stop the run' })).toBeVisible();
+  await snap('stop-menu');
+  await menu.press('Escape');
+
+  if (prior) {
+    await releaseTurn(page, runKey, 4);
+    await openTab(page, 'viz');
+    const scrubber = page.getByRole('slider', { name: 'Scrub timeline' });
+    await expect(scrubber).toHaveAttribute('aria-valuetext', 'Turn 4 of 4');
+    await page.getByRole('button', { name: 'Previous turn', exact: true }).click();
+    await expect(scrubber).toHaveAttribute('aria-valuetext', 'Turn 3 of 4');
+  } else {
+    await page.getByRole('button', { name: 'Pause', exact: true }).click();
+    await releaseTurn(page, runKey, 4);
+    await expect(page.getByRole('button', { name: 'Turn 4 is in' })).toBeEnabled();
+    await expect(line).toHaveAttribute('aria-valuenow', '3');
+  }
+  await snap('held');
+
+  await openTab(page, 'sim');
+  for (const turn of [5, 6]) await releaseTurn(page, runKey, turn);
+  await release(page, runKey, 'verdict');
+  if (!prior) {
+    await page.getByRole('button', { name: 'Latest', exact: true }).click();
+    await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
+    await expect(page.getByRole('button', { name: 'Play from turn 1' })).toBeVisible();
+  }
+  const verdict = page.getByText('Stored water protected the colony.', { exact: true });
+  await expect(verdict).toBeVisible();
+  await settle(page.locator('body'));
+  if (prior) {
+    await verdict.scrollIntoViewIfNeeded();
+    await capture(page, side, `finish-${width}-${look}`);
+  } else await snap('finish');
+}
+
+test('the released pair holds its rows, words and controls in both looks', async ({ browser }, info) => {
+  test.setTimeout(420_000);
+  for (const [index, look] of looks.entries()) {
+    const playing = await openPair(browser, host, 390, look, 180 + index + info.retry * 2, 'reduce', false, true);
+    const { page, context, runKey } = playing;
+    try {
+      await paintTurn3(page, runKey);
+      const line = page.getByRole('slider', { name: 'Run line' });
+      await expect(line).toHaveAttribute('aria-valuenow', '3');
+      const measure = async (state: string) => {
+        for (const width of widths) {
+          await page.setViewportSize({ width, height: pictureHeight(width) });
+          await settle(page.locator('body'));
+          await expectReleaseLayout(page, width);
+          if (measuredWidths.has(width)) await expectReleaseWords(page, `${look}, ${width}px, ${state}`);
+        }
+      };
+      await measure('playing');
+      await expectReleaseGrid(page);
+      await expectInkOutsideCanvas(page.locator('#tabpanel-sim'));
+      await page.getByRole('button', { name: 'Pause', exact: true }).click();
+      await releaseTurn(page, runKey, 4);
+      await expect(line).toHaveAttribute('aria-valuenow', '3');
+      await measure('held');
+      await page.setViewportSize({ width: 320, height: 844 });
+      const menu = page.getByRole('button', { name: 'Open run actions menu' });
+      await menu.click();
+      await expectReleaseWords(page, `${look}, run actions`);
+      await page.getByRole('menuitem', { name: 'Stop the run' }).press('Enter');
+      const keep = page.getByRole('button', { name: 'Keep watching', exact: true });
+      await expect(keep).toBeFocused();
+      await expectReleaseWords(page, `${look}, Stop confirmation`);
+      expect.soft(await axeFindings(page, 'body')).toEqual([]);
+      await scaleText(page, 2);
+      await page.addStyleTag({ content: '#tabpanel-sim, #tabpanel-sim * { line-height: 1.5 !important; letter-spacing: .12em !important; word-spacing: .16em !important; }' });
+      await expectReleaseLayout(page, 320);
+      await keep.press('Escape');
+      await expect(menu).toBeFocused();
+    } finally {
+      await page.request.post('/clear');
+      await context.close();
+    }
+  }
+});
+
+test('captures the released pair and the previous dashboard in both looks', async ({ browser }, info) => {
+  test.setTimeout(420_000);
+  let visitor = 190 + info.retry * 24;
+  for (const look of looks) {
+    for (const width of pictureWidths) {
+      const sides = process.env.WATCH_BASE_DIST ? ['before', 'after'] as const : ['after'] as const;
+      for (const side of sides) {
+        const prior = side === 'before';
+        const origin = prior ? base : host;
+        const live = await openPair(browser, origin, width, look, visitor++, 'reduce', false, true);
+        try {
+          await readPictureMatrix(live.page, live.runKey, width, look, side);
+        } finally {
+          await live.page.request.post('/clear');
+          await live.context.close();
+        }
+
+        const { page, context, runKey } = await openPair(browser, origin, width, look, visitor++, 'reduce', true, true);
+        try {
+          await paintTurn3(page, runKey);
+          await release(page, runKey, 'usage', 3);
+          if (prior) await expect(page.locator('#turn-row-3')).toBeVisible();
+          else await expect(page.getByRole('slider', { name: 'Run line' })).toHaveAttribute('aria-valuenow', '3');
+          const stop = page.getByRole('button', { name: 'Stop the run', exact: true });
+          const menu = page.getByRole('button', { name: 'Open run actions menu' });
+          if (prior) {
+            await menu.click();
+            await expect(page.getByRole('menuitem', { name: 'Clear local data' })).toBeVisible();
+          } else {
+            await stop.click();
+            await expect(page.getByRole('button', { name: 'Keep watching' })).toBeFocused();
+          }
+          await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+          await settle(page.locator('body'));
+          await capture(page, side, `stop-confirm-own-${width}-${look}`);
+          if (prior) {
+            page.once('dialog', dialog => dialog.accept());
+            await page.getByRole('menuitem', { name: 'Clear local data' }).click();
+            await expect(page).toHaveURL(/[?&]tab=settings\b/);
+            await openTab(page, 'sim');
+            await expect(page.getByRole('heading', { name: 'No run yet.', exact: true })).toBeVisible();
+          } else {
+            await stop.click();
+            await expect(page.getByText('You stopped the run at turn 3.', { exact: true })).toBeVisible();
+          }
+          await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+          await settle(page.locator('body'));
+          await capture(page, side, `stopped-${width}-${look}`);
+        } finally {
+          await page.request.post('/clear');
+          await context.close();
+        }
+      }
+    }
+  }
+});
+
+test('compares the published pair pictures', async ({ page }) => {
+  test.skip(!comparePictures, 'The published picture comparison runs after the capture upload.');
+  test.setTimeout(120_000);
+  const expectedFiles = pictureStates.flatMap(state =>
+    pictureWidths.flatMap(width => looks.map(look => `${state}-${width}-${look}.png`)),
+  ).sort();
+  let missing = false;
+  for (const dir of [pictures, published]) {
+    for (const side of ['before', 'after']) {
+      const files = await readdir(`${dir}/${side}`).catch(error => {
+        if (error.code !== 'ENOENT') throw error;
+        return [];
+      });
+      expect.soft(files.sort(), `${dir}/${side}`).toEqual(expectedFiles);
+      missing ||= files.length !== expectedFiles.length;
+    }
+  }
+  if (missing) return;
+  for (const width of pictureWidths) {
+    for (const look of looks) {
+      for (const state of pictureStates) {
+        const file = `${state}-${width}-${look}.png`;
+        const files = await Promise.all([
+          readFile(`${pictures}/before/${file}`),
+          readFile(`${pictures}/after/${file}`),
+          readFile(`${published}/after/${file}`),
+        ]);
+        const comparison = await page.evaluate(async sources => {
+          const decode = async (png: string) => {
+            const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(png), byte => byte.charCodeAt(0))], { type: 'image/png' }));
+            const canvas = document.createElement('canvas');
+            canvas.width = bitmap.width;
+            canvas.height = bitmap.height;
+            const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+            ctx.drawImage(bitmap, 0, 0);
+            bitmap.close();
+            return { size: [canvas.width, canvas.height], pixels: ctx.getImageData(0, 0, canvas.width, canvas.height).data };
+          };
+          const [before, actual, expected] = await Promise.all(sources.map(decode));
+          return {
+            sizes: [before.size, actual.size, expected.size],
+            equal: actual.pixels.length === expected.pixels.length &&
+              actual.pixels.every((byte, index) => byte === expected.pixels[index]),
+          };
+        }, files.map(file => file.toString('base64')));
+        const size = [width * 2, pictureHeight(width) * 2];
+        expect.soft(comparison, file).toEqual({ sizes: [size, size, size], equal: true });
+      }
+    }
+  }
 });

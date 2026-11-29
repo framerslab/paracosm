@@ -419,6 +419,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      - name: Compare the published pair pictures
+        if: ${{ success() && steps.build-watch-base.outcome == 'success' }}
+        env:
+          WATCH_COMPARE_PICTURES: '1'
+        run: npx playwright test tests-e2e/specs/run-screen.spec.ts --project=chromium-desktop --grep 'compares the published pair pictures'
+
   # The install the server runs after a deploy, as deploy.yml's server-install
   # job runs it: the production dependencies from the lockfile on Node 22, in
   # an image with no make, compiler or Python.
