@@ -14,8 +14,10 @@
  * form, How it works leaves the row, then the status, then Reports, then
  * Watch, then the logotype. The stylesheet folds by the window's width
  * before this script runs; the script then measures the row and folds
- * further while it still does not fit (larger text), and past the last fold
- * the keys scroll sideways in one row behind previous and next keys.
+ * further while it still does not fit (larger text). MORE names the open
+ * section it holds; where the row does not fit at the last fold with that
+ * name, MORE reads More again (still the open page's key). Past that the
+ * keys scroll sideways in one row behind previous and next keys.
  *
  * This file is plain JavaScript with no import, so a page can load it as a
  * module with no build step. Its types are in site-header.d.ts.
@@ -258,37 +260,47 @@ export function mountSiteHeader(bar, hooks) {
     return moreLabelOf(page, current);
   }
 
-  function setMoreLabel() {
-    const label = labelNow();
+  /**
+   * Writes MORE's label. MORE is the open page's key while it holds the open
+   * section; `plain` keeps the word More on it all the same, for a row too
+   * narrow for the section's name.
+   */
+  function setMoreLabel(plain) {
+    const named = labelNow();
+    const label = plain && page === 'sim' ? HEADER_WORDS.more : named;
     moreText.textContent = label;
-    if (label === HEADER_WORDS.more) {
-      more.removeAttribute('aria-current');
-      more.removeAttribute('aria-label');
-    } else {
-      more.setAttribute('aria-current', 'page');
-      more.setAttribute('aria-label', label.toUpperCase());
-    }
+    if (named === HEADER_WORDS.more) more.removeAttribute('aria-current');
+    else more.setAttribute('aria-current', 'page');
+    if (label === HEADER_WORDS.more) more.removeAttribute('aria-label');
+    else more.setAttribute('aria-label', label.toUpperCase());
   }
 
   function fits() {
     return row.scrollWidth <= row.clientWidth + 1;
   }
 
+  /** Folds the row by steps until it fits, at MORE's name and then at the word More. */
+  function foldToFit(plain) {
+    for (let step = 0; step <= MAX_FOLD; step++) {
+      bar.dataset.fold = String(step);
+      fold = step;
+      setMoreLabel(plain);
+      if (fits()) return true;
+    }
+    return false;
+  }
+
   function measure() {
     frame = 0;
     const before = fold;
     delete bar.dataset.scroll;
-    let step = 0;
-    for (; step <= MAX_FOLD; step++) {
-      bar.dataset.fold = String(step);
-      fold = step;
-      setMoreLabel();
-      if (fits()) break;
-    }
-    if (step > MAX_FOLD) {
+    // MORE's section name gives way to the word More before the keys scroll,
+    // so no key is wider than the strip between the arrows.
+    const fitted = foldToFit(false) || (page === 'sim' && labelNow() !== HEADER_WORDS.more && foldToFit(true));
+    if (!fitted) {
       fold = MAX_FOLD;
       bar.dataset.fold = String(MAX_FOLD);
-      setMoreLabel();
+      setMoreLabel(true);
       bar.dataset.scroll = '';
     }
     updateArrows();
