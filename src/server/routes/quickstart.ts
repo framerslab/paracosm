@@ -81,13 +81,12 @@ const CompileFromSeedSchema = z.object({
   seedText: z.string().min(200).max(50_000),
   domainHint: z.string().max(80).optional(),
   sourceUrl: z.string().url().max(2048).optional(),
-  // Number of parallel actors to generate + run. Default 3; max 300.
-  // Threaded into generate-actors + the subsequent /setup batch path.
-  // The compiler ignores it; only the dashboard reads it back.
+  // Validate the count before the client requests actors and starts a run.
+  // The compiler itself does not use the count.
   // Cap raised from 50 once the batch runner gained real concurrency
   // limiting (economics.batch.maxConcurrency) so 300 actors no longer
   // fan out to 300 simultaneous LLM streams.
-  actorCount: z.number().int().min(1).max(300).optional(),
+  actorCount: z.number().int().min(2).max(300).optional(),
   apiKey: ProviderKeyField,
   anthropicKey: ProviderKeyField,
 });

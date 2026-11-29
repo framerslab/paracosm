@@ -1,7 +1,7 @@
 #!/usr/bin/env npx tsx
 /**
- * Extract every TypeScript code-block from `landing.html` and
- * type-check each against the local paracosm package.
+ * Type-check TypeScript examples from the landing page and Quickstart
+ * against the local paracosm package.
  *
  * Catches doc/code drift before publish: if a public-facing example
  * imports from a removed subpath, calls a renamed method, or uses an
@@ -13,6 +13,7 @@ import { readFileSync, mkdirSync, writeFileSync, readdirSync, existsSync, rmSync
 import { execSync } from 'node:child_process';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { renderTsRecipe } from '../src/dashboard/src/components/quickstart/view-as-code.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '..');
@@ -48,6 +49,14 @@ const tsBlocks = blocks.filter((b) => {
   return hasImportFrom || hasMethodCall;
 });
 
+tsBlocks.push({
+  id: 'quickstart-24-leaders',
+  text: renderTsRecipe({
+    seedText: 'A coastal council must keep its ferry running through a winter fuel shortage. '.repeat(4),
+    actorCount: 24,
+  }),
+});
+
 // Step 3: stubs for placeholder identifiers used in docs
 const STUBS = `
 declare const worldJson: any;
@@ -73,7 +82,7 @@ for (const b of tsBlocks) {
     .filter((l) => !l.includes(`with { type: 'json' }`));
   const body = lines.filter((l) => !l.trim().startsWith('import ')).join('\n');
   const wrapped = [
-    `// Auto-wrapped from landing.html#${b.id}`,
+    `// Auto-wrapped example ${b.id}`,
     ...imports,
     STUBS,
     '',
