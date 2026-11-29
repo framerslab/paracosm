@@ -40,6 +40,10 @@ test('WorldModel.intervene with file output disabled leaves the directory empty'
     assert.ok(artifact.metadata.runId);
     assert.equal(artifact.subject?.id, 'sample-subject');
     assert.equal(artifact.intervention?.id, 'sample-change');
+    assert.equal(typeof artifact.finalState?.metrics.lifeSupportCapacity, 'number');
+    const declared = artifact.scenarioExtensions?.declaredMetricKeys;
+    assert.ok(Array.isArray(declared) && declared.includes('lifeSupportCapacity'),
+      'the Mars twin records its declared life support capacity');
     assert.ok(log.decisions.length > 0, 'the real turn loop calls the stub model');
     assert.equal(artifact.scenarioExtensions?.outputPath, undefined);
     assert.deepEqual(readdirSync(dir), []);

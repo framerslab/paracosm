@@ -90,10 +90,8 @@ export interface QuickstartViewProps {
     subject: { id: string; name: string; profile?: Record<string, unknown> };
     intervention: { id: string; name: string; description: string; duration?: { value: number; unit: string } };
   }) => void | Promise<void>;
-  /** Fired when the digital-twin run fails. App.tsx ends the progress view
-   *  the page is on by then, in the SIM tab, and says why there. It answers
-   *  false for a run the page has left since, whose failure says nothing on
-   *  this tab either. */
+  /** Returns the visitor to the Run tab after a digital-twin failure.
+   *  Returns false if the visitor has already left that run. */
   onInterventionError?: (message: string, runKey: string) => boolean | void;
 }
 
@@ -618,11 +616,7 @@ export function QuickstartView({ entry, sse, sessionId, onRunStarted, showsDigit
             <InterventionDemoCard
               onResult={onInterventionResult}
               onRunStart={onInterventionStart}
-              onError={(msg, runKey) => {
-                // The failure of a twin run the page has left says nothing.
-                if (onInterventionError?.(msg, runKey) === false) return;
-                setErrorBanner(msg);
-              }}
+              onError={onInterventionError}
             />
           )}
         </RunFirstScreen>

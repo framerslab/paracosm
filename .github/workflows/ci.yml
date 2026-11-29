@@ -29,7 +29,10 @@ concurrency:
 
 jobs:
   build:
-    name: Build and test
+    # The required check "Build and test" is the job of that name at the end
+    # of this file: it passes only when this job and the forged tool view job
+    # both pass.
+    name: Build and test (main)
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -173,19 +176,6 @@ jobs:
         with:
           name: toolbox-log-and-share-link-pictures
           path: test-pictures/toolbox-log-and-share-link/
-          if-no-files-found: ignore
-          retention-days: 14
-
-      - name: Forged tool view end-to-end test
-        run: npx playwright test tests-e2e/specs/forged-tool-view.spec.ts --project=chromium-desktop
-
-      # The pictures that spec takes at 390 and 1440 in both looks, at 2, 24 and 300 actors.
-      - name: Upload the forged tool view pictures
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: forged-tool-view-pictures
-          path: test-pictures/forged-tool-view/
           if-no-files-found: ignore
           retention-days: 14
 
@@ -450,3 +440,66 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           node node_modules/typescript/bin/tsc -p tsconfig.build.json
+
+  # The forged tool view spec is the longest browser suite by far (about 21 of
+  # the main job's 62 minutes on 29 Nov 2026), so it runs beside the main job
+  # on its own runner with the same setup. The spec and its pictures are
+  # unchanged.
+  forged-tool-view:
+    name: Build and test (forged tool view)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          # The version deploy.yml builds with; its env block says why.
+          node-version: '24'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build TypeScript (engine + runtime)
+        run: npm run build
+
+      - name: Install dashboard dependencies
+        run: cd src/dashboard && npm ci
+
+      - name: Build dashboard
+        run: npm run dashboard:build
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Forged tool view end-to-end test
+        run: npx playwright test tests-e2e/specs/forged-tool-view.spec.ts --project=chromium-desktop
+
+      # The pictures that spec takes at 390 and 1440 in both looks, at 2, 24 and 300 actors.
+      - name: Upload the forged tool view pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: forged-tool-view-pictures
+          path: test-pictures/forged-tool-view/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The check branch protection requires. It runs whatever the two jobs before
+  # it did, and passes only when both passed: a failed, cancelled or skipped
+  # job fails it.
+  build-and-test:
+    name: Build and test
+    needs: [build, forged-tool-view]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Both parts passed
+        env:
+          MAIN: ${{ needs.build.result }}
+          FORGED: ${{ needs.forged-tool-view.result }}
+        run: |
+          echo "main: $MAIN"
+          echo "forged tool view: $FORGED"
+          test "$MAIN" = "success" && test "$FORGED" = "success"
