@@ -401,9 +401,17 @@ test("a twin run's log lines carry none of the text, categories, keys or ids its
     }
     if (request.system.includes(DEPARTMENT_MARK)) {
       // Turn 1 and its retries (a session's later requests resend its turn-1 prompt, so a request is
-      // placed by the latest turn its text holds): a reply its schema refuses, so the run falls back
-      // and reports what the model wrote.
-      if (!/^TURN [23],/m.test(request.text)) return 'Dana Okafor needs a shorter session.';
+      // placed by the latest turn its text holds): a reply its schema refuses, out of range in one
+      // field and naming an effect key the run does not hold, so the run falls back with an issue
+      // whose path holds that key, and reports what the model wrote.
+      if (!/^TURN [23],/m.test(request.text)) {
+        return JSON.stringify({
+          department: 'endocrinology',
+          summary: 'Dana Okafor needs a shorter session.',
+          confidence: 2,
+          recommendedEffects: [{ id: 'shorter-session', type: 'risk_mitigation', description: 'Shorten the session.', systemDelta: { dana_okafor_alert: 1 } }],
+        });
+      }
       // Later turns: a report whose one fault is an effect key the run does not hold, so the run keeps the rest.
       return JSON.stringify({
         department: 'nutrition',
@@ -432,6 +440,7 @@ test("a twin run's log lines carry none of the text, categories, keys or ids its
   assert.match(events, /Dana Okafor needs a shorter session/, "the department reply its schema refused names the subject, and the run's events carry it");
   assert.match(events, /Dana Okafor adherence/, "the category the director wrote names the subject, and the run's events carry it");
   assert.match(events, /dana_okafor_score/, "the effect key a department wrote names the subject, and the run's events carry it");
+  assert.match(events, /dana_okafor_alert/, "the effect key in the refused reply names the subject, and the run's events carry it");
   assert.ok(lines.length > 0, 'the run writes log lines');
   const named = lines.filter(line => /Dana Okafor|dana_okafor|persona-dana|Three-step setup|three-step-setup/.test(line));
   assert.deepEqual(named, [], 'no log line names the subject or the intervention');
