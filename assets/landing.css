@@ -2080,9 +2080,13 @@ html.light { color-scheme: light; }
   letter-spacing: 0;
 }
 
-/* The old reveal on scroll is gone: every part stands where it is. */
-.rv, .rv.vis { opacity: 1; transform: none; transition: none; }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+/* The closing band's old reveal on scroll is gone: it stands where it is. */
+.banner .rv, .banner .rv.vis { opacity: 1; transform: none; transition: none; }
+/* Under reduced motion nothing below the first screen changes over time. */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .lp-sec *, .lp-sec *::before, .lp-sec *::after, .banner *, footer * { transition: none !important; animation: none !important; }
+}
 
 /* ---------------------------------------------------------------- sections */
 .lp-sec, .banner, footer {
@@ -2223,7 +2227,7 @@ html.light { color-scheme: light; }
 
 /* ------------------------------------------------------------ Use it today */
 .lp-ways { display: grid; gap: 32px; margin-top: 28px; }
-@media (min-width: 768px) { .lp-ways { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .lp-ways { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 1100px) { .lp-ways { gap: 48px; } }
 .lp-way { display: grid; gap: 12px; align-content: start; min-width: 0; }
 .lp-way p[data-text="body"] { font: 400 var(--lp-read)/1.55 var(--sans); color: var(--lp-ink); }
@@ -2265,25 +2269,28 @@ html.light { color-scheme: light; }
   align-items: center;
   gap: 8px;
   min-height: 64px;
-  padding: 0 8px 0 16px;
+  padding: 0 8px 0 12px;
   border: 1px solid var(--lp-edge);
   border-radius: 4px;
   background: var(--lp-panel);
 }
 .lp-field-box:focus-within { border-color: var(--lp-ink); }
-.lp-field-line {
+.lp-field .lp-field-line {
   flex: 1;
   min-width: 0;
-  font: 400 var(--lp-read)/1.4 var(--mono);
+  font: 400 var(--lp-small)/1.4 var(--mono);
   color: var(--lp-ink);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 .lp-field-line::before { content: "$ "; color: var(--lp-quiet); }
+/* Under 360 px the line and its Copy key fill the field: the prompt sign gives way. */
+@media (max-width: 359px) { .lp-field-line::before { content: none; } }
 .lp-field-copy {
   flex-shrink: 0;
   min-height: 44px;
-  min-width: 88px;
-  padding: 0 12px;
+  min-width: 64px;
+  padding: 0 10px;
   border: 1px solid var(--lp-edge);
   border-radius: 4px;
   background: transparent;
@@ -2529,7 +2536,7 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
 @media (min-width: 1100px) { .lp-closing { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 48px; } }
 .banner p { max-width: 60ch; margin: 12px 0 0; font: 400 var(--lp-read)/1.55 var(--sans); color: var(--lp-ink); text-align: left; }
 .lp-closing-keys { display: grid; gap: 12px; margin-top: 24px; }
-@media (min-width: 600px) { .lp-closing-keys { display: flex; align-items: center; gap: 16px; } }
+@media (min-width: 700px) { .lp-closing-keys { display: flex; align-items: center; gap: 16px; } }
 /* The first screen names the key's grid area; this row has no such area, so the key takes its place in the row's own order. */
 .lp-closing-keys .lp-key { grid-area: auto; width: auto; min-width: 260px; min-height: 64px; }
 /* The band's link rule underlines its links; the filled key is a key, as on the first screen. */

@@ -52,12 +52,19 @@
     var example = doc.getElementById(startHash);
     if (!(example && example.getAttribute('role') === 'tabpanel')) {
       openFold(startHash, true);
-      // A reload may restore an old scroll position once the page has loaded.
+      // A reload may restore an old scroll position once the page has loaded,
+      // and the browser's own scroll to the fragment moves focus off the row.
+      var land = function () {
+        if (window.location.hash.slice(1) !== startHash) return;
+        var fold = foldOf(startHash);
+        if (!fold) return;
+        var row = fold.querySelector(':scope > summary');
+        if (row && doc.activeElement !== row && (doc.activeElement === doc.body || !doc.activeElement)) row.focus({ preventScroll: true });
+        fold.scrollIntoView({ block: 'start', behavior: 'instant' });
+      };
       window.addEventListener('load', function () {
-        if (window.location.hash.slice(1) === startHash) {
-          var fold = foldOf(startHash);
-          if (fold) fold.scrollIntoView({ block: 'start', behavior: 'instant' });
-        }
+        land();
+        window.setTimeout(land, 50);
       }, { once: true });
     }
   }
