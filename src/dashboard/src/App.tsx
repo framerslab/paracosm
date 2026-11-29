@@ -1002,7 +1002,8 @@ function AppContent() {
     resultsCount: sse.results.length,
     hasVerdict: Boolean(shownRunVerdict),
     replayDone: sse.replayDone,
-    userTriggeredRun,
+    // Watch announces a confirmed Stop in its run status.
+    userTriggeredRun: userTriggeredRun && !sse.stoppedByReader,
     verdict: shownRunVerdict,
   });
 
