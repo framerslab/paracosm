@@ -153,9 +153,10 @@ const ROLES: Record<string, { selectors: string[]; face: 'inter' | 'jetbrains mo
 };
 
 /** Opens / in one look and size, collecting every page error. */
-async function open(browser: Browser, look: Look, options: BrowserContextOptions & { base?: string; path?: string } = {}): Promise<{ page: Page; errors: string[]; close: () => Promise<void> }> {
-  const { base = BASE, path: at = '/', ...contextOptions } = options;
+async function open(browser: Browser, look: Look, options: BrowserContextOptions & { base?: string; path?: string; route?: (url: URL) => boolean } = {}): Promise<{ page: Page; errors: string[]; close: () => Promise<void> }> {
+  const { base = BASE, path: at = '/', route, ...contextOptions } = options;
   const context = await browser.newContext({ baseURL: base, viewport: { width: 1440, height: 900 }, ...contextOptions });
+  if (route) await context.route(route, answer => answer.fulfill({ contentType: 'text/javascript', body: '' }));
   await context.addInitScript((chosen) => {
     try { localStorage.setItem('paracosm-theme', chosen); } catch { /* storage refused: the look stays the default */ }
   }, look);
@@ -429,8 +430,11 @@ test('every row of keys below the first screen is one row holding more than one 
         await expect(row, `${selector} shows at ${width} px`).toBeVisible();
         const shape = await row.evaluate(el => {
           const parts = [...el.querySelectorAll<HTMLElement>('a, button')].filter(part => part.getClientRects().length > 0);
-          const tops = parts.map(part => Math.round(part.getBoundingClientRect().top));
-          return { controls: parts.length, rows: new Set(tops).size, scroll: el.scrollWidth - el.clientWidth };
+          const boxes = parts.map(part => part.getBoundingClientRect());
+          // One row when every control overlaps every other from top to bottom, as tests-e2e/support/readability.ts reads a row.
+          const lowestTop = Math.max(...boxes.map(box => box.top));
+          const highestBottom = Math.min(...boxes.map(box => box.bottom));
+          return { controls: parts.length, rows: lowestTop < highestBottom ? 1 : 2, scroll: el.scrollWidth - el.clientWidth };
         });
         expect(shape.controls, `${selector} holds more than one control at ${width} px`).toBeGreaterThan(1);
         expect(shape.rows, `${selector} is one row at ${width} px`).toBe(1);
@@ -555,7 +559,13 @@ async function forwarded(agent: string): Promise<Array<{ name?: string; url?: st
 
 test('the closing key and the install field below the first screen send their fixed events as the landing page’s', async ({ browser }) => {
   const agent = `paracosm-landing-below-e2e/${Math.random().toString(36).slice(2, 10)}`;
-  const { page, errors, close } = await open(browser, 'dark', { base: HOSTED, viewport: { width: 1440, height: 1400 }, userAgent: agent });
+  const { page, errors, close } = await open(browser, 'dark', {
+    base: HOSTED,
+    viewport: { width: 1440, height: 1400 },
+    userAgent: agent,
+    // The vendors' own scripts answer empty here, as in first-screen-events.spec.ts: the page's load waits on no outside host.
+    route: url => /(^|\.)(googletagmanager\.com|google-analytics\.com|clarity\.ms|plausible\.io|analytics\.manic\.agency|posthog\.com)$/.test(url.hostname),
+  });
   try {
     // Opening a fold, a tab or a use sends nothing the event contract does not list.
     await section(page, 'how-it-works').locator('summary').first().click();
@@ -567,7 +577,7 @@ test('the closing key and the install field below the first screen send their fi
     const band = page.locator('section.banner');
     await band.evaluate(el => el.scrollIntoView({ block: 'start' }));
     await band.getByRole('link', { name: /^Run a what-if: / }).click();
-    await expect(page).toHaveURL(/\/sim$/);
+    await expect(page).toHaveURL(url => url.pathname === '/sim');
     await expect.poll(() => forwarded(agent), { timeout: 10_000 }).toEqual(expect.arrayContaining([
       expect.objectContaining({ name: 'lp_demo_open', props: { from: 'closing', state: 'unknown' } }),
       expect.objectContaining({ name: 'lp_copy', props: expect.objectContaining({ what: 'install' }) }),
