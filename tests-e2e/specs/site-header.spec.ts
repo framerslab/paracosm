@@ -361,6 +361,65 @@ for (const width of [1440, 390] as const) {
   });
 }
 
+test('an open MORE menu takes the status when it arrives, and keeps focus on its item, at 320 px', async ({ browser }) => {
+  // At 320 px the status stands only in MORE's menu. The dashboard learns it
+  // from /admin-config and /rate-limit; held, the menu opens without it.
+  const context = await browser.newContext({ viewport: { width: 320, height: 844 }, reducedMotion: 'reduce' });
+  try {
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    let release: () => void = () => {};
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await page.route(/\/(admin-config|rate-limit)(\?|$)/, async route => {
+      await held;
+      await route.continue();
+    });
+    await page.goto(SITE + '/sim');
+    const bar = page.locator('#root .sh-bar[data-measured]');
+    await expect(bar).toHaveCount(1);
+    await expect(bar.locator('.sh-status')).toHaveAttribute('data-empty', '');
+    await bar.locator('.sh-more').focus();
+    await page.keyboard.press('Enter');
+    const menu = bar.getByRole('menu', { name: 'Sections' });
+    await expect(menu).toBeVisible();
+    await expect(menu.locator('[data-status]')).toHaveCount(0);
+    await page.keyboard.press('ArrowDown');
+    const focused = (await page.locator(':focus').textContent())!.trim();
+    release();
+    await expect(menu.locator('[data-status]')).toHaveCount(1);
+    await expect(menu.getByRole('menuitem').first()).toHaveAccessibleName("This server's API keys");
+    await expect(menu).toBeVisible();
+    await expect(page.locator(':focus')).toHaveText(focused);
+    expect(errors, 'no page error').toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+test('a MORE link that opens a new tab leaves focus on MORE', async ({ browser }) => {
+  for (const site of PAGES) {
+    const { page, errors, context } = await open(browser, 'dark', site, 1440);
+    try {
+      await context.route(/^https:\/\/(github\.com|www\.npmjs\.com)\//, route => route.fulfill({ status: 200, contentType: 'text/html', body: '' }));
+      const bar = page.locator(site.bar);
+      const more = bar.locator('.sh-more');
+      await more.focus();
+      await page.keyboard.press('Enter');
+      const menu = bar.getByRole('menu', { name: 'Sections' });
+      await menu.getByRole('menuitem', { name: /^GitHub/ }).focus();
+      const opened = context.waitForEvent('page');
+      await page.keyboard.press('Enter');
+      await (await opened).close();
+      await expect(menu).toBeHidden();
+      await expect(more, `${site.name}: focus returns to MORE`).toBeFocused();
+      expect(errors, 'no page error').toEqual([]);
+    } finally {
+      await context.close();
+    }
+  }
+});
+
 test('the mark breathes for under 5 seconds after a page loads, and never moves under reduced motion', async ({ browser }) => {
   test.setTimeout(120_000);
   const running = (page: Page, site: Site) => page.locator(site.bar + ' .sh-mark').evaluate(mark =>
