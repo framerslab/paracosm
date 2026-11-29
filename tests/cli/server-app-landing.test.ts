@@ -572,6 +572,18 @@ test('GET /landing-replay.json sends the digest the dashboard build wrote from t
   assert.equal(digest.cost.llmCalls, 121);
 });
 
+test('the digest keeps a tied verdict from the pinned run', () => {
+  const tied: SavedRun = {
+    ...pinnedRun,
+    events: pinnedRun.events.map(event => event.event === 'verdict'
+      ? { ...event, data: { ...event.data as Record<string, unknown>, winner: 'tie', winnerName: 'Tie' } }
+      : event),
+  };
+
+  const { verdict } = buildLandingReplay(tied);
+  assert.equal(verdict.winner, 'tie');
+});
+
 test('turn 0 uses the Mars Genesis roster before either commander assigns department heads', () => {
   const replay = buildLandingReplay(pinnedRun);
   const mars = builtInScenarioModule.marsScenario;

@@ -66,7 +66,7 @@ interface Digest {
   turns: number;
   leaders: Array<{ name: string; archetype: string }>;
   start: { year: number; people: Array<[number, number, 0 | 1, 0 | 1]> };
-  frames: Array<{ turn: number; year: number; sides: [Side, Side] }>;
+  frames: Array<{ turn: number; year: number; cost: { usd: number; tokens: number }; sides: [Side, Side] }>;
   verdict: { winner: string; population: [number, number]; splitTurn: number };
 }
 
@@ -244,6 +244,75 @@ test('the header stays one row from 320 to 768 px, three controls under 600 px a
         await close();
       }
     }
+  }
+});
+
+test('the replay waits for the whole Pause key on a phone and keeps the controls in place', async ({ browser }) => {
+  const viewport = { width: 390, height: 844 };
+  const { page, close } = await open(browser, 'dark', { viewport, reducedMotion: 'no-preference' });
+  try {
+    await ready(page);
+    const panel = await replay(page).boundingBox();
+    const key = playKey(page);
+    const button = await key.boundingBox();
+    expect(panel?.y, 'the top of the replay is on screen').toBeLessThan(viewport.height);
+    expect(button?.y, 'the Pause key is below the fold').toBeGreaterThanOrEqual(viewport.height);
+
+    // Each turn lasts 2,500 ms. The replay stays on turn 0 for more than two intervals.
+    await page.waitForTimeout(5_250);
+    expect(await frameOf(page)).toBe(0);
+    await expect(key).toHaveText('Play');
+
+    await key.scrollIntoViewIfNeeded();
+    await expect(key).toBeInViewport({ ratio: 1 });
+    await expect(key).toHaveText('Pause');
+    const controls = replay(page).locator('.lp-controls');
+    const controlsTop = () => controls.evaluate(el => el.getBoundingClientRect().top + window.scrollY);
+    const initialTop = await controlsTop();
+    for (const turn of [1, 2, 3]) {
+      await expect.poll(() => frameOf(page), { timeout: 8_000 }).toBe(turn);
+      expect(await controlsTop(), `the controls stay in place at turn ${turn}`).toBe(initialTop);
+      await expect(key).toBeInViewport({ ratio: 1 });
+    }
+  } finally {
+    await close();
+  }
+});
+
+test('the status figures are accessible without announcing each change', async ({ browser }) => {
+  const { page, close } = await open(browser, 'dark', { reducedMotion: 'reduce' });
+  try {
+    await ready(page);
+    const last = digest.frames[digest.turns - 1];
+    const status = replay(page).locator('.lp-status');
+    await expect(status).not.toHaveAttribute('aria-live', /.+/);
+    const snapshot = await replay(page).ariaSnapshot();
+    const year = `Y${last.year}`;
+    const spend = `$${last.cost.usd.toFixed(2)}`;
+    const tokens = `${Math.round(last.cost.tokens / 1000).toLocaleString('en-US')}k tokens`;
+    expect(snapshot).toContain(`${year} · ${spend} · ${tokens}`);
+  } finally {
+    await close();
+  }
+});
+
+test('a tied replay verdict names both colonies and neither leader as winner', async ({ browser }) => {
+  const tied = { ...digest, verdict: { ...digest.verdict, winner: 'tie', winnerName: 'Tie' } };
+  const { page, close } = await open(browser, 'dark', {
+    reducedMotion: 'reduce',
+    beforeGoto: async page => {
+      await page.route('**/landing-replay.json', route => route.fulfill({ json: tied }));
+    },
+  });
+  try {
+    await ready(page);
+    const [a, b] = tied.leaders;
+    const [populationA, populationB] = tied.verdict.population;
+    await expect(replay(page).locator('.lp-verdict')).toContainText(
+      `Verdict: Tie. ${a.name}’s colony ends with ${populationA} people and ${b.name}’s with ${populationB}.`,
+    );
+  } finally {
+    await close();
   }
 });
 
