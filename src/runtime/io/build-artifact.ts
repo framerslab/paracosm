@@ -137,13 +137,14 @@ export interface BuildArtifactInputs {
   leveragePoints?: string[];
   disclaimer?: string;
   /**
-   * Subject being simulated. Passed through verbatim to the returned
-   * artifact. Turn-loop mode does not consume this semantically.
+   * The run's subject, recorded verbatim on the returned artifact. The
+   * turn loop also prints it in its prompts (`RunOptions.subject`).
    */
   subject?: SubjectConfig;
   /**
-   * Intervention being tested on the subject. Passed through verbatim to
-   * the returned artifact. Turn-loop ignores; batch modes consume.
+   * The change tested on the subject, recorded verbatim on the returned
+   * artifact. The turn loop also prints it in its prompts
+   * (`RunOptions.intervention`).
    */
   intervention?: InterventionConfig;
   /**
