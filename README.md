@@ -281,6 +281,23 @@ npm run dashboard     # opens http://localhost:3456
 
 The dashboard ships a scenario editor for writing, importing, compiling, and running custom worlds from the browser, plus the live Branches view for forks.
 
+### Watch a pair
+
+Choose a scenario and two leaders on **Run**, then press **Start**. **Watch**
+shows the current crisis, both recorded decisions and figures from each
+colony's own grid. Use the colony switch to compare the two sides on a phone.
+
+Press **Pause** to hold the turn and its grids while the simulation continues.
+Use the run line or step keys to read turns that have arrived. **Speed** sets
+the reading pace, and **Latest** takes you back to the newest turn. Watch and
+Visualization share the chosen turn. At the verdict, use **Play from turn 1**
+to review the run or open **Reports** to read the run log.
+
+**Stop** asks for confirmation and leaves the turns that already arrived
+playable on that page. On a phone using the free run, find **Stop the run** in
+the run actions menu. A saved replay plays recorded events without calling a
+model. Use **Leave the replay** to return to Watch.
+
 ### Or run the standalone CLI
 
 ```bash

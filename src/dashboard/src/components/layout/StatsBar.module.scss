@@ -29,6 +29,30 @@
   opacity: 0.85;
 }
 
+// The figures' spoken names are absolutely placed (.sr-only): the scrolling
+// row is their containing block, so they stay inside it and never widen the
+// page past the window.
+.recordedRow {
+  position: relative;
+}
+
+.recorded {
+  > button {
+    border-color: var(--edge-control);
+    color: var(--text-1);
+
+    &:disabled {
+      opacity: 1;
+      color: var(--forge-quiet);
+    }
+  }
+
+  > [tabindex='0']:focus-visible {
+    outline: var(--frame-rule-width) solid var(--amber);
+    outline-offset: calc(-1 * var(--frame-rule-width));
+  }
+}
+
 .crisis {
   flex-shrink: 1;
   font-size: var(--font-sm);

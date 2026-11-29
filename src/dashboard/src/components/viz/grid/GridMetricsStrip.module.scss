@@ -12,7 +12,7 @@
   border-radius: 6px;
   font-family: var(--mono);
   font-size: var(--viz-read-size, var(--font-2xs));
-  color: var(--text-3);
+  color: var(--watch-grid-quiet, var(--text-3));
 }
 
 .strip.narrow {
@@ -172,4 +172,14 @@
   color: var(--text-4);
   letter-spacing: 0.08em;
   text-transform: uppercase;
+}
+
+
+:where([data-testid='watch-grid']) .strip {
+  font-family: var(--sans);
+  line-height: 1.4;
+
+  .moraleValue, .valueRust, .moodEmpty, .moodLegend, .ageScale, .deptLabel {
+    color: var(--watch-grid-ink);
+  }
 }
