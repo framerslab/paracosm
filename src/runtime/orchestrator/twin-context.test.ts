@@ -139,3 +139,26 @@ test('the framing sentence names the subject and the intervention a run has', ()
   assert.equal(buildTwinContext(undefined, INTERVENTION).context?.framing,
     'This run tests "Three-step setup". Read each event as a test of it.');
 });
+
+test('a list longer than its limit says how many items it holds, and the cut is named', () => {
+  const many = (n: number, word: string) => Array.from({ length: n }, (_, i) => `${word} ${i + 1}`);
+  const traits = Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`trait${String(i + 1).padStart(2, '0')}`, 0.5]));
+  const result = buildTwinContext(
+    { id: 's', name: 'Dana', conditions: many(15, 'condition'), personality: traits },
+    { ...INTERVENTION, targetBehaviors: many(13, 'target'), adherenceProfile: { expected: 0.5, risks: many(9, 'risk') } },
+  );
+  assert.ok(result.context);
+  const lines = result.context.block.split('\n');
+  const line = (prefix: string) => lines.find(l => l.startsWith(prefix)) ?? '';
+  assert.match(line('- Conditions: '), /"condition 12"\] \(the first 12 of 15\)$/);
+  assert.ok(!line('- Conditions: ').includes('condition 13'));
+  assert.match(line('- Target behaviors: '), / \(the first 12 of 13\)$/);
+  assert.match(line('- Adherence risks: '), / \(the first 8 of 9\)$/);
+  assert.match(line('- Other traits: '), / \(the first 12 of 14, by key\)$/);
+  for (const name of ['subject.conditions', 'intervention.targetBehaviors', 'intervention.adherenceProfile.risks', 'subject.personality']) {
+    assert.ok(result.skipped.some(s => s.startsWith(`${name} beyond `)), `skipped names the cut of ${name}`);
+  }
+  const whole = buildTwinContext({ id: 's', name: 'Dana', conditions: many(12, 'condition') }, INTERVENTION);
+  assert.ok(whole.context?.block.includes('"condition 12"]\n'), 'a list at its limit prints whole, with no count');
+  assert.equal(whole.skipped.length, 0);
+});
