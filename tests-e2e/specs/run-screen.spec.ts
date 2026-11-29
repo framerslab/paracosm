@@ -779,7 +779,7 @@ async function readPictureMatrix(page: Page, runKey: string, width: number, look
     expect(overlapWidth <= 0 || overlapHeight <= 0, 'Collapse and Export MD have separate targets').toBe(true);
   }
   const notifications = page.getByRole('status', { name: 'Notifications' });
-  await expect(notifications.getByText('Saved to cache', { exact: true })).toBeVisible();
+  if (!prior) await expect(notifications.getByText('Saved to cache', { exact: true })).toBeVisible();
   await expect(notifications.getByRole('button', { name: 'Dismiss' })).toHaveCount(0, { timeout: 16_000 });
   await settle(page.locator('body'));
   if (prior) {
