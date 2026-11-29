@@ -30,6 +30,8 @@ export interface HudOpts {
   labelBg?: string;
   /** Theme-resolved text color for secondary HUD lines. */
   textMuted?: string;
+  /** Opaque readable word labels over the live field on Watch. */
+  labelInk?: string;
   /**
    * Whether to render the per-dept labeled boxes. Off by default per
    * user feedback ("diamond-ish boxes that make no sense" when depts
@@ -73,10 +75,22 @@ export function drawHud(
   ctx.fillStyle = opts.sideColor;
   ctx.textBaseline = 'top';
   ctx.textAlign = 'left';
+  const drawLabel = (text: string, x: number, y: number, maxWidth?: number) => {
+    if (opts.labelInk && opts.labelBg) {
+      const width = Math.min(ctx.measureText(text).width, maxWidth ?? Infinity);
+      const start = ctx.textAlign === 'right' ? x - width : x;
+      const top = ctx.textBaseline === 'bottom' ? y - textSize : y;
+      ctx.fillStyle = opts.labelBg;
+      ctx.fillRect(start, top, width, textSize);
+      ctx.fillStyle = opts.labelInk;
+    }
+    if (maxWidth === undefined) ctx.fillText(text, x, y);
+    else ctx.fillText(text, x, y, maxWidth);
+  };
   const nameText = opts.actorName.toUpperCase();
   const maxNameWidth = opts.textSize ? Math.max(1, opts.width - 82) : opts.width;
   const nameWidth = Math.min(maxNameWidth, ctx.measureText(nameText).width);
-  ctx.fillText(nameText, 10, 10, maxNameWidth);
+  drawLabel(nameText, 10, 10, maxNameWidth);
 
   // Archetype chip next to the name.
   const archetype = (opts.actorArchetype || '').trim().replace(/^The\s+/i, '');
@@ -98,7 +112,7 @@ export function drawHud(
     ctx.strokeStyle = opts.sideColor;
     ctx.lineWidth = 1;
     ctx.strokeRect(chipX + 0.5, chipY + 0.5, tw + padX * 2 - 1, chipH - 1);
-    ctx.fillStyle = opts.sideColor;
+    ctx.fillStyle = opts.labelInk ?? opts.sideColor;
     ctx.textBaseline = 'middle';
     ctx.fillText(chipText, chipX + padX, chipY + chipH / 2 + 0.5);
     ctx.textBaseline = 'top';
@@ -114,7 +128,7 @@ export function drawHud(
       ? `T${snapshot?.turn ?? 0} · ${time} · ${unit} ${Math.max(0, time - opts.startTime)}`
       : `T${snapshot?.turn ?? 0} · ${time}`
     : `T${snapshot?.turn ?? 0}`;
-  ctx.fillText(timeLabel, 10, 14 + textSize);
+  drawLabel(timeLabel, 10, 14 + textSize);
 
   if (!snapshot) {
     ctx.restore();
@@ -224,24 +238,24 @@ export function drawHud(
       : popDelta < 0
       ? 'rgba(196, 74, 30, 0.95)'
       : 'rgba(216, 204, 176, 0.75)';
-  ctx.fillText(`POP ${snapshot.population}`, 10, opts.height - 10 - textSize);
+  drawLabel(`POP ${snapshot.population}`, 10, opts.height - 10 - textSize);
   if (popTrend) {
     // Trend arrow rendered separately so it takes the delta color.
     const popText = `POP ${snapshot.population}`;
     const offset = ctx.measureText(popText).width + 6;
     ctx.fillStyle = popTrendColor;
-    ctx.fillText(`${popTrend}${Math.abs(popDelta)}`, 10 + offset, opts.height - 10 - textSize);
+    drawLabel(`${popTrend}${Math.abs(popDelta)}`, 10 + offset, opts.height - 10 - textSize);
     ctx.fillStyle = opts.sideColor;
   }
   if (snapshot.deaths > 0 || snapshot.births > 0) {
     ctx.fillStyle = opts.textMuted ?? 'rgba(216, 204, 176, 0.65)';
-    ctx.fillText(`+${snapshot.births} -${snapshot.deaths}`, 10, opts.height - 8);
+    drawLabel(`+${snapshot.births} -${snapshot.deaths}`, 10, opts.height - 8);
   }
 
   if (opts.lagTurns && opts.lagTurns > 0) {
     ctx.textAlign = 'right';
     ctx.fillStyle = 'rgba(232, 180, 74, 0.75)';
-    ctx.fillText(`lagging ${opts.lagTurns}`, opts.width - 10, opts.height - 8);
+    drawLabel(`lagging ${opts.lagTurns}`, opts.width - 10, opts.height - 8);
   }
 
   ctx.restore();

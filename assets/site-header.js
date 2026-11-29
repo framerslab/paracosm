@@ -576,10 +576,20 @@ export function mountSiteHeader(bar, hooks) {
 
   // ------------------------------------------------------- the mark's breath
 
+  // The page's root carries the breath too, so a mark elsewhere on the page
+  // (the landing page's nameplate) breathes with the header's.
   if (!win.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     bar.dataset.breathe = '';
-    const breath = win.setTimeout(() => { delete bar.dataset.breathe; }, BREATH_MS);
-    cleanups.push(() => win.clearTimeout(breath));
+    root.dataset.markBreathe = '';
+    const rest = () => {
+      delete bar.dataset.breathe;
+      delete root.dataset.markBreathe;
+    };
+    const breath = win.setTimeout(rest, BREATH_MS);
+    cleanups.push(() => {
+      win.clearTimeout(breath);
+      rest();
+    });
   }
 
   // -------------------------------------------------------------- measuring

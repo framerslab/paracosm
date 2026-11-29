@@ -3,20 +3,20 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Paracosm: Agent Swarm Simulation for Structured World Models</title>
-<meta name="description" content="Open-source TypeScript agent swarm simulator. Run one what-if as timelines from the same seed and change one thing between them: a leader’s HEXACO personality or an event at a past turn. An LLM event director writes each timeline’s unscripted crises from what happens in it.">
+<title>Paracosm: Simulate Any What-If as Divergent Timelines</title>
+<meta name="description" content="Paracosm simulates any what-if as divergent timelines from one shared start. Change who leads or an event at a past turn, and an AI event director writes each timeline's crises. Open-source TypeScript, on npm.">
 <meta name="keywords" content="paracosm, agent swarm, agent swarm simulation, multi-agent simulation, LLM agent swarm, world model, structured world model, LLM world model, world modeling, LLM-readable world model, prompt to world model, prompt to simulation, AI agent simulation, AI agents, agent-based modeling, ABM, digital twin, decision simulation, scenario simulation, HEXACO personality model, runtime tool forging, LLM-as-judge, deterministic simulation kernel, scenario-driven simulation, agentic AI, open source simulation engine, npm paracosm, TypeScript AI agents, agentos, structured world simulator, reproducible simulation, forkable simulation, counterfactual simulation">
 <meta name="author" content="Frame">
 <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
 <link rel="canonical" href="https://paracosm.agentos.sh">
-<meta property="og:title" content="Paracosm: Agent Swarm Simulation for Structured World Modeling with LLMs">
-<meta property="og:description" content="Open-source TypeScript agent swarm simulator. Run one what-if as timelines from the same seed and change one thing between them: a leader’s HEXACO personality or an event at a past turn. An LLM event director writes each timeline’s unscripted crises from what happens in it.">
+<meta property="og:title" content="Paracosm: Simulate Any What-If as Divergent Timelines">
+<meta property="og:description" content="Paracosm simulates any what-if as divergent timelines from one shared start. Change who leads or an event at a past turn, and an AI event director writes each timeline's crises. Open-source TypeScript, on npm.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://paracosm.agentos.sh">
 <meta property="og:site_name" content="Paracosm by AgentOS">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Paracosm: Agent Swarm Simulation for Structured World Modeling with LLMs">
-<meta name="twitter:description" content="Open-source TypeScript agent swarm simulator. Run one what-if as timelines from the same seed and change one thing between them: a leader’s HEXACO personality or an event at a past turn. An LLM event director writes each timeline’s unscripted crises from what happens in it.">
+<meta name="twitter:title" content="Paracosm: Simulate Any What-If as Divergent Timelines">
+<meta name="twitter:description" content="Paracosm simulates any what-if as divergent timelines from one shared start. Change who leads or an event at a past turn, and an AI event director writes each timeline's crises. Open-source TypeScript, on npm.">
 <meta name="theme-color" content="#0a0806">
 <script>
   // Apply saved theme BEFORE first paint to kill the dark-then-light
@@ -48,7 +48,7 @@
 <link rel="preload" href="/brand/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link href="/brand/fonts/fonts.css" rel="stylesheet">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","@id":"https://paracosm.agentos.sh/#software","name":"Paracosm","alternateName":["paracosm","Paracosm AgentOS","Paracosm Simulation Engine"],"description":"Agent swarm simulation for structured world modeling with LLMs. Run one scenario as timelines from the same start and compare outcomes after changing one thing, such as who leads or an event at a past turn. An LLM event director writes each timeline’s unscripted crises from what happens in it.","applicationCategory":"DeveloperApplication","applicationSubCategory":"Agent Swarm Simulation / Structured World Model","operatingSystem":"Cross-platform","programmingLanguage":"TypeScript","license":"https://opensource.org/licenses/Apache-2.0","url":"https://paracosm.agentos.sh","downloadUrl":"https://www.npmjs.com/package/paracosm","installUrl":"https://www.npmjs.com/package/paracosm","softwareVersion":"__PARACOSM_VERSION__","sameAs":["https://github.com/framerslab/paracosm","https://www.npmjs.com/package/paracosm","https://libraries.io/npm/paracosm"],"author":{"@id":"https://paracosm.agentos.sh/#author"},"creator":{"@id":"https://paracosm.agentos.sh/#author"},"maintainer":{"@id":"https://paracosm.agentos.sh/#author"},"publisher":{"@id":"https://paracosm.agentos.sh/#publisher"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD","availability":"https://schema.org/InStock"},"codeRepository":"https://github.com/framerslab/paracosm","runtimePlatform":"Node.js","keywords":"agent swarm, agent swarm simulation, multi-agent simulation, world model, structured world model, LLM world model, digital twin, HEXACO, agent-based modeling, AgentOS, paracosm, deterministic simulation, runtime tool forging, scenario simulation, counterfactual simulation"}
+{"@context":"https://schema.org","@type":"SoftwareApplication","@id":"https://paracosm.agentos.sh/#software","name":"Paracosm","alternateName":["paracosm","Paracosm AgentOS","Paracosm Simulation Engine"],"description":"Paracosm simulates any what-if as divergent timelines from one shared start. Change who leads or an event at a past turn, and an AI event director writes each timeline's crises. Open-source TypeScript, on npm.","applicationCategory":"DeveloperApplication","applicationSubCategory":"Agent Swarm Simulation / Structured World Model","operatingSystem":"Cross-platform","programmingLanguage":"TypeScript","license":"https://opensource.org/licenses/Apache-2.0","url":"https://paracosm.agentos.sh","downloadUrl":"https://www.npmjs.com/package/paracosm","installUrl":"https://www.npmjs.com/package/paracosm","softwareVersion":"__PARACOSM_VERSION__","sameAs":["https://github.com/framerslab/paracosm","https://www.npmjs.com/package/paracosm","https://libraries.io/npm/paracosm"],"author":{"@id":"https://paracosm.agentos.sh/#author"},"creator":{"@id":"https://paracosm.agentos.sh/#author"},"maintainer":{"@id":"https://paracosm.agentos.sh/#author"},"publisher":{"@id":"https://paracosm.agentos.sh/#publisher"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD","availability":"https://schema.org/InStock"},"codeRepository":"https://github.com/framerslab/paracosm","runtimePlatform":"Node.js","keywords":"agent swarm, agent swarm simulation, multi-agent simulation, world model, structured world model, LLM world model, digital twin, HEXACO, agent-based modeling, AgentOS, paracosm, deterministic simulation, runtime tool forging, scenario simulation, counterfactual simulation"}
 </script>
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
@@ -81,7 +81,7 @@
 ]}
 </script>
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"TechArticle","@id":"https://paracosm.agentos.sh/#article","headline":"Paracosm: Agent Swarm Simulation for Structured World Modeling with LLMs","description":"Agent swarm simulation for structured world modeling with LLMs. Compile prompts, briefs, URLs into typed ScenarioPackages. Run a scenario as timelines from the same seed, roster and dice, and compare outcomes after changing who leads or an event at a past turn. An LLM event director writes each timeline’s unscripted crises from what happens in it.","url":"https://paracosm.agentos.sh","mainEntityOfPage":"https://paracosm.agentos.sh","author":{"@id":"https://paracosm.agentos.sh/#author"},"publisher":{"@id":"https://paracosm.agentos.sh/#publisher"},"datePublished":"2026-04-13","dateModified":"2026-10-10","articleSection":"AI Engineering","keywords":"agent swarm, agent swarm simulation, multi-agent simulation, world model, structured world model, LLM world model, world modeling, digital twin, HEXACO, agent-based modeling, AgentOS, paracosm","proficiencyLevel":"Expert","about":[{"@type":"Thing","name":"Agent-based modeling"},{"@type":"Thing","name":"Multi-agent simulation"},{"@type":"Thing","name":"Large language models"},{"@type":"Thing","name":"World model"},{"@type":"Thing","name":"HEXACO personality model"},{"@type":"Thing","name":"Digital twin"}],"image":"https://paracosm.agentos.sh/brand/social/paracosm-social-1200x630.png"}
+{"@context":"https://schema.org","@type":"TechArticle","@id":"https://paracosm.agentos.sh/#article","headline":"Paracosm: Agent Swarm Simulation for Structured World Modeling with LLMs","description":"Paracosm simulates any what-if as divergent timelines from one shared start. Change who leads or an event at a past turn, and an AI event director writes each timeline's crises. Open-source TypeScript, on npm.","url":"https://paracosm.agentos.sh","mainEntityOfPage":"https://paracosm.agentos.sh","author":{"@id":"https://paracosm.agentos.sh/#author"},"publisher":{"@id":"https://paracosm.agentos.sh/#publisher"},"datePublished":"2026-04-13","dateModified":"2026-10-10","articleSection":"AI Engineering","keywords":"agent swarm, agent swarm simulation, multi-agent simulation, world model, structured world model, LLM world model, world modeling, digital twin, HEXACO, agent-based modeling, AgentOS, paracosm","proficiencyLevel":"Expert","about":[{"@type":"Thing","name":"Agent-based modeling"},{"@type":"Thing","name":"Multi-agent simulation"},{"@type":"Thing","name":"Large language models"},{"@type":"Thing","name":"World model"},{"@type":"Thing","name":"HEXACO personality model"},{"@type":"Thing","name":"Digital twin"}],"image":"https://paracosm.agentos.sh/brand/social/paracosm-social-1200x630.png"}
 </script>
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"Person","@id":"https://paracosm.agentos.sh/#author","name":"Johnny Dunn","alternateName":"jddunn","url":"https://github.com/jddunn","jobTitle":"Founder & Engineer","worksFor":{"@id":"https://paracosm.agentos.sh/#publisher"},"affiliation":{"@id":"https://paracosm.agentos.sh/#publisher"},"sameAs":["https://github.com/jddunn","https://www.linkedin.com/in/johnnyddunn","https://twitter.com/jddunn","https://x.com/jddunn","https://frame.dev"],"knowsAbout":["Agent swarm simulation","Multi-agent systems","Large language models","Structured world modeling","HEXACO personality model","AI agent runtimes","Digital twins","TypeScript","Node.js","Deterministic simulation","Counterfactual modeling","Runtime tool forging","Sandboxed code execution","AgentOS"],"description":"Founder of Frame. Builds open-source AI agent runtimes and structured world-model engines. Author of AgentOS and Paracosm."}
@@ -90,7 +90,7 @@
 {"@context":"https://schema.org","@type":"Organization","@id":"https://paracosm.agentos.sh/#publisher","name":"Frame","alternateName":["Frame.dev"],"url":"https://frame.dev","logo":"https://paracosm.agentos.sh/brand/favicons/favicon-32.png","sameAs":["https://github.com/framerslab","https://www.npmjs.com/~framers","https://frame.dev","https://twitter.com/framerslab","https://x.com/framerslab","https://www.linkedin.com/company/framerslab"],"foundingDate":"2017","founder":{"@id":"https://paracosm.agentos.sh/#author"},"knowsAbout":["AI agent frameworks","Open-source software","TypeScript","Multi-agent simulation","World models","HEXACO personality model","Agent runtimes"]}
 </script>
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"WebSite","@id":"https://paracosm.agentos.sh/#website","name":"Paracosm","alternateName":"Paracosm by AgentOS","url":"https://paracosm.agentos.sh","description":"Agent swarm simulation for structured world modeling with LLMs.","publisher":{"@id":"https://paracosm.agentos.sh/#publisher"},"inLanguage":"en-US","potentialAction":{"@type":"SearchAction","target":"https://paracosm.agentos.sh/sim?q={search_term_string}","query-input":"required name=search_term_string"}}
+{"@context":"https://schema.org","@type":"WebSite","@id":"https://paracosm.agentos.sh/#website","name":"Paracosm","alternateName":"Paracosm by AgentOS","url":"https://paracosm.agentos.sh","description":"Paracosm simulates any what-if as divergent timelines from one shared start. Change who leads or an event at a past turn, and an AI event director writes each timeline's crises. Open-source TypeScript, on npm.","publisher":{"@id":"https://paracosm.agentos.sh/#publisher"},"inLanguage":"en-US","potentialAction":{"@type":"SearchAction","target":"https://paracosm.agentos.sh/sim?q={search_term_string}","query-input":"required name=search_term_string"}}
 </script>
 <link rel="stylesheet" href="/brand/landing.css?v=__PARACOSM_VERSION__">
 <link rel="stylesheet" href="/brand/site-header.css?v=__PARACOSM_VERSION__">
@@ -170,10 +170,13 @@ __SITE_HEADER__
 <section class="lp-first" id="top" aria-labelledby="lp-title">
   <div class="lp-col">
     <div class="lp-words-a">
-      <h1 id="lp-title" class="lp-h1" tabindex="-1" translate="no" data-text="heading">PARA<span class="lp-cosm">COSM</span></h1>
-      <p class="lp-claim" data-text="heading">Run any what-if. See how it actually plays out.</p>
+      <p class="lp-nameplate" translate="no">
+        <svg xmlns="http://www.w3.org/2000/svg" class="lp-hero-mark" viewBox="7.46 7.46 49.08 49.08" aria-hidden="true" focusable="false"><g class="pc-orbit"><line x1="32" y1="32" x2="37.63" y2="10.98" stroke="var(--pc-line)" stroke-width="1.6" opacity=".5"/><line x1="32" y1="32" x2="53.02" y2="26.37" stroke="var(--pc-line)" stroke-width="1.6" opacity=".5"/><line x1="32" y1="32" x2="47.39" y2="47.39" stroke="var(--pc-line)" stroke-width="1.6" opacity=".5"/><line x1="32" y1="32" x2="26.37" y2="53.02" stroke="var(--pc-line)" stroke-width="1.6" opacity=".5"/><line x1="32" y1="32" x2="10.98" y2="37.63" stroke="var(--pc-line)" stroke-width="1.6" opacity=".5"/><line x1="32" y1="32" x2="16.61" y2="16.61" stroke="var(--pc-line)" stroke-width="1.6" opacity=".5"/></g><g class="pc-cross"><line x1="37.63" y1="10.98" x2="47.39" y2="47.39" stroke="var(--pc-line)" stroke-width="1.1" opacity=".18"/><line x1="53.02" y1="26.37" x2="26.37" y2="53.02" stroke="var(--pc-line)" stroke-width="1.1" opacity=".18"/><line x1="47.39" y1="47.39" x2="10.98" y2="37.63" stroke="var(--pc-line)" stroke-width="1.1" opacity=".18"/><line x1="26.37" y1="53.02" x2="16.61" y2="16.61" stroke="var(--pc-line)" stroke-width="1.1" opacity=".18"/><line x1="10.98" y1="37.63" x2="37.63" y2="10.98" stroke="var(--pc-line)" stroke-width="1.1" opacity=".18"/><line x1="16.61" y1="16.61" x2="53.02" y2="26.37" stroke="var(--pc-line)" stroke-width="1.1" opacity=".18"/></g><circle cx="32" cy="32" r="9.2" fill="var(--amber)" opacity=".08"/><circle class="pc-hub" cx="32" cy="32" r="5.12" fill="var(--amber)"/><g class="pc-orbit"><circle cx="37.63" cy="10.98" r="3.52" fill="var(--rust)"/><circle cx="53.02" cy="26.37" r="3.52" fill="var(--amber)"/><circle cx="47.39" cy="47.39" r="3.52" fill="var(--teal)"/><circle cx="26.37" cy="53.02" r="3.52" fill="var(--rust)"/><circle cx="10.98" cy="37.63" r="3.52" fill="var(--teal)"/><circle cx="16.61" cy="16.61" r="3.52" fill="var(--amber)"/></g></svg>
+        <span>PARA<span class="lp-cosm">COSM</span></span>
+      </p>
+      <h1 id="lp-title" class="lp-claim" tabindex="-1" data-text="heading">Simulate any what-if as divergent timelines.</h1>
     </div>
-    <p class="hero-positioning lp-lead" data-text="body">Type a scenario in plain English. Paracosm runs it as timelines side by side, all from the same start. An AI event director writes each timeline’s unscripted crises from what has happened in it so far. Change one thing between them, such as a leader’s personality or an event at a past turn, and see where each one ends up.</p>
+    <p class="hero-positioning lp-lead" data-text="body">Type a scenario in plain English. Paracosm runs it from one shared start and changes one thing between the timelines, such as a leader's personality or an event at a past turn. An AI event director writes each timeline's unscripted crises from what has happened in it so far, so you can compare where each one ends up and why.</p>
     <a class="lp-key" href="/sim" data-lp-demo="hero" aria-label="Run a what-if in the demo: __LANDING_KEY_SPOKEN__"><span class="lp-key-label">Run a what-if</span><span class="lp-key-line">__LANDING_KEY_LINE__</span></a>
     <div class="lp-install">
       <div class="lp-install-field">
@@ -1103,43 +1106,60 @@ npm run dashboard     <span class="cm"># opens http://localhost:3456</span>
 <!-- PRIVACY -->
 <section class="sec sec-alt" id="privacy">
   <div class="sec-inner">
-    <h2 class="sec-title rv" data-text="heading">Privacy</h2>
-    <div class="privacy-updated rv">Updated <time datetime="2026-11-29">29 November 2026</time></div>
-    <p class="rv" data-text="body">This page, the dashboard at <a href="/sim">/sim</a> and the API docs use up to three tools to understand which pages people visit and where they get stuck. The count runs before you answer. A bar at the bottom of the page offers Reject all, Choose and Accept all. Analytics choices, in the footer of every page, opens the same choices again, and this browser keeps your answer for each purpose.</p>
-    <ul class="rv" data-text="body">
-      <li><strong>Count visits: Plausible Analytics</strong>, on until you turn it off. It runs on our own server and uses no cookies. Page views and dashboard events reach it through this site's server, which sends the page as one of this site's pages (the landing page, the dashboard or an API docs page, with no query or other address details) and no referrer. It also sends the full User-Agent your browser sends and one IP address, yours. Plausible uses them for a daily visitor identifier, a hash of them and this site's domain under a salt it deletes every 24 hours, and works out your browser, operating system, device type and an approximate location (country, region and city) from them. It stores neither, as its <a href="https://plausible.io/data-policy" target="_blank" rel="noopener">data policy</a> says. To limit repeated counts, this site's server holds your IP address in memory for one minute from your first count (an IPv6 address by its first 64 bits), then deletes it; it never writes it to disk. Reject all or its switch stops it, and this browser sends no more counts.</li>
-      <li><strong>Measure use: Google Analytics 4</strong>, off until you turn it on. Google is our processor. It records the pages you view and their titles, how you arrived and what you do on each page. It also notes your device and browser and a coarse location derived from your IP address. Its cookies, <code>_ga</code> and <code>_ga_*</code>, tell visitors and their visits apart. Google signals and ad personalization are off for this site. Turning it off removes its cookies from this site in your browser.</li>
-      <li><strong>Record sessions: Microsoft Clarity</strong>, off until you turn it on. Microsoft and we are each an independent controller of what Clarity collects, under <a href="https://clarity.microsoft.com/terms" target="_blank" rel="noopener">Clarity's terms</a>. It records clicks, scrolling and mouse movement as session replays and heatmaps. It masks the text and images on the page before anything leaves your browser, apart from the page title. Its cookies, <code>_clck</code> and <code>_clsk</code> plus Microsoft's own, recognize a returning browser and connect the pages of one visit. Turning it off removes <code>_clck</code> and <code>_clsk</code> from this site in your browser.</li>
-    </ul>
-    <p class="rv" data-text="body">Viewing the Run screen, opening a leader’s full prompt, pressing Start, a run opening or failing to start, seeing the daily limit and choosing a replay or Settings at that limit each send an event. Plausible counts these actions while count is on. Google Analytics 4 measures them with your permission. Microsoft Clarity marks them by name when you allow recording.</p>
-    <p class="rv" data-text="body">On this page, pressing Run a what-if, Demo or the replay’s link to the demo, copying the install line, the saved run starting by itself or reaching its verdict, and playing, pausing or stepping it each send an event. Plausible counts these actions while count is on. Google Analytics 4 measures them with your permission. Microsoft Clarity marks them by name when you allow recording. Switching between the light and dark looks sends an event to Plausible and Google Analytics 4 alone.</p>
-    <p class="rv" data-text="body">Opening How it works, switching between the two leaders and choosing a section also send events to Plausible while count is on and to Google Analytics 4 with your permission. The event fields carry only fixed choices and ranges for the number of leaders. The count also sends the User-Agent and IP address described above.</p>
-    <p class="rv" data-text="body">If your browser sends a privacy signal, Global Privacy Control or Do Not Track, these pages show no bar and run none of the three tools, the count included. Analytics choices then says so in place of the choices.</p>
-    <p class="rv" data-text="body">Strictly necessary, and always on: the dashboard sets two cookies of its own. <code>paracosm_scenario</code> is set when you pick a scenario or start a run in a scenario other than the one you picked. It holds only that scenario's id and lasts 30 days, so the dashboard reopens on your pick. <code>paracosm_visitor</code> holds a random id this server gives your browser the first time you open the dashboard. It lasts 30 days and identifies your browser to this server alone.</p>
-    <p class="rv" data-text="body">To run a simulation, we send its prompts to OpenAI or Anthropic, depending on the model used. This includes any orders you write for a leader and, in a Digital Twin run, the subject and the change you describe. A Digital Twin run is not saved for replay. Our server holds its events, which can repeat what you typed, until you start another run or clear it, or until nobody has read or watched it for __VISITOR_KEY_IDLE_MINUTES__ minutes. Until then anyone who has that run's key can read them.</p>
-    <p class="rv" data-text="body">Our server saves finished runs for replay. A saved run includes the scenario, its leaders, the sequence of turns, decisions and results. It can also hold the brief you started from. Your visitor cookie lets this browser list your saved runs. Everyone can also see runs our team has pinned.</p>
-    <p class="rv" data-text="body">Anyone with a replay link can watch that run and see what it shows, including any orders you wrote that appear in the replay. For your own unpinned run, the original brief is visible only to your browser.</p>
-    <p class="rv" data-text="body">We keep your saved replay until ten newer runs are saved for your browser. The demo has room for 50 unpinned replays in total, so a replay can be removed sooner. Team runs that we pin stay outside these limits.</p>
-    <p class="rv" data-text="body">This browser keeps a separate history of runs on this device. Clearing this site's data in your browser removes that local history. Saved replays on our server follow the limits above.</p>
-    <p class="rv" data-text="body">To apply its usage limits, the server keeps your IP address with a count of your requests: runs, Digital Twin runs included, compiles, chat messages, run imports and other Quickstart requests such as generating leaders, grounding a scenario or reading a page. It counts full prompt reads separately by IP address in memory for one minute. It counts a compile on your own model key too when that compile uses this site's web search or reads a page through it. Each count ends at the next UTC midnight, or at the next UTC hour for chat. The server deletes ended counts from memory at its hourly cleanup and then updates its saved copy. It also clears ended counts from the saved copy when it starts. It holds your address to limit simultaneous runs on your own model key and open live views, until the run is dropped or the view closes.</p>
-    <p class="rv" data-text="body">If you add API keys, we use them for the runs and chats you start. This tab keeps them until it closes or you select Forget my keys. Our server holds them in memory while in use and for up to __VISITOR_KEY_IDLE_MINUTES__ minutes afterward, then drops them. Each key is sent only to the provider it belongs to.</p>
-    <p class="rv" data-text="body">Paracosm is for a general audience. It is not directed to children under 13, and we do not knowingly collect personal information from them. If you believe a child under 13 has used it, write to <a href="mailto:team@frame.dev">team@frame.dev</a> and we will delete what we hold.</p>
-    <p class="rv" data-text="body">A copy of Paracosm you install from npm or run from the repository loads none of these tools. Questions about this site's data go to <a href="mailto:team@frame.dev">team@frame.dev</a>.</p>
+    <details>
+      <summary class="lp-legal-summary" aria-labelledby="privacy-heading" aria-describedby="privacy-note">
+        <h2 class="sec-title" data-text="heading" aria-labelledby="privacy-heading">
+          <span id="privacy-heading">Privacy</span>
+          <span class="lp-legal-note" id="privacy-note" data-text="other">How this site counts visits, what it keeps and for how long. <span class="privacy-updated">Updated <time datetime="2026-11-29">29 November 2026</time>.</span></span>
+        </h2>
+      </summary>
+      <div class="lp-legal-body">
+        <p class="rv" data-text="body">This page, the dashboard at <a href="/sim">/sim</a> and the API docs use up to three tools to understand which pages people visit and where they get stuck. The count runs before you answer. A bar at the bottom of the page offers Reject all, Choose and Accept all. Analytics choices, in the footer of every page, opens the same choices again, and this browser keeps your answer for each purpose.</p>
+        <ul class="rv" data-text="body">
+          <li><strong>Count visits: Plausible Analytics</strong>, on until you turn it off. It runs on our own server and uses no cookies. Page views and dashboard events reach it through this site's server, which sends the page as one of this site's pages (the landing page, the dashboard or an API docs page, with no query or other address details) and no referrer. It also sends the full User-Agent your browser sends and one IP address, yours. Plausible uses them for a daily visitor identifier, a hash of them and this site's domain under a salt it deletes every 24 hours, and works out your browser, operating system, device type and an approximate location (country, region and city) from them. It stores neither, as its <a href="https://plausible.io/data-policy" target="_blank" rel="noopener">data policy</a> says. To limit repeated counts, this site's server holds your IP address in memory for one minute from your first count (an IPv6 address by its first 64 bits), then deletes it; it never writes it to disk. Reject all or its switch stops it, and this browser sends no more counts.</li>
+          <li><strong>Measure use: Google Analytics 4</strong>, off until you turn it on. Google is our processor. It records the pages you view and their titles, how you arrived and what you do on each page. It also notes your device and browser and a coarse location derived from your IP address. Its cookies, <code>_ga</code> and <code>_ga_*</code>, tell visitors and their visits apart. Google signals and ad personalization are off for this site. Turning it off removes its cookies from this site in your browser.</li>
+          <li><strong>Record sessions: Microsoft Clarity</strong>, off until you turn it on. Microsoft and we are each an independent controller of what Clarity collects, under <a href="https://clarity.microsoft.com/terms" target="_blank" rel="noopener">Clarity's terms</a>. It records clicks, scrolling and mouse movement as session replays and heatmaps. It masks the text and images on the page before anything leaves your browser, apart from the page title. Its cookies, <code>_clck</code> and <code>_clsk</code> plus Microsoft's own, recognize a returning browser and connect the pages of one visit. Turning it off removes <code>_clck</code> and <code>_clsk</code> from this site in your browser.</li>
+        </ul>
+        <p class="rv" data-text="body">Viewing the Run screen, opening a leader’s full prompt, pressing Start, a run opening or failing to start, seeing the daily limit and choosing a replay or Settings at that limit each send an event. Plausible counts these actions while count is on. Google Analytics 4 measures them with your permission. Microsoft Clarity marks them by name when you allow recording.</p>
+        <p class="rv" data-text="body">On this page, pressing Run a what-if, Demo or the replay’s link to the demo, copying the install line, the saved run starting by itself or reaching its verdict, and playing, pausing or stepping it each send an event. Plausible counts these actions while count is on. Google Analytics 4 measures them with your permission. Microsoft Clarity marks them by name when you allow recording. Switching between the light and dark looks sends an event to Plausible and Google Analytics 4 alone.</p>
+        <p class="rv" data-text="body">Opening How it works, switching between the two leaders and choosing a section also send events to Plausible while count is on and to Google Analytics 4 with your permission. The event fields carry only fixed choices and ranges for the number of leaders. The count also sends the User-Agent and IP address described above.</p>
+        <p class="rv" data-text="body">If your browser sends a privacy signal, Global Privacy Control or Do Not Track, these pages show no bar and run none of the three tools, the count included. Analytics choices then says so in place of the choices.</p>
+        <p class="rv" data-text="body">Strictly necessary, and always on: the dashboard sets two cookies of its own. <code>paracosm_scenario</code> is set when you pick a scenario or start a run in a scenario other than the one you picked. It holds only that scenario's id and lasts 30 days, so the dashboard reopens on your pick. <code>paracosm_visitor</code> holds a random id this server gives your browser the first time you open the dashboard. It lasts 30 days and identifies your browser to this server alone.</p>
+        <p class="rv" data-text="body">To run a simulation, we send its prompts to OpenAI or Anthropic, depending on the model used. This includes any orders you write for a leader and, in a Digital Twin run, the subject and the change you describe. A Digital Twin run is not saved for replay. Our server holds its events, which can repeat what you typed, until you start another run or clear it, or until nobody has read or watched it for __VISITOR_KEY_IDLE_MINUTES__ minutes. Until then anyone who has that run's key can read them.</p>
+        <p class="rv" data-text="body">Our server saves finished runs for replay. A saved run includes the scenario, its leaders, the sequence of turns, decisions and results. It can also hold the brief you started from. Your visitor cookie lets this browser list your saved runs. Everyone can also see runs our team has pinned.</p>
+        <p class="rv" data-text="body">Anyone with a replay link can watch that run and see what it shows, including any orders you wrote that appear in the replay. For your own unpinned run, the original brief is visible only to your browser.</p>
+        <p class="rv" data-text="body">We keep your saved replay until ten newer runs are saved for your browser. The demo has room for 50 unpinned replays in total, so a replay can be removed sooner. Team runs that we pin stay outside these limits.</p>
+        <p class="rv" data-text="body">This browser keeps a separate history of runs on this device. Clearing this site's data in your browser removes that local history. Saved replays on our server follow the limits above.</p>
+        <p class="rv" data-text="body">To apply its usage limits, the server keeps your IP address with a count of your requests: runs, Digital Twin runs included, compiles, chat messages, run imports and other Quickstart requests such as generating leaders, grounding a scenario or reading a page. It counts full prompt reads separately by IP address in memory for one minute. It counts a compile on your own model key too when that compile uses this site's web search or reads a page through it. Each count ends at the next UTC midnight, or at the next UTC hour for chat. The server deletes ended counts from memory at its hourly cleanup and then updates its saved copy. It also clears ended counts from the saved copy when it starts. It holds your address to limit simultaneous runs on your own model key and open live views, until the run is dropped or the view closes.</p>
+        <p class="rv" data-text="body">If you add API keys, we use them for the runs and chats you start. This tab keeps them until it closes or you select Forget my keys. Our server holds them in memory while in use and for up to __VISITOR_KEY_IDLE_MINUTES__ minutes afterward, then drops them. Each key is sent only to the provider it belongs to.</p>
+        <p class="rv" data-text="body">Paracosm is for a general audience. It is not directed to children under 13, and we do not knowingly collect personal information from them. If you believe a child under 13 has used it, write to <a href="mailto:team@frame.dev">team@frame.dev</a> and we will delete what we hold.</p>
+        <p class="rv" data-text="body">A copy of Paracosm you install from npm or run from the repository loads none of these tools. Questions about this site's data go to <a href="mailto:team@frame.dev">team@frame.dev</a>.</p>
+      </div>
+    </details>
   </div>
 </section>
 
 <section class="sec" id="terms">
   <div class="sec-inner">
-    <h2 class="sec-title rv">Terms</h2>
-    <p class="sec-desc rv">If you add your own API key, you confirm it is yours and that your provider's terms let you use it here.</p>
-    <p class="sec-desc rv">Under 18? You need a parent's or guardian's permission to use this. Not for children under 13.</p>
+    <details>
+      <summary class="lp-legal-summary" aria-labelledby="terms-heading" aria-describedby="terms-note">
+        <h2 class="sec-title" data-text="heading" aria-labelledby="terms-heading">
+          <span id="terms-heading">Terms</span>
+          <span class="lp-legal-note" id="terms-note" data-text="other">The terms for using this site and the demo.</span>
+        </h2>
+      </summary>
+      <div class="lp-legal-body">
+        <p class="sec-desc rv">If you add your own API key, you confirm it is yours and that your provider's terms let you use it here.</p>
+        <p class="sec-desc rv">Under 18? You need a parent's or guardian's permission to use this. Not for children under 13.</p>
+      </div>
+    </details>
   </div>
 </section>
 
 <!-- CTA BANNER -->
 <section class="banner">
-  <h2 class="rv">Same world, same kernel, same seed, divergent events and futures.</h2>
-  <p class="rv">Compile a brief. Run it as timelines from the same seed and change one thing between them: who leads or an event at any turn. Watch the trajectories diverge.</p>
+  <h2 class="rv">Same start, same seed, divergent timelines.</h2>
+  <p class="rv">Compile a brief, change one thing between the timelines, such as who leads or an event at any turn, and watch where each one ends up.</p>
   <div style="display:flex;gap:14px;justify-content:center;flex-wrap:wrap" class="rv">
     <a href="/sim" class="cta cta-pulse">Launch Simulation <svg><use href="#i-arrow"/></svg></a>
     <a href="https://github.com/framerslab/paracosm/blob/master/docs/COOKBOOK.md" class="btn-ghost" target="_blank" rel="noopener">Read the Cookbook</a>
@@ -1168,7 +1188,7 @@ npm run dashboard     <span class="cm"># opens http://localhost:3456</span>
       <a href="#terms">Terms</a>
       <button type="button" data-consent-open hidden>Analytics choices</button>
     </nav>
-    <p class="ft-tagline" style="font-size:var(--font-2xs);color:var(--t3);text-align:center;max-width:620px;margin:14px auto 6px;line-height:1.6">Every actor carries its own goals, instructions, and HEXACO trait profile — not just personality. Same world, same kernel, same seed, divergent events and futures.</p>
+    <p class="ft-tagline" style="font-size:var(--font-2xs);color:var(--t3);text-align:center;max-width:620px;margin:14px auto 6px;line-height:1.6">Every actor carries its own goals, instructions, and HEXACO trait profile — not just personality. Same start, same seed, divergent timelines.</p>
     <span class="ft-copy"><span style="font-weight:700;letter-spacing:.08em">PARA<span style="color:var(--amber)">COSM</span></span> &middot; Apache-2.0 &middot; Frame.dev</span>
   </div>
 </footer>
@@ -1263,9 +1283,43 @@ function copyCode(btn, text) {
   write.then(copied, notCopied);
 }
 
-// Smooth scroll for anchor links
+// Open the disclosure before the browser scrolls to its fragment.
+function legalDisclosure(hash) {
+  if (hash === '#privacy' || hash === '#terms') {
+    return document.getElementById(hash.slice(1)).querySelector('details');
+  }
+}
+
+function openLegalFragment() {
+  const details = legalDisclosure(window.location.hash);
+  if (details) details.open = true;
+}
+
+const initialLegalHash = window.location.hash;
+const initialDisclosure = legalDisclosure(initialLegalHash);
+if (initialDisclosure) {
+  initialDisclosure.open = true;
+  // On a reload the browser may restore a scroll position from the old
+  // layout. Align the link again once the new layout and fonts are ready.
+  window.addEventListener('load', async () => {
+    await document.fonts.ready;
+    if (window.location.hash === initialLegalHash && initialDisclosure.open) {
+      initialDisclosure.closest('section').scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
+  }, { once: true });
+}
+window.addEventListener('hashchange', openLegalFragment);
+// A new click on the same fragment will not fire hashchange.
+document.addEventListener('click', event => {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const link = event.target.closest('a[href="#privacy"], a[href="#terms"], a[href="/#privacy"], a[href="/#terms"]');
+  if (link) legalDisclosure(link.hash).open = true;
+});
+
+// Smooth scroll for other anchor links.
 // The skip link moves focus itself (assets/site-header.js).
 document.querySelectorAll('a[href^="#"]:not(.sh-skip)').forEach(a => {
+  if (legalDisclosure(a.hash)) return;
   a.addEventListener('click', e => {
     e.preventDefault();
     const t = document.querySelector(a.getAttribute('href'));

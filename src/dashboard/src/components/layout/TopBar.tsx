@@ -29,6 +29,8 @@ interface TopBarProps {
    * request.
    */
   onRunActionsOpen?: () => void;
+  onWatchStop?: () => void;
+  onRunDetails?: () => void;
   /**
    * Opens and closes the How it works card. The header's key says whether
    * the card is open; `howItWorksKeyRef` holds the key the card stands under
@@ -59,7 +61,7 @@ interface TopBarProps {
  */
 export function TopBar({
   activeTab, onTabChange, scenario, hasEvents, onSave, onClear, onWipeServer, onRunActionsOpen,
-  onHowItWorks, howItWorksOpen = false, howItWorksKeyRef, onCopy, onShareViz, runExists,
+  onWatchStop, onRunDetails, onHowItWorks, howItWorksOpen = false, howItWorksKeyRef, onCopy, onShareViz, runExists,
 }: TopBarProps) {
   const { setTheme } = useTheme();
   const visitor = useVisitorState();
@@ -169,7 +171,8 @@ export function TopBar({
         aria-haspopup="menu"
         aria-expanded={overflowOpen}
         aria-label={overflowOpen ? 'Close run actions' : 'Open run actions menu'}
-        title="Save · Share · Copy · Wipe"
+        id="run-actions-key"
+        title="Run actions"
         className={styles.iconButton}
       >
         ⋯
@@ -182,6 +185,18 @@ export function TopBar({
           className={styles.overflowMenu}
           onKeyDown={moveInRunActions}
         >
+          {onWatchStop && (
+            <button role="menuitem" type="button" className={styles.overflowItem}
+              onClick={() => { setOverflowOpen(false); onWatchStop(); }}>
+              Stop the run
+            </button>
+          )}
+          {onRunDetails && (
+            <button role="menuitem" type="button" className={styles.overflowItem}
+              onClick={() => { setOverflowOpen(false); onRunDetails(); }}>
+              Run details
+            </button>
+          )}
           {hasEvents && onSave && (
             <button
               role="menuitem"

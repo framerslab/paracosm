@@ -79,9 +79,10 @@
 
   // -------------------------------------------------------- install line
 
+  var installLine = doc.querySelector('.lp-install-line');
   var copyKey = doc.querySelector('.lp-copy');
   var copyStatus = doc.querySelector('.lp-copy-status');
-  if (copyKey && copyStatus) {
+  if (installLine && copyKey && copyStatus) {
     copyKey.hidden = false;
     var copyPress = 0;
     var copyTimer = 0;
@@ -109,11 +110,15 @@
         copyStatus.textContent = 'The browser did not copy the line. Select it and copy it.';
         copyStatus.classList.add('lp-refused');
         send('lp_copy', { what: 'install', result: 'refused' }, true);
+        copyTimer = setTimeout(function () {
+          copyStatus.textContent = '';
+          copyStatus.classList.remove('lp-refused');
+        }, 6000);
       };
       var clipboard = navigator.clipboard;
       if (!clipboard || typeof clipboard.writeText !== 'function') return refused();
       var write;
-      try { write = clipboard.writeText('npm install paracosm'); } catch (error) { return refused(); }
+      try { write = clipboard.writeText(installLine.textContent.trim()); } catch (error) { return refused(); }
       write.then(done, refused);
     });
   }

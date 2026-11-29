@@ -5,9 +5,13 @@
  * dist/landing-replay.json and sent at GET /landing-replay.json).
  *
  * What it proves, at 390 by 844 and 1,440 by 900 px in both looks:
- * - the h1, the claim and the lead read the decided words; the one filled
- *   key, Run a what-if, opens /sim; the install line carries Copy; the trust
+ * - the title, main heading and lead describe divergent timelines; the one filled
+ *   key, Run a what-if, opens /sim; the trust
  *   line names the licence, AgentOS and the running package's version;
+ * - the install line aligns with the Run key and reveals its fixed-size Copy
+ *   control on hover or focus, or by default on touch;
+ * - Privacy and Terms are folded until opened, including by their links;
+ * - the nameplate carries the header mark and shares its motion setting;
  * - the replay of the saved run stands inside the first screen, plays by
  *   itself, pauses, and its run line, Previous turn and Next turn step it
  *   frame by frame through the run's own turns to the verdict, each frame
@@ -45,8 +49,9 @@ const BASE = 'http://127.0.0.1:3456';
 const HOSTED = 'http://127.0.0.1:3464';
 const SINK = 'http://127.0.0.1:3465';
 
-const CLAIM = 'Run any what-if. See how it actually plays out.';
-const LEAD = 'Type a scenario in plain English. Paracosm runs it as timelines side by side, all from the same start. An AI event director writes each timeline’s unscripted crises from what has happened in it so far. Change one thing between them, such as a leader’s personality or an event at a past turn, and see where each one ends up.';
+const CLAIM = 'Simulate any what-if as divergent timelines.';
+const TITLE = 'Paracosm: Simulate Any What-If as Divergent Timelines';
+const LEAD = "Type a scenario in plain English. Paracosm runs it from one shared start and changes one thing between the timelines, such as a leader's personality or an event at a past turn. An AI event director writes each timeline's unscripted crises from what has happened in it so far, so you can compare where each one ends up and why.";
 const VIEWPORTS = [{ width: 390, height: 844 }, { width: 1440, height: 900 }] as const;
 const LOOKS = ['dark', 'light'] as const;
 type Look = typeof LOOKS[number];
@@ -125,9 +130,14 @@ for (const viewport of VIEWPORTS) {
         expect(await page.evaluate(() => document.documentElement.classList.contains('light'))).toBe(look === 'light');
 
         const h1 = page.getByRole('heading', { level: 1 });
-        await expect(h1).toHaveText('PARACOSM');
-        expect(await page.getByRole('heading', { level: 1 }).count(), 'one main title').toBe(1);
-        await expect(page.locator('.lp-claim')).toHaveText(CLAIM);
+        await expect(h1).toHaveCount(1);
+        await expect(h1).toHaveText(CLAIM);
+        await expect(h1).toHaveAttribute('id', 'lp-title');
+        await expect(h1).toHaveAttribute('tabindex', '-1');
+        await expect(h1).toHaveAttribute('data-text', 'heading');
+        await expect(page).toHaveTitle(TITLE);
+        await expect(page.locator('.lp-first p.lp-nameplate[translate="no"]')).toHaveText('PARACOSM');
+        await expect(page.getByRole('heading', { name: 'PARACOSM', exact: true })).toHaveCount(0);
         expect((await page.locator('.lp-lead').textContent())?.trim()).toBe(LEAD);
 
         const key = page.getByRole('link', { name: /^Run a what-if in the demo/ });
@@ -138,7 +148,6 @@ for (const viewport of VIEWPORTS) {
         expect(await page.locator('.lp-first a.lp-key').count(), 'one filled key on the first screen').toBe(1);
 
         await expect(page.getByRole('region', { name: 'Install command' })).toHaveText('npm install paracosm');
-        await expect(page.getByRole('button', { name: 'Copy the install command' })).toBeVisible();
 
         const trust = page.locator('.lp-trust');
         await expect(trust).toContainText('Open-source simulation engine in TypeScript');
@@ -173,7 +182,7 @@ for (const viewport of VIEWPORTS) {
         for (const part of [page.locator('.sh-bar'), page.locator('.lp-first')]) {
           const words = await measureText(page, part);
           expect(words.length).toBeGreaterThan(0);
-          const under = failures(words).filter(word => !/lp-key|lp-wordmark|lp-h1|lp-cosm|sh-cosm/.test(word.selector));
+          const under = failures(words).filter(word => !/lp-key|lp-wordmark|lp-nameplate|lp-cosm|sh-cosm/.test(word.selector));
           expect(under.map(saidOf), `words under their figures at ${viewport.width} px, ${look}`).toEqual([]);
         }
         const leadPx = await page.locator('.lp-lead').evaluate(el => parseFloat(getComputedStyle(el).fontSize));
@@ -209,6 +218,173 @@ for (const viewport of VIEWPORTS) {
         expect(keyRatio).toBeGreaterThanOrEqual(4.5);
 
         expect(errors, 'no page error').toEqual([]);
+      } finally {
+        await close();
+      }
+    });
+  }
+}
+
+for (const viewport of VIEWPORTS) {
+  for (const look of LOOKS) {
+    test(`Copy reveals on hover or focus and keeps its size at ${viewport.width} px in ${look}`, async ({ browser }) => {
+      const { page, close } = await open(browser, look, {
+        viewport,
+        reducedMotion: 'reduce',
+        permissions: ['clipboard-read', 'clipboard-write'],
+      });
+      try {
+        await page.evaluate(() => document.fonts.ready);
+        const key = page.getByRole('link', { name: /^Run a what-if in the demo/ });
+        const field = page.locator('.lp-install-field');
+        const command = page.getByRole('region', { name: 'Install command' });
+        const copy = page.locator('.lp-copy');
+
+        await expect(copy).toHaveCSS('opacity', '0');
+        await field.hover();
+        await expect(copy).toHaveCSS('opacity', '1');
+        await key.hover();
+        await expect(copy).toHaveCSS('opacity', '0');
+
+        await key.focus();
+        await page.keyboard.press('Tab');
+        await expect(command).toBeFocused();
+        await expect(copy).toHaveCSS('opacity', '1');
+        await page.keyboard.press('Tab');
+        await expect(copy).toBeFocused();
+
+        await expect(command).toHaveCSS('font-size', '18px');
+        const fieldBox = (await field.boundingBox())!;
+        const keyBox = (await key.boundingBox())!;
+        expect(Math.abs(fieldBox.height - keyBox.height)).toBeLessThanOrEqual(2);
+        if (viewport.width === 1440) {
+          expect(Math.abs(fieldBox.y + fieldBox.height / 2 - keyBox.y - keyBox.height / 2)).toBeLessThanOrEqual(4);
+        }
+
+        const initial = await copy.boundingBox();
+        const pageHeight = () => page.evaluate(() => document.documentElement.scrollHeight);
+        const height = await pageHeight();
+        await page.keyboard.press('Enter');
+        await expect(copy).toHaveText('Copied');
+        await expect(page.locator('.lp-copy-status')).toHaveText('The line was copied.');
+        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('npm install paracosm');
+        expect(await copy.boundingBox()).toEqual(initial);
+        expect(await pageHeight()).toBe(height);
+        await expect(copy).toHaveText('Copy');
+        expect(await copy.boundingBox()).toEqual(initial);
+        expect(await pageHeight()).toBe(height);
+      } finally {
+        await close();
+      }
+    });
+
+    test(`Copy is visible on touch at ${viewport.width} px in ${look}`, async ({ browser }) => {
+      const { page, close } = await open(browser, look, { viewport, hasTouch: true, isMobile: true });
+      try {
+        const copy = page.getByRole('button', { name: 'Copy the install command' });
+        await expect(copy).toHaveCSS('opacity', '1');
+        if (viewport.width === 390) {
+          await page.setViewportSize({ width: 320, height: viewport.height });
+          await page.evaluate(() => document.fonts.ready);
+          const field = (await page.locator('.lp-install-field').boundingBox())!;
+          const command = (await page.getByRole('region', { name: 'Install command' }).boundingBox())!;
+          const button = (await copy.boundingBox())!;
+          expect(field.x + field.width).toBeLessThanOrEqual(320);
+          expect(command.x + command.width).toBeLessThanOrEqual(button.x);
+          expect(button.x + button.width).toBeLessThanOrEqual(field.x + field.width);
+          expect(Math.abs(command.y + command.height / 2 - button.y - button.height / 2)).toBeLessThanOrEqual(2);
+        }
+      } finally {
+        await close();
+      }
+    });
+
+    test(`Privacy and Terms open only when requested at ${viewport.width} px in ${look}`, async ({ browser }) => {
+      const { page, close } = await open(browser, look, { base: HOSTED, viewport, reducedMotion: 'reduce' });
+      try {
+        await page.evaluate(() => document.fonts.ready);
+        const privacy = page.locator('#privacy details');
+        const terms = page.locator('#terms details');
+        const privacyText = privacy.locator('p').first();
+        if (viewport.width === 1440) {
+          const note = privacy.locator('.lp-legal-note');
+          const lines = await note.evaluate(el =>
+            el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight),
+          );
+          expect(lines, 'the desktop Privacy summary fits on one line').toBeCloseTo(1);
+        }
+        await expect(privacy).toHaveJSProperty('open', false);
+        await expect(terms).toHaveJSProperty('open', false);
+        await expect(privacyText).toBeHidden();
+        await expect(terms.locator('p').first()).toBeHidden();
+        const pageHeight = () => page.evaluate(() => document.documentElement.scrollHeight);
+        const closedHeight = await pageHeight();
+
+        const bar = page.getByRole('region', { name: 'Analytics choices' });
+        await bar.getByRole('link', { name: 'How each tool works' }).click();
+        await expect(page).toHaveURL(/\/#privacy$/);
+        await expect(privacy).toHaveJSProperty('open', true);
+        await expect(privacyText).toBeInViewport();
+        const textHeight = await privacy.evaluate(el => {
+          const first = el.querySelector('p')!.getBoundingClientRect();
+          const last = Array.from(el.querySelectorAll('p')).at(-1)!.getBoundingClientRect();
+          return last.bottom - first.top;
+        });
+        expect(closedHeight).toBeLessThanOrEqual(await pageHeight() - Math.floor(textHeight));
+
+        await page.reload();
+        await expect(privacy).toHaveJSProperty('open', true);
+        await expect(privacyText).toBeInViewport();
+        await bar.getByRole('button', { name: 'Reject all' }).click();
+        await privacy.locator('summary').click();
+        await expect(privacy).toHaveJSProperty('open', false);
+        const footer = page.getByRole('navigation', { name: 'Footer' });
+        await footer.getByRole('link', { name: 'Privacy', exact: true }).click();
+        await expect(privacy).toHaveJSProperty('open', true);
+        await footer.getByRole('link', { name: 'Terms', exact: true }).click();
+        await expect(page).toHaveURL(/\/#terms$/);
+        await expect(terms).toHaveJSProperty('open', true);
+        await page.reload();
+        await expect(terms).toHaveJSProperty('open', true);
+        await expect(terms.locator('p').first()).toBeInViewport();
+      } finally {
+        await close();
+      }
+    });
+
+    test(`the nameplate mark shares the header motion at ${viewport.width} px in ${look}`, async ({ browser }) => {
+      const { page, close } = await open(browser, look, { viewport, reducedMotion: 'no-preference' });
+      try {
+        await page.evaluate(() => document.fonts.ready);
+        const nameplate = page.locator('.lp-first p.lp-nameplate[translate="no"]');
+        const mark = nameplate.locator('svg');
+        await expect(mark).toBeVisible();
+        await expect(mark).toHaveAttribute('aria-hidden', 'true');
+        const cap = await nameplate.evaluate(el => {
+          const cap = document.createElement('span');
+          cap.style.cssText = 'display:inline-block;height:1cap';
+          el.append(cap);
+          const height = cap.getBoundingClientRect().height;
+          cap.remove();
+          return height;
+        });
+        expect(Math.abs((await mark.boundingBox())!.height - cap)).toBeLessThanOrEqual(1);
+        // The nameplate's mark breathes with the one header's mark, under 5
+        // seconds after load, and both are at rest after it.
+        const orbit = mark.locator('.pc-orbit line').first();
+        const headerSpoke = page.locator('.sh-bar .sh-mark .sh-spoke').first();
+        await expect(headerSpoke).toHaveCSS('animation-name', 'sh-spoke-breathe');
+        await expect(orbit).toHaveCSS('animation-name', 'sh-spoke-breathe');
+        await expect(orbit).toHaveCSS('animation-duration', await headerSpoke.evaluate(el => getComputedStyle(el).animationDuration));
+        await expect(orbit).toHaveCSS('animation-name', 'none', { timeout: 6_000 });
+        await expect(headerSpoke).toHaveCSS('animation-name', 'none');
+        expect(await mark.evaluate(el => el.getAnimations({ subtree: true }))).toEqual([]);
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await page.reload();
+        await expect(mark).toBeVisible();
+        await expect(orbit).toHaveCSS('animation-name', 'none');
+        await expect(headerSpoke).toHaveCSS('animation-name', 'none');
+        expect(await mark.evaluate(el => el.getAnimations({ subtree: true }))).toEqual([]);
       } finally {
         await close();
       }
@@ -616,6 +792,7 @@ test('the key, Copy, the replay and the look switch send their fixed events as t
     await page.evaluate(() => document.dispatchEvent(new Event('release-consent-digest')));
     await expect.poll(async () => (await forwarded(agent)).some(event => event.name === 'lp_replay' && event.props?.action === 'auto_start'), { timeout: 12_000 }).toBe(true);
     await playKey(page).click();
+    await page.locator('.lp-install-field').hover();
     await page.getByRole('button', { name: 'Copy the install command' }).click();
     await expect(page.locator('.lp-copy-status')).not.toBeEmpty();
     const copyResult = (await page.locator('.lp-copy-status').textContent())?.trim();
@@ -689,6 +866,7 @@ test('a missing or failed saved run: the page says so and the rest of the first 
     await expect(replay(page).locator('.lp-replay-problem')).toHaveText('This copy ships without the saved run. Start a run of your own in the demo.');
     await expect(replay(page).getByRole('link', { name: 'Start a run of your own in the demo' })).toHaveAttribute('href', '/sim');
     await expect(replay(page).locator('.lp-controls')).toBeHidden();
+    await page.locator('.lp-install-field').hover();
     await page.getByRole('button', { name: 'Copy the install command' }).click();
     await expect(page.locator('.lp-copy-status')).not.toBeEmpty();
     await page.getByRole('button', { name: 'Switch to the light look' }).click();
@@ -741,7 +919,8 @@ for (const viewport of VIEWPORTS) {
         stops.push(stop);
       }
       const names = stops.map(stop => stop.name);
-      expect(names).toEqual(expect.arrayContaining(['Copy the install command', 'Paracosm on npm', 'Play', 'Turns']));
+      expect(names.slice(0, 2)).toEqual(['Install command', 'Copy the install command']);
+      expect(names).toEqual(expect.arrayContaining(['Paracosm on npm', 'Play', 'Turns']));
       // Keys that share a row may sit a few pixels apart; a key shown higher
       // up the page than the one before it moves focus backwards.
       for (let i = 1; i < stops.length; i++) {
@@ -753,3 +932,71 @@ for (const viewport of VIEWPORTS) {
     }
   });
 }
+
+// Review findings on the install line and the nameplate mark (pull request #381).
+test('Copy stays visible on a device that has a touchscreen as well as a mouse', async ({ request }) => {
+  // A laptop with a touchscreen and a mouse reports a fine primary pointer, so
+  // the hover-only rule applied there and a tap could not reach the hidden key.
+  // Playwright cannot report a fine primary pointer beside a coarse one, so
+  // this reads the served stylesheet: every rule that hides Copy must exclude
+  // devices with any coarse pointer.
+  const sheet = await request.get(`${BASE}/brand/landing.css`);
+  expect(sheet.status(), 'the server sends the landing stylesheet the page links').toBe(200);
+  expect(sheet.headers()['content-type']).toContain('text/css');
+  const css = await sheet.text();
+  const hiding = [...css.matchAll(/@media([^{]+)\{[^@]*?\.lp-copy\s*\{[^}]*opacity:\s*0/g)].map(match => match[1].trim());
+  expect(hiding.length, 'one media rule hides Copy until hover or focus').toBe(1);
+  expect(hiding[0].replace(/\s+/g, '')).toContain('not(any-pointer:coarse)');
+});
+
+test('the nameplate mark has a size in a browser without the cap unit', async ({ request }) => {
+  // Safari before 17.2 drops both cap declarations; with nothing before them
+  // the inline SVG fell back to its default replaced size and stretched the row.
+  const sheet = await request.get(`${BASE}/brand/landing.css`);
+  expect(sheet.status(), 'the server sends the landing stylesheet the page links').toBe(200);
+  expect(sheet.headers()['content-type']).toContain('text/css');
+  const css = await sheet.text();
+  const rule = css.match(/\.lp-hero-mark\s*\{([^}]*)\}/);
+  expect(rule, 'the stylesheet sizes the nameplate mark').not.toBeNull();
+  const declarations = rule![1].replace(/\/\*[\s\S]*?\*\//g, '').split(';').map(part => part.trim()).filter(Boolean);
+  const firstWidth = declarations.findIndex(part => /^width\s*:/.test(part));
+  const firstHeight = declarations.findIndex(part => /^height\s*:/.test(part));
+  expect(declarations[firstWidth], 'a width in em comes before the cap width').toMatch(/^width\s*:\s*[\d.]+em$/);
+  expect(declarations[firstHeight], 'a height in em comes before the cap height').toMatch(/^height\s*:\s*[\d.]+em$/);
+  expect(declarations.slice(firstWidth + 1).some(part => /^width\s*:\s*1cap$/.test(part))).toBe(true);
+  expect(declarations.slice(firstHeight + 1).some(part => /^height\s*:\s*1cap$/.test(part))).toBe(true);
+});
+
+test('a refused copy says so, leaves the row under it clickable and clears by itself', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'dark', {
+    viewport: { width: 1440, height: 900 },
+    reducedMotion: 'reduce',
+    beforeGoto: async (p) => {
+      await p.addInitScript(() => {
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: { writeText: () => Promise.reject(new Error('refused')) },
+        });
+      });
+    },
+  });
+  try {
+    const field = page.locator('.lp-install-field');
+    await field.hover();
+    await page.locator('.lp-copy').click();
+    const note = page.locator('.lp-copy-status');
+    await expect(note).toHaveText('The browser did not copy the line. Select it and copy it.');
+    const link = page.locator('.lp-trust a').first();
+    const box = (await link.boundingBox())!;
+    const hit = await page.evaluate(([x, y]) => {
+      const element = document.elementFromPoint(x, y);
+      return element ? (element.closest('a') ? 'link' : element.className || element.tagName) : null;
+    }, [box.x + box.width / 2, box.y + box.height / 2]);
+    expect(hit, 'the row under the install line takes the click while the note shows').toBe('link');
+    await expect(note).toBeEmpty({ timeout: 10_000 });
+    await expect(note).not.toHaveClass(/lp-refused/);
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});

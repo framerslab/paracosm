@@ -24,6 +24,29 @@ Orders are optional in `actors[].instructions` on `POST /setup` and in `leader.i
 
 Host-paid `/setup` and `/simulate` requests limit written orders to 400 UTF-16 code units. If the remaining text is blank, the engine fills it. The Digital Twin endpoint returns **400** when supplied orders exceed 400 UTF-16 code units.
 
+## Dashboard run stream and Stop
+
+`GET /events` opens a run with `active_scenario`. An accepted dashboard run
+can include `payer` on that frame. Its values are `host` for a hosted run paid
+by the service, `own` for a visitor-key run and `server` for a server-paid
+run. A missing value means the payer is unknown. Reconnecting reads the
+same run facts.
+
+An `outcome` payload can include `barCheck`, the recorded trait threshold
+and bold-option decision check. Watch uses that field as soon as it arrives.
+For older streams without it, Watch can read the recorded check from the
+leader's result artifact using the leader, turn and event index.
+
+`POST /clear` accepts an optional JSON field `stop`. With
+`{"runKey":"<run key>","stop":true}`, it stops the caller's current run if it
+is still in flight. Success returns HTTP 200 with
+`{"cleared":true,"runKey":"<run key>"}`. If that run has finished, the server
+keeps it and returns HTTP 200 with `{"cleared":false,"reason":"ended"}`.
+A replaced or absent run answers with `not_current` or `no_run`. The page
+that confirmed a matching Stop keeps the turns it already received
+available to read and replay. A request without `stop` uses ordinary Clear,
+which can also remove a finished run.
+
 ## Run history in `hosted_demo` mode
 
 In `hosted_demo` mode the run-history routes are off unless `PARACOSM_ENABLE_RUN_HISTORY_ROUTES=true` turns them on. With them on, each visitor reaches their own runs:
