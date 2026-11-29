@@ -288,7 +288,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart }: Interven
       // Forget my keys may have run while /clear was out.
       const providerKeys = sessionProviderKeys(readTabKeyOverrides());
       if (visitorKeyTransportError(providerKeys)) {
-        reportFailure(RUN_ERROR);
+        reportFailure(CONNECTION_ERROR);
         return;
       }
       const res = await fetch('/api/quickstart/simulate-intervention', {

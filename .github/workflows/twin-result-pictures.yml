@@ -8,6 +8,7 @@ on:
       - src/dashboard/src/components/digital-twin/InterventionDemoCard*
       - src/dashboard/src/components/quickstart/QuickstartView.tsx
       - src/runtime/orchestrator/index.ts
+      - tests/runtime/orchestrator-output.test.ts
       - tests-e2e/specs/digital-twin-events.spec.ts
       - .github/workflows/twin-result-pictures.yml
 
