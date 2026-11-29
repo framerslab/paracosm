@@ -171,15 +171,36 @@ function textField(value: unknown, max: number, path: string, skipped: Skipped):
   return clip(value, max) || undefined;
 }
 
+/** A list as the block prints it: the items kept and, when the list was cut, how many it held. */
+interface KeptList<T> {
+  items: T[];
+  /** The input's length, when items past the limit were not printed. */
+  of?: number;
+}
+
+/** " (the first 12 of 15)" for a list cut at its limit, so a model never reads a prefix as the whole list. */
+function countNote(list: KeptList<unknown>, how = ''): string {
+  return list.of === undefined ? '' : ` (the first ${list.items.length} of ${list.of}${how})`;
+}
+
+/** The kept items and, when the read stopped before the end of `value`, its length; names the cut in `skipped`. */
+function kept<T>(items: T[], read: number, value: readonly unknown[], path: string, skipped: Skipped): KeptList<T> | undefined {
+  if (items.length === 0) return undefined;
+  if (read >= value.length) return { items };
+  skipped.add(`${path} beyond ${items.length}`);
+  return { items, of: value.length };
+}
+
 /** A list of caller strings, each on one line and cut, at most `max` of them. */
-function stringList(value: unknown, max: number, path: string, skipped: Skipped): string[] | undefined {
+function stringList(value: unknown, max: number, path: string, skipped: Skipped): KeptList<string> | undefined {
   if (value === undefined || value === null) return undefined;
   if (!Array.isArray(value)) {
     skipped.add(path);
     return undefined;
   }
   const out: string[] = [];
-  for (let i = 0; i < value.length && i < READ_MAX && out.length < max; i++) {
+  let i = 0;
+  for (; i < value.length && i < READ_MAX && out.length < max; i++) {
     const item = value[i];
     if (typeof item !== 'string') {
       skipped.add(`${path}[${i}]`);
@@ -188,30 +209,31 @@ function stringList(value: unknown, max: number, path: string, skipped: Skipped)
     const text = clip(item, LIMIT.item);
     if (text) out.push(text);
   }
-  return out.length > 0 ? out : undefined;
+  return kept(out, i, value, path, skipped);
 }
 
 /** A list of records, each read by `read`, at most `max` of them. */
 function recordList(
   value: unknown, max: number, path: string, skipped: Skipped,
-  read: (item: Record<string, unknown>, path: string) => Record<string, unknown> | undefined,
-): Array<Record<string, unknown>> | undefined {
+  read: (item: Record<string, unknown>, path: string) => Record<string, unknown>,
+): KeptList<Record<string, unknown>> | undefined {
   if (value === undefined || value === null) return undefined;
   if (!Array.isArray(value)) {
     skipped.add(path);
     return undefined;
   }
   const out: Array<Record<string, unknown>> = [];
-  for (let i = 0; i < value.length && i < READ_MAX && out.length < max; i++) {
+  let i = 0;
+  for (; i < value.length && i < READ_MAX && out.length < max; i++) {
     const item = value[i];
     if (!isRecord(item)) {
       skipped.add(`${path}[${i}]`);
       continue;
     }
-    const read_ = read(item, `${path}[${i}]`);
-    if (read_ && Object.keys(read_).length > 0) out.push(read_);
+    const fields = read(item, `${path}[${i}]`);
+    if (Object.keys(fields).length > 0) out.push(fields);
   }
-  return out.length > 0 ? out : undefined;
+  return kept(out, i, value, path, skipped);
 }
 
 function finite(value: unknown): value is number {
@@ -289,11 +311,17 @@ function readPersonality(value: unknown, skipped: Skipped): { hexaco?: string; o
     other.push([clip(key, LIMIT.traitKey), v]);
   }
   other.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  const kept = other.slice(0, LIST_MAX.otherTraits);
+  const traits: KeptList<[string, number]> = { items: other.slice(0, LIST_MAX.otherTraits) };
+  if (other.length > LIST_MAX.otherTraits) {
+    traits.of = other.length;
+    skipped.add(`subject.personality beyond ${LIST_MAX.otherTraits} other traits`);
+  }
   return {
     ...(hexaco.length > 0 ? { hexaco: `- Personality (HEXACO, 0 to 1): ${hexaco.join(', ')}` } : {}),
     // Written pair by pair so a key that reads as a number keeps its sorted place.
-    ...(kept.length > 0 ? { other: `- Other traits: {${kept.map(([k, v]) => `${jsonLine(k)}:${JSON.stringify(v)}`).join(',')}}` } : {}),
+    ...(traits.items.length > 0
+      ? { other: `- Other traits: {${traits.items.map(([k, v]) => `${jsonLine(k)}:${JSON.stringify(v)}`).join(',')}}${countNote(traits, ', by key')}` }
+      : {}),
   };
 }
 
@@ -345,14 +373,14 @@ function readSubject(input: unknown, skipped: Skipped): Section | undefined {
   const profile = readProfile(input.profile, skipped);
   if (profile) optional.set('profile', profile);
   const signals = recordList(input.signals, LIST_MAX.signals, 'subject.signals', skipped, (item, path) => readSignal(item, path, skipped));
-  if (signals) optional.set('signals', `- Signals: ${jsonLine(signals)}`);
+  if (signals) optional.set('signals', `- Signals: ${jsonLine(signals.items)}${countNote(signals)}`);
   const markers = recordList(input.markers, LIST_MAX.markers, 'subject.markers', skipped, (item, path) => readMarker(item, path, skipped));
-  if (markers) optional.set('markers', `- Markers: ${jsonLine(markers)}`);
+  if (markers) optional.set('markers', `- Markers: ${jsonLine(markers.items)}${countNote(markers)}`);
   const personality = readPersonality(input.personality, skipped);
   if (personality.hexaco) optional.set('personality', personality.hexaco);
   if (personality.other) optional.set('otherTraits', personality.other);
   const conditions = stringList(input.conditions, LIST_MAX.conditions, 'subject.conditions', skipped);
-  if (conditions) optional.set('conditions', `- Conditions: ${jsonLine(conditions)}`);
+  if (conditions) optional.set('conditions', `- Conditions: ${jsonLine(conditions.items)}${countNote(conditions)}`);
   if (!id && !name && optional.size === 0) return undefined;
   return {
     heading: `SUBJECT: ${headingLabel(name, id)}`,
@@ -378,7 +406,7 @@ function readIntervention(input: unknown, skipped: Skipped): Section | undefined
   const mechanism = textField(input.mechanism, LIMIT.mechanism, 'intervention.mechanism', skipped);
   if (mechanism) optional.set('mechanism', `- Mechanism: ${mechanism}`);
   const targets = stringList(input.targetBehaviors, LIST_MAX.targetBehaviors, 'intervention.targetBehaviors', skipped);
-  if (targets) optional.set('targetBehaviors', `- Target behaviors: ${jsonLine(targets)}`);
+  if (targets) optional.set('targetBehaviors', `- Target behaviors: ${jsonLine(targets.items)}${countNote(targets)}`);
   const duration = input.duration;
   if (isRecord(duration)) {
     skipped.unknownKeys(duration, DURATION_KEYS, 'intervention.duration');
@@ -392,7 +420,7 @@ function readIntervention(input: unknown, skipped: Skipped): Section | undefined
     if (finite(adherence.expected)) optional.set('expectedAdherence', `- Expected adherence: ${twoDecimals(adherence.expected)}`);
     else if (adherence.expected !== undefined) skipped.add('intervention.adherenceProfile.expected');
     const risks = stringList(adherence.risks, LIST_MAX.risks, 'intervention.adherenceProfile.risks', skipped);
-    if (risks) optional.set('risks', `- Adherence risks: ${jsonLine(risks)}`);
+    if (risks) optional.set('risks', `- Adherence risks: ${jsonLine(risks.items)}${countNote(risks)}`);
   } else if (adherence !== undefined && adherence !== null) skipped.add('intervention.adherenceProfile');
   if (!id && !name && !description && optional.size === 0) return undefined;
   return {
