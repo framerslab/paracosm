@@ -383,10 +383,15 @@ for (const withObserver of [true, false]) {
     try {
       await ready(page);
       const key = playKey(page);
-      await key.evaluate(el => window.scrollTo({ top: window.scrollY + el.getBoundingClientRect().top, behavior: 'instant' }));
+      const header = await page.locator('.lp-bar').boundingBox();
+      if (!header) throw new Error('the sticky header has no box');
+      await key.evaluate((el, headerHeight) => {
+        const button = el.getBoundingClientRect();
+        const inset = (headerHeight - button.height) / 2;
+        window.scrollTo({ top: window.scrollY + button.top - inset, behavior: 'instant' });
+      }, header.height);
       await expect(key).toBeInViewport({ ratio: 1 });
       const button = await key.boundingBox();
-      const header = await page.locator('.lp-bar').boundingBox();
       expect(button && header && button.y + button.height <= header.y + header.height).toBe(true);
       await page.waitForTimeout(2_750);
       expect(await frameOf(page)).toBe(0);
