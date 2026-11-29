@@ -423,11 +423,21 @@ export class WorldModel {
   /**
    * Simulate an intervention applied to a subject within this world.
    *
-   * Sugar over {@link WorldModel.simulate} that names the digital-twin
-   * pattern: a subject (a person, organization, system, or biological
-   * entity) is held constant, an intervention (a treatment, policy, or
-   * action) is applied, and the leader drives the run. The returned
-   * RunArtifact carries `subject` and `intervention` for traceability.
+   * The digital-twin form of {@link WorldModel.simulate}: a subject (a
+   * person, an organization, a system) is held constant, an intervention
+   * (a treatment, a policy, a product change) is applied, and the actor
+   * drives the run. The run's departments read both in their system text,
+   * the actor in each decision request (its session keeps the block once,
+   * and a later decision prompt names them in one line) and the Event
+   * Director in each prompt, and the first played turn's department
+   * prompts open with one sentence naming them. The run's start (the
+   * commander's system text, its opening message and the promotions)
+   * reads neither, so two arms from one seed and one actor start alike.
+   * The returned RunArtifact records `subject` and `intervention`
+   * verbatim, and
+   * `scenarioExtensions.paracosmInternal.twinContext` holds the block the
+   * models were sent. For a subject's baseline, call `simulate` with the
+   * subject alone. A fork applies only what its own call passes.
    *
    * @param opts Options bag containing the subject, intervention, actor,
    * and normal simulation settings.
@@ -439,8 +449,12 @@ export class WorldModel {
    *
    * const wm = await WorldModel.fromJson(scenarioJson);
    * const artifact = await wm.intervene({
-   *   subject: { id: 'company', kind: 'organization', attributes: { headcount: 100 } },
-   *   intervention: { id: 'layoff', kind: 'policy', description: '25% RIF', parameters: { percent: 25 } },
+   *   subject: { id: 'northwind', name: 'Northwind', profile: { headcount: 100 } },
+   *   intervention: {
+   *     id: 'layoff', name: 'Reduction in force',
+   *     description: 'A 25% reduction in force across all departments.',
+   *     category: 'policy',
+   *   },
    *   actor: leader,
    *   maxTurns: 4,
    * });

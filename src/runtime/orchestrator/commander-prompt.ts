@@ -483,6 +483,14 @@ export interface CommanderTurnPromptArgs {
   /** The leader's decision rule for this event (see {@link buildDecisionRule}), or "". */
   decisionRule?: string;
   labels?: Partial<ScenarioLabels>;
+  /**
+   * A digital-twin run's block for its subject and intervention, or the
+   * one-line reminder while the session's history holds the block
+   * (`twinForDecision` in twin-context.ts), printed after the event's
+   * description with a blank line each side. Absent, the prompt is a plain
+   * run's.
+   */
+  twinContext?: string;
 }
 
 /**
@@ -511,7 +519,7 @@ export function buildCommanderTurnPrompt(a: CommanderTurnPromptArgs): string {
   const fields = withBar ? `selectedOptionId, ${BAR_DEPARTURE_FIELD}, decision, and rationale` : 'selectedOptionId, decision, and rationale';
   return `TURN ${a.turn}${a.eventLabel}, ${w.TimeUnit} ${a.time}: ${a.title}
 
-${a.description}
+${a.description}${a.twinContext ? `\n\n${a.twinContext}` : ''}
 ${a.trajectoryCue ? `\n${a.trajectoryCue}\n` : ''}
 DEPARTMENT REPORTS:
 ${a.summaries}

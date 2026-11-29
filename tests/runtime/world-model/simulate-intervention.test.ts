@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { WorldModel } from '../../../src/runtime/world-model/index.js';
 import { marsScenario } from '../../../src/engine/scenarios/index.js';
 import type { ActorConfig } from '../../../src/runtime/orchestrator/index.js';
+import { SubjectConfigSchema, InterventionConfigSchema } from '../../../src/engine/schema/index.js';
 import type { SubjectConfig, InterventionConfig, RunArtifact } from '../../../src/engine/schema/index.js';
 import type { SimulateOptions } from '../../../src/api/types.js';
 
@@ -20,18 +21,19 @@ const LEADER: ActorConfig = {
   instructions: '',
 };
 
-const SUBJECT: SubjectConfig = {
+// Each parsed by its schema, which refuses a field it does not have.
+const SUBJECT: SubjectConfig = SubjectConfigSchema.strict().parse({
   id: 'subject-1',
-  kind: 'organization',
-  attributes: { headcount: 100, runwayMonths: 18 },
-} as unknown as SubjectConfig;
+  name: 'Northwind',
+  profile: { headcount: 100, runwayMonths: 18 },
+});
 
-const INTERVENTION: InterventionConfig = {
+const INTERVENTION: InterventionConfig = InterventionConfigSchema.strict().parse({
   id: 'layoff-25pct',
-  kind: 'policy',
+  name: 'Reduction in force',
   description: '25% reduction in force across all departments',
-  parameters: { percent: 25 },
-} as unknown as InterventionConfig;
+  category: 'policy',
+});
 
 test('WorldModel.intervene forwards subject and intervention into simulate options', async () => {
   const wm = WorldModel.fromScenario(marsScenario);

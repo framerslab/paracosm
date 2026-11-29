@@ -95,6 +95,7 @@ import type { ActorConfig } from '../../engine/types.js';
 import type { ResolvedEconomicsProfile } from '../economics/economics-profile.js';
 import { projectSystemBags } from '../io/world-snapshot.js';
 import { ageInYears } from '../../engine/core/time-unit.js';
+import { buildTwinContext, twinForDecision } from './twin-context.js';
 export type { ActorConfig };
 
 
@@ -488,15 +489,19 @@ export interface RunOptions extends RuntimeCredentialOptions {
    */
   signal?: AbortSignal;
   /**
-   * Subject being simulated (digital-twin person, game character,
-   * etc.). Passed through verbatim to `RunArtifact.subject`.
-   * Turn-loop mode does not consume this semantically; future
-   * batch-trajectory executor will.
+   * The subject of the run (a person, an organization, a character). The
+   * turn loop prints it, with the intervention, in a block that each
+   * department's system text, each decision request and each Event Director
+   * prompt carry, and records it verbatim on `RunArtifact.subject`. Alone,
+   * without an intervention, it is the subject's baseline. The run's start
+   * (the commander's system text, its opening message and the promotions)
+   * reads neither. A fork applies only what its own call passes.
    */
   subject?: SubjectConfig;
   /**
-   * Intervention being tested on the subject. Passed through verbatim to
-   * `RunArtifact.intervention`. Turn-loop ignores; batch modes consume.
+   * The change tested on the subject (a treatment, a policy, a product
+   * change). The turn loop prints it in the same block as the subject and
+   * records it verbatim on `RunArtifact.intervention`.
    */
   intervention?: InterventionConfig;
   /**
@@ -740,6 +745,28 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
       }, leader, sc);
   // When forking, start the turn loop after the snapshot's turn.
   const firstTurn = opts._resumeFrom ? opts._resumeFrom.turn + 1 : 1;
+  // A digital-twin run's subject and intervention, as its prompts carry them
+  // (twin-context.ts): each department's system text and each director
+  // prompt get the block, each decision request holds it once (the
+  // commander's session keeps its history, so a decision prompt carries the
+  // block only while that history lacks it, and a one-line reminder
+  // otherwise), and the first played turn's department prompts the framing
+  // sentence. A run given neither gets no
+  // block and sends a plain run's prompts. The run's start (the commander's
+  // system text, its opening message and the promotions) reads no block, so
+  // two arms from one seed and one actor promote the same heads.
+  // The block names the time of the first played turn, as the turn's prompts
+  // write it ("Week 1"), so a model can tell when an intervention's duration ends.
+  const twinStart = buildTimeSchedule(startTime, maxTurns, timePerTurn)[firstTurn - 1] ?? startTime;
+  const twin = buildTwinContext(opts.subject, opts.intervention, { start: `${scenarioWords(sc.labels).TimeUnit} ${twinStart}` });
+  const twinContext = twin.context;
+  if (twin.skipped.length > 0) {
+    console.warn(`[twin] Not applied, outside the schema or of the wrong type: ${twin.skipped.join(', ')}`);
+  }
+  // Set when a request that carries the block is sent, so the artifact
+  // records the block only for a run whose models were given it.
+  let twinSent = false;
+
   // Per-turn kernel snapshots captured when opts.captureSnapshots is on.
   // Populates RunArtifact.scenarioExtensions.kernelSnapshotsPerTurn.
   const kernelSnapshotsPerTurn: import('../../engine/core/snapshot.js').KernelSnapshot[] = [];
@@ -986,7 +1013,7 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
     // every subsequent one hit the provider's prefix cache at 0.1x
     // billed rate on Anthropic. Combined across 5 depts x ~12 calls,
     // this is the single largest savings in the sim pipeline.
-    const deptSystemPrompt = `${GENERAL_AUDIENCE_GUIDANCE}\n\n${cfg.instructions}${forgeGuidance}`;
+    const deptSystemPrompt = `${GENERAL_AUDIENCE_GUIDANCE}\n\n${cfg.instructions}${forgeGuidance}${twinContext ? `\n\n${twinContext.block}` : ''}`;
     const a = agent({
       provider,
       model: modelConfig.departments || cfg.defaultModel,
@@ -1164,6 +1191,7 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
         departments: sc.departments.filter(d => activeDepartments.has(d.id)),
         // The state lines read the units the scenario declares: full morale is "100%".
         world: sc.world,
+        ...(twinContext ? { twinContext: twinContext.block } : {}),
       };
       emit('turn_start', { turn, time, title: 'Director generating...', crisis: '', births: 0, deaths: 0, metrics: preState.metrics });
       // Abort gate: if the client already left during the gap between
@@ -1175,6 +1203,7 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
         turnEvents = [];
       } else {
       const dirInstructions = sc.hooks.directorInstructions?.();
+      if (twinContext) twinSent = true;
       const batch = await director.generateEventBatch(
         dirCtx,
         maxEvents,
@@ -1321,7 +1350,11 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
         const bootstrapDirective = turn === 1
           ? '\n\nTURN 1 IS A BOOTSTRAP TURN. You MUST call forge_tool at least once this turn to contribute a reusable computational tool to the shared toolbox. Later turns will reuse what you forge here. Pick a quantifiable aspect of THIS event (e.g. a risk score, a capacity calculator, a resource allocator) and forge a tool that computes it. Do not skip the forge — the whole run depends on building a toolbox every turn can draw from.\n'
           : '';
-        const ctx = baseCtx + bootstrapDirective + availableToolsBlock;
+        // The first played turn is a milestone in a compiled scenario, written
+        // before the run: the sentence ties its event to the run's subject and
+        // intervention. Turn 1 for a fresh run, the first resumed turn for a fork.
+        const twinFraming = twinContext && turn === firstTurn ? `${twinContext.framing}\n\n` : '';
+        const ctx = twinFraming + baseCtx + bootstrapDirective + availableToolsBlock;
         emit('specialist_start', { turn, time, department: dept, eventIndex: ei });
         // Snapshot the dept's forge bucket index BEFORE the LLM call so we
         // can attribute new forges to this specific specialist completion. The LLM
@@ -1329,6 +1362,8 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
         // it actually forged — captured forges below are authoritative.
         const forgeBucketStart = deptForgeBuckets.get(dept)?.length ?? 0;
         try {
+          // A department's system text carries the block on every call.
+          if (twinContext) twinSent = true;
           // A salvaged report and a fallback are each counted in the run's
           // schemaRetries and go out as a validation_fallback event
           // (sendDepartmentReport).
@@ -1649,6 +1684,9 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
       };
       const decisionRule = buildDecisionRule(ruleArgs);
       const ruleNumbers = decisionRuleNumbers(ruleArgs);
+      // The block once per request: in this prompt while the commander's
+      // kept history lacks it, else the line that points back to it.
+      const decisionTwin = twinForDecision(twinContext, twinContext ? cmdSess.messages() : []);
       const cmdPrompt = buildCommanderTurnPrompt({
         turn,
         time,
@@ -1663,6 +1701,7 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
         effectsText,
         decisionRule,
         labels: sc.labels,
+        twinContext: decisionTwin,
       });
 
       // Abort gate: skip the commander LLM call if the client left
@@ -1675,6 +1714,7 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
         break;
       }
       emit('decision_pending', { turn, time, eventIndex: ei });
+      if (twinContext) twinSent = true;
       const cmdResult = await sendAndValidate({
         session: cmdSess,
         prompt: cmdPrompt,
@@ -2167,6 +2207,9 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
           hexacoBaseline: { ...leader.hexaco },
           hexacoHistory: commanderHexacoHistory,
         },
+        // What the run's models were told about its subject and intervention,
+        // recorded only when a request carried it.
+        ...(twinSent && twinContext ? { twinContext: twinContext.block } : {}),
         turnArtifacts: artifacts,
         finalState: final,
         toolRegistries: toolRegs,

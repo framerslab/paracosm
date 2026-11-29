@@ -429,7 +429,7 @@ Full response: [`output/cookbook/05-output-http-simulate.json`](../output/cookbo
 
 ## 6. `wm.intervene`
 
-Digital-twin pattern: model a single subject under a counterfactual intervention. The artifact's `subject` and `intervention` fields carry the inputs for downstream consumers (LangGraph-style pipelines populate them from their own flow).
+Digital-twin pattern: model a single subject under a counterfactual intervention. The run applies both: its departments, its actor and its Event Director read them in their prompts, and the artifact's `subject` and `intervention` fields record them for downstream consumers.
 
 ### Input
 
@@ -498,7 +498,7 @@ Both `subject` and `intervention` carry through verbatim. Full output: [`output/
 
 ### What just happened
 
-`wm.intervene` is sugar over `wm.simulate` that names the digital-twin pattern in the call site. Turn-loop mode stashes both fields verbatim without semantic consumption; external batch-trajectory executors (LangGraph-style pipelines) populate them from their own flow. The artifact is still a universal `RunArtifact` validated against the same Zod shape every other entry point produces.
+`wm.intervene` is `wm.simulate` with a subject and an intervention, named for the digital-twin pattern at the call site. The turn loop prints both in one block that each department's system text, each decision request and each Event Director prompt carry (a decision prompt whose session already holds the block names them in one line), and the first played turn's department prompts open with one sentence naming them; the run's start (the actor's system text, its opening message and the promotions) reads neither. The artifact records both verbatim, and `scenarioExtensions.paracosmInternal.twinContext` holds the block the models were sent. The output above was captured before the run applied them; it shows the fields the artifact records. The artifact is still a universal `RunArtifact` validated against the same Zod shape every other entry point produces.
 
 ---
 
