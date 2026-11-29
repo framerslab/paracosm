@@ -648,7 +648,14 @@ async function expectReleaseLayout(page: Page, width: number) {
       for (let step = 0; step <= travel && await next.isEnabled(); step++) {
         const left = await row.evaluate(node => node.scrollLeft);
         await next.press('Enter');
-        await expect.poll(() => row.evaluate(node => node.scrollLeft)).toBeGreaterThan(left);
+        await expect.poll(async () => {
+          const { offset, end } = await row.evaluate(node => ({
+            offset: node.scrollLeft,
+            end: node.scrollWidth - node.clientWidth,
+          }));
+          if (end - offset <= 1) return next.isDisabled();
+          return offset > left;
+        }, { message: `${name} advances and updates its arrow at the end` }).toBe(true);
       }
       await expect(next).toBeDisabled();
       await expect(previous).toBeFocused();
@@ -757,8 +764,10 @@ async function readPictureMatrix(page: Page, runKey: string, width: number, look
     await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
     await expect(page.getByRole('button', { name: 'Play from turn 1' })).toBeVisible();
   }
-  const verdict = page.getByText('Stored water protected the colony.', { exact: true });
+  const headline = 'Stored water protected the colony.';
+  const verdict = page.getByRole('main', { name: 'Watch', exact: true }).getByText(headline, { exact: true });
   await expect(verdict).toBeVisible();
+  await expect(page.getByRole('status', { name: 'Notifications' }).getByText(headline, { exact: true })).toHaveCount(0);
   await settle(page.locator('body'));
   if (prior) {
     await verdict.scrollIntoViewIfNeeded();
@@ -824,10 +833,10 @@ for (const [lookIndex, look] of looks.entries()) {
   }
 }
 
-test('the released pair holds its rows, words and controls in both looks', async ({ browser }, info) => {
-  test.setTimeout(420_000);
-  for (const [index, look] of looks.entries()) {
-    const playing = await openPair(browser, host, 390, look, 180 + index + info.retry * 2, 'reduce', false, true);
+for (const [index, look] of looks.entries()) {
+  test(`the released pair holds its rows, words and controls in ${look}`, async ({ browser }, info) => {
+    test.setTimeout(180_000);
+    const playing = await openPair(browser, host, 390, look, 180 + index * 4 + info.retry, 'reduce', false, true);
     const { page, context, runKey } = playing;
     try {
       await paintTurn3(page, runKey);
@@ -881,8 +890,8 @@ test('the released pair holds its rows, words and controls in both looks', async
       await page.request.post('/clear');
       await context.close();
     }
-  }
-});
+  });
+}
 
 test('compares the published pair pictures', async ({ page }) => {
   test.skip(!comparePictures, 'The published picture comparison runs after the capture upload.');
