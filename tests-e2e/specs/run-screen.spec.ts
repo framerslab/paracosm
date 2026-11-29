@@ -767,7 +767,20 @@ async function readPictureMatrix(page: Page, runKey: string, width: number, look
   const headline = 'Stored water protected the colony.';
   const verdict = page.getByRole('main', { name: 'Watch', exact: true }).getByText(headline, { exact: true });
   await expect(verdict).toBeVisible();
-  await expect(page.getByRole('status', { name: 'Notifications' }).getByText(headline, { exact: true })).toHaveCount(0);
+  if (!prior) {
+    const collapse = page.getByRole('button', { name: 'Collapse verdict' });
+    const exportMd = page.getByRole('button', { name: 'Copy verdict as markdown' });
+    await expect(collapse).toBeVisible();
+    await expect(exportMd).toBeVisible();
+    const close = (await collapse.boundingBox())!;
+    const copy = (await exportMd.boundingBox())!;
+    const overlapWidth = Math.min(close.x + close.width, copy.x + copy.width) - Math.max(close.x, copy.x);
+    const overlapHeight = Math.min(close.y + close.height, copy.y + copy.height) - Math.max(close.y, copy.y);
+    expect(overlapWidth <= 0 || overlapHeight <= 0, 'Collapse and Export MD have separate targets').toBe(true);
+  }
+  const notifications = page.getByRole('status', { name: 'Notifications' });
+  await expect(notifications.getByText('Saved to cache', { exact: true })).toBeVisible();
+  await expect(notifications.getByRole('button', { name: 'Dismiss' })).toHaveCount(0, { timeout: 16_000 });
   await settle(page.locator('body'));
   if (prior) {
     await verdict.scrollIntoViewIfNeeded();
