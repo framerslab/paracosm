@@ -690,13 +690,18 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
     // hid an actionable shape mismatch behind a generic message.
     const zodIssues = (details.err as { validationErrors?: { issues?: Array<{ path?: unknown[]; message?: string; code?: string }> } } | undefined)?.validationErrors?.issues;
     const issueSummary = Array.isArray(zodIssues) && zodIssues.length > 0
-      ? zodIssues.slice(0, 5).map(i => `${(i.path ?? []).join('.') || '<root>'}:${i.code ?? ''}=${i.message ?? ''}`).join(' | ')
+      // A message can quote the value a model wrote, so a twin run's line keeps the path and the code alone.
+      ? zodIssues.slice(0, 5).map(i => `${(i.path ?? []).join('.') || '<root>'}:${i.code ?? ''}${twinContext ? '' : `=${i.message ?? ''}`}`).join(' | ')
       : '';
     const headline = (details.err as { message?: string })?.message ?? String(details.err);
     console.warn(
       `  [${site}] SCHEMA FALLBACK on ${details.schemaName ?? '<unknown>'}: ${headline}` +
       (issueSummary ? `\n    issues: ${issueSummary}` : '') +
-      `\n    raw[:600]: ${details.rawText.slice(0, 600).replace(/\n/g, '\\n')}`,
+      // A twin run's replies can repeat its subject, which the caller wrote,
+      // so its line leaves the reply out; the event below still carries it.
+      (twinContext
+        ? `\n    raw: left out in a twin run (${details.rawText.length} characters)`
+        : `\n    raw[:600]: ${details.rawText.slice(0, 600).replace(/\n/g, '\\n')}`),
     );
     emit('validation_fallback', validationFallbackData(site, details));
   };
@@ -1279,7 +1284,9 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
       // (from inside parallel dept calls) is attributed to the right slot.
       currentEmitContext = { turn, time, eventIndex: ei };
 
-      console.log(`  Event ${ei + 1}/${turnEvents.length}: ${event.title} (${event.category})`);
+      // A twin run's event titles can repeat its subject, which the caller
+      // wrote, so its log line leaves the title out.
+      console.log(`  Event ${ei + 1}/${turnEvents.length}: ${twinContext ? '' : `${event.title} `}(${event.category})`);
       emit('event_start', { turn, time, eventIndex: ei, totalEvents: turnEvents.length, title: event.title, description: event.description?.slice(0, 200), category: event.category, emergent: !milestone, turnSummary: event.turnSummary, pacing: batchPacing, aiWrittenFields });
       turnEventTitles.push(event.title);
 
@@ -1732,7 +1739,13 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
       }
       const decisionAiWrittenFields: DecisionAuthorship = decisionFallback ? [] : ['decision', 'rationale', 'reasoning'];
       const decision = Object.assign(decisionParsed as unknown as CommanderDecision, { aiWrittenFields: decisionAiWrittenFields });
-      console.log(`  [commander] ${decision.decision.slice(0, 120)}...`);
+      // A twin run's decision text can repeat its subject, which the caller
+      // wrote, so its log line names the chosen option alone, and only when
+      // it is one of the event's own option ids.
+      const loggedOption = event.options.some(o => o.id === decision.selectedOptionId) ? decision.selectedOptionId : 'no option of the event';
+      console.log(twinContext
+        ? `  [commander] turn ${turn} event ${ei + 1}: chose ${loggedOption}`
+        : `  [commander] ${decision.decision.slice(0, 120)}...`);
       emit('decision_made', {
         turn, time,
         decision: decision.decision,
