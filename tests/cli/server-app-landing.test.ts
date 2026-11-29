@@ -200,8 +200,10 @@ test("the landing page's structured data parses and every FAQ entry has an answe
       mainEntity?: Array<{ name?: string; acceptedAnswer?: { text?: string } }>;
     },
   );
-  const software = blocks.find((block) => block['@type'] === 'SoftwareApplication');
-  assert.equal(software?.description, LANDING_DESCRIPTION);
+  for (const type of ['SoftwareApplication', 'TechArticle', 'WebSite']) {
+    const entry = blocks.find((block) => block['@type'] === type);
+    assert.equal(entry?.description, LANDING_DESCRIPTION, `${type} describes divergent timelines`);
+  }
 
   const faq = blocks.find((block) => block['@type'] === 'FAQPage');
 

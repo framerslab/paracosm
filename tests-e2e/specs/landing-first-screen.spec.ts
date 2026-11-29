@@ -136,7 +136,7 @@ for (const viewport of VIEWPORTS) {
         await expect(h1).toHaveAttribute('tabindex', '-1');
         await expect(h1).toHaveAttribute('data-text', 'heading');
         await expect(page).toHaveTitle(TITLE);
-        await expect(page.locator('.lp-first p[translate="no"]')).toHaveText('PARACOSM');
+        await expect(page.locator('.lp-first p.lp-nameplate[translate="no"]')).toHaveText('PARACOSM');
         await expect(page.getByRole('heading', { name: 'PARACOSM', exact: true })).toHaveCount(0);
         expect((await page.locator('.lp-lead').textContent())?.trim()).toBe(LEAD);
 
@@ -240,16 +240,16 @@ for (const viewport of VIEWPORTS) {
         const command = page.getByRole('region', { name: 'Install command' });
         const copy = page.locator('.lp-copy');
 
-        await expect(copy).toBeHidden();
+        await expect(copy).toHaveCSS('opacity', '0');
         await field.hover();
-        await expect(copy).toBeVisible();
+        await expect(copy).toHaveCSS('opacity', '1');
         await key.hover();
-        await expect(copy).toBeHidden();
+        await expect(copy).toHaveCSS('opacity', '0');
 
         await key.focus();
         await page.keyboard.press('Tab');
         await expect(command).toBeFocused();
-        await expect(copy).toBeVisible();
+        await expect(copy).toHaveCSS('opacity', '1');
         await page.keyboard.press('Tab');
         await expect(copy).toBeFocused();
 
@@ -282,7 +282,7 @@ for (const viewport of VIEWPORTS) {
       const { page, close } = await open(browser, look, { viewport, hasTouch: true, isMobile: true });
       try {
         const copy = page.getByRole('button', { name: 'Copy the install command' });
-        await expect(copy).toBeVisible();
+        await expect(copy).toHaveCSS('opacity', '1');
         if (viewport.width === 390) {
           await page.setViewportSize({ width: 320, height: viewport.height });
           await page.evaluate(() => document.fonts.ready);
@@ -306,6 +306,13 @@ for (const viewport of VIEWPORTS) {
         const privacy = page.locator('#privacy details');
         const terms = page.locator('#terms details');
         const privacyText = privacy.locator('p').first();
+        if (viewport.width === 1440) {
+          const note = privacy.locator('.lp-legal-note');
+          const lines = await note.evaluate(el =>
+            el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight),
+          );
+          expect(lines, 'the desktop Privacy summary fits on one line').toBeCloseTo(1);
+        }
         await expect(privacy).toHaveJSProperty('open', false);
         await expect(terms).toHaveJSProperty('open', false);
         await expect(privacyText).toBeHidden();
@@ -349,7 +356,7 @@ for (const viewport of VIEWPORTS) {
       const { page, close } = await open(browser, look, { viewport, reducedMotion: 'no-preference' });
       try {
         await page.evaluate(() => document.fonts.ready);
-        const nameplate = page.locator('.lp-first p[translate="no"]');
+        const nameplate = page.locator('.lp-first p.lp-nameplate[translate="no"]');
         const mark = nameplate.locator('svg');
         await expect(mark).toBeVisible();
         await expect(mark).toHaveAttribute('aria-hidden', 'true');
@@ -901,7 +908,8 @@ for (const viewport of VIEWPORTS) {
         stops.push(stop);
       }
       const names = stops.map(stop => stop.name);
-      expect(names).toEqual(expect.arrayContaining(['Copy the install command', 'Paracosm on npm', 'Play', 'Turns']));
+      expect(names.slice(0, 2)).toEqual(['Install command', 'Copy the install command']);
+      expect(names).toEqual(expect.arrayContaining(['Paracosm on npm', 'Play', 'Turns']));
       // Keys that share a row may sit a few pixels apart; a key shown higher
       // up the page than the one before it moves focus backwards.
       for (let i = 1; i < stops.length; i++) {
