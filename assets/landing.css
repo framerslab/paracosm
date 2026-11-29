@@ -1709,6 +1709,9 @@ html.light { color-scheme: light; }
 }
 .lp-hero-mark {
   flex: none;
+  /* The em pair sizes the mark where the cap unit is not supported (Safari before 17.2). */
+  width: 0.73em;
+  height: 0.73em;
   width: 1cap;
   height: 1cap;
 }
@@ -1794,7 +1797,10 @@ html.light { color-scheme: light; }
   touch-action: manipulation;
 }
 .lp-copy:hover { border-color: var(--lp-ink); }
-@media (hover: hover) and (pointer: fine) {
+/* Hidden until hover or focus only where no pointer is coarse: a laptop with a
+   touchscreen and a mouse reports a fine primary pointer, and a tap there must
+   still reach Copy. A browser that cannot read this query shows Copy always. */
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
   /* Keep Copy in the tab order so keyboard focus can reveal it. */
   .lp-install-field:not(:hover):not(:focus-within) .lp-copy {
     opacity: 0;
@@ -1805,6 +1811,8 @@ html.light { color-scheme: light; }
 .lp-copy-status {
   position: absolute;
   z-index: 1;
+  /* The note never takes the clicks of the row it sits over. */
+  pointer-events: none;
   top: 100%;
   inset-inline: 0;
   font: 400 var(--lp-small)/1.4 var(--sans);

@@ -145,6 +145,10 @@
         copyStatus.textContent = 'The browser did not copy the line. Select it and copy it.';
         copyStatus.classList.add('lp-refused');
         send('lp_copy', { what: 'install', result: 'refused' }, true);
+        copyTimer = setTimeout(function () {
+          copyStatus.textContent = '';
+          copyStatus.classList.remove('lp-refused');
+        }, 6000);
       };
       var clipboard = navigator.clipboard;
       if (!clipboard || typeof clipboard.writeText !== 'function') return refused();
