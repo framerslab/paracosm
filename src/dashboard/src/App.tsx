@@ -984,9 +984,10 @@ function AppContent() {
     twinRunKeyRef.current = null;
     setInterventionRunning(null);
     sse.leaveOwnRun();
+    setActiveTab('quickstart');
     toast('error', 'Digital twin failed', message);
     return true;
-  }, [sse, toast]);
+  }, [sse, setActiveTab, toast]);
   const shownRunComplete = sse.isComplete && sse.finishRunKey === sse.runKey;
   // The verdict of the run the page shows. A fork that ran to its end has
   // none of its own: its banner says so, and `sse.verdict` stays its
