@@ -259,22 +259,67 @@ function runSettingsTarget(): HTMLElement | null {
   return group.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea:not([disabled])') ?? group;
 }
 
+/** What the visitor does that ends the hold on the Simulation settings: a key, a press, a touch or a wheel. */
+const VISITOR_ACTS = ['keydown', 'pointerdown', 'touchstart', 'wheel'] as const;
+
+/**
+ * Holds the focus Run settings asked for while the tab settles: until the
+ * visitor acts, a focus the page loses to its body (a field the tab renders
+ * late, replaces or disables while its answers arrive, as on a slow phone)
+ * goes back to the first Simulation setting the visitor can change. Focus
+ * the page moves to another control stays there. Returns the release.
+ */
+function holdRunSettingsFocus(): () => void {
+  let frame = 0;
+  const restore = () => {
+    window.cancelAnimationFrame(frame);
+    frame = window.requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (active && active !== document.body) return;
+      runSettingsTarget()?.focus();
+    });
+  };
+  const watch = new MutationObserver(restore);
+  watch.observe(document.body, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: ['disabled', 'hidden', 'inert', 'class', 'style'],
+  });
+  document.addEventListener('focusout', restore, true);
+  const release = () => {
+    watch.disconnect();
+    window.cancelAnimationFrame(frame);
+    document.removeEventListener('focusout', restore, true);
+    for (const act of VISITOR_ACTS) document.removeEventListener(act, release, true);
+  };
+  for (const act of VISITOR_ACTS) document.addEventListener(act, release, { capture: true, passive: true });
+  restore();
+  return release;
+}
+
 export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLocal, onWipeServer, onOpenStoredData }: SettingsPanelProps = {}) {
   const [subTab, setSubTab] = useState<SettingsSubTab>(initialSubTab);
   const openAiField = useRef<HTMLInputElement>(null);
   const anthropicField = useRef<HTMLInputElement>(null);
   const focusedKeyField = useRef(false);
   useEffect(() => {
-    if (focusedKeyField.current) return;
+    if (focusedKeyField.current) return undefined;
     const href = window.location.href;
     const named = settingsKeyFocusField(href);
-    // A key link focuses its provider's key field; Run settings focuses the run's turns, the first of the Simulation settings.
+    // Run settings focuses the run's turns, the first of the Simulation settings, and holds them while the tab settles.
+    if (named === null && requestsRunSettingsFocus(href)) {
+      focusedKeyField.current = true;
+      runSettingsTarget()?.focus();
+      return holdRunSettingsFocus();
+    }
+    // A key link focuses its provider's key field.
     const target = named === 'anthropic' ? anthropicField.current
-      : named === 'openai' ? openAiField.current
-        : requestsRunSettingsFocus(href) ? runSettingsTarget() : null;
-    if (!target) return;
+      : named === 'openai' ? openAiField.current : null;
+    if (!target) return undefined;
     focusedKeyField.current = true;
     target.focus();
+    return undefined;
   }, [subTab]);
   useShowFragmentTarget();
   // Persist sub-tab in the URL so refresh / shared links land back on
