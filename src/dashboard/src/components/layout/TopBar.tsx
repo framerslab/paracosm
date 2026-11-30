@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { ScenarioClientPayload } from '../../hooks/useScenario';
-import { createDashboardTabHref, createSettingsKeyHref, type DashboardTab } from '../../tab-routing';
+import { createDashboardTabHref, createSettingsKeyHref, SETTINGS_KEY_REQUEST, type DashboardTab } from '../../tab-routing';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { mountSiteHeader, siteHeaderHtml, type SiteHeaderHandle } from '../../../../../assets/site-header.js';
@@ -89,6 +89,9 @@ export function TopBar({
       onStatus: () => {
         latest.current.onTabChange('settings');
         window.history.replaceState({}, '', createSettingsKeyHref(window.location.href));
+        // A Settings tab already open takes the field from this request; one
+        // that opens now reads the field from the address.
+        window.dispatchEvent(new Event(SETTINGS_KEY_REQUEST));
       },
       // MORE's menu holds How it works on a narrow row: opening the menu closes the card.
       onMenuOpen: () => {
