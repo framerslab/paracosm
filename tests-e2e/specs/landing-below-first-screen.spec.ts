@@ -567,11 +567,13 @@ test('the page opened at an example’s fragment shows that example with focus o
     const { page, errors, close } = await open(browser, 'dark', { viewport, path: '/#example-http' });
     try {
       const today = section(page, 'get-started');
-      await expect(today.getByRole('tab', { name: 'HTTP' })).toHaveAttribute('aria-selected', 'true');
+      // Read by its id: on a phone the tab row is not drawn, so a role query finds no tab.
+      const tab = today.locator('#tab-http');
+      await expect(tab).toHaveAttribute('aria-selected', 'true');
       await expect(page.locator('#example-http')).toBeVisible();
       await expect(page.locator('#example-quickstart')).toBeHidden();
       if (viewport.width >= 768) {
-        await expect(today.getByRole('tab', { name: 'HTTP' }), `the HTTP tab holds focus at ${viewport.width} px`).toBeFocused();
+        await expect(tab, `the HTTP tab holds focus at ${viewport.width} px`).toBeFocused();
       } else {
         const key = today.locator('.lp-tabkey');
         await expect(key).toHaveText('HTTP, 6 of 7');
