@@ -792,7 +792,14 @@ test('under reduced motion the replay rests on the verdict and nothing moves', a
     await page.waitForTimeout(3_000);
     expect(await frameOf(page)).toBe(last);
     await expect(playKey(page)).toHaveText('Play');
+    // The replay's head says what the run started from, and the first screen
+    // shows all of it; the controls sit under it, and reaching them moves nothing.
+    await expect(replay(page).getByRole('link', { name: 'Read the whole scenario' })).toBeInViewport({ ratio: 1 });
+    await playKey(page).scrollIntoViewIfNeeded();
     await expect(playKey(page)).toBeInViewport({ ratio: 1 });
+    await page.waitForTimeout(3_000);
+    expect(await frameOf(page)).toBe(last);
+    await expect(playKey(page)).toHaveText('Play');
     expect(errors).toEqual([]);
   } finally {
     await close();
