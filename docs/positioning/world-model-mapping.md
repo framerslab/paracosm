@@ -42,7 +42,7 @@ Working from [Themesis "Five Competing Approaches"](https://themesis.com/2026/01
 
 | Approach | What it is | Representative projects | Paracosm? |
 |---|---|---|---|
-| Generative visual / spatial | Pixel or 3D-scene generators trained on video and 3D data | [OpenAI Sora](https://openai.com/sora), [DeepMind Genie 3](https://deepmind.google/discover/blog/genie-3/), [World Labs Marble](https://www.worldlabs.ai/) | No. Paracosm never renders pixels. |
+| Generative visual / spatial | Pixel or 3D-scene generators trained on video and 3D data | [OpenAI Sora](https://openai.com/sora), [DeepMind Genie 3](https://deepmind.google/blog/genie-3-a-new-frontier-for-world-models/), [World Labs Marble](https://www.worldlabs.ai/) | No. Paracosm never renders pixels. |
 | JEPA / predictive representation | Joint-embedding self-supervised learners; predict *representations* of future state, not pixels | [LeCun V-JEPA / AMI Labs](https://techcrunch.com/2026/03/09/yann-lecuns-ami-labs-raises-1-03-billion-to-build-world-models/) | No. Paracosm does not train a neural network. |
 | Object-centric / symbolic | Compositional representations of objects and their dynamics | [AXIOM (Verses / Friston)](https://verses.ai) | Adjacent. Paracosm is symbolic in state representation but relies on LLMs for event generation and decision-making rather than learned object dynamics. |
 | **Structured / LLM-based / LLM-induced** | LLM acts as the environment-dynamics simulator, augmented by auxiliary modules (deterministic kernels, structured state, validated schemas, research grounding) | **Paracosm** | **Yes, this is us.** |

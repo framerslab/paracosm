@@ -429,7 +429,8 @@ test('every row of keys below the first screen is one row holding more than one 
     try {
       await page.locator('details#compare').evaluate((fold: HTMLDetailsElement) => { fold.open = true; });
       // From 768 px the three references stand as a short list in their column, and the examples' tabs take one row.
-      const rows = width < 768 ? ['.lp-refs', '.lp-tabkey-row', '.lp-compare-keys'] : ['.lp-tabs'];
+      // The "In your browser" row (its key and its npm link) is one row at every width.
+      const rows = [...(width < 768 ? ['.lp-refs', '.lp-tabkey-row', '.lp-compare-keys'] : ['.lp-tabs']), '.lp-way-row'];
       for (const selector of rows) {
         const row = page.locator(selector).first();
         await expect(row, `${selector} shows at ${width} px`).toBeVisible();
@@ -484,6 +485,86 @@ test('every row of keys below the first screen is one row holding more than one 
     } finally {
       await close();
     }
+  }
+});
+
+/** DeepMind's announcement of Genie 3, the page the How it works link opens. */
+const GENIE_3 = 'https://deepmind.google/blog/genie-3-a-new-frontier-for-world-models/';
+/** The vendors' own scripts answer empty on the hosted server, as in first-screen-events.spec.ts: the page's load waits on no outside host. */
+const VENDOR_HOSTS = (url: URL) => /(^|\.)(googletagmanager\.com|google-analytics\.com|clarity\.ms|plausible\.io|analytics\.manic\.agency|posthog\.com)$/.test(url.hostname);
+
+test('the opened comparison fits its box with every column in view, from 768 to 1,440 px in both looks', async ({ browser }) => {
+  for (const look of LOOKS) {
+    for (const width of [768, 1100, 1440]) {
+      const { page, errors, close } = await open(browser, look, { viewport: { width, height: 900 } });
+      try {
+        const compare = page.locator('details#compare');
+        await compare.locator('summary').click();
+        await expect(compare.locator('table')).toBeVisible();
+        const fit = await compare.locator('.lp-compare').evaluate(box => {
+          const table = box.querySelector('table');
+          const edge = box.getBoundingClientRect();
+          const heads = [...box.querySelectorAll<HTMLElement>('thead th')].map(th => {
+            const r = th.getBoundingClientRect();
+            return { name: (th.textContent ?? '').trim(), left: r.left, right: r.right, shown: getComputedStyle(th).display !== 'none' && r.width > 0 };
+          });
+          return {
+            box: box.clientWidth,
+            scroll: box.scrollWidth,
+            table: table ? table.getBoundingClientRect().width : 0,
+            left: edge.left,
+            right: edge.left + box.clientWidth,
+            heads,
+          };
+        });
+        expect(fit.scroll, `the comparison scrolls nothing sideways at ${width} px, ${look}: ${fit.scroll} in ${fit.box}`).toBeLessThanOrEqual(fit.box);
+        expect(fit.table, `the table is no wider than its box at ${width} px, ${look}`).toBeLessThanOrEqual(fit.box + 0.5);
+        expect(fit.heads.map(head => head.name)).toEqual(['Capability', 'paracosm', 'AutoGen', 'CrewAI', 'LangGraph']);
+        for (const head of fit.heads) {
+          expect(head.shown, `${head.name} shows at ${width} px, ${look}`).toBe(true);
+          expect(head.left, `${head.name} starts inside the box at ${width} px, ${look}`).toBeGreaterThanOrEqual(fit.left - 0.5);
+          expect(head.right, `${head.name} ends inside the box at ${width} px, ${look}`).toBeLessThanOrEqual(fit.right + 0.5);
+        }
+        expect(errors).toEqual([]);
+      } finally {
+        await close();
+      }
+    }
+  }
+});
+
+test('the foot\u2019s Analytics choices reads at 15 px or more and 7:1 or more in both looks', async ({ browser }) => {
+  for (const look of LOOKS) {
+    for (const viewport of VIEWPORTS) {
+      const { page, errors, close } = await open(browser, look, { base: HOSTED, viewport, route: VENDOR_HOSTS });
+      try {
+        const foot = page.locator('footer');
+        await expect(foot.getByRole('button', { name: 'Analytics choices', exact: true })).toBeVisible();
+        const measured = (await measureText(page, foot)).filter(word => words(word.text) === 'Analytics choices');
+        expect(measured.length, `the foot measures Analytics choices at ${viewport.width} px, ${look}`).toBe(1);
+        expect(measured[0].px, `Analytics choices is 15 px or more at ${viewport.width} px, ${look}: ${saidOf(measured[0])}`).toBeGreaterThanOrEqual(15);
+        expect(measured[0].ratio, `Analytics choices is 7:1 or more at ${viewport.width} px, ${look}: ${saidOf(measured[0])}`).toBeGreaterThanOrEqual(7);
+        expect(errors).toEqual([]);
+      } finally {
+        await close();
+      }
+    }
+  }
+});
+
+test('every link to Genie 3 opens DeepMind\u2019s announcement of it', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'dark');
+  try {
+    const genie = (part: Locator) => part.locator('a[href]').evaluateAll(links => links
+      .filter(link => /Genie\s3/.test(link.textContent ?? ''))
+      .map(link => link.getAttribute('href')));
+    expect(await genie(section(page, 'how-it-works')), 'How it works links Genie 3 at its announcement').toEqual([GENIE_3]);
+    const all = await genie(page.locator('body'));
+    expect(all.length, 'the page links Genie 3').toBeGreaterThan(0);
+    expect(all.every(href => href === GENIE_3), `every Genie 3 link opens its announcement: ${all.join(', ')}`).toBe(true);
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
   }
 });
 
