@@ -201,23 +201,55 @@ dialog#tsd-search[open] {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 11px;
+  font-size: 15px;
   color: var(--color-text-aside);
   font-family: 'Inter', system-ui, sans-serif;
   flex-wrap: wrap;
   gap: 12px;
 }
-.paracosm-docs-footer a {
+/* Every link and the analytics choices key is a 44 px target in 15 px type. */
+.paracosm-docs-footer a,
+.paracosm-docs-footer button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  border: 0;
+  font: inherit;
   color: var(--color-text-aside);
   text-decoration: none;
+  cursor: pointer;
   transition: color 0.2s;
 }
-.paracosm-docs-footer a:hover {
+.paracosm-docs-footer button[hidden] {
+  display: none;
+}
+.paracosm-docs-footer a:hover,
+.paracosm-docs-footer button:hover {
   color: var(--color-link);
 }
 .paracosm-docs-footer .pdf-links {
   display: flex;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+/* On a phone the foot stacks, and its links stand in two columns, as the
+   landing page's foot lays out its links at the same widths; nothing is
+   wider than the page. */
+@media (max-width: 599px) {
+  .paracosm-docs-footer {
+    display: grid;
+    justify-content: stretch;
+    align-items: start;
+    padding: 24px 16px;
+    gap: 16px;
+  }
+  .paracosm-docs-footer .pdf-links {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 16px;
+  }
 }
 /* Footer brand split renders the same JS-injected
    "PARA<span style='color:#e8b44a'>COSM</span>" pattern as the header.
