@@ -150,6 +150,10 @@ async function fontsSettled(page: Page): Promise<void> {
   await page.evaluate(() => document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))));
 }
 
+/** A brief whose first word, an unbroken address of 300 characters, is longer than the head's lines at any width. */
+const LONG_TOKEN = `https://example.org/${'colony-ration-ledger-'.repeat(14)}`.slice(0, 300);
+const TOKEN_BRIEF = `${LONG_TOKEN} holds the colony's ration ledger. Two commanders read it before the second winter.`;
+
 /** A 600-character brief, longer than the replay's head shows at any width. */
 const LONG_BRIEF = Array.from({ length: 12 }, (_, index) =>
   `In year ${2035 + index * 4} the colony faces a dust storm, a failed water pump and a vote on how to share the rations.`).join(' ').slice(0, 600);
@@ -969,6 +973,34 @@ test('the replay’s start is counted when the analytics choices arrive after it
     await close();
   }
 });
+
+for (const viewport of VIEWPORTS) {
+  test(`a brief whose first word outruns the head's lines shows the start of that word, cut with an ellipsis, at ${viewport.width} px`, async ({ browser }) => {
+    expect(LONG_TOKEN.length).toBe(300);
+    expect(LONG_TOKEN).not.toMatch(/\s/);
+    const { page, errors, close } = await open(browser, 'dark', {
+      viewport,
+      reducedMotion: 'reduce',
+      beforeGoto: page => page.route('**/landing-replay.json', route => route.fulfill({ json: { ...digest, input: { kind: 'brief', text: TOKEN_BRIEF } } })),
+    });
+    try {
+      await ready(page);
+      await fontsSettled(page);
+      const text = replay(page).locator('.lp-prompt-text');
+      const shown = (await text.locator('.lp-prompt-cut').textContent()) ?? '';
+      expect(shown.startsWith('“') && shown.endsWith('…”'), `the brief is quoted and cut: ${shown}`).toBe(true);
+      const start = shown.slice(1, -2);
+      expect(start.length, 'the head shows the start of the first word, not an ellipsis alone').toBeGreaterThan(20);
+      expect(LONG_TOKEN.startsWith(start), 'the start is the first word’s own characters').toBe(true);
+      expect(await promptLines(page)).toBeLessThanOrEqual(viewport.width === 390 ? 3 : 2);
+      await expect(text).toHaveAttribute('title', TOKEN_BRIEF);
+      expect(await replay(page).ariaSnapshot(), 'a screen reader reads the whole brief').toContain(TOKEN_BRIEF);
+      expect(errors, 'no page error').toEqual([]);
+    } finally {
+      await close();
+    }
+  });
+}
 
 test('Read the whole scenario opens the run’s scenario in the demo and counts as the landing page’s', async ({ browser }) => {
   const agent = `paracosm-landing-e2e/${Math.random().toString(36).slice(2, 10)}`;
