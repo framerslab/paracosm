@@ -1805,7 +1805,9 @@ html[data-mark-breathe] .lp-hero-mark .pc-orbit line { animation: sh-spoke-breat
    file's own words, or PROMPT and the brief in quotation marks. The text's
    lines are reserved, three on a phone and two from 600 px, so the controls
    stand where they stand whatever its length; assets/landing-replay.js cuts
-   a longer text at a word. While the run loads, the block keeps its place. */
+   a longer text at a word. While the run loads, the block keeps its place.
+   Each part is a whole number of pixels tall, so the page under it moves by
+   whole pixels and draws exactly as it did. */
 .lp-prompt { flex-basis: 100%; min-width: 0; display: grid; justify-items: start; gap: 2px; margin-top: 6px; }
 .lp-prompt[hidden] { display: none; }
 .lp-replay[data-state="loading"] .lp-prompt[hidden] { display: grid; visibility: hidden; }
@@ -1815,13 +1817,15 @@ html[data-mark-breathe] .lp-hero-mark .pc-orbit line { animation: sh-spoke-breat
   width: 100%;
   max-width: 60ch;
   height: calc(3 * 1.55em);
+  height: round(up, 3 * 1.55em, 1px);
   overflow: hidden;
   overflow-wrap: anywhere;
   font: var(--lp-type-body);
   color: var(--lp-ink);
 }
-@media (min-width: 600px) { .lp-prompt-text { height: calc(2 * 1.55em); } }
+@media (min-width: 600px) { .lp-prompt-text { height: calc(2 * 1.55em); height: round(up, 2 * 1.55em, 1px); } }
 .lp-prompt-cut { display: block; }
+.lp-prompt-row { display: flex; }
 .lp-turn-panel { display: flow-root; }
 .lp-stage { margin-top: 14px; min-height: 240px; }
 .lp-replay[data-state="loading"] .lp-stage { background: var(--lp-panel); border-radius: 4px; }
