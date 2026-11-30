@@ -1150,6 +1150,13 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
   const ownRunElsewhere = state.ownRunScenarioId !== null && state.ownRunScenarioId !== scenarioId;
   const ownRun: OwnRun | null = state.heldOwnRun
     ?? (ownRunElsewhere ? { events: state.events, isComplete: state.isComplete, validationFallbacks: state.validationFallbacks } : null);
-  const shown = ownRunElsewhere ? { ...state, ...NO_RUN, providerError: state.providerError } : state;
+  // The render that follows the page's leaving a saved replay comes before
+  // the connection effect drops the replay's run. That render shows what the
+  // effect will leave, so no view takes the replay's run for a new one (the
+  // playhead would write its turn back into the address).
+  const leavingReplay = !replaySessionId && typeof connectedSourceRef.current === 'string' && !shownFromFileRef.current;
+  const shown = leavingReplay
+    ? { ...state, ...NO_RUN, status: 'connecting' as const, runKey: null, replayDone: false, loadedRuns: state.loadedRuns + 1 }
+    : ownRunElsewhere ? { ...state, ...NO_RUN, providerError: state.providerError } : state;
   return { ...shown, ownRun, reset, stopRun, loadEvents, followRun, leaveOwnRun };
 }
