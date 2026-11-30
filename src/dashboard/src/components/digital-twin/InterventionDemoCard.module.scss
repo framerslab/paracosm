@@ -230,9 +230,11 @@
   flex-wrap: wrap;
 }
 
+// Three fields to a row where they fit, 90 px each at least, and never
+// narrower than their label's longest word, so larger text wraps the row
+// rather than laying one label over the next.
 .fieldThird {
-  flex: 1 1 0;
-  min-width: 90px;
+  flex: 1 1 90px;
 }
 
 .fieldLabel {
