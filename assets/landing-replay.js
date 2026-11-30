@@ -375,7 +375,8 @@
   /**
    * Fits the run's input into the lines the head reserves for it: the whole
    * text when it fits, else the most words that fit, cut at a word with an
-   * ellipsis.
+   * ellipsis; when not even the first word fits (an unbroken address), the
+   * most of its characters that fit, with an ellipsis.
    */
   function fitPrompt() {
     if (!run || !run.input || promptBox.hidden) return;
@@ -394,7 +395,19 @@
       if (fits(promptWords(cutAfter(words, middle)))) low = middle;
       else high = middle - 1;
     }
-    fits(promptWords(cutAfter(words, low)));
+    if (low > 0) {
+      fits(promptWords(cutAfter(words, low)));
+      return;
+    }
+    var characters = Array.from(words[0]);
+    var fewest = 0;
+    var most = characters.length - 1;
+    while (fewest < most) {
+      var count = Math.ceil((fewest + most) / 2);
+      if (fits(promptWords(characters.slice(0, count).join('') + '\u2026'))) fewest = count;
+      else most = count - 1;
+    }
+    fits(promptWords(characters.slice(0, fewest).join('') + '\u2026'));
   }
 
   function showPrompt() {
