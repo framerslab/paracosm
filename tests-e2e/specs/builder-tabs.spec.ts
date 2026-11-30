@@ -27,6 +27,11 @@
  *   key saved or forgotten while a twin runs changes nothing of that run's.
  *   Those cases run on the stub twin engine as the hosted demo runs it
  *   (tests-e2e/support/digital-twin-server.ts on port 3482).
+ * - A real choice of the other tab sends one event with the tab's fixed
+ *   name, and an enabled press of Start one with its tab and its payer, each
+ *   once: a look switch, a reload, a tab the address restores, a second
+ *   press and a locked tab send nothing, and nothing is sent once the
+ *   visitor refuses the count.
  */
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Browser, type BrowserContext, type Locator, type Page, type TestInfo } from '@playwright/test';
@@ -718,6 +723,163 @@ test('a pair started after a twin is a run of its own, and the twin\'s late answ
       await expect(pairRunning(page)).toBeVisible();
     } finally {
       await context.request.post('/clear').catch(() => undefined);
+      await context.close();
+    }
+  });
+});
+
+/* The row's and Start's events: fixed fields, once a real choice, under the visitor's consent. */
+
+/** Where the hosted server forwards the events it counts: the specs' own sink. */
+const COUNT_SINK = 'http://127.0.0.1:3465/received';
+const NOTICE_FREE = 'This run is free: we pay for it.';
+type CountedEvent = { n: string; u: string; p: Record<string, string> };
+
+/**
+ * A visitor of the hosted demo with an internet address and a browser name
+ * of their own, and every event the page posts to the count route. `settled`
+ * waits until every request the page made before it has been seen.
+ */
+async function openCounted(browser: Browser, path: string) {
+  const id = randomUUID();
+  const bytes = Buffer.from(id.replaceAll('-', ''), 'hex');
+  const agent = `paracosm-builder-tabs/${id}`;
+  const context = await browser.newContext({
+    baseURL: SERVER,
+    userAgent: agent,
+    viewport: sizeAt(1440),
+    extraHTTPHeaders: { 'x-real-ip': `198.19.${bytes[0]}.${bytes[1]}` },
+  });
+  const page = await context.newPage();
+  const posted: CountedEvent[] = [];
+  page.on('request', (request) => {
+    if (request.method() !== 'POST' || new URL(request.url()).pathname !== '/api/event') return;
+    posted.push(request.postDataJSON() as CountedEvent);
+  });
+  /** The page's events whose name starts with `prefix`, in the order it posted them. */
+  const eventsNamed = (prefix: string): Array<Record<string, string>> => posted.filter((event) => event.n.startsWith(prefix)).map((event) => ({ n: event.n, ...event.p }));
+  const settled = async (): Promise<void> => {
+    const marker = `/health?settled=${randomUUID()}`;
+    const seen = page.waitForRequest((request) => request.url().endsWith(marker));
+    await page.evaluate((address) => fetch(address).then(() => undefined, () => undefined), marker);
+    await seen;
+  };
+  /** What the sink received from this visitor for names starting with `prefix`, as the server forwarded it. */
+  const received = async (prefix: string): Promise<Array<{ name: string; props: Record<string, string> }>> => {
+    const rows = await (await context.request.get(COUNT_SINK)).json() as Array<{ userAgent: string; body: { name: string; props: Record<string, string> } }>;
+    return rows.filter((row) => row.userAgent === agent && row.body.name.startsWith(prefix)).map((row) => ({ name: row.body.name, props: row.body.props }));
+  };
+  await page.goto(path);
+  await expect(tablist(page)).toBeVisible();
+  // The consent manager has started: from here a counted action is sent or refused by the visitor's choice.
+  await page.waitForFunction(() => (window as Window & { paracosmConsent?: { ready?: boolean } }).paracosmConsent?.ready === true);
+  return { context, page, posted, eventsNamed, settled, received };
+}
+
+const consentBar = (page: Page) => page.getByRole('region', { name: 'Analytics choices' });
+
+test('one accepted press reports only an allowed tab or payer bucket', async ({ browser }) => {
+  test.setTimeout(120_000);
+
+  await test.step('a real choice of a tab and an enabled press of Start each send one event', async () => {
+    // The address opens Digital twin: a tab the address restores is not a choice.
+    const { context, page, posted, eventsNamed, settled, received } = await openCounted(browser, '/sim?tab=quickstart&make=twin');
+    try {
+      await expect(twinTab(page)).toHaveAttribute('aria-selected', 'true');
+      // A look switch, a reload, and Run opened again on the tab it last showed send nothing.
+      await page.getByRole('button', { name: /^Switch to (dark|light) look$/ }).click();
+      await page.reload();
+      await expect(twinTab(page)).toHaveAttribute('aria-selected', 'true');
+      await page.waitForFunction(() => (window as Window & { paracosmConsent?: { ready?: boolean } }).paracosmConsent?.ready === true);
+      await openTab(page, 'sim');
+      await openTab(page, 'quickstart');
+      await expect(twinTab(page)).toHaveAttribute('aria-selected', 'true');
+      // A press of the tab already chosen sends nothing.
+      await twinTab(page).click();
+      await settled();
+      expect(eventsNamed('mk_')).toEqual([]);
+
+      // A press of the other tab is one choice.
+      await simulationTab(page).click();
+      await expect(simulationTab(page)).toHaveAttribute('aria-selected', 'true');
+      // A key chooses the other tab, and a press of that tab straight after is no second choice.
+      await page.keyboard.press('ArrowRight');
+      await expect(twinTab(page)).toBeFocused();
+      await twinTab(page).click();
+      await page.keyboard.press('Home');
+      await expect(simulationTab(page)).toHaveAttribute('aria-selected', 'true');
+      await settled();
+      const tabs = [{ n: 'mk_tab', to: 'simulation' }, { n: 'mk_tab', to: 'twin' }, { n: 'mk_tab', to: 'simulation' }];
+      expect(eventsNamed('mk_')).toEqual(tabs);
+
+      // Start: who pays is on the screen before the press, and the event names that payer.
+      const start = page.getByTestId('start-key');
+      await expect(start).toBeEnabled();
+      await expect(page.getByTestId('start-notice')).toContainText(NOTICE_FREE);
+      const setup = gate();
+      let setups = 0;
+      await page.route('**/setup', async (route) => {
+        setups += 1;
+        await setup.held;
+        // The server refuses the run after the press was taken.
+        await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Busy.' }) });
+      });
+      // The key takes the press, and a pointer press straight after is no second launch.
+      await start.focus();
+      await page.keyboard.press('Enter');
+      await start.click({ force: true });
+      await expect(twinTab(page)).toHaveAttribute('aria-disabled', 'true');
+      // A locked tab takes no choice.
+      await twinTab(page).click({ force: true });
+      await page.keyboard.press('ArrowRight');
+      await expect.poll(() => setups).toBe(1);
+      setup.release();
+      await expect(page.getByTestId('start-failure')).toBeVisible();
+      await settled();
+      expect(setups).toBe(1);
+      const all = [...tabs, { n: 'mk_start', tab: 'simulation', key: 'host' }];
+      expect(eventsNamed('mk_')).toEqual(all);
+      // Each event is its name, the dashboard's page and its fixed fields, and nothing else.
+      for (const event of posted.filter((sent) => sent.n.startsWith('mk_'))) {
+        expect(Object.keys(event).sort()).toEqual(['n', 'p', 'u']);
+        expect(event.u).toBe('/sim');
+      }
+      // The server forwarded the same four, with the same fields.
+      const forwarded = (rows: Array<{ name: string; props: Record<string, string> }>) => rows
+        .map((row) => JSON.stringify({ name: row.name, props: Object.entries(row.props).sort() }))
+        .sort();
+      await expect.poll(async () => forwarded(await received('mk_'))).toEqual(forwarded(all.map(({ n, ...props }) => ({ name: n, props }))));
+
+      // The visitor turns the count off: a choice after that sends nothing.
+      await consentBar(page).getByRole('button', { name: 'Reject all', exact: true }).click();
+      await expect(consentBar(page)).toBeHidden();
+      await twinTab(page).click();
+      await expect(twinTab(page)).toHaveAttribute('aria-selected', 'true');
+      await simulationTab(page).click();
+      await settled();
+      expect(eventsNamed('mk_')).toEqual(all);
+    } finally {
+      await context.close();
+    }
+  });
+
+  await test.step('a visitor who refused the count sends none of them', async () => {
+    const { context, page, eventsNamed, settled, received } = await openCounted(browser, '/sim');
+    try {
+      await consentBar(page).getByRole('button', { name: 'Reject all', exact: true }).click();
+      await expect(consentBar(page)).toBeHidden();
+      await twinTab(page).click();
+      await expect(twinTab(page)).toHaveAttribute('aria-selected', 'true');
+      await simulationTab(page).click();
+      const start = page.getByTestId('start-key');
+      await expect(start).toBeEnabled();
+      await page.route('**/setup', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Busy.' }) }));
+      await start.click();
+      await expect(page.getByTestId('start-failure')).toBeVisible();
+      await settled();
+      expect(eventsNamed('mk_')).toEqual([]);
+      expect(await received('mk_')).toEqual([]);
+    } finally {
       await context.close();
     }
   });
