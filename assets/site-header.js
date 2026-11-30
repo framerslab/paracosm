@@ -89,6 +89,37 @@ export function isFreeDemoState(state) {
 /** Where the status leads: the demo's Settings, at the key field. */
 export const STATUS_HREF = '/sim?tab=settings#key-openai';
 
+/**
+ * Where Settings keeps the visitor's provider keys: this tab's session
+ * storage, and before that the browser's local storage, which the dashboard
+ * moves into the tab when it opens (KEY_OVERRIDES_KEY in
+ * src/dashboard/src/hooks/useLastLaunchConfig.ts).
+ */
+const KEY_OVERRIDES_KEY = 'paracosm:keyOverrides';
+
+/** A provider key as the server reads one: a blank or masked (`sk-...`) value is no key. */
+function isKey(value) {
+  return typeof value === 'string' && value.trim() !== '' && !value.includes('...');
+}
+
+/**
+ * Whether this browser holds an OpenAI or Anthropic key the visitor saved in
+ * Settings, read as the dashboard reads it (hasSessionProviderKey). It reads
+ * only whether a key is there, never its value; storage that throws or holds
+ * JSON that does not parse holds no key.
+ */
+export function hasSavedProviderKey(win) {
+  for (const area of ['sessionStorage', 'localStorage']) {
+    try {
+      const saved = JSON.parse(win[area].getItem(KEY_OVERRIDES_KEY) || 'null');
+      if (saved && typeof saved === 'object' && (isKey(saved.openai) || isKey(saved.anthropic))) return true;
+    } catch {
+      // This storage holds no key the page can read.
+    }
+  }
+  return false;
+}
+
 /** The three tabs the row shows as keys, in order. */
 export const ROW_TABS = Object.freeze(['quickstart', 'sim', 'reports']);
 /** The six sections the MORE menu always holds, in order. */
@@ -380,8 +411,9 @@ export function mountSiteHeader(bar, hooks) {
         ? item('button', { type: 'button', 'data-how': '' }, HEADER_WORDS.howItWorks)
         : item('a', { href: how.getAttribute('href'), 'data-how': '' }, HEADER_WORDS.howItWorks));
     }
-    if (!shown(key('sim'))) menu.append(tabItem('sim'));
+    // The folded keys in the order the row folds them: Reports, then Watch.
     if (!shown(key('reports'))) menu.append(tabItem('reports'));
+    if (!shown(key('sim'))) menu.append(tabItem('sim'));
     const chat = hooks.showChat ? hooks.showChat() : true;
     for (const tab of MENU_TABS) if (tab !== 'chat' || chat) menu.append(tabItem(tab, MORE_TAB_LINES[tab]));
     const rule = doc.createElement('div');
@@ -633,7 +665,7 @@ export function mountSiteHeader(bar, hooks) {
   if (hooks.tabHref) for (const tab of ROW_TABS) key(tab).setAttribute('href', hooks.tabHref(tab));
   measure();
 
-  return {
+  const handle = {
     more,
     how,
     slot,
@@ -682,4 +714,17 @@ export function mountSiteHeader(bar, hooks) {
       for (const undo of cleanups.splice(0)) undo();
     },
   };
+
+  // The server writes the status of the pages it serves whole (the landing
+  // page, the docs) without the key a visitor saved in this browser, which
+  // pays first, as on the dashboard. Read again when the browser shows the
+  // page from its back-forward cache, after a visit to Settings.
+  if (page !== 'sim') {
+    const served = state;
+    const readKey = () => handle.update({ status: hasSavedProviderKey(win) ? OWN_KEYS : served });
+    readKey();
+    listen(win, 'pageshow', (event) => { if (event.persisted) readKey(); });
+  }
+
+  return handle;
 }

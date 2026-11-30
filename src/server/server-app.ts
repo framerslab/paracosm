@@ -5241,10 +5241,13 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
 
     /**
      * The visitor's state the header's status shows on the pages the server
-     * writes whole (the landing page and the API docs), in the order the
-     * dashboard reads it (src/dashboard/src/components/layout/visitorState.ts):
-     * a server on its own keys says so; the hosted demo says how many free
-     * runs the visitor's address has left today, without spending one.
+     * writes whole (the landing page and the API docs): a server on its own
+     * keys says so; the hosted demo says how many free runs the visitor's
+     * address has left today, without spending one. A key the visitor saved
+     * in the browser pays first, as on the dashboard
+     * (src/dashboard/src/components/layout/visitorState.ts); the server
+     * cannot read it, so the header reads it in the page and shows
+     * OWN_KEYS (assets/site-header.js, hasSavedProviderKey).
      */
     const headerState = (request: IncomingMessage): SiteHeaderState | null => {
       if (serverMode !== 'hosted_demo') return SERVER_KEYS;

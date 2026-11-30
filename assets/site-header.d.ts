@@ -55,6 +55,13 @@ export declare function freeRuns(remaining: number): SiteHeaderState;
 export declare function isFreeDemoState(state: SiteHeaderState | null | undefined): boolean;
 /** Where the status leads: the demo's Settings, at the key field. */
 export declare const STATUS_HREF: string;
+/**
+ * Whether this browser holds an OpenAI or Anthropic key the visitor saved in
+ * Settings (`paracosm:keyOverrides` in the tab's session storage, or the
+ * local copy of an earlier release), read as the dashboard reads it: a blank
+ * or masked value is no key. It never returns or reads out the key's value.
+ */
+export declare function hasSavedProviderKey(win: Window): boolean;
 /** The three tabs the row shows as keys, in order. */
 export declare const ROW_TABS: readonly ['quickstart', 'sim', 'reports'];
 /** The six sections the MORE menu always holds, in order. */
