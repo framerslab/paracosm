@@ -141,8 +141,9 @@ async function loadSavedRun(page: Page): Promise<void> {
 async function expectProgressOfWholeRun(page: Page): Promise<void> {
   await expect(running(page)).toBeVisible();
   await expect(stat(page, 'Turn')).toContainText('2 / 2');
-  await expect(stat(page, 'LLM Calls')).toContainText('18');
-  await expect(stat(page, 'Cost')).toContainText('$0.0180');
+  // This server's keys pay for a run that brings none: the page shows no call or cost figure of it.
+  await expect(stat(page, 'LLM Calls')).toHaveCount(0);
+  await expect(stat(page, 'Cost')).toHaveCount(0);
   await expect(stat(page, 'Tools forged')).toContainText('1');
   await expect(stat(page, 'Citations')).toContainText('2');
   await expect(page.getByText(`${ROWS} events`, { exact: true })).toBeVisible();
@@ -181,8 +182,8 @@ test.describe('Digital Twin events @twin', () => {
     await expect(status.getByRole('progressbar', { name: 'Simulation progress, turn 2 of 2' })).toHaveCount(1);
     await expect(status.locator('[aria-live="polite"]').filter({ hasText: /^Turn 2 of 2$/ })).toHaveCount(1);
     expect(await page.evaluate(() => (window as Window & { addedWithTurn?: boolean }).addedWithTurn)).toBe(false);
-    // Its spend is the twin's too: the page's own scenario ran nothing.
-    await expect(status).toContainText(/\d+k tokens/);
+    // The server paid for the run: its status bar names no spend either.
+    await expect(status).not.toContainText(/tokens|calls|\$/);
 
     release();
     await expect(result(page)).toBeVisible();
@@ -201,6 +202,26 @@ test.describe('Digital Twin events @twin', () => {
     await expect(result(page)).toHaveCount(0);
     await expect(noRunOnPage(page)).toBeVisible();
     await expect(finishedRun(page)).toHaveCount(0);
+  });
+
+  test('a twin on the visitor\'s own key counts its calls and its cost while it runs and at its result', async ({ page }) => {
+    // A provider key as Settings saves it in this browser tab; the stub engine calls no model with it.
+    await page.addInitScript(() => window.sessionStorage.setItem('paracosm:keyOverrides', '{"openai":"sk-fixture"}'));
+    const release = await holdAnswer(page);
+    await startRun(page);
+    await expect(running(page)).toBeVisible();
+    await expect(stat(page, 'Turn')).toContainText('2 / 2');
+    await expect(stat(page, 'LLM Calls')).toContainText('18');
+    await expect(stat(page, 'Cost')).toContainText('$0.0180');
+    // The status bar's spend is the twin's: the page's own scenario ran nothing.
+    const status = page.getByRole('region', { name: 'Run status' });
+    await expect(status).toContainText(/\d+k tokens/);
+
+    release();
+    await expect(result(page)).toBeVisible();
+    await expect(page.getByText('$0.018', { exact: true })).toBeVisible();
+    await expect(page.getByText('18 LLM calls', { exact: true })).toBeVisible();
+    await expect(status).toContainText(/\d+k tokens/);
   });
 
   test('the run status bar counts the twin\'s own validation fallbacks on another scenario', async ({ page }) => {

@@ -68,6 +68,17 @@ export default defineConfig({
           stdout: 'pipe',
           stderr: 'pipe',
         },
+        // The stub Digital Twin engine once more, as the hosted demo runs it:
+        // a twin with no key is on the host's keys and is the day's one run
+        // of its address, for the Run tab's two-tab spec.
+        {
+          command: 'PORT=3482 TWIN_HOSTED=1 npx tsx tests-e2e/support/digital-twin-server.ts',
+          url: 'http://127.0.0.1:3482/health',
+          timeout: 180_000,
+          reuseExistingServer: !process.env.CI,
+          stdout: 'pipe',
+          stderr: 'pipe',
+        },
         // The same server with a stub pair runner, for the spec that starts a
         // pair run from the page.
         {

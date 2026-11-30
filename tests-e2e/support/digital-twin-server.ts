@@ -15,6 +15,15 @@
  * page. The token guards nothing but this server's temporary folders: its
  * saved sessions and its runs folder are temporary ones, so a wipe sent with
  * the token removes nothing from output/.
+ *
+ * With TWIN_HOSTED=1 the same server runs as the hosted demo does
+ * (PARACOSM_HOSTED_DEMO=true): a twin with no key is on the host's keys and
+ * is the caller's one run of the day, counted by the address in the
+ * x-real-ip header, and a twin that brings a key is on that key. The host
+ * holds a stand-in OpenAI key, which no request reaches a model with: the
+ * engine and the pair runner are the stubs below. Its analytics ids are
+ * empty, so its pages load no vendor script, and the visits it counts go to
+ * the specs' own sink on port 3465.
  */
 import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -68,18 +77,24 @@ const world = {
   },
 } as unknown as WorldModel;
 
+/** True when this instance runs as the hosted demo does. */
+const HOSTED = process.env.TWIN_HOSTED === '1';
+
 const server = createMarsServer({
   env: {
     ...process.env,
     APP_DIR: appDir,
     PARACOSM_OUTPUT_DIR: runsDir,
-    PARACOSM_HOSTED_DEMO: '',
-    ADMIN_WRITE: 'true',
-    ADMIN_TOKEN,
+    PARACOSM_HOSTED_DEMO: HOSTED ? 'true' : '',
+    ...(HOSTED
+      ? { PARACOSM_CLIENT_IP_HEADER: 'x-real-ip', PARACOSM_DISABLE_RUN_HISTORY: '1', OPENAI_API_KEY: 'sk-twin-hosted-stand-in' }
+      : { ADMIN_WRITE: 'true', ADMIN_TOKEN }),
   },
+  // The hosted demo counts its visits: this one's go to the specs' own sink.
+  ...(HOSTED ? { siteAnalyticsIds: { ga: '', clarity: '' }, countEventUrl: 'http://127.0.0.1:3465/api/event' } : {}),
   runHistoryStore: createNoopRunHistoryStore(),
   getDigitalTwinWorld: async () => world,
-  maxSimsPerDay: 0,
+  maxSimsPerDay: HOSTED ? 1 : 0,
   // Each test is a visitor of its own, and a pair run here holds until it is
   // stopped: nothing stops it when the test's page closes, before the
   // watchdog's grace. Under the default cap of 3 runs in flight, the tests

@@ -32,6 +32,8 @@ import {
   payer,
   providerName,
   readLaunchSettings,
+  twinLaunch,
+  twinUsageShown,
   type LaunchScenario,
   type LaunchScenarioWithLeaders,
 } from '../../../src/dashboard/src/components/quickstart/first-screen/effectiveLaunch.js';
@@ -349,4 +351,35 @@ test('batch uses the explicit request, saved resolution or default for the selec
     assert.equal(launch.batch, batch);
     assert.deepEqual(launch.body.economics, posted);
   }
+});
+
+test('a twin\'s launch reads who pays from the keys its request posts, and is fixed', () => {
+  // A key the server reads as one makes the run the visitor's, whatever the server is.
+  assert.deepEqual(twinLaunch(facts(true), 'run-key-0001', { apiKey: 'sk-own' }), { runKey: 'run-key-0001', payer: 'own' });
+  assert.equal(twinLaunch(facts(false), 'run-key-0001', { anthropicKey: 'sk-ant-own' }).payer, 'own');
+  assert.equal(twinLaunch({ adminConfig: { status: 'loading' } }, 'run-key-0001', { apiKey: 'sk-own' }).payer, 'own');
+  // No key, a blank one or a masked one: the host on the hosted demo, else this server.
+  assert.equal(twinLaunch(facts(true), 'run-key-0001', {}).payer, 'host');
+  assert.equal(twinLaunch(facts(true), 'run-key-0001', { apiKey: '  ' }).payer, 'host');
+  assert.equal(twinLaunch(facts(true), 'run-key-0001', { apiKey: 'sk-...' }).payer, 'host');
+  assert.equal(twinLaunch(facts(false), 'run-key-0001', {}).payer, 'server');
+  // The server has not said which it is: a run with no key has no known payer.
+  assert.equal(twinLaunch({ adminConfig: { status: 'loading' } }, 'run-key-0001', {}).payer, 'unknown');
+  assert.equal(twinLaunch({ adminConfig: { status: 'error' } }, 'run-key-0001', {}).payer, 'unknown');
+  assert.equal(Object.isFrozen(twinLaunch(facts(true), 'run-key-0001', {})), true);
+});
+
+test('a twin\'s usage shows only for its own-key launch under the run key the server named', () => {
+  const own = twinLaunch(facts(true), 'run-key-0001', { apiKey: 'sk-own' });
+  assert.equal(twinUsageShown(own, 'run-key-0001'), true);
+  // Before any acknowledgement, with none, or under another run's key.
+  assert.equal(twinUsageShown(own, null), false);
+  assert.equal(twinUsageShown(own, undefined), false);
+  assert.equal(twinUsageShown(own, ''), false);
+  assert.equal(twinUsageShown(own, 'run-key-0002'), false);
+  // A launch the page does not hold, and every payer but the visitor.
+  assert.equal(twinUsageShown(null, 'run-key-0001'), false);
+  assert.equal(twinUsageShown(twinLaunch(facts(true), 'run-key-0001', {}), 'run-key-0001'), false);
+  assert.equal(twinUsageShown(twinLaunch(facts(false), 'run-key-0001', {}), 'run-key-0001'), false);
+  assert.equal(twinUsageShown(twinLaunch({ adminConfig: { status: 'loading' } }, 'run-key-0001', {}), 'run-key-0001'), false);
 });
