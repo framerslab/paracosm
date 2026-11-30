@@ -195,7 +195,7 @@ tabsTest('the landing, keyboard and reload all reach the same Run sections', asy
     await page.goto('/sim?tab=quickstart&make=twin');
     await expect(twinTab(page)).toHaveAttribute('aria-selected', 'true');
     await page.keyboard.press('Tab');
-    await expect(page.getByRole('link', { name: 'Skip to main content', exact: true })).toBeFocused();
+    await expect(page.getByRole('link', { name: 'Skip to the page', exact: true })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.locator('#main-content')).toBeFocused();
     await page.keyboard.press('Tab');
@@ -250,13 +250,13 @@ tabsTest('both Run tabs keep their drafts through a switch, a look switch, Back 
   await test.step('the look switch keeps the tab, the drafts and the scroll', async () => {
     await page.setViewportSize({ width: 1440, height: 600 });
     const before = await runScroll(page, 200);
-    await page.getByRole('button', { name: 'Switch to light look', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Switch to dark look', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Switch to the light look', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Switch to the dark look', exact: true })).toBeVisible();
     await expect(twinTab(page)).toHaveAttribute('aria-selected', 'true');
     await expect(twinName(page)).toHaveValue(TWIN_NAME);
     expect(Math.abs(await runScroll(page) - before)).toBeLessThanOrEqual(2);
-    await page.getByRole('button', { name: 'Switch to dark look', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Switch to light look', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Switch to the dark look', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Switch to the light look', exact: true })).toBeVisible();
   });
 
   await test.step('a reload keeps both drafts', async () => {
@@ -292,7 +292,7 @@ tabsTest('with session storage refused, the drafts stay for as long as the page 
   await brief(page).fill(BRIEF);
   await twinTab(page).click();
   await twinName(page).fill(TWIN_NAME);
-  await page.getByRole('button', { name: 'Switch to dark look', exact: true }).click();
+  await page.getByRole('button', { name: 'Switch to the dark look', exact: true }).click();
   await expect(twinName(page)).toHaveValue(TWIN_NAME);
   await simulationTab(page).click();
   await expect(brief(page)).toHaveValue(BRIEF);
@@ -804,7 +804,7 @@ test('one accepted press reports only an allowed tab or payer bucket', async ({ 
     try {
       await expect(twinTab(page)).toHaveAttribute('aria-selected', 'true');
       // A look switch, a reload, and Run opened again on the tab it last showed send nothing.
-      await page.getByRole('button', { name: /^Switch to (dark|light) look$/ }).click();
+      await page.getByRole('button', { name: /^Switch to the (dark|light) look$/ }).click();
       await page.reload();
       await expect(twinTab(page)).toHaveAttribute('aria-selected', 'true');
       await page.waitForFunction(() => (window as Window & { paracosmConsent?: { ready?: boolean } }).paracosmConsent?.ready === true);
@@ -1238,10 +1238,12 @@ tabsTest('Run lays out four ways at 390, 600, 1,100 and 1,440 px, and the twin v
   }
   expect(shapes).toEqual(['halves · no line', 'own width · no line', 'own width · short line', 'own width · whole line']);
 
-  // The intermediate twin entrance, counted as shipped: the row's two tabs, and the panel's counts recorded for QA.
+  // The intermediate twin entrance, counted as shipped: the row's two tabs, one stop of the tab order
+  // (the chosen tab; the arrow keys reach the other), and the panel's counts recorded for QA.
   await openTwinTab(page, 390, 'light');
+  await expect(tablist(page).getByRole('tab')).toHaveCount(2);
   const row = await firstScreen(page, page.getByTestId('run-section-row'));
-  expect(row.controls).toBe(2);
+  expect(row.controls).toBe(1);
   const panel = await firstScreen(page, page.locator(TWIN_PANEL));
   await info.attach('twin-390-light-first-screen', { contentType: 'application/json', body: JSON.stringify({ row, panel }, null, 2) });
 });
