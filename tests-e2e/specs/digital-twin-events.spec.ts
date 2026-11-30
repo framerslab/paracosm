@@ -548,7 +548,8 @@ const offlineMessage = 'Paracosm could not reach the server. Check your connecti
 const runTab = (page: Page) => page.getByRole('link', { name: 'Run', exact: true });
 const twinCard = (page: Page) => page.getByRole('heading', { name: 'Run a digital twin' }).locator('xpath=../..');
 const twinButton = (page: Page) => twinCard(page).getByRole('button', { name: 'Run digital twin' });
-const twinActions = (page: Page) => twinButton(page).locator('..');
+/** The card's last row: the run's key and Clear, then the line that says what the run uses or why it could not start. */
+const twinActions = (page: Page) => twinButton(page).locator('../..');
 const resultPanel = (page: Page) => result(page).locator('xpath=../../..');
 const resultSection = (page: Page, name: string) => resultPanel(page).getByRole('heading', { name, exact: true }).locator('..');
 

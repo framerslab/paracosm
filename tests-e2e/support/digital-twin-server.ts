@@ -24,10 +24,17 @@
  * engine and the pair runner are the stubs below. Its analytics ids are
  * empty, so its pages load no vendor script, and the visits it counts go to
  * the specs' own sink on port 3465.
+ *
+ * With BUILDER_DIST set to a dashboard build's folder, the hosted server
+ * serves that build's page and files in place of the checkout's own, for
+ * the builder spec's before and after pictures (tests-e2e/support/
+ * builder-pictures.ts): the page at /sim keeps the server's visitor cookie,
+ * and the instance counts no visits, so neither build shows a consent bar.
  */
-import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { extname, join, resolve, sep } from 'node:path';
 import { createMarsServer } from '../../src/server/server-app.js';
 import { createNoopRunHistoryStore } from '../../src/server/stores/run-history.js';
 import type { WorldModel } from '../../src/runtime/world-model/index.js';
@@ -80,6 +87,9 @@ const world = {
 /** True when this instance runs as the hosted demo does. */
 const HOSTED = process.env.TWIN_HOSTED === '1';
 
+/** The dashboard build this instance serves in place of the checkout's own, for the builder pictures. */
+const BUILD = process.env.BUILDER_DIST ? resolve(process.env.BUILDER_DIST) : undefined;
+
 const server = createMarsServer({
   env: {
     ...process.env,
@@ -91,7 +101,7 @@ const server = createMarsServer({
       : { ADMIN_WRITE: 'true', ADMIN_TOKEN }),
   },
   // The hosted demo counts its visits: this one's go to the specs' own sink.
-  ...(HOSTED ? { siteAnalyticsIds: { ga: '', clarity: '' }, countEventUrl: 'http://127.0.0.1:3465/api/event' } : {}),
+  ...(HOSTED && !BUILD ? { siteAnalyticsIds: { ga: '', clarity: '' }, countEventUrl: 'http://127.0.0.1:3465/api/event' } : {}),
   runHistoryStore: createNoopRunHistoryStore(),
   getDigitalTwinWorld: async () => world,
   maxSimsPerDay: HOSTED ? 1 : 0,
@@ -119,4 +129,31 @@ const server = createMarsServer({
     });
   },
 });
+if (BUILD) {
+  const page = readFileSync(resolve(BUILD, 'index.html'));
+  const types: Record<string, string> = {
+    '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png',
+  };
+  const [dashboard] = server.listeners('request') as Array<(req: IncomingMessage, res: ServerResponse) => void>;
+  server.removeListener('request', dashboard);
+  server.on('request', (req: IncomingMessage, res: ServerResponse) => {
+    const path = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
+    if (req.method === 'GET' && (path === '/sim' || path.startsWith('/sim/'))) {
+      // The server writes its headers (the visitor cookie among them), then this build's page.
+      const end = res.end.bind(res) as (body: Buffer) => ServerResponse;
+      res.end = ((..._body: unknown[]) => end(page)) as unknown as ServerResponse['end'];
+      dashboard.call(server, req, res);
+      return;
+    }
+    const file = resolve(BUILD, `.${decodeURIComponent(path)}`);
+    const type = types[extname(file)];
+    if (req.method === 'GET' && type && file.startsWith(BUILD + sep) && existsSync(file) && statSync(file).isFile()) {
+      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+      createReadStream(file).pipe(res);
+      return;
+    }
+    dashboard.call(server, req, res);
+  });
+}
+
 server.listen(Number(process.env.PORT ?? 3457));

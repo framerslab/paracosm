@@ -32,12 +32,29 @@
  *   once: a look switch, a reload, a tab the address restores, a second
  *   press and a locked tab send nothing, and nothing is sent once the
  *   visitor refuses the count.
+ * - The release sweep: every row of keys in the two tabs is one row from
+ *   320 px, no key stands alone on its row, the twin's example keys scroll
+ *   sideways with Previous and Next keys where they do not fit, and the page
+ *   never scrolls sideways; every word, placeholder, inactive key, key edge
+ *   and focus ring meets the feature list's figures at six widths in both
+ *   looks, in Inter or JetBrains Mono at 400 or 600; the live tokens hold the
+ *   feature list's colours; Run lays out four ways; and at 200 per cent text
+ *   with WCAG's text spacing the twin's tab loses no word or key.
+ * - Pictures, before and after, of the four views this change touches at
+ *   four layouts in both looks (tests-e2e/support/builder-pictures.ts), and
+ *   the case that holds them to the published copies, which runs only with
+ *   BUILDER_PICTURE_COMPARE_ONLY=1.
  */
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Browser, type BrowserContext, type Locator, type Page, type TestInfo } from '@playwright/test';
-import { FIRST_SCREEN, rowsOnOneRow } from '../support/first-screen-measure.js';
+import { FIRST_SCREEN, axeFindings, measureReadability, rowsOnOneRow } from '../support/first-screen-measure.js';
 import { openTab, scaleText } from '../support/frame.js';
 import { pressStart } from '../support/start-run.js';
+import { firstScreen, measureTargets, measureText, spacingFaults, targetFailures } from '../support/readability.js';
+import {
+  BUILDER_CAPTURE, BUILDER_LAYOUTS, BUILDER_LOOKS, BUILDER_SIDES,
+  captureBuilder, compareBuilderPictures, driveBuilderState, openBuilder,
+} from '../support/builder-pictures.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The hosted demo server lives on a local port of its own.');
 
@@ -883,4 +900,387 @@ test('one accepted press reports only an allowed tab or payer bucket', async ({ 
       await context.close();
     }
   });
+});
+
+/* The release sweep of the changed views: rows, keys, words, tokens and layouts. */
+
+const ROW = '[data-testid="run-section-row"]';
+const TWIN_PANEL = '#run-panel-twin';
+const runTwinKey = (page: Page) => twinCard(page).getByRole('button', { name: 'Run digital twin' });
+
+/** Opens the Digital twin tab at one size in one look, with its card loaded and its form cleared. */
+async function openTwinTab(page: Page, width: number, look: Look): Promise<void> {
+  await open(page, '/sim?tab=quickstart&make=twin', width, look);
+  await expect(runTwinKey(page)).toBeVisible();
+  // The tab keeps its draft through a reload: clear it, so the empty form and its placeholders show.
+  await twinCard(page).getByRole('button', { name: 'Clear', exact: true }).click();
+  await expect(twinName(page)).toHaveValue('');
+}
+
+/**
+ * Each key (a button or a tab) inside the roots with no other control
+ * beside it: no other drawn control shares its line, so it stands alone on a
+ * row of its own.
+ */
+async function loneKeys(page: Page, roots: string[]): Promise<string[]> {
+  return page.evaluate((selectors) => {
+    const out: string[] = [];
+    const drawn = (el: Element): boolean => {
+      const r = el.getBoundingClientRect();
+      if (r.width <= 1 || r.height <= 1 || el.closest('[hidden]')) return false;
+      const style = getComputedStyle(el);
+      return style.visibility !== 'hidden' && style.display !== 'none';
+    };
+    for (const selector of selectors) {
+      const root = document.querySelector(selector);
+      if (!root) continue;
+      const controls = Array.from(root.querySelectorAll('button, [role="tab"], a[href], input:not([type="hidden"]), select, textarea')).filter(drawn);
+      for (const key of controls.filter((c) => c.matches('button, [role="tab"]'))) {
+        const k = key.getBoundingClientRect();
+        const beside = controls.some((c) => {
+          if (c === key || c.contains(key) || key.contains(c)) return false;
+          const r = c.getBoundingClientRect();
+          return k.top < r.bottom - 2 && r.top < k.bottom - 2;
+        });
+        if (!beside) out.push(`${selector}: "${(key.getAttribute('aria-label') ?? key.textContent ?? '').trim().slice(0, 40)}" stands alone on its row`);
+      }
+    }
+    return out;
+  }, roots);
+}
+
+/** True when the page scrolls sideways. */
+const pageScrollsSideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+
+/**
+ * Every word in the root set in a face, a weight or a leading the feature
+ * list does not name: Inter or JetBrains Mono, 400 or 600, body text at
+ * 1.55 and other words at 1.4 (headings keep their own). A part whose words
+ * hold no letter or digit is a glyph and is left out.
+ */
+async function typeFaults(page: Page, root: string): Promise<string[]> {
+  return page.locator(root).evaluate((surface) => {
+    const out: string[] = [];
+    for (const el of [surface, ...Array.from(surface.querySelectorAll('*'))]) {
+      if (el instanceof SVGElement) continue;
+      let text = '';
+      el.childNodes.forEach((n) => { if (n.nodeType === Node.TEXT_NODE) text += n.textContent ?? ''; });
+      if (el instanceof HTMLSelectElement) text = el.selectedOptions[0]?.textContent ?? '';
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) text = el.value;
+      text = text.replace(/\s+/g, ' ').trim();
+      if (!/[\p{L}\p{N}]/u.test(text)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width <= 1 || r.height <= 1 || el.closest('[hidden], .sr-only')) continue;
+      const style = getComputedStyle(el);
+      if (style.visibility === 'hidden') continue;
+      const face = style.fontFamily.split(',')[0]!.replace(/["']/g, '').trim();
+      const said = `"${text.slice(0, 32)}"`;
+      if (face !== 'Inter' && face !== 'JetBrains Mono') out.push(`${said} in ${face}`);
+      if (style.fontWeight !== '400' && style.fontWeight !== '600') out.push(`${said} at weight ${style.fontWeight}`);
+      const role = el.closest('[data-text]')?.getAttribute('data-text') ?? 'other';
+      if (role === 'heading') continue;
+      const leading = style.lineHeight === 'normal' ? NaN : parseFloat(style.lineHeight) / parseFloat(style.fontSize);
+      const want = role === 'body' ? 1.55 : 1.4;
+      if (!(Math.abs(leading - want) <= 0.02)) out.push(`${said} at leading ${Number.isNaN(leading) ? 'normal' : leading.toFixed(2)}, not ${want}`);
+    }
+    return out;
+  });
+}
+
+/** Each empty field's placeholder in the root under the figure for other words: 7 to 1 and 15 px against the field's ground. */
+async function placeholderFaults(page: Page, root: string): Promise<string[]> {
+  return page.locator(root).evaluate((surface) => {
+    const parse = (c: string): number[] => {
+      const n = (c.match(/[\d.]+/g) ?? []).map(Number);
+      return [n[0] ?? 0, n[1] ?? 0, n[2] ?? 0, n[3] ?? 1];
+    };
+    const lum = (c: number[]): number => {
+      const f = (v: number) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
+      return 0.2126 * f(c[0]!) + 0.7152 * f(c[1]!) + 0.0722 * f(c[2]!);
+    };
+    const out: string[] = [];
+    for (const field of Array.from(surface.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input[placeholder], textarea[placeholder]'))) {
+      if (field.value || field.getBoundingClientRect().width <= 1) continue;
+      const ground = parse(getComputedStyle(field).backgroundColor);
+      if (ground[3] !== 1) { out.push(`"${field.placeholder}": its field has no ground of its own`); continue; }
+      const ps = getComputedStyle(field, '::placeholder');
+      const ink = parse(ps.color);
+      const alpha = ink[3]! * Number(ps.opacity || '1');
+      const drawn = [0, 1, 2].map((i) => ink[i]! * alpha + ground[i]! * (1 - alpha));
+      const [a, b] = [lum(drawn), lum(ground)];
+      const ratio = Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 100) / 100;
+      const px = parseFloat(ps.fontSize);
+      if (ratio < 7 || px < 15) out.push(`"${field.placeholder}": ${ratio}:1 at ${px} px`);
+    }
+    return out;
+  });
+}
+
+/** Words on an inactive key or field under the text floors: 7 to 1 and 15 px, save the filled key's label. */
+async function inactiveFaults(page: Page, root: string): Promise<string[]> {
+  return (await measureText(page, page.locator(root)))
+    .filter((t) => t.inactive && !t.selector.includes('[data-read-exception="primary-key-label"]') && (t.ratio < 7 || t.px < 15))
+    .map((t) => `${t.ratio}:1 at ${t.px} px: ${t.selector}`);
+}
+
+/** The focus ring a part draws: 2 px of the accent, 2 px from its edge, outside it or, in the tab row, inside it. */
+async function ringOf(part: Locator): Promise<{ style: string; width: string; colour: string; gap: number }> {
+  return part.evaluate((el) => {
+    const style = getComputedStyle(el);
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--amber)';
+    document.body.append(probe);
+    const accent = getComputedStyle(probe).color;
+    probe.remove();
+    const width = parseFloat(style.outlineWidth);
+    const offset = parseFloat(style.outlineOffset);
+    return {
+      style: style.outlineStyle,
+      width: style.outlineWidth,
+      colour: style.outlineColor === accent ? 'accent' : style.outlineColor,
+      gap: offset >= 0 ? offset : -offset - width,
+    };
+  });
+}
+
+tabsTest('every row of the two tabs is one row from 320 px, with no key alone and the twin\'s examples scrolling with arrow keys', async ({ page }) => {
+  test.setTimeout(240_000);
+  for (const look of LOOKS) {
+    for (const width of [320, 360, 390, 430, 480, 768]) {
+      await test.step(`${width} px, ${look}`, async () => {
+        await open(page, '/sim', width, look);
+        expect.soft(await rowsOnOneRow(page), 'Simulation').toEqual([]);
+        expect.soft(await loneKeys(page, [ROW]), 'Simulation').toEqual([]);
+        expect.soft(await pageScrollsSideways(page), 'Simulation').toBe(false);
+
+        await twinTab(page).click();
+        await expect(runTwinKey(page)).toBeVisible();
+        await twinCard(page).getByRole('button', { name: 'Clear', exact: true }).click();
+        expect.soft(await rowsOnOneRow(page), 'empty twin').toEqual([]);
+        expect.soft(await loneKeys(page, [ROW, TWIN_PANEL]), 'empty twin').toEqual([]);
+        expect.soft(await pageScrollsSideways(page), 'empty twin').toBe(false);
+
+        await twinCard(page).getByRole('button', { name: 'Patient · treatment' }).click();
+        await expect(twinName(page)).not.toHaveValue('');
+        expect.soft(await rowsOnOneRow(page), 'example loaded').toEqual([]);
+        expect.soft(await loneKeys(page, [ROW, TWIN_PANEL]), 'example loaded').toEqual([]);
+        expect.soft(await pageScrollsSideways(page), 'example loaded').toBe(false);
+
+        // Simulation chosen while the twin holds a draft: the dot beside its name.
+        await simulationTab(page).click();
+        await expect(twinTab(page)).toHaveAccessibleName(/draft kept/);
+        expect.soft(await rowsOnOneRow(page), 'draft kept').toEqual([]);
+        expect.soft(await loneKeys(page, [ROW]), 'draft kept').toEqual([]);
+      });
+    }
+  }
+
+  for (const width of [320, 390]) {
+    await test.step(`${width} px: the examples scroll by their Previous and Next keys, by pointer and by keyboard`, async () => {
+      await openTwinTab(page, width, 'light');
+      const previous = twinCard(page).getByRole('button', { name: 'Show previous examples', exact: true });
+      const next = twinCard(page).getByRole('button', { name: 'Show next examples', exact: true });
+      const keys = twinCard(page).getByRole('button', { name: 'Patient · treatment' }).locator('xpath=..');
+      const at = () => keys.evaluate((el) => el.scrollLeft);
+      await expect(previous).toBeDisabled();
+      await expect(next).toBeEnabled();
+      // The arrow keys stand on the examples' row.
+      const [p, n, k] = [await previous.boundingBox(), await next.boundingBox(), await keys.boundingBox()];
+      for (const arrow of [p!, n!]) expect(Math.abs((arrow.y + arrow.height / 2) - (k!.y + k!.height / 2))).toBeLessThanOrEqual(2);
+      await next.click();
+      await expect.poll(at).toBeGreaterThan(0);
+      await expect(previous).toBeEnabled();
+      // By keyboard to the end: Next turns inactive there and hands its focus to Previous.
+      for (let press = 0; press < 6 && await next.isEnabled(); press += 1) {
+        await next.focus();
+        await page.keyboard.press('Enter');
+        await page.waitForTimeout(400);
+      }
+      await expect(next).toBeDisabled();
+      const end = await at();
+      await previous.focus();
+      await page.keyboard.press('Enter');
+      await expect.poll(at).toBeLessThan(end);
+      expect(await pageScrollsSideways(page)).toBe(false);
+    });
+  }
+});
+
+tabsTest('every word, key and edge of the changed views meets its figure from 320 to 1,440 px in both looks', async ({ page }) => {
+  test.setTimeout(300_000);
+  for (const look of LOOKS) {
+    for (const width of [320, 390, 600, 768, 1100, 1440]) {
+      await test.step(`${width} px, ${look}`, async () => {
+        await open(page, '/sim', width, look);
+        expect.soft(await measureReadability(page, ROW), 'row, Simulation').toEqual([]);
+        expect.soft(await measureReadability(page), 'first screen').toEqual([]);
+        expect.soft(await typeFaults(page, ROW), 'row, Simulation').toEqual([]);
+        expect.soft(targetFailures(await measureTargets(page, page.locator(ROW)), width), 'row targets').toEqual([]);
+
+        await twinTab(page).click();
+        await expect(runTwinKey(page)).toBeVisible();
+        await twinCard(page).getByRole('button', { name: 'Clear', exact: true }).click();
+        // The empty form: its placeholders and its inactive Run digital twin key.
+        await expect(runTwinKey(page)).toBeDisabled();
+        for (const root of [ROW, TWIN_PANEL]) {
+          expect.soft(await measureReadability(page, root), `${root}, empty twin`).toEqual([]);
+          expect.soft(await typeFaults(page, root), `${root}, empty twin`).toEqual([]);
+          expect.soft(await inactiveFaults(page, root), `${root}, empty twin`).toEqual([]);
+          expect.soft(targetFailures(await measureTargets(page, page.locator(root)), width), `${root} targets`).toEqual([]);
+        }
+        expect.soft(await placeholderFaults(page, TWIN_PANEL), 'placeholders').toEqual([]);
+
+        await twinCard(page).getByRole('button', { name: 'Patient · treatment' }).click();
+        await expect(runTwinKey(page)).toBeEnabled();
+        expect.soft(await measureReadability(page, TWIN_PANEL), 'example loaded').toEqual([]);
+        expect.soft(await typeFaults(page, TWIN_PANEL), 'example loaded').toEqual([]);
+        if (width === 390 || width === 1440) {
+          expect.soft(await axeFindings(page, ROW), 'row').toEqual([]);
+          expect.soft(await axeFindings(page, TWIN_PANEL), 'twin').toEqual([]);
+        }
+      });
+    }
+  }
+
+  for (const width of [390, 1440]) {
+    await test.step(`${width} px: the focus ring of a tab, an example key and a field`, async () => {
+      await open(page, '/sim', width, 'light');
+      await simulationTab(page).focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(twinTab(page)).toBeFocused();
+      expect(await ringOf(twinTab(page))).toEqual({ style: 'solid', width: '2px', colour: 'accent', gap: 2 });
+      await expect(runTwinKey(page)).toBeVisible();
+      const example = twinCard(page).getByRole('button', { name: 'Patient · treatment' });
+      await example.focus();
+      expect(await ringOf(example)).toEqual({ style: 'solid', width: '2px', colour: 'accent', gap: 2 });
+      await twinName(page).focus();
+      expect(await ringOf(twinName(page))).toEqual({ style: 'solid', width: '2px', colour: 'accent', gap: 2 });
+    });
+  }
+
+  for (const look of LOOKS) {
+    await test.step(`the Digital twin tab that did not load, ${look}`, async () => {
+      await open(page, '/sim', 390, look);
+      const card = '**/assets/InterventionDemoCard-*.js';
+      await page.route(card, (route) => route.abort());
+      await twinTab(page).click();
+      await expect(twinPanel(page).getByRole('status').filter({ hasText: 'This tab did not load.' })).toBeVisible();
+      expect.soft(await measureReadability(page, TWIN_PANEL), 'did not load').toEqual([]);
+      expect.soft(await rowsOnOneRow(page), 'did not load').toEqual([]);
+      expect.soft(await axeFindings(page, TWIN_PANEL), 'did not load').toEqual([]);
+      await page.unroute(card);
+    });
+  }
+});
+
+tabsTest('at 200 per cent text and WCAG text spacing the Digital twin tab loses no word or key at 320 px', async ({ page }) => {
+  for (const look of LOOKS) {
+    await test.step(look, async () => {
+      await openTwinTab(page, 320, look);
+      await twinCard(page).getByRole('button', { name: 'Patient · treatment' }).click();
+      const width = (await tablist(page).boundingBox())!.width;
+      await scaleText(page, 2);
+      await page.addStyleTag({ content: [
+        `${ROW}, ${ROW} *, ${TWIN_PANEL}, ${TWIN_PANEL} * { line-height: 1.5 !important; letter-spacing: .12em !important; word-spacing: .16em !important; }`,
+        `${TWIN_PANEL} p { margin-bottom: 2em !important; }`,
+      ].join('\n') });
+      expect((await tablist(page).boundingBox())!.width).toBeLessThanOrEqual(width + 1);
+      expect(await spacingFaults(page.locator(ROW))).toEqual({ cut: [], overlaps: [] });
+      expect(await spacingFaults(page.locator(TWIN_PANEL))).toEqual({ cut: [], overlaps: [] });
+      for (const name of ['Run digital twin', 'Clear', 'Patient · treatment']) {
+        const key = twinCard(page).getByRole('button', { name, exact: true });
+        await key.scrollIntoViewIfNeeded();
+        await expect(key).toBeInViewport();
+      }
+    });
+  }
+});
+
+tabsTest('the live tokens hold the feature list\'s colours, and the tab row draws with them', async ({ page }) => {
+  const tokens = { ink: '--text-1', quiet: '--forge-quiet', accent: '--amber', rust: '--rust', label: '--text-contrast', edge: '--edge-control' };
+  const hex = {
+    light: { ink: '#1a1208', quiet: '#4a3e2c', accent: '#6b4700', rust: '#8e2c0c', label: '#faf6ee', edge: '#6a5c44' },
+    dark: { ink: '#f5f0e4', quiet: '#d8ccb0', accent: '#e8b44a', rust: '#e06530', label: '#0a0806', edge: '#a89878' },
+  } as const;
+  const rgb = (h: string) => `rgb(${parseInt(h.slice(1, 3), 16)}, ${parseInt(h.slice(3, 5), 16)}, ${parseInt(h.slice(5, 7), 16)})`;
+  for (const look of LOOKS) {
+    await open(page, '/sim', 390, look);
+    const read = await page.evaluate((names) => Object.fromEntries(Object.entries(names).map(([role, token]) => {
+      const probe = document.createElement('span');
+      probe.style.color = `var(${token})`;
+      document.body.append(probe);
+      const colour = getComputedStyle(probe).color;
+      probe.remove();
+      return [role, colour];
+    })), tokens);
+    expect(read, look).toEqual(Object.fromEntries(Object.entries(hex[look]).map(([role, h]) => [role, rgb(h)])));
+    const drawn = {
+      chosen: await simulationTab(page).evaluate((el) => getComputedStyle(el).color),
+      other: await twinTab(page).evaluate((el) => getComputedStyle(el).color),
+      underline: await page.getByTestId('run-section-underline').evaluate((el) => getComputedStyle(el).backgroundColor),
+      rule: await page.getByTestId('run-section-row').evaluate((el) => getComputedStyle(el).borderBottomColor),
+    };
+    expect(drawn, look).toEqual({ chosen: read.ink, other: read.quiet, underline: read.accent, rule: read.edge });
+  }
+});
+
+tabsTest('Run lays out four ways at 390, 600, 1,100 and 1,440 px, and the twin view\'s first screen is counted at 390 by 844', async ({ page }, info) => {
+  const shapes: string[] = [];
+  for (const width of [390, 600, 1100, 1440]) {
+    await open(page, '/sim', width, 'light');
+    const row = (await page.getByTestId('run-section-row').boundingBox())!;
+    const [a, b] = [(await simulationTab(page).boundingBox())!, (await twinTab(page).boundingBox())!];
+    const line = page.getByTestId('run-section-line');
+    const shown = await line.evaluate((el) => (getComputedStyle(el).display === 'none' ? 'no line'
+      : Array.from(el.children).filter((part) => getComputedStyle(part).display !== 'none').map((part) => part.className).join('')));
+    const halves = Math.abs(a.width - b.width) <= 1 && Math.abs(a.width + b.width - row.width) <= 2;
+    shapes.push(`${halves ? 'halves' : 'own width'} · ${shown === 'no line' ? shown : /whole/i.test(shown) ? 'whole line' : 'short line'}`);
+  }
+  expect(shapes).toEqual(['halves · no line', 'own width · no line', 'own width · short line', 'own width · whole line']);
+
+  // The intermediate twin entrance, counted as shipped: the row's two tabs, and the panel's counts recorded for QA.
+  await openTwinTab(page, 390, 'light');
+  const row = await firstScreen(page, page.getByTestId('run-section-row'));
+  expect(row.controls).toBe(2);
+  const panel = await firstScreen(page, page.locator(TWIN_PANEL));
+  await info.attach('twin-390-light-first-screen', { contentType: 'application/json', body: JSON.stringify({ row, panel }, null, 2) });
+});
+
+/* Pictures: the same four views on the base build and on the head build. */
+
+for (const [layoutIndex, layout] of BUILDER_LAYOUTS.entries()) {
+  for (const [lookIndex, look] of BUILDER_LOOKS.entries()) {
+    test(`captures the builder views at ${layout.width}px in ${look}`, async ({ browser }, info) => {
+      test.skip(!BUILDER_CAPTURE, 'The pictures need the base and head builds the job makes on this branch.');
+      test.setTimeout(240_000);
+      for (const [sideIndex, side] of BUILDER_SIDES.entries()) {
+        const visitor = ((layoutIndex * 2 + lookIndex) * 2 + sideIndex) * 3 + info.retry;
+        const { context, page } = await openBuilder(browser, side, layout, look, visitor);
+        try {
+          for (const state of ['simulation', 'twin-restored'] as const) {
+            await driveBuilderState(page, side, state);
+            await captureBuilder(page, side, `${state}-${layout.width}-${look}.png`, layout);
+          }
+          const release = await driveBuilderState(page, side, 'twin-running');
+          await captureBuilder(page, side, `twin-running-${layout.width}-${look}.png`, layout);
+          release();
+          await expect(page.getByRole('heading', { name: 'Digital Twin · Intervention Result' })).toBeVisible();
+          await page.evaluate(() => {
+            for (const el of [document.scrollingElement, ...Array.from(document.querySelectorAll('*'))]) {
+              if (el instanceof HTMLElement && el.scrollTop > 0) el.scrollTop = 0;
+            }
+          });
+          await captureBuilder(page, side, `twin-result-${layout.width}-${look}.png`, layout);
+        } finally {
+          await context.close();
+        }
+      }
+    });
+  }
+}
+
+test('compares the published builder pictures', async ({ page }) => {
+  test.skip(process.env.BUILDER_PICTURE_COMPARE_ONLY !== '1', 'The comparison runs as the job\'s last step, after the pictures upload.');
+  test.setTimeout(180_000);
+  expect(await compareBuilderPictures(page)).toEqual([]);
 });

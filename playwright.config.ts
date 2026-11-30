@@ -79,6 +79,21 @@ export default defineConfig({
           stdout: 'pipe',
           stderr: 'pipe',
         },
+        // The same hosted server once for each build the builder spec
+        // pictures, when the job has built them: the pull request's base on
+        // 3483 and its head on 3484 (tests-e2e/support/builder-pictures.ts).
+        ...[
+          { port: 3483, dist: process.env.BUILDER_BASE_DIST },
+          { port: 3484, dist: process.env.BUILDER_HEAD_DIST },
+        ].filter(({ dist }) => !!dist).map(({ port, dist }) => ({
+          command: `PORT=${port} TWIN_HOSTED=1 npx tsx tests-e2e/support/digital-twin-server.ts`,
+          env: { BUILDER_DIST: dist! },
+          url: `http://127.0.0.1:${port}/health`,
+          timeout: 180_000,
+          reuseExistingServer: !process.env.CI,
+          stdout: 'pipe' as const,
+          stderr: 'pipe' as const,
+        })),
         // The same server with a stub pair runner, for the spec that starts a
         // pair run from the page.
         {
