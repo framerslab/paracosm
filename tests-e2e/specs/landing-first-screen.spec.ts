@@ -179,15 +179,15 @@ for (const viewport of VIEWPORTS) {
 
         // Words at their floors in the bar and the first screen. The primary
         // key's label and the logotype are the page's two named exceptions.
-        for (const part of [page.locator('.lp-bar'), page.locator('.lp-first')]) {
+        for (const part of [page.locator('.sh-bar'), page.locator('.lp-first')]) {
           const words = await measureText(page, part);
           expect(words.length).toBeGreaterThan(0);
-          const under = failures(words).filter(word => !/lp-key|lp-wordmark|lp-nameplate|lp-cosm/.test(word.selector));
+          const under = failures(words).filter(word => !/lp-key|lp-wordmark|lp-nameplate|lp-cosm|sh-cosm/.test(word.selector));
           expect(under.map(saidOf), `words under their figures at ${viewport.width} px, ${look}`).toEqual([]);
         }
         const leadPx = await page.locator('.lp-lead').evaluate(el => parseFloat(getComputedStyle(el).fontSize));
         expect(leadPx).toBeGreaterThanOrEqual(18);
-        const smallest = await page.locator('.lp-bar, .lp-first').evaluateAll(parts => {
+        const smallest = await page.locator('.sh-bar, .lp-first').evaluateAll(parts => {
           let least = Infinity;
           for (const part of parts) {
             const walker = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
@@ -369,13 +369,21 @@ for (const viewport of VIEWPORTS) {
           return height;
         });
         expect(Math.abs((await mark.boundingBox())!.height - cap)).toBeLessThanOrEqual(1);
+        // The nameplate's mark breathes with the one header's mark, under 5
+        // seconds after load, and both are at rest after it.
         const orbit = mark.locator('.pc-orbit line').first();
-        const headerOrbit = page.locator('.lp-mark .pc-orbit line').first();
-        await expect(orbit).toHaveCSS('animation-name', 'pc-spoke-breathe');
-        await expect(orbit).toHaveCSS('animation-duration', await headerOrbit.evaluate(el => getComputedStyle(el).animationDuration));
+        const headerSpoke = page.locator('.sh-bar .sh-mark .sh-spoke').first();
+        await expect(headerSpoke).toHaveCSS('animation-name', 'sh-spoke-breathe');
+        await expect(orbit).toHaveCSS('animation-name', 'sh-spoke-breathe');
+        await expect(orbit).toHaveCSS('animation-duration', await headerSpoke.evaluate(el => getComputedStyle(el).animationDuration));
+        await expect(orbit).toHaveCSS('animation-name', 'none', { timeout: 6_000 });
+        await expect(headerSpoke).toHaveCSS('animation-name', 'none');
+        expect(await mark.evaluate(el => el.getAnimations({ subtree: true }))).toEqual([]);
         await page.emulateMedia({ reducedMotion: 'reduce' });
+        await page.reload();
+        await expect(mark).toBeVisible();
         await expect(orbit).toHaveCSS('animation-name', 'none');
-        await expect(headerOrbit).toHaveCSS('animation-name', 'none');
+        await expect(headerSpoke).toHaveCSS('animation-name', 'none');
         expect(await mark.evaluate(el => el.getAnimations({ subtree: true }))).toEqual([]);
       } finally {
         await close();
@@ -384,23 +392,26 @@ for (const viewport of VIEWPORTS) {
   }
 }
 
-test('the header stays one row from 320 to 768 px, three controls under 600 px and five from 600 px', async ({ browser }) => {
+// The header is the one header of every page; tests-e2e/specs/site-header.spec.ts
+// holds its keys to the dashboard's and the docs'.
+test('the header stays one row from 320 to 768 px, with more than one control', async ({ browser }) => {
   for (const look of LOOKS) {
     for (const width of [320, 360, 390, 430, 480, 768]) {
       const { page, errors, close } = await open(browser, look, { viewport: { width, height: 800 } });
       try {
-        const items = page.locator('.lp-bar-row > a, .lp-bar-row .lp-nav > a, .lp-bar-row .lp-nav > button').filter({ visible: true });
+        await expect(page.locator('.sh-bar[data-measured]')).toHaveCount(1);
+        const items = page.locator('.sh-row a, .sh-row button').filter({ visible: true });
         const boxes = await items.evaluateAll(els => els.map(el => el.getBoundingClientRect().toJSON() as DOMRect));
-        expect(boxes.length, `${width} px, ${look}: controls in the row`).toBe(width < 600 ? 3 : 5);
+        expect(boxes.length, `${width} px, ${look}: controls in the row`).toBeGreaterThanOrEqual(4);
         const middles = boxes.map(box => box.y + box.height / 2);
         expect(Math.max(...middles) - Math.min(...middles), `${width} px, ${look}: one row`).toBeLessThanOrEqual(1);
         for (const box of boxes) expect(box.height, `${width} px: a target of 44 px`).toBeGreaterThanOrEqual(44);
-        const bar = await page.locator('.lp-bar').boundingBox();
+        const bar = await page.locator('.sh-bar').boundingBox();
         expect(bar?.height, `${width} px, ${look}: the bar is 56 px high`).toBeLessThanOrEqual(57);
         // Nothing in the header or the first screen reaches past the window's right edge.
         const sideways = await page.evaluate(() => {
           let worst = -Infinity;
-          for (const el of Array.from(document.querySelectorAll('.lp-bar *, .lp-first *'))) {
+          for (const el of Array.from(document.querySelectorAll('.sh-bar *, .lp-first *'))) {
             const box = el.getBoundingClientRect();
             if (box.width > 0 && box.height > 0) worst = Math.max(worst, box.right - window.innerWidth);
           }
@@ -551,7 +562,7 @@ for (const withObserver of [true, false]) {
     try {
       await ready(page);
       const key = playKey(page);
-      const header = await page.locator('.lp-bar').boundingBox();
+      const header = await page.locator('.sh-bar').boundingBox();
       if (!header) throw new Error('the sticky header has no box');
       await key.evaluate((el, headerHeight) => {
         const button = el.getBoundingClientRect();

@@ -45,7 +45,8 @@ test('mobile contracts: topbar logo references served assets', () => {
   const topbar = read('./components/layout/TopBar.tsx');
 
   assert.ok(!topbar.includes('/brand/icons/'), 'TopBar must not reference missing /brand/icons assets');
-  assert.ok(topbar.includes('/favicon.svg'), 'TopBar uses the dashboard-served favicon asset');
+  // The mark is drawn in the header's own markup, the one header every page renders.
+  assert.ok(topbar.includes('siteHeaderHtml'), 'TopBar renders the one header of every page');
 });
 
 test('mobile contracts: quickstart loaded scenario panel cannot exceed phone width', () => {
