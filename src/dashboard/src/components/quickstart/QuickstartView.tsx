@@ -12,7 +12,7 @@ import { ReplayLastRunCTA } from './ReplayLastRunCTA';
 import { RunFirstScreen } from './first-screen/RunFirstScreen';
 import { RUN_SECTION_NAMES, RunSectionTabs, runPanelId, runTabId, type RunSectionLine } from './RunSectionTabs';
 import type { RunEntry } from './first-screen/StartBand';
-import { presetLeadersForLaunch, type LoadedRunOptions } from './first-screen/effectiveLaunch';
+import { presetLeadersForLaunch, type LoadedRunOptions, type TwinLaunch } from './first-screen/effectiveLaunch';
 import { QuickstartProgress, type Stage, type ActorProgress } from './QuickstartProgress';
 import { QuickstartResults } from './QuickstartResults';
 import type { ActorConfig, ScenarioPackage } from '../../../../engine/types.js';
@@ -96,8 +96,12 @@ export interface QuickstartViewProps {
    *  completes, App.tsx receives the artifact, parks it in
    *  interventionArtifact state, and switches to the SIM tab so
    *  DigitalTwinPanel renders. The run's key comes with it, so App.tsx
-   *  drops the answer of a run the page has left since. */
-  onInterventionResult?: (artifact: RunArtifact, runKey: string) => void;
+   *  drops the answer of a run the page has left since, and so does the
+   *  run key the answer names, which the run's spend is shown under. */
+  onInterventionResult?: (artifact: RunArtifact, runKey: string, acknowledged: string | null) => void;
+  /** Forwarded to the InterventionDemoCard: the run's launch, with who pays
+   *  read from the keys its request posts. */
+  onInterventionLaunch?: (launch: TwinLaunch) => void;
   /** Fired the instant the user clicks Run inside InterventionDemoCard,
    *  before the fetch lands. App.tsx uses it to switch to SIM
    *  immediately so live SSE events from the run render in
@@ -162,7 +166,7 @@ function mapLaunchErrorToMessage(raw: string): string {
   return raw;
 }
 
-export function QuickstartView({ entry, section = 'simulation', onSection, sse, sessionId, onRunStarted, showsDigitalTwin = false, onInterventionResult, onInterventionStart, onInterventionError }: QuickstartViewProps) {
+export function QuickstartView({ entry, section = 'simulation', onSection, sse, sessionId, onRunStarted, showsDigitalTwin = false, onInterventionResult, onInterventionLaunch, onInterventionStart, onInterventionError }: QuickstartViewProps) {
   const scenario = useScenarioContext();
   const { toast } = useToast();
   const [phase, setPhase] = useState<Phase>({ kind: 'input' });
@@ -725,6 +729,7 @@ export function QuickstartView({ entry, section = 'simulation', onSection, sse, 
           <TwinCard
             onResult={onInterventionResult}
             onRunStart={onInterventionStart}
+            onLaunch={onInterventionLaunch}
             onError={onInterventionError}
             onLaunchPending={setTwinPending}
             onDraft={setTwinDraft}

@@ -66,6 +66,10 @@ interface SimViewProps {
   /** The state the Digital Twin views read: the run this page started,
    *  whichever scenario it is in. Falls back to `state`. */
   interventionState?: GameState;
+  /** True when the Digital Twin views may show the run's dollar and call
+   *  figures: a run on the visitor's own key that the server acknowledged
+   *  under its key. Unset shows none. */
+  interventionUsage?: boolean;
   /** Clears the intervention artifact so SimView returns to the standard
    *  parallel-actor layout. */
   onInterventionDismiss?: () => void;
@@ -76,7 +80,7 @@ interface SimViewProps {
 // turn-aligned grid groups events by turn across both leaders so the
 // per-leader column is no longer a meaningful unit.
 
-export function SimView({ state, playhead, pairTurns, stoppedPair, watchRun = false, sseStatus, openReportTurn, verdict, shownRun, launching = false, interventionArtifact, interventionRunning, interventionState = state, onInterventionDismiss }: SimViewProps) {
+export function SimView({ state, playhead, pairTurns, stoppedPair, watchRun = false, sseStatus, openReportTurn, verdict, shownRun, launching = false, interventionArtifact, interventionRunning, interventionState = state, interventionUsage = false, onInterventionDismiss }: SimViewProps) {
   const scenario = useScenarioContext();
   // Digital-twin short-circuit: when the dashboard receives an artifact
   // produced by simulateIntervention (subject + intervention populated),
@@ -87,7 +91,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, watchRun = fa
     return (
       <div className={styles.root}>
         <div className={styles.scrollableBody}>
-          <DigitalTwinPanel artifact={interventionArtifact} state={interventionState} onDismiss={onInterventionDismiss} />
+          <DigitalTwinPanel artifact={interventionArtifact} state={interventionState} onDismiss={onInterventionDismiss} showUsage={interventionUsage} />
         </div>
       </div>
     );
@@ -100,7 +104,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, watchRun = fa
     return (
       <div className={styles.root}>
         <div className={styles.scrollableBody}>
-          <DigitalTwinProgress state={interventionState} subject={interventionRunning.subject} intervention={interventionRunning.intervention} />
+          <DigitalTwinProgress state={interventionState} subject={interventionRunning.subject} intervention={interventionRunning.intervention} showUsage={interventionUsage} />
         </div>
       </div>
     );

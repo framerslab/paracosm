@@ -18,6 +18,12 @@
  * that tab's draft in this browser tab, so a reload or Back keeps them, and
  * it tells the tab row whether it holds a draft and when a launch is pending.
  *
+ * Who pays for a run is that run's own: the card reads it from the provider
+ * keys its request posts, hands it to the parent with the run's key as the
+ * request goes out, and hands on the run key the answer names, so the
+ * parent shows the run's spend only for a run on the visitor's key that the
+ * server acknowledged under that key.
+ *
  * @module paracosm/dashboard/digital-twin/InterventionDemoCard
  */
 import { useEffect, useRef, useState } from 'react';
@@ -27,10 +33,15 @@ import styles from './InterventionDemoCard.module.scss';
 import { emitLaunched } from '../../scenario-sync';
 import { readTabKeyOverrides } from '../../hooks/useLastLaunchConfig';
 import { sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
+import { twinLaunch, type TwinLaunch } from '../quickstart/first-screen/effectiveLaunch';
+import { useServerFactsIfProvided } from '../quickstart/first-screen/useServerFacts';
 
 export interface InterventionDemoCardProps {
-  /** The run's artifact, with the key the run was started under. */
-  onResult: (artifact: RunArtifact, runKey: string) => void;
+  /**
+   * The run's artifact, with the key the run was started under and the run
+   * key the answer names (null when it names none).
+   */
+  onResult: (artifact: RunArtifact, runKey: string, acknowledged: string | null) => void;
   /** Returns false when the page has left the run and its failure should stay silent. */
   onError?: (message: string, runKey: string) => boolean | void;
   onRunStart?: (payload: {
@@ -39,6 +50,11 @@ export interface InterventionDemoCardProps {
     subject: { id: string; name: string; profile?: Record<string, unknown> };
     intervention: { id: string; name: string; description: string; duration?: { value: number; unit: string } };
   }) => void | Promise<void>;
+  /**
+   * Told the run's launch as its request goes out: the run's key and who
+   * pays, read from the provider keys that request posts.
+   */
+  onLaunch?: (launch: TwinLaunch) => void;
   /** Told true from the Run press until the page has the run, false after. */
   onLaunchPending?: (pending: boolean) => void;
   /** Told whether the card's fields hold a draft. */
@@ -251,7 +267,12 @@ function newRunKey(): string {
 const CONNECTION_ERROR = 'Paracosm could not reach the server. Check your connection and try again.';
 const RUN_ERROR = 'The run failed on the server. Try again.';
 
-export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunchPending, onDraft }: InterventionDemoCardProps) {
+export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, onLaunchPending, onDraft }: InterventionDemoCardProps) {
+  // Read when the request goes out: the server may have answered since the press.
+  // Where a view renders the card without the server's answers, a run that brings no key has no known payer.
+  const facts = useServerFactsIfProvided();
+  const factsNow = useRef(facts);
+  factsNow.current = facts;
   const [kept] = useState(readTwinDraft);
   const [subject, setSubject] = useState<SubjectForm>(kept?.subject ?? EMPTY_SUBJECT);
   const [intervention, setIntervention] = useState<InterventionForm>(kept?.intervention ?? EMPTY_INTERVENTION);
@@ -361,6 +382,8 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunchPe
         reportFailure(CONNECTION_ERROR);
         return;
       }
+      // Who pays is this request's own: read from the keys it posts, held with the run's key.
+      onLaunch?.(twinLaunch(factsNow.current ?? { adminConfig: { status: 'loading' as const } }, runKey, providerKeys));
       const res = await fetch('/api/quickstart/simulate-intervention', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -383,13 +406,13 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunchPe
         reportFailure(message || RUN_ERROR);
         return;
       }
-      const body = await res.json() as { artifact?: RunArtifact; visitorId?: string } | null;
+      const body = await res.json() as { artifact?: RunArtifact; visitorId?: string; runKey?: unknown } | null;
       if (!body?.artifact) {
         reportFailure(RUN_ERROR);
         return;
       }
       emitLaunched(window, body.visitorId);
-      onResult(body.artifact, runKey);
+      onResult(body.artifact, runKey, typeof body.runKey === 'string' ? body.runKey : null);
     } catch {
       reportFailure(RUN_ERROR);
     } finally {
