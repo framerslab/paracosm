@@ -216,6 +216,7 @@ for (const look of LOOKS) {
 test('every link the three headers carried stays reachable, and MORE holds one menu on every page', async ({ browser }) => {
   test.setTimeout(180_000);
   const menus: Record<string, string[]> = {};
+  const narrow: Record<string, string[]> = {};
   for (const site of PAGES) {
     const { page, errors, context } = await open(browser, 'dark', site, 1440);
     try {
@@ -261,6 +262,7 @@ test('every link the three headers carried stays reachable, and MORE holds one m
         await settle(page);
         await more.click();
         await expect(menu).toBeVisible();
+        if (width === 320) narrow[site.path] = (await menu.locator('.sh-item-name').allTextContents()).map(text => text.trim());
         expect(await menu.evaluate(el => el.scrollWidth - el.clientWidth), `${site.name}: no sideways scroll at ${width} px`).toBeLessThanOrEqual(0);
         await page.keyboard.press('Escape');
       }
@@ -274,6 +276,10 @@ test('every link the three headers carried stays reachable, and MORE holds one m
     'Docs', 'GitHub', 'npm',
   ];
   for (const site of PAGES) expect(menus[site.path], `${site.name}: the menu at 390 px`).toEqual(expected);
+  // At 320 px Watch folds too. The menu takes the folded keys in the order
+  // the row folds them (FOLD_STEPS): Reports leaves the row before Watch.
+  const atNarrowest = [...expected.slice(0, 3), 'Watch', ...expected.slice(3)];
+  for (const site of PAGES) expect(narrow[site.path], `${site.name}: the menu at 320 px`).toEqual(atNarrowest);
 });
 
 test('the look switch changes the look, and the choice holds on the next page', async ({ browser }) => {
@@ -391,6 +397,36 @@ test('an open MORE menu takes the status when it arrives, and keeps focus on its
     await expect(menu.getByRole('menuitem').first()).toHaveAccessibleName("This server's API keys");
     await expect(menu).toBeVisible();
     await expect(page.locator(':focus')).toHaveText(focused);
+    expect(errors, 'no page error').toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+test('a key saved in the dashboard shows as the visitor\'s own on the landing page and the docs', async ({ browser }) => {
+  // Settings keeps a visitor's provider key in this tab's session storage
+  // (paracosm:keyOverrides). The server cannot read it, so the landing page
+  // and the docs read it as the dashboard does: a saved key comes first, and
+  // a blank or masked value is no key.
+  const own = 'sk-ant-visitor-own-key-0123';
+  const context = await browser.newContext({ viewport: { width: 1440, height: 844 }, reducedMotion: 'reduce' });
+  try {
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    const statusOn = async (site: Site) => {
+      await page.goto(SITE + site.path);
+      await ready(page, site);
+      return (await page.locator(site.bar + ' .sh-status .sh-long').textContent())?.trim();
+    };
+    expect(await statusOn(PAGES[0]), 'the landing page with no key saved').toBe("This server's API keys");
+    await page.evaluate(() => sessionStorage.setItem('paracosm:keyOverrides', JSON.stringify({ openai: '  ', anthropic: 'sk-...wxyz' })));
+    for (const site of PAGES) expect(await statusOn(site), `${site.name} with a blank and a masked key`).toBe("This server's API keys");
+    await page.evaluate((key) => sessionStorage.setItem('paracosm:keyOverrides', JSON.stringify({ anthropic: key })), own);
+    for (const site of PAGES) {
+      expect(await statusOn(site), `${site.name} with a saved key`).toBe('Your API key');
+      expect(await page.content(), `${site.name} keeps the key out of its markup`).not.toContain(own);
+    }
     expect(errors, 'no page error').toEqual([]);
   } finally {
     await context.close();
