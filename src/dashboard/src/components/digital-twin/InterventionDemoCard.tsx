@@ -30,6 +30,7 @@ import { useEffect, useRef, useState } from 'react';
 import { draftString, readDraftObject, writeDraft } from '../quickstart/builder-draft';
 import type { RunArtifact } from '../../../../engine/schema/index.js';
 import styles from './InterventionDemoCard.module.scss';
+import { OneRowScroller } from '../shared/OneRowScroller';
 import { emitLaunched } from '../../scenario-sync';
 import { readTabKeyOverrides } from '../../hooks/useLastLaunchConfig';
 import { sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
@@ -434,27 +435,23 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
         with the trajectory.
       </p>
 
+      {/* The examples stay one row: where they do not fit, the row scrolls
+          sideways with its Previous and Next keys. */}
       <div className={styles.presetRow}>
         <span className={styles.presetLabel}>Examples</span>
-        {Object.entries(PRESETS).map(([key, preset]) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => loadPreset(key)}
-            className={`${styles.presetButton} ${activePreset === key ? styles.presetButtonActive : ''}`}
-            disabled={running}
-          >
-            {preset.label}
-          </button>
-        ))}
-        <button
-          type="button"
-          onClick={clearForm}
-          className={styles.presetClear}
-          disabled={running}
-        >
-          Clear
-        </button>
+        <OneRowScroller label="examples" className={styles.presetScroller} rowClassName={styles.presetKeys}>
+          {Object.entries(PRESETS).map(([key, preset]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => loadPreset(key)}
+              className={`${styles.presetButton} ${activePreset === key ? styles.presetButtonActive : ''}`}
+              disabled={running}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </OneRowScroller>
       </div>
       {activePreset && (
         <p className={styles.presetBlurb}>{PRESETS[activePreset].blurb}</p>
@@ -591,9 +588,26 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
       </div>
 
       <div className={styles.actions}>
-        <button ref={runButton} onClick={handleRun} disabled={running || !formIsValid} className={styles.button}>
-          {running ? 'Running…' : 'Run digital twin'}
-        </button>
+        {/* The run's key and Clear share a row, so neither key stands alone. */}
+        <div className={styles.keys}>
+          <button
+            ref={runButton}
+            onClick={handleRun}
+            disabled={running || !formIsValid}
+            className={styles.button}
+            data-read-exception="primary-key-label"
+          >
+            {running ? 'Running…' : 'Run digital twin'}
+          </button>
+          <button
+            type="button"
+            onClick={clearForm}
+            className={styles.clear}
+            disabled={running}
+          >
+            Clear
+          </button>
+        </div>
         {running ? (
           <span className={styles.timer} role="status" aria-live="polite">
             <span className={styles.spinner} aria-hidden="true" />

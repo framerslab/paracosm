@@ -1,4 +1,11 @@
-@use '../../theme/typography' as typo;
+@use '../quickstart/first-screen/shape' as *;
+
+// The twin's card on the Run tab's Digital twin tab. Its words read at the
+// feature list's figures in both looks: Inter or JetBrains Mono at 400 or
+// 600, nothing under 15 px, words in the ink or the quiet tone (the
+// quiet-tone mixin), the accent kept for edges, marks and the focus ring,
+// the control edge on every key and field, and the run's key the view's one
+// filled key, in rust.
 
 .card {
   max-width: 920px;
@@ -12,6 +19,11 @@
   flex-direction: column;
   gap: 16px;
   font-family: var(--sans);
+
+  // A phone's card keeps its keys on their rows: less padding at the sides.
+  @media (max-width: 599.98px) {
+    padding: 16px;
+  }
 }
 
 .heading {
@@ -35,93 +47,133 @@
 // "any subject · any intervention" — sentence-case prose, not a single
 // uppercase eyebrow token; switch to caption to drop the shout.
 .eyebrow {
-  @include typo.caption;
   font-size: var(--font-read);
-  color: var(--text-3);
+  line-height: 1.4;
+  font-weight: 400;
+  @include quiet-tone;
 }
 
 .copy {
-  color: var(--text-2);
   font-size: var(--font-read);
-  line-height: 1.6;
+  line-height: 1.4;
+  font-weight: 400;
   margin: 0;
+  @include quiet-tone;
 }
 
 .presetRow {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
+  min-inline-size: 0;
   padding: 12px 14px;
   background: var(--bg-card);
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-sm);
+
+  // On a phone the label stands over the examples' row, which takes the width.
+  @media (max-width: 599.98px) {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 
 .presetLabel {
-  @include typo.section-label;
+  flex: none;
   font-size: var(--font-read);
-  color: var(--text-3);
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--text-1);
   margin-right: 4px;
 }
 
-.presetButton {
+// The examples' row: one row whatever the width, scrolling sideways with
+// its Previous and Next keys where the keys do not fit.
+.presetScroller {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+
+  // Its Previous and Next keys, in this card's key look.
+  > button {
+    border-color: var(--edge-control);
+    color: var(--text-1);
+    font-weight: 600;
+
+    &:hover:not(:disabled) {
+      border-color: var(--amber);
+      color: var(--text-1);
+    }
+
+    &:disabled {
+      opacity: 1;
+      @include quiet-tone;
+    }
+  }
+}
+
+.presetKeys {
+  gap: 8px;
+}
+
+// A key of the card: its words in the ink, the control edge all round,
+// 44 px tall below 900 px and 32 px from it.
+@mixin card-key {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-block-size: var(--frame-target-size);
+  max-inline-size: 100%;
+  padding: 4px 12px;
   background: transparent;
-  color: var(--text-2);
-  border: 1px solid var(--border);
+  color: var(--text-1);
+  border: 1px solid var(--edge-control);
   border-radius: var(--radius-sm);
-  padding: 6px 12px;
-  font-family: var(--mono);
+  font-family: var(--sans);
   font-size: var(--font-read);
+  line-height: 1.4;
+  font-weight: 400;
+  text-align: center;
+  // Larger text wraps inside the key rather than past the card's edge.
+  overflow-wrap: anywhere;
   cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+  transition: border-color 0.15s ease, background 0.15s ease;
 
   &:hover:not(:disabled) {
     border-color: var(--amber);
-    color: var(--amber);
   }
 
+  // Inactive: the control edge and the quiet tone, at full strength.
   &:disabled {
-    opacity: 0.5;
     cursor: not-allowed;
+    @include quiet-tone;
+  }
+
+  @media (min-width: 900px) {
+    min-block-size: 32px;
   }
 }
 
+.presetButton {
+  @include card-key;
+}
+
+// The example in the form: the accent's edge, a ground of its own and 600.
 .presetButtonActive {
-  background: rgba(232, 180, 74, 0.12);
+  background: var(--amber-glow);
   border-color: var(--amber);
-  color: var(--amber);
-}
-
-.presetClear {
-  background: transparent;
-  color: var(--text-3);
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-sm);
-  padding: 6px 12px;
-  font-family: var(--mono);
-  font-size: var(--font-read);
-  cursor: pointer;
-  margin-left: auto;
-  transition: color 0.15s ease, border-color 0.15s ease;
-
-  &:hover:not(:disabled) {
-    color: var(--text-1);
-    border-color: var(--border-hl);
-  }
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
+  font-weight: 600;
 }
 
 .presetBlurb {
-  color: var(--text-3);
   font-size: var(--font-read);
-  line-height: 1.55;
+  line-height: 1.4;
+  font-weight: 400;
   margin: -4px 0 0;
   font-style: italic;
+  @include quiet-tone;
 }
 
 .formGrid {
@@ -146,16 +198,17 @@
   gap: 12px;
   margin: 0;
   min-width: 0;
-
-  &:disabled {
-    opacity: 0.7;
-  }
 }
 
+// SUBJECT and INTERVENTION: the section marks, in the terminal register.
 .formLegend {
-  @include typo.card-title;
+  font-family: var(--mono);
   font-size: var(--font-read);
-  color: var(--text-3);
+  line-height: 1.4;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-1);
   // Override browser-default legend behavior (overlapping the fieldset
   // top border) so the heading sits cleanly inside the card with the
   // same horizontal alignment as the field labels below it.
@@ -183,62 +236,58 @@
 }
 
 .fieldLabel {
-  @include typo.field-label;
   font-size: var(--font-read);
-  color: var(--text-3);
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--text-1);
 }
 
-.input {
+// A field: its words in the ink on the field's ground, its hint in the
+// quiet tone, the control edge round it and the focus ring 2 px out.
+@mixin card-field {
+  box-sizing: border-box;
   width: 100%;
   background: var(--bg-input);
-  border: 1px solid var(--border);
+  border: 1px solid var(--edge-control);
   border-radius: var(--radius-sm);
   padding: 9px 11px;
   color: var(--text-1);
   font-family: var(--sans);
   font-size: var(--font-read);
   line-height: 1.4;
-  outline: none;
+  font-weight: 400;
   transition: border-color 0.15s ease;
 
   &:focus {
     border-color: var(--amber);
   }
 
+  &:focus-visible {
+    outline: var(--focus-ring-width) solid var(--amber);
+    outline-offset: var(--focus-ring-offset);
+  }
+
   &::placeholder {
-    color: var(--text-4);
-    opacity: 0.85;
+    opacity: 1;
+    @include quiet-tone;
   }
 }
 
+.input {
+  @include card-field;
+  min-block-size: var(--frame-target-size);
+}
+
 .textarea {
-  width: 100%;
-  background: var(--bg-input);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 9px 11px;
-  color: var(--text-1);
-  font-family: var(--sans);
-  font-size: var(--font-read);
-  line-height: 1.55;
+  @include card-field;
   resize: vertical;
   min-height: 64px;
-  outline: none;
-  transition: border-color 0.15s ease;
-
-  &:focus {
-    border-color: var(--amber);
-  }
-
-  &::placeholder {
-    color: var(--text-4);
-    opacity: 0.85;
-  }
 }
 
 .mono {
   font-family: var(--mono);
   font-size: var(--font-read);
+  font-weight: 400;
 }
 
 .actions {
@@ -249,34 +298,46 @@
   padding-top: 4px;
 }
 
+// The run's key and Clear, side by side.
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+}
+
+// Run digital twin: the view's one filled key, as Start is on Simulation.
 .button {
-  background: var(--amber);
+  @include card-key;
+  background: var(--rust);
+  border-color: var(--rust);
   color: var(--text-contrast);
-  font-family: var(--mono);
-  font-size: var(--font-read);
-  font-weight: 700;
-  letter-spacing: 1.2px;
-  text-transform: uppercase;
-  padding: 11px 20px;
-  border: none;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: background 0.15s ease;
+  font-weight: 600;
 
   &:hover:not(:disabled) {
-    background: #ffe89c;
+    border-color: var(--rust);
+    box-shadow: 0 0 0 var(--focus-ring-width) var(--rust);
   }
 
+  // Inactive: no fill, the control edge, its words in the quiet tone.
   &:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
+    background: transparent;
+    border-color: var(--edge-control);
+    box-shadow: none;
   }
 }
 
+.clear {
+  @include card-key;
+}
+
 .helper {
-  color: var(--text-3);
-  font-family: var(--mono);
+  font-family: var(--sans);
   font-size: var(--font-read);
+  line-height: 1.4;
+  font-weight: 400;
+  @include quiet-tone;
 }
 
 .spinner {
@@ -292,9 +353,11 @@
 }
 
 .timer {
-  color: var(--amber);
+  color: var(--text-1);
   font-family: var(--mono);
   font-size: var(--font-read);
+  line-height: 1.4;
+  font-weight: 400;
 }
 
 @keyframes idc-spin {
