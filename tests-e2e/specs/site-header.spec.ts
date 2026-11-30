@@ -870,7 +870,7 @@ test('of two reads of the free runs left, the newer answer stands', async ({ bro
 
 /**
  * The row at a phone's width, measured: whether the row or its keys scroll
- * sideways, which controls a clip or the window's edge cuts, which are
+ * sideways, which controls a clip, the row's padding or the window's edge cuts, which are
  * narrower or shorter than a 44 px target, and whether the look switch
  * stands in the row.
  */
@@ -878,7 +878,10 @@ async function narrowRowOf(page: Page, bar: string) {
   return page.locator(bar).evaluate((header) => {
     const row = header.querySelector('.sh-row') as HTMLElement;
     const keys = header.querySelector('.sh-keys') as HTMLElement;
-    const rowBox = row.getBoundingClientRect();
+    // The row's controls stand inside its padding, so its two edges match.
+    const outer = row.getBoundingClientRect();
+    const pad = getComputedStyle(row);
+    const rowBox = { left: outer.left + parseFloat(pad.paddingLeft), right: outer.right - parseFloat(pad.paddingRight) };
     const keysBox = keys.getBoundingClientRect();
     const cut: string[] = [];
     const small: string[] = [];
@@ -937,10 +940,11 @@ async function switchLookFrom(page: Page, bar: string): Promise<'row' | 'more'> 
 for (const [index, width] of [320, 360].entries()) {
   test(`at ${width} px the row fits with a run open, every key whole and a 44 px target, the look switch in the row or under MORE`, async ({ browser }) => {
     // Review of #384: at 320 px with a run open on the dashboard the run's
-    // actions key took the room the row had left, so the keys scrolled
-    // sideways in a strip 28 px wide between the arrows, narrower than any
-    // key, and no key read whole. Where the row does not fit, the look switch
-    // leaves it for MORE, before the keys scroll.
+    // actions key took the room the row had left. The controls ran over the
+    // row's end padding to the window's edge, which the row's measure did
+    // not see; with a little more text the keys scrolled sideways in a strip
+    // 28 px wide between the arrows, narrower than any key. Where the row
+    // does not fit, the look switch leaves it for MORE, before the keys scroll.
     test.setTimeout(120_000);
     const visitor = { 'x-real-ip': `192.0.2.${160 + index * 3 + test.info().retry}` };
     const dashboard = await browser.newContext({ viewport: { width: 1440, height: 844 }, colorScheme: 'dark', reducedMotion: 'reduce', extraHTTPHeaders: visitor });
