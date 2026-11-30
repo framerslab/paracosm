@@ -741,13 +741,16 @@ export function mountSiteHeader(bar, hooks) {
   // since a run spent in the dashboard leaves the page's count behind.
   if (page !== 'sim') {
     let served = state;
+    let reads = 0;
     const readKey = () => handle.update({ status: hasSavedProviderKey(win) ? OWN_KEYS : served });
     const readRuns = () => {
       if (!isFreeDemoState(served)) return;
+      const read = ++reads;
       win.fetch('/rate-limit', { credentials: 'same-origin', cache: 'no-store' })
         .then((response) => (response.ok ? response.json() : null))
         .then((answer) => {
-          if (!answer || typeof answer.remaining !== 'number') return;
+          // A newer read went out after this one: its answer stands, not this older one.
+          if (read !== reads || !answer || typeof answer.remaining !== 'number') return;
           served = answer.remaining === 0 ? NO_FREE_RUNS : freeRuns(answer.remaining);
           readKey();
         })

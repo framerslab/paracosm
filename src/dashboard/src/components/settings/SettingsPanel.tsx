@@ -271,19 +271,17 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
     setSubTabUrlParam(next === 'config' ? null : next);
   }, []);
   // The header's status asks for the key field while this tab may already be
-  // open, on its form or on Event Log: show the form and focus the field.
-  const [keyAsked, setKeyAsked] = useState(0);
+  // open, on its form or on Event Log: show the form and focus the field. The
+  // ask is held while Forget my keys disables the fields (below).
+  const [keyAsked, setKeyAsked] = useState(false);
   useEffect(() => {
     const ask = () => {
       handleSubTabChange('config');
-      setKeyAsked(count => count + 1);
+      setKeyAsked(true);
     };
     window.addEventListener(SETTINGS_KEY_REQUEST, ask);
     return () => window.removeEventListener(SETTINGS_KEY_REQUEST, ask);
   }, [handleSubTabChange]);
-  useEffect(() => {
-    if (keyAsked) openAiField.current?.focus();
-  }, [keyAsked]);
   const scenario = useScenarioContext();
   const scenarioReady = useScenarioReady();
   const labels = useScenarioLabels();
@@ -405,6 +403,12 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
   const [keyIdleMinutes, setKeyIdleMinutes] = useState<number | null>(null);
   const [forgettingKeys, setForgettingKeys] = useState(false);
   const [keyNotice, setKeyNotice] = useState('');
+  // The status's ask for the key field, once the field takes focus again.
+  useEffect(() => {
+    if (!keyAsked || forgettingKeys) return;
+    openAiField.current?.focus();
+    setKeyAsked(false);
+  }, [keyAsked, forgettingKeys]);
   const transportNotice = visitorKeyTransportError();
 
   function updateKey(provider: keyof KeyOverrides, value: string) {
