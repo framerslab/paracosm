@@ -27,7 +27,7 @@ export const MASTER_LINKS: readonly string[] = [
   "https://arxiv.org/html/2605.00080v1",
   "https://clarity.microsoft.com/terms",
   "https://danijar.com/project/dreamer/",
-  "https://deepmind.google/discover/blog/genie-3/",
+  "https://deepmind.google/blog/genie-3-a-new-frontier-for-world-models/",
   "https://developer.nvidia.com/isaac-sim",
   "https://dl.acm.org/doi/full/10.1145/3746449",
   "https://docs.cohere.com/docs/rerank",
