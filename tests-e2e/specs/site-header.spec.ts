@@ -18,6 +18,7 @@
  */
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { SERVERS } from '../support/frame.js';
+import { pressStart } from '../support/start-run.js';
 
 const SITE = SERVERS.dashboard;
 const WIDTHS = [320, 360, 390, 430, 480, 768, 1440] as const;
@@ -858,6 +859,165 @@ test('of two reads of the free runs left, the newer answer stands', async ({ bro
     await page.waitForTimeout(500);
     await settle(page);
     await expect(status, 'the newer answer stands').toHaveText('Free demo: no run left today');
+    expect(errors, 'no page error').toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+/**
+ * The row at a phone's width, measured: whether the row or its keys scroll
+ * sideways, which controls a clip or the window's edge cuts, which are
+ * narrower or shorter than a 44 px target, and whether the look switch
+ * stands in the row.
+ */
+async function narrowRowOf(page: Page, bar: string) {
+  return page.locator(bar).evaluate((header) => {
+    const row = header.querySelector('.sh-row') as HTMLElement;
+    const keys = header.querySelector('.sh-keys') as HTMLElement;
+    const rowBox = row.getBoundingClientRect();
+    const keysBox = keys.getBoundingClientRect();
+    const cut: string[] = [];
+    const small: string[] = [];
+    const shown: string[] = [];
+    for (const control of Array.from(row.querySelectorAll<HTMLElement>('a, button'))) {
+      if (control.getClientRects().length === 0) continue;
+      const b = control.getBoundingClientRect();
+      const name = (control.getAttribute('aria-label') || control.textContent || '').trim();
+      shown.push(name);
+      const view = keys.contains(control) ? keysBox : rowBox;
+      if (b.left < view.left - 0.5 || b.right > view.right + 0.5 || b.right > window.innerWidth + 0.5) {
+        cut.push(`${name}: ${Math.round(b.left)} to ${Math.round(b.right)} in ${Math.round(view.left)} to ${Math.round(view.right)}`);
+      }
+      if (b.width < 44 || b.height < 44) small.push(`${name}: ${Math.round(b.width)} by ${Math.round(b.height)}`);
+    }
+    return {
+      rowScroll: row.scrollWidth - row.clientWidth,
+      keysScroll: keys.scrollWidth - keys.clientWidth,
+      scrolling: header.hasAttribute('data-scroll'),
+      cut,
+      small,
+      shown,
+      look: (header.querySelector('.sh-look') as HTMLElement).getClientRects().length > 0,
+    };
+  });
+}
+
+/**
+ * Presses the look switch where it stands: in the row, or as its item in
+ * MORE's menu, which names the look it switches to. Returns where it stood.
+ */
+async function switchLookFrom(page: Page, bar: string): Promise<'row' | 'more'> {
+  const header = page.locator(bar);
+  const before = await page.evaluate(() => document.documentElement.classList.contains('light'));
+  const name = before ? 'Switch to the dark look' : 'Switch to the light look';
+  const inRow = header.locator('.sh-row .sh-look');
+  let where: 'row' | 'more';
+  if (await inRow.isVisible()) {
+    where = 'row';
+    await inRow.click();
+  } else {
+    where = 'more';
+    const more = header.locator('.sh-more');
+    await more.click();
+    const menu = header.getByRole('menu', { name: 'Sections' });
+    const item = menu.getByRole('menuitem', { name, exact: true });
+    await expect(item, `${bar}: the look switch stands in MORE where it left the row`).toBeVisible();
+    await item.click();
+    await expect(menu).toBeHidden();
+    await expect(more, `${bar}: focus returns to MORE`).toBeFocused();
+  }
+  await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains('light')), `${bar}: the look switches`).toBe(!before);
+  return where;
+}
+
+for (const [index, width] of [320, 360].entries()) {
+  test(`at ${width} px the row fits with a run open, every key whole and a 44 px target, the look switch in the row or under MORE`, async ({ browser }) => {
+    // Review of #384: at 320 px with a run open on the dashboard the run's
+    // actions key took the room the row had left, so the keys scrolled
+    // sideways in a strip 28 px wide between the arrows, narrower than any
+    // key, and no key read whole. Where the row does not fit, the look switch
+    // leaves it for MORE, before the keys scroll.
+    test.setTimeout(120_000);
+    const visitor = { 'x-real-ip': `192.0.2.${160 + index * 3 + test.info().retry}` };
+    const dashboard = await browser.newContext({ viewport: { width: 1440, height: 844 }, colorScheme: 'dark', reducedMotion: 'reduce', extraHTTPHeaders: visitor });
+    try {
+      const page = await dashboard.newPage();
+      const errors: string[] = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await page.goto(SERVERS.demo + '/sim');
+      await pressStart(page);
+      const runActions = page.locator('#root .sh-bar #run-actions-key');
+      await expect(runActions, 'a run is open: its actions key stands in the header').toBeVisible({ timeout: 20_000 });
+      await page.setViewportSize({ width, height: 844 });
+      await settle(page);
+      await settle(page);
+      const row = await narrowRowOf(page, '#root .sh-bar');
+      const name = `the dashboard with a run open at ${width} px`;
+      expect(row.scrolling, `${name}: the keys do not scroll`).toBe(false);
+      expect(row.rowScroll, `${name}: the row does not scroll sideways`).toBeLessThanOrEqual(1);
+      expect(row.keysScroll, `${name}: the keys do not scroll sideways`).toBeLessThanOrEqual(1);
+      expect(row.cut, `${name}: every key shows whole`).toEqual([]);
+      expect(row.small, `${name}: every key is a 44 px target`).toEqual([]);
+      expect(row.shown, `${name}: the run's actions stand in the row`).toContain('Open run actions menu');
+      if (width === 320) expect(row.look, `${name}: the look switch leaves the row`).toBe(false);
+      await switchLookFrom(page, '#root .sh-bar');
+      expect(errors, 'no page error').toEqual([]);
+    } finally {
+      await dashboard.request.post(SERVERS.demo + '/clear').catch(() => undefined);
+      await dashboard.close();
+    }
+    // The landing page and the docs follow the same rule at the same width.
+    for (const site of PAGES.filter(entry => entry.path !== '/sim')) {
+      const { page, errors, context } = await open(browser, 'dark', site, width);
+      try {
+        const row = await narrowRowOf(page, site.bar);
+        const name = `${site.name} at ${width} px`;
+        expect(row.scrolling, `${name}: the keys do not scroll`).toBe(false);
+        expect(row.rowScroll, `${name}: the row does not scroll sideways`).toBeLessThanOrEqual(1);
+        expect(row.keysScroll, `${name}: the keys do not scroll sideways`).toBeLessThanOrEqual(1);
+        expect(row.cut, `${name}: every key shows whole`).toEqual([]);
+        expect(row.small, `${name}: every key is a 44 px target`).toEqual([]);
+        await switchLookFrom(page, site.bar);
+        expect(errors, 'no page error').toEqual([]);
+      } finally {
+        await context.close();
+      }
+    }
+  });
+}
+
+test('closing How it works returns focus to MORE when the row has folded its key, and to the key when the row shows it', async ({ browser }) => {
+  // Review of #384: with the card open, a window narrowed past 840 px folds
+  // How it works into MORE; Close then sent focus to the folded-away key,
+  // which a person cannot see or reach.
+  const { page, errors, context } = await open(browser, 'dark', PAGES[1], 1440);
+  try {
+    const bar = page.locator('#root .sh-bar');
+    const how = bar.locator('.sh-row .sh-how');
+    const more = bar.locator('.sh-more');
+    const card = page.getByTestId('how-it-works-card');
+    const close = card.getByRole('button', { name: 'Close', exact: true });
+
+    await how.click();
+    await expect(card).toBeVisible();
+    await page.setViewportSize({ width: 700, height: 844 });
+    await expect(how, 'the row folds How it works into MORE').toBeHidden();
+    await settle(page);
+    await close.click();
+    await expect(card).toHaveCount(0);
+    await expect(more, 'focus returns to MORE, which holds How it works').toBeFocused();
+
+    // Opened from MORE on the narrow row, closed after the row shows the key again.
+    await more.click();
+    await bar.getByRole('menu', { name: 'Sections' }).getByRole('menuitem', { name: 'How it works', exact: true }).click();
+    await expect(card).toBeVisible();
+    await page.setViewportSize({ width: 1440, height: 844 });
+    await expect(how, 'the row shows How it works again').toBeVisible();
+    await settle(page);
+    await close.click();
+    await expect(card).toHaveCount(0);
+    await expect(how, 'focus returns to How it works').toBeFocused();
     expect(errors, 'no page error').toEqual([]);
   } finally {
     await context.close();
