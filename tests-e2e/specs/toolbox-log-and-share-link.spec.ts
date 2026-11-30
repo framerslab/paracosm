@@ -207,8 +207,11 @@ const CODE_COPIED = 'The code was copied.';
 /** What a landing page code block says when its Copy key's copy does not happen. */
 const CODE_NOT_COPIED = 'The browser did not copy the code. Select it and copy it.';
 
-/** The landing page's install code block, the first one with a Copy key. */
-const installBlock = (page: Page) => page.locator('.code-block').filter({ hasText: 'Install (npm, pnpm, or bun)' });
+/** The landing page's first code example, the Quickstart, which shows with its Copy key before any press. */
+const installBlock = (page: Page) => page.locator('#example-quickstart .lp-code');
+
+/** The Copy key of a landing page code example, named for what it copies. */
+const CODE_COPY_KEY = 'Copy the example';
 
 /** The page errors that name the clipboard, gathered from now on. */
 function clipboardErrorsOf(page: Page): string[] {
@@ -405,7 +408,7 @@ for (const size of WIDTHS) {
         const clipboardErrors = clipboardErrorsOf(page);
         await page.goto('/');
         const block = installBlock(page);
-        await block.getByRole('button', { name: 'Copy', exact: true }).click();
+        await block.getByRole('button', { name: CODE_COPY_KEY, exact: true }).click();
 
         // Wait a moment for the words so the picture holds them; the checks below decide.
         await block.getByRole('status').waitFor({ timeout: 5_000 }).catch(() => undefined);
@@ -441,7 +444,7 @@ test.describe('the other copy keys and the Library\'s address', () => {
     const clipboardErrors = clipboardErrorsOf(page);
     await page.goto('/');
     const block = installBlock(page);
-    const copyKey = block.getByRole('button', { name: /^(Copy|Copied)$/ });
+    const copyKey = block.getByRole('button', { name: CODE_COPY_KEY, exact: true });
 
     await copyKey.click();
     await expect(block.getByRole('status')).toHaveText(CODE_NOT_COPIED);
@@ -463,7 +466,7 @@ test.describe('the other copy keys and the Library\'s address', () => {
     await clipboardAnswering(page, ['ok']);
     await page.goto('/');
     const block = installBlock(page);
-    await block.getByRole('button', { name: /^(Copy|Copied)$/ }).click();
+    await block.getByRole('button', { name: CODE_COPY_KEY, exact: true }).click();
     // The words are for a screen reader; the key itself shows Copied.
     await expect(block.getByRole('status')).toHaveText(CODE_COPIED);
   });
@@ -481,7 +484,7 @@ test.describe('the other copy keys and the Library\'s address', () => {
     await clipboardAnswering(page, ['ok', 'refused']);
     await page.goto('/');
     const block = installBlock(page);
-    const copyKey = block.getByRole('button', { name: /^(Copy|Copied)$/ });
+    const copyKey = block.getByRole('button', { name: CODE_COPY_KEY, exact: true });
 
     await copyKey.click();
     await expect(copyKey).toHaveText('Copied');
@@ -582,7 +585,7 @@ test.describe('the other copy keys and the Library\'s address', () => {
     await clipboardAnsweringFirstWriteLast(page);
     await page.goto('/');
     const block = installBlock(page);
-    const copyKey = block.getByRole('button', { name: /^(Copy|Copied)$/ });
+    const copyKey = block.getByRole('button', { name: CODE_COPY_KEY, exact: true });
 
     await copyKey.click();
     await copyKey.click();

@@ -23,9 +23,10 @@ if (existsSync(`${SANDBOX}/wrapped`)) rmSync(`${SANDBOX}/wrapped`, { recursive: 
 mkdirSync(SANDBOX, { recursive: true });
 mkdirSync(`${SANDBOX}/wrapped`, { recursive: true });
 
-// ── Step 1: pull every code-body from landing.html ────────────────────
+// ── Step 1: pull every code pane from landing.html ────────────────────
+// Each example stands in `<pre class="lp-code-body" id="…-code"><code>…</code></pre>`.
 const landingHtml = readFileSync(`${REPO_ROOT}/src/dashboard/landing.html`, 'utf8');
-const landingRe = /<div[^>]*class="code-body"[^>]*id="([a-z0-9-]+-code)"[^>]*>([\s\S]*?)<\/div>/g;
+const landingRe = /<pre[^>]*class="lp-code-body"[^>]*id="([a-z0-9-]+-code)"[^>]*><code>([\s\S]*?)<\/code><\/pre>/g;
 const blocks: { id: string; text: string }[] = [];
 let m: RegExpExecArray | null;
 while ((m = landingRe.exec(landingHtml)) !== null) {
@@ -36,6 +37,11 @@ while ((m = landingRe.exec(landingHtml)) !== null) {
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
     .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ');
   blocks.push({ id, text: text.trim() });
+}
+// A page whose markup the pattern no longer finds would check nothing and pass.
+if (blocks.length === 0) {
+  console.error('check-doc-examples: found no code pane in src/dashboard/landing.html; update the pattern to the page\'s markup.');
+  process.exit(1);
 }
 
 // ── Step 2: filter to TypeScript blocks (skip shell, JSON, etc.) ───────

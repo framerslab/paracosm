@@ -62,6 +62,7 @@ const REQUIRED_FILES = [
   'dist/dashboard/landing.html',
   'assets/landing.css',
   'assets/landing-replay.js',
+  'assets/landing-sections.js',
   'assets/site-header.js',
   'assets/site-header.css',
   'dist/dashboard/dist/landing-replay.json',
@@ -79,6 +80,8 @@ const PAGES = [
   // A packed copy holds no saved session, so the replay's link opens the demo.
   ['/', 'text/html', 'data-lp-demo="replay">Open the demo</a>'],
   ['/brand/landing-replay.js', 'application/javascript', '/landing-replay.json'],
+  // The page below the first screen: its folds, tabs and Copy keys.
+  ['/brand/landing-sections.js', 'application/javascript', 'lp-example-list'],
   ['/landing-replay.json', 'application/json', '"leaders"'],
   ['/sim', 'text/html', '<div id="root">'],
   ['/brand/landing.css', 'text/css', null],
