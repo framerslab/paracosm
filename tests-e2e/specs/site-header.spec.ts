@@ -8,7 +8,10 @@
  * headers carried before stays reachable, and the look a visitor picks holds
  * from page to page. Until a visitor picks one, every page follows the
  * system's look from its first paint. No page scrolls sideways: the docs'
- * foot lays its links out on a phone as the landing page's foot does.
+ * foot lays its links out on a phone as the landing page's foot does. At 320
+ * and 360 px the row fits with a run open, every key whole, the look switch
+ * under MORE where it left the row; How it works's card returns focus to the
+ * key that holds it.
  *
  * The landing page's timelines set each role (a leader, an event, a
  * decision, an outcome, a label, a figure) in one face, size and weight.

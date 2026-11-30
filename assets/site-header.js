@@ -12,9 +12,11 @@
  * The row is one row at every width. When its controls do not fit, they
  * fold into MORE in one order (`FOLD_STEPS`): the status takes its short
  * form, How it works leaves the row, then the status, then Reports, then
- * Watch, then the logotype. The stylesheet folds by the window's width
- * before this script runs; the script then measures the row and folds
- * further while it still does not fit (larger text). MORE names the open
+ * Watch, then the look switch (MORE then holds it as an item that names the
+ * look it switches to), then the logotype. The stylesheet folds by the
+ * window's width before this script runs; the script then measures the row
+ * and folds further while it still does not fit (a run's actions in the
+ * row, larger text). MORE names the open
  * section it holds; where the row does not fit at the last fold with that
  * name, MORE reads More again (still the open page's key). Past that the
  * keys scroll sideways in one row behind previous and next keys.
@@ -126,7 +128,7 @@ export const ROW_TABS = Object.freeze(['quickstart', 'sim', 'reports']);
 export const MENU_TABS = Object.freeze(['studio', 'viz', 'chat', 'library', 'settings', 'about']);
 
 /** The fold steps, from wide to narrow. Step n hides what steps 1 to n name. */
-export const FOLD_STEPS = Object.freeze(['status-short', 'how', 'status', 'reports', 'watch', 'wordmark']);
+export const FOLD_STEPS = Object.freeze(['status-short', 'how', 'status', 'reports', 'watch', 'look', 'wordmark']);
 const MAX_FOLD = FOLD_STEPS.length;
 
 const BREATH_MS = 4500;
@@ -299,6 +301,7 @@ export function mountSiteHeader(bar, hooks) {
   let state = longWords ? { long: longWords, short: status.querySelector('.sh-short')?.textContent || '' } : null;
   let fold = 0;
   let showing = '';
+  let howAt = null;
   let open = false;
   let frame = 0;
   let noteTimer = 0;
@@ -337,7 +340,12 @@ export function mountSiteHeader(bar, hooks) {
 
   /** Which of the controls MORE's menu can hold the row shows, as one word. */
   function rowShows() {
-    return [status, how, key('reports'), key('sim')].map((element) => (shown(element) ? '1' : '0')).join('');
+    return [status, how, key('reports'), key('sim'), look].map((element) => (shown(element) ? '1' : '0')).join('');
+  }
+
+  /** The key How it works stands for: its own where the row shows it, else MORE, whose menu holds it. */
+  function howKey() {
+    return shown(how) ? how : more;
   }
 
   /** Folds the row by steps until it fits, at MORE's name and then at the word More. */
@@ -371,6 +379,12 @@ export function mountSiteHeader(bar, hooks) {
     const now = rowShows();
     if (open && (fold !== before || now !== showing)) close(focusInMenu());
     showing = now;
+    // The page keeps the key that How it works's card returns focus to.
+    const howNow = howKey();
+    if (howNow !== howAt) {
+      howAt = howNow;
+      hooks.onHowKey?.(howNow);
+    }
   }
 
   function schedule() {
@@ -448,6 +462,10 @@ export function mountSiteHeader(bar, hooks) {
     // The folded keys in the order the row folds them: Reports, then Watch.
     if (!shown(key('reports'))) menu.append(tabItem('reports'));
     if (!shown(key('sim'))) menu.append(tabItem('sim'));
+    // The look switch, where the row has folded it, names the look it switches to.
+    if (!shown(look)) {
+      menu.append(item('button', { type: 'button', 'data-look': '' }, lookNow() === 'dark' ? HEADER_WORDS.switchToLight : HEADER_WORDS.switchToDark));
+    }
     const chat = hooks.showChat ? hooks.showChat() : true;
     for (const tab of MENU_TABS) if (tab !== 'chat' || chat) menu.append(tabItem(tab, MORE_TAB_LINES[tab]));
     const rule = doc.createElement('div');
@@ -567,6 +585,12 @@ export function mountSiteHeader(bar, hooks) {
       close(modified);
       return;
     }
+    if (chosen.hasAttribute('data-look')) {
+      event.preventDefault();
+      close(true);
+      switchLook();
+      return;
+    }
     if (chosen.hasAttribute('data-status') && !modified && hooks.onStatus) {
       event.preventDefault();
       close(true);
@@ -639,7 +663,8 @@ export function mountSiteHeader(bar, hooks) {
     return kept;
   }
 
-  listen(look, 'click', () => {
+  /** Switches to the other look: from the row's switch, or from its item in MORE where the row has folded it. */
+  function switchLook() {
     const to = lookNow() === 'light' ? 'dark' : 'light';
     if (hooks.onLook) {
       hooks.onLook(to);
@@ -650,7 +675,8 @@ export function mountSiteHeader(bar, hooks) {
     }
     labelLook();
     doc.dispatchEvent(new win.CustomEvent('paracosm:look', { detail: { to } }));
-  });
+  }
+  listen(look, 'click', switchLook);
   labelLook();
   const looks = new win.MutationObserver(labelLook);
   looks.observe(root, { attributes: true, attributeFilter: ['class'] });

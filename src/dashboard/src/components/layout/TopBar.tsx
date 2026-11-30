@@ -35,7 +35,8 @@ interface TopBarProps {
    * Opens and closes the How it works card. The header's key says whether
    * the card is open; `howItWorksKeyRef` holds the key the card stands under
    * and returns focus to: How it works where the row shows it, else MORE,
-   * whose menu holds How it works on a narrow row.
+   * whose menu holds How it works on a narrow row. It follows the fold while
+   * the card is open.
    */
   onHowItWorks: () => void;
   howItWorksOpen?: boolean;
@@ -85,6 +86,11 @@ export function TopBar({
         if (keyRef) keyRef.current = anchor;
         latest.current.onHowItWorks();
       },
+      // The fold moves How it works in and out of the row while the card is
+      // open: the card returns focus to the key the row shows for it.
+      onHowKey: key => {
+        if (keyRef) keyRef.current = key;
+      },
       onLook: to => latest.current.setTheme(to),
       onStatus: () => {
         latest.current.onTabChange('settings');
@@ -100,7 +106,6 @@ export function TopBar({
       showChat: () => latest.current.chat,
     });
     header.current = handle;
-    if (keyRef) keyRef.current = handle.how;
     setSlot(handle.slot);
     return () => {
       handle.destroy();
