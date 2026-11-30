@@ -53,7 +53,7 @@ import { pressStart } from '../support/start-run.js';
 import { firstScreen, measureTargets, measureText, spacingFaults, targetFailures } from '../support/readability.js';
 import {
   BUILDER_CAPTURE, BUILDER_LAYOUTS, BUILDER_LOOKS, BUILDER_SIDES,
-  captureBuilder, compareBuilderPictures, driveBuilderState, openBuilder,
+  builderToTop, captureBuilder, compareBuilderPictures, driveBuilderState, openBuilder,
 } from '../support/builder-pictures.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The hosted demo server lives on a local port of its own.');
@@ -1267,11 +1267,7 @@ for (const [layoutIndex, layout] of BUILDER_LAYOUTS.entries()) {
           await captureBuilder(page, side, `twin-running-${layout.width}-${look}.png`, layout);
           release();
           await expect(page.getByRole('heading', { name: 'Digital Twin · Intervention Result' })).toBeVisible();
-          await page.evaluate(() => {
-            for (const el of [document.scrollingElement, ...Array.from(document.querySelectorAll('*'))]) {
-              if (el instanceof HTMLElement && el.scrollTop > 0) el.scrollTop = 0;
-            }
-          });
+          await builderToTop(page);
           await captureBuilder(page, side, `twin-result-${layout.width}-${look}.png`, layout);
         } finally {
           await context.close();

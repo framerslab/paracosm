@@ -15,8 +15,9 @@
  *   its answer held, on Watch.
  * - twin-result: the same twin's result.
  *
- * Four layouts in both looks: 390 by 844 and 1,440 by 900 at twice the
- * pixels, 600 by 900 and 1,100 by 900 at one. The files land under
+ * Four layouts in both looks, each at twice the pixels: 390 by 844, 600 by
+ * 900, 1,100 by 900 and 1,440 by 900. Before a picture every scroller of the
+ * page has stopped and stands at its top. The files land under
  * test-pictures/sim-first-screen/builder-p14a/{before,after}/, named
  * <state>-<width>-<look>.png; the published copies under
  * docs/design/sim-first-screen/builder-p14a/ are the ones the pull request
@@ -42,8 +43,8 @@ export const BUILDER_STATES = ['simulation', 'twin-restored', 'twin-running', 't
 export type BuilderState = (typeof BUILDER_STATES)[number];
 export const BUILDER_LAYOUTS = [
   { width: 390, height: 844, scale: 2 },
-  { width: 600, height: 900, scale: 1 },
-  { width: 1100, height: 900, scale: 1 },
+  { width: 600, height: 900, scale: 2 },
+  { width: 1100, height: 900, scale: 2 },
   { width: 1440, height: 900, scale: 2 },
 ] as const;
 export type BuilderLayout = (typeof BUILDER_LAYOUTS)[number];
@@ -89,13 +90,22 @@ export async function openBuilder(
   return { context, page };
 }
 
-/** Puts every scroller of the page back at its top. */
-async function toTop(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    for (const el of [document.scrollingElement, ...Array.from(document.querySelectorAll('*'))]) {
-      if (el instanceof HTMLElement && el.scrollTop > 0) el.scrollTop = 0;
-    }
-  });
+/**
+ * Puts every scroller of the page at its top and waits until none moves: a
+ * list that glides to its newest row as frames arrive (the twin's event log)
+ * is stopped and set back, and two reads 250 ms apart must agree at the top.
+ */
+export async function builderToTop(page: Page): Promise<void> {
+  await expect.poll(() => page.evaluate(async () => {
+    const scrollers = () => [document.scrollingElement, ...Array.from(document.querySelectorAll('*'))]
+      .filter((el): el is HTMLElement => el instanceof HTMLElement && el.scrollHeight > el.clientHeight);
+    const read = () => scrollers().map((el) => el.scrollTop).join(',');
+    for (const el of scrollers()) el.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    const first = read();
+    await new Promise((resolve) => { window.setTimeout(resolve, 250); });
+    const second = read();
+    return first === second && /^[0,]*$/.test(second);
+  }), { timeout: 15_000, message: 'every scroller stands still at its top' }).toBe(true);
 }
 
 /** Opens the twin's form on each side: its own tab after, the card under Run's first screen before. */
@@ -112,7 +122,7 @@ export async function driveBuilderState(page: Page, side: BuilderSide, state: Bu
     await page.goto('/sim', { referer: `${origin}/` });
     await expect(page.getByTestId('run-first-screen')).toBeVisible();
     await expect(page.getByTestId('start-key')).toBeVisible();
-    await toTop(page);
+    await builderToTop(page);
     return release;
   }
   await openTwinForm(page, side);
@@ -120,9 +130,9 @@ export async function driveBuilderState(page: Page, side: BuilderSide, state: Bu
     await twinName(page).fill(RESTORED_NAME);
     await page.reload();
     await expect(twinCard(page).getByRole('button', { name: 'Run digital twin' })).toBeVisible();
-    await toTop(page);
+    await builderToTop(page);
     if (side === 'before') {
-      await page.getByRole('heading', { name: 'Run a digital twin' }).evaluate((el) => el.scrollIntoView({ block: 'start' }));
+      await page.getByRole('heading', { name: 'Run a digital twin' }).evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' as ScrollBehavior }));
     }
     return release;
   }
@@ -142,7 +152,7 @@ export async function driveBuilderState(page: Page, side: BuilderSide, state: Bu
     release();
     await expect(twinResult(page)).toBeVisible();
   }
-  await toTop(page);
+  await builderToTop(page);
   return release;
 }
 
