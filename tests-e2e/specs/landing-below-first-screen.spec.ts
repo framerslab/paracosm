@@ -12,7 +12,12 @@
  *   in a fold, a tab or a shorter layout;
  * - every fold opens by pointer and by keyboard, the examples' tabs and the
  *   phone's examples key switch the example in view, Copy puts the example on
- *   the clipboard, and a link to a fold's fragment opens that fold;
+ *   the clipboard, a link to a fold's fragment opens that fold, and the page
+ *   opened at an example's fragment shows that example with focus on its tab
+ *   or, on a phone, on the examples key;
+ * - the system diagram's viewer opens the page's own diagram and nothing for
+ *   a key that names any other address, and a diagram that does not load
+ *   leaves no broken picture;
  * - body text is 18 px at 12:1 or more, every other word 15 px at 7:1 or more
  *   and nothing under 14 px, measured from computed styles with every fold
  *   open;
@@ -557,6 +562,76 @@ test('a move to an example’s fragment after the page has loaded shows that exa
   }
 });
 
+test('the page opened at an example’s fragment shows that example with focus on its tab, or on a phone on the examples key', async ({ browser }) => {
+  for (const viewport of VIEWPORTS) {
+    const { page, errors, close } = await open(browser, 'dark', { viewport, path: '/#example-http' });
+    try {
+      const today = section(page, 'get-started');
+      await expect(today.getByRole('tab', { name: 'HTTP' })).toHaveAttribute('aria-selected', 'true');
+      await expect(page.locator('#example-http')).toBeVisible();
+      await expect(page.locator('#example-quickstart')).toBeHidden();
+      if (viewport.width >= 768) {
+        await expect(today.getByRole('tab', { name: 'HTTP' }), `the HTTP tab holds focus at ${viewport.width} px`).toBeFocused();
+      } else {
+        const key = today.locator('.lp-tabkey');
+        await expect(key).toHaveText('HTTP, 6 of 7');
+        await expect(key, `the examples key holds focus at ${viewport.width} px`).toBeFocused();
+      }
+      const top = await page.locator('#cookbook').evaluate(el => el.getBoundingClientRect().top);
+      expect(top, `the examples land inside the window at ${viewport.width} px`).toBeGreaterThanOrEqual(0);
+      expect(top).toBeLessThan(viewport.height);
+      expect(errors).toEqual([]);
+    } finally {
+      await close();
+    }
+  }
+});
+
+test('the diagram viewer opens the page’s own diagram and nothing for a key that names any other address', async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: BASE, viewport: { width: 1440, height: 900 } });
+  const elsewhere: string[] = [];
+  await context.route(url => url.hostname === 'diagrams.example.invalid', route => {
+    elsewhere.push(route.request().url());
+    return route.fulfill({
+      status: 200,
+      contentType: 'image/svg+xml',
+      headers: { 'access-control-allow-origin': '*' },
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>',
+    });
+  });
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  try {
+    await page.goto('/');
+    const fold = section(page, 'how-it-works').locator('details#diagram');
+    await fold.locator('summary').click();
+    const viewer = page.locator('#paracosm-zoom-modal');
+    // A key whose data-diagram-src names any other address opens no viewer and fetches nothing.
+    await fold.evaluate(el => {
+      const other = document.createElement('button');
+      other.type = 'button';
+      other.className = 'lp-quiet-key';
+      other.textContent = 'Another diagram';
+      other.setAttribute('data-diagram-src', 'https://diagrams.example.invalid/flow.svg');
+      other.setAttribute('data-diagram-title', 'Another diagram');
+      el.querySelector('.lp-diagram-row')?.append(other);
+    });
+    await fold.getByRole('button', { name: 'Another diagram' }).click();
+    await expect(viewer, 'no viewer opens for another address').toBeHidden();
+    // The page's own key opens its diagram, drawn inline in the viewer.
+    await fold.getByRole('button', { name: 'Open the diagram' }).click();
+    await expect(viewer).toBeVisible();
+    await expect(viewer.locator('#paracosm-zoom-svg-wrap > svg')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(viewer).toBeHidden();
+    expect(elsewhere, 'nothing was fetched from another address').toEqual([]);
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
 test('a system diagram that does not load says so and shows no broken picture', async ({ browser }) => {
   const context = await browser.newContext({ baseURL: BASE, viewport: { width: 1440, height: 900 } });
   await context.route(url => url.pathname === '/diagrams/paracosm-flow.svg', route => route.fulfill({ status: 404, body: '' }));
@@ -570,6 +645,8 @@ test('a system diagram that does not load says so and shows no broken picture', 
     await expect(fold.getByText('The diagram did not load.')).toBeVisible();
     await expect(fold.getByRole('button', { name: 'Try again' })).toBeVisible();
     await expect(fold.locator('.lp-diagram-img')).toBeHidden();
+    // A broken picture with no box also reads as hidden, so read the style too.
+    await expect(fold.locator('.lp-diagram-img')).toHaveCSS('display', 'none');
     expect(errors).toEqual([]);
   } finally {
     await context.close();
