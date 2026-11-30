@@ -651,9 +651,13 @@ test('the status takes a visitor already in Settings to the key field, from the 
     for (const path of ['/sim?tab=settings', '/sim?tab=settings&sub=log']) {
       await page.goto(SITE + path);
       await ready(page, PAGES[1]);
-      if (path.endsWith('sub=log')) await expect(page.getByRole('tab', { name: 'Event Log', exact: true })).toHaveAttribute('aria-selected', 'true', { timeout: 20_000 });
-      else await expect(field).toBeVisible({ timeout: 20_000 });
-      await expect(field).not.toBeFocused();
+      if (path.endsWith('sub=log')) {
+        await expect(page.getByRole('tab', { name: 'Event Log', exact: true })).toHaveAttribute('aria-selected', 'true', { timeout: 20_000 });
+        await expect(field).toHaveCount(0);
+      } else {
+        await expect(field).toBeVisible({ timeout: 20_000 });
+        await expect(field).not.toBeFocused();
+      }
       await status.click();
       await expect(field, `${path}: the key field has focus`).toBeFocused();
     }
@@ -669,7 +673,8 @@ test('a page shown again from the back-forward cache reads the free runs left ag
   // was still offered it. Playwright's Chromium keeps no back-forward cache,
   // so the page gets the pageshow event the browser sends on such a return.
   test.setTimeout(120_000);
-  const visitor = { 'x-real-ip': '192.0.2.143' };
+  // An address of its own on each attempt, since an attempt spends its day's run.
+  const visitor = { 'x-real-ip': `192.0.2.${143 + test.info().retry}` };
   const context = await browser.newContext({ viewport: { width: 1440, height: 844 }, reducedMotion: 'reduce', extraHTTPHeaders: visitor });
   try {
     const landing = await context.newPage();
