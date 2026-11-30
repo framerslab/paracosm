@@ -315,7 +315,8 @@ to review the run or open **Reports** to read the run log.
 **Stop** asks for confirmation and leaves the turns that already arrived
 playable on that page. On a phone using the free run, find **Stop the run** in
 the run actions menu. A saved replay plays recorded events without calling a
-model. Use **Leave the replay** to return to Watch.
+model. Use **Leave the replay** to return to an empty Watch; **Back** in the
+browser opens the replay again.
 
 ### Or run the standalone CLI
 

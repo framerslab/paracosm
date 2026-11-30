@@ -528,7 +528,9 @@ export function mountSiteHeader(bar, hooks) {
         hooks.onHowItWorks?.(more);
         return;
       }
-      close(false);
+      // A modified click opens the section in another tab, so focus goes back
+      // to MORE as it does for the other links.
+      close(modified);
       return;
     }
     if (chosen.hasAttribute('data-status') && !modified && hooks.onStatus) {

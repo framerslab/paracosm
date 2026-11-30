@@ -75,7 +75,7 @@ after(() => closeServer());
 
 /** The markup of the landing page section with the given id, up to its closing tag. */
 function section(id: string): string {
-  const start = html.indexOf(`<section class="sec sec-alt" id="${id}">`);
+  const start = html.search(new RegExp(`<section\\b[^>]*\\sid="${id}"`));
   assert.notEqual(start, -1, `the landing page has no #${id} section`);
   return html.slice(start, html.indexOf('</section>', start));
 }
@@ -160,15 +160,14 @@ function countWord(count: number): string {
 }
 
 test('the scenarios section lists exactly the scenario files in scenarios/, and every scenario count on the page matches them', () => {
-  const listed = [...section('scenarios').matchAll(/<summary>([^<]+)<\/summary>/g)]
-    .map((match) => match[1].split('\u00b7')[0].trim())
-    .sort();
-  const inRepository = readdirSync(resolve(root, 'scenarios'))
+  const rows = [...section('scenarios').matchAll(/<li class="lp-scn" data-scenario="([^"]+)" data-people="(\d+)" data-turns="(\d+)">[\s\S]*?<span class="lp-scn-name"[^>]*>([^<]+)<\/span>[\s\S]*?<span class="lp-scn-summary"[^>]*>([^<]+)<\/span>/g)]
+    .map((match) => ({ id: match[1], people: Number(match[2]), turns: Number(match[3]), name: match[4].replaceAll('&amp;', '&'), summary: match[5].replaceAll('&#39;', "'").replaceAll('&rsquo;', '\u2019') }));
+  const listed = rows.map((row) => row.name).sort();
+  const drafts = readdirSync(resolve(root, 'scenarios'))
     .filter((name) => name.endsWith('.json'))
-    .map((name) => JSON.parse(readFileSync(resolve(root, 'scenarios', name), 'utf8')) as { id?: unknown; labels?: { name?: string } })
-    .filter((draft) => typeof draft.id === 'string')
-    .map((draft) => draft.labels?.name)
-    .sort();
+    .map((name) => JSON.parse(readFileSync(resolve(root, 'scenarios', name), 'utf8')) as { id?: unknown; labels?: { name?: string; summary?: string }; setup?: { defaultPopulation?: number; defaultTurns?: number } })
+    .filter((draft) => typeof draft.id === 'string');
+  const inRepository = drafts.map((draft) => draft.labels?.name).sort();
 
   assert.deepEqual(
     listed,
@@ -180,13 +179,22 @@ test('the scenarios section lists exactly the scenario files in scenarios/, and 
   const builtIns = Object.values(builtInScenarioModule).filter(
     (value) => typeof value === 'object' && value !== null && 'id' in value && 'labels' in value,
   ).length;
-  const total = countWord(inRepository.length);
   const exported = countWord(builtIns);
   const more = countWord(inRepository.length - builtIns);
-  const heading = `${total.charAt(0).toUpperCase()}${total.slice(1)} scenarios to start from`;
 
-  assert.ok(section('scenarios').includes(`>${heading}</h2>`), `the section heading must read "${heading}"`);
-  assert.ok(section('scenarios').includes(`All ${total} below`), `the section must say "All ${total} below"`);
+  // Each row's people, turns and summary are its file's.
+  for (const draft of drafts) {
+    const row = rows.find((candidate) => candidate.id === draft.id);
+    assert.ok(row, `the scenarios section must carry a row for ${String(draft.id)}`);
+    assert.equal(row.people, draft.setup?.defaultPopulation, `${row.name}'s people must be its file's`);
+    assert.equal(row.turns, draft.setup?.defaultTurns, `${row.name}'s turns must be its file's`);
+    assert.equal(row.summary, draft.labels?.summary, `${row.name}'s summary must be its file's`);
+    const size = section('scenarios').slice(section('scenarios').indexOf(`data-scenario="${String(draft.id)}"`)).match(/<span class="lp-scn-size">([^<]+)<\/span>/)?.[1];
+    assert.match(size ?? '', new RegExp(`^${row.people} [^<]+ \u00b7 ${row.turns} turns$`), `${row.name}'s size line must read its people and turns`);
+  }
+  assert.ok(section('scenarios').includes('>Start from a scenario</h2>'), 'the section heading must read "Start from a scenario"');
+  assert.ok(section('scenarios').includes(`The engine ships with ${inRepository.length} scenarios`), `the lead must count ${inRepository.length} scenarios`);
+  assert.ok(section('scenarios').includes(`All ${inRepository.length} scenario files on GitHub`), `the link must count ${inRepository.length} files`);
   const faqCount = new RegExp(`exports ${exported} scenarios[^.]*?holds ${more} more`, 'g');
   assert.equal(
     [...html.matchAll(faqCount)].length,

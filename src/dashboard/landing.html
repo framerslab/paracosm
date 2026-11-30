@@ -223,97 +223,183 @@ __SITE_HEADER__
   </div>
 </section>
 
-<section class="hero hero-rest">
-  <div class="hero-prompts" style="margin:28px auto 0;max-width:880px">
-    <div style="font-family:var(--mono);font-size: var(--font-xs);letter-spacing:1.5px;text-transform:uppercase;color:var(--t3);margin-bottom:10px;text-align:center">Try a scenario · click to open in Quickstart</div>
-    <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center">
-      <a href="/sim?tab=quickstart&amp;prompt=A%20coastal%20metro%20of%20800%2C000%20has%2036%20hours%20before%20a%20Category%204%20hurricane%20landfall.%20The%20mayor%20must%20decide%20a%20phased%20evacuation%20across%20three%20districts%20served%20by%20a%20single%20causeway%20bridge%2C%20with%20a%20regional%20hospital%2C%20a%20fuel%20depot%2C%20and%20an%20aging%20levee%20system%20in%20play.%20Departments%20involved%3A%20emergency%20management%2C%20public%20health%2C%20transportation%2C%20utilities%2C%20communications." class="hero-prompt-chip">What if a coastal mayor has 36 hours to evacuate before a hurricane?</a>
-      <a href="/sim?tab=quickstart&amp;prompt=A%20mid-stage%20SaaS%20with%20180%2C000%20paid%20users%20introduces%20a%20new%20%2414%2Fmonth%20mid-tier%20pricing%20bracket%20between%20Free%20and%20the%20existing%20%2429%20Pro.%20Existing%20Pro%20subs%20get%2090-day%20grandfathering.%20Test%20the%20impact%20on%20Free-to-Paid%20conversion%2C%20Pro%20downgrade%20rate%2C%20net%20ARPU%2C%20and%20churn%20over%20six%20months.%20Departments%3A%20pricing%2C%20growth%2C%20success%2C%20finance%2C%20engineering." class="hero-prompt-chip">What if a SaaS adds a new mid-tier price mid-funnel?</a>
-      <a href="/sim?tab=quickstart&amp;prompt=An%20AI%20lab%20decides%20whether%20to%20release%20a%20frontier%20multimodal%20model%20six%20weeks%20early.%20Two%20evaluators%20flag%20a%204.2%25%20specification-gaming%20rate%20on%20long-horizon%20agentic%20tasks%20and%20early%20mesa-objective%20signals%20under%20DPO.%20A%20rival%20lab%27s%20weaker%20model%20ships%20on%20schedule%2C%20capturing%20%24240M%20ARR%20in%20enterprise%20deals.%20Council%3A%20alignment%2C%20capability%2C%20policy%2C%20infra%2C%20comms." class="hero-prompt-chip">What if an AI lab releases a frontier model six weeks early?</a>
-      <a href="/sim?tab=quickstart&amp;prompt=A%20generation%20ship%20with%202%2C400%20passengers%20at%20year%2018%20of%20a%2040-year%20interstellar%20transit%20discovers%20a%20slow%20fuel%20leak%20on%20the%20main%20reactor.%20Reactor%20crew%20wants%20to%20EVA-repair%20%28non-zero%20fatality%20risk%29%3B%20bridge%20wants%20to%20coast%20at%20reduced%20thrust%20and%20accept%20a%2014-year%20transit%20extension.%20Departments%3A%20engineering%2C%20life%20support%2C%20medical%2C%20psych%2C%20command." class="hero-prompt-chip">What if a generation ship discovers a fuel leak at year 18?</a>
-      <a href="/sim?tab=quickstart&amp;prompt=A%20mid-size%20city%20of%20650%2C000%20pilots%20downtown%20congestion%20pricing%20for%2012%20months.%20%249%20peak%20%2F%20%243%20off-peak%20on%20vehicles%20entering%20the%20central%20business%20district%206am-7pm%20Mon-Fri.%20Revenue%20funds%20two%20BRT%20lines%20and%20a%2030%25%20transit%20fare%20cut%20for%20low-income%20riders.%20Test%20VMT%2C%20transit%20ridership%2C%20small-business%20revenue%2C%20equity%20outcomes." class="hero-prompt-chip">What if a city pilots congestion pricing for 12 months?</a>
-    </div>
+<!-- Start from a scenario: the seven scenario files, each a fold with master's
+     paragraph and facts line, and five written what-ifs that open the demo with
+     their brief filled in. -->
+<section class="lp-sec" id="scenarios" aria-labelledby="scenarios-title">
+  <div class="lp-sec-col">
+    <h2 class="lp-h2" id="scenarios-title" data-text="heading">Start from a scenario</h2>
+    <p class="lp-sec-lead" data-text="body">The engine ships with 7 scenarios, each one JSON file. <a href="https://github.com/framerslab/paracosm/tree/master/scenarios">All 7 scenario files on GitHub</a></p>
+    <div class="lp-start">
+      <ul class="lp-scn-list" aria-label="Scenarios">
+<li class="lp-scn" data-scenario="mars-genesis" data-people="100" data-turns="6">
+  <details class="lp-fold lp-scn-fold" id="scenario-mars-genesis">
+    <summary class="lp-row"><span class="lp-row-main lp-scn-main"><span class="lp-scn-title"><span class="lp-scn-name" data-text="heading">Mars Genesis</span> <span class="lp-scn-field">Space settlement</span></span><span class="lp-label">SCENARIO</span><span class="lp-scn-summary" data-text="body">Two leaders decide how a Mars colony uses its people and supplies.</span><span class="lp-scn-size">100 colonists · 6 turns</span></span><span class="lp-plus" aria-hidden="true"></span><span class="lp-sr">More about Mars Genesis</span></summary>
+    <div class="lp-fold-body"><p data-text="body">100-person Mars colony across 50 simulated years. Five departments (Medical, Engineering, Agriculture, Psychology, Governance) analyze each event. Agents track bone density, radiation exposure, food reserves, morale, and political faction alignment. The Event Director uses all of this to generate events that target the colony's weakest points.</p><p class="lp-figure">100 colonists · 5 depts · 6 turns · 50 simulated years · landing 2035</p></div>
+  </details>
+</li>
+<li class="lp-scn" data-scenario="lunar-outpost" data-people="50" data-turns="8">
+  <details class="lp-fold lp-scn-fold" id="scenario-lunar-outpost">
+    <summary class="lp-row"><span class="lp-row-main lp-scn-main"><span class="lp-scn-title"><span class="lp-scn-name" data-text="heading">Lunar Outpost</span> <span class="lp-scn-field">Moon base</span></span><span class="lp-label">SCENARIO</span><span class="lp-scn-summary" data-text="body">A crew at the Moon's south pole. Two commanders decide how hard to push.</span><span class="lp-scn-size">50 crew members · 8 turns</span></span><span class="lp-plus" aria-hidden="true"></span><span class="lp-sr">More about Lunar Outpost</span></summary>
+    <div class="lp-fold-body"><p data-text="body">50-person crew at the lunar south pole. Five departments handle medical, engineering, mining, life-support, and communications. The scenario models regolith toxicity, 1/6g muscle and bone atrophy, Earth-relay communication delays, and crew rotation logistics. Proves the engine works across scenario boundaries with zero engine code changes.</p><p class="lp-figure">50 crew · 5 depts · 8 turns · 10 simulated years · arrival 2030</p></div>
+  </details>
+</li>
+<li class="lp-scn" data-scenario="atlas-lab" data-people="480" data-turns="6">
+  <details class="lp-fold lp-scn-fold" id="scenario-atlas-lab">
+    <summary class="lp-row"><span class="lp-row-main lp-scn-main"><span class="lp-scn-title"><span class="lp-scn-name" data-text="heading">Atlas Lab</span> <span class="lp-scn-field">Frontier AI lab</span></span><span class="lp-label">SCENARIO</span><span class="lp-scn-summary" data-text="body">Two lab directors decide whether a new model is ready to release.</span><span class="lp-scn-size">480 researchers · 6 turns</span></span><span class="lp-plus" aria-hidden="true"></span><span class="lp-sr">More about Atlas Lab</span></summary>
+    <div class="lp-fold-body"><p data-text="body">A frontier AI research lab racing competitor labs to ship a model that just crossed capability thresholds. Five departments (Alignment Research, Capability Research, Governance, Deployment Engineering, Communications) weigh release-readiness against deception index, alignment score, deployment risk, and competitor capability gap. The Visionary commander pushes ship-fast; the Engineer commander holds for safety review — same world, divergent decisions.</p><p class="lp-figure">480 researchers · 5 depts · 6 turns · alignment vs capability arc</p></div>
+  </details>
+</li>
+<li class="lp-scn" data-scenario="dual-superintelligence-council" data-people="30" data-turns="6">
+  <details class="lp-fold lp-scn-fold" id="scenario-dual-superintelligence-council">
+    <summary class="lp-row"><span class="lp-row-main lp-scn-main"><span class="lp-scn-title"><span class="lp-scn-name" data-text="heading">Dual Superintelligence Council</span> <span class="lp-scn-field">AI governance</span></span><span class="lp-label">SCENARIO</span><span class="lp-scn-summary" data-text="body">A council weighs whether to expand the work of two AI systems or keep them under tighter control.</span><span class="lp-scn-size">30 council members · 6 turns</span></span><span class="lp-plus" aria-hidden="true"></span><span class="lp-sr">More about Dual Superintelligence Council</span></summary>
+    <div class="lp-fold-body"><p data-text="body">Year 2035. A deliberative council of 30 members weighs civilization-scale deployment decisions for two recently-stood-up superintelligence systems. Five departments (Alignment Council, Capability Council, Governance, Safety Engineering, Public Communications) test the council's ability to coordinate under deception risk, public scrutiny, and competing incentive structures. Pressure-tests how a single commander's HEXACO profile shifts collective decision-making.</p><p class="lp-figure">30 council members · 5 depts · 6 turns · civilization-scale deployment</p></div>
+  </details>
+</li>
+<li class="lp-scn" data-scenario="corporate-quarterly" data-people="40" data-turns="12">
+  <details class="lp-fold lp-scn-fold" id="scenario-corporate-quarterly">
+    <summary class="lp-row"><span class="lp-row-main lp-scn-main"><span class="lp-scn-title"><span class="lp-scn-name" data-text="heading">Q-Scope Corp</span> <span class="lp-scn-field">Company strategy</span></span><span class="lp-label">SCENARIO</span><span class="lp-scn-summary" data-text="body">Two executives decide when to hire, cut costs and ship products.</span><span class="lp-scn-size">40 employees · 12 turns</span></span><span class="lp-plus" aria-hidden="true"></span><span class="lp-sr">More about Q-Scope Corp</span></summary>
+    <div class="lp-fold-body"><p data-text="body">A 40-person developer observability SaaS facing quarterly board pressure. Five departments (Sales, Engineering, Finance, HR, Operations) field events targeting churn risk, runway, hiring velocity, and product reliability. Use this for M&A simulation, market-entry plays, leadership replays — the canonical corporate-strategy scenario. Twelve quarter-turns of decisions across the same starting cap table.</p><p class="lp-figure">40 employees · 5 depts · 12 turns · quarterly cadence</p></div>
+  </details>
+</li>
+<li class="lp-scn" data-scenario="deep-ocean-station" data-people="50" data-turns="8">
+  <details class="lp-fold lp-scn-fold" id="scenario-deep-ocean-station">
+    <summary class="lp-row"><span class="lp-row-main lp-scn-main"><span class="lp-scn-title"><span class="lp-scn-name" data-text="heading">Deep Ocean Station</span> <span class="lp-scn-field">Closed habitat</span></span><span class="lp-label">SCENARIO</span><span class="lp-scn-summary" data-text="body">A research station on the sea floor. Two captains weigh discovery against safety.</span><span class="lp-scn-size">50 crew members · 8 turns</span></span><span class="lp-plus" aria-hidden="true"></span><span class="lp-sr">More about Deep Ocean Station</span></summary>
+    <div class="lp-fold-body"><p data-text="body">50-person crew aboard a deep-ocean research station, 2038 onwards. Five departments (Medical, Engineering, Marine Science, Life Support, Communications) field hull-pressure events, atmospheric balance, surface-link blackouts, and crew morale under prolonged isolation. A pressure-vessel analog to Lunar Outpost — same closed-system shape, different physics.</p><p class="lp-figure">50 crew · 5 depts · 8 turns · 2038 launch · sealed habitat</p></div>
+  </details>
+</li>
+<li class="lp-scn" data-scenario="t2d-glp1-protocol" data-people="1" data-turns="6">
+  <details class="lp-fold lp-scn-fold" id="scenario-t2d-glp1-protocol">
+    <summary class="lp-row"><span class="lp-row-main lp-scn-main"><span class="lp-scn-title"><span class="lp-scn-name" data-text="heading">T2D + GLP-1 Care</span> <span class="lp-scn-field">One patient’s care</span></span><span class="lp-label">SCENARIO</span><span class="lp-scn-summary" data-text="body">Two fictional doctors follow one patient over two years.</span><span class="lp-scn-size">1 patient · 6 turns</span></span><span class="lp-plus" aria-hidden="true"></span><span class="lp-sr">More about T2D + GLP-1 Care</span></summary>
+    <div class="lp-fold-body"><p data-text="body">Single-patient digital twin tracking a Type-2 diabetes patient on a GLP-1 protocol across six clinical timepoints. Five care-team departments (Endocrinology, Nutrition, Behavioral Psych, Cardiology, Lifestyle Coach) read the same chart and propose interventions. The scenario uses <code>paracosm/digital-twin</code>: subject + intervention configs feed the same kernel, and the artifact carries the per-timepoint chart so a different physician HEXACO profile produces a measurably different trajectory.</p><p class="lp-figure">1 patient · 5 depts · 6 timepoints · GLP-1 protocol arc</p></div>
+  </details>
+</li>
+        <li class="lp-scn-more">
+<details class="lp-fold" id="scenario-files">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">What a scenario file holds</span><span class="lp-fold-line">Departments, metrics, crisis templates, progression rules and milestone events.</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body">
+<p data-text="body">A ScenarioPackage is a JSON file. It declares departments, metrics, crisis templates, progression rules, and milestone events; the engine reads the package, populates the world, and runs the simulation. All seven below are JSON files in the repository's <a href="https://github.com/framerslab/paracosm/tree/master/scenarios" target="_blank" rel="noopener"><code>scenarios/</code></a> folder; the npm package exports two of them, Mars Genesis and Lunar Outpost, as <code>marsScenario</code> and <code>lunarScenario</code>. Switching scenarios takes no engine code changes. Compile your own from a brief, URL, or seed prompt with <code>compileScenario()</code>.</p>
   </div>
-
-  <p class="hero-sub" style="max-width:740px;margin:24px auto 0">Same world, three actors — see how each one's traits drive identical state to different futures. Seven entry points, one engine: brief, JSON contract, granular client, fork-and-replay counterfactuals, pluggable trait models, HTTP, CLI. Every path returns the same Zod-validated RunArtifact.</p>
-
-  <div class="world-model-explainer" id="world-models" style="max-width:960px;margin:64px auto 0;padding:24px 28px;border:1px solid var(--border);border-radius:12px;background:var(--bg2);text-align:left;scroll-margin-top:80px">
-    <div style="font-family:var(--mono);font-size: var(--font-xs);font-weight:700;letter-spacing:2px;color:var(--rust);text-transform:uppercase;margin-bottom:12px;text-align:center">What's a world model?</div>
-    <p style="color:var(--t2);font-size: var(--font-lg);line-height:1.7;margin:0 0 14px">A world model is software that represents how some slice of reality changes over time. AI agents need them to test decisions before making them: rehearse the move, watch what unfolds, decide whether to commit.</p>
-    <p style="color:var(--t2);font-size: var(--font-lg);line-height:1.7;margin:0 0 18px">The phrase has been overloaded since 2024. Older lineages do most of the work: <a href="https://danijar.com/project/dreamer/" target="_blank" rel="noopener" style="color:var(--t1)">Dreamer</a> and <a href="https://www.nature.com/articles/s41586-020-03051-4" target="_blank" rel="noopener" style="color:var(--t1)">MuZero</a> learn dynamics in latent space; <a href="https://mujoco.org/" target="_blank" rel="noopener" style="color:var(--t1)">MuJoCo</a>, Brax, and <a href="https://developer.nvidia.com/isaac-sim" target="_blank" rel="noopener" style="color:var(--t1)">Isaac&nbsp;Sim</a> simulate physics deterministically. Both have been the substrate for robotics research for years. Newer entrants (<a href="https://openai.com/sora" target="_blank" rel="noopener" style="color:var(--t1)">Sora</a>, <a href="https://deepmind.google/discover/blog/genie-3/" target="_blank" rel="noopener" style="color:var(--t1)">Genie&nbsp;3</a>, <a href="https://www.worldlabs.ai/" target="_blank" rel="noopener" style="color:var(--t1)">Marble</a>) generate <em>pixels</em> — a "world simulator" framing the older lineage rejects (<a href="https://x.com/ylecun/status/1763354534246592770" target="_blank" rel="noopener" style="color:var(--t1)">LeCun</a>: pixel generation here is "not only wasteful, it's doomed to failure"). Paracosm sits in the structured / LLM lineage: typed JSON state, deterministic kernel, LLM reasoning lane on top. The output is a RunArtifact: each turn's metrics, decisions, specialist analyses, citations, forged tools. Pixels are what humans watch. State is what agents reason inside.</p>
-
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:8px">
-      <div style="border:1px solid var(--border);border-radius:8px;padding:14px 16px;background:var(--bg)">
-        <div style="font-family:var(--mono);font-size: var(--font-2xs);letter-spacing:1.5px;text-transform:uppercase;color:var(--t3);margin-bottom:10px">Visual world model</div>
-        <ul class="l-list-md">
-          <li><strong style="color:var(--t1)">Output:</strong> pixels (video / 3D scene)</li>
-          <li><strong style="color:var(--t1)">Audience:</strong> humans watching</li>
-          <li><strong style="color:var(--t1)">Replay:</strong> rerun the model, get a new sample</li>
-          <li><strong style="color:var(--t1)">For agents:</strong> hard. Hard to act inside a 4-second clip.</li>
+</details>
+        </li>
+      </ul>
+      <div class="lp-whatifs">
+        <h3 class="lp-h3" data-text="heading">Or bring your own what-if</h3>
+        <p class="lp-sub" data-text="body">Paste a brief, an article or a URL into the demo and it compiles into a scenario. Start from one of these 5:</p>
+        <ul class="lp-whatif-list" aria-label="Written what-ifs">
+<li><a class="lp-whatif" href="/sim?tab=quickstart&amp;prompt=A%20coastal%20metro%20of%20800%2C000%20has%2036%20hours%20before%20a%20Category%204%20hurricane%20landfall.%20The%20mayor%20must%20decide%20a%20phased%20evacuation%20across%20three%20districts%20served%20by%20a%20single%20causeway%20bridge%2C%20with%20a%20regional%20hospital%2C%20a%20fuel%20depot%2C%20and%20an%20aging%20levee%20system%20in%20play.%20Departments%20involved%3A%20emergency%20management%2C%20public%20health%2C%20transportation%2C%20utilities%2C%20communications."><span class="lp-whatif-q" data-text="heading">What if a coastal mayor has 36 hours to evacuate before a hurricane?</span><span class="lp-label">PROMPT</span><span class="lp-whatif-brief" data-text="body">A coastal metro of 800,000 has 36 hours before a Category 4 hurricane landfall. The mayor must decide a phased evacuation across three districts served by a single causeway bridge…</span></a></li>
+<li><a class="lp-whatif" href="/sim?tab=quickstart&amp;prompt=A%20mid-stage%20SaaS%20with%20180%2C000%20paid%20users%20introduces%20a%20new%20%2414%2Fmonth%20mid-tier%20pricing%20bracket%20between%20Free%20and%20the%20existing%20%2429%20Pro.%20Existing%20Pro%20subs%20get%2090-day%20grandfathering.%20Test%20the%20impact%20on%20Free-to-Paid%20conversion%2C%20Pro%20downgrade%20rate%2C%20net%20ARPU%2C%20and%20churn%20over%20six%20months.%20Departments%3A%20pricing%2C%20growth%2C%20success%2C%20finance%2C%20engineering."><span class="lp-whatif-q" data-text="heading">What if a SaaS adds a new mid-tier price mid-funnel?</span><span class="lp-label">PROMPT</span><span class="lp-whatif-brief" data-text="body">A mid-stage SaaS with 180,000 paid users introduces a new $14/month mid-tier pricing bracket between Free and the existing $29 Pro…</span></a></li>
+<li><a class="lp-whatif" href="/sim?tab=quickstart&amp;prompt=An%20AI%20lab%20decides%20whether%20to%20release%20a%20frontier%20multimodal%20model%20six%20weeks%20early.%20Two%20evaluators%20flag%20a%204.2%25%20specification-gaming%20rate%20on%20long-horizon%20agentic%20tasks%20and%20early%20mesa-objective%20signals%20under%20DPO.%20A%20rival%20lab%27s%20weaker%20model%20ships%20on%20schedule%2C%20capturing%20%24240M%20ARR%20in%20enterprise%20deals.%20Council%3A%20alignment%2C%20capability%2C%20policy%2C%20infra%2C%20comms."><span class="lp-whatif-q" data-text="heading">What if an AI lab releases a frontier model six weeks early?</span><span class="lp-label">PROMPT</span><span class="lp-whatif-brief" data-text="body">An AI lab decides whether to release a frontier multimodal model six weeks early…</span></a></li>
+<li><a class="lp-whatif" href="/sim?tab=quickstart&amp;prompt=A%20generation%20ship%20with%202%2C400%20passengers%20at%20year%2018%20of%20a%2040-year%20interstellar%20transit%20discovers%20a%20slow%20fuel%20leak%20on%20the%20main%20reactor.%20Reactor%20crew%20wants%20to%20EVA-repair%20%28non-zero%20fatality%20risk%29%3B%20bridge%20wants%20to%20coast%20at%20reduced%20thrust%20and%20accept%20a%2014-year%20transit%20extension.%20Departments%3A%20engineering%2C%20life%20support%2C%20medical%2C%20psych%2C%20command."><span class="lp-whatif-q" data-text="heading">What if a generation ship discovers a fuel leak at year 18?</span><span class="lp-label">PROMPT</span><span class="lp-whatif-brief" data-text="body">A generation ship with 2,400 passengers at year 18 of a 40-year interstellar transit discovers a slow fuel leak on the main reactor…</span></a></li>
+<li><a class="lp-whatif" href="/sim?tab=quickstart&amp;prompt=A%20mid-size%20city%20of%20650%2C000%20pilots%20downtown%20congestion%20pricing%20for%2012%20months.%20%249%20peak%20%2F%20%243%20off-peak%20on%20vehicles%20entering%20the%20central%20business%20district%206am-7pm%20Mon-Fri.%20Revenue%20funds%20two%20BRT%20lines%20and%20a%2030%25%20transit%20fare%20cut%20for%20low-income%20riders.%20Test%20VMT%2C%20transit%20ridership%2C%20small-business%20revenue%2C%20equity%20outcomes."><span class="lp-whatif-q" data-text="heading">What if a city pilots congestion pricing for 12 months?</span><span class="lp-label">PROMPT</span><span class="lp-whatif-brief" data-text="body">A mid-size city of 650,000 pilots downtown congestion pricing for 12 months…</span></a></li>
         </ul>
       </div>
-      <div style="border:1px solid var(--amber);border-radius:8px;padding:14px 16px;background:rgba(232,180,74,0.04)">
-        <div style="font-family:var(--mono);font-size: var(--font-2xs);letter-spacing:1.5px;text-transform:uppercase;color:var(--amber);margin-bottom:10px">Structured world model · paracosm</div>
-        <ul class="l-list-md">
-          <li><strong style="color:var(--t1)">Output:</strong> typed JSON state, decisions, citations</li>
-          <li><strong style="color:var(--t1)">Audience:</strong> AI agents deciding and measuring</li>
-          <li><strong style="color:var(--t1)">Replay:</strong> re-run the seeded kernel step from saved snapshots, no model call</li>
-          <li><strong style="color:var(--t1)">For agents:</strong> direct. Each turn is a state transition the agent can reason over.</li>
+    </div>
+  </div>
+</section>
+
+<!-- What you can test with it: six uses, one open at a time. -->
+<section class="lp-sec" id="use-cases" aria-labelledby="uses-title">
+  <div class="lp-sec-col">
+    <h2 class="lp-h2" id="uses-title" data-text="heading">What you can test with it</h2>
+    <p class="lp-sec-lead" data-text="body">Any domain where testing decisions before making them reduces risk. The engine is domain-agnostic; the scenario contract names the world.</p>
+    <div class="lp-uses">
+<details class="lp-fold lp-use" name="lp-uses" id="use-alignment" open>
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-use-name" data-text="heading">Alignment red-teaming</span><span class="lp-use-line">Atlas Lab · 480 researchers</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body"><p class="lp-use-text" data-text="body">Pressure-test agent behavior under leader profiles that emphasize specific HEXACO traits. The kernel is seeded, and replay checks a saved run step by step without a model call.</p><p class="lp-label">SCENARIO</p><p class="lp-use-text" data-text="body">Two lab directors decide whether a new model is ready to release.</p><p class="lp-figure">Atlas Lab · 480 researchers · 5 departments · 6 turns</p></div>
+</details>
+<details class="lp-fold lp-use" name="lp-uses" id="use-game-design">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-use-name" data-text="heading">Game design playtesting</span><span class="lp-use-line">Mars Genesis · 100 colonists</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body"><p class="lp-use-text" data-text="body">Generate procedural NPC civilizations and emergent narratives. Forge tools at runtime so departments compute their own balance calculators in a QuickJS WebAssembly sandbox.</p><p class="lp-label">SCENARIO</p><p class="lp-use-text" data-text="body">Two leaders decide how a Mars colony uses its people and supplies.</p><p class="lp-figure">Mars Genesis · 100 colonists · 5 departments · 6 turns</p></div>
+</details>
+<details class="lp-fold lp-use" name="lp-uses" id="use-policy">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-use-name" data-text="heading">Policy simulation</span><span class="lp-use-line">A written what-if</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body"><p class="lp-use-text" data-text="body">Model a policy rollout (tax change, healthcare reform, regulation) as the intervention; agencies and citizens as the population. Replay any past run to check kernel determinism after a code change.</p><p class="lp-label">PROMPT</p><p class="lp-use-text" data-text="body">A mid-size city of 650,000 pilots downtown congestion pricing for 12 months…</p><p class="lp-use-open"><a href="/sim?tab=quickstart&amp;prompt=A%20mid-size%20city%20of%20650%2C000%20pilots%20downtown%20congestion%20pricing%20for%2012%20months.%20%249%20peak%20%2F%20%243%20off-peak%20on%20vehicles%20entering%20the%20central%20business%20district%206am-7pm%20Mon-Fri.%20Revenue%20funds%20two%20BRT%20lines%20and%20a%2030%25%20transit%20fare%20cut%20for%20low-income%20riders.%20Test%20VMT%2C%20transit%20ridership%2C%20small-business%20revenue%2C%20equity%20outcomes.">Open this what-if in the demo</a></p></div>
+</details>
+<details class="lp-fold lp-use" name="lp-uses" id="use-corporate">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-use-name" data-text="heading">Corporate strategy</span><span class="lp-use-line">Q-Scope Corp · 40 employees</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body"><p class="lp-use-text" data-text="body">Run M&amp;A scenarios, market-entry plays, or workforce-reduction contingencies against multiple leadership profiles. Different CEO personalities, same starting conditions, measurable trajectory differences.</p><p class="lp-label">SCENARIO</p><p class="lp-use-text" data-text="body">Two executives decide when to hire, cut costs and ship products.</p><p class="lp-figure">Q-Scope Corp · 40 employees · 5 departments · 12 turns</p></div>
+</details>
+<details class="lp-fold lp-use" name="lp-uses" id="use-wargaming">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-use-name" data-text="heading">Wargaming and scenario planning</span><span class="lp-use-line">A written what-if</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body"><p class="lp-use-text" data-text="body">Defense and intelligence: explore how different commander profiles produce divergent crises and divergent responses from identical starting conditions. The deterministic kernel anchors replay; the LLM Event Director reads each leader's HEXACO + accumulated state, so the events themselves diverge from turn 1.</p><p class="lp-label">PROMPT</p><p class="lp-use-text" data-text="body">A coastal metro of 800,000 has 36 hours before a Category 4 hurricane landfall. The mayor must decide a phased evacuation across three districts served by a single causeway bridge…</p><p class="lp-use-open"><a href="/sim?tab=quickstart&amp;prompt=A%20coastal%20metro%20of%20800%2C000%20has%2036%20hours%20before%20a%20Category%204%20hurricane%20landfall.%20The%20mayor%20must%20decide%20a%20phased%20evacuation%20across%20three%20districts%20served%20by%20a%20single%20causeway%20bridge%2C%20with%20a%20regional%20hospital%2C%20a%20fuel%20depot%2C%20and%20an%20aging%20levee%20system%20in%20play.%20Departments%20involved%3A%20emergency%20management%2C%20public%20health%2C%20transportation%2C%20utilities%2C%20communications.">Open this what-if in the demo</a></p></div>
+</details>
+<details class="lp-fold lp-use" name="lp-uses" id="use-twin">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-use-name" data-text="heading">Digital-twin medicine</span><span class="lp-use-line">T2D + GLP-1 Care · 1 patient</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body"><p class="lp-use-text" data-text="body">Model a patient or clinical workflow as a <code>SubjectConfig</code>; replay an intervention with a different physician HEXACO profile and see the divergence on outcome metrics. The <code>paracosm/digital-twin</code> subpath is the canonical entry.</p><p class="lp-label">SCENARIO</p><p class="lp-use-text" data-text="body">Two fictional doctors follow one patient over two years.</p><p class="lp-figure">T2D + GLP-1 Care · 1 patient · 5 departments · 6 turns</p></div>
+</details>
+    </div>
+  </div>
+</section>
+
+<!-- Use it today: three ways in, the seven examples behind one row of tabs, and the longer recipes in folds. -->
+<section class="lp-sec" id="get-started" aria-labelledby="today-title">
+  <div class="lp-sec-col">
+    <h2 class="lp-h2" id="today-title" data-text="heading">Use it today</h2>
+    <p class="lp-sec-lead" data-text="body">Paracosm is open source and its dashboard is live. Try a run in the browser, install the package from npm, or read the API references.</p>
+    <div class="lp-ways">
+      <div class="lp-way">
+        <h3 class="lp-h3" data-text="heading">In your browser</h3>
+        <p data-text="body">Give the demo a brief, a URL or a PDF and watch each run play out turn by turn.</p>
+        <p class="lp-way-row"><a class="lp-quiet-key" href="/sim">Open the live demo</a><a class="lp-text-link" href="https://www.npmjs.com/package/paracosm">View on npm</a></p>
+      </div>
+      <div class="lp-way">
+        <h3 class="lp-h3" data-text="heading">From npm</h3>
+        <div class="lp-field">
+  <div class="lp-field-box">
+    <code class="lp-field-line" tabindex="0" role="region" aria-label="The npm install line" translate="no">npm install paracosm</code>
+    <button type="button" class="lp-field-copy" aria-label="Copy the install line" hidden>Copy</button>
+  </div>
+  <p class="lp-field-status" role="status"></p>
+</div>
+        <p data-text="body">ESM for Node 22 or newer, under Apache-2.0. Bring your own OpenAI or Anthropic key.</p>
+      </div>
+      <div class="lp-way">
+        <h3 class="lp-h3" data-text="heading">The references</h3>
+        <ul class="lp-refs">
+          <li><a href="/docs">API reference</a></li>
+          <li><a href="https://github.com/framerslab/paracosm/blob/master/docs/HTTP_API.md">HTTP API</a></li>
+          <li><a href="https://github.com/framerslab/paracosm/blob/master/docs/COOKBOOK.md">Cookbook</a></li>
         </ul>
       </div>
     </div>
 
-    <p style="color:var(--t3);font-size: var(--font-md);line-height:1.65;margin:18px 0 0">Surveyed in the <a href="https://dl.acm.org/doi/full/10.1145/3746449" target="_blank" rel="noopener" style="color:var(--amber)">ACM&nbsp;CSUR&nbsp;2025</a> world-model survey and the robotics-focused <a href="https://arxiv.org/html/2605.00080v1" target="_blank" rel="noopener" style="color:var(--amber)">World&nbsp;Model&nbsp;for&nbsp;Robot&nbsp;Learning</a> survey, which is explicit that the resurgence comes from model-based RL plus physics simulation, not pixel generation. Critique: <a href="https://arxiv.org/abs/2507.05169" target="_blank" rel="noopener" style="color:var(--amber)">Xing&nbsp;2025</a>. LLM-world-model implementation anchor: <a href="https://openreview.net/forum?id=XmYCERErcD" target="_blank" rel="noopener" style="color:var(--amber)">Yang&nbsp;et&nbsp;al,&nbsp;2026</a> — evaluates LLM-based world models through policy verification, action proposal, and policy planning.</p>
-  </div>
-
-  <div class="code-sec">
-    <div class="code-block" style="margin-bottom:14px">
-      <div class="code-header"><span>Install (npm, pnpm, or bun)</span><button class="code-copy" onclick="copyCode(this,'npm install paracosm')">Copy</button></div>
-      <div tabindex="0" class="code-body" id="install-code"><span class="cm"># ESM + subpath exports. Node 22+, Bun 1.x, or any TS runner with import-attributes.</span>
-npm install paracosm
-pnpm add paracosm
-bun add paracosm
-
-<span class="cm"># Or globally for the CLI binaries (`paracosm` + `paracosm-dashboard`):</span>
-npm install -g paracosm</div>
-    </div>
-
-    <!-- Tabbed examples -->
-    <div class="example-tabs-header" id="cookbook" style="margin-top:32px;text-align:center;scroll-margin-top:80px">
-      <div style="font-family:var(--mono);font-size: var(--font-xs);font-weight:700;letter-spacing:2px;color:var(--rust);text-transform:uppercase;margin-bottom:6px">Seven ways to use Paracosm</div>
-      <div style="font-size: var(--font-lg);color:var(--t2);max-width:600px;margin:0 auto;line-height:1.55">From a 3-line brief to fork-and-replay counterfactuals to a custom trait model. Click through the tabs to see the input and output shape for each entry point.</div>
-    </div>
-    <div class="example-tabs" style="margin-top:14px;border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--bg2);box-shadow:0 4px 24px rgba(0,0,0,.25)">
-      <div class="tab-buttons" role="tablist" aria-label="Paracosm API entry points" style="display:flex;flex-wrap:wrap;border-bottom:1px solid var(--border);background:var(--bg3)">
-        <button class="tab-btn active" role="tab" aria-selected="true" data-tab="quickstart">Quickstart</button>
-        <button class="tab-btn" role="tab" aria-selected="false" data-tab="manual">JSON contract</button>
-        <button class="tab-btn" role="tab" aria-selected="false" data-tab="granular">Granular API</button>
-        <button class="tab-btn" role="tab" aria-selected="false" data-tab="counterfactuals">Counterfactuals</button>
-        <button class="tab-btn" role="tab" aria-selected="false" data-tab="traits">Trait Models</button>
-        <button class="tab-btn" role="tab" aria-selected="false" data-tab="http">HTTP</button>
-        <button class="tab-btn" role="tab" aria-selected="false" data-tab="cli">CLI</button>
+    <div class="lp-examples" id="cookbook">
+      <div class="lp-examples-head">
+        <h3 class="lp-h3" data-text="heading">Seven entry points, one engine</h3>
+        <p class="lp-sub" data-text="body">Every path returns the same Zod-validated RunArtifact.</p>
       </div>
-
-      <!-- QUICKSTART -->
-      <div class="tab-panel active" role="tabpanel" data-panel="quickstart">
-        <div class="code-block" style="border:none;border-radius:0;margin:0">
-          <div class="code-header"><span>Three lines: brief to running simulation</span><button class="code-copy" onclick="copyCode(this, document.getElementById('quickstart-code').textContent)">Copy</button></div>
-          <div tabindex="0" class="code-body" id="quickstart-code"><span class="cm">// Free-text brief in. 3 HEXACO actors, 3 RunArtifacts out — one line.</span>
+      <div class="lp-tabs" role="tablist" aria-label="Examples">
+        <button type="button" class="lp-tab" role="tab" id="tab-quickstart" aria-controls="example-quickstart" aria-selected="true" tabindex="0">Quickstart</button><button type="button" class="lp-tab" role="tab" id="tab-json" aria-controls="example-json" aria-selected="false" tabindex="-1">JSON contract</button><button type="button" class="lp-tab" role="tab" id="tab-granular" aria-controls="example-granular" aria-selected="false" tabindex="-1">Granular API</button><button type="button" class="lp-tab" role="tab" id="tab-counterfactuals" aria-controls="example-counterfactuals" aria-selected="false" tabindex="-1">Counterfactuals</button><button type="button" class="lp-tab" role="tab" id="tab-traits" aria-controls="example-traits" aria-selected="false" tabindex="-1">Trait models</button><button type="button" class="lp-tab" role="tab" id="tab-http" aria-controls="example-http" aria-selected="false" tabindex="-1">HTTP</button><button type="button" class="lp-tab" role="tab" id="tab-cli" aria-controls="example-cli" aria-selected="false" tabindex="-1">CLI</button>
+      </div>
+      <div class="lp-tabkey-row">
+        <button type="button" class="lp-tabkey" aria-haspopup="listbox" aria-expanded="false" aria-controls="lp-example-list">Quickstart, 1 of 7</button>
+        <a class="lp-text-link" href="https://github.com/framerslab/paracosm/blob/master/docs/COOKBOOK.md">Cookbook</a>
+        <ul class="lp-example-list" id="lp-example-list" role="listbox" aria-label="Examples" tabindex="-1" hidden>
+          <li class="lp-option" role="option" id="option-quickstart" data-tab="quickstart" aria-selected="true">Quickstart</li><li class="lp-option" role="option" id="option-json" data-tab="json" aria-selected="false">JSON contract</li><li class="lp-option" role="option" id="option-granular" data-tab="granular" aria-selected="false">Granular API</li><li class="lp-option" role="option" id="option-counterfactuals" data-tab="counterfactuals" aria-selected="false">Counterfactuals</li><li class="lp-option" role="option" id="option-traits" data-tab="traits" aria-selected="false">Trait models</li><li class="lp-option" role="option" id="option-http" data-tab="http" aria-selected="false">HTTP</li><li class="lp-option" role="option" id="option-cli" data-tab="cli" aria-selected="false">CLI</li>
+        </ul>
+      </div>
+<div class="lp-example" role="tabpanel" id="example-quickstart" aria-labelledby="tab-quickstart" data-name="Quickstart">
+  <p class="lp-example-name">Quickstart</p>
+<div class="lp-code">
+  <div class="lp-code-head"><span class="lp-code-caption">Three lines: brief to running simulation</span><button type="button" class="lp-code-copy" data-copy="quickstart-code" aria-label="Copy the example" hidden>Copy</button></div>
+  <p class="lp-code-status" role="status" aria-label="Copy result"></p>
+  <pre class="lp-code-body" id="quickstart-code" tabindex="0" aria-label="Three lines: brief to running simulation"><code><span class="cm">// A brief in. Three leaders and three runs out.</span>
 <span class="kw">import</span> { runMany } <span class="kw">from</span> <span class="str">'paracosm'</span>;
 
 <span class="kw">const</span> { runs } = <span class="kw">await</span> <span class="fn">runMany</span>(
   <span class="str">'Q3 board brief: lab is preparing to release Atlas-7...'</span>,
   { count: <span class="num">3</span> },
 );
-runs.<span class="fn">forEach</span>(({ actor, artifact }) =&gt; console.<span class="fn">log</span>(actor.name, artifact.fingerprint));</div>
-        </div>
-      </div>
-
-      <!-- MANUAL JSON -->
-      <div class="tab-panel" role="tabpanel" data-panel="manual" style="display:none">
-        <div class="code-block" style="border:none;border-radius:0;margin:0;border-bottom:1px solid var(--border)">
-          <div class="code-header"><span>my-world.json (durable contract)</span><button class="code-copy" onclick="copyCode(this, document.getElementById('manual-json-code').textContent)">Copy</button></div>
-          <div tabindex="0" class="code-body" id="manual-json-code"><span class="cm">// Hand-written contract. Departments + metrics + nouns + setup.</span>
+runs.<span class="fn">forEach</span>(({ actor, artifact }) =&gt; console.<span class="fn">log</span>(actor.name, artifact.fingerprint));</code></pre>
+</div>
+</div>
+<div class="lp-example" role="tabpanel" id="example-json" aria-labelledby="tab-json" data-name="JSON contract">
+  <p class="lp-example-name">JSON contract</p>
+<div class="lp-code">
+  <div class="lp-code-head"><span class="lp-code-caption">my-world.json (durable contract)</span><button type="button" class="lp-code-copy" data-copy="manual-json-code" aria-label="Copy the example" hidden>Copy</button></div>
+  <p class="lp-code-status" role="status" aria-label="Copy result"></p>
+  <pre class="lp-code-body" id="manual-json-code" tabindex="0" aria-label="my-world.json (durable contract)"><code><span class="cm">// Hand-written contract. Departments + metrics + nouns + setup.</span>
 {
   <span class="str">"id"</span>: <span class="str">"submarine-habitat"</span>,
   <span class="str">"labels"</span>: {
@@ -333,24 +419,25 @@ runs.<span class="fn">forEach</span>(({ actor, artifact }) =&gt; console.<span c
     { <span class="str">"id"</span>: <span class="str">"population"</span>, <span class="str">"format"</span>: <span class="str">"number"</span> },
     { <span class="str">"id"</span>: <span class="str">"morale"</span>, <span class="str">"format"</span>: <span class="str">"percent"</span> }
   ]
-}</div>
-        </div>
-        <div class="code-block" style="border:none;border-radius:0;margin:0">
-          <div class="code-header"><span>Compile + run</span><button class="code-copy" onclick="copyCode(this, document.getElementById('manual-ts-code').textContent)">Copy</button></div>
-          <div tabindex="0" class="code-body" id="manual-ts-code"><span class="kw">import</span> { compileScenario, WorldModel } <span class="kw">from</span> <span class="str">'paracosm'</span>;
+}</code></pre>
+</div>
+<div class="lp-code">
+  <div class="lp-code-head"><span class="lp-code-caption">Compile + run</span><button type="button" class="lp-code-copy" data-copy="manual-ts-code" aria-label="Copy the example" hidden>Copy</button></div>
+  <p class="lp-code-status" role="status" aria-label="Copy result"></p>
+  <pre class="lp-code-body" id="manual-ts-code" tabindex="0" aria-label="Compile + run"><code><span class="kw">import</span> { compileScenario, WorldModel } <span class="kw">from</span> <span class="str">'paracosm'</span>;
 <span class="kw">import</span> worldJson <span class="kw">from</span> <span class="str">'./my-world.json'</span> <span class="kw">with</span> { type: <span class="str">'json'</span> };
 
 <span class="kw">const</span> scenario = <span class="kw">await</span> <span class="fn">compileScenario</span>(worldJson);
 <span class="kw">const</span> wm = WorldModel.<span class="fn">fromScenario</span>(scenario);
-<span class="kw">const</span> artifact = <span class="kw">await</span> wm.<span class="fn">simulate</span>({ actor: myLeader, maxTurns: <span class="num">6</span>, seed: <span class="num">42</span> });</div>
-        </div>
-      </div>
-
-      <!-- GRANULAR -->
-      <div class="tab-panel" role="tabpanel" data-panel="granular" style="display:none">
-        <div class="code-block" style="border:none;border-radius:0;margin:0">
-          <div class="code-header"><span>All knobs: per-role models, cost preset, snapshots, custom events, abort</span><button class="code-copy" onclick="copyCode(this, document.getElementById('granular-code').textContent)">Copy</button></div>
-          <div tabindex="0" class="code-body" id="granular-code"><span class="kw">import</span> { createParacosmClient, WorldModel } <span class="kw">from</span> <span class="str">'paracosm'</span>;
+<span class="kw">const</span> artifact = <span class="kw">await</span> wm.<span class="fn">simulate</span>({ actor: myLeader, maxTurns: <span class="num">6</span>, seed: <span class="num">42</span> });</code></pre>
+</div>
+</div>
+<div class="lp-example" role="tabpanel" id="example-granular" aria-labelledby="tab-granular" data-name="Granular API">
+  <p class="lp-example-name">Granular API</p>
+<div class="lp-code">
+  <div class="lp-code-head"><span class="lp-code-caption">All knobs: per-role models, cost preset, snapshots, custom events, abort</span><button type="button" class="lp-code-copy" data-copy="granular-code" aria-label="Copy the example" hidden>Copy</button></div>
+  <p class="lp-code-status" role="status" aria-label="Copy result"></p>
+  <pre class="lp-code-body" id="granular-code" tabindex="0" aria-label="All knobs: per-role models, cost preset, snapshots, custom events, abort"><code><span class="kw">import</span> { createParacosmClient, WorldModel } <span class="kw">from</span> <span class="str">'paracosm'</span>;
 
 <span class="cm">// Pin defaults once, override per-call.</span>
 <span class="kw">const</span> client = <span class="fn">createParacosmClient</span>({
@@ -388,15 +475,15 @@ setTimeout(() =&gt; ctrl.<span class="fn">abort</span>(), <span class="num">120_
 
 <span class="cm">// Fork + replay are first-class. RunArtifact is Zod-validated.</span>
 <span class="kw">const</span> branch = <span class="kw">await</span> (<span class="kw">await</span> wm.<span class="fn">forkFromArtifact</span>(artifact, <span class="num">3</span>)).<span class="fn">simulate</span>({ actor: altActor, maxTurns: <span class="num">6</span> });
-<span class="kw">const</span> replay = <span class="kw">await</span> wm.<span class="fn">replay</span>(artifact); <span class="cm">// { matches, divergence }</span></div>
-        </div>
-      </div>
-
-      <!-- COUNTERFACTUALS -->
-      <div class="tab-panel" role="tabpanel" data-panel="counterfactuals" style="display:none">
-        <div class="code-block" style="border:none;border-radius:0;margin:0">
-          <div class="code-header"><span>Fork at turn N, replay deterministic, model an intervention on a digital twin</span><button class="code-copy" onclick="copyCode(this, document.getElementById('counterfactuals-code').textContent)">Copy</button></div>
-          <div tabindex="0" class="code-body" id="counterfactuals-code"><span class="cm">// One run, three counterfactual surfaces: fork, replay, intervene.</span>
+<span class="kw">const</span> replay = <span class="kw">await</span> wm.<span class="fn">replay</span>(artifact); <span class="cm">// { matches, divergence }</span></code></pre>
+</div>
+</div>
+<div class="lp-example" role="tabpanel" id="example-counterfactuals" aria-labelledby="tab-counterfactuals" data-name="Counterfactuals">
+  <p class="lp-example-name">Counterfactuals</p>
+<div class="lp-code">
+  <div class="lp-code-head"><span class="lp-code-caption">Fork at turn N, replay deterministic, model an intervention on a digital twin</span><button type="button" class="lp-code-copy" data-copy="counterfactuals-code" aria-label="Copy the example" hidden>Copy</button></div>
+  <p class="lp-code-status" role="status" aria-label="Copy result"></p>
+  <pre class="lp-code-body" id="counterfactuals-code" tabindex="0" aria-label="Fork at turn N, replay deterministic, model an intervention on a digital twin"><code><span class="cm">// One run, three counterfactual surfaces: fork, replay, intervene.</span>
 <span class="cm">// Same scenario, same kernel, same seed — only the actor / decision changes.</span>
 <span class="kw">import</span> { WorldModel } <span class="kw">from</span> <span class="str">'paracosm'</span>;
 
@@ -456,15 +543,15 @@ console.<span class="fn">log</span>(<span class="str">'twin under disruption:'</
   maxTurns: <span class="num">4</span>,
   seed: <span class="num">11</span>,
 });
-console.<span class="fn">log</span>(<span class="str">'persona under the change:'</span>, treated.fingerprint);</div>
-        </div>
-      </div>
-
-      <!-- TRAIT MODELS -->
-      <div class="tab-panel" role="tabpanel" data-panel="traits" style="display:none">
-        <div class="code-block" style="border:none;border-radius:0;margin:0;border-bottom:1px solid var(--border)">
-          <div class="code-header"><span>Pluggable trait models: HEXACO for humans, ai-agent for AI systems, custom for anything</span><button class="code-copy" onclick="copyCode(this, document.getElementById('traits-code').textContent)">Copy</button></div>
-          <div tabindex="0" class="code-body" id="traits-code"><span class="cm">// Actors aren't just people. Same engine, different decision-maker shapes.</span>
+console.<span class="fn">log</span>(<span class="str">'persona under the change:'</span>, treated.fingerprint);</code></pre>
+</div>
+</div>
+<div class="lp-example" role="tabpanel" id="example-traits" aria-labelledby="tab-traits" data-name="Trait models">
+  <p class="lp-example-name">Trait models</p>
+<div class="lp-code">
+  <div class="lp-code-head"><span class="lp-code-caption">Pluggable trait models: HEXACO for humans, ai-agent for AI systems, custom for anything</span><button type="button" class="lp-code-copy" data-copy="traits-code" aria-label="Copy the example" hidden>Copy</button></div>
+  <p class="lp-code-status" role="status" aria-label="Copy result"></p>
+  <pre class="lp-code-body" id="traits-code" tabindex="0" aria-label="Pluggable trait models: HEXACO for humans, ai-agent for AI systems, custom for anything"><code><span class="cm">// Actors aren't just people. Same engine, different decision-maker shapes.</span>
 <span class="kw">import</span> { WorldModel } <span class="kw">from</span> <span class="str">'paracosm'</span>;
 <span class="kw">const</span> wm = WorldModel.<span class="fn">fromScenario</span>(scenario);
 
@@ -507,11 +594,12 @@ console.<span class="fn">log</span>(<span class="str">'persona under the change:
 
 <span class="cm">// Same runtime, same RunArtifact shape, same fingerprint classifier.</span>
 <span class="kw">const</span> humanRun = <span class="kw">await</span> wm.<span class="fn">simulate</span>({ actor: humanLeader, maxTurns: <span class="num">6</span>, seed: <span class="num">42</span> });
-<span class="kw">const</span> aiRun    = <span class="kw">await</span> wm.<span class="fn">simulate</span>({ actor: aiLeader,    maxTurns: <span class="num">6</span>, seed: <span class="num">42</span> });</div>
-        </div>
-        <div class="code-block" style="border:none;border-radius:0;margin:0">
-          <div class="code-header"><span>Or register your own model. Any axis ids, any drift table.</span><button class="code-copy" onclick="copyCode(this, document.getElementById('traits-custom-code').textContent)">Copy</button></div>
-          <div tabindex="0" class="code-body" id="traits-custom-code"><span class="kw">import</span> { traitModelRegistry } <span class="kw">from</span> <span class="str">'paracosm'</span>;
+<span class="kw">const</span> aiRun    = <span class="kw">await</span> wm.<span class="fn">simulate</span>({ actor: aiLeader,    maxTurns: <span class="num">6</span>, seed: <span class="num">42</span> });</code></pre>
+</div>
+<div class="lp-code">
+  <div class="lp-code-head"><span class="lp-code-caption">Or register your own model. Any axis ids, any drift table.</span><button type="button" class="lp-code-copy" data-copy="traits-custom-code" aria-label="Copy the example" hidden>Copy</button></div>
+  <p class="lp-code-status" role="status" aria-label="Copy result"></p>
+  <pre class="lp-code-body" id="traits-custom-code" tabindex="0" aria-label="Or register your own model. Any axis ids, any drift table."><code><span class="kw">import</span> { traitModelRegistry } <span class="kw">from</span> <span class="str">'paracosm'</span>;
 
 traitModelRegistry.<span class="fn">register</span>({
   id: <span class="str">'governing-council'</span>,
@@ -528,15 +616,15 @@ traitModelRegistry.<span class="fn">register</span>({
            roleActivation: { quorum: <span class="num">0.02</span>, dissent: <span class="num">0.02</span>, <span class="str">'charter-rigidity'</span>: <span class="num">0.02</span> } },
   cues: { quorum: { high: <span class="str">'demands wide consensus before acting'</span>,
                     low:  <span class="str">'acts on a narrow plurality'</span> } },
-});</div>
-        </div>
-      </div>
-
-      <!-- HTTP -->
-      <div class="tab-panel" role="tabpanel" data-panel="http" style="display:none">
-        <div class="code-block" style="border:none;border-radius:0;margin:0">
-          <div class="code-header"><span>One-shot HTTP endpoint (curl, Python, third-party dashboards)</span><button class="code-copy" onclick="copyCode(this, document.getElementById('http-code').textContent)">Copy</button></div>
-          <div tabindex="0" class="code-body" id="http-code"><span class="cm"># Boot the server with the endpoint enabled.</span>
+});</code></pre>
+</div>
+</div>
+<div class="lp-example" role="tabpanel" id="example-http" aria-labelledby="tab-http" data-name="HTTP">
+  <p class="lp-example-name">HTTP</p>
+<div class="lp-code">
+  <div class="lp-code-head"><span class="lp-code-caption">One-shot HTTP endpoint (curl, Python, third-party dashboards)</span><button type="button" class="lp-code-copy" data-copy="http-code" aria-label="Copy the example" hidden>Copy</button></div>
+  <p class="lp-code-status" role="status" aria-label="Copy result"></p>
+  <pre class="lp-code-body" id="http-code" tabindex="0" aria-label="One-shot HTTP endpoint (curl, Python, third-party dashboards)"><code><span class="cm"># Boot the server with the endpoint enabled.</span>
 PARACOSM_ENABLE_SIMULATE_ENDPOINT=true paracosm dashboard
 
 <span class="cm"># In another shell:</span>
@@ -552,18 +640,18 @@ curl -X POST http://localhost:3456/simulate \
 
 <span class="cm"># Response: { artifact: RunArtifact, scenario: ScenarioPackage, durationMs: number }</span>
 <span class="cm"># Accepts a pre-compiled ScenarioPackage OR a raw draft (auto-compiled server-side).</span>
-<span class="cm"># Rate-limit shares the /setup IP bucket; body cap 5 MiB.</span></div>
-        </div>
-      </div>
-
-      <!-- CLI -->
-      <div class="tab-panel" role="tabpanel" data-panel="cli" style="display:none">
-        <div class="code-block" style="border:none;border-radius:0;margin:0">
-          <div class="code-header"><span>One umbrella binary, four subcommands. `--help` works on every level.</span><button class="code-copy" onclick="copyCode(this, document.getElementById('cli-code').textContent)">Copy</button></div>
-          <div tabindex="0" class="code-body" id="cli-code"><span class="cm"># Discoverability first.</span>
+<span class="cm"># Rate-limit shares the /setup IP bucket; body cap 5 MiB.</span></code></pre>
+</div>
+</div>
+<div class="lp-example" role="tabpanel" id="example-cli" aria-labelledby="tab-cli" data-name="CLI">
+  <p class="lp-example-name">CLI</p>
+<div class="lp-code">
+  <div class="lp-code-head"><span class="lp-code-caption">One umbrella binary, four subcommands. `--help` works on every level.</span><button type="button" class="lp-code-copy" data-copy="cli-code" aria-label="Copy the example" hidden>Copy</button></div>
+  <p class="lp-code-status" role="status" aria-label="Copy result"></p>
+  <pre class="lp-code-body" id="cli-code" tabindex="0" aria-label="One umbrella binary, four subcommands. `--help` works on every level."><code><span class="cm"># Discoverability first.</span>
 paracosm --help                          <span class="cm"># lists every subcommand</span>
 paracosm run --help                      <span class="cm"># per-command help</span>
-paracosm --version                       <span class="cm"># prints "paracosm 0.7.x"</span>
+paracosm --version                       <span class="cm"># prints "paracosm __PARACOSM_VERSION__"</span>
 
 <span class="cm"># Run a simulation against leaders.json (or --leaders &lt;path&gt;).</span>
 paracosm run                             <span class="cm"># default leader, full turns</span>
@@ -585,14 +673,19 @@ paracosm compile scenarios/lunar.json \
 <span class="cm"># Scaffold a starter project from a free-text brief.</span>
 paracosm init my-app --domain <span class="str">"AI lab Q4 release pressure"</span> --actors 3
 
-<span class="cm"># Back-compat: paracosm-dashboard still works (alias for `paracosm dashboard`).</span></div>
-        </div>
-      </div>
+<span class="cm"># Back-compat: paracosm-dashboard still works (alias for `paracosm dashboard`).</span></code></pre>
+</div>
+</div>
     </div>
 
-    <div class="code-block" style="margin-top:18px">
-      <div class="code-header"><span>End-to-end runner (real input/output captured)</span><button class="code-copy" onclick="copyCode(this, 'npx tsx scripts/cookbook-e2e.ts')">Copy</button></div>
-      <div tabindex="0" class="code-body" id="api-code"><span class="cm">// Save as index.ts next to my-world.json, then:</span>
+    <div class="lp-folds">
+<details class="lp-fold" id="runner">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">Run it end to end</span><span class="lp-fold-line">A whole script: compile, two leaders, compare the timelines.</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body">
+<div class="lp-code">
+  <div class="lp-code-head"><span class="lp-code-caption">End-to-end runner (real input/output captured)</span><button type="button" class="lp-code-copy" data-copy="api-code" aria-label="Copy the example" hidden>Copy</button></div>
+  <p class="lp-code-status" role="status" aria-label="Copy result"></p>
+  <pre class="lp-code-body" id="api-code" tabindex="0" aria-label="End-to-end runner (real input/output captured)"><code><span class="cm">// Save as index.ts next to my-world.json, then:</span>
 <span class="cm">//   npm install paracosm   (or: pnpm add paracosm / bun add paracosm)</span>
 <span class="cm">//   export OPENAI_API_KEY=sk-...          # or ANTHROPIC_API_KEY=sk-ant-...</span>
 <span class="cm">//   npx tsx index.ts       (or: bun index.ts)</span>
@@ -655,251 +748,129 @@ paracosm init my-app --domain <span class="str">"AI lab Q4 release pressure"</sp
               <span class="str">'tools'</span>, r.forgedTools?.length ?? <span class="num">0</span>,
               <span class="str">'citations'</span>, r.citations?.length ?? <span class="num">0</span>);
   <span class="kw">if</span> (r.providerError) console.<span class="fn">error</span>(<span class="str">'provider error:'</span>, r.providerError.message);
-}</div>
-    </div>
-    <div class="code-block">
-      <div class="code-header"><span>Or: quick start with the dashboard</span><button class="code-copy" onclick="copyCode(this, document.getElementById('dash-code').textContent)">Copy</button></div>
-      <div tabindex="0" class="code-body" id="dash-code">git clone https://github.com/framerslab/paracosm
+}</code></pre>
+</div>
+  </div>
+</details>
+<details class="lp-fold" id="dashboard-recipe">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">Run the dashboard on your machine</span><span class="lp-fold-line">Clone the repository, add a key, open the dashboard.</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body">
+<div class="lp-code">
+  <div class="lp-code-head"><span class="lp-code-caption">Or: quick start with the dashboard</span><button type="button" class="lp-code-copy" data-copy="dash-code" aria-label="Copy the example" hidden>Copy</button></div>
+  <p class="lp-code-status" role="status" aria-label="Copy result"></p>
+  <pre class="lp-code-body" id="dash-code" tabindex="0" aria-label="Or: quick start with the dashboard"><code>git clone https://github.com/framerslab/paracosm
 cd paracosm && npm install
 cp .env.example .env  <span class="cm"># add your OpenAI or Anthropic key</span>
 npm run dashboard     <span class="cm"># opens http://localhost:3456</span>
-                      <span class="cm"># configure leaders, launch from the UI</span></div>
+                      <span class="cm"># configure leaders, launch from the UI</span></code></pre>
+</div>
+  </div>
+</details>
+<details class="lp-fold" id="install">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">Install with pnpm, bun or globally</span><span class="lp-fold-line">npm, pnpm, bun, and the global CLI.</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body">
+<div class="lp-code">
+  <div class="lp-code-head"><span class="lp-code-caption">Install (npm, pnpm, or bun)</span><button type="button" class="lp-code-copy" data-copy="install-code" aria-label="Copy the example" hidden>Copy</button></div>
+  <p class="lp-code-status" role="status" aria-label="Copy result"></p>
+  <pre class="lp-code-body" id="install-code" tabindex="0" aria-label="Install (npm, pnpm, or bun)"><code><span class="cm"># ESM + subpath exports. Node 22+, Bun 1.x, or any TS runner with import-attributes.</span>
+npm install paracosm
+pnpm add paracosm
+bun add paracosm
+
+<span class="cm"># Or globally for the CLI binaries (`paracosm` + `paracosm-dashboard`):</span>
+npm install -g paracosm</code></pre>
+</div>
+  </div>
+</details>
+<details class="lp-fold" id="ways">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">The three ways, in full</span><span class="lp-fold-line">The demo’s limits, the package’s CLI and the references’ scope.</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body">
+<h4 class="lp-h4" data-text="heading">In your browser</h4><p data-text="body">Open the hosted demo at <a href="https://paracosm.agentos.sh/sim">paracosm.agentos.sh/sim</a>, give it a brief, a URL or a PDF, and watch each actor's run play out turn by turn. It asks for no account. On the host's API keys a run is capped in size and each IP address has a daily limit; your own OpenAI or Anthropic key, added in <a href="https://paracosm.agentos.sh/sim?tab=settings">Settings</a>, lifts both.</p><h4 class="lp-h4" data-text="heading">From npm</h4><p data-text="body">ESM for Node 22 or newer, under Apache-2.0. Import <code>run</code>, <code>runMany</code> or <code>WorldModel</code> and call them with your own OpenAI or Anthropic key. Its CLI is included, and <code>npx paracosm dashboard</code> serves this dashboard from your machine at <code>http://localhost:3456</code>.</p><h4 class="lp-h4" data-text="heading">The references</h4><p data-text="body">The <a href="/docs">API reference</a> covers the package's six entry points: <code>paracosm</code> and its <code>compiler</code>, <code>schema</code>, <code>swarm</code>, <code>digital-twin</code> and <code>core</code> subpaths. The <a href="https://github.com/framerslab/paracosm/blob/master/docs/HTTP_API.md" target="_blank" rel="noopener">HTTP API reference</a> documents the dashboard server's <code>/api/v1</code> routes with their request and response shapes and status codes. The <a href="https://github.com/framerslab/paracosm/blob/master/docs/COOKBOOK.md" target="_blank" rel="noopener">Cookbook</a> walks through the SDK with input and output JSON captured from real runs.</p>
+  </div>
+</details>
     </div>
   </div>
 </section>
 
-<!-- POSITIONING -->
-<section class="sec" id="positioning">
-  <div class="sec-inner">
-    <h2 class="sec-title rv">What paracosm actually is</h2>
-    <p class="sec-desc rv">Paracosm is a <strong>structured, LLM-driven, counterfactual world simulator</strong>. It compiles a prompt, document, or URL into a typed scenario, runs it through a deterministic seeded kernel coupled with an LLM reasoning surface, and emits one universal Zod-validated <code>RunArtifact</code> across turn-loop civ sims, batch-trajectory digital twins, and batch-point forecasts. The category is named in <a href="https://arxiv.org/abs/2507.05169" target="_blank" rel="noopener" style="color:var(--amber)">Xing&nbsp;2025</a>, catalogued in the <a href="https://dl.acm.org/doi/full/10.1145/3746449" target="_blank" rel="noopener" style="color:var(--amber)">ACM&nbsp;CSUR&nbsp;2025</a> survey, and given counterfactual semantics by <a href="https://link.springer.com/article/10.1007/s43681-025-00718-4" target="_blank" rel="noopener" style="color:var(--amber)">Kirfel&nbsp;et&nbsp;al,&nbsp;2025</a>.</p>
-
-    <!-- System flow diagram. Click-to-expand opens a zoomable modal with
-         pan/zoom/keyboard controls; see the script near </body>. -->
-    <figure class="flow-diagram rv" id="how-it-works" style="scroll-margin-top:80px;margin:36px auto 0;max-width:1080px;padding:16px 12px 8px;background:var(--bg2);border:1px solid var(--border);border-radius:12px;box-shadow:0 4px 24px rgba(0,0,0,0.25),0 0 30px rgba(232,180,74,0.05);position:relative;">
-      <button type="button" class="flow-diagram-trigger" data-diagram-src="/diagrams/paracosm-flow.svg" data-diagram-title="Paracosm system flow" aria-label="Open the Paracosm system flow diagram in a zoomable full-screen viewer" style="display:block;width:100%;padding:0;background:transparent;border:0;cursor:zoom-in;position:relative;color:inherit;font:inherit;">
-        <img src="/diagrams/paracosm-flow.svg" alt="Paracosm system flow: world source through Scenario Compiler, ScenarioPackage, Deterministic Kernel, Runtime Orchestrator turn loop (Director then Departments in parallel then Commander then Reactions, with Tool Forge in a QuickJS WebAssembly sandbox, an LLM Judge, HEXACO drift, and AgentMemory side modules), Agent Swarm of about a hundred personality-typed cells, and a Zod-validated RunArtifact that can be replayed byte-for-byte or forked at any past turn into divergent branches." width="1200" height="1180" loading="lazy" decoding="async" style="display:block;width:100%;height:auto;border-radius:8px;">
-        <span class="flow-diagram-badge" aria-hidden="true" style="position:absolute;top:18px;right:18px;display:inline-flex;align-items:center;gap:0.35rem;padding:0.35rem 0.6rem;font-family:var(--mono);font-size:11px;font-weight:600;color:#fff;background:rgba(15,12,8,0.82);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,0.25);pointer-events:none;letter-spacing:0.04em;opacity:0.88;transition:opacity 0.15s ease,transform 0.15s ease;">
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="display:inline-block;vertical-align:-1px;"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
-          Click to expand
-        </span>
-      </button>
-      <figcaption style="font-family:var(--mono);font-size:var(--font-2xs);color:var(--t3);letter-spacing:0.1em;text-transform:uppercase;padding-top:12px;text-align:center;">From a paragraph to a forkable, replayable, multi-agent world</figcaption>
-    </figure>
-    <style>
-      .flow-diagram-trigger:hover .flow-diagram-badge { opacity: 1; transform: scale(1.04); }
-      .flow-diagram-trigger:focus-visible { outline: 2px solid var(--amber); outline-offset: 4px; border-radius: 12px; }
-      .flow-diagram-trigger img { transition: opacity 0.15s ease; }
-      .flow-diagram-trigger:hover img { opacity: 0.96; }
-    </style>
-
-    <div class="arch rv" id="features" style="margin-top:32px;scroll-margin-top:80px">
-      <div class="arch-row" style="border-left:3px solid var(--amber)">
-        <svg style="color:var(--amber);width:24px;height:24px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="2"/><line x1="4" y1="10" x2="20" y2="10"/><line x1="9" y1="14" x2="9" y2="14.01"/><line x1="13" y1="14" x2="17" y2="14"/></svg>
-        <div class="arch-label" style="color:var(--amber)">Structured state, deterministic spine</div>
-        <div class="arch-desc">A JSON-contract-backed world schema with metrics, capacities, statuses, politics, and environment. The kernel is a seeded Mulberry32 state machine: given the same seed, scenario, population and key personnel, every run starts with an identical agent roster, and each person rolls the same dice each year. Divergence comes from the leaders and the choices they make, not luck. <code>wm.replay(artifact)</code> re-runs each between-turn step from the state a saved run started it from, with no model call, and checks the state the run saved after it.</div>
-        <div class="arch-tech">Zod schema · Mulberry32 PRNG · ScenarioPackage</div>
-      </div>
-      <div class="arch-row" style="border-left:3px solid var(--amber)">
-        <svg style="color:var(--amber);width:24px;height:24px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <div class="arch-label" style="color:var(--amber)">Grounded compile</div>
-        <div class="arch-desc">Prompts, articles, and URLs become typed <code>ScenarioPackage</code>s through a compile pass. A grounding step then runs entity-derived web search across Serper and Tavily in parallel, dedupes citations by URL, and attaches them to the scenario before any actor is generated. Every commander decision and specialist note in the run can cite a real source.</div>
-        <div class="arch-tech">Serper · Tavily · compile-from-seed</div>
-      </div>
-      <div class="arch-row" style="border-left:3px solid var(--amber)">
-        <svg style="color:var(--amber);width:24px;height:24px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
-        <div class="arch-label" style="color:var(--amber)">Runtime tool forging (AgentOS)</div>
-        <div class="arch-desc">When a department needs a decision tool the codebase doesn't have, an LLM writes the function mid-run, and each call runs in a QuickJS WebAssembly instance of its own with a wall-clock limit, a memory limit and no network or file access. A judge LLM reviews safety and correctness; approved tools land in a registry that subsequent turns and other actors pull from. Real examples from prod runs: <code>shelter_priority_score</code>, <code>supply_shortage_severity_score</code>, <code>hurricane_after_action_assessment</code>.</div>
-        <div class="arch-tech">QuickJS WebAssembly sandbox · EmergentJudge · tool registry</div>
-      </div>
-      <div class="arch-row" style="border-left:3px solid var(--amber)">
-        <svg style="color:var(--amber);width:24px;height:24px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="8"/><line x1="12" y1="16" x2="12" y2="22"/><line x1="2" y1="12" x2="8" y2="12"/><line x1="16" y1="12" x2="22" y2="12"/></svg>
-        <div class="arch-label" style="color:var(--amber)">Personality-driven counterfactuals</div>
-        <div class="arch-desc">Pluggable trait-model leaders steer every decision: <strong>HEXACO</strong> for humans (Ashton &amp; Lee, 2007), <strong>ai-agent</strong> for AI systems, custom registrable for any other psychometric. Same scenario, same seed, different personality — different forged tools, different decisions, different population trajectories. <code>wm.forkFromArtifact(trunk, atTurn).simulate(altLeader)</code> branches a counterfactual from any captured turn.</div>
-        <div class="arch-tech">HEXACO · ai-agent · trait-model registry</div>
-      </div>
-    </div>
-
-    <p class="sec-desc rv" style="margin-top:36px;font-size: var(--font-lg);color:var(--t3);max-width:780px">
-      <strong style="color:var(--t2)">Inspired by</strong> the long arc of world-model research — Ha &amp; Schmidhuber's <a href="https://arxiv.org/abs/1803.10122" target="_blank" rel="noopener" style="color:var(--amber)">World&nbsp;Models&nbsp;(2018)</a> dream-state agents, the deterministic-microworld tradition behind Sugarscape and Schelling, the agent-based modeling lineage from Conway and Wolfram, and the structured-prompting trajectory traced by Kirfel et al's <a href="https://link.springer.com/article/10.1007/s43681-025-00718-4" target="_blank" rel="noopener" style="color:var(--amber)">counterfactual world simulation models</a>. Where prior work used hand-coded rules, learned latents, or unstructured emergence, paracosm uses an LLM as the world's reasoning surface and a typed kernel as its mutable spine — the result is a deterministic, replayable, citation-grounded simulator that fits both research and product use.
-    </p>
-
-    <p class="sec-desc rv l-sec-trailer">Full taxonomy mapping with adjacent-category citations lives at <a href="https://github.com/framerslab/paracosm/blob/master/docs/positioning/world-model-mapping.md" target="_blank" rel="noopener" style="color:var(--amber)">docs/positioning/world-model-mapping.md</a>.</p>
+<!-- How it works, in full: eight folds, then the twenty questions in four groups. -->
+<section class="lp-sec" id="how-it-works" aria-labelledby="how-title">
+  <div class="lp-sec-col">
+    <h2 class="lp-h2" id="how-title" data-text="heading">How it works, in full</h2>
+    <div class="lp-fold-cols">
+      <div class="lp-fold-col">
+<details class="lp-fold" id="positioning">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">What Paracosm actually is</span><span class="lp-fold-line">A structured, LLM-driven, counterfactual world simulator.</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body">
+<p data-text="body">Paracosm is a <strong>structured, LLM-driven, counterfactual world simulator</strong>. It compiles a prompt, document, or URL into a typed scenario, runs it through a deterministic seeded kernel coupled with an LLM reasoning surface, and emits one universal Zod-validated <code>RunArtifact</code> across turn-loop civ sims, batch-trajectory digital twins, and batch-point forecasts. The category is named in <a href="https://arxiv.org/abs/2507.05169" target="_blank" rel="noopener">Xing&nbsp;2025</a>, catalogued in the <a href="https://dl.acm.org/doi/full/10.1145/3746449" target="_blank" rel="noopener">ACM&nbsp;CSUR&nbsp;2025</a> survey, and given counterfactual semantics by <a href="https://link.springer.com/article/10.1007/s43681-025-00718-4" target="_blank" rel="noopener">Kirfel&nbsp;et&nbsp;al,&nbsp;2025</a>.</p>
+<p data-text="body"><strong>Inspired by</strong> the long arc of world-model research — Ha &amp; Schmidhuber's <a href="https://arxiv.org/abs/1803.10122" target="_blank" rel="noopener">World&nbsp;Models&nbsp;(2018)</a> dream-state agents, the deterministic-microworld tradition behind Sugarscape and Schelling, the agent-based modeling lineage from Conway and Wolfram, and the structured-prompting trajectory traced by Kirfel et al's <a href="https://link.springer.com/article/10.1007/s43681-025-00718-4" target="_blank" rel="noopener">counterfactual world simulation models</a>. Where prior work used hand-coded rules, learned latents, or unstructured emergence, paracosm uses an LLM as the world's reasoning surface and a typed kernel as its mutable spine — the result is a deterministic, replayable, citation-grounded simulator that fits both research and product use.</p>
+<p data-text="body">Full taxonomy mapping with adjacent-category citations lives at <a href="https://github.com/framerslab/paracosm/blob/master/docs/positioning/world-model-mapping.md" target="_blank" rel="noopener">docs/positioning/world-model-mapping.md</a>.</p>
   </div>
-</section>
-
-
-<!-- SCENARIOS -->
-<section class="sec sec-alt" id="scenarios">
-  <div class="sec-inner">
-    <h2 class="sec-title rv">Seven scenarios to start from</h2>
-    <p class="sec-desc rv">A ScenarioPackage is a JSON file. It declares departments, metrics, crisis templates, progression rules, and milestone events; the engine reads the package, populates the world, and runs the simulation. All seven below are JSON files in the repository's <a href="https://github.com/framerslab/paracosm/tree/master/scenarios" target="_blank" rel="noopener"><code>scenarios/</code></a> folder; the npm package exports two of them, Mars Genesis and Lunar Outpost, as <code>marsScenario</code> and <code>lunarScenario</code>. Switching scenarios takes no engine code changes. Compile your own from a brief, URL, or seed prompt with <code>compileScenario()</code>.</p>
-
-    <div class="faq-list rv">
-      <details class="faq-item">
-        <summary>Mars Genesis · 100 colonists · Flagship</summary>
-        <div class="faq-body">
-          100-person Mars colony across 50 simulated years. Five departments (Medical, Engineering, Agriculture, Psychology, Governance) analyze each event. Agents track bone density, radiation exposure, food reserves, morale, and political faction alignment. The Event Director uses all of this to generate events that target the colony's weakest points.
-          <div class="faq-cite">100 colonists · 5 depts · 6 turns · 50 simulated years · landing 2035</div>
-        </div>
-      </details>
-
-      <details class="faq-item">
-        <summary>Lunar Outpost · 50 crew · Proven</summary>
-        <div class="faq-body">
-          50-person crew at the lunar south pole. Five departments handle medical, engineering, mining, life-support, and communications. The scenario models regolith toxicity, 1/6g muscle and bone atrophy, Earth-relay communication delays, and crew rotation logistics. Proves the engine works across scenario boundaries with zero engine code changes.
-          <div class="faq-cite">50 crew · 5 depts · 8 turns · 10 simulated years · arrival 2030</div>
-        </div>
-      </details>
-
-      <details class="faq-item">
-        <summary>Atlas Lab · 480 researchers · Frontier AI</summary>
-        <div class="faq-body">
-          A frontier AI research lab racing competitor labs to ship a model that just crossed capability thresholds. Five departments (Alignment Research, Capability Research, Governance, Deployment Engineering, Communications) weigh release-readiness against deception index, alignment score, deployment risk, and competitor capability gap. The Visionary commander pushes ship-fast; the Engineer commander holds for safety review — same world, divergent decisions.
-          <div class="faq-cite">480 researchers · 5 depts · 6 turns · alignment vs capability arc</div>
-        </div>
-      </details>
-
-      <details class="faq-item">
-        <summary>Dual Superintelligence Council · 30 council members · AI governance</summary>
-        <div class="faq-body">
-          Year 2035. A deliberative council of 30 members weighs civilization-scale deployment decisions for two recently-stood-up superintelligence systems. Five departments (Alignment Council, Capability Council, Governance, Safety Engineering, Public Communications) test the council's ability to coordinate under deception risk, public scrutiny, and competing incentive structures. Pressure-tests how a single commander's HEXACO profile shifts collective decision-making.
-          <div class="faq-cite">30 council members · 5 depts · 6 turns · civilization-scale deployment</div>
-        </div>
-      </details>
-
-      <details class="faq-item">
-        <summary>Q-Scope Corp · 40 employees · Corporate strategy</summary>
-        <div class="faq-body">
-          A 40-person developer observability SaaS facing quarterly board pressure. Five departments (Sales, Engineering, Finance, HR, Operations) field events targeting churn risk, runway, hiring velocity, and product reliability. Use this for M&A simulation, market-entry plays, leadership replays — the canonical corporate-strategy scenario. Twelve quarter-turns of decisions across the same starting cap table.
-          <div class="faq-cite">40 employees · 5 depts · 12 turns · quarterly cadence</div>
-        </div>
-      </details>
-
-      <details class="faq-item">
-        <summary>Deep Ocean Station · 50 crew · Closed habitat</summary>
-        <div class="faq-body">
-          50-person crew aboard a deep-ocean research station, 2038 onwards. Five departments (Medical, Engineering, Marine Science, Life Support, Communications) field hull-pressure events, atmospheric balance, surface-link blackouts, and crew morale under prolonged isolation. A pressure-vessel analog to Lunar Outpost — same closed-system shape, different physics.
-          <div class="faq-cite">50 crew · 5 depts · 8 turns · 2038 launch · sealed habitat</div>
-        </div>
-      </details>
-
-      <details class="faq-item">
-        <summary>T2D + GLP-1 Care · 1 patient · Digital-twin medicine</summary>
-        <div class="faq-body">
-          Single-patient digital twin tracking a Type-2 diabetes patient on a GLP-1 protocol across six clinical timepoints. Five care-team departments (Endocrinology, Nutrition, Behavioral Psych, Cardiology, Lifestyle Coach) read the same chart and propose interventions. The scenario uses <code>paracosm/digital-twin</code>: subject + intervention configs feed the same kernel, and the artifact carries the per-timepoint chart so a different physician HEXACO profile produces a measurably different trajectory.
-          <div class="faq-cite">1 patient · 5 depts · 6 timepoints · GLP-1 protocol arc</div>
-        </div>
-      </details>
-    </div>
+</details>
+<details class="lp-fold lp-diagram-fold" id="diagram">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">The whole system, drawn</span><span class="lp-fold-line">From a paragraph to a forkable, replayable, multi-agent world.</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body">
+<figure class="lp-diagram">
+  <img class="lp-diagram-img" src="/diagrams/paracosm-flow.svg" alt="Paracosm system flow: world source through Scenario Compiler, ScenarioPackage, Deterministic Kernel, Runtime Orchestrator turn loop (Director then Departments in parallel then Commander then Reactions, with Tool Forge in a QuickJS WebAssembly sandbox, an LLM Judge, HEXACO drift, and AgentMemory side modules), Agent Swarm of about a hundred personality-typed cells, and a Zod-validated RunArtifact that can be replayed byte-for-byte or forked at any past turn into divergent branches." width="1200" height="1180" loading="lazy" decoding="async">
+  <figcaption class="lp-figure">From a paragraph to a forkable, replayable, multi-agent world</figcaption>
+</figure>
+<p class="lp-diagram-problem" role="status" hidden><span class="lp-broken" aria-hidden="true"></span>The diagram did not load. <button type="button" class="lp-quiet-key lp-diagram-retry">Try again</button></p>
+<p class="lp-diagram-row"><button type="button" class="lp-quiet-key" data-diagram-src="/diagrams/paracosm-flow.svg" data-diagram-title="Paracosm system flow">Open the diagram</button><a class="lp-text-link" href="/diagrams/paracosm-flow.svg">The diagram as an SVG file</a></p>
   </div>
-</section>
-
-<!-- USE CASES -->
-<section class="sec sec-alt" id="use-cases">
-  <div class="sec-inner">
-    <h2 class="sec-title rv">Where decision teams use Paracosm</h2>
-    <p class="sec-desc rv">Any domain where testing decisions before making them reduces risk: digital-twin medicine, corporate strategy, policy simulation, wargaming, game design, alignment red-teaming. The engine is domain-agnostic; the scenario contract names the world.</p>
-    <div class="use-cases-grid">
-      <article class="use-case rv rv-d1">
-        <h3>Digital-twin medicine</h3>
-        <p>Model a patient or clinical workflow as a <code>SubjectConfig</code>; replay an intervention with a different physician HEXACO profile and see the divergence on outcome metrics. The <code>paracosm/digital-twin</code> subpath is the canonical entry.</p>
-      </article>
-      <article class="use-case rv rv-d2">
-        <h3>Corporate strategy</h3>
-        <p>Run M&amp;A scenarios, market-entry plays, or workforce-reduction contingencies against multiple leadership profiles. Different CEO personalities, same starting conditions, measurable trajectory differences.</p>
-      </article>
-      <article class="use-case rv rv-d3">
-        <h3>Policy simulation</h3>
-        <p>Model a policy rollout (tax change, healthcare reform, regulation) as the intervention; agencies and citizens as the population. Replay any past run to check kernel determinism after a code change.</p>
-      </article>
-      <article class="use-case rv rv-d1">
-        <h3>Wargaming and scenario planning</h3>
-        <p>Defense and intelligence: explore how different commander profiles produce divergent crises and divergent responses from identical starting conditions. The deterministic kernel anchors replay; the LLM Event Director reads each leader's HEXACO + accumulated state, so the events themselves diverge from turn 1.</p>
-      </article>
-      <article class="use-case rv rv-d2">
-        <h3>Game design playtesting</h3>
-        <p>Generate procedural NPC civilizations and emergent narratives. Forge tools at runtime so departments compute their own balance calculators in a QuickJS WebAssembly sandbox.</p>
-      </article>
-      <article class="use-case rv rv-d3">
-        <h3>Alignment red-teaming</h3>
-        <p>Pressure-test agent behavior under leader profiles that emphasize specific HEXACO traits. Reproducible by construction; replay to verify the same prompt and seed yields the same trajectory.</p>
-      </article>
-    </div>
+</details>
+<details class="lp-fold" id="features">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">Structured state, deterministic spine</span><span class="lp-fold-line">Zod schema · Mulberry32 PRNG · ScenarioPackage</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body">
+<p data-text="body">A JSON-contract-backed world schema with metrics, capacities, statuses, politics, and environment. The kernel is a seeded Mulberry32 state machine: given the same seed, scenario, population and key personnel, every run starts with an identical agent roster, and each person rolls the same dice each year. Divergence comes from the leaders and the choices they make, not luck. <code>wm.replay(artifact)</code> re-runs each between-turn step from the state a saved run started it from, with no model call, and checks the state the run saved after it.</p>
+<p class="lp-figure">Zod schema · Mulberry32 PRNG · ScenarioPackage</p>
   </div>
-</section>
-
-<section class="sec sec-alt" id="get-started">
-  <div class="sec-inner">
-    <h2 class="sec-title rv">Use Paracosm today</h2>
-    <p class="sec-desc rv">Paracosm is open source and its dashboard is live. Try a run in the browser, install the package from npm, or read the API references.</p>
-
-    <div class="feat-grid" style="margin-top:24px">
-      <div class="feat rv rv-d1">
-        <h3>Run a simulation in your browser</h3>
-        <p>Open the hosted demo at <a href="https://paracosm.agentos.sh/sim">paracosm.agentos.sh/sim</a>, give it a brief, a URL or a PDF, and watch each actor's run play out turn by turn. It asks for no account. On the host's API keys a run is capped in size and each IP address has a daily limit; your own OpenAI or Anthropic key, added in <a href="https://paracosm.agentos.sh/sim?tab=settings">Settings</a>, lifts both.</p>
-      </div>
-      <div class="feat rv rv-d2">
-        <h3>Install the package</h3>
-        <div class="code-block" style="margin:12px 0">
-          <div class="code-header"><span>npm</span><button class="code-copy" onclick="copyCode(this,'npm install paracosm')">Copy</button></div>
-          <div tabindex="0" class="code-body">npm install paracosm</div>
-        </div>
-        <p>ESM for Node 22 or newer, under Apache-2.0. Import <code>run</code>, <code>runMany</code> or <code>WorldModel</code> and call them with your own OpenAI or Anthropic key. Its CLI is included, and <code>npx paracosm dashboard</code> serves this dashboard from your machine at <code>http://localhost:3456</code>.</p>
-      </div>
-      <div class="feat rv rv-d3">
-        <h3>Read the API references</h3>
-        <p>The <a href="/docs">API reference</a> covers the package's six entry points: <code>paracosm</code> and its <code>compiler</code>, <code>schema</code>, <code>swarm</code>, <code>digital-twin</code> and <code>core</code> subpaths. The <a href="https://github.com/framerslab/paracosm/blob/master/docs/HTTP_API.md" target="_blank" rel="noopener">HTTP API reference</a> documents the dashboard server's <code>/api/v1</code> routes with their request and response shapes and status codes. The <a href="https://github.com/framerslab/paracosm/blob/master/docs/COOKBOOK.md" target="_blank" rel="noopener">Cookbook</a> walks through the SDK with input and output JSON captured from real runs.</p>
-      </div>
-    </div>
-
-    <div style="margin-top:32px;text-align:center">
-      <a href="/sim" class="cta">Open the live demo <svg><use href="#i-arrow"/></svg></a>
-      <a href="https://www.npmjs.com/package/paracosm" target="_blank" rel="noopener" class="btn-ghost" style="margin-left:12px">View on npm</a>
-    </div>
+</details>
+<details class="lp-fold">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">Grounded compile</span><span class="lp-fold-line">Serper · Tavily · compile-from-seed</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body">
+<p data-text="body">Prompts, articles, and URLs become typed <code>ScenarioPackage</code>s through a compile pass. A grounding step then runs entity-derived web search across Serper and Tavily in parallel, dedupes citations by URL, and attaches them to the scenario before any actor is generated. Every commander decision and specialist note in the run can cite a real source.</p>
+<p class="lp-figure">Serper · Tavily · compile-from-seed</p>
   </div>
-</section>
-
-<!-- ABOUT -->
-<section class="sec" id="about">
-  <div class="sec-inner">
-    <h2 class="sec-title rv">Built by Frame.dev</h2>
-    <p class="sec-desc rv" style="max-width:720px">Paracosm is built by <a href="https://frame.dev" target="_blank" rel="noopener" style="color:var(--amber);text-decoration:underline;text-underline-offset:2px">Frame.dev</a>. Sister projects: <a href="https://agentos.sh" target="_blank" rel="noopener" style="color:var(--amber);text-decoration:underline;text-underline-offset:2px">AgentOS</a> (the agent runtime paracosm runs on) and <a href="https://wilds.ai" target="_blank" rel="noopener" style="color:var(--amber);text-decoration:underline;text-underline-offset:2px">Wilds.ai</a> (AI-NPC game worlds).</p>
-
-    <p class="sec-desc rv">For teachers: run a simulation yourself and show it to your class, or share its replay link. A replay only plays back a finished run, and sends nothing new to an AI model.</p>
-
-    <div class="contact-grid" style="margin-top:24px">
-      <div class="contact-card rv rv-d1">
-        <h3>Enterprise &amp; partnerships</h3>
-        <p>Private deployment, custom scenarios, government and defense engagements, investment inquiries.</p>
-        <a href="mailto:team@frame.dev?subject=Paracosm Enterprise" style="color:var(--amber);font-weight:700;font-family:var(--mono);font-size: var(--font-lg)">team@frame.dev</a>
+</details>
       </div>
-      <div class="contact-card rv rv-d2">
-        <h3>Community &amp; open source</h3>
-        <p>Bug reports, feature requests, scenario contributions, general discussion.</p>
-        <a href="https://github.com/framerslab/paracosm" target="_blank" rel="noopener" style="color:var(--rust)">GitHub</a> &middot; <a href="https://wilds.ai/discord" target="_blank" rel="noopener" style="color:var(--rust)">Discord</a>
-      </div>
-    </div>
+      <div class="lp-fold-col">
+<details class="lp-fold">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">Runtime tool forging (AgentOS)</span><span class="lp-fold-line">QuickJS WebAssembly sandbox · EmergentJudge · tool registry</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body">
+<p data-text="body">When a department needs a decision tool the codebase doesn't have, an LLM writes the function mid-run, and each call runs in a QuickJS WebAssembly instance of its own with a wall-clock limit, a memory limit and no network or file access. A judge LLM reviews safety and correctness; approved tools land in a registry that subsequent turns and other actors pull from. Real examples from prod runs: <code>shelter_priority_score</code>, <code>supply_shortage_severity_score</code>, <code>hurricane_after_action_assessment</code>.</p>
+<p class="lp-figure">QuickJS WebAssembly sandbox · EmergentJudge · tool registry</p>
   </div>
-</section>
-
-<!-- COMPARISON: paracosm vs other agent frameworks
-     Collapsed by default with <details> so visitors aren't blasted with a
-     comparison table on first scroll, but the markup is fully present in
-     the DOM so search engines and structured-data extractors can index
-     the rows. The <summary> click toggles the expansion. -->
-<section class="sec" id="compare" aria-label="Paracosm vs other agent frameworks">
-  <div class="sec-inner">
-    <details class="compare-details rv">
-      <summary class="compare-summary">
-        <span class="compare-summary-eyebrow">Compare</span>
-        <span class="compare-summary-title">paracosm vs AutoGen / CrewAI / LangGraph</span>
-        <span class="compare-summary-hint">Click to expand · feature-by-feature</span>
-      </summary>
-      <div class="compare-body">
-        <p class="compare-lede">All four are TypeScript/Python agent frameworks shipping on npm or PyPI. They overlap on "multi-agent orchestration" but diverge sharply on what they treat as the core abstraction: a chat graph (CrewAI, AutoGen), a state graph (LangGraph), or a deterministic structured world model (paracosm).</p>
-        <div class="compare-table-wrap">
-          <table class="compare-table">
+</details>
+<details class="lp-fold">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">Personality-driven counterfactuals</span><span class="lp-fold-line">HEXACO · ai-agent · trait-model registry</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body">
+<p data-text="body">Pluggable trait-model leaders steer every decision: <strong>HEXACO</strong> for humans (Ashton &amp; Lee, 2007), <strong>ai-agent</strong> for AI systems, custom registrable for any other psychometric. Same scenario, same seed, different personality — different forged tools, different decisions, different population trajectories. <code>wm.forkFromArtifact(trunk, atTurn).simulate(altLeader)</code> branches a counterfactual from any captured turn.</p>
+<p class="lp-figure">HEXACO · ai-agent · trait-model registry</p>
+  </div>
+</details>
+<details class="lp-fold" id="world-models">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">What’s a world model?</span><span class="lp-fold-line">Visual and structured world models, and which kind Paracosm is.</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body">
+<p data-text="body">A world model is software that represents how some slice of reality changes over time. AI agents need them to test decisions before making them: rehearse the move, watch what unfolds, decide whether to commit.</p>
+<p data-text="body">The phrase has been overloaded since 2024. Older lineages do most of the work: <a href="https://danijar.com/project/dreamer/" target="_blank" rel="noopener">Dreamer</a> and <a href="https://www.nature.com/articles/s41586-020-03051-4" target="_blank" rel="noopener">MuZero</a> learn dynamics in latent space; <a href="https://mujoco.org/" target="_blank" rel="noopener">MuJoCo</a>, Brax, and <a href="https://developer.nvidia.com/isaac-sim" target="_blank" rel="noopener">Isaac&nbsp;Sim</a> simulate physics deterministically. Both have been the substrate for robotics research for years. Newer entrants (<a href="https://openai.com/sora" target="_blank" rel="noopener">Sora</a>, <a href="https://deepmind.google/discover/blog/genie-3/" target="_blank" rel="noopener">Genie&nbsp;3</a>, <a href="https://www.worldlabs.ai/" target="_blank" rel="noopener">Marble</a>) generate <em>pixels</em> — a "world simulator" framing the older lineage rejects (<a href="https://x.com/ylecun/status/1763354534246592770" target="_blank" rel="noopener">LeCun</a>: pixel generation here is "not only wasteful, it's doomed to failure"). Paracosm sits in the structured / LLM lineage: typed JSON state, deterministic kernel, LLM reasoning lane on top. The output is a RunArtifact: each turn's metrics, decisions, specialist analyses, citations, forged tools. Pixels are what humans watch. State is what agents reason inside.</p>
+<div class="lp-cards">
+<div class="lp-card"><p class="lp-label">Visual world model</p><ul data-text="body"><li><strong>Output:</strong> pixels (video / 3D scene)</li>
+          <li><strong>Audience:</strong> humans watching</li>
+          <li><strong>Replay:</strong> rerun the model, get a new sample</li>
+          <li><strong>For agents:</strong> hard. Hard to act inside a 4-second clip.</li></ul></div>
+<div class="lp-card"><p class="lp-label">Structured world model · paracosm</p><ul data-text="body"><li><strong>Output:</strong> typed JSON state, decisions, citations</li>
+          <li><strong>Audience:</strong> AI agents deciding and measuring</li>
+          <li><strong>Replay:</strong> re-run the seeded kernel step from saved snapshots, no model call</li>
+          <li><strong>For agents:</strong> direct. Each turn is a state transition the agent can reason over.</li></ul></div>
+</div>
+<p class="lp-cite" data-text="other">Surveyed in the <a href="https://dl.acm.org/doi/full/10.1145/3746449" target="_blank" rel="noopener">ACM&nbsp;CSUR&nbsp;2025</a> world-model survey and the robotics-focused <a href="https://arxiv.org/html/2605.00080v1" target="_blank" rel="noopener">World&nbsp;Model&nbsp;for&nbsp;Robot&nbsp;Learning</a> survey, which is explicit that the resurgence comes from model-based RL plus physics simulation, not pixel generation. Critique: <a href="https://arxiv.org/abs/2507.05169" target="_blank" rel="noopener">Xing&nbsp;2025</a>. LLM-world-model implementation anchor: <a href="https://openreview.net/forum?id=XmYCERErcD" target="_blank" rel="noopener">Yang&nbsp;et&nbsp;al,&nbsp;2026</a> — evaluates LLM-based world models through policy verification, action proposal, and policy planning.</p>
+  </div>
+</details>
+<details class="lp-fold" id="compare">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">Paracosm against AutoGen, CrewAI and LangGraph</span><span class="lp-fold-line">Feature by feature, in 11 rows.</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body">
+<p data-text="body">All four are TypeScript/Python agent frameworks shipping on npm or PyPI. They overlap on "multi-agent orchestration" but diverge sharply on what they treat as the core abstraction: a chat graph (CrewAI, AutoGen), a state graph (LangGraph), or a deterministic structured world model (paracosm).</p>
+<div class="lp-compare-keys" role="group" aria-label="Compare Paracosm with"><button type="button" class="lp-switch" data-show="autogen" aria-pressed="true">AutoGen</button><button type="button" class="lp-switch" data-show="crewai" aria-pressed="false">CrewAI</button><button type="button" class="lp-switch" data-show="langgraph" aria-pressed="false">LangGraph</button></div>
+<div class="lp-compare" data-show="autogen"><table class="lp-compare-table">
             <thead>
               <tr>
                 <th scope="col">Capability</th>
@@ -988,117 +959,142 @@ npm run dashboard     <span class="cm"># opens http://localhost:3456</span>
                 <td>Python · TypeScript</td>
               </tr>
             </tbody>
-          </table>
-        </div>
-        <p class="compare-footer">Picking a framework is downstream of picking a task. Use <strong>AutoGen / CrewAI</strong> when the task is multi-agent <em>conversation</em> with predefined tools. Use <strong>LangGraph</strong> when the task is a state machine you want explicit control over. Use <strong>paracosm</strong> when the task is a <em>simulation</em>: world state evolves over turns, decisions affect outcomes, you need to fork or replay at a past turn, or you need the same starting world and the same dice across runs for evals or compliance.</p>
+          </table></div>
+<p data-text="body">Picking a framework is downstream of picking a task. Use <strong>AutoGen / CrewAI</strong> when the task is multi-agent <em>conversation</em> with predefined tools. Use <strong>LangGraph</strong> when the task is a state machine you want explicit control over. Use <strong>paracosm</strong> when the task is a <em>simulation</em>: world state evolves over turns, decisions affect outcomes, you need to fork or replay at a past turn, or you need the same starting world and the same dice across runs for evals or compliance.</p>
+  </div>
+</details>
       </div>
-    </details>
+    </div>
   </div>
 </section>
 
-<!-- FAQ -->
-<section class="sec" id="faq">
-  <div class="sec-inner">
-    <h2 class="sec-title rv">Frequently asked questions</h2>
-    <p class="sec-desc rv">Everything you'd want to know about the engine, the kernel, the trait models, and the research it builds on. Click any question to expand.</p>
+<section class="lp-sec" id="faq" aria-labelledby="faq-title">
+  <div class="lp-sec-col">
+    <h2 class="lp-h2" id="faq-title" data-text="heading">Questions people ask</h2>
+    <div class="lp-fold-cols">
+      <div class="lp-fold-col">
+<div class="lp-qgroup">
+<h3 class="lp-group-label">Cost and access</h3>
+<details class="lp-fold lp-q" id="q-free" open>
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">Is Paracosm free?</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body"><p data-text="body">The engine is open source under <a href="https://opensource.org/licenses/Apache-2.0" target="_blank" rel="noopener">Apache-2.0</a>. Use it in commercial products without restriction: install from npm, fork the repo, build on it. You provide LLM API keys; running a 6-turn quality-preset run costs roughly $1-3 on OpenAI, $3-7 on Anthropic. The hosted demo at <a href="https://paracosm.agentos.sh/sim">paracosm.agentos.sh/sim</a> is free to try. It runs on the host's API keys with capped run size and a daily limit per IP address, and your own OpenAI or Anthropic key lifts both.</p></div>
+</details>
+<details class="lp-fold lp-q" id="q-cost">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">What does a typical run cost?</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body"><p data-text="body">A six-turn run on a small scenario with default settings costs roughly tens of cents under <code>economy</code> and a few dollars under <code>quality</code>. Compile-from-seed adds ~$0.10 (cached to disk by seed signature). Tool reuse after turn three is the largest cost lever. Anthropic's prompt cache TTL hits the shared system prefix from turn 2 onward (10× input-cost reduction); OpenAI auto-caches any prompt over 1024 tokens. A run's <code>cost</code> field reports its spend in US dollars and its number of model calls; the cost breakdown on each streamed event carries the tokens, the prompt-cache reads and writes, and the USD the cache saved, per stage.</p></div>
+</details>
+<details class="lp-fold lp-q" id="q-models">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">What LLM providers work with Paracosm?</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body"><p data-text="body">OpenAI and Anthropic. OpenAI is the default for a dashboard run and for <code>runSimulation</code> and <code>WorldModel.simulate</code>; <code>WorldModel.quickstart</code> and the <code>compile</code> command default to Anthropic. The default OpenAI models for <code>runSimulation</code> and <code>WorldModel.simulate</code> are GPT-5.4 for the departments, GPT-4o for the commander, GPT-5.4 mini for the Event Director and the tool judge, and GPT-5.4 nano for agent reactions; the dashboard's model picker keeps those but sets the commander to GPT-5.4 mini. On Anthropic, Claude Sonnet 4.6 for the departments and Claude Haiku 4.5 for every other role. The hosted demo, on the host's keys, runs GPT-5.4 mini for the commander, the departments, the tool judge and the verdict, and GPT-5.4 nano for the Event Director and agent reactions. Each role (commander, departments, director, judge, agent reactions) is configurable independently. Cost presets <code>quality</code> and <code>economy</code> bundle sensible defaults; per-role overrides win. Paracosm auto-detects which API key is present in env and falls back between providers. Mini models are available for cost iteration but produce lower-quality structured output and trip the judge more often.</p></div>
+</details>
+<details class="lp-fold lp-q" id="q-internet">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">Does Paracosm need an internet connection?</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body"><p data-text="body">Yes. Compiling a scenario and running it both call the OpenAI or Anthropic API. Web search is optional. Live search is off by default for a run, and department research then comes from the scenario's knowledge bundle.</p></div>
+</details>
+</div>
+<div class="lp-qgroup">
+<h3 class="lp-group-label">What it is</h3>
+<details class="lp-fold lp-q" id="q-what">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">What is Paracosm?</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body"><p data-text="body">An open-source TypeScript structured world-model engine for LLM agent swarms (<code>npm install paracosm</code>, Apache-2.0). You define or ground a world as a <code>ScenarioPackage</code>: departments, metrics, crisis templates, progression hooks. Paracosm runs a scenario as timelines from the same seed, roster and dice. An LLM event director writes each timeline’s unscripted crises from what happens in it, and you can compare outcomes after changing one thing, such as who leads or an event at a past turn. The npm package exports two scenarios, Mars Genesis and Lunar Outpost, and the repository's <code>scenarios/</code> folder holds five more; you can compile new ones from a JSON draft, prompt, brief, or URL.</p><p class="lp-cite" data-text="other">Positioning map: <a href="https://github.com/framerslab/paracosm/blob/master/docs/positioning/world-model-mapping.md" target="_blank" rel="noopener">docs/positioning/world-model-mapping.md</a></p></div>
+</details>
+<details class="lp-fold lp-q" id="q-kinds">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">What are the two kinds of "world model" and which one is Paracosm?</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body"><p data-text="body">The phrase has been overloaded since 2024. <strong>Older lineages</strong> do most of the work: <a href="https://danijar.com/project/dreamer/" target="_blank" rel="noopener">Dreamer</a> (Hafner et al, V1 2019 → V3 2023) and <a href="https://www.nature.com/articles/s41586-020-03051-4" target="_blank" rel="noopener">MuZero</a> (Schrittwieser et al, 2020) learn dynamics in latent space. <a href="https://mujoco.org/" target="_blank" rel="noopener">MuJoCo</a>, Brax, and <a href="https://developer.nvidia.com/isaac-sim" target="_blank" rel="noopener">Isaac Sim</a> simulate physics deterministically. Both have been the substrate for robotics research for years. Yann LeCun's JEPA family (I-JEPA, V-JEPA) is explicitly anti-pixel — the architectural argument is that pixel reconstruction is wasteful and prediction should happen at the level of meaning. <strong>Newer pixel-generation entrants</strong> — <a href="https://openai.com/sora" target="_blank" rel="noopener">Sora</a>, <a href="https://deepmind.google/discover/blog/genie-3/" target="_blank" rel="noopener">Genie 3</a>, <a href="https://www.worldlabs.ai/" target="_blank" rel="noopener">World Labs Marble</a> — get the headlines with a "world simulator" framing the older lineage rejects (LeCun on X: pixel generation here is "not only wasteful, it's doomed to failure"). <strong>Structured / LLM-based:</strong> typed scenario contracts plus deterministic kernels emit JSON state, decisions, and citations that agents can <em>reason inside</em>. Paracosm sits in the structured / LLM lineage. The split is surveyed in the Tsinghua FIB Lab world-model survey (ACM CSUR 2025) and the World Model for Robot Learning survey; critique in Xing 2025; counterfactual semantics in Kirfel et al, 2025.</p><p class="lp-cite" data-text="other">Tsinghua FIB Lab. <a href="https://dl.acm.org/doi/full/10.1145/3746449" target="_blank" rel="noopener">Understanding World or Predicting Future? A Comprehensive Survey of World Models</a> (ACM CSUR 2025) · <a href="https://arxiv.org/html/2605.00080v1" target="_blank" rel="noopener">World Model for Robot Learning: A Comprehensive Survey</a> (arXiv 2605.00080) · Xing E. P. <a href="https://arxiv.org/abs/2507.05169" target="_blank" rel="noopener">Critiques of World Models</a> (arXiv 2507.05169, 2025) · <a href="https://arxiv.org/html/2405.03520v1" target="_blank" rel="noopener">Is Sora a World Simulator?</a> (arXiv 2405.03520) · Kirfel L. et al. <a href="https://link.springer.com/article/10.1007/s43681-025-00718-4" target="_blank" rel="noopener">Counterfactual World Simulation Models</a> (AI &amp; Ethics 2025) · Ha &amp; Schmidhuber. <a href="https://arxiv.org/abs/1803.10122" target="_blank" rel="noopener">World Models</a> (arXiv 1803.10122, 2018)</p></div>
+</details>
+<details class="lp-fold lp-q" id="q-mirofish">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">How does Paracosm differ from MiroFish, OASIS, and other agent-based modeling stacks?</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body"><p data-text="body"><a href="https://github.com/666ghj/MiroFish" target="_blank" rel="noopener">MiroFish</a> and <a href="https://openreview.net/forum?id=JBzTculaVV" target="_blank" rel="noopener">OASIS</a> (CAMEL-AI) run open-ended social simulations with thousands to one million LLM-driven agents on social-media-shaped substrates and emit aggregate prediction reports. Paracosm runs timelines of one scenario from the same start, each with a top-down agent swarm and an LLM event director that writes unscripted crises from what happens in that timeline. You can compare outcomes after changing one thing, such as who leads or an event at a past turn. Different scale (~100 vs 1k-1M), different direction (top-down vs bottom-up emergent), different output (universal forkable RunArtifact vs aggregate forecast). Both are valid agent-swarm shapes; Paracosm's lane is replayable decision support and counterfactual analysis. Classical ABM (Mesa, NetLogo, MASON, ABIDES, AnyLogic) is rule-based and largely non-LLM; Paracosm threads LLMs into events and reasoning while keeping a deterministic kernel for state.</p><p class="lp-cite" data-text="other">CAMEL-AI / OASIS · agiresearch/MiroFish · classical ABM stacks (Mesa, NetLogo) · the bridge survey is the <a href="https://www.nature.com/articles/s41599-024-03611-3" target="_blank" rel="noopener">Nature HSSC LLM-empowered ABM survey</a> (2024) and MIT Media Lab's <a href="https://arxiv.org/abs/2409.10568" target="_blank" rel="noopener">On the Limits of Agency in Agent-Based Models</a> (arXiv 2409.10568, 2024).</p></div>
+</details>
+<details class="lp-fold lp-q" id="q-verticals">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">What verticals does this apply to?</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body"><p data-text="body">Any domain where testing decisions before making them reduces risk. <strong>Digital-twin medicine</strong> (model a patient under interventions, vary the physician HEXACO profile). <strong>Corporate strategy</strong> (M&amp;A, market entry, RIF contingencies, leadership-style replays). <strong>Policy simulation</strong> (tax change, regulatory rollout, congestion pricing, healthcare reform). <strong>Defense / wargaming</strong> (commander HEXACO under shared starting conditions; replay any past run after a code change). <strong>Game design playtesting</strong> (procedural NPC civilizations, emergent narratives, runtime forge inside the sandbox). <strong>AI alignment red-teaming</strong> (pressure-test agent behavior under specific HEXACO weights; reproducible by construction). The engine is domain-agnostic; the scenario contract names the world.</p></div>
+</details>
+<details class="lp-fold lp-q" id="q-more">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">Where can I read more or contribute?</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body"><p data-text="body">Source: <a href="https://github.com/framerslab/paracosm" target="_blank" rel="noopener">github.com/framerslab/paracosm</a>. Cookbook: <a href="https://github.com/framerslab/paracosm/blob/master/docs/COOKBOOK.md" target="_blank" rel="noopener">docs/COOKBOOK.md</a>. Architecture write-up: <a href="https://github.com/framerslab/paracosm/blob/master/docs/ARCHITECTURE.md" target="_blank" rel="noopener">docs/ARCHITECTURE.md</a>. Long-form launch post (the wilds.ai vault story + engine reference, Johnny Dunn): <a href="https://agentos.sh/blog/paracosm-launch" target="_blank" rel="noopener">agentos.sh/blog/paracosm-launch</a>. AgentOS runtime: <a href="https://github.com/framerslab/agentos" target="_blank" rel="noopener">github.com/framerslab/agentos</a>. Benchmarks: <a href="https://github.com/framerslab/agentos-bench" target="_blank" rel="noopener">github.com/framerslab/agentos-bench</a>. Reading lists: <a href="https://github.com/AGI-Edgerunners/LLM-Agents-Papers" target="_blank" rel="noopener">LLM-Agents-Papers</a>, <a href="https://github.com/leofan90/Awesome-World-Models" target="_blank" rel="noopener">Awesome World Models</a>. Issues and pull requests are welcome.</p></div>
+</details>
+</div>
+      </div>
+      <div class="lp-fold-col">
+<div class="lp-qgroup">
+<h3 class="lp-group-label">How a run works</h3>
+<details class="lp-fold lp-q" id="q-turn">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">How does a single turn run end-to-end?</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body"><p data-text="body">A turn takes 30-90 seconds and runs four phases in sequence. <strong>(1) Event Director</strong> reads world state, prior decisions, and tool intelligence; generates events that target weak points. <strong>(2) Department Analysis</strong> — five specialist agents (medical, engineering, agriculture, psychology, governance for Mars; configurable per scenario) analyze the events in parallel, can recall research, and may forge new computational tools. <strong>(3) Commander Decision</strong> — the leader weighs department input through their HEXACO profile and emits an action category, parameter set, rationale, and confidence score. <strong>(4) Kernel Resolution</strong> — the deterministic state machine applies the decision's effects: resources move, statuses change, agents are promoted or lost, HEXACO traits drift through leader-pull, role-activation, and outcome-reinforcement. The full per-turn record is appended to the <code>RunArtifact</code>.</p><p class="lp-cite" data-text="other">Inspired by interactive-narrative directors (Riedl &amp; Bulitko, <a href="https://ojs.aaai.org/aimagazine/index.php/aimagazine/article/view/2449" target="_blank" rel="noopener">Interactive Narrative: An Intelligent Systems Approach</a>, AI Magazine 34(1), 2013).</p></div>
+</details>
+<details class="lp-fold lp-q" id="q-dice">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">What decides what happens, the dice or the model?</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body"><p data-text="body">Seeded dice decide luck: who dies, who is born, who recovers and who is promoted, each against a chance a fixed formula sets, and whether the option a leader picks succeeds. The language model writes the events of the turns the scenario does not fix, the department reports, the leader's choice, the reactions and the verdict; the effects a leader adopts from the reports move only numbers the run holds, each by at most a set amount per decision, and an event's outcome moves what the scenario's own table for its category names. A rerun of the same seed rolls the same dice but makes new model calls, so it can go differently; the <a href="https://github.com/framerslab/paracosm/blob/master/docs/FAQ.md" target="_blank" rel="noopener">FAQ</a> walks through each part with links to the code.</p></div>
+</details>
+<details class="lp-fold lp-q" id="q-replay">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">Is the simulation deterministic? How is replay verified?</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body"><p data-text="body">The kernel is deterministic, seeded by <a href="https://en.wikipedia.org/wiki/Multiply-with-carry_pseudorandom_number_generator" target="_blank" rel="noopener">Mulberry32</a> (a 32-bit pseudo-random number generator). Given the same seed, scenario, population and key personnel, a run starts with the same roster, and each person rolls the same dice for each cause each year whoever leads. What differs between two leaders' worlds comes from each leader's traits, which scale an event's outcome and pull the department heads' personalities, from what the model writes for each (events, department reports, choices), and from the states those leave. <code>wm.replay(artifact)</code> re-runs each between-turn step from the state the run started it from, without calling a model, and compares the result under canonical JSON with the state the run saved right after that step, before the turn's decisions; <code>matches=false</code> names the first divergence path. A run saved before the turn loop kept those snapshots gets an error saying replay cannot verify it, never a match or a mismatch; the <a href="https://github.com/framerslab/paracosm/blob/master/docs/FAQ.md#what-does-replay-do" target="_blank" rel="noopener">FAQ</a> says what replay proves. <code>wm.forkFromArtifact(trunk, atTurn).simulate(altLeader)</code> branches a counterfactual from any captured turn, the <a href="https://link.springer.com/article/10.1007/s43681-025-00718-4" target="_blank" rel="noopener">CWSM pattern</a>.</p><p class="lp-cite" data-text="other">PRNG methodology: Law &amp; Kelton, <em>Simulation Modeling and Analysis</em> (5th ed., McGraw-Hill, 2015) · CWSM framing: Kirfel L. et al. (2025) · API surface: <code>WorldModel.replay()</code>, <code>canonicalJson</code>, <code>firstDivergence</code> in <code>paracosm/runtime/world-model</code>.</p></div>
+</details>
+<details class="lp-fold lp-q" id="q-forge">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">How does runtime tool forging work, and is it safe?</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body"><p data-text="body">When a department agent needs a calculation the codebase doesn't provide, it writes one. A medical officer facing a radiation crisis writes a dose calculator. An engineer writes a structural load analyzer. The pipeline: specialist proposes a tool → Zod-validated input/output schema → JavaScript body authored by the LLM → run in <a href="https://github.com/justjake/quickjs-emscripten" target="_blank" rel="noopener">QuickJS compiled to WebAssembly</a>, in an instance of its own for each call, with a 10-second wall-clock limit and a 128 MB memory limit. The forge always rejects code that uses <code>eval</code>, <code>Function</code>, <code>require</code>, dynamic <code>import</code>, <code>process</code>, <code>child_process</code> or destructive <code>fs.*</code> calls, and paracosm grants forged code no network, file or crypto access. An LLM judge reviews the output against the specialist's stated intent — match approves, mismatch rejects. Approved tools land in a discoverable registry that subsequent turns and other actors pull from. Reuse via <code>call_forged_tool</code> costs tens of tokens; fresh forges cost full LLM tokens for proposal + body + scaffolding + judge. After turn three, most decisions invoke a previously-forged tool and total run cost flattens.</p><p class="lp-cite" data-text="other">Implementation: AgentOS <code>EmergentCapabilityEngine</code> + <code>EmergentJudge</code> + <code>ForgeToolMetaTool</code>; the forged code runs in AgentOS's <code>QuickJSExecutor</code> behind paracosm's limits (<code>forged-code-executor.ts</code>), a WebAssembly instance of its own for each call.</p></div>
+</details>
+<details class="lp-fold lp-q" id="q-hexaco">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">What is the HEXACO personality model and why use it?</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body"><p data-text="body">HEXACO is a six-factor framework with extensive cross-cultural validation: <strong>H</strong>onesty-Humility, <strong>E</strong>motionality, e<strong>X</strong>traversion, <strong>A</strong>greeableness, <strong>C</strong>onscientiousness, <strong>O</strong>penness to Experience. It is a six-factor extension of the Big Five with Honesty-Humility split out as a separate axis. Each agent carries six continuous values in [0,1]; values drift across turns through three mechanisms encoded in the kernel (not in prompts): <strong>leader-pull</strong> (subordinate traits trend toward the commander's profile), <strong>role-activation</strong> (a chief engineer's conscientiousness creeps up), and <strong>outcome-reinforcement</strong> (a successful bold call reinforces openness). Personality biases which specialists are consulted, which decisions are accepted, and which tools get forged. Prompt-only personality dissolves under context pressure; kernel-encoded personality survives. The microbench is open at <a href="https://github.com/framerslab/agentos-bench/blob/master/src/micro/HexacoEncodingBias.ts" target="_blank" rel="noopener">agentos-bench/HexacoEncodingBias</a>.</p><p class="lp-cite" data-text="other">Ashton, M. C. &amp; Lee, K. <a href="https://doi.org/10.1177/1088868306294907" target="_blank" rel="noopener">Empirical, Theoretical, and Practical Advantages of the HEXACO Model of Personality Structure</a>. <em>Personality and Social Psychology Review</em>, 11(2), 150-166 (2007). doi:10.1177/1088868306294907</p></div>
+</details>
+<details class="lp-fold lp-q" id="q-traits">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">Are leaders locked to human personality?</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body"><p data-text="body">No. Paracosm ships a pluggable <code>TraitModel</code> registry with two built-ins: <code>hexaco</code> (Ashton-Lee six-axis human personality) and <code>ai-agent</code> (six axes for AI-system leaders: <em>exploration</em>, <em>verification-rigor</em>, <em>deference</em>, <em>risk-tolerance</em>, <em>transparency</em>, <em>instruction-following</em>). Each model declares its axes, drift table, and prompt cues. Custom models register in a single call: <code>traitModelRegistry.register({...})</code>. The same agent under two different leaders, on the same seed, becomes a measurably different entity by turn 12.</p><p class="lp-cite" data-text="other">Ashton &amp; Lee, PSPR 11(2), 2007 (HEXACO) · ai-agent v1 calibrated by Frame.dev, 2026 · Registry source: <code>paracosm/engine/traits</code></p></div>
+</details>
+</div>
+<div class="lp-qgroup">
+<h3 class="lp-group-label">Build with it</h3>
+<details class="lp-fold lp-q" id="q-scenario">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">Can I build my own scenario?</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body"><p data-text="body">Three paths. (1) Write a <code>ScenarioPackage</code> in TypeScript with custom hooks for progression, crisis generation, milestones, and politics — full control. (2) Write a scenario JSON draft and run it through <code>compileScenario()</code> — zero-code authoring, $0.10 per compile, caches to disk. (3) Pass a brief, paper, or URL to <code>WorldModel.fromPrompt()</code> and let an LLM draft the JSON contract first — the path the live demo uses. All three produce the same canonical <code>ScenarioPackage</code> and route through the same runtime. An Antarctic station, a submarine crew, a corporate org, a generation ship: different world contract, same engine, different future.</p></div>
+</details>
+<details class="lp-fold lp-q" id="q-compile">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">How does grounded compile work? What sources can I feed in?</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body"><p data-text="body">Pass a brief, paper, URL, or JSON draft into the compiler. An LLM extracts topics, facts, and search queries; AgentOS <code>WebSearchService</code> fans out to <a href="https://www.firecrawl.dev/" target="_blank" rel="noopener">Firecrawl</a>, <a href="https://tavily.com/" target="_blank" rel="noopener">Tavily</a>, <a href="https://serper.dev/" target="_blank" rel="noopener">Serper</a>, and Brave in parallel; results pass through semantic dedup, RRF fusion, and Cohere Rerank v3.5 for neural relevance scoring. The resulting <code>KnowledgeBundle</code> ingests into an AgentOS sqlite-backed memory store. Every department analysis can recall semantically and cite the same sources you fed in. The orchestrator guarantees provenance: when the LLM omits citations, the research packet is auto-attached so the report always carries the sources the agent saw. Compile cost is roughly $0.10 and caches to disk by seed signature.</p><p class="lp-cite" data-text="other">CLI: <code>paracosm compile --seed-text</code> / <code>--seed-url</code> · Library: <code>compileScenario()</code> / <code>WorldModel.fromPrompt()</code> in <code>paracosm/engine/compiler</code> · Reranker: <a href="https://docs.cohere.com/docs/rerank" target="_blank" rel="noopener">Cohere Rerank v3.5</a></p></div>
+</details>
+<details class="lp-fold lp-q" id="q-layers">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">How is paracosm architected? Three layers, why?</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body"><p data-text="body">Three layers, strict boundaries, no circular dependencies. <strong>Engine layer</strong> owns types and the deterministic kernel: <code>SimulationKernel</code>, <code>SeededRng</code>, <code>ScenarioPackage</code> types, Effect/Metric registries (~71 source files, TypeScript, Mulberry32, Apache-2.0). <strong>Runtime layer</strong> orchestrates simulations via 6 scenario hooks: Orchestrator, Director, Departments, Batch Runner, scenario-agnostic via progression and prompt hooks (~43 files, AgentOS, generateText(), SSE). <strong>CLI layer</strong> serves the dashboard, batch runner, and HTTP server (~30 files plus the React/Vite/Tailwind dashboard). The engine never imports from runtime; the runtime never imports from CLI. Underlying it all: <code>@framers/agentos</code> — agent() API, <code>EmergentCapabilityEngine</code>, <code>EmergentJudge</code>, <code>ForgeToolMetaTool</code>, <code>AgentMemory</code>.</p><p class="lp-cite" data-text="other">Source layout: <a href="https://github.com/framerslab/paracosm/tree/master/src" target="_blank" rel="noopener">github.com/framerslab/paracosm/src</a> · AgentOS: <a href="https://github.com/framerslab/agentos" target="_blank" rel="noopener">github.com/framerslab/agentos</a></p></div>
+</details>
+<details class="lp-fold lp-q" id="q-twin">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">Can I model a single subject (digital twin)?</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body"><p data-text="body">Yes. The <code>paracosm/digital-twin</code> subpath is the curated entry: supply a <code>SubjectConfig</code> + <code>InterventionConfig</code>, get the same Zod-validated <code>RunArtifact</code> shape with <code>artifact.subject</code> and <code>artifact.intervention</code> populated for traceability. <code>artifact.trajectory.timepoints[t].worldSnapshot</code> carries per-timepoint metrics (e.g. HbA1c, weight, BMI for a clinical scenario; engagement, churn, ARPU for a product scenario). The kernel is domain-agnostic — the scenario contract names the world. Worked examples: <em>Maria Chen, T2D, 12-week semaglutide protocol</em> for clinical, <em>SaaS mid-tier pricing introduction</em> for product, <em>Coastal congestion-pricing pilot</em> for policy.</p><p class="lp-cite" data-text="other">API: <code>DigitalTwin.fromJson(scenarioJson).intervene({ subject, intervention, actor })</code> · Live route: <code>POST /api/quickstart/simulate-intervention</code> · Counterfactual semantics: Kirfel et al, <em>AI &amp; Ethics</em> (2025); AXIS interrogation framework: <a href="https://arxiv.org/abs/2505.17801" target="_blank" rel="noopener">arXiv 2505.17801</a> (May 2025).</p></div>
+</details>
+<details class="lp-fold lp-q" id="q-json">
+  <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">Where can I see real input and output JSON?</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
+  <div class="lp-fold-body"><p data-text="body">Every method in the public API has its real input JSON and real output JSON captured in <a href="https://github.com/framerslab/paracosm/blob/master/docs/COOKBOOK.md" target="_blank" rel="noopener"><code>docs/COOKBOOK.md</code></a>. One run threads through seven public surfaces: prompt-to-world, quickstart parallel leaders (<code>runMany</code>), branch at turn N (<code>wm.forkFromArtifact</code>), kernel replay (<code>wm.replay</code>), HTTP <code>/simulate</code> endpoint, digital-twin <code>intervene()</code>, batch dispatch (<code>runBatch</code>). Every JSON committed. Plus <code>scripts/cookbook-e2e.ts</code> in the repo runs the full pipeline against your scenario / leader profiles / seed and captures live fingerprints + per-metric deltas.</p><p class="lp-cite" data-text="other">Cookbook: <a href="https://github.com/framerslab/paracosm/blob/master/docs/COOKBOOK.md" target="_blank" rel="noopener">docs/COOKBOOK.md</a> · End-to-end: <a href="https://github.com/framerslab/paracosm/blob/master/scripts/cookbook-e2e.ts" target="_blank" rel="noopener">scripts/cookbook-e2e.ts</a></p></div>
+</details>
+</div>
+      </div>
+    </div>
+  </div>
+</section>
 
-    <div class="faq-list rv">
-
-      <!-- ============== WHAT IT IS ============== -->
-      <details class="faq-item"><summary>What is Paracosm?</summary><div class="faq-body">
-        An open-source TypeScript structured world-model engine for LLM agent swarms (<code>npm install paracosm</code>, Apache-2.0). You define or ground a world as a <code>ScenarioPackage</code>: departments, metrics, crisis templates, progression hooks. Paracosm runs a scenario as timelines from the same seed, roster and dice. An LLM event director writes each timeline’s unscripted crises from what happens in it, and you can compare outcomes after changing one thing, such as who leads or an event at a past turn. The npm package exports two scenarios, Mars Genesis and Lunar Outpost, and the repository's <code>scenarios/</code> folder holds five more; you can compile new ones from a JSON draft, prompt, brief, or URL.
-        <div class="faq-cite">Positioning map: <a href="https://github.com/framerslab/paracosm/blob/master/docs/positioning/world-model-mapping.md" target="_blank" rel="noopener">docs/positioning/world-model-mapping.md</a></div>
-      </div></details>
-
-      <details class="faq-item"><summary>What are the two kinds of "world model" and which one is Paracosm?</summary><div class="faq-body">
-        The phrase has been overloaded since 2024. <strong>Older lineages</strong> do most of the work: <a href="https://danijar.com/project/dreamer/" target="_blank" rel="noopener">Dreamer</a> (Hafner et al, V1 2019 → V3 2023) and <a href="https://www.nature.com/articles/s41586-020-03051-4" target="_blank" rel="noopener">MuZero</a> (Schrittwieser et al, 2020) learn dynamics in latent space. <a href="https://mujoco.org/" target="_blank" rel="noopener">MuJoCo</a>, Brax, and <a href="https://developer.nvidia.com/isaac-sim" target="_blank" rel="noopener">Isaac Sim</a> simulate physics deterministically. Both have been the substrate for robotics research for years. Yann LeCun's JEPA family (I-JEPA, V-JEPA) is explicitly anti-pixel — the architectural argument is that pixel reconstruction is wasteful and prediction should happen at the level of meaning. <strong>Newer pixel-generation entrants</strong> — <a href="https://openai.com/sora" target="_blank" rel="noopener">Sora</a>, <a href="https://deepmind.google/discover/blog/genie-3/" target="_blank" rel="noopener">Genie 3</a>, <a href="https://www.worldlabs.ai/" target="_blank" rel="noopener">World Labs Marble</a> — get the headlines with a "world simulator" framing the older lineage rejects (LeCun on X: pixel generation here is "not only wasteful, it's doomed to failure"). <strong>Structured / LLM-based:</strong> typed scenario contracts plus deterministic kernels emit JSON state, decisions, and citations that agents can <em>reason inside</em>. Paracosm sits in the structured / LLM lineage. The split is surveyed in the Tsinghua FIB Lab world-model survey (ACM CSUR 2025) and the World Model for Robot Learning survey; critique in Xing 2025; counterfactual semantics in Kirfel et al, 2025.
-        <div class="faq-cite">Tsinghua FIB Lab. <a href="https://dl.acm.org/doi/full/10.1145/3746449" target="_blank" rel="noopener">Understanding World or Predicting Future? A Comprehensive Survey of World Models</a> (ACM CSUR 2025) · <a href="https://arxiv.org/html/2605.00080v1" target="_blank" rel="noopener">World Model for Robot Learning: A Comprehensive Survey</a> (arXiv 2605.00080) · Xing E. P. <a href="https://arxiv.org/abs/2507.05169" target="_blank" rel="noopener">Critiques of World Models</a> (arXiv 2507.05169, 2025) · <a href="https://arxiv.org/html/2405.03520v1" target="_blank" rel="noopener">Is Sora a World Simulator?</a> (arXiv 2405.03520) · Kirfel L. et al. <a href="https://link.springer.com/article/10.1007/s43681-025-00718-4" target="_blank" rel="noopener">Counterfactual World Simulation Models</a> (AI &amp; Ethics 2025) · Ha &amp; Schmidhuber. <a href="https://arxiv.org/abs/1803.10122" target="_blank" rel="noopener">World Models</a> (arXiv 1803.10122, 2018)</div>
-      </div></details>
-
-      <details class="faq-item"><summary>How does Paracosm differ from MiroFish, OASIS, and other agent-based modeling stacks?</summary><div class="faq-body">
-        <a href="https://github.com/666ghj/MiroFish" target="_blank" rel="noopener">MiroFish</a> and <a href="https://openreview.net/forum?id=JBzTculaVV" target="_blank" rel="noopener">OASIS</a> (CAMEL-AI) run open-ended social simulations with thousands to one million LLM-driven agents on social-media-shaped substrates and emit aggregate prediction reports. Paracosm runs timelines of one scenario from the same start, each with a top-down agent swarm and an LLM event director that writes unscripted crises from what happens in that timeline. You can compare outcomes after changing one thing, such as who leads or an event at a past turn. Different scale (~100 vs 1k-1M), different direction (top-down vs bottom-up emergent), different output (universal forkable RunArtifact vs aggregate forecast). Both are valid agent-swarm shapes; Paracosm's lane is replayable decision support and counterfactual analysis. Classical ABM (Mesa, NetLogo, MASON, ABIDES, AnyLogic) is rule-based and largely non-LLM; Paracosm threads LLMs into events and reasoning while keeping a deterministic kernel for state.
-        <div class="faq-cite">CAMEL-AI / OASIS · agiresearch/MiroFish · classical ABM stacks (Mesa, NetLogo) · the bridge survey is the <a href="https://www.nature.com/articles/s41599-024-03611-3" target="_blank" rel="noopener">Nature HSSC LLM-empowered ABM survey</a> (2024) and MIT Media Lab's <a href="https://arxiv.org/abs/2409.10568" target="_blank" rel="noopener">On the Limits of Agency in Agent-Based Models</a> (arXiv 2409.10568, 2024).</div>
-      </div></details>
-
-      <!-- ============== HOW IT WORKS ============== -->
-      <details class="faq-item"><summary>How does a single turn run end-to-end?</summary><div class="faq-body">
-        A turn takes 30-90 seconds and runs four phases in sequence. <strong>(1) Event Director</strong> reads world state, prior decisions, and tool intelligence; generates events that target weak points. <strong>(2) Department Analysis</strong> — five specialist agents (medical, engineering, agriculture, psychology, governance for Mars; configurable per scenario) analyze the events in parallel, can recall research, and may forge new computational tools. <strong>(3) Commander Decision</strong> — the leader weighs department input through their HEXACO profile and emits an action category, parameter set, rationale, and confidence score. <strong>(4) Kernel Resolution</strong> — the deterministic state machine applies the decision's effects: resources move, statuses change, agents are promoted or lost, HEXACO traits drift through leader-pull, role-activation, and outcome-reinforcement. The full per-turn record is appended to the <code>RunArtifact</code>.
-        <div class="faq-cite">Inspired by interactive-narrative directors (Riedl &amp; Bulitko, <a href="https://ojs.aaai.org/aimagazine/index.php/aimagazine/article/view/2449" target="_blank" rel="noopener">Interactive Narrative: An Intelligent Systems Approach</a>, AI Magazine 34(1), 2013).</div>
-      </div></details>
-
-      <details class="faq-item"><summary>What decides what happens, the dice or the model?</summary><div class="faq-body">
-        Seeded dice decide luck: who dies, who is born, who recovers and who is promoted, each against a chance a fixed formula sets, and whether the option a leader picks succeeds. The language model writes the events of the turns the scenario does not fix, the department reports, the leader's choice, the reactions and the verdict; the effects a leader adopts from the reports move only numbers the run holds, each by at most a set amount per decision, and an event's outcome moves what the scenario's own table for its category names. A rerun of the same seed rolls the same dice but makes new model calls, so it can go differently; the <a href="https://github.com/framerslab/paracosm/blob/master/docs/FAQ.md" target="_blank" rel="noopener">FAQ</a> walks through each part with links to the code.
-      </div></details>
-
-      <details class="faq-item"><summary>Is the simulation deterministic? How is replay verified?</summary><div class="faq-body">
-        The kernel is deterministic, seeded by <a href="https://en.wikipedia.org/wiki/Multiply-with-carry_pseudorandom_number_generator" target="_blank" rel="noopener">Mulberry32</a> (a 32-bit pseudo-random number generator). Given the same seed, scenario, population and key personnel, a run starts with the same roster, and each person rolls the same dice for each cause each year whoever leads. What differs between two leaders' worlds comes from each leader's traits, which scale an event's outcome and pull the department heads' personalities, from what the model writes for each (events, department reports, choices), and from the states those leave. <code>wm.replay(artifact)</code> re-runs each between-turn step from the state the run started it from, without calling a model, and compares the result under canonical JSON with the state the run saved right after that step, before the turn's decisions; <code>matches=false</code> names the first divergence path. A run saved before the turn loop kept those snapshots gets an error saying replay cannot verify it, never a match or a mismatch; the <a href="https://github.com/framerslab/paracosm/blob/master/docs/FAQ.md#what-does-replay-do" target="_blank" rel="noopener">FAQ</a> says what replay proves. <code>wm.forkFromArtifact(trunk, atTurn).simulate(altLeader)</code> branches a counterfactual from any captured turn, the <a href="https://link.springer.com/article/10.1007/s43681-025-00718-4" target="_blank" rel="noopener">CWSM pattern</a>.
-        <div class="faq-cite">PRNG methodology: Law &amp; Kelton, <em>Simulation Modeling and Analysis</em> (5th ed., McGraw-Hill, 2015) · CWSM framing: Kirfel L. et al. (2025) · API surface: <code>WorldModel.replay()</code>, <code>canonicalJson</code>, <code>firstDivergence</code> in <code>paracosm/runtime/world-model</code>.</div>
-      </div></details>
-
-      <details class="faq-item"><summary>How does runtime tool forging work, and is it safe?</summary><div class="faq-body">
-        When a department agent needs a calculation the codebase doesn't provide, it writes one. A medical officer facing a radiation crisis writes a dose calculator. An engineer writes a structural load analyzer. The pipeline: specialist proposes a tool → Zod-validated input/output schema → JavaScript body authored by the LLM → run in <a href="https://github.com/justjake/quickjs-emscripten" target="_blank" rel="noopener">QuickJS compiled to WebAssembly</a>, in an instance of its own for each call, with a 10-second wall-clock limit and a 128 MB memory limit. The forge always rejects code that uses <code>eval</code>, <code>Function</code>, <code>require</code>, dynamic <code>import</code>, <code>process</code>, <code>child_process</code> or destructive <code>fs.*</code> calls, and paracosm grants forged code no network, file or crypto access. An LLM judge reviews the output against the specialist's stated intent — match approves, mismatch rejects. Approved tools land in a discoverable registry that subsequent turns and other actors pull from. Reuse via <code>call_forged_tool</code> costs tens of tokens; fresh forges cost full LLM tokens for proposal + body + scaffolding + judge. After turn three, most decisions invoke a previously-forged tool and total run cost flattens.
-        <div class="faq-cite">Implementation: AgentOS <code>EmergentCapabilityEngine</code> + <code>EmergentJudge</code> + <code>ForgeToolMetaTool</code>; the forged code runs in AgentOS's <code>QuickJSExecutor</code> behind paracosm's limits (<code>forged-code-executor.ts</code>), a WebAssembly instance of its own for each call.</div>
-      </div></details>
-
-      <details class="faq-item"><summary>What is the HEXACO personality model and why use it?</summary><div class="faq-body">
-        HEXACO is a six-factor framework with extensive cross-cultural validation: <strong>H</strong>onesty-Humility, <strong>E</strong>motionality, e<strong>X</strong>traversion, <strong>A</strong>greeableness, <strong>C</strong>onscientiousness, <strong>O</strong>penness to Experience. It is a six-factor extension of the Big Five with Honesty-Humility split out as a separate axis. Each agent carries six continuous values in [0,1]; values drift across turns through three mechanisms encoded in the kernel (not in prompts): <strong>leader-pull</strong> (subordinate traits trend toward the commander's profile), <strong>role-activation</strong> (a chief engineer's conscientiousness creeps up), and <strong>outcome-reinforcement</strong> (a successful bold call reinforces openness). Personality biases which specialists are consulted, which decisions are accepted, and which tools get forged. Prompt-only personality dissolves under context pressure; kernel-encoded personality survives. The microbench is open at <a href="https://github.com/framerslab/agentos-bench/blob/master/src/micro/HexacoEncodingBias.ts" target="_blank" rel="noopener">agentos-bench/HexacoEncodingBias</a>.
-        <div class="faq-cite">Ashton, M. C. &amp; Lee, K. <a href="https://doi.org/10.1177/1088868306294907" target="_blank" rel="noopener">Empirical, Theoretical, and Practical Advantages of the HEXACO Model of Personality Structure</a>. <em>Personality and Social Psychology Review</em>, 11(2), 150-166 (2007). doi:10.1177/1088868306294907</div>
-      </div></details>
-
-      <details class="faq-item"><summary>Are leaders locked to human personality?</summary><div class="faq-body">
-        No. Paracosm ships a pluggable <code>TraitModel</code> registry with two built-ins: <code>hexaco</code> (Ashton-Lee six-axis human personality) and <code>ai-agent</code> (six axes for AI-system leaders: <em>exploration</em>, <em>verification-rigor</em>, <em>deference</em>, <em>risk-tolerance</em>, <em>transparency</em>, <em>instruction-following</em>). Each model declares its axes, drift table, and prompt cues. Custom models register in a single call: <code>traitModelRegistry.register({...})</code>. The same agent under two different leaders, on the same seed, becomes a measurably different entity by turn 12.
-        <div class="faq-cite">Ashton &amp; Lee, PSPR 11(2), 2007 (HEXACO) · ai-agent v1 calibrated by Frame.dev, 2026 · Registry source: <code>paracosm/engine/traits</code></div>
-      </div></details>
-
-      <details class="faq-item"><summary>How does grounded compile work? What sources can I feed in?</summary><div class="faq-body">
-        Pass a brief, paper, URL, or JSON draft into the compiler. An LLM extracts topics, facts, and search queries; AgentOS <code>WebSearchService</code> fans out to <a href="https://www.firecrawl.dev/" target="_blank" rel="noopener">Firecrawl</a>, <a href="https://tavily.com/" target="_blank" rel="noopener">Tavily</a>, <a href="https://serper.dev/" target="_blank" rel="noopener">Serper</a>, and Brave in parallel; results pass through semantic dedup, RRF fusion, and Cohere Rerank v3.5 for neural relevance scoring. The resulting <code>KnowledgeBundle</code> ingests into an AgentOS sqlite-backed memory store. Every department analysis can recall semantically and cite the same sources you fed in. The orchestrator guarantees provenance: when the LLM omits citations, the research packet is auto-attached so the report always carries the sources the agent saw. Compile cost is roughly $0.10 and caches to disk by seed signature.
-        <div class="faq-cite">CLI: <code>paracosm compile --seed-text</code> / <code>--seed-url</code> · Library: <code>compileScenario()</code> / <code>WorldModel.fromPrompt()</code> in <code>paracosm/engine/compiler</code> · Reranker: <a href="https://docs.cohere.com/docs/rerank" target="_blank" rel="noopener">Cohere Rerank v3.5</a></div>
-      </div></details>
-
-      <details class="faq-item"><summary>How is paracosm architected? Three layers, why?</summary><div class="faq-body">
-        Three layers, strict boundaries, no circular dependencies. <strong>Engine layer</strong> owns types and the deterministic kernel: <code>SimulationKernel</code>, <code>SeededRng</code>, <code>ScenarioPackage</code> types, Effect/Metric registries (~71 source files, TypeScript, Mulberry32, Apache-2.0). <strong>Runtime layer</strong> orchestrates simulations via 6 scenario hooks: Orchestrator, Director, Departments, Batch Runner, scenario-agnostic via progression and prompt hooks (~43 files, AgentOS, generateText(), SSE). <strong>CLI layer</strong> serves the dashboard, batch runner, and HTTP server (~30 files plus the React/Vite/Tailwind dashboard). The engine never imports from runtime; the runtime never imports from CLI. Underlying it all: <code>@framers/agentos</code> — agent() API, <code>EmergentCapabilityEngine</code>, <code>EmergentJudge</code>, <code>ForgeToolMetaTool</code>, <code>AgentMemory</code>.
-        <div class="faq-cite">Source layout: <a href="https://github.com/framerslab/paracosm/tree/master/src" target="_blank" rel="noopener">github.com/framerslab/paracosm/src</a> · AgentOS: <a href="https://github.com/framerslab/agentos" target="_blank" rel="noopener">github.com/framerslab/agentos</a></div>
-      </div></details>
-
-      <details class="faq-item"><summary>Can I model a single subject (digital twin)?</summary><div class="faq-body">
-        Yes. The <code>paracosm/digital-twin</code> subpath is the curated entry: supply a <code>SubjectConfig</code> + <code>InterventionConfig</code>, get the same Zod-validated <code>RunArtifact</code> shape with <code>artifact.subject</code> and <code>artifact.intervention</code> populated for traceability. <code>artifact.trajectory.timepoints[t].worldSnapshot</code> carries per-timepoint metrics (e.g. HbA1c, weight, BMI for a clinical scenario; engagement, churn, ARPU for a product scenario). The kernel is domain-agnostic — the scenario contract names the world. Worked examples: <em>Maria Chen, T2D, 12-week semaglutide protocol</em> for clinical, <em>SaaS mid-tier pricing introduction</em> for product, <em>Coastal congestion-pricing pilot</em> for policy.
-        <div class="faq-cite">API: <code>DigitalTwin.fromJson(scenarioJson).intervene({ subject, intervention, actor })</code> · Live route: <code>POST /api/quickstart/simulate-intervention</code> · Counterfactual semantics: Kirfel et al, <em>AI &amp; Ethics</em> (2025); AXIS interrogation framework: <a href="https://arxiv.org/abs/2505.17801" target="_blank" rel="noopener">arXiv 2505.17801</a> (May 2025).</div>
-      </div></details>
-
-      <details class="faq-item"><summary>Where can I see real input and output JSON?</summary><div class="faq-body">
-        Every method in the public API has its real input JSON and real output JSON captured in <a href="https://github.com/framerslab/paracosm/blob/master/docs/COOKBOOK.md" target="_blank" rel="noopener"><code>docs/COOKBOOK.md</code></a>. One run threads through seven public surfaces: prompt-to-world, quickstart parallel leaders (<code>runMany</code>), branch at turn N (<code>wm.forkFromArtifact</code>), kernel replay (<code>wm.replay</code>), HTTP <code>/simulate</code> endpoint, digital-twin <code>intervene()</code>, batch dispatch (<code>runBatch</code>). Every JSON committed. Plus <code>scripts/cookbook-e2e.ts</code> in the repo runs the full pipeline against your scenario / leader profiles / seed and captures live fingerprints + per-metric deltas.
-        <div class="faq-cite">Cookbook: <a href="https://github.com/framerslab/paracosm/blob/master/docs/COOKBOOK.md" target="_blank" rel="noopener">docs/COOKBOOK.md</a> · End-to-end: <a href="https://github.com/framerslab/paracosm/blob/master/scripts/cookbook-e2e.ts" target="_blank" rel="noopener">scripts/cookbook-e2e.ts</a></div>
-      </div></details>
-
-      <!-- ============== USE / INTEGRATION ============== -->
-      <details class="faq-item"><summary>What LLM providers work with Paracosm?</summary><div class="faq-body">
-        OpenAI and Anthropic. OpenAI is the default for a dashboard run and for <code>runSimulation</code> and <code>WorldModel.simulate</code>; <code>WorldModel.quickstart</code> and the <code>compile</code> command default to Anthropic. The default OpenAI models for <code>runSimulation</code> and <code>WorldModel.simulate</code> are GPT-5.4 for the departments, GPT-4o for the commander, GPT-5.4 mini for the Event Director and the tool judge, and GPT-5.4 nano for agent reactions; the dashboard's model picker keeps those but sets the commander to GPT-5.4 mini. On Anthropic, Claude Sonnet 4.6 for the departments and Claude Haiku 4.5 for every other role. The hosted demo, on the host's keys, runs GPT-5.4 mini for the commander, the departments, the tool judge and the verdict, and GPT-5.4 nano for the Event Director and agent reactions. Each role (commander, departments, director, judge, agent reactions) is configurable independently. Cost presets <code>quality</code> and <code>economy</code> bundle sensible defaults; per-role overrides win. Paracosm auto-detects which API key is present in env and falls back between providers. Mini models are available for cost iteration but produce lower-quality structured output and trip the judge more often.
-      </div></details>
-
-      <details class="faq-item"><summary>What does a typical run cost?</summary><div class="faq-body">
-        A six-turn run on a small scenario with default settings costs roughly tens of cents under <code>economy</code> and a few dollars under <code>quality</code>. Compile-from-seed adds ~$0.10 (cached to disk by seed signature). Tool reuse after turn three is the largest cost lever. Anthropic's prompt cache TTL hits the shared system prefix from turn 2 onward (10× input-cost reduction); OpenAI auto-caches any prompt over 1024 tokens. A run's <code>cost</code> field reports its spend in US dollars and its number of model calls; the cost breakdown on each streamed event carries the tokens, the prompt-cache reads and writes, and the USD the cache saved, per stage.
-      </div></details>
-
-      <details class="faq-item"><summary>What verticals does this apply to?</summary><div class="faq-body">
-        Any domain where testing decisions before making them reduces risk. <strong>Digital-twin medicine</strong> (model a patient under interventions, vary the physician HEXACO profile). <strong>Corporate strategy</strong> (M&amp;A, market entry, RIF contingencies, leadership-style replays). <strong>Policy simulation</strong> (tax change, regulatory rollout, congestion pricing, healthcare reform). <strong>Defense / wargaming</strong> (commander HEXACO under shared starting conditions; replay any past run after a code change). <strong>Game design playtesting</strong> (procedural NPC civilizations, emergent narratives, runtime forge inside the sandbox). <strong>AI alignment red-teaming</strong> (pressure-test agent behavior under specific HEXACO weights; reproducible by construction). The engine is domain-agnostic; the scenario contract names the world.
-      </div></details>
-
-      <details class="faq-item"><summary>Can I build my own scenario?</summary><div class="faq-body">
-        Three paths. (1) Write a <code>ScenarioPackage</code> in TypeScript with custom hooks for progression, crisis generation, milestones, and politics — full control. (2) Write a scenario JSON draft and run it through <code>compileScenario()</code> — zero-code authoring, $0.10 per compile, caches to disk. (3) Pass a brief, paper, or URL to <code>WorldModel.fromPrompt()</code> and let an LLM draft the JSON contract first — the path the live demo uses. All three produce the same canonical <code>ScenarioPackage</code> and route through the same runtime. An Antarctic station, a submarine crew, a corporate org, a generation ship: different world contract, same engine, different future.
-      </div></details>
-
-      <details class="faq-item"><summary>Does Paracosm need an internet connection?</summary><div class="faq-body">
-        Yes. Compiling a scenario and running it both call the OpenAI or Anthropic API. Web search is optional. Live search is off by default for a run, and department research then comes from the scenario's knowledge bundle.
-      </div></details>
-
-      <details class="faq-item"><summary>Is Paracosm free?</summary><div class="faq-body">
-        The engine is open source under <a href="https://opensource.org/licenses/Apache-2.0" target="_blank" rel="noopener">Apache-2.0</a>. Use it in commercial products without restriction: install from npm, fork the repo, build on it. You provide LLM API keys; running a 6-turn quality-preset run costs roughly $1-3 on OpenAI, $3-7 on Anthropic. The hosted demo at <a href="https://paracosm.agentos.sh/sim">paracosm.agentos.sh/sim</a> is free to try. It runs on the host's API keys with capped run size and a daily limit per IP address, and your own OpenAI or Anthropic key lifts both.
-      </div></details>
-
-      <details class="faq-item"><summary>Where can I read more or contribute?</summary><div class="faq-body">
-        Source: <a href="https://github.com/framerslab/paracosm" target="_blank" rel="noopener">github.com/framerslab/paracosm</a>. Cookbook: <a href="https://github.com/framerslab/paracosm/blob/master/docs/COOKBOOK.md" target="_blank" rel="noopener">docs/COOKBOOK.md</a>. Architecture write-up: <a href="https://github.com/framerslab/paracosm/blob/master/docs/ARCHITECTURE.md" target="_blank" rel="noopener">docs/ARCHITECTURE.md</a>. Long-form launch post (the wilds.ai vault story + engine reference, Johnny Dunn): <a href="https://agentos.sh/blog/paracosm-launch" target="_blank" rel="noopener">agentos.sh/blog/paracosm-launch</a>. AgentOS runtime: <a href="https://github.com/framerslab/agentos" target="_blank" rel="noopener">github.com/framerslab/agentos</a>. Benchmarks: <a href="https://github.com/framerslab/agentos-bench" target="_blank" rel="noopener">github.com/framerslab/agentos-bench</a>. Reading lists: <a href="https://github.com/AGI-Edgerunners/LLM-Agents-Papers" target="_blank" rel="noopener">LLM-Agents-Papers</a>, <a href="https://github.com/leofan90/Awesome-World-Models" target="_blank" rel="noopener">Awesome World Models</a>. Issues and pull requests are welcome.
-      </div></details>
-
+<!-- The closing band: the product's line, the one filled key and the install line, and who builds Paracosm. -->
+<section class="banner">
+  <div class="lp-closing">
+    <div class="lp-closing-main">
+      <h2 class="rv">Same start, same seed, divergent timelines.</h2>
+      <p class="rv">Compile a brief, change one thing between the timelines, such as who leads or an event at any turn, and watch where each one ends up.</p>
+      <div class="lp-closing-keys">
+        <a class="lp-key" href="/sim" data-lp-demo="closing" aria-label="Run a what-if: __LANDING_KEY_SPOKEN__"><span class="lp-key-label">Run a what-if</span><span class="lp-key-line">__LANDING_KEY_LINE__</span></a>
+        <div class="lp-field">
+  <div class="lp-field-box">
+    <code class="lp-field-line" tabindex="0" role="region" aria-label="The npm install line" translate="no">npm install paracosm</code>
+    <button type="button" class="lp-field-copy" aria-label="Copy the install line" hidden>Copy</button>
+  </div>
+  <p class="lp-field-status" role="status"></p>
+</div>
+      </div>
+    </div>
+    <div class="lp-closing-who" id="about">
+      <h2 class="lp-h2" data-text="heading">Built by Frame.dev</h2>
+      <p data-text="body">Paracosm is built by <a href="https://frame.dev">Frame.dev</a>, the team behind <a href="https://agentos.sh">AgentOS</a>, the agent runtime it runs on.</p>
+      <p data-text="body"><strong>Enterprise &amp; partnerships:</strong> private deployment, custom scenarios, government and defense engagements, investment inquiries. <a href="mailto:team@frame.dev?subject=Paracosm Enterprise" aria-label="Email team@frame.dev">team@frame.dev</a></p>
+      <p data-text="body"><strong>Community &amp; open source:</strong> bug reports, feature requests, scenario contributions, general discussion. <a href="https://github.com/framerslab/paracosm">GitHub</a> or <a href="https://wilds.ai/discord">Discord</a></p>
+      <p data-text="body">For teachers: run a simulation yourself and show it to your class, or share its replay link. A replay only plays back a finished run, and sends nothing new to an AI model.</p>
     </div>
   </div>
 </section>
@@ -1156,16 +1152,7 @@ npm run dashboard     <span class="cm"># opens http://localhost:3456</span>
   </div>
 </section>
 
-<!-- CTA BANNER -->
-<section class="banner">
-  <h2 class="rv">Same start, same seed, divergent timelines.</h2>
-  <p class="rv">Compile a brief, change one thing between the timelines, such as who leads or an event at any turn, and watch where each one ends up.</p>
-  <div style="display:flex;gap:14px;justify-content:center;flex-wrap:wrap" class="rv">
-    <a href="/sim" class="cta cta-pulse">Launch Simulation <svg><use href="#i-arrow"/></svg></a>
-    <a href="https://github.com/framerslab/paracosm/blob/master/docs/COOKBOOK.md" class="btn-ghost" target="_blank" rel="noopener">Read the Cookbook</a>
-    <a href="https://github.com/framerslab/paracosm" class="btn-ghost" target="_blank" rel="noopener">View Source</a>
-  </div>
-</section>
+
 
 </main>
 
@@ -1173,25 +1160,51 @@ npm run dashboard     <span class="cm"># opens http://localhost:3456</span>
 <footer role="contentinfo">
   <div class="ft-inner">
     <nav class="ft-links" aria-label="Footer">
-      <a href="https://agentos.sh">agentos.sh</a>
-      <a href="/docs">API Docs</a>
-      <a href="https://github.com/framerslab/paracosm/blob/master/docs/HTTP_API.md" target="_blank" rel="noopener">HTTP API</a>
-      <a href="https://github.com/framerslab/paracosm/blob/master/docs/COOKBOOK.md" target="_blank" rel="noopener">Cookbook</a>
-      <a href="https://agentos.sh/blog" target="_blank" rel="noopener">Blog</a>
-      <a href="https://github.com/framerslab/paracosm">GitHub</a>
-      <a href="https://www.npmjs.com/package/paracosm">npm</a>
-      <a href="https://frame.dev">Frame.dev</a>
-      <a href="https://frame.dev">Frame</a>
-      <a href="https://wilds.ai/discord">Discord</a>
-      <a href="mailto:team@frame.dev">team@frame.dev</a>
-      <a href="#privacy">Privacy</a>
-      <a href="#terms">Terms</a>
-      <button type="button" data-consent-open hidden>Analytics choices</button>
+      <div class="ft-group">
+        <h2 class="ft-name" data-text="heading">Product</h2>
+        <ul>
+          <li><a href="/sim">Demo</a></li>
+          <li><a href="#how-it-works">How it works</a></li>
+          <li><a href="#world-models">World models</a></li>
+          <li><a href="#compare">Compared with agent frameworks</a></li>
+          <li><a href="#faq">All questions</a></li>
+        </ul>
+      </div>
+      <div class="ft-group">
+        <h2 class="ft-name" data-text="heading">Developers</h2>
+        <ul>
+          <li><a href="/docs">API reference</a></li>
+          <li><a href="https://github.com/framerslab/paracosm/blob/master/docs/HTTP_API.md">HTTP API</a></li>
+          <li><a href="https://github.com/framerslab/paracosm/blob/master/docs/COOKBOOK.md">Cookbook</a></li>
+          <li><a href="https://github.com/framerslab/paracosm">GitHub</a></li>
+          <li><a href="https://www.npmjs.com/package/paracosm">npm</a></li>
+        </ul>
+      </div>
+      <div class="ft-group">
+        <h2 class="ft-name" data-text="heading">Frame.dev</h2>
+        <ul>
+          <li><a href="https://frame.dev">Frame.dev</a></li>
+          <li><a href="https://agentos.sh">AgentOS</a></li>
+          <li><a href="https://wilds.ai">Wilds.ai</a></li>
+          <li><a href="https://agentos.sh/blog">Blog</a></li>
+          <li><a href="https://wilds.ai/discord">Discord</a></li>
+          <li><a href="mailto:team@frame.dev">team@frame.dev</a></li>
+        </ul>
+      </div>
+      <div class="ft-group">
+        <h2 class="ft-name" data-text="heading">Legal</h2>
+        <ul>
+          <li><a href="#privacy">Privacy</a></li>
+          <li><a href="#terms">Terms</a></li>
+          <li><button type="button" data-consent-open hidden>Analytics choices</button></li>
+        </ul>
+      </div>
     </nav>
-    <p class="ft-tagline" style="font-size:var(--font-2xs);color:var(--t3);text-align:center;max-width:620px;margin:14px auto 6px;line-height:1.6">Every actor carries its own goals, instructions, and HEXACO trait profile — not just personality. Same start, same seed, divergent timelines.</p>
-    <span class="ft-copy"><span style="font-weight:700;letter-spacing:.08em">PARA<span style="color:var(--amber)">COSM</span></span> &middot; Apache-2.0 &middot; Frame.dev</span>
+    <p class="ft-tagline" data-text="body">Every actor carries its own goals, instructions and HEXACO trait profile, not just a personality. Same start, same seed, divergent timelines.</p>
+    <p class="ft-copy"><span class="ft-word" translate="no">PARA<span class="ft-cosm">COSM</span></span> · Apache-2.0 · Frame.dev</p>
   </div>
 </footer>
+
 
 <script>
 // Intersection Observer for scroll-triggered reveals.
@@ -1215,73 +1228,6 @@ window.addEventListener('load', () => {
     document.querySelectorAll('.rv:not(.vis)').forEach(el => el.classList.add('vis'));
   }, 1500);
 });
-
-// Copy code to clipboard. Where the page has no clipboard (plain http at a
-// network address) or the browser refuses the write, the block says in one
-// line under its header that the code was not copied.
-//
-// Each code block gets an empty status region under its header as the page
-// loads, so a screen reader announces the line when it is put there.
-function copyResultRegion(header) {
-  const next = header.nextElementSibling;
-  if (next && next.getAttribute('role') === 'status') return next;
-  const region = document.createElement('div');
-  region.setAttribute('role', 'status');
-  region.setAttribute('aria-label', 'Copy result');
-  header.after(region);
-  return region;
-}
-document.querySelectorAll('.code-header').forEach(copyResultRegion);
-
-// Each press gets its own number and starts from nothing shown, so only the
-// last press's result shows: the key never says Copied beside the line, and
-// an answer to an earlier press changes nothing.
-function copyCode(btn, text) {
-  const header = btn.closest('.code-header');
-  const region = header ? copyResultRegion(header) : null;
-  const press = (btn.copyPress = (btn.copyPress || 0) + 1);
-  clearTimeout(btn.copyTimer);
-  btn.textContent = 'Copy';
-  btn.classList.remove('copied');
-  if (region) region.replaceChildren();
-  // The key shows Copied, and the region says it for a screen reader.
-  const copied = () => {
-    if (btn.copyPress !== press) return;
-    btn.textContent = 'Copied';
-    btn.classList.add('copied');
-    if (region) {
-      const done = document.createElement('span');
-      done.className = 'code-copy-done';
-      done.textContent = 'The code was copied.';
-      region.replaceChildren(done);
-    }
-    btn.copyTimer = setTimeout(() => {
-      btn.textContent = 'Copy';
-      btn.classList.remove('copied');
-      if (region) region.replaceChildren();
-    }, 2000);
-  };
-  const notCopied = () => {
-    if (btn.copyPress !== press || !region) return;
-    const note = document.createElement('p');
-    note.className = 'code-copy-note';
-    note.textContent = 'The browser did not copy the code. Select it and copy it.';
-    region.replaceChildren(note);
-  };
-  const clipboard = navigator.clipboard;
-  if (!clipboard || typeof clipboard.writeText !== 'function') {
-    notCopied();
-    return;
-  }
-  let write;
-  try {
-    write = clipboard.writeText(text.trim());
-  } catch (_) {
-    notCopied();
-    return;
-  }
-  write.then(copied, notCopied);
-}
 
 // Open the disclosure before the browser scrolls to its fragment.
 function legalDisclosure(hash) {
@@ -1315,42 +1261,11 @@ document.addEventListener('click', event => {
   const link = event.target.closest('a[href="#privacy"], a[href="#terms"], a[href="/#privacy"], a[href="/#terms"]');
   if (link) legalDisclosure(link.hash).open = true;
 });
-
-// Smooth scroll for other anchor links.
-// The skip link moves focus itself (assets/site-header.js).
-document.querySelectorAll('a[href^="#"]:not(.sh-skip)').forEach(a => {
-  if (legalDisclosure(a.hash)) return;
-  a.addEventListener('click', e => {
-    e.preventDefault();
-    const t = document.querySelector(a.getAttribute('href'));
-    if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  });
-});
-
-// Tabbed examples (Quickstart / JSON contract / Granular API / HTTP / CLI)
-document.querySelectorAll('.example-tabs').forEach(tabs => {
-  const buttons = tabs.querySelectorAll('.tab-btn');
-  const panels = tabs.querySelectorAll('.tab-panel');
-  buttons.forEach(btn => {
-    btn.addEventListener('click', () => {
-      const target = btn.dataset.tab;
-      buttons.forEach(b => {
-        const active = b === btn;
-        b.classList.toggle('active', active);
-        b.setAttribute('aria-selected', active ? 'true' : 'false');
-      });
-      panels.forEach(p => {
-        const show = p.dataset.panel === target;
-        p.classList.toggle('active', show);
-        p.style.display = show ? '' : 'none';
-      });
-    });
-  });
-});
 </script>
 
-<!-- Click-to-zoom modal viewer for hand-crafted diagrams. Triggered by any
-     button[data-diagram-src] on the page. Theme-matched to the page (html.light
+<!-- Click-to-zoom modal viewer for hand-crafted diagrams. Triggered by a
+     button[data-diagram-src] naming one of the page's diagrams (the DIAGRAMS
+     list below). Theme-matched to the page (html.light
      class), zoom 50–400% in 10% steps, mouse-wheel zoom, drag-to-pan, full
      keyboard support (Esc/+/-/0/Tab), focus trap, focus restore. Adapted
      from apps/agentos-live-docs/src/mermaid-zoom.js. -->
@@ -1693,17 +1608,30 @@ document.querySelectorAll('.example-tabs').forEach(tabs => {
   });
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
-  // Delegated trigger: any [data-diagram-src] element opens the modal.
+  // The diagrams this page draws. The viewer fetches a diagram and sets it
+  // inline, so it opens only these paths and never a file from any other
+  // address a data-diagram-src attribute might name.
+  var DIAGRAMS = ['/diagrams/paracosm-flow.svg'];
+  function pageDiagram(named) {
+    for (var i = 0; i < DIAGRAMS.length; i++) {
+      if (DIAGRAMS[i] === named) return DIAGRAMS[i];
+    }
+    return null;
+  }
+
+  // Delegated trigger: a [data-diagram-src] key naming one of the page's diagrams opens the modal.
   document.addEventListener('click', function (e) {
     var trigger = e.target.closest('[data-diagram-src]');
     if (!trigger) return;
+    var src = pageDiagram(trigger.getAttribute('data-diagram-src'));
+    if (!src) return;
     e.preventDefault();
     lastFocused = trigger;
-    var src = trigger.getAttribute('data-diagram-src');
     var title = trigger.getAttribute('data-diagram-title') || '';
     showModal(src, title);
   });
 })();
 </script>
+<script src="/brand/landing-sections.js?v=__PARACOSM_VERSION__"></script>
 </body>
 </html>
