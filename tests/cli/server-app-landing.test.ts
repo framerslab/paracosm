@@ -561,6 +561,12 @@ test('the privacy section says what the server keeps of a page view and for how 
 
 /** The pinned pair run the landing page replays, as the repository keeps it. */
 const pinnedRun = JSON.parse(readFileSync(resolve(root, 'src/dashboard/src/landing/pinned-run.json'), 'utf-8')) as SavedRun;
+/** The scenario files in scenarios/, as the dashboard's build reads them beside the pinned run. */
+const scenarioFiles = readdirSync(resolve(root, 'scenarios'))
+  .filter(name => name.endsWith('.json'))
+  .map(name => JSON.parse(readFileSync(resolve(root, 'scenarios', name), 'utf-8')) as unknown);
+/** Mars Genesis's own words about itself, as its scenario file states them. */
+const marsSummary = (JSON.parse(readFileSync(resolve(root, 'scenarios/mars.json'), 'utf-8')) as { labels: { summary: string } }).labels.summary;
 
 test('GET /landing-replay.json sends the digest the dashboard build wrote from the pinned pair run', async (t) => {
   if ((await fetch(`${localSite}/sim`)).status === 503) {
@@ -571,7 +577,7 @@ test('GET /landing-replay.json sends the digest the dashboard build wrote from t
   assert.equal(res.status, 200, 'CI builds the dashboard, which writes the digest, before the tests');
   assert.match(res.headers.get('content-type') ?? '', /^application\/json/);
   const digest = await res.json() as ReturnType<typeof buildLandingReplay>;
-  assert.deepEqual(digest, buildLandingReplay(pinnedRun));
+  assert.deepEqual(digest, buildLandingReplay(pinnedRun, scenarioFiles));
 
   assert.equal(digest.session, pinnedRun.session);
   assert.equal(digest.leaders.length, 2);
@@ -588,6 +594,34 @@ test('GET /landing-replay.json sends the digest the dashboard build wrote from t
   assert.equal(digest.verdict.winnerCode, 'B');
   assert.deepEqual(digest.verdict.population, [37, 43]);
   assert.equal(digest.cost.llmCalls, 121);
+  assert.deepEqual(digest.input, { kind: 'premise', text: marsSummary }, 'the build reads what the run started from out of its scenario file');
+});
+
+test('the digest says what the pinned run started from: the team’s own preset run holds no brief, so its scenario file’s summary', () => {
+  // The pinned run is the team's own Mars Genesis run from the scenario's
+  // preset, not a visitor's: none of its frames carries a brief, so nothing
+  // a visitor typed reaches the digest the landing page shows.
+  const briefs = pinnedRun.events.filter(event => event.event === 'active_scenario' &&
+    typeof (event.data as { seedText?: unknown }).seedText === 'string');
+  assert.deepEqual(briefs, [], 'the pinned run holds no brief');
+  const scenario = pinnedRun.events.find(event => event.event === 'active_scenario')?.data as { id?: unknown } | undefined;
+  assert.equal(scenario?.id, 'mars-genesis');
+  assert.deepEqual(buildLandingReplay(pinnedRun, scenarioFiles).input, { kind: 'premise', text: marsSummary });
+});
+
+test('a run compiled from a brief carries the brief, and a run with neither a brief nor its scenario’s summary fails the build, naming the run', () => {
+  const brief = 'A colony of 30 on Mars has one year of supplies. Two commanders decide how hard to push the first greenhouse.';
+  const withBrief = (seedText: unknown): SavedRun => ({
+    ...pinnedRun,
+    events: pinnedRun.events.map(event => event.event === 'active_scenario'
+      ? { ...event, data: { ...event.data as Record<string, unknown>, seedText } }
+      : event),
+  });
+  assert.deepEqual(buildLandingReplay(withBrief(`\n  ${brief}  \n`), scenarioFiles).input, { kind: 'brief', text: brief });
+  // A replay that withholds the brief sends it as null: the scenario's own words stand.
+  assert.deepEqual(buildLandingReplay(withBrief(null), scenarioFiles).input, { kind: 'premise', text: marsSummary });
+  assert.deepEqual(buildLandingReplay(withBrief('   '), scenarioFiles).input, { kind: 'premise', text: marsSummary });
+  assert.throws(() => buildLandingReplay(pinnedRun, []), new RegExp(`${pinnedRun.session} has no brief, and its scenario file states no summary`));
 });
 
 test('the digest keeps a tied verdict from the pinned run', () => {
@@ -598,12 +632,12 @@ test('the digest keeps a tied verdict from the pinned run', () => {
       : event),
   };
 
-  const { verdict } = buildLandingReplay(tied);
+  const { verdict } = buildLandingReplay(tied, scenarioFiles);
   assert.deepEqual({ ...verdict }, { ...verdict, winner: 'Tie', winnerCode: 'tie' });
 });
 
 test('turn 0 uses the Mars Genesis roster before either commander assigns department heads', () => {
-  const replay = buildLandingReplay(pinnedRun);
+  const replay = buildLandingReplay(pinnedRun, scenarioFiles);
   const mars = builtInScenarioModule.marsScenario;
   const generated = generateInitialPopulation(replay.seed, replay.start.year, scenarioKeyPersonnel(mars), 30);
   assert.deepEqual(
@@ -615,11 +649,11 @@ test('turn 0 uses the Mars Genesis roster before either commander assigns depart
     })),
   );
   const { start: _start, ...withoutStart } = pinnedRun as SavedRun & { start?: unknown };
-  assert.throws(() => buildLandingReplay(withoutStart), /has no starting colony/);
+  assert.throws(() => buildLandingReplay(withoutStart, scenarioFiles), /has no starting colony/);
 });
 
 test('each timeline keeps the birth name recorded for a shared agent id', () => {
-  const replay = buildLandingReplay(pinnedRun);
+  const replay = buildLandingReplay(pinnedRun, scenarioFiles);
   const snapshots = pinnedRun.events
     .filter(event => event.event === 'sim')
     .map(event => event.data as { type: string; leader: string; data: { turn: number; agents?: { agentId: string; name: string }[] } });
@@ -650,10 +684,10 @@ test('the replay reports only divergences recorded in the saved frames', () => {
     }),
   });
 
-  const outcomeOnly = buildLandingReplay(withoutDifferences(['turn_start']));
+  const outcomeOnly = buildLandingReplay(withoutDifferences(['turn_start']), scenarioFiles);
   assert.ok(outcomeOnly.verdict.splitTurn);
   assert.equal(outcomeOnly.verdict.eventSplitTurn, null);
-  assert.throws(() => buildLandingReplay(withoutDifferences(['turn_start', 'outcome'])), /has no event or outcome split/);
+  assert.throws(() => buildLandingReplay(withoutDifferences(['turn_start', 'outcome']), scenarioFiles), /has no event or outcome split/);
 });
 
 test('the build refuses a pinned run that is not a pair of 6 to 8 turns, naming the run', () => {
@@ -664,12 +698,12 @@ test('the build refuses a pinned run that is not a pair of 6 to 8 turns, naming 
       ? { event: 'status', data: { ...status.data, actors: [...status.data.actors, status.data.actors[0]] } }
       : event),
   };
-  assert.throws(() => buildLandingReplay(three), new RegExp(`${pinnedRun.session} has 3 leaders`));
+  assert.throws(() => buildLandingReplay(three, scenarioFiles), new RegExp(`${pinnedRun.session} has 3 leaders`));
   const short: SavedRun = {
     ...pinnedRun,
     events: pinnedRun.events.filter(event => !(event.event === 'sim' && (event.data as { data: { turn?: number } }).data.turn! > 5)),
   };
-  assert.throws(() => buildLandingReplay(short), new RegExp(`${pinnedRun.session} has 5 turns`));
+  assert.throws(() => buildLandingReplay(short, scenarioFiles), new RegExp(`${pinnedRun.session} has 5 turns`));
 });
 
 test('the served landing page falls back to the demo when the pinned run is absent and says what a run costs', async () => {
