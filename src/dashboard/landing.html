@@ -18,18 +18,11 @@
 <meta name="twitter:title" content="Paracosm: Simulate Any What-If as Divergent Timelines">
 <meta name="twitter:description" content="Paracosm simulates any what-if as divergent timelines from one shared start. Change who leads or an event at a past turn, and an AI event director writes each timeline's crises. Open-source TypeScript, on npm.">
 <meta name="theme-color" content="#0a0806">
+<!-- The look, before first paint: the saved one, otherwise the system's
+     (siteLookScript in assets/site-header.js, the same rule on every page). -->
+__SITE_LOOK__
 <script>
-  // Apply saved theme BEFORE first paint to kill the dark-then-light
-  // (or light-then-dark) flash. Must be a synchronous inline script in
-  // the <head>; defer / module / external would all paint the dark
-  // default first. The look switch in assets/landing-replay.js reads
-  // and writes the same key; the html.light class is already correct
-  // by the time anything renders.
   (function () {
-    try {
-      var t = localStorage.getItem('paracosm-theme') || 'dark';
-      if (t === 'light') document.documentElement.classList.add('light');
-    } catch (e) {}
     // Mark JS as available so CSS can opt-in to scroll-reveal animations.
     // Without this flag, every .rv element stays opacity:0 in environments
     // where IntersectionObserver never fires (no-JS, OG/Twitter crawlers,

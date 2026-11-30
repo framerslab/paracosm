@@ -6,7 +6,9 @@
  * same sizes and places at every width, with what does not fit behind MORE.
  * The key of the page a visitor is on is marked, every link the three
  * headers carried before stays reachable, and the look a visitor picks holds
- * from page to page.
+ * from page to page. Until a visitor picks one, every page follows the
+ * system's look from its first paint. No page scrolls sideways: the docs'
+ * foot lays its links out on a phone as the landing page's foot does.
  *
  * The landing page's timelines set each role (a leader, an event, a
  * decision, an outcome, a label, a figure) in one face, size and weight.
@@ -322,6 +324,92 @@ test('the look switch changes the look, and the choice holds on the next page', 
     await context.close();
   }
 });
+
+for (const system of LOOKS) {
+  test(`with no look saved every page opens in the system's ${system} look from its first paint, and a saved look wins`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: system, reducedMotion: 'reduce' });
+    // The look the page holds when its body is first parsed, before anything
+    // paints: the early script in the head has run by then.
+    await context.addInitScript(() => {
+      const seen = new MutationObserver(() => {
+        if (!document.body) return;
+        (window as unknown as { lookAtBody?: string }).lookAtBody = document.documentElement.classList.contains('light') ? 'light' : 'dark';
+        seen.disconnect();
+      });
+      seen.observe(document, { childList: true, subtree: true });
+    });
+    try {
+      const page = await context.newPage();
+      const errors: string[] = [];
+      page.on('pageerror', error => errors.push(error.message));
+      const lookOf = () => page.evaluate(() => ({
+        now: document.documentElement.classList.contains('light') ? 'light' : 'dark',
+        atBody: (window as unknown as { lookAtBody?: string }).lookAtBody,
+        saved: localStorage.getItem('paracosm-theme'),
+      }));
+      for (const site of PAGES) {
+        await page.goto(SITE + site.path);
+        await ready(page, site);
+        const seen = await lookOf();
+        expect(seen.saved, `${site.name}: no look saved`).toBeNull();
+        expect(seen.atBody, `${site.name} paints in the system's ${system} look`).toBe(system);
+        expect(seen.now, `${site.name} opens in the system's ${system} look`).toBe(system);
+      }
+      const saved: Look = system === 'light' ? 'dark' : 'light';
+      await page.evaluate(chosen => localStorage.setItem('paracosm-theme', chosen), saved);
+      for (const site of PAGES) {
+        await page.goto(SITE + site.path);
+        await ready(page, site);
+        const seen = await lookOf();
+        expect(seen.atBody, `${site.name} paints in the saved ${saved} look`).toBe(saved);
+        expect(seen.now, `${site.name} keeps the saved ${saved} look over the system's`).toBe(saved);
+      }
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+}
+
+for (const width of [320, 390] as const) {
+  test(`the docs never scroll sideways at ${width} px, and the foot's links are full targets in readable type`, async ({ browser }) => {
+    for (const look of LOOKS) {
+      const { page, errors, context } = await open(browser, look, PAGES[2], width);
+      try {
+        const sides = await page.evaluate(() => ({ document: document.documentElement.scrollWidth, view: document.documentElement.clientWidth }));
+        expect(sides.document, `the docs at ${width} px, ${look}: the document is as wide as the viewport`).toBe(sides.view);
+        const foot = page.locator('.paracosm-docs-footer');
+        await foot.scrollIntoViewIfNeeded();
+        const links = foot.locator('a, button:not([hidden])');
+        const count = await links.count();
+        expect(count, 'the foot carries its links').toBeGreaterThanOrEqual(7);
+        for (let index = 0; index < count; index++) {
+          const link = links.nth(index);
+          const name = `the foot's ${(await link.textContent())?.trim()} at ${width} px, ${look}`;
+          await expect(link, `${name}: shown`).toBeVisible();
+          const box = (await link.boundingBox())!;
+          expect(box.height, `${name}: 44 px tall at least`).toBeGreaterThanOrEqual(44);
+          expect(box.x, `${name}: inside the left edge`).toBeGreaterThanOrEqual(0);
+          expect(box.x + box.width, `${name}: inside the right edge`).toBeLessThanOrEqual(width);
+        }
+        const small = await foot.evaluate((root) => {
+          const found: string[] = [];
+          for (const el of [root, ...Array.from(root.querySelectorAll('*'))]) {
+            const own = Array.from(el.childNodes).some(node => node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim() !== '');
+            if (!own || el.getClientRects().length === 0) continue;
+            const size = parseFloat(getComputedStyle(el).fontSize);
+            if (size < 15) found.push(`${(el.textContent ?? '').trim().slice(0, 24)}: ${size} px`);
+          }
+          return found;
+        });
+        expect(small, `the foot's words at ${width} px, ${look}: 15 px at least`).toEqual([]);
+        expect(errors).toEqual([]);
+      } finally {
+        await context.close();
+      }
+    }
+  });
+}
 
 for (const width of [1440, 390] as const) {
   test(`keyboard order through the header and focus back on MORE at ${width} px`, async ({ browser }) => {

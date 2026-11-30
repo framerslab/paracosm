@@ -72,6 +72,12 @@ export declare const FOLD_STEPS: readonly string[];
 export declare function tabHref(tab: SiteHeaderTab): string;
 /** The orbit mark, drawn in the page's own HTML and hidden from a screen reader. */
 export declare function markSvg(): string;
+/**
+ * The inline script a page's head carries so the page opens in its look
+ * before anything paints: the visitor's saved look, otherwise the system's
+ * (on the docs, TypeDoc's saved look between the two).
+ */
+export declare function siteLookScript(page: 'landing' | 'docs'): string;
 /** The skip link, the first stop of the tab order, placed before the header. */
 export declare function siteSkipHtml(target: string): string;
 /**

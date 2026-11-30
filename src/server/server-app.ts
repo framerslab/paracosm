@@ -92,7 +92,7 @@ import type { RunScope } from './stores/run-history.js';
 import { createWaitlistStore } from './stores/waitlist.js';
 import { handleWaitlistClosed } from './routes/waitlist.js';
 import { handlePublicDemoRoute } from './routes/public-demo.js';
-import { freeRuns, NO_FREE_RUNS, SERVER_KEYS, siteHeaderHtml, siteSkipHtml, type SiteHeaderState } from '../../assets/site-header.js';
+import { freeRuns, NO_FREE_RUNS, SERVER_KEYS, siteHeaderHtml, siteLookScript, siteSkipHtml, type SiteHeaderState } from '../../assets/site-header.js';
 import { handlePlatformApiRoute } from './routes/platform-api.js';
 import { validateForkSetupPreconditions } from './fork-preconditions.js';
 import { fetchSeedFromUrl } from '../cli/fetch-seed-url.js';
@@ -5282,7 +5282,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         const page = readFileSync(landingPath, 'utf-8').replace(
           /__PARACOSM_VERSION__/g,
           PARACOSM_VERSION,
-        ).replaceAll('__SITE_SKIP__', () => siteSkipHtml('lp-title'))
+        ).replaceAll('__SITE_LOOK__', () => siteLookScript('landing'))
+          .replaceAll('__SITE_SKIP__', () => siteSkipHtml('lp-title'))
           .replaceAll('__SITE_HEADER__', () => header)
           .replaceAll('__VISITOR_KEY_IDLE_MINUTES__', String(visitorKeyIdleMinutes))
           .replaceAll('__LANDING_RUN_HREF__', runHref)
@@ -5371,13 +5372,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             // Add our CSS override + fonts + favicon + inline mobile styles
             html = html.replace('</head>',
               `<link rel="icon" href="/favicon.png" sizes="32x32"><link rel="icon" type="image/svg+xml" href="/icon.svg"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link href="/brand/fonts/fonts.css" rel="stylesheet"><link rel="stylesheet" href="/docs/assets/paracosm-override.css"><link rel="stylesheet" href="/brand/site-header.css?v=${PARACOSM_VERSION}">
-<script>
-// The look a visitor chose on any page holds here: paracosm-theme first,
-// then the docs' own choice, then the system's.
-(function(){var r=document.documentElement,s=null,t=null;try{s=localStorage.getItem('paracosm-theme');t=localStorage.getItem('tsd-theme')}catch(e){}
-if(s==='light'||s==='dark'){try{localStorage.setItem('tsd-theme',s)}catch(e){}}else{s=(t==='light'||t==='dark')?t:(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}
-r.dataset.theme=s;r.classList.toggle('light',s==='light');r.style.colorScheme=s;})();
-</script>
+${siteLookScript('docs')}
 <style>
 @media(max-width:1100px){
   header.tsd-page-toolbar{height:0!important;overflow:hidden!important;visibility:hidden!important;padding:0!important;margin:0!important;border:none!important}
@@ -5451,7 +5446,7 @@ if (bar) mountSiteHeader(bar);
     <a href="https://frame.dev">Frame</a>
     <a href="/#privacy">Privacy</a>${siteAnalytics ? '\n    <button type="button" class="pdf-consent" data-consent-open hidden>Analytics choices</button>' : ''}
   </div>
-  <span><span style="font-family:'JetBrains Mono','SF Mono',Menlo,monospace;font-weight:700;letter-spacing:.08em;font-size:10px">PARA<span style="color:#e8b44a">COSM</span></span> &middot; Apache-2.0 &middot; <a href="https://frame.dev">Frame.dev</a></span>
+  <span><span style="font-family:'JetBrains Mono','SF Mono',Menlo,monospace;font-weight:700;letter-spacing:.08em">PARA<span style="color:#e8b44a">COSM</span></span> &middot; Apache-2.0 &middot; <a href="https://frame.dev">Frame.dev</a></span>
 </div></body>`);
             res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-cache' });
             res.end(siteAnalytics ? withSiteAnalytics(html, analyticsPage(req)) : html);

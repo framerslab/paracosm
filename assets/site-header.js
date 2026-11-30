@@ -194,6 +194,27 @@ function statusInner(state) {
     `<span class="sh-sr">${isFreeDemoState(state) ? ' ' + esc(HEADER_WORDS.statusLine) : ''}</span>`;
 }
 
+/**
+ * The look a page opens in, set by an inline script in its head before
+ * anything paints: a look the visitor saved with the switch (`paracosm-theme`)
+ * wins on every page; with none saved the page follows the system's look. On
+ * the docs (`page` is `docs`) TypeDoc's own saved look (`tsd-theme`) comes
+ * between the two, and a saved look is copied to it, so TypeDoc keeps the
+ * same one. The look switch below writes the same keys. The dashboard's
+ * index.html runs the same rule from src/dashboard/src/theme/look.ts.
+ */
+export function siteLookScript(page) {
+  const docs = page === 'docs';
+  return '<script>(function(){var r=document.documentElement,s=null,t=null;' +
+    "try{s=localStorage.getItem('paracosm-theme');" + (docs ? "t=localStorage.getItem('tsd-theme');" : '') + '}catch(e){}' +
+    "if(s==='light'||s==='dark'){" + (docs ? "try{localStorage.setItem('tsd-theme',s)}catch(e){}" : '') + '}' +
+    "else{s=(t==='light'||t==='dark')?t:(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}" +
+    (docs ? 'r.dataset.theme=s;' : '') +
+    "r.classList.toggle('light',s==='light');r.style.colorScheme=s;" +
+    "var m=document.querySelector('meta[name=\"theme-color\"]');if(m)m.setAttribute('content',s==='light'?'#f0e6d2':'#0a0806');" +
+    '})();</script>';
+}
+
 /** The skip link, the first stop of the tab order, placed before the header. */
 export function siteSkipHtml(target) {
   return `<a class="sh-skip" href="#${esc(target)}">${esc(HEADER_WORDS.skip)}</a>`;

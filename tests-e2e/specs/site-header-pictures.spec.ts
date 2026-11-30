@@ -1,7 +1,8 @@
 /**
  * Pictures of the header over the landing page, the dashboard and the API
  * docs at 390 and 1,440 px in both looks, at 2x, for a pull request's
- * before and after. It runs only when SITE_HEADER_CAPTURE names the phase
+ * before and after; the landing page at 390 px with no look saved and the
+ * system's look light; and the docs' foot at 320 and 390 px. It runs only when SITE_HEADER_CAPTURE names the phase
  * (`before` or `after`); .github/workflows/site-header-pictures.yml runs it
  * on the base and on the head and keeps the pictures as artifacts.
  */
@@ -40,4 +41,35 @@ for (const [name, path] of PAGES) {
       });
     }
   }
+}
+
+test('the landing page at 390 px with no look saved and the system\'s look light', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 900 }, deviceScaleFactor: 2, colorScheme: 'light', reducedMotion: 'reduce' });
+  try {
+    const page = await context.newPage();
+    await page.goto(SITE + '/');
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await page.waitForTimeout(1_000);
+    mkdirSync(OUT, { recursive: true });
+    await page.screenshot({ path: `${OUT}/${PHASE}-landing-390-system-light.png` });
+  } finally {
+    await context.close();
+  }
+});
+
+for (const width of [320, 390]) {
+  test(`the docs' foot at ${width} px`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 2, colorScheme: 'dark', reducedMotion: 'reduce' });
+    try {
+      const page = await context.newPage();
+      await page.goto(SITE + '/docs');
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await page.waitForTimeout(1_000);
+      mkdirSync(OUT, { recursive: true });
+      await page.screenshot({ path: `${OUT}/${PHASE}-docs-foot-${width}.png` });
+    } finally {
+      await context.close();
+    }
+  });
 }
