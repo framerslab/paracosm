@@ -700,3 +700,78 @@ test('a page shown again from the back-forward cache reads the free runs left ag
     await context.close();
   }
 });
+
+test('the status keeps its ask for the key field while Forget my keys waits for the server', async ({ browser }) => {
+  // Review of #391: Forget my keys disables the key fields until the server
+  // answers, so a status pressed meanwhile lost its focus for good.
+  const context = await browser.newContext({ viewport: { width: 1440, height: 844 }, reducedMotion: 'reduce' });
+  try {
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    let release: () => void = () => {};
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await page.route('**/forget-keys', async route => {
+      await held;
+      await route.continue();
+    });
+    await page.goto(SITE + '/sim?tab=settings');
+    await ready(page, PAGES[1]);
+    const field = page.locator('#key-openai');
+    await expect(field).toBeVisible({ timeout: 20_000 });
+    await page.getByRole('button', { name: 'Forget my keys', exact: true }).click();
+    await expect(field).toBeDisabled();
+    await page.locator('#root .sh-bar .sh-status').click();
+    await expect(field).not.toBeFocused();
+    release();
+    await expect(field).toBeEnabled();
+    await expect(field, 'the key field has focus once the server answers').toBeFocused();
+    expect(errors, 'no page error').toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+test('of two reads of the free runs left, the newer answer stands', async ({ browser }) => {
+  // Review of #391: each return from the back-forward cache reads the free
+  // runs left, and an older answer that arrived last put back a spent run.
+  // The two answers come from the test, so no run is spent.
+  const visitor = { 'x-real-ip': `192.0.2.${146 + test.info().retry}` };
+  const context = await browser.newContext({ viewport: { width: 1440, height: 844 }, reducedMotion: 'reduce', extraHTTPHeaders: visitor });
+  try {
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(SERVERS.demo + '/');
+    const status = page.locator('.sh-bar .sh-status .sh-long');
+    await expect(status).toHaveText('Free demo: 1 run left today', { timeout: 20_000 });
+    let releaseOlder: () => void = () => {};
+    const older = new Promise<void>(resolve => { releaseOlder = resolve; });
+    let reads = 0;
+    let olderAnswered = false;
+    await page.route('**/rate-limit', async route => {
+      reads += 1;
+      if (reads === 1) {
+        await older;
+        await route.fulfill({ json: { remaining: 1, limit: 1 } });
+        olderAnswered = true;
+        return;
+      }
+      await route.fulfill({ json: { remaining: 0, limit: 1 } });
+    });
+    const showAgain = () => page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await showAgain();
+    await expect.poll(() => reads).toBe(1);
+    await showAgain();
+    await expect(status).toHaveText('Free demo: no run left today');
+    releaseOlder();
+    await expect.poll(() => olderAnswered).toBe(true);
+    // Let the page take the older answer before the count is read again.
+    await page.waitForTimeout(500);
+    await settle(page);
+    await expect(status, 'the newer answer stands').toHaveText('Free demo: no run left today');
+    expect(errors, 'no page error').toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
