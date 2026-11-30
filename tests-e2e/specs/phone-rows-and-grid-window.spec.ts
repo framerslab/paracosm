@@ -658,7 +658,8 @@ test('on a screen too short for the Export menu below its key, every action stan
   await painted(page);
   const read = await page.evaluate(() => {
     const key = document.querySelector('[aria-label="Export options"]')!.getBoundingClientRect();
-    const menu = document.querySelector('[role="menu"]') as HTMLElement;
+    // The Export menu, not the header's MORE menu, which waits hidden in the page.
+    const menu = document.querySelector('[role="menu"]:not(.sh-menu)') as HTMLElement;
     const box = menu.getBoundingClientRect();
     return {
       height: window.innerHeight,
@@ -819,7 +820,7 @@ test('the open Export menu stays by its key when the toolbar moves with nothing 
   await painted(page);
   const where = () => page.evaluate(() => {
     const key = document.querySelector('[aria-label="Export options"]')!.getBoundingClientRect();
-    const menu = document.querySelector('[role="menu"]')!.getBoundingClientRect();
+    const menu = document.querySelector('[role="menu"]:not(.sh-menu)')!.getBoundingClientRect();
     return { keyTop: key.top, keyBottom: key.bottom, menuTop: menu.top, menuBottom: menu.bottom };
   });
   const before = await where();

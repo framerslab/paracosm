@@ -36,61 +36,12 @@ export const OPEN_RUN_FILE_HINT = 'A run you saved with Save in the run actions 
 /** Settings group for resetting dashboard and server data. */
 export const STORED_DATA = 'Stored data';
 
-/** The name of the header's How it works key. */
-export { HOW_IT_WORKS } from '../quickstart/first-screen/words';
-/** The name of the wordmark's link to the landing page. */
-export const HOME_NAME = 'Paracosm home';
-/** The look switch's name while the page is dark. */
-export const SWITCH_TO_LIGHT = 'Switch to light look';
-/** The look switch's name while the page is light. */
-export const SWITCH_TO_DARK = 'Switch to dark look';
-/** The payer state when the visitor saved a provider key: it runs on that key. */
-export const OWN_KEYS = { long: 'Your API key', short: 'Your key' };
-/** The payer state on a server that runs on its own keys. */
-export const SERVER_KEYS = { long: "This server's API keys", short: 'Server keys' };
-/** The quota state once the hosted demo's free run for the day is used. */
-export const NO_FREE_RUNS = { long: 'Free demo: no run left today', short: 'No free run' };
-/** The quota words for a positive run count. */
-export function freeRuns(remaining: number) {
-  const runs = remaining === 1 ? 'run' : 'runs';
-  return { long: `Free demo: ${remaining} ${runs} left today`, short: `${remaining} free ${runs}` };
-}
-
-/** The name of the header's tab row and of its More menu. */
-export const SECTIONS = 'Sections';
-/** The label of the key that opens the More menu. */
-export const MORE = 'More';
-/** The name of the tab row's arrow key that scrolls back. */
-export const PREVIOUS_SECTIONS = 'Previous sections';
-/** The name of the tab row's arrow key that scrolls on. */
-export const NEXT_SECTIONS = 'Next sections';
-/** Each tab's name, as the tab row and the More menu show it. */
-export const TAB_NAMES = {
-  quickstart: 'Run',
-  sim: 'Watch',
-  reports: 'Reports',
-  studio: 'Studio',
-  viz: 'Visualization',
-  chat: 'Chat',
-  library: 'Library',
-  settings: 'Settings',
-  about: 'About',
-} as const;
-/** The line under each tab's name in the More menu. */
-export const MORE_TAB_LINES = {
-  studio: 'Open run files and branch a run.',
-  viz: 'Everyone in the run, drawn as a living map.',
-  chat: 'Talk with a character from the run.',
-  library: 'Your saved runs.',
-  settings: 'Leaders, models and your own API key.',
-  about: 'What Paracosm is.',
-} as const;
-const MORE_LINK_LINES = ['The API reference and guides.', 'The source code.', 'The package to install.'];
-/** The package's links below the More menu's rule, each with its line. */
-export const PACKAGE_LINKS = FOOT_LINKS.slice(0, 3).map((link, index) => ({
-  ...link,
-  description: MORE_LINK_LINES[index],
-}));
+/**
+ * The header's words, the visitor's states and the tabs' names come from the
+ * one header of every page (assets/site-header.js), which the landing page
+ * and the API docs show too.
+ */
+export { MORE_TAB_LINES, NO_FREE_RUNS, OWN_KEYS, SERVER_KEYS, TAB_NAMES, freeRuns } from '../../../../../assets/site-header.js';
 
 /** Watch your last run again, and a failed tab's Try again key with its busy label. */
 export { WATCH_LAST_RUN, TRY_AGAIN, trying as TRYING } from '../quickstart/first-screen/words';

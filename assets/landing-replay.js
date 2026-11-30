@@ -1,6 +1,7 @@
 /**
- * The landing page's first screen: the look switch, the install line's copy
- * key, the landing page's count events, and the replay of one saved pair run.
+ * The landing page's first screen: the install line's copy key, the landing
+ * page's count events (the look switch's among them: the header,
+ * assets/site-header.js, sets the look), and the replay of one saved pair run.
  *
  * The replay draws both timelines of the run from the digest the dashboard's
  * build writes (src/dashboard/src/landing/replayDigest.ts), which the server
@@ -74,50 +75,14 @@
     send('lp_copy', { what: 'install', result: detail.fields.result === 'copied' ? 'copied' : 'refused' }, true);
   });
 
-  // ----------------------------------------------------------- skip link
-
-  var skip = doc.querySelector('.lp-skip');
-  var title = doc.getElementById('lp-title');
-  if (skip && title) {
-    skip.addEventListener('click', function (event) {
-      event.preventDefault();
-      title.focus();
-      title.scrollIntoView({ block: 'start' });
-    });
-  }
-
   // --------------------------------------------------------- look switch
 
-  var lookKey = doc.getElementById('theme-toggle');
-  var lookNote = doc.querySelector('.lp-look-note');
-  var lookNoteTimer = 0;
-
-  function showLook(look) {
-    root.classList.toggle('light', look === 'light');
-    root.style.colorScheme = look;
-    var meta = doc.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', look === 'light' ? '#f0e6d2' : '#0a0806');
-    if (lookKey) {
-      lookKey.textContent = look === 'dark' ? '☀' : '☽';
-      lookKey.setAttribute('aria-label', look === 'dark' ? 'Switch to the light look' : 'Switch to the dark look');
-    }
-  }
-
-  showLook(root.classList.contains('light') ? 'light' : 'dark');
-  if (lookKey) {
-    lookKey.addEventListener('click', function () {
-      var next = root.classList.contains('light') ? 'dark' : 'light';
-      showLook(next);
-      var kept = true;
-      try { localStorage.setItem('paracosm-theme', next); } catch (error) { kept = false; }
-      if (!kept && lookNote) {
-        lookNote.textContent = 'This browser did not keep the look. It holds until you leave this page.';
-        clearTimeout(lookNoteTimer);
-        lookNoteTimer = setTimeout(function () { lookNote.textContent = ''; }, 4000);
-      }
-      send('lp_look', { to: next }, false);
-    });
-  }
+  // The header (assets/site-header.js) sets the look; the landing page counts
+  // the change as its own event.
+  doc.addEventListener('paracosm:look', function (event) {
+    var to = event.detail && event.detail.to;
+    if (to === 'light' || to === 'dark') send('lp_look', { to: to }, false);
+  });
 
   // -------------------------------------------------------- install line
 
@@ -471,7 +436,7 @@
   }
 
   function watchForPause(begin) {
-    var header = doc.querySelector('.lp-bar');
+    var header = doc.querySelector('.sh-bar');
     var watch = typeof IntersectionObserver === 'function' ? new IntersectionObserver(check, { threshold: 1 }) : null;
     var covers = typeof ResizeObserver === 'function' ? new ResizeObserver(check) : null;
 

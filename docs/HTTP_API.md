@@ -434,7 +434,7 @@ The body holds exactly `n`, `u` and `p`. `n` is one of the fourteen names below.
 | `qs_pair_switch` | The narrow layout shows the other leader of a pair | `to`: `1`, `2` | No |
 | `qs_prompt_open` | A written leader’s full prompt opens | `side`: `left`, `right` | Yes |
 | `tab_change` | A visitor picks a different section in the header's section row or its More menu; links inside a page that open another section are not counted | `to`: `quickstart`, `sim`, `reports`, `studio`, `viz`, `chat`, `library`, `settings`, `about` | No |
-| `lp_demo_open` | The landing page's Run a what-if key, the header's Demo link or the replay's link to the demo opens `/sim` | `from`: `hero`, `header`, `closing`, `replay`, `size`. `state`: `run_left`, `no_run_left`, `unknown` | Yes |
+| `lp_demo_open` | The landing page's Run a what-if key, the header's Run key on the landing page or the replay's link to the demo opens `/sim` | `from`: `hero`, `header`, `closing`, `replay`, `size`. `state`: `run_left`, `no_run_left`, `unknown` | Yes |
 | `lp_copy` | A press of a copy key on the landing page | `what`: `install`, `example`, `fork`. `result`: `copied`, `refused` | Yes |
 | `lp_replay` | The landing page's saved-run replay starts by itself, is played, paused or stepped, reaches the verdict, or is played again | `action`: `auto_start`, `play`, `pause`, `step`, `end`, `again`. `motion`: `full`, `reduced` | Yes |
 | `lp_look` | The landing page's look switch | `to`: `light`, `dark` | No |
