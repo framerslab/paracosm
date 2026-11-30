@@ -609,6 +609,21 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
       setState(prev => ({
         ...prev, ...emptyRun(), runKey: null, replayDone: false, loadedRuns: prev.loadedRuns + 1,
       }));
+    } else if (!replaySessionId && typeof connectedSourceRef.current === 'string' && !shownFromFileRef.current) {
+      // Leaving a saved replay for the live feed (Leave the replay, or Back
+      // past it): the page holds none of the replay's run, its verdict and
+      // its end included, as a fresh page that opens the live feed holds
+      // none, until the feed names a run of its own. A run the visitor
+      // loaded from a file over the replay is theirs, and stays until then.
+      connectedSourceRef.current = null;
+      pendingStopRef.current = null;
+      retainedStopRef.current = null;
+      runKeyRef.current = null;
+      runScenarioIdRef.current = null;
+      seenEventKeysRef.current.clear();
+      setState(prev => ({
+        ...prev, ...emptyRun(), status: 'connecting', runKey: null, replayDone: false, loadedRuns: prev.loadedRuns + 1,
+      }));
     }
 
     /**
@@ -709,8 +724,9 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
         // subsequent truly-live events can toast.
         //
         // A source switch resets the event history and Chat identity.
-        // Keep the displayed outcome if the feed is empty. The next
-        // active_scenario frame is what replaces it with a new run.
+        // A run loaded from a file keeps its outcome if the feed is empty;
+        // the next active_scenario frame is what replaces it with a new run.
+        // A saved replay's run was dropped when the page left the replay.
         if (connectCount === 1) {
           const newSource = connectedSourceRef.current !== replaySessionId || shownFromFileRef.current;
           connectedSourceRef.current = replaySessionId;
@@ -1134,6 +1150,13 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
   const ownRunElsewhere = state.ownRunScenarioId !== null && state.ownRunScenarioId !== scenarioId;
   const ownRun: OwnRun | null = state.heldOwnRun
     ?? (ownRunElsewhere ? { events: state.events, isComplete: state.isComplete, validationFallbacks: state.validationFallbacks } : null);
-  const shown = ownRunElsewhere ? { ...state, ...NO_RUN, providerError: state.providerError } : state;
+  // The render that follows the page's leaving a saved replay comes before
+  // the connection effect drops the replay's run. That render shows what the
+  // effect will leave, so no view takes the replay's run for a new one (the
+  // playhead would write its turn back into the address).
+  const leavingReplay = !replaySessionId && typeof connectedSourceRef.current === 'string' && !shownFromFileRef.current;
+  const shown = leavingReplay
+    ? { ...state, ...NO_RUN, status: 'connecting' as const, runKey: null, replayDone: false, loadedRuns: state.loadedRuns + 1 }
+    : ownRunElsewhere ? { ...state, ...NO_RUN, providerError: state.providerError } : state;
   return { ...shown, ownRun, reset, stopRun, loadEvents, followRun, leaveOwnRun };
 }
