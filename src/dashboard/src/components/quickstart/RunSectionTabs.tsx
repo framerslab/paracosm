@@ -6,6 +6,10 @@
  * hides shows a dot and says "draft kept". From Start's press until the run
  * opens or fails, both tabs are unavailable.
  *
+ * A choice of the other tab, by press or by key, sends one `mk_tab` event
+ * with that tab's fixed name. A press of the chosen tab, a locked row, and a
+ * tab the address or the page restores send none.
+ *
  * From 1,100 px the row names the chosen tab's run at its right, outside
  * the tablist: the scenario and its leaders, and from 1,440 px its turns and
  * time as well.
@@ -13,6 +17,7 @@
  * @module paracosm/dashboard/quickstart/RunSectionTabs
  */
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { sendEvent } from '../../analytics/send';
 import { RUN_SECTIONS, type RunSection } from '../../tab-routing';
 import styles from './RunSectionTabs.module.scss';
 
@@ -72,6 +77,7 @@ export function RunSectionTabs({ section, onSection, locked, drafts, line }: Run
 
   const choose = (next: RunSection) => {
     if (locked || next === section) return;
+    sendEvent('mk_tab', { to: next });
     onSection(next);
   };
 
