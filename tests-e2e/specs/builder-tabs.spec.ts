@@ -352,6 +352,9 @@ tabsTest('Run settings opens Settings on the real Simulation fields', async ({ p
   // A slow phone's processor: the tab loads, renders and settles over seconds, as it does on a busy device.
   const cpu = await page.context().newCDPSession(page);
   await cpu.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  // The answers Settings asks for as it opens, which may disable or redraw its fields.
+  const answers = Promise.all(['/admin-config', '/scenarios'].map((path) =>
+    page.waitForResponse((response) => new URL(response.url()).pathname === path)));
   await page.goto('/sim?tab=settings&focus=run-settings');
   const fields = page.locator('#run-settings');
   await expect(fields).toContainText('Turns');
@@ -363,9 +366,24 @@ tabsTest('Run settings opens Settings on the real Simulation fields', async ({ p
   });
   await expect.poll(focusAt).toBe('in the Simulation settings');
   await expect(fields).toBeInViewport();
-  // It stays there once the tab has settled, until the visitor moves it.
-  await page.waitForLoadState('networkidle');
-  await expect.poll(focusAt).toBe('in the Simulation settings');
+  // It stays there once the tab has settled, until the visitor moves it: both answers in and the panel unchanged for half a second.
+  await answers;
+  await page.locator('#tabpanel-settings').evaluate((panel) => new Promise<void>((resolve) => {
+    let quiet = window.setTimeout(done, 500);
+    const watch = new MutationObserver(() => {
+      window.clearTimeout(quiet);
+      quiet = window.setTimeout(done, 500);
+    });
+    const cap = window.setTimeout(done, 15_000);
+    watch.observe(panel, { subtree: true, childList: true, attributes: true, characterData: true });
+    function done() {
+      watch.disconnect();
+      window.clearTimeout(quiet);
+      window.clearTimeout(cap);
+      resolve();
+    }
+  }));
+  expect(await focusAt()).toBe('in the Simulation settings');
   await cpu.send('Emulation.setCPUThrottlingRate', { rate: 1 });
 });
 
