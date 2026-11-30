@@ -456,6 +456,32 @@ test('a MORE link that opens a new tab leaves focus on MORE', async ({ browser }
   }
 });
 
+test('a modified click on the folded How it works link closes MORE and returns focus to it', async ({ browser }) => {
+  // Review of #384: on the landing page and the docs a Cmd, Ctrl, Shift or Alt
+  // click on the folded How it works link closed the menu and left focus on no
+  // control, where every other link that opens another tab returns it to MORE.
+  for (const site of PAGES.filter(entry => entry.path !== '/sim')) {
+    const { page, errors, context } = await open(browser, 'dark', site, 320);
+    try {
+      const bar = page.locator(site.bar);
+      const more = bar.locator('.sh-more');
+      await more.click();
+      const menu = bar.getByRole('menu', { name: 'Sections' });
+      const how = menu.getByRole('menuitem', { name: 'How it works' });
+      await expect(how, `${site.name}: How it works is folded into MORE at 320 px`).toBeVisible();
+      // The header answers the click on its menu; this page listener then
+      // stops the browser from opening a tab, so only the header's answer is read.
+      await page.evaluate(() => window.addEventListener('click', event => event.preventDefault(), { once: true }));
+      await how.evaluate(link => link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true })));
+      await expect(menu).toBeHidden();
+      await expect(more, `${site.name}: focus returns to MORE`).toBeFocused();
+      expect(errors, 'no page error').toEqual([]);
+    } finally {
+      await context.close();
+    }
+  }
+});
+
 test('the mark breathes for under 5 seconds after a page loads, and never moves under reduced motion', async ({ browser }) => {
   test.setTimeout(120_000);
   const running = (page: Page, site: Site) => page.locator(site.bar + ' .sh-mark').evaluate(mark =>
