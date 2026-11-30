@@ -349,12 +349,24 @@ tabsTest('a pending Start locks both tabs until the run fails', async ({ page })
 
 tabsTest('Run settings opens Settings on the real Simulation fields', async ({ page }) => {
   await open(page, '/sim', 1440, 'light');
+  // A slow phone's processor: the tab loads, renders and settles over seconds, as it does on a busy device.
+  const cpu = await page.context().newCDPSession(page);
+  await cpu.send('Emulation.setCPUThrottlingRate', { rate: 4 });
   await page.goto('/sim?tab=settings&focus=run-settings');
   const fields = page.locator('#run-settings');
   await expect(fields).toContainText('Turns');
   // Focus is on the first Simulation setting the visitor can change, or on the settings themselves where the demo locks them.
-  await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('#run-settings')))).toBe(true);
+  const focusAt = () => page.evaluate(() => {
+    const active = document.activeElement;
+    if (active?.closest('#run-settings')) return 'in the Simulation settings';
+    return `on ${active ? active.tagName.toLowerCase() + (active.id ? '#' + active.id : '') : 'nothing'}`;
+  });
+  await expect.poll(focusAt).toBe('in the Simulation settings');
   await expect(fields).toBeInViewport();
+  // It stays there once the tab has settled, until the visitor moves it.
+  await page.waitForLoadState('networkidle');
+  await expect.poll(focusAt).toBe('in the Simulation settings');
+  await cpu.send('Emulation.setCPUThrottlingRate', { rate: 1 });
 });
 
 tabsTest('the row is one row from 320 px, grows only in height at 200 per cent text, and names the run from 1,100 px', async ({ page }) => {
