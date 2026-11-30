@@ -131,6 +131,9 @@ const MAX_FOLD = FOLD_STEPS.length;
 
 const BREATH_MS = 4500;
 
+/** The ground of each look, which the browser's bar takes (src/dashboard/src/theme/look.ts). */
+const LOOK_GROUND = Object.freeze({ light: '#f0e6d2', dark: '#0a0806' });
+
 function esc(value) {
   return String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
@@ -189,6 +192,27 @@ function statusInner(state) {
     `<span class="sh-status-words" aria-live="polite" aria-atomic="true"><span class="sh-long">${esc(long)}</span><span class="sh-short">${esc(short)}</span></span>` +
     '</span>' +
     `<span class="sh-sr">${isFreeDemoState(state) ? ' ' + esc(HEADER_WORDS.statusLine) : ''}</span>`;
+}
+
+/**
+ * The look a page opens in, set by an inline script in its head before
+ * anything paints: a look the visitor saved with the switch (`paracosm-theme`)
+ * wins on every page; with none saved the page follows the system's look. On
+ * the docs (`page` is `docs`) TypeDoc's own saved look (`tsd-theme`) comes
+ * between the two, and a saved look is copied to it, so TypeDoc keeps the
+ * same one. The look switch below writes the same keys. The dashboard's
+ * index.html runs the same rule from src/dashboard/src/theme/look.ts.
+ */
+export function siteLookScript(page) {
+  const docs = page === 'docs';
+  return '<script>(function(){var r=document.documentElement,s=null,t=null;' +
+    "try{s=localStorage.getItem('paracosm-theme');" + (docs ? "t=localStorage.getItem('tsd-theme');" : '') + '}catch(e){}' +
+    "if(s==='light'||s==='dark'){" + (docs ? "try{localStorage.setItem('tsd-theme',s)}catch(e){}" : '') + '}' +
+    "else{s=(t==='light'||t==='dark')?t:(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}" +
+    (docs ? 'r.dataset.theme=s;' : '') +
+    "r.classList.toggle('light',s==='light');r.style.colorScheme=s;" +
+    "var m=document.querySelector('meta[name=\"theme-color\"]');if(m)m.setAttribute('content',s==='light'?'#f0e6d2':'#0a0806');" +
+    '})();</script>';
 }
 
 /** The skip link, the first stop of the tab order, placed before the header. */
@@ -274,6 +298,7 @@ export function mountSiteHeader(bar, hooks) {
   const longWords = status.querySelector('.sh-long')?.textContent || '';
   let state = longWords ? { long: longWords, short: status.querySelector('.sh-short')?.textContent || '' } : null;
   let fold = 0;
+  let showing = '';
   let open = false;
   let frame = 0;
   let noteTimer = 0;
@@ -310,6 +335,11 @@ export function mountSiteHeader(bar, hooks) {
     return row.scrollWidth <= row.clientWidth + 1;
   }
 
+  /** Which of the controls MORE's menu can hold the row shows, as one word. */
+  function rowShows() {
+    return [status, how, key('reports'), key('sim')].map((element) => (shown(element) ? '1' : '0')).join('');
+  }
+
   /** Folds the row by steps until it fits, at MORE's name and then at the word More. */
   function foldToFit(plain) {
     for (let step = 0; step <= MAX_FOLD; step++) {
@@ -336,7 +366,11 @@ export function mountSiteHeader(bar, hooks) {
     }
     updateArrows();
     bar.dataset.measured = '';
-    if (open && fold !== before) close(focusInMenu());
+    // The window's width folds controls too, by the stylesheet alone: an open
+    // menu built before the row changed would lack what the row now holds back.
+    const now = rowShows();
+    if (open && (fold !== before || now !== showing)) close(focusInMenu());
+    showing = now;
   }
 
   function schedule() {
@@ -583,15 +617,18 @@ export function mountSiteHeader(bar, hooks) {
     return root.classList.contains('light') ? 'light' : 'dark';
   }
 
+  /** Labels the look switch and gives the browser's bar the look's ground, when the page opens and on every change. */
   function labelLook() {
-    look.setAttribute('aria-label', lookNow() === 'dark' ? HEADER_WORDS.switchToLight : HEADER_WORDS.switchToDark);
+    const now = lookNow();
+    look.setAttribute('aria-label', now === 'dark' ? HEADER_WORDS.switchToLight : HEADER_WORDS.switchToDark);
+    doc.querySelector('meta[name="theme-color"]')?.setAttribute('content', LOOK_GROUND[now]);
   }
 
   function setLook(to) {
     root.classList.toggle('light', to === 'light');
     root.style.colorScheme = to;
     if (root.hasAttribute('data-theme')) root.dataset.theme = to;
-    doc.querySelector('meta[name="theme-color"]')?.setAttribute('content', to === 'light' ? '#f0e6d2' : '#0a0806');
+    doc.querySelector('meta[name="theme-color"]')?.setAttribute('content', LOOK_GROUND[to]);
     let kept = true;
     try {
       win.localStorage.setItem('paracosm-theme', to);
@@ -720,12 +757,34 @@ export function mountSiteHeader(bar, hooks) {
   // The server writes the status of the pages it serves whole (the landing
   // page, the docs) without the key a visitor saved in this browser, which
   // pays first, as on the dashboard. Read again when the browser shows the
-  // page from its back-forward cache, after a visit to Settings.
+  // page from its back-forward cache, after a visit to Settings; on the
+  // hosted demo the free runs left are read again from the server then too,
+  // since a run spent in the dashboard leaves the page's count behind.
   if (page !== 'sim') {
-    const served = state;
+    let served = state;
+    let reads = 0;
     const readKey = () => handle.update({ status: hasSavedProviderKey(win) ? OWN_KEYS : served });
+    const readRuns = () => {
+      if (!isFreeDemoState(served)) return;
+      const read = ++reads;
+      win.fetch('/rate-limit', { credentials: 'same-origin', cache: 'no-store' })
+        .then((response) => (response.ok ? response.json() : null))
+        .then((answer) => {
+          // A newer read went out after this one: its answer stands, not this older one.
+          if (read !== reads || !answer || typeof answer.remaining !== 'number') return;
+          served = answer.remaining === 0 ? NO_FREE_RUNS : freeRuns(answer.remaining);
+          readKey();
+        })
+        .catch(() => {
+          // The count the page holds stands until the server answers.
+        });
+    };
     readKey();
-    listen(win, 'pageshow', (event) => { if (event.persisted) readKey(); });
+    listen(win, 'pageshow', (event) => {
+      if (!event.persisted) return;
+      readKey();
+      readRuns();
+    });
   }
 
   return handle;

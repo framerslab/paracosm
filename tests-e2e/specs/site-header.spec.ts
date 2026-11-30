@@ -6,7 +6,9 @@
  * same sizes and places at every width, with what does not fit behind MORE.
  * The key of the page a visitor is on is marked, every link the three
  * headers carried before stays reachable, and the look a visitor picks holds
- * from page to page.
+ * from page to page. Until a visitor picks one, every page follows the
+ * system's look from its first paint. No page scrolls sideways: the docs'
+ * foot lays its links out on a phone as the landing page's foot does.
  *
  * The landing page's timelines set each role (a leader, an event, a
  * decision, an outcome, a label, a figure) in one face, size and weight.
@@ -323,6 +325,92 @@ test('the look switch changes the look, and the choice holds on the next page', 
   }
 });
 
+for (const system of LOOKS) {
+  test(`with no look saved every page opens in the system's ${system} look from its first paint, and a saved look wins`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: system, reducedMotion: 'reduce' });
+    // The look the page holds when its body is first parsed, before anything
+    // paints: the early script in the head has run by then.
+    await context.addInitScript(() => {
+      const seen = new MutationObserver(() => {
+        if (!document.body) return;
+        (window as unknown as { lookAtBody?: string }).lookAtBody = document.documentElement.classList.contains('light') ? 'light' : 'dark';
+        seen.disconnect();
+      });
+      seen.observe(document, { childList: true, subtree: true });
+    });
+    try {
+      const page = await context.newPage();
+      const errors: string[] = [];
+      page.on('pageerror', error => errors.push(error.message));
+      const lookOf = () => page.evaluate(() => ({
+        now: document.documentElement.classList.contains('light') ? 'light' : 'dark',
+        atBody: (window as unknown as { lookAtBody?: string }).lookAtBody,
+        saved: localStorage.getItem('paracosm-theme'),
+      }));
+      for (const site of PAGES) {
+        await page.goto(SITE + site.path);
+        await ready(page, site);
+        const seen = await lookOf();
+        expect(seen.saved, `${site.name}: no look saved`).toBeNull();
+        expect(seen.atBody, `${site.name} paints in the system's ${system} look`).toBe(system);
+        expect(seen.now, `${site.name} opens in the system's ${system} look`).toBe(system);
+      }
+      const saved: Look = system === 'light' ? 'dark' : 'light';
+      await page.evaluate(chosen => localStorage.setItem('paracosm-theme', chosen), saved);
+      for (const site of PAGES) {
+        await page.goto(SITE + site.path);
+        await ready(page, site);
+        const seen = await lookOf();
+        expect(seen.atBody, `${site.name} paints in the saved ${saved} look`).toBe(saved);
+        expect(seen.now, `${site.name} keeps the saved ${saved} look over the system's`).toBe(saved);
+      }
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+}
+
+for (const width of [320, 390] as const) {
+  test(`the docs never scroll sideways at ${width} px, and the foot's links are full targets in readable type`, async ({ browser }) => {
+    for (const look of LOOKS) {
+      const { page, errors, context } = await open(browser, look, PAGES[2], width);
+      try {
+        const sides = await page.evaluate(() => ({ document: document.documentElement.scrollWidth, view: document.documentElement.clientWidth }));
+        expect(sides.document, `the docs at ${width} px, ${look}: the document is as wide as the viewport`).toBe(sides.view);
+        const foot = page.locator('.paracosm-docs-footer');
+        await foot.scrollIntoViewIfNeeded();
+        const links = foot.locator('a, button:not([hidden])');
+        const count = await links.count();
+        expect(count, 'the foot carries its links').toBeGreaterThanOrEqual(7);
+        for (let index = 0; index < count; index++) {
+          const link = links.nth(index);
+          const name = `the foot's ${(await link.textContent())?.trim()} at ${width} px, ${look}`;
+          await expect(link, `${name}: shown`).toBeVisible();
+          const box = (await link.boundingBox())!;
+          expect(box.height, `${name}: 44 px tall at least`).toBeGreaterThanOrEqual(44);
+          expect(box.x, `${name}: inside the left edge`).toBeGreaterThanOrEqual(0);
+          expect(box.x + box.width, `${name}: inside the right edge`).toBeLessThanOrEqual(width);
+        }
+        const small = await foot.evaluate((root) => {
+          const found: string[] = [];
+          for (const el of [root, ...Array.from(root.querySelectorAll('*'))]) {
+            const own = Array.from(el.childNodes).some(node => node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim() !== '');
+            if (!own || el.getClientRects().length === 0) continue;
+            const size = parseFloat(getComputedStyle(el).fontSize);
+            if (size < 15) found.push(`${(el.textContent ?? '').trim().slice(0, 24)}: ${size} px`);
+          }
+          return found;
+        });
+        expect(small, `the foot's words at ${width} px, ${look}: 15 px at least`).toEqual([]);
+        expect(errors).toEqual([]);
+      } finally {
+        await context.close();
+      }
+    }
+  });
+}
+
 for (const width of [1440, 390] as const) {
   test(`keyboard order through the header and focus back on MORE at ${width} px`, async ({ browser }) => {
     for (const site of PAGES) {
@@ -589,5 +677,189 @@ test('the landing page\'s timelines set each role in one face, size and weight a
   }
   for (const [role, { face, size, weight }] of Object.entries(ROLES)) {
     expect([...(seen[role] ?? [])], `${role}: one face, size and weight on the page`).toEqual([`${face} ${size} ${weight}`]);
+  }
+});
+
+test('an open MORE menu closes when the window folds a control into it, and opens again holding it', async ({ browser }) => {
+  // Review of #384: below 840 px the stylesheet folds How it works into MORE
+  // by the window's width alone. A menu open across that width kept the rows
+  // it was built with, so How it works stood neither in the row nor in it.
+  for (const site of PAGES) {
+    const { page, errors, context } = await open(browser, 'dark', site, 1440);
+    try {
+      const bar = page.locator(site.bar);
+      const more = bar.locator('.sh-more');
+      const menu = bar.getByRole('menu', { name: 'Sections' });
+      const how = menu.getByRole('menuitem', { name: 'How it works', exact: true });
+      await expect(bar.locator('.sh-row .sh-how')).toBeVisible();
+      await more.focus();
+      await page.keyboard.press('Enter');
+      await expect(menu.getByRole('menuitem').first()).toBeFocused();
+      await expect(how).toHaveCount(0);
+      await page.setViewportSize({ width: 800, height: 844 });
+      await expect(bar.locator('.sh-row .sh-how')).toBeHidden();
+      await expect(menu, `${site.name}: the menu closes as the row folds How it works`).toBeHidden();
+      await expect(more, `${site.name}: focus returns to MORE`).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(how, `${site.name}: the menu holds How it works`).toBeVisible();
+      await page.keyboard.press('Escape');
+      expect(errors, 'no page error').toEqual([]);
+    } finally {
+      await context.close();
+    }
+  }
+});
+
+test('the browser\'s bar takes the look the visitor saved when a page opens', async ({ browser }) => {
+  // Review of #384: the landing page set the browser's bar colour only when
+  // the look switch was pressed, so a saved light look opened under a dark bar.
+  for (const look of LOOKS) {
+    for (const site of [PAGES[0], PAGES[1]]) {
+      const { page, errors, context } = await open(browser, look, site, 390);
+      try {
+        await expect(page.locator('meta[name="theme-color"]'), `${site.name}, ${look}`).toHaveAttribute('content', look === 'light' ? '#f0e6d2' : '#0a0806');
+        expect(errors, 'no page error').toEqual([]);
+      } finally {
+        await context.close();
+      }
+    }
+  }
+});
+
+test('the status takes a visitor already in Settings to the key field, from the form and from Event Log', async ({ browser }) => {
+  // Review of #384: in the dashboard the status named the key field in the
+  // address but moved nothing while Settings was open, and Event Log stayed.
+  const context = await browser.newContext({ viewport: { width: 1440, height: 844 }, reducedMotion: 'reduce' });
+  try {
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    const status = page.locator('#root .sh-bar .sh-status');
+    const field = page.locator('#key-openai');
+    for (const path of ['/sim?tab=settings', '/sim?tab=settings&sub=log']) {
+      await page.goto(SITE + path);
+      await ready(page, PAGES[1]);
+      if (path.endsWith('sub=log')) {
+        await expect(page.getByRole('tab', { name: 'Event Log', exact: true })).toHaveAttribute('aria-selected', 'true', { timeout: 20_000 });
+        await expect(field).toHaveCount(0);
+      } else {
+        await expect(field).toBeVisible({ timeout: 20_000 });
+        await expect(field).not.toBeFocused();
+      }
+      await status.click();
+      await expect(field, `${path}: the key field has focus`).toBeFocused();
+    }
+    expect(errors, 'no page error').toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+test('a page shown again from the back-forward cache reads the free runs left again', async ({ browser }) => {
+  // Review of #384: the landing page kept the count the server wrote when it
+  // first loaded, so a visitor who spent the day's free run and came Back
+  // was still offered it. Playwright's Chromium keeps no back-forward cache,
+  // so the page gets the pageshow event the browser sends on such a return.
+  test.setTimeout(120_000);
+  // An address of its own on each attempt, since an attempt spends its day's run.
+  const visitor = { 'x-real-ip': `192.0.2.${143 + test.info().retry}` };
+  const context = await browser.newContext({ viewport: { width: 1440, height: 844 }, reducedMotion: 'reduce', extraHTTPHeaders: visitor });
+  try {
+    const landing = await context.newPage();
+    const errors: string[] = [];
+    landing.on('pageerror', error => errors.push(error.message));
+    await landing.goto(SERVERS.demo + '/');
+    const status = landing.locator('.sh-bar .sh-status .sh-long');
+    await expect(status).toHaveText('Free demo: 1 run left today', { timeout: 20_000 });
+    // The day's free run, spent in the dashboard in another tab.
+    const dashboard = await context.newPage();
+    await dashboard.goto(SERVERS.demo + '/sim');
+    const start = dashboard.getByRole('button', { name: /^Start\b/i });
+    await expect(start).toBeEnabled({ timeout: 20_000 });
+    await start.click();
+    await expect(dashboard).toHaveURL(/[?&]tab=sim/);
+    await expect.poll(async () => (await (await context.request.get(SERVERS.demo + '/rate-limit', { headers: visitor })).json()).remaining, { timeout: 20_000 }).toBe(0);
+    await expect(status, 'the landing page before it is shown again').toHaveText('Free demo: 1 run left today');
+    await landing.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await expect(status, 'the landing page shown again').toHaveText('Free demo: no run left today');
+    expect(errors, 'no page error').toEqual([]);
+  } finally {
+    await context.request.post(SERVERS.demo + '/clear', { headers: visitor }).catch(() => undefined);
+    await context.close();
+  }
+});
+
+test('the status keeps its ask for the key field while Forget my keys waits for the server', async ({ browser }) => {
+  // Review of #391: Forget my keys disables the key fields until the server
+  // answers, so a status pressed meanwhile lost its focus for good.
+  const context = await browser.newContext({ viewport: { width: 1440, height: 844 }, reducedMotion: 'reduce' });
+  try {
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    let release: () => void = () => {};
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await page.route('**/forget-keys', async route => {
+      await held;
+      await route.continue();
+    });
+    await page.goto(SITE + '/sim?tab=settings');
+    await ready(page, PAGES[1]);
+    const field = page.locator('#key-openai');
+    await expect(field).toBeVisible({ timeout: 20_000 });
+    await page.getByRole('button', { name: 'Forget my keys', exact: true }).click();
+    await expect(field).toBeDisabled();
+    await page.locator('#root .sh-bar .sh-status').click();
+    await expect(field).not.toBeFocused();
+    release();
+    await expect(field).toBeEnabled();
+    await expect(field, 'the key field has focus once the server answers').toBeFocused();
+    expect(errors, 'no page error').toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+test('of two reads of the free runs left, the newer answer stands', async ({ browser }) => {
+  // Review of #391: each return from the back-forward cache reads the free
+  // runs left, and an older answer that arrived last put back a spent run.
+  // The two answers come from the test, so no run is spent.
+  const visitor = { 'x-real-ip': `192.0.2.${146 + test.info().retry}` };
+  const context = await browser.newContext({ viewport: { width: 1440, height: 844 }, reducedMotion: 'reduce', extraHTTPHeaders: visitor });
+  try {
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(SERVERS.demo + '/');
+    const status = page.locator('.sh-bar .sh-status .sh-long');
+    await expect(status).toHaveText('Free demo: 1 run left today', { timeout: 20_000 });
+    let releaseOlder: () => void = () => {};
+    const older = new Promise<void>(resolve => { releaseOlder = resolve; });
+    let reads = 0;
+    let olderAnswered = false;
+    await page.route('**/rate-limit', async route => {
+      reads += 1;
+      if (reads === 1) {
+        await older;
+        await route.fulfill({ json: { remaining: 1, limit: 1 } });
+        olderAnswered = true;
+        return;
+      }
+      await route.fulfill({ json: { remaining: 0, limit: 1 } });
+    });
+    const showAgain = () => page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await showAgain();
+    await expect.poll(() => reads).toBe(1);
+    await showAgain();
+    await expect(status).toHaveText('Free demo: no run left today');
+    releaseOlder();
+    await expect.poll(() => olderAnswered).toBe(true);
+    // Let the page take the older answer before the count is read again.
+    await page.waitForTimeout(500);
+    await settle(page);
+    await expect(status, 'the newer answer stands').toHaveText('Free demo: no run left today');
+    expect(errors, 'no page error').toEqual([]);
+  } finally {
+    await context.close();
   }
 });
