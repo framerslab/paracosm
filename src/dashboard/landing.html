@@ -1270,8 +1270,9 @@ document.addEventListener('click', event => {
 });
 </script>
 
-<!-- Click-to-zoom modal viewer for hand-crafted diagrams. Triggered by any
-     button[data-diagram-src] on the page. Theme-matched to the page (html.light
+<!-- Click-to-zoom modal viewer for hand-crafted diagrams. Triggered by a
+     button[data-diagram-src] naming one of the page's diagrams (the DIAGRAMS
+     list below). Theme-matched to the page (html.light
      class), zoom 50–400% in 10% steps, mouse-wheel zoom, drag-to-pan, full
      keyboard support (Esc/+/-/0/Tab), focus trap, focus restore. Adapted
      from apps/agentos-live-docs/src/mermaid-zoom.js. -->
@@ -1614,13 +1615,25 @@ document.addEventListener('click', event => {
   });
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
-  // Delegated trigger: any [data-diagram-src] element opens the modal.
+  // The diagrams this page draws. The viewer fetches a diagram and sets it
+  // inline, so it opens only these paths and never a file from any other
+  // address a data-diagram-src attribute might name.
+  var DIAGRAMS = ['/diagrams/paracosm-flow.svg'];
+  function pageDiagram(named) {
+    for (var i = 0; i < DIAGRAMS.length; i++) {
+      if (DIAGRAMS[i] === named) return DIAGRAMS[i];
+    }
+    return null;
+  }
+
+  // Delegated trigger: a [data-diagram-src] key naming one of the page's diagrams opens the modal.
   document.addEventListener('click', function (e) {
     var trigger = e.target.closest('[data-diagram-src]');
     if (!trigger) return;
+    var src = pageDiagram(trigger.getAttribute('data-diagram-src'));
+    if (!src) return;
     e.preventDefault();
     lastFocused = trigger;
-    var src = trigger.getAttribute('data-diagram-src');
     var title = trigger.getAttribute('data-diagram-title') || '';
     showModal(src, title);
   });

@@ -159,15 +159,20 @@
     return -1;
   }
 
+  /** The key that names an example: its tab, or on a phone, where the tabs are not drawn, the examples key. */
+  function keyOf(index) {
+    return tabs[index] && tabs[index].getClientRects().length ? tabs[index] : key;
+  }
+
   /** Shows the example a fragment names and lands the examples under the header, with focus on its tab or, on a phone, on the key. */
-  function openExample(id) {
+  function openExample(id, instant) {
     var index = id ? exampleOf(id) : -1;
     if (index < 0) return false;
     show(index, false);
-    var target = tabs[index] && tabs[index].getClientRects().length ? tabs[index] : key;
+    var target = keyOf(index);
     if (target) target.focus({ preventScroll: true });
     var examples = doc.getElementById('cookbook');
-    if (examples) examples.scrollIntoView({ block: 'start', behavior: reduced ? 'instant' : 'smooth' });
+    if (examples) examples.scrollIntoView({ block: 'start', behavior: instant || reduced ? 'instant' : 'smooth' });
     return true;
   }
 
@@ -200,8 +205,20 @@
     });
     show(opened >= 0 ? opened : 0, false);
     if (opened >= 0) {
-      var examples = doc.getElementById('cookbook');
-      if (examples) examples.scrollIntoView({ block: 'start', behavior: 'instant' });
+      // Opened at an example's address: the same landing as a later move to
+      // it, without the glide. The browser's own scroll to the fragment, once
+      // the page has parsed, takes focus off the key, so it lands again on load.
+      openExample(startHash, true);
+      var landExample = function () {
+        if (window.location.hash.slice(1) !== startHash) return;
+        var focused = doc.activeElement;
+        if (focused && focused !== doc.body && focused !== keyOf(opened) && focused !== panels[opened]) return;
+        openExample(startHash, true);
+      };
+      window.addEventListener('load', function () {
+        landExample();
+        window.setTimeout(landExample, 50);
+      }, { once: true });
     }
     tabRow.addEventListener('keydown', function (event) {
       var next = -1;
