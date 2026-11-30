@@ -93,6 +93,13 @@ export function requestsSettingsKeyFocus(href: string): boolean {
 }
 
 /**
+ * The window event that asks an open Settings tab for its key form with the
+ * OpenAI key field focused: the header's status sends it, since an address
+ * change alone moves nothing in a Settings tab that is already open.
+ */
+export const SETTINGS_KEY_REQUEST = 'paracosm:settings-key';
+
+/**
  * The Settings tab with a key field focused: Anthropic's when `provider` is
  * `anthropic` (the provider that refused a visitor's key), else OpenAI's.
  */

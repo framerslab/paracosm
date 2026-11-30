@@ -11,7 +11,7 @@ import { AdminTokenField } from './AdminTokenField';
 import { LoadPriorRunsCTA } from './LoadPriorRunsCTA';
 import { EventLogPanel } from '../log/EventLogPanel';
 import { SubTabNav } from '../shared/SubTabNav';
-import { createDashboardTabHref, getDashboardTabFromHref, resolveSetupRedirectHref, setSubTabUrlParam, settingsKeyFocusField } from '../../tab-routing';
+import { createDashboardTabHref, getDashboardTabFromHref, resolveSetupRedirectHref, setSubTabUrlParam, settingsKeyFocusField, SETTINGS_KEY_REQUEST } from '../../tab-routing';
 import { emitLaunched, markScenarioSwitched, subscribeScenarioUpdates } from '../../scenario-sync';
 import type { SimEvent } from '../../hooks/useSSE';
 import {
@@ -270,6 +270,20 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
     setSubTab(next);
     setSubTabUrlParam(next === 'config' ? null : next);
   }, []);
+  // The header's status asks for the key field while this tab may already be
+  // open, on its form or on Event Log: show the form and focus the field.
+  const [keyAsked, setKeyAsked] = useState(0);
+  useEffect(() => {
+    const ask = () => {
+      handleSubTabChange('config');
+      setKeyAsked(count => count + 1);
+    };
+    window.addEventListener(SETTINGS_KEY_REQUEST, ask);
+    return () => window.removeEventListener(SETTINGS_KEY_REQUEST, ask);
+  }, [handleSubTabChange]);
+  useEffect(() => {
+    if (keyAsked) openAiField.current?.focus();
+  }, [keyAsked]);
   const scenario = useScenarioContext();
   const scenarioReady = useScenarioReady();
   const labels = useScenarioLabels();
