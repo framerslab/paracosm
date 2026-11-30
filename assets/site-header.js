@@ -334,8 +334,24 @@ export function mountSiteHeader(bar, hooks) {
     else more.setAttribute('aria-label', label.toUpperCase());
   }
 
+  /**
+   * Whether the row holds its controls inside its padding. The row's
+   * scrollWidth leaves out its end padding, so controls that run over that
+   * padding to the window's edge (a run's actions in the row) read as
+   * fitting by it alone: the controls' own edges are read too.
+   */
   function fits() {
-    return row.scrollWidth <= row.clientWidth + 1;
+    if (row.scrollWidth > row.clientWidth + 1) return false;
+    const box = row.getBoundingClientRect();
+    const style = win.getComputedStyle(row);
+    const start = box.left + parseFloat(style.paddingLeft);
+    const end = box.right - parseFloat(style.paddingRight);
+    for (const control of row.querySelectorAll(':scope > *, :scope > .sh-slot > *')) {
+      if (!shown(control) || control.classList.contains('sh-slot')) continue;
+      const edges = control.getBoundingClientRect();
+      if (edges.left < start - 1 || edges.right > end + 1) return false;
+    }
+    return true;
   }
 
   /** Which of the controls MORE's menu can hold the row shows, as one word. */
