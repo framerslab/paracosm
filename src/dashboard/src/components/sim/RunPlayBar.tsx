@@ -13,6 +13,7 @@ interface RunPlayBarProps {
   verdict?: boolean;
   turnTitle: (turn: number) => { label: string; authored: boolean };
   focusTurn: () => void;
+  focusVerdict: () => void;
 }
 
 const SPEED_KEYS: Record<RunSpeed, string> = { 0.5: 'speed_half', 1: 'speed_1', 2: 'speed_2', 4: 'speed_4' };
@@ -24,7 +25,7 @@ const INTERACTIVE = [
 ].join(',');
 
 /** The pair's arrived turns and the controls for reading them. */
-export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, verdict = false, turnTitle, focusTurn }: RunPlayBarProps) {
+export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, verdict = false, turnTitle, focusTurn, focusVerdict }: RunPlayBarProps) {
   const { selected, newest, endReady, endSeen, mode, speed, hasBack, hasForward } = playhead;
   const atEnd = selected === 'end';
   const total = Math.max(maxTurns, newest ?? 1);
@@ -52,16 +53,16 @@ export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, verdict 
     if (position !== 'end' && !received.has(position) || position === 'end' && !endReady) return;
     sendEvent('watch_turn_pick', {});
     playhead.select(position);
-    if (focus && position !== 'end') focusTurn();
+    if (position === 'end') focusVerdict();
+    else if (focus) focusTurn();
   };
 
   const step = (direction: -1 | 1, focus: boolean) => {
     if (direction === -1 ? !hasBack : !hasForward) return;
     sendEvent('watch_play', { key: direction === -1 ? 'back' : 'forward' });
-    // Forward from the last turn opens the verdict, which has no turn heading.
     const toVerdict = direction === 1 && endReady && selected === newest;
     playhead.step(direction);
-    if (focus && toVerdict) line.current?.focus({ preventScroll: true });
+    if (toVerdict) focusVerdict();
     else if (focus) focusTurn();
   };
 
@@ -80,7 +81,7 @@ export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, verdict 
     sendEvent('watch_play', { key: 'latest' });
     playhead.latest();
     if (focus && !endReady) focusTurn();
-    if (endReady) line.current?.focus({ preventScroll: true });
+    if (endReady) focusVerdict();
   };
 
   function handleKey(event: KeyboardEvent | globalThis.KeyboardEvent, slider: boolean) {

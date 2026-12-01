@@ -341,10 +341,6 @@
   min-width: 0;
 }
 
-.watchCrisisCount {
-  font-weight: 600;
-}
-
 .watchCrisis, .watchDecision {
   display: grid;
   align-content: start;
@@ -378,10 +374,6 @@
   color: var(--text-2);
 }
 
-.watchPlaceFigure {
-  font-family: var(--mono);
-}
-
 .watchChoiceRow, .watchStamp {
   display: flex;
   flex-wrap: wrap;
@@ -391,10 +383,6 @@
 
 .watchChoiceRow {
   justify-content: space-between;
-}
-
-.watchChoice {
-  font: 600 var(--font-2xl)/1.55 var(--sans);
 }
 
 .watchKey {
@@ -433,7 +421,7 @@
   .watchCrisisGroup[data-first='true'] {
     display: contents;
 
-    .watchCrisisCount { order: -2; }
+    > :global([data-type-role='section-heading']) { order: -2; }
     .watchEvents { order: -1; }
   }
 }
@@ -604,4 +592,28 @@
   gap: var(--frame-gap);
 
   p { font: 400 var(--font-read-body)/1.55 var(--sans); }
+}
+
+// The Watch turn and verdict read the same role scale at every width.
+:global([data-pair-typography]) {
+  --watch-type-body: 400 var(--font-read-body)/1.55 var(--sans);
+  --watch-type-title: 600 var(--font-read-body)/1.55 var(--sans);
+  --watch-type-decision: 600 var(--font-2xl)/1.55 var(--sans);
+  --watch-type-outcome: 600 var(--font-3xl)/1.4 var(--sans);
+  --watch-type-quiet: 400 var(--font-read)/1.4 var(--sans);
+  --watch-type-section: 600 var(--font-read)/1.4 var(--sans);
+  --watch-type-label: 400 var(--font-read)/1.4 var(--mono);
+  --watch-type-figure: 400 var(--font-read-body)/1.4 var(--mono);
+
+  :global([data-type-role='body']) { font: var(--watch-type-body); }
+  :global([data-type-role='headline']),
+  :global([data-type-role='event-title']),
+  :global([data-type-role='leader-name']),
+  :global([data-type-role='turn-title']) { font: var(--watch-type-title); }
+  :global([data-type-role='section-heading']) { font: var(--watch-type-section); }
+  :global([data-type-role='decision']) { font: var(--watch-type-decision); }
+  :global([data-type-role='outcome']) { font: var(--watch-type-outcome); }
+  :global([data-type-role='label']) { font: var(--watch-type-label); color: var(--text-2); }
+  :global([data-type-role='quiet']) { font: var(--watch-type-quiet); color: var(--text-2); }
+  :global([data-type-role='figure']) { font: var(--watch-type-figure); font-variant-numeric: tabular-nums; }
 }

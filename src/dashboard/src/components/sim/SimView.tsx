@@ -1,8 +1,10 @@
 import { Fragment, useRef, useEffect, useState, useMemo, useCallback } from 'react';
 import type { GameState, LeaderInfo } from '../../hooks/useGameState';
+import type { RunFacts } from '../../hooks/useSSE';
 import type { RunPlayhead } from '../../hooks/useRunPlayhead';
 import { RunPlayBar } from './RunPlayBar';
 import { useScenarioContext } from '../../App';
+import { sendEvent } from '../../analytics/send';
 import { leaderUnit } from '../../hooks/useScenarioLabels.helpers';
 import { readActiveRunActors } from '../../hooks/useLastLaunchConfig';
 import { DigitalTwinPanel } from '../digital-twin/DigitalTwinPanel';
@@ -23,6 +25,9 @@ import { createReportTurnHref, createWatchPlaceHref, watchPlaceFromHref } from '
 import { SimFooterBar } from './SimFooterBar';
 import { RerunPanel } from './RerunPanel';
 import { VerdictPanel } from './VerdictCard';
+import { PairVerdict } from './PairVerdict';
+import { fictionNoteOf } from './fiction-notes';
+import { formatHeaderMetric } from '../layout/StatsBar.helpers';
 import { EmptyTab } from '../layout/EmptyTab';
 import { useOnline } from '../quickstart/first-screen/useOnline';
 import { SimLayoutToggle, type SimLayout } from './SimLayoutToggle';
@@ -37,6 +42,10 @@ interface SimViewProps {
   playhead: RunPlayhead;
   pairTurns: readonly number[];
   stoppedPair: boolean;
+  pairWatch: boolean;
+  runFacts: RunFacts | null;
+  readerStopped: boolean;
+  onOpenReport: () => void;
   watchRun?: boolean;
   sseStatus?: string;
   openReportTurn?: (href: string) => void;
@@ -76,7 +85,7 @@ interface SimViewProps {
 // turn-aligned grid groups events by turn across both leaders so the
 // per-leader column is no longer a meaningful unit.
 
-export function SimView({ state, playhead, pairTurns, stoppedPair, watchRun = false, sseStatus, openReportTurn, verdict, shownRun, launching = false, interventionArtifact, interventionRunning, interventionState = state, onInterventionDismiss }: SimViewProps) {
+export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pair, runFacts, readerStopped, onOpenReport, watchRun = false, sseStatus, openReportTurn, verdict, shownRun, launching = false, interventionArtifact, interventionRunning, interventionState = state, onInterventionDismiss }: SimViewProps) {
   const scenario = useScenarioContext();
   // Digital-twin short-circuit: when the dashboard receives an artifact
   // produced by simulateIntervention (subject + intervention populated),
@@ -182,13 +191,16 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, watchRun = fa
   };
   const [stack, setStack] = useState<string | null>(null);
   const showingStack = stack === (shownRun ?? '');
-  const pair = state.actorIds.length === 2;
   const atEnd = pair && playhead.selected === 'end';
   const turn = typeof playhead.selected === 'number' ? playhead.selected : playhead.newest ?? 1;
   const paused = playhead.mode === 'hold' || atEnd || (stoppedPair && playhead.mode !== 'replay');
   const focusTurn = () => {
     setStack(null);
     requestAnimationFrame(() => document.getElementById('watch-turn-heading')?.focus({ preventScroll: true }));
+  };
+  const focusVerdict = () => {
+    setStack(null);
+    requestAnimationFrame(() => document.getElementById('watch-verdict-outcome')?.focus());
   };
   const turnTitle = (number: number) => {
     const event = sideA?.events.find(event => event.turn === number && event.type === 'event_start') ??
@@ -235,23 +247,56 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, watchRun = fa
 
   const columnsVisible = state.isRunning || state.isComplete || hasEvents || sseStatus === 'connected';
 
-  // Exit Replay can clear the actor list while retaining the loaded verdict
-  // until the live stream names a run. Keep the same panel across that switch
-  // so a reader's collapsed state survives.
-  const verdictPanel = state.isComplete && verdict?.winner && (!pair || atEnd)
-    ? <VerdictPanel key="verdict" verdict={verdict} shownRun={shownRun} pairTone={pair} />
+  const verdictPanel = !pair && state.isComplete && verdict?.winner
+    ? <VerdictPanel key="verdict" verdict={verdict} shownRun={shownRun} />
     : null;
+  const finalGrid = <WatchGridPanels state={state} place={place} onSelectPlace={selectPlace} turn={turn} paused={paused} />;
+  const nameFor = (leader: unknown, fallback: string | undefined, placeName: string): string => {
+    const name = (leader as { name?: unknown } | undefined)?.name;
+    return typeof name === 'string' && name.trim() ? name : fallback || placeName;
+  };
+  const names = [
+    nameFor(verdict?.leaderA, sideA?.leader?.name ?? firstId, 'Leader 1'),
+    nameFor(verdict?.leaderB, sideB?.leader?.name ?? secondId, 'Leader 2'),
+  ] as const;
+  const authoredNames = [
+    sideA?.leader?.aiAuthorship?.fields.includes('name') === true,
+    sideB?.leader?.aiAuthorship?.fields.includes('name') === true,
+  ] as const;
+  const metricValue = (side: typeof sideA, metric: typeof scenario.ui.headerMetrics[number]) => {
+    const value = (side?.metrics as Record<string, unknown> | undefined)?.[metric.id];
+    return typeof value === 'number' && Number.isFinite(value) ? formatHeaderMetric(value, metric) : undefined;
+  };
+  const lastFigures = atEnd && !verdict?.winner ? scenario.ui.headerMetrics.map(metric => ({
+    label: metric.label, a: metricValue(sideA, metric), b: metricValue(sideB, metric),
+  })) : [];
+  const verdictPending = !atEnd && !stoppedPair && !state.isComplete && state.maxTurns > 0 &&
+    turn === state.maxTurns && [sideA, sideB].every(side => side?.events.some(event =>
+      event.type === 'turn_done' && event.turn === turn));
+  const pairVerdict = (pending = false) => <PairVerdict
+    key={shownRun}
+    verdict={verdict}
+    names={names}
+    authoredNames={authoredNames}
+    fictionNote={fictionNoteOf(runFacts?.fictionNote, runFacts?.scenarioId)}
+    turns={Math.max(state.maxTurns, playhead.newest ?? 0)}
+    arrived={pairTurns.length}
+    lastFigures={lastFigures}
+    grid={pending ? undefined : finalGrid}
+    pending={pending}
+    onReport={onOpenReport}
+    onAllTurns={() => {
+      setStack(shownRun ?? '');
+      requestAnimationFrame(() => document.getElementById('watch-back-to-one')?.focus());
+    }} />;
 
   const pairBody = (
     <Fragment key="pair">
-      {!showingStack && atEnd && !verdictPanel &&
-        <p className={styles.watchWaiting}>No verdict came back for this run.</p>}
       {showingStack ? <>
         <WatchGridPanels state={state} place={place} onSelectPlace={selectPlace} turn={turn} paused={paused} />
-        <button type="button" className={styles.watchKey} onClick={() => {
-          setStack(null);
-          requestAnimationFrame(() => document.getElementById('watch-turn-heading')?.focus());
-        }}>Back to one turn at a time</button>
+        <button type="button" id="watch-back-to-one" className={styles.watchKey} onClick={atEnd ? focusVerdict : focusTurn}>
+          Back to one turn at a time
+        </button>
         <div className={`leaders-row ${styles.leadersRow} ${styles.watchHistoryLeaders}`}>
           {[sideA, sideB].map((side, index) => <ActorBar
             key={index} actorIndex={index} leader={side?.leader ?? null}
@@ -259,9 +304,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, watchRun = fa
           />)}
         </div>
         <div className={`${styles.turnRows} ${styles.watchHistory}`}><TurnGrid state={state} /></div>
-      </> : atEnd && verdictPanel ?
-        <WatchGridPanels state={state} place={place} onSelectPlace={selectPlace} turn={turn} paused={paused} />
-      : <PairTurn
+      </> : atEnd ? pairVerdict() : <PairTurn
         key={`${shownRun}:${turn}`}
         turn={turn} maxTurns={state.maxTurns} data={data} place={place}
         noun={scenario.labels.eventNounSingular ?? 'crisis'}
@@ -274,10 +317,15 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, watchRun = fa
           event.preventDefault();
           openReportTurn(reportHref);
         } : undefined}
-        grid={<WatchGridPanels state={state} place={place} onSelectPlace={selectPlace} turn={turn} paused={paused} />}
+        grid={finalGrid}
       />}
-      {!showingStack && <StatsBar selectedTurn={turn} actors={state.actorIds.map(id => ({ id, state: state.actors[id] }))} />}
-      {!showingStack && pairTurns.length >= 2 && <button type="button" className={styles.watchKey}
+      {!showingStack && verdictPending && pairVerdict(true)}
+      {!showingStack && !atEnd && readerStopped && <button type="button" className={styles.watchKey} onClick={() => {
+        sendEvent('watch_report_open', { from: 'verdict' });
+        onOpenReport();
+      }}>See the full report</button>}
+      {!showingStack && !atEnd && <StatsBar selectedTurn={turn} actors={state.actorIds.map(id => ({ id, state: state.actors[id] }))} />}
+      {!showingStack && !atEnd && pairTurns.length >= 2 && <button type="button" className={styles.watchKey}
         onClick={() => setStack(shownRun ?? '')}>Read all {pairTurns.length} turns at once</button>}
     </Fragment>
   );
@@ -460,7 +508,8 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, watchRun = fa
   return (
     <div className={styles.root} data-watch-pair={pair || undefined}>
       {pair && <RunPlayBar playhead={playhead} arrivedTurns={pairTurns} maxTurns={state.maxTurns}
-        stopped={stoppedPair} verdict={Boolean(verdict?.winner)} turnTitle={turnTitle} focusTurn={focusTurn} />}
+        stopped={stoppedPair} verdict={Boolean(verdict?.winner)} turnTitle={turnTitle} focusTurn={focusTurn}
+        focusVerdict={focusVerdict} />}
       <div className={styles.scrollableBody}>
         {[verdictPanel, pair ? pairBody : cohortBody]}
       </div>

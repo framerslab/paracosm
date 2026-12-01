@@ -16,6 +16,10 @@ export interface RunFacts {
   seed?: number;
   startedAt?: number;
   estimate?: number;
+  /** The run's scenario, as its first frame names it. */
+  scenarioId?: string;
+  /** The run's scenario's fiction line, as its first frame carries it. */
+  fictionNote?: string;
 }
 
 function readRunFacts(data: Record<string, unknown> | null): RunFacts {
@@ -31,6 +35,8 @@ function readRunFacts(data: Record<string, unknown> | null): RunFacts {
     seed: typeof data?.seed === 'number' && Number.isFinite(data.seed) ? data.seed : undefined,
     startedAt: typeof data?.startedAt === 'number' && Number.isFinite(new Date(data.startedAt).getTime()) ? data.startedAt : undefined,
     estimate: payer === 'own' && leaders ? estimateQuickstartCostUSD(leaders) : undefined,
+    scenarioId: typeof data?.id === 'string' ? data.id : undefined,
+    fictionNote: typeof data?.fictionNote === 'string' && data.fictionNote.trim() ? data.fictionNote.trim() : undefined,
   };
 }
 
@@ -519,6 +525,8 @@ export function useSSE(options: UseSSEOptions = {}) {
     // Rebuild validation_fallback rollup from loaded events so a reload
     // after a run with fallbacks preserves the topbar indicator.
     const restoredFallbacks = rollupValidationFallbacks(events);
+    const recordedScenario = events.find(event => String(event.type) === 'active_scenario')?.data;
+    const recordedFacts = recordedScenario ? readRunFacts(recordedScenario) : null;
     shownFromFileRef.current = true;
     pendingStopRef.current = null;
     retainedStopRef.current = null;
@@ -527,7 +535,7 @@ export function useSSE(options: UseSSEOptions = {}) {
       status: 'connected',
       events,
       provenance: RunProvenanceSchema.safeParse(provenance ?? events.find(event => event.provenance)?.provenance).data ?? null,
-      runFacts: null,
+      runFacts: recordedFacts,
       stoppedByReader: false,
       results: (results || []) as SSEState['results'],
       verdict: verdict || null,
@@ -731,6 +739,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
           const newSource = connectedSourceRef.current !== replaySessionId || shownFromFileRef.current;
           connectedSourceRef.current = replaySessionId;
           seenEventKeys.clear();
+          const fromFile = shownFromFileRef.current;
           shownFromFileRef.current = false;
           if (newSource) {
             runKeyRef.current = null;
@@ -740,9 +749,9 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
           setState(prev => ({
             ...prev,
             status: 'connected',
-            events: [],
+            events: fromFile ? prev.events : [],
             replayDone: false,
-            ...(newSource ? { runKey: null, provenance: null, runFacts: null, stoppedByReader: false, simSaved: null, loadedRuns: prev.loadedRuns + 1 } : {}),
+            ...(newSource && !fromFile ? { runKey: null, provenance: null, runFacts: null, stoppedByReader: false, simSaved: null, loadedRuns: prev.loadedRuns + 1 } : {}),
           }));
         } else {
           setState(prev => ({ ...prev, status: 'connected', replayDone: false }));
@@ -1023,9 +1032,12 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
         try {
           const data = JSON.parse(e.data);
           const verdictRunKey = runKeyRef.current;
+          // A pair's failed judgment says mode 'pair'; the skip keeps it, so
+          // Watch and the other tabs read a pair's end, never a cohort's.
+          const mode = data?.mode === 'pair' ? 'pair' : 'cohort';
           setState(prev => prev.verdictRunKey === verdictRunKey && prev.verdict
             ? prev
-            : { ...prev, verdictRunKey, verdict: { ...data, mode: 'cohort', skipped: true } });
+            : { ...prev, verdictRunKey, verdict: { ...data, mode, skipped: true } });
         } catch {}
       });
 
@@ -1038,17 +1050,28 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
         // might not emit it).
         let wasAborted = false;
         let fork = false;
+        let judgingOff: Record<string, unknown> | null = null;
         try {
           const data = e.data ? JSON.parse(e.data) : null;
           wasAborted = data?.aborted === true;
           fork = data?.fork === true;
+          // A pair whose economics profile turns judging off ends with this
+          // frame alone (src/cli/pair-runner.ts): it reads as the pair's skip.
+          if (data?.verdictSkipped === true && !fork) {
+            judgingOff = {
+              mode: 'pair', skipped: true, reason: 'economics_skip',
+              ...(typeof data.economicsProfile === 'string' ? { economicsProfile: data.economicsProfile } : {}),
+            };
+          }
         } catch { /* payload optional */ }
         const finishRunKey = runKeyRef.current;
         setState(prev => {
           const reason = prev.finishRunKey === finishRunKey ? prev.abortReason : null;
           const isAborted = wasAborted || (prev.finishRunKey === finishRunKey && prev.isAborted);
+          const judged = prev.verdictRunKey === finishRunKey && prev.verdict;
           return {
             ...prev,
+            ...(judgingOff && !judged && !isAborted ? { verdict: judgingOff, verdictRunKey: finishRunKey } : {}),
             isComplete: true,
             finishRunKey,
             isAborted,

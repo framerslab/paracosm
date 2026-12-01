@@ -28,6 +28,10 @@ export interface ScenarioClientPayload {
     /** Optional 1-2 sentence "what is this scenario about" copy
      *  surfaced on the LoadedScenarioCTA. <=200 chars, plain prose. */
     tagline?: string;
+    /** The scenario's fiction line ("Fiction. Not medical advice."), shown
+     *  under a verdict of a run in it. A run's first frame carries its own
+     *  scenario's line, which the verdict reads first. */
+    fictionNote?: string;
   };
   theme: {
     primaryColor: string;

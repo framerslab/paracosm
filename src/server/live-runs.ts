@@ -693,10 +693,14 @@ export class LiveRunRegistry {
 
     // The run's first frame names its scenario. A page tells a new run from
     // a replay of the one it holds by `runKey`, an intervention run from a
-    // pair run by `kind`, and a fork shows as a branch of its parent.
+    // pair run by `kind`, and a fork shows as a branch of its parent. The
+    // scenario's fiction note goes with the run, so its verdict reads the
+    // run's own note after the visitor switches scenarios.
+    const fictionNote = typeof input.scenario.labels?.fictionNote === 'string' ? input.scenario.labels.fictionNote.trim() : '';
     this.broadcastFor(run)('active_scenario', {
       id: input.scenario.id,
       name: run.scenarioName,
+      ...(fictionNote ? { fictionNote } : {}),
       settlementNoun: input.scenario.labels?.settlementNoun,
       populationNoun: input.scenario.labels?.populationNoun,
       departments: input.scenario.departments?.length ?? 0,

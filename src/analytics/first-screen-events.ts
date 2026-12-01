@@ -26,7 +26,9 @@ const EVENTS = Object.freeze({
   watch_end_seen: rule(true, { kind: ['pair', 'ranking', 'skipped', 'too_large', 'stopped'], reached: ['following', 'latest', 'key'] }, false),
   watch_play: rule(false, { key: ['back', 'play', 'pause', 'forward', 'latest', 'speed_half', 'speed_1', 'speed_2', 'speed_4'] }, false),
   watch_turn_pick: rule(false, {}, false),
-  watch_fold: rule(false, { fold: ['crisis', 'reasoning'] }, false),
+  watch_fold: rule(false, { fold: ['crisis', 'reasoning', 'judge'] }, false),
+  watch_copy: rule(false, { result: ['copied', 'refused'] }, false),
+  watch_report_open: rule(true, { from: ['verdict'] }, false),
   tab_change: rule(false, { to: ['quickstart', 'sim', 'reports', 'studio', 'viz', 'chat', 'library', 'settings', 'about'] }),
   // The landing page's own events, counted as the landing page's.
   lp_demo_open: rule(true, {

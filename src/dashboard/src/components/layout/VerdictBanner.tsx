@@ -6,9 +6,11 @@ import { AiWritten } from '../shared/AiWritten';
  * chip jumps to the Reports tab.
  *
  * Renders two shapes:
- * - Pair verdict (mode=`pair`): A-vs-B winner from the 2-actor pair
- *   runner. `winner` is `'A' | 'B' | 'tie'` and the banner color comes
- *   from the side palette.
+ * - Pair verdict (mode=`pair`), given `onSeeOnWatch`: one quiet line on
+ *   the tabs other than Watch, "The verdict is in: Aria Chen wins. See it
+ *   on Watch.", whose key opens the verdict on Watch. A pair's skip reads
+ *   "No verdict came back for this run." the same way. Watch shows the
+ *   verdict itself in the run's flow and no banner.
  * - Cohort verdict (mode=`cohort`): top-ranked actor across an N-actor
  *   cohort run. `winner` is the actor name + `winnerIndex` is the slot,
  *   so the banner color comes from the 8-slot actor palette.
@@ -27,6 +29,8 @@ interface VerdictBannerProps {
   onOpenModal: () => void;
   onDismiss: (key: string) => void;
   onNavigateTab: (tab: Exclude<DashboardTab, 'about'>) => void;
+  /** Opens this run's verdict on Watch; a pair's result shows as one return line when set. */
+  onSeeOnWatch?: () => void;
 }
 
 function resolvePairWinColor(winner: 'A' | 'B' | 'tie'): string {
@@ -57,8 +61,30 @@ export function VerdictBanner({
   onOpenModal,
   onDismiss,
   onNavigateTab,
+  onSeeOnWatch,
 }: VerdictBannerProps) {
   if (!verdict) return null;
+  // A pair's result: one line back to its verdict on Watch. A verdict saved
+  // before verdicts named their mode is a pair's unless it was skipped.
+  const pairResult = verdict.mode === 'pair' || (verdict.mode === undefined && !verdict.skipped);
+  if (pairResult && onSeeOnWatch) {
+    const skipped = verdict.skipped === true;
+    if (!skipped && !verdict.winner) return null;
+    const lineKey = JSON.stringify([runIdentity, 'pair', skipped ? 'skipped' : verdict.winner, String(verdict.headline || '')]);
+    if (dismissedKey === lineKey) return null;
+    const outcome = verdict.winner === 'tie' ? 'a tie' : `${String(verdict.winnerName || 'the winner')} wins`;
+    return (
+      <div role="status" aria-label="Simulation verdict" className={styles.returnLine}>
+        <p className={styles.returnWords}>
+          {skipped ? 'No verdict came back for this run.' : `The verdict is in: ${outcome}.`}
+          {' '}<button type="button" className={styles.returnKey} onClick={onSeeOnWatch}>See it on Watch</button>.
+        </p>
+        <button type="button" onClick={() => onDismiss(lineKey)} aria-label="Dismiss verdict banner" className={styles.returnDismiss}>
+          <span aria-hidden="true">×</span>
+        </button>
+      </div>
+    );
+  }
   // Skipped-verdict branch: server emitted `verdict_skipped` (LLM call
   // failed, cohort too large, or economics profile turned verdicts
   // off). Renders an explanatory chip so the user understands the
@@ -142,7 +168,9 @@ export function VerdictBanner({
     kickerLabel = '★ Run Complete';
   }
 
-  const turnLabel = `Turn ${currentTurn}/${maxTurns} · verdict by gpt-4o`;
+  // The verdict's own model, never a fixed one; none when the verdict does not name it.
+  const judge = typeof verdict.verdictModel === 'string' && verdict.verdictModel.trim() ? verdict.verdictModel.trim() : '';
+  const turnLabel = `Turn ${currentTurn}/${maxTurns}${judge ? ` · verdict by ${judge}` : ''}`;
   return (
     <div
       // role=status + aria-live polite so screen readers announce the

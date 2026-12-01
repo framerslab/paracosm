@@ -101,8 +101,8 @@ export function PairRunHead({
       else if (action === 'stop') keepWatching();
     }}>
       <div className={styles.runHeading}>
-        <h2 className={styles.runName}>{facts?.name ?? scenario}</h2>
-        <p className={styles.runDescription}>{description}</p>
+        <h2 className={styles.runName} data-type-role="headline">{facts?.name ?? scenario}</h2>
+        <p className={styles.runDescription} data-type-role="quiet">{description}</p>
         <p className={styles.runState} role="status" aria-atomic="true">
           {warning && <span className={styles.runGlyph} aria-hidden="true">▲ </span>}
           {status}
@@ -131,7 +131,7 @@ export function PairRunHead({
       {stopMessage && <p className={styles.runState} aria-live="polite">{stopMessage}</p>}
       {action === 'details' && (
         <section className={styles.runFold} aria-label="Run details">
-          <h3 className={styles.runName}>Run details</h3>
+          <h3 className={styles.runName} data-type-role="section-heading">Run details</h3>
           {facts?.seed !== undefined && <p>Seed {facts.seed}</p>}
           {reportedModels && <p>{reportedModels}</p>}
           {facts?.startedAt !== undefined && <p>Started {new Date(facts.startedAt).toLocaleTimeString(undefined, {

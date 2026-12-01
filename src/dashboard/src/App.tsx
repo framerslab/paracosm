@@ -34,6 +34,7 @@ import { useSimSavedToast } from './hooks/useSimSavedToast';
 import { useShareLink } from './hooks/useShareLink';
 import { ShareLinkNote } from './components/shared/ShareLinkNote';
 import { useLaunchState } from './hooks/useLaunchState';
+import { isPairVerdict } from './components/sim/PairVerdict';
 import { VerdictBanner } from './components/layout/VerdictBanner';
 import { VerdictModal } from './components/layout/VerdictModal';
 import { ReplayBanner, ReplayNotFoundBanner } from './components/layout/ReplayBanner';
@@ -1072,7 +1073,8 @@ function AppContent() {
   // The status bar's spend is the run its progress shows: a Digital Twin's
   // own when the page shows one.
   const shownRunCost = (showsDigitalTwin ? interventionState : gameState).cost;
-  const pairWatch = !showsDigitalTwin && gameState.actorIds.length === 2;
+  const pairWatch = !showsDigitalTwin && (gameState.actorIds.length === 2 ||
+    gameState.actorIds.length === 0 && isPairVerdict(ownVerdict));
   const pairIdentity = pairWatch
     ? sse.runKey ?? (replaySessionId ? `replay:${replaySessionId}` : `recording:${sse.loadedRuns}`)
     : null;
@@ -1099,6 +1101,12 @@ function AppContent() {
       replaySessionId || sse.loadedRuns && !sse.runKey && sse.replayDone ||
       sse.runKey !== null && shownRunComplete && !forkEnded);
   const playhead = useRunPlayhead(pairIdentity, pairTurns, pairEndReady);
+  const pairReturn = pairEndReady && (isPairVerdict(ownVerdict) || !ownVerdict);
+  function seePairVerdict() {
+    playhead.select('end');
+    changeFrameTab('sim');
+    requestAnimationFrame(() => document.getElementById('watch-verdict-outcome')?.focus());
+  }
   const showRunHead = activeTab === 'sim' && !showsDigitalTwin && replaySessionId === null &&
     (pairWatch || sse.runFacts?.leaders === 2) && runExists;
   const showPairUsage = sse.runFacts?.payer === 'own';
@@ -1183,7 +1191,7 @@ function AppContent() {
     runState = `The run stopped at turn ${sse.abortReason?.completedTurns ?? lastTurn}: ${explanation}.`;
   } else if (sse.isComplete) runState = 'The run is over.';
   else if (offline) runState = 'You are offline. Turns that arrive while you are away show when you are back.';
-  else if (newest !== null) runState = newest >= turns ? 'The verdict is on its way.' : `Turn ${newest + 1} is on its way.`;
+  else if (newest !== null) runState = newest >= turns ? 'All turns have arrived.' : `Turn ${newest + 1} is on its way.`;
   const watchEntered = useRef<string | null>(null);
   const watchEndSeen = useRef(new Set<string>());
   const viewingPair = activeTab === 'sim' && (showRunHead || pairWatch);
@@ -1257,9 +1265,10 @@ function AppContent() {
             <ShareLinkNote shared={shareLink.shared} onClose={shareLink.clear} />
           )}
           {/* The banner and finish notices share the launch gate. */}
-          {userTriggeredRun && !(activeTab === 'sim' && gameState.actorIds.length === 2) && (
+          {(pairReturn ? activeTab !== 'sim' : userTriggeredRun && !(activeTab === 'sim' && pairWatch)) && (
             <VerdictBanner
-              verdict={shownRunVerdict}
+              verdict={shownRunVerdict ?? (pairReturn ? { mode: 'pair', skipped: true } : null)}
+              onSeeOnWatch={pairReturn ? seePairVerdict : undefined}
               runIdentity={shownRun}
               currentTurn={gameState.turn}
               maxTurns={gameState.maxTurns}
@@ -1332,6 +1341,7 @@ function AppContent() {
                 <section
                   id="tabpanel-sim"
                   aria-label={TAB_NAMES.sim}
+                  data-pair-typography={pairWatch || showRunHead || undefined}
                   // tabIndex={-1}: panel contains its own focusable
                   // descendants (buttons, inputs, etc.), so per ARIA APG
                   // we don't insert an extra Tab stop on the panel
@@ -1359,7 +1369,11 @@ function AppContent() {
                     playhead={playhead}
                     pairTurns={pairTurns}
                     stoppedPair={stoppedPair}
-                    verdict={sse.verdict}
+                    verdict={pairWatch ? ownVerdict : sse.verdict}
+                    pairWatch={pairWatch}
+                    runFacts={sse.runFacts}
+                    readerStopped={readerStopped}
+                    onOpenReport={() => changeFrameTab('reports')}
                     shownRun={shownRun}
                     launching={launching}
                     interventionArtifact={interventionArtifact}
