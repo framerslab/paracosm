@@ -5306,11 +5306,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     }
     const sitePage = sitePageAt(pathname);
     if (sitePage) {
+      // Only the FAQ page reads the landing page (for its questions); About and Contact skip the read.
       const landingPath = resolve(__dirname, '../dashboard/landing.html');
       const markup = sitePageHtml(sitePage, {
         version: PARACOSM_VERSION,
         status: headerState(req),
-        landingHtml: existsSync(landingPath) ? readFileSync(landingPath, 'utf-8') : null,
+        landingHtml: sitePage === 'faq' && existsSync(landingPath) ? readFileSync(landingPath, 'utf-8') : null,
         keyIdleMinutes: visitorKeyIdleMinutes,
         hostedDemo: serverMode === 'hosted_demo',
       });
