@@ -33,7 +33,7 @@ const EVENTS = Object.freeze({
   mk_start: rule(false, { tab: ['simulation'], key: ['host', 'own', 'server'] }),
   // The landing page's own events, counted as the landing page's.
   lp_demo_open: rule(true, {
-    from: ['hero', 'header', 'closing', 'replay', 'replay_scenario', 'size'],
+    from: ['hero', 'header', 'closing', 'replay', 'replay_scenario', 'size', 'whatif'],
     state: ['run_left', 'no_run_left', 'unknown'],
   }),
   lp_copy: rule(true, { what: ['install', 'example', 'fork'], result: ['copied', 'refused'] }),
@@ -42,6 +42,11 @@ const EVENTS = Object.freeze({
     motion: ['full', 'reduced'],
   }),
   lp_look: rule(false, { to: ['light', 'dark'] }),
+  // The repository, opened from the landing page: the header's GitHub key,
+  // Star on GitHub on the first screen, or the trust line's link.
+  lp_github_open: rule(true, { from: ['header', 'hero', 'trust'] }),
+  // The header's GitHub key, pressed in the dashboard.
+  github_open: rule(false, { from: ['header'] }),
 });
 
 /** A named first-screen or dashboard frame event. */
