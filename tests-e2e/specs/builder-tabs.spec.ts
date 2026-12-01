@@ -1063,6 +1063,64 @@ test('a twin still opening keeps both Run tabs locked after Clear local data, an
   });
 });
 
+test('a twin\'s answer or failure while a Start is out leaves the page on Simulation, where the refused Start says so', async ({ browser }) => {
+  test.setTimeout(150_000);
+
+  for (const outcome of ['answer', 'failure'] as const) {
+    await test.step(`the twin's ${outcome} comes while Start's request is out, then the server refuses the Start`, async () => {
+      const { context, page } = await openTwin(browser, { width: 1440, look: 'light', ownKey: true });
+      try {
+        const twinOut = gate();
+        await page.route(TWIN_ROUTE, async (route) => {
+          const response = await route.fetch();
+          await twinOut.held;
+          if (outcome === 'answer') await route.fulfill({ response }).catch(() => undefined);
+          else await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'The twin stopped.' }) }).catch(() => undefined);
+        });
+        await runTwin(page);
+        // The server has opened the twin's run: the row is free while its answer is out.
+        await expect(twinStat(page, 'LLM Calls')).toContainText('18');
+        await openTab(page, 'quickstart');
+        await expect(simulationTab(page)).not.toHaveAttribute('aria-disabled', 'true');
+
+        const setupOut = gate();
+        let setups = 0;
+        await page.route('**/setup', async (route) => {
+          setups += 1;
+          await setupOut.held;
+          await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Busy.' }) });
+        });
+        await pressStart(page);
+        await expect.poll(() => setups).toBe(1);
+
+        // The twin's request settles while Start's is out: its card, behind the Simulation tab, can run again.
+        twinOut.release();
+        await expect(twinPanel(page).getByRole('button', { name: 'Run digital twin', includeHidden: true })).toBeAttached();
+
+        // The server refuses the Start: the page is where Start answers, and says why.
+        setupOut.release();
+        await expect(page.getByTestId('start-failure')).toBeVisible();
+        expect(new URL(page.url()).searchParams.get('tab')).toBe('quickstart');
+        expect(section(page)).toBeNull();
+        await expect(simulationTab(page)).toHaveAttribute('aria-selected', 'true');
+
+        // The twin's views are kept: its result on Watch, or its failure on its own tab.
+        if (outcome === 'answer') {
+          await openTab(page, 'sim');
+          await expect(twinResult(page)).toBeVisible();
+        } else {
+          await twinTab(page).click();
+          await expect(twinPanel(page).getByText('The twin stopped.', { exact: true })).toBeVisible();
+        }
+      } finally {
+        await endHeldRoutes(page);
+        await context.request.post('/clear').catch(() => undefined);
+        await context.close();
+      }
+    });
+  }
+});
+
 /* The row's and Start's events: fixed fields, once a real choice, under the visitor's consent. */
 
 /** Where the hosted server forwards the events it counts: the specs' own sink. */
