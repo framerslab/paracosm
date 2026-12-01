@@ -231,6 +231,13 @@
   align-self: flex-end;
 }
 
+/* How many more characters a short draft needs, beside the key it holds. */
+.minNote {
+  margin: 0;
+  font-size: var(--font-read);
+  color: var(--text-1);
+}
+
 .error {
   color: var(--rust);
   font-size: var(--font-sm);
