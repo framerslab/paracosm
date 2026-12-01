@@ -441,7 +441,7 @@ export function SeedInput({
         <input
           id="quickstart-actor-count"
           type="range"
-          min={1}
+          min={2}
           max={300}
           value={actorCount}
           onChange={(e) => setActorCount(parseInt(e.target.value, 10))}
