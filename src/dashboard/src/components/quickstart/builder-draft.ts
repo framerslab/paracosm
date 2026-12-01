@@ -8,8 +8,12 @@
  * @module paracosm/dashboard/quickstart/builder-draft
  */
 
-/** A draft's place: the tab, then the source on that tab. */
-export type DraftKey = 'simulation:write' | 'twin';
+/**
+ * A draft's place: the tab, then the source on that tab. `simulation:prompt`
+ * is the landing prompt the Simulation brief started from, kept so that a
+ * reload of that link shows the visitor's edit of it rather than its first words.
+ */
+export type DraftKey = 'simulation:write' | 'simulation:prompt' | 'twin';
 
 const PREFIX = 'paracosm:builder-draft:';
 

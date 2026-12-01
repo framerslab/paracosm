@@ -68,8 +68,17 @@ export interface RunFirstScreenProps {
   children?: ReactNode;
 }
 
-/** The brief a page opens with: a landing prompt in the address, else this tab's kept draft. */
-const firstBrief = (): string => readPromptFromUrl() || readDraft('simulation:write');
+/**
+ * The brief a page opens with: a landing prompt in the address the first time
+ * this tab opens it, else this tab's kept draft. Once the tab has opened a
+ * prompt, the kept draft is the visitor's own edit of it, which a reload,
+ * Back or a failed launch keeps; another prompt starts a new brief.
+ */
+function firstBrief(): string {
+  const prompt = readPromptFromUrl();
+  if (prompt && readDraft('simulation:prompt') !== prompt) return prompt;
+  return readDraft('simulation:write');
+}
 
 type FirstScreenProps = Pick<RunFirstScreenProps, 'entry' | 'onStart' | 'onSeedReady' | 'onStarting' | 'onDraft' | 'onRunLine'>;
 
@@ -88,6 +97,11 @@ function FirstScreen({ entry, onStart, onSeedReady, onStarting, onDraft, onRunLi
     writeDraft('simulation:write', draft);
     onDraft?.(draft.trim().length > 0);
   }, [draft, onDraft]);
+  // The landing prompt this brief started from, so a later open of the same link keeps the visitor's edit.
+  useEffect(() => {
+    const prompt = readPromptFromUrl();
+    if (prompt) writeDraft('simulation:prompt', prompt);
+  }, []);
   useEffect(() => { onStarting?.(starting); }, [starting, onStarting]);
   const goToDraft = useRef<() => void>(() => undefined);
   const registerGoToDraft = useCallback((go: () => void) => { goToDraft.current = go; }, []);
