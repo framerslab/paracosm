@@ -4434,6 +4434,105 @@ screenTest('feature 12: the prompt is a compiled scenario’s brief, Yours follo
   });
 });
 
+screenTest('feature 12: a long unbroken name, a reopened list’s typing, a change of width with the list open, a scenario of Yours that states no premise, and a clamped prompt cut at the side', async ({ page }) => {
+  test.setTimeout(240_000);
+
+  await test.step('a 100-character name with no space stays inside the control, the chevron on its last line, 390 in the dark look', async () => {
+    const LONG = 'Outpost'.repeat(15).slice(0, 100);
+    await routeScenario(page, (scenario) => { scenario.labels.name = LONG; });
+    const root = await openReadyAt(page, '/sim', PHONE, 'dark', LONG);
+    const edges = await pickerParts(root).control.evaluate((el) => {
+      const heading = el.querySelector('h1') as HTMLElement;
+      const chevron = heading.querySelector('svg') as SVGElement;
+      const walker = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
+      let text: Text | null = null;
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) if ((node.textContent ?? '').length) text = node as Text;
+      const range = document.createRange();
+      range.setStart(text as Text, (text as Text).length - 1);
+      range.setEnd(text as Text, (text as Text).length);
+      const last = range.getBoundingClientRect();
+      const mark = chevron.getBoundingClientRect();
+      return {
+        control: el.getBoundingClientRect().right,
+        sideways: heading.scrollWidth - heading.clientWidth,
+        chevron: mark.right,
+        apart: Math.abs((mark.top + mark.bottom) / 2 - (last.top + last.bottom) / 2),
+        lineHeight: last.height,
+      };
+    });
+    expect(edges.sideways, 'the name never runs past its heading').toBeLessThanOrEqual(1);
+    expect(edges.chevron, 'the chevron stays inside the control').toBeLessThanOrEqual(edges.control + 1);
+    expect(edges.apart, 'the chevron stands on the name’s last line').toBeLessThan(edges.lineHeight / 2);
+    await page.unroute('**/scenario');
+  });
+
+  await test.step('a list opened again at once starts its typing afresh, 1440 in the dark look', async () => {
+    const root = await openReadyAt(page, '/sim', WIDE, 'dark');
+    const { key, list } = pickerParts(root);
+    await key.click();
+    await expect(list).toBeFocused();
+    // Within the 700 ms that join typed letters: D moves to Deep Ocean Station, Escape closes,
+    // Enter opens the list again on Mars Genesis, and L starts a new search.
+    await page.keyboard.press('d');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('l');
+    await expect(list.locator('[role="option"][data-active]').getByTestId('option-name')).toHaveText(/^L/);
+    await page.keyboard.press('Escape');
+    await expect(list).toHaveCount(0);
+  });
+
+  await test.step('the list closes when the window narrows past 600 px, and stays closed when it widens again, dark look', async () => {
+    const root = await openReadyAt(page, '/sim', WIDE, 'dark');
+    const { key, list, select } = pickerParts(root);
+    await key.click();
+    await expect(list).toBeVisible();
+    await page.setViewportSize(PHONE);
+    await expect(select).toBeVisible();
+    await expect(list).toHaveCount(0);
+    await page.setViewportSize(WIDE);
+    await expect(key).toHaveAttribute('aria-expanded', 'false');
+    await expect(list).toHaveCount(0);
+  });
+
+  await test.step('a scenario of Yours whose file states no premise keeps its Details key, 1440 in the light look', async () => {
+    await routeScenarios(page, (rows) => rows.map((row) => (row.id === MARS ? { ...row, source: 'compiled', seedText: null, summary: undefined } : row)));
+    await routeScenario(page, (scenario) => {
+      delete scenario.labels.tagline;
+      delete scenario.labels.summary;
+    });
+    const root = await openReadyAt(page, '/sim', WIDE, 'light');
+    const { promptText } = pickerParts(root);
+    // Nothing stands for the premise: the key says the file states none, and its line under that opens the details.
+    await expect(promptText).toHaveCount(0);
+    const details = root.getByTestId('scenario-details');
+    await expect(details.getByTestId('scenario-details-text')).toHaveText('The scenario’s file states no premise.');
+    await expect(details.getByTestId('scenario-details-label')).toHaveText('Details');
+    await expect(details).toHaveAccessibleName(/^The scenario’s file states no premise\.\s?Details$/);
+    expect((await box(details.getByTestId('scenario-details-label'))).height).toBeGreaterThanOrEqual(44);
+    await details.click();
+    await expect(page.getByRole('dialog', { name: 'Scenario detail: Mars Genesis' })).toBeVisible();
+    await page.getByRole('button', { name: 'Close scenario detail' }).click();
+    await page.unroute('**/scenarios');
+    await page.unroute('**/scenario');
+  });
+
+  await test.step('the spacing measure still finds a clamped prompt’s line cut at the side, 390 in the light look', async () => {
+    // The premise opens on an 84-character word: the prompt breaks it to fit, and holds more than its three lines.
+    await routeScenario(page, (scenario) => { scenario.labels.tagline = `${'Outpost'.repeat(12)} ${DRAFT}`; });
+    const root = await openReadyAt(page, '/sim', PHONE, 'light');
+    const { part, prompt } = pickerParts(root);
+    await expect(prompt).toHaveAttribute('data-clamped-preview', 'true');
+    expect((await spacingFaults(part)).cut).toEqual([]);
+    // Unbroken, that word runs past the prompt's side, where the clamp's hidden overflow cuts it.
+    await prompt.evaluate((el) => { (el as HTMLElement).style.overflowWrap = 'normal'; });
+    const { cut } = await spacingFaults(part);
+    await expect(prompt, 'the prompt is still clamped to its lines').toHaveAttribute('data-clamped-preview', 'true');
+    expect(cut.some((line) => line.includes('is cut at the side')), `the measure reports the cut: ${cut.join('; ')}`).toBe(true);
+    await page.unroute('**/scenario');
+  });
+});
+
 screenTest('feature 12: the paste form on a free run and on a key', async ({ page }) => {
   test.setTimeout(240_000);
   /** The parts of Write your own scenario. */

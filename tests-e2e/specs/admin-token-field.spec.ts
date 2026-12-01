@@ -565,6 +565,10 @@ test.describe('Admin token field @admin', () => {
     await expect.poll(() => sent).toEqual([WRONG, TOKEN]);
     // The details take the new name, as their heading and their dialog's name.
     await expect(page.getByRole('dialog', { name: 'Scenario detail: A new name' }).getByRole('heading', { name: 'A new name' })).toBeVisible();
+    // So does Run, with no reload: the page's heading and the scenario dropdown's key.
+    await page.getByRole('button', { name: 'Close scenario detail' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'A new name', exact: true })).toBeVisible();
+    await expect(page.getByTestId('scenario-picker').getByRole('button', { name: /^Scenario: / })).toHaveAccessibleName('Scenario: A new name');
     expect(await compiledName(page)).toBe(COMPILED_NAME);
   });
 
