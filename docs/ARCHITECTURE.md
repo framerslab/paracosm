@@ -710,10 +710,18 @@ For an older outcome without the field, the dashboard joins the
 commander check in the result artifact by leader, turn and event index.
 
 Watch and Visualization use a playhead keyed to the displayed run.
-A held turn does not advance when new frames arrive. Watch arms buffer
+A held turn does not advance when new frames arrive. Playback reaches its
+end at the run's `complete`: a verdict the run sends comes before it, and a
+run with no verdict (`complete` carrying `verdictSkipped`, or a verdict call
+that failed) ends there all the same. Visualization's turn highlight and
+department diff compare the snapshots its grids draw: each colony's newest
+snapshot at or before the selected turn. Watch arms buffer
 retention before sending a named `POST /clear` with `stop: true` so a
 matching `run_cleared` can arrive before the response. Only a matching
-success leaves the stopped run playable in the initiating page. A Stop
+success leaves the stopped run playable in the initiating page. The server
+drops a stopped run with its later frames, so the page then adds a
+`sim_aborted` frame with reason `user_aborted` to its own events: a file
+saved from it reopens as a run the reader stopped. A Stop
 against a finished run returns `ended` and keeps the run in the registry.
 
 A Digital Twin run (`POST /api/quickstart/simulate-intervention`) writes the frames a `/setup` run writes: `active_scenario`, one `status` with the turn count and the leader, each engine event as a `sim` event tagged with its leader, and `complete` (with `sim_error` before it, and `aborted: true`, when the run fails). Unless the body names a `scenarioId` the run is in `t2d-glp1-protocol`, which no page can pick, so the page that starts it mints a `runKey`, names it in the body, and the server opens the run with that key; a key a run has already opened with is refused with a 409. That page shows the run with its key in the Digital Twin progress view and the result's playback whichever scenario the page is on; its other views and its history leave the run out. A Digital Twin run is its caller's run, as a `/setup` run is: it replaces their run (one in flight is stopped), leaves every other visitor's alone, and counts toward the run cap until the engine returns. The page posts `/clear` naming the run it held before it starts the twin, so a `/clear` that lands late leaves the twin alone. A run the visitor starts during a Digital Twin run replaces it: the twin writes nothing more to its stream, and the twin's answer still carries its artifact. When that run is in the page's scenario the page shows it as any run, and the Digital Twin views keep the twin's events as they stood. A run the page starts itself replaces the Digital Twin views on the SIM tab, during the twin's run or after it, once the server has taken it from one of the page's Run controls (a run the server refuses, such as one over the day's limit or above the run cap, leaves the views, the twin's events in its progress view and playback, and its answer as they were) or as soon as a Quickstart launch begins. A run loaded from a file or from the page's history, and a clear of the page's local data, replace the views too. The page drops the answer, or the failure, of a twin it has left when it comes back later, on the SIM tab and on the Quickstart tab. A Digital Twin run is not saved as a session: its artifact comes back in that answer.

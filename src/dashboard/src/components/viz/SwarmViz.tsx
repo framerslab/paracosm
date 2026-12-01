@@ -982,12 +982,16 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, onNav
   const highlightNameA = leaderA?.name ?? 'Leader A';
   const highlightNameB = leaderB?.name ?? 'Leader B';
   const highlightText = useMemo(() => {
-    const a = snapsA[currentTurn]
-      ? snapToHighlight(snapsA[currentTurn], snapsA[currentTurn - 1])
-      : null;
-    const b = snapsB[currentTurn]
-      ? snapToHighlight(snapsB[currentTurn], snapsB[currentTurn - 1])
-      : null;
+    // Shared playback can stand on a turn a colony has no snapshot for
+    // yet: the comparison reads the snapshots the two grids draw.
+    const side = (snaps: typeof snapsA, shown: typeof snapA) => {
+      if (!sharedPlayback) return snaps[currentTurn] ? snapToHighlight(snaps[currentTurn], snaps[currentTurn - 1]) : null;
+      if (!shown) return null;
+      const turn = shown.turn;
+      return snapToHighlight(shown, snaps.findLast(snap => snap.turn < turn));
+    };
+    const a = side(snapsA, snapA);
+    const b = side(snapsB, snapB);
     return computeTurnHighlight(a, b, currentTurn + 1, {
       nameA: highlightNameA,
       nameB: highlightNameB,
@@ -995,7 +999,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, onNav
       people: scenarioLabels.people,
       places: scenarioLabels.places,
     });
-  }, [snapsA, snapsB, currentTurn, highlightNameA, highlightNameB, scenarioLabels.person, scenarioLabels.people, scenarioLabels.places]);
+  }, [sharedPlayback, snapA, snapB, snapsA, snapsB, currentTurn, highlightNameA, highlightNameB, scenarioLabels.person, scenarioLabels.people, scenarioLabels.places]);
 
   // Department list for the legend popover. Colors come from the shared
   // DEPARTMENT_COLORS table so the swatch in the legend matches the
@@ -1059,10 +1063,11 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, onNav
   // work is skipped entirely when the user has the toggle off.
   const cellDiff = useMemo<Map<string, import('./viz-diff').CellDiff> | null>(() => {
     if (!diffOverlayOn) return null;
-    const aCells = aggregateByDept(snapsA[currentTurn]);
-    const bCells = aggregateByDept(snapsB[currentTurn]);
+    // Under shared playback, the colonies the grids draw.
+    const aCells = aggregateByDept(sharedPlayback ? snapA : snapsA[currentTurn]);
+    const bCells = aggregateByDept(sharedPlayback ? snapB : snapsB[currentTurn]);
     return computeCellDiff(aCells, bCells);
-  }, [diffOverlayOn, snapsA, snapsB, currentTurn]);
+  }, [diffOverlayOn, sharedPlayback, snapA, snapB, snapsA, snapsB, currentTurn]);
 
   // The keyboard legend's hints, most useful first: a narrow row keeps the
   // first ones and a key to the help overlay's full list.

@@ -448,8 +448,11 @@ export function useSSE(options: UseSSEOptions = {}) {
     pendingStopRef.current = null;
     if (result === 'stopped') {
       retainedStopRef.current = runKey;
+      // The server drops a stopped run with its later frames, so the page
+      // records the Stop itself: a file saved from it reopens as stopped.
+      const stopped: SimEvent = { type: 'sim_aborted', leader: '', data: { reason: 'user_aborted' } };
       setState(prev => ({
-        ...prev, isComplete: true, isAborted: true, stoppedByReader: true,
+        ...prev, events: [...prev.events, stopped], isComplete: true, isAborted: true, stoppedByReader: true,
         finishRunKey: runKey, abortReason: { reason: 'user_aborted' },
       }));
     } else if (pending.cleared) {

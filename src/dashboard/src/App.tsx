@@ -1082,9 +1082,14 @@ function AppContent() {
   const stoppedPair = pairWatch && (gameState.isAborted || sse.isAborted);
   // Older saved streams can finish without sending a verdict or the live
   // feed's replay marker. Their recorded completion still ends playback.
+  // A live pair can finish without a verdict too: its economics profile
+  // skips the verdict (complete carries verdictSkipped alone), or the
+  // verdict call failed. The run's own completion ends playback; a verdict
+  // the run sends comes before it.
   const pairEndReady = pairWatch && !stoppedPair && sse.isComplete &&
     Boolean(ownVerdict?.winner || ownVerdict?.skipped ||
-      replaySessionId || sse.loadedRuns && !sse.runKey && sse.replayDone);
+      replaySessionId || sse.loadedRuns && !sse.runKey && sse.replayDone ||
+      sse.runKey !== null && shownRunComplete);
   const playhead = useRunPlayhead(pairIdentity, pairTurns, pairEndReady);
   const showRunHead = activeTab === 'sim' && !showsDigitalTwin && replaySessionId === null &&
     (pairWatch || sse.runFacts?.leaders === 2) && runExists;
@@ -1156,8 +1161,10 @@ function AppContent() {
     });
   };
   const reason = sse.abortReason?.reason;
+  // A reader's Stop, on this page or in a file saved after it.
+  const readerStopped = sse.stoppedByReader || sse.isAborted && reason === 'user_aborted';
   let runState = 'Starting the run. Turn 1 is on its way.';
-  if (sse.stoppedByReader) runState = `You stopped the run at turn ${lastTurn}.`;
+  if (readerStopped) runState = `You stopped the run at turn ${sse.abortReason?.completedTurns ?? lastTurn}.`;
   else if (sse.isAborted) {
     const explanation = sse.providerError || reason === 'provider_error' ? 'the model provider returned an error'
       : reason === 'another_run_started' ? 'you started another run'
@@ -1329,8 +1336,8 @@ function AppContent() {
                     <ReplayBanner watch replaySessionId={replaySessionId} />}
                   {showRunHead &&
                     <PairRunHead facts={sse.runFacts} scenario={scenario.labels.name} turns={turns}
-                      status={runState} warning={offline || (sse.isAborted && !sse.stoppedByReader)}
-                      recoveryHref={sse.isAborted && !sse.stoppedByReader ? '/sim?tab=quickstart' : undefined}
+                      status={runState} warning={offline || (sse.isAborted && !readerStopped)}
+                      recoveryHref={sse.isAborted && !readerStopped ? '/sim?tab=quickstart' : undefined}
                       recovered={recovered} models={sse.provenance?.models} toolCount={toolRegistry.counts.tools}
                       spend={gameState.cost?.totalCostUSD ?? 0} canStop={canStop} action={action}
                       stopping={stopping !== null && stopping === sse.runKey}
