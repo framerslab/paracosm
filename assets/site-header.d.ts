@@ -1,5 +1,8 @@
 /** Types of assets/site-header.js, the one header of every page Paracosm serves. */
 
+/** A page the header stands over: the landing page, the About, FAQ and Contact pages, the dashboard or the API docs. */
+export type SiteHeaderPage = 'landing' | 'about' | 'faq' | 'contact' | 'sim' | 'docs';
+
 /** A dashboard tab. */
 export type SiteHeaderTab = 'quickstart' | 'sim' | 'reports' | 'studio' | 'viz' | 'chat' | 'library' | 'settings' | 'about';
 
@@ -43,6 +46,19 @@ export declare const TAB_NAMES: Readonly<Record<SiteHeaderTab, string>>;
 export declare const MORE_TAB_LINES: Readonly<Record<'studio' | 'viz' | 'chat' | 'library' | 'settings' | 'about', string>>;
 /** The package's links under the MORE menu's rule, each with its line. */
 export declare const PACKAGE_LINKS: readonly SiteHeaderLink[];
+/** A site page MORE's menu lists after About. */
+export interface SiteHeaderSitePage {
+  /** The page the header names it by. */
+  readonly page: 'faq' | 'contact';
+  /** Its name in the menu and on MORE while it is open. */
+  readonly label: string;
+  /** Its address. */
+  readonly href: string;
+  /** The line under its name. */
+  readonly description: string;
+}
+/** The site's own pages MORE's menu lists after About: the FAQ and Contact pages. */
+export declare const SITE_PAGES: readonly SiteHeaderSitePage[];
 /** The visitor's state when a provider key saved in this browser pays for runs. */
 export declare const OWN_KEYS: Readonly<SiteHeaderState>;
 /** The visitor's state on a server that runs on its own keys. */
@@ -68,7 +84,7 @@ export declare const ROW_TABS: readonly ['quickstart', 'sim', 'reports'];
 export declare const MENU_TABS: readonly ['studio', 'viz', 'chat', 'library', 'settings', 'about'];
 /** The fold steps, from wide to narrow. Step n hides what steps 1 to n name. */
 export declare const FOLD_STEPS: readonly string[];
-/** The default address of a dashboard tab. */
+/** The default address of a dashboard tab. About is the site's About page. */
 export declare function tabHref(tab: SiteHeaderTab): string;
 /** The orbit mark, drawn in the page's own HTML and hidden from a screen reader. */
 export declare function markSvg(): string;
@@ -77,16 +93,16 @@ export declare function markSvg(): string;
  * before anything paints: the visitor's saved look, otherwise the system's
  * (on the docs, TypeDoc's saved look between the two).
  */
-export declare function siteLookScript(page: 'landing' | 'docs'): string;
+export declare function siteLookScript(page: SiteHeaderPage): string;
 /** The skip link, the first stop of the tab order, placed before the header. */
 export declare function siteSkipHtml(target: string): string;
 /**
- * The header's HTML. `page` is `landing`, `sim` or `docs`; `current` is the
- * dashboard's open tab on /sim; `status` the visitor's state, or null while
- * it is unknown.
+ * The header's HTML. `page` is `landing`, `about`, `faq`, `contact`, `sim` or
+ * `docs`; `current` is the dashboard's open tab on /sim; `status` the
+ * visitor's state, or null while it is unknown.
  */
 export declare function siteHeaderHtml(options: {
-  page: 'landing' | 'sim' | 'docs';
+  page: SiteHeaderPage;
   current?: SiteHeaderTab | null;
   status?: SiteHeaderState | null;
 }): string;

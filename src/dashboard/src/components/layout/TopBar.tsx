@@ -81,7 +81,7 @@ export function TopBar({
     const keyRef = howItWorksKeyRef as MutableRefObject<HTMLElement | null> | undefined;
     const handle = mountSiteHeader(bar, {
       onTab: tab => latest.current.onTabChange(tab),
-      tabHref: tab => (tab === 'about' ? '/' : createDashboardTabHref(window.location.href, tab)),
+      tabHref: tab => (tab === 'about' ? '/about' : createDashboardTabHref(window.location.href, tab)),
       onHowItWorks: anchor => {
         if (keyRef) keyRef.current = anchor;
         latest.current.onHowItWorks();
