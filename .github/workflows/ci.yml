@@ -459,8 +459,10 @@ jobs:
       # block, the header's gap after the logotype, its About, Features, FAQ
       # and GitHub keys and its key status on the three pages, and the
       # dashboard with a run open: the run's head on the header's insets,
-      # thin scrollbars and a one-line run status. It opens the API docs the
-      # TypeDoc step built.
+      # thin scrollbars, nothing sideways but a row with its arrow keys, and a
+      # one-line run status that keeps its parts whole at 320 px and grows
+      # with enlarged text; and a cohort run's distribution charts inside the
+      # Watch body on a phone. It opens the API docs the TypeDoc step built.
       - name: Site polish end-to-end test
         if: ${{ !cancelled() }}
         timeout-minutes: 15

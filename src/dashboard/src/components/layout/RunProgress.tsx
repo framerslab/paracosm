@@ -28,9 +28,11 @@ export function RunProgress({ gameState, validationFallbacks, hideTrack = false 
     <>
     {/* Reads each new turn aloud, and only the turn: the time and seed stay quiet. */}
     {turnRegion}
-    <div className={styles.meta}>
-      {/* The compact figures open tooltips with their full meaning. */}
-      {!hideTrack && <Tooltip
+    <div className={styles.meta} data-run-figures="">
+      {/* The compact figures open tooltips with their full meaning. A narrow
+          line lets the seed go first, then the in-sim time, then the turn's
+          figure (RunStatusBar's fit); the track and the pill always stay. */}
+      {!hideTrack && <span className={styles.figure} data-drop="turn"><Tooltip
         content={
           <div>
             <div className={styles.tooltipTitle}>
@@ -53,8 +55,8 @@ export function RunProgress({ gameState, validationFallbacks, hideTrack = false 
           <strong className={styles.tokenValue}>{gameState.turn}</strong>
           <span className={styles.tokenLabel}>/{gameState.maxTurns}</span>
         </span>
-      </Tooltip>}
-      <Tooltip
+      </Tooltip></span>}
+      <span className={styles.figure} data-drop="time"><Tooltip
         content={
           <div>
             <div className={styles.tooltipTitle}>
@@ -74,8 +76,8 @@ export function RunProgress({ gameState, validationFallbacks, hideTrack = false 
           <span className={styles.tokenLabel}>Y</span>
           <strong className={styles.tokenValue}>{gameState.time}</strong>
         </span>
-      </Tooltip>
-      <Tooltip
+      </Tooltip></span>
+      <span className={styles.figure} data-drop="seed"><Tooltip
         content={
           <div>
             <div className={styles.tooltipTitle}>
@@ -96,7 +98,7 @@ export function RunProgress({ gameState, validationFallbacks, hideTrack = false 
           <span className={styles.tokenLabel}>S</span>
           <strong className={styles.tokenValue}>{gameState.seed}</strong>
         </span>
-      </Tooltip>
+      </Tooltip></span>
       {!hideTrack && <div
         className={styles.progressTrack}
         role="progressbar"

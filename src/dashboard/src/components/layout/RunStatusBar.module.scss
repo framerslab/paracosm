@@ -2,11 +2,14 @@
 // --status-color CSS custom property.
 
 .bar {
-  // One static line at every width: a fixed height that never grows with
-  // its content. What does not fit is cut with an ellipsis, the cost first;
-  // the status keeps its full words in its accessible name.
+  // One line at every width, 32 px high at the default text size and taller
+  // only when text is enlarged, so nothing in it is cut off top or bottom.
+  // What a narrow line cannot hold goes as whole parts, the cost first, then
+  // the seed, the in-sim time and the turn's figure (fitRunStatus); the
+  // status is cut with an ellipsis last and keeps its full words in its
+  // accessible name.
   box-sizing: border-box;
-  block-size: calc(4 * var(--frame-gap));
+  min-block-size: calc(4 * var(--frame-gap));
   padding: 0 16px;
   background: var(--bg-deep);
   border-top: var(--frame-rule-width) solid var(--edge-control);
@@ -21,6 +24,9 @@
   white-space: nowrap;
   color: var(--text-3);
 }
+
+// A part the fit has let go.
+.bar [data-dropped] { display: none; }
 
 .bar.phone {
   padding-inline: calc(var(--frame-side-padding) - var(--frame-gap) / 2);
