@@ -502,6 +502,7 @@ test('one playhead follows the pair from Watch into Viz', async ({ browser }, in
     });
     await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
     await expect(page.getByText('No verdict came back for this run.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Verdict', exact: true }).getByRole('button', { name: 'See the full report' })).toBeVisible();
     await expect(page.getByText('Turn 3: Ration the water for the greenhouse.', { exact: true }).first()).toBeVisible();
   } finally {
     await saved.close();
@@ -1200,7 +1201,7 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
       const verdict = verdictRegion(page);
       for (let turn = 1; turn <= 6; turn++) await releaseTurn(page, runKey, turn);
       await expect(line).toHaveAttribute('aria-valuenow', '6');
-      await expect(verdict.getByText('The verdict is on its way.', { exact: true })).toBeVisible();
+      await expect(verdict.getByText('The verdict is on its way.', { exact: true })).toBeInViewport();
       await captureVerdict(page, 'verdict-pending-dark');
       // The connection drops as the verdict is sent; the arrived turns stay readable.
       await context.setOffline(true);
@@ -1236,6 +1237,7 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
         await expect(verdict.getByRole('button', { name, exact: true })).toBeVisible();
       }
       await expect(watch.locator('[data-read-exception="primary-key-label"]')).toHaveCount(1);
+      await expect(watch.getByRole('button', { name: /Run again with seed/ })).toHaveCount(0);
       await expect(page.getByRole('status', { name: 'Simulation verdict' })).toHaveCount(0);
       expect(await watch.innerText()).not.toContain('AI-written');
 
@@ -1315,6 +1317,12 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
       expect(order[2].width, 'See the full report spans the column').toBeGreaterThan(300);
       expect(order[2].height).toBeGreaterThanOrEqual(48);
       for (const part of [order[1], order[3], order[4]]) expect(part.height).toBeGreaterThanOrEqual(44);
+      const notices = page.getByRole('status', { name: 'Notifications' });
+      await expect(notices.getByText('Simulation complete', { exact: true })).toBeVisible();
+      const noticeBox = (await notices.boundingBox())!;
+      const watchBox = (await watch.boundingBox())!;
+      expect(noticeBox.y, 'finish notices do not cover Watch').toBeGreaterThanOrEqual(watchBox.y + watchBox.height);
+      await expect(notices.getByRole('button', { name: 'Dismiss' })).toHaveCount(0, { timeout: 16_000 });
       await captureVerdict(page, 'verdict-win-dark');
       // The replay goes back to turn 1, and the end mark returns to the verdict.
       await watch.getByRole('button', { name: 'Play from turn 1', exact: true }).click();
@@ -1379,15 +1387,15 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
 test('the verdict keeps its run’s fiction note and reads each recorded field on its own', async ({ browser }, info) => {
   test.setTimeout(360_000);
   let visitor = 340 + info.retry * 12;
-  for (const [scenario, note, winner] of [
-    ['t2d-glp1-protocol', 'Fiction. Not medical advice.', 'Dr. Marcus Reinhardt'],
-    ['corporate-quarterly', 'Fiction. Not financial advice.', 'Priya Kapoor'],
+  for (const [scenario, note, winner, turns] of [
+    ['t2d-glp1-protocol', 'Fiction. Not medical advice.', 'Dr. Marcus Reinhardt', 6],
+    ['corporate-quarterly', 'Fiction. Not financial advice.', 'Priya Kapoor', 12],
   ] as const) {
     // QA 9.6: the note stands under the outcome, and stays with the run once the visitor switches scenarios.
     const { page, context, runKey } = await openPair(browser, host, 1440, 'dark', visitor++, 'reduce', true, false, scenario);
     try {
       const verdict = verdictRegion(page);
-      await releaseTurn(page, runKey, 1);
+      for (let turn = 1; turn <= turns; turn++) await releaseTurn(page, runKey, turn);
       await releaseVerdict(page, runKey, { winner: 'A', winnerName: winner });
       const heading = verdict.getByRole('heading', { name: `${winner} wins.`, exact: true });
       await expect(heading).toBeVisible();

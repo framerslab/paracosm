@@ -3256,6 +3256,8 @@ screenTest('an Atlas Lab pair shows its verdict and notices after Run again', as
     await secondAddress(context, info, 2);
     const documentStart = () => page.evaluate(() => performance.timeOrigin);
     const beforeRerun = await documentStart();
+    // The verdict's actions are for reading this run. Run again is available on its turns.
+    await page.getByRole('button', { name: 'Play from turn 1', exact: true }).click();
     const again = page.getByText('Spin up a new run').locator('..').getByRole('button');
     await expect(again).toBeEnabled();
     await expect(again).toHaveText(/Run again/);
