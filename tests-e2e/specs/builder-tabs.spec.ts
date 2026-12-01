@@ -1011,6 +1011,30 @@ test('a twin still opening keeps both Run tabs locked after Clear local data, an
       await context.close();
     }
   });
+
+  await test.step('a twin launched from a saved replay that the server refuses puts the replay back', async () => {
+    const { context, page } = await openTwin(browser, { width: 1440, look: 'dark' });
+    try {
+      const replay = 'saved-run-not-held-0002';
+      await page.goto(`/sim?tab=quickstart&make=twin&replay=${replay}`);
+      await expect(twinTab(page)).toHaveAttribute('aria-selected', 'true');
+      // The server refuses the run before it opens one.
+      await page.route(TWIN_ROUTE, (route) => route.fulfill({
+        status: 429,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'No run left today on the free demo.' }),
+      }));
+      await runTwin(page);
+      await expect(page.getByText('Digital twin failed', { exact: true })).toBeVisible();
+      await expect(twinTab(page)).toHaveAttribute('aria-selected', 'true');
+      const address = new URL(page.url());
+      expect(address.searchParams.get('replay')).toBe(replay);
+      expect(address.searchParams.get('make')).toBe('twin');
+      await expect(simulationTab(page)).not.toHaveAttribute('aria-disabled', 'true');
+    } finally {
+      await context.close();
+    }
+  });
 });
 
 /* The row's and Start's events: fixed fields, once a real choice, under the visitor's consent. */
