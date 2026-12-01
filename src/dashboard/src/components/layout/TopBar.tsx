@@ -82,7 +82,7 @@ export function TopBar({
     const keyRef = howItWorksKeyRef as MutableRefObject<HTMLElement | null> | undefined;
     const handle = mountSiteHeader(bar, {
       onTab: tab => latest.current.onTabChange(tab),
-      tabHref: tab => (tab === 'about' ? '/' : createDashboardTabHref(window.location.href, tab)),
+      tabHref: tab => (tab === 'about' ? '/about' : createDashboardTabHref(window.location.href, tab)),
       onHowItWorks: anchor => {
         if (keyRef) keyRef.current = anchor;
         latest.current.onHowItWorks();
@@ -123,8 +123,8 @@ export function TopBar({
   // it under the visitor's analytics choices.
   useEffect(() => {
     const onGithub = () => sendEvent('github_open', { from: 'header' });
-    // About leaves the dashboard for the landing page, as its tab did: the
-    // press counts as that change of section.
+    // About leaves the dashboard for the site's About page, as its tab in
+    // MORE does: the press counts as that change of section.
     const onSection = (event: Event) => {
       if ((event as CustomEvent<{ id?: string }>).detail?.id === 'about') sendEvent('tab_change', { to: 'about' });
     };

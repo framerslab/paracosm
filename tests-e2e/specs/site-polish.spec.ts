@@ -6,8 +6,8 @@
  * - The one header: the gap after the logotype is the same on the landing
  *   page, the dashboard and the docs at every width, one step of the spacing
  *   scale above the row's own gap from 600 px; About, Features and FAQ stand
- *   in the row or under MORE on every page and open the landing page's
- *   sections; the GitHub key stands in the row at every width and opens the
+ *   in the row or under MORE on every page, once each: About and FAQ open
+ *   their pages and Features its section of the landing page; the GitHub key stands in the row at every width and opens the
  *   repository; the visitor's key status reads as a key and opens Settings
  *   on the key field.
  * - The dashboard with a run open, at 390 and 1,440 px in both looks: the
@@ -47,10 +47,11 @@ const PAGES = [
 ] as const;
 type Site = typeof PAGES[number];
 
+/** The row's keys after its tabs and where each leads: About and FAQ their pages, Features the landing page's section. */
 const SECTIONS = [
-  { label: 'About', hash: '#about' },
-  { label: 'Features', hash: '#features' },
-  { label: 'FAQ', hash: '#faq' },
+  { label: 'About', path: '/about', hash: '' },
+  { label: 'Features', path: '/', hash: '#features' },
+  { label: 'FAQ', path: '/faq', hash: '' },
 ] as const;
 
 async function settle(page: Page): Promise<void> {
@@ -167,7 +168,8 @@ test.describe('the one header', () => {
             reached = (await menu.locator('.sh-item-name').allTextContents()).map(text => text.trim()).filter(label => SECTIONS.some(section => section.label === label));
             await page.keyboard.press('Escape');
           }
-          expect(reached, `${site.name} at ${width} px`).toEqual(SECTIONS.map(section => section.label));
+          // The menu always holds the About and FAQ pages, so a folded key is listed once.
+          expect([...reached].sort(), `${site.name} at ${width} px`).toEqual(SECTIONS.map(section => section.label).sort());
           if (width === 1440) expect(rowLabels, `${site.name}: the sections stand in the row at 1,440 px`).toEqual(expect.arrayContaining(['About', 'Features', 'FAQ']));
           expect(errors).toEqual([]);
         } finally {
@@ -177,7 +179,7 @@ test.describe('the one header', () => {
     });
   }
 
-  test('the section keys open the landing page\'s sections from every page', async ({ browser }) => {
+  test('About and FAQ open their pages and Features its landing page section, from every page', async ({ browser }) => {
     test.setTimeout(120_000);
     const cases = [
       { site: PAGES[0], width: 1440, section: SECTIONS[1] },
@@ -193,11 +195,15 @@ test.describe('the one header', () => {
           await inRow.click();
         } else {
           await bar.locator('.sh-more').click();
-          await bar.getByRole('menu', { name: 'Sections' }).getByRole('menuitem', { name: section.label, exact: true }).click();
+          await bar.getByRole('menu', { name: 'Sections' }).getByRole('menuitem', { name: new RegExp(`^${section.label}( |$)`) }).click();
         }
-        await expect.poll(() => new URL(page.url()).pathname + new URL(page.url()).hash, `${site.name}: ${section.label}`).toBe('/' + section.hash);
-        await expect(page.locator(section.hash)).toBeAttached();
-        if (section.hash === '#features') await expect(page.locator('details#features')).toHaveAttribute('open', '');
+        await expect.poll(() => new URL(page.url()).pathname + new URL(page.url()).hash, `${site.name}: ${section.label}`).toBe(section.path + section.hash);
+        if (section.hash) {
+          await expect(page.locator(section.hash)).toBeAttached();
+          await expect(page.locator('details#features')).toHaveAttribute('open', '');
+        } else {
+          await expect(page.locator('h1')).toHaveCount(1);
+        }
       } finally {
         await context.close();
       }

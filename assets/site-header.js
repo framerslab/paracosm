@@ -1,10 +1,12 @@
 /**
  * The one header of every page Paracosm serves: the landing page at /, the
- * dashboard at /sim and the API docs under /docs.
+ * About, FAQ and Contact pages at /about, /faq and /contact, the dashboard at
+ * /sim and the API docs under /docs.
  *
- * One source for all three. The server writes `siteHeaderHtml()` into the
- * landing page and into every docs page, the dashboard renders the same
- * string, and every page runs `mountSiteHeader()` on it, so the row, its
+ * One source for all of them. The server writes `siteHeaderHtml()` into the
+ * landing page, the About, FAQ and Contact pages and every docs page, the
+ * dashboard renders the same string, and every page runs `mountSiteHeader()`
+ * on it, so the row, its
  * keys, the MORE menu, the look switch and the mark are the same markup with
  * the same behaviour everywhere. Its stylesheet is assets/site-header.css,
  * served at /brand/site-header.css and bundled into the dashboard.
@@ -48,17 +50,19 @@ export const HEADER_WORDS = Object.freeze({
 export const GITHUB_HREF = 'https://github.com/framerslab/paracosm';
 
 /**
- * The landing page's sections the row carries after its tabs, in order. Each
- * opens its section of the landing page from any page.
+ * The keys the row carries after its tabs, in order: About and FAQ open the
+ * site's About and FAQ pages, and Features opens its section of the landing
+ * page, from any page.
  */
 export const SECTION_KEYS = Object.freeze([
-  Object.freeze({ id: 'about', label: 'About', hash: '#about' }),
+  Object.freeze({ id: 'about', label: 'About', href: '/about' }),
   Object.freeze({ id: 'features', label: 'Features', hash: '#features' }),
-  Object.freeze({ id: 'faq', label: 'FAQ', hash: '#faq' }),
+  Object.freeze({ id: 'faq', label: 'FAQ', href: '/faq' }),
 ]);
 
-/** The address of a landing page section: the hash alone on the landing page itself. */
+/** A key's address: its page, or its landing page section, the hash alone on the landing page itself. */
 export function sectionHref(page, section) {
+  if (section.href) return section.href;
   return (page === 'landing' ? '' : '/') + section.hash;
 }
 
@@ -96,7 +100,20 @@ export const MORE_TAB_LINES = Object.freeze({
   chat: 'Talk with a character from the run.',
   library: 'Your saved runs.',
   settings: 'Leaders, models and your own API key.',
+  about: 'What Paracosm is and who builds it.',
 });
+
+/**
+ * The site's own pages MORE's menu lists after About, each with the page name
+ * its header carries, the line under its name and its address.
+ */
+export const SITE_PAGES = Object.freeze([
+  Object.freeze({ page: 'faq', label: 'FAQ', href: '/faq', description: 'Answers to the questions people ask first.' }),
+  Object.freeze({ page: 'contact', label: 'Contact', href: '/contact', description: 'Write to the team at team@frame.dev.' }),
+]);
+
+/** The pages MORE's menu holds at every width, by the name the row's keys carry. */
+const MENU_PAGES = new Set(['about', ...SITE_PAGES.map((link) => link.page)]);
 
 /** The package's links under the MORE menu's rule, each with its line. */
 export const PACKAGE_LINKS = Object.freeze([
@@ -162,8 +179,8 @@ export function hasSavedProviderKey(win) {
 
 /** The three tabs the row shows as keys, in order. */
 export const ROW_TABS = Object.freeze(['quickstart', 'sim', 'reports']);
-/** The five sections the MORE menu always holds, in order. */
-export const MENU_TABS = Object.freeze(['studio', 'viz', 'chat', 'library', 'settings']);
+/** The six sections the MORE menu always holds, in order: About is the site's About page. */
+export const MENU_TABS = Object.freeze(['studio', 'viz', 'chat', 'library', 'settings', 'about']);
 
 /** The fold steps, from wide to narrow. Step n hides what steps 1 to n name. */
 export const FOLD_STEPS = Object.freeze(['sections', 'status-short', 'how', 'status', 'reports', 'watch', 'look', 'wordmark', 'github-word']);
@@ -178,9 +195,9 @@ function esc(value) {
   return String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-/** The default address of a dashboard tab. */
+/** The default address of a dashboard tab. About is the site's About page. */
 export function tabHref(tab) {
-  if (tab === 'about') return '/';
+  if (tab === 'about') return '/about';
   if (tab === 'quickstart') return '/sim';
   return '/sim?tab=' + tab;
 }
@@ -215,9 +232,22 @@ function lookSvgs() {
     '<path d="M21 13.2A9.1 9.1 0 0 1 10.8 3a9.1 9.1 0 1 0 10.2 10.2Z"/></svg>';
 }
 
-/** The label MORE shows before the row is measured: Docs on the docs, the open section when it stands in the menu, else More. */
+/** The name of the site page `page` is, About, FAQ or Contact, or null for any other page. */
+function sitePageName(page) {
+  if (page === 'about') return TAB_NAMES.about;
+  const own = SITE_PAGES.find((link) => link.page === page);
+  return own ? own.label : null;
+}
+
+/**
+ * The label MORE shows before the row is measured: Docs on the docs, the
+ * page's name on the About, FAQ and Contact pages, the open section when it
+ * stands in the menu, else More.
+ */
 function moreLabelOf(page, current) {
   if (page === 'docs') return PACKAGE_LINKS[0].label;
+  const own = sitePageName(page);
+  if (own) return own;
   if (page !== 'sim' || !current) return HEADER_WORDS.more;
   if (MENU_TABS.includes(current)) return TAB_NAMES[current];
   return HEADER_WORDS.more;
@@ -278,9 +308,9 @@ export function siteSkipHtml(target) {
 }
 
 /**
- * The header's HTML. `page` is `landing`, `sim` or `docs`; `current` is the
- * dashboard's open tab on /sim; `status` the visitor's state, or null while
- * it is unknown.
+ * The header's HTML. `page` is `landing`, `about`, `faq`, `contact`, `sim` or
+ * `docs`; `current` is the dashboard's open tab on /sim; `status` the
+ * visitor's state, or null while it is unknown.
  */
 export function siteHeaderHtml(options) {
   const page = options.page;
@@ -358,6 +388,9 @@ export function mountSiteHeader(bar, hooks) {
   const key = (tab) => bar.querySelector(`.sh-key[data-tab="${tab}"]`);
 
   let current = bar.getAttribute('data-current') || null;
+  // Where MORE names the open page, the dashboard and the About, FAQ and
+  // Contact pages, the name gives way to the word More on a row too narrow for it.
+  const namesGiveWay = page === 'sim' || sitePageName(page) !== null;
   const longWords = status.querySelector('.sh-long')?.textContent || '';
   let state = longWords ? { long: longWords, short: status.querySelector('.sh-short')?.textContent || '' } : null;
   let fold = 0;
@@ -387,7 +420,7 @@ export function mountSiteHeader(bar, hooks) {
    */
   function setMoreLabel(plain) {
     const named = labelNow();
-    const label = plain && page === 'sim' ? HEADER_WORDS.more : named;
+    const label = plain && namesGiveWay ? HEADER_WORDS.more : named;
     moreText.textContent = label;
     if (named === HEADER_WORDS.more) more.removeAttribute('aria-current');
     else more.setAttribute('aria-current', 'page');
@@ -442,7 +475,7 @@ export function mountSiteHeader(bar, hooks) {
     delete bar.dataset.scroll;
     // MORE's section name gives way to the word More before the keys scroll,
     // so no key is wider than the strip between the arrows.
-    const fitted = foldToFit(false) || (page === 'sim' && labelNow() !== HEADER_WORDS.more && foldToFit(true));
+    const fitted = foldToFit(false) || (namesGiveWay && labelNow() !== HEADER_WORDS.more && foldToFit(true));
     if (!fitted) {
       fold = MAX_FOLD;
       bar.dataset.fold = String(MAX_FOLD);
@@ -523,7 +556,8 @@ export function mountSiteHeader(bar, hooks) {
 
   function tabItem(tab, line) {
     const href = hooks.tabHref ? hooks.tabHref(tab) : tabHref(tab);
-    return item('a', { href, 'data-tab': tab, 'aria-current': current === tab ? 'page' : null }, TAB_NAMES[tab], line);
+    const here = current === tab || (tab === 'about' && page === 'about');
+    return item('a', { href, 'data-tab': tab, 'aria-current': here ? 'page' : null }, TAB_NAMES[tab], line);
   }
 
   function build() {
@@ -539,9 +573,12 @@ export function mountSiteHeader(bar, hooks) {
     // The folded tabs in the order the row folds them: Reports, then Watch.
     if (!shown(key('reports'))) menu.append(tabItem('reports'));
     if (!shown(key('sim'))) menu.append(tabItem('sim'));
-    // The landing page's sections, where the row has folded their keys.
+    // The folded keys the menu does not always hold: Features. About and FAQ
+    // stand after Settings at every width, so a folded one is not listed twice.
     for (const link of sections) {
-      if (!shown(link)) menu.append(item('a', { href: link.getAttribute('href'), 'data-section': link.getAttribute('data-section') }, link.textContent.trim()));
+      if (!shown(link) && !MENU_PAGES.has(link.getAttribute('data-section'))) {
+        menu.append(item('a', { href: link.getAttribute('href'), 'data-section': link.getAttribute('data-section') }, link.textContent.trim()));
+      }
     }
     // The look switch, where the row has folded it, names the look it switches to.
     if (!shown(look)) {
@@ -549,6 +586,10 @@ export function mountSiteHeader(bar, hooks) {
     }
     const chat = hooks.showChat ? hooks.showChat() : true;
     for (const tab of MENU_TABS) if (tab !== 'chat' || chat) menu.append(tabItem(tab, MORE_TAB_LINES[tab]));
+    // The FAQ and Contact pages, after About.
+    for (const link of SITE_PAGES) {
+      menu.append(item('a', { href: link.href, 'aria-current': page === link.page ? 'page' : null }, link.label, link.description));
+    }
     const rule = doc.createElement('div');
     rule.className = 'sh-rule';
     rule.setAttribute('role', 'separator');

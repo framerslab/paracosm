@@ -220,8 +220,10 @@ test('pair, help and frame count each changed selection once', async ({ browser 
     await docs.click({ modifiers: ['Control'] });
     await (await popup).close();
     await assertEvents(expected);
+    // About in MORE's menu opens the site's About page.
     await openTab(page, 'about');
-    await expect(page).toHaveURL(url => url.pathname === '/');
+    await expect(page).toHaveURL(url => url.pathname === '/about');
+    await expect(page.getByRole('heading', { level: 1, name: 'About Paracosm', exact: true })).toBeVisible();
     await assertEvents([...expected, tab('about')]);
   } finally {
     await context.close();

@@ -1,5 +1,8 @@
 /** Types of assets/site-header.js, the one header of every page Paracosm serves. */
 
+/** A page the header stands over: the landing page, the About, FAQ and Contact pages, the dashboard or the API docs. */
+export type SiteHeaderPage = 'landing' | 'about' | 'faq' | 'contact' | 'sim' | 'docs';
+
 /** A dashboard tab. */
 export type SiteHeaderTab = 'quickstart' | 'sim' | 'reports' | 'studio' | 'viz' | 'chat' | 'library' | 'settings' | 'about';
 
@@ -41,19 +44,21 @@ export declare const HEADER_WORDS: Readonly<{
 }>;
 /** The repository, which the GitHub key and MORE's GitHub link open. */
 export declare const GITHUB_HREF: string;
-/** A section of the landing page the row carries a key for. */
+/** A key the row carries after its tabs: a page of the site, or a section of the landing page. */
 export interface SiteHeaderSection {
-  /** The section's name in the markup (`data-section`). */
+  /** The key's name in the markup (`data-section`). */
   readonly id: 'about' | 'features' | 'faq';
   /** The key's word. */
   readonly label: string;
-  /** The section's place on the landing page, as a hash. */
-  readonly hash: string;
+  /** The page it opens, for About and FAQ. */
+  readonly href?: string;
+  /** The section's place on the landing page, as a hash, for Features. */
+  readonly hash?: string;
 }
-/** The landing page's sections the row carries after its tabs, in order. */
+/** The keys the row carries after its tabs, in order: About and FAQ open their pages, Features its landing page section. */
 export declare const SECTION_KEYS: readonly SiteHeaderSection[];
-/** The address of a landing page section: the hash alone on the landing page itself. */
-export declare function sectionHref(page: 'landing' | 'sim' | 'docs', section: SiteHeaderSection): string;
+/** A key's address: its page, or its landing page section, the hash alone on the landing page itself. */
+export declare function sectionHref(page: SiteHeaderPage, section: SiteHeaderSection): string;
 /**
  * The event a press of the GitHub key sends on the document, with
  * `detail.from` set to `header`. Each page counts it through its own
@@ -73,6 +78,19 @@ export declare const TAB_NAMES: Readonly<Record<SiteHeaderTab, string>>;
 export declare const MORE_TAB_LINES: Readonly<Record<'studio' | 'viz' | 'chat' | 'library' | 'settings', string>>;
 /** The package's links under the MORE menu's rule, each with its line. */
 export declare const PACKAGE_LINKS: readonly SiteHeaderLink[];
+/** A site page MORE's menu lists after About. */
+export interface SiteHeaderSitePage {
+  /** The page the header names it by. */
+  readonly page: 'faq' | 'contact';
+  /** Its name in the menu and on MORE while it is open. */
+  readonly label: string;
+  /** Its address. */
+  readonly href: string;
+  /** The line under its name. */
+  readonly description: string;
+}
+/** The site's own pages MORE's menu lists after About: the FAQ and Contact pages. */
+export declare const SITE_PAGES: readonly SiteHeaderSitePage[];
 /** The visitor's state when a provider key saved in this browser pays for runs. */
 export declare const OWN_KEYS: Readonly<SiteHeaderState>;
 /** The visitor's state on a server that runs on its own keys: the key to Settings' API key form. */
@@ -94,11 +112,11 @@ export declare const STATUS_HREF: string;
 export declare function hasSavedProviderKey(win: Window): boolean;
 /** The three tabs the row shows as keys, in order. */
 export declare const ROW_TABS: readonly ['quickstart', 'sim', 'reports'];
-/** The five sections the MORE menu always holds, in order. */
-export declare const MENU_TABS: readonly ['studio', 'viz', 'chat', 'library', 'settings'];
+/** The six sections the MORE menu always holds, in order: About is the site's About page. */
+export declare const MENU_TABS: readonly ['studio', 'viz', 'chat', 'library', 'settings', 'about'];
 /** The fold steps, from wide to narrow. Step n hides what steps 1 to n name. */
 export declare const FOLD_STEPS: readonly string[];
-/** The default address of a dashboard tab. */
+/** The default address of a dashboard tab. About is the site's About page. */
 export declare function tabHref(tab: SiteHeaderTab): string;
 /** The orbit mark, drawn in the page's own HTML and hidden from a screen reader. */
 export declare function markSvg(): string;
@@ -107,16 +125,16 @@ export declare function markSvg(): string;
  * before anything paints: the visitor's saved look, otherwise the system's
  * (on the docs, TypeDoc's saved look between the two).
  */
-export declare function siteLookScript(page: 'landing' | 'docs'): string;
+export declare function siteLookScript(page: SiteHeaderPage): string;
 /** The skip link, the first stop of the tab order, placed before the header. */
 export declare function siteSkipHtml(target: string): string;
 /**
- * The header's HTML. `page` is `landing`, `sim` or `docs`; `current` is the
- * dashboard's open tab on /sim; `status` the visitor's state, or null while
- * it is unknown.
+ * The header's HTML. `page` is `landing`, `about`, `faq`, `contact`, `sim` or
+ * `docs`; `current` is the dashboard's open tab on /sim; `status` the
+ * visitor's state, or null while it is unknown.
  */
 export declare function siteHeaderHtml(options: {
-  page: 'landing' | 'sim' | 'docs';
+  page: SiteHeaderPage;
   current?: SiteHeaderTab | null;
   status?: SiteHeaderState | null;
 }): string;
