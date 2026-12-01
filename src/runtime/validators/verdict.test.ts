@@ -70,3 +70,13 @@ test('VerdictSchema never loses a valid winner and scores over a malformed decid
     assert.deepEqual(parsed.success && parsed.data.scores, validScores);
   }
 });
+
+test('VerdictSchema drops a deciding turn of the wrong type', () => {
+  for (const decidingTurn of ['3', null, {}, true]) {
+    const parsed = VerdictSchema.safeParse({ ...validVerdict, decidingTurn });
+    assert.equal(parsed.success, true);
+    assert.equal(parsed.success && parsed.data.winner, 'A');
+    assert.deepEqual(parsed.success && parsed.data.scores, validScores);
+    assert.equal(parsed.success && parsed.data.decidingTurn, undefined);
+  }
+});

@@ -1434,6 +1434,12 @@ test('the verdict keeps its run’s fiction note and reads each recorded field o
       await expect(verdict.getByText(/^TURN \d+$/)).toHaveCount(shown ? 1 : 0);
       if (shown) await expect(verdict.getByText(shown, { exact: true })).toBeVisible();
     }
+    const olderMedicalFile = {
+      ...recorded({}), scenario: { id: 't2d-glp1-protocol', shortName: 't2d-care', version: '1.0.0' },
+    };
+    await loadPairRecording(page, olderMedicalFile);
+    await expect(verdict.getByText('Fiction. Not medical advice.', { exact: true })).toBeVisible();
+
     // No reasoning, blank reasoning and no model each leave only their own part out.
     await loadPairRecording(page, recorded({ verdictModel: 'gpt-4o-mini' }, ['reasoning']));
     await expect(verdict.getByRole('button', { name: 'How the judge reasoned' })).toHaveCount(0);
