@@ -172,6 +172,16 @@ const server = createMarsServer({
   },
   runHistoryStore: createNoopRunHistoryStore(),
   getDigitalTwinWorld: async () => null,
+  ...(process.env.FIRST_SCREEN_COMPILE_FIXTURE === '1' ? {
+    compileFromSeed: async () => {
+      await delay(1_500);
+      return {
+        ...marsScenario,
+        id: 'harbour-evacuation',
+        labels: { ...marsScenario.labels, name: 'Harbour Evacuation' },
+      };
+    },
+  } : {}),
   runPairSimulations: async (config, broadcast, signal, scenario, onArtifact, options) => {
     if (scenario?.id === 'key-refusal-fixture') {
       // Use the written pair with the real runtime hooks for the provider failure.

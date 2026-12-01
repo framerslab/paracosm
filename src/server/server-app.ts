@@ -938,6 +938,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   const pickCookieSecure = serverMode === 'hosted_demo';
   /** The visitor whose compile installed each compiled scenario's brief. */
   const compiledBriefOwners = new Map<string, string>();
+  // A read-before-load compile stays in this process and is visible only to
+  // its owner. It uses the same bounded catalog as the legacy compile.
+  const privateCompiledIds = new Set<string>();
+  const canReadCompiled = (id: string, req: IncomingMessage): boolean =>
+    !privateCompiledIds.has(id) || compiledBriefOwners.get(id) === readVisitorId(req);
   /**
    * The brief a compiled scenario came from, for this request: on the hosted
    * demo only the visitor whose compile installed it reads it (a caller with
@@ -946,7 +951,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
    */
   const briefFor = (id: string, req: IncomingMessage, seedText: string | null | undefined): string | undefined => {
     if (seedText === null || seedText === undefined) return undefined;
-    if (serverMode !== 'hosted_demo') return seedText;
+    if (serverMode !== 'hosted_demo' && !privateCompiledIds.has(id)) return seedText;
     const visitorId = readVisitorId(req);
     return visitorId !== ANONYMOUS_VISITOR && compiledBriefOwners.get(id) === visitorId ? seedText : undefined;
   };
@@ -1079,14 +1084,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   const HOSTED_COMPILE_MAX_SEARCHES = 5;
 
   /**
-   * The Quickstart routes' limits on the hosted demo, where every
-   * Quickstart call bills the host's keys (the routes take no caller key):
-   * a compile counts against the caller's daily compile limit, as /compile
-   * does;
-   * the grounding, actor and URL routes against a daily Quickstart limit of
-   * their own; a Digital Twin run against the day's run limit, as /setup
-   * does, on the demo's turn cap and the economy tier. Elsewhere the
-   * operator's keys pay.
+   * Hosted Quickstart limits. Compiles, grounding and link reads use host
+   * resources regardless of who pays for the model. Leader generation on
+   * the caller's key skips its request limit. Runs use their own allowance.
    */
   const quickstartHostLimits = (req: IncomingMessage): QuickstartDeps['hostLimits'] => {
     const limiter = rateLimiter;
@@ -1498,15 +1498,16 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     hydratingScenarioIds.delete(id);
     compiledScenarioMeta.delete(id);
     compiledBriefOwners.delete(id);
+    const privateCompile = privateCompiledIds.delete(id);
     groundingCitationsByScenarioId.delete(id);
     compiledEntryInfo.delete(id);
-    deletePersistedCompiledScenario(scenarioDir, id);
+    if (!privateCompile) deletePersistedCompiledScenario(scenarioDir, id);
     pruneRetiredScenarioIds();
     const digest = createHash('sha256').update(id).digest('hex');
     retiredScenarioIds.delete(digest);
     retiredScenarioIds.set(digest, Date.now());
     if (entry?.source === 'compiled') endFinishedJobsOf(entry.scenario);
-    console.log(`[scenarios] ${JSON.stringify(id)} left the catalog to keep it at ${COMPILED_SCENARIOS_CAP} compiled scenarios`);
+    if (!privateCompile) console.log(`[scenarios] ${JSON.stringify(id)} left the catalog to keep it at ${COMPILED_SCENARIOS_CAP} compiled scenarios`);
   };
 
   /** Makes room after a compile, preserving the new entry and every run's scenario. */
@@ -1706,7 +1707,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
    */
   function lookupScenario(req: IncomingMessage, id: string): ScenarioPackage | undefined {
     const entry = customScenarioCatalog.get(id);
-    if (entry) return entry.scenario;
+    if (entry) return canReadCompiled(id, req) ? entry.scenario : undefined;
     const held = ownMemoryScenarios(req)?.get(id);
     if (!held || !isRunnableScenarioPackage(held.scenario)) return undefined;
     held.usedAt = Date.now();
@@ -2824,6 +2825,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       };
       const entries: ScenarioListEntry[] = [];
       for (const [id, entry] of customScenarioCatalog) {
+        if (!canReadCompiled(id, req)) continue;
         const sc = entry.scenario;
         const meta = compiledScenarioMeta.get(id);
         entries.push({
@@ -2894,7 +2896,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       }
       const id = decodeURIComponent(scenarioRenameMatch[1]);
       const entry = customScenarioCatalog.get(id);
-      if (!entry) {
+      if (!entry || privateCompiledIds.has(id)) {
         res.writeHead(404, { 'Content-Type': 'application/json', ...corsHeaders });
         res.end(JSON.stringify({ error: 'scenario_not_found', id }));
         return;
@@ -3138,6 +3140,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             deletePersistedCompiledScenario(scenarioDir, scenarioJson.id);
             compiledScenarioMeta.delete(scenarioJson.id);
             compiledBriefOwners.delete(scenarioJson.id);
+            privateCompiledIds.delete(scenarioJson.id);
             compiledEntryInfo.delete(scenarioJson.id);
             if (!switchable) {
               if (customScenarioCatalog.get(scenarioJson.id)?.source === 'compiled') customScenarioCatalog.delete(scenarioJson.id);
@@ -3255,63 +3258,75 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         const body = JSON.parse(await readBody(req, maxRequestBodyBytes));
         if (body && typeof body === 'object' && refuseUnencryptedKeys(req, res, clientIpHeader !== null, body as Record<string, unknown>)) return;
         const quickstartVisitor = readVisitorId(req);
-        const quickstartDeps: QuickstartDeps = {
-          generateActorObject: options.generateActorObject,
-          installCompiledScenario: (compiledFromSeed, seedText) => {
-            const seed = typeof seedText === 'string' && seedText.trim().length > 0
-              ? seedText.slice(0, 1000)
-              : null;
-            // The compile picks the id, and it never replaces a scenario
-            // that id already names (scenarioIdTaken): the compiled scenario
-            // lands under the next free id instead, `<id>-2`, `<id>-3`, with
-            // the id cut short where it must be so the whole stays within
-            // QUICKSTART_SCENARIO_ID_MAX, the longest id the page's next
-            // Quickstart calls take. The catalog's own entry for this very
-            // scenario (a second request for a compile that already landed)
-            // keeps its id.
-            let sc = compiledFromSeed;
-            if (customScenarioCatalog.get(sc.id)?.scenario === sc) return sc;
-            if (scenarioIdTaken(quickstartVisitor, sc.id)) {
-              const takenId = sc.id;
-              const withSuffix = (n: number): string => {
-                const tail = `-${n}`;
-                return `${takenId.slice(0, Math.max(0, QUICKSTART_SCENARIO_ID_MAX - tail.length))}${tail}`;
-              };
-              let suffix = 2;
-              while (scenarioIdTaken(quickstartVisitor, withSuffix(suffix))) suffix += 1;
-              sc = { ...sc, id: withSuffix(suffix) };
-            }
-            // Quickstart-compiled scenarios reuse the 'compiled' source
-            // tag; same post-compile semantics, no new source state
-            // required. Nothing becomes active for anyone: the visitor who
-            // compiled it gets it as their pick through pickHeaders on the
-            // answers they receive.
-            enterCatalog(sc.id, { scenario: sc, source: 'compiled' });
-            compiledEntryInfo.set(sc.id, {
-              enteredAt: Date.now(),
-              address: serverMode === 'hosted_demo' ? IpRateLimiter.getIp(req, clientIpHeader) : null,
-            });
-            makeRoomAfter(sc.id);
-            // Auto-persist to disk so the catalog survives server
-            // restarts. The hooks themselves are excluded (functions
-            // don't serialize); their sources are saved beside the
-            // scenario (`_persistHooks`), and boot rebuilds the hooks
-            // from them with no model call.
-            // Persistence metadata (compiledAt, truncated seedText)
-            // travels alongside the scenario for catalog rendering.
-            // Best-effort: filesystem failures stay silent so a read-
-            // only volume doesn't break the in-memory run.
-            //
-            // Mirror the EXACT meta block written to disk into the
-            // in-memory map so subsequent /scenarios responses agree
-            // with what a fresh restart would re-load. Re-deriving the
-            // timestamp here would drift by however long writeFileSync
-            // took to flush. A failed write still records the meta in
-            // memory, so /setup carries the brief into the run either way.
-            const persistResult = persistCompiledScenario(scenarioDir, sc, seed, keep);
-            compiledScenarioMeta.set(sc.id, persistResult?.meta ?? { compiledAt: new Date().toISOString(), seedText: seed });
+        const installCompiledScenario = (
+          compiledFromSeed: ScenarioPackage, seedText: string | undefined, readBeforeLoad: boolean,
+        ): ScenarioPackage => {
+          const seed = typeof seedText === 'string' && seedText.trim().length > 0
+            ? seedText.slice(0, 1000)
+            : null;
+          // The compile picks the id, and it never replaces a scenario
+          // that id already names (scenarioIdTaken): the compiled scenario
+          // lands under the next free id instead, `<id>-2`, `<id>-3`, with
+          // the id cut short where it must be so the whole stays within
+          // QUICKSTART_SCENARIO_ID_MAX, the longest id the page's next
+          // Quickstart calls take. The catalog's own entry for this very
+          // scenario (a second request for a compile that already landed)
+          // keeps its id.
+          let sc = compiledFromSeed;
+          if (customScenarioCatalog.get(sc.id)?.scenario === sc
+            && compiledBriefOwners.get(sc.id) === quickstartVisitor
+            && privateCompiledIds.has(sc.id) === readBeforeLoad) return sc;
+          if (scenarioIdTaken(quickstartVisitor, sc.id)) {
+            const takenId = sc.id;
+            const withSuffix = (n: number): string => {
+              const tail = `-${n}`;
+              return `${takenId.slice(0, Math.max(0, QUICKSTART_SCENARIO_ID_MAX - tail.length))}${tail}`;
+            };
+            let suffix = 2;
+            while (scenarioIdTaken(quickstartVisitor, withSuffix(suffix))) suffix += 1;
+            sc = { ...sc, id: withSuffix(suffix) };
+          }
+          // Quickstart-compiled scenarios reuse the 'compiled' source
+          // tag; same post-compile semantics, no new source state
+          // required. Only the legacy route updates the visitor's pick
+          // in the answer. The readable result waits for an explicit switch.
+          enterCatalog(sc.id, { scenario: sc, source: 'compiled' });
+          compiledEntryInfo.set(sc.id, {
+            enteredAt: Date.now(),
+            address: serverMode === 'hosted_demo' ? IpRateLimiter.getIp(req, clientIpHeader) : null,
+          });
+          compiledBriefOwners.set(sc.id, quickstartVisitor);
+          if (readBeforeLoad) privateCompiledIds.add(sc.id);
+          makeRoomAfter(sc.id);
+          if (readBeforeLoad) {
+            compiledScenarioMeta.set(sc.id, { compiledAt: new Date().toISOString(), seedText: seed });
             return sc;
-          },
+          }
+          // Auto-persist to disk so the catalog survives server
+          // restarts. The hooks themselves are excluded (functions
+          // don't serialize); their sources are saved beside the
+          // scenario (`_persistHooks`), and boot rebuilds the hooks
+          // from them with no model call.
+          // Persistence metadata (compiledAt, truncated seedText)
+          // travels alongside the scenario for catalog rendering.
+          // Best-effort: filesystem failures stay silent so a read-
+          // only volume doesn't break the in-memory run.
+          //
+          // Mirror the EXACT meta block written to disk into the
+          // in-memory map so subsequent /scenarios responses agree
+          // with what a fresh restart would re-load. Re-deriving the
+          // timestamp here would drift by however long writeFileSync
+          // took to flush. A failed write still records the meta in
+          // memory, so /setup carries the brief into the run either way.
+          const persistResult = persistCompiledScenario(scenarioDir, sc, seed, keep);
+          compiledScenarioMeta.set(sc.id, persistResult?.meta ?? { compiledAt: new Date().toISOString(), seedText: seed });
+          return sc;
+        };
+        const quickstartDeps: QuickstartDeps = {
+          compileVisitor: quickstartVisitor === ANONYMOUS_VISITOR ? undefined : quickstartVisitor,
+          storeReadableCompile: (scenario, seedText) => installCompiledScenario(scenario, seedText, true),
+          generateActorObject: options.generateActorObject,
+          installCompiledScenario: (scenario, seedText) => installCompiledScenario(scenario, seedText, false),
           getScenarioById: (id) => lookupScenario(req, id),
           pickHeaders: (id): Record<string, string> => {
             const cookie = pickCookie(id, pickCookieSecure);
@@ -3412,18 +3427,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // simulating). A run of theirs in flight is left alone, and so is
         // every other visitor's run. Status polls are NOT a fresh-launch
         // event: they fire every 2s while a compile is in flight.
-        // The brief a compile installs is its visitor's (briefFor).
-        const installCompiled = quickstartDeps.installCompiledScenario;
-        quickstartDeps.installCompiledScenario = (scenario, seedText) => {
-          const installed: unknown = installCompiled(scenario, seedText);
-          const installedId = installed && typeof installed === 'object' && typeof (installed as { id?: unknown }).id === 'string'
-            ? (installed as { id: string }).id
-            : scenario.id;
-          compiledBriefOwners.set(installedId, readVisitorId(req));
-          return installed as ReturnType<typeof installCompiled>;
-        };
-        if (req.url === '/api/quickstart/compile-from-seed') {
-          const own = liveRuns.current(readVisitorId(req));
+        if (req.url === '/api/quickstart/compile-from-seed' && body?.readBeforeLoad !== true) {
+          const own = liveRuns.current(quickstartVisitor);
           if (own && !own.inFlight) liveRuns.clear(own, 'a new compile');
         }
         if (req.url === '/api/quickstart/fetch-seed') {
@@ -3431,10 +3436,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           return;
         }
         if (req.url === '/api/quickstart/compile-from-seed') {
+          sendPerVisitor(res);
           await handleCompileFromSeed(req, res, body, quickstartDeps);
           return;
         }
         if (req.url === '/api/quickstart/compile-from-seed/status') {
+          sendPerVisitor(res);
           await handleCompileFromSeedStatus(req, res, body, quickstartDeps);
           return;
         }
@@ -4202,7 +4209,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         return;
       }
       const status = rateLimiter.check(clientIp);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
+      const { remaining, limit, resetAt } = rateLimiter.checkCompile(clientIp);
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({
         ip: clientIp,
         ...status,
@@ -4211,6 +4219,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           turns: DEMO_EXECUTION.maxTurns,
           provider: DEMO_PROVIDER,
           models: hostedRunModels(),
+          compile: { remaining, limit, resetAt },
         } : {}),
       }));
       return;
@@ -4377,14 +4386,16 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       // Compiled-from-seed scenarios: drop disk file (best-effort) +
       // in-memory catalog + meta map. A visitor whose cookie still names
       // it reads as having no pick and gets the default, Mars Genesis.
-      const fileDeleted = deletePersistedCompiledScenario(scenarioDir, id);
+      const privateCompile = privateCompiledIds.delete(id);
+      if (privateCompile && entry) endFinishedJobsOf(entry.scenario);
+      const fileDeleted = !privateCompile && deletePersistedCompiledScenario(scenarioDir, id);
       const catalogDeleted = customScenarioCatalog.delete(id);
       const metaDeleted = compiledScenarioMeta.delete(id);
       compiledEntryInfo.delete(id);
       compiledBriefOwners.delete(id);
       groundingCitationsByScenarioId.delete(id);
       const memoryDeleted = dropFromMemory();
-      console.log(`[scenarios] admin deleted ${id} (file=${fileDeleted} catalog=${catalogDeleted} meta=${metaDeleted} memory=${memoryDeleted})`);
+      if (!privateCompile) console.log(`[scenarios] admin deleted ${id} (file=${fileDeleted} catalog=${catalogDeleted} meta=${metaDeleted} memory=${memoryDeleted})`);
       res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders });
       res.end(JSON.stringify({
         deleted: true,
