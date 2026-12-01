@@ -195,6 +195,14 @@ export default defineConfig({
           stdout: 'pipe',
           stderr: 'pipe',
         },
+        ...(process.env.BUILDER_COMPILE_FIXTURE ? [{
+          command: 'PORT=3485 FIRST_SCREEN_ROSTER_PORT=3486 FIRST_SCREEN_COMPILE_FIXTURE=1 npx tsx tests-e2e/support/first-screen-server.ts',
+          url: 'http://127.0.0.1:3485/health',
+          timeout: 180_000,
+          reuseExistingServer: !process.env.CI,
+          stdout: 'pipe' as const,
+          stderr: 'pipe' as const,
+        }] : []),
         // The same server with stored Mars Genesis runs of 3, 24 and 300
         // leaders, one turn each from the engine's kernel, for the first
         // screen spec's cases that open a larger run on the Sim tab.

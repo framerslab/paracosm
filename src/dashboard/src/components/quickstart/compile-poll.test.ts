@@ -190,3 +190,33 @@ test('compileScenarioWithPolling: abort signal cancels polling', async () => {
     /Aborted/,
   );
 });
+
+test('read-before-load polling binds the mode and resumes the acknowledged id without resubmitting', async () => {
+  const first = scriptedFetch([{ status: 202, body: { jobId: 'job-read', status: 'pending' } }]);
+  const controller = new AbortController();
+  const brief = { seedText: 'A coastal station must decide how to supply the clinics. '.repeat(5), readBeforeLoad: true as const };
+  let jobId: string | undefined;
+  await assert.rejects(compileScenarioWithPolling(brief, {
+    fetchImpl: first.fetch,
+    signal: controller.signal,
+    waitImpl: FAST_WAIT,
+    onJobId: (id: string) => {
+      jobId = id;
+      controller.abort();
+    },
+  }), /Aborted/);
+  assert.equal(jobId, 'job-read');
+  assert.deepEqual(first.calls()[0].body, brief);
+
+  const resumed = scriptedFetch([
+    { status: 200, body: { jobId, status: 'done', scenario: FIXTURE_SCENARIO } },
+  ]);
+  const result = await compileScenarioWithPolling(brief, {
+    fetchImpl: resumed.fetch, waitImpl: FAST_WAIT, resumeJobId: jobId,
+  });
+  assert.equal(result.scenarioId, FIXTURE_SCENARIO.id);
+  assert.deepEqual(resumed.calls(), [{
+    url: '/api/quickstart/compile-from-seed/status',
+    body: { jobId, readBeforeLoad: true },
+  }]);
+});

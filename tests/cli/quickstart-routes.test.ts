@@ -769,3 +769,28 @@ test("a Digital Twin run sends the visitor's subject and intervention to the act
     restore();
   }
 });
+
+test('readable compile identity preserves case-sensitive URL paths and the selected model', async () => {
+  _resetCompileJobsForTest();
+  const jobs: string[] = [];
+  const seed = { seedText: VALID_SEED, readBeforeLoad: true };
+  try {
+    for (const [sourceUrl, model] of [
+      ['https://example.com/Report', 'model-a'],
+      ['https://example.com/report', 'model-a'],
+      ['https://example.com/report', 'model-b'],
+    ]) {
+      const response = fakeRes();
+      await handleCompileFromSeed({} as IncomingMessage, response.res, { ...seed, sourceUrl }, fakeDeps({
+        compileVisitor: 'fixture-visitor',
+        defaultModel: model,
+        compileFn: () => new Promise(() => {}),
+      }));
+      assert.equal(response.get().status, 202);
+      jobs.push(response.get().body.jobId);
+    }
+    assert.equal(new Set(jobs).size, 3);
+  } finally {
+    _resetCompileJobsForTest();
+  }
+});
