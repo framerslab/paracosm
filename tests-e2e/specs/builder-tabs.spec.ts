@@ -339,45 +339,60 @@ tabsTest('a brief fetched from a link keeps its link through a reload, and its c
     posted.push(route.request().postDataJSON() as { seedText?: string; sourceUrl?: string });
     await route.abort();
   });
-  await form.getByRole('tab', { name: 'URL', exact: true }).click();
-  await form.getByPlaceholder('https://example.com/article').fill(link);
-  await form.getByRole('button', { name: 'Fetch', exact: true }).click();
-  await expect(brief(page)).toHaveValue(BRIEF);
+  /** Reads the article from its link into the brief, as the URL tab's Fetch does. */
+  const fetchLink = async () => {
+    await form.getByRole('tab', { name: 'URL', exact: true }).click();
+    await form.getByPlaceholder('https://example.com/article').fill(link);
+    await form.getByRole('button', { name: 'Fetch', exact: true }).click();
+    await expect(brief(page)).toHaveValue(BRIEF);
+  };
+  /** Presses Generate and run, and answers the request the form posted. */
+  const compiled = async () => {
+    const count = posted.length;
+    await form.getByRole('button', { name: 'Generate and run', exact: true }).click();
+    await expect.poll(() => posted.length).toBe(count + 1);
+    await expect(page.locator(FIRST_SCREEN)).toBeVisible();
+    return posted[count];
+  };
+  await fetchLink();
 
   await test.step('after a reload the brief and its link go to the compile together', async () => {
     await page.reload();
     await expect(brief(page)).toHaveValue(BRIEF);
-    await form.getByRole('button', { name: 'Generate and run', exact: true }).click();
-    await expect.poll(() => posted.length).toBe(1);
-    expect(posted[0]).toMatchObject({ seedText: BRIEF, sourceUrl: link });
-    await expect(page.locator(FIRST_SCREEN)).toBeVisible();
+    expect(await compiled()).toMatchObject({ seedText: BRIEF, sourceUrl: link });
+  });
+
+  await test.step('a brief typed over the whole fetched one carries no link, through a reload', async () => {
+    await brief(page).selectText();
+    await page.keyboard.type(next);
+    await expect(brief(page)).toHaveValue(next);
+    await page.reload();
+    await expect(brief(page)).toHaveValue(next);
+    const sent = await compiled();
+    expect(sent.seedText).toBe(next);
+    expect(sent).not.toHaveProperty('sourceUrl');
   });
 
   await test.step('a template that replaces the brief replaces its link too, through a reload', async () => {
+    await fetchLink();
     await page.reload();
     await expect(brief(page)).toHaveValue(BRIEF);
     await form.getByLabel('Try a template').selectOption('hurricane-evacuation');
     await expect(brief(page)).toHaveValue(/^A coastal metro of 800,000/);
     await page.reload();
     await expect(brief(page)).toHaveValue(/^A coastal metro of 800,000/);
-    await form.getByRole('button', { name: 'Generate and run', exact: true }).click();
-    await expect.poll(() => posted.length).toBe(2);
-    expect(posted[1].seedText).toMatch(/^A coastal metro of 800,000/);
-    expect(posted[1]).not.toHaveProperty('sourceUrl');
-    await expect(page.locator(FIRST_SCREEN)).toBeVisible();
+    const sent = await compiled();
+    expect(sent.seedText).toMatch(/^A coastal metro of 800,000/);
+    expect(sent).not.toHaveProperty('sourceUrl');
   });
 
   await test.step('a new brief from a landing prompt carries no link', async () => {
-    await form.getByRole('tab', { name: 'URL', exact: true }).click();
-    await form.getByPlaceholder('https://example.com/article').fill(link);
-    await form.getByRole('button', { name: 'Fetch', exact: true }).click();
-    await expect(brief(page)).toHaveValue(BRIEF);
+    await fetchLink();
     await page.goto('/sim?prompt=' + encodeURIComponent(next));
     await expect(brief(page)).toHaveValue(next);
-    await form.getByRole('button', { name: 'Generate and run', exact: true }).click();
-    await expect.poll(() => posted.length).toBe(3);
-    expect(posted[2].seedText).toBe(next);
-    expect(posted[2]).not.toHaveProperty('sourceUrl');
+    const sent = await compiled();
+    expect(sent.seedText).toBe(next);
+    expect(sent).not.toHaveProperty('sourceUrl');
   });
 });
 
