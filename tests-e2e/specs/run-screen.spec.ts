@@ -1355,7 +1355,10 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
       await expect(verdict.getByRole('heading', { name: 'No verdict came back for this run.', exact: true })).toBeVisible();
       const figures = verdict.getByRole('table', { name: 'Final figures' });
       await expect(figures.getByRole('columnheader')).toHaveText(['Final figures', ...pairNames]);
-      expect(await figures.getByRole('row').count()).toBeGreaterThan(1);
+      const population = figures.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'Population', exact: true }) });
+      const morale = figures.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'Morale', exact: true }) });
+      await expect(population.getByRole('cell')).toHaveText(['14', '15']);
+      await expect(morale.getByRole('cell')).toHaveText(['87%', '87%']);
       await expect(verdict.getByRole('button', { name: 'See the full report', exact: true })).toBeVisible();
       await expect(verdict.getByRole('button', { name: 'Copy the verdict' })).toHaveCount(0);
       await expect(verdict.getByText(/ wins\.$/)).toHaveCount(0);
