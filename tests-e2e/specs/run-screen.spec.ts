@@ -787,8 +787,11 @@ for (const [stop, said, visitor] of [
     const line = page.getByRole('slider', { name: 'Run line' });
     const interrupted = line.locator('[data-run-mark][data-interrupted="true"]');
     const banner = page.getByRole('alert').filter({ hasText: 'Fixture quota exhausted' });
+    // The run's state line. A stop the reader did not make carries a warning
+    // glyph before its words, so the line is matched by the words it holds.
+    const stopLine = page.locator('#tabpanel-sim').getByRole('status').filter({ hasText: said });
     await loadPairRecording(page, stoppedForkableRecording(stop));
-    await expect(page.getByText(said, { exact: true })).toBeVisible();
+    await expect(stopLine.first()).toBeVisible();
     await expect(interrupted).toHaveCount(1);
     await expect(banner).toHaveCount(stop === 'provider' ? 1 : 0);
 
@@ -816,7 +819,7 @@ for (const [stop, said, visitor] of [
     await expect(page.getByRole('button', { name: 'Stop the run', exact: true })).toBeVisible();
     await expect(line.locator('[data-run-mark="3"]')).toBeVisible();
     await expect(interrupted).toHaveCount(0);
-    await expect(page.getByText(said, { exact: true })).toHaveCount(0);
+    await expect(stopLine).toHaveCount(0);
     await expect(banner).toHaveCount(0);
 
     await release(page, runKey, 'fork-complete', 3);
@@ -834,7 +837,7 @@ for (const [stop, said, visitor] of [
     await loadPairRecording(page, saved);
     await expect(line.locator('[data-run-mark="3"]')).toBeVisible();
     await expect(interrupted).toHaveCount(0);
-    await expect(page.getByText(said, { exact: true })).toHaveCount(0);
+    await expect(stopLine).toHaveCount(0);
     await expect(banner).toHaveCount(0);
   } finally {
     await page.request.post('/clear');
