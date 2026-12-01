@@ -490,6 +490,12 @@ function AppContent() {
   // at its result and in the status bar alike.
   const [twinLaunchHeld, setTwinLaunchHeld] = useState<TwinLaunch | null>(null);
   const [twinAcknowledged, setTwinAcknowledged] = useState<string | null>(null);
+  // The key of the twin launched last until the server's stream names its
+  // run. Kept when the page leaves the twin's views (a clear, a run loaded
+  // from a file): its request is still out, and the run it opens replaces
+  // the visitor's current one, so the Run tab's row stays locked until it
+  // opens or its request settles.
+  const [openingTwinKey, setOpeningTwinKey] = useState<string | null>(null);
   const forgetTwinLaunch = useCallback(() => {
     setTwinLaunchHeld(null);
     setTwinAcknowledged(null);
@@ -1000,6 +1006,15 @@ function AppContent() {
     twinResultKeyRef.current = null;
     setInterventionArtifact(null);
     setInterventionRunning(payload);
+    setOpeningTwinKey(payload.runKey);
+    // A launch takes the visitor from saved playback to their own live
+    // stream, as a pair's does (showNewRun): the twin's frames come there.
+    const address = new URL(window.location.href);
+    if (address.searchParams.has('replay')) {
+      address.searchParams.delete('replay');
+      window.history.replaceState(window.history.state, '', address.toString());
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
     // A new run: who pays for it is not known until its request goes out.
     forgetTwinLaunch();
     setUserTriggeredRun(true);
@@ -1056,10 +1071,10 @@ function AppContent() {
       setTwinAcknowledged(streamRunKey);
     }
   }, [interventionRunning, twinLaunchHeld, streamRunKey]);
-  // The twin the page follows is not open on the server until its stream
-  // names its run: until then a run started from the Run tab would be the
-  // one its opening replaces, so the Run tab's row stays locked.
-  const twinOpening = interventionRunning !== null && !(twinLaunchHeld !== null && twinAcknowledged === twinLaunchHeld.runKey);
+  // The twin launched last is open on the server once its stream names its run.
+  useEffect(() => {
+    if (openingTwinKey !== null && streamRunKey === openingTwinKey) setOpeningTwinKey(null);
+  }, [openingTwinKey, streamRunKey]);
   const shownRunComplete = sse.isComplete && sse.finishRunKey === sse.runKey;
   // The verdict of the run the page shows. A fork that ran to its end has
   // none of its own: its banner says so, and `sse.verdict` stays its
@@ -1395,7 +1410,7 @@ function AppContent() {
                   onInterventionResult={handleInterventionResult}
                   onInterventionLaunch={handleInterventionLaunch}
                   onInterventionError={handleInterventionError}
-                  twinOpening={twinOpening}
+                  twinOpening={openingTwinKey !== null}
                 />
               </section>
 

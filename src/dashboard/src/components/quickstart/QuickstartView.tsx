@@ -102,10 +102,11 @@ export interface QuickstartViewProps {
   /** Forwarded to the InterventionDemoCard: the run's launch, with who pays
    *  read from the keys its request posts. */
   onInterventionLaunch?: (launch: TwinLaunch) => void;
-  /** False once the twin the page follows is open on the server (its
-   *  stream names the run) or the page has left it: from then the Run tab's
-   *  row is free while the twin's request is still out. Unset, the row stays
-   *  locked until that request settles. */
+  /** False once the twin launched last is open on the server (its stream
+   *  names the run): from then the Run tab's row is free while the twin's
+   *  request is still out. A page that has left the twin's views keeps the
+   *  row locked until the run opens or the request settles. Unset, the row
+   *  stays locked until that request settles. */
   twinOpening?: boolean;
   /** Fired the instant the user clicks Run inside InterventionDemoCard,
    *  before the fetch lands. App.tsx uses it to switch to SIM

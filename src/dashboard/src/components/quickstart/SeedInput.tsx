@@ -314,6 +314,8 @@ export function SeedInput({
             if (!template) return;
             setTab('paste');
             setSeedText(template.seedText);
+            // The template's words are read from no link: a link kept from an earlier fetch goes with the words it came with.
+            setSourceUrl(undefined);
             setError(null);
             // Reset to placeholder so the same template can be picked
             // again later (replacing the textarea content) without the
