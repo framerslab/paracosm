@@ -63,7 +63,7 @@ const served = new Map<string, { status: number; type: string; location: string 
 before(async () => {
   const appDir = mkdtempSync(join(tmpdir(), 'paracosm-site-pages-'));
   const env = { ...process.env, APP_DIR: appDir, PARACOSM_HOSTED_DEMO: undefined };
-  const server = createMarsServer({ env, runPairSimulations: async () => {} });
+  const server = createMarsServer({ env, runPairSimulations: async () => {}, getDigitalTwinWorld: async () => null });
   server.listen(0);
   await once(server, 'listening');
   const { port } = server.address() as { port: number };
