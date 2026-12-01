@@ -8,6 +8,7 @@ import { clearRunLaunchHandoff, readRunLaunchHandoff } from './scenario-sync';
 import { ADMIN_TOKEN_HEADER, ADMIN_TOKEN_WHERE, adminTokenState, clearAdminToken, dropUnsendableAdminToken, readAdminToken, subscribeAdminToken } from './admin-token';
 import { deriveLabels } from './hooks/useScenarioLabels.helpers';
 import { useSSE, type SimEvent } from './hooks/useSSE';
+import { ownAbort, withoutHistoryAborts } from './hooks/forkHistory';
 import { useRunPlayhead } from './hooks/useRunPlayhead';
 import { useGameState } from './hooks/useGameState';
 import { useGamePersistence } from './hooks/useGamePersistence';
@@ -414,11 +415,14 @@ function AppContent() {
   const savedStop = sse.stoppedByReader && sse.finishRunKey === sse.runKey;
   const handleSave = useCallback(() => {
     // The server drops a run the reader stopped with its later frames, so
-    // the file records the Stop itself and reopens as a stopped run. The
-    // page's own events stay as they came: a fork keeps them as its history.
-    const events: SimEvent[] = savedStop && !sse.events.some(event => event.type === 'sim_aborted')
-      ? [...sse.events, { type: 'sim_aborted', leader: '', data: { reason: 'user_aborted' } }]
-      : sse.events;
+    // the file records the Stop itself and reopens as a stopped run. A
+    // fork's file keeps its history without the stop of the run it branched
+    // from, which stays in that run's file, and carries the fork's own stop
+    // alone. The page's own events stay as they came.
+    const kept = withoutHistoryAborts(sse.events);
+    const events: SimEvent[] = savedStop && !ownAbort(kept)
+      ? [...kept, { type: 'sim_aborted', leader: '', data: { reason: 'user_aborted' } }]
+      : kept;
     // Include verdict in the export so reload restores the end-of-sim
     // judgment (previously dropped — saves looked incomplete on load).
     persistence.save(events, sse.results, sse.verdict, sse.provenance);

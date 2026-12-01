@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { migrateLegacyEventShape } from './migrateLegacyEventShape';
 import { eventKey } from './sseEventKey';
+import { ownAbort, ownEvent } from './forkHistory';
 import { consumeScenarioSwitched, subscribeLaunched } from '../scenario-sync';
 import { refreshOnSimSaved, savedSessions } from './useSessions';
 import { RunProvenanceSchema } from '../../../engine/schema/primitives.js';
@@ -492,7 +493,8 @@ export function useSSE(options: UseSSEOptions = {}) {
     // Scan loaded events for any previously-persisted provider_error so
     // a reload after a failed run restores the banner state, not just
     // the viz/reports tabs.
-    const errEvent = events.find(e => e.type === 'provider_error');
+    // A fork's own error alone, never its parent's from the fork's history.
+    const errEvent = ownEvent(events, 'provider_error');
     // A file's JSON can hold any value here; the banner shows a string only.
     const errActionUrl = errEvent?.data?.actionUrl;
     const restoredProviderError: ProviderErrorState | null = errEvent
@@ -506,7 +508,9 @@ export function useSSE(options: UseSSEOptions = {}) {
       : null;
     // Restore isAborted from the loaded events so a saved "Interrupted"
     // run doesn't reappear as "Complete" when the user reloads the file.
-    const firstAborted = events.find(e => e.type === 'sim_aborted');
+    // A fork's file can hold its parent's stop in its history: the fork's
+    // own stop alone marks it.
+    const firstAborted = ownAbort(events);
     const restoredAborted = !!firstAborted;
     const restoredAbortReason: AbortReasonState | null = firstAborted
       ? {
@@ -857,8 +861,10 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
           // Keep the parent's history for Branches. The fork has no save
           // status yet, and the parent's finish and verdict keep their keys.
           shownFromFileRef.current = false;
-          // A parent the reader stopped leaves the fork its own end.
-          setState(prev => ({ ...prev, simSaved: null, isAborted: false, abortReason: null, stoppedByReader: false }));
+          // A parent the reader stopped, or a provider error ended, leaves
+          // the fork its own end: the parent's stop and its banner stay the
+          // parent's.
+          setState(prev => ({ ...prev, simSaved: null, isAborted: false, abortReason: null, stoppedByReader: false, providerError: null }));
         }
         // The run the page holds now, which the Chat tab keys its threads on.
         // A run the page skips leaves it on the run it shows, and a run loaded

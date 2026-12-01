@@ -1,6 +1,7 @@
 import type { ActorAuthorship } from '../../../engine/types.js';
 import { useMemo } from 'react';
 import type { SimEvent } from './useSSE';
+import { ownAbort } from './forkHistory';
 
 export interface AgentSnapshot {
   agentId: string;
@@ -655,8 +656,10 @@ export function computeGameState(sseEvents: SimEvent[], isComplete: boolean, res
   // Reconciliation: once the run reached a terminal state, isRunning
   // stays false even if an earlier status event tried to flip it true.
   // Without this, reloading a page with a completed/aborted run in the
-  // event buffer would leave isRunning stuck at true forever.
-  const aborted = sseEvents.some(e => e.type === 'sim_aborted');
+  // event buffer would leave isRunning stuck at true forever. A fork's
+  // history can hold the stop of the run it branched from, which is that
+  // run's: only the fork's own stop ends the fork.
+  const aborted = ownAbort(sseEvents) !== undefined;
   state.isAborted = aborted;
   if (state.isComplete || aborted) {
     state.isRunning = false;
