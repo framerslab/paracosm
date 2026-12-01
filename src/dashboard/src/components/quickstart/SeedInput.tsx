@@ -58,6 +58,12 @@ export interface SeedInputProps {
   /** The draft, when the page holds it: the first screen reads it to hold Start while a draft waits. */
   seedText?: string;
   onSeedTextChange?: (text: string) => void;
+  /**
+   * The link the draft was read from, when the page holds it with the draft,
+   * so a kept draft keeps its link: its compile names that link.
+   */
+  sourceUrl?: string;
+  onSourceUrlChange?: (url: string | undefined) => void;
   /** Hands the page a function that brings the draft into view and focuses it. */
   registerGoToDraft?: (go: () => void) => void;
   /**
@@ -97,6 +103,8 @@ export function SeedInput({
   atLimit = null,
   seedText: heldText,
   onSeedTextChange,
+  sourceUrl: heldSourceUrl,
+  onSourceUrlChange,
   registerGoToDraft,
   locked = false,
 }: SeedInputProps) {
@@ -125,7 +133,23 @@ export function SeedInput({
     field.scrollIntoView({ block: 'center' });
   }, [focusDraft]);
   const [urlInput, setUrlInput] = useState('');
-  const [sourceUrl, setSourceUrl] = useState<string | undefined>(undefined);
+  // The page holds the draft's link with the draft when it passes one; otherwise this form does.
+  const [ownSourceUrl, setOwnSourceUrl] = useState<string | undefined>(undefined);
+  const sourceUrl = onSourceUrlChange ? heldSourceUrl : ownSourceUrl;
+  const setSourceUrl = onSourceUrlChange ?? setOwnSourceUrl;
+  // An input over the whole brief (a paste, a drop or a key with all of it
+  // selected) starts a new brief: the link the old one was read from goes,
+  // so its compile is not read from that page. An edit inside the brief keeps it.
+  useEffect(() => {
+    const field = textareaRef.current;
+    if (!field) return undefined;
+    const replacesBrief = (event: Event) => {
+      if (!(event as InputEvent).inputType.startsWith('insert')) return;
+      if (field.value !== '' && field.selectionStart === 0 && field.selectionEnd === field.value.length) setSourceUrl(undefined);
+    };
+    field.addEventListener('beforeinput', replacesBrief);
+    return () => field.removeEventListener('beforeinput', replacesBrief);
+  }, [tab, setSourceUrl]);
   const [domainHint, setDomainHint] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [fetching, setFetching] = useState(false);
@@ -199,7 +223,7 @@ export function SeedInput({
     } finally {
       setFetching(false);
     }
-  }, [urlInput, setSeedText]);
+  }, [urlInput, setSeedText, setSourceUrl]);
 
   const handlePdfUpload = useCallback(async (file: File) => {
     const MAX_PDF_BYTES = 10 * 1024 * 1024;
@@ -240,7 +264,7 @@ export function SeedInput({
     } finally {
       setFetching(false);
     }
-  }, [setSeedText]);
+  }, [setSeedText, setSourceUrl]);
 
   // Tab id stays 'paste' for backward compat with existing telemetry
   // and tests; the visible label is "WRITE" so the textarea reads as
@@ -305,6 +329,8 @@ export function SeedInput({
             if (!template) return;
             setTab('paste');
             setSeedText(template.seedText);
+            // The template's words are read from no link: a link kept from an earlier fetch goes with the words it came with.
+            setSourceUrl(undefined);
             setError(null);
             // Reset to placeholder so the same template can be picked
             // again later (replacing the textarea content) without the

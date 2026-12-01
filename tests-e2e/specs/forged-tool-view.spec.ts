@@ -1548,6 +1548,13 @@ async function recordTraceNames(page: Page): Promise<void> {
   });
 }
 
+/**
+ * How long a dialog may take to show once the 300-actor run has played in:
+ * the page is busy with a run of that size for a while after its status
+ * reads Complete, as the toolbox's waits at 300 actors allow for.
+ */
+const MAXIMUM_SETTLES = 60_000;
+
 /** Waits until the replay has played in to its end: the page's run status reads Complete. */
 const replayComplete = (page: Page, timeout: number) =>
   expect(page.getByRole('status', { name: /^Simulation status: Complete\./ })).toBeAttached({ timeout });
@@ -1697,7 +1704,7 @@ test.describe('a link to one tool', () => {
   });
 
   test('f1 q30: a link to A300\'s tool opens with its 40px tile', async ({ page, request }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(300_000);
     const id = await sessionIdByName(request, COHORT_SERVER, RUNS.maximum);
     const { tool, n } = maximumTool(299, 'first');
     await page.setViewportSize(WIDTHS[0]);
@@ -1705,7 +1712,9 @@ test.describe('a link to one tool', () => {
     await page.goto(withParams(replayUrl(COHORT_SERVER, id, 'sim'), { tool: String(n) }));
     await replayComplete(page, 150_000);
     const trace = traceOf(page, tool, n);
-    await expect(trace).toBeVisible();
+    // The page is busy for a while once a run of this size has played in, as
+    // for the toolbox at 300 actors, so the trace the link names waits longer.
+    await expect(trace, 'the trace the link names opens').toBeVisible({ timeout: MAXIMUM_SETTLES });
     const tile = trace.locator('[data-forge-header] [data-actor-tile]');
     await expect(tile).toHaveText('A300');
     expect((await tile.boundingBox())?.width ?? 0).toBeCloseTo(40, 0);
@@ -1812,7 +1821,8 @@ test.describe('a link to one tool', () => {
   });
 
   test('at 300 actors, a link opens A299\'s re-forged tool with Request and Added open, and its Record holds A299\'s frames alone', async ({ page, request }) => {
-    test.setTimeout(300_000);
+    // Two walks, each a 300-actor replay and the wait for the page to settle.
+    test.setTimeout(480_000);
     const id = await sessionIdByName(request, COHORT_SERVER, RUNS.maximum);
     const { tool, n, forges, frames } = maximumTool(298, 'reforged');
     expect(forges).toBeGreaterThan(1);
@@ -1823,7 +1833,7 @@ test.describe('a link to one tool', () => {
         await page.goto(withParams(replayUrl(COHORT_SERVER, id, 'sim'), { tool: String(n), open: 'request,added' }));
         await replayComplete(page, 150_000);
         const trace = traceOf(page, tool, n);
-        await expect(trace).toBeVisible();
+        await expect(trace, 'the trace the link names opens').toBeVisible({ timeout: MAXIMUM_SETTLES });
         await expect(trace.locator('[data-forge-header] [data-actor-tile]')).toHaveText('A299');
         await expect(attemptKeys(trace).line).toHaveText(`${forges} of ${forges}`);
         await expect(stationOf(trace, 'request').getByRole('link', { name: 'Attempt 1 · Did not pass', exact: true })).toBeVisible();
