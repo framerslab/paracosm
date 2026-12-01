@@ -25,6 +25,7 @@
 // "Run a digital twin" — sentence case.
 .title {
   @include typo.card-title;
+  font-size: var(--font-read);
   color: var(--amber);
   margin: 0;
   text-transform: none;
@@ -35,6 +36,7 @@
 // uppercase eyebrow token; switch to caption to drop the shout.
 .eyebrow {
   @include typo.caption;
+  font-size: var(--font-read);
   color: var(--text-3);
 }
 
@@ -58,6 +60,7 @@
 
 .presetLabel {
   @include typo.section-label;
+  font-size: var(--font-read);
   color: var(--text-3);
   margin-right: 4px;
 }
@@ -69,7 +72,7 @@
   border-radius: var(--radius-sm);
   padding: 6px 12px;
   font-family: var(--mono);
-  font-size: var(--font-xs);
+  font-size: var(--font-read);
   cursor: pointer;
   transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
 
@@ -97,7 +100,7 @@
   border-radius: var(--radius-sm);
   padding: 6px 12px;
   font-family: var(--mono);
-  font-size: var(--font-xs);
+  font-size: var(--font-read);
   cursor: pointer;
   margin-left: auto;
   transition: color 0.15s ease, border-color 0.15s ease;
@@ -115,7 +118,7 @@
 
 .presetBlurb {
   color: var(--text-3);
-  font-size: var(--font-sm);
+  font-size: var(--font-read);
   line-height: 1.55;
   margin: -4px 0 0;
   font-style: italic;
@@ -151,6 +154,7 @@
 
 .formLegend {
   @include typo.card-title;
+  font-size: var(--font-read);
   color: var(--text-3);
   // Override browser-default legend behavior (overlapping the fieldset
   // top border) so the heading sits cleanly inside the card with the
@@ -180,6 +184,7 @@
 
 .fieldLabel {
   @include typo.field-label;
+  font-size: var(--font-read);
   color: var(--text-3);
 }
 
@@ -191,7 +196,7 @@
   padding: 9px 11px;
   color: var(--text-1);
   font-family: var(--sans);
-  font-size: var(--font-md);
+  font-size: var(--font-read);
   line-height: 1.4;
   outline: none;
   transition: border-color 0.15s ease;
@@ -214,7 +219,7 @@
   padding: 9px 11px;
   color: var(--text-1);
   font-family: var(--sans);
-  font-size: var(--font-md);
+  font-size: var(--font-read);
   line-height: 1.55;
   resize: vertical;
   min-height: 64px;
@@ -233,7 +238,7 @@
 
 .mono {
   font-family: var(--mono);
-  font-size: var(--font-sm);
+  font-size: var(--font-read);
 }
 
 .actions {
@@ -248,7 +253,7 @@
   background: var(--amber);
   color: var(--text-contrast);
   font-family: var(--mono);
-  font-size: var(--font-sm);
+  font-size: var(--font-read);
   font-weight: 700;
   letter-spacing: 1.2px;
   text-transform: uppercase;
@@ -271,7 +276,7 @@
 .helper {
   color: var(--text-3);
   font-family: var(--mono);
-  font-size: var(--font-xs);
+  font-size: var(--font-read);
 }
 
 .spinner {
@@ -289,7 +294,7 @@
 .timer {
   color: var(--amber);
   font-family: var(--mono);
-  font-size: var(--font-xs);
+  font-size: var(--font-read);
 }
 
 @keyframes idc-spin {

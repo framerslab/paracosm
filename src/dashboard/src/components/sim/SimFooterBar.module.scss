@@ -13,11 +13,13 @@
   row-gap: 6px;
 }
 
+// Every word of the bar reads at the Watch's word size (--font-read, 15 px)
+// in --text-2 or --text-1: 7:1 or more on the bar's ground in both looks.
 .label {
-  font-size: var(--font-3xs);
+  font-size: var(--font-read);
   font-family: var(--mono);
   font-weight: 800;
-  color: var(--text-3);
+  color: var(--text-2);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -35,9 +37,9 @@
 
 .hint {
   margin-left: auto;
-  font-size: var(--font-3xs);
+  font-size: var(--font-read);
   font-family: var(--mono);
-  color: var(--text-3);
+  color: var(--text-2);
   font-style: italic;
 }
 
@@ -91,7 +93,7 @@
   border: 1px solid var(--border);
   color: var(--text-2);
   font-family: var(--mono);
-  font-size: var(--font-2xs);
+  font-size: var(--font-read);
   font-weight: 700;
   letter-spacing: 0.05em;
   cursor: pointer;
@@ -100,7 +102,7 @@
 
 .cta:hover {
   border-color: var(--amber);
-  color: var(--amber);
+  color: var(--text-1);
   background: rgba(232, 180, 74, 0.06);
 }
 
@@ -108,8 +110,8 @@
   padding: 0 6px;
   border-radius: 8px;
   background: rgba(232, 180, 74, 0.12);
-  color: var(--amber);
-  font-size: var(--font-2xs);
+  color: var(--text-1);
+  font-size: var(--font-read);
   font-weight: 800;
 }
 

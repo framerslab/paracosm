@@ -2175,10 +2175,10 @@ screenTest('feature 10: own key and self-hosted', async ({ page }) => {
         await expect(key).toBeEnabled();
         await scrollToBandPlace(root);
         await expect(notice.getByTestId('notice-pays')).toHaveText(OWN_KEY_NOTICE);
-        // A run on the visitor's key counts no free run, and a pair shows no estimate.
+        // A run on the visitor's key counts no free run.
         await expect(notice.getByTestId('notice-count')).toHaveCount(0);
         await expect(notice).not.toContainText('Free runs left');
-        await expect(root.getByTestId('start-estimate')).toHaveCount(0);
+        await expect(root.getByTestId('start-estimate')).toContainText('about 1.30 USD on your key');
         await expect(runLine.getByTestId('run-end')).toHaveText('Verdict');
         expect(await measureReadability(page)).toEqual([]);
         await picture(page, `start-own-key-${size.width}-${look}`);
@@ -3067,9 +3067,8 @@ async function expectAtlasVerdictAndNotices(page: Page): Promise<{ complete: Loc
     .getByRole('status', { name: /^Simulation status: Complete\./ });
   await expect(complete).toBeVisible();
   const banner = page.getByRole('status', { name: 'Simulation verdict' });
-  await expect(banner).toBeVisible();
-  await expect(banner.getByText('Priya Kapoor wins', { exact: true })).toBeVisible();
-  await expect(banner.getByRole('button', { name: 'Priya ships a cleaner model' })).toBeVisible();
+  await expect(banner).toHaveCount(0);
+  await expect(page.locator('#tabpanel-sim').getByText('Priya ships a cleaner model', { exact: true })).toBeVisible();
 
   const notifications = page.getByRole('status', { name: 'Notifications' });
   const titles = ['Simulation complete', 'Priya Kapoor wins', 'Saved to cache'];
@@ -3223,6 +3222,7 @@ screenTest('a dismissed banner returns for a new run with the same winner and he
     await openReadyAt(page, '/sim', WIDE, 'dark', 'Atlas Lab');
     const firstKey = await launchFromSettings(page);
     await expectAtlasVerdictAndNotices(page);
+    await openTab(page, 'reports');
     const banner = page.getByRole('status', { name: 'Simulation verdict' });
     await banner.getByRole('button', { name: 'Dismiss verdict banner' }).click();
     await expect(banner).toHaveCount(0);
@@ -3230,6 +3230,7 @@ screenTest('a dismissed banner returns for a new run with the same winner and he
     await secondAddress(context, info, 25);
     const nextKey = await launchFromSettings(page);
     expect(nextKey).not.toBe(firstKey);
+    await openTab(page, 'reports');
     await expect(banner.getByText('Priya Kapoor wins', { exact: true })).toBeVisible();
     await expect(banner.getByRole('button', { name: 'Priya ships a cleaner model' })).toBeVisible();
   } finally {
@@ -3302,7 +3303,13 @@ screenTest('feature 14: Watch shows the pair on the first frame', async ({ page,
         await expect(panels).toHaveCount(2);
         const vis = await tokenColour(page, '--vis');
         const eng = await tokenColour(page, '--eng');
+        const panelBounds = [];
         for (const [place, panel] of [panels.nth(0), panels.nth(1)].entries()) {
+          if (size.width < 768) {
+            await page.getByRole('button', { name: `${place + 1} ${PAIR[place].name}`, exact: true }).click();
+            await expect(panels.nth(1 - place)).toBeHidden();
+          }
+          panelBounds.push(await box(panel));
           const canvas = panel.locator('canvas');
           await expect(canvas).toHaveCount(1);
           await panel.scrollIntoViewIfNeeded();
@@ -3319,12 +3326,12 @@ screenTest('feature 14: Watch shows the pair on the first frame', async ({ page,
           // Each panel names its leader.
           await expect(panel.getByRole('img', { name: new RegExp(`^${PAIR[place].name} `) })).toHaveCount(1);
         }
-        const [first, second] = await Promise.all([box(panels.nth(0)), box(panels.nth(1))]);
+        const [first, second] = panelBounds;
         if (size.width >= 768) {
           expect(Math.abs(first.y - second.y), 'the two panels stand side by side').toBeLessThanOrEqual(1);
           expect(first.x + first.width).toBeLessThanOrEqual(second.x + 1);
         } else {
-          expect(second.y, 'the two panels stack').toBeGreaterThanOrEqual(first.y + first.height - 1);
+          expect(Math.abs(first.width - second.width), 'the shown panel uses the same width for either leader').toBeLessThanOrEqual(1);
           expect(Math.abs(first.x - second.x)).toBeLessThanOrEqual(1);
         }
         for (const b of [first, second]) {
@@ -3332,6 +3339,7 @@ screenTest('feature 14: Watch shows the pair on the first frame', async ({ page,
           expect(b.x + b.width).toBeLessThanOrEqual(size.width + 1);
         }
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'the page has no sideways scroll').toBe(true);
+        if (size.width < 768) await page.getByRole('button', { name: `1 ${PAIR[0].name}`, exact: true }).click();
         await panels.nth(0).scrollIntoViewIfNeeded();
         await picture(page, `watch-pair-${size.width}-dark`);
       });
@@ -3510,8 +3518,23 @@ const HOW_DRAWINGS = [
 ] as const;
 const MARS_LINES = howLines({ turns: 6, settlement: 'colony', batch: 8 });
 
-/** The header's key that opens the card. */
-const howKey = (page: Page): Locator => page.getByRole('banner').getByRole('button', { name: HOW_TITLE, exact: true });
+/** The header's key that opens the card. From 840 px down the row folds it into MORE's menu, where the key is hidden. */
+const howKey = (page: Page): Locator => page.getByRole('banner').locator('.sh-how');
+/** What the card stands under and returns focus to: How it works where the row shows it, else MORE. */
+async function howAnchor(page: Page): Promise<Locator> {
+  const key = howKey(page);
+  return (await key.isVisible()) ? key : page.getByRole('banner').locator('.sh-more');
+}
+/** Opens the card from How it works where the row shows it, else from its row in MORE's menu. */
+async function pressHow(page: Page): Promise<void> {
+  const key = howKey(page);
+  if (await key.isVisible()) {
+    await key.click();
+    return;
+  }
+  await page.getByRole('banner').locator('.sh-more').click();
+  await page.getByRole('menu', { name: 'Sections', exact: true }).getByRole('menuitem', { name: HOW_TITLE, exact: true }).click();
+}
 const howCard = (page: Page): Locator => page.getByTestId('how-it-works-card');
 const howClose = (page: Page): Locator => howCard(page).getByRole('button', { name: 'Close', exact: true });
 
@@ -3562,10 +3585,10 @@ screenTest('feature 11: the card', async ({ page }) => {
       await test.step(`the card at ${size.width} in the ${look} look`, async () => {
         await openReadyAt(page, '/sim', size, look);
         const key = howKey(page);
-        await expect(key).toBeVisible();
+        await expect(await howAnchor(page)).toBeVisible();
         await expect(key).toHaveAttribute('aria-expanded', 'false');
         await expect(howCard(page)).toHaveCount(0);
-        await key.click();
+        await pressHow(page);
         const card = await expectHowCard(page, MARS_LINES);
         await expect(key).toHaveAttribute('aria-expanded', 'true');
 
@@ -3586,7 +3609,7 @@ screenTest('feature 11: the card', async ({ page }) => {
         // The same press closes it. On a phone the sheet is modal, so the
         // press lands on the page behind it, which closes the sheet.
         if (size === PHONE) {
-          const at = await box(key);
+          const at = await box(await howAnchor(page));
           await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
         } else {
           await key.click();
@@ -3624,9 +3647,9 @@ screenTest('feature 11: the card', async ({ page }) => {
   // Feature 11, QA step 6: a press outside the panel closes it and reaches the page.
   await test.step('a press outside closes it and reaches the page, 1440 in the light look', async () => {
     await openReadyAt(page, '/sim', WIDE, 'light');
-    await howKey(page).click();
+    await pressHow(page);
     await expect(howCard(page)).toBeVisible();
-    await page.getByRole('banner').getByRole('button', { name: 'Switch to dark look', exact: true }).click();
+    await page.getByRole('banner').getByRole('button', { name: 'Switch to the dark look', exact: true }).click();
     await expect(howCard(page)).toHaveCount(0);
     // The press reached the key it was made on: the page changed its look.
     await page.waitForFunction(() => !document.documentElement.classList.contains('light'));
@@ -3636,7 +3659,7 @@ screenTest('feature 11: the card', async ({ page }) => {
   // Feature 11, QA step 7: on a phone the sheet holds focus until it closes.
   await test.step('Tab stays inside the sheet, 390 in the dark look', async () => {
     await openReadyAt(page, '/sim', PHONE, 'dark');
-    await howKey(page).click();
+    await pressHow(page);
     const card = howCard(page);
     await expect(card).toBeVisible();
     await expect(card).toHaveAttribute('aria-modal', 'true');
@@ -3652,7 +3675,7 @@ screenTest('feature 11: the card', async ({ page }) => {
     }
     await page.keyboard.press('Escape');
     await expect(card).toHaveCount(0);
-    await expect(howKey(page)).toBeFocused();
+    await expect(await howAnchor(page)).toBeFocused();
   });
 
   // Feature 11, QA step 15: with the day's free run used, the same card, and no word about limits.
@@ -3661,7 +3684,7 @@ screenTest('feature 11: the card', async ({ page }) => {
     await test.step(`no free run left, 390 in the ${look} look`, async () => {
       const root = await openReadyAt(page, '/sim', PHONE, look);
       await expect(root.getByTestId('at-limit-reset')).toBeVisible();
-      await howKey(page).click();
+      await pressHow(page);
       const card = await expectHowCard(page, MARS_LINES);
       await expect(card).not.toContainText(/free run|limit|reset/i);
       await page.keyboard.press('Escape');
@@ -3677,7 +3700,7 @@ screenTest('feature 11: the card', async ({ page }) => {
     await test.step(`own key at 24 leaders, ${size.width} in the ${look} look`, async () => {
       const root = await openReadyAt(page, '/sim?size=24', size, look);
       await expect(sizeParts(root).field).toHaveValue('24');
-      await howKey(page).click();
+      await pressHow(page);
       const card = await expectHowCard(page, MARS_LINES);
       await expect(card).toContainText('8 at a time');
       await picture(page, `how-it-works-own-key-24-${size.width}-${look}`);
@@ -3696,8 +3719,8 @@ screenTest('feature 11: from Watch and Reports, offline, Lunar Outpost', async (
       await page.goto(`/sim?tab=${tab}`);
       await expect(page.locator(`#tabpanel-${tab}`)).toBeVisible();
       await answerConsent(page);
-      const key = howKey(page);
-      await key.click();
+      const key = await howAnchor(page);
+      await pressHow(page);
       await expectHowCard(page, MARS_LINES);
       await picture(page, `how-it-works-from-${tab}-390-dark`);
       await howClose(page).click();
@@ -3714,7 +3737,7 @@ screenTest('feature 11: from Watch and Reports, offline, Lunar Outpost', async (
       await openReadyAt(page, '/sim', PHONE, look);
       await context.setOffline(true);
       try {
-        await howKey(page).click();
+        await pressHow(page);
         await expectHowCard(page, MARS_LINES);
         await picture(page, `how-it-works-offline-390-${look}`);
       } finally {
@@ -3730,7 +3753,7 @@ screenTest('feature 11: from Watch and Reports, offline, Lunar Outpost', async (
       const root = await openRun(page, PHONE, look);
       await expect(root.getByTestId('scenario-line').getByRole('status')).toHaveText(DID_NOT_LOAD);
       await answerConsent(page);
-      await howKey(page).click();
+      await pressHow(page);
       await expectHowCard(page, howLines({ batch: 8 }));
       await picture(page, `how-it-works-no-scenario-390-${look}`);
     });
@@ -3743,13 +3766,13 @@ screenTest('feature 11: from Watch and Reports, offline, Lunar Outpost', async (
   await switchScenario(page, 'lunar-outpost');
   await test.step('Lunar Outpost on a free run, 1440 in the dark look', async () => {
     await openReadyAt(page, '/sim', WIDE, 'dark', 'Lunar Outpost');
-    await howKey(page).click();
+    await pressHow(page);
     await expectHowCard(page, howLines({ turns: 6, settlement: 'outpost', batch: 8 }));
   });
   await saveKey(page);
   await test.step('Lunar Outpost on the visitor’s own key, 1440 in the dark look', async () => {
     await openReadyAt(page, '/sim', WIDE, 'dark', 'Lunar Outpost');
-    await howKey(page).click();
+    await pressHow(page);
     await expectHowCard(page, howLines({ turns: 8, settlement: 'outpost', batch: 8 }));
     await picture(page, 'how-it-works-lunar-outpost-1440-dark');
   });
@@ -3780,10 +3803,10 @@ screenTest('feature 11: layouts', async ({ page }) => {
       pageSideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     };
   });
-  /** Opens the card at one width; the key is pressed in the page, since under 360 px the header row is wider than the window. */
+  /** Opens the card at one width: from How it works where the row shows it, else from its row in MORE's menu. */
   const openCardAt = async (width: number, look: Look) => {
     await openReadyAt(page, '/sim', sizeAt(width), look);
-    await pressInPage(howKey(page));
+    await pressHow(page);
     const card = await expectHowCard(page, MARS_LINES);
     // The card has come to rest: its fade and rise are over.
     await card.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished.catch(() => undefined))));
@@ -3818,7 +3841,7 @@ screenTest('feature 11: layouts', async ({ page }) => {
         const card = await openCardAt(width, look);
         await expect(card).not.toHaveAttribute('aria-modal', 'true');
         const at = await layoutOf(card);
-        const key = await box(howKey(page));
+        const key = await box(await howAnchor(page));
         expect(Math.abs(at.card.width - panel), `the panel is ${panel} px wide`).toBeLessThanOrEqual(1);
         expect(at.card.top, 'the panel stands under the key').toBeGreaterThanOrEqual(key.y + key.height - 1);
         expect(at.card.right, 'the panel is inside the window').toBeLessThanOrEqual(at.view.width);
@@ -3841,7 +3864,7 @@ screenTest('feature 11: layouts', async ({ page }) => {
     await test.step(`a 960 px panel at 1440 in the ${look} look`, async () => {
       const card = await openCardAt(1440, look);
       const at = await layoutOf(card);
-      const key = await box(howKey(page));
+      const key = await box(await howAnchor(page));
       expect(Math.abs(at.card.width - 960), 'the panel is 960 px wide').toBeLessThanOrEqual(1);
       expect(at.card.top, 'the panel stands under the key').toBeGreaterThanOrEqual(key.y + key.height - 1);
       expect(at.card.right).toBeLessThanOrEqual(at.view.width);
@@ -3872,6 +3895,7 @@ screenTest('feature 11: layouts', async ({ page }) => {
   await test.step('200 per cent text at 320 in the light look', async () => {
     await openReadyAt(page, '/sim', sizeAt(320), 'light');
     await page.setViewportSize({ width: 160, height: 422 });
+    // At 160 px the header row is wider than the window, so the key is pressed in the page.
     await pressInPage(howKey(page));
     const card = await expectHowCard(page, MARS_LINES);
     await card.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished.catch(() => undefined))));
@@ -3894,7 +3918,7 @@ screenTest('feature 11: layouts', async ({ page }) => {
       const cs = getComputedStyle(el);
       return { name: cs.animationName, seconds: parseFloat(cs.animationDuration) };
     });
-    await howKey(page).click();
+    await pressHow(page);
     const moving = await motionOf(howCard(page));
     expect(moving.name).not.toBe('none');
     expect(moving.seconds).toBeCloseTo(0.15, 3);
@@ -3902,7 +3926,7 @@ screenTest('feature 11: layouts', async ({ page }) => {
     await expect(howCard(page)).toHaveCount(0);
 
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await howKey(page).click();
+    await pressHow(page);
     await expect(howCard(page)).toBeVisible();
     expect((await motionOf(howCard(page))).name).toBe('none');
     await page.keyboard.press('Escape');
@@ -4972,7 +4996,7 @@ screenTest('pictures: the first screen at 390 and 1,440 in both looks', async ({
     for (const look of LOOKS) {
       await test.step(`how-it-works, ${size.width} in the ${look} look`, async () => {
         await openReadyAt(page, '/sim', size, look);
-        await pressInPage(howKey(page));
+        await pressHow(page);
         const card = await expectHowCard(page, MARS_LINES);
         await card.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished.catch(() => undefined))));
         await picture(page, `${size.width}-${look}-how-it-works`);
@@ -5015,11 +5039,13 @@ screenTest('pictures: Watch on the stub pair at 390 and 1,440 in both looks', as
           const panels = watchPanels(page);
           await expect(panels).toHaveCount(2);
           const [first, second] = await Promise.all([tokenColour(page, '--vis'), tokenColour(page, '--eng')]);
-          for (const panel of [panels.nth(0), panels.nth(1)]) {
+          for (const [place, panel] of [panels.nth(0), panels.nth(1)].entries()) {
+            if (size.width < 768) await page.getByRole('button', { name: `${place + 1} ${PAIR[place].name}`, exact: true }).click();
             await expect
               .poll(async () => (await drawingOf(panel.locator('canvas'), first, second)).drawn, { message: 'the panel has drawn its colony' })
               .toBeGreaterThan(0);
           }
+          if (size.width < 768) await page.getByRole('button', { name: `1 ${PAIR[0].name}`, exact: true }).click();
           await wholePicture(page, panels.nth(0), `${size.width}-${look}-watch`);
         });
       }
@@ -5125,7 +5151,7 @@ screenTest('feature 13: Analytics choices stays in the footer on screen while th
 screenTest('feature 11: Shift+Tab straight after the sheet opens stays inside it', async ({ page }) => {
   test.setTimeout(120_000);
   await openReadyAt(page, '/sim', PHONE, 'dark');
-  await howKey(page).click();
+  await pressHow(page);
   const card = howCard(page);
   await expect(card).toBeVisible();
   await expect(card).toHaveAttribute('aria-modal', 'true');
@@ -5136,7 +5162,7 @@ screenTest('feature 11: Shift+Tab straight after the sheet opens stays inside it
   }
   await page.keyboard.press('Escape');
   await expect(card).toHaveCount(0);
-  await expect(howKey(page)).toBeFocused();
+  await expect(await howAnchor(page)).toBeFocused();
 });
 
 // Feature 10: the leaders the browser keeps for the run on screen are those of a run the server took.
@@ -5648,7 +5674,7 @@ screenTest('How it works reads the batch', async ({ page }) => {
   });
   const root = await openReadyAt(page, '/sim', PHONE, 'dark');
   const checkBatch = async (value?: number) => {
-    await howKey(page).click();
+    await pressHow(page);
     await expectHowCard(page, howLines({ turns: 6, settlement: 'colony', batch: value }));
     await howClose(page).click();
     await expect(howCard(page)).toHaveCount(0);
@@ -5783,7 +5809,7 @@ screenTest('pictures: hosted run and scenario details', async ({ page }) => {
         await scrollToBandPlace(root);
         await expect(startParts(root).notice.getByTestId('notice-pays')).toHaveText(hostRunNotice());
         await capture(startParts(root).notice, 'run-notice', size.width, look);
-        await howKey(page).click();
+        await pressHow(page);
         const card = await expectHowCard(page, MARS_LINES);
         await capture(card, 'how-it-works', size.width, look);
       }
@@ -5817,7 +5843,7 @@ screenTest('changed text meets the size and contrast floors', async ({ page }) =
         const notice = startParts(root).notice.getByTestId('notice-pays');
         expect.soft(await lineHeightRatio(notice)).toBeCloseTo(1.55, 2);
 
-        await pressInPage(howKey(page));
+        await pressHow(page);
         const card = await expectHowCard(page, MARS_LINES);
         if (SWEEP_WIDTHS.some(measured => measured === width)) {
           expect.soft(await measureReadability(page, '[data-testid="how-it-works-card"]'), 'How it works words, glyphs and edges').toEqual([]);
@@ -5828,13 +5854,13 @@ screenTest('changed text meets the size and contrast floors', async ({ page }) =
         expect.soft(await card.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
         await page.keyboard.press('Escape');
         await expect(howCard(page)).toHaveCount(0);
-        await expect(howKey(page)).toBeFocused();
+        await expect(await howAnchor(page)).toBeFocused();
       });
     }
   }
 
   const root = await openReadyAt(page, '/sim', sizeAt(320), 'dark');
-  await pressInPage(howKey(page));
+  await pressHow(page);
   const card = await expectHowCard(page, MARS_LINES);
   const selector = `${FIRST_SCREEN}, [data-testid="how-it-works-card"]`;
   const spacing = await page.addStyleTag({ content: `

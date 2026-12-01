@@ -7,6 +7,12 @@
  * GET /landing-replay.json and the page draws both timelines from it.
  * The page asks no model and no saved-run store for anything.
  *
+ * The digest also says what the run started from, read from the run and the
+ * scenario files in scenarios/: the brief the run was compiled from when its
+ * stream carries one, else the summary its scenario file states. The pinned
+ * run is the team's own, so a brief it carries is the team's words, never a
+ * visitor's.
+ *
  * A build whose pinned run is not a pair of 6 to 8 turns fails here and
  * names the run: the page's run line holds turn 0, each turn and the
  * verdict, 8 to 10 frames.
@@ -75,6 +81,16 @@ export interface ReplayLeader {
   hexaco: Record<string, number>;
 }
 
+/**
+ * What a run started from: the brief it was compiled from (`brief`), or,
+ * for a run of a scenario as its file stands, the summary that file states
+ * (`premise`).
+ */
+export interface ReplayInput {
+  kind: 'brief' | 'premise';
+  text: string;
+}
+
 /** The digest the landing page loads. */
 export interface LandingReplay {
   session: string;
@@ -87,6 +103,8 @@ export interface LandingReplay {
   /** When the run finished, as the stream's complete event stamped it. */
   completedAt: string;
   cost: { usd: number; llmCalls: number; tokens: number };
+  /** What the run started from, as the run and its scenario file state it. */
+  input: ReplayInput;
   departments: string[];
   names: string[];
   leaders: [ReplayLeader, ReplayLeader];
@@ -173,12 +191,31 @@ function agentsOf(snapshot: Fields): Agent[] {
 }
 
 /**
- * Builds the landing page's digest from a saved pair run. Throws, naming the
- * run, when it is not a pair of 6 to 8 turns or lacks a turn's start,
- * decision, outcome or snapshot for a leader, the shared starting colony,
- * a divergence, or the verdict.
+ * What a run started from: the brief its `active_scenario` frame carries
+ * when the run was compiled from one, else the summary (`labels.summary`)
+ * of the scenario file with the frame's scenario id, or with the run's
+ * scenario name when the frame names no id. A replay that withholds the
+ * brief sends it as null, and the scenario's own words stand.
  */
-export function buildLandingReplay(run: SavedRun): LandingReplay {
+function inputOf(scenario: Fields | null, scenarioName: string, scenarioFiles: readonly unknown[]): ReplayInput | null {
+  const brief = scenario ? text(scenario.seedText).trim() : '';
+  if (brief !== '') return { kind: 'brief', text: brief };
+  const id = scenario ? text(scenario.id) : '';
+  const files = scenarioFiles.filter(isFields);
+  const file = files.find(candidate => id !== '' && candidate.id === id) ??
+    files.find(candidate => id === '' && scenarioName !== '' && isFields(candidate.labels) && candidate.labels.name === scenarioName);
+  const summary = file && isFields(file.labels) ? text(file.labels.summary).trim() : '';
+  return summary !== '' ? { kind: 'premise', text: summary } : null;
+}
+
+/**
+ * Builds the landing page's digest from a saved pair run and the scenario
+ * files in scenarios/ (each file's parsed JSON). Throws, naming the run,
+ * when it is not a pair of 6 to 8 turns or lacks a turn's start, decision,
+ * outcome or snapshot for a leader, the shared starting colony, a
+ * divergence, the verdict, or both a brief and its scenario file's summary.
+ */
+export function buildLandingReplay(run: SavedRun, scenarioFiles: readonly unknown[]): LandingReplay {
   const named = `The pinned run ${run.session}`;
   const status = run.events
     .filter(event => event.event === 'status' && isFields(event.data) && Array.isArray(event.data.actors))
@@ -332,17 +369,21 @@ export function buildLandingReplay(run: SavedRun): LandingReplay {
     });
   const scenario = streamEvent(run, 'active_scenario');
   const complete = streamEvent(run, 'complete');
+  const scenarioName = run.scenario ?? (scenario ? text(scenario.name) : '');
+  const input = inputOf(scenario, scenarioName, scenarioFiles);
+  if (!input) throw new Error(`${named} has no brief, and its scenario file states no summary.`);
 
   return {
     session: run.session,
     title: run.title ?? '',
-    scenario: run.scenario ?? (scenario ? text(scenario.name) : ''),
+    scenario: scenarioName,
     seed: seeds[0] ?? 0,
     turns,
     events: run.eventCount ?? run.events.length,
     completedAt: complete ? text(complete.timestamp) : '',
     // The run's cost: each leader's running total at the end of its last turn.
     cost: spentBy(turns),
+    input,
     departments,
     names,
     leaders,

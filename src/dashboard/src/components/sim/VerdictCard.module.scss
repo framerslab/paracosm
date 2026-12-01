@@ -405,3 +405,60 @@
   padding: 4px;
   z-index: 1;
 }
+
+[data-watch-verdict] {
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+
+  .scoreBarLegend, .statLabel, .headerKicker, .divergenceLabel,
+  .matchupVs, .matchupArchetype, .finalStatsLabel, .panelCollapsedHint {
+    color: var(--forge-quiet);
+    font: 600 var(--font-read)/1.4 var(--sans);
+  }
+
+  .scoreBarLabel, .statRow {
+    font: 600 var(--font-read)/1.4 var(--sans);
+  }
+
+  .headerWinner {
+    color: var(--text-1);
+    font: 600 var(--font-3xl)/1.55 var(--sans);
+  }
+
+  .headerHeadline, .summary, .divergenceBody {
+    color: var(--text-1);
+    font: 400 var(--font-read-body)/1.55 var(--sans);
+  }
+
+  .matchupNameA, .matchupNameB {
+    font: 600 var(--font-read-body)/1.55 var(--sans);
+  }
+
+  .exportBtn {
+    min-block-size: var(--frame-target-size);
+    min-inline-size: var(--frame-target-size);
+    border-color: var(--edge-control);
+    color: var(--text-1);
+    font: 600 var(--font-read)/1.4 var(--sans);
+  }
+
+  .headerLeft { min-inline-size: 0; }
+  .headerWinner, .matchupSide { overflow-wrap: anywhere; }
+  .headerRow {
+    gap: var(--frame-gap);
+    padding-inline-end: var(--frame-target-size);
+  }
+  .exportWrap { margin-inline-start: 0; }
+  .matchupRow { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+
+  &:is(button), .panelClose {
+    min-block-size: var(--frame-target-size);
+    min-inline-size: var(--frame-target-size);
+  }
+}
+
+@media (width < 600px) {
+  [data-watch-verdict] .headerRow {
+    flex-direction: column;
+  }
+}

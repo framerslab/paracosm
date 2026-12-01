@@ -22,6 +22,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { createMarsServer } from '../../src/server/server-app.js';
+import { PACKAGE_LINKS } from '../../assets/site-header.js';
 import * as builtInScenarioModule from '../../src/engine/scenarios/index.js';
 import { DEMO_EXECUTION, minutesForTurns, scenarioKeyPersonnel } from '../../src/cli/sim-config.js';
 import { generateInitialPopulation } from '../../src/engine/core/agent-generator.js';
@@ -43,6 +44,8 @@ const PROMISES: ReadonlyArray<readonly [string, RegExp]> = [
 function promisesIn(text: string): string[] {
   return PROMISES.filter(([, pattern]) => pattern.test(text)).map(([label]) => label);
 }
+
+const LANDING_DESCRIPTION = "Paracosm simulates any what-if as divergent timelines from one shared start. Change who leads or an event at a past turn, and an AI event director writes each timeline's crises. Open-source TypeScript, on npm.";
 
 let html = '';
 let localSite = '';
@@ -72,7 +75,7 @@ after(() => closeServer());
 
 /** The markup of the landing page section with the given id, up to its closing tag. */
 function section(id: string): string {
-  const start = html.indexOf(`<section class="sec sec-alt" id="${id}">`);
+  const start = html.search(new RegExp(`<section\\b[^>]*\\sid="${id}"`));
   assert.notEqual(start, -1, `the landing page has no #${id} section`);
   return html.slice(start, html.indexOf('</section>', start));
 }
@@ -110,11 +113,15 @@ function wordsOf(markup: string): string {
   return words;
 }
 
-test('the footer and the get-started section link the API reference, the HTTP API reference and the Cookbook; the header’s one Docs link opens the API reference', () => {
+test('the footer and the get-started section link the API reference, the HTTP API reference and the Cookbook; the header’s Docs link under MORE opens the API reference', () => {
   const httpApi = 'href="https://github.com/framerslab/paracosm/blob/master/docs/HTTP_API.md"';
   const cookbook = 'href="https://github.com/framerslab/paracosm/blob/master/docs/COOKBOOK.md"';
-  // The header is one row with no menu, so its Docs link names the API reference alone.
-  assert.match(between('<nav class="lp-nav"', '</nav>'), /<a href="\/docs" class="lp-wide">Docs<\/a>/);
+  // The header is the one header of every page: RUN opens the demo and MORE's
+  // menu holds Docs, which names the API reference alone.
+  const header = between('<header class="sh-bar"', '</header>');
+  assert.match(header, /<a class="sh-key" data-tab="quickstart" data-fold-key="quickstart" href="\/sim" data-lp-demo="header">/);
+  assert.match(header, /<button type="button" class="sh-key sh-more" aria-haspopup="menu"/);
+  assert.deepEqual(PACKAGE_LINKS.find((link) => link.label === 'Docs'), { label: 'Docs', href: '/docs', external: false, description: 'The API reference and guides.' });
   const places: Record<string, string> = {
     'the footer': between('<nav class="ft-links"', '</nav>'),
     'the get-started section': section('get-started'),
@@ -153,15 +160,14 @@ function countWord(count: number): string {
 }
 
 test('the scenarios section lists exactly the scenario files in scenarios/, and every scenario count on the page matches them', () => {
-  const listed = [...section('scenarios').matchAll(/<summary>([^<]+)<\/summary>/g)]
-    .map((match) => match[1].split('\u00b7')[0].trim())
-    .sort();
-  const inRepository = readdirSync(resolve(root, 'scenarios'))
+  const rows = [...section('scenarios').matchAll(/<li class="lp-scn" data-scenario="([^"]+)" data-people="(\d+)" data-turns="(\d+)">[\s\S]*?<span class="lp-scn-name"[^>]*>([^<]+)<\/span>[\s\S]*?<span class="lp-scn-summary"[^>]*>([^<]+)<\/span>/g)]
+    .map((match) => ({ id: match[1], people: Number(match[2]), turns: Number(match[3]), name: match[4].replaceAll('&amp;', '&'), summary: match[5].replaceAll('&#39;', "'").replaceAll('&rsquo;', '\u2019') }));
+  const listed = rows.map((row) => row.name).sort();
+  const drafts = readdirSync(resolve(root, 'scenarios'))
     .filter((name) => name.endsWith('.json'))
-    .map((name) => JSON.parse(readFileSync(resolve(root, 'scenarios', name), 'utf8')) as { id?: unknown; labels?: { name?: string } })
-    .filter((draft) => typeof draft.id === 'string')
-    .map((draft) => draft.labels?.name)
-    .sort();
+    .map((name) => JSON.parse(readFileSync(resolve(root, 'scenarios', name), 'utf8')) as { id?: unknown; labels?: { name?: string; summary?: string }; setup?: { defaultPopulation?: number; defaultTurns?: number } })
+    .filter((draft) => typeof draft.id === 'string');
+  const inRepository = drafts.map((draft) => draft.labels?.name).sort();
 
   assert.deepEqual(
     listed,
@@ -173,13 +179,22 @@ test('the scenarios section lists exactly the scenario files in scenarios/, and 
   const builtIns = Object.values(builtInScenarioModule).filter(
     (value) => typeof value === 'object' && value !== null && 'id' in value && 'labels' in value,
   ).length;
-  const total = countWord(inRepository.length);
   const exported = countWord(builtIns);
   const more = countWord(inRepository.length - builtIns);
-  const heading = `${total.charAt(0).toUpperCase()}${total.slice(1)} scenarios to start from`;
 
-  assert.ok(section('scenarios').includes(`>${heading}</h2>`), `the section heading must read "${heading}"`);
-  assert.ok(section('scenarios').includes(`All ${total} below`), `the section must say "All ${total} below"`);
+  // Each row's people, turns and summary are its file's.
+  for (const draft of drafts) {
+    const row = rows.find((candidate) => candidate.id === draft.id);
+    assert.ok(row, `the scenarios section must carry a row for ${String(draft.id)}`);
+    assert.equal(row.people, draft.setup?.defaultPopulation, `${row.name}'s people must be its file's`);
+    assert.equal(row.turns, draft.setup?.defaultTurns, `${row.name}'s turns must be its file's`);
+    assert.equal(row.summary, draft.labels?.summary, `${row.name}'s summary must be its file's`);
+    const size = section('scenarios').slice(section('scenarios').indexOf(`data-scenario="${String(draft.id)}"`)).match(/<span class="lp-scn-size">([^<]+)<\/span>/)?.[1];
+    assert.match(size ?? '', new RegExp(`^${row.people} [^<]+ \u00b7 ${row.turns} turns$`), `${row.name}'s size line must read its people and turns`);
+  }
+  assert.ok(section('scenarios').includes('>Start from a scenario</h2>'), 'the section heading must read "Start from a scenario"');
+  assert.ok(section('scenarios').includes(`The engine ships with ${inRepository.length} scenarios`), `the lead must count ${inRepository.length} scenarios`);
+  assert.ok(section('scenarios').includes(`All ${inRepository.length} scenario files on GitHub`), `the link must count ${inRepository.length} files`);
   const faqCount = new RegExp(`exports ${exported} scenarios[^.]*?holds ${more} more`, 'g');
   assert.equal(
     [...html.matchAll(faqCount)].length,
@@ -198,11 +213,10 @@ test("the landing page's structured data parses and every FAQ entry has an answe
       mainEntity?: Array<{ name?: string; acceptedAnswer?: { text?: string } }>;
     },
   );
-  const software = blocks.find((block) => block['@type'] === 'SoftwareApplication');
-  assert.equal(
-    software?.description,
-    'Agent swarm simulation for structured world modeling with LLMs. Run one scenario as timelines from the same start and compare outcomes after changing one thing, such as who leads or an event at a past turn. An LLM event director writes each timeline’s unscripted crises from what happens in it.',
-  );
+  for (const type of ['SoftwareApplication', 'TechArticle', 'WebSite']) {
+    const entry = blocks.find((block) => block['@type'] === type);
+    assert.equal(entry?.description, LANDING_DESCRIPTION, `${type} describes divergent timelines`);
+  }
 
   const faq = blocks.find((block) => block['@type'] === 'FAQPage');
 
@@ -447,20 +461,23 @@ test('/docs and /docs/ answer a permanent redirect to the API reference', async 
   }
 });
 
-test('the landing page title fits in 60 characters', () => {
+test('the landing page title fits in 60 characters and matches the social titles', () => {
   const title = html.match(/<title>([^<]*)<\/title>/)?.[1] ?? '';
   assert.ok(title.length > 0 && title.length <= 60, `the title has ${title.length} characters: ${title}`);
+  assert.equal(title, 'Paracosm: Simulate Any What-If as Divergent Timelines');
+  assert.equal(html.match(/<meta property="og:title" content="([^"]*)">/)?.[1], title);
+  assert.equal(html.match(/<meta name="twitter:title" content="([^"]*)">/)?.[1], title);
 });
 
 test('the served landing page describes what differs between timelines', () => {
-  const description = 'Open-source TypeScript agent swarm simulator. Run one what-if as timelines from the same seed and change one thing between them: a leader’s HEXACO personality or an event at a past turn. An LLM event director writes each timeline’s unscripted crises from what happens in it.';
-  const lead = 'Type a scenario in plain English. Paracosm runs it as timelines side by side, all from the same start. An AI event director writes each timeline’s unscripted crises from what has happened in it so far. Change one thing between them, such as a leader’s personality or an event at a past turn, and see where each one ends up.';
-  assert.equal(html.match(/<meta name="description" content="([^"]*)">/)?.[1], description);
-  assert.equal(html.match(/<meta property="og:description" content="([^"]*)">/)?.[1], description);
-  assert.equal(html.match(/<meta name="twitter:description" content="([^"]*)">/)?.[1], description);
+  const lead = "Type a scenario in plain English. Paracosm runs it from one shared start and changes one thing between the timelines, such as a leader's personality or an event at a past turn. An AI event director writes each timeline's unscripted crises from what has happened in it so far, so you can compare where each one ends up and why.";
+  assert.equal(html.match(/<meta name="description" content="([^"]*)">/)?.[1], LANDING_DESCRIPTION);
+  assert.equal(html.match(/<meta property="og:description" content="([^"]*)">/)?.[1], LANDING_DESCRIPTION);
+  assert.equal(html.match(/<meta name="twitter:description" content="([^"]*)">/)?.[1], LANDING_DESCRIPTION);
   assert.equal(html.match(/<p class="hero-positioning[^"]*"[^>]*>([^<]*)<\/p>/)?.[1].trim(), lead);
-  const closing = 'Compile a brief. Run it as timelines from the same seed and change one thing between them: who leads or an event at any turn. Watch the trajectories diverge.';
-  assert.equal(html.match(/<section class="banner">[\s\S]*?<p class="rv">([^<]*)<\/p>/)?.[1], closing);
+  const banner = between('<section class="banner">', '</section>');
+  assert.equal(banner.match(/<h2 class="rv">([^<]*)<\/h2>/)?.[1], 'Same start, same seed, divergent timelines.');
+  assert.equal(banner.match(/<p class="rv">([^<]*)<\/p>/)?.[1], 'Compile a brief, change one thing between the timelines, such as who leads or an event at any turn, and watch where each one ends up.');
   // The lead offers two things to change between timelines, a leader's personality and an event at a past turn; an intervention on one subject is the Digital Twin's own surface.
   assert.doesNotMatch(html, /change one thing between them:[^.<]*intervention/);
   assert.doesNotMatch(html, /LLM leaders with HEXACO personalities play it out|Generate three actors/);
@@ -544,6 +561,12 @@ test('the privacy section says what the server keeps of a page view and for how 
 
 /** The pinned pair run the landing page replays, as the repository keeps it. */
 const pinnedRun = JSON.parse(readFileSync(resolve(root, 'src/dashboard/src/landing/pinned-run.json'), 'utf-8')) as SavedRun;
+/** The scenario files in scenarios/, as the dashboard's build reads them beside the pinned run. */
+const scenarioFiles = readdirSync(resolve(root, 'scenarios'))
+  .filter(name => name.endsWith('.json'))
+  .map(name => JSON.parse(readFileSync(resolve(root, 'scenarios', name), 'utf-8')) as unknown);
+/** Mars Genesis's own words about itself, as its scenario file states them. */
+const marsSummary = (JSON.parse(readFileSync(resolve(root, 'scenarios/mars.json'), 'utf-8')) as { labels: { summary: string } }).labels.summary;
 
 test('GET /landing-replay.json sends the digest the dashboard build wrote from the pinned pair run', async (t) => {
   if ((await fetch(`${localSite}/sim`)).status === 503) {
@@ -554,7 +577,7 @@ test('GET /landing-replay.json sends the digest the dashboard build wrote from t
   assert.equal(res.status, 200, 'CI builds the dashboard, which writes the digest, before the tests');
   assert.match(res.headers.get('content-type') ?? '', /^application\/json/);
   const digest = await res.json() as ReturnType<typeof buildLandingReplay>;
-  assert.deepEqual(digest, buildLandingReplay(pinnedRun));
+  assert.deepEqual(digest, buildLandingReplay(pinnedRun, scenarioFiles));
 
   assert.equal(digest.session, pinnedRun.session);
   assert.equal(digest.leaders.length, 2);
@@ -571,6 +594,34 @@ test('GET /landing-replay.json sends the digest the dashboard build wrote from t
   assert.equal(digest.verdict.winnerCode, 'B');
   assert.deepEqual(digest.verdict.population, [37, 43]);
   assert.equal(digest.cost.llmCalls, 121);
+  assert.deepEqual(digest.input, { kind: 'premise', text: marsSummary }, 'the build reads what the run started from out of its scenario file');
+});
+
+test('the digest says what the pinned run started from: the team’s own preset run holds no brief, so its scenario file’s summary', () => {
+  // The pinned run is the team's own Mars Genesis run from the scenario's
+  // preset, not a visitor's: none of its frames carries a brief, so nothing
+  // a visitor typed reaches the digest the landing page shows.
+  const briefs = pinnedRun.events.filter(event => event.event === 'active_scenario' &&
+    typeof (event.data as { seedText?: unknown }).seedText === 'string');
+  assert.deepEqual(briefs, [], 'the pinned run holds no brief');
+  const scenario = pinnedRun.events.find(event => event.event === 'active_scenario')?.data as { id?: unknown } | undefined;
+  assert.equal(scenario?.id, 'mars-genesis');
+  assert.deepEqual(buildLandingReplay(pinnedRun, scenarioFiles).input, { kind: 'premise', text: marsSummary });
+});
+
+test('a run compiled from a brief carries the brief, and a run with neither a brief nor its scenario’s summary fails the build, naming the run', () => {
+  const brief = 'A colony of 30 on Mars has one year of supplies. Two commanders decide how hard to push the first greenhouse.';
+  const withBrief = (seedText: unknown): SavedRun => ({
+    ...pinnedRun,
+    events: pinnedRun.events.map(event => event.event === 'active_scenario'
+      ? { ...event, data: { ...event.data as Record<string, unknown>, seedText } }
+      : event),
+  });
+  assert.deepEqual(buildLandingReplay(withBrief(`\n  ${brief}  \n`), scenarioFiles).input, { kind: 'brief', text: brief });
+  // A replay that withholds the brief sends it as null: the scenario's own words stand.
+  assert.deepEqual(buildLandingReplay(withBrief(null), scenarioFiles).input, { kind: 'premise', text: marsSummary });
+  assert.deepEqual(buildLandingReplay(withBrief('   '), scenarioFiles).input, { kind: 'premise', text: marsSummary });
+  assert.throws(() => buildLandingReplay(pinnedRun, []), new RegExp(`${pinnedRun.session} has no brief, and its scenario file states no summary`));
 });
 
 test('the digest keeps a tied verdict from the pinned run', () => {
@@ -581,12 +632,12 @@ test('the digest keeps a tied verdict from the pinned run', () => {
       : event),
   };
 
-  const { verdict } = buildLandingReplay(tied);
+  const { verdict } = buildLandingReplay(tied, scenarioFiles);
   assert.deepEqual({ ...verdict }, { ...verdict, winner: 'Tie', winnerCode: 'tie' });
 });
 
 test('turn 0 uses the Mars Genesis roster before either commander assigns department heads', () => {
-  const replay = buildLandingReplay(pinnedRun);
+  const replay = buildLandingReplay(pinnedRun, scenarioFiles);
   const mars = builtInScenarioModule.marsScenario;
   const generated = generateInitialPopulation(replay.seed, replay.start.year, scenarioKeyPersonnel(mars), 30);
   assert.deepEqual(
@@ -598,11 +649,11 @@ test('turn 0 uses the Mars Genesis roster before either commander assigns depart
     })),
   );
   const { start: _start, ...withoutStart } = pinnedRun as SavedRun & { start?: unknown };
-  assert.throws(() => buildLandingReplay(withoutStart), /has no starting colony/);
+  assert.throws(() => buildLandingReplay(withoutStart, scenarioFiles), /has no starting colony/);
 });
 
 test('each timeline keeps the birth name recorded for a shared agent id', () => {
-  const replay = buildLandingReplay(pinnedRun);
+  const replay = buildLandingReplay(pinnedRun, scenarioFiles);
   const snapshots = pinnedRun.events
     .filter(event => event.event === 'sim')
     .map(event => event.data as { type: string; leader: string; data: { turn: number; agents?: { agentId: string; name: string }[] } });
@@ -633,10 +684,10 @@ test('the replay reports only divergences recorded in the saved frames', () => {
     }),
   });
 
-  const outcomeOnly = buildLandingReplay(withoutDifferences(['turn_start']));
+  const outcomeOnly = buildLandingReplay(withoutDifferences(['turn_start']), scenarioFiles);
   assert.ok(outcomeOnly.verdict.splitTurn);
   assert.equal(outcomeOnly.verdict.eventSplitTurn, null);
-  assert.throws(() => buildLandingReplay(withoutDifferences(['turn_start', 'outcome'])), /has no event or outcome split/);
+  assert.throws(() => buildLandingReplay(withoutDifferences(['turn_start', 'outcome']), scenarioFiles), /has no event or outcome split/);
 });
 
 test('the build refuses a pinned run that is not a pair of 6 to 8 turns, naming the run', () => {
@@ -647,12 +698,12 @@ test('the build refuses a pinned run that is not a pair of 6 to 8 turns, naming 
       ? { event: 'status', data: { ...status.data, actors: [...status.data.actors, status.data.actors[0]] } }
       : event),
   };
-  assert.throws(() => buildLandingReplay(three), new RegExp(`${pinnedRun.session} has 3 leaders`));
+  assert.throws(() => buildLandingReplay(three, scenarioFiles), new RegExp(`${pinnedRun.session} has 3 leaders`));
   const short: SavedRun = {
     ...pinnedRun,
     events: pinnedRun.events.filter(event => !(event.event === 'sim' && (event.data as { data: { turn?: number } }).data.turn! > 5)),
   };
-  assert.throws(() => buildLandingReplay(short), new RegExp(`${pinnedRun.session} has 5 turns`));
+  assert.throws(() => buildLandingReplay(short, scenarioFiles), new RegExp(`${pinnedRun.session} has 5 turns`));
 });
 
 test('the served landing page falls back to the demo when the pinned run is absent and says what a run costs', async () => {

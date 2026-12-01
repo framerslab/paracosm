@@ -24,6 +24,29 @@ Orders are optional in `actors[].instructions` on `POST /setup` and in `leader.i
 
 Host-paid `/setup` and `/simulate` requests limit written orders to 400 UTF-16 code units. If the remaining text is blank, the engine fills it. The Digital Twin endpoint returns **400** when supplied orders exceed 400 UTF-16 code units.
 
+## Dashboard run stream and Stop
+
+`GET /events` opens a run with `active_scenario`. An accepted dashboard run
+can include `payer` on that frame. Its values are `host` for a hosted run paid
+by the service, `own` for a visitor-key run and `server` for a server-paid
+run. A missing value means the payer is unknown. Reconnecting reads the
+same run facts.
+
+An `outcome` payload can include `barCheck`, the recorded trait threshold
+and bold-option decision check. Watch uses that field as soon as it arrives.
+For older streams without it, Watch can read the recorded check from the
+leader's result artifact using the leader, turn and event index.
+
+`POST /clear` accepts an optional JSON field `stop`. With
+`{"runKey":"<run key>","stop":true}`, it stops the caller's current run if it
+is still in flight. Success returns HTTP 200 with
+`{"cleared":true,"runKey":"<run key>"}`. If that run has finished, the server
+keeps it and returns HTTP 200 with `{"cleared":false,"reason":"ended"}`.
+A replaced or absent run answers with `not_current` or `no_run`. The page
+that confirmed a matching Stop keeps the turns it already received
+available to read and replay. A request without `stop` uses ordinary Clear,
+which can also remove a finished run.
+
 ## Run history in `hosted_demo` mode
 
 In `hosted_demo` mode the run-history routes are off unless `PARACOSM_ENABLE_RUN_HISTORY_ROUTES=true` turns them on. With them on, each visitor reaches their own runs:
@@ -411,7 +434,7 @@ The body holds exactly `n`, `u` and `p`. `n` is one of the fourteen names below.
 | `qs_pair_switch` | The narrow layout shows the other leader of a pair | `to`: `1`, `2` | No |
 | `qs_prompt_open` | A written leader’s full prompt opens | `side`: `left`, `right` | Yes |
 | `tab_change` | A visitor picks a different section in the header's section row or its More menu; links inside a page that open another section are not counted | `to`: `quickstart`, `sim`, `reports`, `studio`, `viz`, `chat`, `library`, `settings`, `about` | No |
-| `lp_demo_open` | The landing page's Run a what-if key, the header's Demo link or the replay's link to the demo opens `/sim` | `from`: `hero`, `header`, `closing`, `replay`, `size`. `state`: `run_left`, `no_run_left`, `unknown` | Yes |
+| `lp_demo_open` | The landing page's Run a what-if key, the header's Run key on the landing page, the replay's link to the demo or its Read the whole scenario link opens `/sim` | `from`: `hero`, `header`, `closing`, `replay`, `replay_scenario`, `size`. `state`: `run_left`, `no_run_left`, `unknown` | Yes |
 | `lp_copy` | A press of a copy key on the landing page | `what`: `install`, `example`, `fork`. `result`: `copied`, `refused` | Yes |
 | `lp_replay` | The landing page's saved-run replay starts by itself, is played, paused or stepped, reaches the verdict, or is played again | `action`: `auto_start`, `play`, `pause`, `step`, `end`, `again`. `motion`: `full`, `reduced` | Yes |
 | `lp_look` | The landing page's look switch | `to`: `light`, `dark` | No |
@@ -448,7 +471,7 @@ The rest of the path, any query string and any fragment stay on the server, and 
 
 ## `GET /landing-replay.json`
 
-The landing page's first screen replays one saved pair run of Mars Genesis from this file. The dashboard's build writes it from the pinned run in `src/dashboard/src/landing/pinned-run.json` (`buildLandingReplay` in `src/dashboard/src/landing/replayDigest.ts`) into `src/dashboard/dist/landing-replay.json`, and a pinned run that is not a pair of 6 to 8 turns fails the build. It holds the run's session id, scenario, seed and turns; both leaders with their HEXACO profiles; the people both colonies start with; for each turn, each timeline's event as the scenario or the event director wrote it, the leader's decision and its outcome class, the tools the departments forged with the judge's verdict and confidence, the population, morale and each person's state; the run's spend at the end of each turn; and the verdict with the turn where the two timelines split. The page asks no model and no saved-run store for anything. A build that holds no digest answers `404`, and the page says no saved run ships with that copy. When this server holds the saved session, the replay's link says "Open this run in the demo" and opens `/sim?replay=<session id>&tab=sim`; otherwise it says "Open the demo" and opens `/sim`.
+The landing page's first screen replays one saved pair run of Mars Genesis from this file. The dashboard's build writes it from the pinned run in `src/dashboard/src/landing/pinned-run.json` (`buildLandingReplay` in `src/dashboard/src/landing/replayDigest.ts`) into `src/dashboard/dist/landing-replay.json`, and a pinned run that is not a pair of 6 to 8 turns fails the build. It holds the run's session id, scenario, seed and turns; both leaders with their HEXACO profiles; the people both colonies start with; for each turn, each timeline's event as the scenario or the event director wrote it, the leader's decision and its outcome class, the tools the departments forged with the judge's verdict and confidence, the population, morale and each person's state; the run's spend at the end of each turn; the verdict with the turn where the two timelines split; and what the run started from (`input`): the brief it was compiled from (`kind: "brief"`) when its `active_scenario` frame carries one, else the `labels.summary` of its scenario file in `scenarios/` (`kind: "premise"`), and a pinned run with neither fails the build. The pinned run is the team's own, so a brief in it is never a visitor's. The replay's head shows that text under the run's name, labelled PROMPT or SCENARIO, cut at a word to two lines at 1,440 px and three at 390 px, with a Read the whole scenario link to the same place as the replay's own link. The page asks no model and no saved-run store for anything. A build that holds no digest answers `404`, and the page says no saved run ships with that copy. When this server holds the saved session, the replay's link says "Open this run in the demo" and opens `/sim?replay=<session id>&tab=sim`; otherwise it says "Open the demo" and opens `/sim`.
 
 ## `GET /rate-limit`
 

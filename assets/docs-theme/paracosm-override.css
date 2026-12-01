@@ -70,8 +70,10 @@ header.tsd-page-toolbar {
   min-width: 0 !important;
 }
 
-/* ═══ Body offset for fixed header ═══ */
-body { padding-top: 44px !important; }
+/* ═══ The site's one header (assets/site-header.css) stands in the page's flow, sticky at the top ═══ */
+body { padding-top: 0 !important; margin: 0 !important; }
+/* A linked heading or a focused control never rests under the sticky header. */
+html { scroll-padding-top: 72px; }
 
 /* ═══ Layout: hide "On This Page" toc, 2-column grid ═══ */
 .page-menu { display: none !important; }
@@ -84,9 +86,9 @@ body { padding-top: 44px !important; }
 .site-menu {
   grid-area: sidebar !important;
   position: sticky !important;
-  top: 60px !important;
+  top: 72px !important;
   z-index: 1 !important;
-  max-height: calc(100vh - 60px) !important;
+  max-height: calc(100vh - 72px) !important;
   overflow-y: auto !important;
   padding-right: 16px !important;
   border-right: 1px solid var(--color-background-active) !important;
@@ -107,121 +109,43 @@ body { padding-top: 44px !important; }
   color: var(--color-link) !important;
 }
 
-/* ═══ Paracosm fixed header ═══ */
-.paracosm-docs-header {
+/* ═══ The docs page's first row, under the site's header: the reference and its version, and the search key ═══ */
+.pdh-first {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 24px;
-  height: 44px;
-  font-family: 'Inter', system-ui, sans-serif;
-  position: fixed !important;
-  top: 0 !important;
-  left: 0 !important;
-  right: 0 !important;
-  z-index: 99999 !important;
-  /* Light mode default */
-  background: linear-gradient(180deg, #f0e6d2 0%, #e4d8c0 100%);
-  border-bottom: 1px solid #b8a888;
-  box-shadow: 0 2px 8px rgba(60, 40, 10, .12), 0 1px 0 rgba(255, 245, 220, .5) inset;
-}
-[data-theme="dark"] .paracosm-docs-header {
-  background: linear-gradient(180deg, #14110e 0%, #0a0806 100%);
-  border-bottom-color: #302a22;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, .6), 0 1px 0 rgba(232, 180, 74, .06) inset;
-}
-.paracosm-docs-header a {
-  color: var(--color-text-aside);
-  text-decoration: none;
-  font-size: 13px;
-  font-weight: 500;
-  transition: color 0.2s;
-}
-.paracosm-docs-header a:hover {
-  color: var(--color-text);
-  text-decoration: none;
-}
-.paracosm-docs-header .pdh-left {
-  display: flex;
-  align-items: center;
   gap: 12px;
+  max-width: 1248px;
+  min-height: 56px;
+  margin: 0 auto;
+  padding: 6px 24px;
+  font-family: 'Inter', system-ui, sans-serif;
 }
-/* Paracosm orbital-logo brand tokens — must mirror landing.css exactly
-   so the docs nav logo matches the main paracosm.agentos.sh logo across
-   light + dark modes. Without these, the inline SVG falls back to
-   browser defaults (black) and looks broken. */
-:root {
-  --pc-line: #8a7e6c;
-  --pc-amber: #6b4700;
-  --pc-rust: #8e2c0c;
-  --pc-teal: #186060;
-}
-[data-theme="dark"] {
-  --pc-line: #f5f0e4;
-  --pc-amber: #e8b44a;
-  --pc-rust: #e06530;
-  --pc-teal: #4ca8a8;
-}
-.paracosm-docs-header .pdh-brand {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--color-text) !important;
-  letter-spacing: .08em;
-}
-/* The brand split renders "PARA<span style='color:#e8b44a'>COSM</span>"
-   via JS-injected HTML, baking the dark-theme amber into an inline
-   style. In light mode that hex (#e8b44a) drops to 1.17:1 contrast
-   on the sepia bg — fails AA. Override the inline style at higher
-   specificity for both light and dark to stay token-driven. */
-.paracosm-docs-header .pdh-brand span {
-  color: var(--color-link) !important;
-}
-.paracosm-docs-header .pdh-tag {
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 1.5px;
-  color: var(--color-accent) !important;
-  font-family: 'JetBrains Mono', monospace;
-}
-.paracosm-docs-header .pdh-sep {
-  color: var(--color-text-aside);
-  font-size: 12px;
-  opacity: 0.4;
-}
-.paracosm-docs-header .pdh-current {
-  font-size: 12px;
-  color: var(--color-link) !important;
+.pdh-first:focus { outline: none; }
+.pdh-current {
+  font-size: 15px;
   font-weight: 600;
-}
-.paracosm-docs-header .pdh-right {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-/* ═══ Header buttons (search, theme) ═══ */
-.pdh-search, .pdh-theme {
-  background: none;
-  border: 1px solid var(--color-text-aside);
-  color: var(--color-text-aside);
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.2s;
-  flex-shrink: 0;
-  font-size: 13px;
-  opacity: 0.6;
-}
-.pdh-search:hover, .pdh-theme:hover {
-  opacity: 1;
-  border-color: var(--color-link);
+  line-height: 1.4;
   color: var(--color-text);
 }
+.pdh-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  background: transparent;
+  color: var(--color-text);
+  border: 1px solid var(--color-text-aside);
+  border-radius: 4px;
+  font: 600 15px/1 'Inter', system-ui, sans-serif;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.pdh-search:hover { border-color: var(--color-text); }
+.pdh-search:focus-visible { outline: 2px solid var(--color-link); outline-offset: 2px; }
+@media (max-width: 599.98px) { .pdh-first { padding: 6px 16px; } }
 
 /* ═══ Search dialog popover ═══ */
 dialog#tsd-search[open] {
@@ -277,23 +201,55 @@ dialog#tsd-search[open] {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 11px;
+  font-size: 15px;
   color: var(--color-text-aside);
   font-family: 'Inter', system-ui, sans-serif;
   flex-wrap: wrap;
   gap: 12px;
 }
-.paracosm-docs-footer a {
+/* Every link and the analytics choices key is a 44 px target in 15 px type. */
+.paracosm-docs-footer a,
+.paracosm-docs-footer button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  border: 0;
+  font: inherit;
   color: var(--color-text-aside);
   text-decoration: none;
+  cursor: pointer;
   transition: color 0.2s;
 }
-.paracosm-docs-footer a:hover {
+.paracosm-docs-footer button[hidden] {
+  display: none;
+}
+.paracosm-docs-footer a:hover,
+.paracosm-docs-footer button:hover {
   color: var(--color-link);
 }
 .paracosm-docs-footer .pdf-links {
   display: flex;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+/* On a phone the foot stacks, and its links stand in two columns, as the
+   landing page's foot lays out its links at the same widths; nothing is
+   wider than the page. */
+@media (max-width: 599px) {
+  .paracosm-docs-footer {
+    display: grid;
+    justify-content: stretch;
+    align-items: start;
+    padding: 24px 16px;
+    gap: 16px;
+  }
+  .paracosm-docs-footer .pdf-links {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 16px;
+  }
 }
 /* Footer brand split renders the same JS-injected
    "PARA<span style='color:#e8b44a'>COSM</span>" pattern as the header.

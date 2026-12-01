@@ -5,7 +5,7 @@
 <h1 align="center">PARACOSM</h1>
 
 <p align="center">
-  <em>Agent swarm simulation for structured world modeling with LLMs. Prompt to runnable multi-agent world to forked futures.</em>
+  <em>Paracosm simulates any what-if as divergent timelines using LLM agent swarms for structured world modeling. Turn a prompt into a runnable multi-agent world and fork its future.</em>
 </p>
 
 <p align="center">
@@ -40,7 +40,7 @@
 
 ---
 
-Paracosm compiles a JSON scenario draft (or a prompt, or an extracted document) into a runnable multi-agent world and runs it as timelines from the same seed, roster and dice. The kernel reproduces byte-for-byte. The LLM Event Director writes each timeline’s unscripted crises from what happens in it. Snapshot any turn, fork with a different actor, seed, or custom event, and the branch streams alongside the trunk: the contrast is visible in the artifact, not promised in copy.
+Paracosm simulates any what-if as divergent timelines from the same seed, roster and dice. It compiles a JSON scenario draft (or a prompt, or an extracted document) into a runnable multi-agent world. The kernel reproduces byte-for-byte. The LLM Event Director writes each timeline’s unscripted crises from what happens in it. Snapshot any turn, fork with a different actor, seed, or custom event, and the branch streams alongside the trunk: the contrast is visible in the artifact, not promised in copy.
 
 <p align="center">
   <img src="assets/diagrams/paracosm-flow.svg" alt="Paracosm system flow: world source through Scenario Compiler, ScenarioPackage, Deterministic Kernel, Runtime Orchestrator turn loop (Director → Departments → Commander → Reactions, with Tool Forge + LLM Judge + HEXACO Drift + AgentMemory side modules), Agent Swarm of personality-typed cells, and a Zod-validated RunArtifact that can be replayed byte-for-byte or forked at any past turn into divergent branches." width="100%" />
@@ -280,6 +280,24 @@ npm run dashboard     # opens http://localhost:3456
 ```
 
 The dashboard ships a scenario editor for writing, importing, compiling, and running custom worlds from the browser, plus the live Branches view for forks.
+
+### Watch a pair
+
+Choose a scenario and two leaders on **Run**, then press **Start**. **Watch**
+shows the current crisis, both recorded decisions and figures from each
+colony's own grid. Use the colony switch to compare the two sides on a phone.
+
+Press **Pause** to hold the turn and its grids while the simulation continues.
+Use the run line or step keys to read turns that have arrived. **Speed** sets
+the reading pace, and **Latest** takes you back to the newest turn. Watch and
+Visualization share the chosen turn. At the verdict, use **Play from turn 1**
+to review the run or open **Reports** to read the run log.
+
+**Stop** asks for confirmation and leaves the turns that already arrived
+playable on that page. On a phone using the free run, find **Stop the run** in
+the run actions menu. A saved replay plays recorded events without calling a
+model. Use **Leave the replay** to return to an empty Watch; **Back** in the
+browser opens the replay again.
 
 ### Or run the standalone CLI
 

@@ -62,6 +62,9 @@ const REQUIRED_FILES = [
   'dist/dashboard/landing.html',
   'assets/landing.css',
   'assets/landing-replay.js',
+  'assets/landing-sections.js',
+  'assets/site-header.js',
+  'assets/site-header.css',
   'dist/dashboard/dist/landing-replay.json',
   'assets/fonts/fonts.css',
   'assets/fonts/inter-latin-wght-normal.woff2',
@@ -77,9 +80,15 @@ const PAGES = [
   // A packed copy holds no saved session, so the replay's link opens the demo.
   ['/', 'text/html', 'data-lp-demo="replay">Open the demo</a>'],
   ['/brand/landing-replay.js', 'application/javascript', '/landing-replay.json'],
+  // The page below the first screen: its folds, tabs and Copy keys.
+  ['/brand/landing-sections.js', 'application/javascript', 'lp-example-list'],
   ['/landing-replay.json', 'application/json', '"leaders"'],
   ['/sim', 'text/html', '<div id="root">'],
   ['/brand/landing.css', 'text/css', null],
+  // The one header of every page: the server writes it into the landing page from this module.
+  ['/', 'text/html', '<header class="sh-bar" role="banner" data-page="landing"'],
+  ['/brand/site-header.js', 'application/javascript', 'export function mountSiteHeader'],
+  ['/brand/site-header.css', 'text/css', '.sh-bar'],
   ['/brand/fonts/fonts.css', 'text/css', "font-family: 'Inter'"],
   ['/brand/fonts/inter-latin-wght-normal.woff2', 'font/woff2', null],
   ['/diagrams/paracosm-flow.svg', 'image/svg+xml', '<svg'],

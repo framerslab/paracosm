@@ -214,6 +214,8 @@ export interface SimEventPayloadMap {
     systemDeltas: Record<string, number>;
     /** Changes to the politics bag, when the outcome made any. */
     politicsDeltas?: Record<string, number>;
+    /** The decision's chance against the leader's bar, when the decision had a bold option. */
+    barCheck?: BarCheck;
     eventIndex: number;
   };
   /** Per-turn HEXACO drift for promoted agents + the commander. */
@@ -1298,7 +1300,7 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
       // A twin run's event titles and categories can repeat its subject,
       // which the caller wrote, so its log line leaves both out.
       console.log(`  Event ${ei + 1}/${turnEvents.length}${twinContext ? '' : `: ${event.title} (${event.category})`}`);
-      emit('event_start', { turn, time, eventIndex: ei, totalEvents: turnEvents.length, title: event.title, description: event.description?.slice(0, 200), category: event.category, emergent: !milestone, turnSummary: event.turnSummary, pacing: batchPacing, aiWrittenFields });
+      emit('event_start', { turn, time, eventIndex: ei, totalEvents: turnEvents.length, title: event.title, description: event.description, category: event.category, emergent: !milestone, turnSummary: event.turnSummary, pacing: batchPacing, aiWrittenFields });
       turnEventTitles.push(event.title);
 
       // Research
@@ -1852,7 +1854,7 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
       const movedPolitics = Object.keys(politicsDeltas).length > 0;
       // A twin run's category can repeat its subject; its line leaves it out.
       console.log(`  [outcome] ${outcome}${twinContext ? '' : ` (${event.category})`} effects: ${JSON.stringify(systemDeltas)}${movedPolitics ? ` politics: ${JSON.stringify(politicsDeltas)}` : ''}`);
-      emit('outcome', { turn, time, outcome, category: event.category, emergent: !milestone, systemDeltas, ...(movedPolitics ? { politicsDeltas } : {}), eventIndex: ei });
+      emit('outcome', { turn, time, outcome, category: event.category, emergent: !milestone, systemDeltas, ...(movedPolitics ? { politicsDeltas } : {}), eventIndex: ei, ...(barCheck ? { barCheck } : {}) });
       } catch (err) {
         // Classify event-loop errors. Provider-side failures (auth,
         // quota, rate_limit, network) route through reportProviderError
@@ -2222,6 +2224,10 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
     subject: opts.subject,
     intervention: opts.intervention,
     scenarioExtensionsExtra: {
+      // A twin result can be viewed without its original scenario loaded.
+      ...(opts.subject && opts.intervention
+        ? { declaredMetricKeys: Object.keys({ ...sc.world.metrics, ...sc.world.capacities }) }
+        : {}),
       paracosmInternal: {
         simulation: `${sc.id}-v3`,
         leader: {

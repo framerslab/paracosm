@@ -132,7 +132,7 @@ function buildCostTooltip(
 /** Shows the status, progress and cost of the open run. */
 export function RunStatusBar({ cost, costBreakdown, progress, simStatus }: RunStatusBarProps) {
   const isPhone = useMediaQuery(PHONE_QUERY);
-  const cls = ['shrink-0', styles.bar, isPhone ? styles.phone : ''].filter(Boolean).join(' ');
+  const cls = ['shrink-0', styles.bar, isPhone ? styles.phone : '', progress.hideTrack ? styles.watchStatus : ''].filter(Boolean).join(' ');
   return (
     <section className={cls} aria-label="Run status">
       {simStatus && <StatusChip s={simStatus} />}

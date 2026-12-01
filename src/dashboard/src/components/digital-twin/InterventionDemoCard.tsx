@@ -16,7 +16,7 @@
  *
  * @module paracosm/dashboard/digital-twin/InterventionDemoCard
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { RunArtifact } from '../../../../engine/schema/index.js';
 import styles from './InterventionDemoCard.module.scss';
 import { emitLaunched } from '../../scenario-sync';
@@ -26,7 +26,8 @@ import { sessionProviderKeys, visitorKeyTransportError } from '../settings/sessi
 export interface InterventionDemoCardProps {
   /** The run's artifact, with the key the run was started under. */
   onResult: (artifact: RunArtifact, runKey: string) => void;
-  onError?: (message: string, runKey: string) => void;
+  /** Returns false when the page has left the run and its failure should stay silent. */
+  onError?: (message: string, runKey: string) => boolean | void;
   onRunStart?: (payload: {
     /** The key the run opens with on the event stream. */
     runKey: string;
@@ -189,12 +190,21 @@ function newRunKey(): string {
   return globalThis.crypto?.randomUUID?.() ?? `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
+const CONNECTION_ERROR = 'Paracosm could not reach the server. Check your connection and try again.';
+const RUN_ERROR = 'The run failed on the server. Try again.';
+
 export function InterventionDemoCard({ onResult, onError, onRunStart }: InterventionDemoCardProps) {
   const [subject, setSubject] = useState<SubjectForm>(EMPTY_SUBJECT);
   const [intervention, setIntervention] = useState<InterventionForm>(EMPTY_INTERVENTION);
   const [signalsJson, setSignalsJson] = useState<string>('[]');
   const [running, setRunning] = useState(false);
   const [transportNotice, setTransportNotice] = useState<string>();
+  const [runError, setRunError] = useState<string>();
+  const runButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (runError) runButton.current?.focus();
+  }, [runError]);
+
   const [elapsedSec, setElapsedSec] = useState(0);
   const [activePreset, setActivePreset] = useState<string | null>(null);
 
@@ -222,6 +232,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart }: Interven
 
   const handleRun = async () => {
     if (running || !formIsValid) return;
+    setRunError(undefined);
     const transportError = visitorKeyTransportError(sessionProviderKeys(readTabKeyOverrides()));
     setTransportNotice(transportError);
     if (transportError) return;
@@ -258,27 +269,27 @@ export function InterventionDemoCard({ onResult, onError, onRunStart }: Interven
     }, 500);
 
     const runKey = newRunKey();
-    // Awaited: the page's reset posts /clear for the run it held, and a
-    // /clear that landed after this run opened would stop it.
-    await onRunStart?.({
-      runKey,
-      subject: { id: subjectPayload.id, name: subjectPayload.name, profile: subjectPayload.profile },
-      intervention: {
-        id: interventionPayload.id,
-        name: interventionPayload.name,
-        description: interventionPayload.description,
-        duration: interventionPayload.duration,
-      },
-    });
-
+    const reportFailure = (message: string) => {
+      if (onError?.(message, runKey) !== false) setRunError(message);
+    };
     try {
-      // Read the keys again after the awaited reset: Forget my keys may have
-      // run while /clear was out, and a key forgotten then is not sent.
+      // Wait for the previous run's reset so its /clear cannot stop this run.
+      await onRunStart?.({
+        runKey,
+        subject: { id: subjectPayload.id, name: subjectPayload.name, profile: subjectPayload.profile },
+        intervention: {
+          id: interventionPayload.id,
+          name: interventionPayload.name,
+          description: interventionPayload.description,
+          duration: interventionPayload.duration,
+        },
+      });
+
+      // Forget my keys may have run while /clear was out.
       const providerKeys = sessionProviderKeys(readTabKeyOverrides());
-      const lateTransportError = visitorKeyTransportError(providerKeys);
-      if (lateTransportError) {
-        setTransportNotice(lateTransportError);
-        throw new Error(lateTransportError);
+      if (visitorKeyTransportError(providerKeys)) {
+        reportFailure(CONNECTION_ERROR);
+        return;
       }
       const res = await fetch('/api/quickstart/simulate-intervention', {
         method: 'POST',
@@ -291,16 +302,26 @@ export function InterventionDemoCard({ onResult, onError, onRunStart }: Interven
           // The visitor's own provider key from Settings: the run is on it.
           ...providerKeys,
         }),
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({} as { error?: string }));
-        throw new Error(body.error ?? `Digital twin run failed: HTTP ${res.status}`);
+      }).catch(() => undefined);
+      if (!res) {
+        reportFailure(CONNECTION_ERROR);
+        return;
       }
-      const body = await res.json() as { artifact: RunArtifact; durationMs: number; visitorId?: string };
+      if (!res.ok) {
+        const body = await res.json().catch(() => null) as { error?: unknown } | null;
+        const message = typeof body?.error === 'string' ? body.error.trim() : '';
+        reportFailure(message || RUN_ERROR);
+        return;
+      }
+      const body = await res.json() as { artifact?: RunArtifact; visitorId?: string } | null;
+      if (!body?.artifact) {
+        reportFailure(RUN_ERROR);
+        return;
+      }
       emitLaunched(window, body.visitorId);
       onResult(body.artifact, runKey);
-    } catch (err) {
-      onError?.(err instanceof Error ? err.message : String(err), runKey);
+    } catch {
+      reportFailure(RUN_ERROR);
     } finally {
       window.clearInterval(tick);
       setRunning(false);
@@ -476,7 +497,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart }: Interven
       </div>
 
       <div className={styles.actions}>
-        <button onClick={handleRun} disabled={running || !formIsValid} className={styles.button}>
+        <button ref={runButton} onClick={handleRun} disabled={running || !formIsValid} className={styles.button}>
           {running ? 'Running…' : 'Run digital twin'}
         </button>
         {running ? (
@@ -485,8 +506,8 @@ export function InterventionDemoCard({ onResult, onError, onRunStart }: Interven
             {elapsedSec}s elapsed · 2 turns × LLM decisions, typically 40-90s
           </span>
         ) : (
-          <span className={styles.helper} role={transportNotice ? 'alert' : undefined}>
-            {transportNotice ?? '2 turns · seed 11 · economy preset'}
+          <span className={styles.helper} role={runError || transportNotice ? 'alert' : undefined}>
+            {runError ?? transportNotice ?? '2 turns · seed 11 · economy preset'}
           </span>
         )}
       </div>
