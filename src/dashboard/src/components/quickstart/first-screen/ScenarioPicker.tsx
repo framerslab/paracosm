@@ -1,0 +1,637 @@
+/**
+ * The scenario dropdown at the top of the Run tab: the one way to choose the
+ * scenario on screen. Its control holds the scenario's name, the page's one
+ * h1, beside a chevron: the phone's own select under 600 px, and from 600 px
+ * a key that opens a list under the control, which fills the control's
+ * width and scrolls only up and down. The list holds the server's
+ * scenarios, the bundled ones first (the space and ocean ones leading),
+ * then the scenarios this browser compiled or stored, under Yours; each
+ * choice shows its name and the one line its server sends.
+ *
+ * Choosing a scenario loads it through the server's own switch and a
+ * reload, as the page has always loaded one: a typed draft is kept, the Run
+ * tab's row names the new scenario, its name takes focus, and nothing runs.
+ * A list that did not load, a switch that failed and a choice made offline
+ * each say so under the control, beside a Try again key or the broken-link
+ * mark, and the scenario on screen is not touched. A server with one
+ * scenario shows the name with no control. From Start's press until the run
+ * opens or fails, the control does not open.
+ *
+ * Under the control stands the scenario's prompt: the brief it was compiled
+ * from when the server lets this visitor read it, otherwise the premise its
+ * file states (its tagline, else its summary), and nothing when it has
+ * neither. Three lines show under 1,100 px and two from 1,100 px; Read the
+ * whole scenario, on the last line, opens the full text. A scenario of Yours
+ * keeps that key at any length, and the reader's Details key opens its
+ * details, where a compiled scenario is renamed or deleted. The scenario's
+ * fiction note, when its file has one, stands under the prompt.
+ *
+ * @module paracosm/dashboard/quickstart/first-screen/ScenarioPicker
+ */
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type RefObject,
+} from 'react';
+import { useScenarioContext } from '../../../App';
+import { markScenarioSwitched } from '../../../scenario-sync';
+import { useMediaQuery } from '../../viz/grid/useMediaQuery';
+import type { CatalogScenario } from '../ScenarioCatalogGrid';
+import { ScenarioDetailDrawer } from '../ScenarioDetailDrawer';
+import { BrokenLinkMark } from './marks';
+import {
+  CHOOSE_WHEN_ONLINE,
+  CLOSE,
+  DETAILS,
+  FROM_COMPILED_BRIEF,
+  FROM_SCENARIO_FILE,
+  READ_WHOLE_SCENARIO,
+  SCENARIO_CONTROL,
+  SCENARIOS_DID_NOT_LOAD,
+  SCENARIOS_LIST,
+  TRY_AGAIN,
+  YOURS,
+  loadingScenario,
+  scenarioChoice,
+  scenarioDidNotLoad,
+  scenarioKeySpoken,
+  trying as TRYING,
+} from './words';
+import styles from './ScenarioPicker.module.scss';
+
+/** The bundled scenarios that lead the list, in this order: the space and ocean ones. */
+const LEADING = ['lunar-outpost', 'mars-genesis', 'deep-ocean-station'];
+
+/** Set before the reload a choice starts, so the scenario's name takes focus once the new scenario shows. */
+const FOCUS_HEADING_KEY = 'paracosm:focusScenarioHeading';
+
+/** How long a pause in typing starts a new search of the list's names. */
+const TYPEAHEAD_MS = 700;
+
+/** How many choices Page Up and Page Down move. */
+const PAGE = 10;
+
+/** A scenario this browser compiled or stored, listed under Yours. */
+const isYours = (row: CatalogScenario): boolean => row.source === 'compiled' || row.source === 'memory';
+
+/** The bundled scenarios with the leading ones first, then Yours, each in the server's order. */
+export function orderScenarios(rows: CatalogScenario[]): { bundled: CatalogScenario[]; yours: CatalogScenario[] } {
+  const rank = (row: CatalogScenario): number => {
+    const at = LEADING.indexOf(row.id);
+    return at < 0 ? LEADING.length : at;
+  };
+  const bundled = rows.filter((row) => !isYours(row)).sort((a, b) => rank(a) - rank(b));
+  return { bundled, yours: rows.filter(isYours) };
+}
+
+/** A string's words, trimmed, or undefined for anything else or for blank text. */
+const textOf = (value: unknown): string | undefined =>
+  typeof value === 'string' && value.trim() ? value.trim() : undefined;
+
+const nameOf = (row: CatalogScenario): string => textOf(row.name) ?? row.id;
+
+/** The prompt under the control, and where its words come from. */
+export interface ScenarioPrompt {
+  text: string;
+  from: 'brief' | 'file';
+}
+
+/**
+ * The scenario's prompt: the brief it was compiled from, else the premise its
+ * file states, its tagline and then its summary; null when it has none.
+ */
+export function scenarioPrompt(labels: Record<string, unknown>, brief: unknown): ScenarioPrompt | null {
+  const compiled = textOf(brief);
+  if (compiled) return { text: compiled, from: 'brief' };
+  const premise = textOf(labels.tagline) ?? textOf(labels.summary);
+  return premise ? { text: premise, from: 'file' } : null;
+}
+
+type ListState = { status: 'loading' } | { status: 'ready'; rows: CatalogScenario[] } | { status: 'error' };
+/** What a chosen scenario is doing: loading, failed to load, or chosen while offline. */
+type ChoiceState = { row: CatalogScenario; kind: 'loading' | 'failed' | 'offline' };
+
+function Chevron({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+      <path d="M5 7.5 10 12.5 15 7.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function Check({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false">
+      <path d="M4.5 10.5 8.5 14.5 15.5 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/**
+ * The prompt's text, clamped to its lines, with Read the whole scenario on its
+ * last line: a float at the block's foot that the words wrap around, so no
+ * word stands under the key. The float above it is the block's height less
+ * the key's own height, which the key reports as it wraps or grows.
+ */
+function PromptBlock({ text, keyAlways, onRead, keyRef }: {
+  text: string;
+  /** A scenario of Yours keeps the key at any length, for its details. */
+  keyAlways: boolean;
+  onRead: () => void;
+  keyRef: RefObject<HTMLButtonElement | null>;
+}) {
+  const block = useRef<HTMLParagraphElement>(null);
+  const words = useRef<HTMLSpanElement>(null);
+  const [clamped, setClamped] = useState(false);
+  const [keyHeight, setKeyHeight] = useState<number | null>(null);
+
+  // Clamped when the text's last line falls below the lines the block shows.
+  // Once clamped it stays so while the key's float keeps the text past them.
+  useLayoutEffect(() => {
+    const shown = block.current;
+    const span = words.current;
+    if (!shown || !span) return undefined;
+    let live = true;
+    const measure = () => {
+      if (!live) return;
+      const lines = span.getClientRects();
+      const last = lines[lines.length - 1];
+      setClamped(last !== undefined && last.bottom > shown.getBoundingClientRect().bottom + 1);
+    };
+    measure();
+    void document.fonts?.ready.then(measure);
+    if (typeof ResizeObserver === 'undefined') return () => { live = false; };
+    const watch = new ResizeObserver(measure);
+    watch.observe(shown);
+    return () => {
+      live = false;
+      watch.disconnect();
+    };
+  }, [text]);
+
+  // The key's height sets the float that holds it on the block's last lines.
+  useLayoutEffect(() => {
+    const own = keyRef.current;
+    if (!clamped || !own) {
+      setKeyHeight(null);
+      return undefined;
+    }
+    const read = () => setKeyHeight(own.getBoundingClientRect().height);
+    read();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const watch = new ResizeObserver(read);
+    watch.observe(own);
+    return () => watch.disconnect();
+  }, [clamped, keyRef]);
+
+  const key = (place: 'end' | 'inline') => (
+    <button
+      ref={keyRef}
+      type="button"
+      className={styles.readAll}
+      data-place={place}
+      data-testid="scenario-read-all"
+      data-text="other"
+      onClick={onRead}
+    >
+      {place === 'end' && <span className={styles.more} aria-hidden="true">…</span>}
+      {READ_WHOLE_SCENARIO}
+    </button>
+  );
+
+  return (
+    <div className={styles.prompt}>
+      <p
+        ref={block}
+        className={styles.promptText}
+        data-testid="scenario-prompt"
+        data-text="body"
+        data-clamped-preview={clamped ? 'true' : undefined}
+        style={keyHeight === null ? undefined : { '--read-key-height': `${keyHeight}px` } as CSSProperties}
+      >
+        {clamped && key('end')}
+        <span ref={words} data-testid="scenario-prompt-text">{text}</span>
+        {!clamped && keyAlways && <>{' '}{key('inline')}</>}
+      </p>
+    </div>
+  );
+}
+
+/** The prompt's full text, in a dialog over the page; Escape and Close give the key its focus back. */
+function ScenarioReader({ name, prompt, fictionNote, onDetails, onClose, opener }: {
+  name: string;
+  prompt: ScenarioPrompt;
+  fictionNote?: string;
+  /** Present on a scenario of Yours: opens its details. */
+  onDetails?: () => void;
+  onClose: () => void;
+  opener: RefObject<HTMLButtonElement | null>;
+}) {
+  const id = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+
+  useLayoutEffect(() => {
+    const node = dialog.current;
+    if (!node) return undefined;
+    node.showModal();
+    title.current?.focus({ preventScroll: true });
+    const back = opener.current;
+    return () => {
+      node.close();
+      const key = back?.isConnected ? back : opener.current;
+      key?.focus({ preventScroll: true });
+    };
+  }, [opener]);
+
+  return (
+    <dialog
+      ref={dialog}
+      className={styles.reader}
+      aria-labelledby={`${id}-title`}
+      data-testid="scenario-reader"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+    >
+      <div className={styles.readerHead} data-row="scenario reader head">
+        <h2 id={`${id}-title`} ref={title} tabIndex={-1} className={styles.readerTitle} data-text="heading">{name}</h2>
+        {onDetails && <button type="button" className={styles.readerKey} onClick={onDetails}>{DETAILS}</button>}
+        <button type="button" className={styles.readerKey} onClick={onClose}>{CLOSE}</button>
+      </div>
+      <div className={styles.readerBody}>
+        <p className={styles.readerSource} data-testid="scenario-reader-source">
+          {prompt.from === 'brief' ? FROM_COMPILED_BRIEF : FROM_SCENARIO_FILE}
+        </p>
+        <p className={styles.readerText} data-testid="scenario-reader-text" data-text="body">{prompt.text}</p>
+        {fictionNote && <p className={styles.readerSource}>{fictionNote}</p>}
+      </div>
+    </dialog>
+  );
+}
+
+export interface ScenarioPickerProps {
+  /** The h1's class: the scenario line's heading. */
+  headingClassName: string;
+  /** True from Start's press until the run opens or fails: the run posted is the scenario on screen, so no other loads. */
+  locked?: boolean;
+}
+
+export function ScenarioPicker({ headingClassName, locked = false }: ScenarioPickerProps) {
+  const scenario = useScenarioContext();
+  const wide = useMediaQuery('(min-width: 600px)');
+  const id = useId();
+  const [list, setList] = useState<ListState>({ status: 'loading' });
+  const [tryingList, setTryingList] = useState(false);
+  const [choice, setChoice] = useState<ChoiceState | null>(null);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const [reading, setReading] = useState(false);
+  const [detail, setDetail] = useState<CatalogScenario | null>(null);
+  const picker = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const key = useRef<HTMLButtonElement>(null);
+  const listbox = useRef<HTMLDivElement>(null);
+  const readKey = useRef<HTMLButtonElement>(null);
+  const typed = useRef({ text: '', at: 0 });
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch('/scenarios');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = await res.json() as { scenarios?: CatalogScenario[] };
+      setList({ status: 'ready', rows: Array.isArray(body.scenarios) ? body.scenarios : [] });
+    } catch {
+      setList({ status: 'error' });
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // After the reload a choice starts, the new scenario's name takes focus.
+  useEffect(() => {
+    let asked = false;
+    try {
+      asked = sessionStorage.getItem(FOCUS_HEADING_KEY) === '1';
+      if (asked) sessionStorage.removeItem(FOCUS_HEADING_KEY);
+    } catch {
+      return;
+    }
+    if (!asked || !heading.current) return;
+    heading.current.setAttribute('tabindex', '-1');
+    heading.current.focus();
+  }, []);
+
+  const rows = list.status === 'ready' ? list.rows : [];
+  const ordered = orderScenarios(rows);
+  const all = [...ordered.bundled, ...ordered.yours];
+  const onScreen = all.find((row) => row.id === scenario.id);
+  const choices = list.status === 'loading' ? 'loading' : list.status === 'error' ? 'failed' : all.length < 2 ? 'one' : 'many';
+  const busy = choice?.kind === 'loading';
+  const canChoose = choices === 'many' && !locked && !busy;
+  const optionId = (index: number): string => `${id}-choice-${index}`;
+
+  const closeList = useCallback((focusKey: boolean) => {
+    setOpen(false);
+    if (focusKey) key.current?.focus();
+  }, []);
+
+  const openList = () => {
+    if (!canChoose) return;
+    const at = all.findIndex((row) => row.id === scenario.id);
+    setActive(at < 0 ? 0 : at);
+    setOpen(true);
+  };
+
+  // The list takes focus when it opens, and closes on a press outside the dropdown.
+  useLayoutEffect(() => {
+    if (open) listbox.current?.focus();
+  }, [open]);
+  useEffect(() => {
+    if (!open) return undefined;
+    const outside = (event: PointerEvent) => {
+      if (picker.current && !picker.current.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [open]);
+  // The active choice stays in view as the keys move it.
+  useEffect(() => {
+    if (open) document.getElementById(optionId(active))?.scrollIntoView({ block: 'nearest' });
+  });
+  // From Start's press the list closes.
+  useEffect(() => {
+    if (locked) setOpen(false);
+  }, [locked]);
+
+  const choose = async (row: CatalogScenario) => {
+    if (open) closeList(true);
+    if (locked || busy) return;
+    if (row.id === scenario.id) {
+      setChoice(null);
+      return;
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setChoice({ row, kind: 'offline' });
+      return;
+    }
+    setChoice({ row, kind: 'loading' });
+    try {
+      const res = await fetch('/scenario/switch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: row.id }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      markScenarioSwitched();
+      try { sessionStorage.setItem(FOCUS_HEADING_KEY, '1'); } catch { /* private mode: the name keeps its place in the order */ }
+      window.location.reload();
+    } catch {
+      setChoice({ row, kind: 'failed' });
+    }
+  };
+
+  const onKeyKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      if (open) closeList(true);
+      else openList();
+    }
+  };
+
+  const onListKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const last = all.length - 1;
+    const to = (index: number) => setActive(Math.max(0, Math.min(last, index)));
+    switch (event.key) {
+      case 'ArrowDown': event.preventDefault(); to(active + 1); return;
+      case 'ArrowUp': event.preventDefault(); to(active - 1); return;
+      case 'Home': event.preventDefault(); to(0); return;
+      case 'End': event.preventDefault(); to(last); return;
+      case 'PageDown': event.preventDefault(); to(active + PAGE); return;
+      case 'PageUp': event.preventDefault(); to(active - PAGE); return;
+      case 'Enter':
+      case ' ': {
+        event.preventDefault();
+        const row = all[active];
+        if (row) void choose(row);
+        else closeList(true);
+        return;
+      }
+      case 'Escape': event.preventDefault(); closeList(true); return;
+      case 'Tab': setOpen(false); return;
+      default: break;
+    }
+    // Typing a name's first letters moves to the next choice that starts with them.
+    if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return;
+    const now = performance.now();
+    const search = typed.current;
+    search.text = now - search.at > TYPEAHEAD_MS ? event.key.toLowerCase() : search.text + event.key.toLowerCase();
+    search.at = now;
+    const start = search.text.length === 1 ? active + 1 : active;
+    for (let step = 0; step < all.length; step += 1) {
+      const index = (start + step) % all.length;
+      if (nameOf(all[index]).toLowerCase().startsWith(search.text)) {
+        setActive(index);
+        break;
+      }
+    }
+  };
+
+  const retryList = () => {
+    if (tryingList) return;
+    setTryingList(true);
+    void load().finally(() => setTryingList(false));
+  };
+
+  const name = scenario.labels.name;
+  const labels = scenario.labels as unknown as Record<string, unknown>;
+  const prompt = scenarioPrompt(labels, onScreen?.seedText);
+  const fictionNote = textOf(labels.fictionNote);
+  const mine = onScreen !== undefined && isYours(onScreen);
+  const chooses = choices !== 'one';
+  const keyName = scenarioKeySpoken(name);
+  // The name's last word carries the chevron, so the two never part across lines.
+  const cut = name.lastIndexOf(' ');
+  const head = cut < 0 ? '' : name.slice(0, cut + 1);
+  const tail = cut < 0 ? name : name.slice(cut + 1);
+
+  const renderOption = (row: CatalogScenario) => {
+    const index = all.indexOf(row);
+    const line = textOf(row.summary);
+    const chosen = row.id === scenario.id;
+    return (
+      <div
+        key={row.id}
+        id={optionId(index)}
+        role="option"
+        className={styles.option}
+        aria-selected={chosen}
+        aria-labelledby={`${optionId(index)}-name`}
+        aria-describedby={line ? `${optionId(index)}-line` : undefined}
+        data-active={index === active || undefined}
+        data-scenario={row.id}
+        onClick={() => { void choose(row); }}
+        onMouseMove={() => { if (index !== active) setActive(index); }}
+      >
+        <span className={styles.optionWords}>
+          <span id={`${optionId(index)}-name`} className={styles.optionName} data-testid="option-name">{nameOf(row)}</span>
+          {line && <span id={`${optionId(index)}-line`} className={styles.optionLine} data-testid="option-line">{line}</span>}
+        </span>
+        {chosen && <Check className={styles.check} />}
+      </div>
+    );
+  };
+
+  const nativeOption = (row: CatalogScenario) => (
+    <option key={row.id} value={row.id}>{scenarioChoice(nameOf(row), textOf(row.summary))}</option>
+  );
+
+  return (
+    <div className={styles.picker} ref={picker} data-testid="scenario-picker" data-choices={choices}>
+      <div className={styles.anchor}>
+        <div
+          className={styles.control}
+          data-testid="scenario-control"
+          data-row="scenario control"
+          data-chooses={chooses || undefined}
+          data-open={open || undefined}
+          data-off={chooses && !canChoose ? 'true' : undefined}
+        >
+          <h1 ref={heading} className={`${headingClassName} ${styles.name}`} data-text="heading">
+            {head}
+            <span className={styles.tail}>{tail}{chooses && <Chevron className={styles.chevron} />}</span>
+          </h1>
+          {chooses && wide && (
+            <button
+              ref={key}
+              type="button"
+              className={styles.cover}
+              aria-label={keyName}
+              aria-haspopup="listbox"
+              aria-expanded={open}
+              aria-controls={open ? `${id}-list` : undefined}
+              aria-disabled={canChoose ? undefined : 'true'}
+              onClick={() => (open ? closeList(true) : openList())}
+              onKeyDown={onKeyKeyDown}
+            />
+          )}
+          {chooses && !wide && (
+            <select
+              className={`${styles.cover} ${styles.native}`}
+              aria-label={SCENARIO_CONTROL}
+              value={scenario.id}
+              disabled={!canChoose}
+              onChange={(event) => {
+                const row = all.find((each) => each.id === event.target.value);
+                if (row) void choose(row);
+              }}
+            >
+              {choices === 'many'
+                ? (
+                  <>
+                    {ordered.bundled.map(nativeOption)}
+                    {ordered.yours.length > 0 && <optgroup label={YOURS}>{ordered.yours.map(nativeOption)}</optgroup>}
+                  </>
+                )
+                : <option value={scenario.id}>{name}</option>}
+            </select>
+          )}
+        </div>
+
+        {open && wide && (
+          <div
+            ref={listbox}
+            id={`${id}-list`}
+            role="listbox"
+            aria-label={SCENARIOS_LIST}
+            aria-activedescendant={all[active] ? optionId(active) : undefined}
+            tabIndex={-1}
+            className={styles.list}
+            onKeyDown={onListKeyDown}
+            onBlur={(event) => {
+              const next = event.relatedTarget as Node | null;
+              if (next && picker.current?.contains(next)) return;
+              setOpen(false);
+            }}
+          >
+            {ordered.bundled.map(renderOption)}
+            {ordered.yours.length > 0 && (
+              <div role="group" aria-label={YOURS} className={styles.group}>
+                <div className={styles.groupName} aria-hidden="true">{YOURS}</div>
+                {ordered.yours.map(renderOption)}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {list.status === 'error' && (
+        <div className={styles.problem} data-testid="scenarios-failed">
+          <BrokenLinkMark className={styles.mark} />
+          <p className={styles.problemLine} role="status">{SCENARIOS_DID_NOT_LOAD}</p>
+          <button type="button" className={styles.tryAgain} onClick={retryList} aria-disabled={tryingList ? 'true' : undefined}>
+            {tryingList ? TRYING : TRY_AGAIN}
+          </button>
+        </div>
+      )}
+      {choice && (
+        <div className={styles.problem} data-testid="scenario-choice-state" data-state={choice.kind}>
+          {choice.kind !== 'loading' && <BrokenLinkMark className={styles.mark} />}
+          <p className={styles.problemLine} role="status">
+            {choice.kind === 'loading' ? loadingScenario(nameOf(choice.row))
+              : choice.kind === 'failed' ? scenarioDidNotLoad(nameOf(choice.row))
+                : CHOOSE_WHEN_ONLINE}
+          </p>
+          {choice.kind === 'failed' && (
+            <button type="button" className={styles.tryAgain} onClick={() => { void choose(choice.row); }}>{TRY_AGAIN}</button>
+          )}
+        </div>
+      )}
+
+      {prompt && (
+        <PromptBlock text={prompt.text} keyAlways={mine} onRead={() => setReading(true)} keyRef={readKey} />
+      )}
+      {fictionNote && <p className={styles.note} data-testid="scenario-fiction-note">{fictionNote}</p>}
+
+      {reading && prompt && (
+        <ScenarioReader
+          name={name}
+          prompt={prompt}
+          fictionNote={fictionNote}
+          opener={readKey}
+          onClose={() => setReading(false)}
+          onDetails={mine && onScreen ? () => {
+            setReading(false);
+            setDetail(onScreen);
+          } : undefined}
+        />
+      )}
+      <ScenarioDetailDrawer
+        scenario={detail}
+        showRun={false}
+        onRunScenario={() => undefined}
+        onClose={() => setDetail(null)}
+        onDeleted={() => {
+          // The scenario on screen is gone: the page loads the server's pick again.
+          setDetail(null);
+          window.location.reload();
+        }}
+        onRenamed={(renamed, newName) => {
+          setList((current) => (current.status === 'ready'
+            ? { status: 'ready', rows: current.rows.map((row) => (row.id === renamed ? { ...row, name: newName } : row)) }
+            : current));
+          setDetail((shown) => (shown && shown.id === renamed ? { ...shown, name: newName } : shown));
+        }}
+      />
+    </div>
+  );
+}

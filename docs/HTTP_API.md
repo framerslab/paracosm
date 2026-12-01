@@ -611,7 +611,7 @@ Lists the scenarios this visitor can run, and `active`, the visitor's pick. A ho
 }
 ```
 
-- `departments` and `turns` are the scenario's own department count and default length. A run on the host's keys takes the lesser of each and the host's cap (`demoCaps.maxActiveDepartments`, and `turns` from `GET /rate-limit`). Other scenarios on Run reads this row as 6 turns and 3 departments on a free run, and 8 turns and 5 departments on the visitor's own key.
+- `departments` and `turns` are the scenario's own department count and default length. A run on the host's keys takes the lesser of each and the host's cap (`demoCaps.maxActiveDepartments`, and `turns` from `GET /rate-limit`). The scenario dropdown on Run shows each row's `name` and its `summary` line, and the selected scenario's `seedText`, when the server sends it, as its prompt.
 - `leaders` names the leaders of the scenario's first preset, in its order. An empty array means the scenario names none, and Paracosm writes the leaders when the run starts.
 - `summary` and `fictionNote` are the scenario's own labels. A row leaves out a label the scenario does not carry, and leaves out `turns` when the scenario names no default length.
 - A local or platform server leaves out `leaders`, `turns`, `summary` and `fictionNote`.

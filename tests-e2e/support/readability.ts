@@ -592,6 +592,12 @@ function readSurface(root: Element, arg: ReadArg): unknown {
       // A key can scroll into view. Measure its own clipping first, then
       // use the visible part when checking the scroll row's ancestors.
       if (a.matches('[data-fade-start][data-fade-end]')) horizontal = visible;
+      // A preview clamped to its lines on purpose, its whole text a press of
+      // its own key away (the Run tab's scenario prompt), loses no word.
+      if (a.hasAttribute('data-clamped-preview')) {
+        if (a === root) break;
+        continue;
+      }
       const s = getComputedStyle(a);
       const ar = a.getBoundingClientRect();
       const left = ar.left + a.clientLeft;
@@ -605,7 +611,9 @@ function readSurface(root: Element, arg: ReadArg): unknown {
   }
   // Over another: a word's lines meet another part's words, or the box of a control that does not hold them.
   const PRESS = 'button, a[href], select, input:not([type="radio"]):not([type="checkbox"]):not([type="hidden"]), textarea, summary, label:has(> input), label:has(> select)';
-  const controls = Array.from(root.querySelectorAll(PRESS)).filter((c) => drawn(c, false));
+  // A control at opacity 0 laid over the words it chooses (the Run tab's
+  // scenario dropdown) draws nothing, so it stands over no word.
+  const controls = Array.from(root.querySelectorAll(PRESS)).filter((c) => drawn(c, true));
   for (let i = 0; i < lines.length; i += 1) {
     const a = lines[i];
     for (let j = i + 1; j < lines.length; j += 1) {

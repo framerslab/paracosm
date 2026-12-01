@@ -148,26 +148,6 @@ function turnsOffTheHostsKeys(facts: ServerFacts, scenarioId: string, own: numbe
   return Math.min(own, maxTurns);
 }
 
-/**
- * The turns a row of Other scenarios says: the turns Start posts once that
- * scenario is loaded, by the rules of effectiveTurns, so a saved launch of
- * 12 turns is not listed as the scenario's own 6. Undefined for a row with
- * no turns, and on the host's keys while the host's cap is not known.
- */
-export function catalogTurns(
-  facts: ServerFacts,
-  row: { id: string; turns?: unknown },
-  settings: LaunchSettings,
-  who: Payer,
-): number | undefined {
-  if (!isCount(row.turns)) return undefined;
-  if (who === 'host') {
-    const cap = hostTurnCap(facts);
-    return cap === undefined ? undefined : Math.min(row.turns, cap);
-  }
-  return turnsOffTheHostsKeys(facts, row.id, row.turns, settings);
-}
-
 /** The people a scenario that names none starts with (normalizeSimulationConfig in src/cli/sim-config.ts). */
 const DEFAULT_PEOPLE = 100;
 
