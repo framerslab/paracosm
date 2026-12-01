@@ -92,6 +92,10 @@ const SCENARIO_ROWS = [
 const OWN_WHAT_IF = 'What if a port city closes its harbour for a week?';
 /** The most the field sends in the address: Quickstart reads the prompt with no limit of its own. */
 const OWN_MOST = 4000;
+/** The most bytes the prompt takes in the address as the form encodes it, half of Node's default 16 KiB for a request's headers. */
+const OWN_ROOM = 8000;
+/** The line the field shows when it cuts text to fit. */
+const OWN_CUT = 'Cut to fit. The field holds up to 4,000 characters, fewer for writing such as Chinese or Russian.';
 const USES = [
   'Alignment red-teaming', 'Game design playtesting', 'Policy simulation', 'Corporate strategy', 'Wargaming and scenario planning', 'Digital-twin medicine',
 ];
@@ -164,10 +168,11 @@ const ROLES: Record<string, { selectors: string[]; face: 'inter' | 'jetbrains mo
 };
 
 /** Opens / in one look and size, collecting every page error. */
-async function open(browser: Browser, look: Look, options: BrowserContextOptions & { base?: string; path?: string; route?: (url: URL) => boolean } = {}): Promise<{ page: Page; errors: string[]; close: () => Promise<void> }> {
-  const { base = BASE, path: at = '/', route, ...contextOptions } = options;
+async function open(browser: Browser, look: Look, options: BrowserContextOptions & { base?: string; path?: string; route?: (url: URL) => boolean; init?: () => void } = {}): Promise<{ page: Page; errors: string[]; close: () => Promise<void> }> {
+  const { base = BASE, path: at = '/', route, init, ...contextOptions } = options;
   const context = await browser.newContext({ baseURL: base, viewport: { width: 1440, height: 900 }, ...contextOptions });
   if (route) await context.route(route, answer => answer.fulfill({ contentType: 'text/javascript', body: '' }));
+  if (init) await context.addInitScript(init);
   await context.addInitScript((chosen) => {
     try { localStorage.setItem('paracosm-theme', chosen); } catch { /* storage refused: the look stays the default */ }
   }, look);
@@ -376,6 +381,9 @@ for (const width of [320, 390, 1440]) {
         await key.click();
         await expect(page).toHaveURL(url => url.pathname === '/sim' && url.searchParams.get('tab') === 'quickstart' && url.searchParams.get('prompt') === OWN_WHAT_IF);
         await expect(page.locator('#quickstart-seed-field')).toHaveValue(OWN_WHAT_IF);
+        // Quickstart says how much more the brief needs before it compiles, beside its disabled key.
+        await expect(page.getByTestId('seed-min-note')).toHaveText(`Write ${200 - OWN_WHAT_IF.length} more characters: the demo compiles a brief of 200 or more.`);
+        await expect(page.locator('button[aria-describedby="quickstart-seed-min"]')).toHaveCount(1);
       } finally {
         await close();
       }
@@ -394,13 +402,13 @@ test('Bring your own what-if holds 4,000 characters, says so near the limit and 
     await expect(count).toBeHidden();
     await field.fill('a'.repeat(3700));
     await expect(count).toBeVisible();
-    await expect(count).toHaveText('3,700 of 4,000 characters');
+    await expect(count).toHaveText('3,700 characters, 92% of what this field holds');
 
     // Longer text is cut to the limit, and the field says it was cut.
     await field.fill('b'.repeat(OWN_MOST + 500));
     expect((await field.inputValue()).length).toBe(OWN_MOST);
-    await expect(count).toHaveText('4,000 of 4,000 characters');
-    await expect(note).toHaveText('Cut to 4,000 characters, the most this field sends.');
+    await expect(count).toHaveText('4,000 characters, 100% of what this field holds');
+    await expect(note).toHaveText(OWN_CUT);
 
     // Ctrl or Cmd and Enter in the field sends it as the key does.
     await field.fill(OWN_WHAT_IF);
@@ -408,6 +416,58 @@ test('Bring your own what-if holds 4,000 characters, says so near the limit and 
     expect(errors, 'no page error on the landing page').toEqual([]);
     await field.press('ControlOrMeta+Enter');
     await expect(page).toHaveURL(url => url.pathname === '/sim' && url.searchParams.get('prompt') === OWN_WHAT_IF);
+  } finally {
+    await close();
+  }
+});
+
+test('a paste into the middle keeps the text after it, and a character at the limit is kept whole or left out', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'light', { viewport: { width: 390, height: 844 } });
+  try {
+    const { field, note } = ownWhatIf(page);
+    await field.scrollIntoViewIfNeeded();
+
+    // 50 characters pasted at 1,995 of 3,990: the first 10 fit, and the draft's own ending stays.
+    await field.fill('a'.repeat(1995) + 'b'.repeat(1995));
+    await field.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(1995, 1995));
+    await page.keyboard.insertText('x'.repeat(50));
+    const pasted = await field.inputValue();
+    expect(pasted.length).toBe(OWN_MOST);
+    expect(pasted.startsWith('a'.repeat(1995) + 'x'.repeat(10)), 'the paste is cut where it went in').toBe(true);
+    expect(pasted.endsWith('b'.repeat(1995)), 'the draft keeps its ending').toBe(true);
+    expect(await field.evaluate((el: HTMLTextAreaElement) => el.selectionStart), 'the caret stays after the pasted words').toBe(2005);
+    await expect(note).toHaveText(OWN_CUT);
+
+    // An emoji that would pass the limit is left out whole, never half of it.
+    await field.fill('a'.repeat(OWN_MOST - 1));
+    await field.press('End');
+    await page.keyboard.insertText('\u{1F600}');
+    const ended = await field.inputValue();
+    expect(ended).toBe('a'.repeat(OWN_MOST - 1));
+    expect(/[\uD800-\uDBFF]$/.test(ended), 'no half of an emoji').toBe(false);
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+test('writing that takes more room in the address is cut to fit, and still opens Quickstart', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'dark', { viewport: { width: 1440, height: 900 } });
+  try {
+    const { field, key, note, count } = ownWhatIf(page);
+    await field.scrollIntoViewIfNeeded();
+    // 2,000 characters of Chinese take 18,000 bytes in the address, past what the server reads.
+    await field.fill('港'.repeat(2000));
+    const kept = await field.inputValue();
+    const bytes = await page.evaluate((text) => new URLSearchParams([['prompt', text]]).toString().length - 'prompt='.length, kept);
+    expect(bytes, 'the address holds the prompt in its room').toBeLessThanOrEqual(OWN_ROOM);
+    expect(kept.length, 'as many whole characters as the room holds').toBe(Math.floor(OWN_ROOM / 9));
+    await expect(note).toHaveText(OWN_CUT);
+    await expect(count).toHaveText(`${kept.length} characters, 99% of what this field holds`);
+    expect(errors).toEqual([]);
+    await key.click();
+    await expect(page).toHaveURL(url => url.pathname === '/sim' && url.searchParams.get('prompt') === kept);
+    await expect(page.locator('#quickstart-seed-field')).toHaveValue(kept);
   } finally {
     await close();
   }
@@ -900,6 +960,34 @@ test('Run this what-if sends one fixed event as the landing page’s, never its 
     for (const event of await forwarded(agent)) {
       expect(JSON.stringify(event), `${event.name} carries no word of the what-if`).not.toContain('harbour');
     }
+  } finally {
+    await close();
+  }
+});
+
+test('Ctrl or Cmd and Enter counts one send where the browser has no requestSubmit, and none for an empty field', async ({ browser }) => {
+  const agent = `paracosm-landing-below-e2e/${Math.random().toString(36).slice(2, 10)}`;
+  const { page, errors, close } = await open(browser, 'dark', {
+    base: HOSTED,
+    viewport: { width: 1440, height: 1400 },
+    userAgent: agent,
+    route: VENDOR_HOSTS,
+    // A browser that predates form.requestSubmit(), such as Safari before 16.
+    init: () => { delete (HTMLFormElement.prototype as { requestSubmit?: unknown }).requestSubmit; },
+  });
+  try {
+    const { field, note } = ownWhatIf(page);
+    await field.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    expect(await page.evaluate(() => typeof HTMLFormElement.prototype.requestSubmit)).toBe('undefined');
+    await field.focus();
+    await field.press('ControlOrMeta+Enter');
+    await expect(note).toHaveText('Write a what-if first');
+    await field.fill(OWN_WHAT_IF);
+    expect(errors).toEqual([]);
+    await field.press('ControlOrMeta+Enter');
+    await expect(page).toHaveURL(url => url.pathname === '/sim' && url.searchParams.get('prompt') === OWN_WHAT_IF);
+    await expect.poll(async () => (await forwarded(agent)).filter(event => event.name === 'lp_demo_open'), { timeout: 10_000 })
+      .toEqual([expect.objectContaining({ props: { from: 'whatif', state: 'unknown' } })]);
   } finally {
     await close();
   }
