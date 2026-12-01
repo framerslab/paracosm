@@ -13,6 +13,12 @@
  * can be paused with the key fully in view and stops at the verdict. Under
  * reduced motion it rests on the verdict until a press.
  *
+ * The replay's head says what the run started from, as the digest holds it:
+ * PROMPT and the brief in quotation marks, or SCENARIO and the scenario
+ * file's own words. The text keeps the lines the stylesheet reserves for it,
+ * cut at a word with an ellipsis when it is longer; its title and the words
+ * a screen reader reads hold the whole text.
+ *
  * Each event follows the fixed contract of src/analytics/first-screen-events.ts
  * and goes through the site's count route as the landing page's, under the
  * visitor's answer for each purpose (assets/consent/consent.js). A copy run
@@ -149,6 +155,11 @@
   var nextKey = frame.querySelector('.lp-next');
   var spoken = frame.querySelector('.lp-sr');
   var problem = frame.querySelector('.lp-replay-problem');
+  var promptBox = frame.querySelector('.lp-prompt');
+  var promptLabel = frame.querySelector('.lp-prompt-label');
+  var promptText = frame.querySelector('.lp-prompt-text');
+  var promptCut = frame.querySelector('.lp-prompt-cut');
+  var promptFull = frame.querySelector('.lp-prompt-full');
 
   var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var motion = reduced ? 'reduced' : 'full';
@@ -164,6 +175,7 @@
   var run = null;
   var turnContents = [];
   var layoutReserved = false;
+  var promptWatched = false;
   var at = 0;
   var timer = 0;
   var playing = false;
@@ -350,6 +362,81 @@
     statusFigures.textContent = statusWords(index);
   }
 
+  /** The words the head shows for a run's input: a brief in quotation marks, a scenario's own words as they stand. */
+  function promptWords(words) {
+    return run.input.kind === 'brief' ? '\u201c' + words + '\u201d' : words;
+  }
+
+  /** The first `count` words, without the stop or comma they end on, and an ellipsis. */
+  function cutAfter(words, count) {
+    return words.slice(0, count).join(' ').replace(/[\s.,;:!?\u2013\u2014-]+$/, '') + '\u2026';
+  }
+
+  /**
+   * Fits the run's input into the lines the head reserves for it: the whole
+   * text when it fits, else the most words that fit, cut at a word with an
+   * ellipsis; when not even the first word fits (an unbroken address), the
+   * most of its characters that fit, with an ellipsis.
+   */
+  function fitPrompt() {
+    if (!run || !run.input || promptBox.hidden) return;
+    var room = promptText.getBoundingClientRect().height;
+    if (!room) return;
+    var fits = function (shown) {
+      promptCut.textContent = shown;
+      return promptCut.getBoundingClientRect().height <= room + 0.5;
+    };
+    if (fits(promptWords(run.input.text))) return;
+    var words = run.input.text.split(/\s+/);
+    var low = 0;
+    var high = words.length - 1;
+    while (low < high) {
+      var middle = Math.ceil((low + high) / 2);
+      if (fits(promptWords(cutAfter(words, middle)))) low = middle;
+      else high = middle - 1;
+    }
+    if (low > 0) {
+      fits(promptWords(cutAfter(words, low)));
+      return;
+    }
+    var characters = Array.from(words[0]);
+    var fewest = 0;
+    var most = characters.length - 1;
+    while (fewest < most) {
+      var count = Math.ceil((fewest + most) / 2);
+      if (fits(promptWords(characters.slice(0, count).join('') + '\u2026'))) fewest = count;
+      else most = count - 1;
+    }
+    fits(promptWords(characters.slice(0, fewest).join('') + '\u2026'));
+  }
+
+  function showPrompt() {
+    var input = run.input;
+    if (!input || (input.kind !== 'brief' && input.kind !== 'premise') || typeof input.text !== 'string' || !input.text.trim()) {
+      promptBox.hidden = true;
+      return;
+    }
+    promptLabel.textContent = input.kind === 'brief' ? 'PROMPT' : 'SCENARIO';
+    promptText.title = input.text;
+    promptFull.textContent = input.text;
+    promptBox.hidden = false;
+    fitPrompt();
+    if (promptWatched) return;
+    promptWatched = true;
+    if (typeof ResizeObserver === 'function') {
+      var promptWidth = promptText.getBoundingClientRect().width;
+      new ResizeObserver(function () {
+        var width = promptText.getBoundingClientRect().width;
+        if (width === promptWidth) return;
+        promptWidth = width;
+        fitPrompt();
+      }).observe(promptText);
+    } else {
+      window.addEventListener('resize', fitPrompt);
+    }
+    if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(fitPrompt);
+  }
+
   /** Reserve the tallest turn and status at the current width, including the verdict. */
   function reserveTurnHeight() {
     turnPanel.style.removeProperty('min-height');
@@ -481,6 +568,7 @@
     turnContents = [drawStart()].concat(run.frames.map(drawTurn));
     verdictLine.textContent = verdictWords();
     figuresLine.textContent = run.scenario + ' · 2 leaders · ' + run.turns + ' turns · seed ' + run.seed;
+    showPrompt();
     range.max = String(last());
     ticks.replaceChildren();
     for (var i = 0; i <= last(); i++) ticks.appendChild(el('li', '', i === last() ? 'VERDICT' : 'T' + i));
@@ -538,6 +626,7 @@
   function showProblem(kind) {
     frame.setAttribute('data-state', kind);
     controls.hidden = true;
+    promptBox.hidden = true;
     problem.replaceChildren();
     problem.hidden = false;
     var line = el('p', 'lp-problem-line');

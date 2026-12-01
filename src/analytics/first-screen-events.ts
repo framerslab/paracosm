@@ -30,7 +30,7 @@ const EVENTS = Object.freeze({
   tab_change: rule(false, { to: ['quickstart', 'sim', 'reports', 'studio', 'viz', 'chat', 'library', 'settings', 'about'] }),
   // The landing page's own events, counted as the landing page's.
   lp_demo_open: rule(true, {
-    from: ['hero', 'header', 'closing', 'replay', 'size'],
+    from: ['hero', 'header', 'closing', 'replay', 'replay_scenario', 'size'],
     state: ['run_left', 'no_run_left', 'unknown'],
   }),
   lp_copy: rule(true, { what: ['install', 'example', 'fork'], result: ['copied', 'refused'] }),

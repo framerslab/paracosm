@@ -17,6 +17,12 @@
  *   frame by frame through the run's own turns to the verdict, each frame
  *   drawing both timelines from the digest: the turn's event, each leader's
  *   decision and outcome, and one cell a person, alive or not;
+ * - the replay's head says what its run started from, under the run's name:
+ *   SCENARIO and the scenario file's own words, or PROMPT and the brief in
+ *   quotation marks, in the replay's own type, cut at a word within two
+ *   lines at 1,440 px and three at 390 px, read whole by a screen reader,
+ *   with the controls where they stand whatever the text's length; its link
+ *   opens the run's scenario in the demo and counts as the landing page's;
  * - under reduced motion the replay rests on the verdict and nothing moves;
  * - on a fresh server the replay's link says "Open the demo" and opens the
  *   dashboard, since the server holds no saved run to open;
@@ -32,7 +38,7 @@
  *   page's (tests-e2e/support/consent-server.ts);
  * - no page error at any width or look.
  */
-import { test, expect, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
+import { test, expect, type Browser, type BrowserContextOptions, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -73,6 +79,8 @@ interface Digest {
   start: { year: number; people: Array<[number, number, 0 | 1, 0 | 1]> };
   frames: Array<{ turn: number; year: number; cost: { usd: number; tokens: number }; sides: [Side, Side] }>;
   verdict: { winner: string; winnerCode: 'A' | 'B' | 'tie'; population: [number, number]; splitTurn: number };
+  /** What the run started from: the brief it was compiled from, or its scenario file's own words. */
+  input: { kind: 'brief' | 'premise'; text: string };
 }
 
 let digest: Digest;
@@ -120,6 +128,35 @@ async function aliveCells(page: Page): Promise<number[]> {
 }
 
 const alive = (people: Side['people']) => people.filter(person => person[2] === 1).length;
+
+/** An element's face, size and weight, as the replay's type sets a role. */
+async function typeOf(locator: Locator): Promise<string> {
+  return locator.evaluate(el => {
+    const style = getComputedStyle(el);
+    return `${style.fontFamily.split(',')[0].replace(/["']/g, '').trim()} ${style.fontSize} ${style.fontWeight}`;
+  });
+}
+
+/** How many lines the shown words of the replay's prompt take. */
+async function promptLines(page: Page): Promise<number> {
+  return replay(page).locator('.lp-prompt-text').evaluate(el => {
+    const shown = el.querySelector('.lp-prompt-cut') as HTMLElement;
+    return Math.round(shown.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
+  });
+}
+
+/** Waits for the page's fonts and the frame after them, so the prompt is cut in its own face. */
+async function fontsSettled(page: Page): Promise<void> {
+  await page.evaluate(() => document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))));
+}
+
+/** A brief whose first word, an unbroken address of 300 characters, is longer than the head's lines at any width. */
+const LONG_TOKEN = `https://example.org/${'colony-ration-ledger-'.repeat(14)}`.slice(0, 300);
+const TOKEN_BRIEF = `${LONG_TOKEN} holds the colony's ration ledger. Two commanders read it before the second winter.`;
+
+/** A 600-character brief, longer than the replay's head shows at any width. */
+const LONG_BRIEF = Array.from({ length: 12 }, (_, index) =>
+  `In year ${2035 + index * 4} the colony faces a dust storm, a failed water pump and a vote on how to share the rations.`).join(' ').slice(0, 600);
 
 for (const viewport of VIEWPORTS) {
   for (const look of LOOKS) {
@@ -227,6 +264,80 @@ for (const viewport of VIEWPORTS) {
 
 for (const viewport of VIEWPORTS) {
   for (const look of LOOKS) {
+    test(`the replay's head says what its run started from at ${viewport.width} px in the ${look} look`, async ({ browser }) => {
+      const { page, errors, close } = await open(browser, look, { viewport, reducedMotion: 'reduce' });
+      try {
+        await ready(page);
+        await fontsSettled(page);
+        const prompt = replay(page).locator('.lp-prompt');
+        const label = prompt.locator('.lp-label');
+        const text = prompt.locator('.lp-prompt-text');
+        await expect(label).toHaveText(digest.input.kind === 'brief' ? 'PROMPT' : 'SCENARIO');
+        await expect(text.locator('.lp-prompt-cut')).toHaveText(digest.input.kind === 'brief' ? `“${digest.input.text}”` : digest.input.text);
+        await expect(text).toHaveAttribute('title', digest.input.text);
+        expect(await replay(page).ariaSnapshot(), 'a screen reader reads what the run started from').toContain(digest.input.text);
+
+        // Under the run's name, in the replay's own type: the label as a turn's tag, the words as a decision.
+        const name = await replay(page).locator('.lp-replay-title').boundingBox();
+        const labelBox = await label.boundingBox();
+        expect(name && labelBox && labelBox.y >= name.y + name.height, 'the label sits under the run’s name').toBe(true);
+        expect(await typeOf(label)).toBe(await typeOf(replay(page).locator('.lp-tag').first()));
+        expect(await typeOf(text)).toBe(await typeOf(replay(page).locator('.lp-decision').first()));
+        expect(await typeOf(label)).toBe('JetBrains Mono 15px 400');
+        expect(await typeOf(text)).toBe('Inter 18px 400');
+        expect(await promptLines(page)).toBeLessThanOrEqual(viewport.width === 390 ? 3 : 2);
+
+        const link = prompt.getByRole('link', { name: 'Read the whole scenario' });
+        await expect(link).toBeVisible();
+        expect(await link.getAttribute('href'), 'the link opens the run’s scenario where the replay’s own link does').toBe(await page.locator('.lp-open').getAttribute('href'));
+        expect(errors, 'no page error').toEqual([]);
+      } finally {
+        await close();
+      }
+    });
+
+    test(`a 600-character brief is cut at a word within its lines, read whole, and moves nothing at ${viewport.width} px in the ${look} look`, async ({ browser }) => {
+      expect(LONG_BRIEF.length).toBe(600);
+      const controlsTop = (page: Page) => replay(page).locator('.lp-controls').evaluate(el => Math.round(el.getBoundingClientRect().top + window.scrollY));
+      const pinned = await open(browser, look, { viewport, reducedMotion: 'reduce' });
+      let pinnedTop = 0;
+      try {
+        await ready(pinned.page);
+        await fontsSettled(pinned.page);
+        pinnedTop = await controlsTop(pinned.page);
+      } finally {
+        await pinned.close();
+      }
+
+      const { page, errors, close } = await open(browser, look, {
+        viewport,
+        reducedMotion: 'reduce',
+        beforeGoto: page => page.route('**/landing-replay.json', route => route.fulfill({ json: { ...digest, input: { kind: 'brief', text: LONG_BRIEF } } })),
+      });
+      try {
+        await ready(page);
+        await fontsSettled(page);
+        const text = replay(page).locator('.lp-prompt-text');
+        await expect(replay(page).locator('.lp-prompt .lp-label')).toHaveText('PROMPT');
+        const shown = (await text.locator('.lp-prompt-cut').textContent()) ?? '';
+        expect(shown.startsWith('“') && shown.endsWith('…”'), `the brief is quoted and cut: ${shown}`).toBe(true);
+        const words = shown.slice(1, -2);
+        expect(words.length, 'the cut keeps some of the brief').toBeGreaterThan(0);
+        expect(words.length, 'the cut shows less than the whole brief').toBeLessThan(LONG_BRIEF.length);
+        expect(LONG_BRIEF.startsWith(words), 'the cut keeps the brief’s own words in order').toBe(true);
+        expect(words, 'the cut ends on a whole word').toMatch(/[\p{L}\p{N}]$/u);
+        expect(LONG_BRIEF.charAt(words.length), 'the brief’s next character ends that word').toMatch(/[\s.,;!?]/);
+        expect(await promptLines(page)).toBeLessThanOrEqual(viewport.width === 390 ? 3 : 2);
+        await expect(text).toHaveAttribute('title', LONG_BRIEF);
+        await expect(text.locator('.lp-prompt-cut')).toHaveAttribute('aria-hidden', 'true');
+        expect(await replay(page).ariaSnapshot(), 'a screen reader reads the whole brief').toContain(LONG_BRIEF);
+        expect(await controlsTop(page), 'the controls stand where they stand with the pinned run’s words').toBe(pinnedTop);
+        expect(errors, 'no page error').toEqual([]);
+      } finally {
+        await close();
+      }
+    });
+
     test(`Copy reveals on hover or focus and keeps its size at ${viewport.width} px in ${look}`, async ({ browser }) => {
       const { page, close } = await open(browser, look, {
         viewport,
@@ -685,7 +796,14 @@ test('under reduced motion the replay rests on the verdict and nothing moves', a
     await page.waitForTimeout(3_000);
     expect(await frameOf(page)).toBe(last);
     await expect(playKey(page)).toHaveText('Play');
+    // The replay's head says what the run started from, and the first screen
+    // shows all of it; the controls sit under it, and reaching them moves nothing.
+    await expect(replay(page).getByRole('link', { name: 'Read the whole scenario' })).toBeInViewport({ ratio: 1 });
+    await playKey(page).scrollIntoViewIfNeeded();
     await expect(playKey(page)).toBeInViewport({ ratio: 1 });
+    await page.waitForTimeout(3_000);
+    expect(await frameOf(page)).toBe(last);
+    await expect(playKey(page)).toHaveText('Play');
     expect(errors).toEqual([]);
   } finally {
     await close();
@@ -852,6 +970,57 @@ test('the replay’s start is counted when the analytics choices arrive after it
     expect(errors).toEqual([]);
   } finally {
     release();
+    await close();
+  }
+});
+
+for (const viewport of VIEWPORTS) {
+  test(`a brief whose first word outruns the head's lines shows the start of that word, cut with an ellipsis, at ${viewport.width} px`, async ({ browser }) => {
+    expect(LONG_TOKEN.length).toBe(300);
+    expect(LONG_TOKEN).not.toMatch(/\s/);
+    const { page, errors, close } = await open(browser, 'dark', {
+      viewport,
+      reducedMotion: 'reduce',
+      beforeGoto: page => page.route('**/landing-replay.json', route => route.fulfill({ json: { ...digest, input: { kind: 'brief', text: TOKEN_BRIEF } } })),
+    });
+    try {
+      await ready(page);
+      await fontsSettled(page);
+      const text = replay(page).locator('.lp-prompt-text');
+      const shown = (await text.locator('.lp-prompt-cut').textContent()) ?? '';
+      expect(shown.startsWith('“') && shown.endsWith('…”'), `the brief is quoted and cut: ${shown}`).toBe(true);
+      const start = shown.slice(1, -2);
+      expect(start.length, 'the head shows the start of the first word, not an ellipsis alone').toBeGreaterThan(20);
+      expect(LONG_TOKEN.startsWith(start), 'the start is the first word’s own characters').toBe(true);
+      expect(await promptLines(page)).toBeLessThanOrEqual(viewport.width === 390 ? 3 : 2);
+      await expect(text).toHaveAttribute('title', TOKEN_BRIEF);
+      expect(await replay(page).ariaSnapshot(), 'a screen reader reads the whole brief').toContain(TOKEN_BRIEF);
+      expect(errors, 'no page error').toEqual([]);
+    } finally {
+      await close();
+    }
+  });
+}
+
+test('Read the whole scenario opens the run’s scenario in the demo and counts as the landing page’s', async ({ browser }) => {
+  const agent = `paracosm-landing-e2e/${Math.random().toString(36).slice(2, 10)}`;
+  const { page, errors, close } = await open(browser, 'dark', { base: HOSTED, viewport: { width: 1440, height: 1400 }, userAgent: agent, reducedMotion: 'reduce' });
+  try {
+    await ready(page);
+    // The bar stays up unanswered, so the count runs.
+    await expect(page.getByRole('region', { name: 'Analytics choices' })).toBeVisible();
+    const link = replay(page).getByRole('link', { name: 'Read the whole scenario' });
+    await expect(link).toHaveAttribute('data-lp-demo', 'replay_scenario');
+    expect(await link.getAttribute('href')).toBe(await page.locator('.lp-open').getAttribute('href'));
+    const dashboard = page.waitForResponse(response => response.request().isNavigationRequest() && new URL(response.url()).pathname === '/sim');
+    await link.click();
+    expect((await dashboard).ok()).toBe(true);
+    await expect(page).toHaveURL(/\/sim(\?|$)/);
+    await expect.poll(() => forwarded(agent), { timeout: 10_000 }).toContainEqual(
+      expect.objectContaining({ name: 'lp_demo_open', url: 'https://paracosm.agentos.sh/', props: { from: 'replay_scenario', state: 'unknown' } }),
+    );
+    expect(errors).toEqual([]);
+  } finally {
     await close();
   }
 });

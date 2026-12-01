@@ -159,7 +159,9 @@ __SITE_HEADER__
 
 <!-- The first screen: the name, the claim, the lead, the Run key, the install line,
      the trust line and the replay of one saved pair run, drawn from the digest the
-     dashboard's build writes (GET /landing-replay.json) by assets/landing-replay.js. -->
+     dashboard's build writes (GET /landing-replay.json) by assets/landing-replay.js.
+     The replay's head says what the run started from: its brief, or its scenario
+     file's own words, with a link to the run's scenario in the demo. -->
 <section class="lp-first" id="top" aria-labelledby="lp-title">
   <div class="lp-col">
     <div class="lp-words-a">
@@ -191,6 +193,11 @@ __SITE_HEADER__
           <p class="lp-replay-figures" translate="no"></p>
         </div>
         <p class="lp-status"><span class="lp-dot" aria-hidden="true"></span><span class="lp-status-word">REPLAY</span><span class="lp-status-figures"></span></p>
+        <div class="lp-prompt" hidden>
+          <p class="lp-label lp-prompt-label"></p>
+          <p class="lp-prompt-text" data-text="body"><span class="lp-prompt-cut" aria-hidden="true"></span><span class="lp-prompt-full"></span></p>
+          <p class="lp-prompt-row"><a class="lp-prompt-link" href="__LANDING_RUN_HREF__" data-lp-demo="replay_scenario">Read the whole scenario</a></p>
+        </div>
       </div>
       <p class="lp-replay-note">A replay of a finished run. No model is called.</p>
       <div class="lp-turn-panel">

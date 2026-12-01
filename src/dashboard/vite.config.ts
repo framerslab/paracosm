@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -24,18 +27,28 @@ const siteAnalyticsIds = {
   },
 };
 
+/** The scenario files in the repository's scenarios/, each file's parsed JSON. */
+function scenarioFiles(): unknown[] {
+  const folder = fileURLToPath(new URL('../../scenarios/', import.meta.url));
+  return readdirSync(folder)
+    .filter(name => name.endsWith('.json'))
+    .map(name => JSON.parse(readFileSync(join(folder, name), 'utf-8')) as unknown);
+}
+
 /**
  * Writes landing-replay.json beside the build: the digest of the saved pair
  * run the landing page replays on its first screen, built from the pinned
- * run in src/landing/pinned-run.json. The server sends it at
- * GET /landing-replay.json. A pinned run that is not a pair of 6 to 8 turns
- * fails the build here and names the run.
+ * run in src/landing/pinned-run.json, with what the run started from read
+ * from its scenario file in scenarios/. The server sends it at
+ * GET /landing-replay.json. A pinned run that is not a pair of 6 to 8 turns,
+ * or that has neither a brief nor a scenario file's summary, fails the build
+ * here and names the run.
  */
 const landingReplay = {
   name: 'paracosm-landing-replay',
   apply: 'build' as const,
   generateBundle(this: { emitFile(file: { type: 'asset'; fileName: string; source: string }): string }) {
-    const digest = buildLandingReplay(pinnedRun as SavedRun);
+    const digest = buildLandingReplay(pinnedRun as SavedRun, scenarioFiles());
     this.emitFile({ type: 'asset', fileName: 'landing-replay.json', source: `${JSON.stringify(digest)}\n` });
   },
 };
