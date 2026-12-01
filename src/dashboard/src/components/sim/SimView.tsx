@@ -281,7 +281,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     names={names}
     authoredNames={authoredNames}
     fictionNote={fictionNoteOf(runFacts?.fictionNote, runFacts?.scenarioId)}
-    turns={Math.max(state.maxTurns, playhead.newest ?? 0)}
+    turns={playhead.newest ?? 0}
     arrived={pairTurns.length}
     lastFigures={lastFigures}
     grid={pending ? undefined : finalGrid}
