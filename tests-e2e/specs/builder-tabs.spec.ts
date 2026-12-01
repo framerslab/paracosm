@@ -670,6 +670,14 @@ function gate(): { held: Promise<void>; release: () => void } {
 }
 
 /**
+ * Ends a case whose held twin request may still be out: the page stops
+ * routing it, so its answer arriving after the context closes is no error.
+ */
+async function endHeldRoutes(page: Page): Promise<void> {
+  await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => undefined);
+}
+
+/**
  * A visitor of the hosted twin server with an internet address of their
  * own, so the day's free run of one is not another's, on the Run tab's
  * Digital twin tab; with `ownKey`, a provider key saved in the browser tab.
@@ -959,6 +967,7 @@ test('a twin\'s launch locks both Run tabs until the server opens its run', asyn
     expect(section(page)).toBeNull();
     answer.release();
   } finally {
+    await endHeldRoutes(page);
     await context.request.post('/clear').catch(() => undefined);
     await context.close();
   }
@@ -993,6 +1002,7 @@ test('a twin still opening keeps both Run tabs locked after Clear local data, an
       // Its request has settled: the row is free.
       await expect(simulationTab(page)).not.toHaveAttribute('aria-disabled', 'true');
     } finally {
+      await endHeldRoutes(page);
       await context.request.post('/clear').catch(() => undefined);
       await context.close();
     }
@@ -1022,6 +1032,7 @@ test('a twin still opening keeps both Run tabs locked after Clear local data, an
       await expect(simulationTab(page)).not.toHaveAttribute('aria-disabled', 'true');
       answer.release();
     } finally {
+      await endHeldRoutes(page);
       await context.request.post('/clear').catch(() => undefined);
       await context.close();
     }
