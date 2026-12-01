@@ -300,13 +300,15 @@ html.light .sh-moon { display: block; }
 /* The fold: what does not fit goes into MORE, in one order. The window's
    width folds the row before the script runs; the script folds it further
    while it still does not fit. */
-.sh-bar:is([data-fold="1"], [data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"]) :is(.sh-long, .sh-reserve-long) { display: none; }
-.sh-bar:is([data-fold="1"], [data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"]) :is(.sh-short, .sh-reserve-short) { display: inline; }
-.sh-bar:is([data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"]) .sh-how { display: none; }
-.sh-bar:is([data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"]) .sh-status { display: none; }
-.sh-bar:is([data-fold="4"], [data-fold="5"], [data-fold="6"]) .sh-key[data-tab="reports"] { display: none; }
-.sh-bar:is([data-fold="5"], [data-fold="6"]) .sh-key[data-tab="sim"] { display: none; }
-.sh-bar[data-fold="6"] .sh-wordmark { display: none; }
+.sh-bar:is([data-fold="1"], [data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"], [data-fold="7"]) :is(.sh-long, .sh-reserve-long) { display: none; }
+.sh-bar:is([data-fold="1"], [data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"], [data-fold="7"]) :is(.sh-short, .sh-reserve-short) { display: inline; }
+.sh-bar:is([data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"], [data-fold="7"]) .sh-how { display: none; }
+.sh-bar:is([data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"], [data-fold="7"]) .sh-status { display: none; }
+.sh-bar:is([data-fold="4"], [data-fold="5"], [data-fold="6"], [data-fold="7"]) .sh-key[data-tab="reports"] { display: none; }
+.sh-bar:is([data-fold="5"], [data-fold="6"], [data-fold="7"]) .sh-key[data-tab="sim"] { display: none; }
+/* The look switch leaves the row for its item in MORE, which names the look it switches to. */
+.sh-bar:is([data-fold="6"], [data-fold="7"]) .sh-look { display: none; }
+.sh-bar[data-fold="7"] .sh-wordmark { display: none; }
 @media (max-width: 959.98px) {
   .sh-long, .sh-reserve-long { display: none; }
   .sh-short, .sh-reserve-short { display: inline; }
