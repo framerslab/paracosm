@@ -1207,12 +1207,13 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
       await expect(line).toHaveAttribute('aria-valuenow', '6');
       await expect(verdict.getByText('The verdict is on its way.', { exact: true })).toBeInViewport();
       await captureVerdict(page, 'verdict-pending-dark');
-      // The connection drops as the verdict is sent; the arrived turns stay readable.
+      // Read the last decision while offline, before the fixture sends the verdict.
       await context.setOffline(true);
+      await expect(watch.getByText(/^You are offline\./)).toBeVisible();
+      await expect(watch.getByText('Turn 6: Ration the water for the greenhouse.', { exact: true }).first()).toBeAttached();
       await releaseVerdict(page, runKey, {
         winner: 'A', winnerName: pairNames[0], scores: winScores, verdictModel: 'gpt-4o-mini', decidingTurn: 3, reasoning: judgeReasoning,
       });
-      await expect(watch.getByText('Turn 6: Ration the water for the greenhouse.', { exact: true }).first()).toBeAttached();
       await context.setOffline(false);
       await expect(verdict.getByRole('heading', { name: 'Aria Chen wins.', exact: true })).toBeVisible({ timeout: 30_000 });
       await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
@@ -1442,7 +1443,7 @@ test('the verdict keeps its run’s fiction note and reads each recorded field o
     for (const [decidingTurn, shown] of [[0, null], [1, 'TURN 1'], [3, 'TURN 3'], [4, null], [1.5, null]] as const) {
       await loadPairRecording(page, recorded({ decidingTurn, reasoning: judgeReasoning }));
       await expect(verdict.getByText('The reserve supplied the wells through the dust season.', { exact: true })).toBeVisible();
-      await expect(verdict.getByText(/^TURN \d+$/)).toHaveCount(shown ? 1 : 0);
+      await expect(verdict.getByText(/^TURN \d+$/), `deciding turn ${decidingTurn} in a three-turn recording`).toHaveCount(shown ? 1 : 0);
       if (shown) await expect(verdict.getByText(shown, { exact: true })).toBeVisible();
     }
     const olderMedicalFile = {
