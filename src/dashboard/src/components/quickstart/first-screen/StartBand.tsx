@@ -123,6 +123,12 @@ export type RunEntry = 'direct' | 'from_landing' | 'from_tab';
 export interface StartBandProps {
   /** Null while another section is visible. */
   entry: RunEntry | null;
+  /**
+   * False while the Run tab shows its Digital twin tab and this screen is
+   * hidden behind it: its view is counted once it shows, and once for each
+   * entry to Run, not again on each return along the tab row.
+   */
+  shown?: boolean;
   /** How many leaders the run takes. */
   size: number;
   onStart: StartRun;
@@ -445,7 +451,7 @@ function useHeldBar(layout: Layout, limited: boolean) {
   return { bar, place, lines, held };
 }
 
-function useRunImpressions(entry: RunEntry | null, state: BandState) {
+function useRunImpressions(entry: RunEntry | null, state: BandState, shown: boolean) {
   const viewed = useRef(false);
   const limitShown = useRef(false);
 
@@ -455,6 +461,8 @@ function useRunImpressions(entry: RunEntry | null, state: BandState) {
       limitShown.current = false;
       return;
     }
+    // A screen the visitor cannot see is not a view: it counts once it shows.
+    if (!shown) return;
     if (state !== 'ready' && state !== 'held' && state !== 'limit') return;
     if (state !== 'limit') limitShown.current = false;
 
@@ -473,7 +481,7 @@ function useRunImpressions(entry: RunEntry | null, state: BandState) {
     window.addEventListener('paracosm:consent-ready', observe);
     observe();
     return () => window.removeEventListener('paracosm:consent-ready', observe);
-  }, [entry, state]);
+  }, [entry, state, shown]);
 }
 
 function launchFailureReason(failure: LaunchFailureInput, kind: LaunchFailureKind, who: Payer) {
@@ -484,7 +492,7 @@ function launchFailureReason(failure: LaunchFailureInput, kind: LaunchFailureKin
   return 'other';
 }
 
-export function StartBand({ entry, size, onStart, onBusy, draft = null }: StartBandProps) {
+export function StartBand({ entry, shown = true, size, onStart, onBusy, draft = null }: StartBandProps) {
   const scenario = useScenarioContext();
   const ready = useScenarioReady();
   const { failed } = useScenarioLoad();
@@ -517,7 +525,7 @@ export function StartBand({ entry, size, onStart, onBusy, draft = null }: StartB
             : draft ? 'held'
               : 'ready');
 
-  useRunImpressions(entry, state);
+  useRunImpressions(entry, state, shown);
 
   // A press is over once the band can be pressed again.
   useEffect(() => {

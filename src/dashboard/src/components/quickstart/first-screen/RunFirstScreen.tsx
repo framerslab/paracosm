@@ -64,6 +64,8 @@ export interface RunFirstScreenProps {
   onDraft?: (holds: boolean) => void;
   /** Told the run line the Run tab's row shows, once the scenario and its payer are known. */
   onRunLine?: (line: RunSectionLine | null) => void;
+  /** False while the Run tab's Digital twin tab hides this screen: its view is counted once it shows. */
+  shown?: boolean;
   /** The kept parts of the earlier screen, shown after the first screen. */
   children?: ReactNode;
 }
@@ -80,9 +82,9 @@ function firstBrief(): string {
   return readDraft('simulation:write');
 }
 
-type FirstScreenProps = Pick<RunFirstScreenProps, 'entry' | 'onStart' | 'onSeedReady' | 'onStarting' | 'onDraft' | 'onRunLine'>;
+type FirstScreenProps = Pick<RunFirstScreenProps, 'entry' | 'onStart' | 'onSeedReady' | 'onStarting' | 'onDraft' | 'onRunLine' | 'shown'>;
 
-function FirstScreen({ entry, onStart, onSeedReady, onStarting, onDraft, onRunLine }: FirstScreenProps) {
+function FirstScreen({ entry, onStart, onSeedReady, onStarting, onDraft, onRunLine, shown = true }: FirstScreenProps) {
   const facts = useServerFacts();
   const scenario = useScenarioContext();
   const scenarioReady = useScenarioReady();
@@ -152,7 +154,7 @@ function FirstScreen({ entry, onStart, onSeedReady, onStarting, onDraft, onRunLi
       <FictionalNote />
       <LeaderPair size={runSize} payer={who} />
       <FirstScreenNotes />
-      <StartBand entry={entry} size={runSize} onStart={onStart} onBusy={setStarting} draft={held} />
+      <StartBand entry={entry} shown={shown} size={runSize} onStart={onStart} onBusy={setStarting} draft={held} />
       <OtherScenarios locked={starting} />
       <section className={styles.writeYourOwn} data-testid="write-your-own" aria-labelledby="write-your-own-heading">
         <h2 className={styles.heading} id="write-your-own-heading" data-text="heading">{WRITE_YOUR_OWN}</h2>
@@ -172,10 +174,10 @@ function FirstScreen({ entry, onStart, onSeedReady, onStarting, onDraft, onRunLi
   );
 }
 
-export function RunFirstScreen({ entry, onStart, onSeedReady, onStarting, onDraft, onRunLine, children }: RunFirstScreenProps) {
+export function RunFirstScreen({ entry, onStart, onSeedReady, onStarting, onDraft, onRunLine, shown, children }: RunFirstScreenProps) {
   return (
     <>
-      <FirstScreen entry={entry} onStart={onStart} onSeedReady={onSeedReady} onStarting={onStarting} onDraft={onDraft} onRunLine={onRunLine} />
+      <FirstScreen entry={entry} onStart={onStart} onSeedReady={onSeedReady} onStarting={onStarting} onDraft={onDraft} onRunLine={onRunLine} shown={shown} />
       {children}
     </>
   );

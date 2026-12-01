@@ -663,6 +663,7 @@ export function QuickstartView({ entry, section = 'simulation', onSection, sse, 
           onStarting={setStartPending}
           onDraft={setSimulationDraft}
           onRunLine={setSimulationLine}
+          shown={section === 'simulation'}
         >
           {errorBanner && <p className={styles.errorBanner} role="alert">{errorBanner}</p>}
           <ReplayLastRunCTA />
