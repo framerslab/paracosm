@@ -62,6 +62,8 @@ async function menuNames(page: Page): Promise<string[]> {
 for (const viewport of VIEWPORTS) {
   for (const look of LOOKS) {
     test(`About, FAQ and Contact open from the header and hold their floors at ${viewport.width} px in the ${look} look`, async ({ browser }) => {
+      // Four pages in one walk, each measured word by word and pictured at 2x.
+      test.setTimeout(120_000);
       const { page, errors, close } = await open(browser, look, { viewport });
       try {
         await page.goto('/');
