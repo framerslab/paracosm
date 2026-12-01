@@ -70,7 +70,7 @@ const SECTIONS = [
   {
     id: 'get-started',
     heading: 'Use it today',
-    lead: 'Paracosm is open source and its dashboard is live. Try a run in the browser, install the package from npm, or read the API references.',
+    lead: 'Paracosm is open source and its dashboard is live. Try a run in the browser, free or on your own OpenAI or Anthropic key added in Settings, install the package from npm, or read the API references.',
   },
   { id: 'how-it-works', heading: 'How it works, in full', lead: null },
   { id: 'faq', heading: 'Questions people ask', lead: null },
@@ -380,6 +380,8 @@ test('every fold opens by pointer and by keyboard, the tabs switch the example i
 
     // Copy on the open example puts it on the clipboard.
     const panel = today.getByRole('tabpanel');
+    // Copy shows once its block is pointed at.
+    await panel.locator('.lp-code').first().hover();
     await panel.getByRole('button', { name: 'Copy the example' }).first().click();
     await expect(panel.locator('.lp-code-status').first()).toHaveText('The code was copied.');
     const quickstart = EXPECTED_CODE.find(code => code.id === 'quickstart-code')?.text ?? '';

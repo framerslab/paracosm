@@ -635,9 +635,9 @@ test('feature 1: the visitor’s state by who pays', async ({ page }, info) => {
   await page.setViewportSize({ width: 768, height: 844 });
   await expect(visitor(page)).toHaveText('Your key', { useInnerText: true });
   await page.goto(SIM);
-  await expect(visitor(page)).toHaveText('Server keys', { useInnerText: true });
+  await expect(visitor(page)).toHaveText('Own key', { useInnerText: true });
   await page.setViewportSize({ width: 1440, height: 844 });
-  await expect(visitor(page)).toHaveText("This server's API keys", { useInnerText: true });
+  await expect(visitor(page)).toHaveText('Use your own key', { useInnerText: true });
 });
 
 test('feature 1: the same row on every tab, and offline', async ({ page, context }) => {
@@ -645,7 +645,7 @@ test('feature 1: the same row on every tab, and offline', async ({ page, context
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto(SIM);
-    await expect(visitor(page)).toContainText(width < 600 ? 'Server keys' : "This server's API keys");
+    await expect(visitor(page)).toContainText(width < 600 ? 'Own key' : 'Use your own key');
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const keys = () => Promise.all([home(page).boundingBox(), switchLook(page).boundingBox()]);
     const before = await keys();
@@ -747,15 +747,17 @@ test('feature 2 and 1: one row at every width', async ({ page }) => {
 test('feature 2: MORE lists six tabs and three links', async ({ page }) => {
   await page.goto(SIM);
   const menu = sectionMenu(page);
-  const labels = ['Studio', 'Visualization', 'Chat', 'Library', 'Settings', 'About', 'Docs', 'GitHub', 'npm'];
+  const labels = ['Studio', 'Visualization', 'Chat', 'Library', 'Settings', 'Docs', 'GitHub', 'npm'];
   const descriptions = [
     'Open run files and branch a run.', 'Everyone in the run, drawn as a living map.',
     'Talk with a character from the run.', 'Your saved runs.', 'Leaders, models and your own API key.',
-    'What Paracosm is.', 'The API reference and guides.', 'The source code.', 'The package to install.',
+    'The API reference and guides.', 'The source code.', 'The package to install.',
   ];
-  // From 840 px up the row holds every key, the status and How it works; on a
-  // phone the status, How it works and Reports lead the menu.
-  for (const [width, menuWidth, folded] of [[390, 358, ["This server's API keys", 'How it works', 'Reports']], [1100, 360, []], [1440, 360, []]] as const) {
+  // At 1,440 px the row holds every key, the status and How it works; at
+  // 1,100 px About, Features and FAQ have folded into the menu, the first
+  // keys to fold; on a phone the status, How it works and Reports lead it.
+  const sections = ['About', 'Features', 'FAQ'];
+  for (const [width, menuWidth, folded] of [[390, 358, ['Use your own key', 'How it works', 'Reports', ...sections]], [1100, 360, sections], [1440, 360, []]] as const) {
     await page.setViewportSize({ width, height: 844 });
     await more(page).click();
     expect((await menu.boundingBox())!.width).toBe(menuWidth);
@@ -932,7 +934,7 @@ test('feature 3: no old words from the header down', async ({ page }) => {
 test('the banner holds five controls on the idle first screen at 390 px', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(SIM);
-  await expect(visitor(page)).toContainText('Server keys');
+  await expect(visitor(page)).toContainText('Own key');
   // The mark, RUN, WATCH, MORE and the look switch.
   await expect(banner(page).getByRole('link').or(banner(page).getByRole('button'))).toHaveCount(5);
   await expect(page.getByRole('link', { name: 'Skip to the page' })).toHaveCount(1);
