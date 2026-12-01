@@ -1,12 +1,20 @@
 .meta {
   --run-progress-width: calc(10 * var(--frame-gap));
 
+  // One row inside the run status line, which is one static line: its
+  // figures never wrap, and what a narrow line cannot hold is cut.
   display: flex;
-  flex-wrap: wrap;
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--frame-gap);
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
   font: 400 var(--font-read)/1.4 var(--mono);
   color: var(--text-2);
+
+  > * { flex-shrink: 0; }
 }
 
 .tokenInline {

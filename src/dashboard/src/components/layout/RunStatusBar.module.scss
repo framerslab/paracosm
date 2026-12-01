@@ -2,27 +2,36 @@
 // --status-color CSS custom property.
 
 .bar {
-  padding: 4px 16px;
+  // One static line at every width: a fixed height that never grows with
+  // its content. What does not fit is cut with an ellipsis, the cost first;
+  // the status keeps its full words in its accessible name.
+  box-sizing: border-box;
+  block-size: calc(4 * var(--frame-gap));
+  padding: 0 16px;
   background: var(--bg-deep);
   border-top: var(--frame-rule-width) solid var(--edge-control);
   display: flex;
   justify-content: space-between;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px;
+  overflow: hidden;
   font-size: var(--font-read);
+  line-height: 1.4;
+  white-space: nowrap;
   color: var(--text-3);
 }
 
 .bar.phone {
-  padding-block: var(--frame-rule-width);
   padding-inline: calc(var(--frame-side-padding) - var(--frame-gap) / 2);
 }
 
 .statusChip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   // --status-color set inline.
   color: var(--status-color, var(--text-3));
   font-family: var(--mono);
@@ -32,12 +41,17 @@
 }
 
 .cost {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
+  // The first part to give way on a narrow line.
+  flex: 0 1000 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-family: var(--mono);
   font-size: var(--font-read);
   cursor: help;
+
+  > * + * { margin-inline-start: 6px; }
 }
 
 .costAmount {

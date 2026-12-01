@@ -553,7 +553,13 @@
     box-shadow: 0 0 0 2px rgba(232, 180, 74, 0.35);
   }
 
-  /* === SCROLLBAR === */
+  /* === SCROLLBAR ===
+     Thin, in the look's own tones, on the page and on every panel that
+     scrolls on its own: the standard properties where the browser reads
+     them, the WebKit parts below where it does not. A one-row scroller
+     hides its bar and carries arrow keys (OneRowScroller). */
+  * { scrollbar-width: thin; scrollbar-color: var(--border-hl) var(--bg-deep); }
+  .light * { scrollbar-color: var(--border-hl) var(--bg-panel); }
   ::-webkit-scrollbar { width: 5px; height: 5px; }
   ::-webkit-scrollbar-track { background: var(--bg-deep); }
   ::-webkit-scrollbar-thumb { background: var(--border-hl); border-radius: 3px; }

@@ -5368,6 +5368,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             html = html.replace(/src="\.\.\/media\//g, 'src="/docs/media/');
             html = html.replace(/href="media\//g, 'href="/docs/media/');
             html = html.replace(/src="media\//g, 'src="/docs/media/');
+            // A code sample takes focus, by keyboard or by a tap, so its Copy
+            // key shows while it is pointed at or holds focus (the docs' theme).
+            html = html.replace(/<pre((?:\s[^>]*)?)>(?=\s*<code)/g, (whole: string, attrs: string) => (
+              /\stabindex=/.test(attrs) ? whole : `<pre${attrs} tabindex="0">`
+            ));
             // TypeDoc toolbar + page title hidden via CSS (kept in DOM so JS doesn't crash)
             // Add our CSS override + fonts + favicon + inline mobile styles
             html = html.replace('</head>',
