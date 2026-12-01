@@ -32,6 +32,8 @@ export interface SeedIngestionOptions extends SearchCredentialOptions {
   maxSearches?: number;
   /** Progress callback */
   onProgress?: (step: string, status: 'start' | 'done') => void;
+  /** Reads the page `ingestFromUrl` is given, in place of `readSeedPage`. */
+  readSeedUrl?: (url: string) => Promise<string>;
 }
 
 interface ExtractedKnowledge {
@@ -247,14 +249,19 @@ export async function ingestSeed(
 }
 
 /**
- * Ingest from a URL by fetching and extracting content.
+ * Read the text of the page at `url`: Firecrawl's markdown when a
+ * Firecrawl key is set and the scrape answers, else a plain fetch of a
+ * public address (15 s and 2 MiB at most, public-url-fetch) with the HTML
+ * stripped in linear time.
+ *
+ * @throws UrlRefusedError for a URL the plain fetch does not read (a
+ *   private or loopback address, a URL with credentials), and an Error
+ *   naming the status when the page answers outside 2xx.
  */
-export async function ingestFromUrl(
+export async function readSeedPage(
   url: string,
-  options: SeedIngestionOptions,
-): Promise<KnowledgeBundle> {
-  let content: string;
-
+  options: SearchCredentialOptions = {},
+): Promise<string> {
   // Try Firecrawl first for clean markdown extraction
   try {
     const key = searchCredential(options.firecrawlKey, 'FIRECRAWL_API_KEY');
@@ -266,10 +273,10 @@ export async function ingestFromUrl(
       });
       if (res.ok) {
         const data = await res.json() as any;
-        content = data.data?.markdown || data.data?.content || '';
+        const content: string = data.data?.markdown || data.data?.content || '';
         if (content) {
           console.log(`  [seed] Fetched ${content.length} chars from ${url} via Firecrawl`);
-          return ingestSeed(content, options);
+          return content;
         }
       }
     }
@@ -278,8 +285,21 @@ export async function ingestFromUrl(
   // Fallback to a direct fetch: public addresses only, 15 s and 2 MiB,
   // with the HTML stripped in linear time (public-url-fetch).
   const res = await fetchPublicUrl(url);
-  content = htmlToText(res.text);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const content = htmlToText(res.text);
   console.log(`  [seed] Fetched ${content.length} chars from ${url} via plain fetch`);
+  return content;
+}
 
+/**
+ * Ingest from a URL by fetching and extracting content. The page is read
+ * by `options.readSeedUrl` when the caller gives one, else by
+ * `readSeedPage`.
+ */
+export async function ingestFromUrl(
+  url: string,
+  options: SeedIngestionOptions,
+): Promise<KnowledgeBundle> {
+  const content = options.readSeedUrl ? await options.readSeedUrl(url) : await readSeedPage(url, options);
   return ingestSeed(content, options);
 }

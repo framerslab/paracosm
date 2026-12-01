@@ -480,6 +480,7 @@ export async function compileScenario(
         tavilyKey: options.tavilyKey,
         braveKey: options.braveKey,
         cohereKey: options.cohereKey,
+        readSeedUrl: options.readSeedUrl,
         onProgress: (step: string, status: 'start' | 'done') =>
           onProgress?.(`seed-${step}`, status === 'start' ? 'generating' : 'done'),
       };

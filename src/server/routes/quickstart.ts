@@ -23,7 +23,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { AiAuthorshipInputSchema } from '../../engine/ai-authorship.js';
 import { compileFromSeed } from '../../engine/compiler/compile-from-seed.js';
-import { generateQuickstartActors } from '../../runtime/world-model/index.js';
+import { generateQuickstartActors, QuickstartActorShortfallError } from '../../runtime/world-model/index.js';
 import { WorldModel } from '../../runtime/world-model/index.js';
 import type { ScenarioPackage, ActorConfig, LlmProvider, SimulationModelConfig } from '../../engine/types.js';
 import {
@@ -763,6 +763,14 @@ export async function handleGenerateActors(
     if (!calls.hostPaid && refusesKey(err)) {
       res.writeHead(401, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'key_refused', message: 'The provider refused your API key.' }));
+      return;
+    }
+    // The model wrote fewer leaders than asked for after every call the
+    // generator makes. No smaller run starts: `error` is the sentence the
+    // page shows, with both counts beside it.
+    if (err instanceof QuickstartActorShortfallError) {
+      res.writeHead(502, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: err.message, code: 'leader_shortfall', asked: err.asked, got: err.got }));
       return;
     }
     res.writeHead(500, { 'Content-Type': 'application/json' });

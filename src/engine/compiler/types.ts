@@ -53,6 +53,13 @@ export interface CompileOptions extends RuntimeCredentialOptions {
   seedText?: string;
   /** URL to fetch and ingest as source material. If set, seedText is ignored. */
   seedUrl?: string;
+  /**
+   * Reads the text of the page a seed URL names, in place of the compiler's
+   * own reader (Firecrawl when a key is set, else a plain fetch of a public
+   * address: 15 s and 2 MiB at most). For a caller that already holds the
+   * page, and for tests. A rejection ends the compile.
+   */
+  readSeedUrl?: (url: string) => Promise<string>;
   /** Enable live web search during seed ingestion. Requires search API keys. Default: true. */
   webSearch?: boolean;
   /** Max web searches during seed ingestion. Default: 5. */

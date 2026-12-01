@@ -748,11 +748,48 @@ const QuickstartActorsSchema = z.object({
   actors: z.array(QuickstartActorSchema).min(2).max(MAX_QUICKSTART_ACTORS),
 });
 
+/** The most model calls one request for leaders makes: the first, and two more for leaders it left out. */
+const MAX_QUICKSTART_ACTOR_CALLS = 3;
+
+/**
+ * The model wrote fewer leaders than a caller asked for, after every call
+ * {@link generateQuickstartActors} makes. `message` says both counts in
+ * plain words; a caller shows it as written. When a call after the first
+ * failed, `cause` holds its error.
+ */
+export class QuickstartActorShortfallError extends Error {
+  /** The leaders asked for. */
+  readonly asked: number;
+  /** The leaders the model wrote, each under a name of its own. */
+  readonly got: number;
+
+  constructor(asked: number, got: number, options?: { cause?: unknown }) {
+    super(`The model wrote ${got} of the ${asked} leaders asked for. Start again, or ask for fewer leaders.`, options);
+    this.name = 'QuickstartActorShortfallError';
+    this.asked = asked;
+    this.got = got;
+  }
+}
+
+/** A leader's name as two leaders are compared: case and spacing aside. */
+const actorNameKey = (name: string): string => name.trim().toLowerCase().replace(/\s+/g, ' ');
+
 /**
  * Generate `count` archetypal HEXACO actors for `scenario` via a
  * structured-output LLM call. Exported so the server `/api/quickstart/generate-actors`
  * route can reuse the exact same prompt + schema.
  *
+ * A model can answer with fewer leaders than asked for. The call is then
+ * made again for the missing ones, naming the leaders already written, at
+ * most twice more. A leader whose name an earlier one holds is not counted.
+ * The answer is `count` leaders, never fewer and never more.
+ *
+ * An error from the first call is thrown as it is (a refused key, a
+ * provider that is down). An error from a later call ends the asking: the
+ * leaders in hand are short, and the shortfall is what the caller hears.
+ *
+ * @throws QuickstartActorShortfallError when the model has written fewer
+ *   than `count` leaders after its last call. No smaller list is returned.
  * @internal
  */
 export async function generateQuickstartActors(
@@ -775,33 +812,63 @@ export async function generateQuickstartActors(
 Every actor must have a distinct HEXACO profile designed to diverge from the others on at least one high-impact trait (openness, conscientiousness, emotionality).
 Names and units match the scenario domain: for a space settlement use space-appropriate names; for a corporate scenario use corporate names.
 Instructions are short directives the actor internalizes (one to three sentences).`;
-  const prompt = `Scenario: ${scenario.labels.name}
+  const world = `Scenario: ${scenario.labels.name}
 Population: ${scenario.labels.populationNoun}
 Settlement: ${scenario.labels.settlementNoun}
 Time unit: ${scenario.labels.timeUnitNoun}
-Departments under the actor: ${deptRoles}
+Departments under the actor: ${deptRoles}`;
 
-Generate exactly ${count} archetypal actors. Each one makes recognizably different decisions against the same events.`;
+  const actors: ActorConfig[] = [];
+  const taken = new Set<string>();
+  for (let call = 0; call < MAX_QUICKSTART_ACTOR_CALLS && actors.length < count; call++) {
+    // The schema takes two leaders at least, so a call for one missing
+    // leader asks for two and the second is left out below.
+    const missing = Math.max(count - actors.length, 2);
+    const prompt = call === 0
+      ? `${world}
 
-  const result = await generateValidatedObject({
-    provider,
-    model,
-    schema: QuickstartActorsSchema,
-    schemaName: 'QuickstartActors',
-    systemCacheable: systemPrompt,
-    prompt,
-    maxRetries: 1,
-    apiKey: opts.apiKey,
-    stayOnProvider: opts.stayOnProvider,
-    _generateObjectImpl: opts.generateObjectImpl,
-  });
+Generate exactly ${count} archetypal actors. Each one makes recognizably different decisions against the same events.`
+      : `${world}
 
-  // The leaders asked for, never more.
-  return (result.object.actors as ActorConfig[]).slice(0, count).map(actor => result.fromFallback ? actor : ({
-    ...actor,
-    aiAuthorship: {
-      model: result.model ?? model,
-      fields: ['name', 'archetype', 'unit', 'hexaco', 'instructions'],
-    },
-  }));
+${actors.length} of the ${count} actors asked for are written: ${actors.map(a => `${a.name} (${a.archetype})`).join('; ')}.
+
+Generate exactly ${missing} more archetypal actors. Give each a name and an archetype none of those above holds, and a HEXACO profile that differs from theirs. Each one makes recognizably different decisions against the same events.`;
+
+    let result: Awaited<ReturnType<typeof generateValidatedObject<typeof QuickstartActorsSchema>>>;
+    try {
+      result = await generateValidatedObject({
+        provider,
+        model,
+        schema: QuickstartActorsSchema,
+        schemaName: 'QuickstartActors',
+        systemCacheable: systemPrompt,
+        prompt,
+        maxRetries: 1,
+        apiKey: opts.apiKey,
+        stayOnProvider: opts.stayOnProvider,
+        _generateObjectImpl: opts.generateObjectImpl,
+      });
+    } catch (err) {
+      if (call === 0) throw err;
+      throw new QuickstartActorShortfallError(count, actors.length, { cause: err });
+    }
+
+    for (const actor of result.object.actors as ActorConfig[]) {
+      // The leaders asked for, never more.
+      if (actors.length >= count) break;
+      const key = actorNameKey(actor.name);
+      if (taken.has(key)) continue;
+      taken.add(key);
+      actors.push(result.fromFallback ? actor : {
+        ...actor,
+        aiAuthorship: {
+          model: result.model ?? model,
+          fields: ['name', 'archetype', 'unit', 'hexaco', 'instructions'],
+        },
+      });
+    }
+  }
+
+  if (actors.length < count) throw new QuickstartActorShortfallError(count, actors.length);
+  return actors;
 }

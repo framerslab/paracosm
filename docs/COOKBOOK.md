@@ -61,6 +61,17 @@ const wm = await WorldModel.fromPrompt(
 
 The full input recorded by the runner: [`output/cookbook/01-input-fromPrompt.json`](../output/cookbook/01-input-fromPrompt.json)
 
+### A seed that is a URL
+
+`WorldModel.fromPrompt({ seedText: '', sourceUrl })` compiles from a page, and `runMany(new URL(...))` and `run(new URL(...))` send exactly that. The compiler reads the page first and writes the draft from its text:
+
+- The page is read once: through Firecrawl when a Firecrawl key is set, else by a plain fetch of a public address that ends after 15 seconds and 2 MiB. The seed extraction reads the same text.
+- The first 50,000 characters of the page are the draft's seed, the most a pasted seed holds.
+- A page that cannot be read (a refused address, a status outside 2xx, a timeout) or that holds no text ends the compile with an error that names the URL. No model call is made.
+- `readSeedUrl` in `fromPrompt`'s options (its second argument) reads the page in place of the compiler's own reader, for a caller that already holds it.
+
+A `seedText` given with a `sourceUrl` is the draft's seed as written; the page is then read for the seed extraction alone.
+
 ### Output (excerpt)
 
 The compiled `ScenarioPackage` minus its function hooks. The runner persists this minus-hooks JSON because a `ScenarioPackage` includes `progressionHook`, `directorPromptHook`, etc., which are functions and don't serialize.
@@ -525,6 +536,12 @@ const manifest = await wm.batch({
 ```
 
 Full input: [`output/cookbook/07-input-batch-config.json`](../output/cookbook/07-input-batch-config.json).
+
+### Limit: a batch run cannot be forked
+
+`BatchConfig` has no `captureSnapshots` option, so a run `wm.batch` returns holds no per-turn snapshots and `wm.forkFromArtifact` refuses it. This covers every run of more than six leaders made from code: `runMany` and `wm.quickstart` take 2 to 6 leaders, and the recipe above six is `generateQuickstartActors` followed by `wm.batch`. To branch one of those leaders, run that leader again with `wm.simulate({ actor, captureSnapshots: true, ... })` and fork the artifact it returns.
+
+`generateQuickstartActors(scenario, count)` returns `count` leaders or throws. A model that answers with fewer is asked again for the missing ones, at most twice more; when it still falls short, or one of those later calls fails, the call throws `QuickstartActorShortfallError`, whose `asked` and `got` hold the two counts, and `wm.quickstart` and `runMany` throw the same error.
 
 ### Output (real captured)
 
