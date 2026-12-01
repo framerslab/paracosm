@@ -617,9 +617,7 @@ function readSurface(root: Element, arg: ReadArg): unknown {
   }
   // Over another: a word's lines meet another part's words, or the box of a control that does not hold them.
   const PRESS = 'button, a[href], select, input:not([type="radio"]):not([type="checkbox"]):not([type="hidden"]), textarea, summary, label:has(> input), label:has(> select)';
-  // A control at opacity 0 laid over the words it chooses (the Run tab's
-  // scenario dropdown) draws nothing, so it stands over no word.
-  const controls = Array.from(root.querySelectorAll(PRESS)).filter((c) => drawn(c, true));
+  const controls = Array.from(root.querySelectorAll(PRESS)).filter((c) => drawn(c, false));
   for (let i = 0; i < lines.length; i += 1) {
     const a = lines[i];
     for (let j = i + 1; j < lines.length; j += 1) {
@@ -629,6 +627,9 @@ function readSurface(root: Element, arg: ReadArg): unknown {
     const holder = a.el.closest(PRESS);
     for (const c of controls) {
       if (c.contains(a.el) || (holder && (holder === c || holder.contains(c)))) continue;
+      // A control laid unseen over the words it chooses, marked so (the Run
+      // tab's scenario dropdown), stands over none of the words beside it.
+      if (c.hasAttribute('data-covers-words') && c.parentElement?.contains(a.el)) continue;
       const boxes = visibleInRow(c, [c.getBoundingClientRect()]);
       if (a.visible.some((p) => boxes.some((box) => meets(p, box)))) overlaps.push(`${describe(a.el, a.text)} over ${describe(c, (c.getAttribute('aria-label') ?? c.textContent ?? '').replace(/\s+/g, ' ').trim())}`);
     }

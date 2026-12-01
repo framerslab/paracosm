@@ -554,6 +554,7 @@ export function ScenarioPicker({ headingClassName, locked = false }: ScenarioPic
               ref={key}
               type="button"
               className={styles.cover}
+              data-covers-words=""
               aria-label={keyName}
               aria-haspopup="listbox"
               aria-expanded={open}
@@ -566,6 +567,7 @@ export function ScenarioPicker({ headingClassName, locked = false }: ScenarioPic
           {chooses && !wide && (
             <select
               className={`${styles.cover} ${styles.native}`}
+              data-covers-words=""
               aria-label={SCENARIO_CONTROL}
               value={scenario.id}
               disabled={!canChoose}
