@@ -16,7 +16,6 @@ import { QuickstartResults } from './QuickstartResults';
 import type { ActorConfig, ScenarioPackage } from '../../../../engine/types.js';
 import type { RunArtifact } from '../../../../engine/schema/index.js';
 import { normalizeCredential } from '../../../../engine/provider/credentials.js';
-import type { LeaderPreset } from '../../../../engine/presets/index.js';
 import type { SimEvent } from '../../hooks/useSSE';
 import { useScenarioContext } from '../../App';
 import { keepActiveRunActors, readTabKeyOverrides, readLastLaunchConfig, writeActiveRunActors } from '../../hooks/useLastLaunchConfig';
@@ -341,11 +340,6 @@ export function QuickstartView({ entry, sse, sessionId, onRunStarted, showsDigit
       }
       const actorsData = (await actorsRes.json().catch(() => null)) as { actors?: ActorConfig[] } | null;
       const actors = actorsData?.actors;
-      // Empty array is the only failure mode here. Single-actor runs
-      // are valid (the CTA slider allows actorCount=1); /setup itself
-      // enforces the >=2 rule for non-fork setups, so let it surface
-      // that error if the user picked an invalid count rather than
-      // pre-filtering valid 1-actor responses out at this layer.
       if (!actors || actors.length === 0) {
         if (opts) {
           opts.onFailure?.({ status: actorsRes.status, request: 'leaders' });
@@ -434,7 +428,8 @@ export function QuickstartView({ entry, sse, sessionId, onRunStarted, showsDigit
       // The visitor's own provider keys from Settings go to every step that
       // calls a model (the draft and its compile, the actors, the run), so
       // each runs on the visitor's key when they saved one.
-      const { scenario, scenarioId } = await compileScenarioWithPolling({ ...payload, ...providerKeys });
+      const requestedCount = Math.max(2, Math.min(300, payload.actorCount ?? 2));
+      const { scenario, scenarioId } = await compileScenarioWithPolling({ ...payload, actorCount: requestedCount, ...providerKeys });
       setPhase({ kind: 'progress', stage: 'research', scenario });
       // Real grounding pass: hits Serper for 3 derived queries, attaches
       // citations to the scenario's metadata server-side. Returns
@@ -457,13 +452,6 @@ export function QuickstartView({ entry, sse, sessionId, onRunStarted, showsDigit
       }
       setPhase({ kind: 'progress', stage: 'actors', scenario });
 
-      // Honor the actor-count from the seed input; fall back to 2
-      // because the dashboard's primary surface is the 2-actor side-by-
-      // side comparison. The N-actor TurnGrid scales up cleanly via
-      // horizontal scroll, so 3+ runs are first-class — the slider
-      // default is just a sensible starting point. Server-side
-      // GenerateActorsSchema clamps 1-300 (the cohort batch cap).
-      const requestedCount = Math.max(1, Math.min(300, payload.actorCount ?? 2));
       const actorsRes = await fetch('/api/quickstart/generate-actors', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -591,14 +579,6 @@ export function QuickstartView({ entry, sse, sessionId, onRunStarted, showsDigit
         })
       : undefined;
 
-  const handleSwap = useCallback((actorIndex: number, preset: LeaderPreset) => {
-    // MVP: swap points users at the Branches Fork flow for now.
-    // v1.1 will wire this to a single-actor /setup POST that reruns
-    // just that card in place.
-    void actorIndex; void preset;
-    setErrorBanner('Actor swap rerun is a v1.1 follow-up. Use "Fork in Branches" on the Branches tab to try a preset actor against this run.');
-  }, []);
-
   return (
     <div className={styles.view}>
       {phase.kind === 'input' && (
@@ -652,7 +632,6 @@ export function QuickstartView({ entry, sse, sessionId, onRunStarted, showsDigit
             verdict={sse.results.some(result => result.artifact?.metadata.runId === phase.artifacts[0]?.metadata.runId)
               ? sse.verdict : null}
             sessionId={sessionId}
-            onSwap={handleSwap}
           />
           {bundleId && compareOpen && (
             <CompareModal

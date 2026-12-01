@@ -11,19 +11,39 @@ export interface RecipeInput {
   seedText: string;
   domainHint?: string;
   sourceUrl?: string;
-  /** Number of HEXACO leaders the run will generate. Default 3 — when
-   *  the form value equals the default, the recipes omit it so the
-   *  output stays short for the common case. */
+  /** Number of HEXACO leaders the run will generate. */
   actorCount: number;
 }
 
 /**
- * Render the form state as a TypeScript recipe using the v0.9
- * `runMany` top-level shortcut. Single import, the prompt is the
- * first arg (string brief or URL instance for sourceUrl-driven runs).
+ * Render the form state as a TypeScript recipe. Use runMany for up to
+ * six leaders and compile, generate and batch explicitly for larger runs.
  */
 export function renderTsRecipe(state: RecipeInput): string {
   const seed = escapeForTsTemplate(state.seedText.length > 0 ? state.seedText : '<paste your scenario above>');
+  if (state.actorCount > 6) {
+    const input = state.sourceUrl
+      ? `{ seedText: '', sourceUrl: new URL('${escapeForTsSingleQuote(state.sourceUrl)}').toString() }`
+      : `{ seedText: \`${seed}\` }`;
+    return [
+      '// Recreate this Quickstart run from your code.',
+      '// runMany takes 2 to 6 leaders.',
+      "import { WorldModel, generateQuickstartActors } from 'paracosm';",
+      '',
+      `const wm = await WorldModel.fromPrompt(${input});`,
+      `const actors = await generateQuickstartActors(wm.scenario, ${state.actorCount});`,
+      'const { results } = await wm.batch({',
+      '  actors,',
+      '  turns: wm.scenario.setup.defaultTurns,',
+      '  seed: wm.scenario.setup.defaultSeed ?? 42,',
+      '  // Leaders that run at once; batch runs one at a time without it.',
+      '  maxConcurrency: 8,',
+      '});',
+      '',
+      'results.forEach(({ leader, fingerprint }) => console.log(leader, fingerprint));',
+    ].join('\n');
+  }
+
   const lines: string[] = [];
   lines.push("// Recreate this Quickstart run from your code.");
   lines.push("import { runMany } from 'paracosm';");

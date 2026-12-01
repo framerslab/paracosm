@@ -151,6 +151,24 @@ function deferred<T>(): { promise: Promise<T>; resolve: (v: T) => void; reject: 
   return { promise, resolve, reject };
 }
 
+test('compile-from-seed: rejects one actor before starting the compile', async () => {
+  const { res, get } = fakeRes();
+  let compileCalls = 0;
+  const deps = fakeDeps({
+    compileFn: async () => {
+      compileCalls++;
+      return ASYNC_TEST_SCENARIO;
+    },
+  });
+  const seedText = 'A coastal council must keep its ferry running through a winter fuel shortage. '.repeat(4);
+
+  await handleCompileFromSeed({} as IncomingMessage, res, { seedText, actorCount: 1 }, deps);
+
+  assert.equal(get().status, 400);
+  assert.equal(get().body.error, 'Invalid compile-from-seed payload');
+  assert.equal(compileCalls, 0);
+});
+
 test('compile-from-seed: start returns 202 + jobId for new compile', async () => {
   _resetCompileJobsForTest();
   const compileFn = (() => new Promise(() => { /* never resolves */ })) as unknown as QuickstartDeps['compileFn'];

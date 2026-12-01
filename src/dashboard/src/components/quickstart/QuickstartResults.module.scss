@@ -109,31 +109,6 @@
   letter-spacing: 0.4px;
 }
 
-.swap {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  background: transparent;
-  color: var(--teal);
-  border: 1px solid var(--teal-dim);
-  border-radius: var(--radius-sm);
-  padding: 4px 10px;
-  font-family: var(--mono);
-  font-size: var(--font-2xs);
-  cursor: pointer;
-  text-transform: uppercase;
-  align-self: start;
-
-  &:hover {
-    color: var(--amber);
-    border-color: var(--amber);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--amber);
-    outline-offset: 2px;
-  }
-}
-
 .hexaco {
   display: flex;
   flex-direction: column;
