@@ -217,8 +217,19 @@ function moreLabelOf(page, current) {
 }
 
 /**
+ * Whether the status holds the width of the longest free-demo state: while
+ * the state is unknown and while it is one of the hosted demo's, whose words
+ * change as runs are spent. A payer's words (Your API key, Use your own key)
+ * do not change that way and take their own width.
+ */
+function holdsWidth(state) {
+  return !state || isFreeDemoState(state);
+}
+
+/**
  * The status's words. Two hidden copies of the longest state hold the row's
- * width while the state is unknown or changes, so the fold does not move.
+ * width while the state is unknown or one of the free demo's, so the fold
+ * does not move as the count changes.
  * The words are a live region with no role of their own: a role such as
  * status would keep them out of the link's name.
  */
@@ -292,7 +303,7 @@ export function siteHeaderHtml(options) {
     `<div class="sh-keys" data-fade-start data-fade-end>${keys}${more}</div>` +
     `<button type="button" class="sh-arrow sh-next" aria-label="${esc(HEADER_WORDS.next)}" hidden><span aria-hidden="true">›</span></button>` +
     `</nav>` +
-    `<a class="sh-status" href="${STATUS_HREF}"${state ? '' : ' data-empty'}>${statusInner(state)}</a>` +
+    `<a class="sh-status" href="${STATUS_HREF}"${state ? '' : ' data-empty'}${holdsWidth(state) ? ' data-reserve' : ''}>${statusInner(state)}</a>` +
     how +
     `<span class="sh-slot" data-slot="actions"></span>` +
     `<a class="sh-github" href="${GITHUB_HREF}" target="_blank" rel="noopener noreferrer" aria-label="${esc(HEADER_WORDS.githubName)}">${githubMarkSvg()}` +
@@ -836,6 +847,7 @@ export function mountSiteHeader(bar, hooks) {
           status.querySelector('.sh-sr').textContent = isFreeDemoState(state) ? ' ' + HEADER_WORDS.statusLine : '';
           if (state) status.removeAttribute('data-empty');
           else status.setAttribute('data-empty', '');
+          status.toggleAttribute('data-reserve', holdsWidth(state));
           refold = true;
           statusChanged = true;
         }

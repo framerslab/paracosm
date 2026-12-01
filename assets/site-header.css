@@ -244,6 +244,9 @@ html.light {
 .sh-status-box { display: inline-grid; justify-items: end; }
 .sh-status-box > * { grid-area: 1 / 1; }
 .sh-reserve { visibility: hidden; }
+/* The reserve holds the width of the longest free-demo state while the state
+   is unknown or one of the free demo's; a payer's words take their own width. */
+.sh-bar .sh-status:not([data-reserve]) .sh-reserve { display: none; }
 .sh-reserve-short,
 .sh-short { display: none; }
 .sh-sr {
