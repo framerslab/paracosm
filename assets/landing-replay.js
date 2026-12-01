@@ -78,6 +78,15 @@
     if (from === 'hero' || from === 'trust') send('lp_github_open', { from: from }, true);
   });
 
+  // Bring your own what-if (a form marked data-lp-demo) counts a send as the
+  // demo's opening, with its fixed source and never the text. A send the
+  // form held back (an empty field, assets/landing-sections.js) counts nothing.
+  doc.addEventListener('submit', function (event) {
+    var form = event.target;
+    if (event.defaultPrevented || !form || !form.matches || !form.matches('form[data-lp-demo]')) return;
+    send('lp_demo_open', { from: form.getAttribute('data-lp-demo'), state: 'unknown' }, true);
+  });
+
   // The header's GitHub key (assets/site-header.js) says it was pressed; the
   // landing page counts the press as its own event.
   doc.addEventListener('paracosm:github', function () {
