@@ -37,8 +37,10 @@ export function sectionMenuItem(page: Page, title: string) {
 
 /**
  * Opens a dashboard tab by its accessible key: the row's key where the row
- * shows it, else its row in MORE's menu (Watch folds there under 350 px and
- * Reports under 470 px).
+ * shows it, else its row in MORE's menu (Watch folds there under 380 px and
+ * Reports under 480 px, or sooner where MORE names an open section). About
+ * is the site's About page: its key stands in the row from 1,248 px where the
+ * row has room, and MORE's menu always holds it.
  */
 export async function openTab(page: Page, tab: DashboardTab): Promise<void> {
   const nav = page.getByRole('navigation', { name: 'Sections', exact: true });
@@ -50,7 +52,7 @@ export async function openTab(page: Page, tab: DashboardTab): Promise<void> {
   await expect(page.locator('#root .sh-bar[data-measured]')).toHaveCount(1);
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const link = nav.getByRole('link', { name: label, exact: true });
-  if (tab === 'quickstart' || ((tab === 'sim' || tab === 'reports') && await link.isVisible())) {
+  if (tab === 'quickstart' || ((tab === 'sim' || tab === 'reports' || tab === 'about') && await link.isVisible())) {
     await link.click();
     return;
   }

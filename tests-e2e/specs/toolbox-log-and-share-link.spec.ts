@@ -408,6 +408,8 @@ for (const size of WIDTHS) {
         const clipboardErrors = clipboardErrorsOf(page);
         await page.goto('/');
         const block = installBlock(page);
+        // Copy shows once its block is pointed at.
+        await block.hover();
         await block.getByRole('button', { name: CODE_COPY_KEY, exact: true }).click();
 
         // Wait a moment for the words so the picture holds them; the checks below decide.
@@ -444,6 +446,8 @@ test.describe('the other copy keys and the Library\'s address', () => {
     const clipboardErrors = clipboardErrorsOf(page);
     await page.goto('/');
     const block = installBlock(page);
+    // Copy shows once its block is pointed at.
+    await block.hover();
     const copyKey = block.getByRole('button', { name: CODE_COPY_KEY, exact: true });
 
     await copyKey.click();
@@ -466,6 +470,8 @@ test.describe('the other copy keys and the Library\'s address', () => {
     await clipboardAnswering(page, ['ok']);
     await page.goto('/');
     const block = installBlock(page);
+    // Copy shows once its block is pointed at.
+    await block.hover();
     await block.getByRole('button', { name: CODE_COPY_KEY, exact: true }).click();
     // The words are for a screen reader; the key itself shows Copied.
     await expect(block.getByRole('status')).toHaveText(CODE_COPIED);
@@ -484,6 +490,8 @@ test.describe('the other copy keys and the Library\'s address', () => {
     await clipboardAnswering(page, ['ok', 'refused']);
     await page.goto('/');
     const block = installBlock(page);
+    // Copy shows once its block is pointed at.
+    await block.hover();
     const copyKey = block.getByRole('button', { name: CODE_COPY_KEY, exact: true });
 
     await copyKey.click();
@@ -585,6 +593,8 @@ test.describe('the other copy keys and the Library\'s address', () => {
     await clipboardAnsweringFirstWriteLast(page);
     await page.goto('/');
     const block = installBlock(page);
+    // Copy shows once its block is pointed at.
+    await block.hover();
     const copyKey = block.getByRole('button', { name: CODE_COPY_KEY, exact: true });
 
     await copyKey.click();

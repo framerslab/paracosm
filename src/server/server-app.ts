@@ -93,6 +93,7 @@ import { createWaitlistStore } from './stores/waitlist.js';
 import { handleWaitlistClosed } from './routes/waitlist.js';
 import { handlePublicDemoRoute } from './routes/public-demo.js';
 import { freeRuns, NO_FREE_RUNS, SERVER_KEYS, siteHeaderHtml, siteLookScript, siteSkipHtml, type SiteHeaderState } from '../../assets/site-header.js';
+import { SITE_PAGE_PATHS, siteFooterHtml, sitePageAt, sitePageHtml } from './site-pages.js';
 import { handlePlatformApiRoute } from './routes/platform-api.js';
 import { validateForkSetupPreconditions } from './fork-preconditions.js';
 import { fetchSeedFromUrl } from '../cli/fetch-seed-url.js';
@@ -5001,12 +5002,6 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       return;
     }
 
-    if (req.url === '/about') {
-      res.writeHead(302, { Location: '/sim?tab=about' });
-      res.end();
-      return;
-    }
-
     // Serve brand assets. Defensive: bot probes hit `/brand/` (empty
     // suffix) or `/brand/<dirname>`, which `existsSync` reports as
     // present but `readFileSync` then blows up on with EISDIR. The whole
@@ -5285,6 +5280,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         ).replaceAll('__SITE_LOOK__', () => siteLookScript('landing'))
           .replaceAll('__SITE_SKIP__', () => siteSkipHtml('lp-title'))
           .replaceAll('__SITE_HEADER__', () => header)
+          .replaceAll('__SITE_FOOTER__', () => siteFooterHtml('landing'))
           .replaceAll('__VISITOR_KEY_IDLE_MINUTES__', String(visitorKeyIdleMinutes))
           .replaceAll('__LANDING_RUN_HREF__', runHref)
           .replaceAll('__LANDING_RUN_WORDS__', runWords)
@@ -5294,6 +5290,34 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         res.end(siteAnalytics ? withSiteAnalytics(page, analyticsPage(req)) : page);
         return;
       }
+    }
+
+    // The About, FAQ and Contact pages (src/server/site-pages.ts), in the
+    // landing page's look under the one header and over the landing page's
+    // foot. The FAQ page reads its questions from the landing page's source.
+    // An address with a trailing slash answers a permanent redirect to the
+    // page's own address, read from the pages' table: nothing of the request
+    // goes into it. The pages take no query.
+    const slashed = pathname.length > 1 && pathname.endsWith('/') ? sitePageAt(pathname.slice(0, -1)) : null;
+    if (slashed) {
+      res.writeHead(301, { Location: SITE_PAGE_PATHS[slashed] });
+      res.end();
+      return;
+    }
+    const sitePage = sitePageAt(pathname);
+    if (sitePage) {
+      // Only the FAQ page reads the landing page (for its questions); About and Contact skip the read.
+      const landingPath = resolve(__dirname, '../dashboard/landing.html');
+      const markup = sitePageHtml(sitePage, {
+        version: PARACOSM_VERSION,
+        status: headerState(req),
+        landingHtml: sitePage === 'faq' && existsSync(landingPath) ? readFileSync(landingPath, 'utf-8') : null,
+        keyIdleMinutes: visitorKeyIdleMinutes,
+        hostedDemo: serverMode === 'hosted_demo',
+      });
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.end(markup);
+      return;
     }
 
     // API docs (TypeDoc generated). Only /docs and paths under /docs/ reach
@@ -5368,6 +5392,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             html = html.replace(/src="\.\.\/media\//g, 'src="/docs/media/');
             html = html.replace(/href="media\//g, 'href="/docs/media/');
             html = html.replace(/src="media\//g, 'src="/docs/media/');
+            // A code sample takes focus, by keyboard or by a tap, so its Copy
+            // key shows while it is pointed at or holds focus (the docs' theme).
+            html = html.replace(/<pre((?:\s[^>]*)?)>(?=\s*<code)/g, (whole: string, attrs: string) => (
+              /\stabindex=/.test(attrs) ? whole : `<pre${attrs} tabindex="0">`
+            ));
             // TypeDoc toolbar + page title hidden via CSS (kept in DOM so JS doesn't crash)
             // Add our CSS override + fonts + favicon + inline mobile styles
             html = html.replace('</head>',

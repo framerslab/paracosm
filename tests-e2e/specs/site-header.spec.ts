@@ -112,7 +112,7 @@ async function rowOf(page: Page, site: Site): Promise<Row> {
     };
     const row = bar.querySelector('.sh-row') as HTMLElement;
     const keys = Array.from(bar.querySelectorAll('.sh-keys > .sh-key')).filter(key => key.getClientRects().length > 0).map(key => ({
-      id: key.classList.contains('sh-more') ? 'more' : key.getAttribute('data-tab') ?? '?',
+      id: key.classList.contains('sh-more') ? 'more' : key.getAttribute('data-tab') ?? key.getAttribute('data-section') ?? '?',
       label: (key.querySelector('.sh-label')?.textContent ?? '').trim(),
       box: box(key)!,
       current: key.getAttribute('aria-current'),
@@ -150,7 +150,7 @@ function sameBox(what: string, a: Box | null, b: Box | null): void {
 const KEYS_AT: Record<number, string[]> = {
   320: ['quickstart', 'more'],
   390: ['quickstart', 'sim', 'more'],
-  1440: ['quickstart', 'sim', 'reports', 'more'],
+  1440: ['quickstart', 'sim', 'reports', 'about', 'features', 'faq', 'more'],
 };
 
 for (const look of LOOKS) {
@@ -248,8 +248,9 @@ test('every link the three headers carried stays reachable, and MORE holds one m
       await page.keyboard.press('Escape');
       await expect(menu).toBeHidden();
 
-      // At 390 px the status, How it works and Reports lead the menu, in one
-      // column as wide as the page's column, which scrolls only up and down.
+      // At 390 px the status, How it works, Reports and the landing page's
+      // sections lead the menu, in one column as wide as the page's column,
+      // which scrolls only up and down.
       await page.setViewportSize({ width: 390, height: 844 });
       await settle(page);
       await settle(page);
@@ -278,8 +279,8 @@ test('every link the three headers carried stays reachable, and MORE holds one m
     }
   }
   const expected = [
-    "This server's API keys", 'How it works', 'Reports', 'Studio', 'Visualization', 'Chat', 'Library', 'Settings', 'About',
-    'Docs', 'GitHub', 'npm',
+    'Use your own key', 'How it works', 'Reports', 'Features', 'Studio', 'Visualization', 'Chat', 'Library', 'Settings', 'About',
+    'FAQ', 'Contact', 'Docs', 'GitHub', 'npm',
   ];
   for (const site of PAGES) expect(menus[site.path], `${site.name}: the menu at 390 px`).toEqual(expected);
   // At 320 px Watch folds too. The menu takes the folded keys in the order
@@ -422,8 +423,8 @@ for (const width of [1440, 390] as const) {
       try {
         const bar = page.locator(site.bar);
         const order = width === 1440
-          ? ['Skip to the page', 'Paracosm, home', 'Run', 'Watch', 'Reports', site.path === '/docs' ? 'DOCS' : 'More', "This server's API keys", 'How it works', 'Switch to the dark look']
-          : ['Skip to the page', 'Paracosm, home', 'Run', 'Watch', site.path === '/docs' ? 'DOCS' : 'More', 'Switch to the dark look'];
+          ? ['Skip to the page', 'Paracosm, home', 'Run', 'Watch', 'Reports', 'About', 'Features', 'FAQ', site.path === '/docs' ? 'DOCS' : 'More', 'Use your own key', 'How it works', 'Paracosm on GitHub', 'Switch to the dark look']
+          : ['Skip to the page', 'Paracosm, home', 'Run', 'Watch', site.path === '/docs' ? 'DOCS' : 'More', 'Paracosm on GitHub', 'Switch to the dark look'];
         // Start the tab order at the top of the page.
         await page.evaluate(() => {
           const start = document.createElement('span');
@@ -486,7 +487,7 @@ test('an open MORE menu takes the status when it arrives, and keeps focus on its
     const focused = (await page.locator(':focus').textContent())!.trim();
     release();
     await expect(menu.locator('[data-status]')).toHaveCount(1);
-    await expect(menu.getByRole('menuitem').first()).toHaveAccessibleName("This server's API keys");
+    await expect(menu.getByRole('menuitem').first()).toHaveAccessibleName('Use your own key');
     await expect(menu).toBeVisible();
     await expect(page.locator(':focus')).toHaveText(focused);
     expect(errors, 'no page error').toEqual([]);
@@ -511,9 +512,9 @@ test('a key saved in the dashboard shows as the visitor\'s own on the landing pa
       await ready(page, site);
       return (await page.locator(site.bar + ' .sh-status .sh-long').textContent())?.trim();
     };
-    expect(await statusOn(PAGES[0]), 'the landing page with no key saved').toBe("This server's API keys");
+    expect(await statusOn(PAGES[0]), 'the landing page with no key saved').toBe('Use your own key');
     await page.evaluate(() => sessionStorage.setItem('paracosm:keyOverrides', JSON.stringify({ openai: '  ', anthropic: 'sk-...wxyz' })));
-    for (const site of PAGES) expect(await statusOn(site), `${site.name} with a blank and a masked key`).toBe("This server's API keys");
+    for (const site of PAGES) expect(await statusOn(site), `${site.name} with a blank and a masked key`).toBe('Use your own key');
     await page.evaluate((key) => sessionStorage.setItem('paracosm:keyOverrides', JSON.stringify({ anthropic: key })), own);
     for (const site of PAGES) {
       expect(await statusOn(site), `${site.name} with a saved key`).toBe('Your API key');

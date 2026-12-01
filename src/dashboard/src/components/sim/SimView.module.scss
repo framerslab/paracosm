@@ -35,6 +35,9 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  // One vertical scrollbar and never a sideways one inside the page: a row
+  // that scrolls sideways is a one-row scroller with its own arrow keys.
+  overflow-x: hidden;
 }
 
 .leadersRow {
@@ -490,6 +493,10 @@
   --watch-run-focus: calc(2 * var(--frame-rule-width));
   margin-block-end: var(--frame-gap);
   padding-block: var(--frame-gap);
+  // The header row's own side insets: the frame's side padding, and from
+  // the width of the frame's column up, that column centred in the window.
+  // The run's name and its keys start and end where the header's row does.
+  padding-inline: max(var(--frame-side-padding), calc((100vw - var(--frame-column)) / 2));
   border-block-end: var(--frame-rule-width) solid var(--edge-control);
   color: var(--text-1);
   font: 400 var(--font-read)/1.4 var(--sans);

@@ -1,12 +1,27 @@
 .meta {
   --run-progress-width: calc(10 * var(--frame-gap));
 
+  // One row inside the run status line, which is one static line: its
+  // figures never wrap and the row never shrinks, so nothing in it is cut.
+  // A line too narrow for it lets whole figures go instead, the cost first,
+  // then the seed, the in-sim time and the turn's figure (RunStatusBar's
+  // fit); the progress track and the fallback pill always stay.
   display: flex;
-  flex-wrap: wrap;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--frame-gap);
+  white-space: nowrap;
   font: 400 var(--font-read)/1.4 var(--mono);
   color: var(--text-2);
+
+  > * { flex-shrink: 0; }
+}
+
+// A figure the fit can let go as one piece, with its tooltip.
+.figure {
+  display: inline-flex;
+  align-items: center;
 }
 
 .tokenInline {

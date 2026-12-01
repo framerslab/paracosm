@@ -193,6 +193,24 @@ for (const viewport of VIEWPORTS) {
         await expect(trust).toContainText(`v${VERSION} on npm`);
         await expect(trust.getByRole('link', { name: 'AgentOS' })).toHaveAttribute('href', 'https://agentos.sh');
         await expect(trust.getByRole('link', { name: 'Paracosm on npm' })).toHaveAttribute('href', 'https://www.npmjs.com/package/paracosm');
+        // The source is one press away: the trust line's open source links to
+        // the repository, and an outlined Star on GitHub key stands beside the
+        // one filled key. Runs can use the visitor's own key, said as a capability.
+        await expect(trust.getByRole('link', { name: /^Open-source/ })).toHaveAttribute('href', 'https://github.com/framerslab/paracosm');
+        await expect(trust).toContainText('Bring your own OpenAI or Anthropic key');
+        const star = page.locator('.lp-first').getByRole('link', { name: /^Star on GitHub/ });
+        await expect(star).toBeVisible();
+        await expect(star).toHaveAttribute('href', 'https://github.com/framerslab/paracosm');
+        await expect(star.locator('svg'), 'the GitHub mark on the Star key').toBeVisible();
+        const starLook = await star.evaluate(el => ({ ground: getComputedStyle(el).backgroundColor, edge: parseFloat(getComputedStyle(el).borderTopWidth) }));
+        expect(starLook.ground, 'Star on GitHub is outlined, never filled').toBe('rgba(0, 0, 0, 0)');
+        expect(starLook.edge).toBeGreaterThanOrEqual(1);
+        const runBox = (await key.boundingBox())!;
+        const starBox = (await star.boundingBox())!;
+        const apart = Math.max(starBox.x - (runBox.x + runBox.width), starBox.y - (runBox.y + runBox.height));
+        expect(apart, 'Star on GitHub stands beside Run a what-if').toBeLessThanOrEqual(12);
+        expect(apart).toBeGreaterThanOrEqual(0);
+        expect(starBox.height, 'a 44 px target').toBeGreaterThanOrEqual(44);
 
         // The key and the replay stand on the first screen.
         const keyBox = await key.boundingBox();
@@ -358,6 +376,9 @@ for (const viewport of VIEWPORTS) {
         await expect(copy).toHaveCSS('opacity', '0');
 
         await key.focus();
+        // Star on GitHub stands between the Run key and the install line.
+        await page.keyboard.press('Tab');
+        await expect(page.getByRole('link', { name: /^Star on GitHub/ })).toBeFocused();
         await page.keyboard.press('Tab');
         await expect(command).toBeFocused();
         await expect(copy).toHaveCSS('opacity', '1');
@@ -389,11 +410,27 @@ for (const viewport of VIEWPORTS) {
       }
     });
 
-    test(`Copy is visible on touch at ${viewport.width} px in ${look}`, async ({ browser }) => {
+    test(`Copy shows on a tap of its block on touch at ${viewport.width} px in ${look}`, async ({ browser }) => {
       const { page, close } = await open(browser, look, { viewport, hasTouch: true, isMobile: true });
       try {
         const copy = page.getByRole('button', { name: 'Copy the install command' });
-        await expect(copy).toHaveCSS('opacity', '1');
+        // Hidden in place until the block is tapped: it keeps its room and takes no press.
+        await expect(copy).toHaveCSS('opacity', '0');
+        await expect(copy).toHaveCSS('pointer-events', 'none');
+        const hidden = (await copy.boundingBox())!;
+        await page.getByRole('region', { name: 'Install command' }).tap();
+        await expect(copy, 'the first tap on the block shows Copy').toHaveCSS('opacity', '1');
+        await expect(copy).toHaveCSS('pointer-events', 'auto');
+        expect(await copy.boundingBox(), 'Copy shows with no layout shift').toEqual(hidden);
+        await copy.tap();
+        await expect(page.locator('.lp-copy-status'), 'a tap on Copy copies').not.toBeEmpty();
+        // The code samples below the first screen follow the same rule.
+        const sample = page.locator('.lp-code').first();
+        await sample.scrollIntoViewIfNeeded();
+        const sampleCopy = sample.getByRole('button', { name: 'Copy the example' });
+        await expect(sampleCopy).toHaveCSS('opacity', '0');
+        await sample.locator('pre').tap();
+        await expect(sampleCopy).toHaveCSS('opacity', '1');
         if (viewport.width === 390) {
           await page.setViewportSize({ width: 320, height: viewport.height });
           await page.evaluate(() => document.fonts.ready);
@@ -405,6 +442,30 @@ for (const viewport of VIEWPORTS) {
           expect(button.x + button.width).toBeLessThanOrEqual(field.x + field.width);
           expect(Math.abs(command.y + command.height / 2 - button.y - button.height / 2)).toBeLessThanOrEqual(2);
         }
+      } finally {
+        await close();
+      }
+    });
+
+    test(`the code samples' Copy shows on hover or focus of its block at ${viewport.width} px in ${look}`, async ({ browser }) => {
+      const { page, close } = await open(browser, look, { viewport, reducedMotion: 'reduce' });
+      try {
+        const sample = page.locator('.lp-code').first();
+        await sample.scrollIntoViewIfNeeded();
+        const copy = sample.getByRole('button', { name: 'Copy the example' });
+        await page.mouse.move(1, viewport.height - 1);
+        await expect(copy).toHaveCSS('opacity', '0');
+        await expect(copy).toHaveCSS('pointer-events', 'none');
+        const hidden = (await copy.boundingBox())!;
+        await sample.hover();
+        await expect(copy).toHaveCSS('opacity', '1');
+        expect(await copy.boundingBox(), 'Copy shows with no layout shift').toEqual(hidden);
+        await page.mouse.move(1, viewport.height - 1);
+        await expect(copy).toHaveCSS('opacity', '0');
+        await sample.locator('pre').focus();
+        await expect(copy, 'focus inside the block shows Copy').toHaveCSS('opacity', '1');
+        await copy.focus();
+        await expect(copy, 'Copy stays in the tab order').toBeFocused();
       } finally {
         await close();
       }
@@ -1088,7 +1149,7 @@ for (const viewport of VIEWPORTS) {
         stops.push(stop);
       }
       const names = stops.map(stop => stop.name);
-      expect(names.slice(0, 2)).toEqual(['Install command', 'Copy the install command']);
+      expect(names.slice(0, 3)).toEqual(['Star on GitHub', 'Install command', 'Copy the install command']);
       expect(names).toEqual(expect.arrayContaining(['Paracosm on npm', 'Play', 'Turns']));
       // Keys that share a row may sit a few pixels apart; a key shown higher
       // up the page than the one before it moves focus backwards.
@@ -1102,22 +1163,7 @@ for (const viewport of VIEWPORTS) {
   });
 }
 
-// Review findings on the install line and the nameplate mark (pull request #381).
-test('Copy stays visible on a device that has a touchscreen as well as a mouse', async ({ request }) => {
-  // A laptop with a touchscreen and a mouse reports a fine primary pointer, so
-  // the hover-only rule applied there and a tap could not reach the hidden key.
-  // Playwright cannot report a fine primary pointer beside a coarse one, so
-  // this reads the served stylesheet: every rule that hides Copy must exclude
-  // devices with any coarse pointer.
-  const sheet = await request.get(`${BASE}/brand/landing.css`);
-  expect(sheet.status(), 'the server sends the landing stylesheet the page links').toBe(200);
-  expect(sheet.headers()['content-type']).toContain('text/css');
-  const css = await sheet.text();
-  const hiding = [...css.matchAll(/@media([^{]+)\{[^@]*?\.lp-copy\s*\{[^}]*opacity:\s*0/g)].map(match => match[1].trim());
-  expect(hiding.length, 'one media rule hides Copy until hover or focus').toBe(1);
-  expect(hiding[0].replace(/\s+/g, '')).toContain('not(any-pointer:coarse)');
-});
-
+// Review findings on the nameplate mark (pull request #381).
 test('the nameplate mark has a size in a browser without the cap unit', async ({ request }) => {
   // Safari before 17.2 drops both cap declarations; with nothing before them
   // the inline SVG fell back to its default replaced size and stretched the row.
