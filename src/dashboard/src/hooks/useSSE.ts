@@ -448,11 +448,8 @@ export function useSSE(options: UseSSEOptions = {}) {
     pendingStopRef.current = null;
     if (result === 'stopped') {
       retainedStopRef.current = runKey;
-      // The server drops a stopped run with its later frames, so the page
-      // records the Stop itself: a file saved from it reopens as stopped.
-      const stopped: SimEvent = { type: 'sim_aborted', leader: '', data: { reason: 'user_aborted' } };
       setState(prev => ({
-        ...prev, events: [...prev.events, stopped], isComplete: true, isAborted: true, stoppedByReader: true,
+        ...prev, isComplete: true, isAborted: true, stoppedByReader: true,
         finishRunKey: runKey, abortReason: { reason: 'user_aborted' },
       }));
     } else if (pending.cleared) {
@@ -860,7 +857,8 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
           // Keep the parent's history for Branches. The fork has no save
           // status yet, and the parent's finish and verdict keep their keys.
           shownFromFileRef.current = false;
-          setState(prev => ({ ...prev, simSaved: null, isAborted: false, abortReason: null }));
+          // A parent the reader stopped leaves the fork its own end.
+          setState(prev => ({ ...prev, simSaved: null, isAborted: false, abortReason: null, stoppedByReader: false }));
         }
         // The run the page holds now, which the Chat tab keys its threads on.
         // A run the page skips leaves it on the run it shows, and a run loaded

@@ -9,6 +9,8 @@ interface RunPlayBarProps {
   arrivedTurns: readonly number[];
   maxTurns: number;
   stopped: boolean;
+  /** The run sent a verdict: its end holds one. */
+  verdict?: boolean;
   turnTitle: (turn: number) => { label: string; authored: boolean };
   focusTurn: () => void;
 }
@@ -22,7 +24,7 @@ const INTERACTIVE = [
 ].join(',');
 
 /** The pair's arrived turns and the controls for reading them. */
-export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, turnTitle, focusTurn }: RunPlayBarProps) {
+export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, verdict = false, turnTitle, focusTurn }: RunPlayBarProps) {
   const { selected, newest, endReady, endSeen, mode, speed, hasBack, hasForward } = playhead;
   const atEnd = selected === 'end';
   const total = Math.max(maxTurns, newest ?? 1);
@@ -200,7 +202,9 @@ export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, turnTitl
   return (
     <div className={styles.bar} ref={bar}>
       {endReady && !endSeen && newest !== null && <p className={styles.announcement} role="status">
-        The verdict is in. Press Latest to see it, or keep going and it follows turn {newest}.
+        {verdict
+          ? `The verdict is in. Press Latest to see it, or keep going and it follows turn ${newest}.`
+          : `The run is over. Press Latest to see its end, or keep going and it follows turn ${newest}.`}
       </p>}
       <div className={styles.controls}>
         <div
