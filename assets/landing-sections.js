@@ -47,6 +47,23 @@
     return true;
   }
 
+  // Pictures, the replay and the fonts can change the height of what sits
+  // above a landing after the page has loaded, which moved the examples or a
+  // fold out of the window. Until the visitor scrolls, presses a key or taps,
+  // or three seconds pass, each change of the page's height lands again.
+  function holdLanding(land) {
+    if (typeof ResizeObserver !== 'function') return;
+    var kinds = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
+    var observer = new ResizeObserver(function () { land(); });
+    var stop = function () {
+      observer.disconnect();
+      kinds.forEach(function (kind) { window.removeEventListener(kind, stop, true); });
+    };
+    observer.observe(doc.documentElement);
+    kinds.forEach(function (kind) { window.addEventListener(kind, stop, { capture: true, passive: true }); });
+    window.setTimeout(stop, 3000);
+  }
+
   var startHash = window.location.hash.slice(1);
   if (startHash) {
     var example = doc.getElementById(startHash);
@@ -65,6 +82,7 @@
       window.addEventListener('load', function () {
         land();
         window.setTimeout(land, 50);
+        holdLanding(land);
       }, { once: true });
     }
   }
@@ -218,6 +236,7 @@
       window.addEventListener('load', function () {
         landExample();
         window.setTimeout(landExample, 50);
+        holdLanding(landExample);
       }, { once: true });
     }
     tabRow.addEventListener('keydown', function (event) {
