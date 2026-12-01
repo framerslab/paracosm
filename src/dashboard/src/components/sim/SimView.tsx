@@ -254,7 +254,8 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   const verdictPanel = !pair && state.isComplete && verdict?.winner
     ? <VerdictPanel key="verdict" verdict={verdict} shownRun={shownRun} />
     : null;
-  const finalGrid = <WatchGridPanels state={state} place={place} onSelectPlace={selectPlace} turn={turn} paused={paused} />;
+  const finalGrid = <WatchGridPanels state={state} place={place} onSelectPlace={selectPlace} turn={turn} paused={paused}
+    startingColony={runFacts?.startingColony} />;
   const nameFor = (leader: unknown, fallback: string | undefined, placeName: string): string => {
     const name = (leader as { name?: unknown } | undefined)?.name;
     return typeof name === 'string' && name.trim() ? name : fallback || placeName;
@@ -301,7 +302,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
       {!showingStack && atEnd && pairVerdict()}
       {!showingStack && verdictPending && pairVerdict(true)}
       {showingStack ? <>
-        <WatchGridPanels state={state} place={place} onSelectPlace={selectPlace} turn={turn} paused={paused} />
+        {finalGrid}
         <button type="button" id="watch-back-to-one" className={styles.watchKey} onClick={atEnd ? focusVerdict : focusTurn}>
           Back to one turn at a time
         </button>

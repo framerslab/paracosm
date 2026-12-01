@@ -17,6 +17,7 @@ import {
 } from './routes/quickstart.js';
 import { resolveEconomicsProfile } from '../runtime/economics/economics-profile.js';
 import { WorldModel } from '../runtime/world-model/index.js';
+import { projectStartingColony, type StartingColony } from '../runtime/orchestrator/snapshot-agents.js';
 import { handleSimulate, type SimulateDeps } from './routes/simulate.js';
 import { buildWrittenLeaderPrompt, PROMPT_MODE_HEADER, writtenLeaderCount } from './routes/leader-prompt.js';
 import { compileScenario as compileScenarioReal } from '../engine/compiler/index.js';
@@ -738,6 +739,8 @@ export interface CreateMarsServerOptions {
  * already live).
  */
 export interface StartConfigHooks {
+  /** The accepted pair's shared turn-zero frame. */
+  startingColony?: StartingColony;
   payer?: import('./live-runs.js').RunPayer;
   /** Count of admitted leaders whose source orders needed filling. */
   filledOrderCount?: number;
@@ -4933,7 +4936,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           ? 'own' : setupRouting?.payer === 'host' ? 'host' : 'server';
         const launched = (() => {
           try {
+            const startingColony = !launchConfig.forkFrom && launchConfig.actors.length === 2
+              ? projectStartingColony(launchConfig, launchConfig.actors[0], runScenario, payer === 'host')
+              : undefined;
             return marsServer.startWithConfig(launchConfig, {
+              startingColony,
               scenario: runScenario,
               seedText: runScenarioSeedText,
               onArtifact: onArtifactPersist,
@@ -5625,6 +5632,7 @@ if (bar) mountSiteHeader(bar);
         visitorId,
         runKey: hooks?.runKey,
         payer: hooks?.payer,
+        startingColony: hooks?.startingColony,
         ownKeyAddress: hooks?.ownKeyAddress ?? null,
         kind: config.forkFrom ? 'fork' : config.actors.length >= 3 ? 'batch' : 'pair',
         scenario: runScenario,

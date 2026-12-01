@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { GameState } from '../../hooks/useGameState';
+import type { AgentSnapshot, GameState } from '../../hooks/useGameState';
 import type { TurnSnapshot, CellSnapshot } from './viz-types';
 
 /**
@@ -57,42 +57,42 @@ export function buildVizSnapshots(state: GameState): Record<string, TurnSnapshot
       const turnNum = (dd.turn as number) || i + 1;
       const turnDone = s.events.find(e => e.type === 'turn_done' && e.data?.turn === turnNum);
       const metrics = (turnDone?.data?.metrics ?? {}) as Record<string, unknown>;
-      const reading = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
-
-      const cells: CellSnapshot[] = agents.map(a => ({
-        agentId: a.agentId,
-        name: a.name,
-        department: a.department,
-        role: a.role,
-        rank: a.rank,
-        alive: a.alive,
-        marsborn: a.marsborn,
-        psychScore: a.psychScore,
-        age: a.age,
-        generation: a.generation,
-        partnerId: a.partnerId,
-        childrenIds: a.childrenIds || [],
-        featured: a.featured,
-        mood: a.mood,
-        shortTermMemory: a.shortTermMemory || [],
-      }));
-
-      result[actorName].push({
-        turn: turnNum,
-        time: (dd.time as number) || 0,
-        cells,
-        population: (dd.population as number) || cells.filter(c => c.alive).length,
-        morale: (dd.morale as number) || 0,
-        foodReserve: typeof dd.foodReserve === 'number' ? dd.foodReserve : reading(metrics.foodMonthsReserve),
-        waterLitersPerDay: reading(metrics.waterLitersPerDay),
-        powerKw: reading(metrics.powerKw),
-        pressurizedVolumeM3: reading(metrics.pressurizedVolumeM3),
-        deaths: (dd.deaths as number) || 0,
-        births: (dd.births as number) || 0,
-        eventCategories: categoriesByTurn.get(turnNum) ?? [],
-      });
+      result[actorName].push(toTurnSnapshot(
+        agents, { ...dd, turn: turnNum }, metrics, categoriesByTurn.get(turnNum),
+      ));
     }
   }
 
   return result;
+}
+
+const reading = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+
+/** Read a recorded roster and its world values into a living-grid frame. */
+export function toTurnSnapshot(
+  agents: readonly AgentSnapshot[],
+  data: { turn: number; time?: unknown; population?: unknown; morale?: unknown; foodReserve?: unknown; deaths?: unknown; births?: unknown },
+  metrics: Record<string, unknown>,
+  eventCategories: string[] = [],
+): TurnSnapshot {
+  const cells: CellSnapshot[] = agents.map(agent => ({
+    ...agent,
+    childrenIds: agent.childrenIds ?? [],
+    shortTermMemory: agent.shortTermMemory ?? [],
+  }));
+  return {
+    turn: data.turn,
+    time: reading(data.time) ?? 0,
+    cells,
+    population: reading(data.population) ?? cells.filter(cell => cell.alive).length,
+    morale: reading(data.morale) ?? 0,
+    foodReserve: reading(data.foodReserve) ?? reading(metrics.foodMonthsReserve),
+    waterLitersPerDay: reading(metrics.waterLitersPerDay),
+    powerKw: reading(metrics.powerKw),
+    pressurizedVolumeM3: reading(metrics.pressurizedVolumeM3),
+    deaths: reading(data.deaths) ?? 0,
+    births: reading(data.births) ?? 0,
+    eventCategories,
+  };
 }

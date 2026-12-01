@@ -5,6 +5,7 @@ import { consumeScenarioSwitched, subscribeLaunched } from '../scenario-sync';
 import { refreshOnSimSaved, savedSessions } from './useSessions';
 import { RunProvenanceSchema } from '../../../engine/schema/primitives.js';
 import type { RunArtifact, RunProvenance } from '../../../engine/schema/index.js';
+import type { StartingColony } from '../../../runtime/orchestrator/snapshot-agents.js';
 import type { Payer } from '../components/quickstart/first-screen/effectiveLaunch';
 import { estimateQuickstartCostUSD } from '../components/quickstart/SeedInput.helpers';
 
@@ -20,6 +21,20 @@ export interface RunFacts {
   scenarioId?: string;
   /** The run's scenario's fiction line, as its first frame carries it. */
   fictionNote?: string;
+  /** The accepted pair roster, when this run recorded a starting colony. */
+  startingColony?: StartingColony;
+}
+
+function readStartingColony(value: unknown, scenarioId: unknown): StartingColony | undefined {
+  if (!value || typeof value !== 'object') return;
+  const start = value as Partial<StartingColony>;
+  if (start.scenarioId !== scenarioId || start.turn !== 0 ||
+      !Number.isFinite(start.time) || !Number.isFinite(start.population) || !Number.isFinite(start.morale) ||
+      !Array.isArray(start.rosterDepartments) || !Array.isArray(start.activeDepartments) ||
+      !Array.isArray(start.agents) || !start.agents.every(agent =>
+        agent && typeof agent.agentId === 'string' && typeof agent.name === 'string' &&
+        typeof agent.department === 'string' && Array.isArray(agent.childrenIds))) return;
+  return start as StartingColony;
 }
 
 function readRunFacts(data: Record<string, unknown> | null): RunFacts {
@@ -36,6 +51,7 @@ function readRunFacts(data: Record<string, unknown> | null): RunFacts {
     startedAt: typeof data?.startedAt === 'number' && Number.isFinite(new Date(data.startedAt).getTime()) ? data.startedAt : undefined,
     estimate: payer === 'own' && leaders ? estimateQuickstartCostUSD(leaders) : undefined,
     scenarioId: typeof data?.id === 'string' ? data.id : undefined,
+    startingColony: readStartingColony(data?.startingColony, data?.id),
     fictionNote: typeof data?.fictionNote === 'string' && data.fictionNote.trim() ? data.fictionNote.trim() : undefined,
   };
 }

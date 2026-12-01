@@ -16,19 +16,21 @@
  * selected recorded turn for a pair, with the figures strip over it. The
  * Viz tab keeps the modes, the turn scrubber, the search and the forge
  * flares. Under reduced motion the grid itself draws each turn as one still
- * frame. Nothing is drawn until a roster has arrived.
+ * frame. The pair uses the recorded starting colony until each leader's
+ * own first snapshot arrives.
  *
  * @module paracosm/dashboard/sim/WatchGridPanels
  */
 import { useMemo } from 'react';
 import { useScenarioContext } from '../../App';
+import type { RunFacts } from '../../hooks/useSSE';
 import type { GameState, LeaderInfo } from '../../hooks/useGameState';
 import { AiWritten } from '../shared/AiWritten';
 import { OneRowScroller } from '../shared/OneRowScroller';
 import { CohortSwarmGrid } from '../viz/CohortSwarmGrid';
 import { DEFAULT_GRID_SETTINGS } from '../viz/grid/GridSettingsDrawer';
 import { LivingSwarmGrid } from '../viz/grid/LivingSwarmGrid';
-import { useVizSnapshots } from '../viz/useVizSnapshots';
+import { toTurnSnapshot, useVizSnapshots } from '../viz/useVizSnapshots';
 import { alignToNewest } from './watch-grid.helpers';
 import styles from './WatchGridPanels.module.scss';
 
@@ -52,18 +54,23 @@ function hexacoOf(leader: LeaderInfo | null | undefined) {
   };
 }
 
-export function WatchGridPanels({ state, place = 0, onSelectPlace, turn, paused }: {
+export function WatchGridPanels({ state, place = 0, onSelectPlace, turn, paused, startingColony }: {
   state: GameState;
   place?: number;
   turn?: number;
   paused?: boolean;
+  startingColony?: RunFacts['startingColony'];
   onSelectPlace?: (place: number) => void;
 }) {
   const scenario = useScenarioContext();
   const snapshotMap = useVizSnapshots(state);
   const { actorIds } = state;
   const cohort = useMemo(() => alignToNewest(actorIds, snapshotMap), [actorIds, snapshotMap]);
-  const startTime = scenario.setup?.defaultStartTime;
+  const startTime = startingColony?.time ?? scenario.setup?.defaultStartTime;
+  const start = useMemo(
+    () => startingColony ? toTurnSnapshot(startingColony.agents, startingColony, startingColony.metrics) : undefined,
+    [startingColony],
+  );
 
   // Nothing until a roster has arrived.
   if (actorIds.length !== 2 && !actorIds.some(id => (snapshotMap[id]?.length ?? 0) > 0)) return null;
@@ -87,7 +94,10 @@ export function WatchGridPanels({ state, place = 0, onSelectPlace, turn, paused 
     );
   }
 
-  const histories = actorIds.map(id => (snapshotMap[id] ?? []).filter(snapshot => turn === undefined || snapshot.turn <= turn));
+  const histories = actorIds.map(id => {
+    const recorded = (snapshotMap[id] ?? []).filter(snapshot => turn === undefined || snapshot.turn <= turn);
+    return start ? [start, ...recorded] : recorded;
+  });
   const shown = histories.map(snaps => snaps.at(-1));
 
   return (
@@ -104,15 +114,30 @@ export function WatchGridPanels({ state, place = 0, onSelectPlace, turn, paused 
         if (!id) return null;
         const snaps = histories[index];
         const leader = state.actors[id]?.leader ?? null;
+        const name = leader?.name ?? id;
+        const isStarting = Boolean(start && shown[index] === start);
+        const bands = startingColony?.rosterDepartments.length ?? 0;
+        const people = start?.population ?? 0;
+        const figures = `${people} ${people === 1 ? 'person' : 'people'} in ${bands} ${bands === 1 ? 'department' : 'departments'}`;
+        const morale = Math.round((start?.morale ?? 0) * 100);
+        const header = isStarting ? (
+          <p>
+            <span data-type-role="leader-name"><AiWritten authored={leader?.aiAuthorship?.fields.includes('name') === true}>{name}</AiWritten></span>
+            {' · '}<span data-type-role="label">Turn 0</span>
+            {' · '}<span data-type-role="quiet">{figures}</span>
+          </p>
+        ) : undefined;
         const behind = (turn ?? shown[1 - index]?.turn ?? 0) - (shown[index]?.turn ?? 0);
         return (
           <div key={id} className={styles.panel} data-testid="watch-grid-panel" data-place={index + 1}>
             <LivingSwarmGrid
               snapshot={shown[index]}
-              paused={paused}
+              paused={paused || isStarting}
               previousSnapshot={snaps[snaps.length - 2]}
               snapshotHistory={snaps}
-              actorName={leader?.name ?? id}
+              actorName={isStarting ? `${name}'s colony at turn 0: ${figures}. Morale ${morale}%.` : name}
+              header={header}
+              nameLabels={isStarting && people <= 40 ? 'featured' : undefined}
               actorArchetype={leader?.archetype ?? ''}
               leaderUnit={leader?.unit ?? ''}
               sideColor={color}

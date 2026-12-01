@@ -32,6 +32,7 @@ import { publicResultFrame, readRunProvenance, recordedRunProvenance, withoutBri
 import { makeRunProvenance, type RunProvenance } from '../engine/schema/index.js';
 import type { BroadcastFn } from '../cli/pair-runner.js';
 import type { NormalizedSimulationConfig } from '../cli/sim-config.js';
+import type { StartingColony } from '../runtime/orchestrator/snapshot-agents.js';
 import type { LlmProvider, ScenarioPackage } from '../engine/types.js';
 
 /** The first-party cookie that names a browser to this server. */
@@ -275,6 +276,8 @@ export type RunPayer = 'host' | 'own' | 'server';
 
 export interface OpenRunInput {
   payer?: RunPayer;
+  /** The accepted pair's common starting roster. */
+  startingColony?: StartingColony;
   visitorId: string;
   kind: RunKind;
   scenario: ScenarioPackage;
@@ -701,6 +704,7 @@ export class LiveRunRegistry {
       id: input.scenario.id,
       name: run.scenarioName,
       ...(fictionNote ? { fictionNote } : {}),
+      ...(input.startingColony ? { startingColony: input.startingColony } : {}),
       settlementNoun: input.scenario.labels?.settlementNoun,
       populationNoun: input.scenario.labels?.populationNoun,
       departments: input.scenario.departments?.length ?? 0,
