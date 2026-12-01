@@ -11,6 +11,7 @@ import { CompareModal } from '../compare/CompareModal.js';
 import { ReplayLastRunCTA } from './ReplayLastRunCTA';
 import { RunFirstScreen } from './first-screen/RunFirstScreen';
 import { RUN_SECTION_NAMES, RunSectionTabs, runPanelId, runTabId, type RunSectionLine } from './RunSectionTabs';
+import { readDraftObject } from './builder-draft';
 import type { RunEntry } from './first-screen/StartBand';
 import { presetLeadersForLaunch, type LoadedRunOptions, type TwinLaunch } from './first-screen/effectiveLaunch';
 import { QuickstartProgress, type Stage, type ActorProgress } from './QuickstartProgress';
@@ -176,7 +177,9 @@ export function QuickstartView({ entry, section = 'simulation', onSection, sse, 
   const [startPending, setStartPending] = useState(false);
   const [twinPending, setTwinPending] = useState(false);
   const [simulationDraft, setSimulationDraft] = useState(false);
-  const [twinDraft, setTwinDraft] = useState(false);
+  // The twin's card loads when its tab first opens, so until then the row reads
+  // the draft this tab keeps for it: the card stores one only while its fields are filled in.
+  const [twinDraft, setTwinDraft] = useState(() => readDraftObject('twin') !== null);
   const [simulationLine, setSimulationLine] = useState<RunSectionLine | null>(null);
   const [twinOpened, setTwinOpened] = useState(section === 'twin');
   useEffect(() => {
