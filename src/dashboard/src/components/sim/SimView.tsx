@@ -267,9 +267,11 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     const value = (side?.metrics as Record<string, unknown> | undefined)?.[metric.id];
     return typeof value === 'number' && Number.isFinite(value) ? formatHeaderMetric(value, metric) : undefined;
   };
-  const lastFigures = atEnd && !verdict?.winner ? scenario.ui.headerMetrics.map(metric => ({
-    label: metric.label, a: metricValue(sideA, metric), b: metricValue(sideB, metric),
-  })) : [];
+  const lastFigures = atEnd && !verdict?.winner ? scenario.ui.headerMetrics.map(metric => {
+    const words = metric.id.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ');
+    const label = words.charAt(0).toUpperCase() + words.slice(1);
+    return { label, a: metricValue(sideA, metric), b: metricValue(sideB, metric) };
+  }) : [];
   const verdictPending = !atEnd && !stoppedPair && !state.isComplete && state.maxTurns > 0 &&
     turn === state.maxTurns && [sideA, sideB].every(side => side?.events.some(event =>
       event.type === 'turn_done' && event.turn === turn));
