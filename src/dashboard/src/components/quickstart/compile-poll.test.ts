@@ -204,7 +204,7 @@ test('read-before-load polling binds the mode and resumes the acknowledged id wi
       jobId = id;
       controller.abort();
     },
-  }), /Aborted/);
+  }), { name: 'AbortError' });
   assert.equal(jobId, 'job-read');
   assert.deepEqual(first.calls()[0].body, brief);
 

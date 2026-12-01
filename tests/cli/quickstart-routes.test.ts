@@ -794,3 +794,33 @@ test('readable compile identity preserves case-sensitive URL paths and the selec
     _resetCompileJobsForTest();
   }
 });
+
+test('a legacy cache hit can reuse the public scenario across visitors', async () => {
+  _resetCompileJobsForTest();
+  try {
+    const d = deferred<ScenarioPackage>();
+    const compileFn = () => d.promise;
+    const owner = fakeDeps({ compileFn, compileVisitor: 'fixture-visitor-a' });
+    const nextVisitor = fakeDeps({ compileFn, compileVisitor: 'fixture-visitor-b' });
+    const req = {} as IncomingMessage;
+    const seed = { seedText: VALID_SEED };
+    const first = fakeRes();
+    await handleCompileFromSeed(req, first.res, seed, owner);
+    assert.equal(first.get().status, 202);
+    d.resolve(ASYNC_TEST_SCENARIO);
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    const hit = fakeRes();
+    await handleCompileFromSeed(req, hit.res, seed, nextVisitor);
+    assert.equal(hit.get().status, 200);
+    assert.equal(hit.get().body.jobId, first.get().body.jobId);
+    assert.equal(hit.get().body.scenarioId, ASYNC_TEST_SCENARIO.id);
+
+    const readable = fakeRes();
+    await handleCompileFromSeed(req, readable.res, { ...seed, readBeforeLoad: true }, nextVisitor);
+    assert.equal(readable.get().status, 202);
+    assert.notEqual(readable.get().body.jobId, first.get().body.jobId);
+  } finally {
+    _resetCompileJobsForTest();
+  }
+});
