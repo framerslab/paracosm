@@ -322,6 +322,47 @@ tabsTest('an edit of a landing prompt\'s brief is kept through a reload, and ano
   });
 });
 
+tabsTest('a brief fetched from a link keeps its link through a reload, and its compile names that link', async ({ page }) => {
+  const link = 'https://example.org/reports/pacific-station-storm';
+  const next = BRIEF + ' The divers have six hours of air.';
+  const form = page.getByTestId('write-your-own');
+  await open(page, '/sim', 1440, 'light');
+  // The server's read of the page: the article's words and the address it read them from.
+  await page.route('**/api/quickstart/fetch-seed', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ text: BRIEF, sourceUrl: link }),
+  }));
+  // Each compile the form asks for, refused here once its request is read: nothing is compiled.
+  const posted: Array<{ seedText?: string; sourceUrl?: string }> = [];
+  await page.route('**/api/quickstart/compile-from-seed', async (route) => {
+    posted.push(route.request().postDataJSON() as { seedText?: string; sourceUrl?: string });
+    await route.abort();
+  });
+  await form.getByRole('tab', { name: 'URL', exact: true }).click();
+  await form.getByPlaceholder('https://example.com/article').fill(link);
+  await form.getByRole('button', { name: 'Fetch', exact: true }).click();
+  await expect(brief(page)).toHaveValue(BRIEF);
+
+  await test.step('after a reload the brief and its link go to the compile together', async () => {
+    await page.reload();
+    await expect(brief(page)).toHaveValue(BRIEF);
+    await form.getByRole('button', { name: 'Generate and run', exact: true }).click();
+    await expect.poll(() => posted.length).toBe(1);
+    expect(posted[0]).toMatchObject({ seedText: BRIEF, sourceUrl: link });
+    await expect(page.locator(FIRST_SCREEN)).toBeVisible();
+  });
+
+  await test.step('a new brief from a landing prompt carries no link', async () => {
+    await page.goto('/sim?prompt=' + encodeURIComponent(next));
+    await expect(brief(page)).toHaveValue(next);
+    await form.getByRole('button', { name: 'Generate and run', exact: true }).click();
+    await expect.poll(() => posted.length).toBe(2);
+    expect(posted[1].seedText).toBe(next);
+    expect(posted[1]).not.toHaveProperty('sourceUrl');
+  });
+});
+
 tabsTest('with session storage refused, the drafts stay for as long as the page is open', async ({ page }) => {
   // Every write of a draft to this tab's session storage fails, as a full or refused storage fails it.
   await page.addInitScript(() => {
@@ -851,6 +892,45 @@ test('a pair started after a twin is a run of its own, and the twin\'s late answ
   });
 });
 
+test('a twin\'s launch locks both Run tabs until the server opens its run', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { context, page } = await openTwin(browser, { width: 1440, look: 'light' });
+  try {
+    const reach = gate();
+    const answer = gate();
+    await page.route(TWIN_ROUTE, async (route) => {
+      // The server has not seen the run yet: it opens the run once the request reaches it.
+      await reach.held;
+      const response = await route.fetch();
+      await answer.held;
+      await route.fulfill({ response }).catch(() => undefined);
+    });
+    await runTwin(page);
+    await expect(twinRunning(page)).toBeVisible();
+
+    // Back on Run before the server has opened the twin's run: neither tab can start another run,
+    // which the twin's run would replace as it opens.
+    await openTab(page, 'quickstart');
+    await expect(twinTab(page)).toHaveAttribute('aria-selected', 'true');
+    await expect(simulationTab(page)).toHaveAttribute('aria-disabled', 'true');
+    await expect(twinTab(page)).toHaveAttribute('aria-disabled', 'true');
+    await expect(simulationTab(page)).toHaveAccessibleName('Simulation, unavailable while the run starts');
+    await simulationTab(page).click({ force: true });
+    expect(section(page)).toBe('twin');
+
+    // The server opens the run and its stream names it: the tabs are free while the run goes on.
+    reach.release();
+    await expect(simulationTab(page)).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(simulationTab(page)).toHaveAccessibleName('Simulation');
+    await simulationTab(page).click();
+    expect(section(page)).toBeNull();
+    answer.release();
+  } finally {
+    await context.request.post('/clear').catch(() => undefined);
+    await context.close();
+  }
+});
+
 /* The row's and Start's events: fixed fields, once a real choice, under the visitor's consent. */
 
 /** Where the hosted server forwards the events it counts: the specs' own sink. */
@@ -1006,6 +1086,33 @@ test('one accepted press reports only an allowed tab or payer bucket', async ({ 
       await context.close();
     }
   });
+});
+
+test('the Simulation tab counts the view of its first screen once it shows, and not while Digital twin is chosen', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { context, page, eventsNamed, settled } = await openCounted(browser, '/sim?tab=quickstart&make=twin');
+  try {
+    await expect(twinTab(page)).toHaveAttribute('aria-selected', 'true');
+    // The first screen behind the Digital twin tab has the server's answers: shown, it would count its view now.
+    await expect(page.getByTestId('start-band')).toHaveAttribute('data-state', 'ready');
+    await settled();
+    expect(eventsNamed('qs_')).toEqual([]);
+
+    await simulationTab(page).click();
+    await expect(page.locator(FIRST_SCREEN)).toBeVisible();
+    await expect.poll(async () => {
+      await settled();
+      return eventsNamed('qs_');
+    }).toEqual([{ n: 'qs_view', state: 'ready', entry: 'direct' }]);
+
+    // Back and forth along the row is the same view of the same screen.
+    await twinTab(page).click();
+    await simulationTab(page).click();
+    await settled();
+    expect(eventsNamed('qs_')).toEqual([{ n: 'qs_view', state: 'ready', entry: 'direct' }]);
+  } finally {
+    await context.close();
+  }
 });
 
 /* The release sweep of the changed views: rows, keys, words, tokens and layouts. */
