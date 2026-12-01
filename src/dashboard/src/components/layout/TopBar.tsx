@@ -4,8 +4,9 @@ import type { ScenarioClientPayload } from '../../hooks/useScenario';
 import { createDashboardTabHref, createSettingsKeyHref, SETTINGS_KEY_REQUEST, type DashboardTab } from '../../tab-routing';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
-import { mountSiteHeader, siteHeaderHtml, type SiteHeaderHandle } from '../../../../../assets/site-header.js';
+import { GITHUB_EVENT, mountSiteHeader, siteHeaderHtml, type SiteHeaderHandle } from '../../../../../assets/site-header.js';
 import '../../../../../assets/site-header.css';
+import { sendEvent } from '../../analytics/send';
 import { useVisitorState } from './visitorState';
 import styles from './TopBar.module.scss';
 
@@ -117,6 +118,14 @@ export function TopBar({
   useLayoutEffect(() => {
     header.current?.update({ current: activeTab, status: visitor, howOpen: howItWorksOpen });
   }, [activeTab, visitor, howItWorksOpen]);
+
+  // The header says when its GitHub key takes a press; the dashboard counts
+  // it under the visitor's analytics choices.
+  useEffect(() => {
+    const onGithub = () => sendEvent('github_open', { from: 'header' });
+    document.addEventListener(GITHUB_EVENT, onGithub);
+    return () => document.removeEventListener(GITHUB_EVENT, onGithub);
+  }, []);
 
   const [overflowOpen, setOverflowOpen] = useState(false);
   const overflowRootRef = useRef<HTMLDivElement | null>(null);

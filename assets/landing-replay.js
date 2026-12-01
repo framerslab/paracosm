@@ -72,6 +72,16 @@
   doc.addEventListener('click', function (event) {
     var link = event.target && event.target.closest ? event.target.closest('a[data-lp-demo]') : null;
     if (link) send('lp_demo_open', { from: link.getAttribute('data-lp-demo'), state: 'unknown' }, true);
+    // The repository, opened from Star on GitHub or from the trust line.
+    var source = event.target && event.target.closest ? event.target.closest('a[data-lp-github]') : null;
+    var from = source ? source.getAttribute('data-lp-github') : null;
+    if (from === 'hero' || from === 'trust') send('lp_github_open', { from: from }, true);
+  });
+
+  // The header's GitHub key (assets/site-header.js) says it was pressed; the
+  // landing page counts the press as its own event.
+  doc.addEventListener('paracosm:github', function () {
+    send('lp_github_open', { from: 'header' }, true);
   });
 
   // The page's other install fields (assets/landing-sections.js) count their copy as this one does.

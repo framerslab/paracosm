@@ -1549,48 +1549,80 @@ html.light { color-scheme: light; }
 }
 .lp-first p, .lp-first ul, .lp-first ol { margin: 0; }
 .lp-col {
+  /* Star on GitHub's column from 600 px, where it shows its whole name. */
+  --lp-star-width: 160px;
   max-width: var(--lp-column);
   margin: 0 auto;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  /* On a phone Star on GitHub stands beside the Run key, on its row. */
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
   /* The page's own order at every width, so keyboard focus moves as the page reads. */
-  grid-template-areas: "words" "lead" "key" "install" "trust" "replay" "open";
+  grid-template-areas:
+    "words words"
+    "lead lead"
+    "key star"
+    "install install"
+    "trust trust"
+    "replay replay"
+    "open open";
   row-gap: 16px;
 }
 .lp-words-a { grid-area: words; }
 .lp-lead { grid-area: lead; }
 .lp-key { grid-area: key; }
+.lp-star { grid-area: star; }
 .lp-install { grid-area: install; }
 .lp-trust { grid-area: trust; }
 .lp-replay { grid-area: replay; }
 .lp-open-row { grid-area: open; }
+/* From 600 px the two keys share a row and the install line stands under
+   them; from 800 px the row holds the three. */
 @media (min-width: 600px) {
   .lp-col {
-    grid-template-columns: minmax(0, 260px) 12px var(--lp-install-width) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 260px) 12px var(--lp-star-width) minmax(0, 1fr);
+    column-gap: 0;
     grid-template-areas:
       "words words words words"
       "lead lead lead lead"
-      "key . install ."
+      "key . star ."
+      "install install install install"
       "trust trust trust trust"
       "replay replay replay replay"
       "open open open open";
   }
+  .lp-install { width: var(--lp-install-width); margin-inline: 0; }
 }
+@media (min-width: 800px) {
+  .lp-col {
+    grid-template-columns: minmax(0, 260px) 12px var(--lp-star-width) 12px var(--lp-install-width) minmax(0, 1fr);
+    grid-template-areas:
+      "words words words words words words"
+      "lead lead lead lead lead lead"
+      "key . star . install ."
+      "trust trust trust trust trust trust"
+      "replay replay replay replay replay replay"
+      "open open open open open open";
+  }
+}
+/* From 1,100 px the lead stands beside the name and the claim. The name's
+   column (the first five tracks) and the lead's keep their widths; the
+   install line (308 px) spans the fifth track, the gap and the seventh. */
 @media (min-width: 1100px) {
   .lp-col {
-    grid-template-columns: 260px 12px var(--lp-install-width) 32px minmax(0, 1fr);
+    grid-template-columns: 260px 12px var(--lp-star-width) 12px 136px 32px 140px minmax(0, 1fr);
     grid-template-areas:
-      "words words words . lead"
-      "key . install . trust"
-      "replay replay replay replay replay"
-      "open open open open open";
+      "words words words words words . lead lead"
+      "key . star . install install install ."
+      "trust trust trust trust trust trust trust trust"
+      "replay replay replay replay replay replay replay replay"
+      "open open open open open open open open";
     row-gap: 20px;
   }
   .lp-lead { align-self: end; }
-  .lp-trust { align-self: center; }
 }
 @media (min-width: 1440px) {
-  .lp-col { grid-template-columns: 280px 12px var(--lp-install-width) 48px minmax(0, 1fr); }
+  .lp-col { grid-template-columns: 280px 12px var(--lp-star-width) 12px 136px 48px 124px minmax(0, 1fr); }
 }
 
 .lp-nameplate {
@@ -1657,6 +1689,33 @@ html[data-mark-breathe] .lp-hero-mark .pc-orbit line { animation: sh-spoke-breat
 .lp-key-label { font: 600 var(--lp-read)/1.2 var(--sans); color: var(--lp-key-label); }
 .lp-key-line { font: 400 var(--lp-small)/1.3 var(--sans); color: var(--lp-key-label); }
 
+/* Star on GitHub: the outlined key beside the one filled key. Under 480 px it
+   reads Star beside the GitHub mark, and under 360 px the mark alone; its
+   name stays Star on GitHub. */
+.lp-star {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 8px;
+  background: transparent;
+  color: var(--lp-ink);
+  border: 1px solid var(--lp-edge);
+  border-radius: 4px;
+  font: 600 var(--lp-small)/1 var(--sans);
+  text-decoration: none;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+.lp-star:hover { border-color: var(--lp-ink); color: var(--lp-ink); text-decoration: none; }
+.lp-star:active { transform: translateY(1px); }
+.lp-star-mark { flex: none; display: block; width: 18px; height: 18px; }
+@media (max-width: 479.98px) { .lp-star-rest { display: none; } }
+@media (max-width: 359.98px) { .lp-star-label { display: none; } }
+
 /* The install line with its copy key. */
 .lp-install {
   position: relative;
@@ -1702,16 +1761,14 @@ html[data-mark-breathe] .lp-hero-mark .pc-orbit line { animation: sh-spoke-breat
   touch-action: manipulation;
 }
 .lp-copy:hover { border-color: var(--lp-ink); }
-/* Hidden until hover or focus only where no pointer is coarse: a laptop with a
-   touchscreen and a mouse reports a fine primary pointer, and a tap there must
-   still reach Copy. A browser that cannot read this query shows Copy always. */
-@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
-  /* Keep Copy in the tab order so keyboard focus can reveal it. */
-  .lp-install-field:not(:hover):not(:focus-within) .lp-copy {
-    opacity: 0;
-    pointer-events: none;
-  }
+/* Copy shows only while its field is pointed at or holds focus, on every
+   device: a tap on the field focuses it. Hidden, it keeps its room and its
+   place in the tab order, so keyboard focus shows it, and it takes no press. */
+.lp-install-field:not(:hover):not(:focus-within) .lp-copy:not(.lp-copied) {
+  opacity: 0;
+  pointer-events: none;
 }
+.lp-install-field:focus { outline: none; }
 .lp-copy.lp-copied { color: var(--lp-amber); }
 .lp-copy-status {
   position: absolute;
@@ -1731,17 +1788,25 @@ html[data-mark-breathe] .lp-hero-mark .pc-orbit line { animation: sh-spoke-breat
 }
 .lp-copy-status.lp-refused::before { content: "\26A0\00a0"; color: var(--lp-amber); }
 
-/* The trust line: four facts, one a line at a phone, joined by dots from 600 px. */
+/* The trust line: five facts, joined by dots from 600 px. At a phone each
+   takes a line, but the licence and Built on AgentOS, which share one. */
 .lp-trust {
   list-style: none;
   padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   font: 400 var(--lp-small)/1.6 var(--sans);
   color: var(--lp-quiet);
 }
+.lp-trust li { flex: 0 0 100%; }
+.lp-trust li.lp-trust-join { flex: 0 0 auto; }
+.lp-trust li.lp-trust-join + li.lp-trust-join::before { content: "\00a0\00b7\00a0"; }
 .lp-trust a { color: var(--lp-quiet); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; display: inline-flex; align-items: center; min-height: 44px; }
 .lp-trust a:hover { color: var(--lp-ink); text-decoration-thickness: 2px; }
 .lp-trust a:active { background: var(--lp-panel); }
 @media (min-width: 600px) {
+  .lp-trust { display: block; }
   .lp-trust li { display: inline; }
   .lp-trust li + li::before { content: "\00a0\00b7\00a0"; }
   .lp-trust a { display: inline; min-height: 0; }
@@ -2301,12 +2366,14 @@ html[data-mark-breathe] .lp-hero-mark .pc-orbit line { animation: sh-spoke-breat
   font: 600 var(--lp-small)/1 var(--sans);
   cursor: pointer;
   touch-action: manipulation;
-  visibility: hidden;
 }
-.lp-field-box:hover .lp-field-copy,
-.lp-field-box:focus-within .lp-field-copy,
-.lp-field-copy.lp-copied { visibility: visible; }
-@media (hover: none) { .lp-field-copy { visibility: visible; } }
+/* As the first screen's Copy: shown while its field is pointed at or holds
+   focus, hidden in place and in the tab order otherwise. */
+.lp-field-box:not(:hover):not(:focus-within) .lp-field-copy:not(.lp-copied) {
+  opacity: 0;
+  pointer-events: none;
+}
+.lp-field-box:focus { outline: none; }
 .lp-field-copy:hover { border-color: var(--lp-ink); }
 .lp-field-copy.lp-copied::before { content: "\2713\00a0"; color: var(--lp-amber); }
 /* Empty, it stays in the page and takes no room: a screen reader announces what is put in it. */
@@ -2350,6 +2417,13 @@ html[data-mark-breathe] .lp-hero-mark .pc-orbit line { animation: sh-spoke-breat
   touch-action: manipulation;
 }
 .lp-code-copy:hover { border-color: #f5f0e4; }
+/* As the first screen's Copy: shown while its code sample is pointed at or
+   holds focus (a tap on the sample focuses it), hidden in place otherwise. */
+.lp-code:not(:hover):not(:focus-within) .lp-code-copy:not(.lp-copied) {
+  opacity: 0;
+  pointer-events: none;
+}
+.lp-code:focus { outline: none; }
 .lp-code-copy.lp-copied::before { content: "\2713\00a0"; color: #e8b44a; }
 /* Empty, it stays in the page and takes no room: a screen reader announces what is put in it. */
 .lp-code-status:empty { padding: 0; border-bottom: 0; }
