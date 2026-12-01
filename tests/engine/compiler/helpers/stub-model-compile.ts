@@ -120,10 +120,17 @@ export interface SeedCompileOnStub {
  * draft call with `draft` and the extraction with `extraction` (by default
  * tests/fixtures/compiler/extraction-orchard.json). Web search and the disk
  * cache are off.
+ *
+ * `sourceUrl` is the URL the seed names, and `readSeedUrl` reads its page in
+ * place of the compiler's own reader, so a test hands the compile a page
+ * without a network. An empty `seedText` with a `sourceUrl` is the compile
+ * `runMany(new URL(...))` asks for.
  */
 export async function compileSeedOnStub(options: {
   draft: unknown;
   seedText?: string;
+  sourceUrl?: string;
+  readSeedUrl?: (url: string) => Promise<string>;
   extraction?: unknown;
   hooks: StubHooks;
 }): Promise<SeedCompileOnStub> {
@@ -131,7 +138,10 @@ export async function compileSeedOnStub(options: {
   const reply = compileReply(options.draft, options.extraction ?? loadCompilerFixture('extraction-orchard.json'), options.hooks);
   return withStubOpenAi(reply, async (seen) => {
     try {
-      const scenario = await compileFromSeed({ seedText: options.seedText ?? ORCHARD_SEED_TEXT }, {
+      const scenario = await compileFromSeed({
+        seedText: options.seedText ?? ORCHARD_SEED_TEXT,
+        ...(options.sourceUrl ? { sourceUrl: options.sourceUrl } : {}),
+      }, {
         provider: PROVIDER,
         model: MODEL,
         draftProvider: PROVIDER,
@@ -140,6 +150,7 @@ export async function compileSeedOnStub(options: {
         cache: false,
         webSearch: false,
         telemetry,
+        ...(options.readSeedUrl ? { readSeedUrl: options.readSeedUrl } : {}),
       });
       return { scenario, telemetry: telemetry.snapshot(), seen };
     } catch (err) {

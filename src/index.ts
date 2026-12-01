@@ -18,7 +18,7 @@ export type {
 } from './api/types.js';
 
 // ─── Mid-level: WorldModel class ────────────────────────────────────
-export { WorldModel, WorldModelReplayError, generateQuickstartActors } from './runtime/world-model/index.js';
+export { WorldModel, WorldModelReplayError, generateQuickstartActors, QuickstartActorShortfallError } from './runtime/world-model/index.js';
 export type {
   WorldModelSnapshot, WorldModelReplayResult, WorldModelQuickstartOptions, WorldModelQuickstartResult,
 } from './runtime/world-model/index.js';

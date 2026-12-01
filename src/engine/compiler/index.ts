@@ -480,12 +480,28 @@ export async function compileScenario(
         tavilyKey: options.tavilyKey,
         braveKey: options.braveKey,
         cohereKey: options.cohereKey,
+        readSeedUrl: options.readSeedUrl,
         onProgress: (step: string, status: 'start' | 'done') =>
           onProgress?.(`seed-${step}`, status === 'start' ? 'generating' : 'done'),
       };
-      seedBundle = options.seedUrl
-        ? await ingestFromUrl(options.seedUrl, ingestOpts)
-        : await ingestSeed(options.seedText!, ingestOpts);
+      const seedTextGiven = options.seedText?.trim() ? options.seedText : undefined;
+      if (options.seedUrl && seedTextGiven) {
+        // A seed text that came with its URL: the page is read for the
+        // extraction, and when it cannot be read (a refused address, a
+        // status outside 2xx, a timeout) the text in hand is read instead.
+        // One line says so; the compile goes on.
+        try {
+          seedBundle = await ingestFromUrl(options.seedUrl, ingestOpts);
+        } catch (err) {
+          const reason = err instanceof Error ? err.message : String(err);
+          console.log(`  [seed] Could not read ${options.seedUrl} (${reason}); reading the seed text given instead`);
+          seedBundle = await ingestSeed(seedTextGiven, ingestOpts);
+        }
+      } else {
+        seedBundle = options.seedUrl
+          ? await ingestFromUrl(options.seedUrl, ingestOpts)
+          : await ingestSeed(options.seedText!, ingestOpts);
+      }
       if (cache) writeSeedBundleCache(json, sig, seedBundle, cacheDir);
       onProgress?.('seed-ingestion', 'done');
     }
