@@ -504,6 +504,8 @@ test('one playhead follows the pair from Watch into Viz', async ({ browser }, in
     await expect(page.getByText('No verdict came back for this run.', { exact: true })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Verdict', exact: true }).getByRole('button', { name: 'See the full report' })).toBeVisible();
     await expect(page.getByText('Turn 3: Ration the water for the greenhouse.', { exact: true }).first()).toBeVisible();
+    await openTab(page, 'viz');
+    await expect(page.getByRole('status', { name: 'Simulation verdict' })).toHaveCount(0);
   } finally {
     await saved.close();
   }
@@ -1141,6 +1143,8 @@ async function releaseVerdict(page: Page, runKey: string, verdict: Record<string
 /** This release's working pictures, beside P11a's. */
 async function captureVerdict(page: Page, name: string) {
   const dir = `${verdictPictures}/after`;
+  await expect(page.getByRole('status', { name: 'Notifications' }).getByRole('button', { name: 'Dismiss' }))
+    .toHaveCount(0, { timeout: 16_000 });
   await mkdir(dir, { recursive: true });
   await page.mouse.move(0, 0);
   await settle(page.locator('body'));
