@@ -845,6 +845,9 @@ test('the page opened at an example’s fragment shows that example with focus o
         await expect(key).toHaveText('HTTP, 6 of 7');
         await expect(key, `the examples key holds focus at ${viewport.width} px`).toBeFocused();
       }
+      // Read after the page has settled: what loads above the examples after the page's load event must not move them out of the window.
+      await page.waitForLoadState('networkidle');
+      await page.waitForTimeout(1000);
       const top = await page.locator('#cookbook').evaluate(el => el.getBoundingClientRect().top);
       expect(top, `the examples land inside the window at ${viewport.width} px`).toBeGreaterThanOrEqual(0);
       expect(top).toBeLessThan(viewport.height);
