@@ -31,9 +31,11 @@ function readStartingColony(value: unknown, scenarioId: unknown): StartingColony
   if (start.scenarioId !== scenarioId || start.turn !== 0 ||
       !Number.isFinite(start.time) || !Number.isFinite(start.population) || !Number.isFinite(start.morale) ||
       !Array.isArray(start.rosterDepartments) || !Array.isArray(start.activeDepartments) ||
+      start.births !== 0 || start.deaths !== 0 ||
       !Array.isArray(start.agents) || !start.agents.every(agent =>
         agent && typeof agent.agentId === 'string' && typeof agent.name === 'string' &&
-        typeof agent.department === 'string' && Array.isArray(agent.childrenIds))) return;
+        typeof agent.department === 'string' && Array.isArray(agent.childrenIds) &&
+        Array.isArray(agent.shortTermMemory))) return;
   return start as StartingColony;
 }
 

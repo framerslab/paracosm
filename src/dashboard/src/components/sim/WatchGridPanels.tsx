@@ -30,7 +30,7 @@ import { OneRowScroller } from '../shared/OneRowScroller';
 import { CohortSwarmGrid } from '../viz/CohortSwarmGrid';
 import { DEFAULT_GRID_SETTINGS } from '../viz/grid/GridSettingsDrawer';
 import { LivingSwarmGrid } from '../viz/grid/LivingSwarmGrid';
-import { toTurnSnapshot, useVizSnapshots } from '../viz/useVizSnapshots';
+import { startingColonySnapshot, useVizSnapshots } from '../viz/useVizSnapshots';
 import { alignToNewest } from './watch-grid.helpers';
 import styles from './WatchGridPanels.module.scss';
 
@@ -68,7 +68,7 @@ export function WatchGridPanels({ state, place = 0, onSelectPlace, turn, paused,
   const cohort = useMemo(() => alignToNewest(actorIds, snapshotMap), [actorIds, snapshotMap]);
   const startTime = startingColony?.time ?? scenario.setup?.defaultStartTime;
   const start = useMemo(
-    () => startingColony ? toTurnSnapshot(startingColony.agents, startingColony, startingColony.metrics) : undefined,
+    () => startingColony ? startingColonySnapshot(startingColony) : undefined,
     [startingColony],
   );
 
