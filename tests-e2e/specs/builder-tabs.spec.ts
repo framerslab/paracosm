@@ -1220,7 +1220,7 @@ test('one accepted press reports only an allowed tab or payer bucket', async ({ 
   });
 });
 
-test('the Simulation tab counts the view of its first screen once it shows, and not while Digital twin is chosen', async ({ browser }) => {
+test('the Simulation tab counts the view of its first screen once it shows, not while Digital twin is chosen, and not again when a failed compile brings it back', async ({ browser }) => {
   test.setTimeout(120_000);
   const { context, page, eventsNamed, settled } = await openCounted(browser, '/sim?tab=quickstart&make=twin');
   try {
@@ -1240,6 +1240,23 @@ test('the Simulation tab counts the view of its first screen once it shows, and 
     // Back and forth along the row is the same view of the same screen.
     await twinTab(page).click();
     await simulationTab(page).click();
+    await settled();
+    expect(eventsNamed('qs_')).toEqual([{ n: 'qs_view', state: 'ready', entry: 'direct' }]);
+
+    // A brief whose compile fails shows the progress, then the same screen again: no second view of this entry to Run.
+    let refused = 0;
+    await page.route('**/api/quickstart/compile-from-seed', async (route) => {
+      refused += 1;
+      await route.abort();
+    });
+    await brief(page).fill(BRIEF);
+    await page.getByTestId('write-your-own').getByRole('button', { name: 'Generate and run', exact: true }).click();
+    await expect.poll(() => refused).toBe(1);
+    await expect(simulationTab(page)).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(page.locator(FIRST_SCREEN)).toBeVisible();
+    await expect(brief(page)).toHaveValue(BRIEF);
+    // The screen that came back knows its state again: a view it counted would have been sent by now.
+    await expect(page.getByTestId('start-band')).toHaveAttribute('data-state', /^(ready|held)$/);
     await settled();
     expect(eventsNamed('qs_')).toEqual([{ n: 'qs_view', state: 'ready', entry: 'direct' }]);
   } finally {
