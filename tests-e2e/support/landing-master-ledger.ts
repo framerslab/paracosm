@@ -7,15 +7,13 @@
  * sections cannot drop one. Privacy and Terms are left out: their text is
  * unchanged by the rebuild, and tests/cli/server-app-landing.test.ts reads it.
  */
-/** Every link of master's sections below the first screen, Privacy and Terms aside (their text is unchanged), read from src/dashboard/landing.html at d734f064. */
+/**
+ * Every link of master's sections below the first screen, Privacy and Terms aside (their text is unchanged), read from src/dashboard/landing.html at d734f064.
+ * The five written what-ifs (/sim?tab=quickstart&prompt=...) left the page on 1 Dec 2026: Bring your own what-if is a field and a key that open the same address with the visitor's own text.
+ */
 export const MASTER_LINKS: readonly string[] = [
   "/docs",
   "/sim",
-  "/sim?tab=quickstart&prompt=A%20coastal%20metro%20of%20800%2C000%20has%2036%20hours%20before%20a%20Category%204%20hurricane%20landfall.%20The%20mayor%20must%20decide%20a%20phased%20evacuation%20across%20three%20districts%20served%20by%20a%20single%20causeway%20bridge%2C%20with%20a%20regional%20hospital%2C%20a%20fuel%20depot%2C%20and%20an%20aging%20levee%20system%20in%20play.%20Departments%20involved%3A%20emergency%20management%2C%20public%20health%2C%20transportation%2C%20utilities%2C%20communications.",
-  "/sim?tab=quickstart&prompt=A%20generation%20ship%20with%202%2C400%20passengers%20at%20year%2018%20of%20a%2040-year%20interstellar%20transit%20discovers%20a%20slow%20fuel%20leak%20on%20the%20main%20reactor.%20Reactor%20crew%20wants%20to%20EVA-repair%20%28non-zero%20fatality%20risk%29%3B%20bridge%20wants%20to%20coast%20at%20reduced%20thrust%20and%20accept%20a%2014-year%20transit%20extension.%20Departments%3A%20engineering%2C%20life%20support%2C%20medical%2C%20psych%2C%20command.",
-  "/sim?tab=quickstart&prompt=A%20mid-size%20city%20of%20650%2C000%20pilots%20downtown%20congestion%20pricing%20for%2012%20months.%20%249%20peak%20%2F%20%243%20off-peak%20on%20vehicles%20entering%20the%20central%20business%20district%206am-7pm%20Mon-Fri.%20Revenue%20funds%20two%20BRT%20lines%20and%20a%2030%25%20transit%20fare%20cut%20for%20low-income%20riders.%20Test%20VMT%2C%20transit%20ridership%2C%20small-business%20revenue%2C%20equity%20outcomes.",
-  "/sim?tab=quickstart&prompt=A%20mid-stage%20SaaS%20with%20180%2C000%20paid%20users%20introduces%20a%20new%20%2414%2Fmonth%20mid-tier%20pricing%20bracket%20between%20Free%20and%20the%20existing%20%2429%20Pro.%20Existing%20Pro%20subs%20get%2090-day%20grandfathering.%20Test%20the%20impact%20on%20Free-to-Paid%20conversion%2C%20Pro%20downgrade%20rate%2C%20net%20ARPU%2C%20and%20churn%20over%20six%20months.%20Departments%3A%20pricing%2C%20growth%2C%20success%2C%20finance%2C%20engineering.",
-  "/sim?tab=quickstart&prompt=An%20AI%20lab%20decides%20whether%20to%20release%20a%20frontier%20multimodal%20model%20six%20weeks%20early.%20Two%20evaluators%20flag%20a%204.2%25%20specification-gaming%20rate%20on%20long-horizon%20agentic%20tasks%20and%20early%20mesa-objective%20signals%20under%20DPO.%20A%20rival%20lab%27s%20weaker%20model%20ships%20on%20schedule%2C%20capturing%20%24240M%20ARR%20in%20enterprise%20deals.%20Council%3A%20alignment%2C%20capability%2C%20policy%2C%20infra%2C%20comms.",
   "https://agentos.sh",
   "https://agentos.sh/blog",
   "https://agentos.sh/blog/paracosm-launch",

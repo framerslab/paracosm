@@ -256,6 +256,8 @@ export function SeedInput({
   // scenario, hit the orange button, and watched the previously
   // active AI-lab scenario run instead.
   const hasPendingSeed = seedText.trim().length >= 200;
+  // A draft under 200 characters holds the key: the line beside it says how many more it needs.
+  const seedShort = !limited && seedText.trim().length > 0 ? Math.max(0, 200 - seedText.trim().length) : 0;
 
   return (
     <div className={pasteOnly ? `${styles.seedInput} ${styles.pasteOnly}` : styles.seedInput}>
@@ -471,12 +473,19 @@ export function SeedInput({
         </div>
       )}
 
+      {seedShort > 0 && (
+        <p className={styles.minNote} id="quickstart-seed-min" data-testid="seed-min-note">
+          {seedMinNote(seedShort)}
+        </p>
+      )}
+
       <button
         type="button"
         className={styles.runButton}
         onClick={submit}
         disabled={!limited && (disabled || seedText.trim().length < 200)}
         aria-disabled={limited ? 'true' : undefined}
+        aria-describedby={seedShort > 0 ? 'quickstart-seed-min' : undefined}
       >
         {hostPaid
           ? GENERATE_AND_RUN
@@ -484,6 +493,11 @@ export function SeedInput({
       </button>
     </div>
   );
+}
+
+/** The line beside the paste form's key while the draft is short of the 200 characters a compile takes. */
+export function seedMinNote(short: number): string {
+  return `Write ${short} more ${short === 1 ? 'character' : 'characters'}: the demo compiles a brief of 200 or more.`;
 }
 
 /** Settings' API key field, where a visitor adds the key that runs past the day's free runs. */
