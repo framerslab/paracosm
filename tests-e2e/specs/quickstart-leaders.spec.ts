@@ -54,8 +54,10 @@ for (const viewport of [phone, desktop]) {
   }
 }
 
-test('the hint below Write your own is at least 15 px on a phone', async ({ page }) => {
+test('the Digital twin tab\'s hint is at least 15 px on a phone', async ({ page }) => {
   await openRun(page, phone, 'light');
+  // The twin card sits on Run's Digital twin tab, beside Simulation.
+  await page.getByRole('tab', { name: /^Digital twin/ }).click();
 
   const hint = page.getByText(/^Define a subject \(patient, market segment/);
   await expect(hint).toBeVisible();
