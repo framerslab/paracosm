@@ -36,6 +36,8 @@ export function renderTsRecipe(state: RecipeInput): string {
       '  actors,',
       '  turns: wm.scenario.setup.defaultTurns,',
       '  seed: wm.scenario.setup.defaultSeed ?? 42,',
+      '  // Leaders that run at once; batch runs one at a time without it.',
+      '  maxConcurrency: 8,',
       '});',
       '',
       'results.forEach(({ leader, fingerprint }) => console.log(leader, fingerprint));',
