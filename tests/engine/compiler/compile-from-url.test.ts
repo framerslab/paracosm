@@ -10,8 +10,9 @@
  * from and the text the seed extraction reads, that the page is read once,
  * that the draft's seed stops at 50,000 characters of it, that a page that
  * cannot be read or holds no text ends the compile in words that name the
- * URL before any model call, and that a seed text given with a URL is still
- * the seed.
+ * URL before any model call, that a seed text given with a URL is still
+ * the seed, and that such a compile goes on from the text when the page
+ * cannot be read.
  *
  * The last test runs the compiler's own reader on a loopback address, which
  * it refuses before any connection.
@@ -100,6 +101,20 @@ test('a seed text given with a URL is the seed the draft is written from', async
   const [draftCall] = compiled.seen.filter(isDraftRequest);
   assert.ok(draftCall.text.includes(ORCHARD_SEED_TEXT), 'the text given is the draft\'s seed');
   assert.ok(!draftCall.text.includes(PAGE_OPENING), 'the page does not replace it');
+});
+
+test('a seed text given with a URL whose page cannot be read still compiles, and the extraction reads the text', async () => {
+  // The page a visitor pasted can refuse the server's own fetch (a 403 to a
+  // script). Their text is in hand: the compile goes on from it.
+  const failing = async () => { throw new Error('HTTP 403'); };
+  const compiled = await compileSeedOnStub({ draft, sourceUrl: PAGE_URL, readSeedUrl: failing, hooks: 'working' });
+
+  const [draftCall] = compiled.seen.filter(isDraftRequest);
+  assert.ok(draftCall.text.includes(ORCHARD_SEED_TEXT), 'the text given is the draft\'s seed');
+  const extractions = compiled.seen.filter(isExtractionRequest);
+  assert.equal(extractions.length, 1);
+  assert.ok(extractions[0].text.includes(ORCHARD_SEED_TEXT), 'the seed extraction reads the text given');
+  assert.ok(compiled.scenario.id, 'the compile ends in a scenario');
 });
 
 test('the compiler\'s own reader refuses a loopback URL, and the compile says so', async () => {

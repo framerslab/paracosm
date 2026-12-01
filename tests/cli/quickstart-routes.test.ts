@@ -224,6 +224,26 @@ test('generate-leaders: a later call that fails ends as the shortfall, with the 
   assert.doesNotMatch(get().body.error, /provider is down/, 'the provider\'s own words stay on the server');
 });
 
+test("generate-leaders: the visitor's own key refused on a later call is answered as a refused key, not as a shortfall", async () => {
+  let calls = 0;
+  const impl = (async () => {
+    calls += 1;
+    if (calls > 1) throw Object.assign(new Error('401 invalid x-api-key'), { httpStatus: 401 });
+    return { object: { actors: leaderNames(1, 2).map(stubLeader) }, text: '', usage: {} };
+  }) as never as NonNullable<QuickstartDeps['generateActorObject']>;
+  const { res, get } = fakeRes();
+  await handleGenerateActors(
+    {} as IncomingMessage,
+    res,
+    { scenarioId: marsScenario.id, count: 24, anthropicKey: 'placeholder-key-of-a-visitor-for-a-test' },
+    fakeDeps({ generateActorObject: impl }),
+  );
+
+  assert.equal(calls, 2);
+  assert.equal(get().status, 401);
+  assert.deepEqual(get().body, { error: 'key_refused', message: 'The provider refused your API key.' });
+});
+
 test('generate-leaders: a model that writes every leader asked for is called once', async () => {
   const model = stubActorModel([leaderNames(1, 24)]);
   const { res, get } = fakeRes();
