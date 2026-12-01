@@ -10,9 +10,9 @@
  * served at /brand/site-header.css and bundled into the dashboard.
  *
  * The row is one row at every width. When its controls do not fit, they
- * fold into MORE in one order (`FOLD_STEPS`): the status takes its short
- * form, About, Features and FAQ leave the row, then How it works, then the
- * status, then Reports, then Watch, then the look switch (MORE then holds it
+ * fold into MORE in one order (`FOLD_STEPS`): About, Features and FAQ leave
+ * the row first, then the status takes its short form, then How it works
+ * leaves, then the status, then Reports, then Watch, then the look switch (MORE then holds it
  * as an item that names the look it switches to), then the logotype, and
  * last the GitHub key drops its word and keeps its mark. The GitHub key
  * never leaves the row. The stylesheet folds by the window's width before
@@ -68,6 +68,13 @@ export function sectionHref(page, section) {
  * sends nothing anywhere.
  */
 export const GITHUB_EVENT = 'paracosm:github';
+
+/**
+ * The event a press of About, Features or FAQ sends on the document, in the
+ * row or in MORE's menu, with `detail.id` the section's name. The link
+ * then opens the section; a page may count the press.
+ */
+export const SECTION_EVENT = 'paracosm:section';
 
 /** Each dashboard tab's name, as the header and its MORE menu show it. */
 export const TAB_NAMES = Object.freeze({
@@ -159,7 +166,7 @@ export const ROW_TABS = Object.freeze(['quickstart', 'sim', 'reports']);
 export const MENU_TABS = Object.freeze(['studio', 'viz', 'chat', 'library', 'settings']);
 
 /** The fold steps, from wide to narrow. Step n hides what steps 1 to n name. */
-export const FOLD_STEPS = Object.freeze(['status-short', 'sections', 'how', 'status', 'reports', 'watch', 'look', 'wordmark', 'github-word']);
+export const FOLD_STEPS = Object.freeze(['sections', 'status-short', 'how', 'status', 'reports', 'watch', 'look', 'wordmark', 'github-word']);
 const MAX_FOLD = FOLD_STEPS.length;
 
 const BREATH_MS = 4500;
@@ -671,6 +678,9 @@ export function mountSiteHeader(bar, hooks) {
       hooks.onStatus();
       return;
     }
+    if (chosen.hasAttribute('data-section')) {
+      doc.dispatchEvent(new win.CustomEvent(SECTION_EVENT, { detail: { id: chosen.getAttribute('data-section') } }));
+    }
     const tab = chosen.getAttribute('data-tab');
     if (tab && !modified && hooks.onTab) {
       event.preventDefault();
@@ -708,6 +718,11 @@ export function mountSiteHeader(bar, hooks) {
     hooks.onStatus();
   });
   if (page === 'sim') listen(how, 'click', () => hooks.onHowItWorks?.(how));
+  // A press of About, Features or FAQ in the row says which section it opens.
+  listen(keysRow, 'click', (event) => {
+    const link = event.target instanceof win.Element ? event.target.closest('a.sh-key[data-section]') : null;
+    if (link) doc.dispatchEvent(new win.CustomEvent(SECTION_EVENT, { detail: { id: link.getAttribute('data-section') } }));
+  });
   // One event a press of the GitHub key, by pointer or keyboard, for the page to count.
   listen(github, 'click', () => {
     doc.dispatchEvent(new win.CustomEvent(GITHUB_EVENT, { detail: { from: 'header' } }));

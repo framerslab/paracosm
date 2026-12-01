@@ -803,6 +803,11 @@ test('feature 2: RUN, by keyboard, saved links and old addresses', async ({ page
   await expect(page).toHaveURL(/[?&]tab=quickstart/);
   await expect(sectionLink(page, 'Run')).toHaveAttribute('aria-current', 'page');
   await sectionLink(page, 'Reports').focus();
+  // About, Features and FAQ follow Reports in the row, and MORE follows them.
+  for (const name of ['About', 'Features', 'FAQ']) {
+    await page.keyboard.press('Tab');
+    await expect(sectionLink(page, name)).toBeFocused();
+  }
   await page.keyboard.press('Tab');
   await expect(more(page)).toBeFocused();
   await page.keyboard.press('ArrowDown');
@@ -1086,8 +1091,11 @@ test('feature 2: a slow tab shows its shapes, offline says so', async ({ page, c
       });
       await openTab(page, 'reports');
       await expect(page.getByTestId('tab-loading')).toBeVisible();
-      // Under 470 px Reports stands in MORE's menu, so MORE names the open tab.
-      await expect(sections(page).getByRole('link')).toHaveText(['Run', 'Watch'], { ignoreCase: true });
+      // Under 480 px Reports stands in MORE's menu, so MORE names the open tab.
+      // At 390 px the row holds RUN, MORE reading REPORTS, the GitHub key and
+      // the look switch: Watch gives its room to MORE's longer name and
+      // stands in the menu.
+      await expect(sections(page).getByRole('link')).toHaveText(['Run'], { ignoreCase: true });
       await expect(more(page)).toHaveAccessibleName('Reports', { ignoreCase: true });
       await expect(more(page)).toHaveAttribute('aria-current', 'page');
       await expect(emptyTitle(page, 'No report yet.')).toBeVisible();

@@ -332,10 +332,10 @@ html.light .sh-moon { display: block; }
    width folds the row before the script runs; the script folds it further
    while it still does not fit. Each width below is the row's own measure at
    that step, so the row the stylesheet lays out is the row the script keeps. */
-.sh-bar:is([data-fold="1"], [data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"], [data-fold="7"], [data-fold="8"], [data-fold="9"]) :is(.sh-long, .sh-reserve-long) { display: none; }
-.sh-bar:is([data-fold="1"], [data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"], [data-fold="7"], [data-fold="8"], [data-fold="9"]) :is(.sh-short, .sh-reserve-short) { display: inline; }
 /* About, Features and FAQ are the first keys to leave the row. */
-.sh-bar:is([data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"], [data-fold="7"], [data-fold="8"], [data-fold="9"]) .sh-key[data-section] { display: none; }
+.sh-bar:is([data-fold="1"], [data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"], [data-fold="7"], [data-fold="8"], [data-fold="9"]) .sh-key[data-section] { display: none; }
+.sh-bar:is([data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"], [data-fold="7"], [data-fold="8"], [data-fold="9"]) :is(.sh-long, .sh-reserve-long) { display: none; }
+.sh-bar:is([data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"], [data-fold="7"], [data-fold="8"], [data-fold="9"]) :is(.sh-short, .sh-reserve-short) { display: inline; }
 .sh-bar:is([data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"], [data-fold="7"], [data-fold="8"], [data-fold="9"]) .sh-how { display: none; }
 .sh-bar:is([data-fold="4"], [data-fold="5"], [data-fold="6"], [data-fold="7"], [data-fold="8"], [data-fold="9"]) .sh-status { display: none; }
 .sh-bar:is([data-fold="5"], [data-fold="6"], [data-fold="7"], [data-fold="8"], [data-fold="9"]) .sh-key[data-tab="reports"] { display: none; }

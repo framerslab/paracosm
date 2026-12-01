@@ -60,6 +60,11 @@ export declare function sectionHref(page: 'landing' | 'sim' | 'docs', section: S
  * consent-aware analytics.
  */
 export declare const GITHUB_EVENT: string;
+/**
+ * The event a press of About, Features or FAQ sends on the document, in the
+ * row or in MORE's menu, with `detail.id` the section's name.
+ */
+export declare const SECTION_EVENT: string;
 /** The GitHub mark, drawn in the page's own HTML and hidden from a screen reader. */
 export declare function githubMarkSvg(): string;
 /** Each dashboard tab's name, as the header and its MORE menu show it. */

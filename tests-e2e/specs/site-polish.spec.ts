@@ -19,6 +19,8 @@
  * It opens the API docs the TypeDoc step builds, so CI runs it after that
  * step. The state when today's free run is spent offers Settings' key form
  * through its own link, which settings-key-field.spec.ts opens on the field.
+ * The stub run of the demo server plays until it is stopped, so the run
+ * status is read while it reads Running.
  */
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { SERVERS } from '../support/frame.js';
@@ -28,6 +30,8 @@ const SITE = SERVERS.dashboard;
 const GITHUB = 'https://github.com/framerslab/paracosm';
 const LOOKS = ['dark', 'light'] as const;
 type Look = typeof LOOKS[number];
+/** The API docs' first page, the package's README, which holds code samples; /docs opens the module index, which holds none. */
+const DOCS_WITH_CODE = '/docs/index.html';
 
 const PAGES = [
   { name: 'the landing page', path: '/', bar: '.sh-bar' },
@@ -67,7 +71,7 @@ test.describe('Copy on the API docs', () => {
     const desk = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     try {
       const page = await desk.newPage();
-      await page.goto(SITE + '/docs');
+      await page.goto(SITE + DOCS_WITH_CODE);
       const block = page.locator('pre:has(> button)').first();
       await block.scrollIntoViewIfNeeded();
       const copy = block.locator('> button');
@@ -91,7 +95,7 @@ test.describe('Copy on the API docs', () => {
     const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
     try {
       const page = await phone.newPage();
-      await page.goto(SITE + '/docs');
+      await page.goto(SITE + DOCS_WITH_CODE);
       const block = page.locator('pre:has(> button)').first();
       await block.scrollIntoViewIfNeeded();
       const copy = block.locator('> button');
@@ -275,9 +279,7 @@ test.describe('the dashboard with a run open', () => {
           expect(line.spread, `the run status at ${width} px is one row`).toBeLessThanOrEqual(2);
           expect(line.outside, `nothing in the run status at ${width} px spills out of its line`).toBe(0);
         };
-        // Read while the run plays and again once it has ended.
-        for (const width of [320, 390, 1440]) await statusLine(width);
-        await expect(page.getByRole('status', { name: /^Simulation status: (Complete|Interrupted)/ })).toBeAttached({ timeout: 30_000 });
+        // Read while the run plays: the line reads Running, with its full words in its name.
         for (const width of [320, 390, 1440]) await statusLine(width);
         await expect(page.getByRole('status', { name: /^Simulation status: / })).toHaveAttribute('aria-label', /\. .+/);
 
