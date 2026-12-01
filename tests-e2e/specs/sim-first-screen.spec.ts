@@ -114,8 +114,9 @@
  *   one line its server sends. Choosing one loads it with the page's
  *   reload, keeps a typed draft and never runs one. Under the control the
  *   scenario's prompt stands: the brief it was compiled from, else the
- *   premise its file states, three lines on a phone and two at 1,440 px,
- *   with Read the whole scenario on its last line. A list or a switch that
+ *   premise its file states, three lines on a phone and two at 1,440 px.
+ *   A clamped prompt is itself the key that reads it whole, with Read the
+ *   whole scenario on the line under its lines. A list or a switch that
  *   did not load, and a choice made offline, say so beside a Try again key
  *   or the broken-link mark. A server with one scenario has no control.
  * - Write your own scenario keeps the paste form under Start. On a run
@@ -4025,7 +4026,8 @@ const pickerParts = (root: Locator) => {
     state: part.getByTestId('scenario-choice-state'),
     prompt: root.getByTestId('scenario-prompt'),
     promptText: root.getByTestId('scenario-prompt-text'),
-    readAll: root.getByRole('button', { name: 'Read the whole scenario', exact: true }),
+    /** The clamped prompt is the key: named by its words, the prompt then Read the whole scenario. */
+    readAll: root.getByRole('button', { name: /Read the whole scenario$/ }),
   };
 };
 

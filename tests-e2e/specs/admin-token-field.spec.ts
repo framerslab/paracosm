@@ -156,7 +156,7 @@ async function openCompiledDetails(page: Page): Promise<Locator> {
     await reloaded;
   }
   await expect(page.getByRole('heading', { level: 1, name: COMPILED_NAME, exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Read the whole scenario', exact: true }).click();
+  await page.getByRole('button', { name: /Read the whole scenario$/ }).click();
   const reader = page.getByRole('dialog', { name: COMPILED_NAME, exact: true });
   await reader.getByRole('button', { name: 'Details', exact: true }).click();
   const details = page.getByRole('dialog', { name: `Scenario detail: ${COMPILED_NAME}` });

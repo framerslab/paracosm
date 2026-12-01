@@ -136,9 +136,10 @@ function Check({ className }: { className?: string }) {
 /**
  * The prompt's text, clamped to its lines. A clamped prompt is itself the key
  * that opens its full text: its lines and, under them, the words Read the
- * whole scenario, so no key stands on a row of its own. A prompt that shows
- * whole is plain text, unless the scenario is the visitor's own, whose reader
- * opens its details.
+ * whole scenario, so no key stands on a row of its own. The key is named by
+ * those words as it shows them, the prompt then Read the whole scenario. A
+ * prompt that shows whole is plain text, unless the scenario is the
+ * visitor's own, whose reader opens its details.
  */
 function PromptBlock({ text, keyAlways, onRead, keyRef }: {
   text: string;
@@ -147,7 +148,6 @@ function PromptBlock({ text, keyAlways, onRead, keyRef }: {
   onRead: () => void;
   keyRef: RefObject<HTMLButtonElement | null>;
 }) {
-  const textId = useId();
   const block = useRef<HTMLSpanElement>(null);
   const words = useRef<HTMLSpanElement>(null);
   const [clamped, setClamped] = useState(false);
@@ -183,7 +183,7 @@ function PromptBlock({ text, keyAlways, onRead, keyRef }: {
       data-testid="scenario-prompt"
       data-clamped-preview={clamped ? 'true' : undefined}
     >
-      <span ref={words} id={textId} data-testid="scenario-prompt-text" data-text="body">{text}</span>
+      <span ref={words} data-testid="scenario-prompt-text" data-text="body">{text}</span>
     </span>
   );
 
@@ -193,13 +193,11 @@ function PromptBlock({ text, keyAlways, onRead, keyRef }: {
       ref={keyRef}
       type="button"
       className={styles.prompt}
-      aria-label={READ_WHOLE_SCENARIO}
-      aria-describedby={textId}
       data-testid="scenario-read-all"
       onClick={onRead}
     >
       {lines}
-      <span className={styles.readLabel} data-testid="scenario-read-all-label" data-text="other" aria-hidden="true">
+      <span className={styles.readLabel} data-testid="scenario-read-all-label" data-text="other">
         {READ_WHOLE_SCENARIO}
       </span>
     </button>
