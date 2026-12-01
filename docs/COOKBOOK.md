@@ -70,7 +70,7 @@ The full input recorded by the runner: [`output/cookbook/01-input-fromPrompt.jso
 - A page that cannot be read (a refused address, a status outside 2xx, a timeout) or that holds no text ends the compile with an error that names the URL. No model call is made.
 - `readSeedUrl` in `fromPrompt`'s options (its second argument) reads the page in place of the compiler's own reader, for a caller that already holds it.
 
-A `seedText` given with a `sourceUrl` is the draft's seed as written; the page is then read for the seed extraction alone.
+A `seedText` given with a `sourceUrl` is the draft's seed as written; the page is then read for the seed extraction alone, and when it cannot be read the extraction reads the `seedText`.
 
 ### Output (excerpt)
 

@@ -758,9 +758,12 @@ export async function handleGenerateActors(
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ actors }));
   } catch (err) {
+    // A shortfall whose later call failed holds that call's error as its
+    // cause: a key refused there is a refused key, not a short answer.
+    const failure = err instanceof QuickstartActorShortfallError && err.cause !== undefined ? err.cause : err;
     // A provider that refuses the visitor's own key is answered as that, in
     // fixed words: the provider's text, which can echo part of the key, stays here.
-    if (!calls.hostPaid && refusesKey(err)) {
+    if (!calls.hostPaid && refusesKey(failure)) {
       res.writeHead(401, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'key_refused', message: 'The provider refused your API key.' }));
       return;

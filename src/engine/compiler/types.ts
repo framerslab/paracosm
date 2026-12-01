@@ -51,13 +51,18 @@ export interface CompileOptions extends RuntimeCredentialOptions {
   onProgress?: (hookName: string, status: 'generating' | 'cached' | 'done' | 'fallback') => void;
   /** Prompt, brief, or document text to ingest into the scenario's knowledge bundle via LLM extraction + optional web search. */
   seedText?: string;
-  /** URL to fetch and ingest as source material. If set, seedText is ignored. */
+  /**
+   * URL to fetch and ingest as source material. If set, its page is what
+   * the seed extraction reads, in place of `seedText`. When the page cannot
+   * be read, a `seedText` given with it is read instead; with no `seedText`
+   * the compile ends in the read's error.
+   */
   seedUrl?: string;
   /**
    * Reads the text of the page a seed URL names, in place of the compiler's
    * own reader (Firecrawl when a key is set, else a plain fetch of a public
    * address: 15 s and 2 MiB at most). For a caller that already holds the
-   * page, and for tests. A rejection ends the compile.
+   * page, and for tests. A rejection is a page that cannot be read.
    */
   readSeedUrl?: (url: string) => Promise<string>;
   /** Enable live web search during seed ingestion. Requires search API keys. Default: true. */
