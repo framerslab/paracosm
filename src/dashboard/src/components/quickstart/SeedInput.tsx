@@ -137,6 +137,19 @@ export function SeedInput({
   const [ownSourceUrl, setOwnSourceUrl] = useState<string | undefined>(undefined);
   const sourceUrl = onSourceUrlChange ? heldSourceUrl : ownSourceUrl;
   const setSourceUrl = onSourceUrlChange ?? setOwnSourceUrl;
+  // An input over the whole brief (a paste, a drop or a key with all of it
+  // selected) starts a new brief: the link the old one was read from goes,
+  // so its compile is not read from that page. An edit inside the brief keeps it.
+  useEffect(() => {
+    const field = textareaRef.current;
+    if (!field) return undefined;
+    const replacesBrief = (event: Event) => {
+      if (!(event as InputEvent).inputType.startsWith('insert')) return;
+      if (field.value !== '' && field.selectionStart === 0 && field.selectionEnd === field.value.length) setSourceUrl(undefined);
+    };
+    field.addEventListener('beforeinput', replacesBrief);
+    return () => field.removeEventListener('beforeinput', replacesBrief);
+  }, [tab, setSourceUrl]);
   const [domainHint, setDomainHint] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [fetching, setFetching] = useState(false);
