@@ -14,6 +14,8 @@
  * - body text and headings are 18 px at 12:1 or more and every other word
  *   15 px at 7:1 or more, measured from computed styles, in the page and its
  *   foot;
+ * - two links that share a row of the foot stay on one row from 320 px, each
+ *   a 44 px target, so the foot holds the three pages at the height it had;
  * - the sitemap the server serves lists the three pages;
  * - no page error.
  *
@@ -154,6 +156,40 @@ for (const viewport of VIEWPORTS) {
     });
   }
 }
+
+test('two links that share a row of the foot stay on one row from 320 px, each a 44 px target', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'dark', { viewport: { width: 320, height: 844 } });
+  try {
+    await page.goto('/contact');
+    await ready(page);
+    // 600 px is where the foot's four groups stand side by side at their narrowest.
+    for (const width of [320, 360, 390, 430, 480, 600, 768, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      const pairs = await page.locator('footer .ft-pair').evaluateAll(rows => rows.map((row) => {
+        const links = [...row.querySelectorAll('a')].map((link) => {
+          const box = link.getBoundingClientRect();
+          return { name: (link.textContent ?? '').trim(), top: box.top, left: box.left, right: box.right, width: box.width, height: box.height };
+        });
+        return { links, groupRight: row.closest('.ft-group')!.getBoundingClientRect().right };
+      }));
+      expect(pairs.map(pair => pair.links.map(link => link.name)), `the foot's shared rows at ${width} px`).toEqual([['About', 'FAQ'], ['Blog', 'Discord']]);
+      for (const pair of pairs) {
+        const [first, second] = pair.links;
+        const said = `${first.name} and ${second.name} at ${width} px`;
+        expect(Math.abs(first.top - second.top), `${said}: one row`).toBeLessThanOrEqual(1);
+        expect(second.left - first.right, `${said}: 8 px or more apart`).toBeGreaterThanOrEqual(8);
+        expect(second.right, `${said}: inside their group`).toBeLessThanOrEqual(pair.groupRight + 1);
+        for (const link of pair.links) {
+          expect(link.height, `${link.name} is 44 px tall or more at ${width} px`).toBeGreaterThanOrEqual(44);
+          expect(link.width, `${link.name} is 44 px wide or more at ${width} px`).toBeGreaterThanOrEqual(44);
+        }
+      }
+    }
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
 
 test('the sitemap the server serves lists the About, FAQ and Contact pages', async ({ request }) => {
   const res = await request.get(BASE + '/sitemap.xml');

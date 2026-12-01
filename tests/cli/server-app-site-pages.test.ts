@@ -73,7 +73,7 @@ before(async () => {
     rmSync(appDir, { recursive: true, force: true });
   };
   site = `http://127.0.0.1:${port}`;
-  for (const path of ['/', '/about', '/faq', '/contact', '/about/']) {
+  for (const path of ['/', '/about', '/faq', '/contact', '/about/', '/contact/?from=mail']) {
     const res = await fetch(`${site}${path}`, { redirect: 'manual' });
     served.set(path, {
       status: res.status,
@@ -100,12 +100,13 @@ function wordsOf(markup: string): string {
     previous = words;
     words = words.replace(/<[^<>]*>/g, '');
   } while (words !== previous);
+  // The ampersand is read last, so a written-out entity (&amp;lt;) reads as its words (&lt;), not as the sign.
   return words
-    .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -212,10 +213,43 @@ test('the foot of the landing page and of the three pages links About, FAQ and C
   }
 });
 
+/** The rows of each group of a page's foot: the links each row holds, by their words. */
+function footRows(path: string): Record<string, string[][]> {
+  const foot = between(page(path), '<footer role="contentinfo">', '</footer>');
+  const groups: Record<string, string[][]> = {};
+  for (const group of foot.split('<div class="ft-group">').slice(1)) {
+    const name = group.match(/<h2 class="ft-name"[^>]*>([^<]+)<\/h2>/)?.[1] ?? '';
+    groups[name] = [...group.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/g)]
+      .map((row) => [...row[1].matchAll(/<(?:a|button)\b[^>]*>([^<]*)<\/(?:a|button)>/g)].map((link) => link[1]));
+  }
+  return groups;
+}
+
+test('the foot holds the three pages in the rows it had: no group gains a row, so no page grows taller', () => {
+  for (const path of ['/', '/about', '/faq', '/contact']) {
+    const rows = footRows(path);
+    // The rows of each group before the three pages were linked: 5, 5, 6 and 3.
+    assert.deepEqual(
+      Object.fromEntries(Object.entries(rows).map(([name, list]) => [name, list.length])),
+      { Product: 5, Developers: 5, 'Frame.dev': 6, Legal: 3 },
+      `${path}: the rows of each group of the foot`,
+    );
+    // Two short links share a row where the group would gain one.
+    assert.deepEqual(rows.Product.at(-1), ['About', 'FAQ'], `${path}: About and FAQ share Product's last row`);
+    assert.deepEqual(rows['Frame.dev'], [['Frame.dev'], ['AgentOS'], ['Wilds.ai'], ['Blog', 'Discord'], ['Contact'], ['team@frame.dev']], `${path}: the rows of Frame.dev`);
+  }
+});
+
 test('/about/ answers a permanent redirect to /about', () => {
   const answer = served.get('/about/')!;
   assert.equal(answer.status, 301);
   assert.equal(answer.location, '/about');
+});
+
+test('a page\'s address with a trailing slash and a query answers a redirect to the page\'s own address, with nothing of the request in it', () => {
+  const answer = served.get('/contact/?from=mail')!;
+  assert.equal(answer.status, 301);
+  assert.equal(answer.location, '/contact');
 });
 
 test('the About page says what Paracosm is, who builds it, its license and how to try it, from the README and the landing page', () => {
