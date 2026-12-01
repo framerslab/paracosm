@@ -1056,6 +1056,10 @@ function AppContent() {
       setTwinAcknowledged(streamRunKey);
     }
   }, [interventionRunning, twinLaunchHeld, streamRunKey]);
+  // The twin the page follows is not open on the server until its stream
+  // names its run: until then a run started from the Run tab would be the
+  // one its opening replaces, so the Run tab's row stays locked.
+  const twinOpening = interventionRunning !== null && !(twinLaunchHeld !== null && twinAcknowledged === twinLaunchHeld.runKey);
   const shownRunComplete = sse.isComplete && sse.finishRunKey === sse.runKey;
   // The verdict of the run the page shows. A fork that ran to its end has
   // none of its own: its banner says so, and `sse.verdict` stays its
@@ -1391,6 +1395,7 @@ function AppContent() {
                   onInterventionResult={handleInterventionResult}
                   onInterventionLaunch={handleInterventionLaunch}
                   onInterventionError={handleInterventionError}
+                  twinOpening={twinOpening}
                 />
               </section>
 

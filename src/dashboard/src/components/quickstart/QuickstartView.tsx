@@ -102,6 +102,11 @@ export interface QuickstartViewProps {
   /** Forwarded to the InterventionDemoCard: the run's launch, with who pays
    *  read from the keys its request posts. */
   onInterventionLaunch?: (launch: TwinLaunch) => void;
+  /** False once the twin the page follows is open on the server (its
+   *  stream names the run) or the page has left it: from then the Run tab's
+   *  row is free while the twin's request is still out. Unset, the row stays
+   *  locked until that request settles. */
+  twinOpening?: boolean;
   /** Fired the instant the user clicks Run inside InterventionDemoCard,
    *  before the fetch lands. App.tsx uses it to switch to SIM
    *  immediately so live SSE events from the run render in
@@ -166,7 +171,7 @@ function mapLaunchErrorToMessage(raw: string): string {
   return raw;
 }
 
-export function QuickstartView({ entry, section = 'simulation', onSection, sse, sessionId, onRunStarted, showsDigitalTwin = false, onInterventionResult, onInterventionLaunch, onInterventionStart, onInterventionError }: QuickstartViewProps) {
+export function QuickstartView({ entry, section = 'simulation', onSection, sse, sessionId, onRunStarted, showsDigitalTwin = false, onInterventionResult, onInterventionLaunch, onInterventionStart, onInterventionError, twinOpening }: QuickstartViewProps) {
   const scenario = useScenarioContext();
   const { toast } = useToast();
   const [phase, setPhase] = useState<Phase>({ kind: 'input' });
@@ -629,7 +634,9 @@ export function QuickstartView({ entry, section = 'simulation', onSection, sse, 
         })
       : undefined;
 
-  const locked = startPending || twinPending || pastePending || phase.kind === 'progress';
+  // A twin's launch holds the row from its press until the server opens its
+  // run: a run started from either tab before then would be replaced by it.
+  const locked = startPending || (twinPending && twinOpening !== false) || pastePending || phase.kind === 'progress';
   const twinLine: RunSectionLine = { short: RUN_SECTION_NAMES.twin, whole: RUN_SECTION_NAMES.twin };
 
   return (
