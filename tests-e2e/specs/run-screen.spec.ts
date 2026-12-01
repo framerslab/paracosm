@@ -27,7 +27,7 @@ test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The pair screen uses its own fix
 // so a regression in an earlier journey still leaves release picture evidence.
 test.describe.configure({ mode: 'default' });
 
-async function openPair(browser: Browser, origin: string, width: number, look: string, visitor: number, reducedMotion: 'reduce' | 'no-preference' = 'reduce', ownKey = false, releaseSweep = false) {
+async function openPair(browser: Browser, origin: string, width: number, look: string, visitor: number, reducedMotion: 'reduce' | 'no-preference' = 'reduce', ownKey = false, releaseSweep = false, scenario?: string) {
   const context = await browser.newContext({
     baseURL: origin, viewport: { width, height: pictureHeight(width) },
     locale: 'en-US', timezoneId: 'UTC',
@@ -62,6 +62,7 @@ async function openPair(browser: Browser, origin: string, width: number, look: s
       };
     });
   }
+  if (scenario) expect((await context.request.post('/scenario/switch', { data: { id: scenario } })).ok()).toBe(true);
   await page.goto('/sim?tab=quickstart');
   const reject = page.getByRole('button', { name: 'Reject all', exact: true });
   if (await reject.isVisible()) await reject.click();
@@ -420,12 +421,13 @@ test('one playhead follows the pair from Watch into Viz', async ({ browser }, in
     await key('Back').click();
     await turn(1);
     // Forward from the last turn opens the verdict, which removes the turn's
-    // heading and the Forward key: focus moves to the run line.
+    // heading and the Forward key: a key that opens the verdict moves focus
+    // to its outcome.
     await mark(6).click();
     await turn(6);
     await key('Forward').click();
     await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
-    await expect(line).toBeFocused();
+    await expect(watch.locator('#watch-verdict-outcome')).toBeFocused();
   } finally {
     await page.request.post('/clear');
     await context.close();
@@ -832,15 +834,20 @@ async function readPictureMatrix(page: Page, runKey: string, width: number, look
   const verdict = page.getByRole('main', { name: 'Watch', exact: true }).getByText(headline, { exact: true });
   await expect(verdict).toBeVisible();
   if (!prior) {
-    const collapse = page.getByRole('button', { name: 'Collapse verdict' });
-    const exportMd = page.getByRole('button', { name: 'Copy verdict as markdown' });
-    await expect(collapse).toBeVisible();
-    await expect(exportMd).toBeVisible();
-    const close = (await collapse.boundingBox())!;
-    const copy = (await exportMd.boundingBox())!;
-    const overlapWidth = Math.min(close.x + close.width, copy.x + copy.width) - Math.max(close.x, copy.x);
-    const overlapHeight = Math.min(close.y + close.height, copy.y + copy.height) - Math.max(close.y, copy.y);
-    expect(overlapWidth <= 0 || overlapHeight <= 0, 'Collapse and Export MD have separate targets').toBe(true);
+    const keys = ['See the full report', 'Copy the verdict', 'Read all 6 turns at once'];
+    const boxes = [];
+    for (const name of keys) {
+      const key = page.getByRole('button', { name, exact: true });
+      await expect(key).toBeVisible();
+      boxes.push((await key.boundingBox())!);
+    }
+    for (const [i, a] of boxes.entries()) {
+      for (const b of boxes.slice(i + 1)) {
+        const overlapWidth = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+        const overlapHeight = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+        expect(overlapWidth <= 0 || overlapHeight <= 0, 'the end keys have separate targets').toBe(true);
+      }
+    }
   }
   await settle(page.locator('body'));
   if (prior) {
@@ -1028,5 +1035,415 @@ test('compares the published pair pictures', async ({ page }) => {
         expect.soft(comparison, file).toEqual({ sizes: [size, size, size], equal: true });
       }
     }
+  }
+});
+
+const pairNames = ['Aria Chen', 'Dietrich Voss'] as const;
+const winScores = {
+  a: { survival: 8, prosperity: 7, morale: 6, innovation: 9 },
+  b: { survival: 6, prosperity: 7, morale: 8, innovation: 5 },
+};
+const judgeReasoning = '1. Survival: Aria Chen kept two more colonists alive.\n2. The reserve decided the dust season.';
+const verdictPictures = 'test-pictures/run-screen-b';
+const verdictRegion = (page: Page) => page.locator('#tabpanel-sim').getByRole('region', { name: 'Verdict', exact: true });
+
+async function releaseVerdict(page: Page, runKey: string, verdict: Record<string, unknown> = {}, omit: string[] = []) {
+  const response = await page.request.post('/__watch_frames', {
+    params: { runKey, phase: 'verdict', turn: 1, verdict: JSON.stringify(verdict), omit: omit.join(',') },
+  });
+  expect(response.status()).toBe(204);
+}
+
+/** This release's working pictures, beside P11a's. */
+async function captureVerdict(page: Page, name: string) {
+  const dir = `${verdictPictures}/after`;
+  await mkdir(dir, { recursive: true });
+  await page.mouse.move(0, 0);
+  await settle(page.locator('body'));
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const viewport = page.viewportSize()!;
+  const rendered = await page.screenshot({ path: `${dir}/${name}-${viewport.width}.png`, animations: 'disabled' });
+  expect([rendered.readUInt32BE(16), rendered.readUInt32BE(20)], name).toEqual([viewport.width * 2, viewport.height * 2]);
+}
+
+/** A clipboard that keeps what it is given, or refuses every write. */
+async function answerClipboard(page: Page, answer: 'ok' | 'refused') {
+  await page.evaluate(result => {
+    const copies: string[] = [];
+    Object.assign(window, { watchCopies: copies });
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: (text: string) => {
+          if (result === 'refused') return Promise.reject(new DOMException('Write permission denied.', 'NotAllowedError'));
+          copies.push(text);
+          return Promise.resolve();
+        },
+        readText: () => Promise.resolve(''),
+      },
+    });
+  }, answer);
+}
+
+/** The scores' table: a header naming both leaders, then one row a score out of 10, the higher marked. */
+async function expectScores(verdict: Locator, names: readonly [string, string], scores: typeof winScores) {
+  const table = verdict.getByRole('table', { name: 'Scores' });
+  await expect(table.getByRole('columnheader')).toHaveText(['out of 10', ...names]);
+  const rows = table.getByRole('row');
+  await expect(rows).toHaveCount(5);
+  const axes = [['Survival', 'survival'], ['Prosperity', 'prosperity'], ['Morale', 'morale'], ['Innovation', 'innovation']] as const;
+  for (const [index, [label, axis]] of axes.entries()) {
+    const row = rows.nth(index + 1);
+    await expect(row.getByRole('rowheader')).toHaveText(label);
+    const [a, b] = [scores.a[axis], scores.b[axis]];
+    await expect(row.getByRole('cell')).toHaveText([
+      a > b ? `${a} higher` : String(a),
+      b > a ? `${b} higher` : String(b),
+    ]);
+  }
+}
+
+test('the pair verdict stays with its run and opens Reports', async ({ browser }, info) => {
+  test.setTimeout(480_000);
+  let visitor = 300 + info.retry * 24;
+  const outcome = (page: Page) => page.locator('#watch-verdict-outcome');
+
+  {
+    // Followed to its verdict on a wide screen (QA 9.1, 9.2, 9.3, 9.7, 9.8, 9.9, 9.11, 9.14, 9.16, 9.17).
+    const { page, context, runKey } = await openPair(browser, host, 1440, 'dark', visitor++);
+    try {
+      const watch = page.locator('#tabpanel-sim');
+      const line = page.getByRole('slider', { name: 'Run line' });
+      const verdict = verdictRegion(page);
+      for (let turn = 1; turn <= 6; turn++) await releaseTurn(page, runKey, turn);
+      await expect(line).toHaveAttribute('aria-valuenow', '6');
+      await expect(verdict.getByText('The verdict is on its way.', { exact: true })).toBeVisible();
+      await captureVerdict(page, 'verdict-pending-dark');
+      // The connection drops as the verdict is sent; the arrived turns stay readable.
+      await context.setOffline(true);
+      await releaseVerdict(page, runKey, {
+        winner: 'A', winnerName: pairNames[0], scores: winScores, verdictModel: 'gpt-4o-mini', decidingTurn: 3, reasoning: judgeReasoning,
+      });
+      await expect(watch.getByText('Turn 6: Ration the water for the greenhouse.', { exact: true }).first()).toBeAttached();
+      await context.setOffline(false);
+      await expect(verdict.getByRole('heading', { name: 'Aria Chen wins.', exact: true })).toBeVisible({ timeout: 30_000 });
+      await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
+      // A verdict that arrives on its own never takes focus.
+      await expect(outcome(page)).not.toBeFocused();
+      await expect(verdict.getByText('Judged by gpt-4o-mini', { exact: true })).toBeVisible();
+      await expect(verdict.getByText(/^Fiction\./)).toHaveCount(0);
+      await expectScores(verdict, pairNames, winScores);
+      await expect(verdict.getByRole('heading', { name: 'Where they split', exact: true })).toBeVisible();
+      await expect(verdict.getByText('TURN 3', { exact: true })).toBeVisible();
+      await expect(verdict.getByText('The reserve supplied the wells through the dust season.', { exact: true })).toBeVisible();
+      await expect(verdict.getByText('Stored water protected the colony.', { exact: true })).toBeVisible();
+      await expect(verdict.getByText('The second colony kept more water available.', { exact: true })).toBeVisible();
+      const reasoningKey = verdict.getByRole('button', { name: 'How the judge reasoned' });
+      await expect(reasoningKey).toHaveAttribute('aria-expanded', 'false');
+      await expect(verdict.getByText(/kept two more colonists alive/)).toBeHidden();
+      await captureVerdict(page, 'verdict-win-dark');
+      await reasoningKey.click();
+      await expect(reasoningKey).toHaveAttribute('aria-expanded', 'true');
+      const reasoning = verdict.getByText(/kept two more colonists alive/);
+      await expect(reasoning).toBeVisible();
+      await expect(reasoning.locator('xpath=ancestor-or-self::*[@data-ai-generated="true"][1]')).toHaveCount(1);
+      await captureVerdict(page, 'verdict-reasoning-dark');
+      // The end holds three keys and nothing more; one of them is filled.
+      for (const name of ['See the full report', 'Copy the verdict', 'Read all 6 turns at once']) {
+        await expect(verdict.getByRole('button', { name, exact: true })).toBeVisible();
+      }
+      await expect(watch.locator('[data-read-exception="primary-key-label"]')).toHaveCount(1);
+      await expect(page.getByRole('status', { name: 'Simulation verdict' })).toHaveCount(0);
+      expect(await watch.innerText()).not.toContain('AI-written');
+
+      await answerClipboard(page, 'ok');
+      await verdict.getByRole('button', { name: 'Copy the verdict', exact: true }).click();
+      const copyResult = verdict.getByRole('status', { name: 'Verdict copy result' });
+      await expect(copyResult).toHaveText('The verdict was copied as text.');
+      expect(await page.evaluate(() => (window as unknown as { watchCopies: string[] }).watchCopies)).toEqual([[
+        'Aria Chen wins.',
+        'Stored water protected the colony.',
+        'The second colony kept more water available.',
+        'Where they split (turn 3): The reserve supplied the wells through the dust season.',
+        'Scores out of 10, Aria Chen then Dietrich Voss:',
+        'Survival: 8, 6',
+        'Prosperity: 7, 7',
+        'Morale: 6, 8',
+        'Innovation: 9, 5',
+      ].join('\n')]);
+      await answerClipboard(page, 'refused');
+      await verdict.getByRole('button', { name: 'Copy the verdict', exact: true }).click();
+      await expect(copyResult).toHaveText('The browser refused to copy the verdict.');
+
+      await verdict.getByRole('button', { name: 'See the full report', exact: true }).click();
+      await expect(page).toHaveURL(/[?&]tab=reports\b/);
+      const banner = page.getByRole('status', { name: 'Simulation verdict' });
+      await expect(banner.locator('p')).toHaveText('The verdict is in: Aria Chen wins. See it on Watch.');
+      await captureVerdict(page, 'reports-return-dark');
+      await banner.getByRole('button', { name: 'See it on Watch', exact: true }).click();
+      await expect(page).toHaveURL(/[?&]tab=sim\b/);
+      await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
+      await expect(outcome(page)).toBeFocused();
+      await verdict.getByRole('button', { name: 'Read all 6 turns at once', exact: true }).click();
+      const back = watch.getByRole('button', { name: 'Back to one turn at a time', exact: true });
+      await expect(back).toBeVisible();
+      await back.click();
+      await expect(outcome(page)).toBeFocused();
+    } finally {
+      await page.request.post('/clear');
+      await context.close();
+    }
+  }
+
+  {
+    // A phone reader holds turn 3 while the verdict arrives (QA 9.4, 9.15).
+    const { page, context, runKey } = await openPair(browser, host, 390, 'dark', visitor++);
+    try {
+      const watch = page.locator('#tabpanel-sim');
+      const line = page.getByRole('slider', { name: 'Run line' });
+      const verdict = verdictRegion(page);
+      for (let turn = 1; turn <= 3; turn++) await releaseTurn(page, runKey, turn);
+      await expect(line).toHaveAttribute('aria-valuenow', '3');
+      await line.locator('[data-run-mark="3"]').click();
+      const heading = watch.locator('#watch-turn-heading');
+      await expect(heading).toBeFocused();
+      for (let turn = 4; turn <= 6; turn++) await releaseTurn(page, runKey, turn);
+      await releaseVerdict(page, runKey, { winner: 'A', winnerName: pairNames[0], scores: winScores, verdictModel: 'gpt-4o-mini', reasoning: judgeReasoning });
+      await expect(watch.getByText('The verdict is in. Press Latest to see it, or keep going and it follows turn 6.', { exact: true })).toBeVisible();
+      await expect(line).toHaveAttribute('aria-valuenow', '3');
+      await expect(heading).toBeFocused();
+      await expect(verdict).toHaveCount(0);
+      await captureVerdict(page, 'verdict-held-dark');
+      await watch.getByRole('button', { name: 'Latest', exact: true }).click();
+      await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
+      await expect(outcome(page)).toBeFocused();
+      await expect(verdict.getByRole('heading', { name: 'Aria Chen wins.', exact: true })).toBeVisible();
+      // On a phone the fold stands under Judged by, then the filled key, then the two plain keys under it.
+      const order = await Promise.all([
+        verdict.getByText('Judged by gpt-4o-mini', { exact: true }),
+        verdict.getByRole('button', { name: 'How the judge reasoned' }),
+        verdict.getByRole('button', { name: 'See the full report', exact: true }),
+        verdict.getByRole('button', { name: 'Copy the verdict', exact: true }),
+        verdict.getByRole('button', { name: 'Read all 6 turns at once', exact: true }),
+      ].map(async part => (await part.boundingBox())!));
+      for (let i = 1; i < order.length; i++) {
+        expect(order[i].y, `part ${i} stands under part ${i - 1}`).toBeGreaterThan(order[i - 1].y);
+      }
+      expect(order[2].width, 'See the full report spans the column').toBeGreaterThan(300);
+      expect(order[2].height).toBeGreaterThanOrEqual(48);
+      for (const part of [order[1], order[3], order[4]]) expect(part.height).toBeGreaterThanOrEqual(44);
+      await captureVerdict(page, 'verdict-win-dark');
+      // The replay goes back to turn 1, and the end mark returns to the verdict.
+      await watch.getByRole('button', { name: 'Play from turn 1', exact: true }).click();
+      await expect(line).toHaveAttribute('aria-valuenow', '1');
+      await line.locator('[data-run-mark="end"]').click();
+      await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
+      await expect(outcome(page)).toBeFocused();
+    } finally {
+      await page.request.post('/clear');
+      await context.close();
+    }
+  }
+
+  {
+    // A tie reads both columns of scores with no higher mark on an even row (QA 9.1 at a tie).
+    const { page, context, runKey } = await openPair(browser, host, 390, 'light', visitor++);
+    try {
+      const verdict = verdictRegion(page);
+      const tied = { a: { survival: 7, prosperity: 7, morale: 6, innovation: 8 }, b: { survival: 7, prosperity: 7, morale: 7, innovation: 7 } };
+      for (let turn = 1; turn <= 6; turn++) await releaseTurn(page, runKey, turn);
+      await releaseVerdict(page, runKey, { winner: 'tie', winnerName: 'Tie', scores: tied });
+      await expect(verdict.getByRole('heading', { name: 'A tie.', exact: true })).toBeVisible();
+      await expectScores(verdict, pairNames, tied);
+      await expect(verdict.getByText(/^Judged by/)).toHaveText('Judged by fixture-judge');
+      await captureVerdict(page, 'verdict-tie-light');
+    } finally {
+      await page.request.post('/clear');
+      await context.close();
+    }
+  }
+
+  for (const [phase, width, look] of [['verdict-failed', 1440, 'light'], ['verdict-skipped', 390, 'dark']] as const) {
+    // A failed judgment and a pair with judging turned off each end without a winner (QA 9.5).
+    const { page, context, runKey } = await openPair(browser, host, width, look, visitor++);
+    try {
+      const verdict = verdictRegion(page);
+      for (let turn = 1; turn <= 6; turn++) await releaseTurn(page, runKey, turn);
+      await release(page, runKey, phase);
+      await expect(page.getByRole('slider', { name: 'Run line' })).toHaveAttribute('aria-valuetext', 'Verdict');
+      await expect(verdict.getByRole('heading', { name: 'No verdict came back for this run.', exact: true })).toBeVisible();
+      const figures = verdict.getByRole('table', { name: 'Final figures' });
+      await expect(figures.getByRole('columnheader')).toHaveText(['Final figures', ...pairNames]);
+      expect(await figures.getByRole('row').count()).toBeGreaterThan(1);
+      await expect(verdict.getByRole('button', { name: 'See the full report', exact: true })).toBeVisible();
+      await expect(verdict.getByRole('button', { name: 'Copy the verdict' })).toHaveCount(0);
+      await expect(verdict.getByText(/ wins\.$/)).toHaveCount(0);
+      await captureVerdict(page, `${phase}-${look}`);
+      await openTab(page, 'reports');
+      const banner = page.getByRole('status', { name: 'Simulation verdict' });
+      await expect(banner.locator('p')).toHaveText('No verdict came back for this run. See it on Watch.');
+      await expect(page.getByText('Verdict LLM call failed', { exact: false })).toHaveCount(0);
+    } finally {
+      await page.request.post('/clear');
+      await context.close();
+    }
+  }
+});
+
+test('the verdict keeps its run’s fiction note and reads each recorded field on its own', async ({ browser }, info) => {
+  test.setTimeout(360_000);
+  let visitor = 340 + info.retry * 12;
+  for (const [scenario, note, winner] of [
+    ['t2d-glp1-protocol', 'Fiction. Not medical advice.', 'Dr. Marcus Reinhardt'],
+    ['corporate-quarterly', 'Fiction. Not financial advice.', 'Priya Kapoor'],
+  ] as const) {
+    // QA 9.6: the note stands under the outcome, and stays with the run once the visitor switches scenarios.
+    const { page, context, runKey } = await openPair(browser, host, 1440, 'dark', visitor++, 'reduce', false, false, scenario);
+    try {
+      const verdict = verdictRegion(page);
+      await releaseTurn(page, runKey, 1);
+      await releaseVerdict(page, runKey, { winner: 'A', winnerName: winner });
+      const heading = verdict.getByRole('heading', { name: `${winner} wins.`, exact: true });
+      await expect(heading).toBeVisible();
+      const fiction = verdict.getByText(note, { exact: true });
+      await expect(fiction).toBeVisible();
+      expect((await fiction.boundingBox())!.y).toBeGreaterThan((await heading.boundingBox())!.y);
+      await captureVerdict(page, `verdict-${scenario}-dark`);
+      if (scenario !== 't2d-glp1-protocol') continue;
+      let id = '';
+      await expect.poll(async () => {
+        const { sessions } = await (await page.request.get('/sessions')).json() as { sessions: Array<{ id: string; leaderA?: string }> };
+        id = sessions.find(session => session.leaderA === winner)?.id ?? '';
+        return id;
+      }, { timeout: 30_000 }).not.toBe('');
+      expect((await context.request.post('/scenario/switch', { data: { id: 'mars-genesis' } })).ok()).toBe(true);
+      await page.goto(`/sim?replay=${encodeURIComponent(id)}&tab=sim`);
+      await expect(page.getByRole('slider', { name: 'Run line' })).toHaveAttribute('aria-valuetext', 'Verdict', { timeout: 30_000 });
+      await expect(verdict.getByRole('heading', { name: `${winner} wins.`, exact: true })).toBeVisible();
+      await expect(verdict.getByText(note, { exact: true })).toBeVisible();
+    } finally {
+      await page.request.post('/clear');
+      await context.close();
+    }
+  }
+
+  // Saved pairs: each optional field stands or falls on its own.
+  const saved = await browser.newContext({ baseURL: host, viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', deviceScaleFactor: 2 });
+  try {
+    const page = await saved.newPage();
+    await page.goto('/sim?tab=sim');
+    await waitForRunConnection(page);
+    const reject = page.getByRole('button', { name: 'Reject all', exact: true });
+    if (await reject.isVisible()) await reject.click();
+    const verdict = verdictRegion(page);
+    const recorded = (fields: Record<string, unknown>, omit: string[] = []) => {
+      const recording = watchPairReplay(3);
+      const next: Record<string, unknown> = { ...recording.verdict, ...fields };
+      for (const field of omit) delete next[field];
+      return { ...recording, verdict: next };
+    };
+    for (const [decidingTurn, shown] of [[0, null], [1, 'TURN 1'], [3, 'TURN 3'], [4, null], [1.5, null]] as const) {
+      await loadPairRecording(page, recorded({ decidingTurn, reasoning: judgeReasoning }));
+      await expect(verdict.getByText('The reserve supplied the wells through the dust season.', { exact: true })).toBeVisible();
+      await expect(verdict.getByText(/^TURN \d+$/)).toHaveCount(shown ? 1 : 0);
+      if (shown) await expect(verdict.getByText(shown, { exact: true })).toBeVisible();
+    }
+    // No reasoning, blank reasoning and no model each leave only their own part out.
+    await loadPairRecording(page, recorded({ verdictModel: 'gpt-4o-mini' }, ['reasoning']));
+    await expect(verdict.getByRole('button', { name: 'How the judge reasoned' })).toHaveCount(0);
+    await expect(verdict.getByText('Judged by gpt-4o-mini', { exact: true })).toBeVisible();
+    await loadPairRecording(page, recorded({ reasoning: '   ' }));
+    await expect(verdict.getByRole('button', { name: 'How the judge reasoned' })).toHaveCount(0);
+    await loadPairRecording(page, recorded({ reasoning: judgeReasoning }, ['verdictModel']));
+    await expect(verdict.getByText(/^Judged by/)).toHaveCount(0);
+    await expect(verdict.getByRole('button', { name: 'How the judge reasoned' })).toBeVisible();
+    // Another saved run with the same winner starts with nothing copied.
+    await answerClipboard(page, 'ok');
+    await verdict.getByRole('button', { name: 'Copy the verdict', exact: true }).click();
+    await expect(verdict.getByRole('status', { name: 'Verdict copy result' })).toHaveText('The verdict was copied as text.');
+    await loadPairRecording(page, recorded({ reasoning: judgeReasoning }, ['verdictModel']));
+    await expect(verdict.getByRole('heading', { name: 'Dietrich Voss wins.', exact: true })).toBeVisible();
+    await expect(verdict.getByRole('status', { name: 'Verdict copy result' })).toHaveText('');
+
+    // QA 9.10: the longest headline the schema takes wraps whole at 320 px; 200% text keeps three columns.
+    const headline = 'Warming winds and widespread wildfires overwhelmed Mars while reserves dwindled.';
+    expect(headline).toHaveLength(80);
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.evaluate(() => localStorage.setItem('paracosm-theme', 'light'));
+    await page.reload();
+    await waitForRunConnection(page);
+    await loadPairRecording(page, recorded({ headline }));
+    const title = verdict.getByText(headline, { exact: true });
+    await expect(title).toBeVisible();
+    const box = (await title.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(320);
+    expect(box.height, 'the headline wraps').toBeGreaterThan(40);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await captureVerdict(page, 'verdict-long-headline-light');
+    await scaleText(page, 2);
+    await settle(page.locator('body'));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    const rows = verdict.getByRole('table', { name: 'Scores' }).getByRole('row');
+    for (let i = 1; i < 5; i++) await expect(rows.nth(i).getByRole('cell')).toHaveCount(2);
+    expect(await verdict.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+  } finally {
+    await saved.close();
+  }
+});
+
+test('the turn and the verdict set each type role in one face, size and weight', async ({ browser }, info) => {
+  test.setTimeout(240_000);
+  const { page, context, runKey } = await openPair(browser, host, 1440, 'dark', 380 + info.retry * 4);
+  try {
+    const watch = page.locator('#tabpanel-sim');
+    const line = page.getByRole('slider', { name: 'Run line' });
+    const seen = new Map<string, Set<string>>();
+    const read = async (state: string) => {
+      for (const width of [390, 1440]) {
+        await page.setViewportSize({ width, height: pictureHeight(width) });
+        await settle(page.locator('body'));
+        const found = await watch.locator('[data-type-role]').evaluateAll(nodes => nodes
+          .filter(node => node.getClientRects().length > 0)
+          .map(node => {
+            const style = getComputedStyle(node);
+            return { role: node.getAttribute('data-type-role')!, type: `${style.fontFamily} | ${style.fontSize} | ${style.fontWeight}` };
+          }));
+        expect(found.length, `${state} at ${width}px`).toBeGreaterThan(0);
+        for (const { role, type } of found) seen.set(role, (seen.get(role) ?? new Set()).add(type));
+        // One hierarchy: the run's heading, then the turn or the outcome, then their sections.
+        const levels = await watch.evaluate(root => Array.from(root.querySelectorAll('h1, h2, h3, h4, h5, h6'))
+          .filter(heading => heading.getClientRects().length > 0)
+          .map(heading => Number(heading.tagName[1])));
+        expect(levels[0], `${state} at ${width}px`).toBe(2);
+        for (let i = 1; i < levels.length; i++) {
+          expect(levels[i] - Math.max(...levels.slice(0, i)), `${state} at ${width}px skips no heading level`).toBeLessThanOrEqual(1);
+        }
+      }
+    };
+    for (let turn = 1; turn <= 3; turn++) await releaseTurn(page, runKey, turn);
+    await expect(line).toHaveAttribute('aria-valuenow', '3');
+    await read('turn 3');
+    await line.locator('[data-run-mark="1"]').click();
+    await expect(line).toHaveAttribute('aria-valuenow', '1');
+    await read('turn 1, three crises');
+    for (let turn = 4; turn <= 6; turn++) await releaseTurn(page, runKey, turn);
+    await releaseVerdict(page, runKey, { winner: 'A', winnerName: pairNames[0], scores: winScores, verdictModel: 'gpt-4o-mini', decidingTurn: 3, reasoning: judgeReasoning });
+    await watch.getByRole('button', { name: 'Latest', exact: true }).click();
+    await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
+    await read('verdict');
+    const roles = [...seen.keys()].sort();
+    expect(roles).toEqual(expect.arrayContaining([
+      'body', 'decision', 'event-title', 'figure', 'headline', 'label', 'leader-name', 'outcome', 'quiet', 'section-heading', 'turn-title',
+    ]));
+    for (const role of roles) {
+      const types = [...seen.get(role)!];
+      expect(types, `${role} has one face, size and weight`).toHaveLength(1);
+      const mono = role === 'label' || role === 'figure';
+      expect(types[0], `${role} face`).toMatch(mono ? /^"?JetBrains Mono/ : /^"?Inter/);
+    }
+  } finally {
+    await page.request.post('/clear');
+    await context.close();
   }
 });

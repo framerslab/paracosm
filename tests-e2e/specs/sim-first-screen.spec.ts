@@ -3231,8 +3231,8 @@ screenTest('a dismissed banner returns for a new run with the same winner and he
     const nextKey = await launchFromSettings(page);
     expect(nextKey).not.toBe(firstKey);
     await openTab(page, 'reports');
-    await expect(banner.getByText('Priya Kapoor wins', { exact: true })).toBeVisible();
-    await expect(banner.getByRole('button', { name: 'Priya ships a cleaner model' })).toBeVisible();
+    await expect(banner.locator('p')).toHaveText('The verdict is in: Priya Kapoor wins. See it on Watch.');
+    await expect(banner.getByRole('button', { name: 'See it on Watch', exact: true })).toBeVisible();
   } finally {
     await page.request.post(`${SERVER}/clear`).catch(() => undefined);
   }

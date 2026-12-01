@@ -19,7 +19,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, symlinkSync, lstatSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, mkdirSync, symlinkSync, lstatSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -27,6 +27,7 @@ import {
   type Frame,
 } from './helpers/run-server.js';
 import type { Visitor } from './helpers/visitor.js';
+import { BUNDLED_FICTION_NOTES } from '../../src/dashboard/src/components/sim/fiction-notes.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -403,6 +404,41 @@ test('the opening frame names who pays by the hosting mode, never by the day lim
       }
     }, { runner: held.runner, ...options });
   }
+});
+
+test("the opening frame carries the run scenario's fiction note, and none for a scenario without one", async () => {
+  // The verdict reads its run's own note, so a visitor who switches
+  // scenarios after Start still sees the note of the run they watch.
+  for (const [scenario, note] of [
+    [readScenario('t2d-glp1-protocol.json'), 'Fiction. Not medical advice.'],
+    [readScenario('corporate-quarterly.json'), 'Fiction. Not financial advice.'],
+    [mars, undefined],
+  ] as const) {
+    const held = heldRun();
+    await withVisitors(async ({ cookied }) => {
+      const visitor = cookied();
+      const stream = await openStream(visitor);
+      try {
+        const run = await setup(visitor, settingsBody(scenario));
+        assert.equal(run.status, 200, JSON.stringify(run.answer));
+        const opening = await stream.next(frame => frame.event === 'active_scenario', 'opening run');
+        assert.equal(opening.data.fictionNote, note, scenario.id);
+        assert.equal(Object.hasOwn(opening.data, 'fictionNote'), note !== undefined, scenario.id);
+        assert.equal(openings(await readReplay(visitor))[0]?.data.fictionNote, note, `${scenario.id} replay`);
+        (await waitFor(() => held.runs[0], 'runner')).release();
+      } finally {
+        stream.close();
+      }
+    }, { runner: held.runner });
+  }
+});
+
+test("the page's notes for recordings made before the opening frame carried one match the bundled scenarios", () => {
+  const bundled = Object.fromEntries(readdirSync(new URL('../../scenarios/', import.meta.url)).filter(file => file.endsWith('.json'))
+    .map(file => readScenario(file) as unknown as { id: string; labels?: { fictionNote?: string } })
+    .filter(scenario => scenario.labels?.fictionNote)
+    .map(scenario => [scenario.id, scenario.labels!.fictionNote]));
+  assert.deepEqual(BUNDLED_FICTION_NOTES, bundled);
 });
 
 test('named Stop retains a finished run and leaves ordinary Clear available', async () => {

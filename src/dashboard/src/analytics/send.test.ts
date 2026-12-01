@@ -185,3 +185,25 @@ test('Watch entry, Stop and end use measure and record consent only', () => {
       ? events.map(([name]) => ['event', name]) : []);
   }
 });
+
+test('the pair verdict measures its judge fold and copy, and records its report key', () => {
+  for (const choices of [null, [], ['count'], ['record'], ['measure'], ['count', 'measure', 'record']] as Array<Purpose[] | null>) {
+    const page = browser(choices);
+    sendEvent('watch_fold', { fold: 'judge' }, page.window);
+    sendEvent('watch_copy', { result: 'copied' }, page.window);
+    sendEvent('watch_copy', { result: 'refused' }, page.window);
+    sendEvent('watch_report_open', { from: 'verdict' }, page.window);
+    // Values outside the fixed lists, and extra fields, never leave the page.
+    sendEvent('watch_copy', { result: 'copied', text: 'Aria Chen wins.' }, page.window);
+    sendEvent('watch_copy', { result: 'partly' }, page.window);
+    sendEvent('watch_report_open', { from: 'banner' }, page.window);
+    assert.deepEqual(page.posts, []);
+    assert.deepEqual(page.measures, choices?.includes('measure') ? [
+      ['event', 'watch_fold', { fold: 'judge', ...context }],
+      ['event', 'watch_copy', { result: 'copied', ...context }],
+      ['event', 'watch_copy', { result: 'refused', ...context }],
+      ['event', 'watch_report_open', { from: 'verdict', ...context }],
+    ] : []);
+    assert.deepEqual(page.recordings, choices?.includes('record') ? [['event', 'watch_report_open']] : []);
+  }
+});

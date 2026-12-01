@@ -42,7 +42,7 @@ async function openPair(page: Page, look: 'light' | 'dark') {
 
 for (const width of [320, 390, 640, 800]) {
   for (const look of ['light', 'dark'] as const) {
-    test(`the longest stored verdict fits in the banner at ${width}px in ${look}`, async ({ page }) => {
+    test(`the longest stored verdict wraps whole on Watch and Reports carries its return at ${width}px in ${look}`, async ({ page }) => {
       const leader = `Verdict headline ${width} ${look}`;
       const headline = 'Warming winds and widespread wildfires overwhelmed Mars while reserves dwindled.';
       expect(headline).toHaveLength(80);
@@ -61,24 +61,28 @@ for (const width of [320, 390, 640, 800]) {
       expect(await replay.text()).toContain(JSON.stringify(headline));
 
       await expect(page.getByRole('status', { name: 'Simulation verdict' })).toHaveCount(0);
-      await openTab(page, 'reports');
-      const banner = page.getByRole('status', { name: 'Simulation verdict' });
-      const title = banner.getByText(headline, { exact: true });
+      const verdict = page.locator('#tabpanel-sim').getByRole('region', { name: 'Verdict', exact: true });
+      const title = verdict.getByText(headline, { exact: true });
       await expectMark(title);
       await expectQuietPage(page);
       const notifications = page.getByRole('status', { name: 'Notifications' });
       await expect(notifications.getByRole('button', { name: 'Dismiss', exact: true })).toHaveCount(0, { timeout: 20_000 });
-      await settle(banner);
+      await settle(verdict);
       expect(await title.evaluate(element => {
-        const button = element.closest('button')!.getBoundingClientRect();
+        const column = element.closest('section')!.getBoundingClientRect();
         const range = document.createRange();
         range.selectNodeContents(element);
         return [...range.getClientRects()].every(rect =>
-          rect.left >= button.left - 1 && rect.right <= button.right + 1
-          && rect.top >= button.top - 1 && rect.bottom <= button.bottom + 1
+          rect.left >= column.left - 1 && rect.right <= column.right + 1
           && rect.left >= 0 && rect.right <= document.documentElement.clientWidth,
         );
-      }), 'the whole headline fits inside the button and viewport').toBe(true);
+      }), 'the whole headline wraps inside the verdict and viewport').toBe(true);
+      await openTab(page, 'reports');
+      const banner = page.getByRole('status', { name: 'Simulation verdict' });
+      const line = banner.locator('p');
+      await expect(line).toHaveText(`The verdict is in: ${leader} wins. See it on Watch.`);
+      await expect(banner.getByText(headline, { exact: true })).toHaveCount(0);
+      expect(await line.evaluate(element => element.getBoundingClientRect().right <= document.documentElement.clientWidth + 1)).toBe(true);
       await page.screenshot({
         path: `test-pictures/sim-first-screen/verdict-banner/${width}-${look}.png`,
         animations: 'disabled',
@@ -88,7 +92,7 @@ for (const width of [320, 390, 640, 800]) {
   }
 }
 
-test('a long winner name leaves every word of the verdict headline whole at 800px', async ({ page }) => {
+test('a long winner name leaves every word of the verdict headline and its return line whole at 800px', async ({ page }) => {
   const leader = 'Verdict headline beside a winner name of some length';
   const headline = 'Warming winds and widespread wildfires overwhelmed Mars while reserves dwindled.';
   await page.setViewportSize({ width: 800, height: 844 });
@@ -101,13 +105,12 @@ test('a long winner name leaves every word of the verdict headline whole at 800p
   await openPair(page, 'light');
   await expect(page.getByRole('status', { name: /^Simulation status: Complete\./ })).toBeVisible();
   await expect(page.getByRole('status', { name: 'Simulation verdict' })).toHaveCount(0);
-  await openTab(page, 'reports');
-  const banner = page.getByRole('status', { name: 'Simulation verdict' });
-  await expect(banner.getByText(leader + ' wins', { exact: true })).toBeVisible();
-  const title = banner.getByText(headline, { exact: true });
+  const verdict = page.locator('#tabpanel-sim').getByRole('region', { name: 'Verdict', exact: true });
+  await expect(verdict.getByRole('heading', { name: `${leader} wins.`, exact: true })).toBeVisible();
+  const title = verdict.getByText(headline, { exact: true });
   await expectMark(title);
-  await settle(banner);
-  const broken = await title.evaluate(element => {
+  await settle(verdict);
+  const brokenWords = (element: Element) => {
     const words: string[] = [];
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -119,8 +122,14 @@ test('a long winner name leaves every word of the verdict headline whole at 800p
       }
     }
     return words;
-  });
-  expect(broken, 'no word of the headline breaks across lines').toEqual([]);
+  };
+  expect(await title.evaluate(brokenWords), 'no word of the headline breaks across lines').toEqual([]);
+  await openTab(page, 'reports');
+  const banner = page.getByRole('status', { name: 'Simulation verdict' });
+  const line = banner.locator('p');
+  await expect(line).toHaveText(`The verdict is in: ${leader} wins. See it on Watch.`);
+  await settle(banner);
+  expect(await line.evaluate(brokenWords), 'no word of the return line breaks across lines').toEqual([]);
   await banner.screenshot({ path: 'test-pictures/sim-first-screen/ai-marks/verdict-long-winner-800.png', animations: 'disabled' });
 });
 
@@ -764,7 +773,7 @@ for (const width of [390, 1280]) {
   });
 }
 
-test('Watch, the event log and the verdict dialog each expose ownership on the displayed passage', async ({ page }) => {
+test('Watch, the event log and the Reports verdict each expose ownership on the displayed passage', async ({ page }) => {
   await openPair(page, 'dark');
   await readLastTurn(page);
   const decision = page.getByText('Keep a reserve of water.', { exact: true }).filter({ visible: true }).first();
@@ -774,13 +783,12 @@ test('Watch, the event log and the verdict dialog each expose ownership on the d
 
   await page.getByRole('slider', { name: 'Run line' }).press('End');
   await expectMark(page.getByText('The reserve carried the crew.', { exact: true }).filter({ visible: true }).first());
+  await expectMark(page.locator('#tabpanel-sim').getByRole('region', { name: 'Verdict', exact: true })
+    .getByText('Stored water protected the new crops.', { exact: true }));
   await openTab(page, 'reports');
-  await page.getByRole('button', { name: /View Full Verdict/ }).click();
-  const verdict = page.getByRole('dialog', { name: 'Simulation verdict' });
-  await expectMark(verdict.getByText('Stored water protected the new crops.', { exact: true }));
+  const verdict = page.locator('#tabpanel-reports');
+  await expectMark(verdict.getByText('Stored water protected the new crops.', { exact: true }).first());
   await expect(page.locator(meta)).toHaveCount(1);
-  await verdict.getByRole('button', { name: 'Close verdict' }).click();
-  await expect(verdict).toBeHidden();
 
   await openTab(page, 'settings');
   await page.getByRole('tab', { name: 'Event Log', exact: true }).click();

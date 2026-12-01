@@ -408,6 +408,7 @@ test('POST /api/event limits the addresses of one IPv6 /64 together, and forward
 
 test('the count endpoint does not forward Watch disclosures', () => {
   assert.equal(countedEvent(JSON.stringify({ n: 'watch_fold', u: '/sim', p: { fold: 'crisis' } })), null);
+  assert.equal(countedEvent(JSON.stringify({ n: 'watch_fold', u: '/sim', p: { fold: 'judge' } })), null);
 });
 
 test('the count endpoint does not forward Watch run actions or impressions', () => {
@@ -415,6 +416,8 @@ test('the count endpoint does not forward Watch run actions or impressions', () 
     ['watch_view', { size: 'pair', state: 'saved' }],
     ['watch_stop', { step: 'asked' }],
     ['watch_end_seen', { kind: 'pair', reached: 'following' }],
+    ['watch_copy', { result: 'copied' }],
+    ['watch_report_open', { from: 'verdict' }],
   ]) {
     assert.equal(countedEvent(JSON.stringify({ n, u: '/sim', p })), null);
   }

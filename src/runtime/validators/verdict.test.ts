@@ -50,3 +50,23 @@ test('VerdictSchema requires headline', () => {
   const { headline: _, ...noHeadline } = validVerdict;
   assert.equal(VerdictSchema.safeParse(noHeadline).success, false);
 });
+
+test('VerdictSchema keeps an optional deciding turn and reads a verdict without one', () => {
+  const withTurn = VerdictSchema.safeParse({ ...validVerdict, decidingTurn: 3 });
+  assert.equal(withTurn.success, true);
+  assert.equal(withTurn.success && withTurn.data.decidingTurn, 3);
+  const without = VerdictSchema.safeParse(validVerdict);
+  assert.equal(without.success, true);
+  assert.equal(without.success && without.data.decidingTurn, undefined);
+});
+
+test('VerdictSchema never loses a valid winner and scores over a malformed deciding turn', () => {
+  // The judge range-checks the turn against the run; the schema must not
+  // fail the whole verdict on a turn of 0 or a fraction.
+  for (const decidingTurn of [0, 2.5, -1, 99]) {
+    const parsed = VerdictSchema.safeParse({ ...validVerdict, decidingTurn });
+    assert.equal(parsed.success, true, String(decidingTurn));
+    assert.equal(parsed.success && parsed.data.winner, 'A');
+    assert.deepEqual(parsed.success && parsed.data.scores, validScores);
+  }
+});

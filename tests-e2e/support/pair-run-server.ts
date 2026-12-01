@@ -107,8 +107,25 @@ if (scripted) {
           run.broadcast('complete', { aborted: true });
           run.finish?.();
         } else if (phase === 'verdict') {
-          run.broadcast('verdict', watchPairVerdict(run.names));
+          // `verdict` lays its JSON fields over the stub verdict, and `omit`
+          // names the fields a verdict leaves out, as an older one does.
+          const verdict: Record<string, unknown> = {
+            ...watchPairVerdict(run.names),
+            ...JSON.parse(url.searchParams.get('verdict') ?? '{}') as Record<string, unknown>,
+          };
+          for (const field of (url.searchParams.get('omit') ?? '').split(',').filter(Boolean)) delete verdict[field];
+          run.broadcast('verdict', verdict);
           run.broadcast('complete', { timestamp: '2026-11-27T17:00:00.000Z' });
+          run.finish?.();
+        } else if (phase === 'verdict-failed') {
+          // The judge's call failed, as judgePair in src/cli/pair-runner.ts reports it.
+          run.broadcast('verdict_skipped', { mode: 'pair', reason: 'generation_failed', detail: 'Fixture judge refused the request' });
+          run.broadcast('complete', { timestamp: '2026-11-27T17:00:00.000Z' });
+          run.finish?.();
+        } else if (phase === 'verdict-skipped') {
+          // A pair whose economics profile skips the verdict ends with this
+          // frame alone, as src/cli/pair-runner.ts sends it.
+          run.broadcast('complete', { timestamp: '2026-11-27T17:00:00.000Z', verdictSkipped: true, economicsProfile: 'deterministic_first' });
           run.finish?.();
         } else {
           res.writeHead(400).end();
