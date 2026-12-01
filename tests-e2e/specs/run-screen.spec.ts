@@ -1209,7 +1209,7 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
       await captureVerdict(page, 'verdict-pending-dark');
       // Read the last decision while offline, before the fixture sends the verdict.
       await context.setOffline(true);
-      await expect(watch.getByText(/^You are offline\./)).toBeVisible();
+      await expect(watch.getByText('You are offline. Turns that arrive while you are away show when you are back.')).toBeVisible();
       await expect(watch.getByText('Turn 6: Ration the water for the greenhouse.', { exact: true }).first()).toBeAttached();
       await releaseVerdict(page, runKey, {
         winner: 'A', winnerName: pairNames[0], scores: winScores, verdictModel: 'gpt-4o-mini', decidingTurn: 3, reasoning: judgeReasoning,
@@ -1484,6 +1484,7 @@ test('the verdict keeps its run’s fiction note and reads each recorded field o
     expect(box.x + box.width).toBeLessThanOrEqual(320);
     expect(box.height, 'the headline wraps').toBeGreaterThan(40);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await title.scrollIntoViewIfNeeded();
     await captureVerdict(page, 'verdict-long-headline-light');
     await scaleText(page, 2);
     await settle(page.locator('body'));
