@@ -617,3 +617,20 @@
   :global([data-type-role='quiet']) { font: var(--watch-type-quiet); color: var(--text-2); }
   :global([data-type-role='figure']) { font: var(--watch-type-figure); font-variant-numeric: tabular-nums; }
 }
+
+// Leave space after the Watch frame for finish notices without covering
+// the result or obscuring Latest while the reader holds an earlier turn.
+:global(#root:has(> [data-inline-watch-notices])) {
+  display: flex;
+  flex-direction: column;
+  block-size: 100dvh;
+}
+
+:global(#root > [data-inline-watch-notices]) { flex: 1 1 auto; min-block-size: 0; }
+
+:global(#root:has(> [data-inline-watch-notices]) > [aria-label='Notifications']) {
+  position: static !important;
+  flex: none;
+  inline-size: 100%;
+  margin-inline: auto;
+}

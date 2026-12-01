@@ -294,6 +294,8 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
 
   const pairBody = (
     <Fragment key="pair">
+      {!showingStack && atEnd && pairVerdict()}
+      {!showingStack && verdictPending && pairVerdict(true)}
       {showingStack ? <>
         <WatchGridPanels state={state} place={place} onSelectPlace={selectPlace} turn={turn} paused={paused} />
         <button type="button" id="watch-back-to-one" className={styles.watchKey} onClick={atEnd ? focusVerdict : focusTurn}>
@@ -306,7 +308,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
           />)}
         </div>
         <div className={`${styles.turnRows} ${styles.watchHistory}`}><TurnGrid state={state} /></div>
-      </> : atEnd ? pairVerdict() : <PairTurn
+      </> : (!atEnd || !verdict) && <PairTurn
         key={`${shownRun}:${turn}`}
         turn={turn} maxTurns={state.maxTurns} data={data} place={place}
         noun={scenario.labels.eventNounSingular ?? 'crisis'}
@@ -319,9 +321,8 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
           event.preventDefault();
           openReportTurn(reportHref);
         } : undefined}
-        grid={finalGrid}
+        grid={atEnd ? undefined : finalGrid}
       />}
-      {!showingStack && verdictPending && pairVerdict(true)}
       {!showingStack && !atEnd && readerStopped && <button type="button" className={styles.watchKey} onClick={() => {
         sendEvent('watch_report_open', { from: 'verdict' });
         onOpenReport();
@@ -529,7 +530,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
 
       {/* Re-run-with-seed+1 epilogue. Extracted to its own file in F4
           batch 2 to satisfy audit finding F8 (modular concerns). */}
-      <RerunPanel enabled={state.isComplete && !state.isRunning} />
+      <RerunPanel enabled={state.isComplete && !state.isRunning && !(atEnd && verdict)} />
 
       {/* Drill-in surface for constellation / actor-table clicks. For
           5+ actor runs the dock keeps the report open while the user
