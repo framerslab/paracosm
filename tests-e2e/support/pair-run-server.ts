@@ -110,6 +110,11 @@ if (scripted) {
           run.broadcast('verdict', watchPairVerdict(run.names));
           run.broadcast('complete', { timestamp: '2026-11-27T17:00:00.000Z' });
           run.finish?.();
+        } else if (phase === 'verdict-skipped') {
+          // A pair whose economics profile skips the verdict ends with this
+          // frame alone, as src/cli/pair-runner.ts sends it.
+          run.broadcast('complete', { timestamp: '2026-11-27T17:00:00.000Z', verdictSkipped: true, economicsProfile: 'deterministic_first' });
+          run.finish?.();
         } else {
           res.writeHead(400).end();
           return;

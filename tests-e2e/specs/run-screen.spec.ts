@@ -328,6 +328,16 @@ test('one playhead follows the pair from Watch into Viz', async ({ browser }, in
 
     await openTab(page, 'viz');
     await expect(fields(page.locator('#tabpanel-viz'), 3)).toHaveCount(2);
+    // Turn 4 brought the first colony's snapshot alone. Stepped to it in Viz,
+    // the turn's comparison reads the two colonies its grids draw.
+    const highlight = page.locator('#tabpanel-viz [data-turn]');
+    await expect(highlight).toHaveAttribute('data-turn', '3');
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press('ArrowRight');
+    await expect(highlight).toHaveAttribute('data-turn', '4');
+    await expect(highlight).not.toContainText('Awaiting first turn snapshot');
+    await page.keyboard.press('ArrowLeft');
+    await expect(highlight).toHaveAttribute('data-turn', '3');
     await openTab(page, 'sim');
     await turn(3);
     await expect(mark(3)).toHaveAttribute('data-selected', 'true');
@@ -467,6 +477,9 @@ test('one playhead follows the pair from Watch into Viz', async ({ browser }, in
     await loadPairRecording(page, watchPairReplay(3, true));
     await expect(line.locator('[data-run-mark="3"]')).toHaveAttribute('data-interrupted', 'true');
     await expect(line.locator('[data-run-mark]')).toHaveCount(3);
+    // A recording of a reader's Stop says so, not that the server interrupted it.
+    await expect(page.getByText('You stopped the run at turn 3.', { exact: true })).toBeVisible();
+    await expect(page.getByText(/the server interrupted it/)).toHaveCount(0);
     await expect(line).toHaveAttribute('aria-valuenow', '3');
     await line.press('ArrowLeft');
     await expect(line).toHaveAttribute('aria-valuenow', '2');
@@ -654,6 +667,39 @@ test('a stopped turn says what never came, and a phone heads the shown colony’
     await expect(line).toHaveAttribute('aria-valuenow', '2');
     await expect(watch.getByText('Deciding…', { exact: true })).toHaveCount(0);
     await expect(watch.getByText('The run stopped before this decision.', { exact: true }).filter({ visible: true }).first()).toBeVisible();
+
+    // The saved file keeps the Stop: reopened, the run reads as stopped at
+    // its last turn, with no verdict mark at the end of its line.
+    await page.getByRole('button', { name: 'Open run actions menu' }).click();
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('menuitem', { name: 'Save', exact: true }).click(),
+    ]);
+    const recording = JSON.parse(await readFile(await download.path(), 'utf8')) as ReturnType<typeof watchPairReplay>;
+    await loadPairRecording(page, recording);
+    await expect(line.locator('[data-run-mark="end"]')).toHaveCount(0);
+    await expect(line.locator('[data-run-mark="2"]')).toHaveAttribute('data-interrupted', 'true');
+    await expect(page.getByText('You stopped the run at turn 2.', { exact: true })).toBeVisible();
+  } finally {
+    await page.request.post('/clear');
+    await context.close();
+  }
+});
+
+test('a pair that ends without a verdict reaches the end of its line', async ({ browser }, info) => {
+  const { page, context, runKey } = await openPair(browser, host, 1440, 'light', 70 + info.retry * 2);
+  try {
+    const line = page.getByRole('slider', { name: 'Run line' });
+    for (const turn of [1, 6]) {
+      await release(page, runKey, 'crisis', turn);
+      await release(page, runKey, 'decisions', turn);
+    }
+    await expect(line).toHaveAttribute('aria-valuenow', '6');
+    await release(page, runKey, 'verdict-skipped', 6);
+    await expect(page.getByText('The run is over.', { exact: true })).toBeVisible();
+    await expect(line.locator('[data-run-mark="end"]')).toHaveAttribute('data-arrived', 'true');
+    await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
+    await expect(page.locator('#tabpanel-sim').getByText('No verdict came back for this run.', { exact: true })).toBeVisible();
   } finally {
     await page.request.post('/clear');
     await context.close();
