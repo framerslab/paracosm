@@ -1,8 +1,8 @@
 /**
  * The landing page below its first screen: a fold's fragment, the uses held
  * one open at a time, the examples' tabs and the phone's examples key, Copy
- * on the examples and on the install fields, the comparison's switch on a
- * phone and the system diagram's fold.
+ * on the examples and on the install fields, Bring your own what-if's field,
+ * the comparison's switch on a phone and the system diagram's fold.
  *
  * Every fold is the browser's own disclosure, so each opens with scripts
  * off and every example stands one under another; this script adds what a
@@ -327,6 +327,60 @@
       try { doc.dispatchEvent(new CustomEvent('paracosm:landing-event', { detail: detail })); } catch (error) { /* the count is optional */ }
     });
   });
+
+  // ------------------------------------------------- bring your own what-if
+
+  // The form is a plain GET to /sim with tab=quickstart and the prompt, so it
+  // works with scripts off: the browser holds an empty field and maxlength
+  // holds the text to 4,000 characters, since Quickstart reads the prompt from
+  // the address with no limit of its own. With scripts on, an empty field
+  // says why it does not send and keeps focus, longer text is cut where the
+  // visitor sees it, a counter shows near the limit, and Ctrl or Cmd and
+  // Enter sends as the key does. assets/landing-replay.js counts a send.
+  (function () {
+    var form = doc.querySelector('form.lp-own');
+    var field = form && form.querySelector('textarea[name="prompt"]');
+    var note = form && form.querySelector('.lp-own-note');
+    var count = form && form.querySelector('.lp-own-count');
+    if (!form || !field || !note || !count) return;
+    var most = Number(field.getAttribute('maxlength')) || 4000;
+    var near = Math.floor(most * 0.9);
+    var figure = function (n) { return n.toLocaleString('en-US'); };
+    form.noValidate = true;
+    field.removeAttribute('maxlength');
+
+    function counted() {
+      var length = field.value.length;
+      count.textContent = figure(length) + ' of ' + figure(most) + ' characters';
+      count.hidden = length < near;
+    }
+    function refuse() {
+      note.textContent = 'Write a what-if first';
+      field.setAttribute('aria-invalid', 'true');
+      field.focus();
+    }
+
+    field.addEventListener('input', function () {
+      var cut = field.value.length > most;
+      if (cut) field.value = field.value.slice(0, most);
+      note.textContent = cut ? 'Cut to ' + figure(most) + ' characters, the most this field sends.' : '';
+      field.removeAttribute('aria-invalid');
+      counted();
+    });
+    field.addEventListener('keydown', function (event) {
+      if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.isComposing) return;
+      event.preventDefault();
+      if (typeof form.requestSubmit === 'function') form.requestSubmit();
+      else if (field.value.trim()) form.submit();
+      else refuse();
+    });
+    form.addEventListener('submit', function (event) {
+      if (field.value.trim()) return;
+      event.preventDefault();
+      refuse();
+    });
+    counted();
+  })();
 
   // ------------------------------------------------------ comparison switch
 
