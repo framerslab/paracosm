@@ -2264,13 +2264,14 @@ html[data-mark-breathe] .lp-hero-mark .pc-orbit line { animation: sh-spoke-breat
 /* One column at every width: Bring your own what-if, a field with its key on
    one row, then the scenario files spanning the column. */
 .lp-scn-start { margin-top: 28px; }
-.lp-own { display: grid; }
+/* The column never grows to the field's own width (its cols), so the row fits a 320 px phone. */
+.lp-own { display: grid; grid-template-columns: minmax(0, 1fr); }
 .lp-own .lp-h3 { margin-bottom: 12px; }
 .lp-own-label { margin-bottom: 8px; font: 600 var(--lp-read)/1.4 var(--sans); color: var(--lp-ink); }
-.lp-own-row { display: flex; align-items: stretch; gap: 8px; }
+.lp-own-row { display: flex; align-items: stretch; gap: 8px; min-width: 0; }
 .lp-own-field {
   box-sizing: border-box;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
   min-height: calc(3 * 1.5em + 22px);
   margin: 0;
