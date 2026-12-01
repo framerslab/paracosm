@@ -4,7 +4,10 @@
  * before and after; the landing page at 390 px with no look saved and the
  * system's look light; the docs' foot at 320 and 390 px; and the header at
  * 320 px over the landing page, the docs and the dashboard with a run open,
- * with MORE open over that run. It runs only when SITE_HEADER_CAPTURE names the phase
+ * with MORE open over that run; the dashboard with a run open at 390 and
+ * 1,440 px in both looks, at the top (the run's head under the header) and
+ * at the foot (the run status line); and a landing page code sample at rest
+ * and pointed at, for its Copy key. It runs only when SITE_HEADER_CAPTURE names the phase
  * (`before` or `after`); .github/workflows/site-header-pictures.yml runs it
  * on the base and on the head and keeps the pictures as artifacts.
  */
@@ -106,6 +109,68 @@ for (const [name, path] of PAGES) {
       }
     } finally {
       if (path === '/sim') await context.request.post(DEMO + '/clear').catch(() => undefined);
+      await context.close();
+    }
+  });
+}
+
+// The dashboard with a run open: the run's head under the header, and the
+// foot of the page with the run status line, once the run has ended so the
+// before and the after picture show the same state.
+for (const [index, [width, look]] of ([[390, 'dark'], [390, 'light'], [1440, 'dark'], [1440, 'light']] as const).entries()) {
+  test(`the dashboard with a run open at ${width} px, ${look}`, async ({ browser }) => {
+    test.setTimeout(120_000);
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: look, reducedMotion: 'reduce',
+      // An address of its own on each attempt, since an attempt spends its day's run.
+      extraHTTPHeaders: { 'x-real-ip': `192.0.2.${174 + index * 3 + test.info().retry}` },
+    });
+    await context.addInitScript((chosen) => {
+      try { localStorage.setItem('paracosm-theme', chosen); } catch { /* the page keeps its default look */ }
+    }, look);
+    try {
+      const page = await context.newPage();
+      await page.goto(DEMO + '/sim');
+      await pressStart(page);
+      await expect(page.locator('#root .sh-bar #run-actions-key')).toBeVisible({ timeout: 20_000 });
+      await page.getByRole('status', { name: /^Simulation status: (Complete|Interrupted)/ })
+        .waitFor({ state: 'attached', timeout: 30_000 }).catch(() => undefined);
+      await page.setViewportSize({ width, height: 900 });
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await page.waitForTimeout(1_000);
+      mkdirSync(OUT, { recursive: true });
+      await page.screenshot({ path: `${OUT}/${PHASE}-dashboard-run-${width}-${look}-top.png` });
+      await page.evaluate(() => {
+        const scroller = document.querySelector('main#main-content')?.parentElement;
+        if (scroller) scroller.scrollTop = scroller.scrollHeight;
+      });
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: `${OUT}/${PHASE}-dashboard-run-${width}-${look}-foot.png` });
+    } finally {
+      await context.request.post(DEMO + '/clear').catch(() => undefined);
+      await context.close();
+    }
+  });
+}
+
+// A landing page code sample at rest, the pointer away from it, and pointed at.
+for (const width of [390, 1440]) {
+  test(`a landing page code sample at rest and pointed at, ${width} px`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 2, colorScheme: 'dark', reducedMotion: 'reduce' });
+    try {
+      const page = await context.newPage();
+      await page.goto(SITE + '/');
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const sample = page.locator('#example-quickstart .lp-code').first();
+      await sample.scrollIntoViewIfNeeded();
+      await page.mouse.move(1, 899);
+      await page.waitForTimeout(500);
+      mkdirSync(OUT, { recursive: true });
+      await sample.screenshot({ path: `${OUT}/${PHASE}-landing-code-${width}-rest.png` });
+      await sample.hover();
+      await page.waitForTimeout(300);
+      await sample.screenshot({ path: `${OUT}/${PHASE}-landing-code-${width}-pointed-at.png` });
+    } finally {
       await context.close();
     }
   });
