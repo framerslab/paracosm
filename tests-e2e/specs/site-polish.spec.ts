@@ -30,7 +30,7 @@
  * status is read while it reads Running.
  */
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { scaleText, SERVERS } from '../support/frame.js';
+import { openTab, scaleText, SERVERS } from '../support/frame.js';
 import { pressStart } from '../support/start-run.js';
 
 const SITE = SERVERS.dashboard;
@@ -386,7 +386,6 @@ test.describe('the run status line', () => {
       await pressStart(page);
       const status = page.locator('section[aria-label="Run status"]');
       await expect(status).toBeVisible({ timeout: 20_000 });
-      await expect(status.getByRole('progressbar'), 'the run has its first turn').toBeAttached({ timeout: 20_000 });
 
       // Every part the line shows: its own children and the figures' row's,
       // each with its box, against the line's inner edges.
@@ -412,20 +411,32 @@ test.describe('the run status line', () => {
         };
       });
 
-      for (const width of [320, 390, 1440]) {
-        await page.setViewportSize({ width, height: 844 });
-        await settle(page);
-        await status.scrollIntoViewIfNeeded();
-        await settle(page);
-        const line = await readLine();
-        expect(line.height, `the run status at ${width} px is 44 px or less`).toBeLessThanOrEqual(44);
-        expect(line.outside, `every part of the run status at ${width} px lies inside its line`).toEqual([]);
-        expect(line.cut, `no figure of the run status at ${width} px is cut`).toBe(0);
-        expect(line.track, `the progress track shows whole at ${width} px`).toMatchObject({ inside: true });
-        expect(line.track!.width, `the progress track keeps its width at ${width} px`).toBeGreaterThanOrEqual(40);
+      // On Watch a pair's line holds the status, the in-sim time and the seed
+      // (Watch has its own scrubber); on any other tab it holds the turn and
+      // the progress track too.
+      for (const tab of ['sim', 'reports'] as const) {
+        if (tab === 'reports') {
+          await openTab(page, 'reports');
+          await expect(status.getByRole('progressbar'), 'the line shows the track off Watch').toBeAttached({ timeout: 20_000 });
+        }
+        for (const width of [320, 390, 1440]) {
+          await page.setViewportSize({ width, height: 844 });
+          await settle(page);
+          await status.scrollIntoViewIfNeeded();
+          await settle(page);
+          const line = await readLine();
+          const where = `on ${tab === 'sim' ? 'Watch' : 'Reports'} at ${width} px`;
+          expect(line.height, `the run status ${where} is 44 px or less`).toBeLessThanOrEqual(44);
+          expect(line.outside, `every part of the run status ${where} lies inside its line`).toEqual([]);
+          expect(line.cut, `no figure of the run status ${where} is cut`).toBe(0);
+          if (tab === 'reports') {
+            expect(line.track, `the progress track shows whole ${where}`).toMatchObject({ inside: true });
+            expect(line.track!.width, `the progress track keeps its width ${where}`).toBeGreaterThanOrEqual(40);
+          }
+        }
       }
 
-      // Text enlarged on its own, to 200 percent, on the narrowest phone: the line grows with it.
+      // Text enlarged on its own, to 200 percent, on the narrowest phone, with the track shown: the line grows with it.
       await page.setViewportSize({ width: 320, height: 844 });
       await settle(page);
       await scaleText(page, 2);

@@ -39,8 +39,8 @@ export function sectionMenuItem(page: Page, title: string) {
  * Opens a dashboard tab by its accessible key: the row's key where the row
  * shows it, else its row in MORE's menu (Watch folds there under 380 px and
  * Reports under 480 px, or sooner where MORE names an open section). About
- * is the landing page's About section: its key stands in the row from
- * 1,248 px where the row has room, else in MORE's menu.
+ * is the site's About page: its key stands in the row from 1,248 px where the
+ * row has room, and MORE's menu always holds it.
  */
 export async function openTab(page: Page, tab: DashboardTab): Promise<void> {
   const nav = page.getByRole('navigation', { name: 'Sections', exact: true });
