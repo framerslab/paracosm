@@ -821,6 +821,17 @@ test('the held-run caps let the oldest finished runs go first', async () => {
     assert.equal((await visitors[2].json<Results>('/results')).isComplete, true);
   }, { runner: byCount.runner, maxHeldRuns: 2 });
 
+  const sample = heldRun();
+  let oneRunBytes = 0;
+  await withVisitors(async ({ cookied }) => {
+    const visitor = cookied();
+    await finishRun(visitor, sample, 0);
+    const frames = await readReplay(visitor);
+    oneRunBytes = frames.reduce((total, { event, data }) =>
+      total + `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`.length, 0);
+    assert.ok(oneRunBytes > 0);
+  }, { runner: sample.runner });
+
   const byBytes = heldRun();
   await withVisitors(async ({ cookied }) => {
     const older = cookied();
@@ -829,7 +840,7 @@ test('the held-run caps let the oldest finished runs go first', async () => {
     await finishRun(newer, byBytes, 1);
     assert.equal((await older.json<Results>('/results')).runKey, null, 'the older run is gone');
     assert.equal((await newer.json<Results>('/results')).isComplete, true);
-  }, { runner: byBytes.runner, maxHeldRunBytes: 1800 });
+  }, { runner: byBytes.runner, maxHeldRunBytes: Math.ceil(oneRunBytes * 1.5) });
 });
 
 test("chat reads the caller's own run: a visitor with none is told there is no simulation", async () => {

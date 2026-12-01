@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import test from 'node:test';
 import { join } from 'node:path';
 import { MAX_SIMULATION_POPULATION } from '../../src/cli/sim-config.js';
+import { marsScenario } from '../../src/engine/scenarios/index.js';
 import { SimulationKernel } from '../../src/engine/core/kernel.js';
 import { ageInYears } from '../../src/engine/core/time-unit.js';
 import { installWatchMedicalScenario } from '../../tests-e2e/support/watch-pair-frames.js';
@@ -45,8 +46,6 @@ function expectLaunchRoster(start: Awaited<ReturnType<typeof opening>>['start'],
       initialPopulation: config.initialPopulation,
       startingResources: config.startingResources,
       startingPolitics: config.startingPolitics,
-      startingStatuses: config.startingStatuses,
-      startingEnvironment: config.startingEnvironment,
     });
     const { agents, metrics } = kernel.getState();
     const kernelRoster = agents.map(agent => ({
@@ -70,7 +69,7 @@ function expectLaunchRoster(start: Awaited<ReturnType<typeof opening>>['start'],
     assert.deepEqual(start.metrics, metrics);
     assert.equal(start.population, metrics.population);
     assert.equal(start.morale, metrics.morale);
-    assert.deepEqual(new Set(start.rosterDepartments), new Set(agents.map(agent => agent.core.department)));
+    assert.deepEqual(start.rosterDepartments, [...new Set(agents.map(agent => agent.core.department))].sort());
   }
 }
 
@@ -102,7 +101,7 @@ test('both written leaders of each bundled scenario start with the accepted rost
           }
         }
       }
-    }, { env: { ...hosted, PARACOSM_SCENARIO_STORE_DIR: dir } });
+    }, { env: { ...hosted, PARACOSM_SCENARIO_STORE_DIR: dir }, extra: { getDigitalTwinWorld: async () => null } });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -113,7 +112,7 @@ test('the accepted starting roster keeps explicit launch values up to the popula
     const visitor = api.cookied();
     const body = {
       ...quickstartBody(mars), seed: 317, startTime: 2051, population: MAX_SIMULATION_POPULATION,
-      startingResources: { powerKw: 412 },
+      startingResources: { power: 412 },
     };
     const response = await visitor.post('/setup', body);
     assert.equal(response.status, 200, await response.text());
@@ -123,19 +122,18 @@ test('the accepted starting roster keeps explicit launch values up to the popula
     assert.equal(start.agents.length, MAX_SIMULATION_POPULATION);
     assert.equal(start.seed, body.seed);
     assert.equal(start.time, body.startTime);
-    assert.equal(start.metrics.powerKw, body.startingResources.powerKw);
+    assert.equal(start.metrics.powerKw, body.startingResources.power);
     assert.equal((await visitor.post('/setup', { ...body, population: MAX_SIMULATION_POPULATION + 1 })).status, 400);
     assert.deepEqual((await opening(visitor)).start, start);
-  });
+  }, { extra: { getDigitalTwinWorld: async () => null } });
 });
 
 test('accepted rosters stay with their owner and run through a scenario overwrite, switch and save', async () => {
-  const scenario = readScenario('mars.json');
   const id = 'starting-colony-owner-fixture';
   function stored(name: string) {
-    const original = scenario.presets[0] as typeof scenario.presets[0] & { personnel: Array<Record<string, unknown>> };
+    const original = marsScenario.presets[0];
     return {
-      ...scenario,
+      ...marsScenario,
       id,
       presets: [{ ...original, leaders: original.leaders.slice(0, 1), personnel: original.personnel.map((person, index) =>
         index === 0 ? { ...person, name } : person) }],
@@ -145,7 +143,7 @@ test('accepted rosters stay with their owner and run through a scenario overwrit
   await withVisitors(async api => {
     const a = api.cookied();
     const b = api.cookied();
-    const body = { ...quickstartBody(scenario), quickstart: { scenarioId: id }, turns: 2 };
+    const body = { ...quickstartBody(mars), quickstart: { scenarioId: id }, turns: 2 };
     for (const [visitor, person] of [[a, 'First Owner'], [b, 'Second Owner']] as const) {
       assert.equal((await visitor.post('/scenario/store', { scenario: stored(person) })).status, 200);
       const response = await visitor.post('/setup', body);
@@ -178,7 +176,7 @@ test('accepted rosters stay with their owner and run through a scenario overwrit
     assert.deepEqual(savedOpening.startingColony, first.start);
   }, {
     env: hosted,
-    extra: { generateText: async () => ({ text: '' }) },
+    extra: { getDigitalTwinWorld: async () => null, generateText: async () => ({ text: '' }) },
     runner: async (config, broadcast) => {
       for (const actor of config.actors) {
         for (let turn = 1; turn <= config.turns; turn++) {
