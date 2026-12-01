@@ -558,6 +558,19 @@ export function QuickstartView({ entry, section = 'simulation', onSection, sse, 
     }
   }, [sse, onRunStarted, toast]);
 
+  // A pasted scenario's launch is pending from its press until it opens or
+  // fails: its first request goes out before the progress shows, and the tab
+  // row stays locked through it.
+  const [pastePending, setPastePending] = useState(false);
+  const handlePastedSeed = useCallback(async (payload: Parameters<typeof handleSeedReady>[0]) => {
+    setPastePending(true);
+    try {
+      return await handleSeedReady(payload);
+    } finally {
+      setPastePending(false);
+    }
+  }, [handleSeedReady]);
+
   // Transition to results when all expected artifacts arrive.
   useEffect(() => {
     if (phase.kind !== 'progress' || phase.stage !== 'running') return;
@@ -636,7 +649,7 @@ export function QuickstartView({ entry, section = 'simulation', onSection, sse, 
     setErrorBanner('Actor swap rerun is a v1.1 follow-up. Use "Fork in Branches" on the Branches tab to try a preset actor against this run.');
   }, []);
 
-  const locked = startPending || twinPending || phase.kind === 'progress';
+  const locked = startPending || twinPending || pastePending || phase.kind === 'progress';
   const twinLine: RunSectionLine = { short: RUN_SECTION_NAMES.twin, whole: RUN_SECTION_NAMES.twin };
 
   return (
@@ -659,7 +672,7 @@ export function QuickstartView({ entry, section = 'simulation', onSection, sse, 
         <RunFirstScreen
           entry={entry}
           onStart={handleLoadedScenarioRun}
-          onSeedReady={handleSeedReady}
+          onSeedReady={handlePastedSeed}
           onStarting={setStartPending}
           onDraft={setSimulationDraft}
           onRunLine={setSimulationLine}
