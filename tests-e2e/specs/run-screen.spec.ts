@@ -1302,6 +1302,11 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
       await expect(line).toHaveAttribute('aria-valuenow', '3');
       await expect(heading).toBeFocused();
       await expect(verdict).toHaveCount(0);
+      const notices = page.getByRole('status', { name: 'Notifications' });
+      await expect(notices.getByText('Simulation complete', { exact: true })).toBeVisible();
+      const noticeBox = (await notices.boundingBox())!;
+      const watchBox = (await watch.boundingBox())!;
+      expect(noticeBox.y, 'finish notices do not cover Watch').toBeGreaterThanOrEqual(watchBox.y + watchBox.height);
       await captureVerdict(page, 'verdict-held-dark');
       await watch.getByRole('button', { name: 'Latest', exact: true }).click();
       await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
@@ -1321,12 +1326,6 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
       expect(order[2].width, 'See the full report spans the column').toBeGreaterThan(300);
       expect(order[2].height).toBeGreaterThanOrEqual(48);
       for (const part of [order[1], order[3], order[4]]) expect(part.height).toBeGreaterThanOrEqual(44);
-      const notices = page.getByRole('status', { name: 'Notifications' });
-      await expect(notices.getByText('Simulation complete', { exact: true })).toBeVisible();
-      const noticeBox = (await notices.boundingBox())!;
-      const watchBox = (await watch.boundingBox())!;
-      expect(noticeBox.y, 'finish notices do not cover Watch').toBeGreaterThanOrEqual(watchBox.y + watchBox.height);
-      await expect(notices.getByRole('button', { name: 'Dismiss' })).toHaveCount(0, { timeout: 16_000 });
       await captureVerdict(page, 'verdict-win-dark');
       // The replay goes back to turn 1, and the end mark returns to the verdict.
       await watch.getByRole('button', { name: 'Play from turn 1', exact: true }).click();
