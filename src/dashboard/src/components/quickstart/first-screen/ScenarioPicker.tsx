@@ -23,8 +23,11 @@
  * neither. Three lines show under 1,100 px and two from 1,100 px; Read the
  * whole scenario, on the last line, opens the full text. A scenario of Yours
  * keeps that key at any length, and the reader's Details key opens its
- * details, where a compiled scenario is renamed or deleted. The scenario's
- * fiction note, when its file has one, stands under the prompt.
+ * details, where a compiled scenario is renamed or deleted; one of Yours
+ * with neither shows, in the prompt's place, a key that says its file states
+ * no premise and opens its details. A rename there shows on Run at once.
+ * The scenario's fiction note, when its file has one, stands under the
+ * prompt.
  *
  * @module paracosm/dashboard/quickstart/first-screen/ScenarioPicker
  */
@@ -51,6 +54,7 @@ import {
   FROM_COMPILED_BRIEF,
   FROM_SCENARIO_FILE,
   LOADING_NAME,
+  NO_PREMISE,
   READ_WHOLE_SCENARIO,
   SCENARIO_CONTROL,
   SCENARIOS_DID_NOT_LOAD,
@@ -205,6 +209,20 @@ function PromptBlock({ text, keyAlways, onRead, keyRef }: {
 }
 
 /**
+ * The prompt's place on a scenario of Yours whose file states no premise: one
+ * key, as wide as a prompt, that says so and opens the scenario's details
+ * from the line under it, where a compiled scenario is renamed or deleted.
+ */
+function DetailsKey({ onDetails }: { onDetails: () => void }) {
+  return (
+    <button type="button" className={styles.prompt} data-testid="scenario-details" onClick={onDetails}>
+      <span className={styles.promptText} data-testid="scenario-details-text" data-text="body">{NO_PREMISE}</span>
+      <span className={styles.readLabel} data-testid="scenario-details-label" data-text="other">{DETAILS}</span>
+    </button>
+  );
+}
+
+/**
  * The scenario dropdown's place while the scenario loads: the control with a
  * shape of the name, and the prompt's lines and its key's line as shapes, so
  * the words replace them without moving anything.
@@ -304,6 +322,8 @@ export function ScenarioPicker({ headingClassName, locked = false }: ScenarioPic
   const [active, setActive] = useState(0);
   const [reading, setReading] = useState(false);
   const [detail, setDetail] = useState<CatalogScenario | null>(null);
+  // A rename in the details, shown on Run without a reload.
+  const [renamed, setRenamed] = useState<{ id: string; name: string } | null>(null);
   const picker = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const key = useRef<HTMLButtonElement>(null);
@@ -358,6 +378,8 @@ export function ScenarioPicker({ headingClassName, locked = false }: ScenarioPic
     if (!canChoose) return;
     const at = all.findIndex((row) => row.id === scenario.id);
     setActive(at < 0 ? 0 : at);
+    // Typing in a list opened again starts a new search.
+    typed.current = { text: '', at: 0 };
     setOpen(true);
   };
 
@@ -381,6 +403,11 @@ export function ScenarioPicker({ headingClassName, locked = false }: ScenarioPic
   useEffect(() => {
     if (locked) setOpen(false);
   }, [locked]);
+  // Past 600 px either way the control changes, between the list's key and the
+  // phone's select, so an open list closes rather than come back unfocused.
+  useEffect(() => {
+    setOpen(false);
+  }, [wide]);
 
   const choose = async (row: CatalogScenario) => {
     if (open) closeList(true);
@@ -461,7 +488,7 @@ export function ScenarioPicker({ headingClassName, locked = false }: ScenarioPic
     void load().finally(() => setTryingList(false));
   };
 
-  const name = scenario.labels.name;
+  const name = renamed && renamed.id === scenario.id ? renamed.name : scenario.labels.name;
   const labels = scenario.labels as unknown as Record<string, unknown>;
   const prompt = scenarioPrompt(labels, onScreen?.seedText);
   const fictionNote = textOf(labels.fictionNote);
@@ -471,7 +498,10 @@ export function ScenarioPicker({ headingClassName, locked = false }: ScenarioPic
   // The name's last word carries the chevron, so the two never part across lines.
   const cut = name.lastIndexOf(' ');
   const head = cut < 0 ? '' : name.slice(0, cut + 1);
-  const tail = cut < 0 ? name : name.slice(cut + 1);
+  const tail = Array.from(cut < 0 ? name : name.slice(cut + 1));
+  // A last word wider than the line breaks; its last letter holds the chevron.
+  const tailStart = tail.slice(0, -1).join('');
+  const tailEnd = tail.slice(-1).join('');
 
   const renderOption = (row: CatalogScenario) => {
     const index = all.indexOf(row);
@@ -517,7 +547,7 @@ export function ScenarioPicker({ headingClassName, locked = false }: ScenarioPic
         >
           <h1 ref={heading} className={`${headingClassName} ${styles.name}`} data-text="heading">
             {head}
-            <span className={styles.tail}>{tail}{chooses && <Chevron className={styles.chevron} />}</span>
+            <span className={styles.tail}>{tailStart}<span className={styles.joint}>{tailEnd}{chooses && <Chevron className={styles.chevron} />}</span></span>
           </h1>
           {chooses && wide && (
             <button
@@ -606,9 +636,9 @@ export function ScenarioPicker({ headingClassName, locked = false }: ScenarioPic
         </div>
       )}
 
-      {prompt && (
-        <PromptBlock text={prompt.text} keyAlways={mine} onRead={() => setReading(true)} keyRef={readKey} />
-      )}
+      {prompt
+        ? <PromptBlock text={prompt.text} keyAlways={mine} onRead={() => setReading(true)} keyRef={readKey} />
+        : mine && onScreen && <DetailsKey onDetails={() => setDetail(onScreen)} />}
       {fictionNote && <p className={styles.note} data-testid="scenario-fiction-note">{fictionNote}</p>}
 
       {reading && prompt && (
@@ -634,11 +664,12 @@ export function ScenarioPicker({ headingClassName, locked = false }: ScenarioPic
           setDetail(null);
           window.location.reload();
         }}
-        onRenamed={(renamed, newName) => {
+        onRenamed={(renamedId, newName) => {
           setList((current) => (current.status === 'ready'
-            ? { status: 'ready', rows: current.rows.map((row) => (row.id === renamed ? { ...row, name: newName } : row)) }
+            ? { status: 'ready', rows: current.rows.map((row) => (row.id === renamedId ? { ...row, name: newName } : row)) }
             : current));
-          setDetail((shown) => (shown && shown.id === renamed ? { ...shown, name: newName } : shown));
+          setDetail((shown) => (shown && shown.id === renamedId ? { ...shown, name: newName } : shown));
+          if (renamedId === scenario.id) setRenamed({ id: renamedId, name: newName });
         }}
       />
     </div>

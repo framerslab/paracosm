@@ -601,11 +601,9 @@ function readSurface(root: Element, arg: ReadArg): unknown {
       // use the visible part when checking the scroll row's ancestors.
       if (a.matches('[data-fade-start][data-fade-end]')) horizontal = visible;
       // A preview clamped to its lines on purpose, its whole text a press of
-      // its own key away (the Run tab's scenario prompt), loses no word.
-      if (a.hasAttribute('data-clamped-preview')) {
-        if (a === root) break;
-        continue;
-      }
+      // its own key away (the Run tab's scenario prompt), loses no word under
+      // its foot; a line it cuts at the side is still a cut.
+      const clamped = a.hasAttribute('data-clamped-preview');
       const s = getComputedStyle(a);
       const ar = a.getBoundingClientRect();
       const left = ar.left + a.clientLeft;
@@ -613,7 +611,7 @@ function readSurface(root: Element, arg: ReadArg): unknown {
       const right = left + (a.clientWidth || ar.width);
       const bottom = top + (a.clientHeight || ar.height);
       if (clips(s.overflowX) && horizontal.some((r) => r.left < left - 1 || r.right > right + 1)) cut.push(`${describe(el, text)} is cut at the side by ${describe(a, '')}`);
-      if (clips(s.overflowY) && rects.some((r) => r.top < top - 1 || r.bottom > bottom + 1)) cut.push(`${describe(el, text)} is cut at the top or foot by ${describe(a, '')}`);
+      if (!clamped && clips(s.overflowY) && rects.some((r) => r.top < top - 1 || r.bottom > bottom + 1)) cut.push(`${describe(el, text)} is cut at the top or foot by ${describe(a, '')}`);
       if (a === root) break;
     }
   }

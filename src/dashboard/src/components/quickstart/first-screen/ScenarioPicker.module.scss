@@ -69,8 +69,14 @@
   outline: none;
 }
 
-// The name's last word and the chevron break as one.
+// The name's last word keeps to one line while it fits; a word wider than
+// the line breaks, so it never runs past the control.
 .tail {
+  overflow-wrap: anywhere;
+}
+
+// The last letter and the chevron break as one.
+.joint {
   white-space: nowrap;
 }
 
