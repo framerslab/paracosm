@@ -413,6 +413,24 @@ jobs:
         timeout-minutes: 15
         run: npx playwright test tests-e2e/specs/site-header.spec.ts --project=chromium-desktop
 
+      # The About, FAQ and Contact pages at 390 and 1,440 px in both looks:
+      # each opens from the one header, the Contact page's team@frame.dev
+      # link, the FAQ's questions as headings, the floors, the served sitemap,
+      # and a picture of each page.
+      - name: About, FAQ and Contact pages end-to-end test
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: npx playwright test tests-e2e/specs/site-pages.spec.ts --project=chromium-desktop
+
+      - name: Upload the About, FAQ and Contact pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-pages-pictures
+          path: test-pictures/site-pages/
+          if-no-files-found: ignore
+          retention-days: 14
+
       # The hosted demo's consent bar on the landing page, the dashboard and
       # the API docs the TypeDoc step built, against a server of its own in
       # hosted_demo mode with made-up analytics ids. It writes pictures of the

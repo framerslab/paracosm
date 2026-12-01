@@ -744,14 +744,15 @@ test('feature 2 and 1: one row at every width', async ({ page }) => {
   await expect(sectionMenu(page).getByText('Free demo: 1 run left today', { exact: true })).toBeVisible();
 });
 
-test('feature 2: MORE lists six tabs and three links', async ({ page }) => {
+test('feature 2: MORE lists six tabs, the FAQ and Contact pages and three links', async ({ page }) => {
   await page.goto(SIM);
   const menu = sectionMenu(page);
-  const labels = ['Studio', 'Visualization', 'Chat', 'Library', 'Settings', 'About', 'Docs', 'GitHub', 'npm'];
+  const labels = ['Studio', 'Visualization', 'Chat', 'Library', 'Settings', 'About', 'FAQ', 'Contact', 'Docs', 'GitHub', 'npm'];
   const descriptions = [
     'Open run files and branch a run.', 'Everyone in the run, drawn as a living map.',
     'Talk with a character from the run.', 'Your saved runs.', 'Leaders, models and your own API key.',
-    'What Paracosm is.', 'The API reference and guides.', 'The source code.', 'The package to install.',
+    'What Paracosm is and who builds it.', 'Answers to the questions people ask first.', 'Write to the team at team@frame.dev.',
+    'The API reference and guides.', 'The source code.', 'The package to install.',
   ];
   // From 840 px up the row holds every key, the status and How it works; on a
   // phone the status, How it works and Reports lead the menu.
@@ -767,6 +768,9 @@ test('feature 2: MORE lists six tabs and three links', async ({ page }) => {
       await expect(menuItem(page, label)).toHaveAccessibleName(`${label} ${descriptions[index]}`);
     }
     await expect(menuItem(page, 'Docs')).toHaveAttribute('href', '/docs');
+    await expect(menuItem(page, 'About')).toHaveAttribute('href', '/about');
+    await expect(menuItem(page, 'FAQ')).toHaveAttribute('href', '/faq');
+    await expect(menuItem(page, 'Contact')).toHaveAttribute('href', '/contact');
     for (const [label, href] of [
       ['GitHub', 'https://github.com/framerslab/paracosm'],
       ['npm', 'https://www.npmjs.com/package/paracosm'],
@@ -825,7 +829,7 @@ test('feature 2: RUN, by keyboard, saved links and old addresses', async ({ page
   await page.goto(SIM + '?tab=log');
   await expect(page.getByRole('tab', { name: 'Event Log' })).toHaveAttribute('aria-selected', 'true');
   await page.goto(SIM + '?tab=about');
-  await expect(page).toHaveURL(SERVERS.dashboard + '/');
+  await expect(page).toHaveURL(SERVERS.dashboard + '/about');
   await page.goto(SERVERS.replay + '/sim?tab=viz&replay=missing');
   await expect(more(page)).toHaveAccessibleName('VISUALIZATION');
 
