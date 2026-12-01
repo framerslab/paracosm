@@ -267,6 +267,21 @@ tabsTest('both Run tabs keep their drafts through a switch, a look switch, Back 
     await expect(brief(page)).toHaveValue(BRIEF);
   });
 
+  await test.step('a reload into Simulation still marks the draft the Digital twin tab keeps', async () => {
+    // Simulation is chosen, so the address names no section and the reload opens Simulation: the twin's fields are not on the page.
+    expect(section(page)).toBeNull();
+    await page.reload();
+    await expect(simulationTab(page)).toHaveAttribute('aria-selected', 'true');
+    await expect(brief(page)).toHaveValue(BRIEF);
+    await expect(twinTab(page)).toHaveAccessibleName('Digital twin, draft kept');
+    await expect(twinTab(page).locator('[data-draft-dot]')).toBeVisible();
+    await twinTab(page).click();
+    await expect(twinName(page)).toHaveValue(TWIN_NAME);
+    await expect(twinTab(page)).toHaveAccessibleName('Digital twin');
+    await simulationTab(page).click();
+    await expect(twinTab(page)).toHaveAccessibleName('Digital twin, draft kept');
+  });
+
   await test.step('Back to the page keeps both drafts', async () => {
     await page.goto('/sim?tab=settings');
     await page.goBack();
