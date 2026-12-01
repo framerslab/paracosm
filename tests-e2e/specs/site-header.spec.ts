@@ -1030,3 +1030,51 @@ test('closing How it works returns focus to MORE when the row has folded its key
     await context.close();
   }
 });
+
+test('the look item in an open MORE names the look its press switches to after the system\'s look changes', async ({ browser }) => {
+  // Review of #395: MORE's look item took its name when the menu was built.
+  // With no look chosen the dashboard follows the system's look, so a change
+  // of it while the menu stood open left the item naming the look the page
+  // already showed, while its press switched to the other one.
+  test.setTimeout(120_000);
+  const visitor = { 'x-real-ip': `192.0.2.${180 + test.info().retry}` };
+  const context = await browser.newContext({ viewport: { width: 1440, height: 844 }, colorScheme: 'dark', reducedMotion: 'reduce', extraHTTPHeaders: visitor });
+  try {
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(SERVERS.demo + '/sim');
+    await pressStart(page);
+    const bar = page.locator('#root .sh-bar');
+    await expect(bar.locator('#run-actions-key'), 'a run is open: its actions key stands in the header').toBeVisible({ timeout: 20_000 });
+    await page.setViewportSize({ width: 320, height: 844 });
+    await settle(page);
+    await settle(page);
+    await expect(bar.locator('.sh-row .sh-look'), 'the row has folded the look switch into MORE').toBeHidden();
+    const light = () => page.evaluate(() => document.documentElement.classList.contains('light'));
+    expect(await light(), 'with no look chosen the page opens in the system\'s dark look').toBe(false);
+
+    const more = bar.locator('.sh-more');
+    await more.click();
+    const menu = bar.getByRole('menu', { name: 'Sections' });
+    const item = menu.locator('[data-look]');
+    await expect(item).toHaveAccessibleName('Switch to the light look');
+    await item.focus();
+
+    await page.emulateMedia({ colorScheme: 'light' });
+    await expect.poll(light, 'the page follows the system to the light look').toBe(true);
+    await settle(page);
+    await expect(menu, 'the menu stays open').toBeVisible();
+    await expect(item, 'the item names the look its press switches to').toHaveAccessibleName('Switch to the dark look');
+    await expect(item, 'focus stays on the item').toBeFocused();
+
+    await item.click();
+    await expect(menu).toBeHidden();
+    await expect(more, 'focus returns to MORE').toBeFocused();
+    await expect.poll(light, 'the press switches to the look the item named').toBe(false);
+    expect(errors, 'no page error').toEqual([]);
+  } finally {
+    await context.request.post(SERVERS.demo + '/clear').catch(() => undefined);
+    await context.close();
+  }
+});
