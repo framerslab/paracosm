@@ -279,7 +279,7 @@ test('every link the three headers carried stays reachable, and MORE holds one m
   }
   const expected = [
     "This server's API keys", 'How it works', 'Reports', 'Studio', 'Visualization', 'Chat', 'Library', 'Settings', 'About',
-    'Docs', 'GitHub', 'npm',
+    'FAQ', 'Contact', 'Docs', 'GitHub', 'npm',
   ];
   for (const site of PAGES) expect(menus[site.path], `${site.name}: the menu at 390 px`).toEqual(expected);
   // At 320 px Watch folds too. The menu takes the folded keys in the order
