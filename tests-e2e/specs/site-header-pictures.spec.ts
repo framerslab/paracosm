@@ -116,7 +116,9 @@ for (const [name, path] of PAGES) {
 
 // The dashboard with a run open: the run's head under the header, and the
 // foot of the page with the run status line, once the run has ended so the
-// before and the after picture show the same state.
+// before and the after picture show the same state. The stub run plays until
+// it is stopped, so the test stops it and waits for the ended status; a run
+// that does not end fails the test rather than giving a picture of it running.
 for (const [index, [width, look]] of ([[390, 'dark'], [390, 'light'], [1440, 'dark'], [1440, 'light']] as const).entries()) {
   test(`the dashboard with a run open at ${width} px, ${look}`, async ({ browser }) => {
     test.setTimeout(120_000);
@@ -133,11 +135,18 @@ for (const [index, [width, look]] of ([[390, 'dark'], [390, 'light'], [1440, 'da
       await page.goto(DEMO + '/sim');
       await pressStart(page);
       await expect(page.locator('#root .sh-bar #run-actions-key')).toBeVisible({ timeout: 20_000 });
-      await page.getByRole('status', { name: /^Simulation status: (Complete|Interrupted)/ })
-        .waitFor({ state: 'attached', timeout: 30_000 }).catch(() => undefined);
       // The analytics choices bar stands over the foot of the page: answer it, so the run status line shows.
       await page.getByRole('region', { name: 'Analytics choices' }).getByRole('button', { name: 'Reject all', exact: true })
         .click({ timeout: 5_000 }).catch(() => undefined);
+      // Stop the run from its head, unless it has ended already, and require the ended status.
+      const ended = page.getByRole('status', { name: /^Simulation status: (Complete|Interrupted)/ });
+      const stop = page.locator('#watch-stop-key');
+      await expect(stop.or(ended).first()).toBeAttached({ timeout: 20_000 });
+      if (await stop.isVisible()) {
+        await stop.click();
+        await page.locator('#tabpanel-sim section[aria-label="Run"]').getByRole('button', { name: 'Stop the run', exact: true }).click();
+      }
+      await expect(ended, 'the run has ended before the pictures').toBeAttached({ timeout: 30_000 });
       await page.setViewportSize({ width, height: 900 });
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       await page.waitForTimeout(1_000);

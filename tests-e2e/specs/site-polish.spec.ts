@@ -13,8 +13,15 @@
  * - The dashboard with a run open, at 390 and 1,440 px in both looks: the
  *   run's head takes the header row's side insets, the page and the panels
  *   that scroll on their own carry thin scrollbars, nothing scrolls sideways
- *   but a row with arrow keys, and the run status at the foot is one line no
- *   more than 44 px high at 320, 390 and 1,440 px.
+ *   but a one-row scroller whose arrow keys stand beside it, and the run
+ *   status at the foot is one line no more than 44 px high at 320, 390 and
+ *   1,440 px.
+ * - The run status keeps the status, the progress track and every figure it
+ *   shows whole inside its line at 320, 390 and 1,440 px, letting the cost
+ *   and then the secondary figures go first, and grows with text enlarged to
+ *   200 percent so nothing in it is cut.
+ * - A cohort run's distribution charts fit the Watch body at 320 and 390 px,
+ *   and nothing in that body lies past its edge.
  *
  * It opens the API docs the TypeDoc step builds, so CI runs it after that
  * step. The state when today's free run is spent offers Settings' key form
@@ -23,7 +30,7 @@
  * status is read while it reads Running.
  */
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { SERVERS } from '../support/frame.js';
+import { scaleText, SERVERS } from '../support/frame.js';
 import { pressStart } from '../support/start-run.js';
 
 const SITE = SERVERS.dashboard;
@@ -322,7 +329,10 @@ test.describe('the dashboard with a run open', () => {
           });
           await settle(page);
           const scrollers = await page.evaluate(() => {
-            const found: { what: string; sideways: boolean; bar: string }[] = [];
+            const found: { what: string; sideways: boolean; arrowRow: boolean; bar: string }[] = [];
+            // An arrow key beside a row: a named button that shows.
+            const arrowKey = (key: Element | null) => key instanceof HTMLButtonElement && !key.hidden
+              && key.getClientRects().length > 0 && Boolean(key.getAttribute('aria-label'));
             for (const el of Array.from(document.querySelectorAll('*'))) {
               if (el.getClientRects().length === 0) continue;
               const style = getComputedStyle(el);
@@ -330,15 +340,22 @@ test.describe('the dashboard with a run open', () => {
               const across = /(auto|scroll)/.test(style.overflowX) && el.scrollWidth > el.clientWidth + 1;
               if (!down && !across) continue;
               const label = el.getAttribute('aria-label') || el.id || String((el as HTMLElement).className || el.tagName).slice(0, 48);
-              found.push({ what: label, sideways: across, bar: style.scrollbarWidth });
+              // The rows allowed to scroll sideways: the dashboard's one-row
+              // scroller and the header's row of keys, both marked by their
+              // edge fades, each with its Previous key before it and its Next
+              // key after it.
+              const arrowRow = el.matches('[data-fade-end]') && arrowKey(el.previousElementSibling) && arrowKey(el.nextElementSibling);
+              found.push({ what: label, sideways: across, arrowRow, bar: style.scrollbarWidth });
             }
             const root = document.scrollingElement as HTMLElement;
-            if (root.scrollHeight > root.clientHeight + 1) found.push({ what: 'the document', sideways: false, bar: getComputedStyle(root).scrollbarWidth });
+            if (root.scrollHeight > root.clientHeight + 1) found.push({ what: 'the document', sideways: false, arrowRow: false, bar: getComputedStyle(root).scrollbarWidth });
             return found;
           });
           for (const box of scrollers) {
-            if (box.sideways) expect(box.bar, `${name}: ${box.what} scrolls sideways only as a row with arrow keys and no bar`).toBe('none');
-            else expect(['thin', 'none'], `${name}: ${box.what} scrolls with a thin bar`).toContain(box.bar);
+            if (box.sideways) {
+              expect(box.arrowRow, `${name}: ${box.what} scrolls sideways, which only a one-row scroller with its arrow keys may`).toBe(true);
+              expect(box.bar, `${name}: ${box.what} scrolls sideways with no bar`).toBe('none');
+            } else expect(['thin', 'none'], `${name}: ${box.what} scrolls with a thin bar`).toContain(box.bar);
           }
         }
         expect(errors, 'no page error').toEqual([]);
@@ -348,4 +365,141 @@ test.describe('the dashboard with a run open', () => {
       }
     });
   }
+});
+
+test.describe('the run status line', () => {
+  test('keeps the status, the track and every figure whole at 320, 390 and 1,440 px, and grows with text at 200 percent', async ({ browser }) => {
+    test.setTimeout(150_000);
+    const visitor = { 'x-real-ip': `192.0.2.${230 + test.info().retry}` };
+    const context = await browser.newContext({ viewport: { width: 1440, height: 844 }, colorScheme: 'dark', reducedMotion: 'reduce', extraHTTPHeaders: visitor });
+    try {
+      const page = await context.newPage();
+      const errors: string[] = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await page.goto(SERVERS.demo + '/sim');
+      await pressStart(page);
+      const status = page.locator('section[aria-label="Run status"]');
+      await expect(status).toBeVisible({ timeout: 20_000 });
+      await expect(status.getByRole('progressbar'), 'the run has its first turn').toBeAttached({ timeout: 20_000 });
+
+      // Every part the line shows: its own children and the figures' row's,
+      // each with its box, against the line's inner edges.
+      const readLine = () => status.evaluate((bar) => {
+        const box = bar.getBoundingClientRect();
+        const style = getComputedStyle(bar);
+        const start = box.left + parseFloat(style.paddingLeft);
+        const end = box.right - parseFloat(style.paddingRight);
+        const shown = (el: Element) => el.getClientRects().length > 0 && !el.closest('.sr-only');
+        const parts = Array.from(bar.children).flatMap(child => [child, ...Array.from(child.children)]).filter(shown);
+        const track = bar.querySelector('[role="progressbar"]');
+        const trackBox = track?.getBoundingClientRect();
+        return {
+          height: box.height,
+          clipped: bar.scrollHeight - bar.clientHeight,
+          outside: parts.filter((el) => {
+            const part = el.getBoundingClientRect();
+            return part.left < start - 1 || part.right > end + 1 || part.top < box.top - 1 || part.bottom > box.bottom + 1;
+          }).map(el => el.getAttribute('aria-label') || el.getAttribute('data-drop') || el.textContent?.trim().slice(0, 24) || el.tagName),
+          // A row of figures that cuts what it holds hides a part of it.
+          cut: Array.from(bar.querySelectorAll('div')).filter(el => shown(el) && getComputedStyle(el).overflowX === 'hidden' && el.scrollWidth > el.clientWidth + 1).length,
+          track: trackBox ? { width: trackBox.width, inside: trackBox.left >= start - 1 && trackBox.right <= end + 1 } : null,
+        };
+      });
+
+      for (const width of [320, 390, 1440]) {
+        await page.setViewportSize({ width, height: 844 });
+        await settle(page);
+        await status.scrollIntoViewIfNeeded();
+        await settle(page);
+        const line = await readLine();
+        expect(line.height, `the run status at ${width} px is 44 px or less`).toBeLessThanOrEqual(44);
+        expect(line.outside, `every part of the run status at ${width} px lies inside its line`).toEqual([]);
+        expect(line.cut, `no figure of the run status at ${width} px is cut`).toBe(0);
+        expect(line.track, `the progress track shows whole at ${width} px`).toMatchObject({ inside: true });
+        expect(line.track!.width, `the progress track keeps its width at ${width} px`).toBeGreaterThanOrEqual(40);
+      }
+
+      // Text enlarged on its own, to 200 percent, on the narrowest phone: the line grows with it.
+      await page.setViewportSize({ width: 320, height: 844 });
+      await settle(page);
+      await scaleText(page, 2);
+      await settle(page);
+      await settle(page);
+      const enlarged = await readLine();
+      expect(enlarged.clipped, 'the run status at 200 percent text cuts nothing off at its foot').toBeLessThanOrEqual(0);
+      expect(enlarged.height, 'the run status grows with enlarged text').toBeGreaterThan(32);
+      expect(enlarged.outside, 'every part of the run status at 200 percent text lies inside its line').toEqual([]);
+      expect(enlarged.track, 'the progress track shows whole at 200 percent text').toMatchObject({ inside: true });
+      expect(errors, 'no page error').toEqual([]);
+    } finally {
+      await context.request.post(SERVERS.demo + '/clear').catch(() => undefined);
+      await context.close();
+    }
+  });
+});
+
+/** The server of stored runs of 3, 24 and 300 leaders (tests-e2e/support/cohort-replay-server.ts). */
+const COHORT_REPLAYS = 'http://127.0.0.1:3471';
+
+test.describe('a cohort run on a phone', () => {
+  test('the distribution charts fit the Watch body at 320 and 390 px, and nothing in it lies past its edge', async ({ browser }) => {
+    test.setTimeout(150_000);
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark', reducedMotion: 'reduce' });
+    try {
+      const page = await context.newPage();
+      const listed = await page.request.get(`${COHORT_REPLAYS}/sessions`);
+      expect(listed.ok(), 'the server of stored runs lists them').toBe(true);
+      const { sessions } = await listed.json() as { sessions: Array<{ id: string; scenarioName?: string }> };
+      const run = sessions.find(row => row.scenarioName === 'Mars Genesis · 3 leaders');
+      expect(run, 'a stored run of 3 leaders').toBeDefined();
+      await page.goto(`${COHORT_REPLAYS}/sim?replay=${encodeURIComponent(run!.id)}&tab=sim`);
+      const constellation = page.locator('button[data-layout="constellation"]');
+      await expect(constellation).toBeVisible({ timeout: 60_000 });
+      await constellation.click();
+      const panel = page.locator('[aria-label="Distribution across actors"]');
+      await expect(panel).toBeVisible({ timeout: 30_000 });
+      await expect(panel.locator('svg[role="img"]').first()).toBeVisible();
+
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        await settle(page);
+        await panel.scrollIntoViewIfNeeded();
+        await settle(page);
+        const read = await panel.evaluate((el) => {
+          // The Watch body: the first box above the panel that clips or scrolls.
+          let body = el.parentElement!;
+          while (body.parentElement && getComputedStyle(body).overflowX === 'visible') body = body.parentElement;
+          const bodyBox = body.getBoundingClientRect();
+          const left = bodyBox.left + body.clientLeft;
+          const right = left + body.clientWidth;
+          const charts = Array.from(el.querySelectorAll('svg[role="img"]')).map((chart) => {
+            const box = chart.getBoundingClientRect();
+            return { width: box.width, inside: box.left >= left - 1 && box.right <= right + 1 };
+          });
+          // What lies past the body's edge with no box of its own between to scroll to it.
+          const scrolls = (from: Element) => {
+            for (let up = from.parentElement; up && up !== body; up = up.parentElement) {
+              if (getComputedStyle(up).overflowX !== 'visible') return true;
+            }
+            return false;
+          };
+          const past = Array.from(body.querySelectorAll('*')).filter((part) => {
+            if (part.getClientRects().length === 0 || part.closest('.sr-only')) return false;
+            const box = part.getBoundingClientRect();
+            if (box.width === 0) return false;
+            return (box.right > right + 1 || box.left < left - 1) && !scrolls(part);
+          }).map(part => part.getAttribute('aria-label') || String((part as HTMLElement).className || part.tagName).slice(0, 48));
+          return { charts, past };
+        });
+        expect(read.charts.length, `the distribution charts at ${width} px`).toBeGreaterThan(0);
+        for (const [index, chart] of read.charts.entries()) {
+          expect(chart.inside, `distribution chart ${index + 1} lies inside the Watch body at ${width} px`).toBe(true);
+          expect(chart.width, `distribution chart ${index + 1} shows at ${width} px`).toBeGreaterThan(200);
+        }
+        expect(read.past, `nothing in the Watch body lies past its edge at ${width} px`).toEqual([]);
+      }
+    } finally {
+      await context.close();
+    }
+  });
 });
