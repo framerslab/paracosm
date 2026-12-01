@@ -1,4 +1,4 @@
-import type { ComponentProps, CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ComponentProps, type CSSProperties } from 'react';
 import { useMediaQuery, PHONE_QUERY } from '../viz/grid/useMediaQuery';
 import { RunProgress } from './RunProgress';
 import styles from './RunStatusBar.module.scss';
@@ -108,6 +108,40 @@ function StatusChip({ s }: { s: NonNullable<RunStatusBarProps['simStatus']> }) {
   );
 }
 
+/**
+ * What a narrow line lets go, in order: the cost, then the seed, the in-sim
+ * time and the turn's figure. The status, the progress track and the
+ * fallback pill always stay.
+ */
+const DROP_ORDER = ['cost', 'seed', 'time', 'turn'] as const;
+
+/** A part that shows and is cut short by its own box. */
+function cutShort(part: HTMLElement | null): boolean {
+  return part !== null && part.getClientRects().length > 0 && part.scrollWidth > part.clientWidth + 1;
+}
+
+/**
+ * Shows every part of the run status line, then lets parts go in DROP_ORDER
+ * until the rest stands whole: the status not cut short, the cost not cut
+ * short, and the row of figures inside the line's inner edge.
+ */
+function fitRunStatus(bar: HTMLElement): void {
+  const parts = DROP_ORDER.map(name => bar.querySelector<HTMLElement>(`[data-drop="${name}"]`));
+  for (const part of parts) part?.removeAttribute('data-dropped');
+  const fits = (): boolean => {
+    if (cutShort(bar.querySelector<HTMLElement>('[role="status"]'))) return false;
+    if (cutShort(bar.querySelector<HTMLElement>('[data-drop="cost"]:not([data-dropped])'))) return false;
+    const figures = bar.querySelector<HTMLElement>('[data-run-figures]');
+    if (!figures || figures.getClientRects().length === 0) return true;
+    const end = bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingRight || '0');
+    return figures.getBoundingClientRect().right <= end + 1;
+  };
+  for (const part of parts) {
+    if (fits()) return;
+    part?.setAttribute('data-dropped', '');
+  }
+}
+
 function formatUsdShort(u: number): string {
   if (u < 0.01) return `$${u.toFixed(4)}`;
   return `$${u.toFixed(2)}`;
@@ -133,13 +167,29 @@ function buildCostTooltip(
 export function RunStatusBar({ cost, costBreakdown, progress, simStatus }: RunStatusBarProps) {
   const isPhone = useMediaQuery(PHONE_QUERY);
   const cls = ['shrink-0', styles.bar, isPhone ? styles.phone : '', progress.hideTrack ? styles.watchStatus : ''].filter(Boolean).join(' ');
+  const barRef = useRef<HTMLElement>(null);
+  // Fit after every render (a new turn widens a figure) and whenever the line
+  // changes size (the window, or text enlarged on its own) or fonts arrive.
+  useLayoutEffect(() => {
+    if (barRef.current) fitRunStatus(barRef.current);
+  });
+  useEffect(() => {
+    const bar = barRef.current;
+    if (!bar) return;
+    let live = true;
+    void document.fonts?.ready.then(() => { if (live) fitRunStatus(bar); });
+    if (typeof ResizeObserver === 'undefined') return () => { live = false; };
+    const observer = new ResizeObserver(() => fitRunStatus(bar));
+    observer.observe(bar);
+    return () => { live = false; observer.disconnect(); };
+  }, []);
   return (
-    <section className={cls} aria-label="Run status">
+    <section ref={barRef} className={cls} aria-label="Run status">
       {simStatus && <StatusChip s={simStatus} />}
       <RunProgress {...progress} />
 
       {cost && (cost.totalTokens > 0 || cost.llmCalls > 0) && (
-        <span className={styles.cost} title={buildCostTooltip(cost, costBreakdown)}>
+        <span className={styles.cost} data-drop="cost" title={buildCostTooltip(cost, costBreakdown)}>
           <span className={styles.costAmount}>
             ${cost.totalCostUSD < 0.01 ? cost.totalCostUSD.toFixed(4) : cost.totalCostUSD.toFixed(2)}
           </span>
