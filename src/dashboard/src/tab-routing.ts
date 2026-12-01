@@ -60,8 +60,74 @@ export function createDashboardTabHref(currentHref: string, tab: Exclude<Dashboa
   // active leaves the param dangling on every subsequent tab change.
   url.searchParams.delete('sub');
   url.searchParams.delete('focus');
+  // The Run tab's own section names no other tab's view.
+  if (tab !== 'quickstart') url.searchParams.delete(RUN_SECTION_PARAM);
   url.hash = '';
   return url.toString();
+}
+
+/** The two sections of the Run tab, chosen in its tab row: Simulation, the default, and Digital twin. */
+export const RUN_SECTIONS = ['simulation', 'twin'] as const;
+
+export type RunSection = (typeof RUN_SECTIONS)[number];
+
+/** The address parameter that holds the Run tab's section: `make=twin` for Digital twin, none for Simulation. */
+export const RUN_SECTION_PARAM = 'make';
+
+/**
+ * The Run tab's section an address opens: Digital twin for `make=twin` on
+ * the Run tab, Simulation for every other address, an unknown `make` value
+ * included.
+ */
+export function getRunSectionFromHref(href: string): RunSection {
+  if (getDashboardTabFromHref(href) !== 'quickstart') return 'simulation';
+  return new URL(href).searchParams.get(RUN_SECTION_PARAM) === 'twin' ? 'twin' : 'simulation';
+}
+
+/**
+ * The address of one Run section: Digital twin names the Run tab and
+ * `make=twin`, Simulation drops `make`. Every other part of the address
+ * (a landing prompt, a replay, the scenario) stays as it is.
+ */
+export function createRunSectionHref(currentHref: string, section: RunSection): string {
+  const url = new URL(currentHref);
+  if (section === 'twin') {
+    url.searchParams.set('tab', 'quickstart');
+    url.searchParams.set(RUN_SECTION_PARAM, 'twin');
+  } else {
+    url.searchParams.delete(RUN_SECTION_PARAM);
+  }
+  return url.toString();
+}
+
+/**
+ * The address without a `make` value that names no Run section, or a
+ * `make` on another tab, keeping every other part; null when the address
+ * needs no change.
+ */
+export function withoutUnknownRunSection(href: string): string | null {
+  const url = new URL(href);
+  const make = url.searchParams.get(RUN_SECTION_PARAM);
+  if (make === null) return null;
+  if (make === 'twin' && getDashboardTabFromHref(href) === 'quickstart') return null;
+  url.searchParams.delete(RUN_SECTION_PARAM);
+  return url.toString();
+}
+
+/** The value of `focus` that opens Settings on its Simulation settings: the run's turns, seed, people and time. */
+export const RUN_SETTINGS_FOCUS = 'run-settings';
+
+/** The Settings tab with its Simulation settings focused, the run settings the Run tab's next run takes. */
+export function createRunSettingsHref(currentHref: string): string {
+  const url = new URL(createDashboardTabHref(currentHref, 'settings'));
+  url.searchParams.set('focus', RUN_SETTINGS_FOCUS);
+  return url.toString();
+}
+
+/** Whether an address asks Settings to focus its Simulation settings. */
+export function requestsRunSettingsFocus(href: string): boolean {
+  const url = new URL(href);
+  return url.searchParams.get('tab') === 'settings' && url.searchParams.get('focus') === RUN_SETTINGS_FOCUS;
 }
 
 /** A provider key field in Settings that a link can focus. */

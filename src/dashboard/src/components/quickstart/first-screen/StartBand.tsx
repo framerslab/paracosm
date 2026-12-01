@@ -529,6 +529,8 @@ export function StartBand({ entry, size, onStart, onBusy, draft = null }: StartB
     pressed.current = true;
     const bucket = sizeBucket(launch.size);
     if (bucket !== null) sendEvent('qs_start', { picked: 'no', key: who, size: bucket });
+    // The press, by the Run tab it was made on and the payer the notice above the key names.
+    sendEvent('mk_start', { tab: 'simulation', key: who });
     setFailure(null);
     const outcome: { accepted: boolean; failure: LaunchFailureInput | null } = { accepted: false, failure: null };
     // The reset time of the count this press acts on, kept with a refusal at the day's limit.

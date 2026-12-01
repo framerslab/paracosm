@@ -23,7 +23,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { AiAuthorshipInputSchema } from '../../engine/ai-authorship.js';
 import { compileFromSeed } from '../../engine/compiler/compile-from-seed.js';
-import { generateQuickstartActors } from '../../runtime/world-model/index.js';
+import { generateQuickstartActors, QuickstartActorShortfallError } from '../../runtime/world-model/index.js';
 import { WorldModel } from '../../runtime/world-model/index.js';
 import type { ScenarioPackage, ActorConfig, LlmProvider, SimulationModelConfig } from '../../engine/types.js';
 import {
@@ -81,13 +81,12 @@ const CompileFromSeedSchema = z.object({
   seedText: z.string().min(200).max(50_000),
   domainHint: z.string().max(80).optional(),
   sourceUrl: z.string().url().max(2048).optional(),
-  // Number of parallel actors to generate + run. Default 3; max 300.
-  // Threaded into generate-actors + the subsequent /setup batch path.
-  // The compiler ignores it; only the dashboard reads it back.
+  // Validate the count before the client requests actors and starts a run.
+  // The compiler itself does not use the count.
   // Cap raised from 50 once the batch runner gained real concurrency
   // limiting (economics.batch.maxConcurrency) so 300 actors no longer
   // fan out to 300 simultaneous LLM streams.
-  actorCount: z.number().int().min(1).max(300).optional(),
+  actorCount: z.number().int().min(2).max(300).optional(),
   apiKey: ProviderKeyField,
   anthropicKey: ProviderKeyField,
 });
@@ -759,11 +758,22 @@ export async function handleGenerateActors(
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ actors }));
   } catch (err) {
+    // A shortfall whose later call failed holds that call's error as its
+    // cause: a key refused there is a refused key, not a short answer.
+    const failure = err instanceof QuickstartActorShortfallError && err.cause !== undefined ? err.cause : err;
     // A provider that refuses the visitor's own key is answered as that, in
     // fixed words: the provider's text, which can echo part of the key, stays here.
-    if (!calls.hostPaid && refusesKey(err)) {
+    if (!calls.hostPaid && refusesKey(failure)) {
       res.writeHead(401, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'key_refused', message: 'The provider refused your API key.' }));
+      return;
+    }
+    // The model wrote fewer leaders than asked for after every call the
+    // generator makes. No smaller run starts: `error` is the sentence the
+    // page shows, with both counts beside it.
+    if (err instanceof QuickstartActorShortfallError) {
+      res.writeHead(502, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: err.message, code: 'leader_shortfall', asked: err.asked, got: err.got }));
       return;
     }
     res.writeHead(500, { 'Content-Type': 'application/json' });

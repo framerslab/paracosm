@@ -204,6 +204,9 @@ const namedEvents = [
   ['qs_prompt_open', { side: 'left' }],
   ['qs_prompt_open', { side: 'right' }],
   ['tab_change', { to: 'settings' }],
+  ['mk_tab', { to: 'simulation' }],
+  ['mk_tab', { to: 'twin' }],
+  ['mk_start', { tab: 'simulation', key: 'own' }],
 ] as const;
 const pairEvent = { n: 'qs_pair_switch', u: '/sim', p: { to: '2' } };
 
@@ -248,6 +251,11 @@ test('POST /api/event rejects names, envelopes, paths and fields outside the nam
     { ...pairEvent, p: { to: '3' } },
     { ...pairEvent, p: { to: 'typed-marker' } },
     { ...pairEvent, p: { to: 2 } },
+    { ...pairEvent, n: 'mk_tab', p: { to: 'quickstart' } },
+    { ...pairEvent, n: 'mk_tab', p: { to: 'twin', name: 'typed-marker' } },
+    { ...pairEvent, n: 'mk_start', p: { tab: 'twin', key: 'host' } },
+    { ...pairEvent, n: 'mk_start', p: { tab: 'simulation', key: 'unknown' } },
+    { ...pairEvent, n: 'mk_start', p: { tab: 'simulation' } },
     { ...pairEvent, p: ['2'] },
     { ...pairEvent, p: null },
     { ...pairEvent, u: 'https://example.test/sim' },

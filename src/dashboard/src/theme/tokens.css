@@ -172,6 +172,12 @@
     --frame-gap: 8px;
     --frame-rule-width: 1px;
     --frame-glyph-size: 24px;
+    /* Marks drawn from the frame's rule: a chosen tab's underline, the rule
+       at a chosen row's left, and the focus ring and its offset. */
+    --mark-underline: calc(3 * var(--frame-rule-width));
+    --mark-chosen-rule: calc(4 * var(--frame-rule-width));
+    --focus-ring-width: calc(2 * var(--frame-rule-width));
+    --focus-ring-offset: calc(2 * var(--frame-rule-width));
 
     /* === TYPE SCALE — nine canonical sizes ===
        Use the token, not the px value, so the dashboard reads at one
@@ -338,7 +344,7 @@
                               Sits above context modals so it stays
                               reachable when nested.
        --z-modal-top          top-level dialogs that are the focus of
-                              attention (ForkModal, ActorPresetPicker).
+                              attention (ForkModal).
        --z-modal-critical     critical full-viewport dialogs that should
                               cover everything (VerdictModal,
                               LoadPreviewModal).

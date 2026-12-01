@@ -1,0 +1,162 @@
+// The Run tab's row of two tabs. Phone from 320 px: two tabs across the
+// column, each half of it. Tablet from 600 px: the tabs at the column's
+// left, each as wide as its name and 24 px a side. Desktop from 1,100 px:
+// the run line at the row's right, and the row sticks under the frame's
+// header while the tab's panel scrolls. Wide from 1,440 px: the run line
+// whole. Every colour and size is a token; the quiet tone is --text-2 in the
+// dark look and --text-3 in the light look.
+
+.row {
+  // The first screen's column: the view's width, 1,200 px at most.
+  inline-size: 100%;
+  max-inline-size: var(--frame-column);
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--frame-gap);
+  min-inline-size: 0;
+  background: var(--bg-deep);
+  border-block-end: var(--frame-rule-width) solid var(--edge-control);
+
+  // The Run view's scroll keeps its top padding clear of a stuck row, so the
+  // row rises by that padding to sit flush under the frame's header.
+  @media (min-width: 1100px) {
+    position: sticky;
+    inset-block-start: calc(-1 * var(--run-view-pad-top, 0px));
+    z-index: 2;
+  }
+}
+
+.tabs {
+  position: relative;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+
+  @media (min-width: 600px) {
+    flex: 0 0 auto;
+  }
+}
+
+.list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+
+  @media (min-width: 600px) {
+    display: flex;
+  }
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--frame-gap);
+  min-block-size: calc(var(--frame-target-size) + 2 * var(--focus-ring-width));
+  min-inline-size: 0;
+  margin: 0;
+  padding-block: var(--frame-gap);
+  padding-inline: var(--frame-gap);
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  font-family: var(--sans);
+  font-size: var(--font-read-body);
+  line-height: 1.4;
+  font-weight: 400;
+  text-align: center;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: color 160ms ease;
+
+  @media (min-width: 600px) {
+    padding-inline: calc(3 * var(--frame-gap));
+  }
+
+  &:hover:not([aria-disabled='true']) { color: var(--text-1); }
+
+  &[data-chosen='true'] {
+    color: var(--text-1);
+    font-weight: 600;
+  }
+
+  &:active:not([aria-disabled='true']) {
+    box-shadow: inset 0 calc(-1 * var(--focus-ring-width)) 0 var(--amber);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-ring-width) solid var(--amber);
+    outline-offset: calc(-1 * (var(--focus-ring-width) + var(--focus-ring-offset)));
+  }
+
+  &[aria-disabled='true'] {
+    color: var(--text-2);
+    cursor: default;
+  }
+}
+
+:global(.light) .tab {
+  color: var(--text-3);
+
+  &:hover:not([aria-disabled='true']),
+  &[data-chosen='true'] { color: var(--text-1); }
+
+  &[aria-disabled='true'] { color: var(--text-3); }
+}
+
+.name {
+  min-inline-size: 0;
+}
+
+.dot {
+  flex: none;
+  inline-size: var(--frame-gap);
+  block-size: var(--frame-gap);
+  border-radius: 50%;
+  background: currentColor;
+}
+
+// The chosen tab's underline: one mark that slides to the chosen tab.
+.underline {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-start: 0;
+  block-size: var(--mark-underline);
+  background: var(--amber);
+  pointer-events: none;
+  transition: transform 160ms ease;
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+// The run line at the row's right, in the scenario line's figures' type.
+.line {
+  display: none;
+  margin: 0;
+  color: var(--text-1);
+  font-family: var(--sans);
+  font-size: var(--font-read);
+  line-height: 1.4;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-inline-size: 0;
+
+  @media (min-width: 1100px) {
+    display: block;
+  }
+}
+
+.whole {
+  display: none;
+}
+
+@media (min-width: 1440px) {
+  .short { display: none; }
+  .whole { display: inline; }
+}

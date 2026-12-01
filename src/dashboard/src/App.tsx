@@ -43,6 +43,7 @@ import { BranchesProvider } from './components/branches/BranchesContext';
 import { BranchesSyncer } from './components/branches/BranchesSyncer';
 import { QuickstartView } from './components/quickstart/QuickstartView';
 import type { RunEntry } from './components/quickstart/first-screen/StartBand';
+import { twinUsageShown, type TwinLaunch } from './components/quickstart/first-screen/effectiveLaunch';
 import { sendEvent } from './analytics/send';
 import { useCitationRegistry, CitationRegistryContext } from './hooks/useCitationRegistry';
 import { useToolRegistry, ToolRegistryContext } from './hooks/useToolRegistry';
@@ -71,12 +72,16 @@ import { HowItWorksCard } from './components/quickstart/first-screen/HowItWorksC
 import { RunTurnsProvider } from './components/quickstart/first-screen/runTurns';
 import {
   createDashboardTabHref,
+  createRunSectionHref,
   createSettingsKeyHref,
   createToolLogHref,
   createWatchTurnHref,
   DASHBOARD_TABS,
   getDashboardTabAndSubFromHref,
+  getRunSectionFromHref,
+  withoutUnknownRunSection,
   type DashboardTab,
+  type RunSection,
 } from './tab-routing';
 import styles from './App.module.scss';
 
@@ -342,6 +347,21 @@ function AppContent() {
   const [settingsInitialSubTab, setSettingsInitialSubTab] = useState<'config' | 'log'>(
     initialRoute.tab === 'settings' && initialRoute.sub === 'log' ? 'log' : 'config',
   );
+  // The Run tab's section, Simulation or Digital twin: the address names it
+  // while Run is open, and the page keeps it while another tab is, so Run
+  // opens the section it last showed. An address with a `make` that names
+  // no section loses it and keeps the rest.
+  const [runSection, setRunSectionState] = useState<RunSection>(() => getRunSectionFromHref(window.location.href));
+  const runSectionRef = useRef(runSection);
+  useEffect(() => {
+    const cleaned = withoutUnknownRunSection(window.location.href);
+    if (cleaned) window.history.replaceState(window.history.state, '', cleaned);
+  }, []);
+  const chooseRunSection = useCallback((section: RunSection) => {
+    runSectionRef.current = section;
+    setRunSectionState(section);
+    window.history.replaceState(window.history.state, '', createRunSectionHref(window.location.href, section));
+  }, []);
   const setActiveTab = useCallback((tab: DashboardTab) => {
     if (tab === 'about') {
       window.location.href = '/about';
@@ -349,7 +369,8 @@ function AppContent() {
     }
     if (tab === 'settings') setSettingsInitialSubTab('config');
     setActiveTabState(tab);
-    window.history.replaceState(window.history.state, '', createDashboardTabHref(window.location.href, tab));
+    const href = createDashboardTabHref(window.location.href, tab);
+    window.history.replaceState(window.history.state, '', tab === 'quickstart' && runSectionRef.current === 'twin' ? createRunSectionHref(href, 'twin') : href);
   }, []);
   const openReportTurn = useCallback((href: string) => {
     setActiveTabState('reports');
@@ -460,10 +481,24 @@ function AppContent() {
   // page with the feed's other views of the run: the server holds nothing
   // of it to show again.
   const twinResultKeyRef = useRef<string | null>(null);
+  // The launch of the twin the page shows: its run key and who pays, read
+  // from the provider keys its request posted and never from what Settings
+  // holds since. And the run key the server has named for that launch: the
+  // stream's while the run is in flight, the answer's once it has come.
+  // The twin's dollar, token and call figures show only for a launch on the
+  // visitor's own key whose key the server named (twinUsageShown), on Watch,
+  // at its result and in the status bar alike.
+  const [twinLaunchHeld, setTwinLaunchHeld] = useState<TwinLaunch | null>(null);
+  const [twinAcknowledged, setTwinAcknowledged] = useState<string | null>(null);
+  const forgetTwinLaunch = useCallback(() => {
+    setTwinLaunchHeld(null);
+    setTwinAcknowledged(null);
+  }, []);
   runClearedRef.current = (runKey: string) => {
     if (runKey !== twinResultKeyRef.current) return;
     twinResultKeyRef.current = null;
     setInterventionArtifact(null);
+    forgetTwinLaunch();
   };
   // Leaves the Digital Twin views on the SIM tab for what replaces them: a
   // run the server took from one of the page's Run controls, a Quickstart
@@ -476,8 +511,9 @@ function AppContent() {
     twinResultKeyRef.current = null;
     setInterventionRunning(null);
     setInterventionArtifact(null);
+    forgetTwinLaunch();
     leaveOwnRun();
-  }, [leaveOwnRun]);
+  }, [leaveOwnRun, forgetTwinLaunch]);
 
   // An accepted launch takes the visitor from saved playback to their
   // own live stream. Other tab changes keep the replay address intact.
@@ -964,16 +1000,28 @@ function AppContent() {
     twinResultKeyRef.current = null;
     setInterventionArtifact(null);
     setInterventionRunning(payload);
+    // A new run: who pays for it is not known until its request goes out.
+    forgetTwinLaunch();
     setUserTriggeredRun(true);
     setActiveTab('sim');
     return cleared;
-  }, [sse, setActiveTab]);
-  const handleInterventionResult = useCallback((artifact: RunArtifact, runKey: string) => {
+  }, [sse, setActiveTab, forgetTwinLaunch]);
+  // The launch of the run the page waits for, as its request goes out. The
+  // launch of a run the page has left is dropped, as its answer is.
+  const handleInterventionLaunch = useCallback((launch: TwinLaunch) => {
+    if (launch.runKey !== twinRunKeyRef.current) return;
+    setTwinLaunchHeld(launch);
+    setTwinAcknowledged(null);
+  }, []);
+  const handleInterventionResult = useCallback((artifact: RunArtifact, runKey: string, acknowledged: string | null) => {
     if (runKey !== twinRunKeyRef.current) return;
     twinRunKeyRef.current = null;
     twinResultKeyRef.current = runKey;
     setInterventionRunning(null);
     setInterventionArtifact(artifact);
+    // The result is shown under the run key its answer names: one that
+    // names none, or another run's, shows none of the run's spend.
+    setTwinAcknowledged(acknowledged);
     setUserTriggeredRun(true);
     setActiveTab('sim');
   }, [setActiveTab]);
@@ -982,19 +1030,32 @@ function AppContent() {
     twinResultKeyRef.current = null;
     setInterventionRunning(null);
     setInterventionArtifact(null);
+    forgetTwinLaunch();
     sse.leaveOwnRun();
-  }, [sse]);
+  }, [sse, forgetTwinLaunch]);
   // Answers whether the page took the failure: the failure of a run it has
   // left says nothing, here or on the Quickstart tab.
   const handleInterventionError = useCallback((message: string, runKey: string): boolean => {
     if (runKey !== twinRunKeyRef.current) return false;
     twinRunKeyRef.current = null;
     setInterventionRunning(null);
+    forgetTwinLaunch();
     sse.leaveOwnRun();
+    // Back to the twin's own tab, where its card keeps the fields to try again.
+    runSectionRef.current = 'twin';
+    setRunSectionState('twin');
     setActiveTab('quickstart');
     toast('error', 'Digital twin failed', message);
     return true;
-  }, [sse, setActiveTab, toast]);
+  }, [sse, setActiveTab, toast, forgetTwinLaunch]);
+  // While the twin runs, the stream names its run: the run's own frame
+  // carries the key the launch was posted under.
+  const streamRunKey = sse.runKey;
+  useEffect(() => {
+    if (interventionRunning !== null && twinLaunchHeld !== null && streamRunKey === twinLaunchHeld.runKey) {
+      setTwinAcknowledged(streamRunKey);
+    }
+  }, [interventionRunning, twinLaunchHeld, streamRunKey]);
   const shownRunComplete = sse.isComplete && sse.finishRunKey === sse.runKey;
   // The verdict of the run the page shows. A fork that ran to its end has
   // none of its own: its banner says so, and `sse.verdict` stays its
@@ -1102,7 +1163,9 @@ function AppContent() {
   const showRunHead = activeTab === 'sim' && !showsDigitalTwin && replaySessionId === null &&
     (pairWatch || sse.runFacts?.leaders === 2) && runExists;
   const showPairUsage = sse.runFacts?.payer === 'own';
-  const showStatusCost = showsDigitalTwin || showPairUsage;
+  // A twin's figures follow its own launch, never the pair's payer or the keys Settings holds now.
+  const showTwinUsage = showsDigitalTwin && twinUsageShown(twinLaunchHeld, twinAcknowledged);
+  const showStatusCost = showsDigitalTwin ? showTwinUsage : showPairUsage;
   const phoneHead = useMediaQuery('(width < 600px)');
   const online = useOnline();
   const offline = !online || sse.status === 'error';
@@ -1318,12 +1381,15 @@ function AppContent() {
               >
                 <QuickstartView
                   entry={runEntry}
+                  section={runSection}
+                  onSection={chooseRunSection}
                   sse={sse}
                   sessionId={replaySessionId ?? undefined}
                   onRunStarted={leaveDigitalTwin}
                   showsDigitalTwin={showsDigitalTwin}
                   onInterventionStart={handleInterventionStart}
                   onInterventionResult={handleInterventionResult}
+                  onInterventionLaunch={handleInterventionLaunch}
                   onInterventionError={handleInterventionError}
                 />
               </section>
@@ -1365,6 +1431,7 @@ function AppContent() {
                     interventionArtifact={interventionArtifact}
                     interventionRunning={interventionRunning}
                     interventionState={interventionState}
+                    interventionUsage={showTwinUsage}
                     onInterventionDismiss={handleInterventionDismiss}
                     watchRun={showRunHead}
                   />}

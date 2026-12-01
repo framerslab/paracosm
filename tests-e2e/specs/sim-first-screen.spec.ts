@@ -4338,6 +4338,10 @@ screenTest('feature 12: the paste form on a free run and on a key', async ({ pag
   // Feature 10, QA step 23, on the host's keys: no Actors slider, no dollar figure, and the key reads Generate and run.
   for (const [size, look] of [[PHONE, 'dark'], [WIDE, 'light']] as const) {
     await test.step(`a free run, ${size.width} in the ${look} look`, async () => {
+      // Each look opens as a first visit: the brief typed in the step before is this tab's kept draft.
+      await page.evaluate(() => {
+        try { window.sessionStorage.removeItem('paracosm:builder-draft:simulation:write'); } catch { /* a blank page has no storage */ }
+      });
       const root = await openReadyAt(page, '/sim', size, look);
       const { part, heading, field, slider, atLimit } = pasteParts(root);
       await expect(heading).toBeVisible();
@@ -5716,11 +5720,11 @@ screenTest('the paste form estimate reads the batch', async ({ page }) => {
   const root = await openReadyAt(page, '/sim', PHONE, 'dark');
   const part = root.getByTestId('write-your-own');
   const slider = part.locator('#quickstart-actor-count');
-  /** Moves the Actors slider to `n` with the keyboard, from its least value of 1. */
+  /** Moves the Actors slider to the requested count with the keyboard. */
   const toActors = async (n: number) => {
     await slider.focus();
     await slider.press('Home');
-    for (let i = 1; i < n; i++) await slider.press('ArrowRight');
+    for (let i = Number(await slider.inputValue()); i < n; i++) await slider.press('ArrowRight');
     await expect(slider).toHaveValue(String(n));
   };
   // 24 leaders one at a time are 24 batches of about 5 minutes after 2 minutes of setup.

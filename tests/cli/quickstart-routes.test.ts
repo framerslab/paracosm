@@ -129,6 +129,132 @@ test('generate-leaders: count up to 300 accepted', async () => {
 });
 
 // ---------------------------------------------------------------------
+// A model that writes fewer leaders than it was asked for
+// ---------------------------------------------------------------------
+// The route runs the real `generateQuickstartActors` on a stub model. The
+// stub answers each call with the next leaders of a script, so a test says
+// how many the model writes on its first call and on each call after it.
+
+/** The leader the stub model writes under `name`: every trait at one half. */
+function stubLeader(name: string) {
+  return {
+    name,
+    archetype: 'The Steward',
+    unit: 'Habitat One',
+    hexaco: { openness: 0.5, conscientiousness: 0.5, extraversion: 0.5, agreeableness: 0.5, emotionality: 0.5, honestyHumility: 0.5 },
+    instructions: 'Lead the settlement through each turn and choose one option for every event.',
+  };
+}
+
+/**
+ * A stub actor model. Call `n` answers with `answers[n]`, a list of leader
+ * names; a call past the script's end answers with its last entry again.
+ * `prompts` holds the prompt of every call, in order.
+ */
+function stubActorModel(answers: string[][]) {
+  const prompts: string[] = [];
+  const impl = async (opts: { prompt: string }) => {
+    const names = answers[Math.min(prompts.length, answers.length - 1)];
+    prompts.push(opts.prompt);
+    return { object: { actors: names.map(stubLeader) }, text: '', usage: {} };
+  };
+  return { prompts, impl: impl as never as NonNullable<QuickstartDeps['generateActorObject']> };
+}
+
+/** `count` leader names, numbered from `from`: "Leader 1", "Leader 2". */
+const leaderNames = (from: number, count: number): string[] =>
+  Array.from({ length: count }, (_, i) => `Leader ${from + i}`);
+
+test('generate-leaders: a model that first writes two of 24 leaders is asked again, and 24 come back', async () => {
+  // The second call writes more than the 22 missing: the answer is still 24.
+  const model = stubActorModel([leaderNames(1, 2), leaderNames(3, 30)]);
+  const { res, get } = fakeRes();
+  await handleGenerateActors({} as IncomingMessage, res, { scenarioId: marsScenario.id, count: 24 }, fakeDeps({ generateActorObject: model.impl }));
+
+  assert.equal(get().status, 200);
+  const names = (get().body.actors as Array<{ name: string }>).map(a => a.name);
+  assert.deepEqual(names, leaderNames(1, 24), 'the 24 leaders asked for, the first call\'s two first');
+  assert.equal(model.prompts.length, 2, 'one call more, for the leaders the first call left out');
+  assert.match(model.prompts[1], /\b22\b/, 'the second call asks for the 22 missing leaders');
+  assert.match(model.prompts[1], /Leader 1\b[\s\S]*Leader 2\b/, 'and names the leaders already written');
+});
+
+test('generate-leaders: a model that keeps writing two leaders is asked three times, then the shortfall is said in plain words', async () => {
+  const model = stubActorModel([leaderNames(1, 2), leaderNames(3, 2), leaderNames(5, 2)]);
+  const { res, get } = fakeRes();
+  await handleGenerateActors({} as IncomingMessage, res, { scenarioId: marsScenario.id, count: 24 }, fakeDeps({ generateActorObject: model.impl }));
+
+  assert.equal(model.prompts.length, 3, 'the first call and two more, never a fourth');
+  assert.equal(get().status, 502);
+  const body = get().body as { error: string; code: string; asked: number; got: number; actors?: unknown };
+  assert.equal(body.code, 'leader_shortfall');
+  assert.equal(body.asked, 24);
+  assert.equal(body.got, 6);
+  assert.match(body.error, /6 of the 24 leaders/, 'the words name the count written and the count asked for');
+  assert.equal(body.actors, undefined, 'no smaller run is handed back');
+});
+
+test('generate-leaders: the same leaders written again do not count twice', async () => {
+  // Every call writes the same two names: two leaders is all there are.
+  const model = stubActorModel([leaderNames(1, 2)]);
+  const { res, get } = fakeRes();
+  await handleGenerateActors({} as IncomingMessage, res, { scenarioId: marsScenario.id, count: 4 }, fakeDeps({ generateActorObject: model.impl }));
+
+  assert.equal(model.prompts.length, 3);
+  assert.equal(get().status, 502);
+  assert.equal(get().body.got, 2);
+  assert.equal(get().body.asked, 4);
+});
+
+test('generate-leaders: a later call that fails ends as the shortfall, with the leaders the first call wrote', async () => {
+  let calls = 0;
+  const impl = (async () => {
+    calls += 1;
+    if (calls > 1) throw new Error('the provider is down');
+    return { object: { actors: leaderNames(1, 2).map(stubLeader) }, text: '', usage: {} };
+  }) as never as NonNullable<QuickstartDeps['generateActorObject']>;
+  const { res, get } = fakeRes();
+  await handleGenerateActors({} as IncomingMessage, res, { scenarioId: marsScenario.id, count: 24 }, fakeDeps({ generateActorObject: impl }));
+
+  assert.equal(calls, 2);
+  assert.equal(get().status, 502);
+  assert.equal(get().body.code, 'leader_shortfall');
+  assert.equal(get().body.got, 2);
+  assert.match(get().body.error, /2 of the 24 leaders/);
+  assert.doesNotMatch(get().body.error, /provider is down/, 'the provider\'s own words stay on the server');
+});
+
+test("generate-leaders: the visitor's own key refused on a later call is answered as a refused key, not as a shortfall", async () => {
+  let calls = 0;
+  const impl = (async () => {
+    calls += 1;
+    if (calls > 1) throw Object.assign(new Error('401 invalid x-api-key'), { httpStatus: 401 });
+    return { object: { actors: leaderNames(1, 2).map(stubLeader) }, text: '', usage: {} };
+  }) as never as NonNullable<QuickstartDeps['generateActorObject']>;
+  const { res, get } = fakeRes();
+  await handleGenerateActors(
+    {} as IncomingMessage,
+    res,
+    { scenarioId: marsScenario.id, count: 24, anthropicKey: 'placeholder-key-of-a-visitor-for-a-test' },
+    fakeDeps({ generateActorObject: impl }),
+  );
+
+  assert.equal(calls, 2);
+  assert.equal(get().status, 401);
+  assert.deepEqual(get().body, { error: 'key_refused', message: 'The provider refused your API key.' });
+});
+
+test('generate-leaders: a model that writes every leader asked for is called once', async () => {
+  const model = stubActorModel([leaderNames(1, 24)]);
+  const { res, get } = fakeRes();
+  await handleGenerateActors({} as IncomingMessage, res, { scenarioId: marsScenario.id, count: 24 }, fakeDeps({ generateActorObject: model.impl }));
+
+  assert.equal(get().status, 200);
+  assert.equal(get().body.actors.length, 24);
+  assert.equal(model.prompts.length, 1);
+});
+
+// ---------------------------------------------------------------------
 // Async-job pattern for compile-from-seed
 // ---------------------------------------------------------------------
 // These tests exercise the start + status state machine without the
@@ -150,6 +276,24 @@ function deferred<T>(): { promise: Promise<T>; resolve: (v: T) => void; reject: 
   const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
   return { promise, resolve, reject };
 }
+
+test('compile-from-seed: rejects one actor before starting the compile', async () => {
+  const { res, get } = fakeRes();
+  let compileCalls = 0;
+  const deps = fakeDeps({
+    compileFn: async () => {
+      compileCalls++;
+      return ASYNC_TEST_SCENARIO;
+    },
+  });
+  const seedText = 'A coastal council must keep its ferry running through a winter fuel shortage. '.repeat(4);
+
+  await handleCompileFromSeed({} as IncomingMessage, res, { seedText, actorCount: 1 }, deps);
+
+  assert.equal(get().status, 400);
+  assert.equal(get().body.error, 'Invalid compile-from-seed payload');
+  assert.equal(compileCalls, 0);
+});
 
 test('compile-from-seed: start returns 202 + jobId for new compile', async () => {
   _resetCompileJobsForTest();
