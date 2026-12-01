@@ -333,10 +333,14 @@
   // The form is a plain GET to /sim with tab=quickstart and the prompt, so it
   // works with scripts off: the browser holds an empty field and maxlength
   // holds the text to 4,000 characters, since Quickstart reads the prompt from
-  // the address with no limit of its own. With scripts on, an empty field
-  // says why it does not send and keeps focus, longer text is cut where the
-  // visitor sees it, a counter shows near the limit, and Ctrl or Cmd and
-  // Enter sends as the key does. assets/landing-replay.js counts a send.
+  // the address with no limit of its own. With scripts on, the field also
+  // holds the prompt to 8,000 bytes as the form encodes it, half of Node's
+  // default 16 KiB for a request's headers, since writing such as Chinese or
+  // Russian takes several bytes a character. Text past either limit is cut
+  // where it went in, at a whole character, and a line says so. An empty field
+  // says why it does not send and keeps focus, a counter shows near the
+  // limit, and Ctrl or Cmd and Enter sends as the key does.
+  // assets/landing-replay.js counts a send from the form's submit event.
   (function () {
     var form = doc.querySelector('form.lp-own');
     var field = form && form.querySelector('textarea[name="prompt"]');
@@ -344,15 +348,32 @@
     var count = form && form.querySelector('.lp-own-count');
     if (!form || !field || !note || !count) return;
     var most = Number(field.getAttribute('maxlength')) || 4000;
-    var near = Math.floor(most * 0.9);
+    var room = 8000;
     var figure = function (n) { return n.toLocaleString('en-US'); };
     form.noValidate = true;
     field.removeAttribute('maxlength');
 
+    /** The bytes the form puts in the address for this text: line breaks go as CR LF. */
+    function sent(text) {
+      return new URLSearchParams([['prompt', text.replace(/\r?\n/g, '\r\n')]]).toString().length - 'prompt='.length;
+    }
+    function fits(text) { return text.length <= most && sent(text) <= room; }
+    /** The longest start of `text`, in whole characters, that fits between `before` and `after`. */
+    function fitting(before, text, after) {
+      var chars = Array.from(text);
+      var low = 0;
+      var high = chars.length;
+      while (low < high) {
+        var mid = Math.ceil((low + high) / 2);
+        if (fits(before + chars.slice(0, mid).join('') + after)) low = mid;
+        else high = mid - 1;
+      }
+      return chars.slice(0, low).join('');
+    }
     function counted() {
-      var length = field.value.length;
-      count.textContent = figure(length) + ' of ' + figure(most) + ' characters';
-      count.hidden = length < near;
+      var share = Math.max(field.value.length / most, sent(field.value) / room);
+      count.textContent = figure(field.value.length) + ' characters, ' + Math.min(100, Math.floor(share * 100)) + '% of what this field holds';
+      count.hidden = share < 0.9;
     }
     function refuse() {
       note.textContent = 'Write a what-if first';
@@ -360,10 +381,30 @@
       field.focus();
     }
 
+    // The last text that fitted: what an input changed is read against it.
+    if (!fits(field.value)) field.value = fitting('', field.value, '');
+    var kept = field.value;
     field.addEventListener('input', function () {
-      var cut = field.value.length > most;
-      if (cut) field.value = field.value.slice(0, most);
-      note.textContent = cut ? 'Cut to ' + figure(most) + ' characters, the most this field sends.' : '';
+      var value = field.value;
+      var cut = !fits(value);
+      if (cut) {
+        var leading = /[\uD800-\uDBFF]/;
+        var trailing = /[\uDC00-\uDFFF]/;
+        var start = 0;
+        while (start < kept.length && start < value.length && kept[start] === value[start]) start++;
+        if (start > 0 && leading.test(value[start - 1])) start--;
+        var end = 0;
+        while (end < kept.length - start && end < value.length - start && kept[kept.length - 1 - end] === value[value.length - 1 - end]) end++;
+        if (end > 0 && trailing.test(value[value.length - end])) end--;
+        var before = value.slice(0, start);
+        var after = value.slice(value.length - end);
+        var put = fits(before + after) ? fitting(before, value.slice(start, value.length - end), after) : '';
+        if (!fits(before + put + after)) { before = fitting('', before + after, ''); after = ''; put = ''; }
+        field.value = before + put + after;
+        field.setSelectionRange(before.length + put.length, before.length + put.length);
+      }
+      kept = field.value;
+      note.textContent = cut ? 'Cut to fit. The field holds up to ' + figure(most) + ' characters, fewer for writing such as Chinese or Russian.' : '';
       field.removeAttribute('aria-invalid');
       counted();
     });
@@ -371,8 +412,8 @@
       if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.isComposing) return;
       event.preventDefault();
       if (typeof form.requestSubmit === 'function') form.requestSubmit();
-      else if (field.value.trim()) form.submit();
-      else refuse();
+      // An older browser: the same submit event, so an empty field holds it and a send is counted once.
+      else if (form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))) form.submit();
     });
     form.addEventListener('submit', function (event) {
       if (field.value.trim()) return;
