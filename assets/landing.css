@@ -1635,8 +1635,10 @@ html.light { color-scheme: light; }
   }
   .lp-first .lp-trust { align-self: center; margin-block: -6px; }
 }
+/* The lead keeps its 552 px; the trust line takes 396 px, room for its
+   second line (the licence, Built on AgentOS and the version) to stay whole. */
 @media (min-width: 1440px) {
-  .lp-col { grid-template-columns: 280px 12px var(--lp-star-width) 12px 136px 48px 124px 48px minmax(0, 1fr); }
+  .lp-col { grid-template-columns: 280px 12px var(--lp-star-width) 12px 136px 48px 124px 32px minmax(0, 1fr); }
 }
 
 .lp-nameplate {
