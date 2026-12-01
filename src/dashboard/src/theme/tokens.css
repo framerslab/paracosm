@@ -563,9 +563,14 @@
      Thin, in the look's own tones, on the page and on every panel that
      scrolls on its own: the standard properties where the browser reads
      them, the WebKit parts below where it does not. A one-row scroller
-     hides its bar and carries arrow keys (OneRowScroller). */
-  * { scrollbar-width: thin; scrollbar-color: var(--border-hl) var(--bg-deep); }
-  .light * { scrollbar-color: var(--border-hl) var(--bg-panel); }
+     hides its bar and carries arrow keys (OneRowScroller).
+     The colours are set once on the root and inherited (scrollbar-color
+     inherits; scrollbar-width does not). The rule on every element holds a
+     plain keyword alone: a var() or a .light ancestor test there costs every
+     element at every restyle, which slows a 300-actor replay to a crawl. */
+  :root { scrollbar-color: var(--border-hl) var(--bg-deep); }
+  :root.light { scrollbar-color: var(--border-hl) var(--bg-panel); }
+  * { scrollbar-width: thin; }
   ::-webkit-scrollbar { width: 5px; height: 5px; }
   ::-webkit-scrollbar-track { background: var(--bg-deep); }
   ::-webkit-scrollbar-thumb { background: var(--border-hl); border-radius: 3px; }
