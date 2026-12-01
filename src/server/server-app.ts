@@ -3274,8 +3274,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           // keeps its id.
           let sc = compiledFromSeed;
           if (customScenarioCatalog.get(sc.id)?.scenario === sc
-            && compiledBriefOwners.get(sc.id) === quickstartVisitor
-            && privateCompiledIds.has(sc.id) === readBeforeLoad) return sc;
+            && privateCompiledIds.has(sc.id) === readBeforeLoad
+            && (!readBeforeLoad || compiledBriefOwners.get(sc.id) === quickstartVisitor)) return sc;
           if (scenarioIdTaken(quickstartVisitor, sc.id)) {
             const takenId = sc.id;
             const withSuffix = (n: number): string => {

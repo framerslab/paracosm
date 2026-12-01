@@ -581,7 +581,10 @@ export async function handleCompileFromSeed(
     return;
   }
   sweepStaleJobs();
-  const signature = compileSignature(seedInput, calls, deps.compileVisitor, readBeforeLoad);
+  // Legacy callers can reuse the scenario already published to the
+  // public catalog. A readable compile is private to its submitting cookie.
+  const visitor = readBeforeLoad ? deps.compileVisitor : undefined;
+  const signature = compileSignature(seedInput, calls, visitor, readBeforeLoad);
 
   // Dedupe: an existing job for this signature short-circuits a new
   // compile. Pending → return the same jobId so the second client
@@ -648,7 +651,7 @@ export async function handleCompileFromSeed(
   const job: CompileJob = {
     jobId,
     signature,
-    visitor: deps.compileVisitor,
+    visitor,
     readBeforeLoad,
     status: 'pending',
     startedAt: Date.now(),
@@ -703,7 +706,8 @@ export async function handleCompileFromSeedStatus(
   }
   sweepStaleJobs();
   const job = compileJobs.get(parsed.data.jobId);
-  if (!job || job.visitor !== deps.compileVisitor || job.readBeforeLoad !== (parsed.data.readBeforeLoad === true)) {
+  const readBeforeLoad = parsed.data.readBeforeLoad === true;
+  if (!job || job.readBeforeLoad !== readBeforeLoad || (readBeforeLoad && job.visitor !== deps.compileVisitor)) {
     res.writeHead(404, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({
       error: 'Compile job not found. It may have expired (10-minute TTL) or never existed.',
