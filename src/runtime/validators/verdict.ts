@@ -36,7 +36,7 @@ export const VerdictSchema = z.object({
    * turn never costs the verdict its winner and scores; the pair judge
    * keeps a whole number from 1 to the run's turns and drops the rest.
    */
-  decidingTurn: z.number().optional(),
+  decidingTurn: z.number().optional().catch(undefined),
 });
 
 export type VerdictZ = z.infer<typeof VerdictSchema>;

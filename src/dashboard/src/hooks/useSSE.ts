@@ -494,6 +494,7 @@ export function useSSE(options: UseSSEOptions = {}) {
 
   const loadEvents = useCallback((
     events: SimEvent[], results?: unknown[], verdict?: Record<string, unknown> | null, provenance?: RunProvenance | null,
+    fileScenario?: string,
   ) => {
     // Scan loaded events for any previously-persisted provider_error so
     // a reload after a failed run restores the banner state, not just
@@ -526,7 +527,8 @@ export function useSSE(options: UseSSEOptions = {}) {
     // after a run with fallbacks preserves the topbar indicator.
     const restoredFallbacks = rollupValidationFallbacks(events);
     const recordedScenario = events.find(event => String(event.type) === 'active_scenario')?.data;
-    const recordedFacts = recordedScenario ? readRunFacts(recordedScenario) : null;
+    const recordedFacts = recordedScenario || fileScenario
+      ? readRunFacts({ ...recordedScenario, id: recordedScenario?.id ?? fileScenario }) : null;
     shownFromFileRef.current = true;
     pendingStopRef.current = null;
     retainedStopRef.current = null;

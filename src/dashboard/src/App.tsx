@@ -12,7 +12,8 @@ import { useRunPlayhead } from './hooks/useRunPlayhead';
 import { useGameState } from './hooks/useGameState';
 import { useGamePersistence } from './hooks/useGamePersistence';
 import { useLocalHistory } from './hooks/useLocalHistory';
-import { useLoadPreview } from './hooks/useLoadPreview';
+import { useLoadPreview, type UseLoadPreviewApi } from './hooks/useLoadPreview';
+import { inferScenarioIdentity } from './hooks/useLoadPreview.helpers';
 import { useLoadFromUrl } from './hooks/useLoadFromUrl';
 import { writeClipboardText } from './hooks/writeClipboardText';
 import {
@@ -500,7 +501,7 @@ function AppContent() {
   const runLiveRef = useRef(runLive);
   runLiveRef.current = runLive;
 
-  const loadPreview = useLoadPreview({
+  const loadPreview: UseLoadPreviewApi = useLoadPreview({
     pickFile: async () => {
       const file = await persistence.pickFile();
       if (file) linkFileRef.current = false;
@@ -515,7 +516,8 @@ function AppContent() {
         return;
       }
       leaveDigitalTwin();
-      sse.loadEvents(events, results, verdict, provenance);
+      const fileScenario = loadPreview.state.kind === 'preview' ? inferScenarioIdentity(loadPreview.state.data).id : undefined;
+      sse.loadEvents(events, results, verdict, provenance, fileScenario);
       clearShareLink();
       toast('info', 'Loaded', `${events.length} events loaded.`);
       // Respect the share-link's `?tab=` when it was specified alongside
