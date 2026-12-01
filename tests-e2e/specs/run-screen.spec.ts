@@ -28,11 +28,13 @@ test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The pair screen uses its own fix
 test.describe.configure({ mode: 'default' });
 
 async function openPair(browser: Browser, origin: string, width: number, look: string, visitor: number, reducedMotion: 'reduce' | 'no-preference' = 'reduce', ownKey = false, releaseSweep = false, scenario?: string) {
+  // Keep visitor addresses in valid fixture ranges after the first block.
+  const address = visitor < 256 ? `192.0.2.${visitor}` : `198.51.100.${visitor - 256}`;
   const context = await browser.newContext({
     baseURL: origin, viewport: { width, height: pictureHeight(width) },
     locale: 'en-US', timezoneId: 'UTC',
     deviceScaleFactor: 2, reducedMotion,
-    extraHTTPHeaders: { 'x-real-ip': `192.0.2.${visitor}` },
+    extraHTTPHeaders: { 'x-real-ip': address },
   });
   await context.addInitScript(theme => localStorage.setItem('paracosm-theme', theme), look);
   if (ownKey) await context.addInitScript(() => {
@@ -1382,7 +1384,7 @@ test('the verdict keeps its run’s fiction note and reads each recorded field o
     ['corporate-quarterly', 'Fiction. Not financial advice.', 'Priya Kapoor'],
   ] as const) {
     // QA 9.6: the note stands under the outcome, and stays with the run once the visitor switches scenarios.
-    const { page, context, runKey } = await openPair(browser, host, 1440, 'dark', visitor++, 'reduce', false, false, scenario);
+    const { page, context, runKey } = await openPair(browser, host, 1440, 'dark', visitor++, 'reduce', true, false, scenario);
     try {
       const verdict = verdictRegion(page);
       await releaseTurn(page, runKey, 1);
