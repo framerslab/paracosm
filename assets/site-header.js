@@ -657,10 +657,18 @@ export function mountSiteHeader(bar, hooks) {
     return root.classList.contains('light') ? 'light' : 'dark';
   }
 
-  /** Labels the look switch and gives the browser's bar the look's ground, when the page opens and on every change. */
+  /**
+   * Labels the look switch and gives the browser's bar the look's ground, when
+   * the page opens and on every change. The switch's item in MORE's menu, built
+   * while the look was another, takes the same name, so it names the look its
+   * next press switches to.
+   */
   function labelLook() {
     const now = lookNow();
-    look.setAttribute('aria-label', now === 'dark' ? HEADER_WORDS.switchToLight : HEADER_WORDS.switchToDark);
+    const name = now === 'dark' ? HEADER_WORDS.switchToLight : HEADER_WORDS.switchToDark;
+    look.setAttribute('aria-label', name);
+    const folded = menu.querySelector('[data-look] .sh-item-name');
+    if (folded && folded.textContent !== name) folded.textContent = name;
     doc.querySelector('meta[name="theme-color"]')?.setAttribute('content', LOOK_GROUND[now]);
   }
 
