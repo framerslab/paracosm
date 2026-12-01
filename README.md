@@ -318,7 +318,7 @@ the Deterministic First profile does.
 playable on that page. On a phone using the free run, find **Stop the run** in
 the run actions menu. **Save** in the run actions menu keeps the Stop: the file
 reopens as a run stopped at its last turn. A fork of a reopened run that stopped, whether by its
-reader, a provider error or a server restart, runs as a run of its own: the stop and the provider's
+reader, a provider error or a server restart, runs as a run of its own with its own **Stop**: the stop and the provider's
 error banner stay the parent's, and the fork's saved file keeps the parent's turns as its history
 with no stop but the fork's own. A saved replay plays recorded events without calling a
 model. Use **Leave the replay** to return to an empty Watch; **Back** in the

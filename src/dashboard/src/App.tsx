@@ -1199,7 +1199,9 @@ function AppContent() {
   const turns = sse.runFacts?.turns ?? gameState.maxTurns;
   const newest = playhead.newest;
   const lastTurn = newest ?? Math.max(gameState.turn, 1);
-  const canStop = showRunHead && sse.runKey !== null && !sse.isComplete && !sse.isAborted;
+  // The shown run's own end: a fork keeps its parent's finish in the page's
+  // state, and a fork of a reopened recording runs and can be stopped.
+  const canStop = showRunHead && sse.runKey !== null && !shownRunComplete && !sse.isAborted;
   const openRunHeadPanel = (nextAction: RunHeadAction) => {
     setRunHeadPanel({ identity: shownRun, action: nextAction });
   };
@@ -1248,7 +1250,7 @@ function AppContent() {
       : reason === 'client_disconnected' ? 'the browser disconnected before the run finished'
       : 'the server interrupted it';
     runState = `The run stopped at turn ${sse.abortReason?.completedTurns ?? lastTurn}: ${explanation}.`;
-  } else if (sse.isComplete) runState = 'The run is over.';
+  } else if (shownRunComplete) runState = 'The run is over.';
   else if (offline) runState = 'You are offline. Turns that arrive while you are away show when you are back.';
   else if (newest !== null) runState = newest >= turns ? 'The verdict is on its way.' : `Turn ${newest + 1} is on its way.`;
   const watchEntered = useRef<string | null>(null);
