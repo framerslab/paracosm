@@ -1,9 +1,22 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { RunArtifact } from '../../src/engine/schema/index.js';
 import { crewOf, framesToSimEvents, leaderTurn, systemsSnapshot } from './run-frames.js';
 
 export const watchPhases = ['crisis', 'departments', 'decisions', 'result-first', 'result-second', 'verdict', 'verdict-failed', 'verdict-skipped', 'fork-complete', 'usage', 'provider-error'] as const;
 export type WatchPhase = typeof watchPhases[number];
+
+/** The medical draft needs hooks to enter the catalog. Scripted runs supply every turn. */
+export function installWatchMedicalScenario(directory: string): void {
+  const filename = 't2d-glp1-protocol.json';
+  const draft = JSON.parse(readFileSync(new URL('../../scenarios/t2d-glp1-protocol.json', import.meta.url), 'utf8'));
+  writeFileSync(join(directory, filename), JSON.stringify({
+    ...draft,
+    dataDrivenHooks: {
+      directorInstructions: '', departments: {}, postureRules: [], fingerprintAxes: [], politics: {}, reactionTemplate: '',
+    },
+  }));
+}
 
 const artifact = JSON.parse(readFileSync(
   new URL('../../tests/fixtures/runArtifact-v0.8-turn-loop.json', import.meta.url), 'utf8',

@@ -19,7 +19,7 @@ import { createMarsServer } from '../../src/server/server-app.js';
 import { createNoopRunHistoryStore } from '../../src/server/stores/run-history.js';
 
 import type { CreateMarsServerOptions } from '../../src/server/server-app.js';
-import { watchPairFrames, watchPairResult, watchPairVerdict } from './watch-pair-frames.js';
+import { installWatchMedicalScenario, watchPairFrames, watchPairResult, watchPairVerdict } from './watch-pair-frames.js';
 
 const port = Number(process.env.PORT ?? 3458);
 const scripted = process.env.WATCH_PAIR === '1';
@@ -33,12 +33,19 @@ interface ScriptedRun {
 }
 let live: ScriptedRun | undefined;
 
+const appDir = mkdtempSync(join(tmpdir(), 'paracosm-e2e-pair-run-'));
+if (scripted) installWatchMedicalScenario(appDir);
+
 const server = createMarsServer({
   env: {
     ...process.env,
-    APP_DIR: mkdtempSync(join(tmpdir(), 'paracosm-e2e-pair-run-')),
+    APP_DIR: appDir,
     PARACOSM_HOSTED_DEMO: hosted ? 'true' : '',
-    ...(scripted ? { OPENAI_API_KEY: 'sk-watch-fixture', PARACOSM_CLIENT_IP_HEADER: 'x-real-ip' } : {}),
+    ...(scripted ? {
+      OPENAI_API_KEY: 'sk-watch-fixture',
+      PARACOSM_CLIENT_IP_HEADER: 'x-real-ip',
+      PARACOSM_SCENARIO_STORE_DIR: appDir,
+    } : {}),
   },
   maxSimsPerDay: hosted ? 1 : 0,
   ...(scripted ? { siteAnalyticsIds: { ga: '', clarity: '' } } : {}),

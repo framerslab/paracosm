@@ -28,6 +28,7 @@ import {
 } from './helpers/run-server.js';
 import type { Visitor } from './helpers/visitor.js';
 import { BUNDLED_FICTION_NOTES } from '../../src/dashboard/src/components/sim/fiction-notes.js';
+import { installWatchMedicalScenario } from '../../tests-e2e/support/watch-pair-frames.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -409,27 +410,33 @@ test('the opening frame names who pays by the hosting mode, never by the day lim
 test("the opening frame carries the run scenario's fiction note, and none for a scenario without one", async () => {
   // The verdict reads its run's own note, so a visitor who switches
   // scenarios after Start still sees the note of the run they watch.
-  for (const [scenario, note] of [
-    [readScenario('t2d-glp1-protocol.json'), 'Fiction. Not medical advice.'],
-    [readScenario('corporate-quarterly.json'), 'Fiction. Not financial advice.'],
-    [mars, undefined],
-  ] as const) {
-    const held = heldRun();
-    await withVisitors(async ({ cookied }) => {
-      const visitor = cookied();
-      const stream = await openStream(visitor);
-      try {
-        const run = await setup(visitor, settingsBody(scenario));
-        assert.equal(run.status, 200, JSON.stringify(run.answer));
-        const opening = await stream.next(frame => frame.event === 'active_scenario', 'opening run');
-        assert.equal(opening.data.fictionNote, note, scenario.id);
-        assert.equal(Object.hasOwn(opening.data, 'fictionNote'), note !== undefined, scenario.id);
-        assert.equal(openings(await readReplay(visitor))[0]?.data.fictionNote, note, `${scenario.id} replay`);
-        (await waitFor(() => held.runs[0], 'runner')).release();
-      } finally {
-        stream.close();
-      }
-    }, { runner: held.runner });
+  const scenarioStore = mkdtempSync(join(tmpdir(), 'paracosm-fiction-scenarios-'));
+  try {
+    installWatchMedicalScenario(scenarioStore);
+    for (const [scenario, note] of [
+      [readScenario('t2d-glp1-protocol.json'), 'Fiction. Not medical advice.'],
+      [readScenario('corporate-quarterly.json'), 'Fiction. Not financial advice.'],
+      [mars, undefined],
+    ] as const) {
+      const held = heldRun();
+      await withVisitors(async ({ cookied }) => {
+        const visitor = cookied();
+        const stream = await openStream(visitor);
+        try {
+          const run = await setup(visitor, settingsBody(scenario));
+          assert.equal(run.status, 200, JSON.stringify(run.answer));
+          const opening = await stream.next(frame => frame.event === 'active_scenario', 'opening run');
+          assert.equal(opening.data.fictionNote, note, scenario.id);
+          assert.equal(Object.hasOwn(opening.data, 'fictionNote'), note !== undefined, scenario.id);
+          assert.equal(openings(await readReplay(visitor))[0]?.data.fictionNote, note, `${scenario.id} replay`);
+          (await waitFor(() => held.runs[0], 'runner')).release();
+        } finally {
+          stream.close();
+        }
+      }, { runner: held.runner, env: { PARACOSM_SCENARIO_STORE_DIR: scenarioStore } });
+    }
+  } finally {
+    rmSync(scenarioStore, { recursive: true, force: true });
   }
 });
 
