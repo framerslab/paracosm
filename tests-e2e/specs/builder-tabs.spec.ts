@@ -292,6 +292,36 @@ tabsTest('both Run tabs keep their drafts through a switch, a look switch, Back 
   });
 });
 
+tabsTest('an edit of a landing prompt\'s brief is kept through a reload, and another landing prompt starts a new brief', async ({ page }) => {
+  const edited = BRIEF + ' The divers have six hours of air.';
+  const other = 'A port city of 400,000 has two days before a river crest reaches its levees, and its two engineers disagree on which district to flood.';
+  const kept = () => page.evaluate(() => window.sessionStorage.getItem('paracosm:builder-draft:simulation:write'));
+  await open(page, '/sim?prompt=' + encodeURIComponent(BRIEF), 1440, 'light');
+  await expect(brief(page)).toHaveValue(BRIEF);
+  await brief(page).fill(edited);
+  await expect.poll(kept).toBe(edited);
+
+  await test.step('a reload of the landing link keeps the edit, and the address keeps its prompt', async () => {
+    await page.reload();
+    await expect(tablist(page)).toBeVisible();
+    expect(new URL(page.url()).searchParams.get('prompt')).toBe(BRIEF);
+    await expect(brief(page)).toHaveValue(edited);
+  });
+
+  await test.step('another prompt from the landing starts a new brief, which a reload keeps', async () => {
+    await page.goto('/sim?prompt=' + encodeURIComponent(other));
+    await expect(brief(page)).toHaveValue(other);
+    await expect.poll(kept).toBe(other);
+    await page.reload();
+    await expect(brief(page)).toHaveValue(other);
+  });
+
+  await test.step('the first prompt again starts from its own words', async () => {
+    await page.goto('/sim?prompt=' + encodeURIComponent(BRIEF));
+    await expect(brief(page)).toHaveValue(BRIEF);
+  });
+});
+
 tabsTest('with session storage refused, the drafts stay for as long as the page is open', async ({ page }) => {
   // Every write of a draft to this tab's session storage fails, as a full or refused storage fails it.
   await page.addInitScript(() => {
@@ -357,6 +387,37 @@ tabsTest('a pending Start locks both tabs until the run fails', async ({ page })
   await expect(simulationTab(page)).toHaveAttribute('aria-selected', 'true');
   release();
   await expect(page.getByTestId('start-failure')).toBeVisible();
+  await expect(twinTab(page)).not.toHaveAttribute('aria-disabled', 'true');
+  await twinTab(page).click();
+  expect(section(page)).toBe('twin');
+});
+
+tabsTest('a pasted scenario\'s launch locks both tabs from its press until its writing fails', async ({ page }) => {
+  await open(page, '/sim', 1440, 'light');
+  await expect(page.getByTestId('start-key')).toBeEnabled();
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  // The launch first clears the page's last run, before its progress shows: that request is held. Then the writing fails.
+  await page.route('**/clear', async (route) => {
+    await held;
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+  });
+  await page.route('**/api/quickstart/compile-from-seed', (route) => route.abort());
+  try {
+    await brief(page).fill(BRIEF);
+    await page.getByTestId('write-your-own').getByRole('button', { name: 'Generate and run', exact: true }).click();
+    await expect(simulationTab(page)).toHaveAttribute('aria-disabled', 'true');
+    await expect(twinTab(page)).toHaveAttribute('aria-disabled', 'true');
+    await expect(twinTab(page)).toHaveAccessibleName('Digital twin, unavailable while the run starts');
+    await twinTab(page).click({ force: true });
+    expect(section(page)).toBeNull();
+    await expect(simulationTab(page)).toHaveAttribute('aria-selected', 'true');
+  } finally {
+    release();
+  }
+  // The writing failed: the first screen is back with the brief, and the tabs work again.
+  await expect(page.locator(FIRST_SCREEN)).toBeVisible();
+  await expect(brief(page)).toHaveValue(BRIEF);
   await expect(twinTab(page)).not.toHaveAttribute('aria-disabled', 'true');
   await twinTab(page).click();
   expect(section(page)).toBe('twin');
