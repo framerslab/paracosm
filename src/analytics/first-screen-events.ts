@@ -33,7 +33,7 @@ const EVENTS = Object.freeze({
   mk_start: rule(false, { tab: ['simulation'], key: ['host', 'own', 'server'] }),
   // The landing page's own events, counted as the landing page's.
   lp_demo_open: rule(true, {
-    from: ['hero', 'header', 'closing', 'replay', 'size'],
+    from: ['hero', 'header', 'closing', 'replay', 'replay_scenario', 'size'],
     state: ['run_left', 'no_run_left', 'unknown'],
   }),
   lp_copy: rule(true, { what: ['install', 'example', 'fork'], result: ['copied', 'refused'] }),

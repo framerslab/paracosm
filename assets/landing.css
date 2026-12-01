@@ -1801,6 +1801,31 @@ html[data-mark-breathe] .lp-hero-mark .pc-orbit line { animation: sh-spoke-breat
 @keyframes lp-glow { 50% { opacity: 0.55; } }
 .lp-status-word { color: var(--lp-ink); font-weight: 600; }
 .lp-replay-note { margin-top: 2px !important; font: var(--lp-type-note); color: var(--lp-quiet); }
+/* What the run started from, under the run's name: SCENARIO and the scenario
+   file's own words, or PROMPT and the brief in quotation marks. The text's
+   lines are reserved, three on a phone and two from 600 px, so the controls
+   stand where they stand whatever its length; assets/landing-replay.js cuts
+   a longer text at a word. While the run loads, the block keeps its place.
+   Each part is a whole number of pixels tall, so the page under it moves by
+   whole pixels and draws exactly as it did. */
+.lp-prompt { flex-basis: 100%; min-width: 0; display: grid; justify-items: start; gap: 2px; margin-top: 6px; }
+.lp-prompt[hidden] { display: none; }
+.lp-replay[data-state="loading"] .lp-prompt[hidden] { display: grid; visibility: hidden; }
+.lp-prompt-label { min-height: 1.4em; }
+.lp-prompt-text {
+  position: relative;
+  width: 100%;
+  max-width: 60ch;
+  height: calc(3 * 1.55em);
+  height: round(up, 3 * 1.55em, 1px);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font: var(--lp-type-body);
+  color: var(--lp-ink);
+}
+@media (min-width: 600px) { .lp-prompt-text { height: calc(2 * 1.55em); height: round(up, 2 * 1.55em, 1px); } }
+.lp-prompt-cut { display: block; }
+.lp-prompt-row { display: flex; }
 .lp-turn-panel { display: flow-root; }
 .lp-stage { margin-top: 14px; min-height: 240px; }
 .lp-replay[data-state="loading"] .lp-stage { background: var(--lp-panel); border-radius: 4px; }
@@ -1943,7 +1968,8 @@ html[data-mark-breathe] .lp-hero-mark .pc-orbit line { animation: sh-spoke-breat
 @media (min-width: 600px) { .lp-ticks { display: flex; } }
 
 .lp-open-row { margin-top: -4px !important; }
-.lp-open {
+.lp-open,
+.lp-prompt-link {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -1954,8 +1980,8 @@ html[data-mark-breathe] .lp-hero-mark .pc-orbit line { animation: sh-spoke-breat
   text-underline-offset: 4px;
   touch-action: manipulation;
 }
-.lp-open:hover { text-decoration-thickness: 2px; }
-.lp-open:active { background: var(--lp-panel); text-decoration-thickness: 2px; }
+.lp-open:hover, .lp-prompt-link:hover { text-decoration-thickness: 2px; }
+.lp-open:active, .lp-prompt-link:active { background: var(--lp-panel); text-decoration-thickness: 2px; }
 
 .lp-replay-problem { margin-top: 12px; display: grid; gap: 8px; }
 .lp-replay-problem[hidden] { display: none; }
@@ -1972,7 +1998,8 @@ html[data-mark-breathe] .lp-hero-mark .pc-orbit line { animation: sh-spoke-breat
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M9 15l-2 2a3 3 0 01-4-4l3-3a3 3 0 014 0M15 9l2-2a3 3 0 014 4l-3 3a3 3 0 01-4 0M8 4v2M4 8h2M16 20v-2M20 16h-2'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M9 15l-2 2a3 3 0 01-4-4l3-3a3 3 0 014 0M15 9l2-2a3 3 0 014 4l-3 3a3 3 0 01-4 0M8 4v2M4 8h2M16 20v-2M20 16h-2'/%3E%3C/svg%3E") center / contain no-repeat;
 }
-.lp-sr {
+.lp-sr,
+.lp-prompt-full {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -2020,8 +2047,8 @@ html[data-mark-breathe] .lp-hero-mark .pc-orbit line { animation: sh-spoke-breat
   font-weight: var(--tl-strong);
   line-height: 1.4;
 }
-/* A decision line and a reading line: the verdict, a summary, a brief, a use's sentence. */
-.lp-decision, .lp-verdict, .lp-scn-summary, .lp-whatif-brief, .lp-use-text {
+/* A decision line and a reading line: the verdict, a summary, a brief, a use's sentence, what a run started from. */
+.lp-decision, .lp-verdict, .lp-scn-summary, .lp-whatif-brief, .lp-use-text, .lp-prompt-text {
   font-family: var(--tl-words);
   font-size: var(--tl-read);
   font-weight: var(--tl-plain);

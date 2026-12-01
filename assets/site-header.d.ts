@@ -99,6 +99,13 @@ export interface SiteHeaderHooks {
   tabHref?(tab: SiteHeaderTab): string;
   /** How it works was pressed; `anchor` is the key the card stands under and returns focus to. */
   onHowItWorks?(anchor: HTMLElement): void;
+  /**
+   * The key How it works stands for changed: How it works where the row
+   * shows it, else MORE, whose menu holds it. Called when the header mounts
+   * and whenever the fold moves How it works in or out of the row, so the
+   * card returns focus to a key a person can see.
+   */
+  onHowKey?(key: HTMLElement): void;
   /** The look switch was pressed; the page sets the look. */
   onLook?(to: 'light' | 'dark'): void;
   /** The status was pressed; the page opens Settings at the key field. */
