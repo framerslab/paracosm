@@ -353,13 +353,31 @@ tabsTest('a brief fetched from a link keeps its link through a reload, and its c
     await expect(page.locator(FIRST_SCREEN)).toBeVisible();
   });
 
+  await test.step('a template that replaces the brief replaces its link too, through a reload', async () => {
+    await page.reload();
+    await expect(brief(page)).toHaveValue(BRIEF);
+    await form.getByLabel('Try a template').selectOption('hurricane-evacuation');
+    await expect(brief(page)).toHaveValue(/^A coastal metro of 800,000/);
+    await page.reload();
+    await expect(brief(page)).toHaveValue(/^A coastal metro of 800,000/);
+    await form.getByRole('button', { name: 'Generate and run', exact: true }).click();
+    await expect.poll(() => posted.length).toBe(2);
+    expect(posted[1].seedText).toMatch(/^A coastal metro of 800,000/);
+    expect(posted[1]).not.toHaveProperty('sourceUrl');
+    await expect(page.locator(FIRST_SCREEN)).toBeVisible();
+  });
+
   await test.step('a new brief from a landing prompt carries no link', async () => {
+    await form.getByRole('tab', { name: 'URL', exact: true }).click();
+    await form.getByPlaceholder('https://example.com/article').fill(link);
+    await form.getByRole('button', { name: 'Fetch', exact: true }).click();
+    await expect(brief(page)).toHaveValue(BRIEF);
     await page.goto('/sim?prompt=' + encodeURIComponent(next));
     await expect(brief(page)).toHaveValue(next);
     await form.getByRole('button', { name: 'Generate and run', exact: true }).click();
-    await expect.poll(() => posted.length).toBe(2);
-    expect(posted[1].seedText).toBe(next);
-    expect(posted[1]).not.toHaveProperty('sourceUrl');
+    await expect.poll(() => posted.length).toBe(3);
+    expect(posted[2].seedText).toBe(next);
+    expect(posted[2]).not.toHaveProperty('sourceUrl');
   });
 });
 
@@ -929,6 +947,70 @@ test('a twin\'s launch locks both Run tabs until the server opens its run', asyn
     await context.request.post('/clear').catch(() => undefined);
     await context.close();
   }
+});
+
+test('a twin still opening keeps both Run tabs locked after Clear local data, and a twin launched from a saved replay frees them once its run opens', async ({ browser }) => {
+  test.setTimeout(180_000);
+
+  await test.step('Clear local data leaves the twin\'s views, and its request is still out', async () => {
+    const { context, page } = await openTwin(browser, { width: 1440, look: 'dark' });
+    try {
+      const reach = gate();
+      const answer = gate();
+      await page.route(TWIN_ROUTE, async (route) => {
+        await reach.held;
+        const response = await route.fetch();
+        await answer.held;
+        await route.fulfill({ response }).catch(() => undefined);
+      });
+      await runTwin(page);
+      await expect(twinRunning(page)).toBeVisible();
+      page.once('dialog', (dialog) => { void dialog.accept(); });
+      await openTab(page, 'settings');
+      await page.getByRole('group', { name: 'Stored data' }).getByRole('button', { name: 'Clear local data', exact: true }).click();
+      await expect(page.getByText('Local data cleared', { exact: true })).toBeVisible();
+      // The twin's run may still open on the server and replace a run started now.
+      await openTab(page, 'quickstart');
+      await expect(simulationTab(page)).toHaveAttribute('aria-disabled', 'true');
+      await expect(twinTab(page)).toHaveAttribute('aria-disabled', 'true');
+      reach.release();
+      answer.release();
+      // Its request has settled: the row is free.
+      await expect(simulationTab(page)).not.toHaveAttribute('aria-disabled', 'true');
+    } finally {
+      await context.request.post('/clear').catch(() => undefined);
+      await context.close();
+    }
+  });
+
+  await test.step('a twin launched from a saved replay takes the live feed, where its run opens', async () => {
+    const { context, page } = await openTwin(browser, { width: 1440, look: 'light' });
+    try {
+      await page.goto('/sim?tab=quickstart&make=twin&replay=saved-run-not-held-0001');
+      await expect(twinTab(page)).toHaveAttribute('aria-selected', 'true');
+      const reach = gate();
+      const answer = gate();
+      await page.route(TWIN_ROUTE, async (route) => {
+        await reach.held;
+        const response = await route.fetch();
+        await answer.held;
+        await route.fulfill({ response }).catch(() => undefined);
+      });
+      await runTwin(page);
+      await expect(twinRunning(page)).toBeVisible();
+      // A launch leaves saved playback for the visitor's own live feed.
+      expect(new URL(page.url()).searchParams.get('replay')).toBeNull();
+      await openTab(page, 'quickstart');
+      await expect(simulationTab(page)).toHaveAttribute('aria-disabled', 'true');
+      reach.release();
+      // The live feed names the twin's run as it opens, while its answer is still out: the row is free.
+      await expect(simulationTab(page)).not.toHaveAttribute('aria-disabled', 'true');
+      answer.release();
+    } finally {
+      await context.request.post('/clear').catch(() => undefined);
+      await context.close();
+    }
+  });
 });
 
 /* The row's and Start's events: fixed fields, once a real choice, under the visitor's consent. */
