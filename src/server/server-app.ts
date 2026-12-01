@@ -5002,12 +5002,6 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       return;
     }
 
-    if (req.url === '/about') {
-      res.writeHead(302, { Location: '/sim?tab=about' });
-      res.end();
-      return;
-    }
-
     // Serve brand assets. Defensive: bot probes hit `/brand/` (empty
     // suffix) or `/brand/<dirname>`, which `existsSync` reports as
     // present but `readFileSync` then blows up on with EISDIR. The whole
