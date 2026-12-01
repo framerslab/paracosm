@@ -598,7 +598,7 @@ const BODY_LEADS = [
 const NAMED_EVENTS: readonly FirstScreenEventName[] = [
   'qs_view', 'qs_start', 'run_started', 'run_failed', 'qs_how_open',
   'qs_no_run_left_view', 'qs_no_run_left_action', 'qs_pair_switch', 'qs_prompt_open', 'tab_change',
-  'mk_tab', 'mk_start',
+  'mk_tab', 'mk_start', 'github_open',
 ];
 /** WCAG 1.4.12's text spacing, as the W3C's bookmarklet sets it, on the privacy section. */
 const PRIVACY_TEXT_SPACING = [
@@ -851,7 +851,7 @@ test('the privacy section shows at once and reads whole under reduced motion', a
   }
 });
 
-test('the API guide names the twelve dashboard events the count route takes', () => {
+test('the API guide names the thirteen dashboard events the count route takes', () => {
   const guide = readFileSync(new URL('../../docs/HTTP_API.md', import.meta.url), 'utf8');
   const start = guide.indexOf('## `POST /api/event`');
   expect(start, 'the guide has a section for the count route').toBeGreaterThan(-1);
@@ -862,7 +862,8 @@ test('the API guide names the twelve dashboard events the count route takes', ()
   expect(section, 'the prompt event accepts only the two sides').toContain('| `qs_prompt_open` | A written leader’s full prompt opens | `side`: `left`, `right` | Yes |');
   expect(section, 'the Run tab event accepts only the two tabs').toContain('| `mk_tab` | A visitor chooses the other tab of the Run screen\'s row, Simulation or Digital twin, by press or by key | `to`: `simulation`, `twin` | No |');
   expect(section, 'the Start event names its tab and its payer').toContain('| `mk_start` | An enabled Start takes a press, with `qs_start` | `tab`: `simulation`. `key`: `host`, `own`, `server` | No |');
-  expect(section, 'the count of names').toContain('`n` is one of the sixteen names below');
+  expect(section, 'the count of names').toContain('`n` is one of the eighteen names below');
+  expect(section, 'the GitHub key event').toContain('| `github_open` | The header\'s GitHub key takes a press in the dashboard | `from`: `header` | No |');
   expect(section, 'the page view body').toContain('{ "n": "pageview", "u": "/sim" }');
 });
 

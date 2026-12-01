@@ -635,9 +635,9 @@ test('feature 1: the visitor’s state by who pays', async ({ page }, info) => {
   await page.setViewportSize({ width: 768, height: 844 });
   await expect(visitor(page)).toHaveText('Your key', { useInnerText: true });
   await page.goto(SIM);
-  await expect(visitor(page)).toHaveText('Server keys', { useInnerText: true });
+  await expect(visitor(page)).toHaveText('Own key', { useInnerText: true });
   await page.setViewportSize({ width: 1440, height: 844 });
-  await expect(visitor(page)).toHaveText("This server's API keys", { useInnerText: true });
+  await expect(visitor(page)).toHaveText('Use your own key', { useInnerText: true });
 });
 
 test('feature 1: the same row on every tab, and offline', async ({ page, context }) => {
@@ -645,7 +645,7 @@ test('feature 1: the same row on every tab, and offline', async ({ page, context
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto(SIM);
-    await expect(visitor(page)).toContainText(width < 600 ? 'Server keys' : "This server's API keys");
+    await expect(visitor(page)).toContainText(width < 600 ? 'Own key' : 'Use your own key');
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const keys = () => Promise.all([home(page).boundingBox(), switchLook(page).boundingBox()]);
     const before = await keys();
@@ -693,7 +693,7 @@ const more = (page: Page) => sections(page).getByRole('button').filter({ has: pa
 const sectionLink = (page: Page, name: string) => sections(page).getByRole('link', { name, exact: true });
 const sectionMenu = (page: Page) => page.getByRole('menu', { name: 'Sections' });
 
-/** The keys each width shows (the design round's feature 1): REPORTS folds under 470 px, WATCH under 350 px. */
+/** The keys each width shows (the design round's feature 1): REPORTS folds under 480 px, WATCH under 380 px. */
 const KEYS_AT: Record<number, string[]> = {
   320: ['Run', 'More'],
   390: ['Run', 'Watch', 'More'],
@@ -754,9 +754,13 @@ test('feature 2: MORE lists six tabs, the FAQ and Contact pages and three links'
     'What Paracosm is and who builds it.', 'Answers to the questions people ask first.', 'Write to the team at team@frame.dev.',
     'The API reference and guides.', 'The source code.', 'The package to install.',
   ];
-  // From 840 px up the row holds every key, the status and How it works; on a
-  // phone the status, How it works and Reports lead the menu.
-  for (const [width, menuWidth, folded] of [[390, 358, ["This server's API keys", 'How it works', 'Reports']], [1100, 360, []], [1440, 360, []]] as const) {
+  // At 1,440 px the row holds every key, the status and How it works; at
+  // 1,100 px About, Features and FAQ have left the row, the first keys to
+  // fold, and the menu takes Features: it always holds the About and FAQ
+  // pages after Settings. On a phone the status, How it works and Reports
+  // lead it.
+  const sections = ['Features'];
+  for (const [width, menuWidth, folded] of [[390, 358, ['Use your own key', 'How it works', 'Reports', ...sections]], [1100, 360, sections], [1440, 360, []]] as const) {
     await page.setViewportSize({ width, height: 844 });
     await more(page).click();
     expect((await menu.boundingBox())!.width).toBe(menuWidth);
@@ -805,6 +809,11 @@ test('feature 2: RUN, by keyboard, saved links and old addresses', async ({ page
   await expect(page).toHaveURL(/[?&]tab=quickstart/);
   await expect(sectionLink(page, 'Run')).toHaveAttribute('aria-current', 'page');
   await sectionLink(page, 'Reports').focus();
+  // About, Features and FAQ follow Reports in the row, and MORE follows them.
+  for (const name of ['About', 'Features', 'FAQ']) {
+    await page.keyboard.press('Tab');
+    await expect(sectionLink(page, name)).toBeFocused();
+  }
   await page.keyboard.press('Tab');
   await expect(more(page)).toBeFocused();
   await page.keyboard.press('ArrowDown');
@@ -934,12 +943,13 @@ test('feature 3: no old words from the header down', async ({ page }) => {
   expect(words).not.toMatch(/\b(HEXACO|typed world|LLM|actor|seed|compile|Quickstart)\b/i);
 });
 
-test('the banner holds five controls on the idle first screen at 390 px', async ({ page }) => {
+test('the banner holds six controls on the idle first screen at 390 px', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(SIM);
-  await expect(visitor(page)).toContainText('Server keys');
-  // The mark, RUN, WATCH, MORE and the look switch.
-  await expect(banner(page).getByRole('link').or(banner(page).getByRole('button'))).toHaveCount(5);
+  await expect(visitor(page)).toContainText('Own key');
+  // The mark, RUN, WATCH, MORE, the GitHub key and the look switch.
+  await expect(banner(page).getByRole('link').or(banner(page).getByRole('button'))).toHaveCount(6);
+  await expect(banner(page).getByRole('link', { name: 'Paracosm on GitHub', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Skip to the page' })).toHaveCount(1);
 });
 
@@ -1088,8 +1098,11 @@ test('feature 2: a slow tab shows its shapes, offline says so', async ({ page, c
       });
       await openTab(page, 'reports');
       await expect(page.getByTestId('tab-loading')).toBeVisible();
-      // Under 470 px Reports stands in MORE's menu, so MORE names the open tab.
-      await expect(sections(page).getByRole('link')).toHaveText(['Run', 'Watch'], { ignoreCase: true });
+      // Under 480 px Reports stands in MORE's menu, so MORE names the open tab.
+      // At 390 px the row holds RUN, MORE reading REPORTS, the GitHub key and
+      // the look switch: Watch gives its room to MORE's longer name and
+      // stands in the menu.
+      await expect(sections(page).getByRole('link')).toHaveText(['Run'], { ignoreCase: true });
       await expect(more(page)).toHaveAccessibleName('Reports', { ignoreCase: true });
       await expect(more(page)).toHaveAttribute('aria-current', 'page');
       await expect(emptyTitle(page, 'No report yet.')).toBeVisible();

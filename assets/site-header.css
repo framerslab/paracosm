@@ -167,8 +167,11 @@ html.light {
   .sh-bar .sh-mark * { animation: none !important; }
 }
 
-/* The keys: RUN, WATCH, REPORTS and MORE, plain words on the ground. The
-   group takes the row's free width, so what follows it stands at the right. */
+/* The keys: RUN, WATCH, REPORTS, the landing page's ABOUT, FEATURES and FAQ,
+   and MORE, plain words on the ground. The group takes the row's free
+   width, so what follows it stands at the right. From 600 px, where the
+   logotype stands beside the mark, the group starts one step of the spacing
+   scale further from it (16 px for the row's 8 px). */
 .sh-nav {
   display: flex;
   align-items: center;
@@ -176,11 +179,12 @@ html.light {
   gap: 8px;
   min-width: auto;
 }
+@media (min-width: 600px) { .sh-nav { margin-left: 8px; } }
 .sh-keys {
   display: flex;
   align-items: center;
   flex-wrap: nowrap;
-  gap: 8px;
+  gap: 6px;
 }
 .sh-key {
   display: inline-flex;
@@ -190,7 +194,7 @@ html.light {
   flex-shrink: 0;
   min-width: 44px;
   height: 44px;
-  padding: 0 12px;
+  padding: 0 8px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -221,22 +225,28 @@ html.light {
 }
 .sh-more[aria-expanded="true"] .sh-caret { margin-top: 4px; transform: rotate(225deg); }
 
-/* The status: the visitor's free-run state, a link to Settings at the key field. */
+/* The status: the visitor's state (the free runs left, or whose API key pays),
+   a key to Settings at the API key field, with a key's edge. */
 .sh-status {
   display: inline-flex;
   align-items: center;
   height: 44px;
-  padding: 0;
-  border: 0;
-  color: var(--sh-quiet);
+  padding: 0 8px;
+  border: 1px solid var(--sh-edge);
+  border-radius: 4px;
+  color: var(--sh-ink);
   font: 400 15px/1.4 var(--sh-sans);
   white-space: nowrap;
 }
-.sh-status:hover { color: var(--sh-ink); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.sh-status:hover { border-color: var(--sh-ink); }
+.sh-status:active { transform: translateY(1px); }
 .sh-status[data-empty] { visibility: hidden; }
 .sh-status-box { display: inline-grid; justify-items: end; }
 .sh-status-box > * { grid-area: 1 / 1; }
 .sh-reserve { visibility: hidden; }
+/* The reserve holds the width of the longest free-demo state while the state
+   is unknown or one of the free demo's; a payer's words take their own width. */
+.sh-bar .sh-status:not([data-reserve]) .sh-reserve { display: none; }
 .sh-reserve-short,
 .sh-short { display: none; }
 .sh-sr {
@@ -270,6 +280,27 @@ html.light {
 
 .sh-slot { display: contents; }
 
+/* The GitHub key: the mark and the word, an edge as How it works has. It
+   never leaves the row; where the row is short it keeps its mark alone. */
+.sh-github {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--sh-edge);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--sh-ink);
+  white-space: nowrap;
+}
+.sh-bar .sh-github { font: 600 15px/1 var(--sh-sans); }
+.sh-github:hover { border-color: var(--sh-ink); }
+.sh-github:active { transform: translateY(1px); }
+.sh-github-mark { display: block; width: 18px; height: 18px; flex-shrink: 0; fill: currentColor; }
+
 /* The look switch: one 44 px key, a sun in the dark look and a moon in the light look. */
 .sh-look {
   display: inline-flex;
@@ -299,24 +330,31 @@ html.light .sh-moon { display: block; }
 
 /* The fold: what does not fit goes into MORE, in one order. The window's
    width folds the row before the script runs; the script folds it further
-   while it still does not fit. */
-.sh-bar:is([data-fold="1"], [data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"], [data-fold="7"]) :is(.sh-long, .sh-reserve-long) { display: none; }
-.sh-bar:is([data-fold="1"], [data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"], [data-fold="7"]) :is(.sh-short, .sh-reserve-short) { display: inline; }
-.sh-bar:is([data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"], [data-fold="7"]) .sh-how { display: none; }
-.sh-bar:is([data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"], [data-fold="7"]) .sh-status { display: none; }
-.sh-bar:is([data-fold="4"], [data-fold="5"], [data-fold="6"], [data-fold="7"]) .sh-key[data-tab="reports"] { display: none; }
-.sh-bar:is([data-fold="5"], [data-fold="6"], [data-fold="7"]) .sh-key[data-tab="sim"] { display: none; }
+   while it still does not fit. Each width below is the row's own measure at
+   that step, so the row the stylesheet lays out is the row the script keeps. */
+/* About, Features and FAQ are the first keys to leave the row. */
+.sh-bar:is([data-fold="1"], [data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"], [data-fold="7"], [data-fold="8"], [data-fold="9"]) .sh-key[data-section] { display: none; }
+.sh-bar:is([data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"], [data-fold="7"], [data-fold="8"], [data-fold="9"]) :is(.sh-long, .sh-reserve-long) { display: none; }
+.sh-bar:is([data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"], [data-fold="7"], [data-fold="8"], [data-fold="9"]) :is(.sh-short, .sh-reserve-short) { display: inline; }
+.sh-bar:is([data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"], [data-fold="7"], [data-fold="8"], [data-fold="9"]) .sh-how { display: none; }
+.sh-bar:is([data-fold="4"], [data-fold="5"], [data-fold="6"], [data-fold="7"], [data-fold="8"], [data-fold="9"]) .sh-status { display: none; }
+.sh-bar:is([data-fold="5"], [data-fold="6"], [data-fold="7"], [data-fold="8"], [data-fold="9"]) .sh-key[data-tab="reports"] { display: none; }
+.sh-bar:is([data-fold="6"], [data-fold="7"], [data-fold="8"], [data-fold="9"]) .sh-key[data-tab="sim"] { display: none; }
 /* The look switch leaves the row for its item in MORE, which names the look it switches to. */
-.sh-bar:is([data-fold="6"], [data-fold="7"]) .sh-look { display: none; }
-.sh-bar[data-fold="7"] .sh-wordmark { display: none; }
-@media (max-width: 959.98px) {
+.sh-bar:is([data-fold="7"], [data-fold="8"], [data-fold="9"]) .sh-look { display: none; }
+.sh-bar:is([data-fold="8"], [data-fold="9"]) .sh-wordmark { display: none; }
+/* Last, the GitHub key keeps its mark alone. */
+.sh-bar[data-fold="9"] .sh-github-word { display: none; }
+@media (max-width: 1247.98px) { .sh-key[data-section] { display: none; } }
+@media (max-width: 1023.98px) {
   .sh-long, .sh-reserve-long { display: none; }
   .sh-short, .sh-reserve-short { display: inline; }
 }
-@media (max-width: 839.98px) { .sh-how { display: none; } }
+@media (max-width: 899.98px) { .sh-how { display: none; } }
+@media (max-width: 767.98px) { .sh-github-word { display: none; } }
 @media (max-width: 579.98px) { .sh-status { display: none; } }
-@media (max-width: 469.98px) { .sh-key[data-tab="reports"] { display: none; } }
-@media (max-width: 349.98px) { .sh-key[data-tab="sim"] { display: none; } }
+@media (max-width: 479.98px) { .sh-key[data-tab="reports"] { display: none; } }
+@media (max-width: 379.98px) { .sh-key[data-tab="sim"] { display: none; } }
 
 /* Past the last fold the keys scroll in one row behind previous and next keys. */
 .sh-arrow {

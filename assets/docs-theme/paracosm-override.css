@@ -296,3 +296,18 @@ footer .tsd-generator a[href*="typedoc"] {
   text-decoration: underline;
   color: var(--color-link);
 }
+
+/* Copy on a code sample shows only while the sample is pointed at or holds
+   focus (the server makes each sample focusable, so a tap on it shows Copy
+   too). Hidden, it keeps its place and its stop in the tab order, and takes
+   no press. TypeDoc marks the key visible for a moment after a copy. */
+pre > button {
+  opacity: 0;
+  pointer-events: none;
+}
+pre:hover > button,
+pre:focus-within > button,
+pre > button.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
