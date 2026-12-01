@@ -12,7 +12,7 @@ const count = (remaining: number): Inputs['rateLimit'] => ({
 });
 const unlimited = { status: 'unlimited' } as const;
 const ownWords = { long: 'Your API key', short: 'Your key' };
-const serverWords = { long: "This server's API keys", short: 'Server keys' };
+const serverWords = { long: 'Use your own key', short: 'Own key' };
 const oneRun = { long: 'Free demo: 1 run left today', short: '1 free run' };
 const noRuns = { long: 'Free demo: no run left today', short: 'No free run' };
 

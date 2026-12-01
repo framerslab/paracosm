@@ -31,7 +31,10 @@
 
 .charts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  // A track is never wider than the panel, so on a phone each chart takes the
+  // panel's width and scales down with its viewBox: the Watch body never
+  // scrolls sideways and clips nothing.
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
   gap: 16px;
 }
 
@@ -39,6 +42,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 
 .chartHeader {

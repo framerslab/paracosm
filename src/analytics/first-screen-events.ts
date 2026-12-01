@@ -44,6 +44,11 @@ const EVENTS = Object.freeze({
     motion: ['full', 'reduced'],
   }),
   lp_look: rule(false, { to: ['light', 'dark'] }),
+  // The repository, opened from the landing page: the header's GitHub key,
+  // Star on GitHub on the first screen, or the trust line's link.
+  lp_github_open: rule(true, { from: ['header', 'hero', 'trust'] }),
+  // The header's GitHub key, pressed in the dashboard.
+  github_open: rule(false, { from: ['header'] }),
 });
 
 /** A named first-screen or dashboard frame event. */

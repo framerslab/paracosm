@@ -157,7 +157,8 @@ __SITE_HEADER__
 
 <main id="main-content">
 
-<!-- The first screen: the name, the claim, the lead, the Run key, the install line,
+<!-- The first screen: the name, the claim, the lead, the Run key with Star on
+     GitHub beside it (outlined, so Run stays the one filled key), the install line,
      the trust line and the replay of one saved pair run, drawn from the digest the
      dashboard's build writes (GET /landing-replay.json) by assets/landing-replay.js.
      The replay's head says what the run started from: its brief, or its scenario
@@ -173,18 +174,20 @@ __SITE_HEADER__
     </div>
     <p class="hero-positioning lp-lead" data-text="body">Type a scenario in plain English. Paracosm runs it from one shared start and changes one thing between the timelines, such as a leader's personality or an event at a past turn. An AI event director writes each timeline's unscripted crises from what has happened in it so far, so you can compare where each one ends up and why.</p>
     <a class="lp-key" href="/sim" data-lp-demo="hero" aria-label="Run a what-if in the demo: __LANDING_KEY_SPOKEN__"><span class="lp-key-label">Run a what-if</span><span class="lp-key-line">__LANDING_KEY_LINE__</span></a>
+    <a class="lp-star" href="https://github.com/framerslab/paracosm" target="_blank" rel="noopener noreferrer" data-lp-github="hero" aria-label="Star on GitHub"><svg class="lp-star-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span class="lp-star-label">Star<span class="lp-star-rest"> on GitHub</span></span></a>
     <div class="lp-install">
-      <div class="lp-install-field">
+      <div class="lp-install-field" tabindex="-1">
         <code class="lp-install-line" tabindex="0" role="region" aria-label="Install command" translate="no">npm install paracosm</code>
         <button type="button" class="lp-copy" aria-label="Copy the install command" hidden>Copy</button>
       </div>
       <p class="lp-copy-status" role="status"></p>
     </div>
     <ul class="lp-trust">
-      <li><a href="https://github.com/framerslab/paracosm">Open-source simulation engine in TypeScript</a></li>
-      <li>Apache-2.0</li>
-      <li>Built on <a href="https://agentos.sh">AgentOS</a></li>
+      <li><a href="https://github.com/framerslab/paracosm" data-lp-github="trust">Open-source simulation engine in TypeScript</a></li>
+      <li class="lp-trust-join">Apache-2.0</li>
+      <li class="lp-trust-join">Built on <a href="https://agentos.sh">AgentOS</a></li>
       <li><a href="https://www.npmjs.com/package/paracosm" aria-label="Paracosm on npm" translate="no">v__PARACOSM_VERSION__ on npm</a></li>
+      <li>Bring your own OpenAI or Anthropic key</li>
     </ul>
     <section id="lp-replay" class="lp-replay" aria-label="A saved run of Mars Genesis, replayed" data-state="loading">
       <div class="lp-replay-head">
@@ -336,7 +339,7 @@ __SITE_HEADER__
 <section class="lp-sec" id="get-started" aria-labelledby="today-title">
   <div class="lp-sec-col">
     <h2 class="lp-h2" id="today-title" data-text="heading">Use it today</h2>
-    <p class="lp-sec-lead" data-text="body">Paracosm is open source and its dashboard is live. Try a run in the browser, install the package from npm, or read the API references.</p>
+    <p class="lp-sec-lead" data-text="body">Paracosm is open source and its dashboard is live. Try it in the browser, free or on your own key from <a href="/sim?tab=settings#key-openai">Settings</a>, install it from npm, or read the API docs.</p>
     <div class="lp-ways">
       <div class="lp-way">
         <h3 class="lp-h3" data-text="heading">In your browser</h3>
@@ -346,7 +349,7 @@ __SITE_HEADER__
       <div class="lp-way">
         <h3 class="lp-h3" data-text="heading">From npm</h3>
         <div class="lp-field">
-  <div class="lp-field-box">
+  <div class="lp-field-box" tabindex="-1">
     <code class="lp-field-line" tabindex="0" role="region" aria-label="The npm install line" translate="no">npm install paracosm</code>
     <button type="button" class="lp-field-copy" aria-label="Copy the install line" hidden>Copy</button>
   </div>
@@ -381,7 +384,7 @@ __SITE_HEADER__
       </div>
 <div class="lp-example" role="tabpanel" id="example-quickstart" aria-labelledby="tab-quickstart" data-name="Quickstart">
   <p class="lp-example-name">Quickstart</p>
-<div class="lp-code">
+<div class="lp-code" tabindex="-1">
   <div class="lp-code-head"><span class="lp-code-caption">Three lines: brief to running simulation</span><button type="button" class="lp-code-copy" data-copy="quickstart-code" aria-label="Copy the example" hidden>Copy</button></div>
   <p class="lp-code-status" role="status" aria-label="Copy result"></p>
   <pre class="lp-code-body" id="quickstart-code" tabindex="0" aria-label="Three lines: brief to running simulation"><code><span class="cm">// A brief in. Three leaders and three runs out.</span>
@@ -396,7 +399,7 @@ runs.<span class="fn">forEach</span>(({ actor, artifact }) =&gt; console.<span c
 </div>
 <div class="lp-example" role="tabpanel" id="example-json" aria-labelledby="tab-json" data-name="JSON contract">
   <p class="lp-example-name">JSON contract</p>
-<div class="lp-code">
+<div class="lp-code" tabindex="-1">
   <div class="lp-code-head"><span class="lp-code-caption">my-world.json (durable contract)</span><button type="button" class="lp-code-copy" data-copy="manual-json-code" aria-label="Copy the example" hidden>Copy</button></div>
   <p class="lp-code-status" role="status" aria-label="Copy result"></p>
   <pre class="lp-code-body" id="manual-json-code" tabindex="0" aria-label="my-world.json (durable contract)"><code><span class="cm">// Hand-written contract. Departments + metrics + nouns + setup.</span>
@@ -421,7 +424,7 @@ runs.<span class="fn">forEach</span>(({ actor, artifact }) =&gt; console.<span c
   ]
 }</code></pre>
 </div>
-<div class="lp-code">
+<div class="lp-code" tabindex="-1">
   <div class="lp-code-head"><span class="lp-code-caption">Compile + run</span><button type="button" class="lp-code-copy" data-copy="manual-ts-code" aria-label="Copy the example" hidden>Copy</button></div>
   <p class="lp-code-status" role="status" aria-label="Copy result"></p>
   <pre class="lp-code-body" id="manual-ts-code" tabindex="0" aria-label="Compile + run"><code><span class="kw">import</span> { compileScenario, WorldModel } <span class="kw">from</span> <span class="str">'paracosm'</span>;
@@ -434,7 +437,7 @@ runs.<span class="fn">forEach</span>(({ actor, artifact }) =&gt; console.<span c
 </div>
 <div class="lp-example" role="tabpanel" id="example-granular" aria-labelledby="tab-granular" data-name="Granular API">
   <p class="lp-example-name">Granular API</p>
-<div class="lp-code">
+<div class="lp-code" tabindex="-1">
   <div class="lp-code-head"><span class="lp-code-caption">All knobs: per-role models, cost preset, snapshots, custom events, abort</span><button type="button" class="lp-code-copy" data-copy="granular-code" aria-label="Copy the example" hidden>Copy</button></div>
   <p class="lp-code-status" role="status" aria-label="Copy result"></p>
   <pre class="lp-code-body" id="granular-code" tabindex="0" aria-label="All knobs: per-role models, cost preset, snapshots, custom events, abort"><code><span class="kw">import</span> { createParacosmClient, WorldModel } <span class="kw">from</span> <span class="str">'paracosm'</span>;
@@ -480,7 +483,7 @@ setTimeout(() =&gt; ctrl.<span class="fn">abort</span>(), <span class="num">120_
 </div>
 <div class="lp-example" role="tabpanel" id="example-counterfactuals" aria-labelledby="tab-counterfactuals" data-name="Counterfactuals">
   <p class="lp-example-name">Counterfactuals</p>
-<div class="lp-code">
+<div class="lp-code" tabindex="-1">
   <div class="lp-code-head"><span class="lp-code-caption">Fork at turn N, replay deterministic, model an intervention on a digital twin</span><button type="button" class="lp-code-copy" data-copy="counterfactuals-code" aria-label="Copy the example" hidden>Copy</button></div>
   <p class="lp-code-status" role="status" aria-label="Copy result"></p>
   <pre class="lp-code-body" id="counterfactuals-code" tabindex="0" aria-label="Fork at turn N, replay deterministic, model an intervention on a digital twin"><code><span class="cm">// One run, three counterfactual surfaces: fork, replay, intervene.</span>
@@ -548,7 +551,7 @@ console.<span class="fn">log</span>(<span class="str">'persona under the change:
 </div>
 <div class="lp-example" role="tabpanel" id="example-traits" aria-labelledby="tab-traits" data-name="Trait models">
   <p class="lp-example-name">Trait models</p>
-<div class="lp-code">
+<div class="lp-code" tabindex="-1">
   <div class="lp-code-head"><span class="lp-code-caption">Pluggable trait models: HEXACO for humans, ai-agent for AI systems, custom for anything</span><button type="button" class="lp-code-copy" data-copy="traits-code" aria-label="Copy the example" hidden>Copy</button></div>
   <p class="lp-code-status" role="status" aria-label="Copy result"></p>
   <pre class="lp-code-body" id="traits-code" tabindex="0" aria-label="Pluggable trait models: HEXACO for humans, ai-agent for AI systems, custom for anything"><code><span class="cm">// Actors aren't just people. Same engine, different decision-maker shapes.</span>
@@ -596,7 +599,7 @@ console.<span class="fn">log</span>(<span class="str">'persona under the change:
 <span class="kw">const</span> humanRun = <span class="kw">await</span> wm.<span class="fn">simulate</span>({ actor: humanLeader, maxTurns: <span class="num">6</span>, seed: <span class="num">42</span> });
 <span class="kw">const</span> aiRun    = <span class="kw">await</span> wm.<span class="fn">simulate</span>({ actor: aiLeader,    maxTurns: <span class="num">6</span>, seed: <span class="num">42</span> });</code></pre>
 </div>
-<div class="lp-code">
+<div class="lp-code" tabindex="-1">
   <div class="lp-code-head"><span class="lp-code-caption">Or register your own model. Any axis ids, any drift table.</span><button type="button" class="lp-code-copy" data-copy="traits-custom-code" aria-label="Copy the example" hidden>Copy</button></div>
   <p class="lp-code-status" role="status" aria-label="Copy result"></p>
   <pre class="lp-code-body" id="traits-custom-code" tabindex="0" aria-label="Or register your own model. Any axis ids, any drift table."><code><span class="kw">import</span> { traitModelRegistry } <span class="kw">from</span> <span class="str">'paracosm'</span>;
@@ -621,7 +624,7 @@ traitModelRegistry.<span class="fn">register</span>({
 </div>
 <div class="lp-example" role="tabpanel" id="example-http" aria-labelledby="tab-http" data-name="HTTP">
   <p class="lp-example-name">HTTP</p>
-<div class="lp-code">
+<div class="lp-code" tabindex="-1">
   <div class="lp-code-head"><span class="lp-code-caption">One-shot HTTP endpoint (curl, Python, third-party dashboards)</span><button type="button" class="lp-code-copy" data-copy="http-code" aria-label="Copy the example" hidden>Copy</button></div>
   <p class="lp-code-status" role="status" aria-label="Copy result"></p>
   <pre class="lp-code-body" id="http-code" tabindex="0" aria-label="One-shot HTTP endpoint (curl, Python, third-party dashboards)"><code><span class="cm"># Boot the server with the endpoint enabled.</span>
@@ -645,7 +648,7 @@ curl -X POST http://localhost:3456/simulate \
 </div>
 <div class="lp-example" role="tabpanel" id="example-cli" aria-labelledby="tab-cli" data-name="CLI">
   <p class="lp-example-name">CLI</p>
-<div class="lp-code">
+<div class="lp-code" tabindex="-1">
   <div class="lp-code-head"><span class="lp-code-caption">One umbrella binary, four subcommands. `--help` works on every level.</span><button type="button" class="lp-code-copy" data-copy="cli-code" aria-label="Copy the example" hidden>Copy</button></div>
   <p class="lp-code-status" role="status" aria-label="Copy result"></p>
   <pre class="lp-code-body" id="cli-code" tabindex="0" aria-label="One umbrella binary, four subcommands. `--help` works on every level."><code><span class="cm"># Discoverability first.</span>
@@ -682,7 +685,7 @@ paracosm init my-app --domain <span class="str">"AI lab Q4 release pressure"</sp
 <details class="lp-fold" id="runner">
   <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">Run it end to end</span><span class="lp-fold-line">A whole script: compile, two leaders, compare the timelines.</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
   <div class="lp-fold-body">
-<div class="lp-code">
+<div class="lp-code" tabindex="-1">
   <div class="lp-code-head"><span class="lp-code-caption">End-to-end runner (real input/output captured)</span><button type="button" class="lp-code-copy" data-copy="api-code" aria-label="Copy the example" hidden>Copy</button></div>
   <p class="lp-code-status" role="status" aria-label="Copy result"></p>
   <pre class="lp-code-body" id="api-code" tabindex="0" aria-label="End-to-end runner (real input/output captured)"><code><span class="cm">// Save as index.ts next to my-world.json, then:</span>
@@ -755,7 +758,7 @@ paracosm init my-app --domain <span class="str">"AI lab Q4 release pressure"</sp
 <details class="lp-fold" id="dashboard-recipe">
   <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">Run the dashboard on your machine</span><span class="lp-fold-line">Clone the repository, add a key, open the dashboard.</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
   <div class="lp-fold-body">
-<div class="lp-code">
+<div class="lp-code" tabindex="-1">
   <div class="lp-code-head"><span class="lp-code-caption">Or: quick start with the dashboard</span><button type="button" class="lp-code-copy" data-copy="dash-code" aria-label="Copy the example" hidden>Copy</button></div>
   <p class="lp-code-status" role="status" aria-label="Copy result"></p>
   <pre class="lp-code-body" id="dash-code" tabindex="0" aria-label="Or: quick start with the dashboard"><code>git clone https://github.com/framerslab/paracosm
@@ -769,7 +772,7 @@ npm run dashboard     <span class="cm"># opens http://localhost:3456</span>
 <details class="lp-fold" id="install">
   <summary class="lp-row"><span class="lp-row-main"><span class="lp-fold-title" data-text="heading">Install with pnpm, bun or globally</span><span class="lp-fold-line">npm, pnpm, bun, and the global CLI.</span></span><span class="lp-plus" aria-hidden="true"></span></summary>
   <div class="lp-fold-body">
-<div class="lp-code">
+<div class="lp-code" tabindex="-1">
   <div class="lp-code-head"><span class="lp-code-caption">Install (npm, pnpm, or bun)</span><button type="button" class="lp-code-copy" data-copy="install-code" aria-label="Copy the example" hidden>Copy</button></div>
   <p class="lp-code-status" role="status" aria-label="Copy result"></p>
   <pre class="lp-code-body" id="install-code" tabindex="0" aria-label="Install (npm, pnpm, or bun)"><code><span class="cm"># ESM + subpath exports. Node 22+, Bun 1.x, or any TS runner with import-attributes.</span>
@@ -1081,7 +1084,7 @@ npm install -g paracosm</code></pre>
       <div class="lp-closing-keys">
         <a class="lp-key" href="/sim" data-lp-demo="closing" aria-label="Run a what-if: __LANDING_KEY_SPOKEN__"><span class="lp-key-label">Run a what-if</span><span class="lp-key-line">__LANDING_KEY_LINE__</span></a>
         <div class="lp-field">
-  <div class="lp-field-box">
+  <div class="lp-field-box" tabindex="-1">
     <code class="lp-field-line" tabindex="0" role="region" aria-label="The npm install line" translate="no">npm install paracosm</code>
     <button type="button" class="lp-field-copy" aria-label="Copy the install line" hidden>Copy</button>
   </div>
@@ -1156,54 +1159,8 @@ npm install -g paracosm</code></pre>
 
 </main>
 
-<!-- FOOTER -->
-<footer role="contentinfo">
-  <div class="ft-inner">
-    <nav class="ft-links" aria-label="Footer">
-      <div class="ft-group">
-        <h2 class="ft-name" data-text="heading">Product</h2>
-        <ul>
-          <li><a href="/sim">Demo</a></li>
-          <li><a href="#how-it-works">How it works</a></li>
-          <li><a href="#world-models">World models</a></li>
-          <li><a href="#compare">Compared with agent frameworks</a></li>
-          <li><a href="#faq">All questions</a></li>
-        </ul>
-      </div>
-      <div class="ft-group">
-        <h2 class="ft-name" data-text="heading">Developers</h2>
-        <ul>
-          <li><a href="/docs">API reference</a></li>
-          <li><a href="https://github.com/framerslab/paracosm/blob/master/docs/HTTP_API.md">HTTP API</a></li>
-          <li><a href="https://github.com/framerslab/paracosm/blob/master/docs/COOKBOOK.md">Cookbook</a></li>
-          <li><a href="https://github.com/framerslab/paracosm">GitHub</a></li>
-          <li><a href="https://www.npmjs.com/package/paracosm">npm</a></li>
-        </ul>
-      </div>
-      <div class="ft-group">
-        <h2 class="ft-name" data-text="heading">Frame.dev</h2>
-        <ul>
-          <li><a href="https://frame.dev">Frame.dev</a></li>
-          <li><a href="https://agentos.sh">AgentOS</a></li>
-          <li><a href="https://wilds.ai">Wilds.ai</a></li>
-          <li><a href="https://agentos.sh/blog">Blog</a></li>
-          <li><a href="https://wilds.ai/discord">Discord</a></li>
-          <li><a href="mailto:team@frame.dev">team@frame.dev</a></li>
-        </ul>
-      </div>
-      <div class="ft-group">
-        <h2 class="ft-name" data-text="heading">Legal</h2>
-        <ul>
-          <li><a href="#privacy">Privacy</a></li>
-          <li><a href="#terms">Terms</a></li>
-          <li><button type="button" data-consent-open hidden>Analytics choices</button></li>
-        </ul>
-      </div>
-    </nav>
-    <p class="ft-tagline" data-text="body">Every actor carries its own goals, instructions and HEXACO trait profile, not just a personality. Same start, same seed, divergent timelines.</p>
-    <p class="ft-copy"><span class="ft-word" translate="no">PARA<span class="ft-cosm">COSM</span></span> · Apache-2.0 · Frame.dev</p>
-  </div>
-</footer>
+<!-- The foot of every page the server writes whole, from src/server/site-pages.ts (siteFooterHtml). -->
+__SITE_FOOTER__
 
 
 <script>

@@ -366,7 +366,7 @@ function AppContent() {
   }, []);
   const setActiveTab = useCallback((tab: DashboardTab) => {
     if (tab === 'about') {
-      window.location.href = '/';
+      window.location.href = '/about';
       return;
     }
     if (tab === 'settings') setSettingsInitialSubTab('config');
@@ -409,7 +409,7 @@ function AppContent() {
   // by the post-deploy click-through audit.
   useEffect(() => {
     if (activeTab === 'about') {
-      window.location.href = '/';
+      window.location.href = '/about';
     }
   }, [activeTab]);
 

@@ -2,8 +2,9 @@
 <!--
   Written by hand: no build step generates this file (Vite copies it from
   src/dashboard/public). Each <lastmod> is the date of the change that last
-  touched the entry, 2026-10-11 for all of them; when a page changes, set
-  its <lastmod> to that day. scripts/check-sitemap.mjs, run in CI after the
+  touched the entry: 2026-10-11 for the first ones, 2026-11-30 for the
+  About, FAQ and Contact pages; when a page changes, set its <lastmod> to
+  that day. scripts/check-sitemap.mjs, run in CI after the
   API docs build, requires one on every URL.
 -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -12,6 +13,24 @@
     <lastmod>2026-10-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://paracosm.agentos.sh/about</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://paracosm.agentos.sh/faq</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://paracosm.agentos.sh/contact</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
   </url>
   <url>
     <loc>https://paracosm.agentos.sh/sim</loc>
