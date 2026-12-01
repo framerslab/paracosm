@@ -77,9 +77,22 @@ export interface RunFirstScreenProps {
  * Back or a failed launch keeps; another prompt starts a new brief.
  */
 function firstBrief(): string {
+  return startsNewBrief() ? readPromptFromUrl() : readDraft('simulation:write');
+}
+
+/** Whether the address holds a landing prompt this tab has not opened before, which starts a new brief. */
+function startsNewBrief(): boolean {
   const prompt = readPromptFromUrl();
-  if (prompt && readDraft('simulation:prompt') !== prompt) return prompt;
-  return readDraft('simulation:write');
+  return prompt !== '' && readDraft('simulation:prompt') !== prompt;
+}
+
+/**
+ * The link a kept brief was read from, restored with it so its compile names
+ * that link again; a new brief from a landing prompt, and an empty one, have none.
+ */
+function firstLink(): string | undefined {
+  if (startsNewBrief() || readDraft('simulation:write').trim() === '') return undefined;
+  return readDraft('simulation:link') || undefined;
 }
 
 type FirstScreenProps = Pick<RunFirstScreenProps, 'entry' | 'onStart' | 'onSeedReady' | 'onStarting' | 'onDraft' | 'onRunLine' | 'shown'>;
@@ -99,6 +112,12 @@ function FirstScreen({ entry, onStart, onSeedReady, onStarting, onDraft, onRunLi
     writeDraft('simulation:write', draft);
     onDraft?.(draft.trim().length > 0);
   }, [draft, onDraft]);
+  // The link the brief was read from, kept with it as this tab's draft; a brief emptied keeps none.
+  const [link, setLink] = useState(firstLink);
+  useEffect(() => {
+    if (draft.trim() === '' && link !== undefined) setLink(undefined);
+  }, [draft, link]);
+  useEffect(() => { writeDraft('simulation:link', link ?? ''); }, [link]);
   // The landing prompt this brief started from, so a later open of the same link keeps the visitor's edit.
   useEffect(() => {
     const prompt = readPromptFromUrl();
@@ -167,6 +186,8 @@ function FirstScreen({ entry, onStart, onSeedReady, onStarting, onDraft, onRunLi
           onSeedReady={onSeedReady}
           seedText={draft}
           onSeedTextChange={setDraft}
+          sourceUrl={link}
+          onSourceUrlChange={setLink}
           registerGoToDraft={registerGoToDraft}
         />
       </section>

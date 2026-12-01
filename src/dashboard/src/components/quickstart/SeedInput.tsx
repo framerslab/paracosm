@@ -58,6 +58,12 @@ export interface SeedInputProps {
   /** The draft, when the page holds it: the first screen reads it to hold Start while a draft waits. */
   seedText?: string;
   onSeedTextChange?: (text: string) => void;
+  /**
+   * The link the draft was read from, when the page holds it with the draft,
+   * so a kept draft keeps its link: its compile names that link.
+   */
+  sourceUrl?: string;
+  onSourceUrlChange?: (url: string | undefined) => void;
   /** Hands the page a function that brings the draft into view and focuses it. */
   registerGoToDraft?: (go: () => void) => void;
   /**
@@ -97,6 +103,8 @@ export function SeedInput({
   atLimit = null,
   seedText: heldText,
   onSeedTextChange,
+  sourceUrl: heldSourceUrl,
+  onSourceUrlChange,
   registerGoToDraft,
   locked = false,
 }: SeedInputProps) {
@@ -125,7 +133,10 @@ export function SeedInput({
     field.scrollIntoView({ block: 'center' });
   }, [focusDraft]);
   const [urlInput, setUrlInput] = useState('');
-  const [sourceUrl, setSourceUrl] = useState<string | undefined>(undefined);
+  // The page holds the draft's link with the draft when it passes one; otherwise this form does.
+  const [ownSourceUrl, setOwnSourceUrl] = useState<string | undefined>(undefined);
+  const sourceUrl = onSourceUrlChange ? heldSourceUrl : ownSourceUrl;
+  const setSourceUrl = onSourceUrlChange ?? setOwnSourceUrl;
   const [domainHint, setDomainHint] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [fetching, setFetching] = useState(false);
@@ -199,7 +210,7 @@ export function SeedInput({
     } finally {
       setFetching(false);
     }
-  }, [urlInput, setSeedText]);
+  }, [urlInput, setSeedText, setSourceUrl]);
 
   const handlePdfUpload = useCallback(async (file: File) => {
     const MAX_PDF_BYTES = 10 * 1024 * 1024;
@@ -240,7 +251,7 @@ export function SeedInput({
     } finally {
       setFetching(false);
     }
-  }, [setSeedText]);
+  }, [setSeedText, setSourceUrl]);
 
   // Tab id stays 'paste' for backward compat with existing telemetry
   // and tests; the visible label is "WRITE" so the textarea reads as
