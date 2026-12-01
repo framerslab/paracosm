@@ -69,6 +69,10 @@ const mail = `<a href="mailto:${TEAM}">${TEAM}</a>`;
  * The foot of every page the server writes whole: the landing page and the
  * About, FAQ and Contact pages. On the landing page its section links stay
  * in the page; on the others they lead to the landing page's sections.
+ *
+ * Each group keeps the rows it had before the three pages were linked (5, 5,
+ * 6 and 3), so no page grows taller: two short links share a row
+ * (`.ft-pair`), About with FAQ and Blog with Discord.
  */
 export function siteFooterHtml(page: 'landing' | SitePage): string {
   const markup = `<footer role="contentinfo">
@@ -78,11 +82,10 @@ export function siteFooterHtml(page: 'landing' | SitePage): string {
         <h2 class="ft-name" data-text="heading">Product</h2>
         <ul>
           <li><a href="/sim">Demo</a></li>
-          <li><a href="/about">About</a></li>
           <li><a href="#how-it-works">How it works</a></li>
           <li><a href="#world-models">World models</a></li>
           <li><a href="#compare">Compared with agent frameworks</a></li>
-          <li><a href="/faq">FAQ</a></li>
+          <li class="ft-pair"><a href="/about">About</a><a href="/faq">FAQ</a></li>
         </ul>
       </div>
       <div class="ft-group">
@@ -101,8 +104,7 @@ export function siteFooterHtml(page: 'landing' | SitePage): string {
           <li><a href="https://frame.dev">Frame.dev</a></li>
           <li><a href="https://agentos.sh">AgentOS</a></li>
           <li><a href="https://wilds.ai">Wilds.ai</a></li>
-          <li><a href="https://agentos.sh/blog">Blog</a></li>
-          <li><a href="https://wilds.ai/discord">Discord</a></li>
+          <li class="ft-pair"><a href="https://agentos.sh/blog">Blog</a><a href="https://wilds.ai/discord">Discord</a></li>
           <li><a href="/contact">Contact</a></li>
           <li><a href="mailto:team@frame.dev">team@frame.dev</a></li>
         </ul>

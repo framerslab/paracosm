@@ -2587,6 +2587,9 @@ footer { padding: 40px var(--lp-pad) 32px; }
   cursor: pointer;
 }
 .ft-group button[hidden] { display: none; }
+/* Two short links share one row of a group, each a 44 px target, 16 px apart. */
+.ft-group .ft-pair { display: flex; flex-wrap: wrap; column-gap: 16px; }
+.ft-pair a { min-width: 44px; }
 /* The consent sheet loads after this one and sizes its control at max(14px, 1em);
    in the foot it reads at the links' 15 px. */
 .ft-group button[data-consent-open] { font-size: var(--lp-small); line-height: 1.35; }

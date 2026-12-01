@@ -93,7 +93,7 @@ import { createWaitlistStore } from './stores/waitlist.js';
 import { handleWaitlistClosed } from './routes/waitlist.js';
 import { handlePublicDemoRoute } from './routes/public-demo.js';
 import { freeRuns, NO_FREE_RUNS, SERVER_KEYS, siteHeaderHtml, siteLookScript, siteSkipHtml, type SiteHeaderState } from '../../assets/site-header.js';
-import { siteFooterHtml, sitePageAt, sitePageHtml } from './site-pages.js';
+import { SITE_PAGE_PATHS, siteFooterHtml, sitePageAt, sitePageHtml } from './site-pages.js';
 import { handlePlatformApiRoute } from './routes/platform-api.js';
 import { validateForkSetupPreconditions } from './fork-preconditions.js';
 import { fetchSeedFromUrl } from '../cli/fetch-seed-url.js';
@@ -5295,11 +5295,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     // The About, FAQ and Contact pages (src/server/site-pages.ts), in the
     // landing page's look under the one header and over the landing page's
     // foot. The FAQ page reads its questions from the landing page's source.
-    // An address with a trailing slash answers a permanent redirect to the page.
+    // An address with a trailing slash answers a permanent redirect to the
+    // page's own address, read from the pages' table: nothing of the request
+    // goes into it. The pages take no query.
     const slashed = pathname.length > 1 && pathname.endsWith('/') ? sitePageAt(pathname.slice(0, -1)) : null;
     if (slashed) {
-      const queryAt = (req.url || '').indexOf('?');
-      res.writeHead(301, { Location: pathname.slice(0, -1) + (queryAt === -1 ? '' : (req.url || '').slice(queryAt)) });
+      res.writeHead(301, { Location: SITE_PAGE_PATHS[slashed] });
       res.end();
       return;
     }
