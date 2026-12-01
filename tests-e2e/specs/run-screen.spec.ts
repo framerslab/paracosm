@@ -1552,3 +1552,111 @@ test('the turn and the verdict set each type role in one face, size and weight',
     await context.close();
   }
 });
+
+test('the two colonies show their own people at the selected turn', async ({ browser }, info) => {
+  test.setTimeout(120_000);
+  let visitor = 420 + info.retry * 4;
+  for (const look of looks) {
+    const context = await browser.newContext({
+      baseURL: host,
+      viewport: { width: 1440, height: 900 },
+      deviceScaleFactor: 2,
+      locale: 'en-US',
+      timezoneId: 'UTC',
+      reducedMotion: 'reduce',
+      extraHTTPHeaders: { 'x-real-ip': `198.51.100.${visitor++ - 256}` },
+    });
+    try {
+      await context.addInitScript(theme => localStorage.setItem('paracosm-theme', theme), look);
+      const page = await context.newPage();
+      await page.clock.setFixedTime(captureDate);
+      await page.goto('/sim?tab=quickstart');
+      const reject = page.getByRole('button', { name: 'Reject all', exact: true });
+      if (await reject.isVisible()) await reject.click();
+      const people = page.getByTestId('shared-colony').locator('[data-person]');
+      await expect(people.first()).toBeAttached();
+      const previewNames = await people.allTextContents();
+
+      await pressStart(page);
+      await expect(page).toHaveURL(/[?&]tab=sim\b/);
+      const opening = await page.evaluate(() => new Promise<{
+        startingColony?: {
+          agents: Array<{ agentId: string; name: string; department: string; mood: string }>;
+          population: number;
+          morale: number;
+          rosterDepartments: string[];
+          activeDepartments: string[];
+        };
+      }>((resolve, reject) => {
+        const stream = new EventSource('/events');
+        stream.addEventListener('active_scenario', (event: MessageEvent<string>) => {
+          stream.close();
+          resolve(JSON.parse(event.data));
+        }, { once: true });
+        stream.onerror = () => {
+          stream.close();
+          reject(new Error('Could not read the accepted pair’s opening frame'));
+        };
+      }));
+      const start = opening.startingColony;
+      expect(start).toBeDefined();
+      expect(start!.population).toBe(30);
+      expect(start!.rosterDepartments.length).toBeGreaterThan(start!.activeDepartments.length);
+
+      const watch = page.locator('#tabpanel-sim');
+      const panels = watch.getByTestId('watch-grid-panel');
+      const expectColony = async (place: number, leader: string) => {
+        const panel = panels.nth(place);
+        const spoken = `${leader}'s colony at turn 0: 30 people in ${start!.rosterDepartments.length} departments`;
+        await expect(panel.getByRole('img', { name: new RegExp(spoken) })).toBeVisible();
+        const roster = panel.locator('[data-person]');
+        await expect(roster).toHaveText(start!.agents.map(person => person.name));
+        expect(await roster.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-person'))))
+          .toEqual(start!.agents.map(person => person.agentId));
+        for (const name of previewNames) {
+          const person = start!.agents.find(agent => agent.name === name);
+          expect(person?.mood).toBe('neutral');
+          await expect(panel.getByRole('button', { name, exact: true })).toBeAttached();
+        }
+        await expect(panel.getByText(/30 people in \d+ departments/)).toBeVisible();
+      };
+      await expectColony(0, 'Aria Chen');
+      await expectColony(1, 'Dietrich Voss');
+      await captureVerdict(page, `starting-colony-${look}`);
+      await page.reload();
+      await expectColony(0, 'Aria Chen');
+      await expectColony(1, 'Dietrich Voss');
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expectColony(0, 'Aria Chen');
+      await captureVerdict(page, `starting-colony-${look}`);
+      await watch.getByRole('button', { name: '2 Dietrich Voss' }).click();
+      await expectColony(1, 'Dietrich Voss');
+      await captureVerdict(page, `starting-colony-place-2-${look}`);
+    } finally {
+      await context.request.post('/clear');
+      await context.close();
+    }
+  }
+
+  // The older file has no starting frame. Its recorded turn 1 remains
+  // available without a request for the current scenario’s starting colony.
+  const context = await browser.newContext({ baseURL: host, viewport: { width: 1440, height: 900 } });
+  try {
+    const page = await context.newPage();
+    let reads = 0;
+    await page.route('**/scenario/turn-zero**', async route => {
+      reads++;
+      await route.abort();
+    });
+    await page.goto('/sim?tab=sim');
+    await waitForRunConnection(page);
+    const reject = page.getByRole('button', { name: 'Reject all', exact: true });
+    if (await reject.isVisible()) await reject.click();
+    await loadPairRecording(page, watchPairReplay(6));
+    await page.getByRole('slider', { name: 'Run line' }).press('Home');
+    await expect(page.getByTestId('watch-grid-panel').first().getByRole('img', { name: /turn 1\b/ })).toBeVisible();
+    expect(reads).toBe(0);
+  } finally {
+    await context.close();
+  }
+});
