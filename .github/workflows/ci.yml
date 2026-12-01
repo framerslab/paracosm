@@ -273,6 +273,48 @@ jobs:
         if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
         run: npx playwright test tests-e2e/specs/first-screen-events.spec.ts --project=chromium-desktop
 
+      # The pull request that builds the Run tab's two tabs pictures its views
+      # before and after: the base it was compared from, fixed by its commit
+      # so the picture push that follows draws the same base, and the pull
+      # request's own head commit, not the merge, each built as this job
+      # builds the dashboard.
+      - name: Check out the builder pictures' base
+        if: ${{ !cancelled() && github.head_ref == 'feat/sim-builder-a' && steps.install-playwright.outcome == 'success' }}
+        id: builder-base
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: cf059d1bd0449d1f9f60fdc9d8ca95a196bcdded
+          path: builder-base
+          persist-credentials: false
+
+      - name: Check out the builder pictures' head
+        if: ${{ !cancelled() && steps.builder-base.outcome == 'success' }}
+        id: builder-head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: builder-head
+          persist-credentials: false
+
+      - name: Build the builder pictures' base and head dashboards
+        if: ${{ !cancelled() && steps.builder-head.outcome == 'success' }}
+        id: build-builder
+        run: |
+          for side in builder-base builder-head; do
+            (cd "$side" && npm ci && npm --prefix src/dashboard ci && npm run dashboard:build)
+          done
+
+      # The Run tab's row of two tabs, Simulation and Digital twin: the
+      # address, the keys, the drafts each keeps, the rows, words and edges
+      # at each width, and on that pull request the pictures of its views,
+      # each build served by the twin's server on a port of its own.
+      - name: Builder tabs end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        env:
+          BUILDER_BASE_DIST: ${{ steps.build-builder.outcome == 'success' && format('{0}/builder-base/src/dashboard/dist', github.workspace) || '' }}
+          BUILDER_HEAD_DIST: ${{ steps.build-builder.outcome == 'success' && format('{0}/builder-head/src/dashboard/dist', github.workspace) || '' }}
+        run: npx playwright test tests-e2e/specs/builder-tabs.spec.ts --project=chromium-desktop
+
       # The pictures that spec takes of the Run tab's first screen at each
       # width it checks, in both looks: ready, loading, did not load, offline.
       # The shared upload includes the full-prompt/ and run-screen-a/ captures.
@@ -454,6 +496,16 @@ jobs:
         env:
           WATCH_COMPARE_PICTURES: '1'
         run: npx playwright test tests-e2e/specs/run-screen.spec.ts --project=chromium-desktop --grep 'compares the published pair pictures'
+
+      # Last: the builder pictures this run drew against the copies the pull
+      # request publishes, byte for byte in their pixels, every file on each
+      # side. It runs once the folder holds a picture, so the push that
+      # first draws them is not held by a comparison with nothing.
+      - name: Compare the published builder pictures
+        if: ${{ success() && github.head_ref == 'feat/sim-builder-a' && steps.build-builder.outcome == 'success' && hashFiles('docs/design/sim-first-screen/builder-p14a/**/*.png') != '' }}
+        env:
+          BUILDER_PICTURE_COMPARE_ONLY: '1'
+        run: npx playwright test tests-e2e/specs/builder-tabs.spec.ts --project=chromium-desktop --grep 'compares the published builder pictures'
 
   # The install the server runs after a deploy, as deploy.yml's server-install
   # job runs it: the production dependencies from the lockfile on Node 22, in

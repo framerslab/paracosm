@@ -52,9 +52,12 @@ const pairRunning = (page: Page) => page.getByRole('status', { name: /^Simulatio
 const RUN_DID_NOT_START = 'The run did not start. Press Start again.';
 const stat = (page: Page, label: string) => page.locator('[class*="statsBar"]').getByText(label, { exact: true }).locator('xpath=..');
 
+/** The Run tab's Digital twin tab, which holds the twin's card. */
+const TWIN_TAB = '/sim?tab=quickstart&make=twin';
+
 /** Opens the Digital Twin card and presses Run on its first preset. */
 async function startRun(page: Page): Promise<void> {
-  await page.goto('/sim?tab=quickstart');
+  await page.goto(TWIN_TAB);
   await page.getByRole('button', { name: 'Patient · treatment' }).click();
   await page.getByRole('button', { name: 'Run digital twin' }).click();
 }
@@ -138,8 +141,9 @@ async function loadSavedRun(page: Page): Promise<void> {
 async function expectProgressOfWholeRun(page: Page): Promise<void> {
   await expect(running(page)).toBeVisible();
   await expect(stat(page, 'Turn')).toContainText('2 / 2');
-  await expect(stat(page, 'LLM Calls')).toContainText('18');
-  await expect(stat(page, 'Cost')).toContainText('$0.0180');
+  // This server's keys pay for a run that brings none: the page shows no call or cost figure of it.
+  await expect(stat(page, 'LLM Calls')).toHaveCount(0);
+  await expect(stat(page, 'Cost')).toHaveCount(0);
   await expect(stat(page, 'Tools forged')).toContainText('1');
   await expect(stat(page, 'Citations')).toContainText('2');
   await expect(page.getByText(`${ROWS} events`, { exact: true })).toBeVisible();
@@ -178,8 +182,8 @@ test.describe('Digital Twin events @twin', () => {
     await expect(status.getByRole('progressbar', { name: 'Simulation progress, turn 2 of 2' })).toHaveCount(1);
     await expect(status.locator('[aria-live="polite"]').filter({ hasText: /^Turn 2 of 2$/ })).toHaveCount(1);
     expect(await page.evaluate(() => (window as Window & { addedWithTurn?: boolean }).addedWithTurn)).toBe(false);
-    // Its spend is the twin's too: the page's own scenario ran nothing.
-    await expect(status).toContainText(/\d+k tokens/);
+    // The server paid for the run: its status bar names no spend either.
+    await expect(status).not.toContainText(/tokens|calls|\$/);
 
     release();
     await expect(result(page)).toBeVisible();
@@ -198,6 +202,26 @@ test.describe('Digital Twin events @twin', () => {
     await expect(result(page)).toHaveCount(0);
     await expect(noRunOnPage(page)).toBeVisible();
     await expect(finishedRun(page)).toHaveCount(0);
+  });
+
+  test('a twin on the visitor\'s own key counts its calls and its cost while it runs and at its result', async ({ page }) => {
+    // A provider key as Settings saves it in this browser tab; the stub engine calls no model with it.
+    await page.addInitScript(() => window.sessionStorage.setItem('paracosm:keyOverrides', '{"openai":"sk-fixture"}'));
+    const release = await holdAnswer(page);
+    await startRun(page);
+    await expect(running(page)).toBeVisible();
+    await expect(stat(page, 'Turn')).toContainText('2 / 2');
+    await expect(stat(page, 'LLM Calls')).toContainText('18');
+    await expect(stat(page, 'Cost')).toContainText('$0.0180');
+    // The status bar's spend is the twin's: the page's own scenario ran nothing.
+    const status = page.getByRole('region', { name: 'Run status' });
+    await expect(status).toContainText(/\d+k tokens/);
+
+    release();
+    await expect(result(page)).toBeVisible();
+    await expect(page.getByText('$0.018', { exact: true })).toBeVisible();
+    await expect(page.getByText('18 LLM calls', { exact: true })).toBeVisible();
+    await expect(status).toContainText(/\d+k tokens/);
   });
 
   test('the run status bar counts the twin\'s own validation fallbacks on another scenario', async ({ page }) => {
@@ -524,13 +548,14 @@ const offlineMessage = 'Paracosm could not reach the server. Check your connecti
 const runTab = (page: Page) => page.getByRole('link', { name: 'Run', exact: true });
 const twinCard = (page: Page) => page.getByRole('heading', { name: 'Run a digital twin' }).locator('xpath=../..');
 const twinButton = (page: Page) => twinCard(page).getByRole('button', { name: 'Run digital twin' });
-const twinActions = (page: Page) => twinButton(page).locator('..');
+/** The card's last row: the run's key and Clear, then the line that says what the run uses or why it could not start. */
+const twinActions = (page: Page) => twinButton(page).locator('../..');
 const resultPanel = (page: Page) => result(page).locator('xpath=../../..');
 const resultSection = (page: Page, name: string) => resultPanel(page).getByRole('heading', { name, exact: true }).locator('..');
 
 async function showAtlasResult(page: Page, artifact = atlasArtifact): Promise<void> {
   await page.route(TWIN_ROUTE, route => route.fulfill({ json: { artifact, durationMs: 1 } }));
-  await page.goto('/sim?tab=quickstart');
+  await page.goto(TWIN_TAB);
   await page.getByRole('button', { name: 'Market · launch' }).click();
   await twinButton(page).click();
   await expect(result(page)).toBeVisible();
@@ -588,7 +613,7 @@ for (const failure of [
 ]) {
   test(`${failure.name} returns to the twin card with its inputs ready to retry`, async ({ page }) => {
     await page.route(TWIN_ROUTE, failure.respond);
-    await page.goto('/sim?tab=quickstart');
+    await page.goto(TWIN_TAB);
     const card = twinCard(page);
     await card.getByRole('button', { name: 'Market · launch' }).click();
     const subjectName = card.getByRole('group', { name: 'Subject' }).getByLabel('Name', { exact: true });
@@ -619,7 +644,7 @@ test('a transport check after reset reports that the twin POST did not reach the
     posted = true;
     return route.abort();
   });
-  await page.goto('/sim?tab=quickstart');
+  await page.goto(TWIN_TAB);
   await page.getByRole('button', { name: 'Market · launch' }).click();
 
   let releaseClear = () => {};
@@ -645,7 +670,7 @@ test('a transport check after reset reports that the twin POST did not reach the
 
 test('all twin card text is at least 15 px on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/sim?tab=quickstart');
+  await page.goto(TWIN_TAB);
   const card = twinCard(page);
   await card.getByRole('button', { name: 'Market · launch' }).click();
   const undersized = await card.locator('*').evaluateAll(nodes => nodes.flatMap(node => {
@@ -683,7 +708,7 @@ test.describe('Digital Twin pictures', () => {
       await page.setViewportSize(viewport);
       await page.emulateMedia({ colorScheme: 'dark' });
       await page.route(TWIN_ROUTE, route => route.abort('internetdisconnected'));
-      await page.goto('/sim?tab=quickstart');
+      await page.goto(TWIN_TAB);
       await page.getByRole('button', { name: 'Market · launch' }).click();
       await twinButton(page).click();
       await expect(twinActions(page).getByRole('alert')).toHaveText(offlineMessage);

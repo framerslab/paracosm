@@ -5,12 +5,15 @@
  * @module paracosm/dashboard/quickstart/QuickstartView
  */
 import { useState, useCallback, useEffect } from 'react';
-import { InterventionDemoCard } from '../digital-twin/InterventionDemoCard';
+import type { InterventionDemoCardProps } from '../digital-twin/InterventionDemoCard';
+import { lazyTab } from '../layout/lazyTab';
 import { CompareModal } from '../compare/CompareModal.js';
 import { ReplayLastRunCTA } from './ReplayLastRunCTA';
 import { RunFirstScreen } from './first-screen/RunFirstScreen';
+import { RUN_SECTION_NAMES, RunSectionTabs, runPanelId, runTabId, type RunSectionLine } from './RunSectionTabs';
+import { readDraftObject } from './builder-draft';
 import type { RunEntry } from './first-screen/StartBand';
-import { presetLeadersForLaunch, type LoadedRunOptions } from './first-screen/effectiveLaunch';
+import { presetLeadersForLaunch, type LoadedRunOptions, type TwinLaunch } from './first-screen/effectiveLaunch';
 import { QuickstartProgress, type Stage, type ActorProgress } from './QuickstartProgress';
 import { QuickstartResults } from './QuickstartResults';
 import type { ActorConfig, ScenarioPackage } from '../../../../engine/types.js';
@@ -20,12 +23,25 @@ import type { SimEvent } from '../../hooks/useSSE';
 import { useScenarioContext } from '../../App';
 import { keepActiveRunActors, readTabKeyOverrides, readLastLaunchConfig, writeActiveRunActors } from '../../hooks/useLastLaunchConfig';
 import { useToast } from '../shared/Toast';
-import { resolveSetupRedirectHref } from '../../tab-routing';
+import { resolveSetupRedirectHref, type RunSection } from '../../tab-routing';
 import { markRunLaunchHandoff } from '../../scenario-sync';
 import { compileScenarioWithPolling } from './compile-poll';
 import { sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
 import { atLimitAfter, atLimitReset } from './first-screen/words';
 import styles from './QuickstartView.module.scss';
+
+/**
+ * The twin's card, loaded the first time the Digital twin tab opens: a file
+ * that did not load says so on that tab with Try again, and Simulation works.
+ */
+const TwinCard = lazyTab<InterventionDemoCardProps, 'InterventionDemoCard'>(
+  () => import('../digital-twin/InterventionDemoCard'),
+  'InterventionDemoCard',
+);
+
+/** The Digital twin tab's heading and lead. */
+const TWIN_HEADING = 'Digital twin';
+const TWIN_LEAD = 'Test one change on one person or organisation and read how they respond, turn by turn.';
 
 /** Shape returned by /api/quickstart/ground-scenario, surfaced to the
  *  Quickstart progress panel so the Research stage card can render
@@ -54,6 +70,9 @@ interface SseResultItem {
 
 export interface QuickstartViewProps {
   entry: RunEntry | null;
+  /** The Run tab's section the page shows, and the choice of another: the tab row's. */
+  section?: RunSection;
+  onSection?: (section: RunSection) => void;
   sse: {
     events: SimEvent[];
     results: SseResultItem[];
@@ -77,8 +96,12 @@ export interface QuickstartViewProps {
    *  completes, App.tsx receives the artifact, parks it in
    *  interventionArtifact state, and switches to the SIM tab so
    *  DigitalTwinPanel renders. The run's key comes with it, so App.tsx
-   *  drops the answer of a run the page has left since. */
-  onInterventionResult?: (artifact: RunArtifact, runKey: string) => void;
+   *  drops the answer of a run the page has left since, and so does the
+   *  run key the answer names, which the run's spend is shown under. */
+  onInterventionResult?: (artifact: RunArtifact, runKey: string, acknowledged: string | null) => void;
+  /** Forwarded to the InterventionDemoCard: the run's launch, with who pays
+   *  read from the keys its request posts. */
+  onInterventionLaunch?: (launch: TwinLaunch) => void;
   /** Fired the instant the user clicks Run inside InterventionDemoCard,
    *  before the fetch lands. App.tsx uses it to switch to SIM
    *  immediately so live SSE events from the run render in
@@ -143,10 +166,24 @@ function mapLaunchErrorToMessage(raw: string): string {
   return raw;
 }
 
-export function QuickstartView({ entry, sse, sessionId, onRunStarted, showsDigitalTwin = false, onInterventionResult, onInterventionStart, onInterventionError }: QuickstartViewProps) {
+export function QuickstartView({ entry, section = 'simulation', onSection, sse, sessionId, onRunStarted, showsDigitalTwin = false, onInterventionResult, onInterventionLaunch, onInterventionStart, onInterventionError }: QuickstartViewProps) {
   const scenario = useScenarioContext();
   const { toast } = useToast();
   const [phase, setPhase] = useState<Phase>({ kind: 'input' });
+  // The tab row's parts: whether a launch is pending on either tab, which tab
+  // holds a draft, the Simulation tab's run line, and whether the twin's tab
+  // has opened, so its card loads the first time it is asked for.
+  const [startPending, setStartPending] = useState(false);
+  const [twinPending, setTwinPending] = useState(false);
+  const [simulationDraft, setSimulationDraft] = useState(false);
+  // The twin's card loads when its tab first opens, so until then the row reads
+  // the draft this tab keeps for it: the card stores one only while its fields are filled in.
+  const [twinDraft, setTwinDraft] = useState(() => readDraftObject('twin') !== null);
+  const [simulationLine, setSimulationLine] = useState<RunSectionLine | null>(null);
+  const [twinOpened, setTwinOpened] = useState(section === 'twin');
+  useEffect(() => {
+    if (section === 'twin') setTwinOpened(true);
+  }, [section]);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   // Bundle id for the just-finished run; surfaced as a "Compare all N
   // actors" CTA on the results phase. Discovered by fetching the first
@@ -509,6 +546,19 @@ export function QuickstartView({ entry, sse, sessionId, onRunStarted, showsDigit
     }
   }, [sse, onRunStarted, toast]);
 
+  // A pasted scenario's launch is pending from its press until it opens or
+  // fails: its first request goes out before the progress shows, and the tab
+  // row stays locked through it.
+  const [pastePending, setPastePending] = useState(false);
+  const handlePastedSeed = useCallback(async (payload: Parameters<typeof handleSeedReady>[0]) => {
+    setPastePending(true);
+    try {
+      return await handleSeedReady(payload);
+    } finally {
+      setPastePending(false);
+    }
+  }, [handleSeedReady]);
+
   // Transition to results when all expected artifacts arrive.
   useEffect(() => {
     if (phase.kind !== 'progress' || phase.stage !== 'running') return;
@@ -579,26 +629,36 @@ export function QuickstartView({ entry, sse, sessionId, onRunStarted, showsDigit
         })
       : undefined;
 
+  const locked = startPending || twinPending || pastePending || phase.kind === 'progress';
+  const twinLine: RunSectionLine = { short: RUN_SECTION_NAMES.twin, whole: RUN_SECTION_NAMES.twin };
+
   return (
     <div className={styles.view}>
+      <RunSectionTabs
+        section={section}
+        onSection={(next) => onSection?.(next)}
+        locked={locked}
+        drafts={{ simulation: simulationDraft, twin: twinDraft }}
+        line={section === 'twin' ? twinLine : simulationLine}
+      />
+      <div
+        role="tabpanel"
+        id={runPanelId('simulation')}
+        aria-labelledby={runTabId('simulation')}
+        hidden={section !== 'simulation'}
+        className={styles.runPanel}
+      >
       {phase.kind === 'input' && (
-        <RunFirstScreen entry={entry} onStart={handleLoadedScenarioRun} onSeedReady={handleSeedReady}>
+        <RunFirstScreen
+          entry={entry}
+          onStart={handleLoadedScenarioRun}
+          onSeedReady={handlePastedSeed}
+          onStarting={setStartPending}
+          onDraft={setSimulationDraft}
+          onRunLine={setSimulationLine}
+        >
           {errorBanner && <p className={styles.errorBanner} role="alert">{errorBanner}</p>}
           <ReplayLastRunCTA />
-          {/* Digital-twin demo lives BELOW the seed input as a
-              secondary path. Quickstart's primary use case is
-              compile-a-scenario + run-three-actors; the dt card is a
-              one-click "or test a single subject under one
-              intervention" affordance. The dt section on the landing
-              page is the dedicated showcase for the digital-twin
-              import path. */}
-          {onInterventionResult && (
-            <InterventionDemoCard
-              onResult={onInterventionResult}
-              onRunStart={onInterventionStart}
-              onError={onInterventionError}
-            />
-          )}
         </RunFirstScreen>
       )}
       {/* The first screen's h1 is the scenario's name; while a run starts
@@ -644,6 +704,33 @@ export function QuickstartView({ entry, sse, sessionId, onRunStarted, showsDigit
       )}
       {/* The first screen ends in its own foot; while a run starts or shows
           its results, the same foot ends the tab. */}
+      </div>
+      <div
+        role="tabpanel"
+        id={runPanelId('twin')}
+        aria-labelledby={runTabId('twin')}
+        hidden={section !== 'twin'}
+        className={styles.runPanel}
+      >
+        {/* The page keeps one h1: the twin's heading stands only while its tab shows. */}
+        {section === 'twin' && (
+          <div className={styles.twinHead}>
+            <h1 className={styles.twinHeading} data-text="heading">{TWIN_HEADING}</h1>
+            <p className={styles.twinLead} data-text="body">{TWIN_LEAD}</p>
+          </div>
+        )}
+        {/* The twin's card, with its own Run digital twin key, until the Digital twin tab is rebuilt around it. */}
+        {twinOpened && onInterventionResult && (
+          <TwinCard
+            onResult={onInterventionResult}
+            onRunStart={onInterventionStart}
+            onLaunch={onInterventionLaunch}
+            onError={onInterventionError}
+            onLaunchPending={setTwinPending}
+            onDraft={setTwinDraft}
+          />
+        )}
+      </div>
     </div>
   );
 }

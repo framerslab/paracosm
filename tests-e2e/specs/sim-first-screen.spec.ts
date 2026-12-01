@@ -4340,6 +4340,10 @@ screenTest('feature 12: the paste form on a free run and on a key', async ({ pag
   // Feature 10, QA step 23, on the host's keys: no Actors slider, no dollar figure, and the key reads Generate and run.
   for (const [size, look] of [[PHONE, 'dark'], [WIDE, 'light']] as const) {
     await test.step(`a free run, ${size.width} in the ${look} look`, async () => {
+      // Each look opens as a first visit: the brief typed in the step before is this tab's kept draft.
+      await page.evaluate(() => {
+        try { window.sessionStorage.removeItem('paracosm:builder-draft:simulation:write'); } catch { /* a blank page has no storage */ }
+      });
       const root = await openReadyAt(page, '/sim', size, look);
       const { part, heading, field, slider, atLimit } = pasteParts(root);
       await expect(heading).toBeVisible();
