@@ -43,7 +43,7 @@ import { useTellRunTurns } from './runTurns';
 import { resolveRunSizes, sizeMode } from './runSize.helpers';
 import { ScenarioLine } from './ScenarioLine';
 import { SharedColonyPanel } from './SharedColonyPanel';
-import { StartBand, type RunEntry, type StartRun } from './StartBand';
+import { StartBand, type RunEntry, type RunImpressions, type StartRun } from './StartBand';
 import { noFreeRunLeft, useServerFacts } from './useServerFacts';
 import { useRunSetup } from './useRunSetup';
 import { countOf, leadersCount, minutesFigure, WRITE_YOUR_OWN } from './words';
@@ -66,6 +66,8 @@ export interface RunFirstScreenProps {
   onRunLine?: (line: RunSectionLine | null) => void;
   /** False while the Run tab's Digital twin tab hides this screen: its view is counted once it shows. */
   shown?: boolean;
+  /** The views counted for this entry to Run, kept by the Run tab across this screen's returns. */
+  impressions?: { current: RunImpressions };
   /** The kept parts of the earlier screen, shown after the first screen. */
   children?: ReactNode;
 }
@@ -95,9 +97,9 @@ function firstLink(): string | undefined {
   return readDraft('simulation:link') || undefined;
 }
 
-type FirstScreenProps = Pick<RunFirstScreenProps, 'entry' | 'onStart' | 'onSeedReady' | 'onStarting' | 'onDraft' | 'onRunLine' | 'shown'>;
+type FirstScreenProps = Pick<RunFirstScreenProps, 'entry' | 'onStart' | 'onSeedReady' | 'onStarting' | 'onDraft' | 'onRunLine' | 'shown' | 'impressions'>;
 
-function FirstScreen({ entry, onStart, onSeedReady, onStarting, onDraft, onRunLine, shown = true }: FirstScreenProps) {
+function FirstScreen({ entry, onStart, onSeedReady, onStarting, onDraft, onRunLine, shown = true, impressions }: FirstScreenProps) {
   const facts = useServerFacts();
   const scenario = useScenarioContext();
   const scenarioReady = useScenarioReady();
@@ -173,7 +175,7 @@ function FirstScreen({ entry, onStart, onSeedReady, onStarting, onDraft, onRunLi
       <FictionalNote />
       <LeaderPair size={runSize} payer={who} />
       <FirstScreenNotes />
-      <StartBand entry={entry} shown={shown} size={runSize} onStart={onStart} onBusy={setStarting} draft={held} />
+      <StartBand entry={entry} shown={shown} impressions={impressions} size={runSize} onStart={onStart} onBusy={setStarting} draft={held} />
       <OtherScenarios locked={starting} />
       <section className={styles.writeYourOwn} data-testid="write-your-own" aria-labelledby="write-your-own-heading">
         <h2 className={styles.heading} id="write-your-own-heading" data-text="heading">{WRITE_YOUR_OWN}</h2>
@@ -195,10 +197,10 @@ function FirstScreen({ entry, onStart, onSeedReady, onStarting, onDraft, onRunLi
   );
 }
 
-export function RunFirstScreen({ entry, onStart, onSeedReady, onStarting, onDraft, onRunLine, shown, children }: RunFirstScreenProps) {
+export function RunFirstScreen({ entry, onStart, onSeedReady, onStarting, onDraft, onRunLine, shown, impressions, children }: RunFirstScreenProps) {
   return (
     <>
-      <FirstScreen entry={entry} onStart={onStart} onSeedReady={onSeedReady} onStarting={onStarting} onDraft={onDraft} onRunLine={onRunLine} shown={shown} />
+      <FirstScreen entry={entry} onStart={onStart} onSeedReady={onSeedReady} onStarting={onStarting} onDraft={onDraft} onRunLine={onRunLine} shown={shown} impressions={impressions} />
       {children}
     </>
   );

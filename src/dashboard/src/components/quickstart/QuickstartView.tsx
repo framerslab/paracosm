@@ -4,7 +4,7 @@
  *
  * @module paracosm/dashboard/quickstart/QuickstartView
  */
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { InterventionDemoCardProps } from '../digital-twin/InterventionDemoCard';
 import { lazyTab } from '../layout/lazyTab';
 import { CompareModal } from '../compare/CompareModal.js';
@@ -12,7 +12,7 @@ import { ReplayLastRunCTA } from './ReplayLastRunCTA';
 import { RunFirstScreen } from './first-screen/RunFirstScreen';
 import { RUN_SECTION_NAMES, RunSectionTabs, runPanelId, runTabId, type RunSectionLine } from './RunSectionTabs';
 import { readDraftObject } from './builder-draft';
-import type { RunEntry } from './first-screen/StartBand';
+import { noRunImpressions, type RunEntry, type RunImpressions } from './first-screen/StartBand';
 import { presetLeadersForLaunch, type LoadedRunOptions, type TwinLaunch } from './first-screen/effectiveLaunch';
 import { QuickstartProgress, type Stage, type ActorProgress } from './QuickstartProgress';
 import { QuickstartResults } from './QuickstartResults';
@@ -176,6 +176,13 @@ export function QuickstartView({ entry, section = 'simulation', onSection, sse, 
   const scenario = useScenarioContext();
   const { toast } = useToast();
   const [phase, setPhase] = useState<Phase>({ kind: 'input' });
+  // The first screen's views counted for this entry to Run. Kept here, past the
+  // screen itself: the screen a failed compile brings back counts none again,
+  // and leaving Run starts the count over, whatever the screen shows then.
+  const impressions = useRef<RunImpressions>(noRunImpressions());
+  useLayoutEffect(() => {
+    if (entry === null) impressions.current = noRunImpressions();
+  }, [entry]);
   // The tab row's parts: whether a launch is pending on either tab, which tab
   // holds a draft, the Simulation tab's run line, and whether the twin's tab
   // has opened, so its card loads the first time it is asked for.
@@ -665,6 +672,7 @@ export function QuickstartView({ entry, section = 'simulation', onSection, sse, 
           onDraft={setSimulationDraft}
           onRunLine={setSimulationLine}
           shown={section === 'simulation'}
+          impressions={impressions}
         >
           {errorBanner && <p className={styles.errorBanner} role="alert">{errorBanner}</p>}
           <ReplayLastRunCTA />

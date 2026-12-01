@@ -120,6 +120,17 @@ export type StartRun = (size: number, opts: LoadedRunOptions) => Promise<void> |
 /** How the visitor reached the visible Run input screen. */
 export type RunEntry = 'direct' | 'from_landing' | 'from_tab';
 
+/** The views of the first screen counted for one entry to Run. */
+export interface RunImpressions {
+  viewed: boolean;
+  limitShown: boolean;
+}
+
+/** None counted yet: a new entry to Run. */
+export function noRunImpressions(): RunImpressions {
+  return { viewed: false, limitShown: false };
+}
+
 export interface StartBandProps {
   /** Null while another section is visible. */
   entry: RunEntry | null;
@@ -129,6 +140,12 @@ export interface StartBandProps {
    * entry to Run, not again on each return along the tab row.
    */
   shown?: boolean;
+  /**
+   * The views counted for this entry to Run, kept by the Run tab: the screen
+   * a failed compile brings back counts none again. Without it the band
+   * keeps its own, for as long as it is on the page.
+   */
+  impressions?: { current: RunImpressions };
   /** How many leaders the run takes. */
   size: number;
   onStart: StartRun;
@@ -451,37 +468,36 @@ function useHeldBar(layout: Layout, limited: boolean) {
   return { bar, place, lines, held };
 }
 
-function useRunImpressions(entry: RunEntry | null, state: BandState, shown: boolean) {
-  const viewed = useRef(false);
-  const limitShown = useRef(false);
+function useRunImpressions(entry: RunEntry | null, state: BandState, shown: boolean, kept?: { current: RunImpressions }) {
+  const own = useRef<RunImpressions>(noRunImpressions());
+  const counted = kept ?? own;
 
   useLayoutEffect(() => {
     if (entry === null) {
-      viewed.current = false;
-      limitShown.current = false;
+      counted.current = noRunImpressions();
       return;
     }
     // A screen the visitor cannot see is not a view: it counts once it shows.
     if (!shown) return;
     if (state !== 'ready' && state !== 'held' && state !== 'limit') return;
-    if (state !== 'limit') limitShown.current = false;
+    if (state !== 'limit') counted.current.limitShown = false;
 
     const observe = () => {
       const page: Window & { paracosmConsent?: { ready?: boolean } } = window;
       if (page.paracosmConsent?.ready !== true) return;
-      if (!viewed.current) {
-        viewed.current = true;
+      if (!counted.current.viewed) {
+        counted.current.viewed = true;
         sendEvent('qs_view', { state: state === 'limit' ? 'no_run_left' : 'ready', entry });
       }
-      if (state === 'limit' && !limitShown.current) {
-        limitShown.current = true;
+      if (state === 'limit' && !counted.current.limitShown) {
+        counted.current.limitShown = true;
         sendEvent('qs_no_run_left_view', {});
       }
     };
     window.addEventListener('paracosm:consent-ready', observe);
     observe();
     return () => window.removeEventListener('paracosm:consent-ready', observe);
-  }, [entry, state, shown]);
+  }, [entry, state, shown, counted]);
 }
 
 function launchFailureReason(failure: LaunchFailureInput, kind: LaunchFailureKind, who: Payer) {
@@ -492,7 +508,7 @@ function launchFailureReason(failure: LaunchFailureInput, kind: LaunchFailureKin
   return 'other';
 }
 
-export function StartBand({ entry, shown = true, size, onStart, onBusy, draft = null }: StartBandProps) {
+export function StartBand({ entry, shown = true, impressions, size, onStart, onBusy, draft = null }: StartBandProps) {
   const scenario = useScenarioContext();
   const ready = useScenarioReady();
   const { failed } = useScenarioLoad();
@@ -525,7 +541,7 @@ export function StartBand({ entry, shown = true, size, onStart, onBusy, draft = 
             : draft ? 'held'
               : 'ready');
 
-  useRunImpressions(entry, state, shown);
+  useRunImpressions(entry, state, shown, impressions);
 
   // A press is over once the band can be pressed again.
   useEffect(() => {
