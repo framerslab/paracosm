@@ -277,20 +277,45 @@
 }
 
 // The prompt: the reading face at 18 px, three lines under 1,100 px and two
-// from 1,100 px. Read the whole scenario floats at the foot of the clamped
-// block, its label on the last line, and the words wrap around it; the float
-// above it is the block's height less the key's (--read-key-height).
+// from 1,100 px. A clamped prompt is the key that opens its full text: its
+// lines, then Read the whole scenario on a line of its own, 44 px tall.
 .prompt {
   --prompt-line: calc(var(--font-read-body) * 1.55);
 
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  box-sizing: border-box;
+  width: 100%;
   min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-1);
+  font: inherit;
+  text-align: left;
+}
+
+button.prompt {
+  cursor: pointer;
+
+  &:hover .readLabel {
+    text-decoration-thickness: 2px;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 4px;
+  }
 }
 
 .promptText {
-  flex: 1 1 auto;
-  min-width: 0;
-  margin: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
   max-height: calc(3 * var(--prompt-line));
   overflow: hidden;
   font-family: var(--sans);
@@ -301,66 +326,23 @@
   overflow-wrap: break-word;
 
   @media (min-width: 1100px) {
+    -webkit-line-clamp: 2;
     max-height: calc(2 * var(--prompt-line));
-  }
-
-  &[data-clamped-preview]::before {
-    content: '';
-    float: right;
-    width: 0;
-    height: calc(100% - var(--read-key-height, 44px));
   }
 }
 
-.readAll {
-  box-sizing: border-box;
+.readLabel {
+  display: flex;
+  align-items: center;
   min-height: 44px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text-1);
   font-family: var(--sans);
   font-size: var(--font-read);
-  line-height: var(--prompt-line);
+  line-height: 1.4;
   font-weight: 600;
-  text-align: left;
+  color: var(--text-1);
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
-  cursor: pointer;
-
-  &:hover {
-    text-decoration-thickness: 2px;
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--amber);
-    outline-offset: 2px;
-  }
-
-  // At the foot of a clamped prompt: 44 px tall, its label on the last line.
-  &[data-place='end'] {
-    float: right;
-    clear: both;
-    max-width: 100%;
-    margin-left: 12px;
-    padding-top: max(0px, calc(44px - var(--prompt-line)));
-  }
-
-  // After the whole prompt, on its last line: 44 px tall, the line kept its height.
-  &[data-place='inline'] {
-    display: inline-flex;
-    align-items: center;
-    margin-block: min(0px, calc((var(--prompt-line) - 44px) / 2));
-    vertical-align: middle;
-  }
-}
-
-.more {
-  display: inline-block;
-  margin-right: 6px;
-  text-decoration: none;
 }
 
 .note {

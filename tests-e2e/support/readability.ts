@@ -579,9 +579,17 @@ function readSurface(root: Element, arg: ReadArg): unknown {
     });
   }
 
+  /** The lines a preview clamped on purpose shows: the lines under its foot are not drawn. */
+  function shownInPreview(el: Element, rects: DOMRect[]): DOMRect[] {
+    const preview = el.closest('[data-clamped-preview]');
+    if (!preview) return rects;
+    const box = preview.getBoundingClientRect();
+    return rects.filter((rect) => rect.top < box.bottom - 1 && rect.bottom > box.top + 1);
+  }
+
   const lines = words.map((el) => {
     const rects = drawnWords(el);
-    return { el, text: ownText(el), rects, visible: visibleInRow(el, rects) };
+    return { el, text: ownText(el), rects, visible: shownInPreview(el, visibleInRow(el, rects)) };
   });
   for (const { el, text, rects, visible } of lines) {
     // Cut: a part that clips what it holds, the word's own included, hides some of its words, or an ellipsis stands for them.

@@ -4037,19 +4037,24 @@ const choiceIds = (choices: Locator): Promise<string[]> =>
 const linesShown = (part: Locator): Promise<number> => part.evaluate((el) =>
   Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
 
-/** True when a line of the prompt's own words starts left of Read the whole scenario, on the prompt's last line. */
-const promptLineBesideKey = (root: Locator): Promise<boolean> => root.evaluate((el) => {
-  const block = el.querySelector('[data-testid="scenario-prompt"]');
+/**
+ * Where the prompt's key holds its parts: the key's box, the prompt's lines
+ * inside it, and the words Read the whole scenario on the line under them.
+ */
+const promptKeyParts = (root: Locator) => root.evaluate((el) => {
   const key = el.querySelector('[data-testid="scenario-read-all"]');
-  const text = el.querySelector('[data-testid="scenario-prompt-text"]');
-  if (!block || !key || !text) return false;
-  const shown = block.getBoundingClientRect();
-  const k = key.getBoundingClientRect();
-  const middle = k.top + k.height / 2;
-  const range = document.createRange();
-  range.selectNodeContents(text);
-  return Array.from(range.getClientRects()).some((r) =>
-    r.width > 0 && r.top <= middle && r.bottom >= middle && r.bottom <= shown.bottom + 1 && r.left < k.left - 1);
+  const lines = el.querySelector('[data-testid="scenario-prompt"]');
+  const label = el.querySelector('[data-testid="scenario-read-all-label"]');
+  const rect = (part: Element | null) => {
+    const r = part?.getBoundingClientRect();
+    return r ? { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height } : null;
+  };
+  return {
+    holdsLines: !!key && !!lines && key.contains(lines),
+    holdsLabel: !!key && !!label && key.contains(label),
+    lines: rect(lines),
+    label: rect(label),
+  };
 });
 
 /** A part's words, the choices inside a menu left out: a sample scenario's own name is no figure of a run's cost. */
@@ -4086,7 +4091,7 @@ screenTest('feature 12: a scenario dropdown at the top of Run, with the scenario
         const [screen, picker, mark] = await Promise.all([box(root), box(part), box(root.getByTestId('scenario-mark'))]);
         expect(picker.y).toBeGreaterThanOrEqual(mark.y + mark.height - 1);
         expect(picker.y - screen.y, 'the dropdown stands at the top of Run').toBeLessThan(120);
-        for (const below of ['shared-colony', 'leaders', 'start-band', 'write-your-own']) {
+        for (const below of ['shared-colony', 'leaders', 'write-your-own']) {
           expect((await box(root.getByTestId(below))).y, `the dropdown stands above ${below}`).toBeGreaterThan(picker.y);
         }
         const controlBox = await box(control);
@@ -4139,7 +4144,8 @@ screenTest('feature 12: a scenario dropdown at the top of Run, with the scenario
         }
 
         // Under the control, always: the scenario's prompt as its file states it, in the reading face at 18 px,
-        // three lines on a phone and two at 1,440 px, with Read the whole scenario on its last line.
+        // three lines on a phone and two at 1,440 px. The clamped prompt is itself the key that reads it whole,
+        // its lines and, on the line under them, Read the whole scenario.
         await expect(promptText).toHaveText(MARS_WORDS.tagline);
         const words = await prompt.evaluate((el) => {
           const cs = getComputedStyle(el);
@@ -4154,9 +4160,12 @@ screenTest('feature 12: a scenario dropdown at the top of Run, with the scenario
         await expect(readAll).toBeVisible();
         const readKey = await box(readAll);
         expect(readKey.height).toBeGreaterThanOrEqual(44);
-        expect(readKey.y + readKey.height / 2, 'the key stands on the prompt’s last line').toBeGreaterThan(shown.y + shown.height - words.lineHeight);
-        expect(readKey.y + readKey.height / 2).toBeLessThan(shown.y + shown.height);
-        expect(await promptLineBesideKey(root), 'a line of the prompt stands beside the key').toBe(true);
+        const held = await promptKeyParts(root);
+        expect(held.holdsLines, 'the key holds the prompt’s lines').toBe(true);
+        expect(held.holdsLabel, 'the key holds its words').toBe(true);
+        expect(held.label!.top, 'Read the whole scenario stands under the prompt’s lines').toBeGreaterThanOrEqual(held.lines!.bottom - 1);
+        expect(held.label!.height).toBeGreaterThanOrEqual(44);
+        expect((await styleOf(root.getByTestId('scenario-read-all-label'))).size).toBe(15);
         expect.soft(await measureReadability(page, '[data-testid="scenario-picker"]'), 'the dropdown and the prompt').toEqual([]);
         expect.soft(await rowsOnOneRow(page)).toEqual([]);
         await expectNoSidewaysScroll(page, root);
@@ -4447,9 +4456,9 @@ screenTest('feature 12: the paste form on a free run and on a key', async ({ pag
       const root = await openReadyAt(page, '/sim', size, look);
       const { part, heading, field, slider, atLimit } = pasteParts(root);
       await expect(heading).toBeVisible();
-      // Under Start.
-      const [band, block] = await Promise.all([box(root.getByTestId('start-band')), box(part)]);
-      expect(block.y).toBeGreaterThanOrEqual(band.y + band.height - 1);
+      // Under the leaders and Start.
+      const [leaders, block] = await Promise.all([box(root.getByTestId('leaders')), box(part)]);
+      expect(block.y).toBeGreaterThanOrEqual(leaders.y + leaders.height - 1);
       await expect(field).toBeVisible();
       await expect(slider).toHaveCount(0);
       expect(await wordsOf(part), 'no dollar figure').not.toContain('$');
@@ -4991,7 +5000,7 @@ screenTest('200 per cent text: the scenario line, Start, the scenario dropdown a
     expect.soft(faults.cut, 'no word of the dropdown is cut').toEqual([]);
     expect.soft(faults.overlaps, 'no word of the dropdown stands over another').toEqual([]);
     await expect(readAll).toBeVisible();
-    expect.soft(await outside(prompt.locator('xpath=..'), '[data-testid="scenario-read-all"]'), 'Read the whole scenario stands inside the prompt').toEqual([]);
+    expect.soft(await outside(readAll, '[data-testid="scenario-prompt"], [data-testid="scenario-read-all-label"]'), 'the prompt’s key holds its lines and its words').toEqual([]);
     expect.soft(await linesShown(prompt), 'the prompt shows three lines').toBe(3);
     await expectSoftNoSideways(page, root, 'at 200 per cent text');
     await picture(page, 'run-scenario-dropdown-200-per-cent-320-light');

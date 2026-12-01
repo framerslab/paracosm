@@ -35,7 +35,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type CSSProperties,
   type KeyboardEvent,
   type RefObject,
 } from 'react';
@@ -51,6 +50,7 @@ import {
   DETAILS,
   FROM_COMPILED_BRIEF,
   FROM_SCENARIO_FILE,
+  LOADING_NAME,
   READ_WHOLE_SCENARIO,
   SCENARIO_CONTROL,
   SCENARIOS_DID_NOT_LOAD,
@@ -134,10 +134,11 @@ function Check({ className }: { className?: string }) {
 }
 
 /**
- * The prompt's text, clamped to its lines, with Read the whole scenario on its
- * last line: a float at the block's foot that the words wrap around, so no
- * word stands under the key. The float above it is the block's height less
- * the key's own height, which the key reports as it wraps or grows.
+ * The prompt's text, clamped to its lines. A clamped prompt is itself the key
+ * that opens its full text: its lines and, under them, the words Read the
+ * whole scenario, so no key stands on a row of its own. A prompt that shows
+ * whole is plain text, unless the scenario is the visitor's own, whose reader
+ * opens its details.
  */
 function PromptBlock({ text, keyAlways, onRead, keyRef }: {
   text: string;
@@ -146,13 +147,13 @@ function PromptBlock({ text, keyAlways, onRead, keyRef }: {
   onRead: () => void;
   keyRef: RefObject<HTMLButtonElement | null>;
 }) {
-  const block = useRef<HTMLParagraphElement>(null);
+  const textId = useId();
+  const block = useRef<HTMLSpanElement>(null);
   const words = useRef<HTMLSpanElement>(null);
   const [clamped, setClamped] = useState(false);
-  const [keyHeight, setKeyHeight] = useState<number | null>(null);
+  const pressable = clamped || keyAlways;
 
   // Clamped when the text's last line falls below the lines the block shows.
-  // Once clamped it stays so while the key's float keeps the text past them.
   useLayoutEffect(() => {
     const shown = block.current;
     const span = words.current;
@@ -173,51 +174,61 @@ function PromptBlock({ text, keyAlways, onRead, keyRef }: {
       live = false;
       watch.disconnect();
     };
-  }, [text]);
+  }, [text, pressable]);
 
-  // The key's height sets the float that holds it on the block's last lines.
-  useLayoutEffect(() => {
-    const own = keyRef.current;
-    if (!clamped || !own) {
-      setKeyHeight(null);
-      return undefined;
-    }
-    const read = () => setKeyHeight(own.getBoundingClientRect().height);
-    read();
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const watch = new ResizeObserver(read);
-    watch.observe(own);
-    return () => watch.disconnect();
-  }, [clamped, keyRef]);
+  const lines = (
+    <span
+      ref={block}
+      className={styles.promptText}
+      data-testid="scenario-prompt"
+      data-clamped-preview={clamped ? 'true' : undefined}
+    >
+      <span ref={words} id={textId} data-testid="scenario-prompt-text" data-text="body">{text}</span>
+    </span>
+  );
 
-  const key = (place: 'end' | 'inline') => (
+  if (!pressable) return <p className={styles.prompt}>{lines}</p>;
+  return (
     <button
       ref={keyRef}
       type="button"
-      className={styles.readAll}
-      data-place={place}
+      className={styles.prompt}
+      aria-label={READ_WHOLE_SCENARIO}
+      aria-describedby={textId}
       data-testid="scenario-read-all"
-      data-text="other"
       onClick={onRead}
     >
-      {place === 'end' && <span className={styles.more} aria-hidden="true">…</span>}
-      {READ_WHOLE_SCENARIO}
+      {lines}
+      <span className={styles.readLabel} data-testid="scenario-read-all-label" data-text="other" aria-hidden="true">
+        {READ_WHOLE_SCENARIO}
+      </span>
     </button>
   );
+}
 
+/**
+ * The scenario dropdown's place while the scenario loads: the control with a
+ * shape of the name, and the prompt's lines and its key's line as shapes, so
+ * the words replace them without moving anything.
+ */
+export function ScenarioPickerShape({ headingClassName, shapeClassName, words }: {
+  headingClassName: string;
+  shapeClassName: string;
+  /** Words long enough to fill the prompt's lines, drawn over as shapes. */
+  words: string;
+}) {
   return (
-    <div className={styles.prompt}>
-      <p
-        ref={block}
-        className={styles.promptText}
-        data-testid="scenario-prompt"
-        data-text="body"
-        data-clamped-preview={clamped ? 'true' : undefined}
-        style={keyHeight === null ? undefined : { '--read-key-height': `${keyHeight}px` } as CSSProperties}
-      >
-        {clamped && key('end')}
-        <span ref={words} data-testid="scenario-prompt-text">{text}</span>
-        {!clamped && keyAlways && <>{' '}{key('inline')}</>}
+    <div className={styles.picker} aria-hidden="true">
+      <div className={styles.anchor}>
+        <div className={styles.control} data-chooses="true">
+          <p className={`${headingClassName} ${styles.name}`}>
+            <span className={shapeClassName} data-shape>{LOADING_NAME}</span>
+          </p>
+        </div>
+      </div>
+      <p className={styles.prompt}>
+        <span className={styles.promptText}><span className={shapeClassName} data-shape>{words}</span></span>
+        <span className={styles.readLabel}><span className={shapeClassName} data-shape>{READ_WHOLE_SCENARIO}</span></span>
       </p>
     </div>
   );

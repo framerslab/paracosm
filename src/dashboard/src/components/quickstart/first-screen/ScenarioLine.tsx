@@ -20,7 +20,7 @@
 import { Fragment, useState } from 'react';
 import { useScenarioContext, useScenarioLoad, useScenarioReady } from '../../../App';
 import { BrokenLinkMark, SectionMark } from './marks';
-import { ScenarioPicker } from './ScenarioPicker';
+import { ScenarioPicker, ScenarioPickerShape } from './ScenarioPicker';
 import {
   effectiveDepartments,
   effectivePeople,
@@ -36,7 +36,6 @@ import {
 import { useOnline } from './useOnline';
 import { noFreeRunLeft, useServerFacts } from './useServerFacts';
 import {
-  LOADING_NAME,
   SCENARIO_MARK,
   scenarioError,
   scenarioOffline,
@@ -133,7 +132,11 @@ export function ScenarioLine({ size = 2, locked = false }: ScenarioLineProps) {
       <section className={styles.line} data-testid="scenario-line" aria-busy="true" data-loading>
         <div className={styles.title} aria-hidden="true">
           <p className={styles.mark}><span className={styles.shape} data-shape>{SCENARIO_MARK}</span></p>
-          <p className={styles.heading}><span className={styles.shape} data-shape>{LOADING_NAME}</span></p>
+          <ScenarioPickerShape
+            headingClassName={styles.heading}
+            shapeClassName={styles.shape}
+            words={scenarioSentences({ n: size, turns: LOADING_FIGURES.turns, atLimit: false })}
+          />
         </div>
         <div className={styles.body} aria-hidden="true">
           <p className={styles.sentences}>
