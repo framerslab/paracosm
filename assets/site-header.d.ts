@@ -5,7 +5,7 @@ export type SiteHeaderTab = 'quickstart' | 'sim' | 'reports' | 'studio' | 'viz' 
 
 /** The visitor's state, in its full form and the short form a narrow row shows. */
 export interface SiteHeaderState {
-  /** The full words, from 960 px. */
+  /** The full words, from 1,024 px. */
   long: string;
   /** The short words a narrower row shows. */
   short: string;
@@ -36,16 +36,41 @@ export declare const HEADER_WORDS: Readonly<{
   statusLine: string;
   previous: string;
   next: string;
+  github: string;
+  githubName: string;
 }>;
+/** The repository, which the GitHub key and MORE's GitHub link open. */
+export declare const GITHUB_HREF: string;
+/** A section of the landing page the row carries a key for. */
+export interface SiteHeaderSection {
+  /** The section's name in the markup (`data-section`). */
+  readonly id: 'about' | 'features' | 'faq';
+  /** The key's word. */
+  readonly label: string;
+  /** The section's place on the landing page, as a hash. */
+  readonly hash: string;
+}
+/** The landing page's sections the row carries after its tabs, in order. */
+export declare const SECTION_KEYS: readonly SiteHeaderSection[];
+/** The address of a landing page section: the hash alone on the landing page itself. */
+export declare function sectionHref(page: 'landing' | 'sim' | 'docs', section: SiteHeaderSection): string;
+/**
+ * The event a press of the GitHub key sends on the document, with
+ * `detail.from` set to `header`. Each page counts it through its own
+ * consent-aware analytics.
+ */
+export declare const GITHUB_EVENT: string;
+/** The GitHub mark, drawn in the page's own HTML and hidden from a screen reader. */
+export declare function githubMarkSvg(): string;
 /** Each dashboard tab's name, as the header and its MORE menu show it. */
 export declare const TAB_NAMES: Readonly<Record<SiteHeaderTab, string>>;
 /** The line under each section's name in the MORE menu. */
-export declare const MORE_TAB_LINES: Readonly<Record<'studio' | 'viz' | 'chat' | 'library' | 'settings' | 'about', string>>;
+export declare const MORE_TAB_LINES: Readonly<Record<'studio' | 'viz' | 'chat' | 'library' | 'settings', string>>;
 /** The package's links under the MORE menu's rule, each with its line. */
 export declare const PACKAGE_LINKS: readonly SiteHeaderLink[];
 /** The visitor's state when a provider key saved in this browser pays for runs. */
 export declare const OWN_KEYS: Readonly<SiteHeaderState>;
-/** The visitor's state on a server that runs on its own keys. */
+/** The visitor's state on a server that runs on its own keys: the key to Settings' API key form. */
 export declare const SERVER_KEYS: Readonly<SiteHeaderState>;
 /** The visitor's state once the hosted demo's free run for the day is used. */
 export declare const NO_FREE_RUNS: Readonly<SiteHeaderState>;
@@ -64,8 +89,8 @@ export declare const STATUS_HREF: string;
 export declare function hasSavedProviderKey(win: Window): boolean;
 /** The three tabs the row shows as keys, in order. */
 export declare const ROW_TABS: readonly ['quickstart', 'sim', 'reports'];
-/** The six sections the MORE menu always holds, in order. */
-export declare const MENU_TABS: readonly ['studio', 'viz', 'chat', 'library', 'settings', 'about'];
+/** The five sections the MORE menu always holds, in order. */
+export declare const MENU_TABS: readonly ['studio', 'viz', 'chat', 'library', 'settings'];
 /** The fold steps, from wide to narrow. Step n hides what steps 1 to n name. */
 export declare const FOLD_STEPS: readonly string[];
 /** The default address of a dashboard tab. */
