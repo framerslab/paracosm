@@ -63,10 +63,53 @@ export function readLaunchSettings(storage: Storage | null): LaunchSettings {
  * one (the launch posts it), else the host on the hosted demo, else the
  * server the dashboard runs on.
  */
-export function payer(facts: ServerFacts, overrides: SavedProviderKeys): Payer {
+export function payer(facts: Pick<ServerFacts, 'adminConfig'>, overrides: SavedProviderKeys): Payer {
   if (hasSessionProviderKey(overrides)) return 'own';
   if (facts.adminConfig.hostedDemo === true) return 'host';
   return 'server';
+}
+
+/* A Digital Twin's launch: who pays is read from what its request posts, and held with the run's key. */
+
+/**
+ * A Digital Twin's launch as the page holds it: the key its run opens under
+ * and who pays for it, both fixed when the request is posted. A key saved
+ * or forgotten in Settings afterwards changes neither.
+ */
+export interface TwinLaunch {
+  readonly runKey: string;
+  /** `unknown` when the request brought no key and the server has not said whether it is the hosted demo. */
+  readonly payer: Payer | 'unknown';
+}
+
+/**
+ * The launch of the twin a request starts. Its payer is read from the
+ * provider keys that request posts (`posted`: the body's `apiKey` and
+ * `anthropicKey`), by the rule Start uses: the visitor when the request
+ * carries a key the server reads as one, else the host on the hosted demo,
+ * else the server the dashboard runs on.
+ */
+export function twinLaunch(
+  facts: Pick<ServerFacts, 'adminConfig'>,
+  runKey: string,
+  posted: { apiKey?: string; anthropicKey?: string },
+): TwinLaunch {
+  const who = payer(facts, { openai: posted.apiKey, anthropic: posted.anthropicKey });
+  const known = who === 'own' || facts.adminConfig.status === 'ready';
+  const launch: TwinLaunch = { runKey, payer: known ? who : 'unknown' };
+  return Object.freeze(launch);
+}
+
+/**
+ * Whether a twin's dollar, token and call figures may show: only for a run
+ * launched on the visitor's own key, and only under the run key the server
+ * has named for it (`acknowledged`: the key of the stream's run, or the key
+ * in the request's answer). A launch the page does not hold, a run on the
+ * host's or the server's keys, and a missing or different key all show none,
+ * as a pair's run does (`showPairUsage` in App.tsx).
+ */
+export function twinUsageShown(launch: TwinLaunch | null, acknowledged: string | null | undefined): boolean {
+  return launch !== null && launch.payer === 'own' && typeof acknowledged === 'string' && acknowledged === launch.runKey;
 }
 
 /** The smallest reported turn limit for a hosted run on the host's keys. */

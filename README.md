@@ -281,6 +281,25 @@ npm run dashboard     # opens http://localhost:3456
 
 The dashboard ships a scenario editor for writing, importing, compiling, and running custom worlds from the browser, plus the live Branches view for forks.
 
+### Run: Simulation and Digital twin
+
+The landing page's **Run a what-if** key and the header's **Run** open the
+dashboard's **Run** tab at `/sim`. A row of two tabs stands at its top.
+**Simulation**, the default, shows the scenario, its colony at turn 0, its
+two leaders and **Start**. **Digital twin** (`/sim?tab=quickstart&make=twin`)
+holds a subject, the change to test on it and **Run digital twin**. The
+address keeps the tab you chose, so a reload or a shared link opens it again.
+The arrow keys, Home and End move between the two tabs.
+
+Each tab keeps what you typed in this browser tab while the other is shown,
+through a change of look, Back and a reload. A tab that holds a draft the
+other tab hides shows a dot beside its name. From a press of Start until the
+run opens or fails, both tabs are unavailable.
+
+Both tabs open their run on **Watch**. Start opens the pair, turn by turn;
+Run digital twin opens the twin's turns as they arrive, then its result. A run
+on the hosted demo's keys shows no dollar, token or call figure.
+
 ### Watch a pair
 
 Choose a scenario and two leaders on **Run**, then press **Start**. **Watch**

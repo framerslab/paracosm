@@ -14,7 +14,11 @@ type Event = { n: string; u: string; p: Record<string, string> };
 const event = (name: string, fields: Event['p'] = {}): Event => ({ n: name, u: '/sim', p: fields });
 const view = (entry: string, state = 'ready') => event('qs_view', { entry, state });
 const tab = (to: string) => event('tab_change', { to });
-const start = (key = 'host', size = '2') => event('qs_start', { picked: 'no', key, size });
+/** What one enabled press of Start sends: its size and payer, then the Run tab it was pressed on. */
+const start = (key = 'host', size = '2') => [
+  event('qs_start', { picked: 'no', key, size }),
+  event('mk_start', { tab: 'simulation', key }),
+];
 const failed = (reason: string) => event('run_failed', { reason });
 
 async function open(browser: Browser, host: string = SERVERS.demo, options: BrowserContextOptions = {}) {
@@ -295,11 +299,11 @@ test('double presses through preflight and setup count one real launch', async (
     await expect(band(page)).toHaveAttribute('data-state', 'starting');
     await startKey(page).dispatchEvent('click');
     await expect(page.getByTestId('shared-colony').locator('canvas')).toBeVisible();
-    await assertEvents([view('direct'), start()]);
+    await assertEvents([view('direct'), ...start()]);
     setup.release();
     await expect(page).toHaveURL(url => url.searchParams.get('tab') === 'sim');
     expect(setups).toBe(1);
-    await assertEvents([view('direct'), start(), event('run_started', { key: 'host' })]);
+    await assertEvents([view('direct'), ...start(), event('run_started', { key: 'host' })]);
   } finally {
     count.release();
     setup.release();
@@ -330,13 +334,13 @@ for (const refusal of refusedSetups) {
       await expect(startKey(page)).toBeEnabled();
       await startKey(page).click();
       const key = refusal.own ? 'own' : 'host';
-      const expected = [view('direct'), start(key), failed(refusal.reason)];
+      const expected = [view('direct'), ...start(key), failed(refusal.reason)];
       if (refusal.reason === 'no_run_left') expected.push(event('qs_no_run_left_view'));
       await assertEvents(expected);
       if (refusal.status === 500) {
         await expect(startKey(page)).toBeEnabled();
         await startKey(page).click();
-        await assertEvents([...expected, start(key), failed(refusal.reason)]);
+        await assertEvents([...expected, ...start(key), failed(refusal.reason)]);
       }
     } finally {
       await context.close();
@@ -386,9 +390,9 @@ for (const size of [24, 300]) {
         await expect(page).toHaveURL(url => url.searchParams.get('tab') === 'sim');
         expect(setups).toBe(1);
         await expect(page.getByText('Fixture simulation ended early', { exact: true })).toBeVisible();
-        await assertEvents([view('direct'), start('own', '9_24'), event('run_started', { key: 'own' })]);
+        await assertEvents([view('direct'), ...start('own', '9_24'), event('run_started', { key: 'own' })]);
       } else {
-        await assertEvents([view('direct'), start('own', '101_300'), failed('other')]);
+        await assertEvents([view('direct'), ...start('own', '101_300'), failed('other')]);
         expect(setups).toBe(0);
       }
     } finally {
@@ -420,7 +424,7 @@ for (const choice of ['own', 'team', 'neither', 'ready'] as const) {
         preflight = true;
         await startKey(page).click();
         await expect(band(page).getByTestId('at-limit')).toBeVisible();
-        expected.push(start(), failed('no_run_left'), event('qs_no_run_left_view'));
+        expected.push(...start(), failed('no_run_left'), event('qs_no_run_left_view'));
         if (choice === 'neither') {
           await expect(page.getByTestId('replay-key')).toHaveCount(0);
           await page.getByTestId('add-key-link').click();
@@ -482,6 +486,9 @@ test('the installed dashboard sends nothing during actual Run and frame actions'
     await page.keyboard.press('Escape');
     await openTab(page, 'sim');
     await openTab(page, 'quickstart');
+    const sections = page.getByRole('tablist', { name: 'Run sections', exact: true });
+    await sections.getByRole('tab', { name: /^Digital twin\b/ }).click();
+    await sections.getByRole('tab', { name: /^Simulation\b/ }).click();
     await expect(startKey(page)).toBeEnabled();
     expect(await page.evaluate(() => ['paracosmConsent', 'gtag', 'clarity'].filter(key => key in window))).toEqual([]);
     expect(posts).toEqual([]);
@@ -589,6 +596,7 @@ const BODY_LEADS = [
 const NAMED_EVENTS: readonly FirstScreenEventName[] = [
   'qs_view', 'qs_start', 'run_started', 'run_failed', 'qs_how_open',
   'qs_no_run_left_view', 'qs_no_run_left_action', 'qs_pair_switch', 'qs_prompt_open', 'tab_change',
+  'mk_tab', 'mk_start',
 ];
 /** WCAG 1.4.12's text spacing, as the W3C's bookmarklet sets it, on the privacy section. */
 const PRIVACY_TEXT_SPACING = [
@@ -841,7 +849,7 @@ test('the privacy section shows at once and reads whole under reduced motion', a
   }
 });
 
-test('the API guide names the ten dashboard events the count route takes', () => {
+test('the API guide names the twelve dashboard events the count route takes', () => {
   const guide = readFileSync(new URL('../../docs/HTTP_API.md', import.meta.url), 'utf8');
   const start = guide.indexOf('## `POST /api/event`');
   expect(start, 'the guide has a section for the count route').toBeGreaterThan(-1);
@@ -850,6 +858,9 @@ test('the API guide names the ten dashboard events the count route takes', () =>
   for (const name of NAMED_EVENTS) expect.soft(section, name).toContain('`' + name + '`');
   expect(section, 'the named event body').toContain('"n": "qs_pair_switch"');
   expect(section, 'the prompt event accepts only the two sides').toContain('| `qs_prompt_open` | A written leader’s full prompt opens | `side`: `left`, `right` | Yes |');
+  expect(section, 'the Run tab event accepts only the two tabs').toContain('| `mk_tab` | A visitor chooses the other tab of the Run screen\'s row, Simulation or Digital twin, by press or by key | `to`: `simulation`, `twin` | No |');
+  expect(section, 'the Start event names its tab and its payer').toContain('| `mk_start` | An enabled Start takes a press, with `qs_start` | `tab`: `simulation`. `key`: `host`, `own`, `server` | No |');
+  expect(section, 'the count of names').toContain('`n` is one of the sixteen names below');
   expect(section, 'the page view body').toContain('{ "n": "pageview", "u": "/sim" }');
 });
 
