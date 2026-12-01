@@ -693,7 +693,7 @@ const more = (page: Page) => sections(page).getByRole('button').filter({ has: pa
 const sectionLink = (page: Page, name: string) => sections(page).getByRole('link', { name, exact: true });
 const sectionMenu = (page: Page) => page.getByRole('menu', { name: 'Sections' });
 
-/** The keys each width shows (the design round's feature 1): REPORTS folds under 470 px, WATCH under 350 px. */
+/** The keys each width shows (the design round's feature 1): REPORTS folds under 480 px, WATCH under 380 px. */
 const KEYS_AT: Record<number, string[]> = {
   320: ['Run', 'More'],
   390: ['Run', 'Watch', 'More'],
@@ -931,12 +931,13 @@ test('feature 3: no old words from the header down', async ({ page }) => {
   expect(words).not.toMatch(/\b(HEXACO|typed world|LLM|actor|seed|compile|Quickstart)\b/i);
 });
 
-test('the banner holds five controls on the idle first screen at 390 px', async ({ page }) => {
+test('the banner holds six controls on the idle first screen at 390 px', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(SIM);
   await expect(visitor(page)).toContainText('Own key');
-  // The mark, RUN, WATCH, MORE and the look switch.
-  await expect(banner(page).getByRole('link').or(banner(page).getByRole('button'))).toHaveCount(5);
+  // The mark, RUN, WATCH, MORE, the GitHub key and the look switch.
+  await expect(banner(page).getByRole('link').or(banner(page).getByRole('button'))).toHaveCount(6);
+  await expect(banner(page).getByRole('link', { name: 'Paracosm on GitHub', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Skip to the page' })).toHaveCount(1);
 });
 
