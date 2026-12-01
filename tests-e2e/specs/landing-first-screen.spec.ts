@@ -376,6 +376,9 @@ for (const viewport of VIEWPORTS) {
         await expect(copy).toHaveCSS('opacity', '0');
 
         await key.focus();
+        // Star on GitHub stands between the Run key and the install line.
+        await page.keyboard.press('Tab');
+        await expect(page.getByRole('link', { name: /^Star on GitHub/ })).toBeFocused();
         await page.keyboard.press('Tab');
         await expect(command).toBeFocused();
         await expect(copy).toHaveCSS('opacity', '1');
@@ -1146,7 +1149,7 @@ for (const viewport of VIEWPORTS) {
         stops.push(stop);
       }
       const names = stops.map(stop => stop.name);
-      expect(names.slice(0, 2)).toEqual(['Install command', 'Copy the install command']);
+      expect(names.slice(0, 3)).toEqual(['Star on GitHub', 'Install command', 'Copy the install command']);
       expect(names).toEqual(expect.arrayContaining(['Paracosm on npm', 'Play', 'Turns']));
       // Keys that share a row may sit a few pixels apart; a key shown higher
       // up the page than the one before it moves focus backwards.

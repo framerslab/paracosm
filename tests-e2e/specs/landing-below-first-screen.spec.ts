@@ -771,7 +771,7 @@ test('the closing key and the install field below the first screen send their fi
     ]));
     const landing = (await forwarded(agent)).filter(event => event.name?.startsWith('lp_'));
     for (const event of landing) {
-      expect(['lp_demo_open', 'lp_copy', 'lp_replay', 'lp_look'], `${event.name} is an event of the contract`).toContain(event.name);
+      expect(['lp_demo_open', 'lp_copy', 'lp_replay', 'lp_look', 'lp_github_open'], `${event.name} is an event of the contract`).toContain(event.name);
       expect(event.url, `${event.name} counts as the landing page`).toBe('https://paracosm.agentos.sh/');
     }
     expect(errors).toEqual([]);
