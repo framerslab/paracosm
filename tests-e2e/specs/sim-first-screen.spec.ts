@@ -4531,6 +4531,23 @@ screenTest('feature 12: a long unbroken name, a reopened list’s typing, a chan
     expect(cut.some((line) => line.includes('is cut at the side')), `the measure reports the cut: ${cut.join('; ')}`).toBe(true);
     await page.unroute('**/scenario');
   });
+
+  await test.step('the spacing measure still finds an unseen key laid over words it does not choose, 1440 in the dark look', async () => {
+    const root = await openReadyAt(page, '/sim', WIDE, 'dark');
+    const { part } = pickerParts(root);
+    // The dropdown's own key lies over the name it chooses: no overlap.
+    expect((await spacingFaults(part)).overlaps).toEqual([]);
+    // A key at opacity 0 over the whole dropdown still takes the presses meant for its words.
+    await part.evaluate((el) => {
+      const stray = document.createElement('button');
+      stray.type = 'button';
+      stray.setAttribute('aria-label', 'Stray key');
+      stray.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;opacity:0;z-index:50';
+      el.appendChild(stray);
+    });
+    const { overlaps } = await spacingFaults(part);
+    expect(overlaps.some((line) => line.includes('"Stray key"')), `the measure reports the unseen key: ${overlaps.join('; ')}`).toBe(true);
+  });
 });
 
 screenTest('feature 12: the paste form on a free run and on a key', async ({ page }) => {
