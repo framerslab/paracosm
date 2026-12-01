@@ -79,6 +79,8 @@ test('renderTsRecipe: 24 leaders use the SDK batch with the generated actors', (
   assert.match(out, /WorldModel\.fromPrompt\(\{ seedText: `A coastal mayor must evacuate\.` \}\)/);
   assert.match(out, /const actors = await generateQuickstartActors\(wm\.scenario, 24\)/);
   assert.match(out, /wm\.batch\(\{\s*actors,/);
+  // runBatch runs one leader at a time unless the call sets maxConcurrency.
+  assert.match(out, /^  maxConcurrency: 8,$/m);
   assert.match(out, /^\/\/ runMany takes 2 to 6 leaders\./m);
   assert.doesNotMatch(out, /\brunMany\(/);
 });
