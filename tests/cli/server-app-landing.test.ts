@@ -195,6 +195,7 @@ test('the scenarios section lists exactly the scenario files in scenarios/, and 
   assert.ok(section('scenarios').includes('>Start from a scenario</h2>'), 'the section heading must read "Start from a scenario"');
   assert.ok(section('scenarios').includes(`The engine ships with ${inRepository.length} scenarios`), `the lead must count ${inRepository.length} scenarios`);
   assert.ok(section('scenarios').includes(`All ${inRepository.length} scenario files on GitHub`), `the link must count ${inRepository.length} files`);
+  assert.ok(section('scenarios').includes(`>Or start from one of the ${inRepository.length} scenarios</h3>`), `the list's heading must count ${inRepository.length} scenarios`);
   const faqCount = new RegExp(`exports ${exported} scenarios[^.]*?holds ${more} more`, 'g');
   assert.equal(
     [...html.matchAll(faqCount)].length,
@@ -203,6 +204,26 @@ test('the scenarios section lists exactly the scenario files in scenarios/, and 
   );
   const llmsFull = readFileSync(resolve(root, 'src', 'dashboard', 'public', 'llms-full.txt'), 'utf8');
   assert.match(llmsFull, new RegExp(`exports ${exported} scenarios[^.]*?holds ${more} more`), 'llms-full.txt must give the same counts');
+});
+
+test('Bring your own what-if is a form that opens Quickstart with its text, before the scenarios, with no written what-ifs', () => {
+  const scenarios = section('scenarios');
+  const form = scenarios.match(/<form\b[\s\S]*?<\/form>/)?.[0];
+  assert.ok(form, 'the scenarios section must hold the what-if form');
+  // A plain GET to /sim, so it works with scripts off: tab=quickstart, then the prompt, as the address Quickstart reads.
+  assert.match(form, /^<form\b[^>]*\saction="\/sim"/, 'the form must send to /sim');
+  assert.match(form, /^<form\b[^>]*\smethod="get"/, 'the form must send a GET');
+  assert.match(form, /<input type="hidden" name="tab" value="quickstart">/, 'the form must carry tab=quickstart');
+  const field = form.match(/<textarea\b[^>]*>/)?.[0] ?? '';
+  assert.match(field, /\sname="prompt"/, 'the field must send the prompt');
+  assert.match(field, /\sid="lp-own-field"/);
+  assert.match(field, /\smaxlength="4000"/, 'the field must hold 4,000 characters at most');
+  assert.match(field, /\srequired/, 'with scripts off an empty field must not send');
+  assert.ok(form.indexOf('name="tab"') < form.indexOf('name="prompt"'), 'the address must read tab=quickstart before the prompt');
+  assert.match(form, /<label\b[^>]*\sfor="lp-own-field"[^>]*>Your what-if<\/label>/, 'the field must carry its label');
+  assert.match(form, /<button\b[^>]*\stype="submit"[^>]*>[\s\S]*?Run this what-if[\s\S]*?<\/button>/, 'the form must carry its key');
+  assert.ok(scenarios.indexOf('<form') < scenarios.indexOf('class="lp-scn-list"'), 'the form must come before the scenario list');
+  assert.doesNotMatch(scenarios, /lp-whatif|prompt=/, 'no written what-if may be left');
 });
 
 test("the landing page's structured data parses and every FAQ entry has an answer", () => {

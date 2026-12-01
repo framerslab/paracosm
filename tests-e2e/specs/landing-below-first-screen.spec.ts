@@ -6,6 +6,14 @@
  *   gives them: Start from a scenario, What you can test with it, Use it
  *   today, How it works, in full, Questions people ask, and the closing band
  *   with who builds Paracosm, before Privacy and Terms;
+ * - Start from a scenario is one column at 320, 390 and 1,440 px in both
+ *   looks: Bring your own what-if first, its field and its Run this what-if
+ *   key on one row, then the seven scenarios spanning the column; the key
+ *   opens Quickstart with the field's text, and an empty field stays on the
+ *   page and says so;
+ * - the field holds 4,000 characters at most and says so: a counter near
+ *   the limit, and a line when longer text is cut; Ctrl or Cmd and Enter
+ *   sends it as the key does;
  * - nothing of master's sections is lost: every link, every code sample, the
  *   caption over each sample and every fact heading of the fixed list read
  *   from master (tests-e2e/support/landing-master-ledger.ts) is still served,
@@ -30,7 +38,8 @@
  * - under reduced motion nothing below the first screen moves;
  * - one h1, the sections as h2 with no skipped heading level, the canonical
  *   link and structured data that parses;
- * - the closing band's key sends its fixed event as the landing page's;
+ * - the closing band's key and Run this what-if send their fixed events as
+ *   the landing page's, and the what-if's text is never in one;
  * - no page error.
  */
 import { test, expect, type Browser, type BrowserContextOptions, type Locator, type Page } from '@playwright/test';
@@ -79,13 +88,10 @@ const SECTIONS = [
 const SCENARIO_ROWS = [
   'Mars Genesis', 'Lunar Outpost', 'Atlas Lab', 'Dual Superintelligence Council', 'Q-Scope Corp', 'Deep Ocean Station', 'T2D + GLP-1 Care',
 ];
-const WHAT_IFS = [
-  'What if a coastal mayor has 36 hours to evacuate before a hurricane?',
-  'What if a SaaS adds a new mid-tier price mid-funnel?',
-  'What if an AI lab releases a frontier model six weeks early?',
-  'What if a generation ship discovers a fuel leak at year 18?',
-  'What if a city pilots congestion pricing for 12 months?',
-];
+/** A what-if a visitor writes into Bring your own what-if. */
+const OWN_WHAT_IF = 'What if a port city closes its harbour for a week?';
+/** The most the field sends in the address: Quickstart reads the prompt with no limit of its own. */
+const OWN_MOST = 4000;
 const USES = [
   'Alignment red-teaming', 'Game design playtesting', 'Policy simulation', 'Corporate strategy', 'Wargaming and scenario planning', 'Digital-twin medicine',
 ];
@@ -150,7 +156,7 @@ const ROLES: Record<string, { selectors: string[]; face: 'inter' | 'jetbrains mo
   leader: { selectors: ['.lp-name'], face: 'inter', size: '18px', weight: '600' },
   event: { selectors: ['.lp-event'], face: 'inter', size: '18px', weight: '600' },
   decision: { selectors: ['.lp-decision'], face: 'inter', size: '18px', weight: '400' },
-  line: { selectors: ['.lp-verdict', '.lp-scn-summary', '.lp-whatif-brief', '.lp-use-text'], face: 'inter', size: '18px', weight: '400' },
+  line: { selectors: ['.lp-verdict', '.lp-scn-summary', '.lp-use-text'], face: 'inter', size: '18px', weight: '400' },
   outcome: { selectors: ['.lp-outcome'], face: 'jetbrains mono', size: '15px', weight: '600' },
   label: { selectors: ['.lp-tag', '.lp-label'], face: 'jetbrains mono', size: '15px', weight: '400' },
   figure: { selectors: ['.lp-replay-figures', '.lp-figures', '.lp-scn-size', '.lp-use-line'], face: 'jetbrains mono', size: '15px', weight: '400' },
@@ -197,14 +203,14 @@ for (const viewport of VIEWPORTS) {
           if (lead) expect(words(await section(page, id).locator('.lp-sec-lead').first().textContent()), `#${id}'s lead`).toBe(lead);
         }
 
-        // Start from a scenario: seven rows, each with SCENARIO over its file's summary, and five what-ifs, each with PROMPT over its brief.
+        // Start from a scenario: Bring your own what-if first, its field and its key, then seven rows, each with SCENARIO over its file's summary; no written what-ifs.
         const scenarios = section(page, 'scenarios');
+        expect(await scenarios.locator('h3').allTextContents()).toEqual(['Bring your own what-if', 'Or start from one of the 7 scenarios']);
+        await expect(scenarios.getByLabel('Your what-if', { exact: true })).toHaveAttribute('placeholder', OWN_WHAT_IF);
+        await expect(scenarios.getByRole('button', { name: 'Run this what-if', exact: true })).toBeVisible();
         expect(await scenarios.locator('.lp-scn-name').allTextContents()).toEqual(SCENARIO_ROWS);
         expect(await scenarios.locator('.lp-scn .lp-label').allTextContents()).toEqual(SCENARIO_ROWS.map(() => 'SCENARIO'));
-        await expect(scenarios.getByRole('heading', { name: 'Or bring your own what-if' })).toBeVisible();
-        expect(await scenarios.locator('.lp-whatif-q').allTextContents()).toEqual(WHAT_IFS);
-        expect(await scenarios.locator('.lp-whatif .lp-label').allTextContents()).toEqual(WHAT_IFS.map(() => 'PROMPT'));
-        for (const brief of await scenarios.locator('.lp-whatif-brief').allTextContents()) expect(brief.endsWith('…'), `a what-if shows the first words of its brief: ${brief}`).toBe(true);
+        await expect(scenarios.locator('.lp-whatif'), 'no written what-if is left').toHaveCount(0);
 
         // What you can test with it: six uses in their order, the first open.
         const uses = section(page, 'use-cases');
@@ -315,6 +321,97 @@ for (const viewport of VIEWPORTS) {
     }
   });
 }
+
+/** Bring your own what-if's parts, in the scenarios section. */
+function ownWhatIf(page: Page): { field: Locator; key: Locator; note: Locator; count: Locator } {
+  const scenarios = section(page, 'scenarios');
+  return {
+    field: scenarios.getByLabel('Your what-if', { exact: true }),
+    key: scenarios.getByRole('button', { name: 'Run this what-if', exact: true }),
+    note: scenarios.locator('.lp-own-note'),
+    count: scenarios.locator('.lp-own-count'),
+  };
+}
+
+for (const width of [320, 390, 1440]) {
+  for (const look of LOOKS) {
+    test(`Start from a scenario is one column at ${width} px in the ${look} look, and Run this what-if opens Quickstart with its text`, async ({ browser }) => {
+      const { page, errors, close } = await open(browser, look, { viewport: { width, height: 900 }, reducedMotion: 'reduce' });
+      try {
+        const scenarios = section(page, 'scenarios');
+        const { field, key, note } = ownWhatIf(page);
+        await expect(scenarios.locator('.lp-whatif'), 'no written what-if is left').toHaveCount(0);
+        await field.scrollIntoViewIfNeeded();
+
+        // One column: the field and the scenario list share their left edge, the list spans the column,
+        // the key stands beside the field on its row, and the list comes after it.
+        const shape = await scenarios.evaluate((el) => {
+          const rect = (selector: string) => {
+            const part = el.querySelector<HTMLElement>(selector);
+            if (!part) throw new Error(`${selector} is not in the section`);
+            const box = part.getBoundingClientRect();
+            return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width };
+          };
+          return { column: rect('.lp-sec-col'), field: rect('textarea[name="prompt"]'), key: rect('button[type="submit"]'), list: rect('.lp-scn-list') };
+        });
+        expect(Math.abs(shape.field.left - shape.list.left), `the field and the list share their left edge at ${width} px`).toBeLessThanOrEqual(1);
+        expect(Math.abs(shape.list.left - shape.column.left), `the list starts at the column's edge at ${width} px`).toBeLessThanOrEqual(1);
+        expect(Math.abs(shape.list.width - shape.column.width), `the list spans the column at ${width} px`).toBeLessThanOrEqual(1);
+        expect(Math.abs(shape.key.right - shape.column.right), `the field's row spans the column at ${width} px`).toBeLessThanOrEqual(1);
+        expect(shape.key.left, `the key stands beside the field at ${width} px`).toBeGreaterThanOrEqual(shape.field.right);
+        expect(shape.key.top < shape.field.bottom && shape.field.top < shape.key.bottom, `the field and the key share one row at ${width} px`).toBe(true);
+        expect(shape.list.top, `the scenarios come after the field at ${width} px`).toBeGreaterThan(shape.field.bottom);
+
+        // An empty field stays on the page, says so beside the field and keeps focus in it.
+        await key.click();
+        await expect(note).toHaveText('Write a what-if first');
+        await expect(note).toHaveAttribute('aria-live', 'polite');
+        await expect(field).toBeFocused();
+        await expect(page).toHaveURL(url => url.pathname === '/');
+
+        // A written what-if opens Quickstart with its text filled in.
+        await field.fill(OWN_WHAT_IF);
+        await expect(note).toHaveText('');
+        expect(errors, 'no page error on the landing page').toEqual([]);
+        await key.click();
+        await expect(page).toHaveURL(url => url.pathname === '/sim' && url.searchParams.get('tab') === 'quickstart' && url.searchParams.get('prompt') === OWN_WHAT_IF);
+        await expect(page.locator('#quickstart-seed-field')).toHaveValue(OWN_WHAT_IF);
+      } finally {
+        await close();
+      }
+    });
+  }
+}
+
+test('Bring your own what-if holds 4,000 characters, says so near the limit and when it cuts, and sends on Ctrl or Cmd and Enter', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'dark', { viewport: { width: 390, height: 844 } });
+  try {
+    const { field, note, count } = ownWhatIf(page);
+    await field.scrollIntoViewIfNeeded();
+
+    // Short text shows no counter; near the limit the counter shows the count.
+    await field.fill(OWN_WHAT_IF);
+    await expect(count).toBeHidden();
+    await field.fill('a'.repeat(3700));
+    await expect(count).toBeVisible();
+    await expect(count).toHaveText('3,700 of 4,000 characters');
+
+    // Longer text is cut to the limit, and the field says it was cut.
+    await field.fill('b'.repeat(OWN_MOST + 500));
+    expect((await field.inputValue()).length).toBe(OWN_MOST);
+    await expect(count).toHaveText('4,000 of 4,000 characters');
+    await expect(note).toHaveText('Cut to 4,000 characters, the most this field sends.');
+
+    // Ctrl or Cmd and Enter in the field sends it as the key does.
+    await field.fill(OWN_WHAT_IF);
+    await expect(note).toHaveText('');
+    expect(errors, 'no page error on the landing page').toEqual([]);
+    await field.press('ControlOrMeta+Enter');
+    await expect(page).toHaveURL(url => url.pathname === '/sim' && url.searchParams.get('prompt') === OWN_WHAT_IF);
+  } finally {
+    await close();
+  }
+});
 
 test('every link, code sample, caption and fact heading of master’s sections is still on the page', async ({ browser }) => {
   const { page, errors, close } = await open(browser, 'dark');
@@ -775,6 +872,34 @@ test('the closing key and the install field below the first screen send their fi
       expect(event.url, `${event.name} counts as the landing page`).toBe('https://paracosm.agentos.sh/');
     }
     expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+test('Run this what-if sends one fixed event as the landing page’s, never its text, and an empty field sends none', async ({ browser }) => {
+  const agent = `paracosm-landing-below-e2e/${Math.random().toString(36).slice(2, 10)}`;
+  const { page, errors, close } = await open(browser, 'light', {
+    base: HOSTED,
+    viewport: { width: 1440, height: 1400 },
+    userAgent: agent,
+    route: VENDOR_HOSTS,
+  });
+  try {
+    const { field, key, note } = ownWhatIf(page);
+    // The middle of the window, clear of the consent bar at its foot.
+    await field.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await key.click();
+    await expect(note).toHaveText('Write a what-if first');
+    await field.fill(OWN_WHAT_IF);
+    expect(errors).toEqual([]);
+    await key.click();
+    await expect(page).toHaveURL(url => url.pathname === '/sim' && url.searchParams.get('prompt') === OWN_WHAT_IF);
+    await expect.poll(async () => (await forwarded(agent)).filter(event => event.name === 'lp_demo_open'), { timeout: 10_000 })
+      .toEqual([expect.objectContaining({ props: { from: 'whatif', state: 'unknown' }, url: 'https://paracosm.agentos.sh/' })]);
+    for (const event of await forwarded(agent)) {
+      expect(JSON.stringify(event), `${event.name} carries no word of the what-if`).not.toContain('harbour');
+    }
   } finally {
     await close();
   }
