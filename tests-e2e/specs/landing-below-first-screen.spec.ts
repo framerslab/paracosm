@@ -70,7 +70,7 @@ const SECTIONS = [
   {
     id: 'get-started',
     heading: 'Use it today',
-    lead: 'Paracosm is open source and its dashboard is live. Try a run in the browser, free or on your own OpenAI or Anthropic key added in Settings, install the package from npm, or read the API references.',
+    lead: 'Paracosm is open source and its dashboard is live. Try it in the browser, free or on your own key from Settings, install it from npm, or read the API docs.',
   },
   { id: 'how-it-works', heading: 'How it works, in full', lead: null },
   { id: 'faq', heading: 'Questions people ask', lead: null },

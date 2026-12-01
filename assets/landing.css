@@ -1621,8 +1621,22 @@ html.light { color-scheme: light; }
   }
   .lp-lead { align-self: end; }
 }
+/* From 1,280 px the trust line stands beside the three, in the lead's
+   column. Its three lines are 12 px taller than the keys, so it overhangs
+   the row by 6 px above and below and the row keeps the keys' height. */
+@media (min-width: 1280px) {
+  .lp-col {
+    grid-template-columns: 260px 12px var(--lp-star-width) 12px 136px 32px 140px 32px minmax(0, 1fr);
+    grid-template-areas:
+      "words words words words words . lead lead lead"
+      "key . star . install install install . trust"
+      "replay replay replay replay replay replay replay replay replay"
+      "open open open open open open open open open";
+  }
+  .lp-first .lp-trust { align-self: center; margin-block: -6px; }
+}
 @media (min-width: 1440px) {
-  .lp-col { grid-template-columns: 280px 12px var(--lp-star-width) 12px 136px 48px 124px minmax(0, 1fr); }
+  .lp-col { grid-template-columns: 280px 12px var(--lp-star-width) 12px 136px 48px 124px 48px minmax(0, 1fr); }
 }
 
 .lp-nameplate {
@@ -1789,7 +1803,8 @@ html[data-mark-breathe] .lp-hero-mark .pc-orbit line { animation: sh-spoke-breat
 .lp-copy-status.lp-refused::before { content: "\26A0\00a0"; color: var(--lp-amber); }
 
 /* The trust line: five facts, joined by dots from 600 px. At a phone each
-   takes a line, but the licence and Built on AgentOS, which share one. */
+   takes a line, but the licence and Built on AgentOS, which share one, so
+   the five take the room the four did. */
 .lp-trust {
   list-style: none;
   padding: 0;
