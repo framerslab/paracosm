@@ -127,6 +127,11 @@ if (scripted) {
           // frame alone, as src/cli/pair-runner.ts sends it.
           run.broadcast('complete', { timestamp: '2026-11-27T17:00:00.000Z', verdictSkipped: true, economicsProfile: 'deterministic_first' });
           run.finish?.();
+        } else if (phase === 'fork-complete') {
+          // A fork's end frame. A fork run under a parent leader's name keeps
+          // the parent pair's two leaders in the page's history.
+          run.broadcast('complete', { timestamp: '2026-11-27T17:00:00.000Z', fork: true });
+          run.finish?.();
         } else {
           res.writeHead(400).end();
           return;

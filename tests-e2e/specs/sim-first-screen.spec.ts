@@ -5716,11 +5716,11 @@ screenTest('the paste form estimate reads the batch', async ({ page }) => {
   const root = await openReadyAt(page, '/sim', PHONE, 'dark');
   const part = root.getByTestId('write-your-own');
   const slider = part.locator('#quickstart-actor-count');
-  /** Moves the Actors slider to `n` with the keyboard, from its least value of 1. */
+  /** Moves the Actors slider to the requested count with the keyboard. */
   const toActors = async (n: number) => {
     await slider.focus();
     await slider.press('Home');
-    for (let i = 1; i < n; i++) await slider.press('ArrowRight');
+    for (let i = Number(await slider.inputValue()); i < n; i++) await slider.press('ArrowRight');
     await expect(slider).toHaveValue(String(n));
   };
   // 24 leaders one at a time are 24 batches of about 5 minutes after 2 minutes of setup.

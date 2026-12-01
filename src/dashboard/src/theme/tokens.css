@@ -338,7 +338,7 @@
                               Sits above context modals so it stays
                               reachable when nested.
        --z-modal-top          top-level dialogs that are the focus of
-                              attention (ForkModal, ActorPresetPicker).
+                              attention (ForkModal).
        --z-modal-critical     critical full-viewport dialogs that should
                               cover everything (VerdictModal,
                               LoadPreviewModal).

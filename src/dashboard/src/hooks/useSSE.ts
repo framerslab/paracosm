@@ -857,7 +857,8 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
           // Keep the parent's history for Branches. The fork has no save
           // status yet, and the parent's finish and verdict keep their keys.
           shownFromFileRef.current = false;
-          setState(prev => ({ ...prev, simSaved: null, isAborted: false, abortReason: null }));
+          // A parent the reader stopped leaves the fork its own end.
+          setState(prev => ({ ...prev, simSaved: null, isAborted: false, abortReason: null, stoppedByReader: false }));
         }
         // The run the page holds now, which the Chat tab keys its threads on.
         // A run the page skips leaves it on the run it shows, and a run loaded
