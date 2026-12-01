@@ -108,6 +108,11 @@ export interface QuickstartViewProps {
    *  row locked until the run opens or the request settles. Unset, the row
    *  stays locked until that request settles. */
   twinOpening?: boolean;
+  /** Told true from Start's press on Simulation until its run opens or is
+   *  refused. A Start pressed while a twin shows keeps the twin's views until
+   *  then: App holds a twin's answer or failure that comes meanwhile where it
+   *  is, so the page stays where Start answers. */
+  onSimulationStarting?: (starting: boolean) => void;
   /** Fired the instant the user clicks Run inside InterventionDemoCard,
    *  before the fetch lands. App.tsx uses it to switch to SIM
    *  immediately so live SSE events from the run render in
@@ -172,7 +177,7 @@ function mapLaunchErrorToMessage(raw: string): string {
   return raw;
 }
 
-export function QuickstartView({ entry, section = 'simulation', onSection, sse, sessionId, onRunStarted, showsDigitalTwin = false, onInterventionResult, onInterventionLaunch, onInterventionStart, onInterventionError, twinOpening }: QuickstartViewProps) {
+export function QuickstartView({ entry, section = 'simulation', onSection, sse, sessionId, onRunStarted, showsDigitalTwin = false, onInterventionResult, onInterventionLaunch, onInterventionStart, onInterventionError, twinOpening, onSimulationStarting }: QuickstartViewProps) {
   const scenario = useScenarioContext();
   const { toast } = useToast();
   const [phase, setPhase] = useState<Phase>({ kind: 'input' });
@@ -187,6 +192,7 @@ export function QuickstartView({ entry, section = 'simulation', onSection, sse, 
   // holds a draft, the Simulation tab's run line, and whether the twin's tab
   // has opened, so its card loads the first time it is asked for.
   const [startPending, setStartPending] = useState(false);
+  useEffect(() => { onSimulationStarting?.(startPending); }, [startPending, onSimulationStarting]);
   const [twinPending, setTwinPending] = useState(false);
   const [simulationDraft, setSimulationDraft] = useState(false);
   // The twin's card loads when its tab first opens, so until then the row reads

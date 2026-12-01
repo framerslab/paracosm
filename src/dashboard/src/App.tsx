@@ -1032,6 +1032,14 @@ function AppContent() {
     setTwinLaunchHeld(launch);
     setTwinAcknowledged(null);
   }, []);
+  // From Start's press on Simulation until its run opens or is refused. A
+  // Start pressed while a twin shows keeps the twin's views; the twin's answer
+  // or failure that comes meanwhile is kept where it is, and the page stays
+  // on Simulation, where Start answers.
+  const simulationStartingRef = useRef(false);
+  const handleSimulationStarting = useCallback((starting: boolean) => {
+    simulationStartingRef.current = starting;
+  }, []);
   const handleInterventionResult = useCallback((artifact: RunArtifact, runKey: string, acknowledged: string | null) => {
     if (runKey !== twinRunKeyRef.current) return;
     twinRunKeyRef.current = null;
@@ -1043,7 +1051,8 @@ function AppContent() {
     // names none, or another run's, shows none of the run's spend.
     setTwinAcknowledged(acknowledged);
     setUserTriggeredRun(true);
-    setActiveTab('sim');
+    // The result waits on Watch while a Start pressed on Simulation is out.
+    if (!simulationStartingRef.current) setActiveTab('sim');
   }, [setActiveTab]);
   const handleInterventionDismiss = useCallback(() => {
     twinRunKeyRef.current = null;
@@ -1061,10 +1070,13 @@ function AppContent() {
     setInterventionRunning(null);
     forgetTwinLaunch();
     sse.leaveOwnRun();
-    // Back to the twin's own tab, where its card keeps the fields to try again.
-    runSectionRef.current = 'twin';
-    setRunSectionState('twin');
-    setActiveTab('quickstart');
+    // Back to the twin's own tab, where its card keeps the fields to try again,
+    // unless a Start pressed on Simulation is out: the card keeps the failure there.
+    if (!simulationStartingRef.current) {
+      runSectionRef.current = 'twin';
+      setRunSectionState('twin');
+      setActiveTab('quickstart');
+    }
     // A launch that left a saved replay and failed puts the replay back.
     const replay = twinLeftReplayRef.current;
     twinLeftReplayRef.current = null;
@@ -1425,6 +1437,7 @@ function AppContent() {
                   onInterventionLaunch={handleInterventionLaunch}
                   onInterventionError={handleInterventionError}
                   twinOpening={openingTwinKey !== null}
+                  onSimulationStarting={handleSimulationStarting}
                 />
               </section>
 
