@@ -3,6 +3,7 @@ import { sendEvent } from '../../analytics/send';
 import { writeClipboardText } from '../../hooks/writeClipboardText';
 import { AiWritten, isAiWritten } from '../shared/AiWritten';
 import { OneRowScroller } from '../shared/OneRowScroller';
+import { useMediaQuery } from '../viz/grid/useMediaQuery';
 import { statLeader } from './verdict-stats';
 import styles from './PairVerdict.module.scss';
 
@@ -83,6 +84,7 @@ export function PairVerdict({ verdict, names, authoredNames, fictionNote, turns,
   const copyPress = useRef(0);
   const copyTimer = useRef<number | undefined>(undefined);
   const reasonId = useId();
+  const phone = useMediaQuery('(width < 600px)');
   useEffect(() => () => {
     copyPress.current += 1;
     window.clearTimeout(copyTimer.current);
@@ -131,6 +133,11 @@ export function PairVerdict({ verdict, names, authoredNames, fictionNote, turns,
     if (result === 'copied') copyTimer.current = window.setTimeout(() => setCopyResult(null), 3000);
   }
 
+  const secondaryActions = <>
+    {judged && <button type="button" className={styles.copyKey} onClick={() => { void copy(); }}>Copy the verdict</button>}
+    {arrived >= 2 && <button type="button" className={styles.quietKey} onClick={onAllTurns}>Read all {arrived} turns at once</button>}
+  </>;
+
   return (
     <section aria-label="Verdict" className={styles.verdict} data-judged={judged}>
       <div className={styles.outcomeBlock}>
@@ -173,10 +180,8 @@ export function PairVerdict({ verdict, names, authoredNames, fictionNote, turns,
           sendEvent('watch_report_open', { from: 'verdict' });
           onReport();
         }}>See the full report</button>
-        <OneRowScroller label="verdict actions" className={styles.secondary}>
-          {judged && <button type="button" className={styles.copyKey} onClick={() => { void copy(); }}>Copy the verdict</button>}
-          {arrived >= 2 && <button type="button" className={styles.quietKey} onClick={onAllTurns}>Read all {arrived} turns at once</button>}
-        </OneRowScroller>
+        {phone ? <div className={styles.secondaryStack}>{secondaryActions}</div>
+          : <OneRowScroller label="verdict actions" className={styles.secondary}>{secondaryActions}</OneRowScroller>}
         {judged && <p role="status" aria-label="Verdict copy result" data-type-role="quiet">
           {copyResult === 'copied' ? 'The verdict was copied as text.'
             : copyResult === 'refused' ? 'The browser refused to copy the verdict.' : null}

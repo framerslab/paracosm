@@ -1103,7 +1103,7 @@ function AppContent() {
       replaySessionId || sse.loadedRuns && !sse.runKey && sse.replayDone ||
       sse.runKey !== null && shownRunComplete && !forkEnded);
   const playhead = useRunPlayhead(pairIdentity, pairTurns, pairEndReady);
-  const pairReturn = pairEndReady && (isPairVerdict(ownVerdict) || !ownVerdict);
+  const pairReturn = pairEndReady && isPairVerdict(ownVerdict);
   function seePairVerdict() {
     playhead.select('end');
     changeFrameTab('sim');
@@ -1270,7 +1270,7 @@ function AppContent() {
           {/* The banner and finish notices share the launch gate. */}
           {(pairReturn ? activeTab !== 'sim' : userTriggeredRun && !(activeTab === 'sim' && pairWatch)) && (
             <VerdictBanner
-              verdict={shownRunVerdict ?? (pairReturn ? { mode: 'pair', skipped: true } : null)}
+              verdict={shownRunVerdict}
               onSeeOnWatch={pairReturn ? seePairVerdict : undefined}
               runIdentity={shownRun}
               currentTurn={gameState.turn}

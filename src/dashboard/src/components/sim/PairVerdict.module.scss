@@ -123,18 +123,12 @@
 
 .secondary button { white-space: nowrap; }
 
-@media (width < 600px) {
-  .secondary {
-    display: grid;
-    gap: var(--frame-gap);
-    justify-items: start;
-  }
+.secondaryStack {
+  display: grid;
+  gap: var(--frame-gap);
+  justify-items: start;
 
-  .secondary > div { display: contents; }
-  .secondary button {
-    max-inline-size: 100%;
-    white-space: normal;
-  }
+  button { max-inline-size: 100%; }
 }
 
 @media (min-width: 600px) {
