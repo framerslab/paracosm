@@ -217,7 +217,8 @@ test('Bring your own what-if is a form that opens Quickstart with its text, befo
   const field = form.match(/<textarea\b[^>]*>/)?.[0] ?? '';
   assert.match(field, /\sname="prompt"/, 'the field must send the prompt');
   assert.match(field, /\sid="lp-own-field"/);
-  assert.match(field, /\smaxlength="4000"/, 'the field must hold 4,000 characters at most');
+  // With scripts off nothing else holds the text: 880 characters at up to 9 bytes each fit in 8,000 bytes of the address.
+  assert.match(field, /\smaxlength="880"/, 'with scripts off the field must hold 880 characters at most, so the address fits the server');
   assert.match(field, /\srequired/, 'with scripts off an empty field must not send');
   assert.ok(form.indexOf('name="tab"') < form.indexOf('name="prompt"'), 'the address must read tab=quickstart before the prompt');
   assert.match(form, /<label\b[^>]*\sfor="lp-own-field"[^>]*>Your what-if<\/label>/, 'the field must carry its label');

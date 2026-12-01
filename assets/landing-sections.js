@@ -331,11 +331,13 @@
   // ------------------------------------------------- bring your own what-if
 
   // The form is a plain GET to /sim with tab=quickstart and the prompt, so it
-  // works with scripts off: the browser holds an empty field and maxlength
-  // holds the text to 4,000 characters, since Quickstart reads the prompt from
-  // the address with no limit of its own. With scripts on, the field also
-  // holds the prompt to 8,000 bytes as the form encodes it, half of Node's
-  // default 16 KiB for a request's headers, since writing such as Chinese or
+  // works with scripts off: the browser holds an empty field, and maxlength
+  // holds the text to 880 characters, since one character takes at most 9
+  // bytes in the address (a Chinese character goes as three %XX escapes), so
+  // 880 fit in 8,000 bytes, half of Node's default 16 KiB for a request's
+  // headers. With scripts on, the field holds up to 4,000 characters and
+  // 8,000 bytes as the form encodes them, since Quickstart reads the prompt
+  // from the address with no limit of its own and writing such as Chinese or
   // Russian takes several bytes a character. Text past either limit is cut
   // where it went in, at a whole character, and a line says so. An empty field
   // says why it does not send and keeps focus, a counter shows near the
@@ -347,7 +349,7 @@
     var note = form && form.querySelector('.lp-own-note');
     var count = form && form.querySelector('.lp-own-count');
     if (!form || !field || !note || !count) return;
-    var most = Number(field.getAttribute('maxlength')) || 4000;
+    var most = 4000;
     var room = 8000;
     var figure = function (n) { return n.toLocaleString('en-US'); };
     form.noValidate = true;

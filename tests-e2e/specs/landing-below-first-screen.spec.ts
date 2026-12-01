@@ -94,6 +94,8 @@ const OWN_WHAT_IF = 'What if a port city closes its harbour for a week?';
 const OWN_MOST = 4000;
 /** The most bytes the prompt takes in the address as the form encodes it, half of Node's default 16 KiB for a request's headers. */
 const OWN_ROOM = 8000;
+/** What the field holds with scripts off: a character takes at most 9 bytes in the address, so 880 fit in OWN_ROOM. */
+const OWN_SCRIPTLESS = 880;
 /** The line the field shows when it cuts text to fit. */
 const OWN_CUT = 'Cut to fit. The field holds up to 4,000 characters, fewer for writing such as Chinese or Russian.';
 const USES = [
@@ -470,6 +472,30 @@ test('writing that takes more room in the address is cut to fit, and still opens
     await expect(page.locator('#quickstart-seed-field')).toHaveValue(kept);
   } finally {
     await close();
+  }
+});
+
+test('with scripts off the field holds what fits the address, and the longest Chinese what-if it holds opens /sim', async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: BASE, viewport: { width: 390, height: 844 }, javaScriptEnabled: false });
+  try {
+    const page = await context.newPage();
+    await page.goto('/');
+    const field = page.locator('#lp-own-field');
+    const most = Number(await field.getAttribute('maxlength'));
+    expect(most, 'the field carries a limit of its own').toBeGreaterThan(0);
+    // A character takes at most 9 bytes in the address, so the limit keeps any text within the room the server reads.
+    expect(most * 9, 'the longest text the field holds fits the address').toBeLessThanOrEqual(OWN_ROOM);
+    expect(most).toBe(OWN_SCRIPTLESS);
+    const kept = '港'.repeat(most);
+    await field.fill(kept);
+    const [response] = await Promise.all([
+      page.waitForResponse(answer => new URL(answer.url()).pathname === '/sim' && answer.request().resourceType() === 'document'),
+      page.locator('form.lp-own button[type="submit"]').click(),
+    ]);
+    expect(response.status(), 'the server reads the request').toBeLessThan(400);
+    await expect(page).toHaveURL(url => url.pathname === '/sim' && url.searchParams.get('prompt') === kept);
+  } finally {
+    await context.close();
   }
 });
 
