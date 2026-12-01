@@ -277,7 +277,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
       event.type === 'turn_done' && event.turn === turn));
   const pairVerdict = (pending = false) => <PairVerdict
     key={shownRun}
-    verdict={verdict}
+    verdict={verdict ?? null}
     names={names}
     authoredNames={authoredNames}
     fictionNote={fictionNoteOf(runFacts?.fictionNote, runFacts?.scenarioId)}
