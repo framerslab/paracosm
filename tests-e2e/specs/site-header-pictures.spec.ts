@@ -135,6 +135,9 @@ for (const [index, [width, look]] of ([[390, 'dark'], [390, 'light'], [1440, 'da
       await expect(page.locator('#root .sh-bar #run-actions-key')).toBeVisible({ timeout: 20_000 });
       await page.getByRole('status', { name: /^Simulation status: (Complete|Interrupted)/ })
         .waitFor({ state: 'attached', timeout: 30_000 }).catch(() => undefined);
+      // The analytics choices bar stands over the foot of the page: answer it, so the run status line shows.
+      await page.getByRole('region', { name: 'Analytics choices' }).getByRole('button', { name: 'Reject all', exact: true })
+        .click({ timeout: 5_000 }).catch(() => undefined);
       await page.setViewportSize({ width, height: 900 });
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       await page.waitForTimeout(1_000);
