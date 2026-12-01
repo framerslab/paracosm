@@ -290,12 +290,15 @@ colony's own grid. Use the colony switch to compare the two sides on a phone.
 Press **Pause** to hold the turn and its grids while the simulation continues.
 Use the run line or step keys to read turns that have arrived. **Speed** sets
 the reading pace, and **Latest** takes you back to the newest turn. Watch and
-Visualization share the chosen turn. At the verdict, use **Play from turn 1**
-to review the run or open **Reports** to read the run log.
+Visualization share the chosen turn. At the end of the run, use **Play from
+turn 1** to review it or open **Reports** to read the run log. The end holds
+the verdict, or says none came back when the run ends without one, as a run on
+the Deterministic First profile does.
 
 **Stop** asks for confirmation and leaves the turns that already arrived
 playable on that page. On a phone using the free run, find **Stop the run** in
-the run actions menu. A saved replay plays recorded events without calling a
+the run actions menu. **Save** in the run actions menu keeps the Stop: the file
+reopens as a run stopped at its last turn. A saved replay plays recorded events without calling a
 model. Use **Leave the replay** to return to an empty Watch; **Back** in the
 browser opens the replay again.
 
