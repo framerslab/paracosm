@@ -496,6 +496,9 @@ function AppContent() {
   // the visitor's current one, so the Run tab's row stays locked until it
   // opens or its request settles.
   const [openingTwinKey, setOpeningTwinKey] = useState<string | null>(null);
+  // The saved replay a twin's launch left for the live feed, put back if
+  // that launch fails, so the visitor's replay address is not lost.
+  const twinLeftReplayRef = useRef<string | null>(null);
   const forgetTwinLaunch = useCallback(() => {
     setTwinLaunchHeld(null);
     setTwinAcknowledged(null);
@@ -1010,7 +1013,8 @@ function AppContent() {
     // A launch takes the visitor from saved playback to their own live
     // stream, as a pair's does (showNewRun): the twin's frames come there.
     const address = new URL(window.location.href);
-    if (address.searchParams.has('replay')) {
+    twinLeftReplayRef.current = address.searchParams.get('replay');
+    if (twinLeftReplayRef.current !== null) {
       address.searchParams.delete('replay');
       window.history.replaceState(window.history.state, '', address.toString());
       window.dispatchEvent(new PopStateEvent('popstate'));
@@ -1032,6 +1036,7 @@ function AppContent() {
     if (runKey !== twinRunKeyRef.current) return;
     twinRunKeyRef.current = null;
     twinResultKeyRef.current = runKey;
+    twinLeftReplayRef.current = null;
     setInterventionRunning(null);
     setInterventionArtifact(artifact);
     // The result is shown under the run key its answer names: one that
@@ -1060,6 +1065,15 @@ function AppContent() {
     runSectionRef.current = 'twin';
     setRunSectionState('twin');
     setActiveTab('quickstart');
+    // A launch that left a saved replay and failed puts the replay back.
+    const replay = twinLeftReplayRef.current;
+    twinLeftReplayRef.current = null;
+    if (replay !== null) {
+      const back = new URL(window.location.href);
+      back.searchParams.set('replay', replay);
+      window.history.replaceState(window.history.state, '', back.toString());
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
     toast('error', 'Digital twin failed', message);
     return true;
   }, [sse, setActiveTab, toast, forgetTwinLaunch]);
