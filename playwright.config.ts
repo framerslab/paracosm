@@ -42,11 +42,11 @@ export default defineConfig({
     // the landing page's first screen spec, which sets each width it checks,
     // and so do its spec of the page below the first screen and its whole-page
     // pictures, and the site polish spec, which sets each width it checks.
-    { name: 'chromium-tablet',  testIgnore: /run-screen|ai-marks|digital-twin-events|run-status-events|run-per-visitor|dashboard-display|toolbox-log-and-share-link|forged-tool-view|viz-living-grid|sim-first-screen|first-screen-events|full-prompt|settings-key-field|sim-frame|mobile-responsive|phone-rows-and-grid-window|phone-rows-more|saved-run-replay|run-view-toast-and-log-chip|viz-rows-type|landing-first-screen|landing-below-first-screen|landing-full-page|site-header|site-header-pictures|site-polish/, use: { ...devices['Desktop Chrome'], viewport: { width: 768, height: 1024 } } },
+    { name: 'chromium-tablet',  testIgnore: /run-screen|ai-marks|digital-twin-events|run-status-events|run-per-visitor|dashboard-display|toolbox-log-and-share-link|forged-tool-view|viz-living-grid|sim-first-screen|first-screen-events|full-prompt|settings-key-field|sim-frame|mobile-responsive|phone-rows-and-grid-window|phone-rows-more|saved-run-replay|run-view-toast-and-log-chip|viz-rows-type|landing-first-screen|landing-below-first-screen|landing-full-page|site-header|site-header-pictures|site-polish|builder-tabs/, use: { ...devices['Desktop Chrome'], viewport: { width: 768, height: 1024 } } },
     // Pixel 5 ships with the Chromium engine in Playwright's device
     // catalogue. iPhone 13 would force the webkit channel, which we
     // don't bundle (only chromium is installed via test:e2e:install).
-    { name: 'chromium-mobile',  testIgnore: /run-screen|ai-marks|digital-twin-events|run-status-events|run-per-visitor|dashboard-display|toolbox-log-and-share-link|forged-tool-view|viz-living-grid|sim-first-screen|first-screen-events|full-prompt|settings-key-field|sim-frame|mobile-responsive|phone-rows-and-grid-window|phone-rows-more|saved-run-replay|run-view-toast-and-log-chip|viz-rows-type|landing-first-screen|landing-below-first-screen|landing-full-page|site-header|site-header-pictures|site-polish/, use: { ...devices['Pixel 5'] } },
+    { name: 'chromium-mobile',  testIgnore: /run-screen|ai-marks|digital-twin-events|run-status-events|run-per-visitor|dashboard-display|toolbox-log-and-share-link|forged-tool-view|viz-living-grid|sim-first-screen|first-screen-events|full-prompt|settings-key-field|sim-frame|mobile-responsive|phone-rows-and-grid-window|phone-rows-more|saved-run-replay|run-view-toast-and-log-chip|viz-rows-type|landing-first-screen|landing-below-first-screen|landing-full-page|site-header|site-header-pictures|site-polish|builder-tabs/, use: { ...devices['Pixel 5'] } },
   ],
   webServer: process.env.PARACOSM_E2E_BASE_URL
     ? undefined
@@ -70,6 +70,32 @@ export default defineConfig({
           stdout: 'pipe',
           stderr: 'pipe',
         },
+        // The stub Digital Twin engine once more, as the hosted demo runs it:
+        // a twin with no key is on the host's keys and is the day's one run
+        // of its address, for the Run tab's two-tab spec.
+        {
+          command: 'PORT=3482 TWIN_HOSTED=1 npx tsx tests-e2e/support/digital-twin-server.ts',
+          url: 'http://127.0.0.1:3482/health',
+          timeout: 180_000,
+          reuseExistingServer: !process.env.CI,
+          stdout: 'pipe',
+          stderr: 'pipe',
+        },
+        // The same hosted server once for each build the builder spec
+        // pictures, when the job has built them: the pull request's base on
+        // 3483 and its head on 3484 (tests-e2e/support/builder-pictures.ts).
+        ...[
+          { port: 3483, dist: process.env.BUILDER_BASE_DIST },
+          { port: 3484, dist: process.env.BUILDER_HEAD_DIST },
+        ].filter(({ dist }) => !!dist).map(({ port, dist }) => ({
+          command: `PORT=${port} TWIN_HOSTED=1 npx tsx tests-e2e/support/digital-twin-server.ts`,
+          env: { BUILDER_DIST: dist! },
+          url: `http://127.0.0.1:${port}/health`,
+          timeout: 180_000,
+          reuseExistingServer: !process.env.CI,
+          stdout: 'pipe' as const,
+          stderr: 'pipe' as const,
+        })),
         // The same server with a stub pair runner, for the spec that starts a
         // pair run from the page.
         {

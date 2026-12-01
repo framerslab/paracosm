@@ -10,7 +10,9 @@ import { AiWritten, isAiWritten } from '../shared/AiWritten';
  *  - Intervention card (name, description, duration, adherence)
  *  - Final-state metrics with delta against the first kernel snapshot
  *  - Trajectory mini-chart (per-metric line for up to three key metrics)
- *  - Cost / fingerprint summary row
+ *  - Fingerprint summary row, and the run's cost and call figures with
+ *    `showUsage`: for a run on the visitor's own key that the server
+ *    acknowledged
  *
  * Designed to be self-contained: takes a single `artifact` prop and
  * renders read-only. The "dismiss" button calls `onDismiss` which the
@@ -37,6 +39,12 @@ export interface DigitalTwinPanelProps {
    */
   state?: GameState;
   onDismiss?: () => void;
+  /**
+   * True when the run's cost and call figures may show: a run launched on
+   * the visitor's own key, under the run key its answer named. Unset shows
+   * none.
+   */
+  showUsage?: boolean;
 }
 
 const METRIC_LABELS: Record<string, string> = {
@@ -184,7 +192,7 @@ function EventExcerpt({ event }: { event: { data?: Record<string, unknown> } }) 
 }
 
 
-export function DigitalTwinPanel({ artifact, state, onDismiss }: DigitalTwinPanelProps) {
+export function DigitalTwinPanel({ artifact, state, onDismiss, showUsage = false }: DigitalTwinPanelProps) {
   const { subject, intervention, finalState, trajectory, cost, fingerprint, metadata, scenarioExtensions } = artifact;
   const declaredMetricKeys = scenarioExtensions?.declaredMetricKeys;
 
@@ -245,8 +253,8 @@ export function DigitalTwinPanel({ artifact, state, onDismiss }: DigitalTwinPane
         </div>
         <div className={styles.runMeta}>
           {metadata?.runId && <span>run: {metadata.runId.slice(0, 28)}</span>}
-          {cost?.totalUSD != null && <span>${cost.totalUSD.toFixed(3)}</span>}
-          {cost?.llmCalls != null && <span>{cost.llmCalls} LLM calls</span>}
+          {showUsage && cost?.totalUSD != null && <span>${cost.totalUSD.toFixed(3)}</span>}
+          {showUsage && cost?.llmCalls != null && <span>{cost.llmCalls} LLM calls</span>}
         </div>
       </div>
 
