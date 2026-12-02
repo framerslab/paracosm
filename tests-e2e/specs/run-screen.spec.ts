@@ -1866,6 +1866,18 @@ test('the scenario figures compare both recorded histories', async ({ browser },
       }
       expect((await position(pairedRows.nth(0))).height).toBeLessThan((await position(pairedRows.nth(3))).height);
       await expect(tabs).toHaveAccessibleName('Chart a figure');
+      await moraleTab.press('End');
+      const scienceTab = tabs.getByRole('tab', { name: /^Science,/ });
+      await expect(scienceTab).toBeFocused();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(tabs).toHaveCount(0);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await expect(scienceTab).toHaveAttribute('aria-selected', 'true');
+      await expect.poll(() => scienceTab.evaluate(tab => {
+        const bounds = tab.getBoundingClientRect();
+        const row = tab.parentElement!.getBoundingClientRect();
+        return bounds.left >= row.left && bounds.right <= row.right;
+      })).toBe(true);
       const scrollKeys = page.getByTestId('pair-figures').getByRole('button', { name: /^Show (previous|next) figures$/ });
       await expect(scrollKeys).toHaveCount(2);
       const scrollEdges = (await measureGlyphs(page, page.getByTestId('pair-figures')))
