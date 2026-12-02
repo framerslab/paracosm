@@ -1,11 +1,11 @@
 /**
  * The Run tab's first screen: the input phase of the Quickstart view, as a
- * first-time visitor meets it. In order: the scenario line (the scenario's
- * name, what the run does and its figures), the shared colony panel (the
- * living grid at turn 0, drawn once), the run's size in the leaders'
- * heading row, the note that the leaders are fictional, the leaders, the AI
- * and adults notes, Start with its run line and notice, the other scenarios,
- * and Write your own scenario.
+ * first-time visitor meets it. In order: the scenario line (the scenario
+ * dropdown with the scenario's name and its prompt, what the run does and
+ * its figures), the shared colony panel (the living grid at turn 0, drawn
+ * once), the run's size in the leaders' heading row, the note that the
+ * leaders are fictional, the leaders, the AI and adults notes, Start with
+ * its run line and notice, and Write your own scenario.
  *
  * The run's size is the visitor's to choose on their own key or on a server
  * that is not the hosted demo, and the address holds it; a run on the
@@ -37,7 +37,6 @@ import { effectiveTurns, minutesForTurns, payer, readLaunchSettings, safeLocalSt
 import { FictionalNote, FirstScreenNotes } from './FirstScreenNotes';
 import { formatResetTime } from './launchFailure';
 import { LeaderPair } from './LeaderPair';
-import { OtherScenarios } from './OtherScenarios';
 import { RunSize } from './RunSize';
 import { useTellRunTurns } from './runTurns';
 import { resolveRunSizes, sizeMode } from './runSize.helpers';
@@ -169,14 +168,13 @@ function FirstScreen({ entry, onStart, onSeedReady, onStarting, onDraft, onRunLi
 
   return (
     <div className={styles.screen} data-testid="run-first-screen">
-      <ScenarioLine size={runSize} />
+      <ScenarioLine size={runSize} locked={starting} />
       <SharedColonyPanel size={runSize} />
       <RunSize size={runSize} limits={limits} mode={mode} onSize={setSize} locked={starting} />
       <FictionalNote />
       <LeaderPair size={runSize} payer={who} />
       <FirstScreenNotes />
       <StartBand entry={entry} shown={shown} impressions={impressions} size={runSize} onStart={onStart} onBusy={setStarting} draft={held} />
-      <OtherScenarios locked={starting} />
       <section className={styles.writeYourOwn} data-testid="write-your-own" aria-labelledby="write-your-own-heading">
         <h2 className={styles.heading} id="write-your-own-heading" data-text="heading">{WRITE_YOUR_OWN}</h2>
         <SeedInput
