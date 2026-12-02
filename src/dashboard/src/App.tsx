@@ -8,6 +8,7 @@ import { clearRunLaunchHandoff, readRunLaunchHandoff } from './scenario-sync';
 import { ADMIN_TOKEN_HEADER, ADMIN_TOKEN_WHERE, adminTokenState, clearAdminToken, dropUnsendableAdminToken, readAdminToken, subscribeAdminToken } from './admin-token';
 import { deriveLabels } from './hooks/useScenarioLabels.helpers';
 import { useSSE, type SimEvent } from './hooks/useSSE';
+import { ownAbort, withoutHistoryAborts } from './hooks/forkHistory';
 import { useRunPlayhead } from './hooks/useRunPlayhead';
 import { useGameState } from './hooks/useGameState';
 import { useGamePersistence } from './hooks/useGamePersistence';
@@ -284,7 +285,11 @@ function AppContent() {
     document.title = PAGE_TITLE;
   }, []);
 
-  const gameState = useGameState(sse.events, sse.isComplete, sse.results);
+  // The shown run's own end. A fork keeps its parent's finish in the page's
+  // state, so a fork of a reopened or ended run is live until its own end.
+  // A loaded file has neither key, and its finish is its own.
+  const shownRunComplete = sse.isComplete && sse.finishRunKey === sse.runKey;
+  const gameState = useGameState(sse.events, shownRunComplete, sse.results);
   // Names the run the page shows, the same saved file loaded twice as two
   // runs. The Chat tab's threads start afresh for each run, and the
   // verdict's export key drops what it said about the run before.
@@ -413,18 +418,26 @@ function AppContent() {
   }, [activeTab]);
 
   const savedStop = sse.stoppedByReader && sse.finishRunKey === sse.runKey;
+  // A run a provider error cut short ends on an aborted end frame, with no
+  // sim_aborted of its own, so the file records that stop as well.
+  const savedCut = sse.runKey !== null && sse.isAborted && sse.finishRunKey === sse.runKey;
+  const cutReason = sse.providerError ? 'provider_error' : sse.abortReason?.reason ?? 'unknown';
   const handleSave = useCallback(() => {
     // The server drops a run the reader stopped with its later frames, so
-    // the file records the Stop itself and reopens as a stopped run. The
-    // page's own events stay as they came: a fork keeps them as its history.
-    const events: SimEvent[] = savedStop && !sse.events.some(event => event.type === 'sim_aborted')
-      ? [...sse.events, { type: 'sim_aborted', leader: '', data: { reason: 'user_aborted' } }]
-      : sse.events;
+    // the file records the Stop itself and reopens as a stopped run. A
+    // fork's file keeps its history without the stop of the run it branched
+    // from, which stays in that run's file, and carries the fork's own stop
+    // alone. The page's own events stay as they came.
+    const kept = withoutHistoryAborts(sse.events);
+    const reason = savedStop ? 'user_aborted' : savedCut ? cutReason : null;
+    const events: SimEvent[] = reason !== null && !ownAbort(kept)
+      ? [...kept, { type: 'sim_aborted', leader: '', data: { reason } }]
+      : kept;
     // Include verdict in the export so reload restores the end-of-sim
     // judgment (previously dropped — saves looked incomplete on load).
     persistence.save(events, sse.results, sse.verdict, sse.provenance);
     toast('success', 'Saved', `${events.length} events${sse.verdict ? ' + verdict' : ''} saved to file.`);
-  }, [savedStop, sse.events, sse.results, sse.verdict, sse.provenance, persistence, toast]);
+  }, [savedStop, savedCut, cutReason, sse.events, sse.results, sse.verdict, sse.provenance, persistence, toast]);
 
   // Deep-link intent captured once at mount via useState lazy init.
   // Only populated when the initial URL has a valid `?load=<url>` param
@@ -1101,7 +1114,6 @@ function AppContent() {
   useEffect(() => {
     if (openingTwinKey !== null && streamRunKey === openingTwinKey) setOpeningTwinKey(null);
   }, [openingTwinKey, streamRunKey]);
-  const shownRunComplete = sse.isComplete && sse.finishRunKey === sse.runKey;
   const cohortResultIds = shownRunComplete && !sse.isAborted
     ? [...new Set(sse.results.flatMap(result => result.artifact?.metadata.runId ? [result.artifact.metadata.runId] : []))]
     : [];
@@ -1244,7 +1256,9 @@ function AppContent() {
   const turns = sse.runFacts?.turns ?? gameState.maxTurns;
   const newest = playhead.newest;
   const lastTurn = newest ?? Math.max(gameState.turn, 1);
-  const canStop = showRunHead && sse.runKey !== null && !sse.isComplete && !sse.isAborted;
+  // The shown run's own end: a fork keeps its parent's finish in the page's
+  // state, and a fork of a reopened recording runs and can be stopped.
+  const canStop = showRunHead && sse.runKey !== null && !shownRunComplete && !sse.isAborted;
   const openRunHeadPanel = (nextAction: RunHeadAction) => {
     setRunHeadPanel({ identity: shownRun, action: nextAction });
   };
@@ -1293,7 +1307,7 @@ function AppContent() {
       : reason === 'client_disconnected' ? 'the browser disconnected before the run finished'
       : 'the server interrupted it';
     runState = `The run stopped at turn ${sse.abortReason?.completedTurns ?? lastTurn}: ${explanation}.`;
-  } else if (sse.isComplete) runState = 'The run is over.';
+  } else if (shownRunComplete) runState = 'The run is over.';
   else if (offline) runState = 'You are offline. Turns that arrive while you are away show when you are back.';
   else if (newest !== null) runState = newest >= turns ? 'The verdict is on its way.' : `Turn ${newest + 1} is on its way.`;
   const watchEntered = useRef<string | null>(null);
@@ -1657,7 +1671,7 @@ function AppContent() {
             }}
             simStatus={{
               isRunning: showsDigitalTwin ? interventionRunning !== null : gameState.isRunning || launching,
-              isComplete: showsDigitalTwin ? interventionArtifact !== null : sse.isComplete,
+              isComplete: showsDigitalTwin ? interventionArtifact !== null : shownRunComplete,
               isAborted: showsDigitalTwin ? twinStopped : sse.isAborted,
               connectionStatus: sse.status,
               abortReason: sse.abortReason,

@@ -5,7 +5,7 @@
 <h1 align="center">PARACOSM</h1>
 
 <p align="center">
-  <em>Paracosm simulates any what-if as divergent timelines using LLM agent swarms for structured world modeling. Turn a prompt into a runnable multi-agent world and fork its future.</em>
+  <em>The open-source digital twin API. Describe a person, a team or a world, change one thing, and run both futures from the same start.</em>
 </p>
 
 <p align="center">
@@ -318,7 +318,10 @@ the Deterministic First profile does.
 **Stop** asks for confirmation and leaves the turns that already arrived
 playable on that page. On a phone using the free run, find **Stop the run** in
 the run actions menu. **Save** in the run actions menu keeps the Stop: the file
-reopens as a run stopped at its last turn. A saved replay plays recorded events without calling a
+reopens as a run stopped at its last turn. A run a provider error cut short saves that stop the same way. A fork of a reopened run that stopped, whether by its
+reader, a provider error or a server restart, runs as a run of its own with its own **Stop**: the stop and the provider's
+error banner stay the parent's, a provider error of the fork's own shows its banner, and the fork's saved file keeps the parent's turns as its history
+with no stop but the fork's own. A saved replay plays recorded events without calling a
 model. Use **Leave the replay** to return to an empty Watch; **Back** in the
 browser opens the replay again.
 

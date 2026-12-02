@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
 import type { RunArtifact } from '../../src/engine/schema/index.js';
 import { crewOf, framesToSimEvents, leaderTurn, systemsSnapshot } from './run-frames.js';
+import { marsScenario } from '../../src/engine/scenarios/index.js';
+import { SimulationKernel } from '../../src/engine/core/kernel.js';
 
-export const watchPhases = ['crisis', 'departments', 'decisions', 'result-first', 'result-second', 'verdict', 'verdict-skipped', 'fork-complete', 'usage', 'provider-error'] as const;
+export const watchPhases = ['crisis', 'departments', 'decisions', 'result-first', 'result-second', 'verdict', 'verdict-skipped', 'fork-complete', 'usage', 'provider-error', 'result-forkable'] as const;
 export type WatchPhase = typeof watchPhases[number];
 
 const artifact = JSON.parse(readFileSync(
@@ -26,6 +28,21 @@ export function watchPairResult(leader: string) {
       },
     },
   };
+}
+
+/**
+ * A leader's result Reports can fork from: a real Mars kernel snapshot at
+ * the end of each of its turns.
+ */
+export function watchPairForkableResult(leader: string, turns: number) {
+  const { id, setup } = marsScenario;
+  const kernel = new SimulationKernel(11, leader, [], { startTime: setup.defaultStartTime, scenario: marsScenario });
+  const result = watchPairResult(leader);
+  const kernelSnapshotsPerTurn = Array.from({ length: turns }, (_, i) => {
+    kernel.advanceTurn(i + 1, setup.defaultStartTime + i + 1, marsScenario.hooks?.progressionHook);
+    return kernel.toSnapshot(id);
+  });
+  return { ...result, artifact: { ...result.artifact, scenarioExtensions: { ...result.artifact.scenarioExtensions, kernelSnapshotsPerTurn } } };
 }
 
 export function watchPairVerdict(names: string[]) {
