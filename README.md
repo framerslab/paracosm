@@ -5,7 +5,7 @@
 <h1 align="center">PARACOSM</h1>
 
 <p align="center">
-  <em>Paracosm simulates any what-if as divergent timelines using LLM agent swarms for structured world modeling. Turn a prompt into a runnable multi-agent world and fork its future.</em>
+  <em>The open-source digital twin API. Describe a person, a team or a world, change one thing, and run both futures from the same start.</em>
 </p>
 
 <p align="center">

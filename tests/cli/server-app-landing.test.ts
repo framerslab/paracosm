@@ -45,7 +45,7 @@ function promisesIn(text: string): string[] {
   return PROMISES.filter(([, pattern]) => pattern.test(text)).map(([label]) => label);
 }
 
-const LANDING_DESCRIPTION = "Paracosm simulates any what-if as divergent timelines from one shared start. Change who leads or an event at a past turn, and an AI event director writes each timeline's crises. Open-source TypeScript, on npm.";
+const LANDING_DESCRIPTION = "Paracosm runs digital twins of people, teams and worlds with AI agents. Change one thing and run each future from the same start. Fork and replay runs. Open source.";
 
 let html = '';
 let localSite = '';
@@ -237,7 +237,7 @@ test("the landing page's structured data parses and every FAQ entry has an answe
   );
   for (const type of ['SoftwareApplication', 'TechArticle', 'WebSite']) {
     const entry = blocks.find((block) => block['@type'] === type);
-    assert.equal(entry?.description, LANDING_DESCRIPTION, `${type} describes divergent timelines`);
+    assert.equal(entry?.description, LANDING_DESCRIPTION, `${type} describes the digital twin API`);
   }
 
   const faq = blocks.find((block) => block['@type'] === 'FAQPage');
@@ -483,20 +483,24 @@ test('/docs and /docs/ answer a permanent redirect to the API reference', async 
   }
 });
 
-test('the landing page title fits in 60 characters and matches the social titles', () => {
+test('the landing page title fits in 60 characters and leads with the digital twin API, as do the social titles', () => {
   const title = html.match(/<title>([^<]*)<\/title>/)?.[1] ?? '';
   assert.ok(title.length > 0 && title.length <= 60, `the title has ${title.length} characters: ${title}`);
-  assert.equal(title, 'Paracosm: Simulate Any What-If as Divergent Timelines');
-  assert.equal(html.match(/<meta property="og:title" content="([^"]*)">/)?.[1], title);
-  assert.equal(html.match(/<meta name="twitter:title" content="([^"]*)">/)?.[1], title);
+  assert.equal(title, 'Paracosm: Open-Source Digital Twin API to Simulate What-Ifs');
+  // Social cards cut near 60 characters, so the card title is the short form.
+  const social = 'Paracosm: the open-source digital twin API';
+  assert.equal(html.match(/<meta property="og:title" content="([^"]*)">/)?.[1], social);
+  assert.equal(html.match(/<meta name="twitter:title" content="([^"]*)">/)?.[1], social);
 });
 
-test('the served landing page describes what differs between timelines', () => {
-  const lead = "Type a scenario in plain English. Paracosm runs it from one shared start and changes one thing between the timelines, such as a leader's personality or an event at a past turn. An AI event director writes each timeline's unscripted crises from what has happened in it so far, so you can compare where each one ends up and why.";
+test('the served landing page leads with the digital twin API and keeps what differs between timelines', () => {
+  const lead = "Paracosm is an open-source digital twin API. Describe a person, a team or a colony and the change you're weighing. AI agents run each future from the same start, so you can see where they part and why.";
   assert.equal(html.match(/<meta name="description" content="([^"]*)">/)?.[1], LANDING_DESCRIPTION);
   assert.equal(html.match(/<meta property="og:description" content="([^"]*)">/)?.[1], LANDING_DESCRIPTION);
   assert.equal(html.match(/<meta name="twitter:description" content="([^"]*)">/)?.[1], LANDING_DESCRIPTION);
   assert.equal(html.match(/<p class="hero-positioning[^"]*"[^>]*>([^<]*)<\/p>/)?.[1].trim(), lead);
+  // The hosted twin runs only the changed arm and fork and replay need snapshots, so no copy promises both futures from one run or every run's fork and replay.
+  assert.doesNotMatch(html, /run both futures|fork any turn|replay any run/);
   const banner = between('<section class="banner">', '</section>');
   assert.equal(banner.match(/<h2 class="rv">([^<]*)<\/h2>/)?.[1], 'Same start, same seed, divergent timelines.');
   assert.equal(banner.match(/<p class="rv">([^<]*)<\/p>/)?.[1], 'Compile a brief, change one thing between the timelines, such as who leads or an event at any turn, and watch where each one ends up.');
