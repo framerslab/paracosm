@@ -112,7 +112,10 @@ async function step(id, kind, fn) {
 }
 
 const hold = (ms) => page.waitForTimeout(ms);
-const visible = (locator, timeout = 1500) => locator.first().isVisible({ timeout }).catch(() => false);
+/** Whether a control shows within `timeout` ms (isVisible alone does not wait). */
+const visible = (locator, timeout = 1500) => locator.first()
+  .waitFor({ state: 'visible', timeout })
+  .then(() => true, () => false);
 
 /** Scrolls whatever scroller sits under the pointer, in small steps, so the scroll reads on video. */
 async function wheel(dy, x = VIEW.width / 2, y = VIEW.height / 2) {
@@ -203,9 +206,9 @@ await step('load-run', 'cut', async () => {
 
 await step('brief', 'show', async () => {
   // The what-if lands in Run's own-scenario draft; show it where the page holds it.
+  const own = page.getByTestId('write-your-own');
   const heading = page.getByRole('heading', { name: 'Write your own scenario', exact: true });
-  const draft = page.locator('textarea').filter({ hasText: 'port city' });
-  if (await visible(draft, 2500)) await bringIntoView(draft);
+  if (await visible(own, 6000)) await bringIntoView(own);
   else if (await visible(heading, 1500)) await bringIntoView(heading);
   else return false;
   await hold(3000);

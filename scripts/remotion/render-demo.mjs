@@ -85,6 +85,18 @@ function finish(source, file, limit) {
   throw new Error(`${path.basename(file)} stays over ${limit} bytes`);
 }
 
+const manifest = { host: record.host, mode: record.mode, recordedAt: record.recordedAt, problems: record.problems ?? [], cuts: {} };
+
+// The bodies go into the public folder first: the bundler copies that folder when it bundles.
+const plans = {};
+for (const cut of ['full', 'hero']) {
+  const plan = planCut(record, cut);
+  log(`${cut}: ${plan.pieces.map((p) => `${p.id} ${(p.frames / FPS).toFixed(1)}s at ${p.speed}x`).join(', ')}`);
+  if (plan.dropped.length) log(`${cut}: left out ${plan.dropped.join(', ')}`);
+  cutBody(plan, path.join(PUBLIC, `demo/body-${cut}.mp4`));
+  plans[cut] = plan;
+}
+
 log(`bundling the compositions (mode ${record.mode ?? 'unknown'})`);
 const serveUrl = await bundle({
   entryPoint: path.join(__dirname, 'src', 'index.tsx'),
@@ -92,14 +104,9 @@ const serveUrl = await bundle({
   webpackOverride: (config) => config,
 });
 
-const manifest = { host: record.host, mode: record.mode, recordedAt: record.recordedAt, problems: record.problems ?? [], cuts: {} };
-
 for (const cut of ['full', 'hero']) {
-  const plan = planCut(record, cut);
-  log(`${cut}: ${plan.pieces.map((p) => `${p.id} ${(p.frames / FPS).toFixed(1)}s at ${p.speed}x`).join(', ')}`);
-  if (plan.dropped.length) log(`${cut}: left out ${plan.dropped.join(', ')}`);
+  const plan = plans[cut];
   const body = `demo/body-${cut}.mp4`;
-  cutBody(plan, path.join(PUBLIC, body));
 
   const inputProps = {
     body,
@@ -138,7 +145,8 @@ for (const cut of ['full', 'hero']) {
   const seconds = probeSeconds(video);
   const every = STILL_EVERY[cut];
   const count = Math.max(1, Math.floor(seconds / every));
-  const rows = Math.ceil(count / 4);
+  // fps=1/n can hand the tile one frame more than count; leave a slot for it.
+  const rows = Math.ceil((count + 1) / 4);
   ffmpeg(['-i', video, '-vf', `fps=1/${every},scale=320:180:flags=lanczos,tile=4x${rows}:padding=6:margin=6:color=0x0a0806`, '-frames:v', '1', path.join(OUT, `${name}-contact.png`)]);
   for (let i = 0; i < count; i += 1) {
     const at = i * every + every / 2;
