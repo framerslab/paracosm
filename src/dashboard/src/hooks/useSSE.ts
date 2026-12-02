@@ -861,6 +861,11 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
           // Keep the parent's history for Branches. The fork has no save
           // status yet, and the parent's finish and verdict keep their keys.
           shownFromFileRef.current = false;
+          // The parent's event keys hold no run: kept, they would drop the
+          // fork's own frames at the parent's turns and leader as repeats,
+          // its provider error and its stop among them. The parent's events
+          // stay on the page.
+          seenEventKeys.clear();
           // A parent the reader stopped, or a provider error ended, leaves
           // the fork its own end: the parent's stop and its banner stay the
           // parent's.
