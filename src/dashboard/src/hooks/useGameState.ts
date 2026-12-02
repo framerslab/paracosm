@@ -465,6 +465,9 @@ export function computeGameState(sseEvents: SimEvent[], isComplete: boolean, res
         }
         state.isRunning = true;
       }
+      // A fork's runner announces its one leader with this frame, which
+      // marks the fork as running whatever its history holds.
+      if (dd.phase === 'fork-running') state.isRunning = true;
       continue;
     }
 

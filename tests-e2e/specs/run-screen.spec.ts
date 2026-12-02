@@ -761,7 +761,7 @@ function stoppedForkableRecording(stop: 'reader' | 'provider') {
 }
 
 for (const [stop, said, visitor] of [
-  ['reader', 'You stopped the run at turn 3.', 84],
+  ['reader', 'You stopped the run at turn 3.', 82],
   ['provider', 'The run stopped at turn 3: the model provider returned an error.', 88],
 ] as const) test(`a fork of a recording stopped by its ${stop} runs as its own run, and its file keeps no stop of its parent`, async ({ browser }, info) => {
   test.setTimeout(180_000);
