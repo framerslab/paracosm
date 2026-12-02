@@ -427,6 +427,15 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run check:sitemap
 
+      # The docs home's title and description, as the docs build wrote them.
+      - name: Check the docs home's title and description
+        if: ${{ !cancelled() }}
+        run: |
+          for page in index.html modules.html; do
+            grep -F '<title>Paracosm API reference: digital twin and what-if simulation SDK</title>' "docs/api/$page"
+            grep -F 'content="TypeScript reference for Paracosm, the open-source digital twin API:' "docs/api/$page"
+          done
+
       # The landing page's header row and first screen at 390 and 1,440 px in
       # both looks: the words, the keys, the saved run's replay from the
       # build's digest, the floors, one-row navigation, the consent bar clear
