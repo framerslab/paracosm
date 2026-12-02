@@ -2,6 +2,7 @@ import { useId, useState, type MouseEvent, type ReactNode } from 'react';
 import type { ScenarioClientPayload } from '../../hooks/useScenario';
 import { sendEvent } from '../../analytics/send';
 import { AiWritten, isAiWritten, isAiWrittenPassage } from '../shared/AiWritten';
+import { useMediaQuery } from '../viz/grid/useMediaQuery';
 import { Badge, outcomeLabel } from '../shared/Badge';
 import { describeBarCheck } from './EventCard';
 import { hasChoice, type PairDecision, type PairTurnData } from './pair-turn';
@@ -148,6 +149,7 @@ export function PairTurn({ data, turn, maxTurns, noun, place, grid, metrics, rep
   /** The run stopped: work that never came reads as stopped, not pending. */
   stopped?: boolean;
 }) {
+  const phone = useMediaQuery('(width < 600px)');
   const label = `Turn ${turn}${maxTurns > 0 ? ` of ${maxTurns}` : ''}`;
   const heading = `${label}${data.time !== undefined ? `, ${data.time}` : ''}`;
   // The phone shows one colony: its heading names that colony's crisis.
@@ -188,18 +190,27 @@ export function PairTurn({ data, turn, maxTurns, noun, place, grid, metrics, rep
         const b = sides[1]?.crisis;
         const shared = Boolean(a && b && a.title === b.title && a.category === b.category && a.description === b.description);
         const firstCrisis = index === data.crises[0].index;
+        const sectionHeading = data.crises.length > 1 &&
+          <h3 data-type-role="section-heading">{noun.charAt(0).toUpperCase() + noun.slice(1)} {index + 1} of {data.crises.length}</h3>;
+        const events = <div className={styles.watchEvents}>
+          {a && b && <p className={styles.watchMatch}>{shared ? `Same ${noun} for both colonies` : `Different ${plural} this turn`}</p>}
+          <div className={styles.watchColumns}>
+            {shared && a ? <div className={styles.watchShared}><Crisis info={a} noun={noun} /></div> :
+              [a, b].map((info, i) => <div data-watch-side={i + 1} key={i}>{info && <Crisis info={info} noun={noun} />}</div>)}
+          </div>
+        </div>;
+        const decisions = choices(sides);
+        const firstGrid = firstCrisis && grid?.(<>
+          {turnHeading}
+          {!phone && sectionHeading}
+          {!phone && events}
+        </>, decisions);
         return (
           <div className={styles.watchCrisisGroup} data-first={firstCrisis} key={index}>
-            {data.crises.length > 1 && <h3 data-type-role="section-heading">{noun.charAt(0).toUpperCase() + noun.slice(1)} {index + 1} of {data.crises.length}</h3>}
-            <div className={styles.watchEvents}>
-              {a && b && <p className={styles.watchMatch}>{shared ? `Same ${noun} for both colonies` : `Different ${plural} this turn`}</p>}
-              <div className={styles.watchColumns}>
-                {shared && a ? <div className={styles.watchShared}><Crisis info={a} noun={noun} /></div> :
-                  [a, b].map((info, i) => <div data-watch-side={i + 1} key={i}>{info && <Crisis info={info} noun={noun} />}</div>)}
-              </div>
-            </div>
-            {firstCrisis && grid ? grid(turnHeading, choices(sides)) :
-              <div className={styles.watchColumns}>{choices(sides)}</div>}
+            {firstGrid}
+            {(!firstGrid || phone) && sectionHeading}
+            {(!firstGrid || phone) && events}
+            {!firstGrid && <div className={styles.watchColumns}>{decisions}</div>}
             {[0, 1].map(i => {
               const choice = sides[i]?.choice;
               const leader = data.leaders[i];

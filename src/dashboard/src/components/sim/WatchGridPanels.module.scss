@@ -58,6 +58,12 @@
   grid-column: 1 / -1;
 }
 
+.heading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--frame-gap);
+}
+
 .panelHead, .legend {
   display: flex;
   flex-wrap: wrap;
