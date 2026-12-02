@@ -680,10 +680,24 @@ test('feature 1: large text in the header', async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.goto(SIM);
     await expect(switchLook(page)).toBeVisible();
+    const next = (await lookOf(page)).light ? 'dark' : 'light';
     await scaleText(page, 2);
-    await expect(switchLook(page)).toBeVisible();
     await expect.poll(() => spacingFaults(banner(page))).toEqual({ cut: [], overlaps: [] });
     await expect.poll(() => banner(page).evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    if (await switchLook(page, next).isVisible()) {
+      await switchLook(page, next).focus();
+      await page.keyboard.press('Enter');
+    } else {
+      const opener = more(page);
+      await opener.focus();
+      await page.keyboard.press('Enter');
+      const action = sectionMenu(page).getByRole('menuitem', { name: `Switch to the ${next} look`, exact: true });
+      await expect(action).toBeVisible();
+      await expect.poll(() => sectionMenu(page).evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      await action.focus();
+      await page.keyboard.press('Enter');
+    }
+    await expect.poll(() => lookOf(page)).toEqual(EXPECTED_LOOK[next]);
   }
 });
 

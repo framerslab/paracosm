@@ -53,6 +53,20 @@ for (const look of ['light', 'dark'] as const) {
           expect(await page.evaluate(() => window.scrollY)).toBe(0);
           await expect(field).toBeInViewport({ ratio: 1 });
         }
+        if (width === 1440) {
+          const examples = part.locator('[data-brief-example]');
+          await expect(examples).toHaveCount(5);
+          const boxes = await examples.evaluateAll(keys => keys.map(key => {
+            const bounds = key.getBoundingClientRect();
+            const row = key.parentElement!.getBoundingClientRect();
+            return { top: bounds.top, left: bounds.left, right: bounds.right, rowLeft: row.left, rowRight: row.right };
+          }));
+          for (const box of boxes) {
+            expect(box.top).toBe(boxes[0].top);
+            expect(box.left).toBeGreaterThanOrEqual(box.rowLeft);
+            expect(box.right).toBeLessThanOrEqual(box.rowRight);
+          }
+        }
         const text = await measureText(page, steps, { unroundedContrast: true });
         expect(text).toHaveLength(guidance.length);
         for (const item of text) {
@@ -122,9 +136,14 @@ test('the builder stays in place while the selected scenario is loading', async 
     const line = page.getByTestId('scenario-line');
     await expect(line).toHaveAttribute('aria-busy', 'true');
     await expect(builder.getByRole('textbox', { name: 'Brief', exact: true })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const entrance = line.locator('[data-row="scenario entrances"]');
+    const loadingRow = await entrance.boundingBox();
+    expect(loadingRow).not.toBeNull();
     const previous = (await builder.boundingBox())!.y;
     release();
     await expect(line.getByRole('heading', { name: 'Mars Genesis', exact: true })).toBeVisible();
+    expect(Math.abs((await entrance.boundingBox())!.height - loadingRow!.height)).toBeLessThanOrEqual(1);
     expect(Math.abs((await builder.boundingBox())!.y - previous)).toBeLessThan(84.4);
   } finally {
     await context.close();
