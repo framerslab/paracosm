@@ -33,7 +33,8 @@
 import { test, expect, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { failures, measureText, saidOf } from '../support/readability.js';
-import { expectCompactFoot, expectFootTargets } from '../support/site-foot.js';
+import { expectCompactFoot, expectFootHoldsLargeText, expectFootTargets } from '../support/site-foot.js';
+import { scaleText } from '../support/frame.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The pages are read from the local servers this suite starts.');
 
@@ -218,6 +219,28 @@ for (const viewport of VIEWPORTS) {
     });
   }
 }
+
+test('no link of the foot stands alone on a row at 320 and 360 px, and with text at twice its size each link wraps inside the column', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'dark', { viewport: { width: 320, height: 844 } });
+  try {
+    for (const width of [320, 360]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const path of ['/', '/about', '/faq', '/contact']) {
+        await page.goto(path);
+        await ready(page);
+        await expectCompactFoot(page, width, `${path} in the dark look`);
+      }
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/contact');
+    await ready(page);
+    await scaleText(page, 2);
+    await expectFootHoldsLargeText(page, '/contact at 390 px');
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
 
 test('under a coarse pointer every link and key of the foot is a 44 px target', async ({ browser }) => {
   for (const viewport of VIEWPORTS) {

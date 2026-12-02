@@ -5344,8 +5344,9 @@ screenTest('feature 13: the foot ends the Run tab while a pasted scenario is wri
 // Feature 13: the page ends at its foot. At 1,440 by 900 on the Run tab the
 // document is no taller than the foot's end, so no empty band opens under it,
 // and the Run panel scrolls inside itself.
-screenTest('feature 13: the page ends at its foot on the Run tab at 1,440 by 900', async ({ page }) => {
-  for (const look of LOOKS) {
+// One test a look: Playwright does not order two init scripts that set the look.
+for (const look of LOOKS) {
+  screenTest(`feature 13: the page ends at its foot on the Run tab at 1,440 by 900 in the ${look} look`, async ({ page }) => {
     const root = await openReadyAt(page, '/sim', WIDE, look);
     await expect(page.locator(FOOT)).toBeAttached();
     const measured = await root.evaluate((first) => {
@@ -5371,8 +5372,8 @@ screenTest('feature 13: the page ends at its foot on the Run tab at 1,440 by 900
     });
     expect(measured.document, `the document ends at the foot's end in the ${look} look; past it: ${measured.past.join('; ')}`).toBeLessThanOrEqual(measured.footEnd + 2);
     expect(measured.panelScrolls, `the Run panel scrolls inside itself in the ${look} look`).toBe(true);
-  }
-});
+  });
+}
 
 // Feature 13: the shared footer keeps the consent control when the hidden Run tab changes.
 screenTest('feature 13: Analytics choices stays in the footer on screen while the Run tab changes out of view', async ({ page }) => {

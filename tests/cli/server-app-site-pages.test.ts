@@ -260,7 +260,7 @@ test('the foot keeps every link it carries, and Frame.dev\'s group ends with one
     assert.equal(keys.length, SOCIALS.length, `${path}: four social keys`);
     for (const [index, { network, name, href }] of SOCIALS.entries()) {
       const [, attributes, inside] = keys[index];
-      assert.match(attributes, new RegExp(`href="${href.replace(/[.]/g, '\\.')}"`), `${path}: ${name} opens ${href}`);
+      assert.ok(attributes.includes(`href="${href}"`), `${path}: ${name} opens ${href}`);
       assert.match(attributes, /target="_blank" rel="noopener noreferrer"/, `${path}: ${name} opens in a new tab`);
       assert.match(attributes, new RegExp(`aria-label="${name}"`), `${path}: ${name} is named`);
       assert.match(attributes, new RegExp(`data-lp-social="${network}"`), `${path}: ${name} names its network for the count`);

@@ -44,7 +44,7 @@ function rowsOf(controls: Control[]): Control[][] {
 }
 
 /**
- * The foot at one width: no taller than its most there, each group's links
+ * The foot at one width: no taller than its most there where the suites set one, each group's links
  * on shared rows with no control alone on a row beneath its heading, and
  * Frame.dev's four social keys in the Frame.dev group, each named, opening
  * its account in a new tab, on one row.
@@ -52,7 +52,8 @@ function rowsOf(controls: Control[]): Control[][] {
 export async function expectCompactFoot(page: Page, width: number, said: string): Promise<void> {
   const foot = page.locator('footer[role="contentinfo"]');
   const height = (await foot.boundingBox())!.height;
-  expect(height, `the foot stands ${FOOT_MOST[width]} px tall or less at ${width} px, ${said}`).toBeLessThanOrEqual(FOOT_MOST[width]);
+  // The suites hold the foot's height at 390 and 1,440 px; at other widths they check its rows and keys.
+  if (FOOT_MOST[width] !== undefined) expect(height, `the foot stands ${FOOT_MOST[width]} px tall or less at ${width} px, ${said}`).toBeLessThanOrEqual(FOOT_MOST[width]);
 
   for (const group of await footGroups(page)) {
     const rows = rowsOf(group.controls);
@@ -112,4 +113,22 @@ export async function expectFootTargets(page: Page, pointer: 'fine' | 'coarse', 
       expect(link.height, `${link.name}'s row is 32 px or less, ${said}`).toBeLessThanOrEqual(32);
     }
   }
+}
+
+/**
+ * With every word at twice its size, each link and key of the foot stays
+ * inside the foot's column: a long label wraps instead of running past it.
+ */
+export async function expectFootHoldsLargeText(page: Page, said: string): Promise<void> {
+  const out = await page.locator('footer[role="contentinfo"] .ft-inner').evaluate((inner) => {
+    const box = inner.getBoundingClientRect();
+    return [...inner.querySelectorAll<HTMLElement>('a, button')]
+      .filter(el => el.getClientRects().length > 0)
+      .filter((el) => {
+        const b = el.getBoundingClientRect();
+        return b.left < box.left - 1 || b.right > box.right + 1 || el.scrollWidth > el.clientWidth + 1;
+      })
+      .map(el => (el.getAttribute('aria-label') ?? el.textContent ?? '').trim());
+  });
+  expect(out, `no link of the foot runs past its column with text at twice its size, ${said}`).toEqual([]);
 }
