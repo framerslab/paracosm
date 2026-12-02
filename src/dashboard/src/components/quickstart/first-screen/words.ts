@@ -416,63 +416,51 @@ export const DRAWING_ALT = {
   scores: `Four sample scores out of 10: ${SAMPLE_SCORES.map(([name, value]) => `${name.toLowerCase()} ${value}`).join(', ')}`,
 } as const;
 
-/* Other scenarios: one list of the server's scenarios under Start. */
+/* The scenario dropdown at the top of Run: one control that chooses the scenario on screen. */
 
-/** The list's heading. */
-export const OTHER_SCENARIOS = 'Other scenarios';
+/** The phone's own select's spoken name. */
+export const SCENARIO_CONTROL = 'Scenario';
 
-/** The heading over the scenarios compiled or stored in this browser, after the bundled ones. */
+/** The key that opens the list from 600 px: its spoken name holds the scenario on screen. */
+export const scenarioKeySpoken = (name: string): string => `Scenario: ${name}`;
+
+/** The list's spoken name. */
+export const SCENARIOS_LIST = 'Scenarios';
+
+/** The group of scenarios compiled or stored in this browser, after the bundled ones. */
 export const YOURS = 'Yours';
 
-/** The row of the scenario the first screen shows. */
-export const ON_SCREEN_NOW = 'On screen now';
+/** A choice in the phone's select: its name, then the one line its server sends, when it sends one. */
+export const scenarioChoice = (name: string, line?: string): string => (line ? `${name} · ${line}` : name);
 
-/** The key that opens the rows past the first ones, with how many scenarios a press can load. */
-export const showAll = (count: number): string => `Show all ${count}`;
-
-/** The same key once every row is open. */
-export const SHOW_FEWER = 'Show fewer';
-
-/** A row's spoken name: what a press of it does. */
-export const loadScenario = (name: string): string => `Load ${name}`;
-
-/** The spoken name of the row whose scenario is on screen. */
-export const onScreenSpoken = (name: string): string => `${name}, on screen now, unavailable`;
-
-/** A row while its scenario loads. */
+/** Said under the control while a chosen scenario loads. */
 export const loadingScenario = (name: string): string => `Loading ${name}…`;
 
-/** A row whose switch failed. */
+/** Said under the control when the switch to a chosen scenario failed. */
 export const scenarioDidNotLoad = (name: string): string => `${name} did not load.`;
 
-/** Said under the heading when the list did not load. */
+/** Said under the control when the list of scenarios did not load. */
 export const SCENARIOS_DID_NOT_LOAD = 'The other scenarios did not load.';
 
-/** Said on a row chosen while the page is offline. */
+/** Said under the control for a scenario chosen while the page is offline. */
 export const CHOOSE_WHEN_ONLINE = 'You are offline. Choose it again when you are back online.';
 
-/** A row's figures: the departments a run of it uses. */
+/** The key on the prompt's last line that opens the prompt's full text. */
+export const READ_WHOLE_SCENARIO = 'Read the whole scenario';
+
+/** What the reader says its text is: a compiled scenario's brief, or the premise its file states. */
+export const FROM_COMPILED_BRIEF = 'The brief this scenario was compiled from.';
+export const FROM_SCENARIO_FILE = 'The premise, as the scenario’s file states it.';
+
+/** The reader's key, on a scenario of Yours, that opens its details, where a compiled scenario is renamed or deleted. */
+export const DETAILS = 'Details';
+/** Said in the prompt's place on a scenario of Yours that has no brief and whose file states no premise. */
+export const NO_PREMISE = 'The scenario’s file states no premise.';
+
+/** A count of departments. */
 export const departmentsLine = (n: number): string => countOf(n, 'department', 'departments');
 
-/** A catalog row's turns and departments, omitting figures the server has not supplied. */
-export function catalogFigures(turns?: number, departments?: number, separator = ' · '): string {
-  return [
-    ...(turns === undefined ? [] : [countOf(turns, 'turn', 'turns')]),
-    ...(departments === undefined ? [] : [departmentsLine(departments)]),
-  ].join(separator);
-}
-
-const scenarioLeaderNames = new Intl.ListFormat('en', { type: 'conjunction' });
-
-/** The authored leaders listed in the catalog. */
-export const catalogLeaders = (names: string[]): string =>
-  `Leaders: ${names.length ? scenarioLeaderNames.format(names) : 'written by Paracosm when the run starts'}`;
-
-/** The key on a row of Yours that opens its details, where a compiled scenario is renamed or deleted. */
-export const VIEW_DETAIL = 'View detail';
-export const viewDetailSpoken = (name: string): string => `View detail for ${name}`;
-
-/* Write your own scenario: the paste form, kept under the list. */
+/* Write your own scenario: the paste form, kept under Start. */
 
 /** The paste form's heading. */
 export const WRITE_YOUR_OWN = 'Write your own scenario';

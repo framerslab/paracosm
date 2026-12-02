@@ -1,8 +1,9 @@
 /**
  * The scenario line, the first block of the Run tab: the mark SCENARIO over
- * the scenario's name, the page's one h1; the sentences that say what the
- * runs share and what differs, what Start does and what ends the run; and one line of the
- * run's own figures as the run will use them.
+ * the scenario dropdown, which holds the scenario's name, the page's one h1,
+ * with the scenario's prompt under it; the sentences that say what the runs
+ * share and what differs, what Start does and what ends the run; and one
+ * line of the run's own figures as the run will use them.
  *
  * Until GET /scenario has answered, and the server has said whose keys a
  * free run uses, the block draws shapes of its final size, so the page never
@@ -19,6 +20,7 @@
 import { Fragment, useState } from 'react';
 import { useScenarioContext, useScenarioLoad, useScenarioReady } from '../../../App';
 import { BrokenLinkMark, SectionMark } from './marks';
+import { ScenarioPicker, ScenarioPickerShape } from './ScenarioPicker';
 import {
   effectiveDepartments,
   effectivePeople,
@@ -34,7 +36,6 @@ import {
 import { useOnline } from './useOnline';
 import { noFreeRunLeft, useServerFacts } from './useServerFacts';
 import {
-  LOADING_NAME,
   SCENARIO_MARK,
   scenarioError,
   scenarioOffline,
@@ -73,9 +74,11 @@ function Figures({ figures, loading }: { figures: RunFigures; loading: boolean }
 export interface ScenarioLineProps {
   /** How many leaders the run takes: a pair ends in a verdict, 3 to 300 in a report. */
   size?: number;
+  /** True from Start's press until the run opens or fails: the dropdown loads no other scenario. */
+  locked?: boolean;
 }
 
-export function ScenarioLine({ size = 2 }: ScenarioLineProps) {
+export function ScenarioLine({ size = 2, locked = false }: ScenarioLineProps) {
   const scenario = useScenarioContext();
   const ready = useScenarioReady();
   const { failed, retryNow } = useScenarioLoad();
@@ -129,7 +132,11 @@ export function ScenarioLine({ size = 2 }: ScenarioLineProps) {
       <section className={styles.line} data-testid="scenario-line" aria-busy="true" data-loading>
         <div className={styles.title} aria-hidden="true">
           <p className={styles.mark}><span className={styles.shape} data-shape>{SCENARIO_MARK}</span></p>
-          <p className={styles.heading}><span className={styles.shape} data-shape>{LOADING_NAME}</span></p>
+          <ScenarioPickerShape
+            headingClassName={styles.heading}
+            shapeClassName={styles.shape}
+            words={scenarioSentences({ n: size, turns: LOADING_FIGURES.turns, atLimit: false })}
+          />
         </div>
         <div className={styles.body} aria-hidden="true">
           <p className={styles.sentences}>
@@ -155,7 +162,7 @@ export function ScenarioLine({ size = 2 }: ScenarioLineProps) {
     <section className={styles.line} data-testid="scenario-line">
       <div className={styles.title}>
         {mark}
-        <h1 className={styles.heading} data-text="heading">{scenario.labels.name}</h1>
+        <ScenarioPicker headingClassName={styles.heading} locked={locked} />
       </div>
       <div className={styles.body}>
         <p className={styles.sentences} data-text="body" data-testid="scenario-sentences">

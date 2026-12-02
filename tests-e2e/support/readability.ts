@@ -579,9 +579,17 @@ function readSurface(root: Element, arg: ReadArg): unknown {
     });
   }
 
+  /** The lines a preview clamped on purpose shows: the lines under its foot are not drawn. */
+  function shownInPreview(el: Element, rects: DOMRect[]): DOMRect[] {
+    const preview = el.closest('[data-clamped-preview]');
+    if (!preview) return rects;
+    const box = preview.getBoundingClientRect();
+    return rects.filter((rect) => rect.top < box.bottom - 1 && rect.bottom > box.top + 1);
+  }
+
   const lines = words.map((el) => {
     const rects = drawnWords(el);
-    return { el, text: ownText(el), rects, visible: visibleInRow(el, rects) };
+    return { el, text: ownText(el), rects, visible: shownInPreview(el, visibleInRow(el, rects)) };
   });
   for (const { el, text, rects, visible } of lines) {
     // Cut: a part that clips what it holds, the word's own included, hides some of its words, or an ellipsis stands for them.
@@ -592,6 +600,10 @@ function readSurface(root: Element, arg: ReadArg): unknown {
       // A key can scroll into view. Measure its own clipping first, then
       // use the visible part when checking the scroll row's ancestors.
       if (a.matches('[data-fade-start][data-fade-end]')) horizontal = visible;
+      // A preview clamped to its lines on purpose, its whole text a press of
+      // its own key away (the Run tab's scenario prompt), loses no word under
+      // its foot; a line it cuts at the side is still a cut.
+      const clamped = a.hasAttribute('data-clamped-preview');
       const s = getComputedStyle(a);
       const ar = a.getBoundingClientRect();
       const left = ar.left + a.clientLeft;
@@ -599,7 +611,7 @@ function readSurface(root: Element, arg: ReadArg): unknown {
       const right = left + (a.clientWidth || ar.width);
       const bottom = top + (a.clientHeight || ar.height);
       if (clips(s.overflowX) && horizontal.some((r) => r.left < left - 1 || r.right > right + 1)) cut.push(`${describe(el, text)} is cut at the side by ${describe(a, '')}`);
-      if (clips(s.overflowY) && rects.some((r) => r.top < top - 1 || r.bottom > bottom + 1)) cut.push(`${describe(el, text)} is cut at the top or foot by ${describe(a, '')}`);
+      if (!clamped && clips(s.overflowY) && rects.some((r) => r.top < top - 1 || r.bottom > bottom + 1)) cut.push(`${describe(el, text)} is cut at the top or foot by ${describe(a, '')}`);
       if (a === root) break;
     }
   }
@@ -615,6 +627,9 @@ function readSurface(root: Element, arg: ReadArg): unknown {
     const holder = a.el.closest(PRESS);
     for (const c of controls) {
       if (c.contains(a.el) || (holder && (holder === c || holder.contains(c)))) continue;
+      // A control laid unseen over the words it chooses, marked so (the Run
+      // tab's scenario dropdown), stands over none of the words beside it.
+      if (c.hasAttribute('data-covers-words') && c.parentElement?.contains(a.el)) continue;
       const boxes = visibleInRow(c, [c.getBoundingClientRect()]);
       if (a.visible.some((p) => boxes.some((box) => meets(p, box)))) overlaps.push(`${describe(a.el, a.text)} over ${describe(c, (c.getAttribute('aria-label') ?? c.textContent ?? '').replace(/\s+/g, ' ').trim())}`);
     }

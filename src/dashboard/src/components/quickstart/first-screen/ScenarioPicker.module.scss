@@ -1,0 +1,479 @@
+@use './shape' as *;
+
+// The scenario dropdown at the top of Run: the control with the scenario's
+// name, the list under it from 600 px, the lines that say a choice is
+// loading or did not, the prompt and the reader. Every colour is a live
+// token; the quiet tone is --text-2 in the dark look and --text-3 in the
+// light look, the tone in each look that clears 7 to 1 on every ground of
+// the screen. The page's ground is --bg-deep.
+
+.picker {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+// The control and the list it opens: the list is placed from the control's edges.
+.anchor {
+  position: relative;
+  min-width: 0;
+}
+
+// The control: the name at the column's full width, so no word of it splits
+// where the scenario line's heading kept it whole, the chevron joined to its
+// last word, and a rule under it. The phone's select or the list's key lies
+// over the whole of it, so a press anywhere on the name opens the choices.
+.control {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 44px;
+
+  &[data-chooses] {
+    padding: 2px 0 8px;
+    border-bottom: 1px solid var(--edge-control);
+
+    &:hover:not([data-off]) {
+      border-bottom-color: var(--text-1);
+    }
+
+    &:has(:focus-visible) {
+      outline: 2px solid var(--amber);
+      outline-offset: 4px;
+      border-radius: 2px;
+    }
+  }
+
+  &[data-open] {
+    border-bottom-color: var(--amber);
+  }
+}
+
+.name {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 4px;
+  }
+}
+
+// Inside a control the control's own ring shows the focus.
+.control[data-chooses] .name:focus-visible {
+  outline: none;
+}
+
+// The name's last word keeps to one line while it fits; a word wider than
+// the line breaks, so it never runs past the control.
+.tail {
+  overflow-wrap: anywhere;
+}
+
+// The last letter and the chevron break as one.
+.joint {
+  white-space: nowrap;
+}
+
+.chevron {
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  margin-left: 0.25em;
+  vertical-align: middle;
+  color: var(--text-1);
+}
+
+.control[data-open] .chevron {
+  transform: rotate(180deg);
+}
+
+// The key or the select, over the whole control and its rule: unseen itself
+// (opacity 0), the name and the chevron under it are what a visitor reads,
+// and the control's ring shows its focus.
+.cover {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: calc(100% + 1px);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  opacity: 0;
+  cursor: pointer;
+  appearance: none;
+
+  &:focus-visible {
+    outline: none;
+  }
+
+  &[aria-disabled='true'],
+  &:disabled {
+    cursor: default;
+  }
+}
+
+// The phone's select: its choices open in the phone's own picker.
+.native {
+  font-size: var(--font-read-body);
+}
+
+// The list from 600 px: under the control, as wide as it, scrolling only up
+// and down, over what follows on the screen.
+.list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  box-sizing: border-box;
+  max-height: min(60vh, 520px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 0;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
+.option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 10px 16px;
+  border-left: 3px solid transparent;
+  color: var(--text-1);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+
+  &:hover,
+  &[data-active] {
+    background: var(--bg-card);
+  }
+
+  &[data-active] {
+    border-left-color: var(--text-1);
+  }
+
+  &[aria-selected='true'] {
+    border-left-color: var(--amber);
+  }
+}
+
+.optionWords {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.optionName {
+  font-family: var(--sans);
+  font-size: var(--font-read-body);
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.optionLine {
+  font-family: var(--sans);
+  font-size: var(--font-read);
+  line-height: 1.45;
+  font-weight: 400;
+  @include quiet-tone;
+}
+
+.check {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  color: var(--amber);
+}
+
+:global(.light) .check {
+  color: var(--text-1);
+}
+
+.group {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--edge-control);
+}
+
+.groupName {
+  padding: 8px 16px 4px 19px;
+  font-family: var(--sans);
+  font-size: var(--font-read);
+  line-height: 1.4;
+  font-weight: 600;
+  @include quiet-tone;
+}
+
+// A choice that is loading, did not load or was made offline, and a list
+// that did not load: the drawn mark beside the words, and Try again.
+.problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.problemLine {
+  flex: 1 1 12em;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--sans);
+  font-size: var(--font-read);
+  line-height: 1.4;
+  color: var(--text-1);
+}
+
+.mark {
+  flex: none;
+}
+
+.tryAgain {
+  flex: none;
+  box-sizing: border-box;
+  min-width: 96px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-xl);
+  background: transparent;
+  color: var(--text-1);
+  font-family: var(--sans);
+  font-size: var(--font-read);
+  line-height: 1.4;
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--text-1);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+
+  &[aria-disabled='true'] {
+    cursor: default;
+    @include quiet-tone;
+  }
+}
+
+// The prompt: the reading face at 18 px, three lines under 1,100 px and two
+// from 1,100 px. A clamped prompt is the key that opens its full text: its
+// lines, then Read the whole scenario on a line of its own, 44 px tall.
+.prompt {
+  --prompt-line: calc(var(--font-read-body) * 1.55);
+
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-1);
+  font: inherit;
+  text-align: left;
+}
+
+button.prompt {
+  cursor: pointer;
+
+  &:hover .readLabel {
+    text-decoration-thickness: 2px;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 4px;
+  }
+}
+
+.promptText {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  max-height: calc(3 * var(--prompt-line));
+  overflow: hidden;
+  font-family: var(--sans);
+  font-size: var(--font-read-body);
+  line-height: var(--prompt-line);
+  font-weight: 400;
+  color: var(--text-1);
+  overflow-wrap: break-word;
+
+  @media (min-width: 1100px) {
+    -webkit-line-clamp: 2;
+    max-height: calc(2 * var(--prompt-line));
+  }
+}
+
+.readLabel {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-family: var(--sans);
+  font-size: var(--font-read);
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--text-1);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.note {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: var(--font-read);
+  line-height: 1.4;
+  @include quiet-tone;
+}
+
+// The reader: the prompt's full text over the page. A sheet the phone's
+// width under 600 px, a panel up to 720 px wide from 600 px; its text
+// scrolls up and down inside it, the name and the keys staying in view.
+.reader {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: var(--bg-panel);
+  color: var(--text-1);
+  font: 400 var(--font-read-body)/1.55 var(--sans);
+
+  &[open] {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  &::backdrop {
+    background: color-mix(in srgb, var(--bg-input) 35%, transparent);
+  }
+
+  @media (min-width: 600px) {
+    width: clamp(560px, calc(100% - 40px), 720px);
+    height: auto;
+    max-height: 90dvh;
+    border: 1px solid var(--edge-control);
+    border-radius: var(--radius-lg);
+  }
+}
+
+.readerHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--edge-control);
+}
+
+.readerTitle {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 22px;
+  line-height: 1.3;
+  font-weight: 600;
+  color: var(--text-1);
+  overflow-wrap: break-word;
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
+.readerKey {
+  flex: none;
+  box-sizing: border-box;
+  min-width: 72px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-xl);
+  background: transparent;
+  color: var(--text-1);
+  font-family: var(--sans);
+  font-size: var(--font-read);
+  line-height: 1.4;
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--text-1);
+    background: var(--bg-card);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
+.readerBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 16px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.readerSource {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: var(--font-read);
+  line-height: 1.4;
+  @include quiet-tone;
+}
+
+.readerText {
+  margin: 0;
+  max-width: 68ch;
+  font-family: var(--sans);
+  font-size: var(--font-read-body);
+  line-height: 1.55;
+  color: var(--text-1);
+  white-space: pre-line;
+  overflow-wrap: break-word;
+}
