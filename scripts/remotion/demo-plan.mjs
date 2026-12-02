@@ -17,7 +17,7 @@ export const HEIGHT = 720;
 export const VIDEO_HEIGHT = 620;
 export const BAND_HEIGHT = HEIGHT - VIDEO_HEIGHT;
 
-const SPEEDS = [1, 2, 4, 8, 16, 32];
+const SPEEDS = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32];
 
 /** The most each cut may weigh, in bytes. */
 export const LIMITS = { full: 20_000_000, hero: 6_000_000 };
@@ -54,12 +54,13 @@ export const BUDGETS = {
   full: {
     title: 4, end: 6,
     landing: 4, whatif: 12, brief: 6, run: 16, start: 4, 'run-begins': 6,
-    'watch-live': 36, watch: 34, grid: 10, reports: 20, fork: 9, save: 8,
+    'watch-live': 36, watch: 34, grid: 12, reports: 22, fork: 9, save: 8,
   },
+  // The hero loop keeps each caption on screen long enough to read, so it leaves out Save.
   hero: {
     title: 2, end: 3,
-    landing: 2.5, whatif: 4, run: 5, start: 2, 'run-begins': 2,
-    'watch-live': 7, watch: 6, grid: 3, reports: 5, fork: 2.5, save: 2.5,
+    landing: 3.3, whatif: 4, run: 4, start: 2, 'run-begins': 2,
+    'watch-live': 7, watch: 4, grid: 4, reports: 4, fork: 4.5,
   },
 };
 
@@ -77,8 +78,8 @@ export function speedToFit(seconds, budget, allowed = SPEEDS) {
  * Returns { pieces, titleFrames, endFrames, bodyFrames, totalFrames, cues, dropped }.
  * Each piece: { id, srcStart, srcEnd, speed, frames, from (frame in the body), caption }.
  */
-export function planCut(record, cut) {
-  const budget = BUDGETS[cut];
+export function planCut(record, cut, budgets = BUDGETS[cut]) {
+  const budget = budgets;
   if (!budget) throw new Error(`unknown cut ${cut}`);
   const replay = record.mode === 'replay';
   const byId = new Map(record.segments.filter((s) => s.ok && s.kind !== 'cut').map((s) => [s.id, s]));
@@ -120,6 +121,25 @@ export function planCut(record, cut) {
     totalFrames: titleFrames + bodyFrames + endFrames,
     cues: cuesOf(pieces, titleFrames),
   };
+}
+
+/**
+ * Plans a cut, then lets its waits absorb the slack: when the cut falls
+ * outside its length less a 5 second margin, each wait's budget moves by an
+ * equal share of the distance to the middle of the range and the cut is
+ * planned again. A cut with no wait (a saved run's replay) keeps its length.
+ */
+export function planFitted(record, cut) {
+  const plan = planCut(record, cut);
+  const [low, high] = LENGTHS[cut];
+  const seconds = plan.totalFrames / FPS;
+  if (seconds >= low + 5 && seconds <= high - 5) return plan;
+  const waits = plan.pieces.filter((p) => p.kind === 'wait');
+  if (!waits.length) return plan;
+  const share = ((low + high) / 2 - seconds) / waits.length;
+  const budgets = { ...BUDGETS[cut] };
+  for (const wait of waits) budgets[wait.id] = Math.max(1, wait.frames / FPS + share);
+  return planCut(record, cut, budgets);
 }
 
 /** Joins neighbouring pieces with one caption into one cue, timed on the whole cut. */

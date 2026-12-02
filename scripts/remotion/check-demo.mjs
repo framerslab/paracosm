@@ -37,13 +37,13 @@ function vttCues(file) {
   const text = readFileSync(file, 'utf8').replace(/\r/g, '');
   if (!text.startsWith('WEBVTT')) return null;
   return text.split('\n\n').slice(1).filter(Boolean).map((block) => {
-    const lines = block.split('\n');
+    const lines = block.split('\n').filter((line) => line.trim() !== '');
     const timing = lines.find((line) => line.includes('-->'));
     const [start, end] = timing.split('-->').map((t) => {
       const [h, m, s] = t.trim().split(':');
       return Number(h) * 3600 + Number(m) * 60 + Number(s);
     });
-    return { start, end, text: lines.slice(lines.indexOf(timing) + 1).join(' ') };
+    return { start, end, text: lines.slice(lines.indexOf(timing) + 1).join(' ').trim() };
   });
 }
 
@@ -57,8 +57,8 @@ for (const cut of ['full', 'hero']) {
   const videoStreams = probe.streams.filter((s) => s.codec_type === 'video');
   const audioStreams = probe.streams.filter((s) => s.codec_type === 'audio');
   const v = videoStreams[0];
-  if (videoStreams.length === 1 && v.codec_name === 'h264' && v.width === 1280 && v.height === 720) pass(`${cut}: H.264 1280 by 720 (${v.pix_fmt})`);
-  else fail(`${cut}: expected one H.264 stream at 1280 by 720, got ${JSON.stringify(videoStreams)}`);
+  if (videoStreams.length === 1 && v.codec_name === 'h264' && v.width === 1280 && v.height === 720 && v.pix_fmt === 'yuv420p') pass(`${cut}: H.264 1280 by 720, yuv420p`);
+  else fail(`${cut}: expected one H.264 yuv420p stream at 1280 by 720, got ${JSON.stringify(videoStreams)}`);
   if (audioStreams.length === 0) pass(`${cut}: no audio track`);
   else fail(`${cut}: ${audioStreams.length} audio stream(s)`);
 

@@ -21,7 +21,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FPS, LIMITS, VIDEO_HEIGHT, WIDTH, planCut, webVtt } from './demo-plan.mjs';
+import { FPS, LIMITS, VIDEO_HEIGHT, WIDTH, planFitted, webVtt } from './demo-plan.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -77,7 +77,14 @@ function cutBody(plan, file) {
 /** Writes the final file: H.264, no audio, moov first, re-encoded harder until it is under its limit. */
 function finish(source, file, limit) {
   for (const crf of [21, 24, 27, 30, 33]) {
-    ffmpeg(['-i', source, '-c:v', 'libx264', '-preset', 'slow', '-crf', String(crf), '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', file]);
+    // Limited-range BT.709, the range every browser and player reads the same way.
+    ffmpeg([
+      '-i', source,
+      '-vf', 'scale=out_range=tv:out_color_matrix=bt709,format=yuv420p',
+      '-c:v', 'libx264', '-preset', 'slow', '-crf', String(crf), '-pix_fmt', 'yuv420p',
+      '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
+      '-movflags', '+faststart', '-an', file,
+    ]);
     const size = statSync(file).size;
     log(`${path.basename(file)} at crf ${crf}: ${(size / 1e6).toFixed(2)} MB`);
     if (size <= limit) return crf;
@@ -90,7 +97,7 @@ const manifest = { host: record.host, mode: record.mode, recordedAt: record.reco
 // The bodies go into the public folder first: the bundler copies that folder when it bundles.
 const plans = {};
 for (const cut of ['full', 'hero']) {
-  const plan = planCut(record, cut);
+  const plan = planFitted(record, cut);
   log(`${cut}: ${plan.pieces.map((p) => `${p.id} ${(p.frames / FPS).toFixed(1)}s at ${p.speed}x`).join(', ')}`);
   if (plan.dropped.length) log(`${cut}: left out ${plan.dropped.join(', ')}`);
   cutBody(plan, path.join(PUBLIC, `demo/body-${cut}.mp4`));
@@ -129,6 +136,7 @@ for (const cut of ['full', 'hero']) {
     pixelFormat: 'yuv420p',
     imageFormat: 'jpeg',
     jpegQuality: 95,
+    colorSpace: 'bt709',
     muted: true,
   });
 

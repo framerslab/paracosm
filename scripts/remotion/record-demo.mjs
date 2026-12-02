@@ -156,6 +156,15 @@ async function dismissConsent() {
   }
 }
 
+/** Puts the page and every scrolled panel back at its top, so a tab opens where it starts. */
+async function toTop() {
+  await page.evaluate(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    document.querySelectorAll('*').forEach((el) => { if (el.scrollTop > 0) el.scrollTop = 0; });
+  });
+  await hold(300);
+}
+
 /** The header's key for a tab, by its accessible name, else the same row in MORE's menu. */
 async function openTab(label) {
   const nav = page.getByRole('navigation', { name: 'Sections', exact: true });
@@ -343,20 +352,30 @@ await step('watch', 'show', async () => {
 // Everyone in the run, drawn as a living map: the Visualization tab.
 await step('grid', 'show', async () => {
   await openTab('Visualization');
-  await page.locator('canvas').first().waitFor({ state: 'visible', timeout: 12_000 })
-    .catch(() => log('no canvas on Visualization; holding on the tab as drawn'));
-  await hold(8500);
+  await hold(1500);
+  // The run's summary heads the tab; the living grid of everyone in the run sits under it.
+  await wheel(360, VIEW.width / 2, VIEW.height * 0.7);
+  await hold(8000);
 });
 
 // ── 4. Reports ───────────────────────────────────────────────────────────
 await step('reports', 'show', async () => {
   await openTab('Reports');
-  await page.getByRole('heading').first().waitFor({ state: 'visible', timeout: 20_000 });
-  await hold(4200);
-  await wheel(520);
-  await hold(3600);
-  await wheel(560);
-  await hold(3600);
+  const sections = page.getByRole('navigation', { name: 'Report sections', exact: true });
+  await sections.first().waitFor({ state: 'visible', timeout: 20_000 }).catch(() => {});
+  await toTop();
+  // The top of the report: the leaders side by side, turn by turn.
+  await hold(4500);
+  await wheel(420);
+  await hold(3500);
+  const verdict = sections.getByRole('link', { name: /^(Verdict|Summary)$/ }).filter({ visible: true });
+  if (await visible(verdict, 3000)) {
+    await press(verdict);
+    await hold(5000);
+  } else {
+    await wheel(900);
+    await hold(4000);
+  }
 });
 
 // ── 5. Fork from a turn ──────────────────────────────────────────────────
