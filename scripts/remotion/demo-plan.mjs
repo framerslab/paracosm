@@ -19,6 +19,15 @@ export const BAND_HEIGHT = HEIGHT - VIDEO_HEIGHT;
 
 const SPEEDS = [1, 2, 4, 8, 16, 32];
 
+/** The most each cut may weigh, in bytes. */
+export const LIMITS = { full: 20_000_000, hero: 6_000_000 };
+/** Each cut's length in seconds: the full demo two to three minutes, the hero loop 30 to 45 seconds. */
+export const LENGTHS = { full: [120, 180], hero: [30, 45] };
+/** The steps a cut must show to count as the demo. */
+export const REQUIRED = ['whatif', 'run', 'watch', 'reports'];
+/** The longest a caption line may be, in characters. */
+export const CAPTION_MAX = 60;
+
 /** One line a segment, in the site's own words. Replay lines stand in when the host ran no new run. */
 export const CAPTIONS = {
   landing: 'Paracosm simulates any what-if as divergent timelines.',

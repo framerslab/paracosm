@@ -166,9 +166,6 @@ async function openTab(label) {
   await press(page.getByRole('menu', { name: 'Sections', exact: true }).getByRole('menuitem').filter({ hasText: label }));
 }
 
-/** The Watch tab's status, named "Simulation status: ...". */
-const simStatus = () => page.getByRole('status', { name: /^Simulation status:/ });
-
 // ── 1. Landing page ──────────────────────────────────────────────────────
 await step('load-landing', 'cut', async () => {
   await page.goto(`${HOST}/`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
@@ -277,7 +274,7 @@ await step('start', 'show', async () => {
 // A new run when the host takes one, else the saved run it offers.
 await step('run-begins', 'wait', async () => {
   if (!shown.startPressed) return false;
-  const status = simStatus();
+  const status = page.getByRole('status', { name: /^Simulation status: (Running|Complete)\b/ });
   const refused = page.getByText(/did not start|is in use|busy|free runs left today: 0|no free runs/i);
   const outcome = await Promise.race([
     status.first().waitFor({ state: 'visible', timeout: 120_000 }).then(() => 'live'),
@@ -307,13 +304,14 @@ await step('open-replay', 'cut', async () => {
 // ── 3. Watch ─────────────────────────────────────────────────────────────
 await step('watch-live', 'wait', async () => {
   if (shown.mode !== 'live') return false;
-  const done = page.getByRole('status', { name: /^Simulation status: (Complete|Finished|Done)/i });
-  const verdict = page.getByText(/^Verdict\b/);
+  // RunStatusBar names the end of a run Complete, or Interrupted when it stopped.
+  const done = page.getByRole('status', { name: /^Simulation status: (Complete|Interrupted)\b/ });
   const deadline = Date.now() + RUN_CAP_MS;
   while (Date.now() < deadline) {
-    if (await visible(done, 500) || await visible(verdict, 500)) break;
+    if (await visible(done, 500)) break;
     await hold(4000);
   }
+  if (!(await visible(done, 500))) log(`the run was still going after ${RUN_CAP_MS / 1000} s; recording it as it stands`);
   await hold(1500);
 });
 
