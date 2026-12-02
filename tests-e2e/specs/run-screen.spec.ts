@@ -1473,7 +1473,14 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
       const banner = page.getByRole('status', { name: 'Simulation verdict' });
       await expect(banner.locator('p')).toHaveText('The verdict is in: Aria Chen wins. See it on Watch.');
       const report = page.getByRole('region', { name: 'Turn-by-turn report' });
-      await report.evaluate(node => node.scrollTo({ top: 0, behavior: 'instant' }));
+      await expect(report.locator('#turn-6')).toBeAttached();
+      await settle(report);
+      await report.evaluate(node => {
+        // Move off the top first so the instant reset cancels an initial
+        // smooth scroll even if its first frame has yet to move the report.
+        node.scrollTo({ top: 1, behavior: 'instant' });
+        node.scrollTo({ top: 0, behavior: 'instant' });
+      });
       await captureVerdict(page, 'reports-return-dark');
       expect(await report.evaluate(node => node.scrollTop), 'Reports capture starts at the top').toBe(0);
       await banner.getByRole('button', { name: 'See it on Watch', exact: true }).click();
