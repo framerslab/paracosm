@@ -7,6 +7,7 @@
   --brief-examples: calc(var(--font-read) * 16);
   --brief-feedback: calc(var(--font-read-body) * 20);
   min-inline-size: 0;
+  scroll-margin-block-start: var(--brief-gap);
   border-block-start: var(--brief-rule) solid var(--edge-control);
   padding-block: var(--brief-gap);
   color: var(--text-1);
@@ -36,13 +37,13 @@
     padding-inline: calc(var(--brief-gap) / 2);
   }
 
-  button:disabled {
+  button:is(:disabled, [aria-disabled='true']) {
     cursor: default;
     background: var(--bg-card);
     color: var(--text-2);
   }
 
-  button:not(:disabled):is(:hover, :active) {
+  button:not(:disabled, [aria-disabled='true']):is(:hover, :active) {
     background: var(--bg-card);
   }
 

@@ -477,3 +477,34 @@ button.prompt {
   white-space: pre-line;
   overflow-wrap: break-word;
 }
+
+.entrances {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: calc(var(--font-xl) / 2);
+}
+
+.writeOwn {
+  --write-rule: calc(var(--font-2xs) / 10);
+  max-inline-size: calc(var(--font-read) * 9);
+  min-block-size: calc(var(--font-read-body) + var(--font-xl) + var(--font-2xs));
+  padding-inline: calc(var(--font-xl) / 2);
+  overflow-wrap: anywhere;
+  border: var(--write-rule) solid var(--edge-control);
+  border-radius: calc(var(--font-sm) / 2);
+  background: var(--bg-deep);
+  color: var(--text-1);
+  font: 600 var(--font-read)/1.4 var(--sans);
+
+  &:enabled {
+    cursor: pointer;
+
+    &:is(:hover, :active) { background: var(--bg-card); }
+  }
+
+  &:focus-visible {
+    outline: calc(2 * var(--write-rule)) solid var(--amber);
+    outline-offset: calc(2 * var(--write-rule));
+  }
+}

@@ -36,11 +36,12 @@ interface Props {
   onLink: (url?: string) => void;
   onBusy: (busy: boolean) => void;
   goToDraft: { current: () => void };
+  focusCompile?: boolean;
 }
 interface KeptDraft { brief: string; link?: string; pdf?: string; title?: string }
 
 /** Keeps the brief and its compile job mounted across Run and Watch. */
-export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, size, locked, onBrief, onLink, onBusy, goToDraft }: Props) {
+export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, size, locked, onBrief, onLink, onBusy, goToDraft, focusCompile = false }: Props) {
   const id = useId();
   const [source, setSource] = useState<Source>('Write');
   const [url, setUrl] = useState(link ?? '');
@@ -62,6 +63,9 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, s
   const job = useRef<{ id: string; at: number } | null>(null);
   const waiting = useRef<AbortController | null>(null);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
+  const compileRef = useRef<HTMLButtonElement>(null);
+  const promptFocused = useRef(false);
   const header = useRef<HTMLHeadingElement>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -79,6 +83,12 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, s
   const count = status.sources?.length ?? 0;
 
   useEffect(() => () => waiting.current?.abort(), []);
+  useEffect(() => {
+    if (focusCompile && !promptFocused.current && compileRef.current) {
+      promptFocused.current = true;
+      compileRef.current.focus();
+    }
+  }, [focusCompile]);
   useEffect(() => {
     if (source === 'Write' && focusBrief.current) {
       focusBrief.current = false;
@@ -106,6 +116,7 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, s
   }, [limited, resetAt, refreshCount]);
   useEffect(() => {
     goToDraft.current = () => {
+      sectionRef.current?.scrollIntoView({ block: 'start' });
       if (fieldRef.current && !fieldRef.current.closest('[hidden]')) fieldRef.current.focus();
       else {
         focusBrief.current = true;
@@ -284,10 +295,11 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, s
   const deficit = Math.max(0, MIN - length);
   const resumeAvailable = job.current !== null && Date.now() - job.current.at < RESUME_MS;
   const domain = link ? validateSeedUrl(link) : null;
+  const compileDisabled = held || !online || !validateSeedText(brief).ok || (limited && !resumeAvailable);
   return (
-    <section className={styles.compiler} data-testid="write-your-own" aria-labelledby={`${id}-heading`}>
+    <section id="scenario-brief-compiler" ref={sectionRef} className={styles.compiler} data-testid="write-your-own" aria-labelledby={`${id}-heading`}>
       <h2 id={`${id}-heading`} className={styles.heading} data-text="heading">Make or choose a scenario</h2>
-      <div className={styles.tabs} role="tablist" aria-label="Scenario source">
+      <div className={styles.tabs} data-row="scenario sources" role="tablist" aria-label="Scenario source">
         {SOURCES.map((tab, index) => <button key={tab} type="button" role="tab" id={`${id}-tab-${index}`}
           aria-selected={tab === source} aria-controls={`${id}-panel`} tabIndex={tab === source ? 0 : -1}
           disabled={held} onClick={() => choose(tab)} onKeyDown={event => moveSource(event, index)}>{tab}</button>)}
@@ -345,14 +357,14 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, s
             <div className={styles.controls}>
               <label>Field (optional)<input maxLength={80} value={field} disabled={held}
                 onChange={event => { invalidate(); setField(event.target.value); }} /></label>
-              <div className={styles.actions}>
+              <div className={styles.actions} data-row="compile actions">
                 {compiling ? <button type="button" onClick={() => {
                   waiting.current?.abort();
                   setNotice('Press Compile again within 10 minutes to pick up its result.');
-                }}>Stop waiting</button> : <button type="button" aria-label={deficit ? 'Compile, needs 200 characters' : undefined}
+                }}>Stop waiting</button> : <button type="button" ref={compileRef} aria-label={deficit ? 'Compile, needs 200 characters' : undefined}
                   aria-describedby={length > 0 && deficit ? 'quickstart-seed-min' : undefined}
-                  disabled={held || !online || !validateSeedText(brief).ok || (limited && !resumeAvailable)}
-                  onClick={() => void compile()}>Compile</button>}
+                  aria-disabled={compileDisabled}
+                  onClick={() => { if (!compileDisabled) void compile(); }}>Compile</button>}
                 <button type="button" disabled={held || !brief} onClick={() => {
                   if (length < MIN || window.confirm('Clear your brief?')) { replace({ brief: '' }); setUndo(null); }
                 }}>Clear the brief</button>

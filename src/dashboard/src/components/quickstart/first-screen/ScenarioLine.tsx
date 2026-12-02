@@ -17,7 +17,7 @@
  *
  * @module paracosm/dashboard/quickstart/first-screen/ScenarioLine
  */
-import { Fragment, useState } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { useScenarioContext, useScenarioLoad, useScenarioReady } from '../../../App';
 import { BrokenLinkMark, SectionMark } from './marks';
 import { ScenarioPicker, ScenarioPickerShape } from './ScenarioPicker';
@@ -76,9 +76,11 @@ export interface ScenarioLineProps {
   size?: number;
   /** True from Start's press until the run opens or fails: the dropdown loads no other scenario. */
   locked?: boolean;
+  onWrite?: () => void;
+  children?: ReactNode;
 }
 
-export function ScenarioLine({ size = 2, locked = false }: ScenarioLineProps) {
+export function ScenarioLine({ size = 2, locked = false, onWrite, children }: ScenarioLineProps) {
   const scenario = useScenarioContext();
   const ready = useScenarioReady();
   const { failed, retryNow } = useScenarioLoad();
@@ -123,6 +125,7 @@ export function ScenarioLine({ size = 2, locked = false }: ScenarioLineProps) {
             {retrying ? tryingWords : tryNow}
           </button>
         </div>
+        {children}
       </section>
     );
   }
@@ -162,7 +165,9 @@ export function ScenarioLine({ size = 2, locked = false }: ScenarioLineProps) {
     <section className={styles.line} data-testid="scenario-line">
       <div className={styles.title}>
         {mark}
-        <ScenarioPicker headingClassName={styles.heading} locked={locked} />
+        <ScenarioPicker headingClassName={styles.heading} locked={locked} onWrite={onWrite}>
+          {children}
+        </ScenarioPicker>
       </div>
       <div className={styles.body}>
         <p className={styles.sentences} data-text="body" data-testid="scenario-sentences">

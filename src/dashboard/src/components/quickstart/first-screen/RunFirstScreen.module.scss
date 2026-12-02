@@ -10,3 +10,10 @@
   max-width: 1200px;
   margin: 0 auto;
 }
+
+.steps {
+  margin: 0;
+  padding-inline-start: calc(var(--font-read) * 1.5);
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+}
