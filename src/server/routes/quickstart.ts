@@ -19,7 +19,7 @@ import { withoutOutputPath } from '../services/run-record.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { MAX_ORDER_CHARS } from '../../engine/presets/fill-instructions.js';
 import type { ActorInput } from '../../engine/types.js';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { AiAuthorshipInputSchema } from '../../engine/ai-authorship.js';
 import { compileFromSeed } from '../../engine/compiler/compile-from-seed.js';
@@ -548,6 +548,8 @@ interface CompileJob {
 
 const compileJobs = new Map<string, CompileJob>();
 const jobBySignature = new Map<string, string>();
+// The index and its key have the same in-memory lifetime.
+const compileSignatureKey = randomBytes(32);
 
 /** Ends finished jobs holding this exact package when it leaves the catalog to make room. */
 export function endFinishedJobsOf(scenario: ScenarioPackage): void {
@@ -566,8 +568,8 @@ function compileSignature(
   readBeforeLoad: boolean,
 ): string {
   // The compiler reads these exact strings, including case-sensitive URL
-  // paths. Actor count belongs to launch. Only the digest is retained.
-  return createHash('sha256').update(JSON.stringify([
+  // paths. Actor count belongs to launch. Keep only the keyed digest.
+  return createHmac('sha256', compileSignatureKey).update(JSON.stringify([
     visitor, readBeforeLoad, input.seedText, input.sourceUrl, input.domainHint, input.ground,
     calls.provider, calls.model, calls.hostPaid, calls.stayOnProvider,
     calls.apiKey, calls.anthropicKey,
