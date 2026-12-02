@@ -5260,10 +5260,8 @@ screenTest('pictures: Watch on the stub pair at 390 and 1,440 in both looks', as
     for (const size of [PHONE, WIDE]) {
       for (const look of LOOKS) {
         await test.step(`${size.width} in the ${look} look`, async () => {
-          if (step > 0) {
-            await page.request.post(`${SERVER}/clear`);
-            await context.setExtraHTTPHeaders({ 'x-real-ip': `198.18.0.${1 + step * 3 + info.retry}` });
-          }
+          if (step > 0) await page.request.post(`${SERVER}/clear`);
+          await context.setExtraHTTPHeaders({ 'x-real-ip': `198.18.0.${80 + step * 3 + info.retry}` });
           step += 1;
           const root = await openReadyAt(page, '/sim', size, look);
           await startAndWatch(page, root);
@@ -5272,12 +5270,12 @@ screenTest('pictures: Watch on the stub pair at 390 and 1,440 in both looks', as
           await expect(panels).toHaveCount(2);
           const [first, second] = await Promise.all([tokenColour(page, '--vis'), tokenColour(page, '--eng')]);
           for (const [place, panel] of [panels.nth(0), panels.nth(1)].entries()) {
-            if (size.width < 768) await page.getByRole('button', { name: `${place + 1} ${PAIR[place].name}`, exact: true }).click();
+            if (size.width < 600) await page.getByRole('tab', { name: `${place + 1} ${PAIR[place].name}`, exact: true }).click();
             await expect
               .poll(async () => (await drawingOf(panel.locator('canvas'), first, second)).drawn, { message: 'the panel has drawn its colony' })
               .toBeGreaterThan(0);
           }
-          if (size.width < 768) await page.getByRole('button', { name: `1 ${PAIR[0].name}`, exact: true }).click();
+          if (size.width < 600) await page.getByRole('tab', { name: `1 ${PAIR[0].name}`, exact: true }).click();
           await wholePicture(page, panels.nth(0), `${size.width}-${look}-watch`);
         });
       }

@@ -1711,14 +1711,17 @@ test('the living colonies keep their own frames through replay and Visualization
       await expect(colony(b, 3)).toBeVisible();
       await expect(a).toBeHidden();
       const image = colony(b, 3);
-      await image.click({ position: { x: 120, y: 90 } });
+      await image.scrollIntoViewIfNeeded();
+      const point = (await image.boundingBox())!;
+      await page.mouse.click(point.x + 120, point.y + 90);
       const nearby = b.getByRole('group', { name: '8 people near here' });
       await expect(nearby.getByRole('button')).toHaveCount(8);
       await nearby.getByRole('button').first().click();
       await page.keyboard.press('Escape');
 
-      await expect(b).toBeVisible();
-      await watch.getByRole('link', { name: 'See this colony in Viz' }).click();
+      const link = watch.getByRole('link', { name: 'See this colony in Viz' });
+      await expect(link).toHaveCSS('font-size', '15px');
+      await link.click();
       await expect(page).toHaveURL(/[?&]tab=viz\b/);
       await expect(page.locator('#tabpanel-viz').getByRole('img', { name: /^Dietrich Voss colony, turn 3/ })).toBeVisible();
       await openTab(page, 'sim');
@@ -1745,6 +1748,13 @@ test('one colony retries its missing roster and keeps the other colony readable'
         const firstTurn = first.getByRole('img', { name: /Aria Chen.s colony at turn 1/i });
         const secondTurn = second.getByRole('img', { name: /Dietrich Voss.s colony at turn 1/i });
         await expect(first.getByRole('img', { name: /at turn 0/ })).toBeVisible();
+        if (width === 1440) {
+          await first.locator('..').getByRole('link', { name: 'See this colony in Viz' }).click();
+          const viz = page.locator('#tabpanel-viz');
+          await expect(viz.getByRole('img', { name: /Aria Chen colony, turn 0/ })).toBeVisible();
+          await expect(viz.getByText('Awaiting first turn snapshot.', { exact: true })).toBeVisible();
+          await openTab(page, 'sim');
+        }
         await release(page, runKey, 'crisis');
         await release(page, runKey, 'departments');
         await release(page, runKey, 'decisions-hold-second-colony');
