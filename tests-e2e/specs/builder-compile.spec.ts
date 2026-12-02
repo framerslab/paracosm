@@ -60,6 +60,20 @@ for (const look of ['light', 'dark'] as const) {
           const startBar = (await page.getByTestId('start-bar').boundingBox())!;
           expect(briefBounds.y + briefBounds.height).toBeLessThanOrEqual(startBar.y);
         }
+        if (width === 320) {
+          const previous = part.getByRole('button', { name: 'Show previous examples' });
+          const next = part.getByRole('button', { name: 'Show next examples' });
+          const exampleRow = part.locator('[data-brief-example]').first().locator('..');
+          const left = () => exampleRow.evaluate(row => row.scrollLeft);
+          await expect(previous).toBeDisabled();
+          await next.click();
+          await expect.poll(left).toBeGreaterThan(0);
+          await expect(previous).toBeEnabled();
+          await previous.focus();
+          await page.keyboard.press('Enter');
+          await expect.poll(left).toBe(0);
+          await expect(previous).toBeDisabled();
+        }
         if (width === 1440) {
           const examples = part.locator('[data-brief-example]');
           await expect(examples).toHaveCount(5);
@@ -132,6 +146,141 @@ for (const look of ['light', 'dark'] as const) {
     });
   }
 }
+
+test('example replacement and undo keep the original brief', async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: SERVER, viewport: { width: 1440, height: 900 } });
+  try {
+    await context.addInitScript(() => localStorage.setItem('paracosm-theme', 'light'));
+    const page = await context.newPage();
+    await page.goto('/sim');
+    await page.getByRole('button', { name: 'Reject all', exact: true }).click();
+    const part = page.locator(builderRegion);
+    const field = part.getByRole('textbox', { name: 'Brief', exact: true });
+    const original = brief.slice(0, 300);
+    await field.fill(original);
+    const example = part.getByRole('button', { name: 'Hurricane evacuation', exact: true });
+    await example.click();
+    await expect(field).not.toHaveValue(original);
+    await expect(example).toHaveAttribute('aria-pressed', 'true');
+    await expect(part.getByText('Replaced your brief with the example.', { exact: true })).toHaveRole('status');
+    const undo = part.getByRole('button', { name: 'Undo', exact: true });
+    await undo.click();
+    await expect(field).toHaveValue(original);
+    await example.click();
+    await field.press('End');
+    await page.keyboard.insertText('!');
+    await expect(undo).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test('a short or offline brief stays editable and unsupported files explain the next step', async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: SERVER, viewport: { width: 390, height: 844 } });
+  try {
+    await context.addInitScript(() => localStorage.setItem('paracosm-theme', 'dark'));
+    const page = await context.newPage();
+    await page.goto('/sim');
+    await page.getByRole('button', { name: 'Reject all', exact: true }).click();
+    const part = page.locator(builderRegion);
+    const field = part.getByRole('textbox', { name: 'Brief', exact: true });
+    await field.fill(brief.slice(0, 40));
+    await expect(part.getByTestId('seed-min-note')).toHaveText('At least 200 characters. 160 to go.');
+    await field.fill(brief);
+    await context.setOffline(true);
+    await expect(part.getByRole('button', { name: 'Compile', exact: true })).toBeDisabled();
+    await expect(part.getByText('Compile when you are back online.', { exact: true })).toBeVisible();
+    await expect(field).toHaveValue(brief);
+    await context.setOffline(false);
+    await expect(part.getByRole('button', { name: 'Compile', exact: true })).toBeEnabled();
+    await part.getByRole('tab', { name: 'PDF', exact: true }).click();
+    const file = part.locator('input[type=file]');
+    await file.setInputFiles({
+      name: 'oversize.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(14 * 1024 * 1024),
+    });
+    await expect(part.getByRole('alert')).toHaveText('This PDF is 14 MB; the most is 10 MB.');
+    await file.setInputFiles({ name: 'brief.docx', mimeType: 'application/octet-stream', buffer: Buffer.from('brief') });
+    await expect(part.getByRole('alert')).toHaveText('This file is not a PDF. Choose a PDF, or paste its text into Write.');
+
+    await page.route('**/api/quickstart/fetch-seed', route => route.fulfill({
+      status: 422, json: { error: 'This page could not be read.' },
+    }));
+    await part.getByRole('tab', { name: 'Link', exact: true }).click();
+    await part.getByRole('textbox', { name: 'Public link' }).fill('https://example.org/report');
+    await part.getByRole('button', { name: 'Fetch', exact: true }).click();
+    await expect(part.getByRole('alert')).toHaveText('This page could not be read. Paste the page’s text into Write.');
+    await part.getByRole('button', { name: 'Open Write', exact: true }).click();
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue(brief);
+  } finally {
+    await context.close();
+  }
+});
+
+test('Stop waiting keeps the job and Start stays separate from Compile', async ({ browser }, info) => {
+  const context = await browser.newContext({
+    baseURL: SERVER,
+    viewport: { width: 1440, height: 900 },
+    extraHTTPHeaders: { 'x-real-ip': `192.0.2.${180 + info.retry}` },
+  });
+  let release = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  try {
+    await context.addInitScript(() => localStorage.setItem('paracosm-theme', 'dark'));
+    const page = await context.newPage();
+    await page.route(`**${COMPILE}/status`, async route => {
+      await held;
+      await route.continue().catch(() => undefined);
+    });
+    let starts = 0;
+    page.on('request', request => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname === COMPILE) starts++;
+    });
+    await page.goto('/sim');
+    await page.getByRole('button', { name: 'Reject all', exact: true }).click();
+    const part = page.locator(builderRegion);
+    await part.getByRole('textbox', { name: 'Brief', exact: true }).fill(brief + brief.slice(0, 98));
+    await expect(part.getByText('Compiling does not use your free run.', { exact: true })).toBeVisible();
+    const poll = page.waitForRequest(request => new URL(request.url()).pathname === `${COMPILE}/status`);
+    const compile = part.getByRole('button', { name: 'Compile', exact: true });
+    await compile.click();
+    await poll;
+    await expect(page.getByTestId('start-key')).toBeDisabled();
+    await expect(page.getByTestId('start-held')).toContainText('Compiling your brief. Load the new scenario when it is ready');
+    const progress = part.getByRole('region', { name: 'Compile progress' });
+    const stylesFor = (locator: typeof progress) => locator.evaluateAll(elements => elements.map(element => {
+      const style = getComputedStyle(element);
+      return { face: style.fontFamily, size: style.fontSize, weight: style.fontWeight };
+    }));
+    await expect(progress.getByRole('heading', { level: 3 })).toBeVisible();
+    await expect(progress.getByRole('listitem')).toHaveCount(3);
+    const headingStyles = [];
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const [heading] = await stylesFor(progress.getByRole('heading'));
+      headingStyles.push(heading);
+      expect(heading).toEqual({ face: expect.stringMatching(/^["']?Inter["']?(?:,|$)/), size: '18px', weight: '600' });
+      expect(await stylesFor(progress.getByRole('listitem'))).toEqual([heading, heading, heading]);
+      expect(await stylesFor(progress.locator('p, time'))).toEqual(Array.from({ length: 2 }, () => ({
+        face: expect.stringMatching(/^["']?JetBrains Mono["']?(?:,|$)/), size: '15px', weight: '400',
+      })));
+    }
+    await part.getByRole('button', { name: 'Stop waiting', exact: true }).click();
+    await expect(part.getByText('Press Compile again within 10 minutes to pick up its result.', { exact: true })).toBeVisible();
+    release();
+    await compile.click();
+    const result = part.getByRole('region', { name: 'Compiled scenario' });
+    await expect(result.getByRole('heading', { level: 3 })).toBeVisible({ timeout: 15_000 });
+    expect(await stylesFor(result.getByRole('heading'))).toEqual([headingStyles[0]]);
+    expect(headingStyles[1]).toEqual(headingStyles[0]);
+    expect(starts).toBe(1);
+    const limits = await (await page.request.get('/rate-limit')).json();
+    expect(limits).toMatchObject({ remaining: 1, compile: { remaining: 4 } });
+  } finally {
+    release();
+    await context.close();
+  }
+});
 
 test('the builder stays in place while the selected scenario is loading', async ({ browser }) => {
   const context = await browser.newContext({ baseURL: SERVER, viewport: { width: 390, height: 844 } });
