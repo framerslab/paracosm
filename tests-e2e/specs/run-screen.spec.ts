@@ -920,10 +920,25 @@ test('Watch announces a missing replay and returns to Run without it', async ({ 
 });
 
 async function expectReleaseLayout(page: Page, width: number) {
+  // Resize and text zoom change which rows are visible and trigger new
+  // measurements in the scrollers. Let the new layout paint before testing it.
+  await settle(page.locator('body'));
   expect.soft(await page.evaluate(() => document.documentElement.scrollWidth), 'document width').toBeLessThanOrEqual(width);
   expect.soft(await rowsOnOneRow(page)).toEqual([]);
   const rows = page.locator('[data-fade-start]:visible, [data-watch-play-keys]:visible, [data-watch-run-keys]:visible');
-  for (const row of await rows.all()) {
+  const rowIds = await rows.evaluateAll(nodes => {
+    for (const old of document.querySelectorAll('[data-watch-layout-check]')) {
+      old.removeAttribute('data-watch-layout-check');
+    }
+    return nodes.map((node, i) => {
+      const id = String(i);
+      node.setAttribute('data-watch-layout-check', id);
+      return id;
+    });
+  });
+  for (const id of rowIds) {
+    // Keep measuring the same row while focus and scrolling affect the layout.
+    const row = page.locator(`[data-watch-layout-check="${id}"]`);
     const { name, centres, overflow } = await row.evaluate(node => ({
       name: node.getAttribute('aria-label') ?? node.className,
       centres: Array.from(node.children)
@@ -1996,7 +2011,7 @@ async function releaseFigureReadings(
 test('the scenario figures compare both recorded histories', async ({ browser }, info) => {
   test.setTimeout(180_000);
   for (const [index, look] of looks.entries()) {
-    const { page, context, runKey } = await openPair(browser, host, 390, look, 415 + index + info.retry * 4, 'reduce', false, true);
+    const { page, context, runKey } = await openPair(browser, host, 390, look, 480 + index + info.retry * 2, 'reduce', false, true);
     const line = page.getByRole('slider', { name: 'Run line' });
     const first = (turn: number) => page.getByRole('list', { name: `Aria Chen’s figures at turn ${turn}` });
     const figure = (turn: number, id: string) => first(turn).locator(`[data-figure="${id}"]`);
