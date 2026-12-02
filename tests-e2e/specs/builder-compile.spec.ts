@@ -214,6 +214,88 @@ test('the sixth compile is refused with a saved key and no key offer', async ({ 
   }
 });
 
+test('stream updates leave the mounted Run builder alone on Watch', async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: SERVER });
+  try {
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      interface Fiber {
+        stateNode: unknown;
+        flags: number;
+        child: Fiber | null;
+        sibling: Fiber | null;
+      }
+
+      const NativeEventSource = window.EventSource;
+      let stream: EventSource | undefined;
+      window.EventSource = class extends NativeEventSource {
+        constructor(url: string | URL, init?: EventSourceInit) {
+          super(url, init);
+          if (new URL(url, location.href).pathname === '/events') stream = this;
+        }
+      };
+
+      function runPanel(fiber: Fiber | null): Fiber | null {
+        for (let node = fiber; node; node = node.sibling) {
+          if (node.stateNode instanceof HTMLElement && node.stateNode.id === 'tabpanel-quickstart') return node;
+          const found = runPanel(node.child);
+          if (found) return found;
+        }
+        return null;
+      }
+
+      let measured: { commits: number; renders: number } | undefined;
+      // React DevTools receives production commits. The Run panel's child is
+      // QuickstartView, and PerformedWork is set when React invokes it.
+      const performedWork = 1;
+      Object.assign(window, {
+        __REACT_DEVTOOLS_GLOBAL_HOOK__: {
+          supportsFiber: true,
+          inject: () => 1,
+          onCommitFiberRoot: (_id: number, root: { current: Fiber }) => {
+            const builder = runPanel(root.current)?.child;
+            if (!measured || !builder) return;
+            measured.commits++;
+            if (builder.flags & performedWork) measured.renders++;
+          },
+        },
+        measureBuilderWhileStreaming: async () => {
+          if (!stream || stream.readyState !== NativeEventSource.OPEN) throw new Error('Run stream is unavailable');
+          measured = { commits: 0, renders: 0 };
+          for (let sequence = 0; sequence < 200; sequence++) {
+            stream.dispatchEvent(new MessageEvent('status', {
+              data: JSON.stringify({ phase: 'starting', sequence }),
+            }));
+            // Give the dashboard a commit between packets, as on a replay.
+            await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+          }
+          const result = measured;
+          measured = undefined;
+          return result;
+        },
+      });
+    });
+
+    await page.goto('/sim');
+    const draft = page.getByRole('textbox', { name: 'Brief', exact: true });
+    await draft.fill(brief);
+    await openTab(page, 'sim');
+    await expect(page.locator('#main-content')).toHaveAttribute('data-run-connection', 'connected');
+    await expect(page.locator('#tabpanel-quickstart')).toBeHidden();
+
+    const counts = await page.evaluate(() => (window as Window & {
+      measureBuilderWhileStreaming(): Promise<{ commits: number; renders: number }>;
+    }).measureBuilderWhileStreaming());
+    expect(counts.commits).toBeGreaterThanOrEqual(200);
+    expect(counts.renders).toBeLessThanOrEqual(2);
+
+    await openTab(page, 'quickstart');
+    await expect(draft).toHaveValue(brief);
+  } finally {
+    await context.close();
+  }
+});
+
 for (const ownKey of [true, false] as const) {
   test(`Watch compares all 24 actors from the compiled scenario on ${ownKey ? 'a visitor key' : 'server keys'}`, async ({ browser }) => {
     const context = await browser.newContext({ baseURL: 'http://127.0.0.1:3487' });
@@ -229,7 +311,12 @@ for (const ownKey of [true, false] as const) {
       await expect(compare).toBeVisible({ timeout: 30_000 });
       await openTab(page, 'quickstart');
       await openTab(page, 'sim');
+      const runRead = page.waitForResponse(response =>
+        response.request().method() === 'GET' && /^\/api\/v1\/runs\/[^/]+$/.test(new URL(response.url()).pathname));
       await compare.click();
+      const run = await runRead;
+      expect(run.status()).toBe(200);
+      expect(await run.json()).toMatchObject({ record: { bundleId: expect.any(String) } });
       const dialog = page.getByRole('dialog', { name: /Compare bundle.*24 actors/ });
       await expect(dialog.getByText('Harbour leader 24', { exact: true })).toBeVisible();
       await expect(dialog.getByText('Harbour leader 1', { exact: true })).toBeVisible();
