@@ -143,6 +143,8 @@ test('one turn compares the two decisions while they arrive', async ({ browser }
         const watch = page.locator('#tabpanel-sim');
         await release(page, runKey, 'crisis');
         await expect(watch.getByRole('region', { name: 'Turn 1 of 6', exact: true })).toBeVisible();
+        const turnHeadings = watch.getByRole('region', { name: 'Turn 1 of 6', exact: true }).getByRole('heading');
+        await expect(turnHeadings.first()).toHaveText(/Turn 1 of 6/);
         await expect(watch.getByText('Crisis 3 of 3', { exact: true })).toBeVisible();
         await expect(watch.getByText('Deciding…', { exact: true }).first()).toBeVisible();
         await release(page, runKey, 'departments');
