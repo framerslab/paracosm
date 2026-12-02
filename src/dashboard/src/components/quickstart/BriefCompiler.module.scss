@@ -89,13 +89,16 @@
 
 .tabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, auto));
   border-block-end: var(--brief-rule) solid var(--edge-control);
   margin-block: calc(var(--brief-gap) / 2) var(--brief-gap);
 
   button, button:disabled {
     border: 0;
     border-radius: 0;
+    padding-inline: 0;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
     border-block-end: calc(var(--brief-rule) * 3) solid transparent;
     background: transparent;
     font-weight: 400;
@@ -119,6 +122,17 @@
   gap: calc(var(--brief-gap) / 2);
 }
 
+.exampleScroller {
+  padding-inline: calc(var(--brief-rule) * 4);
+
+  > button {
+    border-color: var(--edge-control);
+    font: 600 var(--font-read-body)/1.4 var(--sans);
+
+    &:disabled { opacity: 1; }
+  }
+}
+
 .exampleRow button {
   min-inline-size: calc(var(--font-read) * 8);
 }
@@ -133,7 +147,11 @@
   gap: calc(var(--brief-gap) / 2);
   min-inline-size: 0;
 
-  button { flex: 1; }
+  button {
+    flex: 1;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
 }
 
 .fieldMeta {

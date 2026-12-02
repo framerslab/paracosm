@@ -39,23 +39,6 @@ const TwinCard = lazyTab<InterventionDemoCardProps, 'InterventionDemoCard'>(
 const TWIN_HEADING = 'Digital twin';
 const TWIN_LEAD = 'Test one change on one person or organisation and read how they respond, turn by turn.';
 
-/** Shape returned by /api/quickstart/ground-scenario, surfaced to the
- *  Quickstart progress panel so the Research stage card can render
- *  real citation events instead of the legacy "folded into compile"
- *  placeholder. */
-export type GroundingSummary =
-  | { skipped: true; reason: string }
-  | {
-      citations: Array<{
-        query: string;
-        sources: Array<{ title: string; link: string; domain: string; provider?: string }>;
-      }>;
-      totalSources: number;
-      durationMs: number;
-      providersUsed?: string[];
-      providersFailed?: Array<{ provider: string; reason: string }>;
-    };
-
 export interface QuickstartViewProps {
   entry: RunEntry | null;
   /** The Run tab's section the page shows, and the choice of another: the tab row's. */

@@ -311,7 +311,7 @@ export function BriefCompiler({ brief, link, payer, size, locked, onBrief, onLin
           <div className={styles.examples}>
             <h3 className={styles.heading}>Examples</h3>
             <OneRowScroller label="examples" className={styles.exampleScroller} rowClassName={styles.exampleRow}>
-              {QUICKSTART_TEMPLATES.map((example, index) => <button type="button" key={example.id} disabled={held}
+              {QUICKSTART_TEMPLATES.map((example, index) => <button type="button" key={example.id} data-brief-example disabled={held}
                 aria-pressed={brief === example.seedText} onClick={() => {
                   if (brief) setUndo({ brief, link, pdf, title: linkTitle });
                   replace({ brief: example.seedText });
@@ -336,7 +336,7 @@ export function BriefCompiler({ brief, link, payer, size, locked, onBrief, onLin
                 }
               }} onChange={event => { invalidate(); setUndo(null); onBrief(event.target.value); }} />
             <div className={styles.fieldMeta}>
-              {domain?.ok && <span title={linkTitle}>From {domain.url.hostname}</span>}
+              {domain?.ok && <span><span>From {domain.url.hostname}</span>{linkTitle && <><br />{linkTitle}</>}</span>}
               {pdf && brief && <span>From {pdf}, the first 50 KB of its text</span>}
               <span id={`${id}-count`} className={styles.data}>{brief.length.toLocaleString('en-US')} / 50,000</span>
             </div>
@@ -410,11 +410,11 @@ export function BriefCompiler({ brief, link, payer, size, locked, onBrief, onLin
           </section>}
         </div>
       </div>
-      {scenario && read && <ScenarioDetailDrawer scenario={{
+      <ScenarioDetailDrawer scenario={scenario && read ? {
         id: scenario.id, name: scenario.labels.name, description: scenario.labels.summary,
         source: 'compiled', seedText: brief, departments: scenario.departments.length,
-      }} showRun={false} onRunScenario={() => undefined} onClose={() => setRead(false)}
-        recipe={{ actorCount: size, seedText: brief, domainHint: field, sourceUrl: link, scenarioId: scenario.id, compiledScenario: scenario }} />}
+      } : null} showRun={false} onRunScenario={() => undefined} onClose={() => setRead(false)}
+        recipe={scenario ? { actorCount: size, seedText: brief, domainHint: field, sourceUrl: link, scenarioId: scenario.id, compiledScenario: scenario } : undefined} />
     </section>
   );
 }
