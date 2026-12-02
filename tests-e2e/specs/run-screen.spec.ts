@@ -293,7 +293,7 @@ test('one playhead follows the pair from Watch into Viz', async ({ browser }, in
     await expect(mark(3)).toHaveAttribute('title', 'Turn 3, 2051: Dust Season');
     await expect(mark(3)).toHaveAttribute('data-ai-generated', 'true');
     await expect(fields(watch, 3)).toHaveCount(2);
-    await expect(watch.getByRole('region', { name: 'Leader statistics' }).getByText('430', { exact: true })).toBeVisible();
+    await expect(watch.getByRole('list', { name: 'Aria Chen’s figures at turn 3' }).getByText('430 kW', { exact: true })).toBeVisible();
 
     await key('Pause').click();
     await expect(key('Play')).toBeVisible();
@@ -315,7 +315,7 @@ test('one playhead follows the pair from Watch into Viz', async ({ browser }, in
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await expect(watch.getByText('Turn 3: Ration the water for the greenhouse.', { exact: true }).first()).toBeVisible();
     await expect(fields(watch, 3)).toHaveCount(2);
-    await expect(watch.getByRole('region', { name: 'Leader statistics' }).getByText('430', { exact: true })).toBeVisible();
+    await expect(watch.getByRole('list', { name: 'Aria Chen’s figures at turn 3' }).getByText('430 kW', { exact: true })).toBeVisible();
 
     await openTab(page, 'viz');
     await expect(fields(page.locator('#tabpanel-viz'), 3)).toHaveCount(2);
@@ -944,7 +944,7 @@ for (const [lookIndex, look] of looks.entries()) {
     test(`captures the pair at ${width}px in ${look}`, async ({ browser }, info) => {
       test.setTimeout(120_000);
       let visitor = 190 + lookIndex * 24 + widthIndex * 12 + info.retry * 4;
-      const sides = process.env.WATCH_BASE_DIST ? ['before', 'after'] as const : ['after'] as const;
+      const sides = process.env.WATCH_BASE_DIST && !process.env.WATCH_PAIR_B_PICTURES ? ['before', 'after'] as const : ['after'] as const;
       for (const side of sides) {
         const prior = side === 'before';
         const origin = prior ? base : host;
@@ -1126,10 +1126,11 @@ async function releaseVerdict(page: Page, runKey: string, verdict: Record<string
 }
 
 /** This release's working pictures, beside P11a's. */
-async function captureVerdict(page: Page, name: string) {
-  const dir = `${verdictPictures}/after`;
+async function captureVerdict(page: Page, name: string, side: 'before' | 'after' = 'after', subject?: Locator) {
+  const dir = `${verdictPictures}/${side}`;
   await expect(page.getByRole('status', { name: 'Notifications' }).getByRole('button', { name: 'Dismiss' }))
     .toHaveCount(0, { timeout: 16_000 });
+  if (subject) await subject.scrollIntoViewIfNeeded();
   await mkdir(dir, { recursive: true });
   await page.mouse.move(0, 0);
   await settle(page.locator('body'));
@@ -1778,3 +1779,174 @@ test('one colony retries its missing roster and keeps the other colony readable'
     }
   }
 });
+
+async function releaseFigureReadings(
+  page: Page, runKey: string, turn: number, readings: Array<Record<string, number> | null>,
+) {
+  const response = await page.request.post('/__watch_frames', {
+    params: { runKey, phase: 'figures', turn, readings: JSON.stringify(readings) },
+  });
+  expect(response.status()).toBe(204);
+}
+
+test('the scenario figures compare both recorded histories', async ({ browser }, info) => {
+  test.setTimeout(180_000);
+  for (const [index, look] of looks.entries()) {
+    const { page, context, runKey } = await openPair(browser, host, 390, look, 415 + index + info.retry * 4, 'reduce', false, true);
+    const line = page.getByRole('slider', { name: 'Run line' });
+    const first = (turn: number) => page.getByRole('list', { name: `Aria Chen’s figures at turn ${turn}` });
+    const figure = (turn: number, id: string) => first(turn).locator(`[data-figure="${id}"]`);
+    try {
+      await expect(figure(0, 'population')).toContainText('at the start');
+      const readings = (population: number, morale: number, power?: number) => ({
+        population, morale, foodMonthsReserve: 24.9, infrastructureModules: 7, scienceOutput: 0,
+        ...(power === undefined ? {} : { powerKw: power }),
+      });
+      await releaseFigureReadings(page, runKey, 1, [readings(30, .70, 400), readings(30, .70, 400)]);
+      await releaseFigureReadings(page, runKey, 2, [readings(31, .72), readings(31, .69, 410)]);
+      await releaseFigureReadings(page, runKey, 3, [readings(29, .71), null]);
+      await expect(line).toHaveAttribute('aria-valuenow', '3');
+      await expect(figure(3, 'population')).toContainText('29');
+      await expect(figure(3, 'population')).toContainText('Dietrich Voss: n/a');
+      await releaseFigureReadings(page, runKey, 3, [null, readings(31, .69)]);
+      await releaseFigureReadings(page, runKey, 4, [readings(28, .75, 410), readings(31, .68, 410)]);
+      await expect(first(4).getByRole('listitem')).toHaveCount(6);
+      await expect(figure(4, 'population')).toContainText('28');
+      await expect(figure(4, 'population')).toContainText('down 1');
+      await expect(figure(4, 'morale')).toContainText('75%');
+      await expect(figure(4, 'morale')).toContainText('up 4\u00a0points');
+      await expect(figure(4, 'foodMonthsReserve')).toContainText('24.9\u00a0months');
+      await expect(figure(4, 'scienceOutput')).toContainText('0');
+      await expect(figure(4, 'scienceOutput').getByText('higher', { exact: true })).toHaveCount(0);
+      await expect(figure(4, 'powerKw')).toContainText('up 10');
+      await expect(figure(4, 'powerKw').locator('[data-chart-line="1"]')).toHaveAttribute('data-turns', '0 1 | 4');
+      const morale = figure(4, 'morale').getByRole('img', {
+        name: /Morale by turn: 1 Aria Chen .*70, 72, 71, 75; 2 Dietrich Voss .*70, 69, 69, 68/,
+      });
+      await expect(morale).toBeVisible();
+      await expect(morale.locator('[data-chart-line="1"]')).toHaveAttribute('data-pattern', 'solid');
+      await expect(morale.locator('[data-chart-line="2"]')).toHaveAttribute('data-pattern', 'dashed');
+      await page.getByRole('tab', { name: /Dietrich Voss/ }).click();
+      const other = page.getByRole('list', { name: 'Dietrich Voss’s figures at turn 4' });
+      await expect(other.locator('[data-figure="morale"]')).toContainText('Aria Chen: 75%');
+      await expect(other.locator('[data-chart-line="2"]').first()).toHaveAttribute('data-pattern', 'solid');
+      await expect(other.locator('[data-chart-line="1"]').first()).toHaveAttribute('data-pattern', 'dashed');
+      await captureVerdict(page, `figures-place-2-${look}`, 'after', other);
+      await context.setOffline(true);
+      await line.locator('[data-run-mark="3"]').click();
+      await expect(other).toHaveCount(0);
+      await expect(page.getByText('This run did not send Power.', { exact: true })).toBeVisible();
+      await context.setOffline(false);
+
+      for (const width of [320, 600, 1100, 1440]) {
+        await page.setViewportSize({ width, height: pictureHeight(width) });
+        await expectReleaseLayout(page, width);
+      }
+      const tabs = page.getByRole('tablist', { name: 'Chart a figure' });
+      const moraleTab = tabs.getByRole('tab', { name: /^Morale,/ });
+      await moraleTab.click();
+      await expect(moraleTab).toHaveAttribute('aria-selected', 'true');
+      await moraleTab.press('ArrowRight');
+      await expect(tabs.getByRole('tab', { name: /^Food Reserve,/ })).toBeFocused();
+      await expect(page.getByRole('img', { name: /^Food Reserve by turn:/ })).toBeVisible();
+      await line.locator('[data-run-mark="1"]').click();
+      await expect(page.getByRole('img', { name: /^Food Reserve by turn:/ })).toBeVisible();
+      await expect(figure(1, 'population')).toContainText('30');
+      await captureVerdict(page, `figures-playing-${look}`, 'after', page.getByTestId('pair-figures'));
+      await page.setViewportSize({ width: 320, height: 844 });
+      if (look === 'light') await scaleText(page, 2);
+      await expectReleaseLayout(page, 320);
+    } finally {
+      await context.setOffline(false);
+      await page.request.post('/clear');
+      await context.close();
+    }
+  }
+});
+
+test('Watch uses its run’s bundled, compiled and extended scenario headers', async ({ browser }, info) => {
+  test.setTimeout(240_000);
+  const cases = [
+    ['mars-genesis', 'mars'], ['lunar-outpost', 'lunar'], ['deep-ocean-station', 'submarine'],
+    ['corporate-quarterly', 'corporate-quarterly'], ['atlas-lab', 'atlas-lab'],
+    ['dual-superintelligence-council', 'dual-superintelligence-council'], ['t2d-glp1-protocol', 't2d-glp1-protocol'],
+    ['watch-orchard', ''], ['watch-eight-figures', ''],
+  ] as const;
+  for (const [index, [id, file]] of cases.entries()) {
+    const { page, context, runKey } = await openPair(browser, host, 1440, 'dark', 430 + index + info.retry * 12, 'reduce', true, false, id);
+    try {
+      const payload = await (await page.request.get('/scenario')).json();
+      const headers = payload.ui.headerMetrics as Array<{ id: string; format: string; max?: number; initial?: number; label?: string; unit?: string }>;
+      expect(headers).toHaveLength(id === 'watch-orchard' ? 4 : id === 'watch-eight-figures' ? 8 : 6);
+      if (file) {
+        const source = JSON.parse(await readFile(new URL(`../../scenarios/${file}.json`, import.meta.url), 'utf8'));
+        expect(headers.map(({ id: metricId, label, unit }) => [metricId, label, unit]))
+          .toEqual(source.ui.headerMetrics.map(({ id: metricId }: { id: string }) =>
+            [metricId, source.world.metrics[metricId]?.label, source.world.metrics[metricId]?.unit]));
+      }
+      const values = Object.fromEntries(headers.map((metric, index) => [
+        metric.id, metric.format !== 'percent' ? index + 1 : (metric.max ?? metric.initial ?? 1) <= 1 ? .75 : 72,
+      ]));
+      await releaseFigureReadings(page, runKey, 1, [values, values]);
+      const lists = page.getByRole('list', { name: /figures at turn 1/ });
+      const rows = lists.first().getByRole('listitem');
+      await expect(rows).toHaveCount(Math.min(headers.length, 6));
+      for (const [i, metric] of headers.slice(0, 6).entries()) {
+        const value = values[metric.id];
+        const text = metric.format === 'percent'
+          ? `${value === .75 ? 75 : 72}%`
+          : `${value}${metric.unit === '%' ? '%' : metric.unit ? `\u00a0${metric.unit}` : ''}`;
+        await expect(rows.nth(i)).toHaveAttribute('data-figure', metric.id);
+        await expect(rows.nth(i).getByText(text, { exact: true })).toBeVisible();
+      }
+      if (id === 'watch-eight-figures') {
+        const reports = page.getByRole('link', { name: '2 more in Reports' });
+        await expect(reports).toBeVisible();
+        await reports.click();
+        await expect(page).toHaveURL(/[?&]tab=reports\b/);
+      }
+    } finally {
+      await page.request.post('/clear');
+      await context.close();
+    }
+  }
+});
+
+for (const [lookIndex, look] of looks.entries()) {
+  for (const [widthIndex, width] of pictureWidths.entries()) {
+    test(`captures paired figures at ${width}px in ${look}`, async ({ browser }, info) => {
+      test.skip(!process.env.WATCH_PAIR_B_PICTURES, 'The matched pair figures are captured on the pair comparison branch.');
+      test.setTimeout(140_000);
+      let visitor = 460 + lookIndex * 16 + widthIndex * 8 + info.retry * 2;
+      for (const side of ['before', 'after'] as const) {
+        const before = side === 'before';
+        const { page, context, runKey } = await openPair(browser, before ? base : host, width, look, visitor++, 'reduce', false, true);
+        try {
+          await paintTurn3(page, runKey);
+          const figures = before ? page.getByRole('region', { name: 'Leader statistics' }) : page.getByTestId('pair-figures');
+          await expect(figures).toBeVisible();
+          const watching = page.locator('#tabpanel-sim');
+          await captureVerdict(page, `watch-playing-${look}`, side);
+          if (width === 390) {
+            await page.getByRole('tab', { name: /Dietrich Voss/ }).click();
+            await expect(watching.getByRole('img', { name: /Dietrich Voss.s colony at turn 3/i })).toBeVisible();
+            await captureVerdict(page, `watch-playing-place-2-${look}`, side, watching.getByTestId('watch-grid-panel').filter({ visible: true }));
+          }
+          await captureVerdict(page, `watch-figures-${look}`, side, figures);
+          for (let turn = 4; turn <= 6; turn++) await releaseTurn(page, runKey, turn);
+          await releaseVerdict(page, runKey, {
+            winner: 'A', winnerName: pairNames[0], scores: winScores, decidingTurn: 3, reasoning: judgeReasoning,
+          });
+          const outcome = before
+            ? page.getByRole('heading', { name: 'Stored water protected the colony.' }).first()
+            : watching.getByRole('heading', { name: 'Aria Chen wins.', exact: true });
+          await expect(outcome).toBeVisible();
+          await captureVerdict(page, `watch-verdict-${look}`, side, outcome);
+        } finally {
+          await page.request.post('/clear');
+          await context.close();
+        }
+      }
+    });
+  }
+}

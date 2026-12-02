@@ -180,7 +180,7 @@ jobs:
         run: npx playwright test tests-e2e/specs/full-prompt.spec.ts --project=chromium-desktop
 
       - name: Check out the pair run screen base
-        if: ${{ !cancelled() && github.head_ref == 'feat/sim-run-screen-a' && steps.install-playwright.outcome == 'success' }}
+        if: ${{ !cancelled() && (github.head_ref == 'feat/sim-run-screen-a' || github.head_ref == 'feat/sim-run-screen-b') && steps.install-playwright.outcome == 'success' }}
         id: watch-base
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -200,6 +200,7 @@ jobs:
       - name: Pair run screen
         if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
         env:
+          WATCH_PAIR_B_PICTURES: ${{ github.head_ref == 'feat/sim-run-screen-b' && '1' || '' }}
           WATCH_BASE_DIST: ${{ steps.build-watch-base.outcome == 'success' && format('{0}/watch-base/src/dashboard/dist', github.workspace) || '' }}
         run: npx playwright test tests-e2e/specs/run-screen.spec.ts --project=chromium-desktop
 
@@ -208,6 +209,8 @@ jobs:
         run: |
           mkdir -p test-pictures/sim-first-screen/run-screen-a
           cp -R test-pictures/run-screen-a/. test-pictures/sim-first-screen/run-screen-a/
+          mkdir -p test-pictures/sim-first-screen/run-screen-b
+          cp -R test-pictures/run-screen-b/. test-pictures/sim-first-screen/run-screen-b/
 
       - name: Upload pair run screen pictures
         if: always()
@@ -523,7 +526,7 @@ jobs:
           retention-days: 14
 
       - name: Compare the published pair pictures
-        if: ${{ success() && steps.build-watch-base.outcome == 'success' }}
+        if: ${{ success() && github.head_ref == 'feat/sim-run-screen-a' && steps.build-watch-base.outcome == 'success' }}
         env:
           WATCH_COMPARE_PICTURES: '1'
         run: npx playwright test tests-e2e/specs/run-screen.spec.ts --project=chromium-desktop --grep 'compares the published pair pictures'

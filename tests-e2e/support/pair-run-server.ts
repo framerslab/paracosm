@@ -19,7 +19,7 @@ import { createMarsServer } from '../../src/server/server-app.js';
 import { createNoopRunHistoryStore } from '../../src/server/stores/run-history.js';
 
 import type { CreateMarsServerOptions } from '../../src/server/server-app.js';
-import { installWatchMedicalScenario, watchPairFrames, watchPairResult, watchPairVerdict } from './watch-pair-frames.js';
+import { installWatchFigureScenarios, installWatchMedicalScenario, watchPairFrames, watchPairResult, watchPairVerdict } from './watch-pair-frames.js';
 
 const port = Number(process.env.PORT ?? 3458);
 const scripted = process.env.WATCH_PAIR === '1';
@@ -35,7 +35,10 @@ interface ScriptedRun {
 let live: ScriptedRun | undefined;
 
 const appDir = mkdtempSync(join(tmpdir(), 'paracosm-e2e-pair-run-'));
-if (scripted) installWatchMedicalScenario(appDir);
+if (scripted) {
+  installWatchMedicalScenario(appDir);
+  installWatchFigureScenarios(appDir);
+}
 
 const server = createMarsServer({
   env: {
@@ -104,6 +107,14 @@ if (scripted) {
               continue;
             }
             run.broadcast('sim', event, event.leader);
+          }
+        } else if (phase === 'figures') {
+          const readings = JSON.parse(url.searchParams.get('readings') ?? '[]') as Array<Record<string, number> | null>;
+          for (const event of watchPairFrames(run.names, 'decisions', turn)) {
+            if (event.type === 'turn_done') {
+              const metrics = readings[run.names.indexOf(event.leader)];
+              if (metrics) run.broadcast('sim', { ...event, data: { ...event.data, metrics } }, event.leader);
+            }
           }
         } else if (phase === 'result-first' || phase === 'result-second') {
           const leader = run.names[phase === 'result-first' ? 0 : 1];

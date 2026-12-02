@@ -1,5 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { DraftScenarioSchema } from '../../src/engine/compiler/compile-from-seed.js';
+import { seedDraftToScenarioJson } from '../../src/engine/compiler/seed-draft-world.js';
 import type { RunArtifact } from '../../src/engine/schema/index.js';
 import { crewOf, framesToSimEvents, leaderTurn, systemsSnapshot } from './run-frames.js';
 
@@ -16,6 +18,26 @@ export function installWatchMedicalScenario(directory: string): void {
       directorInstructions: '', departments: {}, postureRules: [], fingerprintAxes: [], politics: {}, reactionTemplate: '',
     },
   }));
+}
+
+export function installWatchFigureScenarios(directory: string): void {
+  const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
+  const draft = DraftScenarioSchema.parse(read('../../tests/fixtures/compiler/draft-orchard-with-tables.json'));
+  const { scenario } = seedDraftToScenarioJson(draft);
+  writeFileSync(join(directory, 'watch-orchard.json'), JSON.stringify({
+    ...scenario,
+    id: 'watch-orchard',
+    dataDrivenHooks: {
+      directorInstructions: '', departments: {}, postureRules: [], fingerprintAxes: [], politics: {}, reactionTemplate: '',
+    },
+  }));
+  const mars = read('../../scenarios/mars.json');
+  mars.id = 'watch-eight-figures';
+  mars.ui.headerMetrics.push(
+    { id: 'waterLitersPerDay', format: 'number' },
+    { id: 'pressurizedVolumeM3', format: 'number' },
+  );
+  writeFileSync(join(directory, 'watch-eight-figures.json'), JSON.stringify(mars));
 }
 
 const artifact = JSON.parse(readFileSync(
