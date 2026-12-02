@@ -12,9 +12,9 @@ const NPM_DESCRIPTION_LIMIT = 255;
 test("the package description fits npm's 255-character limit whole", () => {
   const pkg = JSON.parse(readFileSync(resolve(import.meta.dirname, '..', '..', 'package.json'), 'utf8')) as { description?: string };
   const description = pkg.description ?? '';
-  assert.match(description, /^Paracosm simulates any what-if as divergent timelines\b/);
+  assert.match(description, /^Open-source digital twin API for what-if simulation\./);
   const readme = readFileSync(resolve(import.meta.dirname, '..', '..', 'README.md'), 'utf8');
-  assert.match(readme, /<em>Paracosm simulates any what-if as divergent timelines\b/);
+  assert.match(readme, /<em>The open-source digital twin API\. Describe a person, a team or a world, change one thing, and run both futures from the same start\.<\/em>/);
   assert.ok(description.length <= NPM_DESCRIPTION_LIMIT, `the description is ${description.length} characters; npm keeps ${NPM_DESCRIPTION_LIMIT}`);
   assert.match(description, /[.!?]$/, 'the description ends on a whole sentence');
 });
