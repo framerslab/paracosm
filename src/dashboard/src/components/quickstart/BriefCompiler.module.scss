@@ -4,7 +4,6 @@
   --brief-rule: calc(var(--font-2xs) / 10);
   --brief-radius: calc(var(--font-sm) / 2);
   --brief-form: calc(var(--font-read-body) * 40);
-  --brief-examples: calc(var(--font-read) * 16);
   --brief-feedback: calc(var(--font-read-body) * 20);
   min-inline-size: 0;
   scroll-margin-block-start: var(--brief-gap);
@@ -134,8 +133,10 @@
   }
 }
 
-.exampleRow button {
-  min-inline-size: calc(var(--font-read) * 8);
+.exampleRow {
+  gap: var(--frame-gap);
+
+  button { min-inline-size: calc(var(--font-read) * 8); }
 }
 
 .exampleRow button[aria-pressed='true'] {
@@ -188,6 +189,11 @@
   overflow-wrap: anywhere;
 }
 
+@media (max-width: 1099px) {
+  // The hosted count and its explanation arrive independently of the form.
+  .feedback { min-block-size: calc(2 * var(--font-read) * 1.4 + var(--brief-gap)); }
+}
+
 .feedback > :is(.progress, .result) {
   padding-block-start: var(--brief-gap);
   border-block-start: var(--brief-rule) solid var(--edge-control);
@@ -220,6 +226,12 @@
 }
 
 @media (min-width: 1100px) {
+  .exampleRow button {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
   .panel[data-source='Write'] {
     grid-template-columns: minmax(0, var(--brief-form)) minmax(0, var(--brief-feedback));
 
@@ -236,15 +248,20 @@
 
 @media (min-width: 1440px) {
   .panel[data-source='Write'] {
-    grid-template-columns: minmax(0, var(--brief-examples)) minmax(0, 1fr) minmax(0, var(--brief-feedback));
-    .examples, .write, .feedback { grid-row: 1; }
-    .write { grid-column: 2; }
-    .feedback { grid-column: 3; }
-  }
+    grid-template-columns: minmax(0, 46%) minmax(0, 1fr);
 
-  .exampleRow {
-    flex-direction: column;
-    align-items: stretch;
+    .examples { grid-row: 1; }
+    .write {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+    }
+    .feedback {
+      grid-column: 1;
+      grid-row: 2;
+      border-inline-start: 0;
+      padding-inline-start: 0;
+    }
+    .exampleRow button { padding-inline: calc(var(--brief-gap) / 4); }
   }
 
   .controls { grid-template-columns: minmax(0, 1fr); }

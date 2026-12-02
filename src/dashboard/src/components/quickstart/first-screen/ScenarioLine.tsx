@@ -136,6 +136,7 @@ export function ScenarioLine({ size = 2, locked = false, onWrite }: ScenarioLine
           <ScenarioPickerShape
             headingClassName={styles.heading}
             shapeClassName={styles.shape}
+            showWrite={onWrite !== undefined}
             words={scenarioSentences({ n: size, turns: LOADING_FIGURES.turns, atLimit: false })}
           />
         </div>

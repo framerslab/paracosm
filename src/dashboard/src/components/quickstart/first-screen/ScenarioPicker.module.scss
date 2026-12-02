@@ -487,6 +487,8 @@ button.prompt {
 
 .writeOwn {
   --write-rule: calc(var(--font-2xs) / 10);
+  box-sizing: border-box;
+  text-align: center;
   max-inline-size: calc(var(--font-read) * 9);
   min-block-size: calc(var(--font-read-body) + var(--font-xl) + var(--font-2xs));
   padding-inline: calc(var(--font-xl) / 2);
@@ -507,6 +509,11 @@ button.prompt {
     outline: calc(2 * var(--write-rule)) solid var(--amber);
     outline-offset: calc(2 * var(--write-rule));
   }
+}
+
+.writeOwnShape {
+  border-color: transparent;
+  background: transparent;
 }
 
 @media (max-width: 390px) {
