@@ -1852,6 +1852,7 @@ test('the scenario figures compare both recorded histories', async ({ browser },
       for (let row = 0; row < 6; row++) {
         expect(await position(pairedRows.nth(row))).toEqual(await position(pairedRows.nth(row + 6)));
       }
+      expect((await position(pairedRows.nth(0))).height).toBeLessThan((await position(pairedRows.nth(3))).height);
       await expect(tabs).toHaveAccessibleName('Chart a figure');
       await moraleTab.click();
       await expect(moraleTab).toHaveAttribute('aria-selected', 'true');
