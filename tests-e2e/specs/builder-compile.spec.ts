@@ -59,10 +59,15 @@ for (const look of ['light', 'dark'] as const) {
           const boxes = await examples.evaluateAll(keys => keys.map(key => {
             const bounds = key.getBoundingClientRect();
             const row = key.parentElement!.getBoundingClientRect();
-            return { top: bounds.top, left: bounds.left, right: bounds.right, rowLeft: row.left, rowRight: row.right };
+            return {
+              top: bounds.top, left: bounds.left, right: bounds.right,
+              width: bounds.width, height: bounds.height, rowLeft: row.left, rowRight: row.right,
+            };
           }));
           for (const box of boxes) {
             expect(box.top).toBe(boxes[0].top);
+            expect(box.width).toBeGreaterThanOrEqual(120);
+            expect(box.height).toBeGreaterThanOrEqual(44);
             expect(box.left).toBeGreaterThanOrEqual(box.rowLeft);
             expect(box.right).toBeLessThanOrEqual(box.rowRight);
           }
