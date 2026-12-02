@@ -130,6 +130,7 @@ test('all three sources can compile, read, load and then run the exact world', a
       json: { text: brief + ' The public report covers evacuation traffic.', title: 'Coastal report', sourceUrl: 'https://example.org/report' },
     }));
     await page.goto('/sim');
+    await page.getByRole('button', { name: 'Reject all', exact: true }).click();
     const part = page.getByRole('region', { name: 'Make or choose a scenario' });
     const field = part.getByRole('textbox', { name: 'Brief', exact: true });
     const result = part.getByRole('region', { name: 'Compiled scenario' });

@@ -482,7 +482,7 @@ screenTest('feature 3: did not load, retry, offline', async ({ page, context }) 
       offline = true;
       await context.setOffline(true);
       await first.route?.abort('internetdisconnected');
-      await expect(root.getByRole('status')).toHaveText(OFFLINE);
+      await expect(root.getByTestId('scenario-line').getByRole('status')).toHaveText(OFFLINE);
       await expect(root.getByTestId('scenario-line').locator('[data-mark="broken-link"]')).toBeVisible();
       await expect(root.getByRole('button', { name: 'Try now' })).toBeVisible();
       await expect(activeStart(root)).toHaveCount(0);
@@ -1994,7 +1994,7 @@ screenTest('feature 10: Start on a free run', async ({ page }) => {
         await expect(notice.getByTestId('notice-after')).toHaveText(AFTER_NO_SAVED_RUN);
         // No dollar or token figure shows on a free run.
         await expect(root).not.toContainText('USD');
-        // A sample scenario's own name in the paste form's menu is no figure of a run's cost.
+        // Example names are tested separately from the run's usage.
         expect(await wordsOf(root)).not.toContain('$');
         await expect(root.getByTestId('start-estimate')).toHaveCount(0);
         await picture(page, `start-free-${size.width}-${look}`);
@@ -4059,10 +4059,10 @@ const promptKeyParts = (root: Locator) => root.evaluate((el) => {
   };
 });
 
-/** A part's words, the choices inside a menu left out: a sample scenario's own name is no figure of a run's cost. */
+/** A part's words, the scenario and brief example names left out: a sample scenario's own name is no figure of a run's cost. */
 const wordsOf = (part: Locator): Promise<string> => part.evaluate((el) => {
   const copy = el.cloneNode(true) as Element;
-  copy.querySelectorAll('option').forEach((option) => option.remove());
+  copy.querySelectorAll('option, [data-brief-example]').forEach((example) => example.remove());
   return (copy.textContent ?? '').replace(/\s+/g, ' ').trim();
 });
 
