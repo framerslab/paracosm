@@ -1475,6 +1475,7 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
       const report = page.getByRole('region', { name: 'Turn-by-turn report' });
       await report.evaluate(node => node.scrollTo({ top: 0, behavior: 'instant' }));
       await captureVerdict(page, 'reports-return-dark');
+      expect(await report.evaluate(node => node.scrollTop), 'Reports capture starts at the top').toBe(0);
       await banner.getByRole('button', { name: 'See it on Watch', exact: true }).click();
       await expect(page).toHaveURL(/[?&]tab=sim\b/);
       await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
