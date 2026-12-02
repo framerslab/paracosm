@@ -88,6 +88,8 @@
 .panelActions {
   display: flex;
   gap: var(--frame-gap);
+
+  > * { font: 400 var(--font-read)/1.4 var(--sans); }
 }
 
 .legend {

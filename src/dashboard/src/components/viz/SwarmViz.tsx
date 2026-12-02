@@ -1115,6 +1115,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     </div>
   );
   const hasSnapshots = snapsA.length > 0 || snapsB.length > 0;
+  const waitingForFirstTurn = start && state.isRunning && recordedA.length === 0 && recordedB.length === 0;
   const showAlert = !isReplay && hasSnapshots && alertToast;
 
   // Leader metadata is now resolved above so
@@ -1223,6 +1224,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
       >
         <div ref={splitPlayback ? undefined : vizBodyRef} className={styles.body} data-viz-layout="">
         <div ref={splitPlayback ? vizBodyRef : undefined} className={styles.content}>
+        {waitingForFirstTurn && <p className={styles.diffLine} role="status">Awaiting first turn snapshot.</p>}
         {hasSnapshots ? (
         <div className={isReplay && vizMode === 'pair' ? styles.replayPair : styles.firstSight}>
         {isCohort && (
