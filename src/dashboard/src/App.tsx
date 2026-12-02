@@ -1479,7 +1479,7 @@ function AppContent() {
                       onAskStop={askStop} onKeepWatching={keepWatching} onConfirmStop={confirmStop}
                       onCloseDetails={() => openRunHeadPanel(null)} />}
                   {sse.status === 'replay_not_found' ? <EmptyTab kind="watch" missingReplay /> : <SimView
-                    retryColony={sse.reconnect}
+                    retryColony={sse.runKey !== null || replaySessionId !== null ? sse.reconnect : undefined}
                     state={gameState}
                     sseStatus={sse.status}
                     openReportTurn={openReportTurn}

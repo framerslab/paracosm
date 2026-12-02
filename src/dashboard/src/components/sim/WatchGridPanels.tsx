@@ -27,6 +27,7 @@ import { useDashboardNavigation, useScenarioContext } from '../../App';
 import { createDashboardTabHref, createWatchPlaceHref } from '../../tab-routing';
 import type { RunFacts } from '../../hooks/useSSE';
 import type { GameState, LeaderInfo } from '../../hooks/useGameState';
+import { BrokenLinkMark } from '../quickstart/first-screen/marks';
 import { AiWritten } from '../shared/AiWritten';
 import { OneRowScroller } from '../shared/OneRowScroller';
 import { CohortSwarmGrid } from '../viz/CohortSwarmGrid';
@@ -141,7 +142,11 @@ export function WatchGridPanels({
         const id = actorIds[index];
         if (!id) return null;
         const snaps = histories[index];
-        const shown = snaps.at(-1);
+        const candidate = snaps.at(-1);
+        const finishedTurn = state.actors[id]?.events.some(event => event.type === 'turn_done' && event.turn === turn);
+        const failed = (!candidate || candidate.turn === 0 && turn !== undefined && turn > 0) &&
+          Boolean(finishedTurn || state.isComplete);
+        const shown = failed ? undefined : candidate;
         const leader = state.actors[id]?.leader ?? null;
         const name = leader?.name ?? id;
         const alive = shown?.cells.filter(cell => cell.alive) ?? [];
@@ -159,12 +164,10 @@ export function WatchGridPanels({
             {leader?.archetype && <AiWritten authored={leader.aiAuthorship?.fields.includes('archetype') === true}>
               <span data-type-role="label">{leader.archetype}</span>
             </AiWritten>}
-            {shown && <span data-type-role="quiet">{shown.turn === 0 ? 'Turn 0' : `T${shown.turn} · ${shown.time}${year}`}</span>}
+            {shown && <span data-type-role="label">{shown.turn === 0 ? 'Turn 0' : `T${shown.turn} · ${shown.time}${year}`}</span>}
             {shown && <span data-type-role="quiet">{figures}</span>}
           </div>
         );
-        const finishedTurn = state.actors[id]?.events.some(event => event.type === 'turn_done' && event.turn === turn);
-        const failed = !shown && Boolean(finishedTurn || state.isComplete);
         const href = createDashboardTabHref(createWatchPlaceHref(window.location.href, index), 'viz');
         return (
           <div key={id} className={styles.column} data-place={index + 1}
@@ -173,7 +176,7 @@ export function WatchGridPanels({
             <div className={styles.panel} data-testid="watch-grid-panel" data-place={index + 1}>
               <LivingSwarmGrid
                 snapshot={shown}
-                paused={paused || shown === start}
+                paused={paused || shown?.turn === 0}
                 previousSnapshot={snaps.at(-2)}
                 snapshotHistory={snaps}
                 actorName={shown ? `${name}'s colony at turn ${shown.turn}: ${figures}. Morale ${Math.round(shown.morale * 100)}%.` : `${name}'s colony, waiting for its roster.`}
@@ -193,7 +196,9 @@ export function WatchGridPanels({
             {shown && shown.turn < newest && shown.turn > 0 && <p data-type-role="quiet">
               Turn {shown.turn} on screen. Turn {newest} is the newest.
             </p>}
-            {!shown && (failed ? <p data-type-role="quiet"><span aria-hidden="true">⚠ </span>This colony could not be drawn.</p>
+            {!shown && (failed ? <p className={styles.failed} data-type-role="quiet">
+              <BrokenLinkMark /><span>This colony could not be drawn.</span>
+            </p>
               : <p data-type-role="quiet">The colony shows when turn 1 arrives.</p>)}
             {decisions?.[index]}
             <OneRowScroller label="colony actions" rowClassName={styles.panelActions}>

@@ -173,3 +173,9 @@
     display: none;
   }
 }
+
+.failed {
+  display: flex;
+  align-items: center;
+  gap: var(--frame-gap);
+}
