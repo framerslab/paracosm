@@ -812,6 +812,11 @@ for (const [stop, said, visitor] of [
     await expect(interrupted).toHaveCount(0);
     await expect(stopLine).toHaveCount(0);
     await expect(banner).toHaveCount(0);
+    // A run file dropped while the fork runs waits for the fork's end: the
+    // fork stays on screen.
+    await loadPairRecording(page, watchPairReplay(2));
+    await expect(page.getByText('A run file opens once the run on screen ends.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Stop the run', exact: true })).toBeVisible();
 
     await release(page, runKey, 'fork-complete', 3);
     await expect(page.getByText('The run is over.', { exact: true })).toBeVisible();
@@ -876,6 +881,24 @@ test('a fork of a run another tab started keeps its own provider error', async (
     // parent's, is the fork's: it shows, never taken for a repeat of the
     // parent's frame.
     await release(page, runKey, 'provider-error', 3);
+    await expect(banner).toHaveCount(1);
+
+    // Saved, the fork's file holds the fork's own stop, after its first
+    // frame, and reopens as a run the provider stopped.
+    await page.getByRole('button', { name: 'Open run actions menu' }).click();
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('menuitem', { name: 'Save', exact: true }).click(),
+    ]);
+    const saved = JSON.parse(await readFile(await download.path(), 'utf8')) as ReturnType<typeof watchPairReplay>;
+    const savedEvents = saved.events as unknown as Array<{ type: string; data?: { fork?: boolean; reason?: string } }>;
+    const forkStart = savedEvents.findIndex(event => event.type === 'status' && event.data?.fork === true);
+    expect(forkStart).toBeGreaterThanOrEqual(0);
+    expect(savedEvents.slice(forkStart).filter(event => event.type === 'sim_aborted').map(event => event.data?.reason))
+      .toEqual(['provider_error']);
+    await loadPairRecording(page, saved);
+    await expect(page.locator('#tabpanel-sim').getByRole('status')
+      .filter({ hasText: /The run stopped at turn \d+: the model provider returned an error\./ })).toHaveCount(1);
     await expect(banner).toHaveCount(1);
   } finally {
     await page.request.post('/clear');
