@@ -812,6 +812,10 @@ for (const [stop, said, visitor] of [
     await expect(interrupted).toHaveCount(0);
     await expect(stopLine).toHaveCount(0);
     await expect(banner).toHaveCount(0);
+    // The run status bar reads the fork's own state: Running, never the
+    // parent's end carried over as Complete.
+    await expect(page.getByRole('status', { name: /^Simulation status: Running\./ })).toHaveCount(1);
+    await expect(page.getByRole('status', { name: /^Simulation status: Complete\./ })).toHaveCount(0);
     // A run file dropped while the fork runs waits for the fork's end: the
     // fork stays on screen.
     await loadPairRecording(page, watchPairReplay(2));
