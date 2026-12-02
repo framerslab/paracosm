@@ -149,7 +149,8 @@
     block-size: var(--frame-target-size);
   }
 
-  [data-testid^='living-colony-field-'] {
+  div[data-testid^='living-colony-field-'] {
+    order: 0;
     --tint-color: var(--bg-deep) !important;
     --wrap-border: var(--edge-control) !important;
   }
