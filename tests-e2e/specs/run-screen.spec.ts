@@ -1457,7 +1457,8 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
       await expect(page).toHaveURL(/[?&]tab=reports\b/);
       const banner = page.getByRole('status', { name: 'Simulation verdict' });
       await expect(banner.locator('p')).toHaveText('The verdict is in: Aria Chen wins. See it on Watch.');
-      await page.getByRole('main').evaluate(main => main.parentElement?.scrollTo({ top: 0, behavior: 'instant' }));
+      const report = page.getByRole('region', { name: 'Turn-by-turn report' });
+      await report.evaluate(node => node.scrollTo({ top: 0, behavior: 'instant' }));
       await captureVerdict(page, 'reports-return-dark');
       await banner.getByRole('button', { name: 'See it on Watch', exact: true }).click();
       await expect(page).toHaveURL(/[?&]tab=sim\b/);
