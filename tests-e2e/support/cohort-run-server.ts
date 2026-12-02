@@ -39,19 +39,23 @@ process.env.PARACOSM_OUTPUT_DIR = runsDir;
 const sessionStore = openSessionStore(join(appDir, 'data', 'sessions.db'));
 const startTs = Date.parse('2026-11-16T02:00:00.000Z');
 
-for (const spec of [DOZENS, MAXIMUM, DOZENS_A7_UNREADABLE, REPORT_ONLY_PAIR, NO_FORGE_PAIR]) {
-  const events: TimestampedEvent[] = generateCohortRun(spec).map((sse, i) => ({ ts: startTs + i * 250, sse }));
-  const [first, second] = spec.namedActors ?? [];
-  await sessionStore.saveSession(events, {
-    scenarioId: marsScenario.id,
-    scenarioName: spec.label,
-    leaderA: first?.name,
-    leaderB: second?.name,
-  });
+const build = process.env.BUILDER_COMPILE_DIST;
+
+// The capture starts as a first visit. The live run below supplies its own session.
+if (!build) {
+  for (const spec of [DOZENS, MAXIMUM, DOZENS_A7_UNREADABLE, REPORT_ONLY_PAIR, NO_FORGE_PAIR]) {
+    const events: TimestampedEvent[] = generateCohortRun(spec).map((sse, i) => ({ ts: startTs + i * 250, sse }));
+    const [first, second] = spec.namedActors ?? [];
+    await sessionStore.saveSession(events, {
+      scenarioId: marsScenario.id,
+      scenarioName: spec.label,
+      leaderA: first?.name,
+      leaderB: second?.name,
+    });
+  }
 }
 
 const liveFixture = process.env.BUILDER_COHORT_FIXTURE === '1';
-const build = process.env.BUILDER_COMPILE_DIST;
 const artifactFixture = liveFixture
   ? JSON.parse(readFileSync(new URL('../../tests/fixtures/runArtifact-v0.8-turn-loop.json', import.meta.url), 'utf8'))
   : null;

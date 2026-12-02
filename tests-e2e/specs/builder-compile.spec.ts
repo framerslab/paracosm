@@ -505,11 +505,11 @@ for (const [layoutIndex, layout] of BUILDER_LAYOUTS.entries()) {
         const save = (state: typeof PICTURE_STATES[number]) =>
           captureBuilder(page, side, `${state}-${layout.width}-${look}.png`, layout, compilePictures.captures);
         const builder = page.locator(builderRegion);
+        let releaseCompile = () => {};
+        let releaseActors = () => {};
+        const holdCompile = new Promise<void>(resolve => { releaseCompile = resolve; });
         try {
-          let releaseActors = () => {};
-          let releaseCompile = () => {};
           if (before) {
-            const holdCompile = new Promise<void>(resolve => { releaseCompile = resolve; });
             await page.route('**/api/quickstart/compile-from-seed', async route => {
               const response = await route.fetch();
               await holdCompile;
@@ -533,9 +533,16 @@ for (const [layoutIndex, layout] of BUILDER_LAYOUTS.entries()) {
               delete body.redirect;
               await route.fulfill({ response, json: body });
             });
+          } else {
+            await page.route(`**${COMPILE}/status`, async route => {
+              const response = await route.fetch();
+              if ((await response.json()).status === 'done') await holdCompile;
+              await route.fulfill({ response });
+            });
           }
 
           await page.goto('/sim?size=24');
+          await expect(page.getByRole('heading', { level: 1, name: 'Mars Genesis', exact: true })).toBeVisible();
           await expect(builder).toBeVisible();
           await builderToTop(page);
           if (before) {
@@ -576,15 +583,16 @@ for (const [layoutIndex, layout] of BUILDER_LAYOUTS.entries()) {
             releaseActors();
           } else {
             await builder.getByRole('button', { name: 'Compile', exact: true }).click();
-            const source = builder.getByRole('link', { name: 'Breakwater report · research.example' }).first();
-            await expect(source).toBeVisible();
             const progress = builder.getByRole('region', { name: 'Compile progress' });
+            const source = progress.getByRole('link', { name: 'Breakwater report · research.example' });
+            await expect(source).toBeVisible();
             await expect(progress.getByRole('listitem').filter({ hasText: 'Draft the world' }))
               .toHaveCSS('list-style-type', 'disc');
             await source.scrollIntoViewIfNeeded();
             await save('write-sources');
+            releaseCompile();
             const done = builder.getByRole('region', { name: 'Compiled scenario' });
-            await expect(done.getByText(/ · 1 source$/)).toBeVisible();
+            await expect(done.getByText(/ · 1\s+source$/)).toBeVisible();
             await done.scrollIntoViewIfNeeded();
             await save('compiled');
             await done.getByRole('button', { name: 'Load it' }).click();
@@ -598,6 +606,8 @@ for (const [layoutIndex, layout] of BUILDER_LAYOUTS.entries()) {
           await builderToTop(page);
           await save('cohort-comparison');
         } finally {
+          releaseCompile();
+          releaseActors();
           await context.close();
         }
       });
