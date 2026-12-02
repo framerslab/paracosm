@@ -398,7 +398,7 @@ export function mountSiteHeader(bar, hooks) {
   // The row's key for the site page this is, About or FAQ; Contact and every other page have none.
   const ownKey = sections.find((link) => link.getAttribute('data-section') === page) || null;
   /** Whether the row shows the key of the section `id`. */
-  const rowShows = (id) => sections.some((link) => link.getAttribute('data-section') === id && shown(link));
+  const sectionInRow = (id) => sections.some((link) => link.getAttribute('data-section') === id && shown(link));
   const prev = bar.querySelector('.sh-prev');
   const next = bar.querySelector('.sh-next');
   const key = (tab) => bar.querySelector(`.sh-key[data-tab="${tab}"]`);
@@ -608,12 +608,12 @@ export function mountSiteHeader(bar, hooks) {
     // Each once: About and FAQ only while the row has folded their keys.
     for (const tab of MENU_TABS) {
       if (tab === 'chat' && !chat) continue;
-      if (tab === 'about' && rowShows('about')) continue;
+      if (tab === 'about' && sectionInRow('about')) continue;
       menu.append(tabItem(tab, MORE_TAB_LINES[tab]));
     }
     // The FAQ and Contact pages, after About.
     for (const link of SITE_PAGES) {
-      if (rowShows(link.page)) continue;
+      if (sectionInRow(link.page)) continue;
       menu.append(item('a', { href: link.href, 'aria-current': page === link.page ? 'page' : null }, link.label, link.description));
     }
     const rule = doc.createElement('div');
