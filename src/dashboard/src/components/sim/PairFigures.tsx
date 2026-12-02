@@ -62,8 +62,8 @@ function Chart({ row, names, authored, shown }: {
   const endOffset = (place: Place) => {
     const upper = ends[0] === place;
     return upper
-      ? Math.min(endpoint(place), endpoint(ends[1]) - 20, 64)
-      : Math.max(endpoint(place), endpoint(ends[0]) + 20, 34);
+      ? Math.max(16, Math.min(endpoint(place), endpoint(ends[1]) - 36, 48))
+      : Math.min(84, Math.max(endpoint(place), endpoint(ends[0]) + 36, 52));
   };
 
   return (

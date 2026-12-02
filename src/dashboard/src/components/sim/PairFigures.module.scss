@@ -195,13 +195,13 @@
 }
 
 @media (min-width: 1440px) {
-  .endLabels { inline-size: calc(var(--frame-skip-width) / 2); }
+  .endLabels { inline-size: calc(3 * var(--frame-skip-width) / 5); }
 }
 
 .endLabel {
   display: flex;
   align-items: baseline;
-  gap: var(--frame-gap);
+  gap: calc(var(--frame-gap) / 2);
   position: absolute;
   inset-inline: 0;
   transform: translateY(-50%);
