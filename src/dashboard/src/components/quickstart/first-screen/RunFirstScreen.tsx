@@ -43,7 +43,7 @@ import { useTellRunTurns } from './runTurns';
 import { resolveRunSizes, sizeMode } from './runSize.helpers';
 import { ScenarioLine } from './ScenarioLine';
 import { SharedColonyPanel } from './SharedColonyPanel';
-import { StartBand, type RunEntry, type StartRun } from './StartBand';
+import { StartBand, type RunEntry, type RunImpressions, type StartRun } from './StartBand';
 import { noFreeRunLeft, useServerFacts } from './useServerFacts';
 import { useRunSetup } from './useRunSetup';
 import { countOf, leadersCount, minutesFigure, WRITE_YOUR_OWN } from './words';
@@ -64,6 +64,10 @@ export interface RunFirstScreenProps {
   onDraft?: (holds: boolean) => void;
   /** Told the run line the Run tab's row shows, once the scenario and its payer are known. */
   onRunLine?: (line: RunSectionLine | null) => void;
+  /** False while the Run tab's Digital twin tab hides this screen: its view is counted once it shows. */
+  shown?: boolean;
+  /** The views counted for this entry to Run, kept by the Run tab across this screen's returns. */
+  impressions?: { current: RunImpressions };
   /** The kept parts of the earlier screen, shown after the first screen. */
   children?: ReactNode;
 }
@@ -75,14 +79,27 @@ export interface RunFirstScreenProps {
  * Back or a failed launch keeps; another prompt starts a new brief.
  */
 function firstBrief(): string {
-  const prompt = readPromptFromUrl();
-  if (prompt && readDraft('simulation:prompt') !== prompt) return prompt;
-  return readDraft('simulation:write');
+  return startsNewBrief() ? readPromptFromUrl() : readDraft('simulation:write');
 }
 
-type FirstScreenProps = Pick<RunFirstScreenProps, 'entry' | 'onStart' | 'onSeedReady' | 'onStarting' | 'onDraft' | 'onRunLine'>;
+/** Whether the address holds a landing prompt this tab has not opened before, which starts a new brief. */
+function startsNewBrief(): boolean {
+  const prompt = readPromptFromUrl();
+  return prompt !== '' && readDraft('simulation:prompt') !== prompt;
+}
 
-function FirstScreen({ entry, onStart, onSeedReady, onStarting, onDraft, onRunLine }: FirstScreenProps) {
+/**
+ * The link a kept brief was read from, restored with it so its compile names
+ * that link again; a new brief from a landing prompt, and an empty one, have none.
+ */
+function firstLink(): string | undefined {
+  if (startsNewBrief() || readDraft('simulation:write').trim() === '') return undefined;
+  return readDraft('simulation:link') || undefined;
+}
+
+type FirstScreenProps = Pick<RunFirstScreenProps, 'entry' | 'onStart' | 'onSeedReady' | 'onStarting' | 'onDraft' | 'onRunLine' | 'shown' | 'impressions'>;
+
+function FirstScreen({ entry, onStart, onSeedReady, onStarting, onDraft, onRunLine, shown = true, impressions }: FirstScreenProps) {
   const facts = useServerFacts();
   const scenario = useScenarioContext();
   const scenarioReady = useScenarioReady();
@@ -97,6 +114,12 @@ function FirstScreen({ entry, onStart, onSeedReady, onStarting, onDraft, onRunLi
     writeDraft('simulation:write', draft);
     onDraft?.(draft.trim().length > 0);
   }, [draft, onDraft]);
+  // The link the brief was read from, kept with it as this tab's draft; a brief emptied keeps none.
+  const [link, setLink] = useState(firstLink);
+  useEffect(() => {
+    if (draft.trim() === '' && link !== undefined) setLink(undefined);
+  }, [draft, link]);
+  useEffect(() => { writeDraft('simulation:link', link ?? ''); }, [link]);
   // The landing prompt this brief started from, so a later open of the same link keeps the visitor's edit.
   useEffect(() => {
     const prompt = readPromptFromUrl();
@@ -152,7 +175,7 @@ function FirstScreen({ entry, onStart, onSeedReady, onStarting, onDraft, onRunLi
       <FictionalNote />
       <LeaderPair size={runSize} payer={who} />
       <FirstScreenNotes />
-      <StartBand entry={entry} size={runSize} onStart={onStart} onBusy={setStarting} draft={held} />
+      <StartBand entry={entry} shown={shown} impressions={impressions} size={runSize} onStart={onStart} onBusy={setStarting} draft={held} />
       <OtherScenarios locked={starting} />
       <section className={styles.writeYourOwn} data-testid="write-your-own" aria-labelledby="write-your-own-heading">
         <h2 className={styles.heading} id="write-your-own-heading" data-text="heading">{WRITE_YOUR_OWN}</h2>
@@ -165,6 +188,8 @@ function FirstScreen({ entry, onStart, onSeedReady, onStarting, onDraft, onRunLi
           onSeedReady={onSeedReady}
           seedText={draft}
           onSeedTextChange={setDraft}
+          sourceUrl={link}
+          onSourceUrlChange={setLink}
           registerGoToDraft={registerGoToDraft}
         />
       </section>
@@ -172,10 +197,10 @@ function FirstScreen({ entry, onStart, onSeedReady, onStarting, onDraft, onRunLi
   );
 }
 
-export function RunFirstScreen({ entry, onStart, onSeedReady, onStarting, onDraft, onRunLine, children }: RunFirstScreenProps) {
+export function RunFirstScreen({ entry, onStart, onSeedReady, onStarting, onDraft, onRunLine, shown, impressions, children }: RunFirstScreenProps) {
   return (
     <>
-      <FirstScreen entry={entry} onStart={onStart} onSeedReady={onSeedReady} onStarting={onStarting} onDraft={onDraft} onRunLine={onRunLine} />
+      <FirstScreen entry={entry} onStart={onStart} onSeedReady={onSeedReady} onStarting={onStarting} onDraft={onDraft} onRunLine={onRunLine} shown={shown} impressions={impressions} />
       {children}
     </>
   );

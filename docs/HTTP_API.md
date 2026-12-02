@@ -449,6 +449,8 @@ The prompt event records one open. `left` is the first written card and `right` 
 
 `mk_tab` records one choice of the other tab on the Run screen. A press of the tab already chosen, a tab the address opens, a tab the page restores and a press while a run starts send none. `mk_start` goes out with each `qs_start`, once a press: `tab` is the Run tab Start was pressed on, and `key` is who pays for the run, the host's keys (`host`), the visitor's own key (`own`) or the keys of the server the dashboard runs on (`server`).
 
+`qs_view` and `qs_no_run_left_view` count the Simulation tab's first screen when it shows. A page opened on Digital twin sends them once Simulation is chosen, and a return to Simulation along the row sends no second one, nor does the first screen a failed compile brings back; leaving Run for another section and coming back counts a new view, `from_tab`.
+
 **What the server forwards**
 
 A page view goes to the instance as its name and its public page:
