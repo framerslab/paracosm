@@ -928,14 +928,15 @@ test('feature 3: no old words from the header down', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto(SIM);
-  const heading = page.getByRole('heading', { name: 'Other scenarios' });
-  await expect(heading).toBeAttached();
-  const words = await heading.evaluate(end => {
+  // To the end of the Start band. The scenario's own prompt and the dropdown's choices are its file's words, not the page's.
+  const band = page.getByTestId('start-band');
+  await expect(band).toBeAttached();
+  const words = await band.evaluate(end => {
     const range = document.createRange();
     range.setStartBefore(document.querySelector('[role=banner]')!);
-    range.setEndAfter(end.closest('section') ?? end);
+    range.setEndAfter(end);
     const fragment = range.cloneContents();
-    fragment.querySelectorAll('[data-testid="leader-orders"], [data-testid="hexaco-note"], [hidden], [aria-hidden=true], .sr-only')
+    fragment.querySelectorAll('[data-testid="leader-orders"], [data-testid="hexaco-note"], [data-testid="scenario-prompt"], [data-testid="scenario-reader"], select, [role="listbox"], [hidden], [aria-hidden=true], .sr-only')
       .forEach(element => element.remove());
     return fragment.textContent ?? '';
   });

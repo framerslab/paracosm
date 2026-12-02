@@ -139,16 +139,26 @@ async function compiledName(page: Page): Promise<string | undefined> {
   return body.scenarios.find(scenario => scenario.id === COMPILED_ID)?.name;
 }
 
-/** Opens the compiled scenario's details from the Run tab's list of other scenarios. */
+/**
+ * Opens the compiled scenario's details from the Run tab: chosen in the
+ * scenario dropdown, its prompt's Read the whole scenario opens the reader,
+ * whose Details key opens them.
+ */
 async function openCompiledDetails(page: Page): Promise<Locator> {
   await expect.poll(() => compiledName(page), 'the compiled scenario is in the catalog').toBe(COMPILED_NAME);
   await page.goto(`${ADMIN_BASE}/sim?tab=quickstart`);
-  // A compiled scenario is listed under Yours, after the bundled ones, so Show all opens its row when the first rows end before it.
-  const list = page.getByTestId('other-scenarios');
-  await expect(list.getByTestId('scenario-row').first()).toBeVisible();
-  const showAll = list.getByTestId('show-all');
-  if (await showAll.isVisible() && await showAll.getAttribute('aria-expanded') !== 'true') await showAll.click();
-  await list.getByRole('button', { name: `View detail for ${COMPILED_NAME}` }).click();
+  const picker = page.getByTestId('scenario-picker');
+  await expect(picker).toHaveAttribute('data-choices', 'many');
+  if (!(await page.getByRole('heading', { level: 1, name: COMPILED_NAME, exact: true }).isVisible())) {
+    await picker.getByRole('button', { name: /^Scenario: / }).click();
+    const reloaded = page.waitForEvent('load');
+    await picker.getByRole('listbox', { name: 'Scenarios' }).getByRole('option', { name: COMPILED_NAME, exact: true }).click();
+    await reloaded;
+  }
+  await expect(page.getByRole('heading', { level: 1, name: COMPILED_NAME, exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /Read the whole scenario$/ }).click();
+  const reader = page.getByRole('dialog', { name: COMPILED_NAME, exact: true });
+  await reader.getByRole('button', { name: 'Details', exact: true }).click();
   const details = page.getByRole('dialog', { name: `Scenario detail: ${COMPILED_NAME}` });
   await expect(details).toBeVisible();
   return details;
@@ -555,6 +565,10 @@ test.describe('Admin token field @admin', () => {
     await expect.poll(() => sent).toEqual([WRONG, TOKEN]);
     // The details take the new name, as their heading and their dialog's name.
     await expect(page.getByRole('dialog', { name: 'Scenario detail: A new name' }).getByRole('heading', { name: 'A new name' })).toBeVisible();
+    // So does Run, with no reload: the page's heading and the scenario dropdown's key.
+    await page.getByRole('button', { name: 'Close scenario detail' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'A new name', exact: true })).toBeVisible();
+    await expect(page.getByTestId('scenario-picker').getByRole('button', { name: /^Scenario: / })).toHaveAccessibleName('Scenario: A new name');
     expect(await compiledName(page)).toBe(COMPILED_NAME);
   });
 

@@ -418,14 +418,16 @@ test.describe('Run controls @run', () => {
     expect(bodies).toHaveLength(0);
   });
 
-  test('a scenario row whose switch answer is lost keeps the scenario and runs nothing', async ({ page }) => {
+  test('a scenario chosen in the dropdown whose switch answer is lost keeps the scenario and runs nothing', async ({ page }) => {
     const bodies = await captureSetup(page);
     // The switch's answer never reaches the page, so no cookie is set.
     await page.route('**/scenario/switch', route => route.abort());
     await page.goto('/sim?tab=quickstart');
-    const list = page.getByTestId('other-scenarios');
-    await list.getByRole('button', { name: 'Load Deep Ocean Station', exact: true }).click();
-    await expect(list.locator('[data-scenario="deep-ocean-station"]').getByRole('status')).toHaveText('Deep Ocean Station did not load.');
+    const picker = page.getByTestId('scenario-picker');
+    await expect(picker).toHaveAttribute('data-choices', 'many');
+    await picker.getByRole('button', { name: /^Scenario: / }).click();
+    await picker.getByRole('listbox', { name: 'Scenarios' }).getByRole('option', { name: 'Deep Ocean Station', exact: true }).click();
+    await expect(picker.getByTestId('scenario-choice-state').getByRole('status')).toHaveText('Deep Ocean Station did not load.');
 
     // The reload finds the page's own pick, Atlas Lab, and runs nothing.
     await page.reload();
