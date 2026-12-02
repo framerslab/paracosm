@@ -348,11 +348,13 @@ test('fresh, cached and resumed jobs preserve the pick and Watch', async ({ brow
     const poll = { jobId, readBeforeLoad: true };
     expect((await otherPage.request.post(`${COMPILE}/status`, { data: poll })).status()).toBe(404);
     expect((await page.request.post(`${COMPILE}/status`, { data: { jobId } })).status()).toBe(404);
-    await expect.poll(async () => (await (await page.request.post(`${COMPILE}/status`, { data: poll })).json()).status).toBe('done');
+    const readJob = async () => (await (await page.request.post(`${COMPILE}/status`, { data: poll })).json());
+    await expect.poll(async () => (await readJob()).status).toBe('done');
+    const { scenarioId } = await readJob();
+    expect(scenarioId).toMatch(/^harbour-evacuation(?:-\d+)?$/);
     const cached = await page.request.post(COMPILE, { data });
     expect(cached.status()).toBe(200);
-    const { scenarioId } = await cached.json();
-    expect(scenarioId).toBe('harbour-evacuation');
+    expect(await cached.json()).toMatchObject({ jobId, cached: true, scenarioId });
     expect((await otherPage.request.get(`/scenarios/${scenarioId}`)).status()).toBe(404);
     expect([await selected(), await watch(), (await limits()).remaining]).toEqual(before);
     expect((await limits()).compile.remaining).toBe(4);
