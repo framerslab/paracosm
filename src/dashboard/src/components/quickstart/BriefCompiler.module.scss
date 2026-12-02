@@ -181,6 +181,12 @@
   text-decoration: underline;
 }
 
+.steps { list-style: disc outside; }
+
+.steps li::marker { content: '○  '; }
+.steps li[data-state='done']::marker { content: '●  '; }
+.steps li[data-state='generating']::marker { content: '◉  '; }
+
 .steps li[data-state='done']::marker,
 .steps li[data-state='generating']::marker {
   color: var(--amber);
@@ -247,6 +253,11 @@
 }
 
 @media (min-width: 1440px) {
+  .compiler textarea {
+    block-size: 8lh;
+    min-block-size: 8lh;
+  }
+
   .panel[data-source='Write'] {
     --brief-examples-wide: calc(5 * var(--brief-example-target) + 6 * var(--frame-gap));
     grid-template-columns: minmax(0, var(--brief-examples-wide)) minmax(0, 1fr);

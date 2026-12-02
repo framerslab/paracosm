@@ -57,6 +57,14 @@
   min-width: 0;
 }
 
+.steps {
+  margin: 0;
+  list-style: decimal outside;
+  padding-inline-start: calc(var(--font-read) * 1.5);
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+}
+
 .sentences {
   font-size: var(--font-read-body);
   line-height: 1.55;

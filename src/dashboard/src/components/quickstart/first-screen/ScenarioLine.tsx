@@ -101,6 +101,14 @@ export function ScenarioLine({ size = 2, locked = false, onWrite }: ScenarioLine
     </p>
   );
 
+  const guide = (
+    <ol className={styles.steps} aria-label="How to run a scenario">
+      <li>Pick a scenario above, or write your own and press Compile.</li>
+      <li>Choose who leads.</li>
+      <li>Press Start, watch the run on Watch, and read the Report.</li>
+    </ol>
+  );
+
   if (!ready && failed) {
     const press = () => {
       if (retrying) return;
@@ -110,19 +118,22 @@ export function ScenarioLine({ size = 2, locked = false, onWrite }: ScenarioLine
     return (
       <section className={styles.line} data-testid="scenario-line">
         <div className={styles.title}>{mark}</div>
-        <div className={styles.failure}>
-          <BrokenLinkMark className={styles.brokenLink} />
-          <p role="status" className={styles.failureText} data-text="body">
-            {online ? scenarioError : scenarioOffline}
-          </p>
-          <button
-            type="button"
-            className={styles.tryNow}
-            onClick={press}
-            aria-disabled={retrying ? 'true' : undefined}
-          >
-            {retrying ? tryingWords : tryNow}
-          </button>
+        <div className={styles.body}>
+          <div className={styles.failure}>
+            <BrokenLinkMark className={styles.brokenLink} />
+            <p role="status" className={styles.failureText} data-text="body">
+              {online ? scenarioError : scenarioOffline}
+            </p>
+            <button
+              type="button"
+              className={styles.tryNow}
+              onClick={press}
+              aria-disabled={retrying ? 'true' : undefined}
+            >
+              {retrying ? tryingWords : tryNow}
+            </button>
+          </div>
+          {guide}
         </div>
       </section>
     );
@@ -140,8 +151,9 @@ export function ScenarioLine({ size = 2, locked = false, onWrite }: ScenarioLine
             words={scenarioSentences({ n: size, turns: LOADING_FIGURES.turns, atLimit: false })}
           />
         </div>
-        <div className={styles.body} aria-hidden="true">
-          <p className={styles.sentences}>
+        <div className={styles.body}>
+          {guide}
+          <p className={styles.sentences} aria-hidden="true">
             <span className={styles.shape} data-shape>
               {scenarioSentences({ n: size, turns: LOADING_FIGURES.turns, atLimit: false })}
             </span>
@@ -167,6 +179,7 @@ export function ScenarioLine({ size = 2, locked = false, onWrite }: ScenarioLine
         <ScenarioPicker headingClassName={styles.heading} locked={locked} onWrite={onWrite} />
       </div>
       <div className={styles.body}>
+        {guide}
         <p className={styles.sentences} data-text="body" data-testid="scenario-sentences">
           {scenarioSentences({ n: size, turns, atLimit })}
         </p>

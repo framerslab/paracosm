@@ -526,3 +526,7 @@ button.prompt {
     padding-inline: calc(var(--font-2xs) / 5);
   }
 }
+
+@media (min-width: 360px) and (max-width: 390px) {
+  .writeOwn { max-inline-size: calc(var(--font-read) * 5); }
+}

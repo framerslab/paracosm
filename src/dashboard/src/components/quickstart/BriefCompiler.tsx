@@ -10,6 +10,7 @@ import { WarningGlyph } from './first-screen/marks';
 import type { Payer } from './first-screen/effectiveLaunch';
 import { useOnline } from './first-screen/useOnline';
 import { useServerFacts } from './first-screen/useServerFacts';
+import { countOf } from './first-screen/words';
 import { extractPdfText } from './pdf-extract';
 import { QUICKSTART_TEMPLATES } from './quickstart-templates';
 import { validateSeedText, validateSeedUrl } from './QuickstartView.helpers';
@@ -415,7 +416,7 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, s
           {(!compiling && count > 0) && <ScenarioSources status={status} />}
           {scenario && <section className={styles.result} aria-label="Compiled scenario">
             <h3 className={styles.heading} ref={header} tabIndex={-1} data-ai-generated="true">Compiled: {scenario.labels.name}</h3>
-            <p className={styles.data}>{scenario.departments.length} departments · {scenario.setup.defaultTurns} turns · {scenario.events.length} kinds of event · {count} sources</p>
+            <p className={styles.data}>{scenario.departments.length} departments · {scenario.setup.defaultTurns} turns · {scenario.events.length} kinds of event · {countOf(count, 'source', 'sources')}</p>
             <div className={styles.actions}>
               <button type="button" disabled={held} onClick={() => setRead(true)}>Read it</button>
               <button type="button" disabled={held} onClick={() => void load()}>{loading ? 'Loading…' : 'Load it'}</button>
