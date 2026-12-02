@@ -358,10 +358,14 @@ test.describe('Scenario per visitor @scenario', () => {
     await openTab(page, 'sim');
     await expect(page.getByRole('status', { name: /^Simulation status: Complete\./ }).first()).toBeVisible();
 
+    // The fork runs as a branch of the held run: the page keeps that run
+    // rather than starting clean, and its run status reads the fork's own
+    // state, Running, not the parent's end.
     body = forkRun;
     const forked = served;
     await expect.poll(() => served).toBeGreaterThan(forked + 1);
-    await expect(page.getByRole('status', { name: /^Simulation status: Complete\./ }).first()).toBeVisible();
+    await expect(page.getByRole('status', { name: /^Simulation status: Running\./ }).first()).toBeVisible();
+    await expect(page.getByRole('status', { name: /^Simulation status: (Complete|Idle)\./ })).toHaveCount(0);
   });
 
   test("a loaded run offers a fork only in the page's own scenario", async ({ page, baseURL }) => {
