@@ -22,16 +22,17 @@ export function installWatchMedicalScenario(directory: string): void {
 
 export function installWatchFigureScenarios(directory: string): void {
   const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
-  const draft = DraftScenarioSchema.parse(read('../../tests/fixtures/compiler/draft-orchard-with-tables.json'));
+  const mars = read('../../scenarios/mars.json');
+  const draft = DraftScenarioSchema.parse(read('../../tests/fixtures/compiler/recorded-draft-ai-lab.json'));
   const { scenario } = seedDraftToScenarioJson(draft);
-  writeFileSync(join(directory, 'watch-orchard.json'), JSON.stringify({
+  writeFileSync(join(directory, 'watch-compiled-figures.json'), JSON.stringify({
     ...scenario,
-    id: 'watch-orchard',
+    id: 'watch-compiled-figures',
+    presets: mars.presets,
     dataDrivenHooks: {
       directorInstructions: '', departments: {}, postureRules: [], fingerprintAxes: [], politics: {}, reactionTemplate: '',
     },
   }));
-  const mars = read('../../scenarios/mars.json');
   mars.id = 'watch-eight-figures';
   mars.ui.headerMetrics.push(
     { id: 'waterLitersPerDay', format: 'number' },

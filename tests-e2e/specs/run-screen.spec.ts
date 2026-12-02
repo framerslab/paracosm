@@ -1831,7 +1831,6 @@ test('the scenario figures compare both recorded histories', async ({ browser },
       await expect(other.locator('[data-figure="morale"]')).toContainText('Aria Chen: 75%');
       await expect(other.locator('[data-chart-line="2"]').first()).toHaveAttribute('data-pattern', 'solid');
       await expect(other.locator('[data-chart-line="1"]').first()).toHaveAttribute('data-pattern', 'dashed');
-      await captureVerdict(page, `figures-place-2-${look}`, 'after', other);
       await context.setOffline(true);
       await line.locator('[data-run-mark="3"]').click();
       await expect(other).toHaveCount(0);
@@ -1852,7 +1851,6 @@ test('the scenario figures compare both recorded histories', async ({ browser },
       await line.locator('[data-run-mark="1"]').click();
       await expect(page.getByRole('img', { name: /^Food Reserve by turn:/ })).toBeVisible();
       await expect(figure(1, 'population')).toContainText('30');
-      await captureVerdict(page, `figures-playing-${look}`, 'after', page.getByTestId('pair-figures'));
       await page.setViewportSize({ width: 320, height: 844 });
       if (look === 'light') await scaleText(page, 2);
       await expectReleaseLayout(page, 320);
@@ -1870,14 +1868,14 @@ test('Watch uses its run’s bundled, compiled and extended scenario headers', a
     ['mars-genesis', 'mars'], ['lunar-outpost', 'lunar'], ['deep-ocean-station', 'submarine'],
     ['corporate-quarterly', 'corporate-quarterly'], ['atlas-lab', 'atlas-lab'],
     ['dual-superintelligence-council', 'dual-superintelligence-council'], ['t2d-glp1-protocol', 't2d-glp1-protocol'],
-    ['watch-orchard', ''], ['watch-eight-figures', ''],
+    ['watch-compiled-figures', ''], ['watch-eight-figures', ''],
   ] as const;
   for (const [index, [id, file]] of cases.entries()) {
     const { page, context, runKey } = await openPair(browser, host, 1440, 'dark', 430 + index + info.retry * 12, 'reduce', true, false, id);
     try {
       const payload = await (await page.request.get('/scenario')).json();
       const headers = payload.ui.headerMetrics as Array<{ id: string; format: string; max?: number; initial?: number; label?: string; unit?: string }>;
-      expect(headers).toHaveLength(id === 'watch-orchard' ? 4 : id === 'watch-eight-figures' ? 8 : 6);
+      expect(headers).toHaveLength(id === 'watch-compiled-figures' ? 4 : id === 'watch-eight-figures' ? 8 : 6);
       if (file) {
         const source = JSON.parse(await readFile(new URL(`../../scenarios/${file}.json`, import.meta.url), 'utf8'));
         expect(headers.map(({ id: metricId, label, unit }) => [metricId, label, unit]))
@@ -1922,15 +1920,20 @@ for (const [lookIndex, look] of looks.entries()) {
         const before = side === 'before';
         const { page, context, runKey } = await openPair(browser, before ? base : host, width, look, visitor++, 'reduce', false, true);
         try {
-          await paintTurn3(page, runKey);
+          await paintTurn3(page, runKey, before);
+          await expect(page.getByRole('slider', { name: 'Run line' })).toHaveAttribute('aria-valuenow', '3');
           const figures = before ? page.getByRole('region', { name: 'Leader statistics' }) : page.getByTestId('pair-figures');
           await expect(figures).toBeVisible();
           const watching = page.locator('#tabpanel-sim');
           await captureVerdict(page, `watch-playing-${look}`, side);
           if (width === 390) {
-            await page.getByRole('tab', { name: /Dietrich Voss/ }).click();
-            await expect(watching.getByRole('img', { name: /Dietrich Voss.s colony at turn 3/i })).toBeVisible();
-            await captureVerdict(page, `watch-playing-place-2-${look}`, side, watching.getByTestId('watch-grid-panel').filter({ visible: true }));
+            const colonyKey = before
+              ? page.getByRole('group', { name: 'Shown colony' }).getByRole('button', { name: /Dietrich Voss/ })
+              : page.getByRole('tablist', { name: 'Shown colony' }).getByRole('tab', { name: /Dietrich Voss/ });
+            await colonyKey.click();
+            const colony = watching.getByTestId('watch-grid-panel').filter({ visible: true });
+            await expect(colony).toHaveAttribute('data-place', '2');
+            await captureVerdict(page, `watch-playing-place-2-${look}`, side, colony);
           }
           await captureVerdict(page, `watch-figures-${look}`, side, figures);
           for (let turn = 4; turn <= 6; turn++) await releaseTurn(page, runKey, turn);
@@ -1938,7 +1941,7 @@ for (const [lookIndex, look] of looks.entries()) {
             winner: 'A', winnerName: pairNames[0], scores: winScores, decidingTurn: 3, reasoning: judgeReasoning,
           });
           const outcome = before
-            ? page.getByRole('heading', { name: 'Stored water protected the colony.' }).first()
+            ? watching.getByText('Stored water protected the colony.', { exact: true }).first()
             : watching.getByRole('heading', { name: 'Aria Chen wins.', exact: true });
           await expect(outcome).toBeVisible();
           await captureVerdict(page, `watch-verdict-${look}`, side, outcome);
