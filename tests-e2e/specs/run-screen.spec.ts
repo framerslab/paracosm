@@ -2009,11 +2009,12 @@ test('the scenario figures compare both recorded histories', async ({ browser },
       await expect(page.getByText('This run did not send Power.', { exact: true })).toBeVisible();
       await context.setOffline(false);
 
+      const tabs = page.getByRole('tablist', { name: 'Chart a figure' });
       for (const width of [320, 600, 1100, 1440]) {
         await page.setViewportSize({ width, height: pictureHeight(width) });
+        await expect(tabs).toHaveCount(width < 600 ? 0 : 1);
         await expectReleaseLayout(page, width);
       }
-      const tabs = page.getByRole('tablist', { name: 'Chart a figure' });
       const moraleTab = tabs.getByRole('tab', { name: /^Morale,/ });
       const chart = page.getByRole('img', { name: /by turn:/ });
       const endpoint = chart.getByText('Dietrich Voss', { exact: true });
@@ -2062,6 +2063,7 @@ test('the scenario figures compare both recorded histories', async ({ browser },
       await expect(page.getByRole('img', { name: /^Food Reserve by turn:/ })).toBeVisible();
       await expect(figure(1, 'population')).toContainText('30');
       await page.setViewportSize({ width: 320, height: 844 });
+      await expect(tabs).toHaveCount(0);
       if (look === 'light') await scaleText(page, 2);
       await expectReleaseLayout(page, 320);
     } finally {
