@@ -9,6 +9,10 @@
   padding: var(--run-view-pad-top) 20px 24px;
   height: 100%;
   overflow-y: auto;
+  // The view holds what it places: a spoken-only name (.sr-only, placed
+  // absolutely) stays inside this scroller instead of lengthening the
+  // document past the page's foot.
+  position: relative;
   background: var(--bg-deep);
 
   // A phone's column is the screen's width less 16 px at each side.

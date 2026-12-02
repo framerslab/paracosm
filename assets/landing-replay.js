@@ -76,6 +76,10 @@
     var source = event.target && event.target.closest ? event.target.closest('a[data-lp-github]') : null;
     var from = source ? source.getAttribute('data-lp-github') : null;
     if (from === 'hero' || from === 'trust') send('lp_github_open', { from: from }, true);
+    // One of Frame.dev's social keys in the foot, counted by its network.
+    var social = event.target && event.target.closest ? event.target.closest('a[data-lp-social]') : null;
+    var network = social ? social.getAttribute('data-lp-social') : null;
+    if (network === 'x' || network === 'linkedin' || network === 'github' || network === 'discord') send('lp_social_open', { network: network }, true);
   });
 
   // Bring your own what-if (a form marked data-lp-demo) counts a send as the
