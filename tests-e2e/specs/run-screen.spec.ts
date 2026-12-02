@@ -1611,6 +1611,12 @@ test('the two colonies show their own people at the selected turn', async ({ bro
       await expectColony(1, 'Dietrich Voss');
       await page.setViewportSize({ width: 390, height: 844 });
       await expectColony(0, 'Aria Chen');
+      const phonePanel = panels.first();
+      const [header, field] = await Promise.all([
+        phonePanel.getByRole('button', { name: 'Aria Chen', exact: true }).boundingBox(),
+        phonePanel.getByRole('img').boundingBox(),
+      ]);
+      expect(header!.y + header!.height, 'the colony strip precedes its field').toBeLessThanOrEqual(field!.y);
       await captureVerdict(page, `starting-colony-${look}`);
       await watch.getByRole('tab', { name: '2 Dietrich Voss' }).click();
       await expectColony(1, 'Dietrich Voss');
