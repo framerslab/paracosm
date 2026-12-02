@@ -649,7 +649,7 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
             {atLimitAfter(sessions.status === 'ready' && sessions.rows.length > 0)}
           </p>
         </div>
-        <span ref={place} className={styles.place} aria-hidden="true" />
+        <span ref={place} className={styles.place} aria-hidden="true" data-testid="start-band-place" />
         <div ref={bar} className={styles.bar} data-testid="start-bar" data-stuck={held ? 'true' : 'false'}>
           {held && (
             <div ref={lines} className={`${styles.lines} ${styles.over}`} data-testid="start-bar-lines">
@@ -769,7 +769,7 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
     <div className={styles.band} data-testid="start-band" data-state={state} data-layout={layout}>
       {!noticeAfterBar && notice}
       {!lineInBar && runLine}
-      <span ref={place} className={styles.place} aria-hidden="true" />
+      <span ref={place} className={styles.place} aria-hidden="true" data-testid="start-band-place" />
       <div ref={bar} className={styles.bar} data-testid="start-bar" data-stuck={held ? 'true' : 'false'}>
         {linesOver && heldLines}
         {problem}

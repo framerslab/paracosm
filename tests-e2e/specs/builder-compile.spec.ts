@@ -479,9 +479,9 @@ for (const [layoutIndex, layout] of BUILDER_LAYOUTS.entries()) {
           let releaseCompile = () => {};
           if (before) {
             const holdCompile = new Promise<void>(resolve => { releaseCompile = resolve; });
-            await page.route('**/api/quickstart/compile-from-seed/status', async route => {
+            await page.route('**/api/quickstart/compile-from-seed', async route => {
               const response = await route.fetch();
-              if ((await response.json()).status === 'done') await holdCompile;
+              await holdCompile;
               await route.fulfill({ response });
             });
             const holdActors = new Promise<void>(resolve => { releaseActors = resolve; });
@@ -512,6 +512,22 @@ for (const [layoutIndex, layout] of BUILDER_LAYOUTS.entries()) {
           }
           await save('entrance');
 
+          if (before) {
+            // The legacy Watch stream only accepts runs in the page's current
+            // scenario. Open that same scenario before the cached paste launch
+            // so the old results panel can keep its run in the document.
+            const started = await page.request.post(COMPILE, { data: { seedText: brief, actorCount: 24 } });
+            expect(started.ok()).toBe(true);
+            const job = await started.json();
+            if (job.status === 'pending') {
+              await expect.poll(async () => {
+                const status = await page.request.post(`${COMPILE}/status`, { data: { jobId: job.jobId } });
+                return (await status.json()).status;
+              }, { timeout: 15_000 }).toBe('done');
+            }
+            await page.reload();
+            await expect(page.getByRole('heading', { level: 1, name: 'Harbour Cohort' })).toBeVisible();
+          }
           await builder.locator('[data-quickstart-seed]').fill(brief);
           if (before) {
             const size = builder.getByRole('slider', { name: 'Number of parallel actors to run' });

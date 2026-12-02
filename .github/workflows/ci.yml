@@ -42,6 +42,7 @@ jobs:
         with:
           # The version deploy.yml builds with; its env block says why.
           node-version: '24'
+          package-manager-cache: false
 
       - name: Guard against pnpm-workspace contamination in lockfiles
         run: |
@@ -164,14 +165,6 @@ jobs:
       - name: Saved run replay end-to-end test
         run: npx playwright test tests-e2e/specs/saved-run-replay.spec.ts --project=chromium-desktop
 
-      - name: Capture the builder compile pictures
-        if: ${{ !cancelled() && github.head_ref == 'feat/sim-builder-b' && steps.build-builder.outcome == 'success' }}
-        env:
-          BUILDER_COMPILE_CAPTURE: '1'
-          BUILDER_COMPILE_BASE_DIST: ${{ format('{0}/builder-base/src/dashboard/dist', github.workspace) }}
-          BUILDER_COMPILE_HEAD_DIST: ${{ format('{0}/builder-head/src/dashboard/dist', github.workspace) }}
-        run: npx playwright test tests-e2e/specs/builder-compile.spec.ts --project=chromium-desktop --workers=1 --grep 'captures the (before|after) builder'
-
       # The pictures that spec takes at 390 and 1440 in both looks: the
       # replay's end, its evidence bar, and the Watch after Leave the replay.
       - name: Upload the saved run replay pictures
@@ -231,14 +224,6 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Capture the builder compile pictures
-        if: ${{ !cancelled() && github.head_ref == 'feat/sim-builder-b' && steps.build-builder.outcome == 'success' }}
-        env:
-          BUILDER_COMPILE_CAPTURE: '1'
-          BUILDER_COMPILE_BASE_DIST: ${{ format('{0}/builder-base/src/dashboard/dist', github.workspace) }}
-          BUILDER_COMPILE_HEAD_DIST: ${{ format('{0}/builder-head/src/dashboard/dist', github.workspace) }}
-        run: npx playwright test tests-e2e/specs/builder-compile.spec.ts --project=chromium-desktop --workers=1 --grep 'captures the (before|after) builder'
-
       # The pictures that spec takes of each press at 390 and 1440 in both looks.
       - name: Upload the toolbox log key and share link pictures
         if: always()
@@ -255,14 +240,6 @@ jobs:
       - name: Viz living grid end-to-end test
         if: ${{ !cancelled() }}
         run: npx playwright test tests-e2e/specs/viz-living-grid.spec.ts --project=chromium-desktop
-
-      - name: Capture the builder compile pictures
-        if: ${{ !cancelled() && github.head_ref == 'feat/sim-builder-b' && steps.build-builder.outcome == 'success' }}
-        env:
-          BUILDER_COMPILE_CAPTURE: '1'
-          BUILDER_COMPILE_BASE_DIST: ${{ format('{0}/builder-base/src/dashboard/dist', github.workspace) }}
-          BUILDER_COMPILE_HEAD_DIST: ${{ format('{0}/builder-head/src/dashboard/dist', github.workspace) }}
-        run: npx playwright test tests-e2e/specs/builder-compile.spec.ts --project=chromium-desktop --workers=1 --grep 'captures the (before|after) builder'
 
       # The pictures that spec takes of a replay at 390 and 1440 in both looks:
       # two frames two seconds apart, the turn banner, the highlight strip,
@@ -298,16 +275,25 @@ jobs:
       # request's own head commit, not the merge, each built as this job
       # builds the dashboard.
       - name: Check out the builder pictures' base
-        if: ${{ !cancelled() && (github.head_ref == 'feat/sim-builder-a' || github.head_ref == 'feat/sim-builder-b') && steps.install-playwright.outcome == 'success' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.head_ref == 'feat/sim-builder-a' && steps.install-playwright.outcome == 'success' }}
         id: builder-base
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.head_ref == 'feat/sim-builder-b' && '8d000d92261e5bf760cde0e630e58bd9c5d1498d' || 'cf059d1bd0449d1f9f60fdc9d8ca95a196bcdded' }}
+          ref: cf059d1bd0449d1f9f60fdc9d8ca95a196bcdded
+          path: builder-base
+          persist-credentials: false
+
+      - name: Check out the builder compile pictures' base
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.head_ref == 'feat/sim-builder-b' && steps.install-playwright.outcome == 'success' }}
+        id: builder-compile-base
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 8d000d92261e5bf760cde0e630e58bd9c5d1498d
           path: builder-base
           persist-credentials: false
 
       - name: Check out the builder pictures' head
-        if: ${{ !cancelled() && steps.builder-base.outcome == 'success' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && (steps.builder-base.outcome == 'success' || steps.builder-compile-base.outcome == 'success') }}
         id: builder-head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -390,14 +376,6 @@ jobs:
         if: ${{ !cancelled() }}
         run: npx playwright test tests-e2e/specs/phone-rows-and-grid-window.spec.ts --project=chromium-desktop
 
-      - name: Capture the builder compile pictures
-        if: ${{ !cancelled() && github.head_ref == 'feat/sim-builder-b' && steps.build-builder.outcome == 'success' }}
-        env:
-          BUILDER_COMPILE_CAPTURE: '1'
-          BUILDER_COMPILE_BASE_DIST: ${{ format('{0}/builder-base/src/dashboard/dist', github.workspace) }}
-          BUILDER_COMPILE_HEAD_DIST: ${{ format('{0}/builder-head/src/dashboard/dist', github.workspace) }}
-        run: npx playwright test tests-e2e/specs/builder-compile.spec.ts --project=chromium-desktop --workers=1 --grep 'captures the (before|after) builder'
-
       # The pictures that spec takes at 320, 390 and 1440 in both looks: the
       # Viz toolbar in FORGE mode, the evidence row and the grid's window.
       - name: Upload the phone rows and grid window pictures
@@ -416,14 +394,6 @@ jobs:
         if: ${{ !cancelled() }}
         run: npx playwright test tests-e2e/specs/phone-rows-more.spec.ts --project=chromium-desktop
 
-      - name: Capture the builder compile pictures
-        if: ${{ !cancelled() && github.head_ref == 'feat/sim-builder-b' && steps.build-builder.outcome == 'success' }}
-        env:
-          BUILDER_COMPILE_CAPTURE: '1'
-          BUILDER_COMPILE_BASE_DIST: ${{ format('{0}/builder-base/src/dashboard/dist', github.workspace) }}
-          BUILDER_COMPILE_HEAD_DIST: ${{ format('{0}/builder-head/src/dashboard/dist', github.workspace) }}
-        run: npx playwright test tests-e2e/specs/builder-compile.spec.ts --project=chromium-desktop --workers=1 --grep 'captures the (before|after) builder'
-
       # The pictures that spec takes at 320, 390 and 1440 in both looks.
       - name: Upload the Viz play row, event row and cohort words pictures
         if: always()
@@ -440,14 +410,6 @@ jobs:
       - name: Run view toast and Event Log chip end-to-end test
         if: ${{ !cancelled() }}
         run: npx playwright test tests-e2e/specs/run-view-toast-and-log-chip.spec.ts --project=chromium-desktop
-
-      - name: Capture the builder compile pictures
-        if: ${{ !cancelled() && github.head_ref == 'feat/sim-builder-b' && steps.build-builder.outcome == 'success' }}
-        env:
-          BUILDER_COMPILE_CAPTURE: '1'
-          BUILDER_COMPILE_BASE_DIST: ${{ format('{0}/builder-base/src/dashboard/dist', github.workspace) }}
-          BUILDER_COMPILE_HEAD_DIST: ${{ format('{0}/builder-head/src/dashboard/dist', github.workspace) }}
-        run: npx playwright test tests-e2e/specs/builder-compile.spec.ts --project=chromium-desktop --workers=1 --grep 'captures the (before|after) builder'
 
       # The pictures that spec takes of each press and reload.
       - name: Upload the run view toast and Event Log chip pictures
@@ -467,14 +429,6 @@ jobs:
       - name: Viz grid at first sight, legend and row type end-to-end test
         if: ${{ !cancelled() }}
         run: npx playwright test tests-e2e/specs/viz-rows-type.spec.ts --project=chromium-desktop
-
-      - name: Capture the builder compile pictures
-        if: ${{ !cancelled() && github.head_ref == 'feat/sim-builder-b' && steps.build-builder.outcome == 'success' }}
-        env:
-          BUILDER_COMPILE_CAPTURE: '1'
-          BUILDER_COMPILE_BASE_DIST: ${{ format('{0}/builder-base/src/dashboard/dist', github.workspace) }}
-          BUILDER_COMPILE_HEAD_DIST: ${{ format('{0}/builder-head/src/dashboard/dist', github.workspace) }}
-        run: npx playwright test tests-e2e/specs/builder-compile.spec.ts --project=chromium-desktop --workers=1 --grep 'captures the (before|after) builder'
 
       # The pictures that spec takes at 390 x 844, 390 x 339, 844 x 339, 320,
       # 600 and 1440 in both looks.
@@ -723,14 +677,6 @@ jobs:
 
       - name: Forged tool view end-to-end test
         run: npx playwright test tests-e2e/specs/forged-tool-view.spec.ts --project=chromium-desktop
-
-      - name: Capture the builder compile pictures
-        if: ${{ !cancelled() && github.head_ref == 'feat/sim-builder-b' && steps.build-builder.outcome == 'success' }}
-        env:
-          BUILDER_COMPILE_CAPTURE: '1'
-          BUILDER_COMPILE_BASE_DIST: ${{ format('{0}/builder-base/src/dashboard/dist', github.workspace) }}
-          BUILDER_COMPILE_HEAD_DIST: ${{ format('{0}/builder-head/src/dashboard/dist', github.workspace) }}
-        run: npx playwright test tests-e2e/specs/builder-compile.spec.ts --project=chromium-desktop --workers=1 --grep 'captures the (before|after) builder'
 
       # The pictures that spec takes at 390 and 1440 in both looks, at 2, 24 and 300 actors.
       - name: Upload the forged tool view pictures

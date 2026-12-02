@@ -59,7 +59,7 @@ const artifactFixture = liveFixture
 const server = createMarsServer({
   env: {
     ...process.env, APP_DIR: appDir, PARACOSM_OUTPUT_DIR: runsDir, PARACOSM_HOSTED_DEMO: '',
-    ...(liveFixture ? { OPENAI_API_KEY: 'fixture-openai' } : {}),
+    ...(liveFixture ? { OPENAI_API_KEY: 'fixture-openai', PARACOSM_SCENARIO_STORE_DIR: join(appDir, 'scenarios') } : {}),
   },
   maxSimsPerDay: 0,
   runHistoryStore: createSqliteRunHistoryStore({ dbPath: join(appDir, 'runs.db') }),

@@ -133,16 +133,15 @@ const FirstScreen = memo(function FirstScreen({ entry, onStart, onStarting, onDr
 
   return (
     <div className={styles.screen} data-testid="run-first-screen">
-      <ScenarioLine size={runSize} locked={starting} onWrite={() => goToDraft.current()}>
-        <ol className={styles.steps} aria-label="How to run a scenario">
-          <li>Pick a scenario above, or write your own and press Compile.</li>
-          <li>Choose who leads.</li>
-          <li>Press Start, watch the run on Watch, and read the Report.</li>
-        </ol>
-        <BriefCompiler brief={draft} link={link} payer={who} size={runSize} locked={starting}
-          onBrief={setDraft} onLink={setLink} onBusy={setCompiling} goToDraft={goToDraft}
-          focusCompile={shown && prompt !== ''} />
-      </ScenarioLine>
+      <ScenarioLine size={runSize} locked={starting} onWrite={() => goToDraft.current()} />
+      <ol className={styles.steps} aria-label="How to run a scenario">
+        <li>Pick a scenario above, or write your own and press Compile.</li>
+        <li>Choose who leads.</li>
+        <li>Press Start, watch the run on Watch, and read the Report.</li>
+      </ol>
+      <BriefCompiler brief={draft} link={link} payer={who} size={runSize} locked={starting}
+        onBrief={setDraft} onLink={setLink} onBusy={setCompiling} goToDraft={goToDraft}
+        focusCompile={shown && prompt !== ''} />
       <SharedColonyPanel size={runSize} />
       <RunSize size={runSize} limits={limits} mode={mode} onSize={setSize} locked={starting} />
       <FictionalNote />

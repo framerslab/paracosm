@@ -40,7 +40,6 @@ import {
   useState,
   type KeyboardEvent,
   type RefObject,
-  type ReactNode,
 } from 'react';
 import { useScenarioContext } from '../../../App';
 import { markScenarioSwitched } from '../../../scenario-sync';
@@ -311,10 +310,9 @@ export interface ScenarioPickerProps {
   /** True from Start's press until the run opens or fails: the run posted is the scenario on screen, so no other loads. */
   locked?: boolean;
   onWrite?: () => void;
-  children?: ReactNode;
 }
 
-export function ScenarioPicker({ headingClassName, locked = false, onWrite, children }: ScenarioPickerProps) {
+export function ScenarioPicker({ headingClassName, locked = false, onWrite }: ScenarioPickerProps) {
   const scenario = useScenarioContext();
   const wide = useMediaQuery('(min-width: 600px)');
   const id = useId();
@@ -621,7 +619,6 @@ export function ScenarioPicker({ headingClassName, locked = false, onWrite, chil
         {onWrite && <button type="button" className={styles.writeOwn} onClick={onWrite}
           aria-controls="scenario-brief-compiler" disabled={locked}>Write your own</button>}
       </div>
-      {children}
 
       {list.status === 'error' && (
         <div className={styles.problem} data-testid="scenarios-failed">

@@ -508,3 +508,14 @@ button.prompt {
     outline-offset: calc(2 * var(--write-rule));
   }
 }
+
+@media (max-width: 390px) {
+  .entrances {
+    gap: calc(var(--font-2xs) / 2);
+  }
+
+  .writeOwn {
+    max-inline-size: calc(var(--font-read) * 3.2);
+    padding-inline: calc(var(--font-2xs) / 5);
+  }
+}
