@@ -112,7 +112,7 @@ export declare const STATUS_HREF: string;
 export declare function hasSavedProviderKey(win: Window): boolean;
 /** The three tabs the row shows as keys, in order. */
 export declare const ROW_TABS: readonly ['quickstart', 'sim', 'reports'];
-/** The six sections the MORE menu always holds, in order: About is the site's About page. */
+/** The six sections the MORE menu holds, in order: About is the site's About page, listed while the row has folded its key. */
 export declare const MENU_TABS: readonly ['studio', 'viz', 'chat', 'library', 'settings', 'about'];
 /** The fold steps, from wide to narrow. Step n hides what steps 1 to n name. */
 export declare const FOLD_STEPS: readonly string[];
