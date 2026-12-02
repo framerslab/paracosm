@@ -46,7 +46,9 @@ for (const look of ['light', 'dark'] as const) {
         expect(Math.min(pickBox.y + pickBox.height, customBox.y + customBox.height))
           .toBeGreaterThan(Math.max(pickBox.y, customBox.y));
         expect(customBox.height).toBeGreaterThanOrEqual(44);
-        expect((await part.boundingBox())!.y).toBeLessThan((await page.getByTestId('start-band').boundingBox())!.y);
+        await expect(page.getByTestId('start-band-place')).toBeAttached();
+        const startPosition = await page.getByTestId('start-band-place').evaluate(el => el.getBoundingClientRect().top);
+        expect((await part.boundingBox())!.y).toBeLessThan(startPosition);
         if (width === 1440) {
           expect(await page.evaluate(() => window.scrollY)).toBe(0);
           await expect(field).toBeInViewport({ ratio: 1 });
@@ -104,6 +106,30 @@ for (const look of ['light', 'dark'] as const) {
     });
   }
 }
+
+test('the builder stays in place while the selected scenario is loading', async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: SERVER, viewport: { width: 390, height: 844 } });
+  try {
+    const page = await context.newPage();
+    let release = () => {};
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    await page.route('**/scenario', async route => {
+      await gate;
+      await route.continue();
+    });
+    await page.goto('/sim');
+    const builder = page.locator(builderRegion);
+    const line = page.getByTestId('scenario-line');
+    await expect(line).toHaveAttribute('aria-busy', 'true');
+    await expect(builder.getByRole('textbox', { name: 'Brief', exact: true })).toBeVisible();
+    const previous = (await builder.boundingBox())!.y;
+    release();
+    await expect(line.getByRole('heading', { name: 'Mars Genesis', exact: true })).toBeVisible();
+    expect(Math.abs((await builder.boundingBox())!.y - previous)).toBeLessThan(84.4);
+  } finally {
+    await context.close();
+  }
+});
 
 test('fresh, cached and resumed jobs preserve the pick and Watch', async ({ browser }, info) => {
   const context = await browser.newContext({
