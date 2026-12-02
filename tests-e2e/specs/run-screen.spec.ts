@@ -1,9 +1,7 @@
 import { mkdir, readFile, readdir } from 'node:fs/promises';
 import { test, expect, type Browser, type Locator, type Page } from '@playwright/test';
 import { openTab, scaleText, waitForRunConnection } from '../support/frame.js';
-import { watchPairReplay, watchPairResult, type WatchPhase } from '../support/watch-pair-frames.js';
-import { marsScenario } from '../../src/engine/scenarios/index.js';
-import { SimulationKernel } from '../../src/engine/core/kernel.js';
+import { watchPairForkableResult, watchPairReplay, type WatchPhase } from '../support/watch-pair-frames.js';
 import { pressStart } from '../support/start-run.js';
 import { axeFindings, rowsOnOneRow } from '../support/first-screen-measure.js';
 import { FIGURES, firstScreen, measureGlyphs, measureText, saidOf, settle } from '../support/readability.js';
@@ -749,14 +747,7 @@ test('a fork shown over its parent pair does not end on the parent’s verdict',
  * snapshot at the end of each turn.
  */
 function stoppedForkableRecording(stop: 'reader' | 'provider') {
-  const { id, setup } = marsScenario;
   const leader = 'Aria Chen';
-  const kernel = new SimulationKernel(11, leader, [], { startTime: setup.defaultStartTime, scenario: marsScenario });
-  const result = watchPairResult(leader);
-  const kernelSnapshotsPerTurn = [1, 2, 3].map(turn => {
-    kernel.advanceTurn(turn, setup.defaultStartTime + turn, marsScenario.hooks?.progressionHook);
-    return kernel.toSnapshot(id);
-  });
   const { schemaVersion, events } = watchPairReplay(3);
   return {
     schemaVersion,
@@ -765,7 +756,7 @@ function stoppedForkableRecording(stop: 'reader' | 'provider') {
       : [...events,
           { type: 'provider_error', leader, data: { turn: 3, kind: 'quota', message: 'Fixture quota exhausted' } },
           { type: 'sim_aborted', data: { reason: 'provider_error', completedTurns: 3 } }],
-    results: [{ ...result, artifact: { ...result.artifact, scenarioExtensions: { ...result.artifact.scenarioExtensions, kernelSnapshotsPerTurn } } }],
+    results: [watchPairForkableResult(leader, 3)],
   };
 }
 
@@ -839,6 +830,53 @@ for (const [stop, said, visitor] of [
     await expect(interrupted).toHaveCount(0);
     await expect(stopLine).toHaveCount(0);
     await expect(banner).toHaveCount(0);
+  } finally {
+    await page.request.post('/clear');
+    await context.close();
+  }
+});
+
+test('a fork of a run another tab started keeps its own provider error', async ({ browser }, info) => {
+  test.setTimeout(180_000);
+  // Another tab of the same visitor starts the pair on its own key, so this
+  // page watches a run it did not start, and the fork it opens is the
+  // visitor's run of the day.
+  const { context, runKey: parentKey } = await openPair(browser, host, 1440, 'dark', 94 + info.retry, 'reduce', true);
+  const page = await context.newPage();
+  try {
+    await page.goto('/sim?tab=sim');
+    await waitForRunConnection(page);
+    const reject = page.getByRole('button', { name: 'Reject all', exact: true });
+    if (await reject.isVisible()) await reject.click();
+    const banner = page.getByRole('alert').filter({ hasText: 'Fixture quota exhausted' });
+    for (const turn of [1, 2, 3]) await releaseTurn(page, parentKey, turn);
+    // The first leader returns a result Reports can fork from, then a
+    // provider error at turn 3 ends the pair.
+    await release(page, parentKey, 'result-forkable', 3);
+    await release(page, parentKey, 'provider-error', 3);
+    await expect(banner).toHaveCount(1);
+
+    await openTab(page, 'reports');
+    await page.getByRole('button', { name: 'Fork at Year 1' }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'Fork at Year 1' });
+    const accepted = page.waitForResponse(response => new URL(response.url()).pathname === '/setup');
+    await dialog.getByRole('button', { name: 'Fork', exact: true }).click();
+    expect((await accepted).ok()).toBe(true);
+    let runKey = '';
+    await expect.poll(async () => {
+      const current = await page.request.get('/results');
+      runKey = current.ok() ? (await current.json() as { runKey?: string }).runKey ?? '' : '';
+      return runKey === parentKey ? '' : runKey;
+    }).not.toBe('');
+    await openTab(page, 'sim');
+    await expect(page.getByRole('button', { name: 'Stop the run', exact: true })).toBeVisible();
+    await expect(banner).toHaveCount(0);
+
+    // The fork's own provider error, at the turn and under the leader of the
+    // parent's, is the fork's: it shows, never taken for a repeat of the
+    // parent's frame.
+    await release(page, runKey, 'provider-error', 3);
+    await expect(banner).toHaveCount(1);
   } finally {
     await page.request.post('/clear');
     await context.close();

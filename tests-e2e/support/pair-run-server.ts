@@ -23,7 +23,7 @@ import { createMarsServer } from '../../src/server/server-app.js';
 import { createNoopRunHistoryStore } from '../../src/server/stores/run-history.js';
 
 import type { CreateMarsServerOptions } from '../../src/server/server-app.js';
-import { watchPairFrames, watchPairResult, watchPairVerdict } from './watch-pair-frames.js';
+import { watchPairForkableResult, watchPairFrames, watchPairResult, watchPairVerdict } from './watch-pair-frames.js';
 
 const port = Number(process.env.PORT ?? 3458);
 const scripted = process.env.WATCH_PAIR === '1';
@@ -117,6 +117,10 @@ if (scripted) {
         } else if (phase === 'result-first' || phase === 'result-second') {
           const leader = run.names[phase === 'result-first' ? 0 : 1];
           run.broadcast('result', watchPairResult(leader), leader);
+        } else if (phase === 'result-forkable') {
+          // The first leader's result alone, one Reports can fork from.
+          const leader = run.names[0];
+          run.broadcast('result', watchPairForkableResult(leader, turn), leader);
         } else if (phase === 'usage') {
           for (const leader of run.names) {
             run.broadcast('sim', { type: 'agent_reactions', leader, data: {
