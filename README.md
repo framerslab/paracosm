@@ -293,8 +293,9 @@ The arrow keys, Home and End move between the two tabs.
 
 Each tab keeps what you typed in this browser tab while the other is shown,
 through a change of look, Back and a reload. A tab that holds a draft the
-other tab hides shows a dot beside its name. From a press of Start until the
-run opens or fails, both tabs are unavailable.
+other tab hides shows a dot beside its name. From a press of Start or Run
+digital twin until the server opens the run or the launch fails, both tabs are
+unavailable.
 
 Both tabs open their run on **Watch**. Start opens the pair, turn by turn;
 Run digital twin opens the twin's turns as they arrive, then its result. A run

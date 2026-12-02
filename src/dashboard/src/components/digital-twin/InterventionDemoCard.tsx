@@ -56,7 +56,11 @@ export interface InterventionDemoCardProps {
    * pays, read from the provider keys that request posts.
    */
   onLaunch?: (launch: TwinLaunch) => void;
-  /** Told true from the Run press until the page has the run, false after. */
+  /**
+   * Told true from the Run press until its request settles, false after.
+   * The page frees the Run tab's row sooner, once the server's stream names
+   * the run.
+   */
   onLaunchPending?: (pending: boolean) => void;
   /** Told whether the card's fields hold a draft. */
   onDraft?: (holds: boolean) => void;
@@ -374,8 +378,6 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
           duration: interventionPayload.duration,
         },
       });
-      // The page has the run: the Run tab's row is free again.
-      onLaunchPending?.(false);
 
       // Forget my keys may have run while /clear was out.
       const providerKeys = sessionProviderKeys(readTabKeyOverrides());
