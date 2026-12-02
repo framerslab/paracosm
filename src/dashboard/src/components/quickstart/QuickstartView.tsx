@@ -480,7 +480,12 @@ export function QuickstartView({ entry, section = 'simulation', onSection, sse, 
 }
 
 /** Compare only members of the finished run named by Watch's result frames. */
-export function FinishedCohortCompare({ runId, count, onReports }: { runId: string; count: number; onReports: () => void }) {
+export function FinishedCohortCompare({ runId, count, showUsage, onReports }: {
+  runId: string;
+  count: number;
+  showUsage: boolean;
+  onReports: () => void;
+}) {
   const [bundleId, setBundleId] = useState<string | null>(null);
   const [finding, setFinding] = useState(false);
   const [error, setError] = useState('');
@@ -518,6 +523,6 @@ export function FinishedCohortCompare({ runId, count, onReports }: { runId: stri
       <button type="button" className={styles.compareCta} onClick={onReports}>Open Reports</button>
     </div>
     {error && <p role="alert">{error}</p>}
-    {bundleId && <CompareModal bundleId={bundleId} open onClose={() => setBundleId(null)} />}
+    {bundleId && <CompareModal bundleId={bundleId} open showUsage={showUsage} onClose={() => setBundleId(null)} />}
   </section>;
 }

@@ -1469,7 +1469,9 @@ function AppContent() {
                       onAskStop={askStop} onKeepWatching={keepWatching} onConfirmStop={confirmStop}
                       onCloseDetails={() => openRunHeadPanel(null)} />}
                   {cohortRunId && !showsDigitalTwin && <FinishedCohortCompare key={cohortRunId}
-                    runId={cohortRunId} count={cohortResultIds.length} onReports={() => setActiveTab('reports')} />}
+                    runId={cohortRunId} count={cohortResultIds.length}
+                    showUsage={sse.runFacts?.payer === 'own' || (launchedRun?.runKey === sse.runKey && launchedRun?.usedVisitorKey === true)}
+                    onReports={() => setActiveTab('reports')} />}
                   {sse.status === 'replay_not_found' ? <EmptyTab kind="watch" missingReplay /> : <SimView
                     state={gameState}
                     sseStatus={sse.status}
