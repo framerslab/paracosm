@@ -1,10 +1,9 @@
 /**
  * QuickstartView: launch the selected Simulation or Digital twin.
- * Reads sse state via props + useBranchesContext for parent promotion.
  *
  * @module paracosm/dashboard/quickstart/QuickstartView
  */
-import { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { memo, useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { InterventionDemoCardProps } from '../digital-twin/InterventionDemoCard';
 import { CompareModal } from '../compare/CompareModal';
 import { lazyTab } from '../layout/lazyTab';
@@ -44,10 +43,8 @@ export interface QuickstartViewProps {
   /** The Run tab's section the page shows, and the choice of another: the tab row's. */
   section?: RunSection;
   onSection?: (section: RunSection) => void;
-  sse: {
-    /** Clears the page's run and posts /clear; each launch awaits it, so the /clear lands before the run opens. */
-    reset: () => void | Promise<void>;
-  };
+  /** Clears the page's run and posts /clear before the next run opens. */
+  resetRun: () => void | Promise<void>;
   /** Leaves the Digital Twin views at launch so a late twin result cannot
    *  navigate away while Quickstart prepares the run. */
   onRunStarted?: () => void;
@@ -136,7 +133,8 @@ function mapLaunchErrorToMessage(raw: string): string {
   return raw;
 }
 
-export function QuickstartView({ entry, section = 'simulation', onSection, sse, onRunStarted, showsDigitalTwin = false, onInterventionResult, onInterventionLaunch, onInterventionStart, onInterventionError, twinOpening, onSimulationStarting }: QuickstartViewProps) {
+/** Keeps Run drafts and compile state mounted while Watch receives events. */
+export const QuickstartView = memo(function QuickstartView({ entry, section = 'simulation', onSection, resetRun, onRunStarted, showsDigitalTwin = false, onInterventionResult, onInterventionLaunch, onInterventionStart, onInterventionError, twinOpening, onSimulationStarting }: QuickstartViewProps) {
   const scenario = useScenarioContext();
   const { toast } = useToast();
   // The first screen's views counted for this entry to Run. Kept here, past the
@@ -228,11 +226,11 @@ export function QuickstartView({ entry, section = 'simulation', onSection, sse, 
       onRunStarted?.();
       // Reset the local SSE buffer up front so the Progress panel never
       // shows leftover events from a prior run while this one ramps up.
-      // The later sse.reset() right before the /setup fetch is kept as
+      // The later resetRun() right before the /setup fetch is kept as
       // belt-and-suspenders for the brief window when actor-generation
       // is still in flight. Each reset is awaited: an unawaited /clear can
       // land after the /setup that follows and stop the new run.
-      await sse.reset();
+      await resetRun();
     }
     // Read again after the awaited reset: a key forgotten while /clear was
     // out is not sent.
@@ -251,7 +249,7 @@ export function QuickstartView({ entry, section = 'simulation', onSection, sse, 
     // /setup with the preset's leader configs.
     if (presetCount >= actorCount) {
       const actors = presetActors;
-      if (!keepsTwin) await sse.reset();
+      if (!keepsTwin) await resetRun();
       // Persist the actors we're about to launch so the SIM header
       // carries names through the SSE connect-and-replay window. Compiled
       // scenarios ship no preset leaders, so without this fallback the
@@ -349,7 +347,7 @@ export function QuickstartView({ entry, section = 'simulation', onSection, sse, 
         throw new Error('Actor generation returned no actors');
       }
 
-      if (!keepsTwin) await sse.reset();
+      if (!keepsTwin) await resetRun();
       if (typeof window !== 'undefined') {
         restoreActors = keepActiveRunActors(window.localStorage);
         writeActiveRunActors(window.localStorage, actors, scenario.id);
@@ -396,7 +394,7 @@ export function QuickstartView({ entry, section = 'simulation', onSection, sse, 
       setErrorBanner(friendly);
       toast('error', 'Launch failed', friendly, 8000);
     }
-  }, [scenario, sse, onRunStarted, showsDigitalTwin, toast]);
+  }, [scenario, resetRun, onRunStarted, showsDigitalTwin, toast]);
 
   // A twin's launch holds the row from its press until the server opens its
   // run: a run started from either tab before then would be replaced by it.
@@ -460,7 +458,7 @@ export function QuickstartView({ entry, section = 'simulation', onSection, sse, 
       </div>
     </div>
   );
-}
+});
 
 /** Compare only members of the finished run named by Watch's result frames. */
 export function FinishedCohortCompare({ runId, count, showUsage, onReports }: {

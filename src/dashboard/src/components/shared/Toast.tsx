@@ -1,4 +1,4 @@
-import { useState, useCallback, createContext, useContext, type ReactNode } from 'react';
+import { useState, useCallback, useMemo, createContext, useContext, type ReactNode } from 'react';
 
 interface ToastMessage {
   id: number;
@@ -72,8 +72,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     }, duration);
   }, []);
 
+  const actions = useMemo(() => ({ toast }), [toast]);
   return (
-    <ToastContext.Provider value={{ toast }}>
+    <ToastContext.Provider value={actions}>
       {children}
       {/* The stack is also what a screen reader hears: a polite status
           region, on the page before any toast shows, so the words of each

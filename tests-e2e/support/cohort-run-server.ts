@@ -19,10 +19,12 @@
  * Each run is saved under its label as the scenario name, so a test finds
  * its id in the server's own GET /sessions. The run history is empty.
  */
+import { randomUUID } from 'node:crypto';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createMarsServer } from '../../src/server/server-app.js';
+import { writeImportedRunArtifact } from '../../src/server/services/run-artifact-file.js';
 import { openSessionStore, type TimestampedEvent } from '../../src/server/stores/session.js';
 import { createSqliteRunHistoryStore } from '../../src/server/stores/sqlite-run-history.js';
 import { marsScenario } from '../../src/engine/scenarios/index.js';
@@ -80,13 +82,19 @@ const server = createMarsServer({
     runBatchSimulations: async (config, broadcast, _signal, scenario, onArtifact) => {
       broadcast('status', { phase: 'starting', maxTurns: config.turns, batch: true, actorCount: config.actors.length });
       broadcast('status', { phase: 'parallel', batch: true, actors: config.actors });
+      const batchId = randomUUID();
       for (const [index, actor] of config.actors.entries()) {
+        const runId = `${scenario?.id}-${batchId}-${index + 1}`;
         const artifact = {
           ...artifactFixture,
-          metadata: { ...artifactFixture.metadata, runId: `${scenario?.id}-${index + 1}` },
+          metadata: { ...artifactFixture.metadata, runId },
           leader: { ...artifactFixture.leader, name: actor.name, archetype: actor.archetype },
         };
-        await onArtifact?.(artifact, actor);
+        const outputPath = await writeImportedRunArtifact(runId, artifact, runsDir);
+        await onArtifact?.({
+          ...artifact,
+          scenarioExtensions: { ...artifact.scenarioExtensions, outputPath },
+        }, actor);
         broadcast('result', {
           actorIndex: index, leader: actor.name, artifact,
           summary: artifact.trajectory.timepoints.at(-1)?.metrics ?? {}, fingerprint: artifact.fingerprint,

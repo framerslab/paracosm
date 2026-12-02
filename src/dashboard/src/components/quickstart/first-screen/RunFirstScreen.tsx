@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { KEY_OVERRIDES_CHANGED } from '../../../hooks/useLastLaunchConfig';
 import { useScenarioContext, useScenarioReady } from '../../../App';
 import { readPromptFromUrl } from '../SeedInput';
@@ -67,7 +67,7 @@ function firstLink(): string | undefined {
 
 type FirstScreenProps = Pick<RunFirstScreenProps, 'entry' | 'onStart' | 'onStarting' | 'onDraft' | 'onRunLine' | 'shown' | 'impressions'>;
 
-function FirstScreen({ entry, onStart, onStarting, onDraft, onRunLine, shown = true, impressions }: FirstScreenProps) {
+const FirstScreen = memo(function FirstScreen({ entry, onStart, onStarting, onDraft, onRunLine, shown = true, impressions }: FirstScreenProps) {
   const facts = useServerFacts();
   const scenario = useScenarioContext();
   const scenarioReady = useScenarioReady();
@@ -143,7 +143,7 @@ function FirstScreen({ entry, onStart, onStarting, onDraft, onRunLine, shown = t
         onBrief={setDraft} onLink={setLink} onBusy={setCompiling} goToDraft={goToDraft} />
     </div>
   );
-}
+});
 
 export function RunFirstScreen({ entry, onStart, onStarting, onDraft, onRunLine, shown, impressions, children }: RunFirstScreenProps) {
   return (

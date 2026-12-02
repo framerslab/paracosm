@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { memo, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { sendEvent } from '../../analytics/send';
 import { readTabKeyOverrides } from '../../hooks/useLastLaunchConfig';
 import { OneRowScroller } from '../shared/OneRowScroller';
@@ -39,7 +39,8 @@ interface Props {
 }
 interface KeptDraft { brief: string; link?: string; pdf?: string; title?: string }
 
-export function BriefCompiler({ brief, link, payer, size, locked, onBrief, onLink, onBusy, goToDraft }: Props) {
+/** Keeps the brief and its compile job mounted across Run and Watch. */
+export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, size, locked, onBrief, onLink, onBusy, goToDraft }: Props) {
   const id = useId();
   const [source, setSource] = useState<Source>('Write');
   const [url, setUrl] = useState(link ?? '');
@@ -417,7 +418,7 @@ export function BriefCompiler({ brief, link, payer, size, locked, onBrief, onLin
         recipe={scenario ? { actorCount: size, seedText: brief, domainHint: field, sourceUrl: link, scenarioId: scenario.id, compiledScenario: scenario } : undefined} />
     </section>
   );
-}
+});
 
 function CompileProgress({ status, elapsed }: { status: CompileStatus; elapsed: number }) {
   const steps = [
