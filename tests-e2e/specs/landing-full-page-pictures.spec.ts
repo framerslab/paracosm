@@ -47,13 +47,15 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
 }
 
 /**
- * Two parts below the first screen at 2x, beside the whole page: the opened
- * comparison at 1,440 by 900 px and the "In your browser" way at 320 px, in
- * both looks.
+ * Parts below the first screen at 2x, beside the whole page: the opened
+ * comparison at 1,440 by 900 px, the "In your browser" way at 320 px and the
+ * foot at 390 and 1,440 px, in both looks.
  */
 const PARTS = [
   { name: 'compare-1440', viewport: { width: 1440, height: 900 }, part: 'details#compare', open: true },
   { name: 'browser-row-320', viewport: { width: 320, height: 700 }, part: '#get-started .lp-way:first-child', open: false },
+  { name: 'foot-390', viewport: { width: 390, height: 844 }, part: 'footer[role="contentinfo"]', open: false },
+  { name: 'foot-1440', viewport: { width: 1440, height: 900 }, part: 'footer[role="contentinfo"]', open: false },
 ] as const;
 
 for (const { name, viewport, part, open } of PARTS) {

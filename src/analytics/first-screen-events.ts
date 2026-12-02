@@ -45,6 +45,8 @@ const EVENTS = Object.freeze({
   // The repository, opened from the landing page: the header's GitHub key,
   // Star on GitHub on the first screen, or the trust line's link.
   lp_github_open: rule(true, { from: ['header', 'hero', 'trust'] }),
+  // One of Frame.dev's social keys in the landing page's foot, by its network.
+  lp_social_open: rule(true, { network: ['x', 'linkedin', 'github', 'discord'] }),
   // The header's GitHub key, pressed in the dashboard.
   github_open: rule(false, { from: ['header'] }),
 });
