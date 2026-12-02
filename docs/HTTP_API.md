@@ -422,7 +422,7 @@ A named event:
 { "n": "qs_pair_switch", "u": "/sim", "p": { "to": "2" } }
 ```
 
-The body holds exactly `n`, `u` and `p`. `n` is one of the eighteen names below. `u` is the page the event belongs to: the landing page's own events (the five `lp_` names) are sent from `/`, every other one from the dashboard's path, `/sim` or a path under it. `p` holds exactly that event's fields, each a string from the field's list, and `{}` for an event with no fields. The server copies those values and nothing else. Another name, a missing, extra or inherited field, a value off its list, free text, a number, an array or `null` in place of a value, a key other than `n`, `u` and `p`, or a malformed path answers `400`, and nothing is forwarded. An event sent from a page other than its own answers `204`.
+The body holds exactly `n`, `u` and `p`. `n` is one of the nineteen names below. `u` is the page the event belongs to: the landing page's own events (the six `lp_` names) are sent from `/`, every other one from the dashboard's path, `/sim` or a path under it. `p` holds exactly that event's fields, each a string from the field's list, and `{}` for an event with no fields. The server copies those values and nothing else. Another name, a missing, extra or inherited field, a value off its list, free text, a number, an array or `null` in place of a value, a key other than `n`, `u` and `p`, or a malformed path answers `400`, and nothing is forwarded. An event sent from a page other than its own answers `204`.
 
 | Event | Sent when | Fields and their values | Clarity |
 |-------|-----------|-------------------------|---------|
@@ -443,6 +443,7 @@ The body holds exactly `n`, `u` and `p`. `n` is one of the eighteen names below.
 | `lp_replay` | The landing page's saved-run replay starts by itself, is played, paused or stepped, reaches the verdict, or is played again | `action`: `auto_start`, `play`, `pause`, `step`, `end`, `again`. `motion`: `full`, `reduced` | Yes |
 | `lp_look` | The landing page's look switch | `to`: `light`, `dark` | No |
 | `lp_github_open` | The repository opens from the landing page: the header's GitHub key, Star on GitHub on the first screen, or the trust line's link | `from`: `header`, `hero`, `trust` | Yes |
+| `lp_social_open` | One of Frame.dev's social keys in the landing page's foot takes a press | `network`: `x`, `linkedin`, `github`, `discord` | Yes |
 | `github_open` | The header's GitHub key takes a press in the dashboard | `from`: `header` | No |
 
 The prompt event records one open. `left` is the first written card and `right` the second, including on the narrow switch. Closing, retrying and moving between parts send no additional event.

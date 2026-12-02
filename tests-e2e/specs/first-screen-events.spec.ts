@@ -866,7 +866,8 @@ test('the API guide names the thirteen dashboard events the count route takes', 
   expect(section, 'the prompt event accepts only the two sides').toContain('| `qs_prompt_open` | A written leader’s full prompt opens | `side`: `left`, `right` | Yes |');
   expect(section, 'the Run tab event accepts only the two tabs').toContain('| `mk_tab` | A visitor chooses the other tab of the Run screen\'s row, Simulation or Digital twin, by press or by key | `to`: `simulation`, `twin` | No |');
   expect(section, 'the Start event names its tab and its payer').toContain('| `mk_start` | An enabled Start takes a press, with `qs_start` | `tab`: `simulation`. `key`: `host`, `own`, `server` | No |');
-  expect(section, 'the count of names').toContain('`n` is one of the eighteen names below');
+  expect(section, 'the count of names').toContain('`n` is one of the nineteen names below');
+  expect(section, 'the social keys event').toContain('| `lp_social_open` | One of Frame.dev\'s social keys in the landing page\'s foot takes a press | `network`: `x`, `linkedin`, `github`, `discord` | Yes |');
   expect(section, 'the GitHub key event').toContain('| `github_open` | The header\'s GitHub key takes a press in the dashboard | `from`: `header` | No |');
   expect(section, 'the page view body').toContain('{ "n": "pageview", "u": "/sim" }');
 });
