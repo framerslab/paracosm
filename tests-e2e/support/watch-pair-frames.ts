@@ -62,7 +62,7 @@ const choices = ['Ration the water for the greenhouse.', 'Keep a reserve of wate
 const replayNames = ['Aria Chen', 'Dietrich Voss'];
 const outcomes = ['risky_success', 'conservative_success', 'risky_failure', 'conservative_failure'];
 
-export function watchPairFrames(names: string[], phase: 'crisis' | 'departments' | 'decisions', turn: number) {
+export function watchPairFrames(names: string[], phase: 'crisis' | 'departments' | 'decisions', turn: number, colonySize?: number) {
   const time = 2035 + (turn - 1) * 8;
   const count = turn === 1 ? 3 : turn === 2 ? 2 : 1;
   return names.flatMap((name, place) => {
@@ -91,15 +91,25 @@ export function watchPairFrames(names: string[], phase: 'crisis' | 'departments'
     }).flat();
     if (phase === 'crisis') return [{ ...start, data: { ...start.data, ...at, title, totalEvents: count } }, ...indexed];
     if (phase === 'departments') return indexed;
-    const [snapshot] = framesToSimEvents([systemsSnapshot(name, turn, time, crewOf(name, turn, departments, 8 + turn + place))]);
+    const roster = crewOf(name, turn, colonySize && place === 1 ? departments.slice(1) : departments, colonySize ?? 8 + turn + place);
+    if (colonySize) {
+      for (const [index, person] of roster.entries()) {
+        person.name = `${place === 0 ? 'North' : 'South'} ${person.name}`;
+        person.featured = index < 6;
+        if (place === 1) person.psychScore = 1 - person.psychScore;
+        if (index === 0) person.childrenIds = [roster[6 + place].agentId];
+        if (index === colonySize - 1 && place === 1 && turn > 1) person.alive = false;
+      }
+    }
+    const [snapshot] = framesToSimEvents([systemsSnapshot(name, turn, time, roster)]);
     return [...indexed, ...(turn === 4 && place === 1 ? [] : [snapshot]), { ...done, data: { ...done.data, ...at, metrics: { morale: 0.87, population: 8 + turn + place, ...(turn === 4 && place === 1 ? {} : { powerKw: 400 + turn * 10 + place }) } } }];
   });
 }
 
 /** A saved pair made from the same recorded frames as the live fixture. */
-export function watchPairReplay(turns: number, stopped = false) {
+export function watchPairReplay(turns: number, stopped = false, colonySize?: number) {
   const events = Array.from({ length: turns }, (_, i) =>
-    (['crisis', 'departments', 'decisions'] as const).flatMap(phase => watchPairFrames(replayNames, phase, i + 1)),
+    (['crisis', 'departments', 'decisions'] as const).flatMap(phase => watchPairFrames(replayNames, phase, i + 1, colonySize)),
   ).flat();
   return {
     schemaVersion: 3,

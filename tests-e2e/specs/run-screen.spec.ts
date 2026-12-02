@@ -1654,9 +1654,87 @@ test('the two colonies show their own people at the selected turn', async ({ bro
     if (await reject.isVisible()) await reject.click();
     await loadPairRecording(page, watchPairReplay(6));
     await page.getByRole('slider', { name: 'Run line' }).press('Home');
-    await expect(page.getByTestId('watch-grid-panel').first().getByRole('img', { name: /turn 1\b/ })).toBeVisible();
+    await expect(page.getByTestId('watch-grid-panel').first().getByRole('img', { name: /Aria Chen.s colony at turn 1/i })).toBeVisible();
+    await expect(page.getByText('The starting colony was not recorded.', { exact: true }).first()).toBeVisible();
     expect(reads).toBe(0);
   } finally {
     await context.close();
+  }
+});
+
+test('the living colonies keep their own frames through replay and Visualization', async ({ browser }) => {
+  test.setTimeout(120_000);
+  for (const look of looks) {
+    const context = await browser.newContext({
+      baseURL: host,
+      viewport: { width: 1440, height: 900 },
+      deviceScaleFactor: 2,
+      reducedMotion: 'reduce',
+    });
+    try {
+      await context.addInitScript(theme => localStorage.setItem('paracosm-theme', theme), look);
+      const page = await context.newPage();
+      await page.clock.setFixedTime(captureDate);
+      await page.goto('/sim?tab=sim');
+      await waitForRunConnection(page);
+      const reject = page.getByRole('button', { name: 'Reject all', exact: true });
+      if (await reject.isVisible()) await reject.click();
+      await loadPairRecording(page, watchPairReplay(6, false, 400));
+      const watch = page.locator('#tabpanel-sim');
+      const panels = watch.getByTestId('watch-grid-panel');
+      const line = watch.getByRole('slider', { name: 'Run line' });
+      const a = panels.nth(0);
+      const b = panels.nth(1);
+      const colony = (panel: Locator, turn: number) =>
+        panel.getByRole('img', { name: new RegExp(`colony at turn ${turn}:`) });
+      await expect(colony(a, 6)).toBeVisible();
+      await expect(colony(b, 6)).toBeVisible();
+      const [aEnd, bEnd] = await Promise.all([a.boundingBox(), b.boundingBox()]);
+      expect(bEnd!.y).toBeGreaterThanOrEqual(aEnd!.y + aEnd!.height);
+      await captureVerdict(page, `colonies-final-${look}`);
+
+      await line.press('Home');
+      await line.press('ArrowRight');
+      await line.press('ArrowRight');
+      await expect(colony(a, 3)).toBeVisible();
+      await expect(colony(b, 3)).toBeVisible();
+      await expect(a.locator('[data-standing=true]')).toHaveCount(3);
+      await expect(b.locator('[data-standing=true]')).toHaveCount(3);
+      await expect(a.locator('[data-person]').first()).toContainText('North');
+      await expect(b.locator('[data-person]').first()).toContainText('South');
+      const first = b.locator('[data-person][tabindex="0"]');
+      await first.focus();
+      await first.press('ArrowRight');
+      const focusedRing = b.locator('[data-person]:focus');
+      await expect(focusedRing).toHaveCount(1);
+      const id = await focusedRing.getAttribute('data-person');
+      await focusedRing.press('Enter');
+      await page.keyboard.press('Escape');
+      await expect(b.locator(`[data-person="${id}"]`)).toBeFocused();
+
+      await page.setViewportSize({ width: 390, height: 844 });
+      const switcher = watch.getByRole('tablist', { name: 'Shown colony' });
+      await switcher.getByRole('tab', { name: '2 Dietrich Voss' }).click();
+      await expect(colony(b, 3)).toBeVisible();
+      await expect(a).toBeHidden();
+      const image = colony(b, 3);
+      await image.click({ position: { x: 120, y: 90 } });
+      const nearby = b.getByRole('group', { name: '8 people near here' });
+      await expect(nearby.getByRole('button')).toHaveCount(8);
+      await nearby.getByRole('button').first().click();
+      await page.keyboard.press('Escape');
+
+      await b.getByRole('link', { name: 'See this colony in Viz' }).click();
+      await expect(page).toHaveURL(/[?&]tab=viz\b/);
+      await expect(page.locator('#tabpanel-viz').getByRole('img', { name: /^Dietrich Voss colony, turn 3/ })).toBeVisible();
+      await openTab(page, 'sim');
+      await expect(colony(b, 3)).toBeVisible();
+      await expect(page).toHaveURL(/[?&]watchPlace=2\b/);
+      await line.press('End');
+      await expect(colony(b, 6)).toBeVisible();
+      await captureVerdict(page, `colonies-final-place-2-${look}`);
+    } finally {
+      await context.close();
+    }
   }
 });
