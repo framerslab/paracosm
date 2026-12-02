@@ -226,6 +226,15 @@ export function createEmptyActorSideState(): ActorSideState {
   };
 }
 
+/** Ends a leader's decision that waits on its outcome: the DECIDING chip and what it holds. */
+function clearPendingDecision(side: ActorSideState): void {
+  side.pendingDecision = '';
+  side.pendingRationale = '';
+  side.pendingReasoning = '';
+  side.pendingPolicies = [];
+  side.pendingAiWrittenFields = undefined;
+}
+
 function emptyCost(): CostBreakdown {
   return { totalTokens: 0, totalCostUSD: 0, llmCalls: 0 };
 }
@@ -466,8 +475,17 @@ export function computeGameState(sseEvents: SimEvent[], isComplete: boolean, res
         state.isRunning = true;
       }
       // A fork's runner announces its one leader with this frame, which
-      // marks the fork as running whatever its history holds.
-      if (dd.phase === 'fork-running') state.isRunning = true;
+      // marks the fork as running whatever its history holds. A decision
+      // its history left waiting on an outcome is the stopped run's and
+      // never resolves in the fork, so it ends here; the fork's own
+      // decisions come after this frame.
+      if (dd.phase === 'fork-running') {
+        state.isRunning = true;
+        for (const id of state.actorIds) {
+          const actor = state.actors[id];
+          if (actor) clearPendingDecision(actor);
+        }
+      }
       continue;
     }
 
@@ -674,11 +692,7 @@ export function computeGameState(sseEvents: SimEvent[], isComplete: boolean, res
       const actor = state.actors[id];
       if (!actor) continue;
       if (actor.pendingDecision || actor.pendingRationale || actor.pendingReasoning || actor.pendingPolicies.length) {
-        actor.pendingDecision = '';
-        actor.pendingRationale = '';
-        actor.pendingReasoning = '';
-        actor.pendingPolicies = [];
-        actor.pendingAiWrittenFields = undefined;
+        clearPendingDecision(actor);
       }
     }
   }
