@@ -1,0 +1,146 @@
+/**
+ * The edit plan: which spans of the recording each cut keeps, at what speed,
+ * under which caption. Pure: it reads the recorder's segments.json and returns
+ * pieces with their place in the cut, so the render and the captions file
+ * read one timeline.
+ *
+ *   show   kept at 1x up to its budget; a longer span is sped up to fit,
+ *          by a whole factor the speed mark names (2x, 4x)
+ *   wait   sped up by the smallest of 2x, 4x, 8x, 16x, 32x that fits its budget
+ *   cut    dropped, with every step the recorder left out
+ */
+
+export const FPS = 30;
+export const WIDTH = 1280;
+export const HEIGHT = 720;
+/** The recording's height; the caption band takes the rest of the frame. */
+export const VIDEO_HEIGHT = 620;
+export const BAND_HEIGHT = HEIGHT - VIDEO_HEIGHT;
+
+const SPEEDS = [1, 2, 4, 8, 16, 32];
+
+/** One line a segment, in the site's own words. Replay lines stand in when the host ran no new run. */
+export const CAPTIONS = {
+  landing: 'Paracosm simulates any what-if as divergent timelines.',
+  whatif: 'Start from your own what-if, written as a short brief.',
+  brief: 'Run holds your brief, ready to compile into a scenario.',
+  run: "Pick a scenario and read each leader's scores before Start.",
+  start: "Pick a scenario and read each leader's scores before Start.",
+  'run-begins': 'AI agents run each future from the same start.',
+  'watch-live': 'Watch turn by turn where the futures part, and why.',
+  watch: "Step the run line to any turn's events and decisions.",
+  grid: 'Visualization draws everyone in the run as a living map.',
+  reports: 'Reports gives the verdict and compares the leaders.',
+  fork: 'Fork from a turn and run it under another leader.',
+  save: 'Save the run as one JSON file and replay it later.',
+};
+
+const REPLAY_CAPTIONS = {
+  watch: "The team's saved run: step the run line through each turn.",
+  save: 'A saved run replays turn by turn, with no model called.',
+};
+
+/** Seconds of the cut each segment may take: the full demo and the hero loop. */
+export const BUDGETS = {
+  full: {
+    title: 4, end: 6,
+    landing: 4, whatif: 12, brief: 6, run: 16, start: 4, 'run-begins': 6,
+    'watch-live': 36, watch: 34, grid: 10, reports: 20, fork: 9, save: 8,
+  },
+  hero: {
+    title: 2, end: 3,
+    landing: 2.5, whatif: 4, run: 5, start: 2, 'run-begins': 2,
+    'watch-live': 7, watch: 6, grid: 3, reports: 5, fork: 2.5, save: 2.5,
+  },
+};
+
+/** The order the demo shows its steps in. */
+export const ORDER = ['landing', 'whatif', 'brief', 'run', 'start', 'run-begins', 'watch-live', 'watch', 'grid', 'reports', 'fork', 'save'];
+
+/** The smallest speed in `allowed` that fits `seconds` into `budget`; null when none does. */
+export function speedToFit(seconds, budget, allowed = SPEEDS) {
+  for (const speed of allowed) if (seconds / speed <= budget + 1e-6) return speed;
+  return null;
+}
+
+/**
+ * Builds one cut's pieces from the recorder's record.
+ * Returns { pieces, titleFrames, endFrames, bodyFrames, totalFrames, cues, dropped }.
+ * Each piece: { id, srcStart, srcEnd, speed, frames, from (frame in the body), caption }.
+ */
+export function planCut(record, cut) {
+  const budget = BUDGETS[cut];
+  if (!budget) throw new Error(`unknown cut ${cut}`);
+  const replay = record.mode === 'replay';
+  const byId = new Map(record.segments.filter((s) => s.ok && s.kind !== 'cut').map((s) => [s.id, s]));
+  const pieces = [];
+  const dropped = [];
+  let from = 0;
+  for (const id of ORDER) {
+    const segment = byId.get(id);
+    if (!segment || budget[id] === undefined) {
+      if (record.segments.some((s) => s.id === id)) dropped.push(id);
+      continue;
+    }
+    const seconds = Math.max(0, (segment.end - segment.start) / 1000);
+    if (seconds < 0.4) { dropped.push(id); continue; }
+    const allowed = segment.kind === 'wait' ? SPEEDS.slice(1) : [1, 2, 4];
+    let speed = speedToFit(seconds, budget[id], allowed);
+    let srcStart = segment.start / 1000;
+    let srcEnd = segment.end / 1000;
+    if (speed === null) {
+      // Too long at the fastest allowed speed: keep its last part, where the step lands.
+      speed = allowed[allowed.length - 1];
+      srcStart = srcEnd - budget[id] * speed;
+    }
+    const frames = Math.max(1, Math.round(((srcEnd - srcStart) / speed) * FPS));
+    const caption = (replay && REPLAY_CAPTIONS[id]) || CAPTIONS[id];
+    pieces.push({ id, kind: segment.kind, srcStart, srcEnd, speed, frames, from, caption });
+    from += frames;
+  }
+  const titleFrames = Math.round(budget.title * FPS);
+  const endFrames = Math.round(budget.end * FPS);
+  const bodyFrames = from;
+  return {
+    cut,
+    pieces,
+    dropped,
+    titleFrames,
+    endFrames,
+    bodyFrames,
+    totalFrames: titleFrames + bodyFrames + endFrames,
+    cues: cuesOf(pieces, titleFrames),
+  };
+}
+
+/** Joins neighbouring pieces with one caption into one cue, timed on the whole cut. */
+export function cuesOf(pieces, offsetFrames) {
+  const cues = [];
+  for (const piece of pieces) {
+    const start = offsetFrames + piece.from;
+    const end = start + piece.frames;
+    const last = cues[cues.length - 1];
+    if (last && last.text === piece.caption && last.end === start) last.end = end;
+    else cues.push({ start, end, text: piece.caption });
+  }
+  return cues;
+}
+
+function stamp(frames) {
+  const ms = Math.round((frames / FPS) * 1000);
+  const h = Math.floor(ms / 3_600_000);
+  const m = Math.floor((ms % 3_600_000) / 60_000);
+  const s = Math.floor((ms % 60_000) / 1000);
+  const rest = ms % 1000;
+  const two = (n) => String(n).padStart(2, '0');
+  return `${two(h)}:${two(m)}:${two(s)}.${String(rest).padStart(3, '0')}`;
+}
+
+/** The WebVTT file of a cut's burned-in captions. */
+export function webVtt(plan) {
+  const lines = ['WEBVTT', ''];
+  plan.cues.forEach((cue, i) => {
+    lines.push(String(i + 1), `${stamp(cue.start)} --> ${stamp(cue.end)}`, cue.text, '');
+  });
+  return lines.join('\n');
+}

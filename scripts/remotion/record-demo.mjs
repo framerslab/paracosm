@@ -326,15 +326,25 @@ await step('watch', 'show', async () => {
   await hold(2000);
   const slider = line.first();
   const max = Number(await slider.getAttribute('aria-valuemax')) || 6;
+  // A live run was watched as it played; a replay is read turn by turn here.
+  const perTurn = shown.mode === 'replay' ? 4200 : 1500;
   await slider.focus();
   await page.keyboard.press('Home');
   await hold(1800);
   for (let turn = 1; turn <= Math.min(max, 8); turn += 1) {
     await page.keyboard.press('ArrowRight');
-    await hold(1500);
+    await hold(perTurn);
   }
   await page.keyboard.press('End');
   await hold(2200);
+});
+
+// Everyone in the run, drawn as a living map: the Visualization tab.
+await step('grid', 'show', async () => {
+  await openTab('Visualization');
+  await page.locator('canvas').first().waitFor({ state: 'visible', timeout: 12_000 })
+    .catch(() => log('no canvas on Visualization; holding on the tab as drawn'));
+  await hold(8500);
 });
 
 // ── 4. Reports ───────────────────────────────────────────────────────────
