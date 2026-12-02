@@ -12,9 +12,12 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+/** The `<title>` that replaces TypeDoc's "paracosm - v<version>" on the docs home pages. */
 export const DOCS_HOME_TITLE = 'Paracosm API reference: digital twin and what-if simulation SDK';
+/** The description meta tag that replaces TypeDoc's "Documentation for paracosm" on the docs home pages. */
 export const DOCS_HOME_DESCRIPTION =
   'TypeScript reference for Paracosm, the open-source digital twin API: DigitalTwin, WorldModel, fork, replay and the RunArtifact schema.';
+/** The TypeDoc home pages under docs/api that get the title and description: the README page and the module index /docs redirects to. */
 export const DOCS_HOME_PAGES = ['index.html', 'modules.html'];
 
 const TITLE = /<title>[^<]*<\/title>/;

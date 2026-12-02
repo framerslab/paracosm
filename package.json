@@ -1,7 +1,7 @@
 {
   "name": "paracosm",
   "version": "0.9.0",
-  "description": "Open-source digital twin API for what-if simulation. Run a person, team or world with and without a change from one seed, fork any turn, replay any run. TypeScript, built on AgentOS.",
+  "description": "Open-source digital twin API for what-if simulation. Run a person, team or world with and without a change from one seed. Fork and replay runs saved with snapshots. TypeScript, built on AgentOS.",
   "type": "module",
   "engines": {
     "node": ">=22"

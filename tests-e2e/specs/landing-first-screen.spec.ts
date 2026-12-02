@@ -57,7 +57,7 @@ const SINK = 'http://127.0.0.1:3465';
 
 const CLAIM = 'Simulate any what-if as divergent timelines.';
 const TITLE = 'Paracosm: Open-Source Digital Twin API to Simulate What-Ifs';
-const LEAD = "Paracosm is an open-source digital twin API. Describe a person, a team or a colony and the change you're weighing. AI agents run both futures from the same start, so you can see where they part and why.";
+const LEAD = "Paracosm is an open-source digital twin API. Describe a person, a team or a colony and the change you're weighing. AI agents run each future from the same start, so you can see where they part and why.";
 const VIEWPORTS = [{ width: 390, height: 844 }, { width: 1440, height: 900 }] as const;
 const LOOKS = ['dark', 'light'] as const;
 type Look = typeof LOOKS[number];

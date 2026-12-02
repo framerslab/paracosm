@@ -45,7 +45,7 @@ function promisesIn(text: string): string[] {
   return PROMISES.filter(([, pattern]) => pattern.test(text)).map(([label]) => label);
 }
 
-const LANDING_DESCRIPTION = "Paracosm runs digital twins of people, teams and worlds with AI agents. Change one thing, run both futures from the same start and fork any turn. Open source.";
+const LANDING_DESCRIPTION = "Paracosm runs digital twins of people, teams and worlds with AI agents. Change one thing and run each future from the same start. Fork and replay runs. Open source.";
 
 let html = '';
 let localSite = '';
@@ -494,11 +494,13 @@ test('the landing page title fits in 60 characters and leads with the digital tw
 });
 
 test('the served landing page leads with the digital twin API and keeps what differs between timelines', () => {
-  const lead = "Paracosm is an open-source digital twin API. Describe a person, a team or a colony and the change you're weighing. AI agents run both futures from the same start, so you can see where they part and why.";
+  const lead = "Paracosm is an open-source digital twin API. Describe a person, a team or a colony and the change you're weighing. AI agents run each future from the same start, so you can see where they part and why.";
   assert.equal(html.match(/<meta name="description" content="([^"]*)">/)?.[1], LANDING_DESCRIPTION);
   assert.equal(html.match(/<meta property="og:description" content="([^"]*)">/)?.[1], LANDING_DESCRIPTION);
   assert.equal(html.match(/<meta name="twitter:description" content="([^"]*)">/)?.[1], LANDING_DESCRIPTION);
   assert.equal(html.match(/<p class="hero-positioning[^"]*"[^>]*>([^<]*)<\/p>/)?.[1].trim(), lead);
+  // The hosted twin runs only the changed arm and fork and replay need snapshots, so no copy promises both futures from one run or every run's fork and replay.
+  assert.doesNotMatch(html, /run both futures|fork any turn|replay any run/);
   const banner = between('<section class="banner">', '</section>');
   assert.equal(banner.match(/<h2 class="rv">([^<]*)<\/h2>/)?.[1], 'Same start, same seed, divergent timelines.');
   assert.equal(banner.match(/<p class="rv">([^<]*)<\/p>/)?.[1], 'Compile a brief, change one thing between the timelines, such as who leads or an event at any turn, and watch where each one ends up.');
