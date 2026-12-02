@@ -7,9 +7,13 @@
  * before its first model call (`status` with `phase: 'starting'`, then `status`
  * with `phase: 'parallel'` and the leaders, then each leader's first
  * `turn_start`) and holds the run open until the server aborts it, as a new
- * run does. The Digital Twin world, which the server compiles with a model on
- * boot, is none here: no test of this server runs a twin. A run here replaces
- * this server's event buffer and nobody else's.
+ * run does. A fork of a saved run goes to a stub fork runner, which writes the
+ * frames `runForkSimulation` writes before its first model call (`status` with
+ * `fork: true`, then `status` with `phase: 'fork-running'` and its one leader)
+ * and holds the fork open the same way. The Digital Twin world, which the
+ * server compiles with a model on boot, is none here: no test of this server
+ * runs a twin. A run here replaces this server's event buffer and nobody
+ * else's.
  */
 import { createReadStream, existsSync, mkdtempSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -19,7 +23,10 @@ import { createMarsServer } from '../../src/server/server-app.js';
 import { createNoopRunHistoryStore } from '../../src/server/stores/run-history.js';
 
 import type { CreateMarsServerOptions } from '../../src/server/server-app.js';
-import { installWatchFigureScenarios, installWatchMedicalScenario, watchPairFrames, watchPairResult, watchPairVerdict } from './watch-pair-frames.js';
+import {
+  installWatchFigureScenarios, installWatchMedicalScenario, watchPairForkableResult,
+  watchPairFrames, watchPairResult, watchPairVerdict,
+} from './watch-pair-frames.js';
 
 const port = Number(process.env.PORT ?? 3458);
 const scripted = process.env.WATCH_PAIR === '1';
@@ -38,6 +45,20 @@ const appDir = mkdtempSync(join(tmpdir(), 'paracosm-e2e-pair-run-'));
 if (scripted) {
   installWatchMedicalScenario(appDir);
   installWatchFigureScenarios(appDir);
+}
+
+/** Holds a run open until a scripted phase finishes it or the server aborts it. */
+async function hold(run: ScriptedRun, signal?: AbortSignal) {
+  await new Promise<void>(resolve => {
+    if (signal?.aborted) return resolve();
+    const finish = () => {
+      signal?.removeEventListener('abort', finish);
+      resolve();
+    };
+    run.finish = finish;
+    signal?.addEventListener('abort', finish, { once: true });
+  });
+  if (live === run) live = undefined;
 }
 
 const server = createMarsServer({
@@ -67,16 +88,20 @@ const server = createMarsServer({
     for (const leader of scripted ? [] : actors) {
       broadcast('sim', { type: 'turn_start', leader: leader.name, data: { turn: 1, time: startTime, title: 'Director generating...', crisis: '', births: 0, deaths: 0, metrics: {} } }, leader.name);
     }
-    await new Promise<void>(resolve => {
-      if (signal?.aborted) return resolve();
-      const finish = () => {
-        signal?.removeEventListener('abort', finish);
-        resolve();
-      };
-      run.finish = finish;
-      signal?.addEventListener('abort', finish, { once: true });
+    await hold(run, signal);
+  },
+  runForkSimulation: async (config, broadcast, signal) => {
+    const [leader] = config.actors;
+    broadcast('status', { phase: 'starting', maxTurns: config.turns, customEvents: config.customEvents, fork: true });
+    broadcast('status', {
+      phase: 'fork-running',
+      leader: { name: leader.name, archetype: leader.archetype, unit: leader.unit, hexaco: leader.hexaco },
+      parentRunId: config.forkFrom?.parentArtifact.metadata.runId,
+      atTurn: config.forkFrom?.atTurn,
     });
-    if (live === run) live = undefined;
+    const run: ScriptedRun = { names: [leader.name], broadcast };
+    if (scripted) live = run;
+    await hold(run, signal);
   },
 });
 
@@ -119,6 +144,10 @@ if (scripted) {
         } else if (phase === 'result-first' || phase === 'result-second') {
           const leader = run.names[phase === 'result-first' ? 0 : 1];
           run.broadcast('result', watchPairResult(leader), leader);
+        } else if (phase === 'result-forkable') {
+          // The first leader's result alone, one Reports can fork from.
+          const leader = run.names[0];
+          run.broadcast('result', watchPairForkableResult(leader, turn), leader);
         } else if (phase === 'usage') {
           for (const leader of run.names) {
             run.broadcast('sim', { type: 'agent_reactions', leader, data: {

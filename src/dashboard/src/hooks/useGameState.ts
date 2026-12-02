@@ -1,6 +1,7 @@
 import type { ActorAuthorship } from '../../../engine/types.js';
 import { useMemo } from 'react';
 import type { SimEvent } from './useSSE';
+import { ownAbort } from './forkHistory';
 
 export interface AgentSnapshot {
   agentId: string;
@@ -223,6 +224,15 @@ export function createEmptyActorSideState(): ActorSideState {
     pendingDecision: '', pendingRationale: '', pendingReasoning: '', pendingPolicies: [],
     outcome: null, agentSnapshots: [], currentEvents: [],
   };
+}
+
+/** Ends a leader's decision that waits on its outcome: the DECIDING chip and what it holds. */
+function clearPendingDecision(side: ActorSideState): void {
+  side.pendingDecision = '';
+  side.pendingRationale = '';
+  side.pendingReasoning = '';
+  side.pendingPolicies = [];
+  side.pendingAiWrittenFields = undefined;
 }
 
 function emptyCost(): CostBreakdown {
@@ -464,6 +474,18 @@ export function computeGameState(sseEvents: SimEvent[], isComplete: boolean, res
         }
         state.isRunning = true;
       }
+      // A fork's runner announces its one leader with this frame, which
+      // marks the fork as running whatever its history holds. A decision
+      // its history left waiting on an outcome is the stopped run's and
+      // never resolves in the fork, so it ends here; the fork's own
+      // decisions come after this frame.
+      if (dd.phase === 'fork-running') {
+        state.isRunning = true;
+        for (const id of state.actorIds) {
+          const actor = state.actors[id];
+          if (actor) clearPendingDecision(actor);
+        }
+      }
       continue;
     }
 
@@ -655,8 +677,10 @@ export function computeGameState(sseEvents: SimEvent[], isComplete: boolean, res
   // Reconciliation: once the run reached a terminal state, isRunning
   // stays false even if an earlier status event tried to flip it true.
   // Without this, reloading a page with a completed/aborted run in the
-  // event buffer would leave isRunning stuck at true forever.
-  const aborted = sseEvents.some(e => e.type === 'sim_aborted');
+  // event buffer would leave isRunning stuck at true forever. A fork's
+  // history can hold the stop of the run it branched from, which is that
+  // run's: only the fork's own stop ends the fork.
+  const aborted = ownAbort(sseEvents) !== undefined;
   state.isAborted = aborted;
   if (state.isComplete || aborted) {
     state.isRunning = false;
@@ -668,11 +692,7 @@ export function computeGameState(sseEvents: SimEvent[], isComplete: boolean, res
       const actor = state.actors[id];
       if (!actor) continue;
       if (actor.pendingDecision || actor.pendingRationale || actor.pendingReasoning || actor.pendingPolicies.length) {
-        actor.pendingDecision = '';
-        actor.pendingRationale = '';
-        actor.pendingReasoning = '';
-        actor.pendingPolicies = [];
-        actor.pendingAiWrittenFields = undefined;
+        clearPendingDecision(actor);
       }
     }
   }

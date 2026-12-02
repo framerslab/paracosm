@@ -1,7 +1,7 @@
 import { mkdir, readFile, readdir } from 'node:fs/promises';
 import { test, expect, type Browser, type Locator, type Page } from '@playwright/test';
 import { openTab, scaleText, waitForRunConnection } from '../support/frame.js';
-import { watchPairReplay, type WatchPhase } from '../support/watch-pair-frames.js';
+import { watchPairForkableResult, watchPairReplay, type WatchPhase } from '../support/watch-pair-frames.js';
 import { pressStart } from '../support/start-run.js';
 import { axeFindings, rowsOnOneRow } from '../support/first-screen-measure.js';
 import { FIGURES, firstScreen, measureGlyphs, measureText, saidOf, settle } from '../support/readability.js';
@@ -247,7 +247,7 @@ test('one turn compares the two decisions while they arrive', async ({ browser }
   }
 });
 
-async function loadPairRecording(page: Page, recording: ReturnType<typeof watchPairReplay>) {
+async function loadPairRecording(page: Page, recording: ReturnType<typeof watchPairReplay> & { results?: unknown[] }) {
   const preview = page.getByRole('dialog', { name: 'Load simulation' });
   await expect(async () => {
     await page.evaluate(text => {
@@ -733,6 +733,175 @@ test('a fork shown over its parent pair does not end on the parent’s verdict',
     await expect(line.locator('[data-run-mark="end"]')).toHaveAttribute('data-arrived', 'false');
     await expect(line).toHaveAttribute('aria-valuetext', /^Turn 6 of \d+ on screen$/);
     await expect(page.locator('#tabpanel-sim').getByText('No verdict came back for this run.', { exact: true })).toHaveCount(0);
+  } finally {
+    await page.request.post('/clear');
+    await context.close();
+  }
+});
+
+/**
+ * A pair stopped at turn 3, by its reader or by a provider error, saved with
+ * a result Reports can fork from: Aria Chen's run with a real kernel
+ * snapshot at the end of each turn.
+ */
+function stoppedForkableRecording(stop: 'reader' | 'provider') {
+  const leader = 'Aria Chen';
+  const { schemaVersion, events } = watchPairReplay(3);
+  return {
+    schemaVersion,
+    events: stop === 'reader'
+      ? watchPairReplay(3, true).events
+      : [...events,
+          { type: 'provider_error', leader, data: { turn: 3, kind: 'quota', message: 'Fixture quota exhausted' } },
+          { type: 'sim_aborted', data: { reason: 'provider_error', completedTurns: 3 } }],
+    results: [watchPairForkableResult(leader, 3)],
+  };
+}
+
+for (const [stop, said, visitor] of [
+  ['reader', 'You stopped the run at turn 3.', 82],
+  ['provider', 'The run stopped at turn 3: the model provider returned an error.', 88],
+] as const) test(`a fork of a recording stopped by its ${stop} runs as its own run, and its file keeps no stop of its parent`, async ({ browser }, info) => {
+  test.setTimeout(180_000);
+  const context = await browser.newContext({
+    baseURL: host, viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce',
+    extraHTTPHeaders: { 'x-real-ip': `192.0.2.${visitor + info.retry * 2}` },
+  });
+  const page = await context.newPage();
+  try {
+    await page.goto('/sim?tab=sim');
+    await waitForRunConnection(page);
+    const reject = page.getByRole('button', { name: 'Reject all', exact: true });
+    if (await reject.isVisible()) await reject.click();
+    const line = page.getByRole('slider', { name: 'Run line' });
+    const interrupted = line.locator('[data-run-mark][data-interrupted="true"]');
+    const banner = page.getByRole('alert').filter({ hasText: 'Fixture quota exhausted' });
+    // The run's state line. A stop the reader did not make carries a warning
+    // glyph before its words, so the line is matched by the words it holds.
+    const stopLine = page.locator('#tabpanel-sim').getByRole('status').filter({ hasText: said });
+    await loadPairRecording(page, stoppedForkableRecording(stop));
+    await expect(stopLine.first()).toBeVisible();
+    await expect(interrupted).toHaveCount(1);
+    await expect(banner).toHaveCount(stop === 'provider' ? 1 : 0);
+
+    // Fork Aria Chen's run at turn 1. The fork keeps the pair as its history.
+    await openTab(page, 'reports');
+    await page.getByRole('button', { name: 'Fork at Year 1' }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'Fork at Year 1' });
+    const posted = page.waitForRequest(request => new URL(request.url()).pathname === '/setup' && request.method() === 'POST');
+    const accepted = page.waitForResponse(response => new URL(response.url()).pathname === '/setup');
+    await dialog.getByRole('button', { name: 'Fork', exact: true }).click();
+    const body = (await posted).postDataJSON() as { actors: Array<{ name: string }>; forkFrom?: { atTurn: number } };
+    expect(body.actors.map(actor => actor.name)).toEqual(['Aria Chen']);
+    expect(body.forkFrom?.atTurn).toBe(1);
+    expect((await accepted).ok()).toBe(true);
+    let runKey = '';
+    await expect.poll(async () => {
+      const current = await page.request.get('/results');
+      runKey = current.ok() ? (await current.json() as { runKey?: string }).runKey ?? '' : '';
+      return runKey;
+    }).not.toBe('');
+
+    // The fork runs: Stop is offered, and the parent's stop marks no turn of
+    // it, nor does the parent's provider error stand over it.
+    await openTab(page, 'sim');
+    await expect(page.getByRole('button', { name: 'Stop the run', exact: true })).toBeVisible();
+    await expect(line.locator('[data-run-mark="3"]')).toBeVisible();
+    await expect(interrupted).toHaveCount(0);
+    await expect(stopLine).toHaveCount(0);
+    await expect(banner).toHaveCount(0);
+    // The run status bar reads the fork's own state: Running, never the
+    // parent's end carried over as Complete.
+    await expect(page.getByRole('status', { name: /^Simulation status: Running\./ })).toHaveCount(1);
+    await expect(page.getByRole('status', { name: /^Simulation status: Complete\./ })).toHaveCount(0);
+    // A run file dropped while the fork runs waits for the fork's end: the
+    // fork stays on screen.
+    await loadPairRecording(page, watchPairReplay(2));
+    await expect(page.getByText('A run file opens once the run on screen ends.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Stop the run', exact: true })).toBeVisible();
+
+    await release(page, runKey, 'fork-complete', 3);
+    await expect(page.getByText('The run is over.', { exact: true })).toBeVisible();
+    await expect(interrupted).toHaveCount(0);
+
+    // Saved, the fork's file holds no stop: the parent's stays in the parent's file.
+    await page.getByRole('button', { name: 'Open run actions menu' }).click();
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('menuitem', { name: 'Save', exact: true }).click(),
+    ]);
+    const saved = JSON.parse(await readFile(await download.path(), 'utf8')) as ReturnType<typeof watchPairReplay>;
+    expect(saved.events.filter(event => event.type === 'sim_aborted')).toEqual([]);
+    await loadPairRecording(page, saved);
+    await expect(line.locator('[data-run-mark="3"]')).toBeVisible();
+    await expect(interrupted).toHaveCount(0);
+    await expect(stopLine).toHaveCount(0);
+    await expect(banner).toHaveCount(0);
+  } finally {
+    await page.request.post('/clear');
+    await context.close();
+  }
+});
+
+test('a fork of a run another tab started keeps its own provider error', async ({ browser }, info) => {
+  test.setTimeout(180_000);
+  // Another tab of the same visitor starts the pair on its own key, so this
+  // page watches a run it did not start, and the fork it opens is the
+  // visitor's run of the day.
+  const { context, runKey: parentKey } = await openPair(browser, host, 1440, 'dark', 94 + info.retry, 'reduce', true);
+  const page = await context.newPage();
+  try {
+    await page.goto('/sim?tab=sim');
+    await waitForRunConnection(page);
+    const reject = page.getByRole('button', { name: 'Reject all', exact: true });
+    if (await reject.isVisible()) await reject.click();
+    const banner = page.getByRole('alert').filter({ hasText: 'Fixture quota exhausted' });
+    for (const turn of [1, 2, 3]) await releaseTurn(page, parentKey, turn);
+    // The first leader returns a result Reports can fork from, then a
+    // provider error at turn 3 ends the pair.
+    await release(page, parentKey, 'result-forkable', 3);
+    await release(page, parentKey, 'provider-error', 3);
+    await expect(banner).toHaveCount(1);
+
+    await openTab(page, 'reports');
+    await page.getByRole('button', { name: 'Fork at Year 1' }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'Fork at Year 1' });
+    const accepted = page.waitForResponse(response => new URL(response.url()).pathname === '/setup');
+    await dialog.getByRole('button', { name: 'Fork', exact: true }).click();
+    expect((await accepted).ok()).toBe(true);
+    let runKey = '';
+    await expect.poll(async () => {
+      const current = await page.request.get('/results');
+      runKey = current.ok() ? (await current.json() as { runKey?: string }).runKey ?? '' : '';
+      return runKey === parentKey ? '' : runKey;
+    }).not.toBe('');
+    await openTab(page, 'sim');
+    await expect(page.getByRole('button', { name: 'Stop the run', exact: true })).toBeVisible();
+    await expect(banner).toHaveCount(0);
+
+    // The fork's own provider error, at the turn and under the leader of the
+    // parent's, is the fork's: it shows, never taken for a repeat of the
+    // parent's frame.
+    await release(page, runKey, 'provider-error', 3);
+    await expect(banner).toHaveCount(1);
+
+    // Saved, the fork's file holds the fork's own stop, after its first
+    // frame, and reopens as a run the provider stopped.
+    await page.getByRole('button', { name: 'Open run actions menu' }).click();
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('menuitem', { name: 'Save', exact: true }).click(),
+    ]);
+    const saved = JSON.parse(await readFile(await download.path(), 'utf8')) as ReturnType<typeof watchPairReplay>;
+    const savedEvents = saved.events as unknown as Array<{ type: string; data?: { fork?: boolean; reason?: string } }>;
+    const forkStart = savedEvents.findIndex(event => event.type === 'status' && event.data?.fork === true);
+    expect(forkStart).toBeGreaterThanOrEqual(0);
+    expect(savedEvents.slice(forkStart).filter(event => event.type === 'sim_aborted').map(event => event.data?.reason))
+      .toEqual(['provider_error']);
+    await loadPairRecording(page, saved);
+    await expect(page.locator('#tabpanel-sim').getByRole('status')
+      .filter({ hasText: /The run stopped at turn \d+: the model provider returned an error\./ })).toHaveCount(1);
+    await expect(banner).toHaveCount(1);
   } finally {
     await page.request.post('/clear');
     await context.close();
