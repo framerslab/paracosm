@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { axeFindings, measureReadability, rowsOnOneRow } from '../support/first-screen-measure.js';
+import { measureText, TEXT_SPACING } from '../support/readability.js';
 import { openTab } from '../support/frame.js';
 
 const SERVER = 'http://127.0.0.1:3485';
@@ -6,6 +8,97 @@ const COMPILE = '/api/quickstart/compile-from-seed';
 const brief = 'A coastal research station must decide whether to repair its damaged breakwater before the next storm or move its fuel depot inland. The port director balances the safety of the crews, the cost of lost access and the time needed to supply the clinics.'.repeat(2);
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The compile fixture uses its own server.');
+
+const builderRegion = '[data-testid="write-your-own"]';
+const guidance = [
+  'Pick a scenario above, or write your own and press Compile.',
+  'Choose who leads.',
+  'Press Start, watch the run on Watch, and read the Report.',
+];
+
+for (const look of ['light', 'dark'] as const) {
+  for (const width of [320, 390, 1440]) {
+    test(`the custom scenario entrance and steps are visible at ${width}px in ${look}`, async ({ browser }) => {
+      const context = await browser.newContext({
+        baseURL: SERVER,
+        viewport: { width, height: width === 1440 ? 900 : 844 },
+        reducedMotion: 'reduce',
+      });
+      try {
+        await context.addInitScript(theme => localStorage.setItem('paracosm-theme', theme), look);
+        const page = await context.newPage();
+        await page.goto('/sim');
+        await page.getByRole('button', { name: 'Reject all', exact: true }).click();
+        const part = page.locator(builderRegion);
+        const field = part.getByRole('textbox', { name: 'Brief', exact: true });
+        const custom = page.getByRole('button', { name: 'Write your own', exact: true });
+        const picker = page.getByTestId('scenario-control');
+        const steps = page.getByRole('list', { name: 'How to run a scenario' });
+        await expect(steps.getByRole('listitem')).toHaveText(guidance);
+        for (const step of await steps.getByRole('listitem').all()) await expect(step).toBeVisible();
+        const pickBox = (await picker.boundingBox())!;
+        const customBox = (await custom.boundingBox())!;
+        expect(Math.min(pickBox.y + pickBox.height, customBox.y + customBox.height))
+          .toBeGreaterThan(Math.max(pickBox.y, customBox.y));
+        expect(customBox.height).toBeGreaterThanOrEqual(44);
+        expect((await part.boundingBox())!.y).toBeLessThan((await page.getByTestId('start-band').boundingBox())!.y);
+        if (width === 1440) {
+          expect(await page.evaluate(() => window.scrollY)).toBe(0);
+          await expect(field).toBeInViewport({ ratio: 1 });
+        }
+        const text = await measureText(page, steps, { unroundedContrast: true });
+        expect(text).toHaveLength(guidance.length);
+        for (const item of text) {
+          expect(item.px).toBeGreaterThanOrEqual(15);
+          expect(item.ratio).toBeGreaterThanOrEqual(7);
+        }
+
+        await part.getByRole('tab', { name: 'Link', exact: true }).click();
+        await custom.click();
+        await expect(part.getByRole('tab', { name: 'Write', exact: true })).toHaveAttribute('aria-selected', 'true');
+        await expect(field).toBeFocused();
+        await expect(field).toBeInViewport();
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+
+        await page.goto('/sim?prompt=hello%20world');
+        await expect(field).toHaveValue('hello world');
+        await expect(part.getByRole('button', { name: 'Compile, needs 200 characters' })).toBeFocused();
+      } finally {
+        await context.close();
+      }
+    });
+  }
+
+  for (const width of [320, 360, 390, 430, 480, 600, 768, 1100, 1440]) {
+    test(`builder sources keep their reading bounds and controls at ${width}px in ${look}`, async ({ browser }) => {
+      const context = await browser.newContext({
+        baseURL: SERVER, viewport: { width, height: 900 }, reducedMotion: 'reduce',
+      });
+      try {
+        await context.addInitScript(theme => localStorage.setItem('paracosm-theme', theme), look);
+        const page = await context.newPage();
+        await page.goto('/sim');
+        const part = page.locator(builderRegion);
+        await expect(part.getByRole('heading', { name: 'Make or choose a scenario' })).toBeVisible();
+        for (const source of ['Write', 'Link', 'PDF', 'Ready'] as const) {
+          await part.getByRole('tab', { name: source, exact: true }).click();
+          expect.soft(await measureReadability(page, builderRegion), source).toEqual([]);
+          expect.soft(await rowsOnOneRow(page), source).toEqual([]);
+          expect.soft(await page.evaluate(() => document.documentElement.scrollWidth), source).toBe(width);
+        }
+        if (width === 320 || width === 1440) {
+          expect(await axeFindings(page, builderRegion)).toEqual([]);
+          await page.addStyleTag({ content: TEXT_SPACING.replaceAll('[role="dialog"]', builderRegion) });
+          await part.getByRole('tab', { name: 'Write', exact: true }).click();
+          await expect(part.getByRole('textbox', { name: 'Brief', exact: true })).toBeVisible();
+          expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+        }
+      } finally {
+        await context.close();
+      }
+    });
+  }
+}
 
 test('fresh, cached and resumed jobs preserve the pick and Watch', async ({ browser }, info) => {
   const context = await browser.newContext({
