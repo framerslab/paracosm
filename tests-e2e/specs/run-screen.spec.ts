@@ -1474,13 +1474,16 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
       await expect(banner.locator('p')).toHaveText('The verdict is in: Aria Chen wins. See it on Watch.');
       const report = page.getByRole('region', { name: 'Turn-by-turn report' });
       await expect(report.locator('#turn-6')).toBeAttached();
-      await settle(report);
-      await report.evaluate(node => {
-        // Move off the top first so the instant reset cancels an initial
-        // smooth scroll even if its first frame has yet to move the report.
-        node.scrollTo({ top: 1, behavior: 'instant' });
-        node.scrollTo({ top: 0, behavior: 'instant' });
-      });
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      // Reports tails the finished run when it mounts. Wait for that scroll
+      // to reach the end before returning to the top for the picture.
+      await expect.poll(() => report.evaluate(node =>
+        node.scrollHeight - node.clientHeight - node.scrollTop
+      ), { message: 'Reports finishes scrolling to the last turn' }).toBeLessThanOrEqual(1);
+      await report.evaluate(node => node.scrollTo({ top: 0, behavior: 'instant' }));
+      await expect.poll(() => page.getByRole('navigation', { name: 'Report sections' })
+        .getByRole('link', { name: 'Strip', exact: true })
+        .evaluate(link => link.style.color)).toBe('var(--amber)');
       await captureVerdict(page, 'reports-return-dark');
       expect(await report.evaluate(node => node.scrollTop), 'Reports capture starts at the top').toBe(0);
       await banner.getByRole('button', { name: 'See it on Watch', exact: true }).click();
