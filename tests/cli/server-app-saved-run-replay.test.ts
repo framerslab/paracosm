@@ -699,7 +699,7 @@ test('a replay asked for at a speed streams the saved run', async () => {
     assert.equal(res.status, 200, await res.clone().text());
     assert.match(res.headers.get('content-type') ?? '', /text\/event-stream/);
     const frames = await readAll(res);
-    assert.deepEqual(frames.map(f => f.event), ['active_scenario', 'sim', 'complete']);
+    assert.deepEqual(frames.map(f => f.event), ['active_scenario', 'sim', 'complete', 'replay_done']);
   }, { env: HOSTED, extra: { ...NO_TWIN, sessionStore: store } });
 });
 
