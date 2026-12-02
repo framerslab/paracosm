@@ -413,7 +413,7 @@ test("a long run's file written while it runs holds only its live buffer, and it
       assert.equal(replay[0]?.event, 'active_scenario');
       assert.deepEqual(replay.filter(f => typeof f.data.seq === 'number').map(f => f.data.seq), sent, 'the saved session holds every frame, in the order the run wrote it');
       assert.ok(replay.some(f => f.event === 'verdict'));
-      assert.equal(replay.at(-1)?.event, 'complete');
+      assert.deepEqual(replay.slice(-2).map(f => f.event), ['complete', 'replay_done'], 'the replay ends complete, then marks its end');
       assert.deepEqual(filesHolding(runsDir, 'first-frame-of-the-long-run'), [], 'nothing of the recording is on disk once the save commits');
     } finally {
       await server.close();
@@ -456,7 +456,7 @@ test('a long run that finished before a restart, its save not committed, saves e
       assert.equal(rows[0].turnCount, TURNS);
       const replay = await readAll(await again.get(`/sessions/${rows[0].id}/replay`));
       assert.deepEqual(replay.filter(f => typeof f.data.seq === 'number').map(f => f.data.seq), sent, 'the saved session holds every frame, in the order the run wrote it');
-      assert.equal(replay.at(-1)?.event, 'complete');
+      assert.deepEqual(replay.slice(-2).map(f => f.event), ['complete', 'replay_done'], 'the replay ends complete, then marks its end');
       assert.deepEqual(filesHolding(runsDir, 'first-frame-of-the-long-run'), [], 'nothing of the recording is on disk once the save commits');
     } finally {
       await second.close();

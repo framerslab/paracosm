@@ -378,7 +378,10 @@ test('saved replay marks a leading historical result and an empty session withou
     }
     const response = await cookied().get(`/sessions/${empty.id}/replay`);
     assert.equal(response.status, 200);
-    assert.deepEqual(parseFrames(await response.text()), [{ event: 'provenance', data: { provenance: emptyMark } }]);
+    assert.deepEqual(parseFrames(await response.text()), [
+      { event: 'provenance', data: { provenance: emptyMark } },
+      { event: 'replay_done', data: {} },
+    ]);
   }, {
     env: { PARACOSM_HOSTED_DEMO: 'true', OPENAI_API_KEY: 'placeholder-host-key' },
     extra: { sessionStore: store, getDigitalTwinWorld: async () => null },
