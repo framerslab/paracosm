@@ -79,7 +79,9 @@ A local server and `platform_api` mode answer every caller that reaches the rout
 | GET    | `/api/v1/demo/status` | Public-demo capability flags (always reachable) |
 | POST   | `/scenario/store` | Store a scenario in this visitor's memory; with `saveToDisk`, write it to the scenarios folder and the shared catalog instead (admin credential) |
 | POST   | `/compile` | Compile a scenario JSON into the shared catalog under an id that names nothing yet |
-| GET    | `/rate-limit` | The day's run allowance for the caller, and on the hosted demo the turns, provider and models of a run on the host's keys |
+| POST   | `/api/quickstart/compile-from-seed` | Start or resume compilation from a brief |
+| POST   | `/api/quickstart/compile-from-seed/status` | Read a job's status and result |
+| GET    | `/rate-limit` | The day's run allowance and, on the hosted demo, the compile allowance and host model settings |
 | GET    | `/admin-config` | What the dashboard may show: server mode, run caps and bounds, batch concurrency, key presence, the key idle time |
 | GET    | `/leader-prompt` | The exact opening inputs and a sample turn for a written leader in the selected scenario |
 | GET    | `/scenarios` | The scenarios this visitor can run, with their figures, leaders and labels |
@@ -716,6 +718,43 @@ A `text/event-stream`: `status`, one `progress` event per hook, a `compile_valid
 - `409 "<id>" is taken on this server. Give your scenario an id of its own.`: the id is taken, as above
 - `429`: on the hosted demo, the address is past its compiles for the day and the request carries no API key of its own
 - `503`: on the hosted demo, a request with no key of its own on a host that holds no OpenAI key; refused before the day's compiles count it
+
+---
+
+## Compile a brief before loading it
+
+Send `POST /api/quickstart/compile-from-seed` with `seedText` (200 to
+50,000 characters), optional `domainHint` (up to 80 characters), optional
+`sourceUrl` (a public HTTP(S) URL up to 2,048 characters) and
+`readBeforeLoad: true`. Set `ground: true` to request grounding. A new or
+pending matching job answers **202** with `{jobId, status: "pending"}`.
+A matching completed job can answer **200** with the result and
+`cached: true`.
+
+Send `POST /api/quickstart/compile-from-seed/status` with
+`{jobId, readBeforeLoad: true}` and the submitting visitor's cookie. The
+answer has `pending`, `done` or `error` status. The same response carries
+ordered `steps`, `searches`, kept `sources` (title, link and domain),
+`milestones` and elapsed job time. A done answer includes `scenario` and
+`scenarioId`. An unknown or expired id, a different visitor, or a poll
+without the job's read mode answers **404**. A poll that finds a failed job
+returns its `error` alongside its status.
+
+A readable job and its deduplication belong to the submitting visitor.
+Compile leaves the current scenario and run in place. To select the result,
+send `POST /scenario/switch` with `{id: scenarioId}` using that cookie.
+Existing clients can omit `readBeforeLoad` on both requests to retain
+automatic selection.
+
+On the hosted demo, `GET /rate-limit` includes a noncharging
+`compile: {remaining, limit, resetAt}` read alongside the run allowance.
+The compile limit is five per address each day, with the same limit when a
+visitor supplies a provider key. A cache hit or a poll spends no compile,
+and compiling spends no run. Link reads and grounding have a separate
+daily limit of 20. At most four brief compiles can wait at once. A new job
+above that cap answers **503** with `capacity`, `retryAfter` and a
+`Retry-After` header. The dashboard polls every two seconds for up to five
+minutes and can resume the same job within its ten-minute window.
 
 ---
 

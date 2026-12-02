@@ -291,6 +291,22 @@ holds a subject, the change to test on it and **Run digital twin**. The
 address keeps the tab you chose, so a reload or a shared link opens it again.
 The arrow keys, Home and End move between the two tabs.
 
+To make a scenario, select **Write your own** beside the scenario dropdown.
+Describe the place, the people, the decision and what's at stake in **Brief**,
+or start with an example and edit it. A link to `/sim?prompt=...` fills the
+brief for you. Use **Link** to fetch text from a public page or **PDF** to
+extract text from a file on your device. If the PDF is a scan, paste its text
+into **Write**. If a link can't be read, paste its text there too.
+
+Press **Compile** to see the steps and sources as they arrive. **Stop waiting**
+keeps the server job running. Press **Compile** again within ten minutes to
+resume it. The hosted demo has a separate daily compile allowance that resets
+at midnight UTC. Compiling keeps your selected scenario and finished Watch run
+available. **Read it** opens the compiled scenario and its TypeScript and curl
+recipes. **Load it** selects that scenario. Choose who leads and press **Start**
+when you're ready. After a cohort finishes, **Compare all actors** on **Watch**
+opens that run's leaders side by side.
+
 Each tab keeps what you typed in this browser tab while the other is shown,
 through a change of look, Back and a reload. A tab that holds a draft the
 other tab hides shows a dot beside its name. From a press of Start or Run
