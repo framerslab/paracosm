@@ -697,6 +697,11 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
         : '/events';
       const es = new EventSource(sourceUrl);
       esRef.current = es;
+      // A saved replay ends with `replay_done` once the run has played in
+      // whole; the server then closes the stream, which the browser reports
+      // as an error. That end is the replay's, not a lost connection: the
+      // page keeps the run and does not read it again.
+      let replayEnded = false;
 
       es.addEventListener('connected', (e: MessageEvent) => {
         attempt = 0;
@@ -754,6 +759,11 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
       });
 
       es.addEventListener('replay_done', () => {
+        if (replaySessionId) {
+          replayEnded = true;
+          setState(prev => ({ ...prev, status: 'connected', replayDone: true }));
+          return;
+        }
         const mark = bound && (runKeyRef.current === null || bound.runKey === runKeyRef.current) ? bound.provenance : null;
         const provenance = !skipped() && !shownFromFileRef.current ? mark : null;
         setState(prev => ({ ...prev, replayDone: true, provenance: provenance ?? prev.provenance }));
@@ -1109,9 +1119,15 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
       });
 
       es.onerror = () => {
+        if (replayEnded) {
+          try { es.close(); } catch {}
+          if (esRef.current === es) esRef.current = null;
+          return;
+        }
         // Browser EventSource auto-reconnects in some failure modes but
         // not all (e.g., 5xx, redeploys). Force a backoff reconnect to
-        // recover without a manual page refresh.
+        // recover without a manual page refresh. A saved replay that broke
+        // off before its `replay_done` is read again the same way.
         setState(prev => ({ ...prev, status: 'error' }));
         try { es.close(); } catch {}
         esRef.current = null;

@@ -267,6 +267,13 @@ export function pickCookie(id: string, secure = false): string | null {
  */
 const PER_VISITOR_HEADERS: Record<string, string> = { 'Cache-Control': 'no-store', Vary: 'Cookie' };
 
+/**
+ * The last frame of a saved run's replay (`GET /sessions/:id/replay`): the
+ * run has played in whole. The live feed sends the same event once it has
+ * replayed its buffer.
+ */
+const REPLAY_DONE_FRAME = 'event: replay_done\ndata: {}\n\n';
+
 /** Puts {@link PER_VISITOR_HEADERS} on an answer a route handler writes itself. */
 function sendPerVisitor(res: ServerResponse): void {
   for (const [name, value] of Object.entries(PER_VISITOR_HEADERS)) res.setHeader(name, value);
@@ -4596,8 +4603,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         const provenance = session.meta.provenance
           ?? recordedRunProvenance(session.events.map(event => event.sse))
           ?? makeRunProvenance({});
+        // The stream ends with `replay_done`: the saved run has played in
+        // whole, and the dashboard keeps it rather than taking the closed
+        // stream for a lost connection and reading the run again.
         if (session.events.length === 0) {
-          res.end(`event: provenance\ndata: ${JSON.stringify({ provenance })}\n\n`);
+          res.end(`event: provenance\ndata: ${JSON.stringify({ provenance })}\n\n${REPLAY_DONE_FRAME}`);
           return;
         }
         let first = true;
@@ -4622,7 +4632,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             return;
           }
         }
-        try { res.end(); } catch { /* socket already closed */ }
+        try { res.end(REPLAY_DONE_FRAME); } catch { /* socket already closed */ }
       })();
       return;
     }
