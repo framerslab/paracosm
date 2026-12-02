@@ -2696,6 +2696,27 @@ async function openCohortToolbox(page: Page, request: APIRequestContext, run: st
   return toolbox;
 }
 
+test.describe('a saved replay plays in once', () => {
+  test('the page reads a saved run\'s replay once and keeps the run when the stream ends', async ({ page, request }) => {
+    test.setTimeout(120_000);
+    const id = await pairSessionId(request);
+    const route = `/sessions/${encodeURIComponent(id)}/replay`;
+    const reads: string[] = [];
+    page.on('request', asked => {
+      if (new URL(asked.url()).pathname === route) reads.push(asked.url());
+    });
+    await page.goto(replayUrl(PAIR_SERVER, id, 'sim'));
+    await replayComplete(page, 60_000);
+    // A page that took the stream's end for a lost connection opened the
+    // replay again half a second later, then after 1, 2, 4 and 8 seconds,
+    // each time playing the whole run in once more. Three seconds hold the
+    // first two of those.
+    await page.waitForTimeout(3_000);
+    expect(reads, 'the replay is read once').toHaveLength(1);
+    await expect(page.getByRole('status', { name: /^Simulation status: Complete\./ })).toBeAttached();
+  });
+});
+
 test.describe('the forged toolbox at 24 and 300 actors', () => {
   test('f10 q18: the pair\'s toolbox reads Group: None', async ({ page, request }) => {
     test.setTimeout(180_000);
