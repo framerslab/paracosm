@@ -256,5 +256,8 @@
   &:focus-visible { outline: var(--frame-rule-width) solid var(--amber); }
 }
 
-.returnKey { text-decoration: underline; }
+.returnKey {
+  font: inherit;
+  text-decoration: underline;
+}
 .returnDismiss { flex: none; min-inline-size: var(--frame-target-size); }
