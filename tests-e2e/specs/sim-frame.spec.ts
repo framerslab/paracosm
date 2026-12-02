@@ -744,23 +744,32 @@ test('feature 2 and 1: one row at every width', async ({ page }) => {
   await expect(sectionMenu(page).getByText('Free demo: 1 run left today', { exact: true })).toBeVisible();
 });
 
-test('feature 2: MORE lists six tabs, the FAQ and Contact pages and three links', async ({ page }) => {
+test('feature 2: MORE lists each section, page and link once, never one the row shows', async ({ page }) => {
   await page.goto(SIM);
   const menu = sectionMenu(page);
-  const labels = ['Studio', 'Visualization', 'Chat', 'Library', 'Settings', 'About', 'FAQ', 'Contact', 'Docs', 'GitHub', 'npm'];
-  const descriptions = [
-    'Open run files and branch a run.', 'Everyone in the run, drawn as a living map.',
-    'Talk with a character from the run.', 'Your saved runs.', 'Leaders, models and your own API key.',
-    'What Paracosm is and who builds it.', 'Answers to the questions people ask first.', 'Write to the team at team@frame.dev.',
-    'The API reference and guides.', 'The source code.', 'The package to install.',
+  const lines: Record<string, string> = {
+    Studio: 'Open run files and branch a run.', Visualization: 'Everyone in the run, drawn as a living map.',
+    Chat: 'Talk with a character from the run.', Library: 'Your saved runs.', Settings: 'Leaders, models and your own API key.',
+    About: 'What Paracosm is and who builds it.', FAQ: 'Answers to the questions people ask first.', Contact: 'Write to the team at team@frame.dev.',
+    Docs: 'The API reference and guides.', npm: 'The package to install.',
+  };
+  const tabs = ['Studio', 'Visualization', 'Chat', 'Library', 'Settings'];
+  const pages = ['About', 'FAQ'];
+  const rest = ['Contact', 'Docs', 'npm'];
+  // At 1,440 px the row holds every key, the status and How it works, so the
+  // menu lists neither About nor FAQ: their keys stand in the row. At 1,100 px
+  // About, Features and FAQ have left the row, the first keys to fold: the
+  // menu takes Features with the folded keys, and About and FAQ after
+  // Settings. On a phone the status, How it works and Reports lead it. GitHub
+  // stands in the row at every width, its mark alone on a phone, so the menu
+  // never lists it.
+  const widths: Array<[number, number, string[], string[]]> = [
+    [390, 358, ['Use your own key', 'How it works', 'Reports', 'Features'], pages],
+    [1100, 360, ['Features'], pages],
+    [1440, 360, [], []],
   ];
-  // At 1,440 px the row holds every key, the status and How it works; at
-  // 1,100 px About, Features and FAQ have left the row, the first keys to
-  // fold, and the menu takes Features: it always holds the About and FAQ
-  // pages after Settings. On a phone the status, How it works and Reports
-  // lead it.
-  const sections = ['Features'];
-  for (const [width, menuWidth, folded] of [[390, 358, ['Use your own key', 'How it works', 'Reports', ...sections]], [1100, 360, sections], [1440, 360, []]] as const) {
+  for (const [width, menuWidth, folded, listed] of widths) {
+    const labels = [...tabs, ...listed, ...rest];
     await page.setViewportSize({ width, height: 844 });
     await more(page).click();
     expect((await menu.boundingBox())!.width).toBe(menuWidth);
@@ -768,21 +777,20 @@ test('feature 2: MORE lists six tabs, the FAQ and Contact pages and three links'
     await expect(menu.getByRole('menuitem')).toHaveCount(folded.length + labels.length);
     await expect(menu.locator('.sh-item-name')).toHaveText([...folded, ...labels]);
     await expect(menu.getByRole('separator')).toHaveCount(1);
-    for (const [index, label] of labels.entries()) {
-      await expect(menuItem(page, label)).toHaveAccessibleName(`${label} ${descriptions[index]}`);
+    for (const label of labels) {
+      await expect(menuItem(page, label)).toHaveAccessibleName(`${label} ${lines[label]}`);
     }
     await expect(menuItem(page, 'Docs')).toHaveAttribute('href', '/docs');
-    await expect(menuItem(page, 'About')).toHaveAttribute('href', '/about');
-    await expect(menuItem(page, 'FAQ')).toHaveAttribute('href', '/faq');
-    await expect(menuItem(page, 'Contact')).toHaveAttribute('href', '/contact');
-    for (const [label, href] of [
-      ['GitHub', 'https://github.com/framerslab/paracosm'],
-      ['npm', 'https://www.npmjs.com/package/paracosm'],
-    ]) {
-      await expect(menuItem(page, label!)).toHaveAttribute('href', href!);
-      await expect(menuItem(page, label!)).toHaveAttribute('target', '_blank');
-      await expect(menuItem(page, label!)).toHaveAttribute('rel', 'noopener noreferrer');
+    for (const label of listed) await expect(menuItem(page, label)).toHaveAttribute('href', label === 'About' ? '/about' : '/faq');
+    for (const label of pages) {
+      await expect(sectionLink(page, label)).toBeVisible({ visible: !listed.includes(label) });
     }
+    await expect(menuItem(page, 'Contact')).toHaveAttribute('href', '/contact');
+    await expect(menuItem(page, 'npm')).toHaveAttribute('href', 'https://www.npmjs.com/package/paracosm');
+    await expect(menuItem(page, 'npm')).toHaveAttribute('target', '_blank');
+    await expect(menuItem(page, 'npm')).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(page.locator('#root .sh-bar .sh-github')).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: /^GitHub/ })).toHaveCount(0);
     expect(await menu.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
     await page.keyboard.press('Escape');
   }

@@ -239,7 +239,10 @@ test('every link the three headers carried stays reachable, and MORE holds one m
         reachable.add(normal(href, SITE));
       }
       for (const link of IN_THE_HEADER) expect([...reachable], `${site.name}: ${link} from the header`).toContain(link);
-      await expect(menu.getByRole('menuitem', { name: /^GitHub/ })).toHaveAttribute('target', '_blank');
+      // GitHub stands in the row at every width and opens in a new tab; MORE
+      // does not list it again.
+      await expect(bar.locator('.sh-github')).toHaveAttribute('target', '_blank');
+      await expect(menu.getByRole('menuitem', { name: /^GitHub/ })).toHaveCount(0);
       await expect(menu.getByRole('menuitem', { name: /^npm/ })).toHaveAttribute('rel', 'noopener noreferrer');
       if (site.path === '/docs') {
         const foot = await page.locator('.paracosm-docs-footer a[href]').evaluateAll(links => links.map(link => link.getAttribute('href')!));
@@ -278,9 +281,11 @@ test('every link the three headers carried stays reachable, and MORE holds one m
       await context.close();
     }
   }
+  // At 390 px About, Features and FAQ have left the row, so the menu lists
+  // them; GitHub stands in the row at every width, so the menu does not.
   const expected = [
     'Use your own key', 'How it works', 'Reports', 'Features', 'Studio', 'Visualization', 'Chat', 'Library', 'Settings', 'About',
-    'FAQ', 'Contact', 'Docs', 'GitHub', 'npm',
+    'FAQ', 'Contact', 'Docs', 'npm',
   ];
   for (const site of PAGES) expect(menus[site.path], `${site.name}: the menu at 390 px`).toEqual(expected);
   // At 320 px Watch folds too. The menu takes the folded keys in the order
