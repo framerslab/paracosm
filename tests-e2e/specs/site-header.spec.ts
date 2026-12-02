@@ -541,7 +541,8 @@ test('a MORE link that opens a new tab leaves focus on MORE', async ({ browser }
       await more.focus();
       await page.keyboard.press('Enter');
       const menu = bar.getByRole('menu', { name: 'Sections' });
-      await menu.getByRole('menuitem', { name: /^GitHub/ }).focus();
+      // npm is the menu's link to another site; GitHub stands in the row, not in MORE.
+      await menu.getByRole('menuitem', { name: /^npm/ }).focus();
       const opened = context.waitForEvent('page');
       await page.keyboard.press('Enter');
       await (await opened).close();
