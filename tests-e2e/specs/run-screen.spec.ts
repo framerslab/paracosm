@@ -1681,6 +1681,8 @@ test('the living colonies keep their own frames through replay and Visualization
       await expect(colony(a, 6)).toBeVisible();
       await expect(colony(b, 6)).toBeVisible();
       const [aEnd, bEnd] = await Promise.all([a.boundingBox(), b.boundingBox()]);
+      expect(aEnd!.height).toBeCloseTo(300, 0);
+      expect(bEnd!.height).toBeCloseTo(300, 0);
       expect(bEnd!.y).toBeGreaterThanOrEqual(aEnd!.y + aEnd!.height);
       await captureVerdict(page, `colonies-final-${look}`);
 
