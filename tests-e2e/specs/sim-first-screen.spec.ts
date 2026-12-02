@@ -5341,6 +5341,39 @@ screenTest('feature 13: the foot ends the Run tab while a pasted scenario is wri
   }
 });
 
+// Feature 13: the page ends at its foot. At 1,440 by 900 on the Run tab the
+// document is no taller than the foot's end, so no empty band opens under it,
+// and the Run panel scrolls inside itself.
+screenTest('feature 13: the page ends at its foot on the Run tab at 1,440 by 900', async ({ page }) => {
+  for (const look of LOOKS) {
+    const root = await openReadyAt(page, '/sim', WIDE, look);
+    await expect(page.locator(FOOT)).toBeAttached();
+    const measured = await root.evaluate((first) => {
+      window.scrollTo(0, 0);
+      const foot = document.querySelector('[data-testid="page-foot"]')!.getBoundingClientRect();
+      const footEnd = foot.bottom + window.scrollY;
+      // What reaches past the foot's end, for the message: placed boxes a scroller does not hold.
+      const past = [...document.querySelectorAll<HTMLElement>('body *')]
+        .filter((el) => {
+          const position = getComputedStyle(el).position;
+          return (position === 'absolute' || position === 'fixed') && el.getBoundingClientRect().bottom + window.scrollY > footEnd + 2;
+        })
+        .slice(0, 5)
+        .map(el => `${el.tagName.toLowerCase()}.${String(el.className)} at ${Math.round(el.getBoundingClientRect().bottom + window.scrollY)} px`);
+      let panel: HTMLElement | null = first.parentElement;
+      while (panel && !/(auto|scroll)/.test(getComputedStyle(panel).overflowY)) panel = panel.parentElement;
+      return {
+        document: document.documentElement.scrollHeight,
+        footEnd,
+        past,
+        panelScrolls: !!panel && panel.closest('main') !== null && panel.scrollHeight > panel.clientHeight + 1,
+      };
+    });
+    expect(measured.document, `the document ends at the foot's end in the ${look} look; past it: ${measured.past.join('; ')}`).toBeLessThanOrEqual(measured.footEnd + 2);
+    expect(measured.panelScrolls, `the Run panel scrolls inside itself in the ${look} look`).toBe(true);
+  }
+});
+
 // Feature 13: the shared footer keeps the consent control when the hidden Run tab changes.
 screenTest('feature 13: Analytics choices stays in the footer on screen while the Run tab changes out of view', async ({ page }) => {
   test.setTimeout(120_000);

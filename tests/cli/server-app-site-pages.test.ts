@@ -224,30 +224,49 @@ test('the foot of the landing page and of the three pages links About, FAQ and C
   }
 });
 
-/** The rows of each group of a page's foot: the links each row holds, by their words. */
-function footRows(path: string): Record<string, string[][]> {
+/** The links of each group of a page's foot, by their words or, for a key with no words, its name. */
+function footLinks(path: string): Record<string, string[]> {
   const foot = between(page(path), '<footer role="contentinfo">', '</footer>');
-  const groups: Record<string, string[][]> = {};
+  const groups: Record<string, string[]> = {};
   for (const group of foot.split('<div class="ft-group">').slice(1)) {
     const name = group.match(/<h2 class="ft-name"[^>]*>([^<]+)<\/h2>/)?.[1] ?? '';
-    groups[name] = [...group.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/g)]
-      .map((row) => [...row[1].matchAll(/<(?:a|button)\b[^>]*>([^<]*)<\/(?:a|button)>/g)].map((link) => link[1]));
+    groups[name] = [...group.matchAll(/<(a|button)\b([^>]*)>([\s\S]*?)<\/\1>/g)]
+      .map((link) => link[2].match(/aria-label="([^"]+)"/)?.[1] ?? link[3].trim());
   }
   return groups;
 }
 
-test('the foot holds the three pages in the rows it had: no group gains a row, so no page grows taller', () => {
+/** Frame.dev's social keys: the accounts frame.dev's own footers link, in the foot's order. */
+const SOCIALS = [
+  { network: 'x', name: 'Frame.dev on X', href: 'https://x.com/framerslab' },
+  { network: 'linkedin', name: 'Frame.dev on LinkedIn', href: 'https://www.linkedin.com/company/framerslab' },
+  { network: 'github', name: 'Frame.dev on GitHub', href: 'https://github.com/framerslab' },
+  { network: 'discord', name: 'Frame.dev on Discord', href: 'https://wilds.ai/discord' },
+];
+
+test('the foot keeps every link it carries, and Frame.dev\'s group ends with one row of its social keys in place of the Discord link', () => {
   for (const path of ['/', '/about', '/faq', '/contact']) {
-    const rows = footRows(path);
-    // The rows of each group before the three pages were linked: 5, 5, 6 and 3.
-    assert.deepEqual(
-      Object.fromEntries(Object.entries(rows).map(([name, list]) => [name, list.length])),
-      { Product: 5, Developers: 5, 'Frame.dev': 6, Legal: 3 },
-      `${path}: the rows of each group of the foot`,
-    );
-    // Two short links share a row where the group would gain one.
-    assert.deepEqual(rows.Product.at(-1), ['About', 'FAQ'], `${path}: About and FAQ share Product's last row`);
-    assert.deepEqual(rows['Frame.dev'], [['Frame.dev'], ['AgentOS'], ['Wilds.ai'], ['Blog', 'Discord'], ['Contact'], ['team@frame.dev']], `${path}: the rows of Frame.dev`);
+    const links = footLinks(path);
+    assert.deepEqual(links, {
+      Product: ['Demo', 'How it works', 'World models', 'About', 'FAQ', 'Compared with agent frameworks'],
+      Developers: ['API reference', 'HTTP API', 'Cookbook', 'GitHub', 'npm'],
+      'Frame.dev': ['Frame.dev', 'AgentOS', 'Wilds.ai', 'Blog', 'Contact', 'team@frame.dev', ...SOCIALS.map(s => s.name)],
+      Legal: ['Privacy', 'Terms', 'Analytics choices'],
+    }, `${path}: the links of each group of the foot`);
+    const foot = between(page(path), '<footer role="contentinfo">', '</footer>');
+    assert.doesNotMatch(foot, /class="ft-pair"/, `${path}: no row is set by hand; the links flow on shared rows`);
+    assert.doesNotMatch(foot, />Discord<\/a>/, `${path}: the Discord text link gives way to its key`);
+    const social = between(foot, '<ul class="ft-social" aria-label="Frame.dev on social media">', '</ul>');
+    const keys = [...social.matchAll(/<a ([^>]*)>([\s\S]*?)<\/a>/g)];
+    assert.equal(keys.length, SOCIALS.length, `${path}: four social keys`);
+    for (const [index, { network, name, href }] of SOCIALS.entries()) {
+      const [, attributes, inside] = keys[index];
+      assert.match(attributes, new RegExp(`href="${href.replace(/[.]/g, '\\.')}"`), `${path}: ${name} opens ${href}`);
+      assert.match(attributes, /target="_blank" rel="noopener noreferrer"/, `${path}: ${name} opens in a new tab`);
+      assert.match(attributes, new RegExp(`aria-label="${name}"`), `${path}: ${name} is named`);
+      assert.match(attributes, new RegExp(`data-lp-social="${network}"`), `${path}: ${name} names its network for the count`);
+      assert.match(inside, /^<svg [^>]*aria-hidden="true" focusable="false"[^>]*>[\s\S]*fill="currentColor"[\s\S]*<\/svg>$/, `${path}: ${name}'s mark is drawn in the page in currentColor and hidden from a screen reader`);
+    }
   }
 });
 
