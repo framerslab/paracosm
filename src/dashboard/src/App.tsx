@@ -284,7 +284,11 @@ function AppContent() {
     document.title = PAGE_TITLE;
   }, []);
 
-  const gameState = useGameState(sse.events, sse.isComplete, sse.results);
+  // The shown run's own end. A fork keeps its parent's finish in the page's
+  // state, so a fork of a reopened or ended run is live until its own end.
+  // A loaded file has neither key, and its finish is its own.
+  const shownRunComplete = sse.isComplete && sse.finishRunKey === sse.runKey;
+  const gameState = useGameState(sse.events, shownRunComplete, sse.results);
   // Names the run the page shows, the same saved file loaded twice as two
   // runs. The Chat tab's threads start afresh for each run, and the
   // verdict's export key drops what it said about the run before.
@@ -413,6 +417,10 @@ function AppContent() {
   }, [activeTab]);
 
   const savedStop = sse.stoppedByReader && sse.finishRunKey === sse.runKey;
+  // A run a provider error cut short ends on an aborted end frame, with no
+  // sim_aborted of its own, so the file records that stop as well.
+  const savedCut = sse.runKey !== null && sse.isAborted && sse.finishRunKey === sse.runKey;
+  const cutReason = sse.providerError ? 'provider_error' : sse.abortReason?.reason ?? 'unknown';
   const handleSave = useCallback(() => {
     // The server drops a run the reader stopped with its later frames, so
     // the file records the Stop itself and reopens as a stopped run. A
@@ -420,14 +428,15 @@ function AppContent() {
     // from, which stays in that run's file, and carries the fork's own stop
     // alone. The page's own events stay as they came.
     const kept = withoutHistoryAborts(sse.events);
-    const events: SimEvent[] = savedStop && !ownAbort(kept)
-      ? [...kept, { type: 'sim_aborted', leader: '', data: { reason: 'user_aborted' } }]
+    const reason = savedStop ? 'user_aborted' : savedCut ? cutReason : null;
+    const events: SimEvent[] = reason !== null && !ownAbort(kept)
+      ? [...kept, { type: 'sim_aborted', leader: '', data: { reason } }]
       : kept;
     // Include verdict in the export so reload restores the end-of-sim
     // judgment (previously dropped — saves looked incomplete on load).
     persistence.save(events, sse.results, sse.verdict, sse.provenance);
     toast('success', 'Saved', `${events.length} events${sse.verdict ? ' + verdict' : ''} saved to file.`);
-  }, [savedStop, sse.events, sse.results, sse.verdict, sse.provenance, persistence, toast]);
+  }, [savedStop, savedCut, cutReason, sse.events, sse.results, sse.verdict, sse.provenance, persistence, toast]);
 
   // Deep-link intent captured once at mount via useState lazy init.
   // Only populated when the initial URL has a valid `?load=<url>` param
@@ -1105,7 +1114,6 @@ function AppContent() {
   useEffect(() => {
     if (openingTwinKey !== null && streamRunKey === openingTwinKey) setOpeningTwinKey(null);
   }, [openingTwinKey, streamRunKey]);
-  const shownRunComplete = sse.isComplete && sse.finishRunKey === sse.runKey;
   // The verdict of the run the page shows. A fork that ran to its end has
   // none of its own: its banner says so, and `sse.verdict` stays its
   // parent's for Reports, the SIM tab and a saved file.
