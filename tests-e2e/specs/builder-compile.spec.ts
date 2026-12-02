@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { axeFindings, measureReadability, rowsOnOneRow } from '../support/first-screen-measure.js';
 import { measureText, TEXT_SPACING } from '../support/readability.js';
+import { marsScenario } from '../../src/engine/scenarios/index.js';
+import {
+  BUILDER_LAYOUTS, BUILDER_LOOKS, BUILDER_SIDES, builderToTop, captureBuilder,
+  compareBuilderPictures, openBuilder,
+} from '../support/builder-pictures.js';
 import { openTab } from '../support/frame.js';
 
 const SERVER = 'http://127.0.0.1:3485';
@@ -422,3 +427,110 @@ for (const ownKey of [true, false] as const) {
     }
   });
 }
+
+const PICTURE_STATES = ['entrance', 'write-sources', 'compiled', 'cohort-comparison'] as const;
+const compilePictures = {
+  captures: 'test-pictures/sim-first-screen/builder-p14b',
+  published: 'docs/design/sim-first-screen/builder-p14b',
+  files: PICTURE_STATES.flatMap(state => BUILDER_LAYOUTS.flatMap(({ width }) =>
+    BUILDER_LOOKS.map(look => `${state}-${width}-${look}.png`))),
+};
+
+for (const [layoutIndex, layout] of BUILDER_LAYOUTS.entries()) {
+  for (const [lookIndex, look] of BUILDER_LOOKS.entries()) {
+    for (const side of BUILDER_SIDES) {
+      test(`captures the ${side} builder at ${layout.width}px in ${look}`, async ({ browser }) => {
+        test.skip(process.env.BUILDER_COMPILE_CAPTURE !== '1', 'Uses separately built dashboard revisions.');
+        test.setTimeout(120_000);
+        const before = side === 'before';
+        const origin = `http://127.0.0.1:${before ? 3488 : 3489}`;
+        const { context, page } = await openBuilder(browser, side, layout, look, layoutIndex * 2 + lookIndex, origin);
+        const save = (state: typeof PICTURE_STATES[number]) =>
+          captureBuilder(page, side, `${state}-${layout.width}-${look}.png`, layout, compilePictures.captures);
+        const builder = page.locator(builderRegion);
+        try {
+          let releaseActors = () => {};
+          let releaseCompile = () => {};
+          if (before) {
+            const holdCompile = new Promise<void>(resolve => { releaseCompile = resolve; });
+            await page.route('**/api/quickstart/compile-from-seed/status', async route => {
+              const response = await route.fetch();
+              if ((await response.json()).status === 'done') await holdCompile;
+              await route.fulfill({ response });
+            });
+            const holdActors = new Promise<void>(resolve => { releaseActors = resolve; });
+            await page.route('**/api/quickstart/generate-actors', async route => {
+              await holdActors;
+              const pair = marsScenario.presets[0]!.leaders!;
+              const actors = Array.from({ length: route.request().postDataJSON().count as number }, (_, index) => ({
+                ...pair[index % pair.length],
+                id: `harbour-leader-${index + 1}`,
+                name: `Harbour leader ${index + 1}`,
+              }));
+              await route.fulfill({ json: { actors } });
+            });
+            await page.route('**/setup', async route => {
+              // Keep the legacy results panel mounted as the real run streams in.
+              const response = await route.fetch();
+              const body = await response.json();
+              delete body.redirect;
+              await route.fulfill({ response, json: body });
+            });
+          }
+
+          await page.goto('/sim?size=24');
+          await expect(builder).toBeVisible();
+          await builderToTop(page);
+          if (before) {
+            await builder.evaluate(el => el.scrollIntoView({ block: 'start' }));
+          }
+          await save('entrance');
+
+          await builder.locator('[data-quickstart-seed]').fill(brief);
+          if (before) {
+            const size = builder.getByRole('slider', { name: 'Number of parallel actors to run' });
+            await size.focus();
+            await size.press('Home');
+            for (let n = 2; n < 24; n++) await size.press('ArrowRight');
+            await builder.getByRole('button', { name: /^Generate \+ Run 24 Actors/ }).click();
+            const stages = page.getByRole('region', { name: 'Quickstart progress' });
+            await expect(stages.locator('[data-stage="compile"]')).toHaveAttribute('data-status', 'active');
+            await stages.evaluate(el => el.scrollIntoView({ block: 'start' }));
+            await save('write-sources');
+            releaseCompile();
+            await expect(stages.locator('[data-stage="actors"]')).toHaveAttribute('data-status', 'active');
+            await save('compiled');
+            releaseActors();
+          } else {
+            await builder.getByRole('button', { name: 'Compile', exact: true }).click();
+            const source = builder.getByRole('link', { name: 'Breakwater report · research.example' }).first();
+            await expect(source).toBeVisible();
+            await source.scrollIntoViewIfNeeded();
+            await save('write-sources');
+            const done = builder.getByRole('region', { name: 'Compiled scenario' });
+            await expect(done).toBeVisible();
+            await done.scrollIntoViewIfNeeded();
+            await save('compiled');
+            await done.getByRole('button', { name: 'Load it' }).click();
+            await page.getByRole('button', { name: /^Start Harbour Cohort:/ }).click();
+          }
+
+          await page.getByRole('button', { name: /^Compare all 24 actors/ }).click({ timeout: 30_000 });
+          const comparison = page.getByRole('dialog', { name: /Compare bundle.*24 actors/ });
+          await expect(comparison.getByText('Harbour leader 24', { exact: true })).toBeVisible();
+          await expect(comparison.getByText('Harbour leader 1', { exact: true })).toBeVisible();
+          await builderToTop(page);
+          await save('cohort-comparison');
+        } finally {
+          await context.close();
+        }
+      });
+    }
+  }
+}
+
+test('compares the published builder pictures', async ({ page }) => {
+  test.skip(process.env.BUILDER_PICTURE_COMPARE_ONLY !== '1', 'The publication step checks the original CI captures.');
+  expect(await compareBuilderPictures(page, compilePictures)).toEqual([]);
+  console.log(`Compared ${compilePictures.files.length * BUILDER_SIDES.length} published builder PNGs.`);
+});

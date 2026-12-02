@@ -43,11 +43,11 @@ export default defineConfig({
     // and so do its spec of the page below the first screen and its whole-page
     // pictures, the site polish spec, which sets each width it checks, and the
     // About, FAQ and Contact pages spec.
-    { name: 'chromium-tablet',  testIgnore: /run-screen|ai-marks|digital-twin-events|run-status-events|run-per-visitor|dashboard-display|toolbox-log-and-share-link|forged-tool-view|viz-living-grid|sim-first-screen|first-screen-events|full-prompt|settings-key-field|sim-frame|mobile-responsive|phone-rows-and-grid-window|phone-rows-more|saved-run-replay|run-view-toast-and-log-chip|viz-rows-type|landing-first-screen|landing-below-first-screen|landing-full-page|site-header|site-header-pictures|site-polish|builder-tabs|site-pages/, use: { ...devices['Desktop Chrome'], viewport: { width: 768, height: 1024 } } },
+    { name: 'chromium-tablet',  testIgnore: /run-screen|ai-marks|digital-twin-events|run-status-events|run-per-visitor|dashboard-display|toolbox-log-and-share-link|forged-tool-view|viz-living-grid|sim-first-screen|first-screen-events|full-prompt|settings-key-field|sim-frame|mobile-responsive|phone-rows-and-grid-window|phone-rows-more|saved-run-replay|run-view-toast-and-log-chip|viz-rows-type|landing-first-screen|landing-below-first-screen|landing-full-page|site-header|site-header-pictures|site-polish|builder-tabs|builder-compile|site-pages/, use: { ...devices['Desktop Chrome'], viewport: { width: 768, height: 1024 } } },
     // Pixel 5 ships with the Chromium engine in Playwright's device
     // catalogue. iPhone 13 would force the webkit channel, which we
     // don't bundle (only chromium is installed via test:e2e:install).
-    { name: 'chromium-mobile',  testIgnore: /run-screen|ai-marks|digital-twin-events|run-status-events|run-per-visitor|dashboard-display|toolbox-log-and-share-link|forged-tool-view|viz-living-grid|sim-first-screen|first-screen-events|full-prompt|settings-key-field|sim-frame|mobile-responsive|phone-rows-and-grid-window|phone-rows-more|saved-run-replay|run-view-toast-and-log-chip|viz-rows-type|landing-first-screen|landing-below-first-screen|landing-full-page|site-header|site-header-pictures|site-polish|builder-tabs|site-pages/, use: { ...devices['Pixel 5'] } },
+    { name: 'chromium-mobile',  testIgnore: /run-screen|ai-marks|digital-twin-events|run-status-events|run-per-visitor|dashboard-display|toolbox-log-and-share-link|forged-tool-view|viz-living-grid|sim-first-screen|first-screen-events|full-prompt|settings-key-field|sim-frame|mobile-responsive|phone-rows-and-grid-window|phone-rows-more|saved-run-replay|run-view-toast-and-log-chip|viz-rows-type|landing-first-screen|landing-below-first-screen|landing-full-page|site-header|site-header-pictures|site-polish|builder-tabs|builder-compile|site-pages/, use: { ...devices['Pixel 5'] } },
   ],
   webServer: process.env.PARACOSM_E2E_BASE_URL
     ? undefined
@@ -210,6 +210,18 @@ export default defineConfig({
           stdout: 'pipe' as const,
           stderr: 'pipe' as const,
         }] : []),
+        ...[
+          { port: 3488, dist: process.env.BUILDER_COMPILE_BASE_DIST },
+          { port: 3489, dist: process.env.BUILDER_COMPILE_HEAD_DIST },
+        ].filter(({ dist }) => !!dist).map(({ port, dist }) => ({
+          command: `PORT=${port} BUILDER_COHORT_FIXTURE=1 npx tsx tests-e2e/support/cohort-run-server.ts`,
+          env: { BUILDER_COMPILE_DIST: dist! },
+          url: `http://127.0.0.1:${port}/health`,
+          timeout: 180_000,
+          reuseExistingServer: !process.env.CI,
+          stdout: 'pipe' as const,
+          stderr: 'pipe' as const,
+        })),
         // The same server with stored Mars Genesis runs of 3, 24 and 300
         // leaders, one turn each from the engine's kernel, for the first
         // screen spec's cases that open a larger run on the Sim tab.

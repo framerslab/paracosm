@@ -20,9 +20,11 @@
  * its id in the server's own GET /sessions. The run history is empty.
  */
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { extname, join, resolve, sep } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { createMarsServer } from '../../src/server/server-app.js';
 import { writeImportedRunArtifact } from '../../src/server/services/run-artifact-file.js';
 import { openSessionStore, type TimestampedEvent } from '../../src/server/stores/session.js';
@@ -49,6 +51,7 @@ for (const spec of [DOZENS, MAXIMUM, DOZENS_A7_UNREADABLE, REPORT_ONLY_PAIR, NO_
 }
 
 const liveFixture = process.env.BUILDER_COHORT_FIXTURE === '1';
+const build = process.env.BUILDER_COMPILE_DIST;
 const artifactFixture = liveFixture
   ? JSON.parse(readFileSync(new URL('../../tests/fixtures/runArtifact-v0.8-turn-loop.json', import.meta.url), 'utf8'))
   : null;
@@ -63,7 +66,19 @@ const server = createMarsServer({
   sessionStore,
   getDigitalTwinWorld: async () => null,
   ...(liveFixture ? {
-    compileFromSeed: async () => {
+    compileFromSeed: async (_input, options) => {
+      if (build) {
+        options.onProgress?.('draft', 'done');
+        options.onSearchProgress?.({
+          status: 'done',
+          query: 'breakwater evacuation planning',
+          sources: [{ title: 'Breakwater report', url: 'https://research.example/breakwater' }],
+        });
+        options.onProgress?.('milestones', 'generating');
+        // Give the real status poll a chance to read a pending job before completion.
+        await delay(4_000);
+        options.onProgress?.('milestones', 'done');
+      }
       const preset = marsScenario.presets[0];
       const pair = preset.leaders ?? [];
       return {
@@ -104,4 +119,32 @@ const server = createMarsServer({
     },
   } : {}),
 });
+if (build) {
+  const dist = resolve(build);
+  const page = readFileSync(resolve(dist, 'index.html'));
+  const types: Record<string, string> = {
+    '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png',
+  };
+  const [dashboard] = server.listeners('request') as Array<(req: IncomingMessage, res: ServerResponse) => void>;
+  server.removeListener('request', dashboard);
+  server.on('request', (req: IncomingMessage, res: ServerResponse) => {
+    const path = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
+    if (req.method === 'GET' && path === '/sim') {
+      // Keep the real route's visitor cookie and serve the pinned dashboard.
+      const end = res.end.bind(res) as (body: Buffer) => ServerResponse;
+      res.end = ((..._body: unknown[]) => end(page)) as unknown as ServerResponse['end'];
+      dashboard.call(server, req, res);
+      return;
+    }
+    const file = resolve(dist, `.${path}`);
+    const type = types[extname(file)];
+    if (req.method === 'GET' && type && file.startsWith(dist + sep) && existsSync(file) && statSync(file).isFile()) {
+      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+      createReadStream(file).pipe(res);
+      return;
+    }
+    dashboard.call(server, req, res);
+  });
+}
+
 server.listen(Number(process.env.PORT ?? 3467));

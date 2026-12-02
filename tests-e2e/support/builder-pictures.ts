@@ -73,9 +73,10 @@ const twinStat = (page: Page, label: string): Locator =>
  */
 export async function openBuilder(
   browser: Browser, side: BuilderSide, layout: BuilderLayout, look: BuilderLook, visitor: number,
+  origin = side === 'before' ? BUILDER_BEFORE : BUILDER_AFTER,
 ): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext({
-    baseURL: side === 'before' ? BUILDER_BEFORE : BUILDER_AFTER,
+    baseURL: origin,
     viewport: { width: layout.width, height: layout.height },
     deviceScaleFactor: layout.scale,
     locale: 'en-US',
@@ -160,8 +161,8 @@ export async function driveBuilderState(page: Page, side: BuilderSide, state: Bu
  * Writes one picture of the window, with no pointer over a control and no
  * focus ring, and checks it holds the layout's pixels.
  */
-export async function captureBuilder(page: Page, side: BuilderSide, file: string, layout: BuilderLayout): Promise<void> {
-  const dir = `${BUILDER_PICTURES}/${side}`;
+export async function captureBuilder(page: Page, side: BuilderSide, file: string, layout: BuilderLayout, folder = BUILDER_PICTURES): Promise<void> {
+  const dir = `${folder}/${side}`;
   await mkdir(dir, { recursive: true });
   await page.mouse.move(0, layout.height - 1);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
@@ -176,28 +177,40 @@ export async function captureBuilder(page: Page, side: BuilderSide, file: string
  * each side, none missing, none extra, none empty, and each the same pixels
  * at the same size. Empty when they match.
  */
-export async function compareBuilderPictures(page: Page): Promise<string[]> {
+export async function compareBuilderPictures(page: Page, matrix?: {
+  captures: string;
+  published: string;
+  files: readonly string[];
+}): Promise<string[]> {
+  const captures = matrix?.captures ?? BUILDER_PICTURES;
+  const originals = matrix?.published ?? BUILDER_PUBLISHED;
+  const files = matrix?.files ?? BUILDER_FILES;
+  if (files.length === 0) return ['The picture matrix is empty'];
   const faults: string[] = [];
   const names = async (dir: string): Promise<string[]> => (await readdir(dir).catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') return [] as string[];
     throw error;
   })).filter((name) => name.endsWith('.png')).sort();
   for (const side of BUILDER_SIDES) {
-    for (const dir of [BUILDER_PICTURES, BUILDER_PUBLISHED]) {
+    for (const dir of [captures, originals]) {
       const found = await names(`${dir}/${side}`);
-      const missing = BUILDER_FILES.filter((file) => !found.includes(file));
-      const extra = found.filter((file) => !BUILDER_FILES.includes(file));
+      const missing = files.filter((file) => !found.includes(file));
+      const extra = found.filter((file) => !files.includes(file));
       if (missing.length) faults.push(`${dir}/${side} lacks ${missing.join(', ')}`);
       if (extra.length) faults.push(`${dir}/${side} holds files no state names: ${extra.join(', ')}`);
     }
-    for (const file of BUILDER_FILES) {
+    for (const file of files) {
       const [made, published] = await Promise.all([
-        readFile(`${BUILDER_PICTURES}/${side}/${file}`).catch(() => null),
-        readFile(`${BUILDER_PUBLISHED}/${side}/${file}`).catch(() => null),
+        readFile(`${captures}/${side}/${file}`).catch(() => null),
+        readFile(`${originals}/${side}/${file}`).catch(() => null),
       ]);
       if (!made || !published) continue;
       if (made.length === 0 || published.length === 0) {
         faults.push(`${side}/${file} is empty`);
+        continue;
+      }
+      if (matrix) {
+        if (!made.equals(published)) faults.push(`${side}/${file} differs from the published PNG`);
         continue;
       }
       const same = await page.evaluate(async (sources) => {
