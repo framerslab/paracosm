@@ -1,4 +1,4 @@
-import { useId, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useId, type KeyboardEvent, type MouseEvent } from 'react';
 import { AiWritten } from '../shared/AiWritten';
 import { OneRowScroller } from '../shared/OneRowScroller';
 import { useMediaQuery } from '../viz/grid/useMediaQuery';
@@ -121,6 +121,25 @@ export function PairFigures({ rows, names, authored, turn, place, chosen, choose
   const shown = place === 1 ? 1 : 0;
   const displayed = rows.slice(0, maximumRows);
   const selected = displayed.find(row => row.metric.id === chosen) ?? defaultFigure(displayed);
+  const selectedTabId = selected ? `${id}-${displayed.indexOf(selected)}` : undefined;
+
+  useEffect(() => {
+    if (phone || !selectedTabId) return;
+    const tab = document.getElementById(selectedTabId);
+    const row = tab?.parentElement;
+    if (!tab || !row) return;
+    const reveal = () => {
+      const key = tab.getBoundingClientRect();
+      const room = row.getBoundingClientRect();
+      if (key.left < room.left) row.scrollLeft += key.left - room.left;
+      else if (key.right > room.right) row.scrollLeft += key.right - room.right;
+    };
+    reveal();
+    const sizes = new ResizeObserver(reveal);
+    sizes.observe(row);
+    return () => sizes.disconnect();
+  }, [phone, selectedTabId]);
+
   if (!selected) return null;
 
   function handleTab(event: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -194,7 +213,7 @@ export function PairFigures({ rows, names, authored, turn, place, chosen, choose
             </button>;
           })}
         </OneRowScroller>
-        <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${displayed.indexOf(selected)}`}>
+        <div role="tabpanel" id={`${id}-panel`} aria-labelledby={selectedTabId}>
           <Chart row={selected} names={names} authored={authored} />
         </div>
       </>}
