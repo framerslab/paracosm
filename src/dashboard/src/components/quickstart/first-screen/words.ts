@@ -470,7 +470,7 @@ export const GENERATE_AND_RUN = 'Generate and run';
 
 /** Start's sentence while a draft of 200 characters or more waits in the paste form. */
 export const heldDraft = (scenario: string): string =>
-  `You have a draft scenario below. Run it there, or clear it to play ${scenario}.`;
+  `You have a draft brief in Make or choose a scenario. Compile it, or clear it to start ${scenario}.`;
 
 /** The link to the draft, and the key that clears it. */
 export const GO_TO_DRAFT = 'Go to your draft';

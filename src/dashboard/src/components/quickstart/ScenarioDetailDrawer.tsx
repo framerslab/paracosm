@@ -14,6 +14,8 @@ import { AiWritten } from '../shared/AiWritten';
  * @module paracosm/dashboard/quickstart/ScenarioDetailDrawer
  */
 import * as React from 'react';
+import { ViewAsCodePanel } from './ViewAsCodePanel';
+import type { RecipeInput } from './view-as-code';
 import { useEffect, useRef, useState } from 'react';
 import type { CatalogScenario } from './ScenarioCatalogGrid';
 import styles from './ScenarioDetailDrawer.module.scss';
@@ -91,6 +93,7 @@ interface ScenarioDetail {
 export interface ScenarioDetailDrawerProps {
   /** Scenario to render. When null, the drawer is closed. */
   scenario: CatalogScenario | null;
+  recipe?: RecipeInput;
   /** Disabled flag from the parent — prevents the Run button click
    *  during a running compile / setup. */
   disabled?: boolean;
@@ -516,7 +519,7 @@ export function ScenarioDetailDrawer(props: ScenarioDetailDrawerProps): JSX.Elem
             </form>
           ) : (
             <div className={styles.nameRow}>
-              <h2 className={styles.name}>{displayName ?? scenario.name}</h2>
+              <h2 className={styles.name} data-ai-generated={props.recipe ? "true" : undefined}>{displayName ?? scenario.name}</h2>
               {canRename && (
                 <button
                   type="button"
@@ -531,7 +534,7 @@ export function ScenarioDetailDrawer(props: ScenarioDetailDrawerProps): JSX.Elem
             </div>
           )}
           {scenario.description && (
-            <p className={styles.description}>{scenario.description}</p>
+            <p className={styles.description} data-ai-generated={props.recipe ? "true" : undefined}>{scenario.description}</p>
           )}
           <dl className={styles.metaGrid}>
             {typeof scenario.runCount === 'number' && (
@@ -562,11 +565,10 @@ export function ScenarioDetailDrawer(props: ScenarioDetailDrawerProps): JSX.Elem
         {scenario.seedText && (
           <section className={styles.seedSection} aria-labelledby="scenario-detail-seed-heading">
             <h3 className={styles.sectionHeading} id="scenario-detail-seed-heading">
-              Seed prompt
+              Brief
             </h3>
             <p className={styles.seedHint}>
-              Original brief that compile-from-seed turned into this scenario. Truncated to 1KB at
-              persist time so very long sources read as their leading section.
+              {props.recipe ? 'The original brief for this scenario.' : 'The first 1 KB of the original brief for this scenario.'}
             </p>
             <pre className={styles.seedBody}>{scenario.seedText}</pre>
           </section>
@@ -582,14 +584,13 @@ export function ScenarioDetailDrawer(props: ScenarioDetailDrawerProps): JSX.Elem
               Leader presets
             </h3>
             <p className={styles.sectionHint}>
-              Default leader pair the scenario ships with. Picking Run with the slot count below
-              fills these in first; extra slots beyond the preset get LLM-generated.
+              These leaders are written into the scenario.
             </p>
             <ul className={styles.presetList} role="list">
               {detail.presets[0].leaders.map((leader, idx) => (
                 <li key={`${leader.name}-${idx}`} className={styles.presetCard}>
                   <div className={styles.presetHeader}>
-                    <span className={styles.presetName}>{leader.name}</span>
+                    <span className={styles.presetName} data-ai-generated={leader.aiAuthorship?.fields.includes("name") ? "true" : undefined}>{leader.name}</span>
                     {leader.archetype && (
                       <span className={styles.presetArchetype}>{leader.archetype}</span>
                     )}
@@ -683,13 +684,15 @@ export function ScenarioDetailDrawer(props: ScenarioDetailDrawerProps): JSX.Elem
                     )}
                   </span>
                   <span className={styles.recentMeta}>
-                    {formatAge(r.createdAt)} · {formatCost(r.costUSD)} · {formatDuration(r.durationMs)}
+                    {formatAge(r.createdAt)} · {!props.recipe && <>{formatCost(r.costUSD)} · </>}{formatDuration(r.durationMs)}
                   </span>
                 </li>
               ))}
             </ul>
           )}
         </section>
+
+        {props.recipe && <ViewAsCodePanel {...props.recipe} />}
 
         <footer className={styles.footer}>
           {showRun && (

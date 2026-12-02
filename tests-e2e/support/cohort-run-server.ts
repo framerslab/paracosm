@@ -60,7 +60,7 @@ const server = createMarsServer({
   ...(liveFixture ? {
     compileFromSeed: async () => {
       const preset = marsScenario.presets[0];
-      const pair = preset.leaders ?? preset.actors ?? [];
+      const pair = preset.leaders ?? [];
       return {
         ...marsScenario,
         id: 'harbour-cohort',

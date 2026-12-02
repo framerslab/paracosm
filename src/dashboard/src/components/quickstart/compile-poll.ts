@@ -29,6 +29,7 @@ export interface CompileFromSeedPayload {
   actorCount?: number;
   /** Keep the current pick and Watch until the visitor explicitly loads the result. */
   readBeforeLoad?: true;
+  ground?: true;
   /** The visitor's own OpenAI key from Settings: the draft and its compile run on it. */
   apiKey?: string;
   /** The visitor's own Anthropic key from Settings: the draft and its compile run on it. */
@@ -46,6 +47,7 @@ interface CompilePollOptions {
   resumeJobId?: string;
   /** Called when the server acknowledges the job, so a stopped wait can resume it. */
   onJobId?: (jobId: string) => void;
+  onStatus?: (status: CompileStatus) => void;
   /** Override fetch — used by tests; defaults to global fetch. */
   fetchImpl?: typeof fetch;
   /** Override the wait between polls — used by tests. Default 2000 ms. */
@@ -60,7 +62,21 @@ interface CompilePollOptions {
 
 /** Compile-job response shape — matches both the start endpoint's
  *  202 / inline-cache 200 response and the status endpoint's 200. */
-interface JobResponse {
+export interface CompileStatus {
+  elapsedMs?: number;
+  steps?: Array<{ sequence: number; step: string; status: string }>;
+  searches?: Array<{ sequence: number; status: string; query?: string; provider?: string }>;
+  sources?: Array<{ sequence: number; title: string; link: string; domain: string }>;
+  milestones?: Array<{ turn: number; title: string }>;
+}
+
+export class CompileRequestError extends Error {
+  constructor(message: string, readonly status: number, readonly body: { error?: string; capacity?: number; retryAfter?: number; resetAt?: number } = {}) {
+    super(message);
+  }
+}
+
+interface JobResponse extends CompileStatus {
   jobId: string;
   status: 'pending' | 'done' | 'error';
   scenario?: ScenarioPackage;
@@ -136,7 +152,7 @@ export async function compileScenarioWithPolling(
       });
       if (!startRes.ok) {
         const body = await startRes.json().catch(() => ({} as { error?: string }));
-        throw new Error(body.error ?? `Compile failed: HTTP ${startRes.status}`);
+        throw new CompileRequestError(body.error ?? `Compile failed: HTTP ${startRes.status}`, startRes.status, body);
       }
       job = await readJobResponse(startRes);
       opts.onJobId?.(job.jobId);
@@ -145,11 +161,12 @@ export async function compileScenarioWithPolling(
     const jobId = job.jobId;
     while (true) {
       signal.throwIfAborted();
+      opts.onStatus?.(job);
       if (job.status === 'done' && job.scenario) {
         return { scenario: job.scenario, scenarioId: job.scenario.id, jobId };
       }
       if (job.status === 'error') {
-        throw new Error(job.error ?? 'Compile failed');
+        throw new CompileRequestError(job.error ?? 'Compile failed', 422);
       }
 
       const remaining = timeoutMs - (Date.now() - startedAt);
@@ -164,7 +181,7 @@ export async function compileScenarioWithPolling(
         signal,
       });
       if (statusRes.status === 404) {
-        throw new Error('Compile job expired or not found. Please retry.');
+        throw new CompileRequestError('Compile job expired or not found. Press Compile to start it again.', 404);
       }
       if (!statusRes.ok) {
         const body = await statusRes.json().catch(() => ({} as { error?: string }));

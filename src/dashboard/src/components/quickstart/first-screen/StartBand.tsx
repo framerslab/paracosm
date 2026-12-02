@@ -155,7 +155,7 @@ export interface StartBandProps {
    * A draft scenario of 200 characters or more waits in Write your own
    * scenario: Start is held, with a link to the draft and a key that clears it.
    */
-  draft?: { onGo: () => void; onClear: () => void } | null;
+  draft?: { compiling?: boolean; onGo: () => void; onClear: () => void } | null;
 }
 
 /** What the key is doing between a press and the run's opening. */
@@ -708,7 +708,9 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
     const keys = draft;
     problem = (
       <div className={styles.held} data-testid="start-held">
-        <p className={styles.heldWords} id={HELD_WORDS_ID}>{heldDraft(scenario.labels.name)}</p>
+        <p className={styles.heldWords} id={HELD_WORDS_ID}>{keys.compiling
+          ? `Compiling your brief. Load the new scenario when it is ready, or clear the brief to start ${scenario.labels.name}.`
+          : heldDraft(scenario.labels.name)}</p>
         <div className={styles.heldKeys}>
           <a
             className={styles.textLink}
@@ -720,7 +722,7 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
           >
             {GO_TO_DRAFT}
           </a>
-          <button type="button" className={styles.clearDraft} onClick={keys.onClear}>{CLEAR_DRAFT}</button>
+          <button type="button" className={styles.clearDraft} disabled={keys.compiling} onClick={keys.onClear}>{CLEAR_DRAFT}</button>
         </div>
       </div>
     );

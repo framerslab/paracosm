@@ -29,6 +29,7 @@ export interface RateLimitAnswer {
   turns?: number;
   provider?: string;
   models?: Record<string, string>;
+  compile?: { remaining: number; limit: number; resetAt: number };
 }
 
 /** The host's caps on a run on its keys. */
@@ -106,6 +107,9 @@ export function parseRateLimit(body: unknown): RateLimitState {
   if (typeof allowed !== 'boolean' || !isWhole(remaining) || !isWhole(limit) || !isWhole(resetAt)) return { status: 'error' };
   const provider = typeof body.provider === 'string' ? body.provider.trim() : '';
   const models = runModels(body.models);
+  const compile = isObject(body.compile) && isWhole(body.compile.remaining) && isWhole(body.compile.limit) && isWhole(body.compile.resetAt)
+    ? { remaining: body.compile.remaining, limit: body.compile.limit, resetAt: body.compile.resetAt }
+    : undefined;
   return {
     status: 'ready',
     answer: {
@@ -113,6 +117,7 @@ export function parseRateLimit(body: unknown): RateLimitState {
       ...(isPositiveCount(body.turns) ? { turns: body.turns } : {}),
       ...(provider ? { provider } : {}),
       ...(models ? { models } : {}),
+      ...(compile ? { compile } : {}),
     },
   };
 }

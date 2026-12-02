@@ -30,6 +30,9 @@ const EVENTS = Object.freeze({
   tab_change: rule(false, { to: ['quickstart', 'sim', 'reports', 'studio', 'viz', 'chat', 'library', 'settings', 'about'] }),
   // The Run screen's row of two tabs, and Start by the tab it was pressed on.
   mk_tab: rule(false, { to: ['simulation', 'twin'] }),
+  mk_source: rule(false, { how: ['catalog', 'brief', 'url', 'pdf'] }),
+  mk_compile: rule(false, { how: ['brief', 'url', 'pdf'], key: ['host', 'own', 'server'] }),
+  mk_compiled: rule(false, { result: ['done', 'refused_limit', 'failed', 'timeout'] }),
   mk_start: rule(false, { tab: ['simulation'], key: ['host', 'own', 'server'] }),
   // The landing page's own events, counted as the landing page's.
   lp_demo_open: rule(true, {

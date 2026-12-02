@@ -41,7 +41,7 @@ import { ReplayBanner, ReplayNotFoundBanner } from './components/layout/ReplayBa
 // StudioTab as sub-tabs; App.tsx no longer needs them at top level.
 import { BranchesProvider } from './components/branches/BranchesContext';
 import { BranchesSyncer } from './components/branches/BranchesSyncer';
-import { QuickstartView } from './components/quickstart/QuickstartView';
+import { FinishedCohortCompare, QuickstartView } from './components/quickstart/QuickstartView';
 import type { RunEntry } from './components/quickstart/first-screen/StartBand';
 import { twinUsageShown, type TwinLaunch } from './components/quickstart/first-screen/effectiveLaunch';
 import { sendEvent } from './analytics/send';
@@ -1102,6 +1102,10 @@ function AppContent() {
     if (openingTwinKey !== null && streamRunKey === openingTwinKey) setOpeningTwinKey(null);
   }, [openingTwinKey, streamRunKey]);
   const shownRunComplete = sse.isComplete && sse.finishRunKey === sse.runKey;
+  const cohortResultIds = shownRunComplete && !sse.isAborted
+    ? [...new Set(sse.results.flatMap(result => result.artifact?.metadata.runId ? [result.artifact.metadata.runId] : []))]
+    : [];
+  const cohortRunId = cohortResultIds.length > 2 ? cohortResultIds[0] : undefined;
   // The verdict of the run the page shows. A fork that ran to its end has
   // none of its own: its banner says so, and `sse.verdict` stays its
   // parent's for Reports, the SIM tab and a saved file.
@@ -1429,7 +1433,6 @@ function AppContent() {
                   section={runSection}
                   onSection={chooseRunSection}
                   sse={sse}
-                  sessionId={replaySessionId ?? undefined}
                   onRunStarted={leaveDigitalTwin}
                   showsDigitalTwin={showsDigitalTwin}
                   onInterventionStart={handleInterventionStart}
@@ -1465,6 +1468,8 @@ function AppContent() {
                       stopMessage={stopMessage}
                       onAskStop={askStop} onKeepWatching={keepWatching} onConfirmStop={confirmStop}
                       onCloseDetails={() => openRunHeadPanel(null)} />}
+                  {cohortRunId && !showsDigitalTwin && <FinishedCohortCompare key={cohortRunId}
+                    runId={cohortRunId} count={cohortResultIds.length} onReports={() => setActiveTab('reports')} />}
                   {sse.status === 'replay_not_found' ? <EmptyTab kind="watch" missingReplay /> : <SimView
                     state={gameState}
                     sseStatus={sse.status}

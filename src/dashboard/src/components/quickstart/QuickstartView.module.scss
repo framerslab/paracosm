@@ -247,3 +247,28 @@
     box-shadow: 0 8px 24px rgba(232, 180, 74, 0.35);
   }
 }
+
+.finishedCohort {
+  color: var(--text-1);
+  padding-block: var(--font-xl);
+  font: 400 var(--font-read-body)/1.55 var(--sans);
+}
+
+.finishedKeys {
+  display: flex;
+  gap: var(--font-2xs);
+
+  .compareCta {
+    min-block-size: calc(var(--font-read-body) + var(--font-xl) + var(--font-2xs));
+    border: calc(var(--font-2xs) / 10) solid var(--edge-control);
+    background: var(--bg-deep);
+    color: var(--text-1);
+    font: 600 var(--font-read)/1.4 var(--sans);
+    margin: 0;
+  }
+
+  .compareCta:focus-visible {
+    outline: calc(var(--font-2xs) / 5) solid var(--amber);
+    outline-offset: calc(var(--font-2xs) / 5);
+  }
+}
