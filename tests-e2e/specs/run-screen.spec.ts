@@ -28,8 +28,9 @@ test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The pair screen uses its own fix
 test.describe.configure({ mode: 'default' });
 
 async function openPair(browser: Browser, origin: string, width: number, look: string, visitor: number, reducedMotion: 'reduce' | 'no-preference' = 'reduce', ownKey = false, releaseSweep = false, scenario?: string) {
-  // Keep visitor addresses in valid fixture ranges after the first block.
-  const address = visitor < 256 ? `192.0.2.${visitor}` : `198.51.100.${visitor - 256}`;
+  // Keep each case in its own range so the hosted quota is independent.
+  const fixtureNetworks = ['192.0.2', '198.51.100', '203.0.113'];
+  const address = `${fixtureNetworks[Math.floor(visitor / 256)]}.${visitor % 256}`;
   const context = await browser.newContext({
     baseURL: origin, viewport: { width, height: pictureHeight(width) },
     locale: 'en-US', timezoneId: 'UTC',
@@ -365,7 +366,9 @@ test('one playhead follows the pair from Watch into Viz', async ({ browser }, in
     await turn(4);
     await expect(fields(watch, 4)).toHaveCount(1);
     await expect(fields(watch, 3)).toHaveCount(1);
-    await expect(watch.getByText('Figure unavailable', { exact: true }).first()).toBeVisible();
+    const missingPower = watch.getByRole('list', { name: 'Dietrich Voss’s figures at turn 4' }).locator('[data-figure="powerKw"]');
+    await expect(missingPower.getByText('n/a', { exact: true })).toBeVisible();
+    await expect(missingPower.getByText('This run did not send Power.', { exact: true })).toBeVisible();
     await expect(key('Forward')).toBeDisabled();
 
     for (const speed of ['0.5x', '4x', '2x', '1x']) await pace(speed);
@@ -1854,6 +1857,12 @@ test('the scenario figures compare both recorded histories', async ({ browser },
       }
       expect((await position(pairedRows.nth(0))).height).toBeLessThan((await position(pairedRows.nth(3))).height);
       await expect(tabs).toHaveAccessibleName('Chart a figure');
+      const scrollKeys = page.getByTestId('pair-figures').getByRole('button', { name: /^Show (previous|next) figures$/ });
+      await expect(scrollKeys).toHaveCount(2);
+      const scrollEdges = (await measureGlyphs(page, page.getByTestId('pair-figures')))
+        .filter(glyph => glyph.selector.startsWith('edge ') && /Show (previous|next) figures/.test(glyph.selector));
+      expect(scrollEdges).toHaveLength(2);
+      for (const edge of scrollEdges) expect(edge.ratio).toBeGreaterThanOrEqual(FIGURES.glyphRatio);
       await moraleTab.click();
       await expect(moraleTab).toHaveAttribute('aria-selected', 'true');
       await moraleTab.press('ArrowRight');
@@ -1926,7 +1935,7 @@ for (const [lookIndex, look] of looks.entries()) {
     test(`captures paired figures at ${width}px in ${look}`, async ({ browser }, info) => {
       test.skip(!process.env.WATCH_PAIR_B_PICTURES, 'The matched pair figures are captured on the pair comparison branch.');
       test.setTimeout(140_000);
-      let visitor = 460 + lookIndex * 16 + widthIndex * 8 + info.retry * 2;
+      let visitor = 513 + lookIndex * 16 + widthIndex * 8 + info.retry * 2;
       for (const side of ['before', 'after'] as const) {
         const before = side === 'before';
         const { page, context, runKey } = await openPair(browser, before ? base : host, width, look, visitor++, 'reduce', false, true);
