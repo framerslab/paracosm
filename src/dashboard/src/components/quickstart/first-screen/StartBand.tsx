@@ -166,11 +166,14 @@ type BandState = Stage | 'ready' | 'waiting' | 'unloaded' | 'offline' | 'limit' 
 type Layout = 'phone' | 'narrow' | 'tablet' | 'desktop' | 'wide';
 
 /** The sentence above Start for each failure but the day's limit, which takes the band to its at-limit state. */
-const FAILURE_WORDS: Record<Exclude<LaunchFailureKind, 'limit'>, string> = {
+type VisibleFailure = Exclude<LaunchFailureKind, 'limit'> | 'key_refused';
+
+const FAILURE_WORDS: Record<VisibleFailure, string> = {
   offline: COULD_NOT_REACH,
   busy: SERVER_BUSY,
   slots: SLOTS_IN_USE,
   'visitor-key-transport': VISITOR_KEY_TRANSPORT_REFUSAL,
+  key_refused: 'Your API key was refused. Check your API key in Settings.',
   other: RUN_DID_NOT_START,
 };
 
@@ -517,7 +520,7 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
   const layout = useLayout();
   const [stage, setStage] = useState<Stage | null>(null);
   const [writing, setWriting] = useState(0);
-  const [failure, setFailure] = useState<Exclude<LaunchFailureKind, 'limit'> | null>(null);
+  const [failure, setFailure] = useState<VisibleFailure | null>(null);
   const [trying, setTrying] = useState(false);
   const pressed = useRef(false);
 
@@ -603,7 +606,8 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
     }
     if (outcome.failure && !outcome.accepted) {
       const { kind } = classifyLaunchFailure({ ...outcome.failure, online: navigator.onLine });
-      sendEvent('run_failed', { reason: launchFailureReason(outcome.failure, kind, who) });
+      const reason = launchFailureReason(outcome.failure, kind, who);
+      sendEvent('run_failed', { reason });
       if (kind === 'limit' && who === 'host') {
         // The day's limit was met since the count was read: say it as the limit, with the reset time read again.
         // The refusal names when the day's count resets; a server that leaves it out leaves the count read before the press.
@@ -611,7 +615,7 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
         facts.markLimitMet(typeof named === 'number' && Number.isInteger(named) && named > 0 ? named : dayResetAt);
         void rateLimit.refresh();
       } else {
-        setFailure(kind === 'limit' ? 'other' : kind);
+        setFailure(reason === 'key_refused' ? 'key_refused' : kind === 'limit' ? 'other' : kind);
       }
       setStage(null);
       onBusy?.(false);
