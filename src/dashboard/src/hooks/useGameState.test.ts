@@ -153,6 +153,11 @@ test('computeGameState: a fork runs on as its own run over the stop of the recor
     { type: 'sim_aborted', leader: 'Alice', data: { reason: 'user_aborted', completedTurns: 2 } }], true);
   assert.equal(stopped.isAborted, true);
   assert.equal(stopped.isRunning, false);
+
+  // A recording whose file holds no `parallel` frame: the fork's own
+  // `fork-running` frame is what says it runs.
+  const bare = computeGameState([...history.slice(1), ...forkStart], false);
+  assert.equal(bare.isRunning, true, 'the fork runs on its own fork-running frame');
 });
 
 test('getActorColorVar: 8-slot palette + wrapping past slot 7', () => {
