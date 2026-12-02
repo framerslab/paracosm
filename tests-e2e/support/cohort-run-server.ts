@@ -19,7 +19,7 @@
  * Each run is saved under its label as the scenario name, so a test finds
  * its id in the server's own GET /sessions. The run history is empty.
  */
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createMarsServer } from '../../src/server/server-app.js';
@@ -46,11 +46,51 @@ for (const spec of [DOZENS, MAXIMUM, DOZENS_A7_UNREADABLE, REPORT_ONLY_PAIR, NO_
   });
 }
 
+const liveFixture = process.env.BUILDER_COHORT_FIXTURE === '1';
+const artifactFixture = liveFixture
+  ? JSON.parse(readFileSync(new URL('../../tests/fixtures/runArtifact-v0.8-turn-loop.json', import.meta.url), 'utf8'))
+  : null;
+
 const server = createMarsServer({
   env: { ...process.env, APP_DIR: appDir, PARACOSM_OUTPUT_DIR: runsDir, PARACOSM_HOSTED_DEMO: '' },
   maxSimsPerDay: 0,
   runHistoryStore: createSqliteRunHistoryStore({ dbPath: join(appDir, 'runs.db') }),
   sessionStore,
   getDigitalTwinWorld: async () => null,
+  ...(liveFixture ? {
+    compileFromSeed: async () => {
+      const preset = marsScenario.presets[0];
+      const pair = preset.leaders ?? preset.actors ?? [];
+      return {
+        ...marsScenario,
+        id: 'harbour-cohort',
+        labels: { ...marsScenario.labels, name: 'Harbour Cohort' },
+        presets: [{
+          ...preset,
+          leaders: Array.from({ length: 24 }, (_, index) => ({
+            ...pair[index % pair.length],
+            name: `Harbour leader ${index + 1}`,
+          })),
+        }],
+      };
+    },
+    runBatchSimulations: async (config, broadcast, _signal, scenario, onArtifact) => {
+      broadcast('status', { phase: 'starting', maxTurns: config.turns, batch: true, actorCount: config.actors.length });
+      broadcast('status', { phase: 'parallel', batch: true, actors: config.actors });
+      for (const [index, actor] of config.actors.entries()) {
+        const artifact = {
+          ...artifactFixture,
+          metadata: { ...artifactFixture.metadata, runId: `${scenario?.id}-${index + 1}` },
+          leader: { ...artifactFixture.leader, name: actor.name, archetype: actor.archetype },
+        };
+        await onArtifact?.(artifact, actor);
+        broadcast('result', {
+          actorIndex: index, leader: actor.name, artifact,
+          summary: artifact.finalState.metrics, fingerprint: artifact.fingerprint,
+        }, actor.name);
+      }
+      broadcast('complete', { timestamp: new Date(startTs).toISOString(), batch: true });
+    },
+  } : {}),
 });
 server.listen(Number(process.env.PORT ?? 3467));

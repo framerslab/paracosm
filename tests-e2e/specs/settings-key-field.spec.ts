@@ -66,7 +66,7 @@ test('key link focuses the mounted field', async ({ page }) => {
   await expect(page).toHaveURL(/tab=settings$/);
 
   await openTab(page, 'quickstart');
-  await openKeyLink(page, page.getByTestId('paste-at-limit').getByRole('link'));
+  await openKeyLink(page, page.getByTestId('add-key-link'));
 });
 
 test('a key field address is dropped on the Event Log and Settings stays open', async ({ page }) => {

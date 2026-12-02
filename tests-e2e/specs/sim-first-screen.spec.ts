@@ -3952,7 +3952,7 @@ const NOTE_FICTIONAL = 'Leaders are fictional characters.';
 const NOTE_AI = 'The leaders are AI agents. Everything they say is written by a language model and can be wrong.';
 const NOTE_ADULTS = "Under 18? You need a parent's or guardian's permission to use this. Not for children under 13.";
 const LICENCE = 'Paracosm · Apache-2.0 · Frame.dev';
-const HELD = 'You have a draft scenario below. Run it there, or clear it to play Mars Genesis.';
+const HELD = 'You have a draft brief in Make or choose a scenario. Compile it, or clear it to start Mars Genesis.';
 const FOOT = '[data-testid="page-foot"]';
 /** 200 characters and more of a scenario brief, the least the paste form takes. */
 const DRAFT = 'A harbour town of four thousand people loses its ferry for a season. Two councils decide how to ration fuel, whom to send for help, and whether to open the old road through the hills before the storms come back.'.padEnd(220, '.');
@@ -4550,94 +4550,16 @@ screenTest('feature 12: a long unbroken name, a reopened list’s typing, a chan
   });
 });
 
-screenTest('feature 12: the paste form on a free run and on a key', async ({ page }) => {
-  test.setTimeout(240_000);
-  /** The parts of Write your own scenario. */
-  const pasteParts = (root: Locator) => {
-    const part = root.getByTestId('write-your-own');
-    return {
-      part,
-      heading: part.getByRole('heading', { level: 2, name: 'Write your own scenario', exact: true }),
-      field: part.locator('[data-quickstart-seed]'),
-      slider: part.locator('#quickstart-actor-count'),
-      atLimit: part.getByTestId('paste-at-limit'),
-    };
-  };
-
-  // Feature 10, QA step 23, on the host's keys: no Actors slider, no dollar figure, and the key reads Generate and run.
-  for (const [size, look] of [[PHONE, 'dark'], [WIDE, 'light']] as const) {
-    await test.step(`a free run, ${size.width} in the ${look} look`, async () => {
-      // Each look opens as a first visit: the brief typed in the step before is this tab's kept draft.
-      await page.evaluate(() => {
-        try { window.sessionStorage.removeItem('paracosm:builder-draft:simulation:write'); } catch { /* a blank page has no storage */ }
-      });
-      const root = await openReadyAt(page, '/sim', size, look);
-      const { part, heading, field, slider, atLimit } = pasteParts(root);
-      await expect(heading).toBeVisible();
-      // Under the leaders and Start.
-      const [leaders, block] = await Promise.all([box(root.getByTestId('leaders')), box(part)]);
-      expect(block.y).toBeGreaterThanOrEqual(leaders.y + leaders.height - 1);
-      await expect(field).toBeVisible();
-      await expect(slider).toHaveCount(0);
-      expect(await wordsOf(part), 'no dollar figure').not.toContain('$');
-      await expect(atLimit).toHaveCount(0);
-      const run = part.getByRole('button', { name: 'Generate and run', exact: true });
-      await expect(run).toBeVisible();
-      await expect(run).toBeDisabled();
-      await field.fill(DRAFT);
-      await expect(run).toBeEnabled();
-      expect(await wordsOf(part), 'no dollar figure with a draft typed').not.toContain('$');
-      await part.scrollIntoViewIfNeeded();
-      await picture(page, `write-your-own-free-${size.width}-${look}`);
-    });
-  }
-
-  // Feature 10, QA step 24: with no free run left and no key, the at-limit paragraphs stand above that key, and a press asks the server for nothing.
+screenTest('the brief compiler is separate from the free run allowance', async ({ page }) => {
   await routeNoRunLeft(page);
-  for (const look of LOOKS) {
-    await test.step(`no free run left, 390 in the ${look} look`, async () => {
-      const compiles: string[] = [];
-      const watch = (request: { method(): string; url(): string }) => {
-        if (request.method() === 'POST' && /compile-from-seed/.test(request.url())) compiles.push(request.url());
-      };
-      page.on('request', watch);
-      const root = await openReadyAt(page, '/sim', PHONE, look);
-      const { part, field, atLimit } = pasteParts(root);
-      await expect(atLimit).toContainText(NO_RUN_LEFT);
-      await expect(atLimit).toContainText(ADD_KEY_PARAGRAPH);
-      const link = atLimit.getByRole('link', { name: ADD_KEY_LINK, exact: true });
-      await expect(link).toHaveAttribute('href', /tab=settings&focus=api-key$/);
-      const run = part.getByRole('button', { name: 'Generate and run', exact: true });
-      const [words, key] = await Promise.all([box(atLimit), box(run)]);
-      expect(words.y + words.height, 'the paragraphs stand above the key').toBeLessThanOrEqual(key.y + 1);
-      await field.fill(DRAFT);
-      await pressInPage(run);
-      await expect(atLimit).toContainText(NO_RUN_LEFT);
-      await expect(page.getByText('3 runs/day')).toHaveCount(0);
-      await page.waitForTimeout(500);
-      expect(compiles, 'a press at the limit asks the server for nothing').toEqual([]);
-      await expect(root.getByRole('heading', { level: 1, name: 'Mars Genesis', exact: true })).toBeVisible();
-      await atLimit.scrollIntoViewIfNeeded();
-      await picture(page, `write-your-own-at-limit-390-${look}`);
-      page.off('request', watch);
-    });
-  }
-  await page.unroute('**/rate-limit');
-
-  // On the visitor's own key, whose bill it is: the Actors slider, the estimate and the key's own label.
-  await saveKey(page);
-  for (const [size, look] of [[PHONE, 'light'], [WIDE, 'dark']] as const) {
-    await test.step(`own key, ${size.width} in the ${look} look`, async () => {
-      const root = await openReadyAt(page, '/sim', size, look);
-      const { part, slider, atLimit } = pasteParts(root);
-      await expect(slider).toBeVisible();
-      await expect(part).toContainText('~$1.30');
-      await expect(part.getByRole('button', { name: 'Generate + Run 2 Actors (~$1.30)', exact: true })).toBeVisible();
-      await expect(atLimit).toHaveCount(0);
-      await part.scrollIntoViewIfNeeded();
-      await picture(page, `write-your-own-own-key-${size.width}-${look}`);
-    });
-  }
+  const root = await openReadyAt(page, '/sim', PHONE, 'light');
+  const part = root.getByTestId('write-your-own');
+  const compile = part.getByRole('button', { name: /^Compile(?:, needs 200 characters)?$/ });
+  await expect(compile).toBeDisabled();
+  await part.getByRole('textbox', { name: 'Brief', exact: true }).fill(DRAFT);
+  await expect(compile).toBeEnabled();
+  await expect(part.getByRole('slider')).toHaveCount(0);
+  await expect(part).toContainText('Compiling does not use your free run.');
 });
 
 screenTest('feature 13: the notes and the foot', async ({ page }) => {
@@ -5324,10 +5246,9 @@ screenTest('feature 13: the foot ends the Run tab while a pasted scenario is wri
     const root = await openReadyAt(page, '/sim', WIDE, 'dark');
     const part = root.getByTestId('write-your-own');
     await part.locator('[data-quickstart-seed]').fill(DRAFT);
-    await part.getByRole('button', { name: 'Generate and run', exact: true }).click();
-    // The first screen gives way to the run's progress, whose h1 is the tab's name.
-    await expect(root).toHaveCount(0);
-    await expect(page.getByRole('heading', { level: 1, name: 'Run', exact: true })).toBeAttached();
+    await part.getByRole('button', { name: 'Compile', exact: true }).click();
+    await expect(root).toBeVisible();
+    await expect(part.getByRole('button', { name: 'Stop waiting' })).toBeVisible();
     const foot = page.locator(FOOT);
     await expect(foot).toBeVisible();
     await expect(foot).toHaveRole('contentinfo');
@@ -5350,9 +5271,9 @@ screenTest('feature 13: Analytics choices stays in the footer on screen while th
     const root = await openReadyAt(page, '/sim', WIDE, 'dark');
     const part = root.getByTestId('write-your-own');
     await part.locator('[data-quickstart-seed]').fill(DRAFT);
-    await part.getByRole('button', { name: 'Generate and run', exact: true }).click();
-    // The scenario is being written: the first screen has given way to the run's progress.
-    await expect(root).toHaveCount(0);
+    await part.getByRole('button', { name: 'Compile', exact: true }).click();
+    await expect(root).toBeVisible();
+    await expect(part.getByRole('button', { name: 'Stop waiting' })).toBeVisible();
 
     // The visitor opens Watch while the scenario is still being written.
     await openTab(page, 'sim');
@@ -5934,38 +5855,6 @@ screenTest('How it works reads the batch', async ({ page }) => {
   const response = await launched;
   expect(response.ok()).toBe(true);
   expect(response.request().postDataJSON().economics).toEqual({ profileId: 'quality', batchConcurrency: 3 });
-});
-
-screenTest('the paste form estimate reads the batch', async ({ page }) => {
-  test.setTimeout(120_000);
-  await saveKey(page);
-  let batch: number | undefined = 1;
-  await editServerAnswer(page, 'admin-config', body => {
-    if (batch === undefined) delete body.batch;
-    else body.batch = { maxConcurrency: batch };
-  });
-  const root = await openReadyAt(page, '/sim', PHONE, 'dark');
-  const part = root.getByTestId('write-your-own');
-  const slider = part.locator('#quickstart-actor-count');
-  /** Moves the Actors slider to the requested count with the keyboard. */
-  const toActors = async (n: number) => {
-    await slider.focus();
-    await slider.press('Home');
-    for (let i = Number(await slider.inputValue()); i < n; i++) await slider.press('ArrowRight');
-    await expect(slider).toHaveValue(String(n));
-  };
-  // 24 leaders one at a time are 24 batches of about 5 minutes after 2 minutes of setup.
-  await toActors(24);
-  await expect(part).toContainText('122–183 min');
-  // A pair runs both leaders at once whatever the batch: one batch.
-  await toActors(2);
-  await expect(part).toContainText('7–11 min');
-  batch = undefined;
-  await page.reload();
-  await expect(activeStart(root)).toBeVisible();
-  // With no batch figure the estimate keeps the default profile's 8 at a time: 3 batches.
-  await toActors(24);
-  await expect(part).toContainText('17–26 min');
 });
 
 screenTest('the dropdown’s lines are the catalogue’s own, on the host’s keys and on a key of the visitor’s', async ({ page }) => {

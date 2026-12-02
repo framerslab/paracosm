@@ -110,3 +110,123 @@ test('provider fallbacks and compiler searches populate ordered kept sources', a
     await context.close();
   }
 });
+
+test('all three sources can compile, read, load and then run the exact world', async ({ browser }, info) => {
+  const context = await browser.newContext({
+    baseURL: SERVER,
+    extraHTTPHeaders: { 'x-real-ip': `192.0.2.${140 + info.retry}` },
+  });
+  try {
+    const page = await context.newPage();
+    const setups: Array<{ quickstart?: { scenarioId?: string } }> = [];
+    page.on('request', request => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname === '/setup') {
+        setups.push(request.postDataJSON());
+      }
+    });
+    await page.route('**/api/quickstart/fetch-seed', route => route.fulfill({
+      json: { text: brief + ' The public report covers evacuation traffic.', title: 'Coastal report', sourceUrl: 'https://example.org/report' },
+    }));
+    await page.goto('/sim');
+    const part = page.getByRole('region', { name: 'Make or choose a scenario' });
+    const field = part.getByRole('textbox', { name: 'Brief', exact: true });
+    const result = part.getByRole('region', { name: 'Compiled scenario' });
+    await field.fill(brief.slice(0, 199));
+    await expect(part.getByRole('button', { name: /^Compile, needs/ })).toBeDisabled();
+    await field.fill(brief.slice(0, 200));
+    await expect(part.getByRole('button', { name: 'Compile', exact: true })).toBeEnabled();
+
+    for (const source of ['Write', 'Link', 'PDF'] as const) {
+      await test.step(source, async () => {
+        if (source === 'Write') {
+          await field.fill(brief);
+        } else if (source === 'Link') {
+          await part.getByRole('tab', { name: 'Link', exact: true }).click();
+          await part.getByRole('textbox', { name: 'Public link' }).fill('https://example.org/report');
+          await part.getByRole('button', { name: 'Fetch' }).click();
+          await expect(part.getByText('From example.org')).toBeVisible();
+        } else {
+          await part.getByRole('tab', { name: 'PDF', exact: true }).click();
+          const file = part.locator('input[type=file]');
+          await file.setInputFiles('tests-e2e/fixtures/scanned.pdf');
+          await expect(part.getByRole('alert')).toContainText('scanned image');
+          await part.getByRole('button', { name: 'Open Write' }).click();
+          await expect(field).toBeFocused();
+          await part.getByRole('tab', { name: 'PDF', exact: true }).click();
+          await file.setInputFiles('tests-e2e/fixtures/sample.pdf');
+          await expect(part.getByText('From sample.pdf, the first 50 KB of its text')).toBeVisible();
+        }
+        await part.getByRole('button', { name: 'Compile', exact: true }).click();
+        await expect(result.getByRole('heading')).toBeFocused({ timeout: 15_000 });
+        expect(setups).toHaveLength(0);
+        expect((await (await page.request.get('/scenarios')).json()).active).toBe('mars-genesis');
+      });
+    }
+    await result.getByRole('button', { name: 'Read it' }).click();
+    const reader = page.getByRole('dialog', { name: /Harbour Evacuation/ });
+    await reader.getByRole('button', { name: 'View as code' }).click();
+    await expect(reader.getByText(/WorldModel.fromScenario/)).toBeVisible();
+    await expect(reader.getByText(/await wm.batch/)).toBeVisible();
+    await reader.getByRole('tab', { name: 'curl' }).click();
+    await expect(reader.getByText(/\/scenario\/switch/)).toBeVisible();
+    await expect(reader.getByRole('button', { name: 'Download curl recipe' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(result.getByRole('button', { name: 'Read it' })).toBeFocused();
+    await result.getByRole('button', { name: 'Load it' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Harbour Evacuation' })).toBeVisible();
+    expect(setups).toHaveLength(0);
+    await page.getByRole('button', { name: /^Start Harbour Evacuation:/ }).click();
+    await expect.poll(() => setups).toEqual([expect.objectContaining({ quickstart: { scenarioId: 'harbour-evacuation' } })]);
+  } finally {
+    await context.close();
+  }
+});
+
+test('the sixth compile is refused with a saved key and no key offer', async ({ browser }, info) => {
+  const context = await browser.newContext({
+    baseURL: SERVER,
+    extraHTTPHeaders: { 'x-real-ip': `192.0.2.${160 + info.retry}` },
+  });
+  try {
+    await context.addInitScript(() => sessionStorage.setItem('paracosm:keyOverrides', '{"openai":"sk-test"}'));
+    const page = await context.newPage();
+    await page.goto('/sim');
+    const part = page.getByRole('region', { name: 'Make or choose a scenario' });
+    for (let n = 1; n <= 5; n++) {
+      await part.getByRole('textbox', { name: 'Brief', exact: true }).fill(`${brief} District ${n}.`);
+      await part.getByRole('button', { name: 'Compile', exact: true }).click();
+      await expect(part.getByRole('region', { name: 'Compiled scenario' })).toBeVisible({ timeout: 15_000 });
+    }
+    await part.getByRole('textbox', { name: 'Brief', exact: true }).fill(`${brief} District 6.`);
+    await expect(part.getByText(/No compile left today.*midnight UTC/)).toBeVisible();
+    await expect(part.getByRole('button', { name: 'Compile', exact: true })).toBeDisabled();
+    await expect(part.getByRole('link', { name: /key in Settings/ })).toHaveCount(0);
+    const limits = await (await page.request.get('/rate-limit')).json();
+    expect(limits).toMatchObject({ remaining: 1, compile: { remaining: 0, limit: 5 } });
+  } finally {
+    await context.close();
+  }
+});
+
+test('Watch compares all 24 actors from the compiled scenario after returning to the tab', async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: 'http://127.0.0.1:3487' });
+  try {
+    await context.addInitScript(() => sessionStorage.setItem('paracosm:keyOverrides', '{"openai":"sk-test"}'));
+    const page = await context.newPage();
+    await page.goto('/sim?size=24');
+    await page.getByRole('textbox', { name: 'Brief', exact: true }).fill(brief);
+    await page.getByRole('button', { name: 'Compile', exact: true }).click();
+    await page.getByRole('button', { name: 'Load it' }).click();
+    await page.getByRole('button', { name: /^Start Harbour Cohort:/ }).click();
+    const compare = page.getByRole('button', { name: 'Compare all 24 actors' });
+    await expect(compare).toBeVisible({ timeout: 30_000 });
+    await page.getByRole('tab', { name: 'Run', exact: true }).click();
+    await page.getByRole('tab', { name: 'Watch', exact: true }).click();
+    await compare.click();
+    const dialog = page.getByRole('dialog', { name: /Compare bundle.*24 actors/ });
+    await expect(dialog.getByText('Harbour leader 24', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('Harbour leader 1', { exact: true })).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});

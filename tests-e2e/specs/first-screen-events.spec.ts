@@ -261,11 +261,14 @@ test('a written scenario whose leaders the provider refuses on the visitor key p
     await page.route('**/api/quickstart/generate-actors', route => route.fulfill({
       status: 401, json: { error: 'key_refused', message: 'The provider refused your API key.' },
     }));
-    await page.goto('/sim');
+    await page.goto('/sim?size=3');
     await expect(startKey(page)).toBeEnabled();
     const part = page.getByTestId('write-your-own');
     await part.locator('[data-quickstart-seed]').fill('A harbour town loses its ferry for a season and two councils decide how to ration fuel. '.repeat(4));
-    await part.getByRole('button', { name: /^Generate \+ Run/ }).click();
+    await part.getByRole('button', { name: 'Compile', exact: true }).click();
+    await part.getByRole('button', { name: 'Load it' }).click();
+    await expect(startKey(page)).toBeEnabled();
+    await startKey(page).click();
     await expect(page.getByRole('alert').filter({ hasText: 'Check your API key in Settings.' }).first()).toBeVisible();
     await expect(page.getByText('key_refused')).toHaveCount(0);
   } finally {

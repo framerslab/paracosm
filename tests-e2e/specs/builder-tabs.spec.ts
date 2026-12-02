@@ -341,15 +341,15 @@ tabsTest('a brief fetched from a link keeps its link through a reload, and its c
   });
   /** Reads the article from its link into the brief, as the URL tab's Fetch does. */
   const fetchLink = async () => {
-    await form.getByRole('tab', { name: 'URL', exact: true }).click();
+    await form.getByRole('tab', { name: 'Link', exact: true }).click();
     await form.getByPlaceholder('https://example.com/article').fill(link);
     await form.getByRole('button', { name: 'Fetch', exact: true }).click();
     await expect(brief(page)).toHaveValue(BRIEF);
   };
-  /** Presses Generate and run, and answers the request the form posted. */
+  /** Presses Compile, and answers the request the form posted. */
   const compiled = async () => {
     const count = posted.length;
-    await form.getByRole('button', { name: 'Generate and run', exact: true }).click();
+    await form.getByRole('button', { name: 'Compile', exact: true }).click();
     await expect.poll(() => posted.length).toBe(count + 1);
     await expect(page.locator(FIRST_SCREEN)).toBeVisible();
     return posted[count];
@@ -377,7 +377,7 @@ tabsTest('a brief fetched from a link keeps its link through a reload, and its c
     await fetchLink();
     await page.reload();
     await expect(brief(page)).toHaveValue(BRIEF);
-    await form.getByLabel('Try a template').selectOption('hurricane-evacuation');
+    await form.getByRole('button', { name: 'Hurricane evacuation' }).click();
     await expect(brief(page)).toHaveValue(/^A coastal metro of 800,000/);
     await page.reload();
     await expect(brief(page)).toHaveValue(/^A coastal metro of 800,000/);
@@ -466,36 +466,26 @@ tabsTest('a pending Start locks both tabs until the run fails', async ({ page })
   expect(section(page)).toBe('twin');
 });
 
-tabsTest('a pasted scenario\'s launch locks both tabs from its press until its writing fails', async ({ page }) => {
+tabsTest('a compile leaves the Digital twin tab and the current world available', async ({ page }) => {
   await open(page, '/sim', 1440, 'light');
-  await expect(page.getByTestId('start-key')).toBeEnabled();
   let release = () => {};
-  const held = new Promise<void>((resolve) => { release = resolve; });
-  // The launch first clears the page's last run, before its progress shows: that request is held. Then the writing fails.
-  await page.route('**/clear', async (route) => {
-    await held;
-    await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
-  });
-  await page.route('**/api/quickstart/compile-from-seed', (route) => route.abort());
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/quickstart/compile-from-seed', async route => { await held; await route.abort(); });
   try {
     await brief(page).fill(BRIEF);
-    await page.getByTestId('write-your-own').getByRole('button', { name: 'Generate and run', exact: true }).click();
-    await expect(simulationTab(page)).toHaveAttribute('aria-disabled', 'true');
-    await expect(twinTab(page)).toHaveAttribute('aria-disabled', 'true');
-    await expect(twinTab(page)).toHaveAccessibleName('Digital twin, unavailable while the run starts');
-    await twinTab(page).click({ force: true });
-    expect(section(page)).toBeNull();
-    await expect(simulationTab(page)).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('button', { name: 'Compile', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Stop waiting' })).toBeVisible();
+    await twinTab(page).click();
+    expect(section(page)).toBe('twin');
+    await simulationTab(page).click();
+    await expect(brief(page)).toHaveValue(BRIEF);
+    await expect(brief(page)).toHaveAttribute('readonly', '');
   } finally {
     release();
   }
-  // The writing failed: the first screen is back with the brief, and the tabs work again.
-  await expect(page.locator(FIRST_SCREEN)).toBeVisible();
-  await expect(brief(page)).toHaveValue(BRIEF);
-  await expect(twinTab(page)).not.toHaveAttribute('aria-disabled', 'true');
-  await twinTab(page).click();
-  expect(section(page)).toBe('twin');
+  await expect(brief(page)).not.toHaveAttribute('readonly', '');
 });
+
 
 tabsTest('Run settings opens Settings on the real Simulation fields', async ({ page }) => {
   await open(page, '/sim', 1440, 'light');
@@ -615,7 +605,7 @@ tabsTest('one type a role across both Run tabs at 390 and 1,440 px', async ({ pa
       expect(other.endsWith('| 400')).toBe(true);
       expect(chosen).toContain('Inter');
       const scenarioHeading = await typeOf(page.getByRole('heading', { level: 1, name: 'Mars Genesis' }));
-      const sectionHeading = await typeOf(page.getByRole('heading', { level: 2, name: 'Write your own scenario' }));
+      const sectionHeading = await typeOf(page.getByRole('heading', { level: 2, name: 'Make or choose a scenario' }));
       const figures = await typeOf(page.getByTestId('scenario-figures'));
       if (width >= 1100) expect(await typeOf(page.getByTestId('run-section-line'))).toBe(figures);
 
@@ -1308,7 +1298,7 @@ test('the Simulation tab counts the view of its first screen once it shows, not 
       await route.abort();
     });
     await brief(page).fill(BRIEF);
-    await page.getByTestId('write-your-own').getByRole('button', { name: 'Generate and run', exact: true }).click();
+    await page.getByTestId('write-your-own').getByRole('button', { name: 'Compile', exact: true }).click();
     await expect.poll(() => refused).toBe(1);
     await expect(simulationTab(page)).not.toHaveAttribute('aria-disabled', 'true');
     await expect(page.locator(FIRST_SCREEN)).toBeVisible();

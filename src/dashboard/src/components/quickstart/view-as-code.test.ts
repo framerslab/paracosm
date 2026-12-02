@@ -131,3 +131,15 @@ test('renderCurlRecipe: empty seedText falls back to placeholder', () => {
   const out = renderCurlRecipe({ seedText: '', actorCount: 3 });
   assert.match(out, /"seedText":"<paste your scenario above>"/);
 });
+
+test('a loaded pair uses the two written leaders and the exact compiled world', () => {
+  const out = renderTsRecipe({ ...baseInput, scenarioId: 'atlas-lab', leaders: [
+    { name: 'Marcus Reinhardt' }, { name: 'Priya Kapoor' },
+  ] });
+  assert.match(out, /WorldModel.fromScenario/);
+  assert.match(out, /Marcus Reinhardt/);
+  assert.match(out, /Priya Kapoor/);
+  assert.match(out, /wm.batch/);
+  assert.doesNotMatch(out, /runMany/);
+  assert.match(renderCurlRecipe({ ...baseInput, scenarioId: 'atlas-lab' }), /scenario\/switch/);
+});

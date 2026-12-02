@@ -131,6 +131,9 @@ jobs:
       - name: PDF upload end-to-end test
         run: npx playwright test tests-e2e/specs/pdf-upload.spec.ts --project=chromium-desktop
 
+      - name: Quickstart leaders end-to-end test
+        run: npx playwright test tests-e2e/specs/quickstart-leaders.spec.ts --project=chromium-desktop
+
       - name: Run control end-to-end test
         run: npx playwright test tests-e2e/specs/run-control.spec.ts --project=chromium-desktop
 
