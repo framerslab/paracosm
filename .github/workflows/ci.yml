@@ -540,6 +540,12 @@ jobs:
           WATCH_COMPARE_PICTURES: '1'
         run: npx playwright test tests-e2e/specs/run-screen.spec.ts --project=chromium-desktop --grep 'compares the published pair pictures'
 
+      - name: Compare the published pair verdict and colony pictures
+        if: ${{ success() && github.head_ref == 'feat/sim-run-screen-b' && steps.build-watch-base.outcome == 'success' }}
+        env:
+          WATCH_COMPARE_VERDICT_PICTURES: '1'
+        run: npx playwright test tests-e2e/specs/run-screen.spec.ts --project=chromium-desktop --grep 'compares the published verdict and colony pictures'
+
       # Last: the builder pictures this run drew against the copies the pull
       # request publishes, byte for byte in their pixels, every file on each
       # side. It runs once the folder holds a picture, so the push that

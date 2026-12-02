@@ -17,6 +17,7 @@ const measuredWidths = new Set<number>([320, 390, 600, 768, 1100, 1440]);
 const pictureWidths = [390, 1440] as const;
 const pictureStates = ['playing', 'held', 'stop-menu', 'stop-confirm-own', 'stopped', 'finish'] as const;
 const comparePictures = process.env.WATCH_COMPARE_PICTURES === '1';
+const compareVerdictPictures = process.env.WATCH_COMPARE_VERDICT_PICTURES === '1';
 
 function pictureHeight(width: number) {
   return width < 600 ? 844 : 900;
@@ -972,8 +973,7 @@ async function expectReleaseLayout(page: Page, width: number) {
   }
 }
 
-async function expectReleaseWords(page: Page, state: string) {
-  const body = page.locator('body');
+async function expectReleaseWords(page: Page, state: string, body = page.locator('body')) {
   await settle(body);
   const words = await measureText(page, body, { unroundedContrast: true });
   const faults = words.filter(word => {
@@ -1229,56 +1229,52 @@ for (const [index, look] of looks.entries()) {
   });
 }
 
-test('compares the published pair pictures', async ({ page }) => {
-  test.skip(!comparePictures, 'The published picture comparison runs after the capture upload.');
-  test.setTimeout(120_000);
-  const expectedFiles = pictureStates.flatMap(state =>
-    pictureWidths.flatMap(width => looks.map(look => `${state}-${width}-${look}.png`)),
-  ).sort();
-  let missing = false;
-  for (const dir of [pictures, published]) {
-    for (const side of ['before', 'after']) {
+async function comparePublishedPictures(page: Page, captured: string, committed: string, before: string[], after: string[]) {
+  for (const [side, expected] of [['before', before], ['after', after]] as const) {
+    for (const dir of [captured, committed]) {
       const files = await readdir(`${dir}/${side}`).catch(error => {
         if (error.code !== 'ENOENT') throw error;
         return [];
       });
-      expect.soft(files.sort(), `${dir}/${side}`).toEqual(expectedFiles);
-      missing ||= files.length !== expectedFiles.length || expectedFiles.some((file, i) => files[i] !== file);
+      expect(files.sort(), `${dir}/${side}`).toEqual([...expected].sort());
     }
   }
-  if (missing) return;
-  for (const width of pictureWidths) {
-    for (const look of looks) {
-      for (const state of pictureStates) {
-        const file = `${state}-${width}-${look}.png`;
-        const files = await Promise.all([
-          readFile(`${pictures}/before/${file}`),
-          readFile(`${pictures}/after/${file}`),
-          readFile(`${published}/after/${file}`),
-        ]);
-        const comparison = await page.evaluate(async sources => {
-          const decode = async (png: string) => {
-            const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(png), byte => byte.charCodeAt(0))], { type: 'image/png' }));
-            const canvas = document.createElement('canvas');
-            canvas.width = bitmap.width;
-            canvas.height = bitmap.height;
-            const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-            ctx.drawImage(bitmap, 0, 0);
-            bitmap.close();
-            return { size: [canvas.width, canvas.height], pixels: ctx.getImageData(0, 0, canvas.width, canvas.height).data };
-          };
-          const [before, actual, expected] = await Promise.all(sources.map(decode));
-          return {
-            sizes: [before.size, actual.size, expected.size],
-            equal: actual.pixels.length === expected.pixels.length &&
-              actual.pixels.every((byte, index) => byte === expected.pixels[index]),
-          };
-        }, files.map(file => file.toString('base64')));
-        const size = [width * 2, pictureHeight(width) * 2];
-        expect.soft(comparison, file).toEqual({ sizes: [size, size, size], equal: true });
-      }
+  for (const side of ['before', 'after'] as const) {
+    for (const file of side === 'before' ? before : after) {
+      const [actual, expected] = await Promise.all([
+        readFile(`${captured}/${side}/${file}`),
+        readFile(`${committed}/${side}/${file}`),
+      ]);
+      const width = Number(file.match(/-(\d+)\.png$|-(\d+)-(?:light|dark)\.png$/)?.slice(1).find(Boolean));
+      const size = [width * 2, pictureHeight(width) * 2];
+      expect.soft([actual.readUInt32BE(16), actual.readUInt32BE(20)], `${side}/${file}`).toEqual(size);
+      expect.soft([expected.readUInt32BE(16), expected.readUInt32BE(20)], `published ${side}/${file}`).toEqual(size);
+      if (side === 'before' || actual.equals(expected)) continue;
+      const comparison = await page.evaluate(async sources => {
+        const decode = async (png: string) => {
+          const bytes = Uint8Array.from(atob(png), byte => byte.charCodeAt(0));
+          const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+          const canvas = document.createElement('canvas');
+          canvas.width = bitmap.width;
+          canvas.height = bitmap.height;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+          ctx.drawImage(bitmap, 0, 0);
+          bitmap.close();
+          return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        };
+        const [actual, expected] = await Promise.all(sources.map(decode));
+        return actual.length === expected.length && actual.every((byte, index) => byte === expected[index]);
+      }, [actual.toString('base64'), expected.toString('base64')]);
+      expect.soft(comparison, `after/${file} matches the published pixels`).toBe(true);
     }
   }
+}
+
+test('compares the published pair pictures', async ({ page }) => {
+  test.skip(!comparePictures, 'The published picture comparison runs after the capture upload.');
+  test.setTimeout(120_000);
+  const files = pictureStates.flatMap(state => pictureWidths.flatMap(width => looks.map(look => `${state}-${width}-${look}.png`)));
+  await comparePublishedPictures(page, pictures, published, files, files);
 });
 
 const pairNames = ['Aria Chen', 'Dietrich Voss'] as const;
@@ -1296,6 +1292,28 @@ async function releaseVerdict(page: Page, runKey: string, verdict: Record<string
   });
   expect(response.status()).toBe(204);
 }
+
+test('compares the published verdict and colony pictures', async ({ page }) => {
+  test.skip(!compareVerdictPictures, 'The published picture comparison runs after the capture upload.');
+  test.setTimeout(120_000);
+  const matched = looks.flatMap(look => [
+    ...pictureWidths.flatMap(width => ['watch-playing', 'watch-figures', 'watch-verdict'].map(state => `${state}-${look}-${width}.png`)),
+    `watch-playing-place-2-${look}-390.png`,
+  ]);
+  const added = [
+    ...looks.flatMap(look => [
+      `colonies-final-${look}-1440.png`, `colonies-final-place-2-${look}-390.png`,
+      `starting-colony-${look}-1440.png`, `starting-colony-${look}-390.png`,
+      `starting-colony-place-2-${look}-390.png`,
+    ]),
+    'reports-return-dark-1440.png', 'verdict-corporate-quarterly-dark-1440.png',
+    'verdict-failed-light-1440.png', 'verdict-held-dark-390.png', 'verdict-long-headline-light-320.png',
+    'verdict-pending-dark-1440.png', 'verdict-reasoning-dark-1440.png', 'verdict-skipped-dark-390.png',
+    'verdict-t2d-glp1-protocol-dark-1440.png', 'verdict-tie-light-390.png',
+    'verdict-win-dark-1440.png', 'verdict-win-dark-390.png',
+  ];
+  await comparePublishedPictures(page, verdictPictures, 'docs/design/sim-first-screen/run-screen-b', matched, [...matched, ...added]);
+});
 
 /** This release's working pictures, beside P11a's. */
 async function captureVerdict(page: Page, name: string, side: 'before' | 'after' = 'after', subject?: Locator) {
@@ -2168,4 +2186,84 @@ for (const [lookIndex, look] of looks.entries()) {
       }
     });
   }
+}
+
+for (const [index, look] of looks.entries()) {
+  test(`the pair release keeps the verdict, figures and Reports return readable in ${look}`, async ({ browser }, info) => {
+    test.setTimeout(240_000);
+    const { page, context, runKey } = await openPair(browser, host, 390, look, 610 + index * 8 + info.retry, 'reduce', false, true);
+    try {
+      const watch = page.locator('#tabpanel-sim');
+      const line = page.getByRole('slider', { name: 'Run line' });
+      const tabs = watch.getByRole('tablist', { name: 'Chart a figure' });
+      const verdict = verdictRegion(page);
+      const reason = verdict.getByRole('button', { name: 'How the judge reasoned' });
+      const report = verdict.getByRole('button', { name: 'See the full report' });
+      const banner = page.getByRole('status', { name: 'Simulation verdict' });
+      const measure = async (state: string, root = page.locator('body')) => {
+        for (const width of widths) {
+          await page.setViewportSize({ width, height: pictureHeight(width) });
+          if (state !== 'Reports' && state !== 'starting colony') await expect(tabs).toHaveCount(width < 600 ? 0 : 1);
+          await settle(root);
+          await expectReleaseLayout(page, width);
+          if (measuredWidths.has(width)) await expectReleaseWords(page, `${look}, ${width}px, ${state}`, root);
+        }
+      };
+      const countComposition = async (state: string) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await settle(page.locator('body'));
+        const composition = await firstScreen(page, page.locator('body'));
+        await info.attach(`${state}-390-${look}-composition`, {
+          contentType: 'application/json',
+          body: JSON.stringify(composition, null, 2),
+        });
+      };
+
+      await expect(watch.getByRole('img', { name: /colony at turn 0:/ }).filter({ visible: true })).toHaveCount(1);
+      await measure('starting colony');
+      await paintTurn3(page, runKey);
+      await expect(line).toHaveAttribute('aria-valuenow', '3');
+      await countComposition('playing');
+      await measure('turn 3');
+      await tabs.getByRole('tab', { name: /^Morale,/ }).press('Enter');
+      await expect(watch.getByRole('img', { name: /^Morale by turn:/ })).toBeVisible();
+      for (const turn of [4, 5, 6]) await releaseTurn(page, runKey, turn);
+      await expect(line).toHaveAttribute('aria-valuenow', '6');
+      await measure('last turn');
+      await releaseVerdict(page, runKey, {
+        winner: 'A', winnerName: pairNames[0], scores: winScores, verdictModel: 'gpt-4o-mini',
+        decidingTurn: 3, reasoning: judgeReasoning,
+      });
+      await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
+      await expect(reason).toHaveAttribute('aria-expanded', 'false');
+      await countComposition('verdict');
+      const places = verdict.getByRole('tablist', { name: 'Shown colony' });
+      await places.getByRole('tab', { name: /Dietrich Voss/ }).click();
+      await expect(verdict.getByTestId('watch-grid-panel').filter({ visible: true })).toHaveAttribute('data-place', '2');
+      await expectReleaseGrid(page);
+      await reason.press('Enter');
+      await expect(reason).toBeFocused();
+      await expect(reason).toHaveAttribute('aria-expanded', 'true');
+      await measure('verdict with reasoning');
+      expect.soft(await axeFindings(page, 'body')).toEqual([]);
+
+      await report.press('Enter');
+      await expect(page).toHaveURL(/[?&]tab=reports\b/);
+      await expect(banner).toBeVisible();
+      await measure('Reports', banner);
+      const returnKey = banner.getByRole('button', { name: 'See it on Watch', exact: true });
+      await returnKey.press('Enter');
+      await expect(page.locator('#watch-verdict-outcome')).toBeFocused();
+      await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
+      await page.setViewportSize({ width: 320, height: 844 });
+      await expect(tabs).toHaveCount(0);
+      await scaleText(page, 2);
+      await page.addStyleTag({ content: '#tabpanel-sim, #tabpanel-sim * { line-height: 1.5 !important; letter-spacing: .12em !important; word-spacing: .16em !important; }' });
+      await expectReleaseLayout(page, 320);
+      await expect(report).toBeVisible();
+    } finally {
+      await page.request.post('/clear');
+      await context.close();
+    }
+  });
 }
