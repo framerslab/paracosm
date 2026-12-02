@@ -40,7 +40,11 @@ for (const look of ['light', 'dark'] as const) {
         const picker = page.getByTestId('scenario-control');
         const steps = page.getByRole('list', { name: 'How to run a scenario' });
         await expect(steps.getByRole('listitem')).toHaveText(guidance);
-        for (const step of await steps.getByRole('listitem').all()) await expect(step).toBeVisible();
+        for (const step of await steps.getByRole('listitem').all()) {
+          await expect(step).toBeVisible();
+          await expect(step).toHaveCSS('list-style-type', 'decimal');
+        }
+        await expect(steps).toBeInViewport({ ratio: 1 });
         const pickBox = (await picker.boundingBox())!;
         const customBox = (await custom.boundingBox())!;
         expect(Math.min(pickBox.y + pickBox.height, customBox.y + customBox.height))
@@ -52,6 +56,9 @@ for (const look of ['light', 'dark'] as const) {
         if (width === 1440) {
           expect(await page.evaluate(() => window.scrollY)).toBe(0);
           await expect(field).toBeInViewport({ ratio: 1 });
+          const briefBounds = (await field.boundingBox())!;
+          const startBar = (await page.getByTestId('start-bar').boundingBox())!;
+          expect(briefBounds.y + briefBounds.height).toBeLessThanOrEqual(startBar.y);
         }
         if (width === 1440) {
           const examples = part.locator('[data-brief-example]');
@@ -571,10 +578,13 @@ for (const [layoutIndex, layout] of BUILDER_LAYOUTS.entries()) {
             await builder.getByRole('button', { name: 'Compile', exact: true }).click();
             const source = builder.getByRole('link', { name: 'Breakwater report · research.example' }).first();
             await expect(source).toBeVisible();
+            const progress = builder.getByRole('region', { name: 'Compile progress' });
+            await expect(progress.getByRole('listitem').filter({ hasText: 'Draft the world' }))
+              .toHaveCSS('list-style-type', 'disc');
             await source.scrollIntoViewIfNeeded();
             await save('write-sources');
             const done = builder.getByRole('region', { name: 'Compiled scenario' });
-            await expect(done).toBeVisible();
+            await expect(done.getByText(/ · 1 source$/)).toBeVisible();
             await done.scrollIntoViewIfNeeded();
             await save('compiled');
             await done.getByRole('button', { name: 'Load it' }).click();
