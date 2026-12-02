@@ -110,7 +110,10 @@
     gap: var(--frame-gap);
   }
 
-  .list { grid-auto-rows: 1fr; }
+  .list {
+    grid-row: 1 / span 6;
+    grid-template-rows: subgrid;
+  }
 }
 
 .tabs { gap: var(--frame-gap); }
@@ -179,6 +182,10 @@
 .endLabels {
   position: relative;
   inline-size: clamp(var(--frame-skip-width) / 2, 22vw, var(--frame-skip-width));
+}
+
+@media (min-width: 1440px) {
+  .endLabels { inline-size: calc(var(--frame-skip-width) / 2); }
 }
 
 .endLabel {
