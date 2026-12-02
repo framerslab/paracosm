@@ -69,7 +69,7 @@ test('provider fallbacks and compiler searches populate ordered kept sources', a
   try {
     const page = await context.newPage();
     await page.goto('/sim');
-    const data = { seedText: brief, readBeforeLoad: true, ground: true };
+    const data = { seedText: brief, domainHint: 'Coastal infrastructure', readBeforeLoad: true, ground: true };
     const started = await page.request.post(COMPILE, { data });
     expect(started.status()).toBe(202);
     const { jobId } = await started.json();
@@ -96,7 +96,10 @@ test('provider fallbacks and compiler searches populate ordered kept sources', a
       ['Breakwater report', 'https://research.example/breakwater', 'research.example'],
       ['Evacuation guidance', 'https://safety.example/evacuation', 'safety.example'],
     ]);
-    expect(job.milestones).toMatchObject([{ turn: 1, title: 'Choose the first evacuation route' }]);
+    expect(job.milestones).toMatchObject([
+      { turn: 1, title: 'Choose the first evacuation route' },
+      { title: 'Review the evacuation route' },
+    ]);
     const sequence = [...job.steps, ...job.searches, ...job.sources].map(event => event.sequence);
     expect(new Set(sequence).size).toBe(sequence.length);
 

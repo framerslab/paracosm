@@ -3,9 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   deriveGroundingQueries,
-  searchSerper,
   groundScenario,
-  type SerperResult,
 } from './deep-research.js';
 import type { ScenarioPackage } from '../../engine/types.js';
 
@@ -82,38 +80,21 @@ test('deriveGroundingQueries: dedupes when subject collides with derived queries
   assert.ok(queries.length >= 2 && queries.length <= 3);
 });
 
-test('searchSerper: returns parsed results, mapping domain from URL', async () => {
-  const fakeFetch = (async (_url: string, _init?: RequestInit) => {
-    return new Response(JSON.stringify({
-      organic: [
-        { title: 'A', link: 'https://www.example.com/a', snippet: 'snip A' },
-        { title: 'B', link: 'https://news.foo.org/b', snippet: 'snip B', date: '2024' },
-      ],
-    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-  }) as typeof fetch;
-
-  const results = await searchSerper('test', 'fake-key', 5, fakeFetch);
-  assert.equal(results.length, 2);
-  assert.equal(results[0].domain, 'example.com');
-  assert.equal(results[1].date, '2024');
-});
-
-test('searchSerper: throws on non-2xx', async () => {
-  const fakeFetch = (async () => new Response('boom', { status: 500 })) as typeof fetch;
-  await assert.rejects(() => searchSerper('test', 'fake-key', 5, fakeFetch), /Serper HTTP 500/);
-});
-
-test('searchSerper: drops malformed entries (no title or no link)', async () => {
-  const fakeFetch = (async () => new Response(JSON.stringify({
+test('grounding through the extension drops malformed Serper hits and reads the domain', async t => {
+  t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({
     organic: [
-      { title: 'Good', link: 'https://example.com/x' },
+      { title: 'A', link: 'https://www.example.com/a', snippet: 'snip A' },
       { title: 'No link' },
       { link: 'https://example.com/y' },
     ],
-  }), { status: 200 })) as typeof fetch;
-  const results = await searchSerper('q', 'k', 5, fakeFetch);
-  assert.equal(results.length, 1);
-  assert.equal(results[0].title, 'Good');
+  }), { status: 200 }));
+  const result = await groundScenario(makeScenario(), {
+    serperApiKey: 'fake-key',
+    tavilyApiKey: '',
+    firecrawlApiKey: '',
+  });
+  assert.equal(result?.totalSources, 1);
+  assert.equal(result.citations[0].sources[0].domain, 'example.com');
 });
 
 test('groundScenario: returns null when ALL provider keys missing', async () => {
@@ -125,7 +106,7 @@ test('groundScenario: returns null when ALL provider keys missing', async () => 
   assert.equal(out, null);
 });
 
-test('groundScenario: fans out to Serper + Tavily when both keys set', async () => {
+test('groundScenario: fans out to Serper + Tavily when both keys set', async t => {
   let serperCalls = 0;
   let tavilyCalls = 0;
   const fakeFetch = (async (url: string | URL | Request) => {
@@ -145,11 +126,11 @@ test('groundScenario: fans out to Serper + Tavily when both keys set', async () 
     return new Response('{}', { status: 200 });
   }) as typeof fetch;
 
+  t.mock.method(globalThis, 'fetch', fakeFetch);
   const out = await groundScenario(makeScenario(), {
     serperApiKey: 's',
     tavilyApiKey: 't',
     firecrawlApiKey: '',
-    fetchImpl: fakeFetch,
   });
   assert.ok(out);
   assert.equal(serperCalls, 3, 'Serper called once per query');
@@ -163,7 +144,7 @@ test('groundScenario: fans out to Serper + Tavily when both keys set', async () 
   assert.equal(out.providersFailed.length, 0);
 });
 
-test('groundScenario: provider that 402s on every query lands in providersFailed', async () => {
+test('groundScenario: provider that 402s on every query lands in providersFailed', async t => {
   const fakeFetch = (async (url: string | URL | Request) => {
     const u = typeof url === 'string' ? url : url.toString();
     if (u.includes('firecrawl')) {
@@ -171,26 +152,26 @@ test('groundScenario: provider that 402s on every query lands in providersFailed
     }
     if (u.includes('serper')) {
       return new Response(JSON.stringify({
-        organic: [{ title: 'OK', link: `https://serper.example/${Math.random()}`, snippet: '' }],
+        organic: [{ title: 'OK', link: `https://serper.example/ok`, snippet: '' }],
       }), { status: 200 });
     }
     return new Response('{}', { status: 200 });
   }) as typeof fetch;
 
+  t.mock.method(globalThis, 'fetch', fakeFetch);
   const out = await groundScenario(makeScenario(), {
     serperApiKey: 's',
     tavilyApiKey: '',
     firecrawlApiKey: 'fc',
-    fetchImpl: fakeFetch,
   });
   assert.ok(out);
   assert.deepEqual(out.providersUsed, ['serper']);
   assert.equal(out.providersFailed.length, 1);
   assert.equal(out.providersFailed[0].provider, 'firecrawl');
-  assert.match(out.providersFailed[0].reason, /402/);
+  assert.equal(out.providersFailed[0].reason, 'Search provider did not answer.');
 });
 
-test('groundScenario: dedupes a Wikipedia URL that appears on both providers', async () => {
+test('groundScenario: dedupes a Wikipedia URL that appears on both providers', async t => {
   const wikiHit = { title: 'Wikipedia article', link: 'https://en.wikipedia.org/wiki/Hurricane', snippet: '' };
   const fakeFetch = (async (url: string | URL | Request) => {
     const u = typeof url === 'string' ? url : url.toString();
@@ -202,11 +183,11 @@ test('groundScenario: dedupes a Wikipedia URL that appears on both providers', a
     }
     return new Response('{}', { status: 200 });
   }) as typeof fetch;
+  t.mock.method(globalThis, 'fetch', fakeFetch);
   const out = await groundScenario(makeScenario(), {
     serperApiKey: 's',
     tavilyApiKey: 't',
     firecrawlApiKey: '',
-    fetchImpl: fakeFetch,
   });
   assert.ok(out);
   // 3 queries × Wikipedia via 2 providers each = 6 raw results, but
@@ -214,8 +195,8 @@ test('groundScenario: dedupes a Wikipedia URL that appears on both providers', a
   assert.equal(out.totalSources, 1);
 });
 
-test('groundScenario: dedupes URLs across queries', async () => {
-  const fakeResults: SerperResult[] = [
+test('groundScenario: dedupes URLs across queries', async t => {
+  const fakeResults = [
     { title: 'Shared', link: 'https://shared.example/a', snippet: '', domain: 'shared.example' },
     { title: 'Q1-only', link: 'https://q1.example/x', snippet: '', domain: 'q1.example' },
   ];
@@ -232,9 +213,11 @@ test('groundScenario: dedupes URLs across queries', async () => {
     }), { status: 200 });
   }) as typeof fetch;
 
+  t.mock.method(globalThis, 'fetch', fakeFetch);
   const out = await groundScenario(makeScenario(), {
     serperApiKey: 'k',
-    fetchImpl: fakeFetch,
+    tavilyApiKey: '',
+    firecrawlApiKey: '',
   });
   assert.ok(out);
   // 3 queries derived from the scenario; total unique URLs across all
@@ -246,12 +229,14 @@ test('groundScenario: dedupes URLs across queries', async () => {
   assert.equal(sharedCount, 1, 'shared URL should appear exactly once after dedup');
 });
 
-test('groundScenario: emits progress events for each phase', async () => {
+test('groundScenario: emits progress events for each phase', async t => {
   const events: string[] = [];
   const fakeFetch = (async () => new Response(JSON.stringify({ organic: [] }), { status: 200 })) as typeof fetch;
+  t.mock.method(globalThis, 'fetch', fakeFetch);
   await groundScenario(makeScenario(), {
     serperApiKey: 'k',
-    fetchImpl: fakeFetch,
+    tavilyApiKey: '',
+    firecrawlApiKey: '',
     onProgress: (e) => { events.push(e.kind); },
   });
   // 3 queries × 2 events each (start + done) + 1 complete = 7 events.
@@ -261,7 +246,7 @@ test('groundScenario: emits progress events for each phase', async () => {
   assert.equal(events[events.length - 1], 'complete');
 });
 
-test('groundScenario: failed query reports query_failed and adds to emptyQueries', async () => {
+test('groundScenario: failed query reports query_failed and adds to emptyQueries', async t => {
   let call = 0;
   const fakeFetch = (async () => {
     call += 1;
@@ -272,9 +257,11 @@ test('groundScenario: failed query reports query_failed and adds to emptyQueries
       organic: [{ title: `OK ${call}`, link: `https://ok.example/${call}`, snippet: '' }],
     }), { status: 200 });
   }) as typeof fetch;
+  t.mock.method(globalThis, 'fetch', fakeFetch);
   const out = await groundScenario(makeScenario(), {
     serperApiKey: 'k',
-    fetchImpl: fakeFetch,
+    tavilyApiKey: '',
+    firecrawlApiKey: '',
   });
   assert.ok(out);
   assert.equal(out.emptyQueries.length, 1);

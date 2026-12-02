@@ -651,6 +651,8 @@ export interface CreateMarsServerOptions {
    * fixture, so no model is called.
    */
   compileFromSeed?: QuickstartDeps['compileFn'];
+  /** Supplies deterministic search providers to the browser fixture. */
+  quickstartGroundingOptions?: QuickstartDeps['groundingOptions'];
   scenarioDir?: string;
   /** Max simulations per IP per day. 0 = unlimited. Overrides the RATE_LIMIT env var; with neither set the limit is 1. */
   maxSimsPerDay?: number;
@@ -3379,6 +3381,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           },
           getDigitalTwinWorld,
           ...(options.compileFromSeed ? { compileFn: options.compileFromSeed } : {}),
+          groundingOptions: options.quickstartGroundingOptions,
           outputDir: runsDir,
           // A digital-twin run is its caller's run, as a /setup run is: it
           // replaces their current run and leaves every other visitor's

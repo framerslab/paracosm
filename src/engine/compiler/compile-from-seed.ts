@@ -253,6 +253,7 @@ export async function compileFromSeed(
   input: CompileFromSeedInput,
   options: CompileFromSeedOptions = {},
 ): Promise<ScenarioPackage> {
+  options.onProgress?.('draft', 'generating');
   const { summary, fictionNote } = input.labels ?? {};
   const provider = resolveProviderFromCredentials(
     (options.draftProvider ?? options.provider) as CompileOptions['provider'],
@@ -307,13 +308,17 @@ export async function compileFromSeed(
     throw wrapped;
   }
 
+  options.onProgress?.('draft', 'done');
+
   // The draft becomes a scenario JSON that declares a world. Each default
   // and repair prints one line, as seed ingestion prints its own. The check
   // holds that JSON to the seed path's rules; an error there is a fault in
   // the normalizer, so it is printed and the compile goes on.
   const { scenario, notes } = seedDraftToScenarioJson(result.object);
-  for (const note of notes) console.log(`  [draft] ${note.message}`);
-  for (const error of validateSeedWorld(scenario).errors) console.log(`  [draft] invariant: ${error}`);
+  if (!options.onProgress) {
+    for (const note of notes) console.log(`  [draft] ${note.message}`);
+    for (const error of validateSeedWorld(scenario).errors) console.log(`  [draft] invariant: ${error}`);
+  }
 
   // Route the scenario JSON into the existing compiler with seedText
   // grounding so the research + hook-generation stages still pull

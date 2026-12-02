@@ -33,7 +33,8 @@ import {
   type ProviderCredentialOptions,
 } from '../../engine/provider/credentials.js';
 import type { SubjectConfig, InterventionConfig, RunArtifact } from '../../engine/schema/index.js';
-import { groundScenario, type GroundingResult } from '../services/deep-research.js';
+import { groundScenario, type GroundingOptions, type GroundingResult } from '../services/deep-research.js';
+import type { CompileMilestone, CompileStepStatus, SeedSearchProgress } from '../../engine/compiler/types.js';
 import type { BroadcastFn } from '../../cli/pair-runner.js';
 import { RunCapacityError, RUN_CAPACITY_RETRY_AFTER_SECONDS } from '../live-runs.js';
 import { UrlRefusedError } from '../../engine/compiler/public-url-fetch.js';
@@ -80,6 +81,7 @@ const CompileFromSeedSchema = z.object({
   seedText: z.string().min(200).max(50_000),
   domainHint: z.string().max(80).optional(),
   readBeforeLoad: z.literal(true).optional(),
+  ground: z.boolean().optional(),
   sourceUrl: z.string().url().max(2048).optional(),
   // Validate the count before the client requests actors and starts a run.
   // The compiler itself does not use the count.
@@ -373,6 +375,7 @@ export interface QuickstartDeps {
    * fake to exercise the async-job state machine without LLM calls.
    */
   compileFn?: typeof compileFromSeed;
+  groundingOptions?: GroundingOptions;
   /**
    * Limits for a server that bills the host's keys (the hosted demo).
    * Each refusal function returns the answer to write, or null to go on.
@@ -471,11 +474,70 @@ const COMPILE_RETRY_AFTER_SECONDS = 60;
 
 type JobStatus = 'pending' | 'done' | 'error';
 
+const MAX_COMPILE_STEPS = 48;
+const MAX_COMPILE_SEARCH_EVENTS = 48;
+const MAX_COMPILE_SOURCES = 64;
+
+function createCompileTrace(startedAt: number) {
+  let sequence = 0;
+  const steps: Array<{ sequence: number; step: string; status: CompileStepStatus }> = [];
+  const searches: Array<{
+    sequence: number;
+    path: 'seed' | 'grounding';
+    status: SeedSearchProgress['status'];
+    query?: string;
+    provider?: string;
+  }> = [];
+  const sources: Array<{ sequence: number; title: string; link: string; domain: string }> = [];
+  const seen = new Set<string>();
+  const milestones: CompileMilestone[] = [];
+  return {
+    response: (endedAt: number, cached = false) => ({
+      startedAt, elapsedMs: Math.max(0, endedAt - startedAt), cached, steps, searches, sources, milestones,
+    }),
+    step(step: string, status: CompileStepStatus) {
+      if (steps.length < MAX_COMPILE_STEPS) steps.push({ sequence: ++sequence, step, status });
+    },
+    search(path: 'seed' | 'grounding', event: SeedSearchProgress) {
+      if (searches.length < MAX_COMPILE_SEARCH_EVENTS) {
+        const detail = 'query' in event ? { query: event.query.slice(0, 240), provider: event.provider } : {};
+        searches.push({ sequence: ++sequence, path, status: event.status, ...detail });
+      }
+      if (event.status !== 'done') return;
+      for (const source of event.sources) {
+        if (sources.length >= MAX_COMPILE_SOURCES) break;
+        if (typeof source.url !== 'string' || source.url.length > 2048 || typeof source.title !== 'string') continue;
+        let url: URL;
+        try {
+          url = new URL(source.url);
+        } catch {
+          continue;
+        }
+        if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) continue;
+        url.hash = '';
+        const title = source.title.trim().slice(0, 240);
+        if (!title || seen.has(url.href)) continue;
+        seen.add(url.href);
+        sources.push({ sequence: ++sequence, title, link: url.href, domain: url.hostname.replace(/^www\./, '') });
+      }
+    },
+    milestone(milestone: CompileMilestone) {
+      if (milestones.length >= 2 || milestones.some(known => known.turn === milestone.turn)) return;
+      milestones.push({
+        turn: milestone.turn,
+        title: milestone.title.slice(0, 240),
+        relevantDepartments: milestone.relevantDepartments.slice(0, 8).map(id => id.slice(0, 48)),
+      });
+    },
+  };
+}
+
 interface CompileJob {
   jobId: string;
   signature: string;
   visitor: string | undefined;
   readBeforeLoad: boolean;
+  trace?: ReturnType<typeof createCompileTrace>;
   status: JobStatus;
   scenario?: ScenarioPackage;
   error?: string;
@@ -498,7 +560,7 @@ export function endFinishedJobsOf(scenario: ScenarioPackage): void {
 }
 
 function compileSignature(
-  input: { seedText: string; sourceUrl?: string; domainHint?: string },
+  input: { seedText: string; sourceUrl?: string; domainHint?: string; ground?: boolean },
   calls: QuickstartModelCalls,
   visitor: string | undefined,
   readBeforeLoad: boolean,
@@ -506,7 +568,7 @@ function compileSignature(
   // The compiler reads these exact strings, including case-sensitive URL
   // paths. Actor count belongs to launch. Only the digest is retained.
   return createHash('sha256').update(JSON.stringify([
-    visitor, readBeforeLoad, input.seedText, input.sourceUrl, input.domainHint,
+    visitor, readBeforeLoad, input.seedText, input.sourceUrl, input.domainHint, input.ground,
     calls.provider, calls.model, calls.hostPaid, calls.stayOnProvider,
     calls.apiKey, calls.anthropicKey,
   ])).digest('hex');
@@ -516,6 +578,7 @@ function compileSignature(
 function isPending(job: CompileJob, now: number): boolean {
   if (job.status !== 'pending') return false;
   if (now - job.startedAt <= JOB_TTL_MS) return true;
+  job.trace?.step('compile', 'failed');
   job.status = 'error';
   job.error = 'The compile did not finish in 10 minutes. Try again.';
   job.resolvedAt = now;
@@ -569,7 +632,8 @@ export async function handleCompileFromSeed(
   // The provider keys stay out of the compile's input and the installed
   // scenario's brief, which read the seed alone. The signature hashes the
   // routing, so a request joins only a compile that runs on its own keys.
-  const { apiKey, anthropicKey, readBeforeLoad = false, ...seedInput } = parsed.data;
+  const { apiKey, anthropicKey, readBeforeLoad = false, ground, ...seedInput } = parsed.data;
+  const withGrounding = readBeforeLoad && ground === true;
   if (readBeforeLoad && !deps.compileVisitor) {
     res.writeHead(400, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: 'Open the dashboard before compiling a brief.' }));
@@ -584,7 +648,7 @@ export async function handleCompileFromSeed(
   // Legacy callers can reuse the scenario already published to the
   // public catalog. A readable compile is private to its submitting cookie.
   const visitor = readBeforeLoad ? deps.compileVisitor : undefined;
-  const signature = compileSignature(seedInput, calls, visitor, readBeforeLoad);
+  const signature = compileSignature({ ...seedInput, ground: withGrounding }, calls, visitor, readBeforeLoad);
 
   // Dedupe: an existing job for this signature short-circuits a new
   // compile. Pending → return the same jobId so the second client
@@ -596,7 +660,7 @@ export async function handleCompileFromSeed(
     const existing = compileJobs.get(existingId);
     if (existing && existing.status === 'pending') {
       res.writeHead(202, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ jobId: existing.jobId, status: 'pending' }));
+      res.end(JSON.stringify({ jobId: existing.jobId, status: 'pending', ...existing.trace?.response(Date.now()) }));
       return;
     }
     if (existing && existing.status === 'done' && existing.scenario) {
@@ -613,6 +677,7 @@ export async function handleCompileFromSeed(
         status: 'done',
         scenario: existing.scenario,
         scenarioId: existing.scenario.id,
+        ...existing.trace?.response(existing.resolvedAt ?? Date.now(), true),
       }));
       return;
     }
@@ -648,13 +713,16 @@ export async function handleCompileFromSeed(
   // point of the async pattern. Errors are caught and stored on the
   // job; the status endpoint surfaces them.
   const jobId = randomUUID();
+  const startedAt = Date.now();
+  const trace = readBeforeLoad ? createCompileTrace(startedAt) : undefined;
   const job: CompileJob = {
     jobId,
     signature,
     visitor,
     readBeforeLoad,
     status: 'pending',
-    startedAt: Date.now(),
+    startedAt,
+    trace,
   };
   compileJobs.set(jobId, job);
   jobBySignature.set(signature, jobId);
@@ -668,9 +736,45 @@ export async function handleCompileFromSeed(
     ...(calls.apiKey ? { apiKey: calls.apiKey } : {}),
     ...(calls.anthropicKey ? { anthropicKey: calls.anthropicKey } : {}),
     ...(calls.stayOnProvider ? { stayOnProvider: true } : {}),
-  })).then((scenario) => {
+    ...(trace ? {
+      // A readable job can only be reused by its owner, through this job's cache.
+      cache: false,
+      onProgress: (step: string, status: CompileStepStatus) => trace.step(step, status),
+      onSearchProgress: (event: SeedSearchProgress) => trace.search('seed', event),
+      onMilestone: trace.milestone,
+    } : {}),
+  })).then(async (scenario) => {
     const stored = compileJobs.get(jobId);
     if (!stored || !isPending(stored, Date.now())) return;
+    if (withGrounding && trace) {
+      if (deps.hostLimits?.admitCall()) {
+        trace.step('grounding', 'skipped');
+      } else {
+        trace.step('grounding', 'generating');
+        try {
+          const result = await groundScenario(scenario, {
+            ...deps.groundingOptions,
+            onProgress: ({ kind, query, provider, sources }) => {
+              if (!query) return;
+              if (kind === 'query_started') trace.search('grounding', { status: 'generating', query });
+              if (kind === 'provider_failed' || kind === 'query_failed') {
+                trace.search('grounding', { status: 'failed', query, provider });
+              }
+              if (kind === 'query_done') {
+                trace.search('grounding', {
+                  status: 'done', query,
+                  sources: (sources ?? []).map(({ title, link }) => ({ title, url: link })),
+                });
+              }
+            },
+          });
+          trace.step('grounding', result ? 'done' : 'skipped');
+        } catch {
+          trace.step('grounding', 'failed');
+        }
+      }
+    }
+    if (compileJobs.get(jobId) !== stored || !isPending(stored, Date.now())) return;
     // The job reports the scenario as installed, whose id the server may
     // have changed to a free one.
     const store = stored.readBeforeLoad ? deps.storeReadableCompile : deps.installCompiledScenario;
@@ -680,6 +784,7 @@ export async function handleCompileFromSeed(
   }).catch((err: unknown) => {
     const stored = compileJobs.get(jobId);
     if (!stored || !isPending(stored, Date.now())) return;
+    stored.trace?.step('compile', 'failed');
     stored.status = 'error';
     stored.error = err instanceof Error ? err.message : String(err);
     stored.resolvedAt = Date.now();
@@ -725,6 +830,7 @@ export async function handleCompileFromSeedStatus(
     scenario: job.status === 'done' ? job.scenario : undefined,
     scenarioId: job.status === 'done' ? job.scenario?.id : undefined,
     error: job.status === 'error' ? job.error : undefined,
+    ...job.trace?.response(job.resolvedAt ?? Date.now()),
   }));
 }
 
@@ -841,7 +947,7 @@ export async function handleGroundScenario(
     return;
   }
   try {
-    const result: GroundingResult | null = await groundScenario(scenario);
+    const result: GroundingResult | null = await groundScenario(scenario, deps.groundingOptions);
     if (!result) {
       // SERPER_API_KEY missing — skip gracefully so the Quickstart UI
       // can show a single "skipped: no API key" line instead of breaking
@@ -867,9 +973,9 @@ export async function handleGroundScenario(
       providersUsed: result.providersUsed,
       providersFailed: result.providersFailed,
     }));
-  } catch (err) {
+  } catch {
     res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: `Grounding failed: ${String(err)}` }));
+    res.end(JSON.stringify({ error: 'Grounding failed. Try again.' }));
   }
 }
 

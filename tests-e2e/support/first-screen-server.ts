@@ -47,6 +47,9 @@ import type { RunArtifact } from '../../src/engine/schema/index.js';
 import { openSessionStore } from '../../src/server/stores/session.js';
 import { createNoopRunHistoryStore } from '../../src/server/stores/run-history.js';
 import { VerdictSchema } from '../../src/runtime/validators/verdict.js';
+import { compileFromSeed } from '../../src/engine/compiler/compile-from-seed.js';
+import { isDraftRequest, isExtractionRequest, loadCompilerFixture } from '../../tests/engine/compiler/helpers/stub-model-compile.js';
+import { withStubOpenAi } from '../../tests/runtime/helpers/stub-openai-transport.js';
 import { withProviderWire } from '../../tests/cli/helpers/provider-wire.js';
 import { advanceKernelTurn, snapshotData } from './kernel-turn.js';
 import { frame, framesToSimEvents, sim } from './run-frames.js';
@@ -173,8 +176,71 @@ const server = createMarsServer({
   runHistoryStore: createNoopRunHistoryStore(),
   getDigitalTwinWorld: async () => null,
   ...(process.env.FIRST_SCREEN_COMPILE_FIXTURE === '1' ? {
-    compileFromSeed: async () => {
+    quickstartGroundingOptions: {
+      serperApiKey: 'fixture-serper',
+      tavilyApiKey: 'fixture-tavily',
+      firecrawlApiKey: '',
+      search: async provider => {
+        if (provider === 'serper') throw new Error('Fixture provider unavailable');
+        return [
+          { title: 'Duplicate', link: 'https://research.example/breakwater#summary', snippet: '' },
+          { title: 'Evacuation guidance', link: 'https://safety.example/evacuation', snippet: '' },
+        ];
+      },
+    },
+    compileFromSeed: async (input, options) => {
       await delay(1_500);
+      if (input.domainHint === 'Coastal infrastructure') {
+        const draft = loadCompilerFixture('draft-orchard-bare.json') as Record<string, unknown>;
+        const founding = {
+          title: 'Choose the first evacuation route',
+          description: 'Select a route to keep the station accessible.',
+          options: [
+            { id: 'option_a', label: 'Repair the breakwater', description: 'Retain the existing route.', isRisky: false },
+            { id: 'option_b', label: 'Move supplies inland', description: 'Switch to the hill road.', isRisky: true },
+          ],
+          riskyOptionId: 'option_b',
+          riskSuccessProbability: 0.6,
+          category: 'infrastructure',
+          researchKeywords: ['breakwater'],
+          relevantDepartments: ['growing'],
+          turnSummary: 'Choose how to keep the station supplied.',
+        };
+        return withStubOpenAi(request => {
+          if (isDraftRequest(request)) return JSON.stringify({
+            ...draft,
+            id: 'coastal-infrastructure',
+            labels: { ...draft.labels as object, name: 'Coastal Research Station' },
+          });
+          if (isExtractionRequest(request)) return JSON.stringify({
+            topics: ['Breakwaters'],
+            facts: [],
+            crisisCategories: [],
+            searchQueries: ['breakwater evacuation planning'],
+          });
+          if (request.system.includes('You are generating milestone events')) {
+            return JSON.stringify({
+              founding,
+              legacy: { ...founding, title: 'Review the evacuation route' },
+            });
+          }
+          return '{}';
+        }, () => compileFromSeed(input, {
+          ...options,
+          draftModel: 'gpt-4o',
+          model: 'gpt-4o',
+          apiKey: 'placeholder-key-for-a-test',
+          seedSearch: {
+            hasProviders: () => true,
+            search: async () => ({
+              results: [
+                { title: 'Breakwater report', url: 'https://research.example/breakwater', snippet: 'Maintain a safe route.' },
+                { title: 'Invalid source', url: 'file:///reference', snippet: '' },
+              ],
+            }),
+          },
+        }));
+      }
       return {
         ...marsScenario,
         id: 'harbour-evacuation',

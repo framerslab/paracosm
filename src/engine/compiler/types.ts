@@ -2,9 +2,10 @@
  * Shared types for the scenario compiler module.
  */
 
-import type { LlmProvider } from '../types.js';
+import type { LlmProvider, MilestoneEventDef } from '../types.js';
 import type { RuntimeCredentialOptions } from '../provider/credentials.js';
 import type { CompilerTelemetry } from './telemetry.js';
+import type { ResearchSearch } from '../provider/web-search.js';
 import type { CompiledHookSources } from './hook-sources.js';
 
 /**
@@ -35,6 +36,27 @@ export type GenerateTextFn = (
       },
 ) => Promise<string>;
 
+export type CompileStepStatus = 'generating' | 'cached' | 'done' | 'fallback' | 'failed' | 'skipped';
+
+export interface CompileSource {
+  title: string;
+  url: string;
+}
+
+export interface SeedResearchSearch {
+  hasProviders: ResearchSearch['hasProviders'];
+  search(query: string, maxResults: number): Promise<{
+    results: Array<CompileSource & { snippet: string }>;
+  }>;
+}
+
+export type SeedSearchProgress =
+  | { status: 'skipped' }
+  | { status: 'generating' | 'failed'; query: string; provider?: string }
+  | { status: 'done'; query: string; provider?: string; sources: CompileSource[] };
+
+export type CompileMilestone = Pick<MilestoneEventDef, 'title' | 'relevantDepartments'> & { turn: number };
+
 /** Options for compileScenario(). */
 export interface CompileOptions extends RuntimeCredentialOptions {
   /** LLM provider to use for hook generation. */
@@ -48,7 +70,13 @@ export interface CompileOptions extends RuntimeCredentialOptions {
   /** Custom generateText function (overrides provider/model). */
   generateText?: GenerateTextFn;
   /** Progress callback for each hook being generated. */
-  onProgress?: (hookName: string, status: 'generating' | 'cached' | 'done' | 'fallback') => void;
+  onProgress?: (hookName: string, status: CompileStepStatus) => void;
+  /** Supplies seed research at the search service boundary. */
+  seedSearch?: SeedResearchSearch;
+  /** Observes live seed searches and the results retained for knowledge. */
+  onSearchProgress?: (event: SeedSearchProgress) => void;
+  /** Observes validated written milestones, including restored ones. */
+  onMilestone?: (milestone: CompileMilestone) => void;
   /** Prompt, brief, or document text to ingest into the scenario's knowledge bundle via LLM extraction + optional web search. */
   seedText?: string;
   /**
