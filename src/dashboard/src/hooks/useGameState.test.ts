@@ -160,6 +160,36 @@ test('computeGameState: a fork runs on as its own run over the stop of the recor
   assert.equal(bare.isRunning, true, 'the fork runs on its own fork-running frame');
 });
 
+test('computeGameState: a fork starts clear of the decisions left pending in the recording it branched from', () => {
+  // Bob had decided and was waiting on his outcome when the recording
+  // stopped. The reader forks Alice: Bob's decision never resolves in the
+  // fork, so the fork's first frame ends it, while a decision Alice makes in
+  // the fork stays pending until its outcome.
+  const history: SimEvent[] = [
+    { type: 'status', leader: '', data: { phase: 'parallel', actors: [
+      { name: 'Alice', archetype: 'P', unit: 'A', hexaco: {} },
+      { name: 'Bob', archetype: 'V', unit: 'B', hexaco: {} },
+    ] } },
+    { type: 'decision_made', leader: 'Bob', data: { decision: 'Y', rationale: 'r', reasoning: 'c', selectedPolicies: ['p'] } },
+    { type: 'sim_aborted', leader: '', data: { reason: 'user_aborted', completedTurns: 1 } },
+  ];
+  const forkStart: SimEvent[] = [
+    { type: 'status', leader: '', data: { phase: 'starting', maxTurns: 3, fork: true } },
+    { type: 'status', leader: '', data: { phase: 'fork-running', leader: { name: 'Alice', archetype: 'P', unit: 'A', hexaco: {} }, parentRunId: 'parent', atTurn: 1 } },
+  ];
+  const fork = computeGameState([...history, ...forkStart], false);
+  assert.equal(fork.isRunning, true, 'the fork runs');
+  assert.equal(fork.actors.Bob.pendingDecision, '', 'Bob’s pending decision ended with the recording');
+  assert.equal(fork.actors.Bob.pendingRationale, '');
+  assert.equal(fork.actors.Bob.pendingReasoning, '');
+  assert.deepEqual(fork.actors.Bob.pendingPolicies, []);
+
+  const deciding = computeGameState([...history, ...forkStart,
+    { type: 'decision_made', leader: 'Alice', data: { decision: 'X', rationale: 'q', reasoning: '', selectedPolicies: [] } }], false);
+  assert.equal(deciding.actors.Alice.pendingDecision, 'X', 'the fork’s own decision stays pending until its outcome');
+  assert.equal(deciding.actors.Bob.pendingDecision, '', 'the recording’s stays ended');
+});
+
 test('getActorColorVar: 8-slot palette + wrapping past slot 7', () => {
   // The cohort palette extends beyond the original A/B pair. Slots are:
   //   0:vis, 1:eng, 2:rust, 3:green, 4:violet, 5:coral, 6:sky, 7:olive
