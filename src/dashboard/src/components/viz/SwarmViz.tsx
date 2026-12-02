@@ -1,3 +1,6 @@
+import type { RunFacts } from '../../hooks/useSSE';
+import { watchPlaceFromHref } from '../../tab-routing';
+import { colonyHistory } from '../sim/watch-grid.helpers';
 import { RUN_SPEEDS, type RunPlayhead, type RunSpeed } from '../../hooks/useRunPlayhead';
 import { useRunExportProvenance } from '../shared/RunReportDownloads';
 import { markRunPng } from '../../exports/media-metadata';
@@ -8,7 +11,7 @@ import styles from './SwarmViz.module.scss';
 import { useScenarioContext, useDashboardNavigation } from '../../App';
 import { leaderUnit } from '../../hooks/useScenarioLabels.helpers';
 import { useToast } from '../shared/Toast';
-import { useVizSnapshots } from './useVizSnapshots.js';
+import { startingColonySnapshot, useVizSnapshots } from './useVizSnapshots.js';
 import { CohortSwarmGrid } from './CohortSwarmGrid.js';
 import { TurnBanner, turnHeadline } from './TurnBanner.js';
 import { VizControls } from './VizControls.js';
@@ -83,6 +86,7 @@ import {
 interface HexacoShape { O: number; C: number; E: number; A: number; Em: number; HH: number }
 
 interface SwarmVizProps {
+  startingColony?: RunFacts['startingColony'];
   isReplay: boolean;
   playhead?: RunPlayhead;
   stoppedPair?: boolean;
@@ -136,9 +140,11 @@ function panelLaidOut(root: HTMLElement, body: HTMLElement | null) {
  * everything visual to LivingSwarmGrid (canvas + HUD + popovers) and
  * the strip widgets (TurnBanner, TimelineSparkline, EventChronicle).
  */
-export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, onNavigateToChat }: SwarmVizProps) {
+export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, startingColony, onNavigateToChat }: SwarmVizProps) {
   const provenance = useRunExportProvenance();
   const snapshotMap = useVizSnapshots(state);
+  const start = useMemo(() => startingColony && startingColonySnapshot(startingColony), [startingColony]);
+  const selected = typeof playhead?.selected === 'number' ? playhead.selected : playhead?.newest ?? 0;
   // Cohort-aware focus-pair: SwarmViz's living-swarm grid is built for
   // exactly two side-by-side panels (side='a' + side='b' on each
   // LivingSwarmGrid prop). For cohort runs the user picks which two
@@ -155,8 +161,10 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, onNav
   }, [state.actorIds, pickedAId, pickedBId, defaultAId, defaultBId]);
   const firstLeaderId = pickedAId ?? defaultAId;
   const secondLeaderId = pickedBId ?? defaultBId;
-  const snapsA = (firstLeaderId ? snapshotMap[firstLeaderId] : undefined) ?? [];
-  const snapsB = (secondLeaderId ? snapshotMap[secondLeaderId] : undefined) ?? [];
+  const recordedA = (firstLeaderId ? snapshotMap[firstLeaderId] : undefined) ?? [];
+  const recordedB = (secondLeaderId ? snapshotMap[secondLeaderId] : undefined) ?? [];
+  const snapsA = start ? [start, ...recordedA] : recordedA;
+  const snapsB = start ? [start, ...recordedB] : recordedB;
   const sideStateA = firstLeaderId ? state.actors[firstLeaderId] : null;
   const sideStateB = secondLeaderId ? state.actors[secondLeaderId] : null;
   const isCohort = state.actorIds.length > 2;
@@ -175,7 +183,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, onNav
   const [localTurn, setCurrentTurn] = useState(0);
   const [localPlaying, setPlaying] = useState(false);
   const [localSpeed, setLocalSpeed] = useState(1);
-  const recordedTurn = typeof playhead?.selected === 'number' ? playhead.selected : playhead?.newest;
+  const recordedTurn = playhead ? selected : undefined;
   const currentTurn = playhead && recordedTurn != null ? Math.max(0, playhead.turns.indexOf(recordedTurn)) : localTurn;
   const playing = playhead ? playhead.mode !== 'hold' && playhead.selected !== 'end' &&
     (!stoppedPair || playhead.mode === 'replay') : localPlaying;
@@ -566,6 +574,10 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, onNav
     return true;
   }, [firstLeaderId, secondLeaderId, state.actorIds, toolRegistry, forgeView]);
   const [focusedSide, setFocusedSide] = useState<'a' | 'b' | null>(null);
+  const addressedPlace = playhead ? watchPlaceFromHref(window.location.href) : 0;
+  useEffect(() => {
+    setFocusedSide(addressedPlace === 1 ? 'b' : null);
+  }, [addressedPlace]);
   const toggleFocus = useCallback((side: 'a' | 'b') => {
     setFocusedSide(prev => (prev === side ? null : side));
   }, []);
@@ -585,8 +597,8 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, onNav
   // variable referenced by any hook's deps array MUST appear above the
   // hook. React component scope is one giant `let` block after
   // minification, so forward refs are runtime errors not parse errors.
-  const snapA = playhead ? snapsA.findLast(snap => snap.turn <= (recordedTurn ?? 0)) : snapsA[currentTurn] ?? snapsA.at(-1);
-  const snapB = playhead ? snapsB.findLast(snap => snap.turn <= (recordedTurn ?? 0)) : snapsB[currentTurn] ?? snapsB.at(-1);
+  const snapA = playhead ? colonyHistory(snapsA, recordedTurn ?? 0).at(-1) : snapsA[currentTurn] ?? snapsA.at(-1);
+  const snapB = playhead ? colonyHistory(snapsB, recordedTurn ?? 0).at(-1) : snapsB[currentTurn] ?? snapsB.at(-1);
   const snapATurn = snapA?.turn ?? 0;
   const snapBTurn = snapB?.turn ?? 0;
   const defaultPreset = scenario.presets.find(p => p.id === 'default');
@@ -1463,7 +1475,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, onNav
             searchQuery={searchQuery}
             chronicleFilter={chronicleFilter}
             chronicleHover={hoveredChronicleEvent}
-            startTime={scenario.setup?.defaultStartTime}
+            startTime={startingColony?.time ?? scenario.setup?.defaultStartTime}
             onOpenChat={handleOpenChat}
           />
           {linesBelowGrid && (
@@ -1516,7 +1528,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, onNav
             searchQuery={searchQuery}
             palette={palette === 'cool' ? 1 : palette === 'mono' ? 2 : 0}
             settings={gridSettings}
-            startTime={scenario.setup?.defaultStartTime}
+            startTime={startingColony?.time ?? scenario.setup?.defaultStartTime}
             focusedSide={effectiveFocusedSide}
             onToggleFocus={phone ? undefined : toggleFocus}
             onOpenChat={handleOpenChat}
@@ -1560,7 +1572,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, onNav
             searchQuery={searchQuery}
             palette={palette === 'cool' ? 1 : palette === 'mono' ? 2 : 0}
             settings={gridSettings}
-            startTime={scenario.setup?.defaultStartTime}
+            startTime={startingColony?.time ?? scenario.setup?.defaultStartTime}
             focusedSide={effectiveFocusedSide}
             onToggleFocus={phone ? undefined : toggleFocus}
             onOpenChat={handleOpenChat}

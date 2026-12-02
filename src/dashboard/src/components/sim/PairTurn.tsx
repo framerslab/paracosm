@@ -140,7 +140,7 @@ export function PairTurn({ data, turn, maxTurns, noun, place, grid, metrics, rep
   maxTurns: number;
   noun: string;
   place: number;
-  grid: ReactNode;
+  grid?: (heading: ReactNode, decisions: ReactNode[]) => ReactNode;
   metrics: DisplayMetrics;
   reportHref: string;
   openReport?: (e: MouseEvent<HTMLAnchorElement>) => void;
@@ -157,16 +157,32 @@ export function PairTurn({ data, turn, maxTurns, noun, place, grid, metrics, rep
   let showStampHelp = firstEvidence;
   let showBarHelp = firstEvidence;
 
+  const turnHeading = <h2 id="watch-turn-heading" data-type-role="turn-title" className={styles.watchHeading} tabIndex={-1}>
+    <span className={styles.watchWideHeading}>{heading}{data.time !== undefined && maxTurns > 0 ? `. The verdict comes after turn ${maxTurns}.` : ''}</span>
+    <span className={styles.watchPhoneHeading}>{heading}{title && <> · <span data-type-role="event-title"><AiWritten authored={isAiWritten(first, 'title')}>{title}</AiWritten></span></>}
+      {data.crises.length > 1 && ` and ${data.crises.length - 1} more ${data.crises.length > 2 ? plural : noun}`}
+    </span>
+  </h2>;
+  const choices = (sides: (typeof data.crises)[number]['sides']) => data.leaders.map(({ name, info }, index) => {
+    const side = sides[index];
+    const firstStamp = showStampHelp && hasChoice(side?.choice) && Boolean(side?.outcome?.outcome);
+    const firstBar = showBarHelp && hasChoice(side?.choice) && Boolean(side?.barCheck);
+    if (firstStamp) showStampHelp = false;
+    if (firstBar) showBarHelp = false;
+    return <div data-watch-side={index + 1} className={styles.watchDecisionColumn} key={name}>
+      <Decision name={name} nameAuthored={info?.aiAuthorship?.fields.includes('name') === true}
+        place={index} side={side} noun={noun} metrics={metrics} firstStamp={firstStamp} firstBar={firstBar}
+        reportHref={reportHref} openReport={openReport} stopped={stopped} />
+    </div>;
+  });
+
   return (
     <section className={styles.watchTurn} aria-label={label} data-watch-place={place + 1}>
-      <h2 id="watch-turn-heading" data-type-role="turn-title" className={styles.watchHeading} tabIndex={-1}>
-        <span className={styles.watchWideHeading}>{heading}{data.time !== undefined && maxTurns > 0 ? `. The verdict comes after turn ${maxTurns}.` : ''}</span>
-        <span className={styles.watchPhoneHeading}>{heading}{title && <> · <span data-type-role="event-title"><AiWritten authored={isAiWritten(first, 'title')}>{title}</AiWritten></span></>}
-          {data.crises.length > 1 && ` and ${data.crises.length - 1} more ${data.crises.length > 2 ? plural : noun}`}
-        </span>
-      </h2>
-      {data.crises.length === 0 && <p className={styles.watchWaiting}>{stopped ? `The run stopped before turn ${turn} came.` : `Turn ${turn} is on its way.`}</p>}
-      {grid}
+      {!grid && turnHeading}
+      {data.crises.length === 0 && <>
+        {grid?.(turnHeading, [])}
+        <p className={styles.watchWaiting}>{stopped ? `The run stopped before turn ${turn} came.` : `Turn ${turn} is on its way.`}</p>
+      </>}
       {data.crises.map(({ index, sides }) => {
         const a = sides[0]?.crisis;
         const b = sides[1]?.crisis;
@@ -182,20 +198,8 @@ export function PairTurn({ data, turn, maxTurns, noun, place, grid, metrics, rep
                   [a, b].map((info, i) => <div data-watch-side={i + 1} key={i}>{info && <Crisis info={info} noun={noun} />}</div>)}
               </div>
             </div>
-            <div className={styles.watchColumns}>
-              {data.leaders.map(({ name, info }, i) => {
-                const side = sides[i];
-                const firstStamp = showStampHelp && hasChoice(side?.choice) && Boolean(side?.outcome?.outcome);
-                const firstBar = showBarHelp && hasChoice(side?.choice) && Boolean(side?.barCheck);
-                if (firstStamp) showStampHelp = false;
-                if (firstBar) showBarHelp = false;
-                return <div data-watch-side={i + 1} className={styles.watchDecisionColumn} key={name}>
-                  <Decision name={name} nameAuthored={info?.aiAuthorship?.fields.includes('name') === true}
-                    place={i} side={side} noun={noun} metrics={metrics} firstStamp={firstStamp} firstBar={firstBar}
-                    reportHref={reportHref} openReport={openReport} stopped={stopped} />
-                </div>;
-              })}
-            </div>
+            {firstCrisis && grid ? grid(turnHeading, choices(sides)) :
+              <div className={styles.watchColumns}>{choices(sides)}</div>}
             {[0, 1].map(i => {
               const choice = sides[i]?.choice;
               const leader = data.leaders[i];

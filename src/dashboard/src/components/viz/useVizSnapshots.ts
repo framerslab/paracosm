@@ -55,11 +55,10 @@ export function buildVizSnapshots(state: GameState): Record<string, TurnSnapshot
       const agents = s.agentSnapshots[i];
       const turnEvent = snapshotEvents[i];
       const dd = turnEvent?.data || {};
-      const turnNum = (dd.turn as number) || i + 1;
+      const turnNum = (dd.turn as number | undefined) ?? i + 1;
       const turnDone = s.events.find(e => e.type === 'turn_done' && e.data?.turn === turnNum);
       const metrics = (turnDone?.data?.metrics ?? {}) as Record<string, unknown>;
-      const reading = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
-
+      if (!Array.isArray(agents)) continue;
       const cells: CellSnapshot[] = agents.map(a => ({
         agentId: a.agentId,
         name: a.name,
@@ -78,42 +77,40 @@ export function buildVizSnapshots(state: GameState): Record<string, TurnSnapshot
         shortTermMemory: a.shortTermMemory || [],
       }));
 
-      result[actorName].push({
-        turn: turnNum,
-        time: (dd.time as number) || 0,
-        cells,
-        population: (dd.population as number) || cells.filter(c => c.alive).length,
-        morale: (dd.morale as number) || 0,
-        foodReserve: typeof dd.foodReserve === 'number' ? dd.foodReserve : reading(metrics.foodMonthsReserve),
-        waterLitersPerDay: reading(metrics.waterLitersPerDay),
-        powerKw: reading(metrics.powerKw),
-        pressurizedVolumeM3: reading(metrics.pressurizedVolumeM3),
-        deaths: (dd.deaths as number) || 0,
-        births: (dd.births as number) || 0,
-        eventCategories: categoriesByTurn.get(turnNum) ?? [],
-      });
+      result[actorName].push(toTurnSnapshot(dd, turnNum, cells, metrics, categoriesByTurn.get(turnNum)));
     }
+    result[actorName].sort((a, b) => a.turn - b.turn);
   }
 
   return result;
 }
 
-/** Read a pair's turn-zero roster and figures from its opening frame. */
-export function startingColonySnapshot(start: StartingColony): TurnSnapshot {
+function toTurnSnapshot(
+  data: Record<string, unknown>,
+  turn: number,
+  cells: CellSnapshot[],
+  metrics: Record<string, unknown> = {},
+  eventCategories: string[] = [],
+): TurnSnapshot {
   const reading = (value: unknown): number | undefined =>
     typeof value === 'number' && Number.isFinite(value) ? value : undefined;
   return {
-    turn: start.turn,
-    time: start.time,
-    cells: start.agents,
-    population: start.population,
-    morale: start.morale,
-    foodReserve: reading(start.foodReserve),
-    waterLitersPerDay: reading(start.metrics?.waterLitersPerDay),
-    powerKw: reading(start.metrics?.powerKw),
-    pressurizedVolumeM3: reading(start.metrics?.pressurizedVolumeM3),
-    deaths: start.deaths,
-    births: start.births,
-    eventCategories: [],
+    turn,
+    time: reading(data.time) ?? 0,
+    cells,
+    population: reading(data.population) ?? cells.filter(cell => cell.alive).length,
+    morale: reading(data.morale) ?? 0,
+    foodReserve: reading(data.foodReserve) ?? reading(metrics.foodMonthsReserve),
+    waterLitersPerDay: reading(metrics.waterLitersPerDay),
+    powerKw: reading(metrics.powerKw),
+    pressurizedVolumeM3: reading(metrics.pressurizedVolumeM3),
+    deaths: reading(data.deaths) ?? 0,
+    births: reading(data.births) ?? 0,
+    eventCategories,
   };
+}
+
+/** Read a pair's turn-zero roster and figures from its opening frame. */
+export function startingColonySnapshot(start: StartingColony): TurnSnapshot {
+  return toTurnSnapshot(start, start.turn, start.agents, start.metrics);
 }

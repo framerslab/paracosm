@@ -356,6 +356,8 @@ export function useSSE(options: UseSSEOptions = {}) {
   // reset(). A reconnect replays the same key. A different key is a new
   // run, which the page starts clean on unless it is a fork, the branch
   // of the run the page holds. Read when an event arrives, as above.
+  const reconnectRef = useRef<(() => void) | null>(null);
+  const reconnect = useCallback(() => reconnectRef.current?.(), []);
   const runKeyRef = useRef<string | null>(null);
   const pendingStopRef = useRef<{ key: string; cleared: boolean } | null>(null);
   const retainedStopRef = useRef<string | null>(null);
@@ -1160,22 +1162,26 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
     // tabs, each given an id by its own load, the browser keeping the
     // second): reopen the stream, which then carries the cookie the browser
     // holds now. The page keeps its events, as on any reconnect.
-    const unsubscribeLaunched = replaySessionId ? () => {} : subscribeLaunched(window, visitorId => {
-      if (cancelled || streamVisitorIdRef.current === null || visitorId === streamVisitorIdRef.current) return;
-      streamVisitorIdRef.current = null;
+    const reopen = () => {
       if (reconnectTimer) {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;
       }
-      const es = esRef.current;
-      if (es) { try { es.close(); } catch {} }
+      esRef.current?.close();
       esRef.current = null;
       void open();
+    };
+    reconnectRef.current = reopen;
+    const unsubscribeLaunched = replaySessionId ? () => {} : subscribeLaunched(window, visitorId => {
+      if (cancelled || streamVisitorIdRef.current === null || visitorId === streamVisitorIdRef.current) return;
+      streamVisitorIdRef.current = null;
+      reopen();
     });
 
     return () => {
       cancelled = true;
       unsubscribeLaunched();
+      reconnectRef.current = null;
       if (reconnectTimer) clearTimeout(reconnectTimer);
       const es = esRef.current;
       if (es) { try { es.close(); } catch {} }
@@ -1202,5 +1208,5 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
   const shown = leavingReplay
     ? { ...state, ...NO_RUN, status: 'connecting' as const, runKey: null, replayDone: false, loadedRuns: state.loadedRuns + 1 }
     : ownRunElsewhere ? { ...state, ...NO_RUN, providerError: state.providerError } : state;
-  return { ...shown, ownRun, reset, stopRun, loadEvents, followRun, leaveOwnRun };
+  return { ...shown, ownRun, reset, stopRun, loadEvents, followRun, leaveOwnRun, reconnect };
 }

@@ -25,6 +25,7 @@ const EVENTS = Object.freeze({
   watch_stop: rule(true, { step: ['asked', 'confirmed', 'kept_watching'] }, false),
   watch_end_seen: rule(true, { kind: ['pair', 'ranking', 'skipped', 'too_large', 'stopped'], reached: ['following', 'latest', 'key'] }, false),
   watch_play: rule(false, { key: ['back', 'play', 'pause', 'forward', 'latest', 'speed_half', 'speed_1', 'speed_2', 'speed_4'] }, false),
+  watch_leader_open: rule(true, { from: ['panel', 'name'] }, false),
   watch_turn_pick: rule(false, {}, false),
   watch_fold: rule(false, { fold: ['crisis', 'reasoning', 'judge'] }, false),
   watch_copy: rule(false, { result: ['copied', 'refused'] }, false),

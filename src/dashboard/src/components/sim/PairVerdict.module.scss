@@ -168,3 +168,17 @@
 
   .evidence { max-inline-size: none; }
 }
+
+@media (min-width: 1440px) {
+  .verdict {
+    grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+    grid-template-rows: auto auto auto auto auto 1fr;
+    grid-template-areas:
+      'colonies outcome'
+      'colonies split'
+      'colonies narrative'
+      'colonies evidence'
+      'colonies reasoning'
+      'colonies actions';
+  }
+}

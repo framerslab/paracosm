@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Fragment, useRef, useEffect, useState, useMemo, useCallback } from 'react';
 import type { GameState, LeaderInfo } from '../../hooks/useGameState';
 import type { RunFacts } from '../../hooks/useSSE';
@@ -54,6 +55,7 @@ interface SimViewProps {
    *  about one run never shows on the next, the same saved file loaded
    *  again included. */
   shownRun?: string;
+  retryColony?: () => void;
   /** App-level launching flag — survives tab navigation so users can
    *  switch to viz/chat/etc. and come back to a still-loading sim. */
   launching?: boolean;
@@ -89,7 +91,7 @@ interface SimViewProps {
 // turn-aligned grid groups events by turn across both leaders so the
 // per-leader column is no longer a meaningful unit.
 
-export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pair, runFacts, readerStopped, onOpenReport, watchRun = false, sseStatus, openReportTurn, verdict, shownRun, launching = false, interventionArtifact, interventionRunning, interventionState = state, interventionUsage = false, onInterventionDismiss }: SimViewProps) {
+export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pair, runFacts, readerStopped, onOpenReport, watchRun = false, sseStatus, openReportTurn, verdict, shownRun, retryColony, launching = false, interventionArtifact, interventionRunning, interventionState = state, interventionUsage = false, onInterventionDismiss }: SimViewProps) {
   const scenario = useScenarioContext();
   // Digital-twin short-circuit: when the dashboard receives an artifact
   // produced by simulateIntervention (subject + intervention populated),
@@ -254,8 +256,14 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   const verdictPanel = !pair && state.isComplete && verdict?.winner
     ? <VerdictPanel key="verdict" verdict={verdict} shownRun={shownRun} />
     : null;
-  const finalGrid = <WatchGridPanels state={state} place={place} onSelectPlace={selectPlace} turn={turn} paused={paused}
-    startingColony={runFacts?.startingColony} />;
+  const grid = (heading?: ReactNode, decisions?: ReactNode[]) => <WatchGridPanels
+    state={state} place={place} onSelectPlace={selectPlace} turn={playhead.selected === null ? 0 : turn} paused={paused}
+    final={atEnd && !showingStack} startingColony={runFacts?.startingColony}
+    heading={heading} decisions={decisions} onRetry={retryColony}
+    onLeader={id => {
+      sendEvent('watch_leader_open', { from: 'name' });
+      setDrillInActor(id);
+    }} />;
   const nameFor = (leader: unknown, fallback: string | undefined, placeName: string): string => {
     const name = (leader as { name?: unknown } | undefined)?.name;
     return typeof name === 'string' && name.trim() ? name : fallback || placeName;
@@ -289,7 +297,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     turns={playhead.newest ?? 0}
     arrived={pairTurns.length}
     lastFigures={lastFigures}
-    grid={pending ? undefined : finalGrid}
+    grid={pending ? undefined : grid()}
     pending={pending}
     onReport={onOpenReport}
     onAllTurns={() => {
@@ -302,7 +310,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
       {!showingStack && atEnd && pairVerdict()}
       {!showingStack && verdictPending && pairVerdict(true)}
       {showingStack ? <>
-        {finalGrid}
+        {grid()}
         <button type="button" id="watch-back-to-one" className={styles.watchKey} onClick={atEnd ? focusVerdict : focusTurn}>
           Back to one turn at a time
         </button>
@@ -326,7 +334,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
           event.preventDefault();
           openReportTurn(reportHref);
         } : undefined}
-        grid={atEnd ? undefined : finalGrid}
+        grid={atEnd ? undefined : grid}
       />}
       {!showingStack && !atEnd && readerStopped && <button type="button" className={styles.watchKey} onClick={() => {
         sendEvent('watch_report_open', { from: 'verdict' });
@@ -542,13 +550,13 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
           clicks around the SIM tab; for smaller runs the modal-style
           overlay matches the existing UX. Renders nothing when
           actorName is null. */}
-      {!pair && <ActorDrillInModal
+      <ActorDrillInModal
         actorName={drillInActor}
         actorIndex={drillInIndex >= 0 ? drillInIndex : 0}
         state={state}
         onClose={() => setDrillInActor(null)}
         mode={state.actorIds.length >= 5 ? 'dock' : 'modal'}
-      />}
+      />
     </div>
   );
 }

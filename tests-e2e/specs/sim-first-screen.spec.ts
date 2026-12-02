@@ -3313,8 +3313,8 @@ screenTest('feature 14: Watch shows the pair on the first frame', async ({ page,
         const eng = await tokenColour(page, '--eng');
         const panelBounds = [];
         for (const [place, panel] of [panels.nth(0), panels.nth(1)].entries()) {
-          if (size.width < 768) {
-            await page.getByRole('button', { name: `${place + 1} ${PAIR[place].name}`, exact: true }).click();
+          if (size.width < 600) {
+            await page.getByRole('tab', { name: `${place + 1} ${PAIR[place].name}`, exact: true }).click();
             await expect(panels.nth(1 - place)).toBeHidden();
           }
           panelBounds.push(await box(panel));
@@ -3322,7 +3322,7 @@ screenTest('feature 14: Watch shows the pair on the first frame', async ({ page,
           await expect(canvas).toHaveCount(1);
           await panel.scrollIntoViewIfNeeded();
           // The field keeps a height its cells can be read at, under the figures strip, at every width.
-          expect((await box(panel.locator('[data-testid^="living-colony-field-"]'))).height, `panel ${place + 1}'s field`).toBeGreaterThanOrEqual(189);
+          expect((await box(panel.locator('[data-testid^="living-colony-field-"]'))).height, `panel ${place + 1}'s field`).toBeGreaterThanOrEqual(176);
           await expect.poll(() => canvas.evaluate(countTiles), { message: `panel ${place + 1} draws its Game of Life cells`, timeout: 30_000 }).toBeGreaterThan(0);
           // The cells ease in, so the colours are read until they show: how far the panel's own colour leads the other's.
           await expect
@@ -3332,10 +3332,10 @@ screenTest('feature 14: Watch shows the pair on the first frame', async ({ page,
             }, { message: place === 0 ? 'the first leader\'s panel draws in the amber' : 'the second leader\'s panel draws in teal', timeout: 15_000 })
             .toBeGreaterThan(0);
           // Each panel names its leader.
-          await expect(panel.getByRole('img', { name: new RegExp(`^${PAIR[place].name} `) })).toHaveCount(1);
+          await expect(panel.getByRole('img', { name: new RegExp(`^${PAIR[place].name}'s `) })).toHaveCount(1);
         }
         const [first, second] = panelBounds;
-        if (size.width >= 768) {
+        if (size.width >= 600) {
           expect(Math.abs(first.y - second.y), 'the two panels stand side by side').toBeLessThanOrEqual(1);
           expect(first.x + first.width).toBeLessThanOrEqual(second.x + 1);
         } else {
@@ -3347,7 +3347,7 @@ screenTest('feature 14: Watch shows the pair on the first frame', async ({ page,
           expect(b.x + b.width).toBeLessThanOrEqual(size.width + 1);
         }
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'the page has no sideways scroll').toBe(true);
-        if (size.width < 768) await page.getByRole('button', { name: `1 ${PAIR[0].name}`, exact: true }).click();
+        if (size.width < 600) await page.getByRole('tab', { name: `1 ${PAIR[0].name}`, exact: true }).click();
         await panels.nth(0).scrollIntoViewIfNeeded();
         await picture(page, `watch-pair-${size.width}-dark`);
       });

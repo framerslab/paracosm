@@ -1479,6 +1479,7 @@ function AppContent() {
                       onAskStop={askStop} onKeepWatching={keepWatching} onConfirmStop={confirmStop}
                       onCloseDetails={() => openRunHeadPanel(null)} />}
                   {sse.status === 'replay_not_found' ? <EmptyTab kind="watch" missingReplay /> : <SimView
+                    retryColony={sse.reconnect}
                     state={gameState}
                     sseStatus={sse.status}
                     openReportTurn={openReportTurn}
@@ -1514,7 +1515,7 @@ function AppContent() {
                   tabIndex={-1}
                   className={styles.tabPanel}
                 >
-                  <SwarmViz key={shownRun} state={gameState} playhead={pairWatch ? playhead : undefined} stoppedPair={stoppedPair} isReplay={replaySessionId !== null} onNavigateToChat={navigateToChat} />
+                  <SwarmViz key={shownRun} state={gameState} startingColony={pairWatch ? sse.runFacts?.startingColony : undefined} playhead={pairWatch ? playhead : undefined} stoppedPair={stoppedPair} isReplay={replaySessionId !== null} onNavigateToChat={navigateToChat} />
                 </section>
               )}
 

@@ -413,3 +413,29 @@
   font-size: var(--viz-read-size, var(--font-3xs));
   color: var(--text-4);
 }
+
+.nearby {
+  --nearby-target: calc(2 * var(--frame-side-padding));
+  position: absolute;
+  z-index: 5;
+  inset: var(--frame-gap);
+  overflow: auto;
+  padding: var(--frame-gap);
+  border: var(--frame-rule-width) solid var(--edge-control);
+  background: var(--bg-deep);
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+
+  @media (width < 600px) {
+    --nearby-target: var(--frame-target-size);
+  }
+
+  button {
+    display: block;
+    inline-size: 100%;
+    min-block-size: var(--nearby-target);
+    border-block-end: var(--frame-rule-width) solid var(--edge-control);
+    color: inherit;
+    text-align: start;
+  }
+}

@@ -420,7 +420,7 @@
   min-block-size: var(--frame-target-size);
 }
 
-@media (min-width: 768px) {
+@media (min-width: 600px) {
   .watchCrisisGroup[data-first='true'] {
     display: contents;
 
@@ -429,7 +429,7 @@
   }
 }
 
-@media (max-width: 767px) {
+@media (width < 600px) {
   .watchTurn {
     --watch-prose-width: 40ch;
   }
