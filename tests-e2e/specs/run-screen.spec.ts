@@ -1717,7 +1717,8 @@ test('the living colonies keep their own frames through replay and Visualization
       await nearby.getByRole('button').first().click();
       await page.keyboard.press('Escape');
 
-      await b.getByRole('link', { name: 'See this colony in Viz' }).click();
+      await expect(b).toBeVisible();
+      await watch.getByRole('link', { name: 'See this colony in Viz' }).click();
       await expect(page).toHaveURL(/[?&]tab=viz\b/);
       await expect(page.locator('#tabpanel-viz').getByRole('img', { name: /^Dietrich Voss colony, turn 3/ })).toBeVisible();
       await openTab(page, 'sim');
