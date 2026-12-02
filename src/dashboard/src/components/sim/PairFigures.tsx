@@ -183,7 +183,7 @@ export function PairFigures({ rows, names, authored, turn, place, chosen, choose
         {rows.length - maximumRows} more in Reports
       </a>}
       {!phone && <>
-        <OneRowScroller label="figures" role="tablist" ariaLabel="Chart a figure" rowClassName={styles.tabs}>
+        <OneRowScroller label="figures" role="tablist" ariaLabel="Chart a figure" className={styles.selector} rowClassName={styles.tabs}>
           {displayed.map((row, index) => {
             const active = row === selected;
             const label = `${row.label}, ${names[0]} ${figureValue(row.sides[0], row.metric)}, ${names[1]} ${figureValue(row.sides[1], row.metric)}`;

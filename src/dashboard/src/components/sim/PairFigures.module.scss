@@ -116,6 +116,16 @@
   }
 }
 
+.selector > button {
+  border-color: var(--edge-control);
+  color: var(--text-1);
+
+  &:disabled {
+    opacity: 1;
+    color: var(--text-2);
+  }
+}
+
 .tabs { gap: var(--frame-gap); }
 
 .tab, .more {
