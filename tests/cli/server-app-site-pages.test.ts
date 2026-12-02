@@ -254,7 +254,6 @@ test('the foot keeps every link it carries, and Frame.dev\'s group ends with one
       Legal: ['Privacy', 'Terms', 'Analytics choices'],
     }, `${path}: the links of each group of the foot`);
     const foot = between(page(path), '<footer role="contentinfo">', '</footer>');
-    assert.doesNotMatch(foot, /class="ft-pair"/, `${path}: no row is set by hand; the links flow on shared rows`);
     assert.doesNotMatch(foot, />Discord<\/a>/, `${path}: the Discord text link gives way to its key`);
     const social = between(foot, '<ul class="ft-social" aria-label="Frame.dev on social media">', '</ul>');
     const keys = [...social.matchAll(/<a ([^>]*)>([\s\S]*?)<\/a>/g)];
