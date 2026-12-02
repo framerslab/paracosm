@@ -266,9 +266,22 @@ test('readable compile admissions are atomic and share the daily allowance acros
     const { jobId } = await response.json();
     const fourth = await accepted[3].response.json();
     const fourthStatus = await owner.post(`${path}/status`, { jobId: fourth.jobId, readBeforeLoad: true });
-    assert.deepEqual(await fourthStatus.json(), { jobId: fourth.jobId, status: 'pending' });
+    assert.equal(fourthStatus.status, 200);
+    assert.deepEqual(await fourthStatus.json(), {
+      jobId: fourth.jobId,
+      status: 'pending',
+      startedAt: now,
+      elapsedMs: 0,
+      cached: false,
+      steps: [],
+      searches: [],
+      sources: [],
+      milestones: [],
+    });
     await allowance(1);
-    assert.equal((await (await owner.post(path, payload(index))).json()).jobId, jobId);
+    const duplicate = await owner.post(path, payload(index));
+    assert.equal(duplicate.status, 202);
+    assert.deepEqual(await duplicate.json(), { jobId, status: 'pending' });
     for (const finish of pending.splice(0)) finish();
     const hit = await owner.post(path, payload(index));
     assert.equal(hit.status, 200);
