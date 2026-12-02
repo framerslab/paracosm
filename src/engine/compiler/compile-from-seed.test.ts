@@ -112,3 +112,31 @@ test('DraftScenarioSchema: rejects defaultPopulation above 1000', () => {
   });
   assert.equal(result.success, false, 'defaultPopulation > 1000 should reject');
 });
+
+test('compileFromSeed reports the work that ran when web search is disabled', async () => {
+  const draft = loadCompilerFixture('draft-orchard-bare.json');
+  const extraction = loadCompilerFixture('extraction-orchard.json');
+  const reply: StubReply = request => {
+    if (isDraftRequest(request)) return JSON.stringify(draft);
+    if (isExtractionRequest(request)) return JSON.stringify(extraction);
+    return '{}';
+  };
+  const steps: string[] = [];
+  const search: string[] = [];
+  const milestones: unknown[] = [];
+  await withStubOpenAi(reply, () => compileFromSeed({ seedText: ORCHARD_SEED_TEXT }, {
+    provider: 'openai',
+    model: 'gpt-4o',
+    apiKey: 'placeholder-key-for-a-test',
+    cache: false,
+    webSearch: false,
+    onProgress: (step, status) => steps.push(`${step}:${status}`),
+    onSearchProgress: event => search.push(event.status),
+    onMilestone: milestone => milestones.push(milestone),
+  }));
+  assert.deepEqual(steps.slice(0, 2), ['draft:generating', 'draft:done']);
+  assert.ok(steps.includes('milestones:fallback'));
+  assert.ok(steps.includes('seed-extract:done'));
+  assert.deepEqual(search, ['skipped']);
+  assert.deepEqual(milestones, []);
+});

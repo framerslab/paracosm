@@ -824,3 +824,31 @@ test('a legacy cache hit can reuse the public scenario across visitors', async (
     _resetCompileJobsForTest();
   }
 });
+
+test('readable compile trace stays available while a fifth job is refused', async () => {
+  _resetCompileJobsForTest();
+  try {
+    const req = {} as IncomingMessage;
+    const deps = fakeDeps({
+      compileVisitor: 'fixture-visitor',
+      compileFn: async (_seed, options) => {
+        options?.onProgress?.('draft', 'generating');
+        return new Promise(() => {});
+      },
+    });
+    const starts = await Promise.all(Array.from({ length: 5 }, async (_, i) => {
+      const result = fakeRes();
+      await handleCompileFromSeed(req, result.res, { readBeforeLoad: true, seedText: VALID_SEED + i }, deps);
+      return result.get();
+    }));
+    assert.deepEqual(starts.map(start => start.status), [202, 202, 202, 202, 503]);
+    const data = { jobId: starts[3].body.jobId, readBeforeLoad: true };
+    const poll = fakeRes();
+    await handleCompileFromSeedStatus(req, poll.res, data, deps);
+    assert.equal(poll.get().body.status, 'pending');
+    assert.deepEqual(poll.get().body.steps, [{ sequence: 1, step: 'draft', status: 'generating' }]);
+    assert.deepEqual(poll.get().body.milestones, []);
+  } finally {
+    _resetCompileJobsForTest();
+  }
+});

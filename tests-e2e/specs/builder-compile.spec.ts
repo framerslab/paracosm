@@ -60,3 +60,50 @@ test('fresh, cached and resumed jobs preserve the pick and Watch', async ({ brow
     await second.close();
   }
 });
+
+test('provider fallbacks and compiler searches populate ordered kept sources', async ({ browser }, info) => {
+  const context = await browser.newContext({
+    baseURL: SERVER,
+    extraHTTPHeaders: { 'x-real-ip': `192.0.2.${120 + info.retry}` },
+  });
+  try {
+    const page = await context.newPage();
+    await page.goto('/sim');
+    const data = { seedText: brief, readBeforeLoad: true, ground: true };
+    const started = await page.request.post(COMPILE, { data });
+    expect(started.status()).toBe(202);
+    const { jobId } = await started.json();
+    const read = async () => (await (await page.request.post(`${COMPILE}/status`, {
+      data: { jobId, readBeforeLoad: true },
+    })).json());
+
+    const preMilestone = await read();
+    expect(preMilestone.status).toBe('pending');
+    expect(preMilestone.milestones).toEqual([]);
+    await expect.poll(async () => (await read()).status).toBe('done');
+    const job = await read();
+    expect(job.steps).toEqual(expect.arrayContaining([
+      expect.objectContaining({ step: 'draft', status: 'done' }),
+      expect.objectContaining({ step: 'milestones', status: 'done' }),
+      expect.objectContaining({ step: 'grounding', status: 'done' }),
+    ]));
+    expect(job.searches).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: 'seed', status: 'done' }),
+      expect.objectContaining({ path: 'grounding', provider: 'serper', status: 'failed' }),
+    ]));
+    expect(job.sources.map(({ title, link, domain }: { title: string; link: string; domain: string }) =>
+      [title, link, domain])).toEqual([
+      ['Breakwater report', 'https://research.example/breakwater', 'research.example'],
+      ['Evacuation guidance', 'https://safety.example/evacuation', 'safety.example'],
+    ]);
+    expect(job.milestones).toMatchObject([{ turn: 1, title: 'Choose the first evacuation route' }]);
+    const sequence = [...job.steps, ...job.searches, ...job.sources].map(event => event.sequence);
+    expect(new Set(sequence).size).toBe(sequence.length);
+
+    const cached = await page.request.post(COMPILE, { data });
+    expect(cached.status()).toBe(200);
+    expect(await cached.json()).toMatchObject({ jobId, cached: true, sources: job.sources, milestones: job.milestones });
+  } finally {
+    await context.close();
+  }
+});

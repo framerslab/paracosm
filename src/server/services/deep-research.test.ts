@@ -279,3 +279,33 @@ test('groundScenario: failed query reports query_failed and adds to emptyQueries
   assert.ok(out);
   assert.equal(out.emptyQueries.length, 1);
 });
+
+test('grounding reports provider failures and keeps sources in query and provider order', async () => {
+  const scenario = makeScenario();
+  const queries = deriveGroundingQueries(scenario);
+  const calls: Array<[string, string, number]> = [];
+  const failures: string[] = [];
+  const output = await groundScenario(scenario, {
+    serperApiKey: 'fixture-serper',
+    tavilyApiKey: 'fixture-tavily',
+    firecrawlApiKey: 'fixture-firecrawl',
+    search: async (provider, query, maxResults) => {
+      calls.push([provider, query, maxResults]);
+      if (provider === 'serper') throw new Error('fixture request failed');
+      if (query !== queries[0] && provider === 'firecrawl') return [];
+      return [{
+        title: provider,
+        link: provider === 'firecrawl' ? 'https://ground.example/0' : `https://ground.example/${queries.indexOf(query)}`,
+        snippet: '',
+      }];
+    },
+    onProgress: event => {
+      if (event.kind === 'provider_failed' && event.provider) failures.push(event.provider);
+    },
+  });
+  assert.deepEqual(calls, queries.flatMap(query =>
+    ['serper', 'tavily', 'firecrawl'].map(provider => [provider, query, 4])));
+  assert.deepEqual(failures, ['serper', 'serper', 'serper']);
+  assert.deepEqual(output?.citations.map(({ query, sources }) => [query, sources.map(s => s.provider)]),
+    queries.map(query => [query, ['tavily']]));
+});
