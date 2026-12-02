@@ -213,25 +213,31 @@ test('the sixth compile is refused with a saved key and no key offer', async ({ 
   }
 });
 
-test('Watch compares all 24 actors from the compiled scenario after returning to the tab', async ({ browser }) => {
-  const context = await browser.newContext({ baseURL: 'http://127.0.0.1:3487' });
-  try {
-    await context.addInitScript(() => sessionStorage.setItem('paracosm:keyOverrides', '{"openai":"sk-test"}'));
-    const page = await context.newPage();
-    await page.goto('/sim?size=24');
-    await page.getByRole('textbox', { name: 'Brief', exact: true }).fill(brief);
-    await page.getByRole('button', { name: 'Compile', exact: true }).click();
-    await page.getByRole('button', { name: 'Load it' }).click();
-    await page.getByRole('button', { name: /^Start Harbour Cohort:/ }).click();
-    const compare = page.getByRole('button', { name: 'Compare all 24 actors' });
-    await expect(compare).toBeVisible({ timeout: 30_000 });
-    await openTab(page, 'quickstart');
-    await openTab(page, 'sim');
-    await compare.click();
-    const dialog = page.getByRole('dialog', { name: /Compare bundle.*24 actors/ });
-    await expect(dialog.getByText('Harbour leader 24', { exact: true })).toBeVisible();
-    await expect(dialog.getByText('Harbour leader 1', { exact: true })).toBeVisible();
-  } finally {
-    await context.close();
-  }
-});
+for (const ownKey of [true, false] as const) {
+  test(`Watch compares all 24 actors from the compiled scenario on ${ownKey ? 'a visitor key' : 'server keys'}`, async ({ browser }) => {
+    const context = await browser.newContext({ baseURL: 'http://127.0.0.1:3487' });
+    try {
+      if (ownKey) await context.addInitScript(() => sessionStorage.setItem('paracosm:keyOverrides', '{"openai":"sk-test"}'));
+      const page = await context.newPage();
+      await page.goto('/sim?size=24');
+      await page.getByRole('textbox', { name: 'Brief', exact: true }).fill(brief);
+      await page.getByRole('button', { name: 'Compile', exact: true }).click();
+      await page.getByRole('button', { name: 'Load it' }).click();
+      await page.getByRole('button', { name: /^Start Harbour Cohort:/ }).click();
+      const compare = page.getByRole('button', { name: 'Compare all 24 actors' });
+      await expect(compare).toBeVisible({ timeout: 30_000 });
+      await openTab(page, 'quickstart');
+      await openTab(page, 'sim');
+      await compare.click();
+      const dialog = page.getByRole('dialog', { name: /Compare bundle.*24 actors/ });
+      await expect(dialog.getByText('Harbour leader 24', { exact: true })).toBeVisible();
+      await expect(dialog.getByText('Harbour leader 1', { exact: true })).toBeVisible();
+      if (!ownKey) {
+        await expect(dialog.getByText('Total cost')).toHaveCount(0);
+        await expect(dialog.getByText(/\$\d/)).toHaveCount(0);
+      }
+    } finally {
+      await context.close();
+    }
+  });
+}
