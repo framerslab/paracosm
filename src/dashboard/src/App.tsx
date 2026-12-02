@@ -1664,7 +1664,7 @@ function AppContent() {
             }}
             simStatus={{
               isRunning: showsDigitalTwin ? interventionRunning !== null : gameState.isRunning || launching,
-              isComplete: showsDigitalTwin ? interventionArtifact !== null : sse.isComplete,
+              isComplete: showsDigitalTwin ? interventionArtifact !== null : shownRunComplete,
               isAborted: showsDigitalTwin ? twinStopped : sse.isAborted,
               connectionStatus: sse.status,
               abortReason: sse.abortReason,
