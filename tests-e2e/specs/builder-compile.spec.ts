@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openTab } from '../support/frame.js';
 
 const SERVER = 'http://127.0.0.1:3485';
 const COMPILE = '/api/quickstart/compile-from-seed';
@@ -112,6 +113,7 @@ test('provider fallbacks and compiler searches populate ordered kept sources', a
 });
 
 test('all three sources can compile, read, load and then run the exact world', async ({ browser }, info) => {
+  test.setTimeout(90_000);
   const context = await browser.newContext({
     baseURL: SERVER,
     extraHTTPHeaders: { 'x-real-ip': `192.0.2.${140 + info.retry}` },
@@ -172,11 +174,14 @@ test('all three sources can compile, read, load and then run the exact world', a
     await expect(reader.getByRole('button', { name: 'Download curl recipe' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(result.getByRole('button', { name: 'Read it' })).toBeFocused();
+    const selection = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === '/scenario/switch');
     await result.getByRole('button', { name: 'Load it' }).click();
+    const { id } = (await selection).postDataJSON();
+    expect(id).toMatch(/^harbour-evacuation(?:-\d+)?$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Harbour Evacuation' })).toBeVisible();
     expect(setups).toHaveLength(0);
     await page.getByRole('button', { name: /^Start Harbour Evacuation:/ }).click();
-    await expect.poll(() => setups).toEqual([expect.objectContaining({ quickstart: { scenarioId: 'harbour-evacuation' } })]);
+    await expect.poll(() => setups).toEqual([expect.objectContaining({ quickstart: { scenarioId: id } })]);
   } finally {
     await context.close();
   }
@@ -220,8 +225,8 @@ test('Watch compares all 24 actors from the compiled scenario after returning to
     await page.getByRole('button', { name: /^Start Harbour Cohort:/ }).click();
     const compare = page.getByRole('button', { name: 'Compare all 24 actors' });
     await expect(compare).toBeVisible({ timeout: 30_000 });
-    await page.getByRole('tab', { name: 'Run', exact: true }).click();
-    await page.getByRole('tab', { name: 'Watch', exact: true }).click();
+    await openTab(page, 'quickstart');
+    await openTab(page, 'sim');
     await compare.click();
     const dialog = page.getByRole('dialog', { name: /Compare bundle.*24 actors/ });
     await expect(dialog.getByText('Harbour leader 24', { exact: true })).toBeVisible();

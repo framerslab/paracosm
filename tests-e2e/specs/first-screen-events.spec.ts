@@ -1,3 +1,4 @@
+import { marsScenario } from '../../src/engine/scenarios/index.js';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Browser, type BrowserContextOptions, type Locator, type Page, type Request } from '@playwright/test';
@@ -255,7 +256,7 @@ test('a written scenario whose leaders the provider refuses on the visitor key p
   const { context, page } = await open(browser);
   try {
     await saveKey(page);
-    const scenario = await (await context.request.get('/scenario')).json();
+    const scenario = marsScenario;
     await page.route('**/api/quickstart/compile-from-seed', route => route.fulfill({ json: { status: 'done', jobId: 'job-1', scenario } }));
     await page.route('**/api/quickstart/ground-scenario', route => route.fulfill({ json: { skipped: true, reason: 'not configured' } }));
     await page.route('**/api/quickstart/generate-actors', route => route.fulfill({

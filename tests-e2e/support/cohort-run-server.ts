@@ -86,7 +86,7 @@ const server = createMarsServer({
         await onArtifact?.(artifact, actor);
         broadcast('result', {
           actorIndex: index, leader: actor.name, artifact,
-          summary: artifact.finalState.metrics, fingerprint: artifact.fingerprint,
+          summary: artifact.trajectory.timepoints.at(-1)?.metrics ?? {}, fingerprint: artifact.fingerprint,
         }, actor.name);
       }
       broadcast('complete', { timestamp: new Date(startTs).toISOString(), batch: true });

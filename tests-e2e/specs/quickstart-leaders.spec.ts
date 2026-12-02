@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { marsScenario } from '../../src/engine/scenarios/index.js';
 import { SERVERS, waitForRunConnection } from '../support/frame.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'These tests use the hosted demo fixture.');
@@ -34,7 +35,11 @@ for (const viewport of [phone, desktop]) {
       const form = await openRun(page, viewport, look);
       await expect(form.getByRole('slider')).toHaveCount(0);
       await expect(form.getByRole('button', { name: 'Compile', exact: true })).toBeEnabled();
-      await expect(page.getByTestId('run-size-value')).toHaveText('2 leaders');
+      const leaders = page.getByTestId('run-size').getByRole('spinbutton');
+      await expect(leaders).toHaveValue('2');
+      await leaders.press('Home');
+      await leaders.press('ArrowDown');
+      await expect(leaders).toHaveValue('2');
 
       if (pictures) {
         await form.scrollIntoViewIfNeeded();
@@ -62,7 +67,7 @@ test('the Digital twin tab\'s hint is at least 15 px on a phone', async ({ page 
 test('a written scenario compiles without starting and can then be read or loaded', async ({ page }) => {
   const form = await openRun(page, desktop, 'dark');
   await waitForRunConnection(page);
-  const scenario = await (await page.request.get(SERVERS.demo + '/scenario')).json();
+  const scenario = marsScenario;
   await page.route('**/api/quickstart/compile-from-seed', route =>
     route.fulfill({ json: { status: 'done', jobId: 'written-world', scenario } }));
   const requests: string[] = [];
