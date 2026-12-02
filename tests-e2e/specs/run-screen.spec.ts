@@ -1293,6 +1293,17 @@ async function releaseVerdict(page: Page, runKey: string, verdict: Record<string
   expect(response.status()).toBe(204);
 }
 
+async function waitForVerdictNotices(page: Page) {
+  const notices = page.getByRole('status', { name: 'Notifications' });
+  // The verdict can render before the completion and cache effects run.
+  // Observe both notices before waiting for the stack to empty.
+  await Promise.all([
+    expect(notices.getByText('Simulation complete', { exact: true })).toBeVisible(),
+    expect(notices.getByText(/^(Saved to cache|Not cached|Cache save failed)$/)).toBeVisible(),
+  ]);
+  await expect(notices.getByRole('button', { name: 'Dismiss' })).toHaveCount(0, { timeout: 16_000 });
+}
+
 test('compares the published verdict and colony pictures', async ({ page }) => {
   test.skip(!compareVerdictPictures, 'The published picture comparison runs after the capture upload.');
   test.setTimeout(120_000);
@@ -1391,6 +1402,7 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
         winner: 'A', winnerName: pairNames[0], scores: winScores, verdictModel: 'gpt-4o-mini', decidingTurn: 3, reasoning: judgeReasoning,
       });
       await context.setOffline(false);
+      await waitForVerdictNotices(page);
       await expect(verdict.getByRole('heading', { name: 'Aria Chen wins.', exact: true })).toBeVisible({ timeout: 30_000 });
       await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
       // A verdict that arrives on its own never takes focus.
@@ -1445,6 +1457,7 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
       await expect(page).toHaveURL(/[?&]tab=reports\b/);
       const banner = page.getByRole('status', { name: 'Simulation verdict' });
       await expect(banner.locator('p')).toHaveText('The verdict is in: Aria Chen wins. See it on Watch.');
+      await page.getByRole('main').evaluate(main => main.parentElement?.scrollTo({ top: 0, behavior: 'instant' }));
       await captureVerdict(page, 'reports-return-dark');
       await banner.getByRole('button', { name: 'See it on Watch', exact: true }).click();
       await expect(page).toHaveURL(/[?&]tab=sim\b/);
@@ -2174,6 +2187,7 @@ for (const [lookIndex, look] of looks.entries()) {
           await releaseVerdict(page, runKey, {
             winner: 'A', winnerName: pairNames[0], scores: winScores, decidingTurn: 3, reasoning: judgeReasoning,
           });
+          if (!before) await waitForVerdictNotices(page);
           const outcome = before
             ? watching.getByText('Stored water protected the colony.', { exact: true }).first()
             : watching.getByRole('heading', { name: 'Aria Chen wins.', exact: true });
@@ -2234,6 +2248,7 @@ for (const [index, look] of looks.entries()) {
         winner: 'A', winnerName: pairNames[0], scores: winScores, verdictModel: 'gpt-4o-mini',
         decidingTurn: 3, reasoning: judgeReasoning,
       });
+      await waitForVerdictNotices(page);
       await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
       await expect(reason).toHaveAttribute('aria-expanded', 'false');
       await countComposition('verdict');
@@ -2250,8 +2265,9 @@ for (const [index, look] of looks.entries()) {
       await report.press('Enter');
       await expect(page).toHaveURL(/[?&]tab=reports\b/);
       await expect(banner).toBeVisible();
-      await measure('Reports', banner);
       const returnKey = banner.getByRole('button', { name: 'See it on Watch', exact: true });
+      await expect.soft(returnKey).toHaveCSS('font-size', `${FIGURES.otherPx}px`);
+      await measure('Reports', banner);
       await returnKey.press('Enter');
       await expect(page.locator('#watch-verdict-outcome')).toBeFocused();
       await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
