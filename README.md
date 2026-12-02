@@ -176,7 +176,7 @@ const { actors, artifacts } = await wm.quickstart({ actorCount: 3 });
 artifacts.forEach((a, i) => console.log(actors[i].name, a.fingerprint));
 ```
 
-Run is the default dashboard tab. It shows the loaded scenario, two leaders and their HEXACO scores and written orders, the colony's living grid at turn 0, and one Start button. Under it, Other scenarios loads another scenario, and Write your own scenario takes a pasted brief, a URL or a PDF, compiles it through the same path and runs it. A curated library of HEXACO archetypes ships at `paracosm.ACTOR_PRESETS` for programmatic `wm.batch` sweeps.
+Run is the default dashboard tab. It shows the loaded scenario, two leaders and their HEXACO scores and written orders, the colony's living grid at turn 0, and one Start button. At its top, one scenario dropdown chooses the scenario and shows its prompt: the brief it was compiled from, or the premise its file states. Under Start, Write your own scenario takes a pasted brief, a URL or a PDF, compiles it through the same path and runs it. A curated library of HEXACO archetypes ships at `paracosm.ACTOR_PRESETS` for programmatic `wm.batch` sweeps.
 
 ---
 
@@ -293,8 +293,9 @@ The arrow keys, Home and End move between the two tabs.
 
 Each tab keeps what you typed in this browser tab while the other is shown,
 through a change of look, Back and a reload. A tab that holds a draft the
-other tab hides shows a dot beside its name. From a press of Start until the
-run opens or fails, both tabs are unavailable.
+other tab hides shows a dot beside its name. From a press of Start or Run
+digital twin until the server opens the run or the launch fails, both tabs are
+unavailable.
 
 Both tabs open their run on **Watch**. Start opens the pair, turn by turn;
 Run digital twin opens the twin's turns as they arrive, then its result. A run

@@ -12,8 +12,10 @@
  * A draft's place: the tab, then the source on that tab. `simulation:prompt`
  * is the landing prompt the Simulation brief started from, kept so that a
  * reload of that link shows the visitor's edit of it rather than its first words.
+ * `simulation:link` is the address a brief was read from, kept with the brief
+ * so that its compile names that address after a reload too.
  */
-export type DraftKey = 'simulation:write' | 'simulation:prompt' | 'twin';
+export type DraftKey = 'simulation:write' | 'simulation:prompt' | 'simulation:link' | 'twin';
 
 const PREFIX = 'paracosm:builder-draft:';
 

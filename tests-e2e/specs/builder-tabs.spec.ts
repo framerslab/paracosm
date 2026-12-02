@@ -322,6 +322,80 @@ tabsTest('an edit of a landing prompt\'s brief is kept through a reload, and ano
   });
 });
 
+tabsTest('a brief fetched from a link keeps its link through a reload, and its compile names that link', async ({ page }) => {
+  const link = 'https://example.org/reports/pacific-station-storm';
+  const next = BRIEF + ' The divers have six hours of air.';
+  const form = page.getByTestId('write-your-own');
+  await open(page, '/sim', 1440, 'light');
+  // The server's read of the page: the article's words and the address it read them from.
+  await page.route('**/api/quickstart/fetch-seed', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ text: BRIEF, sourceUrl: link }),
+  }));
+  // Each compile the form asks for, refused here once its request is read: nothing is compiled.
+  const posted: Array<{ seedText?: string; sourceUrl?: string }> = [];
+  await page.route('**/api/quickstart/compile-from-seed', async (route) => {
+    posted.push(route.request().postDataJSON() as { seedText?: string; sourceUrl?: string });
+    await route.abort();
+  });
+  /** Reads the article from its link into the brief, as the URL tab's Fetch does. */
+  const fetchLink = async () => {
+    await form.getByRole('tab', { name: 'URL', exact: true }).click();
+    await form.getByPlaceholder('https://example.com/article').fill(link);
+    await form.getByRole('button', { name: 'Fetch', exact: true }).click();
+    await expect(brief(page)).toHaveValue(BRIEF);
+  };
+  /** Presses Generate and run, and answers the request the form posted. */
+  const compiled = async () => {
+    const count = posted.length;
+    await form.getByRole('button', { name: 'Generate and run', exact: true }).click();
+    await expect.poll(() => posted.length).toBe(count + 1);
+    await expect(page.locator(FIRST_SCREEN)).toBeVisible();
+    return posted[count];
+  };
+  await fetchLink();
+
+  await test.step('after a reload the brief and its link go to the compile together', async () => {
+    await page.reload();
+    await expect(brief(page)).toHaveValue(BRIEF);
+    expect(await compiled()).toMatchObject({ seedText: BRIEF, sourceUrl: link });
+  });
+
+  await test.step('a brief typed over the whole fetched one carries no link, through a reload', async () => {
+    await brief(page).selectText();
+    await page.keyboard.type(next);
+    await expect(brief(page)).toHaveValue(next);
+    await page.reload();
+    await expect(brief(page)).toHaveValue(next);
+    const sent = await compiled();
+    expect(sent.seedText).toBe(next);
+    expect(sent).not.toHaveProperty('sourceUrl');
+  });
+
+  await test.step('a template that replaces the brief replaces its link too, through a reload', async () => {
+    await fetchLink();
+    await page.reload();
+    await expect(brief(page)).toHaveValue(BRIEF);
+    await form.getByLabel('Try a template').selectOption('hurricane-evacuation');
+    await expect(brief(page)).toHaveValue(/^A coastal metro of 800,000/);
+    await page.reload();
+    await expect(brief(page)).toHaveValue(/^A coastal metro of 800,000/);
+    const sent = await compiled();
+    expect(sent.seedText).toMatch(/^A coastal metro of 800,000/);
+    expect(sent).not.toHaveProperty('sourceUrl');
+  });
+
+  await test.step('a new brief from a landing prompt carries no link', async () => {
+    await fetchLink();
+    await page.goto('/sim?prompt=' + encodeURIComponent(next));
+    await expect(brief(page)).toHaveValue(next);
+    const sent = await compiled();
+    expect(sent.seedText).toBe(next);
+    expect(sent).not.toHaveProperty('sourceUrl');
+  });
+});
+
 tabsTest('with session storage refused, the drafts stay for as long as the page is open', async ({ page }) => {
   // Every write of a draft to this tab's session storage fails, as a full or refused storage fails it.
   await page.addInitScript(() => {
@@ -596,6 +670,14 @@ function gate(): { held: Promise<void>; release: () => void } {
 }
 
 /**
+ * Ends a case whose held twin request may still be out: the page stops
+ * routing it, so its answer arriving after the context closes is no error.
+ */
+async function endHeldRoutes(page: Page): Promise<void> {
+  await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => undefined);
+}
+
+/**
  * A visitor of the hosted twin server with an internet address of their
  * own, so the day's free run of one is not another's, on the Run tab's
  * Digital twin tab; with `ownKey`, a provider key saved in the browser tab.
@@ -851,6 +933,194 @@ test('a pair started after a twin is a run of its own, and the twin\'s late answ
   });
 });
 
+test('a twin\'s launch locks both Run tabs until the server opens its run', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { context, page } = await openTwin(browser, { width: 1440, look: 'light' });
+  try {
+    const reach = gate();
+    const answer = gate();
+    await page.route(TWIN_ROUTE, async (route) => {
+      // The server has not seen the run yet: it opens the run once the request reaches it.
+      await reach.held;
+      const response = await route.fetch();
+      await answer.held;
+      await route.fulfill({ response }).catch(() => undefined);
+    });
+    await runTwin(page);
+    await expect(twinRunning(page)).toBeVisible();
+
+    // Back on Run before the server has opened the twin's run: neither tab can start another run,
+    // which the twin's run would replace as it opens.
+    await openTab(page, 'quickstart');
+    await expect(twinTab(page)).toHaveAttribute('aria-selected', 'true');
+    await expect(simulationTab(page)).toHaveAttribute('aria-disabled', 'true');
+    await expect(twinTab(page)).toHaveAttribute('aria-disabled', 'true');
+    await expect(simulationTab(page)).toHaveAccessibleName('Simulation, unavailable while the run starts');
+    await simulationTab(page).click({ force: true });
+    expect(section(page)).toBe('twin');
+
+    // The server opens the run and its stream names it: the tabs are free while the run goes on.
+    reach.release();
+    await expect(simulationTab(page)).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(simulationTab(page)).toHaveAccessibleName('Simulation');
+    await simulationTab(page).click();
+    expect(section(page)).toBeNull();
+    answer.release();
+  } finally {
+    await endHeldRoutes(page);
+    await context.request.post('/clear').catch(() => undefined);
+    await context.close();
+  }
+});
+
+test('a twin still opening keeps both Run tabs locked after Clear local data, and a twin launched from a saved replay frees them once its run opens', async ({ browser }) => {
+  test.setTimeout(180_000);
+
+  await test.step('Clear local data leaves the twin\'s views, and its request is still out', async () => {
+    const { context, page } = await openTwin(browser, { width: 1440, look: 'dark' });
+    try {
+      const reach = gate();
+      const answer = gate();
+      await page.route(TWIN_ROUTE, async (route) => {
+        await reach.held;
+        const response = await route.fetch();
+        await answer.held;
+        await route.fulfill({ response }).catch(() => undefined);
+      });
+      await runTwin(page);
+      await expect(twinRunning(page)).toBeVisible();
+      page.once('dialog', (dialog) => { void dialog.accept(); });
+      await openTab(page, 'settings');
+      await page.getByRole('group', { name: 'Stored data' }).getByRole('button', { name: 'Clear local data', exact: true }).click();
+      await expect(page.getByText('Local data cleared', { exact: true })).toBeVisible();
+      // The twin's run may still open on the server and replace a run started now.
+      await openTab(page, 'quickstart');
+      await expect(simulationTab(page)).toHaveAttribute('aria-disabled', 'true');
+      await expect(twinTab(page)).toHaveAttribute('aria-disabled', 'true');
+      reach.release();
+      answer.release();
+      // Its request has settled: the row is free.
+      await expect(simulationTab(page)).not.toHaveAttribute('aria-disabled', 'true');
+    } finally {
+      await endHeldRoutes(page);
+      await context.request.post('/clear').catch(() => undefined);
+      await context.close();
+    }
+  });
+
+  await test.step('a twin launched from a saved replay takes the live feed, where its run opens', async () => {
+    const { context, page } = await openTwin(browser, { width: 1440, look: 'light' });
+    try {
+      await page.goto('/sim?tab=quickstart&make=twin&replay=saved-run-not-held-0001');
+      await expect(twinTab(page)).toHaveAttribute('aria-selected', 'true');
+      const reach = gate();
+      const answer = gate();
+      await page.route(TWIN_ROUTE, async (route) => {
+        await reach.held;
+        const response = await route.fetch();
+        await answer.held;
+        await route.fulfill({ response }).catch(() => undefined);
+      });
+      await runTwin(page);
+      await expect(twinRunning(page)).toBeVisible();
+      // A launch leaves saved playback for the visitor's own live feed.
+      expect(new URL(page.url()).searchParams.get('replay')).toBeNull();
+      await openTab(page, 'quickstart');
+      await expect(simulationTab(page)).toHaveAttribute('aria-disabled', 'true');
+      reach.release();
+      // The live feed names the twin's run as it opens, while its answer is still out: the row is free.
+      await expect(simulationTab(page)).not.toHaveAttribute('aria-disabled', 'true');
+      answer.release();
+    } finally {
+      await endHeldRoutes(page);
+      await context.request.post('/clear').catch(() => undefined);
+      await context.close();
+    }
+  });
+
+  await test.step('a twin launched from a saved replay that the server refuses puts the replay back', async () => {
+    const { context, page } = await openTwin(browser, { width: 1440, look: 'dark' });
+    try {
+      const replay = 'saved-run-not-held-0002';
+      await page.goto(`/sim?tab=quickstart&make=twin&replay=${replay}`);
+      await expect(twinTab(page)).toHaveAttribute('aria-selected', 'true');
+      // The server refuses the run before it opens one.
+      await page.route(TWIN_ROUTE, (route) => route.fulfill({
+        status: 429,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'No run left today on the free demo.' }),
+      }));
+      await runTwin(page);
+      await expect(page.getByText('Digital twin failed', { exact: true })).toBeVisible();
+      await expect(twinTab(page)).toHaveAttribute('aria-selected', 'true');
+      const address = new URL(page.url());
+      expect(address.searchParams.get('replay')).toBe(replay);
+      expect(address.searchParams.get('make')).toBe('twin');
+      await expect(simulationTab(page)).not.toHaveAttribute('aria-disabled', 'true');
+    } finally {
+      await context.close();
+    }
+  });
+});
+
+test('a twin\'s answer or failure while a Start is out leaves the page on Simulation, where the refused Start says so', async ({ browser }) => {
+  test.setTimeout(150_000);
+
+  for (const outcome of ['answer', 'failure'] as const) {
+    await test.step(`the twin's ${outcome} comes while Start's request is out, then the server refuses the Start`, async () => {
+      const { context, page } = await openTwin(browser, { width: 1440, look: 'light', ownKey: true });
+      try {
+        const twinOut = gate();
+        await page.route(TWIN_ROUTE, async (route) => {
+          const response = await route.fetch();
+          await twinOut.held;
+          if (outcome === 'answer') await route.fulfill({ response }).catch(() => undefined);
+          else await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'The twin stopped.' }) }).catch(() => undefined);
+        });
+        await runTwin(page);
+        // The server has opened the twin's run: the row is free while its answer is out.
+        await expect(twinStat(page, 'LLM Calls')).toContainText('18');
+        await openTab(page, 'quickstart');
+        await expect(simulationTab(page)).not.toHaveAttribute('aria-disabled', 'true');
+
+        const setupOut = gate();
+        let setups = 0;
+        await page.route('**/setup', async (route) => {
+          setups += 1;
+          await setupOut.held;
+          await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Busy.' }) });
+        });
+        await pressStart(page);
+        await expect.poll(() => setups).toBe(1);
+
+        // The twin's request settles while Start's is out: its card, behind the Simulation tab, can run again.
+        twinOut.release();
+        await expect(twinPanel(page).getByRole('button', { name: 'Run digital twin', includeHidden: true })).toBeAttached();
+
+        // The server refuses the Start: the page is where Start answers, and says why.
+        setupOut.release();
+        await expect(page.getByTestId('start-failure')).toBeVisible();
+        expect(new URL(page.url()).searchParams.get('tab')).toBe('quickstart');
+        expect(section(page)).toBeNull();
+        await expect(simulationTab(page)).toHaveAttribute('aria-selected', 'true');
+
+        // The twin's views are kept: its result on Watch, or its failure on its own tab.
+        if (outcome === 'answer') {
+          await openTab(page, 'sim');
+          await expect(twinResult(page)).toBeVisible();
+        } else {
+          await twinTab(page).click();
+          await expect(twinPanel(page).getByText('The twin stopped.', { exact: true })).toBeVisible();
+        }
+      } finally {
+        await endHeldRoutes(page);
+        await context.request.post('/clear').catch(() => undefined);
+        await context.close();
+      }
+    });
+  }
+});
+
 /* The row's and Start's events: fixed fields, once a real choice, under the visitor's consent. */
 
 /** Where the hosted server forwards the events it counts: the specs' own sink. */
@@ -1006,6 +1276,50 @@ test('one accepted press reports only an allowed tab or payer bucket', async ({ 
       await context.close();
     }
   });
+});
+
+test('the Simulation tab counts the view of its first screen once it shows, not while Digital twin is chosen, and not again when a failed compile brings it back', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { context, page, eventsNamed, settled } = await openCounted(browser, '/sim?tab=quickstart&make=twin');
+  try {
+    await expect(twinTab(page)).toHaveAttribute('aria-selected', 'true');
+    // The first screen behind the Digital twin tab has the server's answers: shown, it would count its view now.
+    await expect(page.getByTestId('start-band')).toHaveAttribute('data-state', 'ready');
+    await settled();
+    expect(eventsNamed('qs_')).toEqual([]);
+
+    await simulationTab(page).click();
+    await expect(page.locator(FIRST_SCREEN)).toBeVisible();
+    await expect.poll(async () => {
+      await settled();
+      return eventsNamed('qs_');
+    }).toEqual([{ n: 'qs_view', state: 'ready', entry: 'direct' }]);
+
+    // Back and forth along the row is the same view of the same screen.
+    await twinTab(page).click();
+    await simulationTab(page).click();
+    await settled();
+    expect(eventsNamed('qs_')).toEqual([{ n: 'qs_view', state: 'ready', entry: 'direct' }]);
+
+    // A brief whose compile fails shows the progress, then the same screen again: no second view of this entry to Run.
+    let refused = 0;
+    await page.route('**/api/quickstart/compile-from-seed', async (route) => {
+      refused += 1;
+      await route.abort();
+    });
+    await brief(page).fill(BRIEF);
+    await page.getByTestId('write-your-own').getByRole('button', { name: 'Generate and run', exact: true }).click();
+    await expect.poll(() => refused).toBe(1);
+    await expect(simulationTab(page)).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(page.locator(FIRST_SCREEN)).toBeVisible();
+    await expect(brief(page)).toHaveValue(BRIEF);
+    // The screen that came back knows its state again: a view it counted would have been sent by now.
+    await expect(page.getByTestId('start-band')).toHaveAttribute('data-state', /^(ready|held)$/);
+    await settled();
+    expect(eventsNamed('qs_')).toEqual([{ n: 'qs_view', state: 'ready', entry: 'direct' }]);
+  } finally {
+    await context.close();
+  }
 });
 
 /* The release sweep of the changed views: rows, keys, words, tokens and layouts. */

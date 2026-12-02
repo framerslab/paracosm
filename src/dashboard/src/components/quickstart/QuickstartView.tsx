@@ -4,7 +4,7 @@
  *
  * @module paracosm/dashboard/quickstart/QuickstartView
  */
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { InterventionDemoCardProps } from '../digital-twin/InterventionDemoCard';
 import { lazyTab } from '../layout/lazyTab';
 import { CompareModal } from '../compare/CompareModal.js';
@@ -12,7 +12,7 @@ import { ReplayLastRunCTA } from './ReplayLastRunCTA';
 import { RunFirstScreen } from './first-screen/RunFirstScreen';
 import { RUN_SECTION_NAMES, RunSectionTabs, runPanelId, runTabId, type RunSectionLine } from './RunSectionTabs';
 import { readDraftObject } from './builder-draft';
-import type { RunEntry } from './first-screen/StartBand';
+import { noRunImpressions, type RunEntry, type RunImpressions } from './first-screen/StartBand';
 import { presetLeadersForLaunch, type LoadedRunOptions, type TwinLaunch } from './first-screen/effectiveLaunch';
 import { QuickstartProgress, type Stage, type ActorProgress } from './QuickstartProgress';
 import { QuickstartResults } from './QuickstartResults';
@@ -102,6 +102,17 @@ export interface QuickstartViewProps {
   /** Forwarded to the InterventionDemoCard: the run's launch, with who pays
    *  read from the keys its request posts. */
   onInterventionLaunch?: (launch: TwinLaunch) => void;
+  /** False once the twin launched last is open on the server (its stream
+   *  names the run): from then the Run tab's row is free while the twin's
+   *  request is still out. A page that has left the twin's views keeps the
+   *  row locked until the run opens or the request settles. Unset, the row
+   *  stays locked until that request settles. */
+  twinOpening?: boolean;
+  /** Told true from Start's press on Simulation until its run opens or is
+   *  refused. A Start pressed while a twin shows keeps the twin's views until
+   *  then: App holds a twin's answer or failure that comes meanwhile where it
+   *  is, so the page stays where Start answers. */
+  onSimulationStarting?: (starting: boolean) => void;
   /** Fired the instant the user clicks Run inside InterventionDemoCard,
    *  before the fetch lands. App.tsx uses it to switch to SIM
    *  immediately so live SSE events from the run render in
@@ -166,14 +177,22 @@ function mapLaunchErrorToMessage(raw: string): string {
   return raw;
 }
 
-export function QuickstartView({ entry, section = 'simulation', onSection, sse, sessionId, onRunStarted, showsDigitalTwin = false, onInterventionResult, onInterventionLaunch, onInterventionStart, onInterventionError }: QuickstartViewProps) {
+export function QuickstartView({ entry, section = 'simulation', onSection, sse, sessionId, onRunStarted, showsDigitalTwin = false, onInterventionResult, onInterventionLaunch, onInterventionStart, onInterventionError, twinOpening, onSimulationStarting }: QuickstartViewProps) {
   const scenario = useScenarioContext();
   const { toast } = useToast();
   const [phase, setPhase] = useState<Phase>({ kind: 'input' });
+  // The first screen's views counted for this entry to Run. Kept here, past the
+  // screen itself: the screen a failed compile brings back counts none again,
+  // and leaving Run starts the count over, whatever the screen shows then.
+  const impressions = useRef<RunImpressions>(noRunImpressions());
+  useLayoutEffect(() => {
+    if (entry === null) impressions.current = noRunImpressions();
+  }, [entry]);
   // The tab row's parts: whether a launch is pending on either tab, which tab
   // holds a draft, the Simulation tab's run line, and whether the twin's tab
   // has opened, so its card loads the first time it is asked for.
   const [startPending, setStartPending] = useState(false);
+  useEffect(() => { onSimulationStarting?.(startPending); }, [startPending, onSimulationStarting]);
   const [twinPending, setTwinPending] = useState(false);
   const [simulationDraft, setSimulationDraft] = useState(false);
   // The twin's card loads when its tab first opens, so until then the row reads
@@ -629,7 +648,9 @@ export function QuickstartView({ entry, section = 'simulation', onSection, sse, 
         })
       : undefined;
 
-  const locked = startPending || twinPending || pastePending || phase.kind === 'progress';
+  // A twin's launch holds the row from its press until the server opens its
+  // run: a run started from either tab before then would be replaced by it.
+  const locked = startPending || (twinPending && twinOpening !== false) || pastePending || phase.kind === 'progress';
   const twinLine: RunSectionLine = { short: RUN_SECTION_NAMES.twin, whole: RUN_SECTION_NAMES.twin };
 
   return (
@@ -656,6 +677,8 @@ export function QuickstartView({ entry, section = 'simulation', onSection, sse, 
           onStarting={setStartPending}
           onDraft={setSimulationDraft}
           onRunLine={setSimulationLine}
+          shown={section === 'simulation'}
+          impressions={impressions}
         >
           {errorBanner && <p className={styles.errorBanner} role="alert">{errorBanner}</p>}
           <ReplayLastRunCTA />

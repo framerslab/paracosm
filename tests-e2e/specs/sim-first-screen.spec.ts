@@ -104,16 +104,22 @@
  *   lines. At 200 per cent text it scrolls inside its own height with Close
  *   in view.
  *
- * Other scenarios, Write your own scenario, the notes and the foot
+ * The scenario dropdown, Write your own scenario, the notes and the foot
  * (features 12 and 13):
- * - Under Start, one list of the server's scenarios: the bundled ones, then
- *   the visitor's own under Yours. A row shows the scenario's name and its
- *   departments, loads it with the page's reload, and never runs one. The
- *   row of the scenario above says On screen now and cannot be pressed.
- *   Show all opens the rest in place. A list or a row that did not load,
- *   and a choice made offline, say so beside a Try again key or the
- *   broken-link mark. A server with one scenario has no list.
- * - Write your own scenario keeps the paste form under the list. On a run
+ * - At the top of Run, under the scenario mark, one dropdown holds the
+ *   scenario's name, the page's h1: the phone's own select under 600 px and
+ *   a list under the control from 600 px that fills its width and scrolls
+ *   only up and down. It lists the server's scenarios, the bundled ones
+ *   first, then the visitor's own under Yours, each with its name and the
+ *   one line its server sends. Choosing one loads it with the page's
+ *   reload, keeps a typed draft and never runs one. Under the control the
+ *   scenario's prompt stands: the brief it was compiled from, else the
+ *   premise its file states, three lines on a phone and two at 1,440 px.
+ *   A clamped prompt is itself the key that reads it whole, with Read the
+ *   whole scenario on the line under its lines. A list or a switch that
+ *   did not load, and a choice made offline, say so beside a Try again key
+ *   or the broken-link mark. A server with one scenario has no control.
+ * - Write your own scenario keeps the paste form under Start. On a run
  *   on the host's keys it has no Actors slider and no dollar figure and its
  *   key reads Generate and run; at the day's limit it says so above that
  *   key and asks the server for nothing. A draft of 200 characters or more
@@ -135,8 +141,8 @@
  * - At 200 per cent text (every type size doubled, as a browser's text-only
  *   zoom does, in a 320 px window) nothing is cut and nothing scrolls
  *   sideways: the scenario line's sentences and figures wrap, the figures in
- *   one column; Start holds both of its lines; each row of Other scenarios
- *   holds its lines; the notes wrap; and the foot's row holds Privacy and a
+ *   one column; Start holds both of its lines; the dropdown and its prompt
+ *   hold their lines; the notes wrap; and the foot's row holds Privacy and a
  *   More links key, whose menu holds Docs, GitHub and npm.
  * - The pictures of the pull request: the whole Run tab at 390 and 1,440 px
  *   in both looks, ready, with no free run left and on the visitor's own key
@@ -389,8 +395,8 @@ screenTest('feature 3: shapes first, then the words with no jump', async ({ page
 
 screenTest('feature 3: never paints another scenario first', async ({ page }) => {
   await switchScenario(page, 'lunar-outpost');
-  // The screen's words, Other scenarios left out: once Lunar Outpost shows, that list
-  // names Mars Genesis as a scenario a press loads, which is no painting of it.
+  // The screen's words, the dropdown's choices left out: once Lunar Outpost shows, its
+  // select names Mars Genesis as a scenario to choose, which is no painting of it.
   await page.addInitScript(() => {
     const w = window as unknown as { marsPainted: boolean };
     w.marsPainted = false;
@@ -400,7 +406,7 @@ screenTest('feature 3: never paints another scenario first', async ({ page }) =>
       let words = '';
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-        if (!n.parentElement?.closest('[data-testid="other-scenarios"]')) words += n.textContent ?? '';
+        if (!n.parentElement?.closest('select, [role="listbox"]')) words += n.textContent ?? '';
       }
       if (words.includes('Mars Genesis')) w.marsPainted = true;
     }).observe(document, { subtree: true, childList: true, characterData: true });
@@ -3935,10 +3941,11 @@ screenTest('feature 11: layouts', async ({ page }) => {
   });
 });
 
-/* Other scenarios, Write your own scenario, the notes and the foot (features 12 and 13). */
+/* The scenario dropdown at the top of Run, Write your own scenario, the notes and the foot (features 12 and 13). */
 
 const MARS = 'mars-genesis';
 const LUNAR = 'lunar-outpost';
+const OCEAN = 'deep-ocean-station';
 const LOAD_FAILED = 'The other scenarios did not load.';
 const OFFLINE_ROW = 'You are offline. Choose it again when you are back online.';
 const NOTE_FICTIONAL = 'Leaders are fictional characters.';
@@ -3949,6 +3956,22 @@ const HELD = 'You have a draft scenario below. Run it there, or clear it to play
 const FOOT = '[data-testid="page-foot"]';
 /** 200 characters and more of a scenario brief, the least the paste form takes. */
 const DRAFT = 'A harbour town of four thousand people loses its ferry for a season. Two councils decide how to ration fuel, whom to send for help, and whether to open the old road through the hills before the storms come back.'.padEnd(220, '.');
+/** What the reader says its text is. */
+const FROM_FILE = 'The premise, as the scenario’s file states it.';
+const FROM_BRIEF = 'The brief this scenario was compiled from.';
+
+/** A bundled scenario's own words, read from its file: its name, its one line, the premise it states and its fiction note. */
+interface ScenarioWords {
+  name: string;
+  summary: string;
+  tagline: string;
+  fictionNote?: string;
+}
+const scenarioWords = (file: string): ScenarioWords =>
+  (JSON.parse(readFileSync(new URL(`../../scenarios/${file}`, import.meta.url), 'utf8')) as { labels: ScenarioWords }).labels;
+const MARS_WORDS = scenarioWords('mars.json');
+const LUNAR_WORDS = scenarioWords('lunar.json');
+const CORP_WORDS = scenarioWords('corporate-quarterly.json');
 
 /** One row of GET /scenarios. */
 interface ScenarioRow {
@@ -3961,6 +3984,7 @@ interface ScenarioRow {
   leaders?: string[];
   summary?: string;
   fictionNote?: string;
+  seedText?: string | null;
 }
 
 /** Answers GET /scenarios with the server's own answer after `change` has edited its rows. */
@@ -3975,8 +3999,7 @@ async function routeScenarios(page: Page, change: (rows: ScenarioRow[]) => Scena
 /**
  * How many scenarios the server lists: the ones it can run. `scenarios/` holds one
  * scenario file more, the Digital Twin's world, which is compiled when its run starts
- * and is never listed. More than the four rows a wide window shows, so Show all stands at
- * every width.
+ * and is never listed.
  */
 async function listedScenarios(page: Page): Promise<number> {
   const res = await page.request.get(`${SERVER}/scenarios`);
@@ -3986,18 +4009,55 @@ async function listedScenarios(page: Page): Promise<number> {
   return listed;
 }
 
-/** The parts of Other scenarios. */
-const otherParts = (root: Locator) => {
-  const part = root.getByTestId('other-scenarios');
+/**
+ * The scenario dropdown at the top of Run: its control (the phone's own
+ * select under 600 px, a key that opens a list from 600 px), the list, the
+ * prompt under it and the key that reads the prompt whole.
+ */
+const pickerParts = (root: Locator) => {
+  const part = root.getByTestId('scenario-picker');
   return {
     part,
-    heading: part.getByRole('heading', { level: 2, name: 'Other scenarios', exact: true }),
-    rows: part.getByTestId('scenario-row'),
-    row: (id: string) => part.locator(`[data-testid="scenario-row"][data-scenario="${id}"]`),
-    load: (name: string) => part.getByRole('button', { name: `Load ${name}`, exact: true }),
-    showAll: part.getByTestId('show-all'),
+    control: part.getByTestId('scenario-control'),
+    select: part.locator('select'),
+    key: part.getByRole('button', { name: /^Scenario: / }),
+    list: part.getByRole('listbox', { name: 'Scenarios', exact: true }),
+    option: (name: string) => part.getByRole('option', { name, exact: true }),
+    state: part.getByTestId('scenario-choice-state'),
+    prompt: root.getByTestId('scenario-prompt'),
+    promptText: root.getByTestId('scenario-prompt-text'),
+    /** The clamped prompt is the key: named by its words, the prompt then Read the whole scenario. */
+    readAll: root.getByRole('button', { name: /Read the whole scenario$/ }),
   };
 };
+
+/** The ids of the choices the dropdown lists, in order: the select's options on a phone, the list's options from 600 px. */
+const choiceIds = (choices: Locator): Promise<string[]> =>
+  choices.evaluateAll((els) => els.map((el) => (el instanceof HTMLOptionElement ? el.value : el.getAttribute('data-scenario') ?? '')));
+
+/** How many lines of a clamped block show: its height over its line height. */
+const linesShown = (part: Locator): Promise<number> => part.evaluate((el) =>
+  Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
+
+/**
+ * Where the prompt's key holds its parts: the key's box, the prompt's lines
+ * inside it, and the words Read the whole scenario on the line under them.
+ */
+const promptKeyParts = (root: Locator) => root.evaluate((el) => {
+  const key = el.querySelector('[data-testid="scenario-read-all"]');
+  const lines = el.querySelector('[data-testid="scenario-prompt"]');
+  const label = el.querySelector('[data-testid="scenario-read-all-label"]');
+  const rect = (part: Element | null) => {
+    const r = part?.getBoundingClientRect();
+    return r ? { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height } : null;
+  };
+  return {
+    holdsLines: !!key && !!lines && key.contains(lines),
+    holdsLabel: !!key && !!label && key.contains(label),
+    lines: rect(lines),
+    label: rect(label),
+  };
+});
 
 /** A part's words, the choices inside a menu left out: a sample scenario's own name is no figure of a run's cost. */
 const wordsOf = (part: Locator): Promise<string> => part.evaluate((el) => {
@@ -4006,13 +4066,7 @@ const wordsOf = (part: Locator): Promise<string> => part.evaluate((el) => {
   return (copy.textContent ?? '').replace(/\s+/g, ' ').trim();
 });
 
-/** How many rows stand across the list: the rows that share the first row's top. */
-const rowsAcross = (rows: Locator): Promise<number> => rows.evaluateAll((els) => {
-  const tops = els.map((el) => Math.round(el.getBoundingClientRect().top));
-  return tops.filter((top) => Math.abs(top - tops[0]) <= 2).length;
-});
-
-/** The POST /setup requests the page has sent: a row loads a scenario and never runs one. */
+/** The POST /setup requests the page has sent: choosing a scenario loads it and never runs one. */
 function countSetups(page: Page): () => number {
   let sent = 0;
   page.on('request', (request) => {
@@ -4021,222 +4075,228 @@ function countSetups(page: Page): () => number {
   return () => sent;
 }
 
-screenTest('feature 12: the list loads, never runs', async ({ page }) => {
+screenTest('feature 12: a scenario dropdown at the top of Run, with the scenario’s prompt under it', async ({ page }) => {
   test.setTimeout(300_000);
   const setups = countSetups(page);
-  // Every scenario the server lists has a row; Show all counts the ones a press can load, all but the one on screen.
   const listed = await listedScenarios(page);
 
-  // Feature 12, QA steps 5, 13, 15, 16 and 20: the rows under the heading.
-  for (const [size, shown] of [[PHONE, 3], [WIDE, 4]] as const) {
-    await test.step(`the rows at ${size.width} in the dark look`, async () => {
-      // The list's request is held: three row shapes stand under the heading until it answers.
-      const held = gate();
-      await page.route('**/scenarios', async (route: Route) => {
-        const response = await route.fetch();
-        await held.opened;
-        await route.fulfill({ response });
-      });
-      const root = await openReadyAt(page, '/sim', size, 'dark');
-      const { part, heading, rows, row, load, showAll } = otherParts(root);
-      await expect(heading).toBeVisible();
-      await expect(part.locator('[data-shape]')).toHaveCount(3);
-      await expect(rows).toHaveCount(0);
-      held.open();
+  for (const size of [PHONE, WIDE]) {
+    for (const look of LOOKS) {
+      await test.step(`${size.width} in the ${look} look`, async () => {
+        const root = await openReadyAt(page, '/sim', size, look);
+        const { part, control, select, key, list, option, prompt, promptText, readAll } = pickerParts(root);
 
-      // The rows start with Lunar Outpost, each with its name and its departments as a free run uses them.
-      await expect(rows).toHaveCount(shown);
-      await expect(part.locator('[data-shape]')).toHaveCount(0);
-      // Unrouted once the held answer is on the page: an unroute while its handler waits sends the request on without it.
-      await page.unroute('**/scenarios');
-      await expect(rows.first()).toHaveAttribute('data-scenario', LUNAR);
-      await expect(rows.first().getByTestId('row-name')).toHaveText('Lunar Outpost');
-      await expect(rows.first().getByTestId('row-figures')).toHaveText('6 turns · 3 departments');
-      await expect(load('Lunar Outpost')).toBeVisible();
-      expect((await styleOf(rows.first().getByTestId('row-name'))).size).toBe(18);
-      expect((await styleOf(rows.first().getByTestId('row-figures'))).size).toBe(15);
-      if (size === PHONE) expect((await box(rows.first())).height).toBeGreaterThanOrEqual(80);
-      // No row holds a picture, and no row runs a scenario.
-      await expect(part.locator('img, canvas, svg:not([aria-hidden="true"])')).toHaveCount(0);
-      await expect(part.getByRole('button', { name: /^\W*(start|run|launch)\b/i })).toHaveCount(0);
+        // At the top of Run: right under the scenario mark, holding the page's one h1, above everything else on the screen.
+        await expect(part).toBeVisible();
+        await expect(part.getByRole('heading', { level: 1, name: 'Mars Genesis', exact: true })).toBeVisible();
+        await expect(page.locator('h1')).toHaveCount(1);
+        const [screen, picker, mark] = await Promise.all([box(root), box(part), box(root.getByTestId('scenario-mark'))]);
+        expect(picker.y).toBeGreaterThanOrEqual(mark.y + mark.height - 1);
+        expect(picker.y - screen.y, 'the dropdown stands at the top of Run').toBeLessThan(120);
+        for (const below of ['shared-colony', 'leaders', 'write-your-own']) {
+          expect((await box(root.getByTestId(below))).y, `the dropdown stands above ${below}`).toBeGreaterThan(picker.y);
+        }
+        const controlBox = await box(control);
+        expect(controlBox.height).toBeGreaterThanOrEqual(44);
 
-      // The scenario above has its row in the list, in its place: it says so and cannot be pressed.
-      const onScreen = row(MARS);
-      await expect(onScreen.getByTestId('row-state')).toHaveText('On screen now');
-      await expect(onScreen.getByRole('button')).toHaveCount(0);
-      await expect(onScreen).toContainText('Mars Genesis, on screen now, unavailable');
+        if (size === PHONE) {
+          // A phone gets its own select: every scenario the server lists, Lunar Outpost, Mars Genesis and
+          // Deep Ocean Station first, each with its name and its one line, covering the whole control.
+          await expect(key).toHaveCount(0);
+          await expect(select).toHaveAccessibleName('Scenario');
+          await expect(select).toHaveValue(MARS);
+          await expect(select.locator('option')).toHaveCount(listed);
+          expect((await choiceIds(select.locator('option'))).slice(0, 3)).toEqual([LUNAR, MARS, OCEAN]);
+          await expect(select.locator(`option[value="${LUNAR}"]`)).toHaveText(`${LUNAR_WORDS.name} · ${LUNAR_WORDS.summary}`);
+          const native = await box(select);
+          expect(Math.abs(native.width - controlBox.width)).toBeLessThanOrEqual(1);
+          expect(native.height).toBeGreaterThanOrEqual(44);
+        } else {
+          // From 600 px a key opens a list under the control that fills its width and scrolls only up and down.
+          await expect(select).toHaveCount(0);
+          await expect(key).toHaveAccessibleName('Scenario: Mars Genesis');
+          await expect(key).toHaveAttribute('aria-haspopup', 'listbox');
+          await expect(key).toHaveAttribute('aria-expanded', 'false');
+          await expect(list).toHaveCount(0);
+          await key.click();
+          await expect(key).toHaveAttribute('aria-expanded', 'true');
+          await expect(list).toBeVisible();
+          await expect(list.getByRole('option')).toHaveCount(listed);
+          expect((await choiceIds(list.getByRole('option'))).slice(0, 3)).toEqual([LUNAR, MARS, OCEAN]);
+          await expect(option('Mars Genesis')).toHaveAttribute('aria-selected', 'true');
+          await expect(option('Lunar Outpost')).toHaveAttribute('aria-selected', 'false');
+          await expect(option('Lunar Outpost')).toHaveAccessibleDescription(LUNAR_WORDS.summary);
+          await expect(option('Lunar Outpost').getByTestId('option-line')).toHaveText(LUNAR_WORDS.summary);
+          expect((await styleOf(option('Lunar Outpost').getByTestId('option-name'))).size).toBe(18);
+          expect((await styleOf(option('Lunar Outpost').getByTestId('option-line'))).size).toBe(15);
+          const popover = await box(list);
+          expect(Math.abs(popover.width - controlBox.width), 'the list fills the control’s width').toBeLessThanOrEqual(1);
+          expect(popover.y).toBeGreaterThanOrEqual(controlBox.y + controlBox.height - 1);
+          const scroll = await list.evaluate((el) => ({ sideways: el.scrollWidth - el.clientWidth, x: getComputedStyle(el).overflowX, y: getComputedStyle(el).overflowY }));
+          expect(scroll.sideways, 'the list never scrolls sideways').toBeLessThanOrEqual(0);
+          expect(scroll.x).toBe('hidden');
+          expect(scroll.y).toBe('auto');
+          for (const each of await list.getByRole('option').all()) expect((await box(each)).height).toBeGreaterThanOrEqual(44);
+          expect.soft(await measureReadability(page, '[data-testid="scenario-picker"]'), 'the open list').toEqual([]);
+          await picture(page, `run-scenario-dropdown-open-${size.width}-${look}`);
+          await page.keyboard.press('Escape');
+          await expect(list).toHaveCount(0);
+          await expect(key).toBeFocused();
+          await expect(key).toHaveAttribute('aria-expanded', 'false');
+        }
 
-      // Show all opens the rest in place, counted as the scenarios a press can load, then reads Show fewer.
-      await expect(showAll).toHaveText(`Show all ${listed - 1}`);
-      const key = await box(showAll);
-      expect(key.height).toBeGreaterThanOrEqual(44);
-      expect(key.width).toBeGreaterThanOrEqual(120);
-      await showAll.click();
-      await expect(rows).toHaveCount(listed);
-      await expect(showAll).toHaveText('Show fewer');
-      await expect(part.getByRole('button', { name: /^Load /, disabled: false })).toHaveCount(listed - 1);
-      await picture(page, `other-scenarios-all-${size.width}-dark`);
-      await showAll.click();
-      await expect(rows).toHaveCount(shown);
-      await expect(showAll).toHaveText(`Show all ${listed - 1}`);
-
-      // From the header down to the end of the list: no Actors slider, no search field, no source filter, no sort select.
-      const controls = await root.evaluate((el) => {
-        const list = el.querySelector('[data-testid="other-scenarios"]');
-        return Array.from(el.querySelectorAll('input[type="range"], input[type="search"], select'))
-          .filter((control) => list && (list.contains(control) || (control.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0)).length;
-      });
-      expect(controls).toBe(0);
-      await expectNoSidewaysScroll(page, root);
-      await part.scrollIntoViewIfNeeded();
-      await picture(page, `other-scenarios-${size.width}-dark`);
-    });
-  }
-
-  // Feature 12, QA steps 11 and 20: one, two, three and four across; four shown before Show all at 600 and 1,440 px.
-  for (const look of LOOKS) {
-    for (const [width, across, shown] of [[320, 1, 3], [600, 2, 4], [1100, 3, 3], [1440, 4, 4]] as const) {
-      await test.step(`${across} across at ${width} in the ${look} look`, async () => {
-        const root = await openReadyAt(page, '/sim', sizeAt(width), look);
-        const { rows, showAll } = otherParts(root);
-        await expect(rows).toHaveCount(shown);
-        await showAll.click();
-        await expect(rows).toHaveCount(listed);
-        expect(await rowsAcross(rows)).toBe(across);
+        // Under the control, always: the scenario's prompt as its file states it, in the reading face at 18 px,
+        // three lines on a phone and two at 1,440 px. The clamped prompt is itself the key that reads it whole,
+        // its lines and, on the line under them, Read the whole scenario.
+        await expect(promptText).toHaveText(MARS_WORDS.tagline);
+        const words = await prompt.evaluate((el) => {
+          const cs = getComputedStyle(el);
+          return { size: parseFloat(cs.fontSize), lineHeight: parseFloat(cs.lineHeight), face: cs.fontFamily };
+        });
+        expect(words.size).toBe(18);
+        expect(words.lineHeight / words.size).toBeGreaterThanOrEqual(1.5);
+        expect(words.face).toContain('Inter');
+        expect(await linesShown(prompt)).toBe(size === PHONE ? 3 : 2);
+        const shown = await box(prompt);
+        expect(shown.y).toBeGreaterThanOrEqual(controlBox.y + controlBox.height - 1);
+        await expect(readAll).toBeVisible();
+        const readKey = await box(readAll);
+        expect(readKey.height).toBeGreaterThanOrEqual(44);
+        const held = await promptKeyParts(root);
+        expect(held.holdsLines, 'the key holds the prompt’s lines').toBe(true);
+        expect(held.holdsLabel, 'the key holds its words').toBe(true);
+        expect(held.label!.top, 'Read the whole scenario stands under the prompt’s lines').toBeGreaterThanOrEqual(held.lines!.bottom - 1);
+        expect(held.label!.height).toBeGreaterThanOrEqual(44);
+        expect((await styleOf(root.getByTestId('scenario-read-all-label'))).size).toBe(15);
+        expect.soft(await measureReadability(page, '[data-testid="scenario-picker"]'), 'the dropdown and the prompt').toEqual([]);
+        expect.soft(await rowsOnOneRow(page)).toEqual([]);
         await expectNoSidewaysScroll(page, root);
+        await picture(page, `run-scenario-dropdown-${size.width}-${look}`);
+
+        // Read the whole scenario opens the prompt's full text, and Escape gives the key its focus back.
+        await readAll.click();
+        const reader = page.getByRole('dialog', { name: 'Mars Genesis', exact: true });
+        await expect(reader).toBeVisible();
+        await expect(reader.getByTestId('scenario-reader-source')).toHaveText(FROM_FILE);
+        await expect(reader.getByTestId('scenario-reader-text')).toHaveText(MARS_WORDS.tagline);
+        expect((await styleOf(reader.getByTestId('scenario-reader-text'))).size).toBe(18);
+        expect((await box(reader.getByRole('button', { name: 'Close', exact: true }))).height).toBeGreaterThanOrEqual(44);
+        await picture(page, `run-scenario-reader-${size.width}-${look}`);
+        await page.keyboard.press('Escape');
+        await expect(reader).toBeHidden();
+        await expect(readAll).toBeFocused();
       });
     }
   }
+  expect(setups(), 'no run has started').toBe(0);
+});
 
-  // Feature 12, QA steps 3, 4 and 12: a row loads its scenario, by keyboard, and runs nothing.
-  await test.step('Enter on the Lunar Outpost row loads it, 1440 in the dark look', async () => {
+screenTest('feature 12: choosing a scenario in the dropdown puts it on screen and keeps a draft', async ({ page }) => {
+  test.setTimeout(240_000);
+  const setups = countSetups(page);
+  const BRIEF = 'A harbour town loses its ferry for a season.';
+  const seed = (root: Locator) => root.getByTestId('write-your-own').locator('[data-quickstart-seed]');
+
+  await test.step('by keyboard at 1440 in the dark look', async () => {
     const root = await openReadyAt(page, '/sim', WIDE, 'dark');
-    const { rows, row, load } = otherParts(root);
-    // The switch is held, so the row's loading words stay to be read.
+    const { part, key, list, option, state, promptText } = pickerParts(root);
+    // The old list under Start is gone: the dropdown is the one way to choose a scenario on Run.
+    await expect(root.getByTestId('other-scenarios')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Other scenarios' })).toHaveCount(0);
+    await expect(root.getByTestId('scenario-row')).toHaveCount(0);
+    await expect(root.getByRole('button', { name: /^Load / })).toHaveCount(0);
+    await seed(root).fill(BRIEF);
+
+    // The key opens the list on the scenario on screen; an arrow moves, Enter chooses.
+    await expect(part).toHaveAttribute('data-choices', 'many');
     const held = gate();
     await page.route('**/scenario/switch', async (route: Route) => {
       await held.opened;
       await route.continue();
     });
-    await load('Lunar Outpost').focus();
+    await key.focus();
     await page.keyboard.press('Enter');
-    await expect(row(LUNAR).getByRole('status')).toHaveText('Loading Lunar Outpost…');
-    // While it loads, no other row takes a press.
-    await expect(otherParts(root).part.getByRole('button', { name: /^Load /, disabled: false })).toHaveCount(0);
-    await picture(page, 'other-scenarios-loading-1440-dark');
-    // Let the scenario answer arrive before the shared payer read, so
-    // the scenario is known while the heading is still a loading shape.
-    const payerRead = gate();
-    await page.route('**/admin-config', async (route: Route) => {
-      await payerRead.opened;
-      await route.continue();
-    });
+    await expect(list).toBeFocused();
+    await expect(list).toHaveAttribute('aria-activedescendant', (await option('Mars Genesis').getAttribute('id')) ?? 'mars');
+    await page.keyboard.press('ArrowUp');
+    await expect(list).toHaveAttribute('aria-activedescendant', (await option('Lunar Outpost').getAttribute('id')) ?? 'lunar');
+    await page.keyboard.press('Enter');
+    await expect(list).toHaveCount(0);
+    await expect(state.getByRole('status')).toHaveText('Loading Lunar Outpost…');
     const reloaded = page.waitForEvent('load');
     held.open();
     try {
       await reloaded;
-      await expect(row(LUNAR).getByTestId('row-state')).toHaveText('On screen now');
-      await expect(root.getByTestId('scenario-line')).toHaveAttribute('aria-busy', 'true');
     } finally {
-      payerRead.open();
-      await page.unroute('**/admin-config');
       await page.unroute('**/scenario/switch');
     }
 
-    // The page loads again at its top with that scenario: its name, its two leaders and its turns on Start.
+    // The page loads again with Lunar Outpost on screen: its name takes focus, and its prompt, its leaders and the draft stand.
     const heading = root.getByRole('heading', { level: 1, name: 'Lunar Outpost', exact: true });
     await expect(heading).toBeVisible();
     await expect(heading).toBeFocused();
-    const leaders = root.getByTestId('leaders');
-    await expect(leaders).toContainText('Commander Sarah Lindgren');
-    await expect(leaders).toContainText('Commander Raj Patel');
-    await expect(startParts(root).key).toHaveAccessibleName('Start Lunar Outpost: 6 turns, about 3 and a half minutes');
-    expect(setups(), 'no run has started').toBe(0);
-
-    // Its row now says it is on screen and cannot be pressed, and Mars Genesis can be loaded.
-    await expect(rows.first()).toHaveAttribute('data-scenario', LUNAR);
-    await expect(row(LUNAR).getByTestId('row-state')).toHaveText('On screen now');
-    await expect(row(LUNAR).getByRole('button')).toHaveCount(0);
-    await expect(row(LUNAR)).toContainText('Lunar Outpost, on screen now, unavailable');
-    await expect(load('Mars Genesis')).toBeEnabled();
-    await picture(page, 'other-scenarios-lunar-on-screen-1440-dark');
-  });
-
-  // Feature 12, QA step 10: with the day's free run used, a row still loads its scenario, and the limit is said for it.
-  await routeNoRunLeft(page);
-  for (const look of LOOKS) {
-    await test.step(`no free run left, 390 in the ${look} look`, async () => {
-      const from = look === 'light' ? 'Lunar Outpost' : 'Mars Genesis';
-      const to = look === 'light' ? 'Mars Genesis' : 'Lunar Outpost';
-      const root = await openReadyAt(page, '/sim', PHONE, look, from);
-      await expect(root.getByTestId('at-limit-reset')).toBeVisible();
-      const reloaded = page.waitForEvent('load');
-      await otherParts(root).load(to).click();
-      await reloaded;
-      await expect(root.getByRole('heading', { level: 1, name: to, exact: true })).toBeVisible();
-      await expect(root.getByTestId('at-limit-reset')).toBeVisible();
-      await expect(root.getByTestId('scenario-sentences')).not.toContainText('Press Start');
-    });
-  }
-  await page.unroute('**/rate-limit');
-  expect(setups(), 'no run has started').toBe(0);
-
-  // Feature 12, QA steps 7 and 21: scenarios compiled in this browser are listed after the bundled ones under Yours, five of them.
-  await switchScenario(page, MARS);
-  const mine = Array.from({ length: 5 }, (_, i) => ({ id: `my-scenario-${i + 1}`, name: `Harbour Town ${i + 1}`, description: 'Compiled', departments: 4, source: 'compiled' }));
-  await routeScenarios(page, (listed) => [...mine, ...listed]);
-  for (const size of [PHONE, WIDE]) {
-    await test.step(`the bundled rows and five of Yours, ${size.width} in the dark look`, async () => {
-      const root = await openReadyAt(page, '/sim', size, 'dark');
-      const { part, rows, showAll } = otherParts(root);
-      await expect(showAll).toHaveText(`Show all ${listed + mine.length - 1}`);
-      await expect(part.getByRole('heading', { level: 3, name: 'Yours', exact: true })).toHaveCount(0);
-      await showAll.click();
-      await expect(rows).toHaveCount(listed + mine.length);
-      // The bundled ones first, in their order, then Yours in theirs.
-      const ids = await rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-scenario')));
-      expect(ids.slice(0, 2)).toEqual([LUNAR, MARS]);
-      expect(ids.slice(listed)).toEqual(mine.map((scenario) => scenario.id));
-      const yours = part.getByRole('heading', { level: 3, name: 'Yours', exact: true });
-      await expect(yours).toBeVisible();
-      const [yoursBox, lastBundled, firstMine] = await Promise.all([box(yours), box(rows.nth(listed - 1)), box(rows.nth(listed))]);
-      expect(yoursBox.y).toBeGreaterThanOrEqual(lastBundled.y + lastBundled.height - 1);
-      expect(firstMine.y).toBeGreaterThanOrEqual(yoursBox.y + yoursBox.height - 1);
-      await expect(rows.nth(listed).getByTestId('row-figures')).toHaveText('3 departments');
-      await expectNoSidewaysScroll(page, root);
-      await picture(page, `other-scenarios-yours-${size.width}-dark`);
-    });
-  }
-
-  // A scenario of Yours keeps its details, where a compiled scenario is renamed and deleted: they open from its row, and run nothing.
-  await test.step('a row of Yours opens its details, 1440 in the dark look', async () => {
-    const root = await openReadyAt(page, '/sim', WIDE, 'dark');
-    const { part, showAll } = otherParts(root);
-    await showAll.click();
-    await expect(part.getByRole('button', { name: /^View detail for /, disabled: false })).toHaveCount(5);
-    await part.getByRole('button', { name: 'View detail for Harbour Town 1', exact: true }).click();
-    const details = page.getByRole('dialog', { name: 'Scenario detail: Harbour Town 1' });
-    await expect(details).toBeVisible();
-    await expect(details.getByRole('button', { name: /^\W*(start|run|launch)\b/i })).toHaveCount(0);
-    await expect(details.locator('input[type="range"]')).toHaveCount(0);
+    await expect(key).toHaveAccessibleName('Scenario: Lunar Outpost');
+    await expect(promptText).toHaveText(LUNAR_WORDS.tagline);
+    await expect(root.getByTestId('leaders')).toContainText('Commander Sarah Lindgren');
+    await expect(seed(root)).toHaveValue(BRIEF);
+    await expect(part).toHaveAttribute('data-choices', 'many');
+    await key.click();
+    await expect(option('Lunar Outpost')).toHaveAttribute('aria-selected', 'true');
     await page.keyboard.press('Escape');
-    await expect(details).toHaveCount(0);
-    expect(setups(), 'no run has started').toBe(0);
+
+    // The Run tab's row names it, and the Digital twin tab and back keep it.
+    await expect(page.getByTestId('run-section-line')).toContainText('Lunar Outpost');
+    await page.getByRole('tab', { name: /^Digital twin/ }).click();
+    await page.getByRole('tab', { name: /^Simulation/ }).click();
+    await expect(heading).toBeVisible();
+    await expect(promptText).toHaveText(LUNAR_WORDS.tagline);
+    await expect(page.getByTestId('run-section-line')).toContainText('Lunar Outpost');
   });
+
+  await test.step('by the phone’s select at 390 in the light look', async () => {
+    const root = await openReadyAt(page, '/sim', PHONE, 'light', 'Lunar Outpost');
+    const { select, promptText } = pickerParts(root);
+    await expect(select).toHaveValue(LUNAR);
+    const reloaded = page.waitForEvent('load');
+    await select.selectOption(MARS);
+    await reloaded;
+    const heading = root.getByRole('heading', { level: 1, name: 'Mars Genesis', exact: true });
+    await expect(heading).toBeVisible();
+    await expect(heading).toBeFocused();
+    await expect(select).toHaveValue(MARS);
+    await expect(promptText).toHaveText(MARS_WORDS.tagline);
+    await expect(seed(root)).toHaveValue(BRIEF);
+  });
+
+  // With the day's free run used, the dropdown still loads a scenario, and the limit is said for it.
+  await routeNoRunLeft(page);
+  await test.step('no free run left, 390 in the dark look', async () => {
+    const root = await openReadyAt(page, '/sim', PHONE, 'dark');
+    await expect(root.getByTestId('at-limit-reset')).toBeVisible();
+    const reloaded = page.waitForEvent('load');
+    await pickerParts(root).select.selectOption(LUNAR);
+    await reloaded;
+    await expect(root.getByRole('heading', { level: 1, name: 'Lunar Outpost', exact: true })).toBeVisible();
+    await expect(root.getByTestId('at-limit-reset')).toBeVisible();
+    await expect(root.getByTestId('scenario-sentences')).not.toContainText('Press Start');
+  });
+  await page.unroute('**/rate-limit');
+  await switchScenario(page, MARS);
+  expect(setups(), 'choosing a scenario runs nothing').toBe(0);
 });
 
-screenTest('feature 12: failures', async ({ page, context }) => {
+screenTest('feature 12: the dropdown when the list or a switch fails, offline, and with one scenario', async ({ page, context }) => {
   test.setTimeout(240_000);
   const setups = countSetups(page);
   const listed = await listedScenarios(page);
 
-  // Feature 12, QA step 8: the list did not load; the first screen above works.
+  // The list did not load: the scenario on screen and its prompt stand, and Try again asks once more.
   for (const look of LOOKS) {
     await test.step(`the list did not load, 390 in the ${look} look`, async () => {
       await page.route('**/scenarios', (route: Route) => route.abort('failed'));
       const root = await openReadyAt(page, '/sim', PHONE, look);
-      const { part, heading, rows } = otherParts(root);
-      await expect(heading).toBeVisible();
+      const { part, select, promptText } = pickerParts(root);
+      await expect(promptText).toHaveText(MARS_WORDS.tagline);
       const failed = part.getByTestId('scenarios-failed');
       await expect(failed.getByRole('status')).toHaveText(LOAD_FAILED);
       await expect(failed.locator('[data-mark="broken-link"]')).toBeVisible();
@@ -4244,40 +4304,37 @@ screenTest('feature 12: failures', async ({ page, context }) => {
       const key = await box(again);
       expect(key.height).toBeGreaterThanOrEqual(44);
       expect(key.width).toBeGreaterThanOrEqual(96);
-      await expect(rows).toHaveCount(0);
+      await expect(select).toBeDisabled();
       await expect(activeStart(root)).toHaveCount(1);
-      await failed.scrollIntoViewIfNeeded();
-      await picture(page, `other-scenarios-did-not-load-390-${look}`);
+      await picture(page, `run-scenario-dropdown-did-not-load-390-${look}`);
 
-      // Try again asks once more, and the rows arrive.
       await page.unroute('**/scenarios');
       await again.click();
-      await expect(rows).toHaveCount(3);
       await expect(failed).toHaveCount(0);
+      await expect(select).toBeEnabled();
+      await expect(select.locator('option')).toHaveCount(listed);
     });
   }
 
-  // Feature 12, QA step 17: a switch that fails is said on its own row; every other row can be pressed.
+  // A switch that fails is said under the control, which keeps the scenario on screen; Try again loads it.
   for (const look of LOOKS) {
-    await test.step(`a row did not load, 390 in the ${look} look`, async () => {
+    await test.step(`a switch did not go through, 390 in the ${look} look`, async () => {
       await page.route('**/scenario/switch', (route: Route) => route.abort('failed'));
       const root = await openReadyAt(page, '/sim', PHONE, look);
-      const { part, row, load, showAll } = otherParts(root);
-      await showAll.click();
-      await load('Lunar Outpost').click();
-      await expect(row(LUNAR).getByRole('status')).toHaveText('Lunar Outpost did not load.');
-      const again = row(LUNAR).getByRole('button', { name: 'Try again', exact: true });
+      const { select, state } = pickerParts(root);
+      await expect(select).toBeEnabled();
+      await select.selectOption(LUNAR);
+      await expect(state.getByRole('status')).toHaveText('Lunar Outpost did not load.');
+      await expect(state.locator('[data-mark="broken-link"]')).toBeVisible();
+      const again = state.getByRole('button', { name: 'Try again', exact: true });
       const key = await box(again);
       expect(key.height).toBeGreaterThanOrEqual(44);
       expect(key.width).toBeGreaterThanOrEqual(96);
-      // Every other scenario can still be loaded, and the scenario above is as it was.
-      await expect(part.getByRole('button', { name: /^Load /, disabled: false })).toHaveCount(listed - 2);
       await expect(root.getByRole('heading', { level: 1, name: 'Mars Genesis', exact: true })).toBeVisible();
+      await expect(select).toHaveValue(MARS);
       await expect(activeStart(root)).toHaveCount(1);
-      await row(LUNAR).scrollIntoViewIfNeeded();
-      await picture(page, `other-scenarios-row-did-not-load-390-${look}`);
+      await picture(page, `run-scenario-dropdown-switch-failed-390-${look}`);
 
-      // Unblocked, Try again loads it.
       await page.unroute('**/scenario/switch');
       const reloaded = page.waitForEvent('load');
       await again.click();
@@ -4287,20 +4344,19 @@ screenTest('feature 12: failures', async ({ page, context }) => {
     });
   }
 
-  // Feature 12, QA step 9: offline, the rows stay, and choosing one says why nothing loads.
+  // Offline, choosing a scenario says why nothing loads, and the scenario on screen stays.
   for (const look of LOOKS) {
     await test.step(`offline, 390 in the ${look} look`, async () => {
       const root = await openReadyAt(page, '/sim', PHONE, look);
-      const { rows, row, load } = otherParts(root);
-      await expect(rows).toHaveCount(3);
+      const { select, state } = pickerParts(root);
+      await expect(select.locator('option')).toHaveCount(listed);
       await context.setOffline(true);
       try {
-        await load('Lunar Outpost').click();
-        await expect(row(LUNAR).getByRole('status')).toHaveText(OFFLINE_ROW);
-        await expect(row(LUNAR).locator('[data-mark="broken-link"]')).toBeVisible();
-        await expect(rows).toHaveCount(3);
-        await row(LUNAR).scrollIntoViewIfNeeded();
-        await picture(page, `other-scenarios-offline-390-${look}`);
+        await select.selectOption(LUNAR);
+        await expect(state.getByRole('status')).toHaveText(OFFLINE_ROW);
+        await expect(state.locator('[data-mark="broken-link"]')).toBeVisible();
+        await expect(select).toHaveValue(MARS);
+        await picture(page, `run-scenario-dropdown-offline-390-${look}`);
       } finally {
         await context.setOffline(false);
       }
@@ -4308,17 +4364,190 @@ screenTest('feature 12: failures', async ({ page, context }) => {
     });
   }
 
-  // Feature 12, QA step 19: a server with one scenario shows no heading and no list.
-  await routeScenarios(page, (listed) => listed.filter((scenario) => scenario.id === MARS));
+  // A server with one scenario has nothing to choose: the name and the prompt stand with no control.
+  await routeScenarios(page, (rows) => rows.filter((row) => row.id === MARS));
   for (const size of [PHONE, WIDE]) {
     await test.step(`one scenario, ${size.width} in the dark look`, async () => {
       const root = await openReadyAt(page, '/sim', size, 'dark');
-      await expect(root.getByTestId('write-your-own')).toBeVisible();
-      await expect(root.getByRole('heading', { name: 'Other scenarios' })).toHaveCount(0);
-      await expect(otherParts(root).rows).toHaveCount(0);
+      const { part, select, key, promptText } = pickerParts(root);
+      await expect(part).toHaveAttribute('data-choices', 'one');
+      await expect(select).toHaveCount(0);
+      await expect(key).toHaveCount(0);
+      await expect(root.getByRole('heading', { level: 1, name: 'Mars Genesis', exact: true })).toBeVisible();
+      await expect(promptText).toHaveText(MARS_WORDS.tagline);
     });
   }
+  await page.unroute('**/scenarios');
   expect(setups(), 'no run has started').toBe(0);
+});
+
+screenTest('feature 12: the prompt is a compiled scenario’s brief, Yours follow the bundled scenarios, and a fiction note stands under the prompt', async ({ page }) => {
+  test.setTimeout(180_000);
+  const listed = await listedScenarios(page);
+  const mine = Array.from({ length: 5 }, (_, i) => ({ id: `my-scenario-${i + 1}`, name: `Harbour Town ${i + 1}`, description: 'Compiled', departments: 4, source: 'compiled' }));
+  await routeScenarios(page, (rows) => [...mine, ...rows.map((row) => (row.id === MARS ? { ...row, seedText: DRAFT } : row))]);
+
+  await test.step('1440 in the dark look', async () => {
+    const root = await openReadyAt(page, '/sim', WIDE, 'dark');
+    const { key, list, option, promptText, readAll } = pickerParts(root);
+    // A scenario with the brief it was compiled from shows that brief, and the reader says so.
+    await expect(promptText).toHaveText(DRAFT);
+    await readAll.click();
+    const reader = page.getByRole('dialog', { name: 'Mars Genesis', exact: true });
+    await expect(reader.getByTestId('scenario-reader-source')).toHaveText(FROM_BRIEF);
+    await expect(reader.getByTestId('scenario-reader-text')).toHaveText(DRAFT);
+    await page.keyboard.press('Escape');
+    await expect(reader).toBeHidden();
+
+    // The bundled scenarios first, in their order, then the visitor's own under Yours, in theirs.
+    await key.click();
+    await expect(list.getByRole('option')).toHaveCount(listed + mine.length);
+    const ids = await choiceIds(list.getByRole('option'));
+    expect(ids.slice(0, 2)).toEqual([LUNAR, MARS]);
+    expect(ids.slice(listed)).toEqual(mine.map((scenario) => scenario.id));
+    const yours = list.getByRole('group', { name: 'Yours', exact: true });
+    await expect(yours.getByRole('option')).toHaveCount(mine.length);
+    // A row the server sends no one line for shows its name alone: nothing is written in its place.
+    await expect(option('Harbour Town 1')).toBeVisible();
+    await expect(option('Harbour Town 1').getByTestId('option-line')).toHaveCount(0);
+    await picture(page, 'run-scenario-dropdown-yours-1440-dark');
+    await page.keyboard.press('Escape');
+    await expect(list).toHaveCount(0);
+  });
+
+  await test.step('390 in the dark look', async () => {
+    const root = await openReadyAt(page, '/sim', PHONE, 'dark');
+    const { select } = pickerParts(root);
+    await expect(select.locator('option')).toHaveCount(listed + mine.length);
+    await expect(select.locator('optgroup[label="Yours"] option')).toHaveCount(mine.length);
+    await expect(select.locator('option[value="my-scenario-1"]')).toHaveText('Harbour Town 1');
+  });
+  await page.unroute('**/scenarios');
+
+  await test.step('a fiction note, 390 in the light look', async () => {
+    await switchScenario(page, 'corporate-quarterly');
+    const root = await openReadyAt(page, '/sim', PHONE, 'light', CORP_WORDS.name);
+    await expect(pickerParts(root).promptText).toHaveText(CORP_WORDS.tagline);
+    await expect(root.getByTestId('scenario-fiction-note')).toHaveText(CORP_WORDS.fictionNote ?? 'Fiction. Not financial advice.');
+    expect((await styleOf(root.getByTestId('scenario-fiction-note'))).size).toBe(15);
+    await switchScenario(page, MARS);
+  });
+});
+
+screenTest('feature 12: a long unbroken name, a reopened list’s typing, a change of width with the list open, a scenario of Yours that states no premise, and a clamped prompt cut at the side', async ({ page }) => {
+  test.setTimeout(240_000);
+
+  await test.step('a 100-character name with no space stays inside the control, the chevron on its last line, 390 in the dark look', async () => {
+    const LONG = 'Outpost'.repeat(15).slice(0, 100);
+    await routeScenario(page, (scenario) => { scenario.labels.name = LONG; });
+    const root = await openReadyAt(page, '/sim', PHONE, 'dark', LONG);
+    const edges = await pickerParts(root).control.evaluate((el) => {
+      const heading = el.querySelector('h1') as HTMLElement;
+      const chevron = heading.querySelector('svg') as SVGElement;
+      const walker = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
+      let text: Text | null = null;
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) if ((node.textContent ?? '').length) text = node as Text;
+      const range = document.createRange();
+      range.setStart(text as Text, (text as Text).length - 1);
+      range.setEnd(text as Text, (text as Text).length);
+      const last = range.getBoundingClientRect();
+      const mark = chevron.getBoundingClientRect();
+      return {
+        control: el.getBoundingClientRect().right,
+        sideways: heading.scrollWidth - heading.clientWidth,
+        chevron: mark.right,
+        apart: Math.abs((mark.top + mark.bottom) / 2 - (last.top + last.bottom) / 2),
+        lineHeight: last.height,
+      };
+    });
+    expect(edges.sideways, 'the name never runs past its heading').toBeLessThanOrEqual(1);
+    expect(edges.chevron, 'the chevron stays inside the control').toBeLessThanOrEqual(edges.control + 1);
+    expect(edges.apart, 'the chevron stands on the name’s last line').toBeLessThan(edges.lineHeight / 2);
+    await page.unroute('**/scenario');
+  });
+
+  await test.step('a list opened again at once starts its typing afresh, 1440 in the dark look', async () => {
+    const root = await openReadyAt(page, '/sim', WIDE, 'dark');
+    const { key, list } = pickerParts(root);
+    await key.click();
+    await expect(list).toBeFocused();
+    // Within the 700 ms that join typed letters: D moves to Deep Ocean Station, Escape closes,
+    // Enter opens the list again on Mars Genesis, and L starts a new search.
+    await page.keyboard.press('d');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('l');
+    await expect(list.locator('[role="option"][data-active]').getByTestId('option-name')).toHaveText(/^L/);
+    await page.keyboard.press('Escape');
+    await expect(list).toHaveCount(0);
+  });
+
+  await test.step('the list closes when the window narrows past 600 px, and stays closed when it widens again, dark look', async () => {
+    const root = await openReadyAt(page, '/sim', WIDE, 'dark');
+    const { key, list, select } = pickerParts(root);
+    await key.click();
+    await expect(list).toBeVisible();
+    await page.setViewportSize(PHONE);
+    await expect(select).toBeVisible();
+    await expect(list).toHaveCount(0);
+    await page.setViewportSize(WIDE);
+    await expect(key).toHaveAttribute('aria-expanded', 'false');
+    await expect(list).toHaveCount(0);
+  });
+
+  await test.step('a scenario of Yours whose file states no premise keeps its Details key, 1440 in the light look', async () => {
+    await routeScenarios(page, (rows) => rows.map((row) => (row.id === MARS ? { ...row, source: 'compiled', seedText: null, summary: undefined } : row)));
+    await routeScenario(page, (scenario) => {
+      delete scenario.labels.tagline;
+      delete scenario.labels.summary;
+    });
+    const root = await openReadyAt(page, '/sim', WIDE, 'light');
+    const { promptText } = pickerParts(root);
+    // Nothing stands for the premise: the key says the file states none, and its line under that opens the details.
+    await expect(promptText).toHaveCount(0);
+    const details = root.getByTestId('scenario-details');
+    await expect(details.getByTestId('scenario-details-text')).toHaveText('The scenario’s file states no premise.');
+    await expect(details.getByTestId('scenario-details-label')).toHaveText('Details');
+    await expect(details).toHaveAccessibleName(/^The scenario’s file states no premise\.\s?Details$/);
+    expect((await box(details.getByTestId('scenario-details-label'))).height).toBeGreaterThanOrEqual(44);
+    await details.click();
+    await expect(page.getByRole('dialog', { name: 'Scenario detail: Mars Genesis' })).toBeVisible();
+    await page.getByRole('button', { name: 'Close scenario detail' }).click();
+    await page.unroute('**/scenarios');
+    await page.unroute('**/scenario');
+  });
+
+  await test.step('the spacing measure still finds a clamped prompt’s line cut at the side, 390 in the light look', async () => {
+    // The premise opens on an 84-character word: the prompt breaks it to fit, and holds more than its three lines.
+    await routeScenario(page, (scenario) => { scenario.labels.tagline = `${'Outpost'.repeat(12)} ${DRAFT}`; });
+    const root = await openReadyAt(page, '/sim', PHONE, 'light');
+    const { part, prompt } = pickerParts(root);
+    await expect(prompt).toHaveAttribute('data-clamped-preview', 'true');
+    expect((await spacingFaults(part)).cut).toEqual([]);
+    // Unbroken, that word runs past the prompt's side, where the clamp's hidden overflow cuts it.
+    await prompt.evaluate((el) => { (el as HTMLElement).style.overflowWrap = 'normal'; });
+    const { cut } = await spacingFaults(part);
+    await expect(prompt, 'the prompt is still clamped to its lines').toHaveAttribute('data-clamped-preview', 'true');
+    expect(cut.some((line) => line.includes('is cut at the side')), `the measure reports the cut: ${cut.join('; ')}`).toBe(true);
+    await page.unroute('**/scenario');
+  });
+
+  await test.step('the spacing measure still finds an unseen key laid over words it does not choose, 1440 in the dark look', async () => {
+    const root = await openReadyAt(page, '/sim', WIDE, 'dark');
+    const { part } = pickerParts(root);
+    // The dropdown's own key lies over the name it chooses: no overlap.
+    expect((await spacingFaults(part)).overlaps).toEqual([]);
+    // A key at opacity 0 over the whole dropdown still takes the presses meant for its words.
+    await part.evaluate((el) => {
+      const stray = document.createElement('button');
+      stray.type = 'button';
+      stray.setAttribute('aria-label', 'Stray key');
+      stray.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;opacity:0;z-index:50';
+      el.appendChild(stray);
+    });
+    const { overlaps } = await spacingFaults(part);
+    expect(overlaps.some((line) => line.includes('"Stray key"')), `the measure reports the unseen key: ${overlaps.join('; ')}`).toBe(true);
+  });
 });
 
 screenTest('feature 12: the paste form on a free run and on a key', async ({ page }) => {
@@ -4345,9 +4574,9 @@ screenTest('feature 12: the paste form on a free run and on a key', async ({ pag
       const root = await openReadyAt(page, '/sim', size, look);
       const { part, heading, field, slider, atLimit } = pasteParts(root);
       await expect(heading).toBeVisible();
-      // Under the list of other scenarios.
-      const [list, block] = await Promise.all([box(root.getByTestId('other-scenarios')), box(part)]);
-      expect(block.y).toBeGreaterThanOrEqual(list.y + list.height - 1);
+      // Under the leaders and Start.
+      const [leaders, block] = await Promise.all([box(root.getByTestId('leaders')), box(part)]);
+      expect(block.y).toBeGreaterThanOrEqual(leaders.y + leaders.height - 1);
       await expect(field).toBeVisible();
       await expect(slider).toHaveCount(0);
       expect(await wordsOf(part), 'no dollar figure').not.toContain('$');
@@ -4833,7 +5062,7 @@ for (const [index, state] of sweepStates().entries()) {
   });
 }
 
-screenTest('200 per cent text: the scenario line, Start, the rows of Other scenarios and the foot', async ({ page }) => {
+screenTest('200 per cent text: the scenario line, Start, the scenario dropdown and the foot', async ({ page }) => {
   test.setTimeout(240_000);
   const DOUBLE = sizeAt(320);
 
@@ -4880,22 +5109,19 @@ screenTest('200 per cent text: the scenario line, Start, the rows of Other scena
     expect.soft((await spacingFaults(root.getByTestId('start-band'))).cut, 'no word of the Start band is cut').toEqual([]);
   });
 
-  // Feature 12, QA step 14: each row of Other scenarios holds its lines whole.
-  await test.step('the rows of Other scenarios, 320 in the light look', async () => {
+  // Feature 12: the scenario's name wraps inside the dropdown, and Read the whole scenario stays whole inside the prompt.
+  await test.step('the scenario dropdown and its prompt, 320 in the light look', async () => {
     const root = await openReadyAt(page, '/sim', DOUBLE, 'light');
     await doubleText(page);
-    const rows = root.getByTestId('scenario-row');
-    await expect(rows.first()).toBeVisible();
-    for (const row of await rows.all()) {
-      if (!(await row.isVisible())) continue;
-      const name = (await row.getByTestId('row-name').textContent()) ?? '';
-      const faults = await spacingFaults(row);
-      expect.soft(faults.cut, `no word of the ${name} row is cut`).toEqual([]);
-      expect.soft(faults.overlaps, `no line of the ${name} row stands over another`).toEqual([]);
-      expect.soft(await outside(row, '[data-testid^="row-"]'), `the ${name} row holds its lines`).toEqual([]);
-    }
-    await root.getByTestId('other-scenarios').scrollIntoViewIfNeeded();
-    await picture(page, 'other-scenarios-200-per-cent-320-light');
+    const { control, prompt, readAll } = pickerParts(root);
+    const faults = await spacingFaults(control);
+    expect.soft(faults.cut, 'no word of the dropdown is cut').toEqual([]);
+    expect.soft(faults.overlaps, 'no word of the dropdown stands over another').toEqual([]);
+    await expect(readAll).toBeVisible();
+    expect.soft(await outside(readAll, '[data-testid="scenario-prompt"], [data-testid="scenario-read-all-label"]'), 'the prompt’s key holds its lines and its words').toEqual([]);
+    expect.soft(await linesShown(prompt), 'the prompt shows three lines').toBe(3);
+    await expectSoftNoSideways(page, root, 'at 200 per cent text');
+    await picture(page, 'run-scenario-dropdown-200-per-cent-320-light');
   });
 
   // Feature 13, QA step 10: the notes wrap; the foot's row holds Privacy and
@@ -5440,20 +5666,21 @@ screenTest('feature 12: while Start waits for the server, no other scenario load
   const held = await holdSetup(page);
   try {
     const root = await openReadyAt(page, '/sim', WIDE, 'dark');
-    const row = root.getByTestId('other-scenarios').locator('[data-testid="scenario-row"][data-state="rest"] button').first();
-    await expect(row).toBeVisible();
-    await expect(row).not.toHaveAttribute('aria-disabled', 'true');
+    const { key, list } = pickerParts(root);
+    await expect(key).toBeVisible();
+    await expect(key).not.toHaveAttribute('aria-disabled', 'true');
     await startParts(root).key.click();
     await expect(root.getByTestId('start-band')).toHaveAttribute('data-state', 'starting');
-    await expect(row, 'a row says it cannot be pressed while the run starts').toHaveAttribute('aria-disabled', 'true');
-    await pressInPage(row);
+    await expect(key, 'the dropdown says it cannot be opened while the run starts').toHaveAttribute('aria-disabled', 'true');
+    await pressInPage(key);
     await page.waitForTimeout(500);
+    await expect(list).toHaveCount(0);
     expect(switches, 'no scenario is asked for while the run starts').toEqual([]);
     await expect(root.getByRole('heading', { level: 1, name: 'Mars Genesis', exact: true })).toBeVisible();
-    // The server refuses: the rows can be pressed again.
+    // The server refuses: the dropdown opens again.
     held.open();
     await expect(root.getByTestId('start-failure')).toHaveText(SERVER_BUSY);
-    await expect(row).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(key).not.toHaveAttribute('aria-disabled', 'true');
   } finally {
     held.open();
     await page.unrouteAll({ behavior: 'ignoreErrors' });
@@ -5741,55 +5968,38 @@ screenTest('the paste form estimate reads the batch', async ({ page }) => {
   await expect(part).toContainText('17–26 min');
 });
 
-screenTest('catalog rows follow the payer', async ({ page }) => {
+screenTest('the dropdown’s lines are the catalogue’s own, on the host’s keys and on a key of the visitor’s', async ({ page }) => {
   test.setTimeout(120_000);
   const setups = countSetups(page);
   const root = await openReadyAt(page, '/sim', PHONE, 'dark');
-  const { row, load, showAll, part } = otherParts(root);
-  const lunar = row(LUNAR);
-  const ocean = row('deep-ocean-station');
-  await expect(lunar.getByTestId('row-summary')).toHaveText("A crew at the Moon's south pole. Two commanders decide how hard to push.");
-  await expect(ocean.getByTestId('row-summary')).toHaveText('A research station on the sea floor. Two captains weigh discovery against safety.');
-  await expect(lunar.getByTestId('row-leaders')).toHaveText('Leaders: Commander Sarah Lindgren and Commander Raj Patel');
-  await expect(ocean.getByTestId('row-leaders')).toHaveText('Leaders: Captain Ingrid Halvorsen and Commander Takeshi Morimoto');
-  await expect(load('Lunar Outpost')).toHaveAccessibleDescription(/6\s+turns, 3\s+departments/);
-  await expect(lunar.getByTestId('row-figures')).toHaveText('6 turns · 3 departments');
-  await expect(ocean.getByTestId('row-figures')).toHaveText('6 turns · 3 departments');
+  const { part, select } = pickerParts(root);
+  const choice = (id: string) => select.locator(`option[value="${id}"]`);
+  await expect(choice(LUNAR)).toHaveText("Lunar Outpost · A crew at the Moon's south pole. Two commanders decide how hard to push.");
+  await expect(choice(OCEAN)).toHaveText('Deep Ocean Station · A research station on the sea floor. Two captains weigh discovery against safety.');
 
-  const twinDraft = JSON.parse(readFileSync(new URL('../../scenarios/t2d-glp1-protocol.json', import.meta.url), 'utf8'));
-  const twin = await compileScenario(twinDraft, { cache: false, generateText: async () => 'not a hook' });
-  const stored = await page.request.post(`${SERVER}/scenario/store`, { data: { scenario: twin, saveToDisk: false } });
-  expect(stored.ok()).toBe(true);
-  await page.reload();
-  await showAll.click();
-  await expect(row(twin.id).getByTestId('row-fiction-note')).toHaveText('Fiction. Not medical advice.');
-  await expect(row('corporate-quarterly').getByTestId('row-fiction-note')).toHaveText('Fiction. Not financial advice.');
-
+  // A row the server sends no one line for shows its name alone: nothing is written in its place.
   await routeScenarios(page, rows => rows.map(item => {
-    if (item.id === LUNAR) return { ...item, turns: 4, departments: 2, leaders: [] };
-    if (item.id !== 'deep-ocean-station') return item;
+    if (item.id !== OCEAN) return item;
     const { leaders: _leaders, turns: _turns, summary: _summary, fictionNote: _note, ...legacy } = item;
     return legacy;
   }));
   await page.reload();
-  await expect(lunar.getByTestId('row-leaders')).toHaveText('Leaders: written by Paracosm when the run starts');
-  await expect(lunar.getByTestId('row-figures')).toHaveText('4 turns · 2 departments');
-  await expect(ocean.getByTestId('row-figures')).toHaveText('3 departments');
-  for (const line of ['row-summary', 'row-leaders', 'row-fiction-note']) {
-    await expect(ocean.getByTestId(line)).toHaveCount(0);
-  }
+  await expect(choice(OCEAN)).toHaveText('Deep Ocean Station');
   await page.unroute('**/scenarios');
 
+  // On a key of the visitor's the same rows stand, and choosing one puts it on screen with its name in focus.
   await saveKey(page);
   await page.reload();
-  await expect(lunar.getByTestId('row-figures')).toHaveText('8 turns · 5 departments');
-  await load('Lunar Outpost').click();
+  await expect(choice(LUNAR)).toHaveText("Lunar Outpost · A crew at the Moon's south pole. Two commanders decide how hard to push.");
+  const reloaded = page.waitForEvent('load');
+  await select.selectOption(LUNAR);
+  await reloaded;
   await expect(root.getByRole('heading', { name: 'Lunar Outpost', level: 1 })).toBeFocused();
-  await expect(lunar.getByTestId('row-state')).toHaveText('On screen now');
-  await expect(lunar.getByTestId('row-figures')).toHaveText('8 turns · 5 departments');
+  await expect(select).toHaveValue(LUNAR);
   await routeScenarios(page, rows => rows.filter(item => item.id === LUNAR));
   await page.reload();
-  await expect(part).toHaveCount(0);
+  await expect(part).toHaveAttribute('data-choices', 'one');
+  await expect(select).toHaveCount(0);
   expect(setups()).toBe(0);
 });
 
@@ -5805,9 +6015,9 @@ screenTest('pictures: hosted run and scenario details', async ({ page }) => {
     for (const size of [PHONE, WIDE]) {
       for (const look of LOOKS) {
         const root = await openReadyAt(page, '/sim', size, look);
-        const { part, row } = otherParts(root);
-        await expect(row(LUNAR).getByTestId('row-figures')).toHaveText(keyed ? '8 turns · 5 departments' : '6 turns · 3 departments');
-        await capture(part.getByRole('heading', { name: 'Other scenarios' }), keyed ? 'catalog-keyed' : 'catalog-free', size.width, look);
+        const { part } = pickerParts(root);
+        await expect(part).toHaveAttribute('data-choices', 'many');
+        await capture(part, keyed ? 'catalog-keyed' : 'catalog-free', size.width, look);
         if (keyed) continue;
         await capture(sizeParts(root).part, 'run-size', size.width, look);
         await scrollToBandPlace(root);
@@ -5835,7 +6045,7 @@ screenTest('changed text meets the size and contrast floors', async ({ page }) =
   for (const look of LOOKS) {
     const root = await openReadyAt(page, '/sim', sizeAt(320), look);
     await expect(startParts(root).notice.getByTestId('notice-pays')).toHaveText(hostRunNotice());
-    await expect(otherParts(root).row(LUNAR).getByTestId('row-figures')).toHaveText('6 turns · 3 departments');
+    await expect(pickerParts(root).part).toHaveAttribute('data-choices', 'many');
     for (const width of widths) {
       await test.step(`Run and How it works at ${width} in ${look}`, async () => {
         await page.setViewportSize(sizeAt(width));

@@ -490,6 +490,15 @@ function AppContent() {
   // at its result and in the status bar alike.
   const [twinLaunchHeld, setTwinLaunchHeld] = useState<TwinLaunch | null>(null);
   const [twinAcknowledged, setTwinAcknowledged] = useState<string | null>(null);
+  // The key of the twin launched last until the server's stream names its
+  // run. Kept when the page leaves the twin's views (a clear, a run loaded
+  // from a file): its request is still out, and the run it opens replaces
+  // the visitor's current one, so the Run tab's row stays locked until it
+  // opens or its request settles.
+  const [openingTwinKey, setOpeningTwinKey] = useState<string | null>(null);
+  // The saved replay a twin's launch left for the live feed, put back if
+  // that launch fails, so the visitor's replay address is not lost.
+  const twinLeftReplayRef = useRef<string | null>(null);
   const forgetTwinLaunch = useCallback(() => {
     setTwinLaunchHeld(null);
     setTwinAcknowledged(null);
@@ -1000,6 +1009,16 @@ function AppContent() {
     twinResultKeyRef.current = null;
     setInterventionArtifact(null);
     setInterventionRunning(payload);
+    setOpeningTwinKey(payload.runKey);
+    // A launch takes the visitor from saved playback to their own live
+    // stream, as a pair's does (showNewRun): the twin's frames come there.
+    const address = new URL(window.location.href);
+    twinLeftReplayRef.current = address.searchParams.get('replay');
+    if (twinLeftReplayRef.current !== null) {
+      address.searchParams.delete('replay');
+      window.history.replaceState(window.history.state, '', address.toString());
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
     // A new run: who pays for it is not known until its request goes out.
     forgetTwinLaunch();
     setUserTriggeredRun(true);
@@ -1013,17 +1032,27 @@ function AppContent() {
     setTwinLaunchHeld(launch);
     setTwinAcknowledged(null);
   }, []);
+  // From Start's press on Simulation until its run opens or is refused. A
+  // Start pressed while a twin shows keeps the twin's views; the twin's answer
+  // or failure that comes meanwhile is kept where it is, and the page stays
+  // on Simulation, where Start answers.
+  const simulationStartingRef = useRef(false);
+  const handleSimulationStarting = useCallback((starting: boolean) => {
+    simulationStartingRef.current = starting;
+  }, []);
   const handleInterventionResult = useCallback((artifact: RunArtifact, runKey: string, acknowledged: string | null) => {
     if (runKey !== twinRunKeyRef.current) return;
     twinRunKeyRef.current = null;
     twinResultKeyRef.current = runKey;
+    twinLeftReplayRef.current = null;
     setInterventionRunning(null);
     setInterventionArtifact(artifact);
     // The result is shown under the run key its answer names: one that
     // names none, or another run's, shows none of the run's spend.
     setTwinAcknowledged(acknowledged);
     setUserTriggeredRun(true);
-    setActiveTab('sim');
+    // The result waits on Watch while a Start pressed on Simulation is out.
+    if (!simulationStartingRef.current) setActiveTab('sim');
   }, [setActiveTab]);
   const handleInterventionDismiss = useCallback(() => {
     twinRunKeyRef.current = null;
@@ -1041,10 +1070,22 @@ function AppContent() {
     setInterventionRunning(null);
     forgetTwinLaunch();
     sse.leaveOwnRun();
-    // Back to the twin's own tab, where its card keeps the fields to try again.
-    runSectionRef.current = 'twin';
-    setRunSectionState('twin');
-    setActiveTab('quickstart');
+    // Back to the twin's own tab, where its card keeps the fields to try again,
+    // unless a Start pressed on Simulation is out: the card keeps the failure there.
+    if (!simulationStartingRef.current) {
+      runSectionRef.current = 'twin';
+      setRunSectionState('twin');
+      setActiveTab('quickstart');
+    }
+    // A launch that left a saved replay and failed puts the replay back.
+    const replay = twinLeftReplayRef.current;
+    twinLeftReplayRef.current = null;
+    if (replay !== null) {
+      const back = new URL(window.location.href);
+      back.searchParams.set('replay', replay);
+      window.history.replaceState(window.history.state, '', back.toString());
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
     toast('error', 'Digital twin failed', message);
     return true;
   }, [sse, setActiveTab, toast, forgetTwinLaunch]);
@@ -1056,6 +1097,10 @@ function AppContent() {
       setTwinAcknowledged(streamRunKey);
     }
   }, [interventionRunning, twinLaunchHeld, streamRunKey]);
+  // The twin launched last is open on the server once its stream names its run.
+  useEffect(() => {
+    if (openingTwinKey !== null && streamRunKey === openingTwinKey) setOpeningTwinKey(null);
+  }, [openingTwinKey, streamRunKey]);
   const shownRunComplete = sse.isComplete && sse.finishRunKey === sse.runKey;
   // The verdict of the run the page shows. A fork that ran to its end has
   // none of its own: its banner says so, and `sse.verdict` stays its
@@ -1391,6 +1436,8 @@ function AppContent() {
                   onInterventionResult={handleInterventionResult}
                   onInterventionLaunch={handleInterventionLaunch}
                   onInterventionError={handleInterventionError}
+                  twinOpening={openingTwinKey !== null}
+                  onSimulationStarting={handleSimulationStarting}
                 />
               </section>
 
