@@ -30,6 +30,7 @@ interface ScriptedRun {
   names: string[];
   broadcast: Parameters<Runner>[1];
   finish?: () => void;
+  heldColony?: { visitor: string; event: ReturnType<typeof watchPairFrames>[number] };
 }
 let live: ScriptedRun | undefined;
 
@@ -95,8 +96,13 @@ if (scripted) {
           res.writeHead(409).end();
           return;
         }
-        if (phase === 'crisis' || phase === 'departments' || phase === 'decisions') {
-          for (const event of watchPairFrames(run.names, phase, turn)) {
+        if (phase === 'crisis' || phase === 'departments' || phase === 'decisions' || phase === 'decisions-hold-second-colony') {
+          const eventPhase = phase === 'decisions-hold-second-colony' ? 'decisions' : phase;
+          for (const event of watchPairFrames(run.names, eventPhase, turn)) {
+            if (phase === 'decisions-hold-second-colony' && event.type === 'systems_snapshot' && event.leader === run.names[1]) {
+              run.heldColony = { visitor: String(req.headers['x-real-ip'] ?? ''), event };
+              continue;
+            }
             run.broadcast('sim', event, event.leader);
           }
         } else if (phase === 'result-first' || phase === 'result-second') {
@@ -162,6 +168,12 @@ if (scripted) {
         createReadStream(path).pipe(res);
         return;
       }
+    }
+    const run = live;
+    if (req.method === 'GET' && url.pathname === '/events' && run?.heldColony && run.heldColony.visitor === req.headers['x-real-ip']) {
+      const { event } = run.heldColony;
+      delete run.heldColony;
+      run.broadcast('sim', event, event.leader);
     }
     dashboard.call(server, req, res);
   });

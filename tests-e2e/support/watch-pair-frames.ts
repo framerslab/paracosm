@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import type { RunArtifact } from '../../src/engine/schema/index.js';
 import { crewOf, framesToSimEvents, leaderTurn, systemsSnapshot } from './run-frames.js';
 
-export const watchPhases = ['crisis', 'departments', 'decisions', 'result-first', 'result-second', 'verdict', 'verdict-failed', 'verdict-skipped', 'fork-complete', 'usage', 'provider-error'] as const;
+export const watchPhases = ['crisis', 'departments', 'decisions', 'decisions-hold-second-colony', 'result-first', 'result-second', 'verdict', 'verdict-failed', 'verdict-skipped', 'fork-complete', 'usage', 'provider-error'] as const;
 export type WatchPhase = typeof watchPhases[number];
 
 /** The medical draft needs hooks to enter the catalog. Scripted runs supply every turn. */

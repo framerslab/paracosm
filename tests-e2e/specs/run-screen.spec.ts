@@ -1727,3 +1727,39 @@ test('the living colonies keep their own frames through replay and Visualization
     }
   }
 });
+
+test('one colony retries its missing roster and keeps the other colony readable', async ({ browser }, info) => {
+  test.setTimeout(120_000);
+  let visitor = 460 + 4 * info.retry;
+  for (const look of looks) {
+    for (const width of [390, 1440]) {
+      const { page, context, runKey } = await openPair(browser, host, width, look, visitor++);
+      try {
+        const watch = page.locator('#tabpanel-sim');
+        const [first, second] = [0, 1].map(index => watch.getByTestId('watch-grid-panel').nth(index));
+        const firstTurn = first.getByRole('img', { name: /Aria Chen.s colony at turn 1/i });
+        const secondTurn = second.getByRole('img', { name: /Dietrich Voss.s colony at turn 1/i });
+        await expect(first.getByRole('img', { name: /at turn 0/ })).toBeVisible();
+        await release(page, runKey, 'crisis');
+        await release(page, runKey, 'departments');
+        await release(page, runKey, 'decisions-hold-second-colony');
+        await expect(firstTurn).toBeVisible();
+        if (width < 600) await watch.getByRole('tab', { name: '2 Dietrich Voss' }).click();
+        const failure = watch.getByText('This colony could not be drawn.', { exact: true });
+        await expect(failure).toBeVisible();
+        await expect(failure.locator('..').locator('[data-mark="broken-link"]')).toBeVisible();
+        await watch.getByRole('button', { name: 'Try again', exact: true }).click();
+        await expect(secondTurn).toBeVisible();
+        await expect(failure).toHaveCount(0);
+        await context.setOffline(true);
+        await expect(secondTurn).toBeVisible();
+        if (width < 600) await watch.getByRole('tab', { name: '1 Aria Chen' }).click();
+        await expect(firstTurn).toBeVisible();
+      } finally {
+        await context.setOffline(false);
+        await page.request.post('/clear');
+        await context.close();
+      }
+    }
+  }
+});
