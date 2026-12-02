@@ -1,7 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DraftScenarioSchema } from '../../src/engine/compiler/compile-from-seed.js';
-import { seedDraftToScenarioJson } from '../../src/engine/compiler/seed-draft-world.js';
 import type { RunArtifact } from '../../src/engine/schema/index.js';
 import { crewOf, framesToSimEvents, leaderTurn, systemsSnapshot } from './run-frames.js';
 
@@ -23,8 +21,8 @@ export function installWatchMedicalScenario(directory: string): void {
 export function installWatchFigureScenarios(directory: string): void {
   const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
   const mars = read('../../scenarios/mars.json');
-  const draft = DraftScenarioSchema.parse(read('../../tests/fixtures/compiler/recorded-draft-ai-lab.json'));
-  const { scenario } = seedDraftToScenarioJson(draft);
+  // The saved result of a seed compile supplies the real world fields and format choices.
+  const scenario = read('../../tests/fixtures/compiler/persisted/compiled/saltmere-delta-council.json');
   writeFileSync(join(directory, 'watch-compiled-figures.json'), JSON.stringify({
     ...scenario,
     id: 'watch-compiled-figures',
@@ -125,7 +123,15 @@ export function watchPairFrames(names: string[], phase: 'crisis' | 'departments'
       }
     }
     const [snapshot] = framesToSimEvents([systemsSnapshot(name, turn, time, roster)]);
-    return [...indexed, ...(turn === 4 && place === 1 ? [] : [snapshot]), { ...done, data: { ...done.data, ...at, metrics: { morale: 0.87, population: 8 + turn + place, ...(turn === 4 && place === 1 ? {} : { powerKw: 400 + turn * 10 + place }) } } }];
+    const metrics = {
+      morale: 0.87,
+      population: 8 + turn + place,
+      foodMonthsReserve: 18 + turn - place / 2,
+      ...(turn === 4 && place === 1 ? {} : { powerKw: 400 + turn * 10 + place }),
+      infrastructureModules: 3 + Math.floor(turn / 2),
+      scienceOutput: turn * (place === 0 ? 3 : 2),
+    };
+    return [...indexed, ...(turn === 4 && place === 1 ? [] : [snapshot]), { ...done, data: { ...done.data, ...at, metrics } }];
   });
 }
 

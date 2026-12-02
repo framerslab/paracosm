@@ -1843,6 +1843,16 @@ test('the scenario figures compare both recorded histories', async ({ browser },
       }
       const tabs = page.getByRole('tablist', { name: 'Chart a figure' });
       const moraleTab = tabs.getByRole('tab', { name: /^Morale,/ });
+      const pairedRows = page.getByTestId('pair-figures').getByRole('listitem');
+      await expect(pairedRows).toHaveCount(12);
+      const position = (row: Locator) => row.evaluate(node => {
+        const bounds = node.getBoundingClientRect();
+        return { y: bounds.y, height: bounds.height };
+      });
+      for (let row = 0; row < 6; row++) {
+        expect(await position(pairedRows.nth(row))).toEqual(await position(pairedRows.nth(row + 6)));
+      }
+      await expect(tabs).toHaveAccessibleName('Chart a figure');
       await moraleTab.click();
       await expect(moraleTab).toHaveAttribute('aria-selected', 'true');
       await moraleTab.press('ArrowRight');
@@ -1935,7 +1945,11 @@ for (const [lookIndex, look] of looks.entries()) {
             await expect(colony).toHaveAttribute('data-place', '2');
             await captureVerdict(page, `watch-playing-place-2-${look}`, side, colony);
           }
-          await captureVerdict(page, `watch-figures-${look}`, side, figures);
+          const subject = !before && width >= 600
+            ? figures.getByRole('img', { name: /by turn:/ })
+            : figures;
+          await expect(subject).toBeVisible();
+          await captureVerdict(page, `watch-figures-${look}`, side, subject);
           for (let turn = 4; turn <= 6; turn++) await releaseTurn(page, runKey, turn);
           await releaseVerdict(page, runKey, {
             winner: 'A', winnerName: pairNames[0], scores: winScores, decidingTurn: 3, reasoning: judgeReasoning,
