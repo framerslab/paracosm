@@ -2713,7 +2713,6 @@ footer { --ft-row: 28px; padding: 20px var(--lp-pad); }
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
-  white-space: nowrap;
   cursor: pointer;
 }
 .ft-group button[hidden] { display: none; }

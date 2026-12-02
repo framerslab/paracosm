@@ -94,7 +94,8 @@ const socialKeys = `<ul class="ft-social" aria-label="Frame.dev on social media"
  *
  * Each group's links flow side by side on shared rows (assets/landing.css,
  * "the foot"). An item of a group's list is a run of two or three links
- * that keep together, so a row never holds one link alone. Frame.dev's
+ * that keep together, each narrower than the foot's column at 320 px, so a
+ * row never holds one link alone. Frame.dev's
  * group ends with one row of its social keys.
  */
 export function siteFooterHtml(page: 'landing' | SitePage): string {
@@ -104,8 +105,9 @@ export function siteFooterHtml(page: 'landing' | SitePage): string {
       <div class="ft-group">
         <h2 class="ft-name" data-text="heading">Product</h2>
         <ul class="ft-list" role="list">
-          <li><a href="/sim">Demo</a><a href="#how-it-works">How it works</a><a href="#world-models">World models</a></li>
-          <li><a href="/about">About</a><a href="/faq">FAQ</a><a href="#compare">Compared with agent frameworks</a></li>
+          <li><a href="/sim">Demo</a><a href="#how-it-works">How it works</a></li>
+          <li><a href="#world-models">World models</a><a href="/about">About</a></li>
+          <li><a href="/faq">FAQ</a><a href="#compare">Compared with agent frameworks</a></li>
         </ul>
       </div>
       <div class="ft-group">
