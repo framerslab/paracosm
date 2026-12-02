@@ -112,7 +112,11 @@ export const SITE_PAGES = Object.freeze([
   Object.freeze({ page: 'contact', label: 'Contact', href: '/contact', description: 'Write to the team at team@frame.dev.' }),
 ]);
 
-/** The pages MORE's menu holds at every width, by the name the row's keys carry. */
+/**
+ * The pages MORE's menu lists after Settings rather than with the folded
+ * keys, by the name the row's keys carry: About and FAQ while the row has
+ * folded their keys, and Contact, which has no key in the row.
+ */
 const MENU_PAGES = new Set(['about', ...SITE_PAGES.map((link) => link.page)]);
 
 /** The package's links under the MORE menu's rule, each with its line. */
@@ -179,7 +183,7 @@ export function hasSavedProviderKey(win) {
 
 /** The three tabs the row shows as keys, in order. */
 export const ROW_TABS = Object.freeze(['quickstart', 'sim', 'reports']);
-/** The six sections the MORE menu always holds, in order: About is the site's About page. */
+/** The six sections the MORE menu holds, in order: About is the site's About page, listed while the row has folded its key. */
 export const MENU_TABS = Object.freeze(['studio', 'viz', 'chat', 'library', 'settings', 'about']);
 
 /** The fold steps, from wide to narrow. Step n hides what steps 1 to n name. */
@@ -239,15 +243,22 @@ function sitePageName(page) {
   return own ? own.label : null;
 }
 
+/** Whether the row carries a key of its own for the site page `page`: About and FAQ do, Contact does not. */
+function hasRowKey(page) {
+  return SECTION_KEYS.some((section) => section.id === page);
+}
+
 /**
- * The label MORE shows before the row is measured: Docs on the docs, the
- * page's name on the About, FAQ and Contact pages, the open section when it
- * stands in the menu, else More.
+ * The label MORE shows: Docs on the docs; on the About, FAQ and Contact
+ * pages the page's name while the row does not show the page's own key,
+ * else More, since that key marks the page; the open section when it stands
+ * in the menu, else More. `ownInRow` says whether the row shows the page's
+ * own key; before the row is measured it shows every key.
  */
-function moreLabelOf(page, current) {
+function moreLabelOf(page, current, ownInRow = true) {
   if (page === 'docs') return PACKAGE_LINKS[0].label;
   const own = sitePageName(page);
-  if (own) return own;
+  if (own) return ownInRow && hasRowKey(page) ? HEADER_WORDS.more : own;
   if (page !== 'sim' || !current) return HEADER_WORDS.more;
   if (MENU_TABS.includes(current)) return TAB_NAMES[current];
   return HEADER_WORDS.more;
@@ -322,9 +333,10 @@ export function siteHeaderHtml(options) {
     const extra = page === 'landing' && tab === 'quickstart' ? ' data-lp-demo="header"' : '';
     const here = current === tab ? ' aria-current="page"' : '';
     return `<a class="sh-key" data-tab="${tab}" data-fold-key="${tab}" href="${tabHref(tab)}"${here}${extra}><span class="sh-label">${esc(TAB_NAMES[tab])}</span></a>`;
-  }).join('') + SECTION_KEYS.map((section) => (
-    `<a class="sh-key" data-section="${section.id}" href="${sectionHref(page, section)}"><span class="sh-label">${esc(section.label)}</span></a>`
-  )).join('');
+  }).join('') + SECTION_KEYS.map((section) => {
+    const here = page === section.id ? ' aria-current="page"' : '';
+    return `<a class="sh-key" data-section="${section.id}" href="${sectionHref(page, section)}"${here}><span class="sh-label">${esc(section.label)}</span></a>`;
+  }).join('');
   const more = `<button type="button" class="sh-key sh-more" aria-haspopup="menu" aria-expanded="false" aria-controls="sh-menu"` +
     (moreOpen ? ` aria-current="page" aria-label="${esc(moreLabel.toUpperCase())}"` : '') +
     `><span class="sh-label" data-more-label>${esc(moreLabel)}</span><span class="sh-caret" aria-hidden="true"></span></button>`;
@@ -383,6 +395,10 @@ export function mountSiteHeader(bar, hooks) {
   const slot = bar.querySelector('.sh-slot');
   const github = bar.querySelector('.sh-github');
   const sections = Array.from(bar.querySelectorAll('.sh-key[data-section]'));
+  // The row's key for the site page this is, About or FAQ; Contact and every other page have none.
+  const ownKey = sections.find((link) => link.getAttribute('data-section') === page) || null;
+  /** Whether the row shows the key of the section `id`. */
+  const rowShows = (id) => sections.some((link) => link.getAttribute('data-section') === id && shown(link));
   const prev = bar.querySelector('.sh-prev');
   const next = bar.querySelector('.sh-next');
   const key = (tab) => bar.querySelector(`.sh-key[data-tab="${tab}"]`);
@@ -407,10 +423,14 @@ export function mountSiteHeader(bar, hooks) {
 
   // ------------------------------------------------------------ the fold
 
-  /** MORE names the open section when the row does not show its key: a menu section, or Reports or Watch once folded. */
+  /**
+   * MORE names the open section when the row does not show its key: a menu
+   * section, Reports or Watch once folded, or the About or FAQ page once the
+   * row has folded its key.
+   */
   function labelNow() {
     if (page === 'sim' && (current === 'reports' || current === 'sim') && !shown(key(current))) return TAB_NAMES[current];
-    return moreLabelOf(page, current);
+    return moreLabelOf(page, current, ownKey !== null && shown(ownKey));
   }
 
   /**
@@ -573,8 +593,8 @@ export function mountSiteHeader(bar, hooks) {
     // The folded tabs in the order the row folds them: Reports, then Watch.
     if (!shown(key('reports'))) menu.append(tabItem('reports'));
     if (!shown(key('sim'))) menu.append(tabItem('sim'));
-    // The folded keys the menu does not always hold: Features. About and FAQ
-    // stand after Settings at every width, so a folded one is not listed twice.
+    // The folded keys the menu does not list among its pages: Features. A
+    // folded About or FAQ stands after Settings instead.
     for (const link of sections) {
       if (!shown(link) && !MENU_PAGES.has(link.getAttribute('data-section'))) {
         menu.append(item('a', { href: link.getAttribute('href'), 'data-section': link.getAttribute('data-section') }, link.textContent.trim()));
@@ -585,9 +605,15 @@ export function mountSiteHeader(bar, hooks) {
       menu.append(item('button', { type: 'button', 'data-look': '' }, lookNow() === 'dark' ? HEADER_WORDS.switchToLight : HEADER_WORDS.switchToDark));
     }
     const chat = hooks.showChat ? hooks.showChat() : true;
-    for (const tab of MENU_TABS) if (tab !== 'chat' || chat) menu.append(tabItem(tab, MORE_TAB_LINES[tab]));
+    // Each once: About and FAQ only while the row has folded their keys.
+    for (const tab of MENU_TABS) {
+      if (tab === 'chat' && !chat) continue;
+      if (tab === 'about' && rowShows('about')) continue;
+      menu.append(tabItem(tab, MORE_TAB_LINES[tab]));
+    }
     // The FAQ and Contact pages, after About.
     for (const link of SITE_PAGES) {
+      if (rowShows(link.page)) continue;
       menu.append(item('a', { href: link.href, 'aria-current': page === link.page ? 'page' : null }, link.label, link.description));
     }
     const rule = doc.createElement('div');
@@ -596,6 +622,8 @@ export function mountSiteHeader(bar, hooks) {
     rule.setAttribute('aria-orientation', 'horizontal');
     menu.append(rule);
     for (const link of PACKAGE_LINKS) {
+      // GitHub stands in the row at every width, its mark alone on a phone, so it is not listed again.
+      if (link.href === GITHUB_HREF && shown(github)) continue;
       const here = page === 'docs' && link.href === '/docs' ? 'page' : null;
       menu.append(item('a', link.external
         ? { href: link.href, target: '_blank', rel: 'noopener noreferrer' }
