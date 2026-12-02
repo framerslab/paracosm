@@ -660,7 +660,7 @@ export async function handleCompileFromSeed(
     const existing = compileJobs.get(existingId);
     if (existing && existing.status === 'pending') {
       res.writeHead(202, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ jobId: existing.jobId, status: 'pending', ...existing.trace?.response(Date.now()) }));
+      res.end(JSON.stringify({ jobId: existing.jobId, status: 'pending' }));
       return;
     }
     if (existing && existing.status === 'done' && existing.scenario) {
