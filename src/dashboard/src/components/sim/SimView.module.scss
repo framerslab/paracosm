@@ -429,6 +429,24 @@
   }
 }
 
+.watchFigures { min-inline-size: 0; }
+
+@media (min-width: 1440px) {
+  .watchTurn {
+    --watch-figures-width: calc(10 * var(--frame-glyph-size));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--watch-figures-width);
+    align-items: start;
+    column-gap: var(--frame-side-padding);
+
+    > :not(.watchFigures), .watchCrisisGroup[data-first='true'] > * { grid-column: 1; }
+    > .watchFigures {
+      grid-column: 2;
+      grid-row: 1 / span 4;
+    }
+  }
+}
+
 @media (width < 600px) {
   .watchTurn {
     --watch-prose-width: 40ch;

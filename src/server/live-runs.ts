@@ -278,6 +278,8 @@ export interface OpenRunInput {
   payer?: RunPayer;
   /** The accepted pair's common starting roster. */
   startingColony?: StartingColony;
+  /** Display definitions are recorded with the run that used them. */
+  headerMetrics?: ReadonlyArray<{ id: string; format: string; label?: string; unit?: string; max?: number; initial?: number }>;
   visitorId: string;
   kind: RunKind;
   scenario: ScenarioPackage;
@@ -705,6 +707,7 @@ export class LiveRunRegistry {
       name: run.scenarioName,
       ...(fictionNote ? { fictionNote } : {}),
       ...(input.startingColony ? { startingColony: input.startingColony } : {}),
+      ...(input.headerMetrics ? { headerMetrics: input.headerMetrics } : {}),
       settlementNoun: input.scenario.labels?.settlementNoun,
       populationNoun: input.scenario.labels?.populationNoun,
       departments: input.scenario.departments?.length ?? 0,

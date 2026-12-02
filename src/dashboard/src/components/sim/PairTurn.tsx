@@ -5,6 +5,7 @@ import { AiWritten, isAiWritten, isAiWrittenPassage } from '../shared/AiWritten'
 import { useMediaQuery } from '../viz/grid/useMediaQuery';
 import { Badge, outcomeLabel } from '../shared/Badge';
 import { describeBarCheck } from './EventCard';
+import { figureLabel } from './pair-figures';
 import { hasChoice, type PairDecision, type PairTurnData } from './pair-turn';
 import styles from './SimView.module.scss';
 
@@ -56,10 +57,11 @@ function changesOf(outcome: Record<string, unknown>, metrics: DisplayMetrics) {
   return Object.entries(changes).flatMap(([id, value]) => {
     if (typeof value !== 'number' || !Number.isFinite(value) || value === 0) return [];
     const metric = metrics.find(entry => entry.id === id);
-    const label = id.replace(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ');
+    const label = figureLabel(metric ?? { id, format: 'number' });
     const percent = metric?.format === 'percent' || id === 'morale';
-    const amount = +Math.abs(value * (percent && metric?.max !== 100 ? 100 : 1)).toFixed(2);
-    return [`${label.charAt(0).toUpperCase()}${label.slice(1)} ${value < 0 ? 'down' : 'up'} ${amount}${percent ? (amount === 1 ? ' point' : ' points') : ''}`];
+    const ceiling = metric?.max ?? metric?.initial ?? 1;
+    const amount = +Math.abs(value * (percent && ceiling <= 1 ? 100 : 1)).toFixed(2);
+    return [`${label} ${value < 0 ? 'down' : 'up'} ${amount}${percent ? (amount === 1 ? ' point' : ' points') : ''}`];
   }).join(' · ');
 }
 
@@ -135,12 +137,13 @@ function Decision({ name, nameAuthored, side, place, noun, metrics, firstStamp, 
   );
 }
 
-export function PairTurn({ data, turn, maxTurns, noun, place, grid, metrics, reportHref, openReport, firstEvidence, stopped = false }: {
+export function PairTurn({ data, turn, maxTurns, noun, place, grid, figures, metrics, reportHref, openReport, firstEvidence, stopped = false }: {
   data: PairTurnData;
   turn: number;
   maxTurns: number;
   noun: string;
   place: number;
+  figures?: ReactNode;
   grid?: (heading: ReactNode, decisions: ReactNode[]) => ReactNode;
   metrics: DisplayMetrics;
   reportHref: string;
@@ -224,6 +227,7 @@ export function PairTurn({ data, turn, maxTurns, noun, place, grid, metrics, rep
           </div>
         );
       })}
+      {figures}
     </section>
   );
 }

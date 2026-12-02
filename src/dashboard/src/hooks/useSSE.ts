@@ -6,6 +6,7 @@ import { refreshOnSimSaved, savedSessions } from './useSessions';
 import { RunProvenanceSchema } from '../../../engine/schema/primitives.js';
 import type { RunArtifact, RunProvenance } from '../../../engine/schema/index.js';
 import type { StartingColony } from '../../../runtime/orchestrator/snapshot-agents.js';
+import type { ScenarioHeaderMetric } from './useScenario';
 import type { Payer } from '../components/quickstart/first-screen/effectiveLaunch';
 import { estimateQuickstartCostUSD } from '../components/quickstart/SeedInput.helpers';
 
@@ -23,6 +24,7 @@ export interface RunFacts {
   fictionNote?: string;
   /** The accepted pair roster, when this run recorded a starting colony. */
   startingColony?: StartingColony;
+  headerMetrics?: ScenarioHeaderMetric[];
 }
 
 function readStartingColony(value: unknown, scenarioId: unknown): StartingColony | undefined {
@@ -37,6 +39,23 @@ function readStartingColony(value: unknown, scenarioId: unknown): StartingColony
         typeof agent.department === 'string' && Array.isArray(agent.childrenIds) &&
         Array.isArray(agent.shortTermMemory))) return;
   return start as StartingColony;
+}
+
+function readHeaderMetrics(value: unknown): ScenarioHeaderMetric[] | undefined {
+  if (!Array.isArray(value)) return;
+  const seen = new Set<string>();
+  return value.flatMap((entry: Partial<ScenarioHeaderMetric> | null) => {
+    if (!entry || typeof entry.id !== 'string' || !entry.id || typeof entry.format !== 'string' || seen.has(entry.id)) return [];
+    seen.add(entry.id);
+    return [{
+      id: entry.id,
+      format: entry.format,
+      label: typeof entry.label === 'string' && entry.label.trim() ? entry.label : undefined,
+      unit: typeof entry.unit === 'string' && entry.unit.trim() ? entry.unit : undefined,
+      max: Number.isFinite(entry.max) ? entry.max : undefined,
+      initial: Number.isFinite(entry.initial) ? entry.initial : undefined,
+    }];
+  });
 }
 
 function readRunFacts(data: Record<string, unknown> | null): RunFacts {
@@ -54,6 +73,7 @@ function readRunFacts(data: Record<string, unknown> | null): RunFacts {
     estimate: payer === 'own' && leaders ? estimateQuickstartCostUSD(leaders) : undefined,
     scenarioId: typeof data?.id === 'string' ? data.id : undefined,
     startingColony: readStartingColony(data?.startingColony, data?.id),
+    headerMetrics: readHeaderMetrics(data?.headerMetrics),
     fictionNote: typeof data?.fictionNote === 'string' && data.fictionNote.trim() ? data.fictionNote.trim() : undefined,
   };
 }

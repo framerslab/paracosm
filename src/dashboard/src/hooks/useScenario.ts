@@ -4,6 +4,15 @@ import type { ScenarioPreset } from '../../../engine/types.js';
 
 type ScenarioClientLeader = NonNullable<ScenarioPreset['leaders']>[number] & { unit?: string };
 
+export interface ScenarioHeaderMetric {
+  id: string;
+  format: string;
+  label?: string;
+  unit?: string;
+  max?: number;
+  initial?: number;
+}
+
 export interface ScenarioClientPayload {
   id: string;
   /** Optional permalink to the scenario JSON in the public repo.
@@ -67,7 +76,7 @@ export interface ScenarioClientPayload {
   ui: {
     /** `max` and `initial` are the world field's: a percent metric held on
      *  0 to 1 declares max 1, one held on 0 to 100 declares max 100. */
-    headerMetrics: Array<{ id: string; format: string; max?: number; initial?: number }>;
+    headerMetrics: ScenarioHeaderMetric[];
     tooltipFields: string[];
     reportSections: Array<'crisis' | 'departments' | 'decision' | 'outcome' | 'quotes' | 'causality'>;
     departmentIcons: Record<string, string>;
@@ -181,4 +190,32 @@ export function useScenario() {
   const retryNow = useCallback((): Promise<void> => loadRef.current(), []);
 
   return { scenario, ready, failed, retryNow };
+}
+
+/** Older recordings can resolve their own scenario by ID. Never use the current pick. */
+export function useRecordedHeaderMetrics(scenarioId: string | undefined, recorded: ScenarioHeaderMetric[] | undefined) {
+  const [lookup, setLookup] = useState<{ id: string; metrics: ScenarioHeaderMetric[] }>();
+
+  useEffect(() => {
+    if (!scenarioId || recorded) return;
+    const controller = new AbortController();
+    const load = () => {
+      void fetch(`/scenario?${new URLSearchParams({ id: scenarioId })}`, { signal: controller.signal })
+        .then(response => response.ok ? response.json() as Promise<ScenarioClientPayload> : undefined)
+        .then(scenario => {
+          if (!controller.signal.aborted && scenario?.id === scenarioId && Array.isArray(scenario.ui?.headerMetrics)) {
+            setLookup({ id: scenarioId, metrics: scenario.ui.headerMetrics });
+          }
+        })
+        .catch(() => { /* The recording's raw readings are still available. */ });
+    };
+    load();
+    window.addEventListener('online', load);
+    return () => {
+      controller.abort();
+      window.removeEventListener('online', load);
+    };
+  }, [scenarioId, recorded]);
+
+  return recorded ?? (lookup?.id === scenarioId ? lookup?.metrics : undefined);
 }

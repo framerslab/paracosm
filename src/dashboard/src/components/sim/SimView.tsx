@@ -22,13 +22,15 @@ import { WatchGridPanels } from './WatchGridPanels';
 import { isAiWritten } from '../shared/AiWritten';
 import { PairTurn } from './PairTurn';
 import { hasChoice, pairTurnAt } from './pair-turn';
-import { createReportTurnHref, createWatchPlaceHref, watchPlaceFromHref } from '../../tab-routing';
+import { createDashboardTabHref, createReportTurnHref, createWatchPlaceHref, watchPlaceFromHref } from '../../tab-routing';
 import { SimFooterBar } from './SimFooterBar';
 import { RerunPanel } from './RerunPanel';
 import { VerdictPanel } from './VerdictCard';
 import { PairVerdict } from './PairVerdict';
 import { fictionNoteOf } from './fiction-notes';
-import { formatHeaderMetric } from '../layout/StatsBar.helpers';
+import { useRecordedHeaderMetrics } from '../../hooks/useScenario';
+import { PairFigures } from './PairFigures';
+import { figureValue, pairFigureRows } from './pair-figures';
 import { EmptyTab } from '../layout/EmptyTab';
 import { useOnline } from '../quickstart/first-screen/useOnline';
 import { SimLayoutToggle, type SimLayout } from './SimLayoutToggle';
@@ -215,6 +217,11 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     const title = typeof event?.data.title === 'string' ? `: ${event.data.title}` : '';
     return { label: `Turn ${number}${when}${title}`, authored: isAiWritten(event?.data, 'title') };
   };
+  const headerMetrics = useRecordedHeaderMetrics(pair ? runFacts?.scenarioId : undefined, runFacts?.headerMetrics);
+  const figureTurn = playhead.selected === null ? 0 : turn;
+  const figureRows = useMemo(() => pair ? pairFigureRows(state, figureTurn, headerMetrics, runFacts?.startingColony) : [],
+    [pair, state, figureTurn, headerMetrics, runFacts?.startingColony]);
+  const [figureSelection, setFigureSelection] = useState<{ run: string | null | undefined; id: string }>();
   const data = useMemo(() => pairTurnAt(state, turn), [state, turn]);
   const [firstEvidence, setFirstEvidence] = useState<{ run: string | undefined; turn: number } | null>(null);
   useEffect(() => {
@@ -276,15 +283,16 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     sideA?.leader?.aiAuthorship?.fields.includes('name') === true,
     sideB?.leader?.aiAuthorship?.fields.includes('name') === true,
   ] as const;
-  const metricValue = (side: typeof sideA, metric: typeof scenario.ui.headerMetrics[number]) => {
-    const value = (side?.metrics as Record<string, unknown> | undefined)?.[metric.id];
-    return typeof value === 'number' && Number.isFinite(value) ? formatHeaderMetric(value, metric) : undefined;
-  };
-  const lastFigures = atEnd && !verdict?.winner ? scenario.ui.headerMetrics.map(metric => {
-    const words = metric.id.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ');
-    const label = words.charAt(0).toUpperCase() + words.slice(1);
-    return { label, a: metricValue(sideA, metric), b: metricValue(sideB, metric) };
-  }) : [];
+  const lastFigures = atEnd && !verdict?.winner ? figureRows.slice(0, 6).map(row => ({
+    label: row.label,
+    a: figureValue(row.sides[0], row.metric),
+    b: figureValue(row.sides[1], row.metric),
+  })) : [];
+  const figures = <PairFigures rows={figureRows} names={names} authored={authoredNames} turn={figureTurn}
+    place={place} chosen={figureSelection?.run === shownRun ? figureSelection?.id : undefined}
+    choose={id => setFigureSelection({ run: shownRun, id })}
+    reportHref={createDashboardTabHref(window.location.href, 'reports')}
+    onReport={onOpenReport} />;
   const verdictPending = !atEnd && !stoppedPair && !state.isComplete && state.maxTurns > 0 &&
     turn === state.maxTurns && [sideA, sideB].every(side => side?.events.some(event =>
       event.type === 'turn_done' && event.turn === turn));
@@ -298,6 +306,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     arrived={pairTurns.length}
     lastFigures={lastFigures}
     grid={pending ? undefined : grid()}
+    figures={pending ? undefined : figures}
     pending={pending}
     onReport={onOpenReport}
     onAllTurns={() => {
@@ -325,7 +334,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
         key={`${shownRun}:${turn}`}
         turn={turn} maxTurns={state.maxTurns} data={data} place={place}
         noun={scenario.labels.eventNounSingular ?? 'crisis'}
-        metrics={scenario.ui.headerMetrics}
+        metrics={headerMetrics ?? []}
         reportHref={reportHref}
         firstEvidence={!firstEvidence || firstEvidence.run !== shownRun || firstEvidence.turn === turn}
         stopped={stoppedPair}
@@ -335,12 +344,12 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
           openReportTurn(reportHref);
         } : undefined}
         grid={atEnd ? undefined : grid}
+        figures={atEnd ? undefined : <div className={styles.watchFigures}>{figures}</div>}
       />}
       {!showingStack && !atEnd && readerStopped && <button type="button" className={styles.watchKey} onClick={() => {
         sendEvent('watch_report_open', { from: 'verdict' });
         onOpenReport();
       }}>See the full report</button>}
-      {!showingStack && !atEnd && <StatsBar selectedTurn={turn} actors={state.actorIds.map(id => ({ id, state: state.actors[id] }))} />}
       {!showingStack && !atEnd && pairTurns.length >= 2 && <button type="button" className={styles.watchKey}
         onClick={() => setStack(shownRun ?? '')}>Read all {pairTurns.length} turns at once</button>}
     </Fragment>

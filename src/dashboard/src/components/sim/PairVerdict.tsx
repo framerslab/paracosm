@@ -22,6 +22,7 @@ interface PairVerdictProps {
   arrived: number;
   lastFigures: readonly ComparisonRow[];
   grid?: ReactNode;
+  figures?: ReactNode;
   pending?: boolean;
   onReport: () => void;
   onAllTurns: () => void;
@@ -78,7 +79,7 @@ function Comparison({ title, names, authoredNames, rows, scored = false }: {
   );
 }
 
-export function PairVerdict({ verdict, names, authoredNames, fictionNote, turns, arrived, lastFigures, grid, pending, onReport, onAllTurns }: PairVerdictProps) {
+export function PairVerdict({ verdict, names, authoredNames, fictionNote, turns, arrived, lastFigures, grid, figures, pending, onReport, onAllTurns }: PairVerdictProps) {
   const [open, setOpen] = useState(false);
   const [copyResult, setCopyResult] = useState<'copied' | 'refused' | null>(null);
   const copyPress = useRef(0);
@@ -174,7 +175,7 @@ export function PairVerdict({ verdict, names, authoredNames, fictionNote, turns,
         }}>How the judge reasoned <span aria-hidden="true">{open ? '▴' : '▾'}</span></button>
         <p id={reasonId} hidden={!open} data-type-role="body"><AiWritten authored>{reasoning}</AiWritten></p>
       </div>}
-      {grid && <div className={styles.colonies}>{grid}</div>}
+      {(grid || figures) && <div className={styles.colonies}>{grid}{figures}</div>}
       <div className={styles.actions}>
         <button type="button" className={styles.reportKey} data-read-exception="primary-key-label" onClick={() => {
           sendEvent('watch_report_open', { from: 'verdict' });

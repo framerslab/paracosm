@@ -135,6 +135,19 @@ function hostedScenarioFacts(sc: ScenarioPackage): HostedScenarioFacts {
   };
 }
 
+function projectHeaderMetrics(sc: ScenarioPackage) {
+  return sc.ui?.headerMetrics?.map(metric => {
+    const field = sc.world?.metrics?.[metric.id];
+    return {
+      ...metric,
+      label: field?.label,
+      unit: field?.unit,
+      max: field?.max,
+      initial: typeof field?.initial === 'number' ? field.initial : undefined,
+    };
+  });
+}
+
 function projectScenarioForClient(sc: ScenarioPackage) {
   const sources = hookSourcesOf(sc);
   const compiled = sources && Object.keys(sources.hooks).length > 0;
@@ -152,10 +165,7 @@ function projectScenarioForClient(sc: ScenarioPackage) {
     // field's ceiling, or failing that its starting value, to show it once.
     ui: {
       ...sc.ui,
-      headerMetrics: sc.ui?.headerMetrics?.map(m => {
-        const field = sc.world?.metrics?.[m.id];
-        return { ...m, max: field?.max, initial: typeof field?.initial === 'number' ? field.initial : undefined };
-      }),
+      headerMetrics: projectHeaderMetrics(sc),
     },
     policies: {
       // Compiled scenarios can express policies either as
@@ -5633,6 +5643,7 @@ if (bar) mountSiteHeader(bar);
         runKey: hooks?.runKey,
         payer: hooks?.payer,
         startingColony: hooks?.startingColony,
+        headerMetrics: !config.forkFrom && config.actors.length === 2 ? projectHeaderMetrics(runScenario) : undefined,
         ownKeyAddress: hooks?.ownKeyAddress ?? null,
         kind: config.forkFrom ? 'fork' : config.actors.length >= 3 ? 'batch' : 'pair',
         scenario: runScenario,
