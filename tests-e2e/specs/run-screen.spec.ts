@@ -1846,6 +1846,15 @@ test('the scenario figures compare both recorded histories', async ({ browser },
       }
       const tabs = page.getByRole('tablist', { name: 'Chart a figure' });
       const moraleTab = tabs.getByRole('tab', { name: /^Morale,/ });
+      const chart = page.getByRole('img', { name: /by turn:/ });
+      const endpoint = chart.getByText('Dietrich Voss', { exact: true });
+      expect(await endpoint.evaluate(node => {
+        const name = node.firstChild!;
+        const firstName = document.createRange();
+        firstName.setStart(name, 0);
+        firstName.setEnd(name, 'Dietrich'.length);
+        return firstName.getClientRects().length;
+      })).toBe(1);
       const pairedRows = page.getByTestId('pair-figures').getByRole('listitem');
       await expect(pairedRows).toHaveCount(12);
       const position = (row: Locator) => row.evaluate(node => {
