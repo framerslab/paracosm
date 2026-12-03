@@ -290,6 +290,10 @@ html.light .sh-moon { display: block; }
   .sh-more[data-compact-label] .sh-label { overflow: hidden; text-overflow: ellipsis; }
   .sh-more .sh-caret { display: none; }
 }
+@media (min-width: 360px) and (max-width: 599.98px) {
+  .sh-row:not(:has(#run-actions-key)),
+  .sh-row:not(:has(#run-actions-key)) .sh-keys { gap: 4px; }
+}
 @media (max-width: 429.98px) {
   .sh-bar .sh-key {
     font-family: var(--sh-sans);
