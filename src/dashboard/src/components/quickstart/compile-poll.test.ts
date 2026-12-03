@@ -228,7 +228,7 @@ test('a resumed wait reports no status until the server answers, so a failed fir
   await assert.rejects(compileScenarioWithPolling(brief, {
     fetchImpl: failing.fetch, waitImpl: FAST_WAIT, resumeJobId: 'job-kept', onStatus: status => statuses.push(status),
   }), /The status check failed\./);
-  assert.deepEqual(statuses, []);
+  assert.equal(statuses.length, 0);
 
   const answered = { jobId: 'job-kept', status: 'pending', steps: [{ sequence: 1, step: 'draft', status: 'generating' }] };
   const resumed = scriptedFetch([
