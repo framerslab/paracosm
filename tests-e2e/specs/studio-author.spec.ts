@@ -29,6 +29,85 @@ async function choose(page: Page, file: Parameters<FileChooser['setFiles']>[0], 
   await chooser.setFiles(file);
 }
 
+const preview = (page: Page) => page.getByRole('dialog', { name: 'Load simulation' });
+const watchHeading = (page: Page) => page.getByRole('main', { name: 'Watch', exact: true })
+  .getByRole('heading', { name: 'Watch', level: 1, exact: true });
+
+const savedRun = readFileSync(new URL('../../tests/fixtures/mars-pair-chat-2026-11-11.json', import.meta.url));
+
+test('a delayed run link cannot change the destination of a Studio preview', async ({ page }) => {
+  let releaseLink!: () => void;
+  const linkReady = new Promise<void>(resolve => { releaseLink = resolve; });
+  await page.route('**/linked-run.json', async route => {
+    await linkReady;
+    await route.fulfill({ contentType: 'application/json', body: savedRun });
+  });
+  await page.goto('/sim?tab=reports&load=%2Flinked-run.json');
+  await openTab(page, 'studio');
+  await choose(page, jsonFile('studio-run.json', savedRun));
+  await expect(preview(page).getByText('studio-run.json')).toBeVisible();
+  releaseLink();
+  await expect(page).not.toHaveURL(/[?&]load=/);
+  await expect(preview(page).getByText('studio-run.json')).toBeVisible();
+  await preview(page).getByRole('button', { name: /^(Load|Load anyway|Replace current simulation)$/ }).click();
+  await expect(watchHeading(page)).toBeFocused();
+});
+
+test('a file drop works with a legacy drag type list', async ({ page }) => {
+  await page.goto(studio);
+  const accepted = await area(page).evaluate((element, text) => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File([text], 'bundle-12.json', { type: 'application/json' }));
+    Object.defineProperty(dataTransfer, 'types', {
+      value: { 0: 'Files', length: 1, contains: (type: string) => type === 'Files' },
+    });
+    const over = new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer });
+    element.dispatchEvent(over);
+    if (over.defaultPrevented) element.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }));
+    return over.defaultPrevented;
+  }, bundle(12).buffer.toString());
+  expect(accepted).toBe(true);
+  await expect(page.getByRole('region', { name: 'Loaded file' })).toContainText('bundle of 12');
+});
+
+for (const newerBundle of [false, true]) {
+  test(newerBundle ? 'a newer bundle replaces the waiting run' : 'the waiting run opens after playback ends', async ({ page }) => {
+    const { events } = JSON.parse(savedRun.toString());
+    const turns = events.filter((event: { type: string; data: { turn: number } }) =>
+      event.type === 'turn_start' && event.data.turn === 1);
+    const frame = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+    let finished = false;
+    await page.route('**/events', route => route.fulfill({
+      contentType: 'text/event-stream',
+      body: [
+        frame('connected', {}),
+        frame('status', { phase: 'parallel', actors: turns.map((turn: { leader: string }) => ({ name: turn.leader })) }),
+        ...turns.map((turn: unknown) => frame('sim', turn)),
+        ...(finished ? [frame('sim', { type: 'sim_aborted', leader: '', data: { reason: 'user_aborted', completedTurns: 1 } })] : []),
+        frame('replay_done', {}),
+      ].join(''),
+    }));
+    await page.goto(studio);
+    const waiting = area(page).getByText('A run opens once the run on screen ends.', { exact: true });
+    await expect(waiting).toBeVisible();
+    await choose(page, jsonFile('waiting-run.json', savedRun));
+    await expect(area(page).getByRole('button', { name: 'Choose a file', exact: true })).toBeEnabled();
+    await expect(preview(page)).toBeHidden();
+
+    if (newerBundle) {
+      await choose(page, bundle(12));
+      await page.getByRole('button', { name: 'Drop another', exact: true }).click();
+    }
+    finished = true;
+    await expect(waiting).toBeHidden();
+    if (newerBundle) {
+      await expect(preview(page)).toBeHidden();
+    } else {
+      await expect(preview(page).getByText('waiting-run.json')).toBeVisible();
+    }
+  });
+}
+
 for (const width of [390, 1440]) {
   for (const look of ['light', 'dark'] as const) {
     test.describe(`Studio Author at ${width} px in the ${look} look`, () => {
@@ -114,6 +193,12 @@ for (const width of [390, 1440]) {
         await expect(loaded).toContainText('bundle-12.json · bundle of 12');
         await expect(page.getByRole('button', { name: 'Promote bundle (12)' })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Compare bundle' })).toBeVisible();
+        const author = page.getByRole('tab', { name: 'Author', exact: true });
+        const branches = page.getByRole('tab', { name: 'Branches', exact: true });
+        await author.press('ArrowRight');
+        await expect(branches).toBeFocused();
+        await branches.press('ArrowLeft');
+        await expect(author).toBeFocused();
       });
 
       test('names each refusal and lets the visitor pick again', async ({ page }) => {
