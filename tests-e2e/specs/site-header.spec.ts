@@ -645,8 +645,13 @@ for (const [index, width] of [320, 360].entries()) {
       expect(row.look, `${name}: the look switch stays in the row`).toBe(true);
       if (width < 380) {
         await expect(runActions).toBeHidden();
-        await page.locator('#root .sh-more').click();
-        await page.getByRole('menuitem', { name: 'Run actions', exact: true }).click();
+        const consent = page.getByRole('region', { name: 'Analytics choices' });
+        await expect(consent).toBeVisible();
+        await page.locator('#root .sh-more').click({ timeout: 10_000 });
+        const menu = page.getByRole('menu', { name: 'Sections', exact: true });
+        const [menuBox, consentBox] = await Promise.all([menu.boundingBox(), consent.boundingBox()]);
+        expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(consentBox!.y);
+        await menu.getByRole('menuitem', { name: 'Run actions', exact: true }).click({ timeout: 10_000 });
         await expect(page.getByRole('menuitem', { name: 'Run details' })).toBeVisible();
         await page.keyboard.press('Escape');
       } else {
