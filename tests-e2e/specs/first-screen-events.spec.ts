@@ -71,16 +71,11 @@ async function open(browser: Browser, host: string = SERVERS.demo, options: Brow
 const band = (page: Page) => page.getByTestId('start-band');
 const startKey = (page: Page) => band(page).getByTestId('start-key');
 const leaders = (page: Page) => page.getByTestId('leaders');
-const helpKey = (page: Page) => page.getByRole('button', { name: 'How it works', exact: true });
 const moreKey = (page: Page) => page.getByRole('navigation', { name: 'Sections' })
   .getByRole('button').filter({ has: page.locator('[data-more-label]') });
 const consent = (page: Page) => page.getByRole('region', { name: 'Analytics choices' });
-/** Opens How it works from its key where the header's row shows it, else from its row in MORE's menu. */
+/** Opens How it works from More. */
 async function pressHelp(page: Page): Promise<void> {
-  if (await helpKey(page).isVisible()) {
-    await helpKey(page).click();
-    return;
-  }
   await moreKey(page).click();
   await page.getByRole('menu', { name: 'Sections', exact: true }).getByRole('menuitem', { name: 'How it works', exact: true }).click();
 }
@@ -187,12 +182,12 @@ test('pair, help and frame count each changed selection once', async ({ browser 
     await second.press('ArrowLeft');
     await expect(leaders(page).getByRole('tab').first()).toHaveAttribute('aria-selected', 'true');
     await page.setViewportSize({ width: 1440, height: 900 });
-    await helpKey(page).click();
+    await pressHelp(page);
     await page.getByTestId('how-it-works-close').click();
-    await helpKey(page).click();
+    await pressHelp(page);
     await page.keyboard.press('Escape');
     await openTab(page, 'sim');
-    await helpKey(page).click();
+    await pressHelp(page);
     await page.keyboard.press('Escape');
     await openTab(page, 'quickstart');
     await openTab(page, 'quickstart');

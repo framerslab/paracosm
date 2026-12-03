@@ -411,7 +411,14 @@ for (const width of [390, 1440]) {
             return;
           }
           const published = readFileSync(new URL(`../../docs/design/sim-first-screen/full-prompt/${file}`, import.meta.url));
-          const result = await page.evaluate(async ({ before, after, disclosure }) => {
+          // The shared header has its own before/after captures. Compare the
+          // prompt and the page around it, including the entire phone dialog.
+          const header = surface === 'card' || (surface === 'dialog' && width === 1440)
+            ? await page.locator('#root .sh-bar').boundingBox() : null;
+          const headerRows = header
+            ? { top: Math.max(0, Math.floor(header.y * scale)), bottom: Math.ceil((header.y + header.height) * scale) }
+            : null;
+          const result = await page.evaluate(async ({ before, after, disclosure, headerRows }) => {
             const decode = (png: string) => createImageBitmap(
               new Blob([Uint8Array.from(atob(png), char => char.charCodeAt(0))], { type: 'image/png' }),
             );
@@ -446,11 +453,15 @@ for (const width of [390, 1440]) {
                   break;
                 }
               }
+            } else if (samePixels && headerRows) {
+              const start = headerRows.top * rowSize;
+              const end = headerRows.bottom * rowSize;
+              samePixels = sameBytes(current.subarray(0, start), 0) && sameBytes(current.subarray(end), end);
             } else if (samePixels) {
               samePixels = sameBytes(current, 0);
             }
             return { size, renderedSize, samePixels };
-          }, { before: published.toString('base64'), after: actual.toString('base64'), disclosure });
+          }, { before: published.toString('base64'), after: actual.toString('base64'), disclosure, headerRows });
           const size = [width * scale, viewport.height * scale];
           expect.soft(result, file).toEqual({ size, renderedSize: size, samePixels: true });
         };

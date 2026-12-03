@@ -280,8 +280,8 @@ html.light .sh-moon { display: block; }
 }
 
 /* Give the labels the space between the fixed-size controls. */
-@media (max-width: 479.98px) {
-  .sh-row { --sh-pad: 4px; gap: 0; }
+@media (max-width: 599.98px) {
+  .sh-row { gap: 0; }
   .sh-nav { flex: 1 1 auto; min-width: 0; }
   .sh-keys { min-width: 0; gap: 0; }
   .sh-key { padding-inline: 0; }
@@ -290,14 +290,15 @@ html.light .sh-moon { display: block; }
   .sh-more .sh-label { overflow: hidden; text-overflow: ellipsis; }
   .sh-more .sh-caret { display: none; }
 }
-@media (max-width: 359.98px) {
-  .sh-row { --sh-pad: 2px; }
+@media (max-width: 429.98px) {
   .sh-bar .sh-key {
     font-family: var(--sh-sans);
-    font-size: 14px;
-    letter-spacing: -0.15px;
+    letter-spacing: -0.7px;
     text-transform: none;
   }
+}
+@media (max-width: 389.98px) {
+  .sh-row { --sh-pad: 2px; }
 }
 
 /* Keep the one-row fallback for enlarged text. */

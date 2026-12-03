@@ -1,6 +1,7 @@
 import { useEffect, useRef, type MouseEvent } from 'react';
 import type { RunFacts } from '../../hooks/useSSE';
 import { useForgeView } from '../forge/ForgeViewProvider';
+import { runActionsAnchor } from '../layout/TopBar';
 import { OneRowScroller } from '../shared/OneRowScroller';
 import styles from './SimView.module.scss';
 
@@ -64,7 +65,7 @@ export function PairRunHead({
   function returnFocus(toStop: boolean) {
     requestAnimationFrame(() => {
       const origin = toStop && stopKey.current?.offsetParent
-        ? stopKey.current : document.getElementById('run-actions-key');
+        ? stopKey.current : runActionsAnchor();
       origin?.focus();
     });
   }

@@ -611,7 +611,7 @@ test('feature 1: the same row on every tab, and offline', async ({ page, context
       const key = (await more(page).boundingBox())!;
       await page.mouse.click(key.x + key.width / 2, key.y + key.height / 2);
       await expect(card).toHaveCount(0);
-        if (await sectionMenu(page).isVisible()) await page.keyboard.press('Escape');
+      if (await sectionMenu(page).isVisible()) await page.keyboard.press('Escape');
       const opposite = (await lookOf(page)).light ? 'dark' : 'light';
       await switchLook(page, opposite).click();
       expect(await lookOf(page)).toEqual(EXPECTED_LOOK[opposite]);
@@ -663,7 +663,7 @@ test('feature 2: the keys on one row', async ({ page }) => {
       await expect(keys).toHaveText(ROW_KEYS);
       const boxes = await Promise.all((await keys.all()).map(key => key.boundingBox()));
       for (const [index, key] of (await keys.all()).entries()) {
-        await expect(key).toHaveCSS('font-size', width < 360 ? '14px' : '15px');
+        await expect(key).toHaveCSS('font-size', '15px');
         expect(boxes[index]!.y).toBe(boxes[0]!.y);
         expect(boxes[index]!.height).toBe(44);
         expect(boxes[index]!.width).toBeGreaterThanOrEqual(44);

@@ -49,6 +49,13 @@ interface TopBarProps {
   runExists: boolean;
 }
 
+/** The visible header control that opens run actions, for restoring focus. */
+export function runActionsAnchor(): HTMLElement | null {
+  const key = document.getElementById('run-actions-key');
+  if (!key || key.getClientRects().length > 0) return key;
+  return document.querySelector<HTMLElement>('#root .sh-more');
+}
+
 /**
  * The dashboard's header: the one header of every page (assets/site-header.js),
  * the same markup the server writes into the landing page and the API docs,
