@@ -4166,16 +4166,17 @@ screenTest('feature 12: a scenario dropdown at the top of Run, with the scenario
         await expectNoSidewaysScroll(page, root);
         await picture(page, `run-scenario-dropdown-${size.width}-${look}`);
 
-        // Read the whole scenario opens the prompt's full text, and Escape gives the key its focus back.
+        // Read the whole scenario expands the prompt inside its picker.
         await readAll.click();
-        const reader = page.getByRole('dialog', { name: 'Mars Genesis', exact: true });
+        const reader = root.getByTestId('scenario-picker').getByTestId('scenario-reader');
+        await expect(page.getByRole('dialog')).toHaveCount(0);
         await expect(reader).toBeVisible();
         await expect(reader.getByTestId('scenario-reader-source')).toHaveText(FROM_FILE);
         await expect(reader.getByTestId('scenario-reader-text')).toHaveText(MARS_WORDS.tagline);
         expect((await styleOf(reader.getByTestId('scenario-reader-text'))).size).toBe(18);
-        expect((await box(reader.getByRole('button', { name: 'Close', exact: true }))).height).toBeGreaterThanOrEqual(44);
+        expect((await box(reader.getByRole('button', { name: 'Show less', exact: true }))).height).toBeGreaterThanOrEqual(44);
         await picture(page, `run-scenario-reader-${size.width}-${look}`);
-        await page.keyboard.press('Escape');
+        await reader.getByRole('button', { name: 'Show less', exact: true }).click();
         await expect(reader).toBeHidden();
         await expect(readAll).toBeFocused();
       });
@@ -4386,10 +4387,11 @@ screenTest('feature 12: the prompt is a compiled scenario’s brief, Yours follo
     // A scenario with the brief it was compiled from shows that brief, and the reader says so.
     await expect(promptText).toHaveText(DRAFT);
     await readAll.click();
-    const reader = page.getByRole('dialog', { name: 'Mars Genesis', exact: true });
+    const reader = root.getByTestId('scenario-picker').getByTestId('scenario-reader');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(reader.getByTestId('scenario-reader-source')).toHaveText(FROM_BRIEF);
     await expect(reader.getByTestId('scenario-reader-text')).toHaveText(DRAFT);
-    await page.keyboard.press('Escape');
+    await reader.getByRole('button', { name: 'Show less', exact: true }).click();
     await expect(reader).toBeHidden();
 
     // The bundled scenarios first, in their order, then the visitor's own under Yours, in theirs.

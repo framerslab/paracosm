@@ -1,0 +1,152 @@
+import { mkdir } from 'node:fs/promises';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { SERVERS, lookOf } from '../support/frame.js';
+
+const library = 'http://127.0.0.1:3460';
+const phase = process.env.SIM_POLISH_CAPTURE;
+test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'Uses the dashboard and saved run fixtures.');
+
+async function dismissEachWay(page: Page, opener: Locator, dialog: Locator, closeName: string | RegExp) {
+  for (const way of ['Escape', 'outside', 'close']) {
+    await opener.click();
+    await expect(dialog).toBeVisible();
+    const close = dialog.getByRole('button', { name: closeName, exact: typeof closeName === 'string' });
+    await expect(close).toBeVisible();
+    if (way === 'Escape') await page.keyboard.press('Escape');
+    if (way === 'outside') await page.mouse.click(3, 3);
+    if (way === 'close') await close.click();
+    await expect(dialog).toBeHidden();
+    await expect(opener).toBeFocused();
+  }
+}
+
+async function measureRule(field: Locator) {
+  return field.evaluate(element => {
+    const css = getComputedStyle(element);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+    const paint = (color: string) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+    };
+    const luminance = () => {
+      const channels = ctx.getImageData(0, 0, 1, 1).data;
+      return [0.2126, 0.7152, 0.0722].reduce((sum, weight, index) => {
+        const value = channels[index] / 255;
+        return sum + weight * (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+      }, 0);
+    };
+    const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    const colors = css.backgroundImage.match(/(?:rgba?|color)\([^)]*\)/g);
+    paint(css.backgroundColor);
+    const ground = luminance();
+    if (colors) paint(colors[colors.length - 1]);
+    const rule = ratio(ground, luminance());
+    paint(css.backgroundColor);
+    paint(css.color);
+    return {
+      rule,
+      text: ratio(ground, luminance()),
+      line: parseFloat(css.lineHeight),
+      period: parseFloat(css.backgroundSize.split(' ')[1]),
+      origin: css.backgroundOrigin,
+    };
+  });
+}
+
+async function replays(page: Page) {
+  const response = await page.request.get(library + '/sessions');
+  expect(response.ok()).toBe(true);
+  const { sessions } = await response.json() as { sessions: { id: string }[] };
+  expect(sessions.length).toBeGreaterThan(1);
+  return sessions.map(session => library + '/sim?tab=sim&replay=' + encodeURIComponent(session.id));
+}
+
+for (const width of [390, 1440]) {
+  for (const look of ['light', 'dark'] as const) {
+    test.describe(`${width}px in ${look}`, () => {
+      test.beforeEach(async ({ page, context }) => {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await context.addInitScript(theme => localStorage.setItem('paracosm-theme', theme), look);
+      });
+
+      test('Brief rules follow the writing lines and stay faint', async ({ page }) => {
+        test.skip(!!phase);
+        await page.goto(SERVERS.dashboard + '/sim');
+        const field = page.getByRole('textbox', { name: 'Brief', exact: true });
+        await expect(field).toBeVisible();
+        expect((await lookOf(page)).light).toBe(look === 'light');
+        for (const value of ['', 'The ferry stops.\nThe council meets.']) {
+          await field.fill(value);
+          const ink = await measureRule(field);
+          expect(ink.origin).toBe('content-box');
+          expect(ink.period).toBeCloseTo(ink.line, 1);
+          expect(ink.rule).toBeGreaterThan(1);
+          expect(ink.rule).toBeLessThan(1.16);
+          expect(ink.text).toBeGreaterThanOrEqual(12);
+        }
+      });
+
+      test('replay details minimize, reopen and close for just one replay', async ({ page }) => {
+        test.skip(!!phase);
+        const [first, second] = await replays(page);
+        await page.goto(first);
+        const banner = page.getByRole('status').filter({ hasText: /^Watching a saved run/ });
+        const chip = page.getByRole('button', { name: 'Show replay banner' });
+        await expect(banner).toBeVisible();
+        await page.getByRole('button', { name: 'Minimize replay banner' }).click();
+        await expect(banner).toBeHidden();
+        await expect(chip).toBeFocused();
+        await chip.click();
+        await expect(banner).toBeVisible();
+        await page.getByRole('button', { name: 'Close replay banner' }).click();
+        await expect(banner).toBeHidden();
+        await expect(chip).toBeHidden();
+        await expect(page).toHaveURL(first);
+        await page.reload();
+        await expect(page.getByRole('slider', { name: 'Run line' })).toBeVisible();
+        await expect(banner).toBeHidden();
+        await page.goto(second);
+        await expect(banner).toBeVisible();
+      });
+
+      test('Run overlays dismiss three ways and return focus', async ({ page }) => {
+        test.skip(!!phase);
+        await page.goto(SERVERS.dashboard + '/sim');
+        const prompt = page.getByRole('button', { name: 'See the full prompt', exact: true }).first();
+        await dismissEachWay(page, prompt, page.getByRole('dialog', { name: /full prompt$/ }), 'Close');
+        await prompt.focus();
+        const shortcuts = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+        for (const way of ['Escape', 'outside', 'close']) {
+          await page.keyboard.press('?');
+          await expect(shortcuts).toBeVisible();
+          if (way === 'Escape') await page.keyboard.press('Escape');
+          if (way === 'outside') await page.mouse.click(3, 3);
+          if (way === 'close') await shortcuts.getByRole('button', { name: 'Close shortcuts' }).click();
+          await expect(shortcuts).toBeHidden();
+          await expect(prompt).toBeFocused();
+        }
+      });
+
+      test('capture Brief, scenario and replay', async ({ page }) => {
+        test.skip(!phase);
+        const output = 'test-pictures/sim-polish';
+        await mkdir(output, { recursive: true });
+        await page.goto(SERVERS.dashboard + '/sim');
+        const field = page.getByRole('textbox', { name: 'Brief', exact: true });
+        await field.scrollIntoViewIfNeeded();
+        await page.screenshot({ path: `${output}/${phase}-${width}-${look}-brief.png` });
+        await page.getByTestId('scenario-read-all').click();
+        await expect(page.getByTestId('scenario-reader')).toBeVisible();
+        await page.getByTestId('scenario-reader').scrollIntoViewIfNeeded();
+        await page.screenshot({ path: `${output}/${phase}-${width}-${look}-scenario.png` });
+        const [first] = await replays(page);
+        await page.goto(first);
+        await expect(page.getByRole('status').filter({ hasText: /^Watching a saved run/ })).toBeVisible();
+        await page.screenshot({ path: `${output}/${phase}-${width}-${look}-replay.png` });
+      });
+    });
+  }
+}
