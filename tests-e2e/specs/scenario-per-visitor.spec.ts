@@ -93,6 +93,16 @@ async function openForkableMarsRun(page: Page, baseURL: string | undefined): Pro
   await page.goto(`/sim?load=${encodeURIComponent(fileUrl)}&autoload=1&tab=reports`);
 }
 
+function forkTurnPicker(page: Page) {
+  return page.getByRole('combobox', { name: 'Fork from a turn', exact: true });
+}
+
+/** Selects the fork point in Reports Details, which owns the fork dialog. */
+async function chooseForkTurn(page: Page, turn: number) {
+  await forkTurnPicker(page).selectOption(String(turn));
+  return page.getByRole('button', { name: `Fork at Year ${turn}`, exact: true });
+}
+
 /** Captures the dialog at the two report widths in both dashboard looks. */
 async function captureForkPictures(page: Page, prefix = ''): Promise<void> {
   if (!process.env.FORK_EVENT_PICTURES) return;
@@ -401,7 +411,7 @@ test.describe('Scenario per visitor @scenario', () => {
 
   test('custom events must name a year the fork will play', async ({ page, baseURL }) => {
     await openForkableMarsRun(page, baseURL);
-    await page.getByRole('button', { name: 'Fork at Year 3' }).click();
+    await (await chooseForkTurn(page, 3)).click();
 
     const dialog = page.getByRole('dialog', { name: 'Fork at Year 3' });
     await dialog.getByText('Advanced: custom events', { exact: true }).click();
@@ -438,7 +448,7 @@ test.describe('Scenario per visitor @scenario', () => {
       await route.fulfill({ response, json: { ...body, hostedDemo: true, demoCaps: { ...body.demoCaps, maxTurns: cap } } });
     });
     await openForkableMarsRun(page, baseURL);
-    const openFork = page.getByRole('button', { name: 'Fork at Year 3' });
+    const openFork = await chooseForkTurn(page, 3);
     await expect(openFork).toBeDisabled();
     await expect(openFork).toHaveAccessibleDescription("Checking this demo's limits.");
     answerLimits();
@@ -468,8 +478,8 @@ test.describe('Scenario per visitor @scenario', () => {
     // No fork at the cap's last turn, where the host's run has nothing left to play.
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
-    await expect(page.getByRole('button', { name: `Fork at Year ${cap - 1}` }).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: `Fork at Year ${cap}` })).toHaveCount(0);
+    await expect(forkTurnPicker(page).locator(`option[value="${cap}"]`)).toHaveCount(0);
+    await expect(await chooseForkTurn(page, cap - 1)).toBeVisible();
   });
 
   test('Fork stays unavailable while failed limits are retried', async ({ page, baseURL }) => {
@@ -486,7 +496,7 @@ test.describe('Scenario per visitor @scenario', () => {
     });
 
     await openForkableMarsRun(page, baseURL);
-    const openFork = page.getByRole('button', { name: 'Fork at Year 3' });
+    const openFork = await chooseForkTurn(page, 3);
     await expect(openFork).toBeDisabled();
     await expect(openFork).toHaveAccessibleDescription("Couldn't check this demo's limits. Retrying.");
     await expect.poll(() => requests).toBeGreaterThan(1);
@@ -513,7 +523,7 @@ test.describe('Scenario per visitor @scenario', () => {
     });
 
     await openForkableMarsRun(page, baseURL);
-    await page.getByRole('button', { name: `Fork at Year ${cap}` }).click();
+    await (await chooseForkTurn(page, cap)).click();
 
     const dialog = page.getByRole('dialog', { name: `Fork at Year ${cap}` });
     const fork = dialog.getByRole('button', { name: 'Fork', exact: true });
@@ -534,8 +544,8 @@ test.describe('Scenario per visitor @scenario', () => {
     await expect(fork).toHaveAccessibleDescription(`No turns remain after Year ${cap}.`);
 
     await dialog.getByRole('button', { name: 'Close fork modal' }).click();
-    await expect(page.getByRole('button', { name: `Fork at Year ${cap}` })).toHaveCount(0);
-    await page.getByRole('button', { name: `Fork at Year ${cap - 1}` }).click();
+    await expect(forkTurnPicker(page).locator(`option[value="${cap}"]`)).toHaveCount(0);
+    await (await chooseForkTurn(page, cap - 1)).click();
     await expect(page.getByRole('dialog').getByRole('button', { name: 'Fork', exact: true })).toBeEnabled();
   });
 
