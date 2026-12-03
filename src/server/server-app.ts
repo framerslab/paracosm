@@ -5117,7 +5117,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       const stat = insideDemo ? regularFileStat(demoPath) : undefined;
       if (stat) {
         const ext = demoPath.split('.').pop() || '';
-        const types: Record<string, string> = { mp4: 'video/mp4', webm: 'video/webm', png: 'image/png', jpg: 'image/jpeg' };
+        const types: Record<string, string> = {
+          mp4: 'video/mp4', webm: 'video/webm', png: 'image/png', jpg: 'image/jpeg',
+          gif: 'image/gif', vtt: 'text/vtt; charset=utf-8',
+        };
         const contentType = types[ext] || 'application/octet-stream';
         const fileSize = stat.size;
         const rangeHeader = req.headers.range;

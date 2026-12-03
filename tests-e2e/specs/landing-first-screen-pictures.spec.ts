@@ -35,6 +35,11 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         await expect(page.locator('#terms summary')).toBeInViewport({ ratio: 1 });
         await page.screenshot({ path: `test-pictures/landing-first-screen/${phase}/1440-${look}-legal.png` });
       }
+      if (phase === 'after') {
+        await page.getByRole('button', { name: /^Watch the .+ demo$/ }).click();
+        await expect(page.getByRole('dialog', { name: 'Paracosm demo' })).toBeVisible();
+        await page.screenshot({ path: `test-pictures/landing-first-screen/${phase}/${viewport.width}-${look}-demo.png` });
+      }
       await context.close();
     });
   }

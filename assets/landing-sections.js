@@ -457,6 +457,17 @@
     });
   });
 
+  var demoKey = doc.getElementById('lp-demo-open');
+  var demo = doc.getElementById('lp-demo-dialog');
+  if (demoKey && demo && typeof demo.showModal === 'function') {
+    var video = demo.querySelector('video');
+    demoKey.addEventListener('click', function () { demo.showModal(); });
+    demo.addEventListener('close', function () {
+      if (video) video.pause();
+      demoKey.focus({ preventScroll: true });
+    });
+  }
+
   // --------------------------------------------------------- system diagram
 
   all(doc, '.lp-diagram-fold').forEach(function (fold) {
