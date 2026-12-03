@@ -27,7 +27,7 @@ async function loadSavedRun(page: Page) {
   await openTab(page, 'studio');
   const [chooser] = await Promise.all([
     page.waitForEvent('filechooser'),
-    page.getByRole('button', { name: 'Open a run file', exact: true }).click(),
+    page.getByRole('button', { name: 'Choose a file', exact: true }).click(),
   ]);
   await chooser.setFiles({
     name: 'saved-run.json',

@@ -257,22 +257,25 @@ function inferScenarioName(
  *   idle --[open-started]--> parsing
  *   parsing --[open-succeeded]--> preview
  *   parsing --[open-failed]--> idle
- *   preview --[cancel]--> idle
+ *   parsing / preview --[cancel]--> idle
  *   preview --[confirm]--> dispatching
  *   dispatching --[confirm-complete]--> idle
  *
  * Any other transition is a no-op (returns the same state reference so
  * React state comparison sees no change).
  */
+export type PreviewSource = 'studio' | 'link';
+
+/** Current phase of the saved-file preview. */
 export type PreviewState =
   | { kind: 'idle' }
   | { kind: 'parsing' }
-  | { kind: 'preview'; metadata: PreviewMetadata; data: unknown }
+  | { kind: 'preview'; metadata: PreviewMetadata; data: unknown; file: File; source?: PreviewSource }
   | { kind: 'dispatching'; data: unknown };
 
 export type PreviewAction =
   | { type: 'open-started' }
-  | { type: 'open-succeeded'; metadata: PreviewMetadata; data: unknown }
+  | { type: 'open-succeeded'; metadata: PreviewMetadata; data: unknown; file: File; source?: PreviewSource }
   | { type: 'open-failed' }
   | { type: 'cancel' }
   | { type: 'confirm' }
@@ -290,12 +293,12 @@ export function reducePreviewState(
     return { kind: 'parsing' };
   }
   if (state.kind === 'parsing' && action.type === 'open-succeeded') {
-    return { kind: 'preview', metadata: action.metadata, data: action.data };
+    return { kind: 'preview', metadata: action.metadata, data: action.data, file: action.file, source: action.source };
   }
   if (state.kind === 'parsing' && action.type === 'open-failed') {
     return { kind: 'idle' };
   }
-  if (state.kind === 'preview' && action.type === 'cancel') {
+  if ((state.kind === 'parsing' || state.kind === 'preview') && action.type === 'cancel') {
     return { kind: 'idle' };
   }
   if (state.kind === 'preview' && action.type === 'confirm') {
