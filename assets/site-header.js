@@ -206,7 +206,7 @@ export function siteHeaderHtml(options) {
     return `<a class="sh-key" data-tab="${tab}" data-fold-key="${tab}" href="${tabHref(tab)}"${here}${extra}><span class="sh-label">${esc(TAB_NAMES[tab])}</span></a>`;
   }).join('');
   const more = `<button type="button" class="sh-key sh-more" aria-haspopup="menu" aria-expanded="false" aria-controls="sh-menu"` +
-    (moreOpen ? ` aria-current="page" aria-label="${esc(moreLabel.toUpperCase())}"` : '') +
+    (moreOpen ? ` aria-current="page" aria-label="${esc(moreLabel.toUpperCase())}" data-compact-label` : '') +
     `><span class="sh-label" data-more-label>${esc(moreLabel)}</span><span class="sh-caret" aria-hidden="true"></span></button>`;
   return `<header class="sh-bar" role="banner" data-page="${page}"${current ? ` data-current="${current}"` : ''} data-fold="0">` +
     `<div class="sh-row" data-row="Header">` +
@@ -272,10 +272,11 @@ export function mountSiteHeader(bar, hooks) {
 
   // ------------------------------------------------------------ the fold
 
-  function setMoreLabel() {
+  function setMoreLabel(compactText) {
     const label = page === 'sim' && ROW_TABS.includes(current) && !shown(key(current))
       ? TAB_NAMES[current] : moreLabelOf(page, current);
     moreText.textContent = label;
+    more.toggleAttribute('data-compact-label', compactText && label !== HEADER_WORDS.more);
     if (label === HEADER_WORDS.more) {
       more.removeAttribute('aria-current');
       more.removeAttribute('aria-label');
@@ -309,9 +310,11 @@ export function mountSiteHeader(bar, hooks) {
     frame = 0;
     const before = fold;
     delete bar.dataset.scroll;
+    // At enlarged sizes the label takes its full width before the row folds.
+    const compactText = parseFloat(win.getComputedStyle(moreText).fontSize) <= 15;
     for (fold = 0; fold <= MAX_FOLD; fold++) {
       bar.dataset.fold = String(fold);
-      setMoreLabel();
+      setMoreLabel(compactText);
       if (fits()) break;
     }
     if (fold > MAX_FOLD) {

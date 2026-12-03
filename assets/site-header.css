@@ -286,8 +286,8 @@ html.light .sh-moon { display: block; }
   .sh-keys { min-width: 0; gap: 0; }
   .sh-key { padding-inline: 0; }
   .sh-bar .sh-key { letter-spacing: 0; }
-  .sh-more[aria-current="page"] { flex-shrink: 1; }
-  .sh-more[aria-current="page"] .sh-label { overflow: hidden; text-overflow: ellipsis; }
+  .sh-more[data-compact-label] { flex-shrink: 1; }
+  .sh-more[data-compact-label] .sh-label { overflow: hidden; text-overflow: ellipsis; }
   .sh-more .sh-caret { display: none; }
 }
 @media (max-width: 429.98px) {
