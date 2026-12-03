@@ -275,7 +275,7 @@ export function mountSiteHeader(bar, hooks) {
   function setMoreLabel(compactText) {
     const label = page === 'sim' && ROW_TABS.includes(current) && !shown(key(current))
       ? TAB_NAMES[current] : moreLabelOf(page, current);
-    moreText.textContent = label;
+    if (moreText.textContent !== label) moreText.textContent = label;
     more.toggleAttribute('data-compact-label', compactText && label !== HEADER_WORDS.more);
     if (label === HEADER_WORDS.more) {
       more.removeAttribute('aria-current');
@@ -660,6 +660,7 @@ export function mountSiteHeader(bar, hooks) {
 
   const sizes = new win.ResizeObserver(schedule);
   sizes.observe(row);
+  sizes.observe(moreText);
   for (const child of row.children) sizes.observe(child);
   for (const child of keysRow.children) sizes.observe(child);
   cleanups.push(() => sizes.disconnect());

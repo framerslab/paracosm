@@ -167,8 +167,7 @@ html.light {
   .sh-bar .sh-mark * { animation: none !important; }
 }
 
-/* The keys: RUN, WATCH, REPORTS, the landing page's ABOUT, FEATURES and FAQ,
-   and MORE, plain words on the ground. The group takes the row's free
+/* Run, Watch, Reports and More take the row's free
    width, so what follows it stands at the right. From 600 px, where the
    logotype stands beside the mark, the group starts one step of the spacing
    scale further from it (16 px for the row's 8 px). */
@@ -287,7 +286,11 @@ html.light .sh-moon { display: block; }
   .sh-key { padding-inline: 0; }
   .sh-bar .sh-key { letter-spacing: 0; }
   .sh-more[data-compact-label] { flex-shrink: 1; }
-  .sh-more[data-compact-label] .sh-label { overflow: hidden; text-overflow: ellipsis; }
+  .sh-more[data-compact-label] .sh-label {
+    line-height: 1.25;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .sh-more .sh-caret { display: none; }
 }
 @media (min-width: 360px) and (max-width: 599.98px) {
