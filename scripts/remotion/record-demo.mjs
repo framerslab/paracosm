@@ -13,7 +13,7 @@
  */
 
 import { chromium } from 'playwright';
-import { runReplayLink } from './demo-controls.mjs';
+import { openDemoReplay } from './demo-controls.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdirSync, renameSync, writeFileSync, existsSync, rmSync } from 'node:fs';
@@ -286,20 +286,16 @@ await step('run-begins', 'wait', async () => {
   shown.mode = 'live';
 });
 
-await step('open-replay', 'cut', async () => {
-  if (shown.mode === 'live') return false;
-  const replayKey = runReplayLink(page);
-  if (shown.replayHref) {
-    await page.goto(shown.replayHref, { waitUntil: 'domcontentloaded', timeout: 60_000 });
-  } else if (await visible(replayKey, 4000)) {
-    await press(replayKey);
-  } else {
-    throw new Error('no new run and no saved run to replay');
-  }
+async function loadReplay() {
+  await openDemoReplay(page, shown.replayHref);
   await dismissConsent();
-  await page.getByRole('slider', { name: 'Run line', exact: true }).waitFor({ state: 'visible', timeout: 60_000 });
   shown.mode = 'replay';
   await hold(800);
+}
+
+await step('open-replay', 'cut', async () => {
+  if (shown.mode === 'live') return false;
+  await loadReplay();
 });
 
 // ── 3. Watch ─────────────────────────────────────────────────────────────
@@ -311,37 +307,60 @@ await step('watch-live', 'wait', async () => {
   await hold(250);
 });
 
-await step('watch', 'show', async () => {
-  const line = page.getByRole('slider', { name: 'Run line', exact: true }).first();
-  await line.waitFor({ state: 'visible', timeout: 15_000 });
-  const pause = page.getByRole('button', { name: 'Pause', exact: true });
-  if (await pause.first().isVisible()) await press(pause);
-  await line.focus();
-  await page.keyboard.press('Home');
-  await hold(1100);
-  await page.keyboard.press('ArrowRight');
-  await hold(1100);
-  await page.keyboard.press('ArrowRight');
-  await hold(1100);
-});
+async function recordWatch(started = now()) {
+  await step('watch', 'show', async () => {
+    const line = page.getByRole('slider', { name: 'Run line', exact: true }).first();
+    await line.waitFor({ state: 'visible', timeout: 15_000 });
+    const pause = page.getByRole('button', { name: 'Pause', exact: true });
+    if (await pause.first().isVisible()) await press(pause);
+    await line.focus();
+    await page.keyboard.press('Home');
+    await hold(1100);
+    await page.keyboard.press('ArrowRight');
+    await hold(1100);
+    await page.keyboard.press('ArrowRight');
+    await hold(1100);
+  });
 
-await step('grid', 'show', async () => {
-  const colonies = page.getByRole('img', { name: /'s colony at turn \d+:/i });
-  await colonies.nth(1).waitFor({ state: 'visible' });
-  await bringIntoView(colonies);
-  await hold(700);
-  await holdUntil(watchAt + 6850);
-});
+  await step('grid', 'show', async () => {
+    const colonies = page.getByRole('img', { name: /'s colony at turn \d+:/i });
+    await colonies.nth(1).waitFor({ state: 'visible' });
+    await bringIntoView(colonies);
+    await hold(700);
+    await holdUntil(started + 6850);
+  });
 
-await hold(400);
+  await hold(400);
+}
+
+await recordWatch(watchAt);
 
 // ── 4. Reports ───────────────────────────────────────────────────────────
 const sections = page.getByRole('navigation', { name: 'Report sections', exact: true });
-await step('open-reports', 'cut', async () => {
+const fork = page.getByRole('button', { name: /^Fork at / }).and(page.locator(':enabled'));
+async function openReports() {
   await openTab('Reports');
   await sections.first().waitFor({ state: 'visible', timeout: 20_000 });
   await toTop();
+}
+
+await step('open-reports', 'cut', async () => {
+  await openReports();
+  return visible(fork, 10_000);
 });
+if (!segments.at(-1).ok && shown.mode === 'live') {
+  // Some runs do not return a forkable snapshot. Record Watch again on the
+  // saved run so its turns, report and fork all come from the same run.
+  log('no enabled Fork control on the new run; opening the saved replay');
+  for (const span of segments.filter(({ id }) => ['watch-live', 'watch', 'grid'].includes(id))) {
+    span.kind = 'cut';
+    span.ok = false;
+  }
+  if (await step('open-forkable-replay', 'cut', loadReplay)) {
+    await recordWatch();
+    await step('open-replay-reports', 'cut', openReports);
+  }
+}
 
 await step('reports', 'show', async () => {
   const at = now();
@@ -381,7 +400,7 @@ await step('replay', 'show', async () => {
 
 await step('fork', 'show', async () => {
   await openTab('Reports');
-  const fork = page.getByRole('button', { name: /^Fork at / });
+  if (!(await visible(fork, 3500))) throw new Error('the report has no enabled Fork control');
   await bringIntoView(fork);
   await press(fork);
   const dialog = page.getByRole('dialog', { name: /^Fork at / });
