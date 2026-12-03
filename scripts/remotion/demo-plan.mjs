@@ -33,7 +33,7 @@ export const COMPONENTS = [
   { id: 'whatif', name: 'What-if', caption: 'Give Paracosm a what-if to simulate.', spans: ['whatif'] },
   { id: 'write', name: 'Write your own', caption: 'Your what-if opens as an editable brief.', spans: ['write'] },
   { id: 'compile', name: 'Compile', caption: 'Compile the brief and read the scenario it makes.', spans: ['compile', 'read'] },
-  { id: 'run', name: 'Run', caption: 'Pick a scenario, see who leads and start the run.', spans: ['run', 'start'] },
+  { id: 'run', name: 'Run', caption: 'Pick a scenario, see who leads and start the run.', spans: ['run', 'leaders', 'start'] },
   { id: 'watch', name: 'Watch', caption: 'See each turn and the decisions that change the run.', spans: ['watch-live', 'watch', 'grid'] },
   { id: 'reports', name: 'Reports', caption: 'Read the verdict and compare leaders side by side.', spans: ['verdict', 'reports'] },
   { id: 'fork', name: 'Fork', caption: 'Fork from a turn to try a different leader.', spans: ['fork'] },
@@ -50,12 +50,12 @@ const REPLAY_CAPTIONS = {
 export const BUDGETS = {
   full: {
     title: 1.3, end: 2.7,
-    whatif: 5, write: 3.5, compile: 3, read: 3, run: 5.5, start: 2,
+    whatif: 5, write: 3.5, compile: 3, read: 3, run: 3.5, leaders: 4, start: 2,
     'watch-live': 4, watch: 5, grid: 3, verdict: 4, reports: 5, fork: 5, save: 5,
   },
   hero: {
     title: 1.3, end: 2.7,
-    whatif: 4, run: 4, watch: 5, grid: 3, reports: 5, fork: 4,
+    whatif: 4, run: 2, leaders: 2.5, watch: 5, grid: 3, reports: 5, fork: 4,
   },
 };
 

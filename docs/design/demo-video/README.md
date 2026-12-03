@@ -28,7 +28,7 @@ Both cuts are H.264 at 1280 by 720 with no audio track.
 1. **What-if**. Enter a what-if on the landing page.
 2. **Write your own**. Continue with the editable brief on Run.
 3. **Compile**. Compile the brief and read the resulting scenario.
-4. **Run**. Open the scenario dropdown, review the leaders and start.
+4. **Run**. Choose Mars Genesis, review its preset leaders and start.
 5. **Watch**. Step through turns and compare the colonies.
 6. **Reports**. Read the verdict and compare leaders.
 7. **Fork**. Open the fork controls for a past turn.

@@ -84,7 +84,7 @@ page.setDefaultTimeout(30_000);
 page.on('pageerror', (error) => log('page error:', String(error).slice(0, 200)));
 
 const segments = [];
-const shown = { mode: null, startPressed: false, forkShown: false, saved: false, replayHref: null, scenario: null, problems: [] };
+const shown = { mode: null, startPressed: false, forkLeaderSelected: false, saved: false, replayHref: null, scenario: null, problems: [] };
 
 /** Runs one step of the demo, marking its span; a failure is logged and the step is left out. */
 async function step(id, kind, fn) {
@@ -275,32 +275,25 @@ if (!loaded) {
   });
 }
 
-await step('run', 'show', async () => {
+// Mars Genesis has preset leaders, so its finished run can show a real
+// leader override. Keep the compiled scenario review ahead of this choice.
+await step('run', 'show', async (segment) => {
   const picker = page.getByRole('button', { name: /^Scenario: / });
-  if (await visible(picker, 8000)) {
-    shown.scenario = ((await picker.first().getAttribute('aria-label')) || '').replace(/^Scenario: /, '');
-    await press(picker);
-    const list = page.getByRole('listbox', { name: 'Scenarios', exact: true });
-    if (await visible(list, 3000)) {
-      const options = list.getByRole('option', { name: /\S/ });
-      const count = await options.count();
-      for (let i = 0; i < Math.min(count, 4); i += 1) {
-        const box = await options.nth(i).boundingBox();
-        if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 6 });
-        await hold(420);
-      }
-      await hold(600);
-    }
-    await page.keyboard.press('Escape');
-    await hold(700);
-  } else {
-    const select = page.getByRole('combobox', { name: 'Scenario', exact: true });
-    if (await visible(select, 2000)) {
-      shown.scenario = await select.first().evaluate((el) => el.selectedOptions?.[0]?.textContent || null);
-      await select.first().focus();
-      await hold(1500);
-    }
-  }
+  await press(picker);
+  const list = page.getByRole('listbox', { name: 'Scenarios', exact: true });
+  const mars = list.getByRole('option', { name: 'Mars Genesis', exact: true });
+  await mars.scrollIntoViewIfNeeded();
+  await hold(950);
+  await press(mars, () => { segment.visibleUntil = now(); });
+});
+
+await step('ready-run', 'cut', async () => {
+  await heading('Mars Genesis').waitFor({ state: 'visible', timeout: 45_000 });
+  shown.scenario = 'Mars Genesis';
+  await toTop();
+});
+
+await step('leaders', 'show', async () => {
   // The brief and who leads: the first screen holds both under the scenario.
   const leaders = page.getByRole('region', { name: 'Leaders', exact: true });
   if (await visible(leaders, 4000)) {
@@ -452,14 +445,15 @@ await step('fork', 'show', async (segment) => {
   await press(fork, () => { segment.start = now() - 350; });
   const dialog = page.getByRole('dialog', { name: /^Fork at / });
   await dialog.first().waitFor({ state: 'visible', timeout: 5000 });
-  shown.forkShown = true;
-  await hold(1200);
   const leader = dialog.getByRole('combobox', { name: 'Override leader', exact: true });
-  if (await visible(leader, 800)) {
-    await leader.first().focus();
-    await hold(1600);
-  }
-  await hold(1400);
+  const option = leader.getByRole('option', { name: /^Dietrich Voss\b/ });
+  await leader.focus();
+  await hold(600);
+  await leader.selectOption({ label: (await option.innerText()).trim() });
+  const confirm = dialog.getByRole('button', { name: 'Fork', exact: true });
+  if (!(await confirm.isEnabled())) throw new Error('the fork with the selected leader is held');
+  shown.forkLeaderSelected = true;
+  await hold(2800);
   await press(dialog.getByRole('button', { name: 'Close fork modal', exact: true }), () => {
     segment.visibleUntil = now();
   });
@@ -475,7 +469,7 @@ if (shown.mode === 'replay') {
   });
 }
 
-await step('save', 'show', async () => {
+await step('save', 'show', async (segment) => {
   if (shown.mode === 'replay') {
     const line = page.getByRole('slider', { name: 'Run line', exact: true });
     await line.focus();
@@ -494,9 +488,10 @@ await step('save', 'show', async () => {
     await press(actions);
     const save = page.getByRole('menuitem', { name: 'Save', exact: true });
     if (await visible(save, 2500)) {
-      await hold(1400);
+      segment.start = now();
+      await hold(2000);
       const download = page.waitForEvent('download', { timeout: 15_000 }).catch(() => null);
-      await press(save);
+      await press(save, () => { segment.visibleUntil = now() + 500; });
       const file = await download;
       if (file) {
         await file.saveAs(path.join(OUT, 'run.json'));
