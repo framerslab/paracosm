@@ -437,8 +437,10 @@ export function mountSiteHeader(bar, hooks) {
   function place() {
     if (!open) return;
     const top = bar.getBoundingClientRect().bottom;
+    const consent = doc.getElementById('pcc')?.getBoundingClientRect();
+    const bottom = consent?.height ? Math.min(win.innerHeight, consent.top) : win.innerHeight;
     menu.style.top = top + 'px';
-    menu.style.maxHeight = Math.max(160, win.innerHeight - top - 16) + 'px';
+    menu.style.maxHeight = Math.max(44, bottom - top - 16) + 'px';
     if (phoneQuery.matches) {
       menu.style.left = '';
       menu.style.width = '';
