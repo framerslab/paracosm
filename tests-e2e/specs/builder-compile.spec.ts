@@ -332,6 +332,53 @@ test('a page read over a written brief can be undone, and a paste over the whole
   }
 });
 
+test('a paste on the brief while it compiles keeps the link it came from', async ({ browser }, info) => {
+  const context = await browser.newContext({
+    baseURL: SERVER,
+    viewport: { width: 1440, height: 900 },
+    extraHTTPHeaders: { 'x-real-ip': `192.0.2.${240 + info.retry}` },
+  });
+  let release = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  try {
+    const page = await context.newPage();
+    await page.route('**/api/quickstart/fetch-seed', route => route.fulfill({
+      status: 200, json: { text: brief, title: 'Harbour report', sourceUrl: 'https://example.org/report' },
+    }));
+    await page.route(`**${COMPILE}/status`, async route => {
+      await held;
+      await route.continue().catch(() => undefined);
+    });
+    await page.goto('/sim');
+    await page.getByRole('button', { name: 'Reject all', exact: true }).click();
+    const part = page.locator(builderRegion);
+    const field = part.getByRole('textbox', { name: 'Brief', exact: true });
+    await part.getByRole('tab', { name: 'Link', exact: true }).click();
+    await part.getByRole('textbox', { name: 'Public link' }).fill('https://example.org/report');
+    await part.getByRole('button', { name: 'Fetch', exact: true }).click();
+    await expect(field).toHaveValue(brief);
+    await expect(part.getByText('From example.org', { exact: true })).toBeVisible();
+    const poll = page.waitForRequest(request => new URL(request.url()).pathname === `${COMPILE}/status`);
+    await part.getByRole('button', { name: 'Compile', exact: true }).click();
+    await poll;
+    await expect(field).toHaveJSProperty('readOnly', true);
+    // The read-only brief takes no edit, but the browser still fires paste on
+    // it; the link the brief came from, and the recipe's sourceUrl, stay.
+    await field.evaluate((element: HTMLTextAreaElement) => {
+      element.focus();
+      element.setSelectionRange(0, element.value.length);
+      const data = new DataTransfer();
+      data.setData('text/plain', 'A different brief.');
+      element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    });
+    await expect(field).toHaveValue(brief);
+    await expect(part.getByText('From example.org', { exact: true })).toBeVisible();
+  } finally {
+    release();
+    await context.close();
+  }
+});
+
 test('Stop waiting before the server answers says the compile was not confirmed', async ({ browser }, info) => {
   const context = await browser.newContext({
     baseURL: SERVER,
