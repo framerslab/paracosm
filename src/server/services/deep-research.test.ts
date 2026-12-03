@@ -168,7 +168,9 @@ test('groundScenario: provider that 402s on every query lands in providersFailed
   assert.deepEqual(out.providersUsed, ['serper']);
   assert.equal(out.providersFailed.length, 1);
   assert.equal(out.providersFailed[0].provider, 'firecrawl');
-  assert.equal(out.providersFailed[0].reason, 'Search provider did not answer.');
+  // A refusal reads apart from a provider that ran out of time; no body text is passed on.
+  assert.equal(out.providersFailed[0].reason, 'The search provider refused or failed the search.');
+  assert.doesNotMatch(out.providersFailed[0].reason, /credits/);
 });
 
 test('groundScenario: dedupes a Wikipedia URL that appears on both providers', async t => {
@@ -258,13 +260,18 @@ test('groundScenario: failed query reports query_failed and adds to emptyQueries
     }), { status: 200 });
   }) as typeof fetch;
   t.mock.method(globalThis, 'fetch', fakeFetch);
+  const events: Array<[string, string | undefined]> = [];
   const out = await groundScenario(makeScenario(), {
     serperApiKey: 'k',
     tavilyApiKey: '',
     firecrawlApiKey: '',
+    onProgress: event => { if (event.kind === 'query_done' || event.kind === 'query_failed') events.push([event.kind, event.query]); },
   });
   assert.ok(out);
   assert.equal(out.emptyQueries.length, 1);
+  // The query whose only provider failed says so; the others finish.
+  assert.deepEqual(events.map(([kind]) => kind).sort(), ['query_done', 'query_done', 'query_failed']);
+  assert.deepEqual(events.filter(([kind]) => kind === 'query_failed').map(([, query]) => query), out.emptyQueries);
 });
 
 test('grounding reports provider failures and keeps sources in query and provider order', async () => {
@@ -295,4 +302,28 @@ test('grounding reports provider failures and keeps sources in query and provide
   assert.deepEqual(failures, ['serper', 'serper', 'serper']);
   assert.deepEqual(output?.citations.map(({ query, sources }) => [query, sources.map(s => s.provider)]),
     queries.map(query => [query, ['tavily']]));
+});
+
+test('grounding asks Tavily for a basic search, the depth it used before the extension', async t => {
+  const depths: unknown[] = [];
+  t.mock.method(globalThis, 'fetch', (async (url: string | URL | Request, init?: RequestInit) => {
+    const u = typeof url === 'string' ? url : url.toString();
+    if (u.includes('tavily')) depths.push(JSON.parse(String(init?.body)).search_depth);
+    return new Response(JSON.stringify({ results: [] }), { status: 200 });
+  }) as typeof fetch);
+  await groundScenario(makeScenario(), { serperApiKey: '', tavilyApiKey: 't', firecrawlApiKey: '' });
+  assert.deepEqual(depths, ['basic', 'basic', 'basic']);
+});
+
+test('a limit of zero results a query keeps no citation', async () => {
+  const out = await groundScenario(makeScenario(), {
+    serperApiKey: 's',
+    tavilyApiKey: '',
+    firecrawlApiKey: '',
+    maxResultsPerQuery: 0,
+    search: async (_provider, query) => [{ title: query, link: `https://zero.example/${encodeURIComponent(query)}`, snippet: '' }],
+  });
+  assert.ok(out);
+  assert.equal(out.totalSources, 0);
+  assert.deepEqual(out.citations.map(citation => citation.sources.length), [0, 0, 0]);
 });

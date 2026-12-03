@@ -13,6 +13,12 @@ const COMPILE = '/api/quickstart/compile-from-seed';
 const brief = 'A coastal research station must decide whether to repair its damaged breakwater before the next storm or move its fuel depot inland. The port director balances the safety of the crews, the cost of lost access and the time needed to supply the clinics.'.repeat(2);
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The compile fixture uses its own server.');
+// Only the picture steps run without the fixture servers; every other case
+// needs them, so a plain local run skips rather than failing to connect.
+test.beforeEach(({}, info) => {
+  const pictures = /captures the (before|after) builder|compares the published builder pictures/.test(info.title);
+  test.skip(!pictures && process.env.BUILDER_COMPILE_FIXTURE !== '1', 'Set BUILDER_COMPILE_FIXTURE=1 to start the compile fixture servers.');
+});
 
 const builderRegion = '[data-testid="write-your-own"]';
 const guidance = [
@@ -278,6 +284,112 @@ test('Stop waiting keeps the job and Start stays separate from Compile', async (
     expect(limits).toMatchObject({ remaining: 1, compile: { remaining: 4 } });
   } finally {
     release();
+    await context.close();
+  }
+});
+
+test('a page read over a written brief can be undone, and a paste over the whole brief drops its link', async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: SERVER, viewport: { width: 1440, height: 900 } });
+  try {
+    await context.addInitScript(() => localStorage.setItem('paracosm-theme', 'light'));
+    const page = await context.newPage();
+    await page.route('**/api/quickstart/fetch-seed', route => route.fulfill({
+      status: 200, json: { text: brief, title: 'Harbour report', sourceUrl: 'https://example.org/report' },
+    }));
+    await page.goto('/sim');
+    await page.getByRole('button', { name: 'Reject all', exact: true }).click();
+    const part = page.locator(builderRegion);
+    const field = part.getByRole('textbox', { name: 'Brief', exact: true });
+    const original = brief.slice(0, 300);
+    await field.fill(original);
+    const fetchPage = async () => {
+      await part.getByRole('tab', { name: 'Link', exact: true }).click();
+      await part.getByRole('textbox', { name: 'Public link' }).fill('https://example.org/report');
+      await part.getByRole('button', { name: 'Fetch', exact: true }).click();
+      await expect(field).toHaveValue(brief);
+    };
+    await fetchPage();
+    await expect(part.getByText('Replaced your brief with the page’s text.', { exact: true })).toHaveRole('status');
+    await expect(part.getByText('From example.org', { exact: true })).toBeVisible();
+    await part.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(field).toHaveValue(original);
+    await expect(part.getByText('From example.org', { exact: true })).toHaveCount(0);
+
+    // A paste that no beforeinput event announces, as in browsers where React
+    // reads paste from its fallback path, still replaces the whole brief.
+    await fetchPage();
+    await expect(part.getByText('From example.org', { exact: true })).toBeVisible();
+    await field.focus();
+    await field.evaluate((element: HTMLTextAreaElement) => {
+      element.setSelectionRange(0, element.value.length);
+      const data = new DataTransfer();
+      data.setData('text/plain', 'A different brief.');
+      element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    });
+    await expect(part.getByText('From example.org', { exact: true })).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test('Stop waiting before the server answers says the compile was not confirmed', async ({ browser }, info) => {
+  const context = await browser.newContext({
+    baseURL: SERVER,
+    viewport: { width: 1440, height: 900 },
+    extraHTTPHeaders: { 'x-real-ip': `192.0.2.${200 + info.retry}` },
+  });
+  let release = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  try {
+    await context.addInitScript(() => localStorage.setItem('paracosm-theme', 'dark'));
+    const page = await context.newPage();
+    await page.route(`**${COMPILE}`, async route => {
+      if (route.request().method() !== 'POST') return route.continue();
+      await held;
+      await route.abort().catch(() => undefined);
+    });
+    await page.goto('/sim');
+    await page.getByRole('button', { name: 'Reject all', exact: true }).click();
+    const part = page.locator(builderRegion);
+    await part.getByRole('textbox', { name: 'Brief', exact: true }).fill(brief + brief.slice(0, 61));
+    const started = page.waitForRequest(request => new URL(request.url()).pathname === COMPILE);
+    await part.getByRole('button', { name: 'Compile', exact: true }).click();
+    await started;
+    await part.getByRole('button', { name: 'Stop waiting', exact: true }).click();
+    await expect(part.getByText('The compile was not confirmed. Press Compile to start it again.', { exact: true })).toHaveRole('status');
+    await expect(part.getByText(/within \d+ minutes? to pick up its result/)).toHaveCount(0);
+    await expect(part.getByRole('button', { name: 'Compile', exact: true })).toBeVisible();
+  } finally {
+    release();
+    await context.close();
+  }
+});
+
+test('Clear your draft in the Start band also drops the compiled result', async ({ browser }, info) => {
+  const context = await browser.newContext({
+    baseURL: SERVER,
+    viewport: { width: 1440, height: 900 },
+    extraHTTPHeaders: { 'x-real-ip': `192.0.2.${220 + info.retry}` },
+  });
+  try {
+    await context.addInitScript(() => localStorage.setItem('paracosm-theme', 'light'));
+    const page = await context.newPage();
+    await page.goto('/sim');
+    await page.getByRole('button', { name: 'Reject all', exact: true }).click();
+    const part = page.locator(builderRegion);
+    const field = part.getByRole('textbox', { name: 'Brief', exact: true });
+    await field.fill(brief + brief.slice(0, 77));
+    await part.getByRole('button', { name: 'Compile', exact: true }).click();
+    const held = page.getByTestId('start-held');
+    await expect(held.locator('p').first()).toHaveRole('status');
+    const result = part.getByRole('region', { name: 'Compiled scenario' });
+    await expect(result.getByRole('heading', { level: 3 })).toBeVisible({ timeout: 15_000 });
+    await held.getByRole('button', { name: 'Clear your draft', exact: true }).click();
+    await expect(field).toHaveValue('');
+    await expect(result).toHaveCount(0);
+    await expect(part.getByRole('button', { name: 'Read it', exact: true })).toHaveCount(0);
+    await expect(part.getByRole('button', { name: 'Load it', exact: true })).toHaveCount(0);
+  } finally {
     await context.close();
   }
 });

@@ -852,3 +852,48 @@ test('readable compile trace stays available while a fifth job is refused', asyn
     _resetCompileJobsForTest();
   }
 });
+
+test('a compile that finishes near its deadline keeps its scenario while grounding runs', async t => {
+  _resetCompileJobsForTest();
+  let now = 1_800_000_000_000;
+  t.mock.method(Date, 'now', () => now);
+  try {
+    const compiled = deferred<ScenarioPackage>();
+    const searched = deferred<void>();
+    let release = () => {};
+    const grounding = new Promise<void>(resolve => { release = resolve; });
+    const deps = fakeDeps({
+      compileVisitor: 'fixture-visitor',
+      compileFn: () => compiled.promise,
+      groundingOptions: {
+        serperApiKey: 'fixture-serper',
+        search: async () => { searched.resolve(); await grounding; return []; },
+      },
+    });
+    const req = {} as IncomingMessage;
+    const start = fakeRes();
+    await handleCompileFromSeed(req, start.res, { seedText: VALID_SEED, readBeforeLoad: true, ground: true }, deps);
+    assert.equal(start.get().status, 202);
+    const poll = { jobId: start.get().body.jobId, readBeforeLoad: true };
+
+    // The compile itself ends a minute before its ten minutes are up.
+    now += 9 * 60 * 1000;
+    compiled.resolve(ASYNC_TEST_SCENARIO);
+    await searched.promise;
+    // Grounding runs past the compile's ten minutes.
+    now += 2 * 60 * 1000;
+    const during = fakeRes();
+    await handleCompileFromSeedStatus(req, during.res, poll, deps);
+    assert.equal(during.get().body.status, 'pending');
+    release();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    const after = fakeRes();
+    await handleCompileFromSeedStatus(req, after.res, poll, deps);
+    assert.equal(after.get().body.status, 'done');
+    assert.equal(after.get().body.scenarioId, ASYNC_TEST_SCENARIO.id);
+  } finally {
+    _resetCompileJobsForTest();
+  }
+});

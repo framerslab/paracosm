@@ -140,3 +140,16 @@ test('compileFromSeed reports the work that ran when web search is disabled', as
   assert.deepEqual(search, ['skipped']);
   assert.deepEqual(milestones, []);
 });
+
+test('compileFromSeed ends the draft step as failed when the seed page cannot be read', async () => {
+  const steps: string[] = [];
+  await assert.rejects(compileFromSeed({ seedText: '', sourceUrl: 'https://example.org/report' }, {
+    provider: 'openai',
+    model: 'gpt-4o',
+    apiKey: 'placeholder-key-for-a-test',
+    cache: false,
+    readSeedUrl: async () => { throw new Error('the page answered 404'); },
+    onProgress: (step, status) => steps.push(`${step}:${status}`),
+  }), /could not read the page/);
+  assert.deepEqual(steps, ['draft:generating', 'draft:failed']);
+});

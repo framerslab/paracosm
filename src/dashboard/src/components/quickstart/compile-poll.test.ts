@@ -220,3 +220,24 @@ test('read-before-load polling binds the mode and resumes the acknowledged id wi
     body: { jobId, readBeforeLoad: true },
   }]);
 });
+
+test('a resumed wait reports no status until the server answers, so a failed first poll keeps the last progress', async () => {
+  const brief = { seedText: 'A coastal station must decide how to supply the clinics. '.repeat(5), readBeforeLoad: true as const };
+  const statuses: unknown[] = [];
+  const failing = scriptedFetch([{ status: 500, body: { error: 'The status check failed.' } }]);
+  await assert.rejects(compileScenarioWithPolling(brief, {
+    fetchImpl: failing.fetch, waitImpl: FAST_WAIT, resumeJobId: 'job-kept', onStatus: status => statuses.push(status),
+  }), /The status check failed\./);
+  assert.deepEqual(statuses, []);
+
+  const answered = { jobId: 'job-kept', status: 'pending', steps: [{ sequence: 1, step: 'draft', status: 'generating' }] };
+  const resumed = scriptedFetch([
+    { status: 200, body: answered },
+    { status: 200, body: { jobId: 'job-kept', status: 'done', scenario: FIXTURE_SCENARIO } },
+  ]);
+  await compileScenarioWithPolling(brief, {
+    fetchImpl: resumed.fetch, waitImpl: FAST_WAIT, resumeJobId: 'job-kept', onStatus: status => statuses.push(status),
+  });
+  assert.deepEqual(statuses[0], answered);
+  assert.equal(statuses.length, 2);
+});
