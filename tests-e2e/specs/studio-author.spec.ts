@@ -126,7 +126,7 @@ for (const width of [390, 1440]) {
         ] as const;
         for (const [index, [file, reason]] of cases.entries()) {
           await choose(page, file, index === 0 ? 'Choose a file' : 'Choose another file');
-          await expect(area(page).getByRole('status')).toHaveText(reason);
+          await expect(area(page).getByRole('status')).toHaveText(`⚠ ${reason}`);
           await expect(area(page).getByRole('button', { name: 'Choose another file', exact: true })).toBeEnabled();
         }
         await choose(page, bundle(12), 'Choose another file');
