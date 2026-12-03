@@ -155,7 +155,9 @@ test('the news email carries a visible Unsubscribe link, the one-click headers a
     assert.equal(mail.headers?.['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click');
 
     // The visible link: an anchor whose text is Unsubscribe, set at 13 px or more.
-    const anchor = new RegExp(`<a href="${url.replace(/[.?]/g, '\\$&')}"[^>]*>Unsubscribe</a>`);
+    // Escape every character a pattern reads as syntax, the backslash included.
+    const literal = url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const anchor = new RegExp(`<a href="${literal}"[^>]*>Unsubscribe</a>`);
     assert.match(mail.html, anchor, 'the HTML footer must link Unsubscribe to the same address as the header');
     const footer = mail.html.slice(mail.html.lastIndexOf('<tr><td', mail.html.indexOf('>Unsubscribe</a>')));
     for (const size of footer.matchAll(/font-size:\s*(\d+)px/g)) {
