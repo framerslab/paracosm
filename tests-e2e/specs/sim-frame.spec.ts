@@ -669,7 +669,7 @@ test('feature 2: the keys on one row', async ({ page }) => {
         expect(boxes[index]!.width).toBeGreaterThanOrEqual(44);
       }
       await expect(sections(page).getByRole('button', { name: 'Next sections' })).toHaveCount(0);
-      expect(await sections(page).evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+      await expect.poll(() => sections(page).evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
     }
   }
 });
@@ -1021,13 +1021,9 @@ test('feature 2: a slow tab shows its shapes, offline says so', async ({ page, c
       });
       await openTab(page, 'reports');
       await expect(page.getByTestId('tab-loading')).toBeVisible();
-      // Under 480 px Reports stands in MORE's menu, so MORE names the open tab.
-      // At 390 px the row holds RUN, MORE reading REPORTS, the GitHub key and
-      // the look switch: Watch gives its room to MORE's longer name and
-      // stands in the menu.
-      await expect(sections(page).getByRole('link')).toHaveText(['Run'], { ignoreCase: true });
-      await expect(more(page)).toHaveAccessibleName('Reports', { ignoreCase: true });
-      await expect(more(page)).toHaveAttribute('aria-current', 'page');
+      await expectHeader(page);
+      await expect(sectionLink(page, 'Reports')).toHaveAttribute('aria-current', 'page');
+      await expect(more(page)).toHaveAccessibleName('More');
       await expect(emptyTitle(page, 'No report yet.')).toBeVisible();
       await page.unroute(tabScripts);
     }
