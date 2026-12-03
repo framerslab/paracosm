@@ -210,7 +210,7 @@ const DEFAULT_DIGITAL_TWIN_LEADER: ActorConfig = {
 /** The model a Quickstart draft, its hook compile's caller and its actors run on, by provider. */
 export const QUICKSTART_MODELS: Record<LlmProvider, string> = {
   openai: 'gpt-5.4-mini',
-  anthropic: 'claude-sonnet-4-6',
+  anthropic: 'claude-sonnet-5-5',
 };
 
 /** How one Quickstart request's model calls run. */

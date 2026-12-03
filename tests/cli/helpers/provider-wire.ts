@@ -107,7 +107,7 @@ function openAiCompletion(call: WireCall, text: string): Response {
 
 /** A message carrying `text`, whole or as a stream, as Anthropic sends one. */
 function anthropicMessage(call: WireCall, text: string): Response {
-  const model = call.model ?? 'claude-sonnet-4-6';
+  const model = call.model ?? 'claude-sonnet-5-5';
   const head = { id: 'msg-wire', type: 'message', role: 'assistant', model };
   if (!call.stream) {
     return json({

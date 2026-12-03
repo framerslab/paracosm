@@ -41,7 +41,7 @@ function fakeDeps(overrides: Partial<QuickstartDeps> = {}): QuickstartDeps {
     getScenarioById: (id) => id === marsScenario.id ? marsScenario : undefined,
     fetchSeedFromUrl: async () => ({ text: 'test content', title: 'T', sourceUrl: 'https://x.test' }),
     defaultProvider: 'anthropic',
-    defaultModel: 'claude-sonnet-4-6',
+    defaultModel: 'claude-sonnet-5-5',
     ...overrides,
   };
 }

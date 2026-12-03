@@ -7,7 +7,7 @@ so re-runs hit disk. Cost: roughly $0.10 per first compile, free thereafter.
 Options:
   <scenario.json>       Required: path to a scenario JSON draft
   --provider <p>        openai | anthropic (default: anthropic)
-  --model <m>           Model name (default: claude-sonnet-4-6)
+  --model <m>           Model name (default: claude-sonnet-5-5)
   --no-cache            Skip disk cache; force regeneration
   --cache-dir <dir>     Cache directory (default: .paracosm/cache)
   --seed-text <s>       Ground the scenario with an inline brief

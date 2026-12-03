@@ -110,7 +110,7 @@ import worldJson from './my-world.json' with { type: 'json' };
 
 const scenario = await compileScenario(worldJson, {
   provider: 'anthropic',
-  model: 'claude-sonnet-4-6',
+  model: 'claude-sonnet-5-5',
 });
 const wm = WorldModel.fromScenario(scenario);
 
@@ -248,7 +248,7 @@ import worldJson from './my-world.json' with { type: 'json' };
 // First compile is roughly $0.10 and caches to disk; reruns are free
 const scenario = await compileScenario(worldJson, {
   provider: 'anthropic',
-  model: 'claude-sonnet-4-6',
+  model: 'claude-sonnet-5-5',
 });
 const wm = WorldModel.fromScenario(scenario);
 
@@ -496,12 +496,12 @@ Running a simulation calls real LLM APIs against the user's key. Paracosm assign
 
 | Preset                | Departments                          | Commander · Director · Judge                       | Reactions                                          | OpenAI / run | Anthropic / run |
 |-----------------------|--------------------------------------|-----------------------------------------------------|----------------------------------------------------|--------------|-----------------|
-| `quality` (default)   | gpt-5.4 · claude-sonnet-4-6          | gpt-4o (commander), gpt-5.4-mini (director, judge) · claude-haiku-4-5-20251001 | gpt-5.4-nano · claude-haiku-4-5-20251001           | ~$1 to $3    | ~$3 to $7       |
-| `economy`             | gpt-4o · claude-sonnet-4-6           | gpt-5.4-nano · claude-haiku-4-5-20251001            | gpt-5.4-nano · claude-haiku-4-5-20251001           | ~$0.20 to $0.60 | ~$3 to $5    |
+| `quality` (default)   | gpt-5.4 · claude-sonnet-5-5          | gpt-4o (commander), gpt-5.4-mini (director, judge) · claude-haiku-5-5 | gpt-5.4-nano · claude-haiku-5-5           | ~$1 to $3    | ~$3 to $7       |
+| `economy`             | gpt-4o · claude-sonnet-5-5           | gpt-5.4-nano · claude-haiku-5-5            | gpt-5.4-nano · claude-haiku-5-5           | ~$0.20 to $0.60 | ~$3 to $5    |
 
 Numbers assume 6 turns, 5 departments, 100 agents, up to 3 events per turn. Forge approval rate drops 10 to 20 points on `economy` because the mid-tier department model occasionally violates structured-output schemas the judge rejects. Use `economy` for iteration and CI; use `quality` for publishable runs. Explicit `models` entries always win over the preset, so per-role overrides combine cleanly with global defaults.
 
-`WorldModel.simulate` returns a `cost` field with the run's USD spend and its LLM call count; it leaves the token counts empty. Stable system prefixes (the director's instructions, the department prompts) route through a `cacheBreakpoint: true` block, so on Anthropic the shared prefix serves from prompt cache at one-tenth input cost from turn 2 onward once it reaches the model's minimum (4,096 tokens on Claude Haiku 4.5, [prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)); OpenAI caches a prefix on its own once it reaches the model's minimum (1,024 tokens on GPT-5.6 and later, set by the request on earlier models, [prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching)). The cost payload on each streamed event (`_cost`) carries the tokens, the prompt-cache reads and writes, and the USD the cache saved, per stage.
+`WorldModel.simulate` returns a `cost` field with the run's USD spend and its LLM call count; it leaves the token counts empty. Stable system prefixes (the director's instructions, the department prompts) route through a `cacheBreakpoint: true` block, so on Anthropic the shared prefix serves from prompt cache at one-tenth input cost from turn 2 onward once it reaches the model's minimum ([prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)); OpenAI caches a prefix on its own once it reaches the model's minimum (1,024 tokens on GPT-5.6 and later, set by the request on earlier models, [prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching)). The cost payload on each streamed event (`_cost`) carries the tokens, the prompt-cache reads and writes, and the USD the cache saved, per stage.
 
 ---
 

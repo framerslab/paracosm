@@ -272,7 +272,7 @@ export async function compileScenario(
   const {
     // Default to OpenAI since OPENAI_API_KEY is the more commonly set
     // one, and runSimulation already defaults to openai. Swap with
-    // provider: 'anthropic' + model: 'claude-sonnet-4-6' when desired.
+    // provider: 'anthropic' + model: 'claude-sonnet-5-5' when desired.
     provider: requestedProviderRaw,
     model: requestedModel,
     cache = true,
@@ -312,7 +312,7 @@ export async function compileScenario(
     // When fallback kicked in, the caller's model (if any) was chosen for
     // the requested provider and will not work on the fallback. Force the
     // fallback provider's default model in that case and log the swap.
-    const fallbackDefaultModel = provider === 'openai' ? 'gpt-5.4-mini' : 'claude-sonnet-4-6';
+    const fallbackDefaultModel = provider === 'openai' ? 'gpt-5.4-mini' : 'claude-sonnet-5-5';
     model = resolved.fellBack
       ? fallbackDefaultModel
       : (requestedModel ?? fallbackDefaultModel);

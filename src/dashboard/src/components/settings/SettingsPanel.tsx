@@ -59,9 +59,9 @@ const MODEL_OPTIONS: Record<'openai' | 'anthropic', Array<{ value: string; label
     { value: 'gpt-5.4-pro',   label: 'gpt-5.4-pro   ($30 / $180 per 1M — avoid)' },
   ],
   anthropic: [
-    { value: 'claude-haiku-4-5-20251001', label: 'Haiku 4.5    ($1 / $5 per 1M)' },
-    { value: 'claude-sonnet-4-6',         label: 'Sonnet 4.6   ($3 / $15 per 1M)' },
-    { value: 'claude-opus-4-7',           label: 'Opus 4.7     ($5 / $25 per 1M)' },
+    { value: 'claude-haiku-5-5',  label: 'Haiku 5.5    ($0.10 / $0.50 per 1M)' },
+    { value: 'claude-sonnet-5-5', label: 'Sonnet 5.5   ($2 / $10 per 1M)' },
+    { value: 'claude-opus-5-5',   label: 'Opus 5.5     ($4 / $20 per 1M)' },
   ],
 };
 
@@ -80,11 +80,11 @@ const DEFAULT_TIER_MODELS: Record<'openai' | 'anthropic', Record<ModelTier, stri
     agentReactions: 'gpt-5.4-nano',
   },
   anthropic: {
-    departments:    'claude-sonnet-4-6',
-    commander:      'claude-haiku-4-5-20251001',
-    director:       'claude-haiku-4-5-20251001',
-    judge:          'claude-haiku-4-5-20251001',
-    agentReactions: 'claude-haiku-4-5-20251001',
+    departments:    'claude-sonnet-5-5',
+    commander:      'claude-haiku-5-5',
+    director:       'claude-haiku-5-5',
+    judge:          'claude-haiku-5-5',
+    agentReactions: 'claude-haiku-5-5',
   },
 };
 

@@ -48,19 +48,19 @@ const OPENAI_QUALITY_MODELS: SimulationModelConfig = {
 };
 
 const ANTHROPIC_ECONOMY_MODELS: SimulationModelConfig = {
-  departments: 'claude-haiku-4-5-20251001',
-  commander: 'claude-haiku-4-5-20251001',
-  director: 'claude-haiku-4-5-20251001',
-  judge: 'claude-haiku-4-5-20251001',
-  agentReactions: 'claude-haiku-4-5-20251001',
+  departments: 'claude-haiku-5-5',
+  commander: 'claude-haiku-5-5',
+  director: 'claude-haiku-5-5',
+  judge: 'claude-haiku-5-5',
+  agentReactions: 'claude-haiku-5-5',
 };
 
 const ANTHROPIC_QUALITY_MODELS: SimulationModelConfig = {
-  departments: 'claude-opus-4-7',
-  commander: 'claude-opus-4-7',
-  director: 'claude-opus-4-7',
-  judge: 'claude-sonnet-4-6',
-  agentReactions: 'claude-sonnet-4-6',
+  departments: 'claude-opus-5-5',
+  commander: 'claude-opus-5-5',
+  director: 'claude-opus-5-5',
+  judge: 'claude-sonnet-5-5',
+  agentReactions: 'claude-sonnet-5-5',
 };
 
 function inferProviderFromModel(model?: string): LlmProvider | undefined {

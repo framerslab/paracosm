@@ -410,7 +410,7 @@ export function ScenarioEditor({ onAdminWrite }: ScenarioEditorProps) {
             <input
               value={compileModel}
               onChange={e => setCompileModel(e.target.value)}
-              placeholder="gpt-5.4-mini, claude-sonnet-4-6, etc. (optional)"
+              placeholder="gpt-5.4-mini, claude-sonnet-5-5, etc. (optional)"
               className={styles.input}
             />
           </div>

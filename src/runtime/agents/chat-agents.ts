@@ -280,7 +280,7 @@ export async function getOrCreateChatAgent(
 
   const instructions = `${GENERAL_AUDIENCE_GUIDANCE}\n\n${buildChatAgentInstructions(colonist, opts)}`;
 
-  const model = provider === 'anthropic' ? 'claude-haiku-4-5-20251001' : 'gpt-4o-mini';
+  const model = provider === 'anthropic' ? 'claude-haiku-5-5' : 'gpt-4o-mini';
 
   if (opts.isRunDropped?.()) throw new Error('This run has been cleared.');
 
@@ -300,6 +300,7 @@ export async function getOrCreateChatAgent(
     provider,
     model,
     apiKey: providerApiKey,
+    ...(provider === 'anthropic' ? { effort: 'low' } : {}),
     fallbackProviders: fallbackProvidersFor(providerApiKey, opts.stayOnProvider),
     name: colonist.name,
     instructions,

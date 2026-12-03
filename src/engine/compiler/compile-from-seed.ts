@@ -209,7 +209,7 @@ Keep all labels natural language. Leave hooks, citations, and implementation det
 export interface CompileFromSeedOptions extends CompileOptions {
   /** Override the provider for the draft-generation LLM call. Default: 'anthropic'. */
   draftProvider?: string;
-  /** Override the model for the draft-generation LLM call. Default: 'claude-sonnet-4-6'. */
+  /** Override the model for the draft-generation LLM call. Default: 'claude-sonnet-5-5'. */
   draftModel?: string;
 }
 
@@ -259,7 +259,7 @@ export async function compileFromSeed(
     options,
     'anthropic',
   );
-  const model = options.draftModel ?? options.model ?? 'claude-sonnet-4-6';
+  const model = options.draftModel ?? options.model ?? 'claude-sonnet-5-5';
 
   // A seed that is a URL alone: the page is read here, once. Its text is
   // the draft's seed, and the compile below is handed the same text in

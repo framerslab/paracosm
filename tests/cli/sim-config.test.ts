@@ -190,19 +190,19 @@ test('normalizeSimulationConfig honors anthropic provider defaults and rejects m
   });
 
   assert.equal(config.provider, 'anthropic');
-  assert.equal(config.models.commander, 'claude-haiku-4-5-20251001');
-  assert.equal(config.models.departments, 'claude-sonnet-4-6');
-  assert.equal(config.models.judge, 'claude-haiku-4-5-20251001');
-  assert.equal(config.models.director, 'claude-haiku-4-5-20251001');
+  assert.equal(config.models.commander, 'claude-haiku-5-5');
+  assert.equal(config.models.departments, 'claude-sonnet-5-5');
+  assert.equal(config.models.judge, 'claude-haiku-5-5');
+  assert.equal(config.models.director, 'claude-haiku-5-5');
 });
 
 test('normalizeSimulationConfig infers provider from selected model family when provider is omitted', () => {
   const config = normalizeSimulationConfig({
     actors: [leaderA, leaderB],
     models: {
-      commander: 'claude-sonnet-4-6',
-      departments: 'claude-sonnet-4-6',
-      judge: 'claude-sonnet-4-6',
+      commander: 'claude-sonnet-5-5',
+      departments: 'claude-sonnet-5-5',
+      judge: 'claude-sonnet-5-5',
     },
   });
 
@@ -220,11 +220,11 @@ test('normalizeSimulationConfig keeps medical and engineering active even if omi
 
 test('resolveSimulationModels uses provider defaults when models are omitted for standalone runs', () => {
   const anthropicModels = resolveSimulationModels('anthropic');
-  assert.equal(anthropicModels.commander, 'claude-haiku-4-5-20251001');
-  assert.equal(anthropicModels.departments, 'claude-sonnet-4-6');
-  assert.equal(anthropicModels.judge, 'claude-haiku-4-5-20251001');
-  assert.equal(anthropicModels.director, 'claude-haiku-4-5-20251001');
-  assert.equal(anthropicModels.agentReactions, 'claude-haiku-4-5-20251001');
+  assert.equal(anthropicModels.commander, 'claude-haiku-5-5');
+  assert.equal(anthropicModels.departments, 'claude-sonnet-5-5');
+  assert.equal(anthropicModels.judge, 'claude-haiku-5-5');
+  assert.equal(anthropicModels.director, 'claude-haiku-5-5');
+  assert.equal(anthropicModels.agentReactions, 'claude-haiku-5-5');
 });
 
 test('normalizeSimulationConfig resolves explicit economics profiles', () => {
