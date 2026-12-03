@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import styles from './ShortcutsOverlay.module.scss';
 
 interface Shortcut {
@@ -31,6 +32,7 @@ const SHORTCUTS: Shortcut[] = [
  */
 export function ShortcutsOverlay() {
   const [open, setOpen] = useState(false);
+  const dialogRef = useFocusTrap<HTMLDivElement>(open);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -69,7 +71,7 @@ export function ShortcutsOverlay() {
       onClick={() => setOpen(false)}
       className={styles.backdrop}
     >
-      <div onClick={e => e.stopPropagation()} className={styles.dialog}>
+      <div ref={dialogRef} tabIndex={-1} onClick={e => e.stopPropagation()} className={styles.dialog}>
         <div className={styles.header}>
           <h2 className={styles.title}>Keyboard Shortcuts</h2>
           <button

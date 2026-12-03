@@ -49,7 +49,6 @@ import { ScenarioDetailDrawer } from '../ScenarioDetailDrawer';
 import { BrokenLinkMark } from './marks';
 import {
   CHOOSE_WHEN_ONLINE,
-  CLOSE,
   DETAILS,
   FROM_COMPILED_BRIEF,
   FROM_SCENARIO_FILE,
@@ -146,12 +145,13 @@ function Check({ className }: { className?: string }) {
  * prompt that shows whole is plain text, unless the scenario is the
  * visitor's own, whose reader opens its details.
  */
-function PromptBlock({ text, keyAlways, onRead, keyRef }: {
+function PromptBlock({ text, keyAlways, onRead, keyRef, readerId }: {
   text: string;
   /** A scenario of Yours keeps the key at any length, for its details. */
   keyAlways: boolean;
   onRead: () => void;
   keyRef: RefObject<HTMLButtonElement | null>;
+  readerId: string;
 }) {
   const block = useRef<HTMLSpanElement>(null);
   const words = useRef<HTMLSpanElement>(null);
@@ -165,7 +165,7 @@ function PromptBlock({ text, keyAlways, onRead, keyRef }: {
     if (!shown || !span) return undefined;
     let live = true;
     const measure = () => {
-      if (!live) return;
+      if (!live || shown.clientWidth === 0) return;
       const lines = span.getClientRects();
       const last = lines[lines.length - 1];
       setClamped(last !== undefined && last.bottom > shown.getBoundingClientRect().bottom + 1);
@@ -199,6 +199,8 @@ function PromptBlock({ text, keyAlways, onRead, keyRef }: {
       type="button"
       className={styles.prompt}
       data-testid="scenario-read-all"
+      aria-expanded={false}
+      aria-controls={readerId}
       onClick={onRead}
     >
       {lines}
@@ -257,57 +259,35 @@ export function ScenarioPickerShape({ headingClassName, shapeClassName, words, s
   );
 }
 
-/** The prompt's full text, in a dialog over the page; Escape and Close give the key its focus back. */
-function ScenarioReader({ name, prompt, fictionNote, onDetails, onClose, opener }: {
+/** Full scenario text in the same place as its preview. */
+function ScenarioReader({ id, name, prompt, fictionNote, onDetails, onClose }: {
+  id: string;
   name: string;
   prompt: ScenarioPrompt;
   fictionNote?: string;
   /** Present on a scenario of Yours: opens its details. */
   onDetails?: () => void;
   onClose: () => void;
-  opener: RefObject<HTMLButtonElement | null>;
 }) {
-  const id = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
 
   useLayoutEffect(() => {
-    const node = dialog.current;
-    if (!node) return undefined;
-    node.showModal();
     title.current?.focus({ preventScroll: true });
-    const back = opener.current;
-    return () => {
-      node.close();
-      const key = back?.isConnected ? back : opener.current;
-      key?.focus({ preventScroll: true });
-    };
-  }, [opener]);
+  }, []);
 
   return (
-    <dialog
-      ref={dialog}
-      className={styles.reader}
-      aria-labelledby={`${id}-title`}
-      data-testid="scenario-reader"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-    >
-      <div className={styles.readerHead} data-row="scenario reader head">
+    <section id={id} className={styles.reader} aria-labelledby={`${id}-title`} data-testid="scenario-reader">
+      <div className={styles.readerHead}>
         <h2 id={`${id}-title`} ref={title} tabIndex={-1} className={styles.readerTitle} data-text="heading">{name}</h2>
         {onDetails && <button type="button" className={styles.readerKey} onClick={onDetails}>{DETAILS}</button>}
-        <button type="button" className={styles.readerKey} onClick={onClose}>{CLOSE}</button>
       </div>
-      <div className={styles.readerBody}>
-        <p className={styles.readerSource} data-testid="scenario-reader-source">
-          {prompt.from === 'brief' ? FROM_COMPILED_BRIEF : FROM_SCENARIO_FILE}
-        </p>
-        <p className={styles.readerText} data-testid="scenario-reader-text" data-text="body">{prompt.text}</p>
-        {fictionNote && <p className={styles.readerSource}>{fictionNote}</p>}
-      </div>
-    </dialog>
+      <p className={styles.readerSource} data-testid="scenario-reader-source">
+        {prompt.from === 'brief' ? FROM_COMPILED_BRIEF : FROM_SCENARIO_FILE}
+      </p>
+      <p className={styles.readerText} data-testid="scenario-reader-text" data-text="body">{prompt.text}</p>
+      {fictionNote && <p className={styles.readerSource}>{fictionNote}</p>}
+      <button type="button" className={styles.readerKey} onClick={onClose}>Show less</button>
+    </section>
   );
 }
 
@@ -337,6 +317,13 @@ export function ScenarioPicker({ headingClassName, locked = false, onWrite }: Sc
   const key = useRef<HTMLButtonElement>(null);
   const listbox = useRef<HTMLDivElement>(null);
   const readKey = useRef<HTMLButtonElement>(null);
+  const restoreReadFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (!reading && restoreReadFocus.current) {
+      restoreReadFocus.current = false;
+      readKey.current?.focus();
+    }
+  }, [reading]);
   const typed = useRef({ text: '', at: 0 });
 
   const load = useCallback(async () => {
@@ -650,22 +637,25 @@ export function ScenarioPicker({ headingClassName, locked = false, onWrite }: Sc
         </div>
       )}
 
-      {prompt
-        ? <PromptBlock text={prompt.text} keyAlways={mine} onRead={() => setReading(true)} keyRef={readKey} />
-        : mine && onScreen && <DetailsKey onDetails={() => setDetail(onScreen)} />}
-      {fictionNote && <p className={styles.note} data-testid="scenario-fiction-note">{fictionNote}</p>}
+      <div hidden={reading && !!prompt}>
+        {prompt
+          ? <PromptBlock text={prompt.text} keyAlways={mine} readerId={`${id}-reader`}
+              onRead={() => setReading(true)} keyRef={readKey} />
+          : mine && onScreen && <DetailsKey onDetails={() => setDetail(onScreen)} />}
+        {fictionNote && <p className={styles.note} data-testid="scenario-fiction-note">{fictionNote}</p>}
+      </div>
 
       {reading && prompt && (
         <ScenarioReader
+          id={`${id}-reader`}
           name={name}
           prompt={prompt}
           fictionNote={fictionNote}
-          opener={readKey}
-          onClose={() => setReading(false)}
-          onDetails={mine && onScreen ? () => {
+          onClose={() => {
+            restoreReadFocus.current = true;
             setReading(false);
-            setDetail(onScreen);
-          } : undefined}
+          }}
+          onDetails={mine && onScreen ? () => setDetail(onScreen) : undefined}
         />
       )}
       <ScenarioDetailDrawer

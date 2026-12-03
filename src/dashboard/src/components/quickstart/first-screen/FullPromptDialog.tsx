@@ -168,7 +168,12 @@ export function FullPromptDialog({ selection, payer, inRun, state, opener, onlin
   };
 
   return (
-    <dialog ref={dialog} className={styles.dialog} data-clarity-mask="True" aria-labelledby={id + '-title'} onKeyDown={wrapFocus} onCancel={event => {
+    <dialog ref={dialog} className={styles.dialog} data-clarity-mask="True" aria-labelledby={id + '-title'} onKeyDown={wrapFocus} onClick={event => {
+      if (event.target !== event.currentTarget) return;
+      const box = event.currentTarget.getBoundingClientRect();
+      if (event.clientX < box.left || event.clientX >= box.right ||
+          event.clientY < box.top || event.clientY >= box.bottom) onClose();
+    }} onCancel={event => {
       event.preventDefault();
       onClose();
     }}>

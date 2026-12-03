@@ -11,7 +11,7 @@
  * neutral background and AA-compliant token colors for muted text.
  */
 import * as React from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { StoredSessionMeta } from '../../hooks/useSessions';
 import styles from './ReplayBanner.module.scss';
 import watchStyles from '../sim/SimView.module.scss';
@@ -65,7 +65,40 @@ export function formatRoster(
  *  banner can name which run is replaying instead of just saying
  *  "REPLAYING SAVED DEMO" — viewers were ending up on a replay with
  *  no idea which scenario / leaders / date they were watching. */
-export function ReplayBanner({ replaySessionId, watch = false }: ReplayBannerProps) {
+export function ReplayBanner(props: ReplayBannerProps) {
+  return <ReplayBannerContent key={props.replaySessionId} {...props} />;
+}
+
+function ReplayBannerContent({ replaySessionId, watch = false }: ReplayBannerProps) {
+  const storageKey = `paracosm:replay-banner:${replaySessionId}`;
+  const [presentation, setPresentation] = useState<'open' | 'minimized' | 'closed'>(() => {
+    try {
+      const saved = sessionStorage.getItem(storageKey);
+      if (saved === 'closed' || saved === 'minimized') return saved;
+    } catch {
+      // Session storage can be unavailable.
+    }
+    return 'open';
+  });
+  const presentationKey = useRef<HTMLButtonElement>(null);
+  const moveFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (moveFocus.current) {
+      moveFocus.current = false;
+      presentationKey.current?.focus();
+    }
+  }, [presentation]);
+
+  const changePresentation = (next: typeof presentation) => {
+    moveFocus.current = next !== 'closed';
+    setPresentation(next);
+    try {
+      if (next === 'open') sessionStorage.removeItem(storageKey);
+      else sessionStorage.setItem(storageKey, next);
+    } catch {
+      // The current view still responds when storage is unavailable.
+    }
+  };
   const [meta, setMeta] = useState<StoredSessionMeta | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -89,6 +122,26 @@ export function ReplayBanner({ replaySessionId, watch = false }: ReplayBannerPro
     window.history.pushState({}, '', url.toString());
     window.dispatchEvent(new PopStateEvent('popstate'));
   };
+  if (presentation === 'closed') return null;
+  if (presentation === 'minimized') {
+    return (
+      <div className={styles.chipRow}>
+        <button ref={presentationKey} type="button" className={styles.chip}
+          aria-label="Show replay banner" onClick={() => changePresentation('open')}>Replay</button>
+      </div>
+    );
+  }
+
+  const actions = (leaveClass: string, leaveLabel: string) => (
+    <div className={styles.actions}>
+      <button type="button" className={leaveClass} onClick={leaveReplay}>{leaveLabel}</button>
+      <button ref={presentationKey} type="button" className={styles.bannerKey} aria-label="Minimize replay banner"
+        onClick={() => changePresentation('minimized')}>−</button>
+      <button type="button" className={styles.bannerKey} aria-label="Close replay banner"
+        onClick={() => changePresentation('closed')}>×</button>
+    </div>
+  );
+
   if (watch) {
     const roster = meta?.leaderA && meta.leaderB
       ? `${meta.leaderA} and ${meta.leaderB}` : formatRoster(meta);
@@ -100,7 +153,7 @@ export function ReplayBanner({ replaySessionId, watch = false }: ReplayBannerPro
           <p role="status" aria-atomic="true">
             Watching a saved run{label ? `: ${label}` : ''}{meta?.createdAt ? `, saved ${formatTimestamp(meta.createdAt)}` : ''}. No model is called.
           </p>
-          <button type="button" className={watchStyles.runKey} onClick={leaveReplay}>Leave the replay</button>
+          {actions(watchStyles.runKey, 'Leave the replay')}
         </div>
       </section>
     );
@@ -128,8 +181,8 @@ export function ReplayBanner({ replaySessionId, watch = false }: ReplayBannerPro
       : meta.seedText.trim()
     : null;
   return (
-    <div role="status" className={styles.activeBanner}>
-      <span>
+    <div className={styles.activeBanner}>
+      <span role="status">
         <strong className={styles.activeBannerHeadline}>REPLAYING</strong>
         <span className={styles.activeBannerSubline}>· {headline}</span>
         {subline.length > 0 && (
@@ -142,13 +195,7 @@ export function ReplayBanner({ replaySessionId, watch = false }: ReplayBannerPro
           </span>
         )}
       </span>
-      <button
-        type="button"
-        onClick={leaveReplay}
-        className={styles.exitButton}
-      >
-        EXIT REPLAY
-      </button>
+      {actions(styles.exitButton, 'EXIT REPLAY')}
     </div>
   );
 }

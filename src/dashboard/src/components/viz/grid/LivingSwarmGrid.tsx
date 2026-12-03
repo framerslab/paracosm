@@ -1305,7 +1305,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
                   style={{ '--name-left': `${at.left}px`, '--name-top': `${at.top}px` } as CSSProperties}
                   onClick={event => {
                     if (event.detail > 0 && openNearest(pos.x, pos.y)) return;
-                    if (maxAlwaysOnNames !== undefined) ringOpener.current = event.currentTarget;
+                    ringOpener.current = event.currentTarget;
                     setPopover({ cell, x: pos.x, y: pos.y });
                     setHoveredTile(null);
                   }}

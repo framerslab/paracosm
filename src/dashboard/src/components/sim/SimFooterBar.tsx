@@ -6,6 +6,7 @@ import type { ToolRegistry } from '../../hooks/useToolRegistry';
 import { useForgeView } from '../forge/ForgeViewProvider';
 import { ReferencesList } from '../shared/ReferencesSection';
 import { OneRowScroller } from '../shared/OneRowScroller';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import styles from './SimFooterBar.module.scss';
 
 interface SimFooterBarProps {
@@ -133,9 +134,10 @@ function FooterCta({ label, count, onClick, ariaLabel }: { label: string; count:
  * `extraActions` slot in the header lets callers add buttons like Export.
  */
 function Modal({ title, onClose, children, extraActions }: { title: string; onClose: () => void; children: ReactNode; extraActions?: ReactNode }) {
+  const dialogRef = useFocusTrap<HTMLDivElement>(true);
   return (
     <div role="dialog" aria-modal="true" aria-label={title} onClick={onClose} className={styles.modalBackdrop}>
-      <div onClick={e => e.stopPropagation()} className={styles.modalDialog}>
+      <div ref={dialogRef} tabIndex={-1} onClick={e => e.stopPropagation()} className={styles.modalDialog}>
         <div className={styles.modalHeader}>
           <h2 className={styles.modalTitle}>{title}</h2>
           {extraActions}

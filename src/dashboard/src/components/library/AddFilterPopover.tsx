@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import styles from './AddFilterPopover.module.scss';
 import type { RunsListFilters } from './hooks/useRunsList.js';
 
@@ -14,10 +15,15 @@ export function AddFilterPopover(props: AddFilterPopoverProps): JSX.Element {
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef<HTMLDivElement | null>(null);
 
+  const dialogRef = useFocusTrap<HTMLDivElement>(open);
+
   React.useEffect(() => {
     if (!open) return;
     function handler(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        e.preventDefault();
+        setOpen(false);
+      }
     }
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
@@ -27,7 +33,14 @@ export function AddFilterPopover(props: AddFilterPopoverProps): JSX.Element {
     <div className={styles.wrapper} ref={ref}>
       <button onClick={() => setOpen(o => !o)} className={styles.addBtn} aria-expanded={open}>+ Filter</button>
       {open && (
-        <div className={styles.popover} role="dialog" aria-label="Add filter">
+        <div ref={dialogRef} tabIndex={-1} className={styles.popover} role="dialog" aria-label="Add filter"
+          onKeyDown={event => {
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              setOpen(false);
+            }
+          }}>
+          <button type="button" className={styles.close} onClick={() => setOpen(false)}>Close</button>
           {!currentFilters.mode && (
             <fieldset className={styles.section}>
               <legend>Mode</legend>

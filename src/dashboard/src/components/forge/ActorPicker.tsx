@@ -149,16 +149,17 @@ export function ActorPicker({ actors, chosen, max, tools = 0, onChange, onClose,
     return () => root.removeEventListener('keydown', onKey);
   }, [closeToOpener]);
 
-  // A press outside the picker and its key closes it, and focus stays where the press lands.
+  // A press outside the picker dismisses it and restores its key.
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
       const target = e.target as Node;
       if (rootRef.current?.contains(target) || opener?.contains(target)) return;
-      onClose();
+      e.preventDefault();
+      closeToOpener();
     };
     document.addEventListener('mousedown', onDown);
     return () => document.removeEventListener('mousedown', onDown);
-  }, [onClose, opener]);
+  }, [closeToOpener, opener]);
 
   // From 900 px the popover stands under its key, and follows it as the toolbox scrolls.
   const [place, setPlace] = useState<Place | null>(null);
@@ -359,6 +360,9 @@ export function ActorPicker({ actors, chosen, max, tools = 0, onChange, onClose,
       style={placed}
       data-actor-picker
     >
+      <div className={styles.closeRow}>
+        <button type="button" className={list.key} onClick={closeToOpener}>Close</button>
+      </div>
       {state === 'error' ? (
         <div className={styles.empty} data-picker-error>
           <p className={styles.emptyWords} data-text="body">{ACTOR_PICKER_WORDS.unreadable}</p>

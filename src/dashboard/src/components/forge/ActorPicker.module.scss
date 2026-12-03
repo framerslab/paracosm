@@ -19,7 +19,7 @@
   --key-h: 44px;
 
   position: fixed;
-  inset: 0;
+  inset: 8px 0 0;
   z-index: 30;
   box-sizing: border-box;
   display: flex;
@@ -306,4 +306,9 @@
 
 @media (min-width: 1440px) {
   .picker { width: 560px; }
+}
+
+.closeRow {
+  display: flex;
+  justify-content: flex-end;
 }

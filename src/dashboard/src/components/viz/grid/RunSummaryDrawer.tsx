@@ -1,6 +1,7 @@
 import { useEffect, useMemo, type CSSProperties } from 'react';
 import type { TurnSnapshot } from '../viz-types.js';
 import { useScenarioLabels } from '../../../hooks/useScenarioLabels.js';
+import { useFocusTrap } from '../../../hooks/useFocusTrap';
 import styles from './RunSummaryDrawer.module.scss';
 
 interface RunSummaryDrawerProps {
@@ -72,6 +73,7 @@ function computeSide(snaps: TurnSnapshot[]): SideStats | null {
  */
 export function RunSummaryDrawer(props: RunSummaryDrawerProps) {
   const { open, onClose } = props;
+  const dialogRef = useFocusTrap<HTMLDivElement>(open);
   const labels = useScenarioLabels();
   useEffect(() => {
     if (!open) return;
@@ -140,7 +142,7 @@ export function RunSummaryDrawer(props: RunSummaryDrawerProps) {
       onClick={onClose}
       className={styles.backdrop}
     >
-      <div onClick={e => e.stopPropagation()} className={styles.dialog}>
+      <div ref={dialogRef} tabIndex={-1} onClick={e => e.stopPropagation()} className={styles.dialog}>
         <div className={styles.header}>
           <h2 className={styles.title}>
             Run Summary · {props.snapsA.length || props.snapsB.length} turns

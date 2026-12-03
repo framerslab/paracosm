@@ -19,7 +19,7 @@
   padding: 0;
   width: 100%;
   max-width: none;
-  height: 100dvh;
+  height: calc(100dvh - 16px);
   max-height: none;
   overflow: hidden;
   border: 0;

@@ -208,3 +208,10 @@ $mark-height: 24px;
     outline-offset: 2px;
   }
 }
+
+.popHeader {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 8px;
+}
