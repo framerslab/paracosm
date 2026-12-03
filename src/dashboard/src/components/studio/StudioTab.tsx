@@ -36,13 +36,14 @@ interface LoadedState {
 /** The Studio tab's entry point and dashboard file picker. */
 export interface StudioTabProps {
   onOpenRunFile?: () => void;
+  onOpenSettings: () => void;
   /** Sub-tab to land on when the tab mounts. Used by tab-routing
    *  redirects: `?tab=branches` lands on `studio?subTab=branches`
    *  for backward compat with deep links from before the merge. */
   initialSubTab?: StudioSubTab;
 }
 
-export function StudioTab({ initialSubTab = 'author', onOpenRunFile }: StudioTabProps = {}): JSX.Element {
+export function StudioTab({ initialSubTab = 'author', onOpenRunFile, onOpenSettings }: StudioTabProps): JSX.Element {
   const [subTab, setSubTab] = React.useState<StudioSubTab>(initialSubTab);
   // Persist the sub-tab choice in the URL so a page refresh or shared
   // link lands the user back on the same Branches / Author panel.
@@ -108,7 +109,7 @@ export function StudioTab({ initialSubTab = 'author', onOpenRunFile }: StudioTab
       {subTab === 'branches' && <BranchesTab />}
       {subTab === 'author' && !loaded && (
         <>
-          <StudioGuide />
+          <StudioGuide onOpenSettings={onOpenSettings} />
           {onOpenRunFile && (
             <div className={styles.openRunFile}>
               <button type="button" onClick={onOpenRunFile}>{OPEN_RUN_FILE}</button>
