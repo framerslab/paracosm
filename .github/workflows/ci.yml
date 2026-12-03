@@ -80,6 +80,9 @@ jobs:
       - name: Run tests
         run: npm test
 
+      - name: Check the demo edit plan
+        run: node --test scripts/remotion/demo-plan.test.mjs
+
       - name: Check schema drift
         run: |
           npm run export:json-schema

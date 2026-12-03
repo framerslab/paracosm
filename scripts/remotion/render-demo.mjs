@@ -9,7 +9,8 @@
  * with its speed mark and the end card (src/DemoCut.tsx), and ffmpeg writes
  * the final H.264 file without audio, under the cut's size limit. Beside
  * each video: its WebVTT captions, a poster still, a contact sheet of
- * stills and the stills themselves.
+ * stills and the stills themselves. The hero also has a GIF, and the full
+ * cut has a captioned MP4 per recorded segment in clips/.
  *
  * Usage:
  *   node render-demo.mjs [--in output/demo] [--out output/demo/dist]
@@ -21,7 +22,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FPS, LIMITS, VIDEO_HEIGHT, WIDTH, planFitted, webVtt } from './demo-plan.mjs';
+import { FPS, GIF_FPS, GIF_WIDTH, LIMITS, VIDEO_HEIGHT, WIDTH, planFitted, webVtt } from './demo-plan.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -75,11 +76,13 @@ function cutBody(plan, file) {
 }
 
 /** Writes the final file: H.264, no audio, moov first, re-encoded harder until it is under its limit. */
-function finish(source, file, limit) {
+function finish(source, file, limit, span) {
   for (const crf of [21, 24, 27, 30, 33]) {
     // Limited-range BT.709, the range every browser and player reads the same way.
     ffmpeg([
+      ...(span ? ['-ss', span.at.toFixed(6)] : []),
       '-i', source,
+      ...(span ? ['-frames:v', String(span.frames)] : []),
       '-vf', 'scale=out_range=tv:out_color_matrix=bt709,format=yuv420p',
       '-c:v', 'libx264', '-preset', 'slow', '-crf', String(crf), '-pix_fmt', 'yuv420p',
       '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
@@ -90,6 +93,31 @@ function finish(source, file, limit) {
     if (size <= limit) return crf;
   }
   throw new Error(`${path.basename(file)} stays over ${limit} bytes`);
+}
+
+function renderClips(video, plan) {
+  mkdirSync(path.join(OUT, 'clips'), { recursive: true });
+  return plan.pieces.map((piece) => {
+    const file = `clips/paracosm-demo-${piece.id}.mp4`;
+    const at = Math.floor((plan.titleFrames + piece.from) * 1e6 / FPS) / 1e6;
+    finish(video, path.join(OUT, file), LIMITS.clip, { at, frames: piece.frames });
+    return { id: piece.id, file };
+  });
+}
+
+function renderGif(video) {
+  const file = 'paracosm-demo-hero.gif';
+  const output = path.join(OUT, file);
+  for (const colors of [128, 96, 64, 48, 32, 16]) {
+    const filter = `fps=${GIF_FPS},scale=${GIF_WIDTH}:-2:flags=lanczos,split[frames][source];`
+      + `[source]palettegen=max_colors=${colors}:stats_mode=diff[palette];`
+      + '[frames][palette]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle';
+    ffmpeg(['-i', video, '-filter_complex', filter, '-loop', '0', '-an', output]);
+    const size = statSync(output).size;
+    log(`${file} with ${colors} colours: ${(size / 1e6).toFixed(2)} MB`);
+    if (size <= LIMITS.gif) return file;
+  }
+  throw new Error(`${file} stays over ${LIMITS.gif} bytes`);
 }
 
 const manifest = { host: record.host, mode: record.mode, recordedAt: record.recordedAt, problems: record.problems ?? [], cuts: {} };
@@ -179,6 +207,8 @@ for (const cut of ['full', 'hero']) {
     titleSeconds: plan.titleFrames / FPS,
     endSeconds: plan.endFrames / FPS,
   };
+  if (cut === 'full') manifest.clips = renderClips(video, plan);
+  else manifest.gif = renderGif(video);
   rmSync(rendered, { force: true });
 }
 

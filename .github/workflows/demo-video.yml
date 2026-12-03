@@ -1,15 +1,7 @@
 name: Demo video
 
-# Records the end-to-end demo against the live site, edits the full cut and
-# the hero loop with captions, and uploads the videos, posters, captions and
-# a contact sheet of stills as one artifact. It runs when the recorder or the
-# compositions change, or by hand against a chosen host; committing the
-# videos themselves records nothing.
+# Records and renders the demo only when dispatched by hand.
 on:
-  pull_request:
-    paths:
-      - scripts/remotion/**
-      - .github/workflows/demo-video.yml
   workflow_dispatch:
     inputs:
       host:
@@ -21,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: demo-video-${{ github.event.pull_request.number || github.ref }}
+  group: demo-video-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -30,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      DEMO_HOST: ${{ inputs.host || 'https://paracosm.agentos.sh' }}
+      DEMO_HOST: ${{ inputs.host }}
     defaults:
       run:
         working-directory: scripts/remotion
@@ -55,7 +47,7 @@ jobs:
           node record-demo.mjs --host "$DEMO_HOST" --out output/demo
       - name: Edit the full cut and the hero loop
         run: node render-demo.mjs --in output/demo --out output/demo/dist
-      - name: Check both cuts
+      - name: Check the cuts, GIF and clips
         run: node check-demo.mjs --dist output/demo/dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

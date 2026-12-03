@@ -20,27 +20,39 @@ export const BAND_HEIGHT = HEIGHT - VIDEO_HEIGHT;
 const SPEEDS = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32];
 
 /** The most each cut may weigh, in bytes. */
-export const LIMITS = { full: 20_000_000, hero: 6_000_000 };
+export const LIMITS = { full: 20_000_000, hero: 6_000_000, gif: 8_000_000, clip: 4_000_000 };
+/** Dimensions and playback rate of the hero GIF. */
+export const GIF_WIDTH = 720;
+export const GIF_FPS = 12;
 /** Each cut's length in seconds: the full demo two to three minutes, the hero loop 30 to 45 seconds. */
 export const LENGTHS = { full: [120, 180], hero: [30, 45] };
 /** The steps a cut must show to count as the demo. */
-export const REQUIRED = ['whatif', 'run', 'watch', 'reports'];
+export const REQUIRED = ['whatif', 'run', 'watch', 'grid', 'verdict', 'reports'];
+/** The builder steps the full cut needs after the landing brief opens Run. */
+export const BUILDER_REQUIRED = ['brief', 'write', 'link', 'pdf', 'compile', 'read', 'loaded'];
 /** The longest a caption line may be, in characters. */
 export const CAPTION_MAX = 60;
 
 /** One line a segment, in the site's own words. Replay lines stand in when the host ran no new run. */
 export const CAPTIONS = {
-  landing: 'Paracosm simulates any what-if as divergent timelines.',
+  landing: 'Paracosm simulates how decisions change what happens next.',
   whatif: 'Start from your own what-if, written as a short brief.',
-  brief: 'Run holds your brief, ready to compile into a scenario.',
+  brief: 'Choose a scenario, choose who leads, then start the run.',
+  write: 'Write the brief that sets up your simulation.',
+  link: 'Fetch a public link to use its text as your brief.',
+  pdf: 'Choose a PDF to bring its text into the brief.',
+  compile: 'Compile the brief into a scenario you can review.',
+  read: 'Read the scenario before you load it.',
+  loaded: 'Load the scenario to see who leads and start a run.',
   run: "Pick a scenario and read each leader's scores before Start.",
   start: "Pick a scenario and read each leader's scores before Start.",
   'run-begins': 'AI agents run each future from the same start.',
   'watch-live': 'Watch turn by turn where the futures part, and why.',
   watch: "Step the run line to any turn's events and decisions.",
-  grid: 'Visualization draws everyone in the run as a living map.',
+  grid: 'Compare the two colonies at the same turn.',
+  verdict: 'See where the colonies split and how the judge scored them.',
   reports: 'Reports gives the verdict and compares the leaders.',
-  fork: 'Fork from a turn and run it under another leader.',
+  fork: 'Fork from a turn to try a different leader.',
   save: 'Save the run as one JSON file and replay it later.',
 };
 
@@ -53,19 +65,23 @@ const REPLAY_CAPTIONS = {
 export const BUDGETS = {
   full: {
     title: 4, end: 6,
-    landing: 4, whatif: 12, brief: 6, run: 16, start: 4, 'run-begins': 6,
-    'watch-live': 36, watch: 34, grid: 12, reports: 22, fork: 9, save: 8,
+    landing: 4, whatif: 10, brief: 6, write: 6, link: 9, pdf: 8,
+    compile: 14, read: 9, loaded: 5, run: 12, start: 4, 'run-begins': 5,
+    'watch-live': 27, watch: 20, grid: 10, verdict: 13, reports: 14, fork: 8, save: 6,
   },
   // The hero loop keeps each caption on screen long enough to read, so it leaves out Save.
   hero: {
     title: 2, end: 3,
     landing: 3.3, whatif: 4, run: 4, start: 2, 'run-begins': 2,
-    'watch-live': 7, watch: 4, grid: 4, reports: 4, fork: 4.5,
+    'watch-live': 6, watch: 4, grid: 4, verdict: 4, reports: 4, fork: 3,
   },
 };
 
 /** The order the demo shows its steps in. */
-export const ORDER = ['landing', 'whatif', 'brief', 'run', 'start', 'run-begins', 'watch-live', 'watch', 'grid', 'reports', 'fork', 'save'];
+export const ORDER = [
+  'landing', 'whatif', 'brief', 'write', 'link', 'pdf', 'compile', 'read', 'loaded',
+  'run', 'start', 'run-begins', 'watch-live', 'watch', 'grid', 'verdict', 'reports', 'fork', 'save',
+];
 
 /** The smallest speed in `allowed` that fits `seconds` into `budget`; null when none does. */
 export function speedToFit(seconds, budget, allowed = SPEEDS) {
@@ -92,12 +108,13 @@ export function planCut(record, cut, budgets = BUDGETS[cut]) {
       if (record.segments.some((s) => s.id === id)) dropped.push(id);
       continue;
     }
-    const seconds = Math.max(0, (segment.end - segment.start) / 1000);
+    const visibleEnd = Math.min(segment.end, segment.visibleUntil ?? segment.end);
+    const seconds = Math.max(0, (visibleEnd - segment.start) / 1000);
     if (seconds < 0.4) { dropped.push(id); continue; }
     const allowed = segment.kind === 'wait' ? SPEEDS.slice(1) : [1, 2, 4];
     let speed = speedToFit(seconds, budget[id], allowed);
     let srcStart = segment.start / 1000;
-    let srcEnd = segment.end / 1000;
+    const srcEnd = visibleEnd / 1000;
     if (speed === null) {
       // Too long at the fastest allowed speed: keep its last part, where the step lands.
       speed = allowed[allowed.length - 1];

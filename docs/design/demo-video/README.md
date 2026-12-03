@@ -1,6 +1,6 @@
 # The end-to-end demo video
 
-The demo is recorded against the live site and edited in CI by the Demo video workflow (`.github/workflows/demo-video.yml`). It runs on a pull request that changes `scripts/remotion/**` or the workflow, and by hand with a host:
+Run the Demo video workflow (`.github/workflows/demo-video.yml`) by hand from master once the dashboard changes have deployed. Choose the host when dispatching:
 
 ```sh
 gh workflow run demo-video.yml -f host=https://paracosm.agentos.sh
@@ -12,6 +12,8 @@ The run uploads one artifact, `demo-video`:
 |---|---|
 | `paracosm-demo-full.mp4` | The full demo, two to three minutes, at most 20 MB |
 | `paracosm-demo-hero.mp4` | The hero loop, 30 to 45 seconds, at most 6 MB |
+| `paracosm-demo-hero.gif` | The hero loop at 720 px wide and 12 frames per second, at most 8 MB |
+| `clips/` | One captioned H.264 clip per full-cut segment, at most 4 MB each |
 | `paracosm-demo-<cut>.vtt` | The cut's captions as WebVTT, the same lines burned into the video |
 | `paracosm-demo-<cut>-poster.jpg` | A poster still from the cut |
 | `paracosm-demo-<cut>-contact.png` | A contact sheet: one still every 4 seconds (full) or 2 seconds (hero) |
@@ -23,9 +25,9 @@ Both cuts are H.264 at 1280 by 720 with no audio track.
 ## What it shows, in order
 
 1. The landing page: the claim, then a what-if typed into "Bring your own what-if" and "Run this what-if" pressed.
-2. Run: the scenario dropdown, the brief, who leads, Start.
+2. Run: Write your own, the three steps, Write, Link and PDF, then Compile, Read it and Load it. The scenario dropdown and leaders lead into Start.
 3. Watch while the run plays: turns, decisions and the run line.
-4. Visualization: everyone in the run, drawn as a living map.
+4. Watch: the colonies side by side at the same turn, then the verdict and scores.
 5. Reports: the verdict and the comparison.
 6. A fork from a turn.
 7. The run's saved file (Save in the run actions menu), or the replay of a saved run.
@@ -39,8 +41,8 @@ When the host refuses a new run, the recorder opens the team's saved run that Ru
 | Record, marking each step's start and end; controls found by role and accessible name | `scripts/remotion/record-demo.mjs` |
 | Plan each cut: the spans kept, their speeds, their captions | `scripts/remotion/demo-plan.mjs` |
 | Title card, caption band with speed mark, end card | `scripts/remotion/src/DemoCut.tsx` |
-| Cut, render, encode, captions, posters, stills | `scripts/remotion/render-demo.mjs` |
-| Check codec, length, size, audio, captions and steps | `scripts/remotion/check-demo.mjs` |
+| Cut, render, encode, captions, posters, stills, GIF and slides clips | `scripts/remotion/render-demo.mjs` |
+| Check the cuts, GIF, clips, captions and steps | `scripts/remotion/check-demo.mjs` |
 
 The recording fills the top 620 px of the frame and the captions sit in a 100 px band below it, so a caption never covers the control in use. Captions are one line a step in Inter at 30 px, #f5f0e4 on #0a0806 (the site's dark tokens, 17.6:1). A sped-up span carries its speed ("8x") in the band. Page loads and dismissed overlays are cut.
 

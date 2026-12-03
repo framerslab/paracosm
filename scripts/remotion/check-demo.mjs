@@ -2,7 +2,8 @@
  * Checks the two cuts render-demo.mjs wrote, from the files themselves:
  * H.264 at 1280 by 720 with no audio track, each cut's length and size,
  * a poster, a contact sheet, a WebVTT file whose cues are the burned-in
- * captions, and the steps the demo must show. Exits 1 on any failure.
+ * captions, the hero GIF, and one captioned clip per full-cut segment.
+ * Exits 1 on any failure.
  *
  * A cut recorded from the team's saved run (the host took no new run) has
  * no live run's turns to show, so it may fall short of its length: that is
@@ -15,7 +16,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CAPTION_MAX, LENGTHS, LIMITS, REQUIRED } from './demo-plan.mjs';
+import { BUILDER_REQUIRED, CAPTION_MAX, FPS, GIF_FPS, GIF_WIDTH, HEIGHT, LENGTHS, LIMITS, REQUIRED, WIDTH } from './demo-plan.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const i = process.argv.indexOf('--dist');
@@ -47,30 +48,46 @@ function vttCues(file) {
   });
 }
 
+function inspect(name, relativeFile, limit, countFrames = false) {
+  if (typeof relativeFile !== 'string') { fail(`${name}: no file in the manifest`); return null; }
+  const file = path.join(DIST, relativeFile);
+  if (!existsSync(file)) { fail(`${name}: ${relativeFile} is missing`); return null; }
+
+  const bytes = statSync(file).size;
+  const size = `${(bytes / 1e6).toFixed(2)} MB`;
+  if (bytes > 0 && bytes <= limit) pass(`${name}: ${size}, at most ${limit / 1e6} MB`);
+  else fail(`${name}: ${size}, expected a nonempty file of at most ${limit / 1e6} MB`);
+
+  const probe = JSON.parse(execFileSync('ffprobe', [
+    '-v', 'error', ...(countFrames ? ['-count_frames'] : []),
+    '-show_entries', 'stream=codec_type,codec_name,width,height,pix_fmt,nb_frames,nb_read_frames:format=duration', '-of', 'json', file,
+  ]).toString());
+  const [video] = probe.streams;
+  if (probe.streams.length !== 1 || video?.codec_type !== 'video') {
+    fail(`${name}: expected one video stream and no other streams`);
+    return null;
+  }
+  return { video, seconds: Number(probe.format.duration) };
+}
+
+function checkMp4(name, media) {
+  const { video } = media;
+  if (video.codec_name === 'h264' && video.width === WIDTH && video.height === HEIGHT && video.pix_fmt === 'yuv420p') {
+    pass(`${name}: H.264 ${WIDTH} by ${HEIGHT}, yuv420p, no audio`);
+  } else fail(`${name}: expected H.264 yuv420p at ${WIDTH} by ${HEIGHT}, got ${JSON.stringify(video)}`);
+}
+
 for (const cut of ['full', 'hero']) {
   const entry = manifest.cuts[cut];
   if (!entry) { fail(`${cut}: no cut in the manifest`); continue; }
-  const file = path.join(DIST, entry.file);
-  if (!existsSync(file)) { fail(`${cut}: ${entry.file} is missing`); continue; }
-
-  const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name,width,height,pix_fmt:format=duration', '-of', 'json', file]).toString());
-  const videoStreams = probe.streams.filter((s) => s.codec_type === 'video');
-  const audioStreams = probe.streams.filter((s) => s.codec_type === 'audio');
-  const v = videoStreams[0];
-  if (videoStreams.length === 1 && v.codec_name === 'h264' && v.width === 1280 && v.height === 720 && v.pix_fmt === 'yuv420p') pass(`${cut}: H.264 1280 by 720, yuv420p`);
-  else fail(`${cut}: expected one H.264 yuv420p stream at 1280 by 720, got ${JSON.stringify(videoStreams)}`);
-  if (audioStreams.length === 0) pass(`${cut}: no audio track`);
-  else fail(`${cut}: ${audioStreams.length} audio stream(s)`);
-
-  const seconds = Number(probe.format.duration);
+  const media = inspect(cut, entry.file, LIMITS[cut]);
+  if (!media) continue;
+  checkMp4(cut, media);
+  const { seconds } = media;
   const [low, high] = LENGTHS[cut];
   if (seconds >= low && seconds <= high) pass(`${cut}: ${seconds.toFixed(1)} s, inside ${low} to ${high} s`);
   else if (manifest.mode === 'replay' && seconds >= REPLAY_FLOOR[cut] && seconds <= high) warn(`${cut}: ${seconds.toFixed(1)} s from the saved run, under ${low} s`);
   else fail(`${cut}: ${seconds.toFixed(1)} s, outside ${low} to ${high} s`);
-
-  const bytes = statSync(file).size;
-  if (bytes <= LIMITS[cut]) pass(`${cut}: ${(bytes / 1e6).toFixed(2)} MB, at most ${LIMITS[cut] / 1e6} MB`);
-  else fail(`${cut}: ${(bytes / 1e6).toFixed(2)} MB, over ${LIMITS[cut] / 1e6} MB`);
 
   for (const extra of [entry.poster, entry.contact]) {
     if (existsSync(path.join(DIST, extra)) && statSync(path.join(DIST, extra)).size > 0) pass(`${cut}: ${extra}`);
@@ -93,12 +110,45 @@ for (const cut of ['full', 'hero']) {
   }
 
   const shown = new Set(entry.pieces.map((p) => p.id));
-  if (shown.has('start')) shown.add('run');
-  const missing = REQUIRED.filter((id) => !shown.has(id));
+  const required = cut === 'full' ? [...REQUIRED, ...BUILDER_REQUIRED, 'fork', 'save'] : REQUIRED;
+  const missing = required.filter((id) => !shown.has(id));
   if (missing.length) fail(`${cut}: the cut does not show ${missing.join(', ')}`);
   else pass(`${cut}: shows ${[...new Set(entry.pieces.map((p) => p.id))].join(', ')}`);
   const sped = entry.pieces.filter((p) => p.speed > 1).map((p) => `${p.id} ${p.speed}x`);
   console.log(`     ${cut} speed marks: ${sped.join(', ') || 'none'}`);
+}
+
+const gif = inspect('hero GIF', manifest.gif, LIMITS.gif, true);
+if (gif) {
+  const { video, seconds } = gif;
+  const frames = Number(video.nb_read_frames);
+  if (video.codec_name !== 'gif' || video.width !== GIF_WIDTH) {
+    fail(`hero GIF: expected GIF at ${GIF_WIDTH} px wide`);
+  }
+  if (Math.abs(frames - seconds * GIF_FPS) > 1 || !Number.isFinite(frames) || !Number.isFinite(seconds)) {
+    fail(`hero GIF: expected ${GIF_FPS} fps, got ${frames} frames in ${seconds} s`);
+  }
+  if (!(Math.abs(seconds - manifest.cuts.hero?.seconds) <= 2 / GIF_FPS)) {
+    fail('hero GIF: duration differs from the hero cut');
+  }
+}
+
+const clips = manifest.clips ?? [];
+const fullPieces = manifest.cuts.full?.pieces ?? [];
+if (clips.length !== fullPieces.length || clips.some((clip, i) => clip.id !== fullPieces[i]?.id)) {
+  fail('clips: expected one clip for each full-cut segment in order');
+}
+for (const clip of clips) {
+  const name = `clip ${clip.id}`;
+  const expected = `clips/paracosm-demo-${clip.id}.mp4`;
+  if (clip.file !== expected) { fail(`${name}: expected ${expected}`); continue; }
+  const media = inspect(name, clip.file, LIMITS.clip);
+  if (!media) continue;
+  checkMp4(name, media);
+  const piece = fullPieces.find(({ id }) => id === clip.id);
+  if (Number(media.video.nb_frames) !== Math.round(piece?.seconds * FPS)) {
+    fail(`${name}: its frame count differs from the captioned segment`);
+  }
 }
 
 console.log(`\n${failures.length} failure(s), ${warnings.length} warning(s)`);
