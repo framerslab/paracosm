@@ -3,26 +3,54 @@ import assert from 'node:assert/strict';
 
 import {
   DOCS_HOME_DESCRIPTION,
+  DOCS_HOME_HEADING,
   DOCS_HOME_TITLE,
-  rewriteDocsHomeHead,
+  DOCS_HOME_URL,
+  DOCS_PAGES,
+  rewriteDocsPage,
 } from '../../scripts/docs-home-head.mjs';
 
-// The head TypeDoc 0.28 writes for the project's home pages (layouts/default.tsx).
-const TYPEDOC_HEAD =
+// The head and page title TypeDoc 0.28 writes (layouts/default.tsx, partials/header.tsx).
+const typedocPage = (title: string, heading: string) =>
   '<!DOCTYPE html><html class="default" lang="en"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/>' +
-  '<title>paracosm - v0.9.1220</title><meta name="description" content="Documentation for paracosm"/>' +
-  '<meta name="viewport" content="width=device-width, initial-scale=1"/></head><body></body></html>';
+  `<title>${title}</title><meta name="description" content="Documentation for paracosm"/>` +
+  '<meta name="viewport" content="width=device-width, initial-scale=1"/></head><body>' +
+  '<div class="container container-main"><div class="col-content"><div class="tsd-page-title">\n' +
+  `<ul class="tsd-breadcrumb" aria-label="Breadcrumb"></ul>\n<h1>${heading}</h1></div>\n<details></details></div></div></body></html>`;
 
-test('the docs home says it is the reference for the open-source digital twin API', () => {
-  const html = rewriteDocsHomeHead(TYPEDOC_HEAD);
-  assert.equal(DOCS_HOME_TITLE, 'Paracosm API reference: digital twin and what-if simulation SDK');
+test('the docs home names the digital twin API, points at itself and shows its h1 and lead', () => {
+  const html = rewriteDocsPage(typedocPage('paracosm - v0.9.1240', 'paracosm - v0.9.1240'), 'modules.html');
   assert.equal(html.match(/<title>([^<]*)<\/title>/)?.[1], DOCS_HOME_TITLE);
   assert.equal(html.match(/<meta name="description" content="([^"]*)"/)?.[1], DOCS_HOME_DESCRIPTION);
   assert.match(DOCS_HOME_DESCRIPTION, /open-source digital twin API/);
+  assert.equal(html.match(/<link rel="canonical" href="([^"]*)"/)?.[1], DOCS_HOME_URL);
+  assert.equal(html.match(/<meta property="og:url" content="([^"]*)"/)?.[1], DOCS_HOME_URL);
+  assert.deepEqual([...html.matchAll(/<h1\b[^>]*>([^<]*)<\/h1>/g)].map(m => m[1]), [DOCS_HOME_HEADING]);
+  assert.match(html, /<p class="pdh-home-lead">Paracosm runs a digital twin of a person/);
   assert.doesNotMatch(html, /Documentation for paracosm|paracosm - v/);
 });
 
-test('a page without the head TypeDoc writes stops the docs build', () => {
-  assert.throws(() => rewriteDocsHomeHead('<html><head></head></html>', 'docs/api/modules.html'), /modules\.html: no <title>/);
-  assert.throws(() => rewriteDocsHomeHead('<title>x</title>', 'docs/api/index.html'), /index\.html: no description/);
+test('each module page the sitemap lists gets its own title, description and canonical link', () => {
+  const modulePages = Object.keys(DOCS_PAGES).filter(page => page.startsWith('modules/'));
+  assert.equal(modulePages.length, 6);
+  const titles = new Set<string>();
+  const descriptions = new Set<string>();
+  for (const page of modulePages) {
+    const html = rewriteDocsPage(typedocPage('paracosm/core | paracosm - v0.9.1240', 'Module paracosm/core'), page);
+    titles.add(html.match(/<title>([^<]*)<\/title>/)?.[1] ?? '');
+    descriptions.add(html.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? '');
+    assert.equal(html.match(/<link rel="canonical" href="([^"]*)"/)?.[1], `https://paracosm.agentos.sh/docs/${page}`);
+    // A module page keeps TypeDoc's heading.
+    assert.match(html, /<h1>Module paracosm\/core<\/h1>/);
+  }
+  assert.equal(titles.size, modulePages.length, 'no two module pages share a title');
+  assert.equal(descriptions.size, modulePages.length, 'no two module pages share a description');
+});
+
+test('a page without the markup TypeDoc writes stops the docs build', () => {
+  assert.throws(() => rewriteDocsPage('<html><head></head></html>', 'modules.html'), /modules\.html: no <title>/);
+  assert.throws(() => rewriteDocsPage('<title>x</title>', 'index.html'), /index\.html: no description/);
+  const noHeading = typedocPage('paracosm - v0.9.1240', 'paracosm - v0.9.1240').replace(/<h1>[^<]*<\/h1>/, '');
+  assert.throws(() => rewriteDocsPage(noHeading, 'modules.html'), /modules\.html: no page title h1/);
+  assert.throws(() => rewriteDocsPage(typedocPage('x', 'y'), 'classes/Nope.html'), /classes\/Nope\.html: no words/);
 });

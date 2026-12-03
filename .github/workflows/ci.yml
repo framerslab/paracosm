@@ -482,6 +482,25 @@ jobs:
             grep -F 'content="TypeScript reference for Paracosm, the open-source digital twin API:' "docs/api/$page"
           done
 
+      # Every page the sitemap lists, as the server serves it after the docs
+      # build: one title, one description and one canonical link each, none
+      # shared; the docs home's h1 and lead; /sim's share card; the llms
+      # files' summary line; and a picture of the cards a link to /sim and to
+      # the docs home unfurls into.
+      - name: Site heads end-to-end test
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: npx playwright test tests-e2e/specs/site-heads.spec.ts --project=chromium-desktop
+
+      - name: Upload the share card pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: share-cards-pictures
+          path: test-pictures/share-cards/
+          if-no-files-found: ignore
+          retention-days: 14
+
       # The landing page's header row and first screen at 390 and 1,440 px in
       # both looks: the words, the keys, the saved run's replay from the
       # build's digest, the floors, one-row navigation, the consent bar clear
