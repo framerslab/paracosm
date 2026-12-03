@@ -39,9 +39,9 @@ const LOOKS = ['dark', 'light'] as const;
 type Look = typeof LOOKS[number];
 
 const PAGES = [
-  { name: 'about', label: 'About', more: 'ABOUT', path: '/about', h1: 'About Paracosm' },
-  { name: 'faq', label: 'FAQ', more: 'FAQ', path: '/faq', h1: 'Questions people ask' },
-  { name: 'contact', label: 'Contact', more: 'CONTACT', path: '/contact', h1: 'Contact' },
+  { name: 'about', path: '/about', h1: 'About Paracosm' },
+  { name: 'faq', path: '/faq', h1: 'Questions people ask' },
+  { name: 'contact', path: '/contact', h1: 'Contact' },
 ] as const;
 
 async function open(browser: Browser, look: Look, options: BrowserContextOptions): Promise<{ page: Page; errors: string[]; close: () => Promise<void> }> {
@@ -81,11 +81,10 @@ for (const viewport of VIEWPORTS) {
       try {
         await page.goto('/');
         await ready(page);
-        let current = 'More';
         for (const target of PAGES) {
           const bar = page.locator('.sh-bar');
           const more = bar.locator('.sh-more');
-          expect(await rowNames(page)).toEqual(['Run', 'Watch', 'Reports', current]);
+          expect(await rowNames(page)).toEqual(['Run', 'Watch', 'Reports', 'More']);
           await expect(bar.locator('.sh-github + .sh-look')).toBeVisible();
           await expect(bar.locator('.sh-status, .sh-how')).toHaveCount(0);
           await more.click();
@@ -102,10 +101,10 @@ for (const viewport of VIEWPORTS) {
           await expect(page.locator('h1')).toHaveText(target.h1);
           await expect(page.locator('h1')).toHaveCount(1);
 
-          current = target.label;
-          expect(await rowNames(page)).toEqual(['Run', 'Watch', 'Reports', current]);
+          // More reads More on the page it holds, marked as the page.
+          expect(await rowNames(page)).toEqual(['Run', 'Watch', 'Reports', 'More']);
           await expect(more).toHaveAttribute('aria-current', 'page');
-          await expect(more).toHaveAccessibleName(target.more);
+          await expect(more).toHaveAccessibleName('More');
           await more.click();
           await expect(menu.locator(`a.sh-item[href="${target.path}"]`)).toHaveAttribute('aria-current', 'page');
           await page.keyboard.press('Escape');

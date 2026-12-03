@@ -1,6 +1,7 @@
 /**
- * Pictures of the header over the landing page, the dashboard and the API
- * docs at 390 and 1,440 px in both looks, at 2x, for a pull request's
+ * Pictures of the header over the landing page, the dashboard (on Run, and
+ * on Settings and Studio, which More holds) and the API docs at 390 and
+ * 1,440 px in both looks, at 2x, for a pull request's
  * before and after; the landing page at 390 px with no look saved and the
  * system's look light; the docs' foot at 320 and 390 px; and the header at
  * 320 px over the landing page, the docs and the dashboard with a run open,
@@ -19,12 +20,14 @@ const PHASE = process.env.SITE_HEADER_CAPTURE;
 const SITE = 'http://127.0.0.1:3456';
 const OUT = 'test-pictures/site-header';
 const PAGES = [['landing', '/'], ['dashboard', '/sim'], ['docs', '/docs']] as const;
+/** The dashboard's tabs More holds, whose header is pictured beside Run's. */
+const MORE_TABS = [['dashboard-settings', '/sim?tab=settings'], ['dashboard-studio', '/sim?tab=studio']] as const;
 /** The hosted demo's server with a stub runner, where a picture opens a run. */
 const DEMO = 'http://127.0.0.1:3470';
 
 test.skip(!PHASE, 'set SITE_HEADER_CAPTURE to before or after');
 
-for (const [name, path] of PAGES) {
+for (const [name, path] of [...PAGES, ...MORE_TABS]) {
   for (const width of [390, 1440]) {
     for (const look of ['dark', 'light'] as const) {
       test(`the header over ${name} at ${width} px, ${look}`, async ({ browser }) => {
@@ -38,7 +41,7 @@ for (const [name, path] of PAGES) {
         try {
           const page = await context.newPage();
           await page.goto(SITE + path);
-          if (path === '/sim') await page.locator('#root header').first().waitFor({ timeout: 20_000 });
+          if (path.startsWith('/sim')) await page.locator('#root header').first().waitFor({ timeout: 20_000 });
           await page.evaluate(() => document.fonts.ready.then(() => undefined));
           await page.waitForTimeout(1_000);
           mkdirSync(OUT, { recursive: true });
