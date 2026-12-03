@@ -3,13 +3,7 @@
  * /faq and /contact.
  *
  * What it proves, at 390 by 844 and 1,440 by 900 px in both looks:
- * - each page opens from the one header: About and FAQ from their keys where
- *   the row shows them and from MORE's menu after Settings where it has
- *   folded them, Contact from the menu, each leading to its page;
- * - the header names each page once: MORE lists no key the row shows, nor
- *   GitHub, which stands in the row; on a page whose key the row shows, that
- *   key is marked as the page open and MORE reads More; otherwise MORE names
- *   the page and marks it;
+ * - About, FAQ and Contact open from More, which names the current page;
  * - the menu lays its rows out to its width and never scrolls sideways;
  * - the header stays one row on each page;
  * - the Contact page shows team@frame.dev as a mailto link, the GitHub issues
@@ -71,9 +65,9 @@ async function menuNames(page: Page): Promise<string[]> {
   return (await page.locator('#sh-menu .sh-item-name').allTextContents()).map(name => name.trim());
 }
 
-/** The names of the keys the header's row shows, MORE left out. */
+/** The names of the keys in the navigation row. */
 async function rowNames(page: Page): Promise<string[]> {
-  return page.locator('.sh-bar .sh-keys > .sh-key:not(.sh-more)').evaluateAll(keys => keys
+  return page.locator('.sh-bar .sh-keys > .sh-key').evaluateAll(keys => keys
     .filter(key => key.getClientRects().length > 0)
     .map(key => (key.querySelector('.sh-label')?.textContent ?? '').trim()));
 }
@@ -87,63 +81,34 @@ for (const viewport of VIEWPORTS) {
       try {
         await page.goto('/');
         await ready(page);
+        let current = 'More';
         for (const target of PAGES) {
-          // MORE's menu lists each page once: About and FAQ after Settings where
-          // the row has folded their keys, never beside a key the row shows,
-          // then Contact. GitHub stands in the row and is not listed again.
-          const more = page.locator('.sh-bar .sh-more');
-          const inRow = await rowNames(page);
-          if (viewport.width >= 1440) expect(inRow, 'About and FAQ stand in the row').toEqual(expect.arrayContaining(['About', 'FAQ']));
+          const bar = page.locator('.sh-bar');
+          const more = bar.locator('.sh-more');
+          expect(await rowNames(page)).toEqual(['Run', 'Watch', 'Reports', current]);
+          await expect(bar.locator('.sh-github + .sh-look')).toBeVisible();
+          await expect(bar.locator('.sh-status, .sh-how')).toHaveCount(0);
           await more.click();
           const menu = page.locator('#sh-menu');
           await expect(menu).toBeVisible();
           const names = await menuNames(page);
-          expect(names.filter(name => inRow.includes(name)), 'MORE lists no key the row shows').toEqual([]);
-          await expect(page.locator('.sh-bar .sh-github')).toBeVisible();
-          expect(names, 'GitHub stands in the row, not in MORE').not.toContain('GitHub');
-          const listed = ['About', 'FAQ', 'Contact'].filter(name => !inRow.includes(name));
-          const settings = names.indexOf('Settings');
-          expect(settings, 'the menu holds Settings').toBeGreaterThan(-1);
-          expect(names.slice(settings, settings + 1 + listed.length), 'the pages the row does not show follow Settings').toEqual(['Settings', ...listed]);
-          await expect(menu.locator('a.sh-item[href="/about"]')).toHaveCount(inRow.includes('About') ? 0 : 1);
-          await expect(menu.locator('a.sh-item[href="/faq"]')).toHaveCount(inRow.includes('FAQ') ? 0 : 1);
-          await expect(menu.locator('a.sh-item[href="/contact"]')).toHaveCount(1);
+          expect(names.slice(0, 4)).toEqual(['About', 'Features', 'FAQ', 'How it works']);
+          expect(names.filter(name => ['About', 'FAQ', 'Contact'].includes(name))).toEqual(['About', 'FAQ', 'Contact']);
           expect(await menu.evaluate(el => el.scrollWidth - el.clientWidth), 'the menu does not scroll sideways').toBeLessThanOrEqual(0);
-
-          // The page opens from where the header shows it: its key in the row, or MORE's menu.
-          const rowKey = page.locator(`.sh-bar .sh-keys > a.sh-key[data-section="${target.name}"]`);
-          if (inRow.includes(target.label)) {
-            await page.keyboard.press('Escape');
-            await rowKey.click();
-          } else {
-            await menu.locator(`a.sh-item[href="${target.path}"]`).click();
-          }
+          await menu.locator(`a.sh-item[href="${target.path}"]`).click();
           await expect(page).toHaveURL(BASE + target.path);
           await ready(page);
           expect(await page.evaluate(() => document.documentElement.classList.contains('light')), `the ${look} look holds`).toBe(look === 'light');
           await expect(page.locator('h1')).toHaveText(target.h1);
           await expect(page.locator('h1')).toHaveCount(1);
 
-          // The open page is marked once. Where the row shows its key, that key
-          // is marked and MORE reads More; otherwise MORE marks the page and
-          // names it, and on a phone a row too narrow for the name reads More,
-          // as the dashboard's does.
-          const here = await rowNames(page);
-          expect(new Set(here).size, `each key once in the row on ${target.path}`).toBe(here.length);
-          const moreWords = ((await more.locator('[data-more-label]').textContent()) ?? '').trim();
-          expect(here, `MORE does not repeat a key the row shows on ${target.path}`).not.toContain(moreWords);
-          if (here.includes(target.label)) {
-            await expect(rowKey).toHaveAttribute('aria-current', 'page');
-            expect(await more.getAttribute('aria-current'), 'MORE does not mark the page its key marks').toBeNull();
-            await expect(more).toHaveAccessibleName('More');
-          } else {
-            await expect(more).toHaveAttribute('aria-current', 'page');
-            if (viewport.width >= 600) await expect(more).toHaveAccessibleName(target.more);
-            else expect([target.more, 'More']).toContain(await more.evaluate(el => el.getAttribute('aria-label') ?? el.textContent?.trim() ?? ''));
-            await more.click();
-            await expect(menu.locator(`a.sh-item[href="${target.path}"]`)).toHaveAttribute('aria-current', 'page');
-            await page.keyboard.press('Escape');
-          }
+          current = target.label;
+          expect(await rowNames(page)).toEqual(['Run', 'Watch', 'Reports', current]);
+          await expect(more).toHaveAttribute('aria-current', 'page');
+          await expect(more).toHaveAccessibleName(target.more);
+          await more.click();
+          await expect(menu.locator(`a.sh-item[href="${target.path}"]`)).toHaveAttribute('aria-current', 'page');
+          await page.keyboard.press('Escape');
 
           // The header is one row: every control it shows overlaps every other from top to bottom.
           const rows = await page.locator('.sh-row').evaluate((row) => {

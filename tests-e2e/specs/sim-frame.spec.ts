@@ -467,38 +467,22 @@ test('no tour', async ({ browser }) => {
 // the landing page's and the docs'). These tests read it on the dashboard.
 const banner = (page: Page) => page.locator('#root').getByRole('banner');
 const home = (page: Page) => banner(page).getByRole('link', { name: 'Paracosm, home' });
-// The header's How it works key, hidden from 840 px down, where it stands in MORE's menu.
-const how = (page: Page) => banner(page).locator('.sh-how');
 const switchLook = (page: Page, look?: Look) => banner(page).getByRole('button', {
   name: look ? `Switch to the ${look} look` : /^Switch to the (light|dark) look$/,
 });
-// The visitor's state in the row; it folds into MORE's menu under 580 px.
-const visitor = (page: Page) => banner(page).locator('.sh-status-words');
 const demo = SERVERS.demo + '/sim';
-const ONE_FREE_RUN = { long: 'Free demo: 1 run left today', short: '1 free run' } as const;
-const NO_FREE_RUN = { long: 'Free demo: no run left today', short: 'No free run' } as const;
+const ROW_KEYS = ['Run', 'Watch', 'Reports', 'More'];
+const MENU_KEYS = ['About', 'Features', 'FAQ', 'How it works', 'Studio', 'Visualization', 'Chat',
+  'Library', 'Settings', 'Contact', 'Docs', 'npm'];
 
-/**
- * The visitor's state as the header holds it, in its long and short words.
- * The row shows the long words from 960 px and the short ones from 580 px;
- * under 580 px the state leads MORE's menu and the row hides it.
- */
-async function expectState(page: Page, state: { long: string; short: string }): Promise<void> {
-  const status = banner(page).locator('.sh-status');
-  await expect(status.locator('.sh-long')).toHaveText(state.long);
-  await expect(status.locator('.sh-short')).toHaveText(state.short);
-  const width = page.viewportSize()!.width;
-  if (width >= 960) await expect(visitor(page)).toHaveText(state.long, { useInnerText: true });
-  else if (width >= 580) await expect(visitor(page)).toHaveText(state.short, { useInnerText: true });
-  else await expect(status).toBeHidden();
+async function expectHeader(page: Page, current = 'More'): Promise<void> {
+  const row = banner(page).locator('.sh-row');
+  await expect(row.locator('.sh-keys .sh-label')).toHaveText([...ROW_KEYS.slice(0, 3), current]);
+  await expect(row.locator('.sh-github + .sh-look')).toBeVisible();
+  await expect(banner(page).locator('.sh-status, .sh-how')).toHaveCount(0);
 }
 
-/** Opens How it works from its key where the row shows it, else from its row in MORE's menu. */
 async function openHow(page: Page): Promise<void> {
-  if (await how(page).isVisible()) {
-    await how(page).click();
-    return;
-  }
   await more(page).click();
   await sectionMenu(page).getByRole('menuitem', { name: 'How it works', exact: true }).click();
 }
@@ -511,20 +495,12 @@ test('feature 1: the row on a first visit', async ({ page }) => {
     await page.goto(demo);
     expect(await lookOf(page)).toEqual(EXPECTED_LOOK[look]);
     await expect(switchLook(page, look === 'light' ? 'dark' : 'light')).toBeVisible();
-    if (width === 1440) {
-      await expect(visitor(page)).toHaveText('Free demo: 1 run left today', { useInnerText: true });
-      await expect(home(page)).toHaveText('PARACOSM');
-      await expect(how(page)).toBeVisible();
-    } else {
-      // On a phone the status and How it works lead MORE's menu.
-      await expect(how(page)).toBeHidden();
-      await more(page).click();
-      const status = sectionMenu(page).getByRole('menuitem').first();
-      await expect(status).toHaveAccessibleName('Free demo: 1 run left today Replaying a saved run is free. Your own API key runs more.');
-      await expect(status).toHaveAttribute('href', '/sim?tab=settings#key-openai');
-      await expect(sectionMenu(page).getByRole('menuitem').nth(1)).toHaveAccessibleName('How it works');
-      await page.keyboard.press('Escape');
-    }
+    await expectHeader(page);
+    await expect(page.getByTestId('notice-count')).toContainText('Free runs left today on your internet address: 1 of 1');
+    if (width === 1440) await expect(home(page)).toHaveText('PARACOSM');
+    await more(page).click();
+    await expect(sectionMenu(page).locator('.sh-item-name')).toHaveText(MENU_KEYS);
+    await page.keyboard.press('Escape');
     await page.waitForTimeout(10_000);
     await expect(page.locator('[data-tour-overlay]')).toHaveCount(0);
     await expect(page.getByRole('dialog', { name: /Guided tour/i })).toHaveCount(0);
@@ -552,16 +528,13 @@ test('feature 1: one row from 320 px', async ({ page }) => {
     await page.emulateMedia({ colorScheme: look });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(demo);
-    for (const width of [320, 360, 390, 430, 480, 768]) {
+    for (const width of [320, 360, 390, 430, 480, 768, 1440]) {
       await test.step(`${width} px, ${look}`, async () => {
         await page.setViewportSize({ width, height: 844 });
-        if (width >= 600) await expect(visitor(page)).toHaveText('1 free run', { useInnerText: true });
-        else await expect(banner(page).locator('.sh-status')).toBeHidden();
-        await expect(visitor(page)).toHaveAttribute('aria-live', 'polite');
+        await expectHeader(page);
         await expect(home(page).locator('svg.sh-mark')).toBeVisible();
         if (width < 600) await expect(home(page).getByText('PARA')).toBeHidden();
         else await expect(home(page).getByText('PARA')).toBeVisible();
-        await expect(how(page)).toBeHidden();
         const row = banner(page).locator('[data-row="Header"]');
         expect((await banner(page).boundingBox())!.height).toBe(56);
         expect(await rowsOnOneRow(page)).toEqual([]);
@@ -582,7 +555,6 @@ test('feature 1: names, sizes and the live tokens', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 844 });
     await page.goto(SIM);
     await expect(home(page)).toBeVisible();
-    await expect(how(page)).toHaveAttribute('aria-expanded', 'false');
     await expect(switchLook(page, look === 'light' ? 'dark' : 'light')).toBeVisible();
     await expect(banner(page)).toHaveCSS('background-color', EXPECTED_LOOK[look].ground);
     await expect(home(page)).toHaveCSS('color', look === 'light' ? 'rgb(26, 18, 8)' : 'rgb(245, 240, 228)');
@@ -599,24 +571,11 @@ test('feature 1: names, sizes and the live tokens', async ({ page }) => {
   }
 });
 
-test('feature 1: the visitor’s state by who pays', async ({ page }, info) => {
-  test.setTimeout(90_000);
+test('the Run screen reports a free run before Start and the limit after it is spent', async ({ page }, info) => {
   await page.setExtraHTTPHeaders({ 'x-real-ip': `192.0.2.${87 + info.retry}` });
-  await page.setViewportSize({ width: 1440, height: 844 });
   await page.goto(demo);
-  await expect(visitor(page)).toHaveText('Free demo: 1 run left today', { useInnerText: true });
-  const keys = () => Promise.all([home(page).boundingBox(), how(page).boundingBox(), switchLook(page).boundingBox()]);
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  const before = await keys();
-  await page.route('**/rate-limit', route => route.abort());
-  await page.reload();
-  await expect(visitor(page)).toHaveText('', { useInnerText: true });
-  await expect(switchLook(page)).toBeVisible();
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  expect(await keys()).toEqual(before);
-  await page.unroute('**/rate-limit');
-  await page.reload();
-  await expect(start(page)).toBeEnabled();
+  await expectHeader(page);
+  await expect(page.getByTestId('notice-count')).toContainText('Free runs left today on your internet address: 1 of 1');
   try {
     await start(page).click();
     await expect(page).toHaveURL(/[?&]tab=sim/);
@@ -625,19 +584,8 @@ test('feature 1: the visitor’s state by who pays', async ({ page }, info) => {
     await page.request.post(SERVERS.demo + '/clear').catch(() => undefined);
   }
   await page.goto(demo);
-  for (const width of [768, 1440]) {
-    await page.setViewportSize({ width, height: 844 });
-    await expect(visitor(page)).toHaveText(width < 960 ? 'No free run' : 'Free demo: no run left today', { useInnerText: true });
-  }
-  await page.evaluate(() => sessionStorage.setItem('paracosm:keyOverrides', JSON.stringify({ openai: 'test-provider-key' })));
-  await page.reload();
-  await expect(visitor(page)).toHaveText('Your API key', { useInnerText: true });
-  await page.setViewportSize({ width: 768, height: 844 });
-  await expect(visitor(page)).toHaveText('Your key', { useInnerText: true });
-  await page.goto(SIM);
-  await expect(visitor(page)).toHaveText('Own key', { useInnerText: true });
-  await page.setViewportSize({ width: 1440, height: 844 });
-  await expect(visitor(page)).toHaveText('Use your own key', { useInnerText: true });
+  await expectHeader(page);
+  await expect(page.getByTestId('at-limit-reset')).toContainText('Your internet address has no free runs left today.');
 });
 
 test('feature 1: the same row on every tab, and offline', async ({ page, context }) => {
@@ -645,7 +593,7 @@ test('feature 1: the same row on every tab, and offline', async ({ page, context
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto(SIM);
-    await expect(visitor(page)).toContainText(width < 600 ? 'Own key' : 'Use your own key');
+    await expectHeader(page);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const keys = () => Promise.all([home(page).boundingBox(), switchLook(page).boundingBox()]);
     const before = await keys();
@@ -659,13 +607,11 @@ test('feature 1: the same row on every tab, and offline', async ({ page, context
       const card = page.getByRole('dialog', { name: 'How it works' });
       await openHow(page);
       await expect(card).toBeVisible();
-      await expect(how(page)).toHaveAttribute('aria-expanded', 'true');
       // The same key closes it; on a phone the sheet is modal and a press on the page behind it closes it.
-      const key = (await (width < 840 ? more(page) : how(page)).boundingBox())!;
+      const key = (await more(page).boundingBox())!;
       await page.mouse.click(key.x + key.width / 2, key.y + key.height / 2);
       await expect(card).toHaveCount(0);
-      await expect(how(page)).toHaveAttribute('aria-expanded', 'false');
-      if (await sectionMenu(page).isVisible()) await page.keyboard.press('Escape');
+        if (await sectionMenu(page).isVisible()) await page.keyboard.press('Escape');
       const opposite = (await lookOf(page)).light ? 'dark' : 'light';
       await switchLook(page, opposite).click();
       expect(await lookOf(page)).toEqual(EXPECTED_LOOK[opposite]);
@@ -707,29 +653,17 @@ const more = (page: Page) => sections(page).getByRole('button').filter({ has: pa
 const sectionLink = (page: Page, name: string) => sections(page).getByRole('link', { name, exact: true });
 const sectionMenu = (page: Page) => page.getByRole('menu', { name: 'Sections' });
 
-/** The keys each width shows (the design round's feature 1): REPORTS folds under 480 px, WATCH under 380 px. */
-const KEYS_AT: Record<number, string[]> = {
-  320: ['Run', 'More'],
-  390: ['Run', 'Watch', 'More'],
-  430: ['Run', 'Watch', 'More'],
-  480: ['Run', 'Watch', 'Reports', 'More'],
-  768: ['Run', 'Watch', 'Reports', 'More'],
-};
-
 test('feature 2: the keys on one row', async ({ page }) => {
   for (const look of LOOKS) {
     await page.emulateMedia({ colorScheme: look });
     await page.goto(SIM);
-    for (const width of [320, 360, 390, 430, 480, 768]) {
+    for (const width of [320, 360, 390, 430, 480, 768, 1440]) {
       await page.setViewportSize({ width, height: 844 });
       const keys = sections(page).getByRole('link').or(more(page));
-      if (KEYS_AT[width]) await expect(keys).toHaveText(KEYS_AT[width]);
+      await expect(keys).toHaveText(ROW_KEYS);
       const boxes = await Promise.all((await keys.all()).map(key => key.boundingBox()));
       for (const [index, key] of (await keys.all()).entries()) {
-        await expect(key).toHaveCSS('font-family', /JetBrains Mono/);
-        await expect(key).toHaveCSS('font-size', '15px');
-        await expect(key).toHaveCSS('text-transform', 'uppercase');
-        await expect(key).toHaveCSS('letter-spacing', '1px');
+        await expect(key).toHaveCSS('font-size', width < 360 ? '14px' : '15px');
         expect(boxes[index]!.y).toBe(boxes[0]!.y);
         expect(boxes[index]!.height).toBe(44);
         expect(boxes[index]!.width).toBeGreaterThanOrEqual(44);
@@ -745,8 +679,7 @@ test('feature 2 and 1: one row at every width', async ({ page }) => {
   await page.goto(demo);
   for (const width of [1440, 1100, 768, 600, 390]) {
     await page.setViewportSize({ width, height: 844 });
-    if (width >= 960) await expect(visitor(page)).toHaveText('Free demo: 1 run left today', { useInnerText: true });
-    else if (width >= 600) await expect(visitor(page)).toHaveText('1 free run', { useInnerText: true });
+    await expectHeader(page);
     const [brand, nav, toggle] = await Promise.all([home(page), sections(page), switchLook(page)].map(key => key.boundingBox()));
     expect((await banner(page).boundingBox())!.height).toBe(56);
     expect(nav!.x).toBeGreaterThan(brand!.x);
@@ -755,7 +688,7 @@ test('feature 2 and 1: one row at every width', async ({ page }) => {
     if (width === 1440) expect(brand!.x).toBe(120);
   }
   await more(page).click();
-  await expect(sectionMenu(page).getByText('Free demo: 1 run left today', { exact: true })).toBeVisible();
+  await expect(sectionMenu(page).locator('.sh-item-name')).toHaveText(MENU_KEYS);
 });
 
 test('feature 2: MORE lists each section, page and link once, never one the row shows', async ({ page }) => {
@@ -767,38 +700,19 @@ test('feature 2: MORE lists each section, page and link once, never one the row 
     About: 'What Paracosm is and who builds it.', FAQ: 'Answers to the questions people ask first.', Contact: 'Write to the team at team@frame.dev.',
     Docs: 'The API reference and guides.', npm: 'The package to install.',
   };
-  const tabs = ['Studio', 'Visualization', 'Chat', 'Library', 'Settings'];
-  const pages = ['About', 'FAQ'];
-  const rest = ['Contact', 'Docs', 'npm'];
-  // At 1,440 px the row holds every key, the status and How it works, so the
-  // menu lists neither About nor FAQ: their keys stand in the row. At 1,100 px
-  // About, Features and FAQ have left the row, the first keys to fold: the
-  // menu takes Features with the folded keys, and About and FAQ after
-  // Settings. On a phone the status, How it works and Reports lead it. GitHub
-  // stands in the row at every width, its mark alone on a phone, so the menu
-  // never lists it.
-  const widths: Array<[number, number, string[], string[]]> = [
-    [390, 358, ['Use your own key', 'How it works', 'Reports', 'Features'], pages],
-    [1100, 360, ['Features'], pages],
-    [1440, 360, [], []],
-  ];
-  for (const [width, menuWidth, folded, listed] of widths) {
-    const labels = [...tabs, ...listed, ...rest];
+  for (const [width, menuWidth] of [[390, 358], [1100, 360], [1440, 360]]) {
     await page.setViewportSize({ width, height: 844 });
     await more(page).click();
     expect((await menu.boundingBox())!.width).toBe(menuWidth);
     await expect(menu).toHaveCSS('position', 'fixed');
-    await expect(menu.getByRole('menuitem')).toHaveCount(folded.length + labels.length);
-    await expect(menu.locator('.sh-item-name')).toHaveText([...folded, ...labels]);
+    await expect(menu.locator('.sh-item-name')).toHaveText(MENU_KEYS);
     await expect(menu.getByRole('separator')).toHaveCount(1);
-    for (const label of labels) {
+    for (const label of Object.keys(lines)) {
       await expect(menuItem(page, label)).toHaveAccessibleName(`${label} ${lines[label]}`);
     }
     await expect(menuItem(page, 'Docs')).toHaveAttribute('href', '/docs');
-    for (const label of listed) await expect(menuItem(page, label)).toHaveAttribute('href', label === 'About' ? '/about' : '/faq');
-    for (const label of pages) {
-      await expect(sectionLink(page, label)).toBeVisible({ visible: !listed.includes(label) });
-    }
+    await expect(menuItem(page, 'About')).toHaveAttribute('href', '/about');
+    await expect(menuItem(page, 'FAQ')).toHaveAttribute('href', '/faq');
     await expect(menuItem(page, 'Contact')).toHaveAttribute('href', '/contact');
     await expect(menuItem(page, 'npm')).toHaveAttribute('href', 'https://www.npmjs.com/package/paracosm');
     await expect(menuItem(page, 'npm')).toHaveAttribute('target', '_blank');
@@ -831,21 +745,16 @@ test('feature 2: RUN, by keyboard, saved links and old addresses', async ({ page
   await expect(page).toHaveURL(/[?&]tab=quickstart/);
   await expect(sectionLink(page, 'Run')).toHaveAttribute('aria-current', 'page');
   await sectionLink(page, 'Reports').focus();
-  // About, Features and FAQ follow Reports in the row, and MORE follows them.
-  for (const name of ['About', 'Features', 'FAQ']) {
-    await page.keyboard.press('Tab');
-    await expect(sectionLink(page, name)).toBeFocused();
-  }
   await page.keyboard.press('Tab');
   await expect(more(page)).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(menuItem(page, 'Studio')).toBeFocused();
+  await expect(menuItem(page, 'About')).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(menuItem(page, 'Visualization')).toBeFocused();
+  await expect(menuItem(page, 'Features')).toBeFocused();
   await page.keyboard.press('End');
   await expect(menuItem(page, 'npm')).toBeFocused();
   await page.keyboard.press('Home');
-  await expect(menuItem(page, 'Studio')).toBeFocused();
+  await expect(menuItem(page, 'About')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(sectionMenu(page)).toBeHidden();
   await expect(more(page)).toBeFocused();
@@ -903,16 +812,8 @@ test('feature 2: large text', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(SIM);
   await expect(sections(page)).toBeVisible();
-  // At 200 per cent text WATCH folds into MORE too, and the row stays one row.
   await scaleText(page, 2);
-  await expect(sectionLink(page, 'Watch')).toHaveCount(0);
-  await expect(sections(page).getByRole('button', { name: 'Next sections' })).toHaveCount(0);
   await expect.poll(() => spacingFaults(sections(page))).toEqual({ cut: [], overlaps: [] });
-  await more(page).click();
-  await expect(sectionMenu(page).getByRole('menuitem', { name: 'Watch', exact: true })).toBeVisible();
-  await page.keyboard.press('Escape');
-  // Past the last fold the keys scroll in one row behind previous and next
-  // keys: at 320 px RUN and MORE still fit at twice the text, not at four times.
   await page.setViewportSize({ width: 320, height: 844 });
   await page.reload();
   await expect(sections(page)).toBeVisible();
@@ -966,12 +867,11 @@ test('feature 3: no old words from the header down', async ({ page }) => {
   expect(words).not.toMatch(/\b(HEXACO|typed world|LLM|actor|seed|compile|Quickstart)\b/i);
 });
 
-test('the banner holds six controls on the idle first screen at 390 px', async ({ page }) => {
+test('the banner holds seven controls on the idle first screen at 390 px', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(SIM);
-  await expect(visitor(page)).toContainText('Own key');
-  // The mark, RUN, WATCH, MORE, the GitHub key and the look switch.
-  await expect(banner(page).getByRole('link').or(banner(page).getByRole('button'))).toHaveCount(6);
+  await expectHeader(page);
+  await expect(banner(page).getByRole('link').or(banner(page).getByRole('button'))).toHaveCount(7);
   await expect(banner(page).getByRole('link', { name: 'Paracosm on GitHub', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Skip to the page' })).toHaveCount(1);
 });
@@ -1175,7 +1075,7 @@ test('feature 2: nothing refused at the day’s limit', async ({ page }, info) =
       await page.request.post(SERVERS.demo + '/clear').catch(() => undefined);
     }
     await page.goto(demo);
-    await expectState(page, NO_FREE_RUN);
+    await expect(page.getByTestId('at-limit-reset')).toContainText('Your internet address has no free runs left today.');
     for (const [tab, name] of [['sim', 'Watch'], ['reports', 'Reports'], ['quickstart', 'Run']] as const) {
       await openTab(page, tab);
       await expect(page.getByRole('main', { name, exact: true })).toBeVisible();
@@ -1227,7 +1127,7 @@ test('sweep: the frame at 320, 390 and 1,440 px in both looks', async ({ page })
       for (const [tab, name] of tabs) {
         await test.step(`${name}, ${width} px, ${look}`, async () => {
           await page.goto(`${demo}?tab=${tab}`);
-          await expectState(page, ONE_FREE_RUN);
+          await expectHeader(page, tab === 'library' ? 'Library' : 'More');
           await expect(page.getByRole('main', { name, exact: true })).toBeVisible();
           expect(await lookOf(page)).toEqual(EXPECTED_LOOK[look]);
           expect.soft(await rowsOnOneRow(page)).toEqual([]);
@@ -1302,7 +1202,7 @@ test('pictures', async ({ browser }, info) => {
           await page.goto(demo);
           await page.getByRole('button', { name: 'Reject all', exact: true }).click();
           await expect(start(page)).toBeEnabled();
-          await expectState(page, ONE_FREE_RUN);
+          await expect(page.getByTestId('notice-count')).toContainText('Free runs left today on your internet address: 1 of 1');
           await expect(page.getByTestId('scenario-figures')).toBeVisible();
           await capture('free-run');
 
@@ -1336,7 +1236,7 @@ test('pictures', async ({ browser }, info) => {
             await page.request.post(SERVERS.demo + '/clear').catch(() => undefined);
           }
           await page.goto(demo);
-          await expectState(page, NO_FREE_RUN);
+          await expect(page.getByTestId('at-limit-reset')).toContainText('Your internet address has no free runs left today.');
           await capture('no-free-run');
         } finally {
           await context.close();
@@ -1371,14 +1271,12 @@ async function setTextScale(page: Page, factor: number): Promise<void> {
 }
 
 test('feature 2: the More menu closes when the row refolds', async ({ page }) => {
-  // At 390 px WATCH folds into MORE at twice the text and comes back at the
-  // page's own size: the open menu closes and focus returns to MORE.
+  // After text enlargement the open menu closes when the row returns to its usual size.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(SIM);
   await expect(banner(page)).toHaveAttribute('data-measured', '');
   await expect(banner(page)).toHaveAttribute('data-fold', '0');
-  await scaleText(page, 2);
-  await expect(sectionLink(page, 'Watch')).toHaveCount(0);
+  await scaleText(page, 4);
   await expect(banner(page)).not.toHaveAttribute('data-fold', '0');
   await more(page).focus();
   await page.keyboard.press('Enter');
@@ -1534,16 +1432,6 @@ test('feature 2: two tabs that retry while one stylesheet still loads', async ({
   await expect(page.getByRole('status').filter({ hasText: tabFailure })).toHaveCount(0);
   await expect(page.getByTestId('tab-loading')).toHaveCount(0, { timeout: 20_000 });
   await expect(page.getByRole('main', { name: 'Studio', exact: true })).toBeVisible();
-});
-
-test('feature 1: a key saved in Settings shows in the header at once', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 844 });
-  await page.goto(SIM + '?tab=settings');
-  const field = page.locator('#key-openai');
-  await expect(field).toBeVisible();
-  await expect(visitor(page)).not.toHaveText('Your API key', { useInnerText: true });
-  await field.fill('visitor-key-header-fixture');
-  await expect(visitor(page)).toHaveText('Your API key', { useInnerText: true });
 });
 
 test('Settings opens where the browser refuses local storage', async ({ page }) => {

@@ -8,8 +8,7 @@
  *   scale above the row's own gap from 600 px; About, Features and FAQ stand
  *   in the row or under MORE on every page, once each: About and FAQ open
  *   their pages and Features its section of the landing page; the GitHub key stands in the row at every width and opens the
- *   repository; the visitor's key status reads as a key and opens Settings
- *   on the key field.
+ *   repository.
  * - The dashboard with a run open, at 390 and 1,440 px in both looks: the
  *   run's head takes the header row's side insets, the page and the panels
  *   that scroll on their own carry thin scrollbars, nothing scrolls sideways
@@ -68,7 +67,6 @@ async function openSite(browser: Browser, site: Site, width: number, look: Look 
   page.on('pageerror', error => errors.push(`${site.path}: ${error.message}`));
   await page.goto(SITE + site.path);
   await expect(page.locator(site.bar + '[data-measured]')).toHaveCount(1, { timeout: 20_000 });
-  await expect(page.locator(site.bar + ' .sh-status:not([data-empty])')).toHaveCount(1, { timeout: 20_000 });
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await settle(page);
   return { page, errors, context };
@@ -156,21 +154,13 @@ test.describe('the one header', () => {
           const rowLabels = await bar.locator('.sh-keys > .sh-key').evaluateAll(keys => keys
             .filter(key => key.getClientRects().length > 0)
             .map(key => (key.querySelector('.sh-label')?.textContent ?? '').trim()));
-          let reached: string[];
-          if (rowLabels.includes('About')) {
-            reached = rowLabels.filter(label => SECTIONS.some(section => section.label === label));
-            const reports = rowLabels.indexOf('Reports');
-            if (reports >= 0) expect(rowLabels.indexOf('About'), `${site.name}: the sections follow Reports`).toBeGreaterThan(reports);
-          } else {
-            await bar.locator('.sh-more').click();
-            const menu = bar.getByRole('menu', { name: 'Sections' });
-            await expect(menu).toBeVisible();
-            reached = (await menu.locator('.sh-item-name').allTextContents()).map(text => text.trim()).filter(label => SECTIONS.some(section => section.label === label));
-            await page.keyboard.press('Escape');
-          }
-          // The menu always holds the About and FAQ pages, so a folded key is listed once.
-          expect([...reached].sort(), `${site.name} at ${width} px`).toEqual(SECTIONS.map(section => section.label).sort());
-          if (width === 1440) expect(rowLabels, `${site.name}: the sections stand in the row at 1,440 px`).toEqual(expect.arrayContaining(['About', 'Features', 'FAQ']));
+          expect(rowLabels.slice(0, 3)).toEqual(['Run', 'Watch', 'Reports']);
+          expect(rowLabels).toHaveLength(4);
+          await bar.locator('.sh-more').click();
+          const menu = bar.getByRole('menu', { name: 'Sections' });
+          await expect(menu).toBeVisible();
+          expect((await menu.locator('.sh-item-name').allTextContents()).slice(0, 4))
+            .toEqual(['About', 'Features', 'FAQ', 'How it works']);
           expect(errors).toEqual([]);
         } finally {
           await context.close();
@@ -238,20 +228,6 @@ test.describe('the one header', () => {
     });
   }
 
-  test('the key status reads as a key on a server running on its own keys and opens Settings on the key field', async ({ browser }) => {
-    const { page, errors, context } = await openSite(browser, PAGES[1], 1440);
-    try {
-      const status = page.locator('#root .sh-bar .sh-status');
-      await expect(status).toHaveText('Use your own key', { useInnerText: true });
-      const edge = await status.evaluate(el => getComputedStyle(el).borderTopWidth);
-      expect(parseFloat(edge), 'the status carries a key\'s edge').toBeGreaterThanOrEqual(1);
-      await status.click();
-      await expect(page.locator('#key-openai')).toBeFocused();
-      expect(errors).toEqual([]);
-    } finally {
-      await context.close();
-    }
-  });
 });
 
 test.describe('the dashboard with a run open', () => {

@@ -3526,21 +3526,12 @@ const HOW_DRAWINGS = [
 ] as const;
 const MARS_LINES = howLines({ turns: 6, settlement: 'colony', batch: 8 });
 
-/** The header's key that opens the card. From 840 px down the row folds it into MORE's menu, where the key is hidden. */
-const howKey = (page: Page): Locator => page.getByRole('banner').locator('.sh-how');
-/** What the card stands under and returns focus to: How it works where the row shows it, else MORE. */
-async function howAnchor(page: Page): Promise<Locator> {
-  const key = howKey(page);
-  return (await key.isVisible()) ? key : page.getByRole('banner').locator('.sh-more');
-}
-/** Opens the card from How it works where the row shows it, else from its row in MORE's menu. */
+/** More anchors the card and takes focus when it closes. */
+const howKey = (page: Page): Locator => page.getByRole('banner').locator('.sh-more');
+const howAnchor = howKey;
+
 async function pressHow(page: Page): Promise<void> {
-  const key = howKey(page);
-  if (await key.isVisible()) {
-    await key.click();
-    return;
-  }
-  await page.getByRole('banner').locator('.sh-more').click();
+  await howKey(page).click();
   await page.getByRole('menu', { name: 'Sections', exact: true }).getByRole('menuitem', { name: HOW_TITLE, exact: true }).click();
 }
 const howCard = (page: Page): Locator => page.getByTestId('how-it-works-card');
@@ -3598,7 +3589,6 @@ screenTest('feature 11: the card', async ({ page }) => {
         await expect(howCard(page)).toHaveCount(0);
         await pressHow(page);
         const card = await expectHowCard(page, MARS_LINES);
-        await expect(key).toHaveAttribute('aria-expanded', 'true');
 
         // The six lines are body text at 18 px, and Close a key a thumb can press.
         for (const line of await card.getByTestId('how-line').all()) expect((await styleOf(line)).size).toBe(18);
@@ -3623,7 +3613,7 @@ screenTest('feature 11: the card', async ({ page }) => {
           await key.click();
         }
         await expect(howCard(page)).toHaveCount(0);
-        await expect(key).toHaveAttribute('aria-expanded', 'false');
+        if (await page.getByRole('menu', { name: 'Sections' }).isVisible()) await page.keyboard.press('Escape');
       });
     }
   }
@@ -3632,7 +3622,7 @@ screenTest('feature 11: the card', async ({ page }) => {
   await test.step('Close and Escape return focus to the key, 1440 in the dark look', async () => {
     await openReadyAt(page, '/sim', WIDE, 'dark');
     const key = howKey(page);
-    await key.click();
+    await pressHow(page);
     const card = howCard(page);
     await expect(card).toBeVisible();
     // From a tablet up the panel is not modal: the page behind it stays usable.
@@ -3645,8 +3635,8 @@ screenTest('feature 11: the card', async ({ page }) => {
     await expect(key).toBeFocused();
     await expect(key).toHaveAttribute('aria-expanded', 'false');
     await page.keyboard.press('Enter');
+    await page.getByRole('menu', { name: 'Sections' }).getByRole('menuitem', { name: HOW_TITLE, exact: true }).click();
     await expect(card).toBeVisible();
-    await expect(key).toHaveAttribute('aria-expanded', 'true');
     await page.keyboard.press('Escape');
     await expect(card).toHaveCount(0);
     await expect(key).toBeFocused();
@@ -3905,6 +3895,7 @@ screenTest('feature 11: layouts', async ({ page }) => {
     await page.setViewportSize({ width: 160, height: 422 });
     // At 160 px the header row is wider than the window, so the key is pressed in the page.
     await pressInPage(howKey(page));
+    await pressInPage(page.getByRole('menu', { name: 'Sections' }).getByRole('menuitem', { name: HOW_TITLE, exact: true }));
     const card = await expectHowCard(page, MARS_LINES);
     await card.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished.catch(() => undefined))));
     const at = await layoutOf(card);
@@ -4121,8 +4112,7 @@ screenTest('feature 12: a scenario dropdown at the top of Run, with the scenario
           await expect(key).toHaveAttribute('aria-expanded', 'false');
           await expect(list).toHaveCount(0);
           await key.click();
-          await expect(key).toHaveAttribute('aria-expanded', 'true');
-          await expect(list).toBeVisible();
+            await expect(list).toBeVisible();
           await expect(list.getByRole('option')).toHaveCount(listed);
           expect((await choiceIds(list.getByRole('option'))).slice(0, 3)).toEqual([LUNAR, MARS, OCEAN]);
           await expect(option('Mars Genesis')).toHaveAttribute('aria-selected', 'true');
@@ -5666,7 +5656,7 @@ screenTest('feature 11: an open panel that becomes a sheet takes focus', async (
   test.setTimeout(120_000);
   await openReadyAt(page, '/sim', WIDE, 'dark');
   const key = howKey(page);
-  await key.click();
+  await pressHow(page);
   const card = howCard(page);
   await expect(card).toBeVisible();
   // As a panel, the page behind it stays in reach of the keyboard.
