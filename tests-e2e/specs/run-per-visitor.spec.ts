@@ -151,7 +151,7 @@ test.describe('Run per visitor @runs', () => {
       const file = await (await download).path();
       await openTab(a.page, 'studio');
       const chooser = a.page.waitForEvent('filechooser');
-      await a.page.getByRole('button', { name: 'Open a run file', exact: true }).click();
+      await a.page.getByRole('button', { name: 'Choose a file', exact: true }).click();
       await (await chooser).setFiles(file);
       await a.page.getByRole('dialog', { name: 'Load simulation' })
         .getByRole('button', { name: /^(Load|Load anyway|Replace current simulation)$/ }).click();

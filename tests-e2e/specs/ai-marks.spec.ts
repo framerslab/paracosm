@@ -821,7 +821,7 @@ test('Studio and pinned comparison mark each stored decision', async ({ page }) 
     decisions: [{ ...fixture.decisions[0], actor: name, choice: decisions[index], aiWrittenFields: ['choice'] }],
   }));
   await page.goto(origin + '/sim?tab=studio');
-  const drop = page.getByRole('button', { name: /Drop a paracosm RunArtifact JSON/ });
+  const drop = page.getByRole('region', { name: 'Open a file', exact: true });
   await drop.locator('input[type="file"]').setInputFiles({
     name: 'authored-runs.json',
     mimeType: 'application/json',
