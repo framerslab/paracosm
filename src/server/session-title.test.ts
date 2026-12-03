@@ -184,13 +184,15 @@ test('generateSessionTitle uses model override when provided', async () => {
 });
 
 test('generateSessionTitle defaults to provider-specific smallest model', async () => {
-  const captured: string[] = [];
-  const stub = async (args: { provider: string; model: string; prompt: string }) => {
-    captured.push(`${args.provider}:${args.model}`);
+  const captured: Array<{ model: string; effort?: string }> = [];
+  const stub = async (args: { provider: string; model: string; prompt: string; effort?: string }) => {
+    captured.push({ model: `${args.provider}:${args.model}`, effort: args.effort });
     return { text: 'Ok' };
   };
   await generateSessionTitle([frame('active_scenario', { name: 'Mars' })], 'openai', stub);
   await generateSessionTitle([frame('active_scenario', { name: 'Mars' })], 'anthropic', stub);
-  assert.equal(captured[0], 'openai:gpt-5.4-nano');
-  assert.equal(captured[1], 'anthropic:claude-haiku-5-5');
+  assert.deepEqual(captured, [
+    { model: 'openai:gpt-5.4-nano', effort: undefined },
+    { model: 'anthropic:claude-haiku-5-5', effort: 'low' },
+  ]);
 });

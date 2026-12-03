@@ -300,6 +300,7 @@ export async function getOrCreateChatAgent(
     provider,
     model,
     apiKey: providerApiKey,
+    ...(provider === 'anthropic' ? { effort: 'low' } : {}),
     fallbackProviders: fallbackProvidersFor(providerApiKey, opts.stayOnProvider),
     name: colonist.name,
     instructions,

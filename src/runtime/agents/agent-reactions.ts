@@ -329,6 +329,9 @@ export async function generateAgentReactions(
           // with slack; scales down for smaller batches since the model
           // stops at the natural JSON close.
           maxTokens: 4500,
+          ...(provider === 'anthropic' && /^claude-(?:haiku|sonnet|opus)-5-5$/.test(model)
+            ? { effort: 'low' }
+            : {}),
           apiKey: options.apiKey,
           stayOnProvider: options.stayOnProvider,
           _generateObjectImpl: options.generateObjectImpl,

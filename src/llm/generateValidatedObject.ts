@@ -30,6 +30,8 @@ export interface ValidatedObjectOptions<T extends ZodType> {
   maxRetries?: number;
   /** Completion-token ceiling — caps tail spend on model yap. */
   maxTokens?: number;
+  /** Reasoning effort for models that support it. */
+  effort?: string;
   /** Explicit provider API key. When omitted, AgentOS uses env fallback. */
   apiKey?: string;
   /** Ordered provider fallback chain. Defaults to disabled for explicit-key calls and under `stayOnProvider`. */
@@ -99,6 +101,7 @@ export async function generateValidatedObject<T extends ZodType>(
       prompt: opts.prompt,
       maxRetries: opts.maxRetries,
       maxTokens: opts.maxTokens,
+      ...(opts.effort ? { effort: opts.effort } : {}),
       apiKey: opts.apiKey,
       fallbackProviders: opts.fallbackProviders ?? fallbackProvidersFor(opts.apiKey, opts.stayOnProvider),
     });
