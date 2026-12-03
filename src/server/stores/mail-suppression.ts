@@ -59,6 +59,8 @@ function tokenHash(token: string): string {
 export interface MailStore {
   /** True when the address gets no more mail. */
   isSuppressed(address: string): Promise<boolean>;
+  /** Starts delivery if the address is still eligible. Null when suppressed. */
+  sendIfAllowed(address: string, send: () => Promise<boolean>): Promise<boolean | null>;
   /** Stops all mail to the address. An operator's `manual` replaces an `unsubscribed`; never the reverse. */
   suppress(address: string, reason: SuppressionReason): Promise<void>;
   /** Draws a new unsubscribe token for one email to this address and keeps its hash. */
@@ -184,10 +186,10 @@ export function openMailStore(options: OpenMailStoreOptions): MailStore {
   }
 
   /** Whether an address hash is on the list, under either reason. */
-  async function isHashSuppressed(hash: string): Promise<boolean> {
+  async function isHashSuppressed(hash: string, transaction?: Pick<StorageAdapter, 'get'>): Promise<boolean> {
     if (!(await hasTable('mail_suppressions'))) return false;
-    const adapter = await getAdapter();
-    const row = await adapter.get<{ reason: string }>(
+    const connection = transaction ?? await getAdapter();
+    const row = await connection.get<{ reason: string }>(
       `SELECT reason FROM mail_suppressions WHERE address_hash = ? LIMIT 1`,
       [hash],
     );
@@ -197,6 +199,19 @@ export function openMailStore(options: OpenMailStoreOptions): MailStore {
   return {
     async isSuppressed(address) {
       return isHashSuppressed(addressHash(address));
+    },
+
+    async sendIfAllowed(address, send) {
+      refuseWriteWhenReadOnly();
+      const adapter = await getAdapter();
+      const delivery = await adapter.transaction(async (transaction) => {
+        // better-sqlite3 takes the write lock before reading, so suppression
+        // writes and the start of delivery have a single order across processes.
+        if (await isHashSuppressed(addressHash(address), transaction)) return null;
+        // Start the send here, then release the lock before awaiting the provider.
+        return { result: send() };
+      });
+      return delivery === null ? null : delivery.result;
     },
 
     async suppress(address, reason) {

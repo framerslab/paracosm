@@ -21,6 +21,7 @@ import { join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import * as nodeModule from 'node:module';
+import { createDatabase, type StorageAdapter } from '@framers/sql-storage-adapter';
 
 interface SentMail {
   to: string;
@@ -225,6 +226,58 @@ test('a GET on the link only asks; the one-click POST stops the mail at once and
       const put = await fetch(local(origin, first.url), { method: 'PUT' });
       assert.equal(put.status, 405);
       assert.match(String(put.headers.get('allow')), /GET/);
+    });
+  } finally {
+    rmSync(appDir, { recursive: true, force: true });
+  }
+});
+
+test('a completed one-click unsubscribe stops a send that already passed its first check', async (t) => {
+  const appDir = mkdtempSync(join(tmpdir(), 'paracosm-unsub-race-'));
+  const recipient = 'reader@example.com';
+  try {
+    sent.length = 0;
+    assert.equal(await sendNews(appDir, recipient), 'sent');
+    assert.deepEqual(sent.map((mail) => mail.to), [recipient]);
+    const { url } = newestLink();
+    sent.length = 0;
+
+    const adapter = await createDatabase({ file: ':memory:', priority: ['better-sqlite3'] });
+    const prototype = Object.getPrototypeOf(adapter) as StorageAdapter;
+    await adapter.close();
+    const run = prototype.run;
+    const mintStarted = Promise.withResolvers<void>();
+    const resumeMint = Promise.withResolvers<void>();
+
+    // Pause at the token insert, which the sender reaches only after its first
+    // suppression check. Run every statement against the real SQLite adapter.
+    t.mock.method(prototype, 'run', async function (
+      this: StorageAdapter,
+      ...args: Parameters<StorageAdapter['run']>
+    ) {
+      if (args[0].startsWith('INSERT INTO mail_unsubscribe_tokens')) {
+        mintStarted.resolve();
+        await resumeMint.promise;
+      }
+      return run.apply(this, args);
+    });
+
+    await withServer(appDir, async (origin) => {
+      const sending = sendNews(appDir, recipient);
+      try {
+        await Promise.race([
+          mintStarted.promise,
+          sending.then((result) => assert.fail(`send finished before token minting: ${result}`)),
+        ]);
+        const response = await oneClick(local(origin, url));
+        assert.equal(response.status, 200);
+        assert.match(await response.text(), /You are unsubscribed/);
+      } finally {
+        resumeMint.resolve();
+        const result = await sending;
+        assert.deepEqual(sent.map((mail) => mail.to), []);
+        assert.equal(result, 'suppressed');
+      }
     });
   } finally {
     rmSync(appDir, { recursive: true, force: true });

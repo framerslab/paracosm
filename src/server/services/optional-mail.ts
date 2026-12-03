@@ -85,8 +85,8 @@ export type SendOptionalEmailResult = 'sent' | 'suppressed' | 'failed';
 /**
  * Sends one optional email, the only kind Paracosm sends. Opens the mail
  * store, returns `suppressed` without sending when the address is on the
- * list, otherwise draws a token and closes the store, then sends the
- * rendered email with its unsubscribe link and headers.
+ * list, otherwise draws a token and renders the email. The store checks
+ * suppression again as it starts delivery, then closes after delivery returns.
  *
  * @throws When the postal address is empty or the link base is not an
  *   https origin; nothing is drawn or sent then.
@@ -101,24 +101,24 @@ export async function sendOptionalEmail(input: SendOptionalEmailInput): Promise<
 
   // A suppressed address gets no email and no new link.
   const store = openMailStore({ dbPath: input.mailDbPath });
-  let token: string | null = null;
   try {
-    if (!(await store.isSuppressed(input.to))) token = await store.mintUnsubscribeToken(input.to);
+    if (await store.isSuppressed(input.to)) return 'suppressed';
+    const token = await store.mintUnsubscribeToken(input.to);
+    const url = unsubscribeUrl(linkOrigin, token);
+    const rendered = input.render({ unsubscribeUrl: url, postalAddress });
+    const message = {
+      from: input.from,
+      to: input.to,
+      subject: rendered.subject,
+      html: rendered.html,
+      text: rendered.text,
+      replyTo: input.replyTo,
+      headers: listUnsubscribeHeaders(url),
+    };
+    const ok = await store.sendIfAllowed(message.to, () => sendEmail(message));
+    if (ok === null) return 'suppressed';
+    return ok ? 'sent' : 'failed';
   } finally {
     await store.close();
   }
-  if (token === null) return 'suppressed';
-
-  const url = unsubscribeUrl(linkOrigin, token);
-  const rendered = input.render({ unsubscribeUrl: url, postalAddress });
-  const ok = await sendEmail({
-    from: input.from,
-    to: input.to,
-    subject: rendered.subject,
-    html: rendered.html,
-    text: rendered.text,
-    replyTo: input.replyTo,
-    headers: listUnsubscribeHeaders(url),
-  });
-  return ok ? 'sent' : 'failed';
 }
