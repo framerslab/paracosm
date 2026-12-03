@@ -460,14 +460,14 @@
   var demoKey = doc.getElementById('lp-demo-open');
   var demo = doc.getElementById('lp-demo-dialog');
   if (demoKey && demo) {
-    var video = demo.querySelector('video');
-    var poster = video && video.getAttribute('data-poster');
+    var player = demo.querySelector('template').content;
+    var video = player.querySelector('video');
     demoKey.addEventListener('click', function () {
       if (typeof demo.showModal === 'function') {
-        // Keep the closed player's poster out of the initial page load.
-        if (poster && !video.poster) video.poster = poster;
+        // The inactive contents take no part in page loading or focus.
+        if (player.firstChild) demo.appendChild(player);
         demo.showModal();
-      } else if (video) window.location.assign(video.src);
+      } else if (video) window.location.assign(video.getAttribute('src'));
     });
     demo.addEventListener('close', function () {
       if (video) video.pause();
