@@ -16,10 +16,8 @@
  *   node render-demo.mjs [--in output/demo] [--out output/demo/dist]
  */
 
-import { bundle } from '@remotion/bundler';
-import { renderMedia, selectComposition } from '@remotion/renderer';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FPS, GIF_FPS, GIF_WIDTH, LIMITS, VIDEO_HEIGHT, WIDTH, planFitted, webVtt } from './demo-plan.mjs';
@@ -44,8 +42,20 @@ const ffmpeg = (args) => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'e
 const probeSeconds = (file) => Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file]).toString().trim());
 
 const raw = path.join(IN, 'raw.webm');
-const record = JSON.parse(readFileSync(path.join(IN, 'segments.json'), 'utf8'));
 if (!existsSync(raw)) throw new Error(`no recording at ${raw}`);
+if (existsSync(OUT)) {
+  if (!statSync(OUT).isDirectory()) throw new Error(`output path is not a directory: ${OUT}`);
+  const relative = path.relative(realpathSync(OUT), realpathSync(IN));
+  const inputIsOutsideOutput = relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative);
+  if (!inputIsOutsideOutput) {
+    throw new Error('output directory must be separate from or inside the recording directory');
+  }
+}
+const record = JSON.parse(readFileSync(path.join(IN, 'segments.json'), 'utf8'));
+const [{ bundle }, { renderMedia, selectComposition }] = await Promise.all([
+  import('@remotion/bundler'),
+  import('@remotion/renderer'),
+]);
 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(path.join(OUT, 'stills'), { recursive: true });
