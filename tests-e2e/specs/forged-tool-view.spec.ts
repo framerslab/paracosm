@@ -3712,9 +3712,9 @@ test.describe('one actor picker for the toolbox', () => {
       return picker;
     };
     type Place = Awaited<ReturnType<typeof placeOf>>;
-    /** A full-screen sheet: it covers the window, with its top row and its foot on it. */
+    /** A phone sheet leaves an exposed strip above its content for dismissal. */
     const coversTheWindow = (at: Place): void => {
-      expect(Math.abs(at.sheet.top), 'the sheet starts at the window\'s top').toBeLessThanOrEqual(0.5);
+      expect(at.sheet.top, 'a strip above the sheet can be clicked').toBeGreaterThanOrEqual(8);
       expect(Math.abs(at.sheet.bottom - at.window.height), 'the sheet ends at the window\'s foot').toBeLessThanOrEqual(0.5);
       expect(Math.abs(at.sheet.left), 'the sheet starts at the window\'s left edge').toBeLessThanOrEqual(0.5);
       expect(Math.abs(at.sheet.right - at.window.width), 'the sheet ends at the window\'s right edge').toBeLessThanOrEqual(0.5);

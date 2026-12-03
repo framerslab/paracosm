@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { SERVERS, lookOf } from '../support/frame.js';
 
 const library = 'http://127.0.0.1:3460';
+const viz = 'http://127.0.0.1:3466';
 const phase = process.env.SIM_POLISH_CAPTURE;
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'Uses the dashboard and saved run fixtures.');
 
@@ -56,11 +57,11 @@ async function measureRule(field: Locator) {
 }
 
 async function replays(page: Page) {
-  const response = await page.request.get(library + '/sessions');
+  const response = await page.request.get(viz + '/sessions');
   expect(response.ok()).toBe(true);
   const { sessions } = await response.json() as { sessions: { id: string }[] };
   expect(sessions.length).toBeGreaterThan(1);
-  return sessions.map(session => library + '/sim?tab=sim&replay=' + encodeURIComponent(session.id));
+  return sessions.map(session => viz + '/sim?tab=sim&replay=' + encodeURIComponent(session.id));
 }
 
 for (const width of [390, 1440]) {
@@ -106,7 +107,7 @@ for (const width of [390, 1440]) {
         await expect(chip).toBeHidden();
         await expect(page).toHaveURL(first);
         await page.reload();
-        await expect(page.getByRole('slider', { name: 'Run line' })).toBeVisible();
+        await expect(page.getByRole('main')).toHaveAttribute('data-run-connection', 'connected');
         await expect(banner).toBeHidden();
         await page.goto(second);
         await expect(banner).toBeVisible();
@@ -128,6 +129,47 @@ for (const width of [390, 1440]) {
           await expect(shortcuts).toBeHidden();
           await expect(prompt).toBeFocused();
         }
+      });
+
+      test('Library overlays dismiss three ways and return focus', async ({ page }) => {
+        test.skip(!!phase);
+        await page.goto(library + '/sim?tab=library');
+        const filter = page.getByRole('button', { name: '+ Filter', exact: true });
+        await dismissEachWay(page, filter, page.getByRole('dialog', { name: 'Add filter' }), 'Close');
+        const run = page.getByRole('button', { name: 'Open', exact: true }).first();
+        await dismissEachWay(page, run, page.getByRole('dialog', { name: 'Run detail' }), 'Close detail');
+      });
+
+      test('Viz overlays dismiss three ways and return focus', async ({ page }) => {
+        test.skip(!!phase);
+        test.setTimeout(100_000);
+        const [first] = await replays(page);
+        await page.goto(first.replace('tab=sim', 'tab=viz'));
+        const legend = page.getByRole('button', { name: 'Show full legend' });
+        await dismissEachWay(page, legend, page.getByRole('dialog', { name: 'What you’re looking at' }), 'Close legend');
+        await page.getByRole('button', { name: /^Show (advanced|more) tools/ }).click();
+        for (const [key, title, close] of [
+          [/^Open help overlay/, 'Grid viz help', 'Close help'],
+          ['Open grid settings', 'Grid viz settings', 'Close settings'],
+          ['Open run summary', 'Run summary', 'Close run summary'],
+        ] as const) {
+          await dismissEachWay(page, page.getByRole('button', { name: key }), page.getByRole('dialog', { name: title }), close);
+        }
+      });
+
+      test('toolbox and actor picker dismiss three ways and return focus', async ({ page }) => {
+        test.skip(!!phase);
+        const response = await page.request.get(SERVERS.replay + '/sessions');
+        expect(response.ok()).toBe(true);
+        const { sessions } = await response.json() as { sessions: { id: string }[] };
+        await page.goto(SERVERS.replay + '/sim?tab=sim&replay=' + encodeURIComponent(sessions[0].id));
+        const key = page.getByRole('button', { name: /^Open Forged Toolbox/ });
+        const toolbox = page.getByRole('dialog', { name: /^Forged toolbox, \d+ tools?$/ });
+        await dismissEachWay(page, key, toolbox, 'Close the toolbox');
+        await key.click();
+        await dismissEachWay(page, toolbox.getByRole('button', { name: /^Actors: / }),
+          page.getByRole('dialog', { name: 'Choose actors' }), 'Close');
+        await expect(toolbox).toBeVisible();
       });
 
       test('capture Brief, scenario and replay', async ({ page }) => {
