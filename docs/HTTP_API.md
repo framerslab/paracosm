@@ -745,7 +745,9 @@ A readable job and its deduplication belong to the submitting visitor.
 Compile leaves the current scenario and run in place. To select the result,
 send `POST /scenario/switch` with `{id: scenarioId}` using that cookie.
 Existing clients can omit `readBeforeLoad` on both requests to retain
-automatic selection.
+automatic selection. Such a compile request also clears the visitor's
+finished run that is not running; send `readBeforeLoad: true` to keep the
+current run.
 
 On the hosted demo, `GET /rate-limit` includes a noncharging
 `compile: {remaining, limit, resetAt}` read alongside the run allowance.

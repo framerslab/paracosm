@@ -34,28 +34,28 @@ export function renderTsRecipe(state: RecipeInput): string {
     const scenario = state.compiledScenario;
     const leaders = scenarioLeaders(state);
     const selected = leaders.slice(0, state.actorCount);
-    if (selected.length >= state.actorCount || state.actorCount === 2) {
-      const imports = selected.length >= state.actorCount ? 'WorldModel' : 'WorldModel, generateQuickstartActors';
-      const world = scenario
-        ? 'const scenario = ' + JSON.stringify(scenario, null, 2) + ' as ScenarioPackage;'
-        : `const scenario: ScenarioPackage = JSON.parse(await readFile('${escapeForTsSingleQuote(state.scenarioId)}.json', 'utf8'));`;
-      return [
-        ...(scenario ? [] : ["import { readFile } from 'node:fs/promises';"]),
-        `import { ${imports}, type ScenarioPackage } from 'paracosm';`,
-        '',
-        world,
-        'const wm = WorldModel.fromScenario(scenario);',
-        selected.length >= state.actorCount
-          ? `const actors = ${JSON.stringify(selected, null, 2)};`
-          : `const actors = await generateQuickstartActors(scenario, ${state.actorCount});`,
-        'const { results } = await wm.batch({',
-        '  actors,',
-        '  turns: scenario.setup.defaultTurns,',
-        '  seed: scenario.setup.defaultSeed ?? 42,',
-        '});',
-        'results.forEach(({ leader, fingerprint }) => console.log(leader, fingerprint));',
-      ].join('\n');
-    }
+    // The reviewed world stays the run's world at every size up to six;
+    // leaders it does not write are generated for it.
+    const imports = selected.length >= state.actorCount ? 'WorldModel' : 'WorldModel, generateQuickstartActors';
+    const world = scenario
+      ? 'const scenario = ' + JSON.stringify(scenario, null, 2) + ' as ScenarioPackage;'
+      : `const scenario: ScenarioPackage = JSON.parse(await readFile('${escapeForTsSingleQuote(state.scenarioId)}.json', 'utf8'));`;
+    return [
+      ...(scenario ? [] : ["import { readFile } from 'node:fs/promises';"]),
+      `import { ${imports}, type ScenarioPackage } from 'paracosm';`,
+      '',
+      world,
+      'const wm = WorldModel.fromScenario(scenario);',
+      selected.length >= state.actorCount
+        ? `const actors = ${JSON.stringify(selected, null, 2)};`
+        : `const actors = await generateQuickstartActors(scenario, ${state.actorCount});`,
+      'const { results } = await wm.batch({',
+      '  actors,',
+      '  turns: scenario.setup.defaultTurns,',
+      '  seed: scenario.setup.defaultSeed ?? 42,',
+      '});',
+      'results.forEach(({ leader, fingerprint }) => console.log(leader, fingerprint));',
+    ].join('\n');
   }
   if (state.scenarioId && state.actorCount > 6) {
     return '// Use the curl tab for the server requests for this cohort.\n' + renderCurlRecipe(state).split('\n').map(line => '// ' + line).join('\n');

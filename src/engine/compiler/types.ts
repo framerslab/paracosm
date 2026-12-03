@@ -36,13 +36,21 @@ export type GenerateTextFn = (
       },
 ) => Promise<string>;
 
+/**
+ * The state a compile step reports through `onProgress`: `generating` when it
+ * starts, `cached` when a cached result stands in for it, `done` when it wrote
+ * its result, `fallback` when it used its default instead, `failed` when it
+ * ended with an error, and `skipped` when it did not run.
+ */
 export type CompileStepStatus = 'generating' | 'cached' | 'done' | 'fallback' | 'failed' | 'skipped';
 
+/** A web source a compile search returned: its title and its address. */
 export interface CompileSource {
   title: string;
   url: string;
 }
 
+/** The search a seed compile runs its research queries through, in place of the configured providers. */
 export interface SeedResearchSearch {
   hasProviders: ResearchSearch['hasProviders'];
   search(query: string, maxResults: number): Promise<{
@@ -50,11 +58,19 @@ export interface SeedResearchSearch {
   }>;
 }
 
+/**
+ * One report of the seed's research searches: `skipped` once when no search
+ * runs (web search off, no query, or no provider configured); for each query,
+ * `generating` when it is sent, then `done` with the sources it returned or
+ * `failed` when the search threw. `provider` names the provider when one is
+ * pinned.
+ */
 export type SeedSearchProgress =
   | { status: 'skipped' }
   | { status: 'generating' | 'failed'; query: string; provider?: string }
   | { status: 'done'; query: string; provider?: string; sources: CompileSource[] };
 
+/** A milestone the compile wrote, with the turn it falls on (1 for the founding one, the last turn for the legacy one). */
 export type CompileMilestone = Pick<MilestoneEventDef, 'title' | 'relevantDepartments'> & { turn: number };
 
 /** Options for compileScenario(). */

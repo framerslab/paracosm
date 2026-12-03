@@ -40,6 +40,8 @@ interface Props {
   focusCompile?: boolean;
 }
 interface KeptDraft { brief: string; link?: string; pdf?: string; title?: string }
+/** A replaced brief, kept for Undo, and the words that say what replaced it. */
+interface Replaced extends KeptDraft { by: string }
 
 /** Keeps the brief and its compile job mounted across Run and Watch. */
 export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, size, locked, onBrief, onLink, onBusy, goToDraft, focusCompile = false }: Props) {
@@ -49,7 +51,7 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, s
   const [field, setField] = useState('');
   const [pdf, setPdf] = useState<string>();
   const [linkTitle, setLinkTitle] = useState<string>();
-  const [undo, setUndo] = useState<KeptDraft | null>(null);
+  const [undo, setUndo] = useState<Replaced | null>(null);
   const [reading, setReading] = useState('');
   const [dragging, setDragging] = useState(false);
   const [problem, setProblem] = useState('');
@@ -115,6 +117,15 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, s
     const timer = window.setTimeout(() => { setLimitRefusal(undefined); void refreshCount(); }, resetAt - Date.now() + 100);
     return () => window.clearTimeout(timer);
   }, [limited, resetAt, refreshCount]);
+  // A brief emptied outside the field (the Start band's Clear your draft)
+  // takes its compile with it, as Clear the brief does here.
+  useEffect(() => {
+    if (brief !== '' || (!job.current && !result && !waiting.current)) return;
+    waiting.current?.abort();
+    invalidate();
+    setPdf(undefined);
+    setLinkTitle(undefined);
+  }, [brief]);
   useEffect(() => {
     goToDraft.current = () => {
       sectionRef.current?.scrollIntoView({ block: 'start' });
@@ -155,6 +166,22 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, s
     setLinkTitle(next.title);
     setPdf(next.pdf);
   }
+  /** Keeps the brief being replaced for Undo; an empty brief has nothing to keep. */
+  function keep(by: string) {
+    setUndo(brief ? { brief, link, pdf, title: linkTitle, by } : null);
+  }
+  /**
+   * A paste or an input over the whole brief replaces it, and with it the link
+   * or PDF it came from. Paste is read on its own too: React reads some
+   * browsers' paste from its fallback path, which sends no beforeinput.
+   */
+  function replacingWhole() {
+    const control = fieldRef.current;
+    if (control && control.value && control.selectionStart === 0 && control.selectionEnd === control.value.length) {
+      onLink(undefined);
+      setPdf(undefined);
+    }
+  }
   function openWrite() {
     focusBrief.current = true;
     choose('Write');
@@ -173,8 +200,8 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, s
       if (!response.ok || typeof body.text !== 'string') {
         throw new Error(typeof body.error === 'string' ? body.error : 'This page could not be read.');
       }
+      keep('Replaced your brief with the page’s text.');
       replace({ brief: body.text, link: body.sourceUrl ?? validation.url.href, title: body.title });
-      setUndo(null);
       focusBrief.current = true;
       setSource('Write');
     } catch (error) {
@@ -198,8 +225,8 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, s
     setProblem('');
     try {
       const { text } = await extractPdfText(file);
+      keep('Replaced your brief with the PDF’s text.');
       replace({ brief: text, pdf: file.name });
-      setUndo(null);
       focusBrief.current = true;
       setSource('Write');
     } catch (error) {
@@ -327,12 +354,12 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, s
             <OneRowScroller label="examples" className={styles.exampleScroller} rowClassName={styles.exampleRow}>
               {QUICKSTART_TEMPLATES.map((example, index) => <button type="button" key={example.id} data-brief-example disabled={held}
                 aria-pressed={brief === example.seedText} onClick={() => {
-                  if (brief) setUndo({ brief, link, pdf, title: linkTitle });
+                  keep('Replaced your brief with the example.');
                   replace({ brief: example.seedText });
                 }}>{EXAMPLES[index]}</button>)}
             </OneRowScroller>
             {undo && <div className={styles.actions}>
-              <span role="status">Replaced your brief with the example.</span>
+              <span role="status">{undo.by}</span>
               <button type="button" disabled={held} onClick={() => { replace(undo); setUndo(null); }}>Undo</button>
             </div>}
           </div>
@@ -342,13 +369,7 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, s
               disabled={locked || loading} readOnly={compiling} value={brief}
               placeholder="Describe the place, the people, what is at stake and who decides. At least 200 characters."
               aria-describedby={`${id}-count${length && deficit ? ' quickstart-seed-min' : ''}`}
-              onBeforeInput={() => {
-                const control = fieldRef.current;
-                if (control && control.value && control.selectionStart === 0 && control.selectionEnd === control.value.length) {
-                  onLink(undefined);
-                  setPdf(undefined);
-                }
-              }} onChange={event => { invalidate(); setUndo(null); onBrief(event.target.value); }} />
+              onBeforeInput={replacingWhole} onPaste={replacingWhole} onChange={event => { invalidate(); setUndo(null); onBrief(event.target.value); }} />
             <div className={styles.fieldMeta}>
               {domain?.ok && <span><span>From {domain.url.hostname}</span>{linkTitle && <><br />{linkTitle}</>}</span>}
               {pdf && brief && <span>From {pdf}, the first 50 KB of its text</span>}
@@ -361,7 +382,12 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, s
               <div className={styles.actions} data-row="compile actions">
                 {compiling ? <button type="button" onClick={() => {
                   waiting.current?.abort();
-                  setNotice('Press Compile again within 10 minutes to pick up its result.');
+                  // Only a job the server acknowledged can be picked up again.
+                  const kept = job.current;
+                  const minutes = kept ? Math.ceil((RESUME_MS - (Date.now() - kept.at)) / 60_000) : 0;
+                  setNotice(minutes > 0
+                    ? `Press Compile again within ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} to pick up its result.`
+                    : 'The compile was not confirmed. Press Compile to start it again.');
                 }}>Stop waiting</button> : <button type="button" ref={compileRef} aria-label={deficit ? 'Compile, needs 200 characters' : undefined}
                   aria-describedby={length > 0 && deficit ? 'quickstart-seed-min' : undefined}
                   aria-disabled={compileDisabled}

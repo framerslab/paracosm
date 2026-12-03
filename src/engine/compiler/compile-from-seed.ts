@@ -273,10 +273,12 @@ export async function compileFromSeed(
     try {
       page = options.readSeedUrl ? await options.readSeedUrl(url) : await readSeedPage(url, options);
     } catch (err) {
+      options.onProgress?.('draft', 'failed');
       const reason = err instanceof Error ? err.message : String(err);
       throw new Error(`compileFromSeed: could not read the page at ${url}: ${reason}`, { cause: err });
     }
     if (typeof page !== 'string' || !page.trim()) {
+      options.onProgress?.('draft', 'failed');
       throw new Error(`compileFromSeed: the page at ${url} has no text to read`);
     }
     seedText = page.trim().slice(0, MAX_SEED_PAGE_CHARS);
@@ -300,6 +302,7 @@ export async function compileFromSeed(
       stayOnProvider: options.stayOnProvider,
     });
   } catch (err) {
+    options.onProgress?.('draft', 'failed');
     const rawText = (err as { rawText?: string }).rawText;
     const baseMessage = err instanceof Error ? err.message : String(err);
     const failureHint = ' (common cause: defaultPopulation > 1000 from a real-world count, or a non-kebab id like "Stardrift Online")';

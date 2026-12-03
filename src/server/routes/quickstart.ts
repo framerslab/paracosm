@@ -542,6 +542,8 @@ interface CompileJob {
   scenario?: ScenarioPackage;
   error?: string;
   startedAt: number;
+  /** Set when the compile itself resolves; grounding after it has ten minutes of its own. */
+  compiledAt?: number;
   /** Set when status flips to 'done' or 'error'. Drives TTL eviction. */
   resolvedAt?: number;
 }
@@ -579,7 +581,7 @@ function compileSignature(
 /** End an overdue job before counting it or accepting its result. */
 function isPending(job: CompileJob, now: number): boolean {
   if (job.status !== 'pending') return false;
-  if (now - job.startedAt <= JOB_TTL_MS) return true;
+  if (now - (job.compiledAt ?? job.startedAt) <= JOB_TTL_MS) return true;
   job.trace?.step('compile', 'failed');
   job.status = 'error';
   job.error = 'The compile did not finish in 10 minutes. Try again.';
@@ -748,6 +750,8 @@ export async function handleCompileFromSeed(
   })).then(async (scenario) => {
     const stored = compileJobs.get(jobId);
     if (!stored || !isPending(stored, Date.now())) return;
+    // A compile that finished in time is not lost to the grounding after it.
+    stored.compiledAt = Date.now();
     if (withGrounding && trace) {
       if (deps.hostLimits?.admitCall()) {
         trace.step('grounding', 'skipped');

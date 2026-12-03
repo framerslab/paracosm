@@ -712,7 +712,7 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
     const keys = draft;
     problem = (
       <div className={styles.held} data-testid="start-held">
-        <p className={styles.heldWords} id={HELD_WORDS_ID}>{keys.compiling
+        <p className={styles.heldWords} id={HELD_WORDS_ID} role="status">{keys.compiling
           ? `Compiling your brief. Load the new scenario when it is ready, or clear the brief to start ${scenario.labels.name}.`
           : heldDraft(scenario.labels.name)}</p>
         <div className={styles.heldKeys}>

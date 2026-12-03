@@ -95,6 +95,12 @@ function fallbackMilestones(scenarioJson: Record<string, any>): {
   return { founding, legacy };
 }
 
+/**
+ * The milestone pair as it is reported while compiling: the founding
+ * milestone on turn 1 and the legacy one on `finalTurn` (only the founding
+ * one when the run has a single turn). A milestone that fails its schema is
+ * left out.
+ */
 export function writtenMilestones(
   pair: [MilestoneEventDef, MilestoneEventDef],
   finalTurn: number,

@@ -121,18 +121,32 @@ export interface GroundingOptions {
   search?: GroundingSearch;
 }
 
+const PROVIDER_LATE = 'The search provider did not answer within 15 seconds.';
+const PROVIDER_LIMITED = "The search provider's rate limit was reached.";
+const PROVIDER_FAILED = 'The search provider refused or failed the search.';
+const PROVIDER_SILENT = 'Search provider did not answer.';
+
+/** A provider's failure in words safe to return: its kind, never the provider's body. */
+class ProviderFailure extends Error {}
+
 function createGroundingSearch(keys: Pick<GroundingOptions, 'serperApiKey' | 'tavilyApiKey' | 'firecrawlApiKey'>): GroundingSearch {
-  const service = new SearchProviderService(keys);
+  // Tavily's basic search, the depth grounding used before the extension,
+  // costs one credit a search; the extension's default, advanced, costs two.
+  const service = new SearchProviderService({ ...keys, tavily: { searchDepth: 'basic' } });
   return async (provider, query, maxResults) => {
     // Pinned Serper exposes its response directly. Tavily and Firecrawl
     // report failures as outcomes only through the extension's multiSearch.
     const results = provider === 'serper'
-      ? (await service.search(query, { provider, maxResults, signal: AbortSignal.timeout(15_000) })).results
+      ? await service.search(query, { provider, maxResults, signal: AbortSignal.timeout(15_000) })
+        .then(({ results }) => results, (error: unknown) => {
+          const name = (error as { name?: unknown } | null)?.name;
+          throw new ProviderFailure(name === 'TimeoutError' || name === 'AbortError' ? PROVIDER_LATE : PROVIDER_FAILED);
+        })
       : await service.multiSearch(query, { providers: [provider], fallback: false, maxResults, deadlineMs: 15_000 })
         .then(({ results, metadata }) => {
           const outcome = metadata.outcomes[provider];
-          if (outcome !== 'answered' && outcome !== 'empty') throw new Error('Search provider did not answer.');
-          return results;
+          if (outcome === 'answered' || outcome === 'empty') return results;
+          throw new ProviderFailure(outcome === 'late' ? PROVIDER_LATE : outcome === 'limited' ? PROVIDER_LIMITED : PROVIDER_FAILED);
         });
     return results.map(({ title, url, snippet }) => ({ title, link: url, snippet }));
   };
@@ -141,6 +155,7 @@ function createGroundingSearch(keys: Pick<GroundingOptions, 'serperApiKey' | 'ta
 function collectSources(hits: SearchHit[], provider: SearchProvider, maxResults: number): SerperResult[] {
   const sources: SerperResult[] = [];
   for (const hit of hits) {
+    if (sources.length >= maxResults) break;
     if (typeof hit.title !== 'string' || !hit.title.trim() || typeof hit.link !== 'string') continue;
     let url: URL;
     try {
@@ -158,7 +173,6 @@ function collectSources(hits: SearchHit[], provider: SearchProvider, maxResults:
       domain: url.hostname.replace(/^www\./, ''),
       provider,
     });
-    if (sources.length >= maxResults) break;
   }
   return sources;
 }
@@ -192,6 +206,7 @@ export async function groundScenario(
   const emptyQueries: string[] = [];
   const providersUsed = new Set<SearchProvider>();
   const failures = new Map<SearchProvider, number>();
+  const reasons = new Map<SearchProvider, string>();
 
   for (const query of queries) {
     report({ kind: 'query_started', query });
@@ -205,6 +220,7 @@ export async function groundScenario(
       const answer = settled[providerIndex];
       if (answer.status === 'rejected') {
         failures.set(provider, (failures.get(provider) ?? 0) + 1);
+        reasons.set(provider, answer.reason instanceof ProviderFailure ? answer.reason.message : PROVIDER_SILENT);
         report({ kind: 'provider_failed', query, provider });
         continue;
       }
@@ -236,6 +252,6 @@ export async function groundScenario(
     providersUsed: providers.filter(provider => providersUsed.has(provider)),
     providersFailed: providers
       .filter(provider => failures.get(provider) === queries.length)
-      .map(provider => ({ provider, reason: 'Search provider did not answer.' })),
+      .map(provider => ({ provider, reason: reasons.get(provider) ?? PROVIDER_SILENT })),
   };
 }

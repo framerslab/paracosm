@@ -60,8 +60,12 @@ interface CompilePollOptions {
   waitImpl?: (ms: number, signal?: AbortSignal) => Promise<void>;
 }
 
-/** Compile-job response shape — matches both the start endpoint's
- *  202 / inline-cache 200 response and the status endpoint's 200. */
+/**
+ * What the server reports of a readable compile job, on the start answer
+ * and on each status answer: the job's elapsed time in milliseconds, its
+ * steps and searches in the order they happened, the sources it kept and
+ * the milestones it wrote. A legacy job reports none of these.
+ */
 export interface CompileStatus {
   elapsedMs?: number;
   steps?: Array<{ sequence: number; step: string; status: string }>;
@@ -70,6 +74,13 @@ export interface CompileStatus {
   milestones?: Array<{ turn: number; title: string }>;
 }
 
+/**
+ * Thrown when the server refuses a compile or reports its job failed.
+ * `status` is the HTTP status (422 for a job that ended in an error).
+ * `body.resetAt` is when the daily compile limit resets, in milliseconds
+ * since the epoch; `body.retryAfter` is how long to wait, in seconds, when
+ * the server is compiling `body.capacity` jobs already.
+ */
 export class CompileRequestError extends Error {
   constructor(message: string, readonly status: number, readonly body: { error?: string; capacity?: number; retryAfter?: number; resetAt?: number } = {}) {
     super(message);
@@ -159,9 +170,12 @@ export async function compileScenarioWithPolling(
     }
 
     const jobId = job.jobId;
+    // A resumed job has said nothing yet: the caller keeps the progress it
+    // last heard until the server answers again.
+    let answered = !opts.resumeJobId;
     while (true) {
       signal.throwIfAborted();
-      opts.onStatus?.(job);
+      if (answered) opts.onStatus?.(job);
       if (job.status === 'done' && job.scenario) {
         return { scenario: job.scenario, scenarioId: job.scenario.id, jobId };
       }
@@ -188,6 +202,7 @@ export async function compileScenarioWithPolling(
         throw new Error(body.error ?? `Compile status check failed: HTTP ${statusRes.status}`);
       }
       job = await readJobResponse(statusRes);
+      answered = true;
     }
   } catch (error) {
     if (deadline.signal.aborted && !opts.signal?.aborted) throw timeoutError();
