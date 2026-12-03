@@ -11,19 +11,9 @@
  * the same behaviour everywhere. Its stylesheet is assets/site-header.css,
  * served at /brand/site-header.css and bundled into the dashboard.
  *
- * The row is one row at every width. When its controls do not fit, they
- * fold into MORE in one order (`FOLD_STEPS`): About, Features and FAQ leave
- * the row first, then the status takes its short form, then How it works
- * leaves, then the status, then Reports, then Watch, then the look switch (MORE then holds it
- * as an item that names the look it switches to), then the logotype, and
- * last the GitHub key drops its word and keeps its mark. The GitHub key
- * never leaves the row. The stylesheet folds by the window's width before
- * this script runs; the script then measures the row and folds further
- * while it still does not fit (a run's actions in the row, larger text).
- * MORE names the open section it holds; where the row does not fit at the
- * last fold with that name, MORE reads More again (still the open page's
- * key). Past that the keys scroll sideways in one row behind previous and
- * next keys.
+ * The row keeps the same keys across desktop and phone widths. More names
+ * the current page or tab when it holds it. Enlarged text can move tabs into
+ * the menu or scroll the keys on one line.
  *
  * This file is plain JavaScript with no import, so a page can load it as a
  * module with no build step. Its types are in site-header.d.ts.
@@ -39,25 +29,24 @@ export const HEADER_WORDS = Object.freeze({
   switchToLight: 'Switch to the light look',
   switchToDark: 'Switch to the dark look',
   lookNotKept: 'This browser did not keep the look. It holds until you leave this page.',
-  statusLine: 'Replaying a saved run is free. Your own API key runs more.',
   previous: 'Show previous sections',
   next: 'Show next sections',
   github: 'GitHub',
   githubName: 'Paracosm on GitHub',
 });
 
-/** The repository, which the GitHub key and MORE's GitHub link open. */
+/** The repository, which the GitHub key opens. */
 export const GITHUB_HREF = 'https://github.com/framerslab/paracosm';
 
 /**
- * The keys the row carries after its tabs, in order: About and FAQ open the
+ * The first links in More: About and FAQ open the
  * site's About and FAQ pages, and Features opens its section of the landing
  * page, from any page.
  */
 export const SECTION_KEYS = Object.freeze([
-  Object.freeze({ id: 'about', label: 'About', href: '/about' }),
+  Object.freeze({ id: 'about', label: 'About', href: '/about', description: 'What Paracosm is and who builds it.' }),
   Object.freeze({ id: 'features', label: 'Features', hash: '#features' }),
-  Object.freeze({ id: 'faq', label: 'FAQ', href: '/faq' }),
+  Object.freeze({ id: 'faq', label: 'FAQ', href: '/faq', description: 'Answers to the questions people ask first.' }),
 ]);
 
 /** A key's address: its page, or its landing page section, the hash alone on the landing page itself. */
@@ -100,24 +89,10 @@ export const MORE_TAB_LINES = Object.freeze({
   chat: 'Talk with a character from the run.',
   library: 'Your saved runs.',
   settings: 'Leaders, models and your own API key.',
-  about: 'What Paracosm is and who builds it.',
 });
 
-/**
- * The site's own pages MORE's menu lists after About, each with the page name
- * its header carries, the line under its name and its address.
- */
-export const SITE_PAGES = Object.freeze([
-  Object.freeze({ page: 'faq', label: 'FAQ', href: '/faq', description: 'Answers to the questions people ask first.' }),
-  Object.freeze({ page: 'contact', label: 'Contact', href: '/contact', description: 'Write to the team at team@frame.dev.' }),
-]);
-
-/**
- * The pages MORE's menu lists after Settings rather than with the folded
- * keys, by the name the row's keys carry: About and FAQ while the row has
- * folded their keys, and Contact, which has no key in the row.
- */
-const MENU_PAGES = new Set(['about', ...SITE_PAGES.map((link) => link.page)]);
+/** The Contact page, listed after the dashboard tabs. */
+const CONTACT = { label: 'Contact', href: '/contact', description: 'Write to the team at team@frame.dev.' };
 
 /** The package's links under the MORE menu's rule, each with its line. */
 export const PACKAGE_LINKS = Object.freeze([
@@ -126,68 +101,13 @@ export const PACKAGE_LINKS = Object.freeze([
   Object.freeze({ label: 'npm', href: 'https://www.npmjs.com/package/paracosm', external: true, description: 'The package to install.' }),
 ]);
 
-/** The visitor's state when a provider key saved in this browser pays for runs. */
-export const OWN_KEYS = Object.freeze({ long: 'Your API key', short: 'Your key' });
-/**
- * The visitor's state on a server that runs on its own keys: the status is
- * the key to Settings' API key form, so it reads as what it offers.
- */
-export const SERVER_KEYS = Object.freeze({ long: 'Use your own key', short: 'Own key' });
-/** The visitor's state once the hosted demo's free run for the day is used. */
-export const NO_FREE_RUNS = Object.freeze({ long: 'Free demo: no run left today', short: 'No free run' });
-
-/** The visitor's state for a positive count of free runs left today. */
-export function freeRuns(remaining) {
-  const runs = remaining === 1 ? 'run' : 'runs';
-  return { long: `Free demo: ${remaining} ${runs} left today`, short: `${remaining} free ${runs}` };
-}
-
-/** Whether a state is one of the hosted demo's free-run states, which carry the status's second line. */
-export function isFreeDemoState(state) {
-  return !!state && /^Free demo: /.test(state.long);
-}
-
-/** Where the status leads: the demo's Settings, at the key field. */
-export const STATUS_HREF = '/sim?tab=settings#key-openai';
-
-/**
- * Where Settings keeps the visitor's provider keys: this tab's session
- * storage, and before that the browser's local storage, which the dashboard
- * moves into the tab when it opens (KEY_OVERRIDES_KEY in
- * src/dashboard/src/hooks/useLastLaunchConfig.ts).
- */
-const KEY_OVERRIDES_KEY = 'paracosm:keyOverrides';
-
-/** A provider key as the server reads one: a blank or masked (`sk-...`) value is no key. */
-function isKey(value) {
-  return typeof value === 'string' && value.trim() !== '' && !value.includes('...');
-}
-
-/**
- * Whether this browser holds an OpenAI or Anthropic key the visitor saved in
- * Settings, read as the dashboard reads it (hasSessionProviderKey). It reads
- * only whether a key is there, never its value; storage that throws or holds
- * JSON that does not parse holds no key.
- */
-export function hasSavedProviderKey(win) {
-  for (const area of ['sessionStorage', 'localStorage']) {
-    try {
-      const saved = JSON.parse(win[area].getItem(KEY_OVERRIDES_KEY) || 'null');
-      if (saved && typeof saved === 'object' && (isKey(saved.openai) || isKey(saved.anthropic))) return true;
-    } catch {
-      // This storage holds no key the page can read.
-    }
-  }
-  return false;
-}
-
 /** The three tabs the row shows as keys, in order. */
 export const ROW_TABS = Object.freeze(['quickstart', 'sim', 'reports']);
-/** The six sections the MORE menu holds, in order: About is the site's About page, listed while the row has folded its key. */
-export const MENU_TABS = Object.freeze(['studio', 'viz', 'chat', 'library', 'settings', 'about']);
+/** The dashboard tabs in More, in order. */
+export const MENU_TABS = Object.freeze(['studio', 'viz', 'chat', 'library', 'settings']);
 
 /** The fold steps, from wide to narrow. Step n hides what steps 1 to n name. */
-export const FOLD_STEPS = Object.freeze(['sections', 'status-short', 'how', 'status', 'reports', 'watch', 'look', 'wordmark', 'github-word']);
+export const FOLD_STEPS = Object.freeze(['wordmark', 'github-word', 'reports', 'watch', 'look']);
 const MAX_FOLD = FOLD_STEPS.length;
 
 const BREATH_MS = 4500;
@@ -236,60 +156,13 @@ function lookSvgs() {
     '<path d="M21 13.2A9.1 9.1 0 0 1 10.8 3a9.1 9.1 0 1 0 10.2 10.2Z"/></svg>';
 }
 
-/** The name of the site page `page` is, About, FAQ or Contact, or null for any other page. */
-function sitePageName(page) {
-  if (page === 'about') return TAB_NAMES.about;
-  const own = SITE_PAGES.find((link) => link.page === page);
-  return own ? own.label : null;
-}
-
-/** Whether the row carries a key of its own for the site page `page`: About and FAQ do, Contact does not. */
-function hasRowKey(page) {
-  return SECTION_KEYS.some((section) => section.id === page);
-}
-
-/**
- * The label MORE shows: Docs on the docs; on the About, FAQ and Contact
- * pages the page's name while the row does not show the page's own key,
- * else More, since that key marks the page; the open section when it stands
- * in the menu, else More. `ownInRow` says whether the row shows the page's
- * own key; before the row is measured it shows every key.
- */
-function moreLabelOf(page, current, ownInRow = true) {
+/** The label More shows when it holds the current site page or dashboard tab. */
+function moreLabelOf(page, current) {
   if (page === 'docs') return PACKAGE_LINKS[0].label;
-  const own = sitePageName(page);
-  if (own) return ownInRow && hasRowKey(page) ? HEADER_WORDS.more : own;
-  if (page !== 'sim' || !current) return HEADER_WORDS.more;
-  if (MENU_TABS.includes(current)) return TAB_NAMES[current];
-  return HEADER_WORDS.more;
-}
-
-/**
- * Whether the status holds the width of the longest free-demo state: while
- * the state is unknown and while it is one of the hosted demo's, whose words
- * change as runs are spent. A payer's words (Your API key, Use your own key)
- * do not change that way and take their own width.
- */
-function holdsWidth(state) {
-  return !state || isFreeDemoState(state);
-}
-
-/**
- * The status's words. Two hidden copies of the longest state hold the row's
- * width while the state is unknown or one of the free demo's, so the fold
- * does not move as the count changes.
- * The words are a live region with no role of their own: a role such as
- * status would keep them out of the link's name.
- */
-function statusInner(state) {
-  const long = state ? state.long : '';
-  const short = state ? state.short : '';
-  return '<span class="sh-status-box">' +
-    `<span class="sh-reserve sh-reserve-long" aria-hidden="true">${esc(NO_FREE_RUNS.long)}</span>` +
-    `<span class="sh-reserve sh-reserve-short" aria-hidden="true">${esc(NO_FREE_RUNS.short)}</span>` +
-    `<span class="sh-status-words" aria-live="polite" aria-atomic="true"><span class="sh-long">${esc(long)}</span><span class="sh-short">${esc(short)}</span></span>` +
-    '</span>' +
-    `<span class="sh-sr">${isFreeDemoState(state) ? ' ' + esc(HEADER_WORDS.statusLine) : ''}</span>`;
+  if (page === 'contact') return CONTACT.label;
+  const own = SECTION_KEYS.find((section) => section.id === page);
+  if (own) return own.label;
+  return page === 'sim' && MENU_TABS.includes(current) ? TAB_NAMES[current] : HEADER_WORDS.more;
 }
 
 /**
@@ -320,29 +193,21 @@ export function siteSkipHtml(target) {
 
 /**
  * The header's HTML. `page` is `landing`, `about`, `faq`, `contact`, `sim` or
- * `docs`; `current` is the dashboard's open tab on /sim; `status` the
- * visitor's state, or null while it is unknown.
+ * `docs`; `current` is the dashboard's open tab on /sim.
  */
 export function siteHeaderHtml(options) {
   const page = options.page;
   const current = page === 'sim' ? (options.current || 'quickstart') : null;
-  const state = options.status || null;
   const moreLabel = moreLabelOf(page, current);
   const moreOpen = moreLabel !== HEADER_WORDS.more;
   const keys = ROW_TABS.map((tab) => {
     const extra = page === 'landing' && tab === 'quickstart' ? ' data-lp-demo="header"' : '';
     const here = current === tab ? ' aria-current="page"' : '';
     return `<a class="sh-key" data-tab="${tab}" data-fold-key="${tab}" href="${tabHref(tab)}"${here}${extra}><span class="sh-label">${esc(TAB_NAMES[tab])}</span></a>`;
-  }).join('') + SECTION_KEYS.map((section) => {
-    const here = page === section.id ? ' aria-current="page"' : '';
-    return `<a class="sh-key" data-section="${section.id}" href="${sectionHref(page, section)}"${here}><span class="sh-label">${esc(section.label)}</span></a>`;
   }).join('');
   const more = `<button type="button" class="sh-key sh-more" aria-haspopup="menu" aria-expanded="false" aria-controls="sh-menu"` +
     (moreOpen ? ` aria-current="page" aria-label="${esc(moreLabel.toUpperCase())}"` : '') +
     `><span class="sh-label" data-more-label>${esc(moreLabel)}</span><span class="sh-caret" aria-hidden="true"></span></button>`;
-  const how = page === 'sim'
-    ? `<button type="button" class="sh-how" aria-expanded="false" aria-haspopup="dialog">${esc(HEADER_WORDS.howItWorks)}</button>`
-    : `<a class="sh-how" href="${page === 'landing' ? '#how-it-works' : '/#how-it-works'}">${esc(HEADER_WORDS.howItWorks)}</a>`;
   return `<header class="sh-bar" role="banner" data-page="${page}"${current ? ` data-current="${current}"` : ''} data-fold="0">` +
     `<div class="sh-row" data-row="Header">` +
     `<a class="sh-home" href="/" aria-label="${esc(HEADER_WORDS.home)}">${markSvg()}` +
@@ -352,8 +217,6 @@ export function siteHeaderHtml(options) {
     `<div class="sh-keys" data-fade-start data-fade-end>${keys}${more}</div>` +
     `<button type="button" class="sh-arrow sh-next" aria-label="${esc(HEADER_WORDS.next)}" hidden><span aria-hidden="true">›</span></button>` +
     `</nav>` +
-    `<a class="sh-status" href="${STATUS_HREF}"${state ? '' : ' data-empty'}${holdsWidth(state) ? ' data-reserve' : ''}>${statusInner(state)}</a>` +
-    how +
     `<span class="sh-slot" data-slot="actions"></span>` +
     `<a class="sh-github" href="${GITHUB_HREF}" target="_blank" rel="noopener noreferrer" aria-label="${esc(HEADER_WORDS.githubName)}">${githubMarkSvg()}` +
     `<span class="sh-github-word">${esc(HEADER_WORDS.github)}</span></a>` +
@@ -371,7 +234,7 @@ function shown(element) {
 
 /**
  * Gives a header its behaviour: the fold, MORE and its menu, the look
- * switch, the status, How it works, the skip link and the mark's breath.
+ * switch, How it works, the skip link and the mark's breath.
  * `hooks` lets the dashboard take tab changes, How it works and the look
  * into its own state; without them the header's links are plain links and
  * the look switch sets the look itself.
@@ -388,30 +251,16 @@ export function mountSiteHeader(bar, hooks) {
   const more = bar.querySelector('.sh-more');
   const moreText = more.querySelector('[data-more-label]');
   const menu = bar.querySelector('.sh-menu');
-  const status = bar.querySelector('.sh-status');
-  const how = bar.querySelector('.sh-how');
   const look = bar.querySelector('.sh-look');
   const note = bar.querySelector('.sh-look-note');
   const slot = bar.querySelector('.sh-slot');
   const github = bar.querySelector('.sh-github');
-  const sections = Array.from(bar.querySelectorAll('.sh-key[data-section]'));
-  // The row's key for the site page this is, About or FAQ; Contact and every other page have none.
-  const ownKey = sections.find((link) => link.getAttribute('data-section') === page) || null;
-  /** Whether the row shows the key of the section `id`. */
-  const sectionInRow = (id) => sections.some((link) => link.getAttribute('data-section') === id && shown(link));
   const prev = bar.querySelector('.sh-prev');
   const next = bar.querySelector('.sh-next');
   const key = (tab) => bar.querySelector(`.sh-key[data-tab="${tab}"]`);
 
   let current = bar.getAttribute('data-current') || null;
-  // Where MORE names the open page, the dashboard and the About, FAQ and
-  // Contact pages, the name gives way to the word More on a row too narrow for it.
-  const namesGiveWay = page === 'sim' || sitePageName(page) !== null;
-  const longWords = status.querySelector('.sh-long')?.textContent || '';
-  let state = longWords ? { long: longWords, short: status.querySelector('.sh-short')?.textContent || '' } : null;
   let fold = 0;
-  let showing = '';
-  let howAt = null;
   let open = false;
   let frame = 0;
   let noteTimer = 0;
@@ -423,29 +272,17 @@ export function mountSiteHeader(bar, hooks) {
 
   // ------------------------------------------------------------ the fold
 
-  /**
-   * MORE names the open section when the row does not show its key: a menu
-   * section, Reports or Watch once folded, or the About or FAQ page once the
-   * row has folded its key.
-   */
-  function labelNow() {
-    if (page === 'sim' && (current === 'reports' || current === 'sim') && !shown(key(current))) return TAB_NAMES[current];
-    return moreLabelOf(page, current, ownKey !== null && shown(ownKey));
-  }
-
-  /**
-   * Writes MORE's label. MORE is the open page's key while it holds the open
-   * section; `plain` keeps the word More on it all the same, for a row too
-   * narrow for the section's name.
-   */
-  function setMoreLabel(plain) {
-    const named = labelNow();
-    const label = plain && namesGiveWay ? HEADER_WORDS.more : named;
+  function setMoreLabel() {
+    const label = page === 'sim' && ROW_TABS.includes(current) && !shown(key(current))
+      ? TAB_NAMES[current] : moreLabelOf(page, current);
     moreText.textContent = label;
-    if (named === HEADER_WORDS.more) more.removeAttribute('aria-current');
-    else more.setAttribute('aria-current', 'page');
-    if (label === HEADER_WORDS.more) more.removeAttribute('aria-label');
-    else more.setAttribute('aria-label', label.toUpperCase());
+    if (label === HEADER_WORDS.more) {
+      more.removeAttribute('aria-current');
+      more.removeAttribute('aria-label');
+    } else {
+      more.setAttribute('aria-current', 'page');
+      more.setAttribute('aria-label', label.toUpperCase());
+    }
   }
 
   /**
@@ -455,66 +292,35 @@ export function mountSiteHeader(bar, hooks) {
    * fitting by it alone: the controls' own edges are read too.
    */
   function fits() {
-    if (row.scrollWidth > row.clientWidth + 1) return false;
+    if (row.scrollWidth > row.clientWidth + 1 || keysRow.scrollWidth > keysRow.clientWidth + 1) return false;
     const box = row.getBoundingClientRect();
     const style = win.getComputedStyle(row);
     const start = box.left + parseFloat(style.paddingLeft);
     const end = box.right - parseFloat(style.paddingRight);
     for (const control of row.querySelectorAll(':scope > *, :scope > .sh-slot > *')) {
-      if (!shown(control) || control.classList.contains('sh-slot')) continue;
+      if (!shown(control) || control.classList.contains('sh-slot') || win.getComputedStyle(control).position === 'absolute') continue;
       const edges = control.getBoundingClientRect();
       if (edges.left < start - 1 || edges.right > end + 1) return false;
     }
     return true;
   }
 
-  /** Which of the controls MORE's menu can hold the row shows, as one word. */
-  function rowShows() {
-    return [status, how, key('reports'), key('sim'), look, sections[0]].map((element) => (shown(element) ? '1' : '0')).join('');
-  }
-
-  /** The key How it works stands for: its own where the row shows it, else MORE, whose menu holds it. */
-  function howKey() {
-    return shown(how) ? how : more;
-  }
-
-  /** Folds the row by steps until it fits, at MORE's name and then at the word More. */
-  function foldToFit(plain) {
-    for (let step = 0; step <= MAX_FOLD; step++) {
-      bar.dataset.fold = String(step);
-      fold = step;
-      setMoreLabel(plain);
-      if (fits()) return true;
-    }
-    return false;
-  }
-
   function measure() {
     frame = 0;
     const before = fold;
     delete bar.dataset.scroll;
-    // MORE's section name gives way to the word More before the keys scroll,
-    // so no key is wider than the strip between the arrows.
-    const fitted = foldToFit(false) || (namesGiveWay && labelNow() !== HEADER_WORDS.more && foldToFit(true));
-    if (!fitted) {
+    for (fold = 0; fold <= MAX_FOLD; fold++) {
+      bar.dataset.fold = String(fold);
+      setMoreLabel();
+      if (fits()) break;
+    }
+    if (fold > MAX_FOLD) {
       fold = MAX_FOLD;
-      bar.dataset.fold = String(MAX_FOLD);
-      setMoreLabel(true);
       bar.dataset.scroll = '';
     }
     updateArrows();
     bar.dataset.measured = '';
-    // The window's width folds controls too, by the stylesheet alone: an open
-    // menu built before the row changed would lack what the row now holds back.
-    const now = rowShows();
-    if (open && (fold !== before || now !== showing)) close(focusInMenu());
-    showing = now;
-    // The page keeps the key that How it works's card returns focus to.
-    const howNow = howKey();
-    if (howNow !== howAt) {
-      howAt = howNow;
-      hooks.onHowKey?.(howNow);
-    }
+    if (open && fold !== before) close(focusInMenu());
   }
 
   function schedule() {
@@ -576,46 +382,33 @@ export function mountSiteHeader(bar, hooks) {
 
   function tabItem(tab, line) {
     const href = hooks.tabHref ? hooks.tabHref(tab) : tabHref(tab);
-    const here = current === tab || (tab === 'about' && page === 'about');
+    const here = current === tab;
     return item('a', { href, 'data-tab': tab, 'aria-current': here ? 'page' : null }, TAB_NAMES[tab], line);
   }
 
   function build() {
     menu.textContent = '';
-    if (state && !shown(status)) {
-      menu.append(item('a', { href: STATUS_HREF, 'data-status': '' }, state.long, isFreeDemoState(state) ? HEADER_WORDS.statusLine : ''));
+    for (const section of SECTION_KEYS) {
+      menu.append(item('a', {
+        href: sectionHref(page, section), 'data-section': section.id,
+        'aria-current': page === section.id ? 'page' : null,
+      }, section.label, section.description));
     }
-    if (!shown(how)) {
-      menu.append(page === 'sim'
-        ? item('button', { type: 'button', 'data-how': '' }, HEADER_WORDS.howItWorks)
-        : item('a', { href: how.getAttribute('href'), 'data-how': '' }, HEADER_WORDS.howItWorks));
-    }
-    // The folded tabs in the order the row folds them: Reports, then Watch.
+    menu.append(page === 'sim'
+      ? item('button', { type: 'button', 'data-how': '', 'aria-haspopup': 'dialog' }, HEADER_WORDS.howItWorks)
+      : item('a', { href: page === 'landing' ? '#how-it-works' : '/#how-it-works', 'data-how': '' }, HEADER_WORDS.howItWorks));
     if (!shown(key('reports'))) menu.append(tabItem('reports'));
     if (!shown(key('sim'))) menu.append(tabItem('sim'));
-    // The folded keys the menu does not list among its pages: Features. A
-    // folded About or FAQ stands after Settings instead.
-    for (const link of sections) {
-      if (!shown(link) && !MENU_PAGES.has(link.getAttribute('data-section'))) {
-        menu.append(item('a', { href: link.getAttribute('href'), 'data-section': link.getAttribute('data-section') }, link.textContent.trim()));
-      }
-    }
     // The look switch, where the row has folded it, names the look it switches to.
     if (!shown(look)) {
       menu.append(item('button', { type: 'button', 'data-look': '' }, lookNow() === 'dark' ? HEADER_WORDS.switchToLight : HEADER_WORDS.switchToDark));
     }
     const chat = hooks.showChat ? hooks.showChat() : true;
-    // Each once: About and FAQ only while the row has folded their keys.
     for (const tab of MENU_TABS) {
       if (tab === 'chat' && !chat) continue;
-      if (tab === 'about' && sectionInRow('about')) continue;
       menu.append(tabItem(tab, MORE_TAB_LINES[tab]));
     }
-    // The FAQ and Contact pages, after About.
-    for (const link of SITE_PAGES) {
-      if (sectionInRow(link.page)) continue;
-      menu.append(item('a', { href: link.href, 'aria-current': page === link.page ? 'page' : null }, link.label, link.description));
-    }
+    menu.append(item('a', { href: CONTACT.href, 'aria-current': page === 'contact' ? 'page' : null }, CONTACT.label, CONTACT.description));
     const rule = doc.createElement('div');
     rule.className = 'sh-rule';
     rule.setAttribute('role', 'separator');
@@ -628,6 +421,10 @@ export function mountSiteHeader(bar, hooks) {
       menu.append(item('a', link.external
         ? { href: link.href, target: '_blank', rel: 'noopener noreferrer' }
         : { href: link.href, 'aria-current': here }, link.label, link.description));
+    }
+    const runActions = slot.querySelector('#run-actions-key');
+    if (runActions && !shown(runActions)) {
+      menu.append(item('button', { type: 'button', 'data-run-actions': '', 'aria-haspopup': 'menu' }, 'Run actions'));
     }
   }
 
@@ -654,25 +451,8 @@ export function mountSiteHeader(bar, hooks) {
     menu.style.width = width + 'px';
   }
 
-  /** What names a menu row across a rebuild: its address, its tab and whether it is How it works. */
-  function rowKey(element) {
-    return [element.getAttribute('href') || '', element.getAttribute('data-tab') || '', element.hasAttribute('data-how') ? 'how' : ''].join('|');
-  }
-
-  /** Builds the open menu again, as when the status changes, with focus on the same row. */
-  function rebuild() {
-    if (!open) return;
-    const active = doc.activeElement;
-    const kept = active && menu.contains(active) ? rowKey(active) : null;
-    build();
-    place();
-    if (kept === null) return;
-    const rows = Array.from(menu.querySelectorAll('[role="menuitem"]'));
-    (rows.find((row) => rowKey(row) === kept) || rows[0])?.focus();
-  }
-
   function openMenu() {
-    hooks.onMenuOpen?.();
+    if (hooks.onMenuOpen?.() === false) return;
     build();
     open = true;
     menu.hidden = false;
@@ -741,10 +521,9 @@ export function mountSiteHeader(bar, hooks) {
       switchLook();
       return;
     }
-    if (chosen.hasAttribute('data-status') && !modified && hooks.onStatus) {
-      event.preventDefault();
+    if (chosen.hasAttribute('data-run-actions')) {
       close(true);
-      hooks.onStatus();
+      slot.querySelector('#run-actions-key')?.click();
       return;
     }
     if (chosen.hasAttribute('data-section')) {
@@ -766,9 +545,9 @@ export function mountSiteHeader(bar, hooks) {
     if (!menu.contains(event.target) && !more.contains(event.target)) close(false);
   });
   const phoneQuery = win.matchMedia('(max-width: 599.98px)');
-  const onPhoneChange = () => close(open && focusInMenu());
-  phoneQuery.addEventListener('change', onPhoneChange);
-  cleanups.push(() => phoneQuery.removeEventListener('change', onPhoneChange));
+  const onLayoutChange = () => close(open && focusInMenu());
+  listen(phoneQuery, 'change', onLayoutChange);
+  listen(win.matchMedia('(max-width: 379.98px)'), 'change', onLayoutChange);
   listen(win, 'resize', place);
   listen(win, 'scroll', place, { passive: true, capture: true });
 
@@ -780,17 +559,6 @@ export function mountSiteHeader(bar, hooks) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     hooks.onTab(link.getAttribute('data-tab'));
-  });
-  listen(status, 'click', (event) => {
-    if (!hooks.onStatus || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    hooks.onStatus();
-  });
-  if (page === 'sim') listen(how, 'click', () => hooks.onHowItWorks?.(how));
-  // A press of About, Features or FAQ in the row says which section it opens.
-  listen(keysRow, 'click', (event) => {
-    const link = event.target instanceof win.Element ? event.target.closest('a.sh-key[data-section]') : null;
-    if (link) doc.dispatchEvent(new win.CustomEvent(SECTION_EVENT, { detail: { id: link.getAttribute('data-section') } }));
   });
   // One event a press of the GitHub key, by pointer or keyboard, for the page to count.
   listen(github, 'click', () => {
@@ -902,12 +670,10 @@ export function mountSiteHeader(bar, hooks) {
 
   const handle = {
     more,
-    how,
     slot,
-    /** Updates the open tab, the visitor's state and How it works's state. */
+    /** Updates the open tab. */
     update(next) {
       let refold = false;
-      let statusChanged = false;
       if ('current' in next && next.current !== current) {
         current = next.current;
         bar.setAttribute('data-current', current);
@@ -922,24 +688,7 @@ export function mountSiteHeader(bar, hooks) {
       if (hooks.tabHref) {
         for (const tab of ROW_TABS) key(tab).setAttribute('href', hooks.tabHref(tab));
       }
-      if ('status' in next) {
-        const value = next.status || null;
-        if ((value && value.long) !== (state && state.long) || (value && value.short) !== (state && state.short)) {
-          state = value;
-          status.querySelector('.sh-long').textContent = state ? state.long : '';
-          status.querySelector('.sh-short').textContent = state ? state.short : '';
-          status.querySelector('.sh-sr').textContent = isFreeDemoState(state) ? ' ' + HEADER_WORDS.statusLine : '';
-          if (state) status.removeAttribute('data-empty');
-          else status.setAttribute('data-empty', '');
-          status.toggleAttribute('data-reserve', holdsWidth(state));
-          refold = true;
-          statusChanged = true;
-        }
-      }
-      if ('howOpen' in next && page === 'sim') how.setAttribute('aria-expanded', next.howOpen ? 'true' : 'false');
       if (refold) measure();
-      // An open menu shows the new status, or drops it, at once.
-      if (statusChanged) rebuild();
     },
     /** Closes the menu. */
     close(restore) { close(!!restore); },
@@ -950,39 +699,6 @@ export function mountSiteHeader(bar, hooks) {
       for (const undo of cleanups.splice(0)) undo();
     },
   };
-
-  // The server writes the status of the pages it serves whole (the landing
-  // page, the docs) without the key a visitor saved in this browser, which
-  // pays first, as on the dashboard. Read again when the browser shows the
-  // page from its back-forward cache, after a visit to Settings; on the
-  // hosted demo the free runs left are read again from the server then too,
-  // since a run spent in the dashboard leaves the page's count behind.
-  if (page !== 'sim') {
-    let served = state;
-    let reads = 0;
-    const readKey = () => handle.update({ status: hasSavedProviderKey(win) ? OWN_KEYS : served });
-    const readRuns = () => {
-      if (!isFreeDemoState(served)) return;
-      const read = ++reads;
-      win.fetch('/rate-limit', { credentials: 'same-origin', cache: 'no-store' })
-        .then((response) => (response.ok ? response.json() : null))
-        .then((answer) => {
-          // A newer read went out after this one: its answer stands, not this older one.
-          if (read !== reads || !answer || typeof answer.remaining !== 'number') return;
-          served = answer.remaining === 0 ? NO_FREE_RUNS : freeRuns(answer.remaining);
-          readKey();
-        })
-        .catch(() => {
-          // The count the page holds stands until the server answers.
-        });
-    };
-    readKey();
-    listen(win, 'pageshow', (event) => {
-      if (!event.persisted) return;
-      readKey();
-      readRuns();
-    });
-  }
 
   return handle;
 }

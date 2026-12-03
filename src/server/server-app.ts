@@ -93,7 +93,7 @@ import type { RunScope } from './stores/run-history.js';
 import { createWaitlistStore } from './stores/waitlist.js';
 import { handleWaitlistClosed } from './routes/waitlist.js';
 import { handlePublicDemoRoute } from './routes/public-demo.js';
-import { freeRuns, NO_FREE_RUNS, SERVER_KEYS, siteHeaderHtml, siteLookScript, siteSkipHtml, type SiteHeaderState } from '../../assets/site-header.js';
+import { siteHeaderHtml, siteLookScript, siteSkipHtml } from '../../assets/site-header.js';
 import { SITE_PAGE_PATHS, siteFooterHtml, sitePageAt, sitePageHtml } from './site-pages.js';
 import { handlePlatformApiRoute } from './routes/platform-api.js';
 import { validateForkSetupPreconditions } from './fork-preconditions.js';
@@ -5275,23 +5275,6 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       return;
     }
 
-    /**
-     * The visitor's state the header's status shows on the pages the server
-     * writes whole (the landing page and the API docs): a server on its own
-     * keys says so; the hosted demo says how many free runs the visitor's
-     * address has left today, without spending one. A key the visitor saved
-     * in the browser pays first, as on the dashboard
-     * (src/dashboard/src/components/layout/visitorState.ts); the server
-     * cannot read it, so the header reads it in the page and shows
-     * OWN_KEYS (assets/site-header.js, hasSavedProviderKey).
-     */
-    const headerState = (request: IncomingMessage): SiteHeaderState | null => {
-      if (serverMode !== 'hosted_demo') return SERVER_KEYS;
-      if (!rateLimiter) return null;
-      const { remaining } = rateLimiter.check(IpRateLimiter.getIp(request, clientIpHeader));
-      return remaining === 0 ? NO_FREE_RUNS : freeRuns(remaining);
-    };
-
     // Landing page at /
     if (pathname === '/' || pathname === '/index.html') {
       const landingPath = resolve(__dirname, '../dashboard/landing.html');
@@ -5312,9 +5295,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         const runWords = runHref === '/sim' ? 'Open the demo' : 'Open this run in the demo';
         const keyLine = serverMode === 'hosted_demo' ? `A free run, about ${freeRun.written} minutes` : 'Runs on this server’s API keys.';
         const keySpoken = serverMode === 'hosted_demo' ? `a free run, about ${freeRun.spoken} minutes` : 'runs on this server’s API keys';
-        // The one header of every page, with the visitor's free-run state
-        // read as the dashboard reads it.
-        const header = siteHeaderHtml({ page: 'landing', status: headerState(req) });
+        const header = siteHeaderHtml({ page: 'landing' });
         const page = readFileSync(landingPath, 'utf-8').replace(
           /__PARACOSM_VERSION__/g,
           PARACOSM_VERSION,
@@ -5351,7 +5332,6 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       const landingPath = resolve(__dirname, '../dashboard/landing.html');
       const markup = sitePageHtml(sitePage, {
         version: PARACOSM_VERSION,
-        status: headerState(req),
         landingHtml: sitePage === 'faq' && existsSync(landingPath) ? readFileSync(landingPath, 'utf-8') : null,
         keyIdleMinutes: visitorKeyIdleMinutes,
         hostedDemo: serverMode === 'hosted_demo',
@@ -5453,7 +5433,7 @@ ${siteLookScript('docs')}
             );
             // Inject nav header after <body>
             html = html.replace(/<body[^>]*>/, `$&
-${siteSkipHtml('sh-page')}${siteHeaderHtml({ page: 'docs', status: headerState(req) })}
+${siteSkipHtml('sh-page')}${siteHeaderHtml({ page: 'docs' })}
 <div class="pdh-first" id="sh-page" tabindex="-1">
   <span class="pdh-current">API reference v${PARACOSM_VERSION}</span>
   <button type="button" class="pdh-search" aria-label="Search the docs" onclick="document.getElementById('tsd-search-trigger')?.click()"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.5"/><line x1="11" y1="11" x2="15" y2="15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span>Search</span></button>

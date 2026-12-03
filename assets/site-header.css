@@ -225,63 +225,9 @@ html.light {
 }
 .sh-more[aria-expanded="true"] .sh-caret { margin-top: 4px; transform: rotate(225deg); }
 
-/* The status: the visitor's state (the free runs left, or whose API key pays),
-   a key to Settings at the API key field, with a key's edge. */
-.sh-status {
-  display: inline-flex;
-  align-items: center;
-  height: 44px;
-  padding: 0 8px;
-  border: 1px solid var(--sh-edge);
-  border-radius: 4px;
-  color: var(--sh-ink);
-  font: 400 15px/1.4 var(--sh-sans);
-  white-space: nowrap;
-}
-.sh-status:hover { border-color: var(--sh-ink); }
-.sh-status:active { transform: translateY(1px); }
-.sh-status[data-empty] { visibility: hidden; }
-.sh-status-box { display: inline-grid; justify-items: end; }
-.sh-status-box > * { grid-area: 1 / 1; }
-.sh-reserve { visibility: hidden; }
-/* The reserve holds the width of the longest free-demo state while the state
-   is unknown or one of the free demo's; a payer's words take their own width. */
-.sh-bar .sh-status:not([data-reserve]) .sh-reserve { display: none; }
-.sh-reserve-short,
-.sh-short { display: none; }
-.sh-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-/* How it works: the one key with an edge besides the look switch. */
-.sh-how {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 44px;
-  padding: 0 12px;
-  border: 1px solid var(--sh-edge);
-  border-radius: 4px;
-  background: transparent;
-  color: var(--sh-ink);
-  white-space: nowrap;
-}
-.sh-bar .sh-how { font: 600 15px/1 var(--sh-sans); }
-.sh-how:hover { border-color: var(--sh-ink); }
-.sh-how:active { transform: translateY(1px); }
-.sh-how[aria-expanded="true"] { border-color: var(--sh-accent); }
-
 .sh-slot { display: contents; }
 
-/* The GitHub key: the mark and the word, an edge as How it works has. It
-   never leaves the row; where the row is short it keeps its mark alone. */
+/* The GitHub key keeps its mark alone on narrow rows. */
 .sh-github {
   display: inline-flex;
   align-items: center;
@@ -328,33 +274,38 @@ html.light .sh-moon { display: block; }
   font: 400 15px/1.4 var(--sh-sans);
 }
 
-/* The fold: what does not fit goes into MORE, in one order. The window's
-   width folds the row before the script runs; the script folds it further
-   while it still does not fit. Each width below is the row's own measure at
-   that step, so the row the stylesheet lays out is the row the script keeps. */
-/* About, Features and FAQ are the first keys to leave the row. */
-.sh-bar:is([data-fold="1"], [data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"], [data-fold="7"], [data-fold="8"], [data-fold="9"]) .sh-key[data-section] { display: none; }
-.sh-bar:is([data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"], [data-fold="7"], [data-fold="8"], [data-fold="9"]) :is(.sh-long, .sh-reserve-long) { display: none; }
-.sh-bar:is([data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"], [data-fold="7"], [data-fold="8"], [data-fold="9"]) :is(.sh-short, .sh-reserve-short) { display: inline; }
-.sh-bar:is([data-fold="3"], [data-fold="4"], [data-fold="5"], [data-fold="6"], [data-fold="7"], [data-fold="8"], [data-fold="9"]) .sh-how { display: none; }
-.sh-bar:is([data-fold="4"], [data-fold="5"], [data-fold="6"], [data-fold="7"], [data-fold="8"], [data-fold="9"]) .sh-status { display: none; }
-.sh-bar:is([data-fold="5"], [data-fold="6"], [data-fold="7"], [data-fold="8"], [data-fold="9"]) .sh-key[data-tab="reports"] { display: none; }
-.sh-bar:is([data-fold="6"], [data-fold="7"], [data-fold="8"], [data-fold="9"]) .sh-key[data-tab="sim"] { display: none; }
-/* The look switch leaves the row for its item in MORE, which names the look it switches to. */
-.sh-bar:is([data-fold="7"], [data-fold="8"], [data-fold="9"]) .sh-look { display: none; }
-.sh-bar:is([data-fold="8"], [data-fold="9"]) .sh-wordmark { display: none; }
-/* Last, the GitHub key keeps its mark alone. */
-.sh-bar[data-fold="9"] .sh-github-word { display: none; }
-@media (max-width: 1247.98px) { .sh-key[data-section] { display: none; } }
-@media (max-width: 1023.98px) {
-  .sh-long, .sh-reserve-long { display: none; }
-  .sh-short, .sh-reserve-short { display: inline; }
+@media (max-width: 767.98px) {
+  .sh-github { padding-inline: 0; }
+  .sh-github-word { display: none; }
 }
-@media (max-width: 899.98px) { .sh-how { display: none; } }
-@media (max-width: 767.98px) { .sh-github-word { display: none; } }
-@media (max-width: 579.98px) { .sh-status { display: none; } }
-@media (max-width: 479.98px) { .sh-key[data-tab="reports"] { display: none; } }
-@media (max-width: 379.98px) { .sh-key[data-tab="sim"] { display: none; } }
+
+/* Give the labels the space between the fixed-size controls. */
+@media (max-width: 479.98px) {
+  .sh-row { --sh-pad: 4px; gap: 0; }
+  .sh-nav { flex: 1 1 auto; min-width: 0; }
+  .sh-keys { min-width: 0; gap: 0; }
+  .sh-key { padding-inline: 0; }
+  .sh-bar .sh-key { letter-spacing: 0; }
+  .sh-more { flex-shrink: 1; }
+  .sh-more .sh-label { overflow: hidden; text-overflow: ellipsis; }
+  .sh-more .sh-caret { display: none; }
+}
+@media (max-width: 359.98px) {
+  .sh-row { --sh-pad: 2px; }
+  .sh-bar .sh-key {
+    font-family: var(--sh-sans);
+    font-size: 14px;
+    letter-spacing: -0.15px;
+    text-transform: none;
+  }
+}
+
+/* Keep the one-row fallback for enlarged text. */
+.sh-bar:not([data-fold="0"]) .sh-wordmark { display: none; }
+.sh-bar:is([data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"]) .sh-github-word { display: none; }
+.sh-bar:is([data-fold="3"], [data-fold="4"], [data-fold="5"]) .sh-key[data-tab="reports"] { display: none; }
+.sh-bar:is([data-fold="4"], [data-fold="5"]) .sh-key[data-tab="sim"] { display: none; }
+.sh-bar[data-fold="5"] .sh-look { display: none; }
 
 /* Past the last fold the keys scroll in one row behind previous and next keys. */
 .sh-arrow {

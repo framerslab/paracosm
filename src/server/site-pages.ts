@@ -12,7 +12,7 @@
  * after its own group of the questions a visitor or an investor asks first.
  * The pages load no analytics.
  */
-import { siteHeaderHtml, siteLookScript, siteSkipHtml, type SiteHeaderState } from '../../assets/site-header.js';
+import { siteHeaderHtml, siteLookScript, siteSkipHtml } from '../../assets/site-header.js';
 
 /** The site's address, which every canonical link names. */
 export const SITE_ORIGIN = 'https://paracosm.agentos.sh';
@@ -40,7 +40,6 @@ export interface SitePageContext {
   /** The package version, for the asset addresses. */
   version: string;
   /** The visitor's state the header shows, or null while it is unknown. */
-  status: SiteHeaderState | null;
   /** The landing page's source, whose "Questions people ask" the FAQ page shows; null when the copy has none. */
   landingHtml: string | null;
   /** How long the server holds a visitor's API key after its last use, in minutes. */
@@ -106,7 +105,7 @@ export function siteFooterHtml(page: 'landing' | SitePage): string {
         <h2 class="ft-name" data-text="heading">Product</h2>
         <ul class="ft-list" role="list">
           <li><a href="/sim">Demo</a><a href="#how-it-works">How it works</a></li>
-          <li><a href="#world-models">World models</a><a href="/about">About</a></li>
+          <li><a href="#world-models">World models</a><a href="/about">About</a><a href="#features">Features</a></li>
           <li><a href="/faq">FAQ</a><a href="#compare">Compared with agent frameworks</a></li>
         </ul>
       </div>
@@ -382,7 +381,7 @@ ${siteLookScript(page)}
 </head>
 <body class="sp-body">
 ${siteSkipHtml('sp-title')}
-${siteHeaderHtml({ page, status: ctx.status })}
+${siteHeaderHtml({ page })}
 <main id="main-content" class="sp-main">
 ${main}
 </main>

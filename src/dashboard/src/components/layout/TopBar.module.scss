@@ -73,3 +73,22 @@
 
   &:hover { background: var(--bg-input); }
 }
+
+
+@media (max-width: 379.98px) {
+  .overflowAnchor {
+    position: absolute;
+    inset-inline: 16px;
+    inset-block-start: 100%;
+  }
+
+  .overflowAnchor > .iconButton { display: none; }
+
+  .overflowMenu {
+    position: relative;
+    inset: auto;
+    inline-size: 100%;
+    max-block-size: calc(100dvh - 72px);
+    overflow-y: auto;
+  }
+}
