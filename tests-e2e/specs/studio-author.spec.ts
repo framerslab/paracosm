@@ -6,10 +6,17 @@ import { FIGURES, measureText } from '../support/readability.js';
 const capture = process.env.STUDIO_AUTHOR_CAPTURE;
 const studio = '/sim?tab=studio';
 const area = (page: Page) => page.getByRole('region', { name: 'Open a file', exact: true });
-const instruction = 'Drop a saved run or a bundle of runs, up to 10 MB.';
+const confirmLoad = /^(Load|Load anyway|Replace current simulation)$/;
+const instruction = 'Drop a saved run or a bundle of runs. Bundles can be up to 10 MB.';
 
 function jsonFile(name: string, buffer: Buffer) {
   return { name, mimeType: 'application/json', buffer };
+}
+
+function padTo14MB(file: ReturnType<typeof jsonFile>) {
+  const buffer = Buffer.alloc(14 * 1024 * 1024, 32);
+  file.buffer.copy(buffer);
+  return jsonFile(file.name, buffer);
 }
 
 function bundle(count: number) {
@@ -35,21 +42,34 @@ const watchHeading = (page: Page) => page.getByRole('main', { name: 'Watch', exa
 
 const savedRun = readFileSync(new URL('../../tests/fixtures/mars-pair-chat-2026-11-11.json', import.meta.url));
 
-test('a delayed run link cannot change the destination of a Studio preview', async ({ page }) => {
+test('a delayed run link cannot change the destination of a Studio preview', async ({ page, baseURL }) => {
+  const linkedRunUrl = new URL('/linked-run.json', baseURL).href;
   let releaseLink!: () => void;
   const linkReady = new Promise<void>(resolve => { releaseLink = resolve; });
-  await page.route('**/linked-run.json', async route => {
+  await page.route(linkedRunUrl, async route => {
     await linkReady;
     await route.fulfill({ contentType: 'application/json', body: savedRun });
   });
-  await page.goto('/sim?tab=reports&load=%2Flinked-run.json');
+  const request = page.waitForRequest(linkedRunUrl);
+  await page.goto(`/sim?tab=reports&load=${encodeURIComponent(linkedRunUrl)}`);
+  await request;
   await openTab(page, 'studio');
   await choose(page, jsonFile('studio-run.json', savedRun));
   await expect(preview(page).getByText('studio-run.json')).toBeVisible();
+  const response = page.waitForResponse(linkedRunUrl);
   releaseLink();
+  expect((await response).ok()).toBe(true);
   await expect(page).not.toHaveURL(/[?&]load=/);
   await expect(preview(page).getByText('studio-run.json')).toBeVisible();
-  await preview(page).getByRole('button', { name: /^(Load|Load anyway|Replace current simulation)$/ }).click();
+  await preview(page).getByRole('button', { name: confirmLoad }).click();
+  await expect(watchHeading(page)).toBeFocused();
+});
+
+test('opens a 14 MB saved run on Watch', async ({ page }) => {
+  await page.goto(studio);
+  await choose(page, padTo14MB(jsonFile('large-saved-run.json', savedRun)));
+  await expect(preview(page).getByText('large-saved-run.json')).toBeVisible();
+  await preview(page).getByRole('button', { name: confirmLoad }).click();
   await expect(watchHeading(page)).toBeFocused();
 });
 
@@ -70,25 +90,63 @@ test('a file drop works with a legacy drag type list', async ({ page }) => {
   await expect(page.getByRole('region', { name: 'Loaded file' })).toContainText('bundle of 12');
 });
 
-for (const newerBundle of [false, true]) {
-  test(newerBundle ? 'a newer bundle replaces the waiting run' : 'the waiting run opens after playback ends', async ({ page }) => {
-    const { events } = JSON.parse(savedRun.toString());
-    const turns = events.filter((event: { type: string; data: { turn: number } }) =>
-      event.type === 'turn_start' && event.data.turn === 1);
-    const frame = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-    let finished = false;
-    await page.route('**/events', route => route.fulfill({
+const waitingNote = (page: Page) => area(page).getByText('A run opens once the run on screen ends.', { exact: true });
+
+async function routeMarsRuns(page: Page, currentRun: () => { key: string; finished: boolean }) {
+  const { events } = JSON.parse(savedRun.toString());
+  const turns = events.filter((event: { type: string; data: { turn: number } }) =>
+    event.type === 'turn_start' && event.data.turn === 1);
+  const frame = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  await page.route('**/events', route => {
+    const { key, finished } = currentRun();
+    return route.fulfill({
       contentType: 'text/event-stream',
       body: [
         frame('connected', {}),
+        frame('active_scenario', { id: 'mars-genesis', runKey: key }),
         frame('status', { phase: 'parallel', actors: turns.map((turn: { leader: string }) => ({ name: turn.leader })) }),
         ...turns.map((turn: unknown) => frame('sim', turn)),
         ...(finished ? [frame('sim', { type: 'sim_aborted', leader: '', data: { reason: 'user_aborted', completedTurns: 1 } })] : []),
         frame('replay_done', {}),
       ].join(''),
-    }));
+    });
+  });
+}
+
+test('a queued Studio run returns after a second run interrupts confirmation', async ({ page }) => {
+  let run = { key: 'first-mars-run', finished: false };
+  await routeMarsRuns(page, () => run);
+  await page.goto(studio);
+  const waiting = waitingNote(page);
+  const dialog = preview(page);
+  const file = dialog.getByText('waiting-run.json', { exact: true });
+  await expect(waiting).toBeVisible();
+  await choose(page, jsonFile('waiting-run.json', savedRun));
+  await expect(area(page).getByRole('button', { name: 'Choose a file', exact: true })).toBeEnabled();
+  await expect(dialog).toBeHidden();
+
+  run = { ...run, finished: true };
+  await expect(file).toBeVisible();
+
+  run = { key: 'second-mars-run', finished: false };
+  await expect(waiting).toBeVisible();
+  await dialog.getByRole('button', { name: confirmLoad }).click();
+  await expect(dialog).toBeHidden();
+  await expect(waiting).toBeVisible();
+
+  run = { ...run, finished: true };
+  await expect(waiting).toBeHidden();
+  await expect(file).toBeVisible();
+  await dialog.getByRole('button', { name: confirmLoad }).click();
+  await expect(watchHeading(page)).toBeFocused();
+});
+
+for (const newerBundle of [false, true]) {
+  test(newerBundle ? 'a newer bundle replaces the waiting run' : 'the waiting run opens after playback ends', async ({ page }) => {
+    let finished = false;
+    await routeMarsRuns(page, () => ({ key: 'mars-run', finished }));
     await page.goto(studio);
-    const waiting = area(page).getByText('A run opens once the run on screen ends.', { exact: true });
+    const waiting = waitingNote(page);
     await expect(waiting).toBeVisible();
     await choose(page, jsonFile('waiting-run.json', savedRun));
     await expect(area(page).getByRole('button', { name: 'Choose a file', exact: true })).toBeEnabled();
@@ -177,7 +235,7 @@ for (const width of [390, 1440]) {
         await choose(page, runFile);
         await expect(area(page).getByRole('status')).toHaveText('Opening the run on Watch…');
         const preview = page.getByRole('dialog', { name: 'Load simulation' });
-        await preview.getByRole('button', { name: /^(Load|Load anyway|Replace current simulation)$/ }).click();
+        await preview.getByRole('button', { name: confirmLoad }).click();
         await expect(preview).toBeHidden();
         await expect(watch.getByRole('heading', { name: 'Watch', level: 1, exact: true })).toBeFocused();
         await expect(page.getByRole('region', { name: 'Run status', exact: true })
@@ -207,7 +265,7 @@ for (const width of [390, 1440]) {
           [jsonFile('notes.json', Buffer.from('These are notes.')), 'This file is not JSON.'],
           [jsonFile('mars.json', readFileSync(new URL('../../scenarios/mars.json', import.meta.url))), 'This JSON is not a run or a bundle of runs.'],
           [bundle(64), 'A bundle holds 50 runs at most; this one holds 64.'],
-          [jsonFile('oversized.json', Buffer.alloc(14 * 1024 * 1024, 32)), 'This file is 14 MB; the most is 10 MB.'],
+          [padTo14MB(bundle(12)), 'This file is 14 MB; the most is 10 MB.'],
         ] as const;
         for (const [index, [file, reason]] of cases.entries()) {
           await choose(page, file, index === 0 ? 'Choose a file' : 'Choose another file');
