@@ -38,6 +38,7 @@ interface LoadedState {
 
 /** The Studio tab's entry point and dashboard file picker. */
 export interface StudioTabProps {
+  beginFile: () => () => boolean;
   openRun: (file: File) => Promise<string | void>;
   runLive: boolean;
   openingRun: boolean;
@@ -48,7 +49,7 @@ export interface StudioTabProps {
 }
 
 /** Opens saved Watch runs and shows Studio's artifact viewer and Branches. */
-export function StudioTab({ initialSubTab = 'author', openRun, runLive, openingRun }: StudioTabProps): JSX.Element {
+export function StudioTab({ initialSubTab = 'author', beginFile, openRun, runLive, openingRun }: StudioTabProps): JSX.Element {
   const [subTab, setSubTab] = React.useState<StudioSubTab>(initialSubTab);
   // Persist the sub-tab choice in the URL so a page refresh or shared
   // link lands the user back on the same Branches / Author panel.
@@ -65,8 +66,8 @@ export function StudioTab({ initialSubTab = 'author', openRun, runLive, openingR
   const loadedBar = React.useRef<HTMLElement>(null);
   const loadedInput = loaded?.input;
   React.useLayoutEffect(() => {
-    if (loadedInput && subTab === 'author') loadedBar.current?.focus({ preventScroll: true });
-  }, [loadedInput, subTab]);
+    if (loadedInput) loadedBar.current?.focus({ preventScroll: true });
+  }, [loadedInput]);
 
   function openFile(value: unknown, file: File) {
     const input = parseStudioValue(value);
@@ -165,6 +166,7 @@ export function StudioTab({ initialSubTab = 'author', openRun, runLive, openingR
           <FileDropArea
             instruction="Drop a saved run or a bundle of runs, up to 10 MB."
             fileKinds={FILE_KINDS}
+            onPick={beginFile}
             onOpen={openFile}
             message={openingRun ? 'Opening the run on Watch…' : undefined}
             note={runLive ? 'A run opens once the run on screen ends.' : undefined}

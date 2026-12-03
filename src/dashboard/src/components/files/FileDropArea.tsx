@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { hasFilesDragPayload } from '../../hooks/useDashboardDropZone.helpers.js';
 import styles from './FileDropArea.module.scss';
 
 const MAX_FILE_MB = 10;
@@ -11,13 +12,14 @@ type FileStatus =
 interface FileDropAreaProps {
   instruction: string;
   fileKinds: ReadonlyArray<{ name: string; destination: string }>;
+  onPick?: () => () => boolean;
   onOpen: (value: unknown, file: File) => string | void | Promise<string | void>;
   message?: string;
   note?: string;
 }
 
 /** A single picker and drop target for JSON files, with status and refusal feedback. */
-export function FileDropArea({ instruction, fileKinds, onOpen, message, note }: FileDropAreaProps): JSX.Element {
+export function FileDropArea({ instruction, fileKinds, onPick, onOpen, message, note }: FileDropAreaProps): JSX.Element {
   const input = React.useRef<HTMLInputElement>(null);
   const busy = React.useRef(false);
   const [status, setStatus] = React.useState<FileStatus>();
@@ -27,6 +29,7 @@ export function FileDropArea({ instruction, fileKinds, onOpen, message, note }: 
 
   async function open(file: File) {
     if (busy.current) return;
+    const isCurrent = onPick?.();
     if (file.size > MAX_FILE_MB * BYTES_PER_MB) {
       const size = Math.ceil(file.size / BYTES_PER_MB);
       setStatus({ kind: 'refused', reason: `This file is ${size} MB; the most is ${MAX_FILE_MB} MB.` });
@@ -37,6 +40,10 @@ export function FileDropArea({ instruction, fileKinds, onOpen, message, note }: 
     setStatus({ kind: 'reading', filename: file.name });
     try {
       const text = await file.text();
+      if (isCurrent && !isCurrent()) {
+        setStatus(undefined);
+        return;
+      }
       let value: unknown;
       try {
         value = JSON.parse(text);
@@ -60,7 +67,7 @@ export function FileDropArea({ instruction, fileKinds, onOpen, message, note }: 
       data-paracosm-local-dropzone
       data-dragging={dragging || undefined}
       onDragOver={(event) => {
-        if (!event.dataTransfer.types.includes('Files')) return;
+        if (!hasFilesDragPayload(event.dataTransfer)) return;
         event.preventDefault();
         setDragging(!busy.current);
       }}

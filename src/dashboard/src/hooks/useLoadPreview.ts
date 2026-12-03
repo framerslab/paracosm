@@ -10,13 +10,14 @@
  *
  * @module paracosm/cli/dashboard/hooks/useLoadPreview
  */
-import { useCallback, useReducer } from 'react';
+import { useCallback, useReducer, useRef } from 'react';
 import {
   extractPreviewMetadata,
   reducePreviewState,
   type CurrentScenarioContext,
   type PreviewMetadata,
   type PreviewState,
+  type PreviewSource,
 } from './useLoadPreview.helpers.js';
 import type { RunProvenance } from '../../../engine/schema/index.js';
 import type { SimEvent } from './useSSE';
@@ -41,6 +42,7 @@ export interface UseLoadPreviewOptions {
     results: unknown[];
     verdict: Record<string, unknown> | null;
     provenance?: RunProvenance;
+    source?: PreviewSource;
   }) => void;
   /** Called when a pick fails (non-JSON, empty events, parse error, too-new schema). */
   onError?: (reason: string) => void;
@@ -60,7 +62,7 @@ export interface UseLoadPreviewApi {
    * preview. Skips the file picker; every other step of the flow is
    * identical to {@link openPicker}.
    */
-  openFromFile: (file: File, onError?: (reason: string) => void) => Promise<void>;
+  openFromFile: (file: File, options?: { source?: PreviewSource; onError?: (reason: string) => void }) => Promise<void>;
   /** Commit the preview — invokes onConfirm with the parsed data. */
   confirm: () => void;
   /** Drop the preview without dispatching. */
@@ -72,10 +74,15 @@ const initialState: PreviewState = { kind: 'idle' };
 export function useLoadPreview(opts: UseLoadPreviewOptions): UseLoadPreviewApi {
   const [state, dispatch] = useReducer(reducePreviewState, initialState);
 
-  const openFromFile = useCallback(async (file: File, onError = opts.onError) => {
+  const currentRead = useRef(0);
+  const openFromFile = useCallback<UseLoadPreviewApi['openFromFile']>(async (file, { source, onError = opts.onError } = {}) => {
+    // A new selection replaces the old preview and any read still in flight.
+    const read = ++currentRead.current;
+    dispatch({ type: 'cancel' });
     dispatch({ type: 'open-started' });
     try {
       const parsed = await opts.parseFile(file);
+      if (read !== currentRead.current) return;
       if (!parsed.ok) {
         dispatch({ type: 'open-failed' });
         if (parsed.reason === 'too-new') {
@@ -99,8 +106,9 @@ export function useLoadPreview(opts: UseLoadPreviewOptions): UseLoadPreviewApi {
         onError?.('No valid game data found in file.');
         return;
       }
-      dispatch({ type: 'open-succeeded', metadata, data: parsed.data });
+      dispatch({ type: 'open-succeeded', metadata, data: parsed.data, source });
     } catch {
+      if (read !== currentRead.current) return;
       dispatch({ type: 'open-failed' });
       onError?.('Failed to read file.');
     }
@@ -126,6 +134,7 @@ export function useLoadPreview(opts: UseLoadPreviewOptions): UseLoadPreviewApi {
         events: (data.events ?? []) as SimEvent[],
         results: (data.results ?? []) as unknown[],
         verdict: (data.verdict ?? null) as Record<string, unknown> | null,
+        source: state.source,
         ...(data.provenance ? { provenance: data.provenance } : {}),
       });
     } finally {
@@ -137,6 +146,7 @@ export function useLoadPreview(opts: UseLoadPreviewOptions): UseLoadPreviewApi {
   }, [state, opts]);
 
   const cancel = useCallback(() => {
+    currentRead.current += 1;
     dispatch({ type: 'cancel' });
   }, []);
 
