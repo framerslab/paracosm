@@ -2365,6 +2365,7 @@ html[data-mark-breathe] .lp-hero-mark .pc-orbit line { animation: sh-spoke-breat
   width: min(960px, calc(100% - 32px));
   max-width: none;
   max-height: calc(100dvh - 32px);
+  margin: auto;
   padding: 0;
   overflow-x: hidden;
   overflow-y: auto;
