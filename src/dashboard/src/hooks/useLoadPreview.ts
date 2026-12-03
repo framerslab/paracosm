@@ -60,7 +60,7 @@ export interface UseLoadPreviewApi {
    * preview. Skips the file picker; every other step of the flow is
    * identical to {@link openPicker}.
    */
-  openFromFile: (file: File) => Promise<void>;
+  openFromFile: (file: File, onError?: (reason: string) => void) => Promise<void>;
   /** Commit the preview — invokes onConfirm with the parsed data. */
   confirm: () => void;
   /** Drop the preview without dispatching. */
@@ -72,20 +72,20 @@ const initialState: PreviewState = { kind: 'idle' };
 export function useLoadPreview(opts: UseLoadPreviewOptions): UseLoadPreviewApi {
   const [state, dispatch] = useReducer(reducePreviewState, initialState);
 
-  const openFromFile = useCallback(async (file: File) => {
+  const openFromFile = useCallback(async (file: File, onError = opts.onError) => {
     dispatch({ type: 'open-started' });
     try {
       const parsed = await opts.parseFile(file);
       if (!parsed.ok) {
         dispatch({ type: 'open-failed' });
         if (parsed.reason === 'too-new') {
-          opts.onError?.(
+          onError?.(
             `This file was saved under schema v${parsed.fileVersion}; ` +
               `this dashboard supports up to v${parsed.dashboardVersion}. ` +
               `Update the dashboard to load it.`,
           );
         } else {
-          opts.onError?.('No valid game data found in file.');
+          onError?.('No valid game data found in file.');
         }
         return;
       }
@@ -96,13 +96,13 @@ export function useLoadPreview(opts: UseLoadPreviewOptions): UseLoadPreviewApi {
       );
       if (!metadata) {
         dispatch({ type: 'open-failed' });
-        opts.onError?.('No valid game data found in file.');
+        onError?.('No valid game data found in file.');
         return;
       }
       dispatch({ type: 'open-succeeded', metadata, data: parsed.data });
     } catch {
       dispatch({ type: 'open-failed' });
-      opts.onError?.('Failed to read file.');
+      onError?.('Failed to read file.');
     }
   }, [opts]);
 

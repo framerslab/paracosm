@@ -11,7 +11,7 @@ import type { RunArtifact } from '../../../../engine/schema/index.js';
 export type StudioInput =
   | { kind: 'single'; artifact: RunArtifact }
   | { kind: 'bundle'; artifacts: RunArtifact[]; bundleId?: string }
-  | { kind: 'error'; message: string; hint?: string };
+  | { kind: 'error'; message: string; hint?: string; bundleLimit?: true };
 
 const MAX_BUNDLE_SIZE = 50;
 
@@ -52,6 +52,11 @@ export function parseStudioInput(text: string): StudioInput {
     };
   }
 
+  return parseStudioValue(raw);
+}
+
+/** Validates an already decoded Studio file without parsing its JSON twice. */
+export function parseStudioValue(raw: unknown): StudioInput {
   // Bundle as wrapped object: { bundleId, artifacts: [...] }
   if (
     raw &&
@@ -87,7 +92,8 @@ function parseBundleArray(items: unknown[], bundleId: string | undefined): Studi
   if (items.length > MAX_BUNDLE_SIZE) {
     return {
       kind: 'error',
-      message: `Bundle exceeds the ${MAX_BUNDLE_SIZE}-artifact cap (got ${items.length})`,
+      message: `A bundle holds ${MAX_BUNDLE_SIZE} runs at most; this one holds ${items.length}.`,
+      bundleLimit: true,
     };
   }
   const artifacts: RunArtifact[] = [];

@@ -344,12 +344,12 @@ function AppContent() {
   const runEntry = activeTab === 'quickstart' ? (visitedOtherTab.current ? 'from_tab' : initialRunEntry) : null;
   const pageRef = useRef<HTMLDivElement>(null);
   const tabHeadingRef = useRef<HTMLHeadingElement>(null);
-  const focusSettingsHeading = useRef(false);
+  const focusTabHeading = useRef<DashboardTab | null>(null);
   useLayoutEffect(() => {
     if (activeTab !== 'quickstart') visitedOtherTab.current = true;
     if (pageRef.current) pageRef.current.scrollTop = 0;
-    if (activeTab === 'settings' && focusSettingsHeading.current) {
-      focusSettingsHeading.current = false;
+    if (activeTab === focusTabHeading.current) {
+      focusTabHeading.current = null;
       tabHeadingRef.current?.focus({ preventScroll: true });
     }
   }, [activeTab]);
@@ -392,7 +392,7 @@ function AppContent() {
   }, []);
   const changeFrameTab = useCallback((tab: DashboardTab) => {
     if (tab !== activeTab) {
-      focusSettingsHeading.current = tab === 'settings';
+      focusTabHeading.current = tab === 'settings' ? 'settings' : null;
       sendEvent('tab_change', { to: tab });
     }
     setActiveTab(tab);
@@ -474,6 +474,7 @@ function AppContent() {
   // and tab apply to that file alone: after the visitor cancels the link,
   // or its file fails to load, their own file still gets the preview.
   const linkFileRef = useRef(false);
+  const studioFileRef = useRef(false);
 
   // Digital-twin artifact returned by /api/quickstart/simulate-intervention.
   // When set, SIM tab renders DigitalTwinPanel instead of the parallel-actor
@@ -571,13 +572,18 @@ function AppContent() {
   const loadPreview: UseLoadPreviewApi = useLoadPreview({
     pickFile: async () => {
       const file = await persistence.pickFile();
-      if (file) linkFileRef.current = false;
+      if (file) {
+        linkFileRef.current = false;
+        studioFileRef.current = false;
+      }
       return file;
     },
     parseFile: persistence.parseFile,
     currentScenario: { id: scenario.id, name: scenario.labels.name },
     onConfirm: ({ events, results, verdict, provenance }) => {
       // Every way in (Studio, a drop, a preview opened before the run began) ends here.
+      const fromStudio = studioFileRef.current;
+      studioFileRef.current = false;
       if (runLiveRef.current) {
         toast('info', 'Run in progress', 'A run file opens once the run on screen ends.');
         return;
@@ -593,13 +599,39 @@ function AppContent() {
       // landing on / would discard the just-loaded sim state.
       const target = linkFileRef.current ? deepLinkIntent.destinationTab : null;
       linkFileRef.current = false;
+      if (fromStudio) focusTabHeading.current = 'sim';
       setActiveTab(target && target !== 'about' ? target : 'sim');
     },
     onError: (reason) => {
       toast('error', 'Load Failed', reason);
     },
   });
-  const handleLoad = loadPreview.openPicker;
+  const [queuedStudioRun, setQueuedStudioRun] = useState<File | null>(null);
+
+  const previewStudioRun = useCallback(async (file: File) => {
+    linkFileRef.current = false;
+    studioFileRef.current = true;
+    let reason: string | undefined;
+    await loadPreview.openFromFile(file, (detail) => { reason = detail; });
+    if (reason) studioFileRef.current = false;
+    return reason;
+  }, [loadPreview.openFromFile]);
+
+  const openStudioRun = async (file: File) => {
+    if (runLiveRef.current) {
+      setQueuedStudioRun(file);
+      return;
+    }
+    return previewStudioRun(file);
+  };
+
+  useEffect(() => {
+    if (runLive || !queuedStudioRun) return;
+    setQueuedStudioRun(null);
+    void previewStudioRun(queuedStudioRun).then((reason) => {
+      if (reason) toast('error', 'Load Failed', reason);
+    });
+  }, [runLive, queuedStudioRun, previewStudioRun, toast]);
 
   // ?load=<url> query-param auto-fetch. Runs once on mount; if the
   // param isn't present, the hook is a no-op. A file on another site
@@ -607,6 +639,7 @@ function AppContent() {
   const loadFromUrl = useLoadFromUrl({
     openFromFile: (file) => {
       linkFileRef.current = true;
+      studioFileRef.current = false;
       return loadPreview.openFromFile(file);
     },
     onInfo: (title, body) => toast('info', title, body),
@@ -635,6 +668,7 @@ function AppContent() {
   const dropZone = useDashboardDropZone({
     onFile: (file) => {
       linkFileRef.current = false;
+      studioFileRef.current = false;
       return loadPreview.openFromFile(file);
     },
     onError: () => {
@@ -1441,7 +1475,7 @@ function AppContent() {
               {/* The Run tab's first screen shows its own visible h1, the
                   scenario's name, so the page keeps one h1 there. */}
               {activeTab !== 'quickstart' && (
-                <h1 ref={tabHeadingRef} tabIndex={activeTab === 'settings' ? -1 : undefined} className="sr-only">
+                <h1 ref={tabHeadingRef} tabIndex={activeTab === 'settings' || activeTab === 'sim' ? -1 : undefined} className="sr-only">
                   {TAB_NAMES[activeTab]}
                 </h1>
               )}
@@ -1640,12 +1674,13 @@ function AppContent() {
                   // itself. -1 keeps it programmatically focusable for
                   // skip-link / future activation handlers.
                   tabIndex={-1}
-                  className={styles.tabPanel}
+                  className={`${styles.tabPanel} ${styles.studioPanel}`}
                 >
                   <StudioTab
                     initialSubTab={studioInitialSubTab}
-                    onOpenRunFile={runLive ? undefined : handleLoad}
-                    onOpenSettings={() => changeFrameTab('settings')}
+                    openRun={openStudioRun}
+                    runLive={runLive}
+                    openingRun={studioFileRef.current && loadPreview.metadata !== null}
                   />
                 </section>
               )}
@@ -1734,7 +1769,10 @@ function AppContent() {
               showOverwriteWarning={sse.events.length > 0 && !replaySessionId}
               currentEventCount={sse.events.length}
               onConfirm={loadPreview.confirm}
-              onCancel={loadPreview.cancel}
+              onCancel={() => {
+                studioFileRef.current = false;
+                loadPreview.cancel();
+              }}
             />
           )}
           <DropZoneOverlay active={dropZone.isDragging} />

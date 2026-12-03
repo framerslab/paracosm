@@ -67,6 +67,12 @@
 // keep their React state, async fetch loops, and SSE listeners alive.
 .tabPanelHidden { display: none; }
 
+.studioPanel {
+  inline-size: calc(100% - 2 * var(--frame-side-padding));
+  max-inline-size: var(--frame-column);
+  margin-inline: auto;
+}
+
 .errorBoundary {
   display: flex;
   flex-direction: column;
