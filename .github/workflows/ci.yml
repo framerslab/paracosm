@@ -42,6 +42,7 @@ jobs:
         with:
           # The version deploy.yml builds with; its env block says why.
           node-version: '24'
+          package-manager-cache: false
 
       - name: Guard against pnpm-workspace contamination in lockfiles
         run: |
@@ -131,6 +132,9 @@ jobs:
       - name: PDF upload end-to-end test
         run: npx playwright test tests-e2e/specs/pdf-upload.spec.ts --project=chromium-desktop
 
+      - name: Quickstart leaders end-to-end test
+        run: npx playwright test tests-e2e/specs/quickstart-leaders.spec.ts --project=chromium-desktop
+
       - name: Run control end-to-end test
         run: npx playwright test tests-e2e/specs/run-control.spec.ts --project=chromium-desktop
 
@@ -177,6 +181,8 @@ jobs:
 
       - name: Full prompt end-to-end test
         if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        env:
+          REFRESH_BUILDER_PROMPT_PICTURES: ${{ github.head_ref == 'feat/sim-builder-b' && hashFiles('docs/design/sim-first-screen/builder-p14b/**/*.png') == '' && '1' || '' }}
         run: npx playwright test tests-e2e/specs/full-prompt.spec.ts --project=chromium-desktop
 
       - name: Check out the pair run screen base
@@ -282,7 +288,7 @@ jobs:
       # request's own head commit, not the merge, each built as this job
       # builds the dashboard.
       - name: Check out the builder pictures' base
-        if: ${{ !cancelled() && github.head_ref == 'feat/sim-builder-a' && steps.install-playwright.outcome == 'success' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.head_ref == 'feat/sim-builder-a' && steps.install-playwright.outcome == 'success' }}
         id: builder-base
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -290,8 +296,17 @@ jobs:
           path: builder-base
           persist-credentials: false
 
+      - name: Check out the builder compile pictures' base
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.head_ref == 'feat/sim-builder-b' && steps.install-playwright.outcome == 'success' }}
+        id: builder-compile-base
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 8d000d92261e5bf760cde0e630e58bd9c5d1498d
+          path: builder-base
+          persist-credentials: false
+
       - name: Check out the builder pictures' head
-        if: ${{ !cancelled() && steps.builder-base.outcome == 'success' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && (steps.builder-base.outcome == 'success' || steps.builder-compile-base.outcome == 'success') }}
         id: builder-head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -303,6 +318,7 @@ jobs:
         if: ${{ !cancelled() && steps.builder-head.outcome == 'success' }}
         id: build-builder
         run: |
+          set -e
           for side in builder-base builder-head; do
             (cd "$side" && npm ci && npm --prefix src/dashboard ci && npm run dashboard:build)
           done
@@ -311,12 +327,26 @@ jobs:
       # address, the keys, the drafts each keeps, the rows, words and edges
       # at each width, and on that pull request the pictures of its views,
       # each build served by the twin's server on a port of its own.
+      - name: Builder compile end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        env:
+          BUILDER_COMPILE_FIXTURE: '1'
+        run: npx playwright test tests-e2e/specs/builder-compile.spec.ts --project=chromium-desktop --workers=1
+
       - name: Builder tabs end-to-end test
         if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
         env:
-          BUILDER_BASE_DIST: ${{ steps.build-builder.outcome == 'success' && format('{0}/builder-base/src/dashboard/dist', github.workspace) || '' }}
-          BUILDER_HEAD_DIST: ${{ steps.build-builder.outcome == 'success' && format('{0}/builder-head/src/dashboard/dist', github.workspace) || '' }}
+          BUILDER_BASE_DIST: ${{ github.head_ref == 'feat/sim-builder-a' && steps.build-builder.outcome == 'success' && format('{0}/builder-base/src/dashboard/dist', github.workspace) || '' }}
+          BUILDER_HEAD_DIST: ${{ github.head_ref == 'feat/sim-builder-a' && steps.build-builder.outcome == 'success' && format('{0}/builder-head/src/dashboard/dist', github.workspace) || '' }}
         run: npx playwright test tests-e2e/specs/builder-tabs.spec.ts --project=chromium-desktop
+
+      - name: Capture the builder compile pictures
+        if: ${{ !cancelled() && github.head_ref == 'feat/sim-builder-b' && steps.build-builder.outcome == 'success' }}
+        env:
+          BUILDER_COMPILE_CAPTURE: '1'
+          BUILDER_COMPILE_BASE_DIST: ${{ format('{0}/builder-base/src/dashboard/dist', github.workspace) }}
+          BUILDER_COMPILE_HEAD_DIST: ${{ format('{0}/builder-head/src/dashboard/dist', github.workspace) }}
+        run: npx playwright test tests-e2e/specs/builder-compile.spec.ts --project=chromium-desktop --workers=1 --grep 'captures the (before|after) builder'
 
       # The pictures that spec takes of the Run tab's first screen at each
       # width it checks, in both looks: ready, loading, did not load, offline.
@@ -555,6 +585,12 @@ jobs:
         env:
           BUILDER_PICTURE_COMPARE_ONLY: '1'
         run: npx playwright test tests-e2e/specs/builder-tabs.spec.ts --project=chromium-desktop --grep 'compares the published builder pictures'
+
+      - name: Compare the published builder compile pictures
+        if: ${{ success() && github.head_ref == 'feat/sim-builder-b' && hashFiles('docs/design/sim-first-screen/builder-p14b/**/*.png') != '' }}
+        env:
+          BUILDER_PICTURE_COMPARE_ONLY: '1'
+        run: npx playwright test tests-e2e/specs/builder-compile.spec.ts --project=chromium-desktop --grep 'compares the published builder pictures'
 
   # The install the server runs after a deploy, as deploy.yml's server-install
   # job runs it: the production dependencies from the lockfile on Node 22, in

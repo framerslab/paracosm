@@ -155,7 +155,7 @@ export interface StartBandProps {
    * A draft scenario of 200 characters or more waits in Write your own
    * scenario: Start is held, with a link to the draft and a key that clears it.
    */
-  draft?: { onGo: () => void; onClear: () => void } | null;
+  draft?: { compiling?: boolean; onGo: () => void; onClear: () => void } | null;
 }
 
 /** What the key is doing between a press and the run's opening. */
@@ -166,11 +166,14 @@ type BandState = Stage | 'ready' | 'waiting' | 'unloaded' | 'offline' | 'limit' 
 type Layout = 'phone' | 'narrow' | 'tablet' | 'desktop' | 'wide';
 
 /** The sentence above Start for each failure but the day's limit, which takes the band to its at-limit state. */
-const FAILURE_WORDS: Record<Exclude<LaunchFailureKind, 'limit'>, string> = {
+type VisibleFailure = Exclude<LaunchFailureKind, 'limit'> | 'key_refused';
+
+const FAILURE_WORDS: Record<VisibleFailure, string> = {
   offline: COULD_NOT_REACH,
   busy: SERVER_BUSY,
   slots: SLOTS_IN_USE,
   'visitor-key-transport': VISITOR_KEY_TRANSPORT_REFUSAL,
+  key_refused: 'Your API key was refused. Check your API key in Settings.',
   other: RUN_DID_NOT_START,
 };
 
@@ -517,7 +520,7 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
   const layout = useLayout();
   const [stage, setStage] = useState<Stage | null>(null);
   const [writing, setWriting] = useState(0);
-  const [failure, setFailure] = useState<Exclude<LaunchFailureKind, 'limit'> | null>(null);
+  const [failure, setFailure] = useState<VisibleFailure | null>(null);
   const [trying, setTrying] = useState(false);
   const pressed = useRef(false);
 
@@ -603,7 +606,8 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
     }
     if (outcome.failure && !outcome.accepted) {
       const { kind } = classifyLaunchFailure({ ...outcome.failure, online: navigator.onLine });
-      sendEvent('run_failed', { reason: launchFailureReason(outcome.failure, kind, who) });
+      const reason = launchFailureReason(outcome.failure, kind, who);
+      sendEvent('run_failed', { reason });
       if (kind === 'limit' && who === 'host') {
         // The day's limit was met since the count was read: say it as the limit, with the reset time read again.
         // The refusal names when the day's count resets; a server that leaves it out leaves the count read before the press.
@@ -611,7 +615,7 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
         facts.markLimitMet(typeof named === 'number' && Number.isInteger(named) && named > 0 ? named : dayResetAt);
         void rateLimit.refresh();
       } else {
-        setFailure(kind === 'limit' ? 'other' : kind);
+        setFailure(reason === 'key_refused' ? 'key_refused' : kind === 'limit' ? 'other' : kind);
       }
       setStage(null);
       onBusy?.(false);
@@ -645,7 +649,7 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
             {atLimitAfter(sessions.status === 'ready' && sessions.rows.length > 0)}
           </p>
         </div>
-        <span ref={place} className={styles.place} aria-hidden="true" />
+        <span ref={place} className={styles.place} aria-hidden="true" data-testid="start-band-place" />
         <div ref={bar} className={styles.bar} data-testid="start-bar" data-stuck={held ? 'true' : 'false'}>
           {held && (
             <div ref={lines} className={`${styles.lines} ${styles.over}`} data-testid="start-bar-lines">
@@ -708,7 +712,9 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
     const keys = draft;
     problem = (
       <div className={styles.held} data-testid="start-held">
-        <p className={styles.heldWords} id={HELD_WORDS_ID}>{heldDraft(scenario.labels.name)}</p>
+        <p className={styles.heldWords} id={HELD_WORDS_ID} role="status">{keys.compiling
+          ? `Compiling your brief. Load the new scenario when it is ready, or clear the brief to start ${scenario.labels.name}.`
+          : heldDraft(scenario.labels.name)}</p>
         <div className={styles.heldKeys}>
           <a
             className={styles.textLink}
@@ -720,7 +726,7 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
           >
             {GO_TO_DRAFT}
           </a>
-          <button type="button" className={styles.clearDraft} onClick={keys.onClear}>{CLEAR_DRAFT}</button>
+          <button type="button" className={styles.clearDraft} disabled={keys.compiling} onClick={keys.onClear}>{CLEAR_DRAFT}</button>
         </div>
       </div>
     );
@@ -763,7 +769,7 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
     <div className={styles.band} data-testid="start-band" data-state={state} data-layout={layout}>
       {!noticeAfterBar && notice}
       {!lineInBar && runLine}
-      <span ref={place} className={styles.place} aria-hidden="true" />
+      <span ref={place} className={styles.place} aria-hidden="true" data-testid="start-band-place" />
       <div ref={bar} className={styles.bar} data-testid="start-bar" data-stuck={held ? 'true' : 'false'}>
         {linesOver && heldLines}
         {problem}

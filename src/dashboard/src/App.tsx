@@ -44,7 +44,7 @@ import { ReplayBanner, ReplayNotFoundBanner } from './components/layout/ReplayBa
 // StudioTab as sub-tabs; App.tsx no longer needs them at top level.
 import { BranchesProvider } from './components/branches/BranchesContext';
 import { BranchesSyncer } from './components/branches/BranchesSyncer';
-import { QuickstartView } from './components/quickstart/QuickstartView';
+import { FinishedCohortCompare, QuickstartView } from './components/quickstart/QuickstartView';
 import type { RunEntry } from './components/quickstart/first-screen/StartBand';
 import { twinUsageShown, type TwinLaunch } from './components/quickstart/first-screen/effectiveLaunch';
 import { sendEvent } from './analytics/send';
@@ -248,6 +248,7 @@ function AppContent() {
   const runClearedRef = useRef<(runKey: string) => void>(() => {});
   const handleRunCleared = useCallback((runKey: string) => runClearedRef.current(runKey), []);
   const sse = useSSE({ replaySessionId, scenarioId: scenarioReady ? scenario.id : null, onRunCleared: handleRunCleared });
+  const { reset: resetRun, followRun, leaveOwnRun } = sse;
   const [launchedRun, setLaunchedRun] = useState(readRunLaunchHandoff);
   const launchedRunKey = launchedRun?.runKey ?? null;
   useEffect(() => {
@@ -529,7 +530,6 @@ function AppContent() {
   // launch, a run loaded from a file or from history, or a clear of the
   // page's local data. A run the server refuses replaces nothing. The feed
   // stops showing the twin's run as the page's own, as a dismiss does.
-  const { leaveOwnRun } = sse;
   const leaveDigitalTwin = useCallback(() => {
     twinRunKeyRef.current = null;
     twinResultKeyRef.current = null;
@@ -1019,8 +1019,8 @@ function AppContent() {
     subject: { id: string; name: string; profile?: Record<string, unknown> };
     intervention: { id: string; name: string; description: string; duration?: { value: number; unit: string } };
   }): Promise<void> => {
-    const cleared = sse.reset();
-    sse.followRun(payload.runKey);
+    const cleared = resetRun();
+    followRun(payload.runKey);
     twinRunKeyRef.current = payload.runKey;
     twinResultKeyRef.current = null;
     setInterventionArtifact(null);
@@ -1040,7 +1040,7 @@ function AppContent() {
     setUserTriggeredRun(true);
     setActiveTab('sim');
     return cleared;
-  }, [sse, setActiveTab, forgetTwinLaunch]);
+  }, [resetRun, followRun, setActiveTab, forgetTwinLaunch]);
   // The launch of the run the page waits for, as its request goes out. The
   // launch of a run the page has left is dropped, as its answer is.
   const handleInterventionLaunch = useCallback((launch: TwinLaunch) => {
@@ -1076,8 +1076,8 @@ function AppContent() {
     setInterventionRunning(null);
     setInterventionArtifact(null);
     forgetTwinLaunch();
-    sse.leaveOwnRun();
-  }, [sse, forgetTwinLaunch]);
+    leaveOwnRun();
+  }, [leaveOwnRun, forgetTwinLaunch]);
   // Answers whether the page took the failure: the failure of a run it has
   // left says nothing, here or on the Quickstart tab.
   const handleInterventionError = useCallback((message: string, runKey: string): boolean => {
@@ -1085,7 +1085,7 @@ function AppContent() {
     twinRunKeyRef.current = null;
     setInterventionRunning(null);
     forgetTwinLaunch();
-    sse.leaveOwnRun();
+    leaveOwnRun();
     // Back to the twin's own tab, where its card keeps the fields to try again,
     // unless a Start pressed on Simulation is out: the card keeps the failure there.
     if (!simulationStartingRef.current) {
@@ -1104,7 +1104,7 @@ function AppContent() {
     }
     toast('error', 'Digital twin failed', message);
     return true;
-  }, [sse, setActiveTab, toast, forgetTwinLaunch]);
+  }, [leaveOwnRun, setActiveTab, toast, forgetTwinLaunch]);
   // While the twin runs, the stream names its run: the run's own frame
   // carries the key the launch was posted under.
   const streamRunKey = sse.runKey;
@@ -1117,6 +1117,10 @@ function AppContent() {
   useEffect(() => {
     if (openingTwinKey !== null && streamRunKey === openingTwinKey) setOpeningTwinKey(null);
   }, [openingTwinKey, streamRunKey]);
+  const cohortResultIds = shownRunComplete && !sse.isAborted
+    ? [...new Set(sse.results.flatMap(result => result.artifact?.metadata.runId ? [result.artifact.metadata.runId] : []))]
+    : [];
+  const cohortRunId = cohortResultIds.length > 2 ? cohortResultIds[0] : undefined;
   // The verdict of the run the page shows. A fork that ran to its end has
   // none of its own: its banner says so, and `sse.verdict` stays its
   // parent's for Reports, the SIM tab and a saved file.
@@ -1456,8 +1460,7 @@ function AppContent() {
                   entry={runEntry}
                   section={runSection}
                   onSection={chooseRunSection}
-                  sse={sse}
-                  sessionId={replaySessionId ?? undefined}
+                  resetRun={resetRun}
                   onRunStarted={leaveDigitalTwin}
                   showsDigitalTwin={showsDigitalTwin}
                   onInterventionStart={handleInterventionStart}
@@ -1494,6 +1497,10 @@ function AppContent() {
                       stopMessage={stopMessage}
                       onAskStop={askStop} onKeepWatching={keepWatching} onConfirmStop={confirmStop}
                       onCloseDetails={() => openRunHeadPanel(null)} />}
+                  {cohortRunId && !showsDigitalTwin && <FinishedCohortCompare key={cohortRunId}
+                    runId={cohortRunId} count={cohortResultIds.length}
+                    showUsage={sse.runFacts?.payer === 'own' || (launchedRun?.runKey === sse.runKey && launchedRun?.usedVisitorKey === true)}
+                    onReports={() => setActiveTab('reports')} />}
                   {sse.status === 'replay_not_found' ? <EmptyTab kind="watch" missingReplay /> : <SimView
                     retryColony={sse.runKey !== null || replaySessionId !== null ? sse.reconnect : undefined}
                     state={gameState}

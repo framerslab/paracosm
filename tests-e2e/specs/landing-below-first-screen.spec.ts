@@ -389,7 +389,7 @@ for (const width of [320, 390, 1440]) {
         await expect(page).toHaveURL(url => url.pathname === '/sim' && url.searchParams.get('tab') === 'quickstart' && url.searchParams.get('prompt') === OWN_WHAT_IF);
         await expect(page.locator('#quickstart-seed-field')).toHaveValue(OWN_WHAT_IF);
         // Quickstart says how much more the brief needs before it compiles, beside its disabled key.
-        await expect(page.getByTestId('seed-min-note')).toHaveText(`Write ${200 - OWN_WHAT_IF.length} more characters: the demo compiles a brief of 200 or more.`);
+        await expect(page.getByTestId('seed-min-note')).toHaveText(`At least 200 characters. ${200 - OWN_WHAT_IF.length} to go.`);
         await expect(page.locator('button[aria-describedby="quickstart-seed-min"]')).toHaveCount(1);
       } finally {
         await close();

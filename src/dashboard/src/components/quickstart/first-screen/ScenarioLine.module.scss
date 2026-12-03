@@ -57,6 +57,14 @@
   min-width: 0;
 }
 
+.steps {
+  margin: 0;
+  list-style: decimal outside;
+  padding-inline-start: calc(var(--font-read) * 1.5);
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+}
+
 .sentences {
   font-size: var(--font-read-body);
   line-height: 1.55;
@@ -226,10 +234,10 @@
 }
 
 // Desktop: one band, the mark and the heading at the left and the sentences
-// with the figures in a 600 px column at the right.
+// with the figures at the right. Reserve space for the write key and a long title.
 @media (min-width: 1100px) {
   .line {
-    grid-template-columns: minmax(0, 1fr) 600px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 52%);
     column-gap: 48px;
     align-items: start;
   }

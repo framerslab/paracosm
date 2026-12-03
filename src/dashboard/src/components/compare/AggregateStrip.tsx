@@ -6,16 +6,17 @@ import type { RunRecord } from '../../../../server/services/run-record.js';
 export interface AggregateStripProps {
   aggregate: BundleAggregate;
   members: RunRecord[];
+  showUsage?: boolean;
 }
 
-export function AggregateStrip({ aggregate, members }: AggregateStripProps): JSX.Element {
+export function AggregateStrip({ aggregate, members, showUsage = true }: AggregateStripProps): JSX.Element {
   return (
     <section className={styles.strip} aria-label="Bundle aggregate stats">
       <Tile label="Actors" value={`${aggregate.count}`} />
-      <Tile
+      {showUsage && <Tile
         label="Total cost"
         value={aggregate.costTotalUSD > 0 ? `$${aggregate.costTotalUSD.toFixed(2)}` : '—'}
-      />
+      />}
       <Tile label="Mean run time" value={formatDuration(aggregate.meanDurationMs)} />
       <TrajectoryOverlay members={members} />
     </section>

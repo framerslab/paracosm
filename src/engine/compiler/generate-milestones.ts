@@ -5,9 +5,9 @@
  * @module paracosm/engine/compiler/generate-milestones
  */
 import type { MilestoneEventDef } from '../types.js';
-import type { GenerateTextFn } from './types.js';
+import type { CompileMilestone, GenerateTextFn } from './types.js';
 import type { CompilerTelemetry } from './telemetry.js';
-import { MilestonesSchema } from './schemas/milestones.js';
+import { MilestoneEventSchema, MilestonesSchema } from './schemas/milestones.js';
 import { generateValidatedJson } from './llm-invocations/generateValidatedJson.js';
 
 function buildSystemBlock(scenarioJson: Record<string, any>): string {
@@ -93,6 +93,25 @@ function fallbackMilestones(scenarioJson: Record<string, any>): {
     turnSummary: 'Time for a comprehensive assessment.',
   };
   return { founding, legacy };
+}
+
+/**
+ * The milestone pair as it is reported while compiling: the founding
+ * milestone on turn 1 and the legacy one on `finalTurn` (only the founding
+ * one when the run has a single turn). A milestone that fails its schema is
+ * left out.
+ */
+export function writtenMilestones(
+  pair: [MilestoneEventDef, MilestoneEventDef],
+  finalTurn: number,
+): CompileMilestone[] {
+  const turns = finalTurn > 1 ? [1, finalTurn] : [1];
+  return turns.flatMap((turn, index) => {
+    const milestone = MilestoneEventSchema.safeParse(pair[index]);
+    if (!milestone.success) return [];
+    const { title, relevantDepartments } = milestone.data;
+    return [{ turn, title, relevantDepartments }];
+  });
 }
 
 /**

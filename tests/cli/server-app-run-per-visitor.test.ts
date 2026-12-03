@@ -980,3 +980,38 @@ test('boot removes legacy buffer data through its state-directory link', async (
     rmSync(appDir, { recursive: true, force: true });
   }
 });
+
+test('readable jobs and their results belong to the submitting cookie', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 10, 29, 12) });
+  const seed = {
+    seedText: 'The harbour director must decide whether to close a damaged quay while keeping the clinics supplied. '.repeat(3),
+    readBeforeLoad: true,
+  };
+  const start = '/api/quickstart/compile-from-seed';
+  await withVisitors(async ({ cookied }) => {
+    const a = cookied();
+    const b = cookied();
+    const first = await a.post(start, seed);
+    assert.equal(first.status, 202);
+    const { jobId } = await first.json();
+    const poll = { jobId, readBeforeLoad: true };
+    assert.equal((await b.post(`${start}/status`, poll)).status, 404);
+    assert.equal((await a.post(`${start}/status`, { jobId })).status, 404);
+    const done = await a.post(`${start}/status`, poll);
+    assert.equal(done.status, 200);
+    assert.equal(done.headers.get('set-cookie'), null);
+    const { scenarioId, status } = await done.json();
+    assert.equal(status, 'done');
+    assert.equal((await a.get(`/scenarios/${scenarioId}`)).status, 200);
+    assert.equal((await b.get(`/scenarios/${scenarioId}`)).status, 404);
+    assert.equal((await b.post('/scenario/switch', { id: scenarioId })).status, 400);
+    const other = await b.post(start, seed);
+    assert.equal(other.status, 202);
+    assert.notEqual((await other.json()).jobId, jobId);
+
+    t.mock.timers.tick(10 * 60_000 + 1);
+    assert.equal((await a.post(`${start}/status`, poll)).status, 404);
+  }, {
+    extra: { compileFromSeed: async () => ({ ...mars, id: 'harbour-private' }) },
+  });
+});

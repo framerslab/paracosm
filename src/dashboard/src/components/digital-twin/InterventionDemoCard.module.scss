@@ -38,9 +38,7 @@
 // heading, in the Run tab's section heading type (the page's heading face).
 .title {
   margin: 0;
-  font-size: var(--font-read-body);
-  line-height: 1.4;
-  font-weight: 600;
+  font: 600 var(--font-read-body)/1.4 var(--sans);
   color: var(--text-1);
 }
 

@@ -769,3 +769,131 @@ test("a Digital Twin run sends the visitor's subject and intervention to the act
     restore();
   }
 });
+
+test('readable compile identity preserves case-sensitive URL paths and the selected model', async () => {
+  _resetCompileJobsForTest();
+  const jobs: string[] = [];
+  const seed = { seedText: VALID_SEED, readBeforeLoad: true };
+  try {
+    for (const [sourceUrl, model] of [
+      ['https://example.com/Report', 'model-a'],
+      ['https://example.com/report', 'model-a'],
+      ['https://example.com/report', 'model-b'],
+    ]) {
+      const response = fakeRes();
+      await handleCompileFromSeed({} as IncomingMessage, response.res, { ...seed, sourceUrl }, fakeDeps({
+        compileVisitor: 'fixture-visitor',
+        defaultModel: model,
+        compileFn: () => new Promise(() => {}),
+      }));
+      assert.equal(response.get().status, 202);
+      jobs.push(response.get().body.jobId);
+    }
+    assert.equal(new Set(jobs).size, 3);
+  } finally {
+    _resetCompileJobsForTest();
+  }
+});
+
+test('a legacy cache hit can reuse the public scenario across visitors', async () => {
+  _resetCompileJobsForTest();
+  try {
+    const d = deferred<ScenarioPackage>();
+    const compileFn = () => d.promise;
+    const owner = fakeDeps({ compileFn, compileVisitor: 'fixture-visitor-a' });
+    const nextVisitor = fakeDeps({ compileFn, compileVisitor: 'fixture-visitor-b' });
+    const req = {} as IncomingMessage;
+    const seed = { seedText: VALID_SEED };
+    const first = fakeRes();
+    await handleCompileFromSeed(req, first.res, seed, owner);
+    assert.equal(first.get().status, 202);
+    d.resolve(ASYNC_TEST_SCENARIO);
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    const hit = fakeRes();
+    await handleCompileFromSeed(req, hit.res, seed, nextVisitor);
+    assert.equal(hit.get().status, 200);
+    assert.equal(hit.get().body.jobId, first.get().body.jobId);
+    assert.equal(hit.get().body.scenarioId, ASYNC_TEST_SCENARIO.id);
+
+    const readable = fakeRes();
+    await handleCompileFromSeed(req, readable.res, { ...seed, readBeforeLoad: true }, nextVisitor);
+    assert.equal(readable.get().status, 202);
+    assert.notEqual(readable.get().body.jobId, first.get().body.jobId);
+  } finally {
+    _resetCompileJobsForTest();
+  }
+});
+
+test('readable compile trace stays available while a fifth job is refused', async () => {
+  _resetCompileJobsForTest();
+  try {
+    const req = {} as IncomingMessage;
+    const deps = fakeDeps({
+      compileVisitor: 'fixture-visitor',
+      compileFn: async (_seed, options) => {
+        options?.onProgress?.('draft', 'generating');
+        return new Promise(() => {});
+      },
+    });
+    const starts = await Promise.all(Array.from({ length: 5 }, async (_, i) => {
+      const result = fakeRes();
+      await handleCompileFromSeed(req, result.res, { readBeforeLoad: true, seedText: VALID_SEED + i }, deps);
+      return result.get();
+    }));
+    assert.deepEqual(starts.map(start => start.status), [202, 202, 202, 202, 503]);
+    const data = { jobId: starts[3].body.jobId, readBeforeLoad: true };
+    const poll = fakeRes();
+    await handleCompileFromSeedStatus(req, poll.res, data, deps);
+    assert.equal(poll.get().body.status, 'pending');
+    assert.deepEqual(poll.get().body.steps, [{ sequence: 1, step: 'draft', status: 'generating' }]);
+    assert.deepEqual(poll.get().body.milestones, []);
+  } finally {
+    _resetCompileJobsForTest();
+  }
+});
+
+test('a compile that finishes near its deadline keeps its scenario while grounding runs', async t => {
+  _resetCompileJobsForTest();
+  let now = 1_800_000_000_000;
+  t.mock.method(Date, 'now', () => now);
+  try {
+    const compiled = deferred<ScenarioPackage>();
+    const searched = deferred<void>();
+    let release = () => {};
+    const grounding = new Promise<void>(resolve => { release = resolve; });
+    const deps = fakeDeps({
+      compileVisitor: 'fixture-visitor',
+      compileFn: () => compiled.promise,
+      groundingOptions: {
+        serperApiKey: 'fixture-serper',
+        search: async () => { searched.resolve(); await grounding; return []; },
+      },
+    });
+    const req = {} as IncomingMessage;
+    const start = fakeRes();
+    await handleCompileFromSeed(req, start.res, { seedText: VALID_SEED, readBeforeLoad: true, ground: true }, deps);
+    assert.equal(start.get().status, 202);
+    const poll = { jobId: start.get().body.jobId, readBeforeLoad: true };
+
+    // The compile itself ends a minute before its ten minutes are up.
+    now += 9 * 60 * 1000;
+    compiled.resolve(ASYNC_TEST_SCENARIO);
+    await searched.promise;
+    // Grounding runs past the compile's ten minutes.
+    now += 2 * 60 * 1000;
+    const during = fakeRes();
+    await handleCompileFromSeedStatus(req, during.res, poll, deps);
+    assert.equal(during.get().body.status, 'pending');
+    release();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    const after = fakeRes();
+    await handleCompileFromSeedStatus(req, after.res, poll, deps);
+    assert.equal(after.get().body.status, 'done');
+    assert.equal(after.get().body.scenarioId, ASYNC_TEST_SCENARIO.id);
+  } finally {
+    _resetCompileJobsForTest();
+  }
+});

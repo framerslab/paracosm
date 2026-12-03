@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { marsScenario } from '../../src/engine/scenarios/index.js';
 import { SERVERS, waitForRunConnection } from '../support/frame.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'These tests use the hosted demo fixture.');
@@ -29,17 +30,16 @@ async function openRun(page: Page, viewport: typeof phone, look: 'dark' | 'light
 
 for (const viewport of [phone, desktop]) {
   for (const look of ['light', 'dark'] as const) {
-    test('the written-scenario slider starts and stops at two on ' + viewport.width + ' in ' + look, async ({ page }) => {
+    test('the brief uses the shared leader count on ' + viewport.width + ' in ' + look, async ({ page }) => {
       test.skip(!pictures && (viewport !== phone || look !== 'light'), 'The pictures job covers the other viewports and looks.');
       const form = await openRun(page, viewport, look);
-      const slider = form.getByRole('slider', { name: 'Number of parallel actors to run' });
-      await expect(slider).toHaveValue('2');
-      await slider.press('Home');
-      await slider.press('ArrowLeft');
-      await expect(slider).toHaveValue('2');
-      await expect(slider).toHaveAttribute('min', '2');
-      await expect(form.getByRole('button', { name: /^Generate \+ Run 2 Actors\b/ })).toBeEnabled();
-      await expect(form.getByRole('button', { name: /^Generate \+ Run 1 Actor\b/ })).toHaveCount(0);
+      await expect(form.getByRole('slider')).toHaveCount(0);
+      await expect(form.getByRole('button', { name: 'Compile', exact: true })).toBeEnabled();
+      const leaders = page.getByTestId('run-size').getByRole('spinbutton');
+      await expect(leaders).toHaveValue('2');
+      await leaders.press('Home');
+      await leaders.press('ArrowDown');
+      await expect(leaders).toHaveValue('2');
 
       if (pictures) {
         await form.scrollIntoViewIfNeeded();
@@ -64,52 +64,29 @@ test('the Digital twin tab\'s hint is at least 15 px on a phone', async ({ page 
   expect(await hint.evaluate(node => parseFloat(getComputedStyle(node).fontSize))).toBeGreaterThanOrEqual(15);
 });
 
-test('a finished written scenario offers downloads, sharing and forking without Swap', async ({ page }) => {
-  const switched = await page.request.post(SERVERS.demo + '/scenario/switch', { data: { id: 'atlas-lab' } });
-  expect(switched.ok()).toBe(true);
-  try {
-    const form = await openRun(page, desktop, 'dark');
-    await waitForRunConnection(page);
-    const response = await page.request.get(SERVERS.demo + '/scenario');
-    expect(response.ok()).toBe(true);
-    const scenario = await response.json();
-    expect(scenario.id).toBe('atlas-lab');
-    const preset = scenario.presets[0];
-    const actors = (preset.leaders ?? preset.actors).slice(0, 2);
+test('a written scenario compiles without starting and can then be read or loaded', async ({ page }) => {
+  const form = await openRun(page, desktop, 'dark');
+  await waitForRunConnection(page);
+  const scenario = marsScenario;
+  await page.route('**/api/quickstart/compile-from-seed', route =>
+    route.fulfill({ json: { status: 'done', jobId: 'written-world', scenario } }));
+  const requests: string[] = [];
+  page.on('request', request => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/setup') requests.push(request.url());
+  });
+  await form.getByRole('button', { name: 'Compile', exact: true }).click();
+  const result = form.getByRole('region', { name: 'Compiled scenario' });
+  await expect(result.getByRole('button', { name: 'Read it' })).toBeVisible();
+  await expect(result.getByRole('button', { name: 'Load it' })).toBeVisible();
+  expect(requests).toEqual([]);
 
-    await page.route('**/api/quickstart/compile-from-seed', route =>
-      route.fulfill({ json: { status: 'done', jobId: 'atlas-lab-compile', scenario } }));
-    await page.route('**/api/quickstart/ground-scenario', route =>
-      route.fulfill({ json: { skipped: true, reason: 'not configured' } }));
-    await page.route('**/api/quickstart/generate-actors', route =>
-      route.fulfill({ json: { actors } }));
-    await page.route('**/setup', async route => {
-      // Let the Atlas Lab fixture run through the real server and stream.
-      // Stay on Run so Quickstart handles its completed results in place.
-      const setup = await route.fetch();
-      const { redirect, ...body } = await setup.json();
-      expect(setup.ok()).toBe(true);
-      expect(redirect).toBeTruthy();
-      await route.fulfill({ response: setup, json: body });
+  if (pictures) {
+    await result.scrollIntoViewIfNeeded();
+    await page.mouse.move(0, 0);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await page.screenshot({
+      path: 'test-pictures/quickstart-leaders/1440-dark-results.png',
+      animations: 'disabled',
     });
-
-    await form.getByRole('button', { name: /^Generate \+ Run/ }).click();
-    const results = page.getByRole('region', { name: 'Quickstart results' });
-    await expect(results.getByRole('article')).toHaveCount(2);
-    await expect(results.getByRole('button', { name: /^Swap\b/ })).toHaveCount(0);
-    await expect(results.getByRole('button', { name: /^Fork in Branches/ })).toHaveCount(2);
-    await expect(results.getByRole('button', { name: 'Copy viz share link' })).toHaveCount(2);
-
-    if (pictures) {
-      await results.scrollIntoViewIfNeeded();
-      await page.mouse.move(0, 0);
-      await page.evaluate(() => document.fonts.ready.then(() => undefined));
-      await page.screenshot({
-        path: 'test-pictures/quickstart-leaders/1440-dark-results.png',
-        animations: 'disabled',
-      });
-    }
-  } finally {
-    await page.request.post(SERVERS.demo + '/clear').catch(() => undefined);
   }
 });

@@ -131,3 +131,30 @@ test('renderCurlRecipe: empty seedText falls back to placeholder', () => {
   const out = renderCurlRecipe({ seedText: '', actorCount: 3 });
   assert.match(out, /"seedText":"<paste your scenario above>"/);
 });
+
+test('a loaded pair uses the two written leaders and the exact compiled world', () => {
+  const out = renderTsRecipe({ ...baseInput, scenarioId: 'atlas-lab', leaders: [
+    { name: 'Marcus Reinhardt' }, { name: 'Priya Kapoor' },
+  ] });
+  assert.match(out, /WorldModel.fromScenario/);
+  assert.match(out, /Marcus Reinhardt/);
+  assert.match(out, /Priya Kapoor/);
+  assert.match(out, /wm.batch/);
+  assert.doesNotMatch(out, /runMany/);
+  assert.match(renderCurlRecipe({ ...baseInput, scenarioId: 'atlas-lab' }), /scenario\/switch/);
+});
+
+test('a compiled world with no written leaders keeps that world for three to six leaders', () => {
+  const compiledScenario = {
+    id: 'harbour-evacuation',
+    presets: [],
+    setup: { defaultTurns: 6, defaultSeed: 7 },
+  } as unknown as NonNullable<RecipeInput['compiledScenario']>;
+  for (const actorCount of [3, 6]) {
+    const out = renderTsRecipe({ ...baseInput, actorCount, scenarioId: 'harbour-evacuation', compiledScenario });
+    assert.match(out, /"id": "harbour-evacuation"/);
+    assert.match(out, /WorldModel\.fromScenario\(scenario\)/);
+    assert.match(out, new RegExp(`generateQuickstartActors\\(scenario, ${actorCount}\\)`));
+    assert.doesNotMatch(out, /runMany/);
+  }
+});

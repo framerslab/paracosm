@@ -10,7 +10,7 @@ test('ViewAsCodePanel: default render is collapsed — toggle reads "View as cod
     <ViewAsCodePanel seedText="A coastal mayor must evacuate." actorCount={3} />,
   );
   assert.match(html, /aria-expanded="false"/);
-  assert.match(html, /▸ View as code/);
+  assert.match(html, />View as code</);
   // The toggle's aria-controls attribute references the panel id even
   // when the panel is hidden, so check for the actual id="..." attribute
   // (which is only emitted when the panel element renders).
@@ -35,11 +35,11 @@ test('ViewAsCodePanel: expanded with TS tab renders the escaped recipe', () => {
     />,
   );
   assert.match(html, /aria-expanded="true"/);
-  assert.match(html, /▾ Hide code/);
-  assert.match(html, /id="quickstart-view-as-code-panel"/);
+  assert.match(html, />Hide code</);
+  assert.match(html, /id="[^"]+-recipe"/);
   // TS tab is selected.
-  assert.match(html, /id="quickstart-view-as-code-tab-ts"[^>]*aria-pressed="true"/);
-  assert.match(html, /id="quickstart-view-as-code-tab-curl"[^>]*aria-pressed="false"/);
+  assert.match(html, /id="[^"]+-ts"[^>]*aria-pressed="true"/);
+  assert.match(html, /id="[^"]+-curl"[^>]*aria-pressed="false"/);
 
   // v0.9 emits a `runMany(brief, { count: N })` shape with the brief as
   // a backtick-delimited template literal. Backticks/`${...}`/backslash
@@ -66,8 +66,8 @@ test('ViewAsCodePanel: expanded with curl tab renders the curl POST', () => {
       initialTab="curl"
     />,
   );
-  assert.match(html, /id="quickstart-view-as-code-tab-curl"[^>]*aria-pressed="true"/);
-  assert.match(html, /id="quickstart-view-as-code-tab-ts"[^>]*aria-pressed="false"/);
+  assert.match(html, /id="[^"]+-curl"[^>]*aria-pressed="true"/);
+  assert.match(html, /id="[^"]+-ts"[^>]*aria-pressed="false"/);
 
   // react-dom escapes both `'` (→ &#x27;) and `"` (→ &quot;) inside
   // `<code>` text content. The substring assertion bakes the escaped

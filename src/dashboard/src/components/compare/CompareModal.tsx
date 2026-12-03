@@ -41,10 +41,11 @@ export interface CompareModalProps {
    */
   extraArtifacts?: RunArtifact[];
   open: boolean;
+  showUsage?: boolean;
   onClose: () => void;
 }
 
-export function CompareModal({ bundleId, extraArtifacts, open, onClose }: CompareModalProps): JSX.Element | null {
+export function CompareModal({ bundleId, extraArtifacts, open, showUsage = true, onClose }: CompareModalProps): JSX.Element | null {
   const { bundle, loading, error } = useBundle(open && bundleId ? bundleId : null);
   const { aggregate } = useBundleAggregate(open && bundleId ? bundleId : null);
   const pinning = usePinnedRuns();
@@ -81,6 +82,7 @@ export function CompareModal({ bundleId, extraArtifacts, open, onClose }: Compar
   }, [open, onClose, openRunId]);
 
   if (!open) return null;
+  const members = bundle?.members.map(member => showUsage ? member : { ...member, costUSD: undefined }) ?? [];
 
   return (
     <>
@@ -112,18 +114,18 @@ export function CompareModal({ bundleId, extraArtifacts, open, onClose }: Compar
           {error && <p className={styles.error}>Failed to load bundle: {error}</p>}
           {loading && <p className={styles.placeholder}>Loading bundle metadata…</p>}
           {bundle && aggregate && (
-            <AggregateStrip aggregate={aggregate} members={bundle.members} />
+            <AggregateStrip aggregate={aggregate} members={members} showUsage={showUsage} />
           )}
           {bundle && (
             <SmallMultiplesGrid
-              members={bundle.members}
+              members={members}
               pinnedIds={pinning.pinned}
               onTogglePin={pinning.togglePin}
               onOpenRun={setOpenRunId}
             />
           )}
           {bundle && (
-            <PinnedDiffPanel pinnedIds={pinning.pinned} members={bundle.members} />
+            <PinnedDiffPanel pinnedIds={pinning.pinned} members={members} />
           )}
           {extraArtifacts && extraArtifacts.length > 0 && (
             <section className={styles.extras} aria-label="Uploaded artifacts">
@@ -145,6 +147,7 @@ export function CompareModal({ bundleId, extraArtifacts, open, onClose }: Compar
       </div>
       <RunDetailDrawer
         runId={openRunId}
+        showUsage={showUsage}
         open={openRunId !== null}
         onClose={() => setOpenRunId(null)}
       />

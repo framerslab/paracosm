@@ -71,6 +71,7 @@ import styles from './ScenarioPicker.module.scss';
 
 /** The bundled scenarios that lead the list, in this order: the space and ocean ones. */
 const LEADING = ['lunar-outpost', 'mars-genesis', 'deep-ocean-station'];
+const WRITE_YOUR_OWN = 'Write your own';
 
 /** Set before the reload a choice starts, so the scenario's name takes focus once the new scenario shows. */
 const FOCUS_HEADING_KEY = 'paracosm:focusScenarioHeading';
@@ -227,20 +228,26 @@ function DetailsKey({ onDetails }: { onDetails: () => void }) {
  * shape of the name, and the prompt's lines and its key's line as shapes, so
  * the words replace them without moving anything.
  */
-export function ScenarioPickerShape({ headingClassName, shapeClassName, words }: {
+export function ScenarioPickerShape({ headingClassName, shapeClassName, words, showWrite }: {
   headingClassName: string;
   shapeClassName: string;
   /** Words long enough to fill the prompt's lines, drawn over as shapes. */
   words: string;
+  showWrite: boolean;
 }) {
   return (
     <div className={styles.picker} aria-hidden="true">
-      <div className={styles.anchor}>
-        <div className={styles.control} data-chooses="true">
-          <p className={`${headingClassName} ${styles.name}`}>
-            <span className={shapeClassName} data-shape>{LOADING_NAME}</span>
-          </p>
+      <div className={styles.entrances} data-row="scenario entrances">
+        <div className={styles.anchor}>
+          <div className={styles.control} data-chooses="true">
+            <p className={`${headingClassName} ${styles.name}`}>
+              <span className={shapeClassName} data-shape>{LOADING_NAME}</span>
+            </p>
+          </div>
         </div>
+        {showWrite && <span className={`${styles.writeOwn} ${styles.writeOwnShape}`}>
+          <span className={shapeClassName} data-shape>{WRITE_YOUR_OWN}</span>
+        </span>}
       </div>
       <p className={styles.prompt}>
         <span className={styles.promptText}><span className={shapeClassName} data-shape>{words}</span></span>
@@ -309,9 +316,10 @@ export interface ScenarioPickerProps {
   headingClassName: string;
   /** True from Start's press until the run opens or fails: the run posted is the scenario on screen, so no other loads. */
   locked?: boolean;
+  onWrite?: () => void;
 }
 
-export function ScenarioPicker({ headingClassName, locked = false }: ScenarioPickerProps) {
+export function ScenarioPicker({ headingClassName, locked = false, onWrite }: ScenarioPickerProps) {
   const scenario = useScenarioContext();
   const wide = useMediaQuery('(min-width: 600px)');
   const id = useId();
@@ -536,83 +544,87 @@ export function ScenarioPicker({ headingClassName, locked = false }: ScenarioPic
 
   return (
     <div className={styles.picker} ref={picker} data-testid="scenario-picker" data-choices={choices}>
-      <div className={styles.anchor}>
-        <div
-          className={styles.control}
-          data-testid="scenario-control"
-          data-row="scenario control"
-          data-chooses={chooses || undefined}
-          data-open={open || undefined}
-          data-off={chooses && !canChoose ? 'true' : undefined}
-        >
-          <h1 ref={heading} className={`${headingClassName} ${styles.name}`} data-text="heading">
-            {head}
-            <span className={styles.tail}>{tailStart}<span className={styles.joint}>{tailEnd}{chooses && <Chevron className={styles.chevron} />}</span></span>
-          </h1>
-          {chooses && wide && (
-            <button
-              ref={key}
-              type="button"
-              className={styles.cover}
-              data-covers-words=""
-              aria-label={keyName}
-              aria-haspopup="listbox"
-              aria-expanded={open}
-              aria-controls={open ? `${id}-list` : undefined}
-              aria-disabled={canChoose ? undefined : 'true'}
-              onClick={() => (open ? closeList(true) : openList())}
-              onKeyDown={onKeyKeyDown}
-            />
-          )}
-          {chooses && !wide && (
-            <select
-              className={`${styles.cover} ${styles.native}`}
-              data-covers-words=""
-              aria-label={SCENARIO_CONTROL}
-              value={scenario.id}
-              disabled={!canChoose}
-              onChange={(event) => {
-                const row = all.find((each) => each.id === event.target.value);
-                if (row) void choose(row);
-              }}
-            >
-              {choices === 'many'
-                ? (
-                  <>
-                    {ordered.bundled.map(nativeOption)}
-                    {ordered.yours.length > 0 && <optgroup label={YOURS}>{ordered.yours.map(nativeOption)}</optgroup>}
-                  </>
-                )
-                : <option value={scenario.id}>{name}</option>}
-            </select>
-          )}
-        </div>
-
-        {open && wide && (
+      <div className={styles.entrances} data-row="scenario entrances">
+        <div className={styles.anchor}>
           <div
-            ref={listbox}
-            id={`${id}-list`}
-            role="listbox"
-            aria-label={SCENARIOS_LIST}
-            aria-activedescendant={all[active] ? optionId(active) : undefined}
-            tabIndex={-1}
-            className={styles.list}
-            onKeyDown={onListKeyDown}
-            onBlur={(event) => {
-              const next = event.relatedTarget as Node | null;
-              if (next && picker.current?.contains(next)) return;
-              setOpen(false);
-            }}
+            className={styles.control}
+            data-testid="scenario-control"
+            data-row="scenario control"
+            data-chooses={chooses || undefined}
+            data-open={open || undefined}
+            data-off={chooses && !canChoose ? 'true' : undefined}
           >
-            {ordered.bundled.map(renderOption)}
-            {ordered.yours.length > 0 && (
-              <div role="group" aria-label={YOURS} className={styles.group}>
-                <div className={styles.groupName} aria-hidden="true">{YOURS}</div>
-                {ordered.yours.map(renderOption)}
-              </div>
+            <h1 ref={heading} className={`${headingClassName} ${styles.name}`} data-text="heading">
+              {head}
+              <span className={styles.tail}>{tailStart}<span className={styles.joint}>{tailEnd}{chooses && <Chevron className={styles.chevron} />}</span></span>
+            </h1>
+            {chooses && wide && (
+              <button
+                ref={key}
+                type="button"
+                className={styles.cover}
+                data-covers-words=""
+                aria-label={keyName}
+                aria-haspopup="listbox"
+                aria-expanded={open}
+                aria-controls={open ? `${id}-list` : undefined}
+                aria-disabled={canChoose ? undefined : 'true'}
+                onClick={() => (open ? closeList(true) : openList())}
+                onKeyDown={onKeyKeyDown}
+              />
+            )}
+            {chooses && !wide && (
+              <select
+                className={`${styles.cover} ${styles.native}`}
+                data-covers-words=""
+                aria-label={SCENARIO_CONTROL}
+                value={scenario.id}
+                disabled={!canChoose}
+                onChange={(event) => {
+                  const row = all.find((each) => each.id === event.target.value);
+                  if (row) void choose(row);
+                }}
+              >
+                {choices === 'many'
+                  ? (
+                    <>
+                      {ordered.bundled.map(nativeOption)}
+                      {ordered.yours.length > 0 && <optgroup label={YOURS}>{ordered.yours.map(nativeOption)}</optgroup>}
+                    </>
+                  )
+                  : <option value={scenario.id}>{name}</option>}
+              </select>
             )}
           </div>
-        )}
+
+          {open && wide && (
+            <div
+              ref={listbox}
+              id={`${id}-list`}
+              role="listbox"
+              aria-label={SCENARIOS_LIST}
+              aria-activedescendant={all[active] ? optionId(active) : undefined}
+              tabIndex={-1}
+              className={styles.list}
+              onKeyDown={onListKeyDown}
+              onBlur={(event) => {
+                const next = event.relatedTarget as Node | null;
+                if (next && picker.current?.contains(next)) return;
+                setOpen(false);
+              }}
+            >
+              {ordered.bundled.map(renderOption)}
+              {ordered.yours.length > 0 && (
+                <div role="group" aria-label={YOURS} className={styles.group}>
+                  <div className={styles.groupName} aria-hidden="true">{YOURS}</div>
+                  {ordered.yours.map(renderOption)}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+        {onWrite && <button type="button" className={styles.writeOwn} onClick={onWrite}
+          aria-controls="scenario-brief-compiler" disabled={locked}>{WRITE_YOUR_OWN}</button>}
       </div>
 
       {list.status === 'error' && (

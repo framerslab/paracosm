@@ -16,6 +16,7 @@ import { hostedRunModels } from '../../src/server/hosted-model-policy.js';
 import { marsScenario } from '../../src/engine/scenarios/index.js';
 import { createNoopRunHistoryStore } from '../../src/server/stores/run-history.js';
 import { createMarsServer } from '../../src/server/server-app.js';
+import { withVisitors } from './helpers/run-server.js';
 
 interface RateLimitStatus {
   ip: string;
@@ -231,4 +232,78 @@ test('limit log lines name no client address', () => {
       assert.doesNotMatch(expression, /\b(?:ip|rateIp|clientIp|\w*address\w*)\b/i);
     }
   }
+});
+
+
+test('readable compile admissions are atomic and share the daily allowance across model payers', async t => {
+  const now = Date.UTC(2026, 10, 29, 12);
+  const midnight = Date.UTC(2026, 10, 30);
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const path = '/api/quickstart/compile-from-seed';
+  const pending: Array<() => void> = [];
+  await withVisitors(async ({ cookied }) => {
+    const owner = cookied();
+    const allowance = async (remaining: number, resetAt = midnight) => {
+      const counters = await owner.json<RateLimitStatus & { compile: unknown }>('/rate-limit');
+      assert.equal(counters.remaining, 1);
+      assert.deepEqual(counters.compile, { remaining, limit: 5, resetAt });
+    };
+    const payload = (variant: number, own = false) => ({
+      seedText: `Harbour ${variant} must decide whether to repair the damaged quay or move its fuel depot. `.repeat(4),
+      readBeforeLoad: true,
+      ...(own ? { apiKey: 'fixture-own-model' } : {}),
+    });
+    await allowance(5);
+    await allowance(5);
+    const requests = await Promise.all(Array.from({ length: 5 }, (_, i) => owner.post(path, payload(i))));
+    const accepted = requests.map((response, index) => ({ response, index })).filter(item => item.response.status === 202);
+    const refused = requests.find(response => response.status === 503);
+    assert.equal(accepted.length, 4);
+    assert.ok(refused);
+    assert.equal(refused.headers.get('retry-after'), '60');
+    assert.deepEqual(await refused.json().then(body => [body.capacity, body.retryAfter]), [4, 60]);
+    const { response, index } = accepted[0];
+    const { jobId } = await response.json();
+    const fourth = await accepted[3].response.json();
+    const fourthStatus = await owner.post(`${path}/status`, { jobId: fourth.jobId, readBeforeLoad: true });
+    assert.equal(fourthStatus.status, 200);
+    assert.deepEqual(await fourthStatus.json(), {
+      jobId: fourth.jobId,
+      status: 'pending',
+      startedAt: now,
+      elapsedMs: 0,
+      cached: false,
+      steps: [],
+      searches: [],
+      sources: [],
+      milestones: [],
+    });
+    await allowance(1);
+    const duplicate = await owner.post(path, payload(index));
+    assert.equal(duplicate.status, 202);
+    assert.deepEqual(await duplicate.json(), { jobId, status: 'pending' });
+    for (const finish of pending.splice(0)) finish();
+    const hit = await owner.post(path, payload(index));
+    assert.equal(hit.status, 200);
+    assert.equal((await hit.json()).jobId, jobId);
+    assert.equal((await owner.post(path, payload(5, true))).status, 202);
+
+    for (const own of [false, true]) {
+      const limit = await owner.post(path, payload(6, own));
+      assert.equal(limit.status, 429);
+      assert.deepEqual(await limit.json().then(body => [body.remaining, body.limit, body.resetAt]), [0, 5, midnight]);
+    }
+    for (const finish of pending.splice(0)) finish();
+    await allowance(0);
+    t.mock.timers.tick(midnight - now);
+    await allowance(5, midnight + 86_400_000);
+  }, {
+    maxSimsPerDay: 1,
+    env: { PARACOSM_HOSTED_DEMO: 'true', OPENAI_API_KEY: 'fixture-host-model' },
+    extra: {
+      compileFromSeed: () => new Promise(resolve => {
+        pending.push(() => resolve({ ...marsScenario, id: 'daily-count-fixture' }));
+      }),
+    },
+  });
 });

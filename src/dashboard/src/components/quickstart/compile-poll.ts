@@ -27,6 +27,9 @@ export interface CompileFromSeedPayload {
   sourceUrl?: string;
   domainHint?: string;
   actorCount?: number;
+  /** Keep the current pick and Watch until the visitor explicitly loads the result. */
+  readBeforeLoad?: true;
+  ground?: true;
   /** The visitor's own OpenAI key from Settings: the draft and its compile run on it. */
   apiKey?: string;
   /** The visitor's own Anthropic key from Settings: the draft and its compile run on it. */
@@ -40,6 +43,11 @@ export interface CompileScenarioResult {
 }
 
 interface CompilePollOptions {
+  /** Poll a previously acknowledged job directly, without starting a compile. */
+  resumeJobId?: string;
+  /** Called when the server acknowledges the job, so a stopped wait can resume it. */
+  onJobId?: (jobId: string) => void;
+  onStatus?: (status: CompileStatus) => void;
   /** Override fetch — used by tests; defaults to global fetch. */
   fetchImpl?: typeof fetch;
   /** Override the wait between polls — used by tests. Default 2000 ms. */
@@ -52,9 +60,34 @@ interface CompilePollOptions {
   waitImpl?: (ms: number, signal?: AbortSignal) => Promise<void>;
 }
 
-/** Compile-job response shape — matches both the start endpoint's
- *  202 / inline-cache 200 response and the status endpoint's 200. */
-interface JobResponse {
+/**
+ * What the server reports of a readable compile job, on the start answer
+ * and on each status answer: the job's elapsed time in milliseconds, its
+ * steps and searches in the order they happened, the sources it kept and
+ * the milestones it wrote. A legacy job reports none of these.
+ */
+export interface CompileStatus {
+  elapsedMs?: number;
+  steps?: Array<{ sequence: number; step: string; status: string }>;
+  searches?: Array<{ sequence: number; status: string; query?: string; provider?: string }>;
+  sources?: Array<{ sequence: number; title: string; link: string; domain: string }>;
+  milestones?: Array<{ turn: number; title: string }>;
+}
+
+/**
+ * Thrown when the server refuses a compile or reports its job failed.
+ * `status` is the HTTP status (422 for a job that ended in an error).
+ * `body.resetAt` is when the daily compile limit resets, in milliseconds
+ * since the epoch; `body.retryAfter` is how long to wait, in seconds, when
+ * the server is compiling `body.capacity` jobs already.
+ */
+export class CompileRequestError extends Error {
+  constructor(message: string, readonly status: number, readonly body: { error?: string; capacity?: number; retryAfter?: number; resetAt?: number } = {}) {
+    super(message);
+  }
+}
+
+interface JobResponse extends CompileStatus {
   jobId: string;
   status: 'pending' | 'done' | 'error';
   scenario?: ScenarioPackage;
@@ -100,6 +133,7 @@ async function readJobResponse(res: Response): Promise<JobResponse> {
   return parsed as JobResponse;
 }
 
+/** Start or resume a compile and wait for its result. */
 export async function compileScenarioWithPolling(
   payload: CompileFromSeedPayload,
   opts: CompilePollOptions = {},
@@ -109,55 +143,71 @@ export async function compileScenarioWithPolling(
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const wait = opts.waitImpl ?? defaultWait;
   const startedAt = Date.now();
-
-  const startRes = await fetchImpl('/api/quickstart/compile-from-seed', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-    signal: opts.signal,
-  });
-  if (!startRes.ok && startRes.status !== 202) {
-    const body = await startRes.json().catch(() => ({} as { error?: string }));
-    throw new Error(body.error ?? `Compile failed: HTTP ${startRes.status}`);
-  }
-  const start = await readJobResponse(startRes);
-
-  if (start.status === 'done' && start.scenario) {
-    return { scenario: start.scenario, scenarioId: start.scenario.id, jobId: start.jobId };
-  }
-  if (start.status === 'error') {
-    throw new Error(start.error ?? 'Compile failed');
-  }
-
-  // Poll until done, error, or timeout. Each poll is sub-second so
-  // Cloudflare's 100s edge timeout never fires.
-  while (Date.now() - startedAt < timeoutMs) {
-    await wait(pollIntervalMs, opts.signal);
-    const statusRes = await fetchImpl('/api/quickstart/compile-from-seed/status', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jobId: start.jobId }),
-      signal: opts.signal,
-    });
-    if (!statusRes.ok) {
-      // 404 means the job vanished from the server's TTL cache. Treat
-      // it as terminal; without server-side state the user must retry.
-      if (statusRes.status === 404) {
-        throw new Error('Compile job expired or not found. Please retry.');
-      }
-      const body = await statusRes.json().catch(() => ({} as { error?: string }));
-      throw new Error(body.error ?? `Compile status check failed: HTTP ${statusRes.status}`);
-    }
-    const job = await readJobResponse(statusRes);
-    if (job.status === 'done' && job.scenario) {
-      return { scenario: job.scenario, scenarioId: job.scenario.id, jobId: job.jobId };
-    }
-    if (job.status === 'error') {
-      throw new Error(job.error ?? 'Compile failed');
-    }
-  }
-
-  throw new Error(
+  const deadline = new AbortController();
+  const signal = opts.signal ? AbortSignal.any([opts.signal, deadline.signal]) : deadline.signal;
+  const timeout = setTimeout(() => deadline.abort(), timeoutMs);
+  const timeoutError = () => new Error(
     `Compile is taking longer than ${Math.round(timeoutMs / 1000)}s. The server may still be working — please retry in a minute.`,
   );
+
+  try {
+    let job: JobResponse;
+    if (opts.resumeJobId) {
+      job = { jobId: opts.resumeJobId, status: 'pending' };
+    } else {
+      const startRes = await fetchImpl('/api/quickstart/compile-from-seed', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal,
+      });
+      if (!startRes.ok) {
+        const body = await startRes.json().catch(() => ({} as { error?: string }));
+        throw new CompileRequestError(body.error ?? `Compile failed: HTTP ${startRes.status}`, startRes.status, body);
+      }
+      job = await readJobResponse(startRes);
+      opts.onJobId?.(job.jobId);
+    }
+
+    const jobId = job.jobId;
+    // A resumed job has said nothing yet: the caller keeps the progress it
+    // last heard until the server answers again.
+    let answered = !opts.resumeJobId;
+    while (true) {
+      signal.throwIfAborted();
+      if (answered) opts.onStatus?.(job);
+      if (job.status === 'done' && job.scenario) {
+        return { scenario: job.scenario, scenarioId: job.scenario.id, jobId };
+      }
+      if (job.status === 'error') {
+        throw new CompileRequestError(job.error ?? 'Compile failed', 422);
+      }
+
+      const remaining = timeoutMs - (Date.now() - startedAt);
+      if (remaining <= 0) throw timeoutError();
+      await wait(Math.min(remaining, pollIntervalMs), signal);
+      if (Date.now() - startedAt >= timeoutMs) throw timeoutError();
+
+      const statusRes = await fetchImpl('/api/quickstart/compile-from-seed/status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jobId, readBeforeLoad: payload.readBeforeLoad }),
+        signal,
+      });
+      if (statusRes.status === 404) {
+        throw new CompileRequestError('Compile job expired or not found. Press Compile to start it again.', 404);
+      }
+      if (!statusRes.ok) {
+        const body = await statusRes.json().catch(() => ({} as { error?: string }));
+        throw new Error(body.error ?? `Compile status check failed: HTTP ${statusRes.status}`);
+      }
+      job = await readJobResponse(statusRes);
+      answered = true;
+    }
+  } catch (error) {
+    if (deadline.signal.aborted && !opts.signal?.aborted) throw timeoutError();
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
 }

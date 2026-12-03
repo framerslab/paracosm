@@ -403,6 +403,13 @@ for (const width of [390, 1440]) {
             path: `test-pictures/sim-first-screen/full-prompt/${file}`,
             animations: 'disabled',
           });
+          // Moving the builder above Start changes the Run page behind these
+          // captures. CI draws their replacements with the first builder matrix.
+          if (surface !== 'privacy' && process.env.REFRESH_BUILDER_PROMPT_PICTURES === '1') {
+            expect([actual.readUInt32BE(16), actual.readUInt32BE(20)], file)
+              .toEqual([width * scale, viewport.height * scale]);
+            return;
+          }
           const published = readFileSync(new URL(`../../docs/design/sim-first-screen/full-prompt/${file}`, import.meta.url));
           const result = await page.evaluate(async ({ before, after, disclosure }) => {
             const decode = (png: string) => createImageBitmap(

@@ -50,11 +50,11 @@ test('mobile contracts: topbar logo references served assets', () => {
 });
 
 test('mobile contracts: quickstart loaded scenario panel cannot exceed phone width', () => {
-  const seedInput = read('./components/quickstart/SeedInput.module.scss');
+  const briefCompiler = read('./components/quickstart/BriefCompiler.module.scss');
   const loadedCta = read('./components/quickstart/LoadedScenarioCTA.module.scss');
 
-  assert.match(seedInput, /width:\s*min\(100%,\s*640px\)/, 'seed input constrains itself to the viewport');
-  assert.match(seedInput, /min-width:\s*0/, 'seed input can shrink inside the flex column');
+  assert.match(briefCompiler, /inline-size:\s*100%/, 'brief field fits its column');
+  assert.match(briefCompiler, /min-inline-size:\s*0/, 'brief column can shrink on phones');
   assert.match(loadedCta, /min-width:\s*0/, 'loaded CTA can shrink inside the seed panel');
   assert.match(loadedCta, /overflow-wrap:\s*anywhere/, 'loaded CTA text can wrap on phones');
   assert.match(loadedCta, /\.runButtonCompact/, 'loaded CTA has a short phone label');

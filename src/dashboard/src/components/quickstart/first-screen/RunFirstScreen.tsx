@@ -1,41 +1,12 @@
-/**
- * The Run tab's first screen: the input phase of the Quickstart view, as a
- * first-time visitor meets it. In order: the scenario line (the scenario
- * dropdown with the scenario's name and its prompt, what the run does and
- * its figures), the shared colony panel (the living grid at turn 0, drawn
- * once), the run's size in the leaders' heading row, the note that the
- * leaders are fictional, the leaders, the AI and adults notes, Start with
- * its run line and notice, and Write your own scenario.
- *
- * The run's size is the visitor's to choose on their own key or on a server
- * that is not the hosted demo, and the address holds it; a run on the
- * host's keys is a pair. Every part is written for that one size.
- *
- * A draft of 200 characters or more in Write your own scenario holds Start,
- * which links to the draft and can clear it.
- *
- * The screen tells the page the run's turns, which the How it works card
- * names from any tab, and tells the Run tab's row whether a run is starting,
- * whether the brief holds a draft, and the run line the row shows from
- * 1,100 px. The brief is kept as this tab's draft, so a reload or Back keeps
- * it; a landing prompt in the address comes first.
- *
- * The parts kept from the earlier screen (the launch error, the replay link
- * and the digital twin card) come in as children and stand after the first
- * screen, outside its root, until each is rebuilt to the first screen's
- * figures and moved inside it.
- *
- * @module paracosm/dashboard/quickstart/first-screen/RunFirstScreen
- */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { KEY_OVERRIDES_CHANGED } from '../../../hooks/useLastLaunchConfig';
 import { useScenarioContext, useScenarioReady } from '../../../App';
-import { readPromptFromUrl, SeedInput, type SeedInputProps } from '../SeedInput';
+import { readPromptFromUrl } from '../SeedInput';
+import { BriefCompiler } from '../BriefCompiler';
 import { readDraft, writeDraft } from '../builder-draft';
 import type { RunSectionLine } from '../RunSectionTabs';
 import { effectiveTurns, minutesForTurns, payer, readLaunchSettings, safeLocalStorage } from './effectiveLaunch';
 import { FictionalNote, FirstScreenNotes } from './FirstScreenNotes';
-import { formatResetTime } from './launchFailure';
 import { LeaderPair } from './LeaderPair';
 import { RunSize } from './RunSize';
 import { useTellRunTurns } from './runTurns';
@@ -43,9 +14,9 @@ import { resolveRunSizes, sizeMode } from './runSize.helpers';
 import { ScenarioLine } from './ScenarioLine';
 import { SharedColonyPanel } from './SharedColonyPanel';
 import { StartBand, type RunEntry, type RunImpressions, type StartRun } from './StartBand';
-import { noFreeRunLeft, useServerFacts } from './useServerFacts';
+import { useServerFacts } from './useServerFacts';
 import { useRunSetup } from './useRunSetup';
-import { countOf, leadersCount, minutesFigure, WRITE_YOUR_OWN } from './words';
+import { countOf, leadersCount, minutesFigure } from './words';
 import styles from './RunFirstScreen.module.scss';
 
 /** The shortest draft the paste form takes: a draft this long holds Start. */
@@ -55,8 +26,6 @@ export interface RunFirstScreenProps {
   entry: RunEntry | null;
   /** Starts the run Start launches. */
   onStart: StartRun;
-  /** Compiles and runs the scenario written in Write your own scenario. */
-  onSeedReady: SeedInputProps['onSeedReady'];
   /** Told true from Start's press until the run opens or fails. */
   onStarting?: (starting: boolean) => void;
   /** Told whether the brief holds a draft. */
@@ -96,9 +65,9 @@ function firstLink(): string | undefined {
   return readDraft('simulation:link') || undefined;
 }
 
-type FirstScreenProps = Pick<RunFirstScreenProps, 'entry' | 'onStart' | 'onSeedReady' | 'onStarting' | 'onDraft' | 'onRunLine' | 'shown' | 'impressions'>;
+type FirstScreenProps = Pick<RunFirstScreenProps, 'entry' | 'onStart' | 'onStarting' | 'onDraft' | 'onRunLine' | 'shown' | 'impressions'>;
 
-function FirstScreen({ entry, onStart, onSeedReady, onStarting, onDraft, onRunLine, shown = true, impressions }: FirstScreenProps) {
+const FirstScreen = memo(function FirstScreen({ entry, onStart, onStarting, onDraft, onRunLine, shown = true, impressions }: FirstScreenProps) {
   const facts = useServerFacts();
   const scenario = useScenarioContext();
   const scenarioReady = useScenarioReady();
@@ -126,7 +95,8 @@ function FirstScreen({ entry, onStart, onSeedReady, onStarting, onDraft, onRunLi
   }, []);
   useEffect(() => { onStarting?.(starting); }, [starting, onStarting]);
   const goToDraft = useRef<() => void>(() => undefined);
-  const registerGoToDraft = useCallback((go: () => void) => { goToDraft.current = go; }, []);
+  const [prompt] = useState(readPromptFromUrl);
+  const [compiling, setCompiling] = useState(false);
 
   const [, refreshPayer] = useState(0);
   useEffect(() => {
@@ -157,48 +127,30 @@ function FirstScreen({ entry, onStart, onSeedReady, onStarting, onDraft, onRunLi
     onRunLine?.(short === null || whole === null ? null : { short, whole });
   }, [short, whole, onRunLine]);
 
-  // No free run left on the host's keys: the paste form says so above its key, with the reset time.
-  const resetAt = facts.rateLimit.status === 'ready' ? facts.rateLimit.answer?.resetAt : undefined;
-  const atLimit = who === 'host' && noFreeRunLeft(facts)
-    ? { resetTime: resetAt === undefined ? undefined : formatResetTime(resetAt) || undefined }
-    : null;
-  const held = draft.trim().length >= DRAFT_HOLDS_AT
-    ? { onGo: () => goToDraft.current(), onClear: () => setDraft('') }
+  const held = compiling || draft.trim().length >= DRAFT_HOLDS_AT
+    ? { compiling, onGo: () => goToDraft.current(), onClear: () => setDraft('') }
     : null;
 
   return (
     <div className={styles.screen} data-testid="run-first-screen">
-      <ScenarioLine size={runSize} locked={starting} />
+      <ScenarioLine size={runSize} locked={starting} onWrite={() => goToDraft.current()} />
+      <BriefCompiler brief={draft} link={link} payer={who} size={runSize} locked={starting}
+        onBrief={setDraft} onLink={setLink} onBusy={setCompiling} goToDraft={goToDraft}
+        focusCompile={shown && prompt !== ''} />
       <SharedColonyPanel size={runSize} />
       <RunSize size={runSize} limits={limits} mode={mode} onSize={setSize} locked={starting} />
       <FictionalNote />
       <LeaderPair size={runSize} payer={who} />
       <FirstScreenNotes />
       <StartBand entry={entry} shown={shown} impressions={impressions} size={runSize} onStart={onStart} onBusy={setStarting} draft={held} />
-      <section className={styles.writeYourOwn} data-testid="write-your-own" aria-labelledby="write-your-own-heading">
-        <h2 className={styles.heading} id="write-your-own-heading" data-text="heading">{WRITE_YOUR_OWN}</h2>
-        <SeedInput
-          variant="pasteOnly"
-          locked={starting}
-          payer={who}
-          batch={facts.adminConfig.batch?.maxConcurrency}
-          atLimit={atLimit}
-          onSeedReady={onSeedReady}
-          seedText={draft}
-          onSeedTextChange={setDraft}
-          sourceUrl={link}
-          onSourceUrlChange={setLink}
-          registerGoToDraft={registerGoToDraft}
-        />
-      </section>
     </div>
   );
-}
+});
 
-export function RunFirstScreen({ entry, onStart, onSeedReady, onStarting, onDraft, onRunLine, shown, impressions, children }: RunFirstScreenProps) {
+export function RunFirstScreen({ entry, onStart, onStarting, onDraft, onRunLine, shown, impressions, children }: RunFirstScreenProps) {
   return (
     <>
-      <FirstScreen entry={entry} onStart={onStart} onSeedReady={onSeedReady} onStarting={onStarting} onDraft={onDraft} onRunLine={onRunLine} shown={shown} impressions={impressions} />
+      <FirstScreen entry={entry} onStart={onStart} onStarting={onStarting} onDraft={onDraft} onRunLine={onRunLine} shown={shown} impressions={impressions} />
       {children}
     </>
   );

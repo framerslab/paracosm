@@ -16,7 +16,7 @@
 
 import { fetchPublicUrl, htmlToText } from './public-url-fetch.js';
 import type { KnowledgeBundle, KnowledgeCitation, KnowledgeTopic } from '../types.js';
-import type { GenerateTextFn } from './types.js';
+import type { GenerateTextFn, SeedResearchSearch, SeedSearchProgress } from './types.js';
 import {
   searchCredential,
   type SearchCredentialOptions,
@@ -32,6 +32,8 @@ export interface SeedIngestionOptions extends SearchCredentialOptions {
   maxSearches?: number;
   /** Progress callback */
   onProgress?: (step: string, status: 'start' | 'done') => void;
+  seedSearch?: SeedResearchSearch;
+  onSearchProgress?: (event: SeedSearchProgress) => void;
   /** Reads the page `ingestFromUrl` is given, in place of `readSeedPage`. */
   readSeedUrl?: (url: string) => Promise<string>;
 }
@@ -80,62 +82,57 @@ Focus on extractable, verifiable facts. Search queries should target academic pa
  * Perform web searches using AgentOS WebSearchService.
  * Returns citations organized by query.
  */
+type SeedSearchResult = { title: string; url: string; snippet: string };
+type SeedQueryResult = { query: string; results: SeedSearchResult[] };
+
 async function searchForCitations(
   queries: string[],
   maxSearches: number,
-  credentials: SearchCredentialOptions = {},
-): Promise<Array<{ query: string; results: Array<{ title: string; url: string; snippet: string }> }>> {
-  const searchResults: Array<{ query: string; results: Array<{ title: string; url: string; snippet: string }> }> = [];
-  const firecrawlKey = searchCredential(credentials.firecrawlKey, 'FIRECRAWL_API_KEY');
-  const tavilyKey = searchCredential(credentials.tavilyKey, 'TAVILY_API_KEY');
-  const serperKey = searchCredential(credentials.serperKey, 'SERPER_API_KEY');
-  const braveKey = searchCredential(credentials.braveKey, 'BRAVE_API_KEY');
+  options: SeedIngestionOptions,
+): Promise<SeedQueryResult[]> {
+  const { onSearchProgress } = options;
+  const firecrawlKey = searchCredential(options.firecrawlKey, 'FIRECRAWL_API_KEY');
+  const tavilyKey = searchCredential(options.tavilyKey, 'TAVILY_API_KEY');
+  const serperKey = searchCredential(options.serperKey, 'SERPER_API_KEY');
+  const braveKey = searchCredential(options.braveKey, 'BRAVE_API_KEY');
+  const cohereKey = searchCredential(options.cohereKey, 'COHERE_API_KEY');
 
-  try {
-    const cohereKey = searchCredential(credentials.cohereKey, 'COHERE_API_KEY');
-    const service = await createResearchSearch({ firecrawlKey, tavilyKey, serperKey, braveKey, cohereKey });
-
-    if (!service.hasProviders()) {
-      console.log('  [seed] No search API keys configured. Skipping web search enrichment.');
-      return [];
-    }
-
-    const queriesToRun = queries.slice(0, maxSearches);
-
-    for (const query of queriesToRun) {
-      try {
-        const { results } = await service.search(query, 3);
-        searchResults.push({
-          query,
-          results: results.map(r => ({ title: r.title, url: r.url, snippet: r.snippet })),
-        });
-      } catch (err) {
-        console.log(`  [seed] Search failed for "${query}": ${err}`);
-      }
-    }
-  } catch {
-    // AgentOS web-search module not available, try direct Serper fallback
-    if (!serperKey) return [];
-
-    for (const query of queries.slice(0, maxSearches)) {
-      try {
-        const res = await fetch('https://google.serper.dev/search', {
-          method: 'POST',
-          headers: { 'X-API-KEY': serperKey, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ q: query, num: 3 }),
-        });
-        if (res.ok) {
-          const data = await res.json() as any;
-          searchResults.push({
-            query,
-            results: (data.organic || []).slice(0, 3).map((r: any) => ({ title: r.title, url: r.link, snippet: r.snippet })),
-          });
-        }
-      } catch {}
-    }
+  const service = options.seedSearch ?? await createResearchSearch({ firecrawlKey, tavilyKey, serperKey, braveKey, cohereKey })
+    .catch(() => undefined);
+  const fallback = !service && !!serperKey;
+  if (!fallback && !service?.hasProviders()) {
+    onSearchProgress?.({ status: 'skipped' });
+    return [];
   }
 
+  const provider = fallback ? 'serper' : undefined;
+  const searchResults: SeedQueryResult[] = [];
+  for (const query of queries.slice(0, maxSearches)) {
+    onSearchProgress?.({ status: 'generating', query, provider });
+    try {
+      const results = service
+        ? (await service.search(query, 3)).results.map(({ title, url, snippet }) => ({ title, url, snippet }))
+        : await searchSeedWithSerper(query, serperKey!);
+      searchResults.push({ query, results });
+      onSearchProgress?.({ status: 'done', query, provider, sources: results });
+    } catch {
+      onSearchProgress?.({ status: 'failed', query, provider });
+    }
+  }
   return searchResults;
+}
+
+async function searchSeedWithSerper(query: string, apiKey: string): Promise<SeedSearchResult[]> {
+  const response = await fetch('https://google.serper.dev/search', {
+    method: 'POST',
+    headers: { 'X-API-KEY': apiKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ q: query, num: 3 }),
+  });
+  if (!response.ok) throw new Error('Seed search failed.');
+  const { organic = [] } = await response.json() as {
+    organic?: Array<{ title: string; link: string; snippet: string }>;
+  };
+  return organic.slice(0, 3).map(({ title, link, snippet }) => ({ title, url: link, snippet }));
 }
 
 /**
@@ -232,12 +229,14 @@ export async function ingestSeed(
 
   // Step 2: Optional web search enrichment
   let searchResults: Array<{ query: string; results: Array<{ title: string; url: string; snippet: string }> }> = [];
-  if (webSearch && extracted.searchQueries.length > 0) {
+  if (webSearch && maxSearches > 0 && extracted.searchQueries.length > 0) {
     onProgress?.('search', 'start');
     searchResults = await searchForCitations(extracted.searchQueries, maxSearches, options);
     onProgress?.('search', 'done');
     const totalCitations = searchResults.reduce((sum, sr) => sum + sr.results.length, 0);
     console.log(`  [seed] Web search found ${totalCitations} citations from ${searchResults.length} queries`);
+  } else {
+    options.onSearchProgress?.({ status: 'skipped' });
   }
 
   // Step 3: Assemble knowledge bundle
@@ -275,7 +274,7 @@ export async function readSeedPage(
         const data = await res.json() as any;
         const content: string = data.data?.markdown || data.data?.content || '';
         if (content) {
-          console.log(`  [seed] Fetched ${content.length} chars from ${url} via Firecrawl`);
+          console.log(`  [seed] Fetched ${content.length} chars via Firecrawl`);
           return content;
         }
       }
@@ -287,7 +286,7 @@ export async function readSeedPage(
   const res = await fetchPublicUrl(url);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const content = htmlToText(res.text);
-  console.log(`  [seed] Fetched ${content.length} chars from ${url} via plain fetch`);
+  console.log(`  [seed] Fetched ${content.length} chars via plain fetch`);
   return content;
 }
 

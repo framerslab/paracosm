@@ -10,22 +10,3 @@
   max-width: 1200px;
   margin: 0 auto;
 }
-
-// Write your own scenario: the paste form under the list, under its heading.
-.writeYourOwn {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  min-width: 0;
-  // The paste form reads the room it has in the form's own type size.
-  container-type: inline-size;
-  font-size: var(--font-read);
-}
-
-.heading {
-  margin: 0;
-  font-size: var(--font-read-body);
-  line-height: 1.4;
-  font-weight: 600;
-  color: var(--text-1);
-}

@@ -81,8 +81,8 @@ export async function createResearchSearch(keys: ResolvedSearchKeys): Promise<Re
       cohere.registerProvider(new CohereReranker({ providerId: 'cohere', apiKey: keys.cohereKey }));
       // The stage's topK is replaced on each call above.
       reranker = { reranker: cohere, rerankChain: [{ provider: 'cohere', topK: 1 }] };
-    } catch (err) {
-      console.log(`  [search] Cohere reranker unavailable, searching without it: ${err instanceof Error ? err.message : String(err)}`);
+    } catch {
+      console.log('  [search] Cohere reranker unavailable. Searching without it.');
     }
   }
 
@@ -103,8 +103,7 @@ export async function createResearchSearch(keys: ResolvedSearchKeys): Promise<Re
       const results = fused.slice(0, maxResults);
       const reranked = lastStages.includes('cohere');
       if (reranker && !reranked && results.length > 0) {
-        // JSON quoting keeps a line break in the query from starting a log line of its own.
-        console.log(`  [search] Cohere rerank did not run for ${JSON.stringify(query.slice(0, 80))}; results keep the fused order`);
+        console.log('  [search] Cohere rerank did not run. Results keep the fused order.');
       }
       return { results, reranked };
     },

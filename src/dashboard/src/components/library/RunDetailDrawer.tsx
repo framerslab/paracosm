@@ -16,6 +16,7 @@ import { ShareLinkNote } from '../shared/ShareLinkNote';
 export interface RunDetailDrawerProps {
   runId: string | null;
   open: boolean;
+  showUsage?: boolean;
   onClose: () => void;
   onArtifactLoaded?: (record: RunRecord) => void;
   /** Fires when the backing run came back as not_found (404). Lets the
@@ -174,7 +175,7 @@ export function RunDetailDrawer(props: RunDetailDrawerProps): JSX.Element {
                 <h2>{artifact.metadata.scenario.name}</h2>
                 <p><LeaderLine record={record} /></p>
                 <p className={styles.meta}>
-                  {(artifact.trajectory?.timepoints?.length ?? 0)} timepoints · {record.costUSD != null ? `$${record.costUSD.toFixed(2)}` : '-'} · {record.createdAt.slice(0, 19).replace('T', ' ')}
+                  {(artifact.trajectory?.timepoints?.length ?? 0)} timepoints · {props.showUsage !== false && <>{record.costUSD != null ? `$${record.costUSD.toFixed(2)}` : '-'} · </>} {record.createdAt.slice(0, 19).replace('T', ' ')}
                 </p>
               </section>
 
