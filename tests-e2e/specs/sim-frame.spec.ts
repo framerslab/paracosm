@@ -233,7 +233,8 @@ test('a kept run and a run file wait while a run is live', async ({ page }) => {
     await expect(local.getByText('Restore opens once the run on screen ends.')).toBeVisible();
     await openTab(page, 'studio');
     await expect(page.getByRole('main', { name: 'Studio', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Open a run file', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Choose a file', exact: true })).toBeEnabled();
+    await expect(page.getByText('A run opens once the run on screen ends.', { exact: true })).toBeVisible();
     // A run file dropped on the page now opens its preview, and confirming it
     // leaves the live run on screen.
     const contents = JSON.stringify({
@@ -283,7 +284,7 @@ test('a run file opens from Studio, or dropped anywhere', async ({ page }) => {
   });
   const [chooser] = await Promise.all([
     page.waitForEvent('filechooser'),
-    page.getByRole('button', { name: 'Open a run file', exact: true }).click(),
+    page.getByRole('button', { name: 'Choose a file', exact: true }).click(),
   ]);
   await chooser.setFiles({ name: 'run.json', mimeType: 'application/json', buffer: Buffer.from(contents) });
   const preview = page.getByRole('dialog', { name: 'Load simulation' });

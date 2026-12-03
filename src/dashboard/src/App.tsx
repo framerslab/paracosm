@@ -343,9 +343,15 @@ function AppContent() {
   const visitedOtherTab = useRef(initialRoute.tab !== 'quickstart');
   const runEntry = activeTab === 'quickstart' ? (visitedOtherTab.current ? 'from_tab' : initialRunEntry) : null;
   const pageRef = useRef<HTMLDivElement>(null);
+  const tabHeadingRef = useRef<HTMLHeadingElement>(null);
+  const focusTabHeading = useRef<DashboardTab | null>(null);
   useLayoutEffect(() => {
     if (activeTab !== 'quickstart') visitedOtherTab.current = true;
     if (pageRef.current) pageRef.current.scrollTop = 0;
+    if (activeTab === focusTabHeading.current) {
+      focusTabHeading.current = null;
+      tabHeadingRef.current?.focus({ preventScroll: true });
+    }
   }, [activeTab]);
   const [studioInitialSubTab] = useState<'author' | 'branches'>(
     initialRoute.tab === 'studio' && initialRoute.sub === 'branches' ? 'branches' : 'author',
@@ -385,7 +391,10 @@ function AppContent() {
     window.history.replaceState(window.history.state, '', href);
   }, []);
   const changeFrameTab = useCallback((tab: DashboardTab) => {
-    if (tab !== activeTab) sendEvent('tab_change', { to: tab });
+    if (tab !== activeTab) {
+      focusTabHeading.current = tab === 'settings' ? 'settings' : null;
+      sendEvent('tab_change', { to: tab });
+    }
     setActiveTab(tab);
   }, [activeTab, setActiveTab]);
 
@@ -460,12 +469,6 @@ function AppContent() {
       autoload: parseAutoloadParam(window.location.href),
     };
   });
-  // True from the moment the link's own file goes to the preview until a
-  // file the visitor picks or drops takes its place. The link's autoload
-  // and tab apply to that file alone: after the visitor cancels the link,
-  // or its file fails to load, their own file still gets the preview.
-  const linkFileRef = useRef(false);
-
   // Digital-twin artifact returned by /api/quickstart/simulate-intervention.
   // When set, SIM tab renders DigitalTwinPanel instead of the parallel-actor
   // layout. Single-actor intervention runs are structurally different from
@@ -559,17 +562,21 @@ function AppContent() {
   const runLiveRef = useRef(runLive);
   runLiveRef.current = runLive;
 
+  // Hold a Studio file until the live feed ends. A subsequent file
+  // selection clears the queue before it reads or opens the new file.
+  const queuedStudioRun = useRef<File | null>(null);
+  const localFileSelection = useRef(0);
   const loadPreview: UseLoadPreviewApi = useLoadPreview({
     pickFile: async () => {
       const file = await persistence.pickFile();
-      if (file) linkFileRef.current = false;
+      if (file) beginLocalFile();
       return file;
     },
     parseFile: persistence.parseFile,
     currentScenario: { id: scenario.id, name: scenario.labels.name },
-    onConfirm: ({ events, results, verdict, provenance }) => {
-      // Every way in (Studio, a drop, a preview opened before the run began) ends here.
+    onConfirm: ({ events, results, verdict, provenance, file, source }) => {
       if (runLiveRef.current) {
+        if (source === 'studio') queuedStudioRun.current = file;
         toast('info', 'Run in progress', 'A run file opens once the run on screen ends.');
         return;
       }
@@ -582,23 +589,52 @@ function AppContent() {
       // `?load=` — falls back to 'sim' for picker / DnD loads and for
       // share links that didn't pin a tab. 'about' is excluded because
       // landing on / would discard the just-loaded sim state.
-      const target = linkFileRef.current ? deepLinkIntent.destinationTab : null;
-      linkFileRef.current = false;
+      const target = source === 'link' ? deepLinkIntent.destinationTab : null;
+      if (source === 'studio') {
+        if (activeTab === 'sim') tabHeadingRef.current?.focus({ preventScroll: true });
+        else focusTabHeading.current = 'sim';
+      }
       setActiveTab(target && target !== 'about' ? target : 'sim');
     },
     onError: (reason) => {
       toast('error', 'Load Failed', reason);
     },
   });
-  const handleLoad = loadPreview.openPicker;
+  function beginLocalFile() {
+    const selection = ++localFileSelection.current;
+    queuedStudioRun.current = null;
+    loadPreview.cancel();
+    return () => selection === localFileSelection.current;
+  }
 
-  // ?load=<url> query-param auto-fetch. Runs once on mount; if the
-  // param isn't present, the hook is a no-op. A file on another site
-  // waits for the visitor's answer to LoadFromHostModal.
+  const previewStudioRun = useCallback(async (file: File) => {
+    let reason: string | undefined;
+    await loadPreview.openFromFile(file, { source: 'studio', onError: detail => { reason = detail; } });
+    return reason;
+  }, [loadPreview.openFromFile]);
+
+  const openStudioRun = async (file: File) => {
+    if (runLiveRef.current) {
+      queuedStudioRun.current = file;
+      return;
+    }
+    return previewStudioRun(file);
+  };
+
+  useEffect(() => {
+    const file = queuedStudioRun.current;
+    if (runLive || !file) return;
+    queuedStudioRun.current = null;
+    void previewStudioRun(file).then((reason) => {
+      if (reason) toast('error', 'Load Failed', reason);
+    });
+  }, [runLive, previewStudioRun, toast]);
+
+  // A URL fetch can finish after the visitor has picked or dropped a
+  // one-off file. The visitor's selection takes precedence over the link.
   const loadFromUrl = useLoadFromUrl({
     openFromFile: (file) => {
-      linkFileRef.current = true;
-      return loadPreview.openFromFile(file);
+      if (localFileSelection.current === 0) return loadPreview.openFromFile(file, { source: 'link' });
     },
     onInfo: (title, body) => toast('info', title, body),
     onError: (title, body) => toast('error', title, body),
@@ -616,7 +652,7 @@ function AppContent() {
     if (autoloadConsumedRef.current) return;
     if (!deepLinkIntent.autoload) return;
     if (loadPreview.state.kind !== 'preview') return;
-    if (!linkFileRef.current) return;
+    if (loadPreview.state.source !== 'link') return;
     autoloadConsumedRef.current = true;
     loadPreview.confirm();
   }, [deepLinkIntent.autoload, loadPreview.state.kind, loadPreview]);
@@ -625,7 +661,7 @@ function AppContent() {
   // same preview + parse pipeline as the file-picker flow.
   const dropZone = useDashboardDropZone({
     onFile: (file) => {
-      linkFileRef.current = false;
+      beginLocalFile();
       return loadPreview.openFromFile(file);
     },
     onError: () => {
@@ -1432,7 +1468,11 @@ function AppContent() {
                   section structure. */}
               {/* The Run tab's first screen shows its own visible h1, the
                   scenario's name, so the page keeps one h1 there. */}
-              {activeTab !== 'quickstart' && <h1 className="sr-only">{TAB_NAMES[activeTab]}</h1>}
+              {activeTab !== 'quickstart' && (
+                <h1 ref={tabHeadingRef} tabIndex={activeTab === 'settings' || activeTab === 'sim' ? -1 : undefined} className="sr-only">
+                  {TAB_NAMES[activeTab]}
+                </h1>
+              )}
               {/* QuickstartView stays mounted across tab switches so an in-
                   flight compile/research/actors run survives navigation. The
                   handleSeedReady pipeline is a chain of long fetches (compile
@@ -1628,9 +1668,15 @@ function AppContent() {
                   // itself. -1 keeps it programmatically focusable for
                   // skip-link / future activation handlers.
                   tabIndex={-1}
-                  className={styles.tabPanel}
+                  className={`${styles.tabPanel} ${styles.studioPanel}`}
                 >
-                  <StudioTab initialSubTab={studioInitialSubTab} onOpenRunFile={runLive ? undefined : handleLoad} />
+                  <StudioTab
+                    initialSubTab={studioInitialSubTab}
+                    beginFile={beginLocalFile}
+                    openRun={openStudioRun}
+                    runLive={runLive}
+                    openingRun={loadPreview.state.kind === 'preview' && loadPreview.state.source === 'studio'}
+                  />
                 </section>
               )}
 

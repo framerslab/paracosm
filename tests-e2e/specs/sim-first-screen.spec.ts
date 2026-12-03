@@ -3453,7 +3453,7 @@ screenTest('one Start', async ({ page }) => {
       await openTab(page, 'library');
       await expect(page.getByRole('heading', { name: 'Saved runs' })).toBeVisible();
       await openTab(page, 'studio');
-      await expect(page.getByRole('button', { name: 'Open a run file' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Choose a file' })).toBeVisible();
       // No key of the header opens a tour.
       await expect(header.getByRole('button', { name: /tour/i })).toHaveCount(0);
 

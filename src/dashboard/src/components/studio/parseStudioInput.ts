@@ -11,9 +11,11 @@ import type { RunArtifact } from '../../../../engine/schema/index.js';
 export type StudioInput =
   | { kind: 'single'; artifact: RunArtifact }
   | { kind: 'bundle'; artifacts: RunArtifact[]; bundleId?: string }
-  | { kind: 'error'; message: string; hint?: string };
+  | { kind: 'error'; message: string; hint?: string; bundleLimit?: true };
 
 const MAX_BUNDLE_SIZE = 50;
+const MAX_BUNDLE_MB = 10;
+const BYTES_PER_MB = 1024 * 1024;
 
 /**
  * Detect a legacy artifact shape that v0.8 RunArtifactSchema rejects.
@@ -52,6 +54,11 @@ export function parseStudioInput(text: string): StudioInput {
     };
   }
 
+  return parseStudioValue(raw);
+}
+
+/** Validates an already decoded Studio file without parsing its JSON twice. */
+export function parseStudioValue(raw: unknown, fileSize?: number): StudioInput {
   // Bundle as wrapped object: { bundleId, artifacts: [...] }
   if (
     raw &&
@@ -60,12 +67,12 @@ export function parseStudioInput(text: string): StudioInput {
     Array.isArray((raw as { artifacts?: unknown }).artifacts)
   ) {
     const wrapper = raw as { bundleId?: string; artifacts: unknown[] };
-    return parseBundleArray(wrapper.artifacts, wrapper.bundleId);
+    return parseBundleArray(wrapper.artifacts, wrapper.bundleId, fileSize);
   }
 
   // Bundle as bare array
   if (Array.isArray(raw)) {
-    return parseBundleArray(raw, undefined);
+    return parseBundleArray(raw, undefined, fileSize);
   }
 
   // Single artifact
@@ -80,14 +87,23 @@ export function parseStudioInput(text: string): StudioInput {
   return { kind: 'single', artifact: result.artifact };
 }
 
-function parseBundleArray(items: unknown[], bundleId: string | undefined): StudioInput {
+function parseBundleArray(items: unknown[], bundleId: string | undefined, fileSize = 0): StudioInput {
+  if (fileSize > MAX_BUNDLE_MB * BYTES_PER_MB) {
+    const size = Math.ceil(fileSize / BYTES_PER_MB);
+    return {
+      kind: 'error',
+      message: `This file is ${size} MB; the most is ${MAX_BUNDLE_MB} MB.`,
+      bundleLimit: true,
+    };
+  }
   if (items.length === 0) {
     return { kind: 'error', message: 'Bundle is empty' };
   }
   if (items.length > MAX_BUNDLE_SIZE) {
     return {
       kind: 'error',
-      message: `Bundle exceeds the ${MAX_BUNDLE_SIZE}-artifact cap (got ${items.length})`,
+      message: `A bundle holds ${MAX_BUNDLE_SIZE} runs at most; this one holds ${items.length}.`,
+      bundleLimit: true,
     };
   }
   const artifacts: RunArtifact[] = [];

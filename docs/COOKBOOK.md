@@ -829,7 +829,7 @@ const result = await wm.simulate({
 
 The static method validated the JSON against `ScenarioPackageSchema` and rebuilt the in-memory hooks from cached source text on the package. Validation failure throws synchronously with the same Zod error shape as `compileScenario`. Because hooks are restored from text, the model is portable across processes — you can compile on one machine, ship the JSON, and run on another with no behavioral drift.
 
-Open Studio from More to inspect a run artifact. To open a dashboard run saved as JSON, use Studio's **Open a run file** or drop the file anywhere on the dashboard.
+Open Studio from More to inspect a run artifact. To open a dashboard run saved as JSON, use Studio's **Choose a file** or drop the file anywhere on the dashboard.
 
 ---
 

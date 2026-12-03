@@ -1,0 +1,132 @@
+.area {
+  --file-edge: var(--edge-control);
+  inline-size: 100%;
+  max-inline-size: 720px;
+  min-inline-size: 0;
+  margin-inline: auto;
+  border: 2px dashed var(--file-edge);
+  border-radius: 8px;
+  background: var(--bg-panel);
+  color: var(--text-1);
+
+  &[data-dragging] {
+    --file-edge: var(--amber);
+  }
+}
+
+.surface {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  min-block-size: 156px;
+  min-inline-size: 0;
+  padding: 12px;
+  text-align: center;
+}
+
+.instruction,
+.status {
+  margin: 0;
+  font-size: var(--font-read-body);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.status:empty {
+  position: absolute;
+}
+
+.steps {
+  margin: 0;
+  font-size: var(--font-read);
+  line-height: 1.4;
+}
+
+.choose {
+  min-block-size: var(--frame-target-size);
+  min-inline-size: 160px;
+  max-inline-size: 100%;
+  padding: 6px 16px;
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  background: var(--bg-card);
+  color: var(--text-1);
+  font: 600 var(--font-read) / 1.4 var(--sans);
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    border-color: var(--amber);
+  }
+
+  &:active:not(:disabled) {
+    background: var(--bg-input);
+  }
+
+  &:disabled {
+    cursor: wait;
+  }
+}
+
+.kinds {
+  display: none;
+  margin: 0;
+  font-size: var(--font-read);
+  line-height: 1.4;
+
+  dt { font-weight: 600; }
+  dd { margin: 2px 0 0; }
+}
+
+@media (min-width: 600px) {
+  .surface {
+    min-block-size: 196px;
+    padding: 20px;
+  }
+}
+
+@media (min-width: 1100px) {
+  .area {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 24px;
+    border: 0;
+    background: transparent;
+  }
+
+  .surface {
+    min-block-size: 200px;
+    border: 2px dashed var(--file-edge);
+    border-radius: 8px;
+    background: var(--bg-panel);
+  }
+
+  .kinds {
+    display: grid;
+    gap: 16px;
+  }
+}
+
+@media (min-width: 1440px) {
+  .area {
+    max-inline-size: 960px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    border: 2px dashed var(--file-edge);
+    background: var(--bg-panel);
+  }
+
+  .surface {
+    min-block-size: 152px;
+    border: 0;
+  }
+
+  .kinds {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 16px 24px;
+    border-block-start: 1px solid var(--edge-control);
+  }
+}
