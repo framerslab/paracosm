@@ -46,7 +46,7 @@ for (const width of [390, 1440]) {
         await expect(key).toHaveAccessibleName('Open Settings');
       });
 
-      test('names the controls for opening a saved run', async ({ page }) => {
+      test('names the controls for opening a saved run', async ({ page }, testInfo) => {
         await page.goto(SERVERS.replay + studio);
         await expect.soft(guide(page).getByRole('listitem')).toHaveText(steps);
         await expect(page.getByRole('button', { name: 'Open a run file', exact: true })).toBeVisible();
@@ -63,20 +63,24 @@ for (const width of [390, 1440]) {
         await openTab(page, 'library');
         await page.getByRole('region', { name: 'Saved runs' })
           .getByRole('link', { name: /(?=.*Aria Chen)(?=.*Dietrich Voss)(?=.*Mars Genesis)/i }).click();
-        const watch = page.getByRole('main', { name: 'Watch', exact: true });
-        await expect(watch.getByRole('status', { name: /^Simulation status: Complete/ })).toBeVisible();
+        await expect(page.getByRole('main', { name: 'Watch', exact: true })).toBeVisible();
+        const status = page.getByRole('region', { name: 'Run status', exact: true });
+        await expect(status.getByRole('status', { name: /^Simulation status: Complete/ })).toBeVisible();
         await page.getByRole('button', { name: 'Open run actions menu', exact: true }).click();
         const [download] = await Promise.all([
           page.waitForEvent('download'),
           page.getByRole('menuitem', { name: 'Save', exact: true }).click(),
         ]);
-        expect(download.suggestedFilename()).toMatch(/\.json$/);
+        const filename = download.suggestedFilename();
+        expect(filename).toMatch(/\.json$/);
+        const runFile = testInfo.outputPath(filename);
+        await download.saveAs(runFile);
         await openTab(page, 'studio');
         const [chooser] = await Promise.all([
           page.waitForEvent('filechooser'),
           page.getByRole('button', { name: 'Open a run file', exact: true }).click(),
         ]);
-        await chooser.setFiles((await download.path())!);
+        await chooser.setFiles(runFile);
         await expect(page.getByRole('dialog', { name: 'Load simulation' })).toBeVisible();
       });
 
