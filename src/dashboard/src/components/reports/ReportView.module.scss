@@ -69,6 +69,7 @@
 
 .reportHead {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   margin-bottom: 16px;
 
@@ -91,7 +92,8 @@
   flex-wrap: wrap;
 }
 
-.reportActions button, .downloads summary, .runPicker select, .turnPicker select, .forkControls select {
+.reportActions button, .downloads summary, .savedRunPicker summary, .savedRunPicker select,
+.runPicker select, .turnPicker select, .forkControls select {
   box-sizing: border-box;
   min-height: 44px;
   padding: 8px 12px;
@@ -108,7 +110,9 @@
   width: min(100%, 260px);
 
   @media (width < 600px) { width: 100%; }
+}
 
+.downloads, .savedRunPicker {
   summary {
     display: flex;
     align-items: center;
@@ -117,6 +121,46 @@
     list-style: none;
     &::after { content: '▾'; }
     &::-webkit-details-marker { display: none; }
+  }
+}
+
+.savedRunPicker {
+  width: min(100%, 420px);
+  max-inline-size: 100%;
+
+  @media (width < 600px) { width: 100%; }
+}
+
+.savedRunOptions {
+  max-block-size: min(320px, 40dvh);
+  overflow-y: auto;
+  margin-block-start: 4px;
+  background: var(--bg-panel);
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-md);
+  font-size: var(--font-read);
+
+  label, a {
+    display: flex;
+    min-height: 44px;
+    min-width: 0;
+    padding: 8px 12px;
+    gap: 8px;
+  }
+
+  label { align-items: center; }
+  select { min-width: 0; flex: 1; }
+
+  a {
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    color: var(--text-1);
+    text-decoration: none;
+
+    & + a { border-block-start: 1px solid var(--border); }
+    &:hover { text-decoration: underline; }
+    &[aria-current] { font-weight: 600; }
   }
 }
 
