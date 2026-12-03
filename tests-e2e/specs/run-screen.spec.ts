@@ -1213,8 +1213,12 @@ for (const [index, look] of looks.entries()) {
       await expect(line).toHaveAttribute('aria-valuenow', '3');
       await measure('held');
       await page.setViewportSize({ width: 320, height: 844 });
-      const menu = page.getByRole('button', { name: 'Open run actions menu' });
-      await menu.click();
+      const more = page.locator('#root .sh-more');
+      const openActions = async () => {
+        await more.click();
+        await page.getByRole('menuitem', { name: 'Run actions', exact: true }).click();
+      };
+      await openActions();
       await expectReleaseWords(page, `${look}, run actions`);
       await page.getByRole('menuitem', { name: 'Stop the run' }).press('Enter');
       const keep = page.getByRole('button', { name: 'Keep watching', exact: true });
@@ -1225,11 +1229,11 @@ for (const [index, look] of looks.entries()) {
       await page.addStyleTag({ content: '#tabpanel-sim, #tabpanel-sim * { line-height: 1.5 !important; letter-spacing: .12em !important; word-spacing: .16em !important; }' });
       await expectReleaseLayout(page, 320);
       await keep.press('Escape');
-      await expect(menu).toBeFocused();
+      await expect(more).toBeFocused();
       // Remove the browser-only spacing pass before measuring the stopped and empty states.
       await page.reload();
       await expect(line).toHaveAttribute('aria-valuenow', '3');
-      await menu.click();
+      await openActions();
       await page.getByRole('menuitem', { name: 'Stop the run' }).click();
       await page.getByRole('button', { name: 'Stop the run', exact: true }).click();
       await expect(page.getByText('You stopped the run at turn 4.', { exact: true })).toBeVisible();
