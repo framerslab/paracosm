@@ -263,8 +263,8 @@ export function HowItWorksCard({ open, onClose, anchor }: HowItWorksCardProps) {
   /** As a sheet, Tab and Shift+Tab stay inside it. */
   const holdFocus = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'Tab') return;
-    const first = bodyRef.current;
-    const last = closeRef.current;
+    const first = closeRef.current;
+    const last = bodyRef.current;
     const card = cardRef.current;
     if (!first || !last || !card) return;
     const active = document.activeElement;

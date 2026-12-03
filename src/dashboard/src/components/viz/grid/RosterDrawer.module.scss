@@ -34,8 +34,10 @@
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
-
 .closeBtn {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  flex-shrink: 0;
   width: 18px;
   height: 18px;
   padding: 0;

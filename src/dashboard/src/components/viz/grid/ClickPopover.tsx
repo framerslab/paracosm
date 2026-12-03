@@ -64,6 +64,7 @@ export function ClickPopover(props: ClickPopoverProps) {
     onOpenChat,
   } = props;
   const headerRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   // In the Viz panel a drilldown can open from a spotlight below the grid,
   // with the grid scrolled above the view at any screen height: the header,
@@ -83,8 +84,18 @@ export function ClickPopover(props: ClickPopoverProps) {
         onClose();
       }
     };
+    const outside = (event: MouseEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node) || panelRef.current?.contains(target)) return;
+      event.preventDefault();
+      onClose();
+    };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    document.addEventListener('mousedown', outside);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', outside);
+    };
   }, [payload, onClose]);
 
   const hexaco = useMemo(() => {
@@ -157,6 +168,7 @@ export function ClickPopover(props: ClickPopoverProps) {
     <>
       <div onClick={onClose} className={styles.backdrop} />
       <div
+        ref={panelRef}
         role="dialog"
         aria-label={`${cell.name} drilldown`}
         className={styles.popover}

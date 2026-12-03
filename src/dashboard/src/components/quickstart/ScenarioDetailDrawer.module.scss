@@ -49,6 +49,10 @@
 }
 
 .closeBtn {
+  order: 1;
+  margin-inline-start: auto;
+  min-inline-size: 44px;
+  min-block-size: 44px;
   background: none;
   border: none;
   color: var(--text-2);
@@ -590,6 +594,7 @@
 
 @media (max-width: 600px) {
   .drawer {
+    top: 8px;
     width: 100vw;
     border-left: none;
   }

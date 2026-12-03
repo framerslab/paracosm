@@ -80,6 +80,8 @@ $wide-gap: 24px;
 }
 
 .title {
+  min-width: 0;
+  overflow-wrap: anywhere;
   margin: 0;
   font-family: var(--sans);
   font-size: var(--font-2xl);

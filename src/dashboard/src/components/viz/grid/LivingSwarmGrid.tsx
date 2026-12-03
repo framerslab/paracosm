@@ -1039,7 +1039,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         : [];
     });
     if (candidates.length <= (watchPhone ? 40 : 160)) return false;
-    ringOpener.current = peopleRef.current?.querySelector('[data-person][tabindex="0"]') ?? null;
+    ringOpener.current ??= peopleRef.current?.querySelector('[data-person][tabindex="0"]') ?? null;
     setPopover(null);
     setHovered(null);
     setHoveredTile(null);
@@ -1304,8 +1304,8 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
                   translate="no"
                   style={{ '--name-left': `${at.left}px`, '--name-top': `${at.top}px` } as CSSProperties}
                   onClick={event => {
-                    if (event.detail > 0 && openNearest(pos.x, pos.y)) return;
                     ringOpener.current = event.currentTarget;
+                    if (event.detail > 0 && openNearest(pos.x, pos.y)) return;
                     setPopover({ cell, x: pos.x, y: pos.y });
                     setHoveredTile(null);
                   }}
@@ -1326,6 +1326,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         {!domNames && (
           <button
             type="button"
+            data-roster-key=""
             onClick={() => setRosterOpen(v => !v)}
             aria-label={rosterOpen ? 'Close roster' : 'Open roster'}
             title={rosterOpen ? 'Close roster' : 'Open roster'}

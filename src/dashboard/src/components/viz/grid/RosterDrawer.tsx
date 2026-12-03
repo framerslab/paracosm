@@ -1,4 +1,5 @@
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useFocusTrap } from '../../../hooks/useFocusTrap.js';
 import type { CellSnapshot } from '../viz-types.js';
 import { useScenarioLabels } from '../../../hooks/useScenarioLabels.js';
 import styles from './RosterDrawer.module.scss';
@@ -55,6 +56,29 @@ export function RosterDrawer({
   const [showDeceased, setShowDeceased] = useState(false);
   const [sort, setSort] = useState<RosterSort>('dept');
   const labels = useScenarioLabels();
+  const drawerRef = useFocusTrap<HTMLDivElement>(open);
+
+  useEffect(() => {
+    if (!open) return;
+    const key = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    const outside = (event: MouseEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element) || drawerRef.current?.contains(target) || target.closest('[data-roster-key]')) return;
+      event.preventDefault();
+      onClose();
+    };
+    document.addEventListener('keydown', key);
+    document.addEventListener('mousedown', outside);
+    return () => {
+      document.removeEventListener('keydown', key);
+      document.removeEventListener('mousedown', outside);
+    };
+  }, [drawerRef, onClose, open]);
 
   const { alive, deceased, matchSet } = useMemo(() => {
     const aliveArr: CellSnapshot[] = [];
@@ -117,7 +141,7 @@ export function RosterDrawer({
   } as CSSProperties);
 
   return (
-    <div className={styles.drawer}>
+    <div ref={drawerRef} className={styles.drawer} role="dialog" aria-label={`${actorName} roster`} tabIndex={-1}>
       <div className={styles.header} style={sideStyle}>
         <span className={styles.headerLabel} style={sideStyle}>
           {actorName} Roster · {alive.length}

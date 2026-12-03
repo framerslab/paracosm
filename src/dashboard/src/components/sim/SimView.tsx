@@ -152,6 +152,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   const layout = layoutState;
 
   const [drillInActor, setDrillInActor] = useState<string | null>(null);
+  const closeDrillIn = useCallback(() => setDrillInActor(null), []);
   const drillInIndex = drillInActor ? state.actorIds.indexOf(drillInActor) : 0;
 
   const firstId = state.actorIds[0];
@@ -563,7 +564,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
         actorName={drillInActor}
         actorIndex={drillInIndex >= 0 ? drillInIndex : 0}
         state={state}
-        onClose={() => setDrillInActor(null)}
+        onClose={closeDrillIn}
         mode={state.actorIds.length >= 5 ? 'dock' : 'modal'}
       />
     </div>

@@ -41,11 +41,25 @@ function eventTitle(e: ProcessedEvent): string {
 }
 
 export function ActorDrillInModal({ actorName, actorIndex, state, onClose, mode = 'modal' }: ActorDrillInModalProps): JSX.Element | null {
-  // Focus trap only applies in modal mode. The dock is part of the
-  // page flow conceptually — users still need to click around the
-  // SIM tab while the dock is open, so trapping Tab inside it would
-  // break expected scroll/click behavior.
+  // The modal traps focus. The dock allows Tab to continue through the page.
   const dialogRef = useFocusTrap<HTMLDivElement>(mode === 'modal' && actorName !== null);
+  const dockRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (mode !== 'dock' || actorName === null) return;
+    const opener = document.activeElement;
+    dockRef.current?.querySelector('button')?.focus({ preventScroll: true });
+    const outside = (event: MouseEvent) => {
+      if (!(event.target instanceof Node) || dockRef.current?.contains(event.target)) return;
+      event.preventDefault();
+      onClose();
+    };
+    document.addEventListener('mousedown', outside);
+    return () => {
+      document.removeEventListener('mousedown', outside);
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, [actorName, mode, onClose]);
 
   React.useEffect(() => {
     if (actorName === null) return;
@@ -74,9 +88,7 @@ export function ActorDrillInModal({ actorName, actorIndex, state, onClose, mode 
   }
   const turnNumbers = [...grouped.keys()].sort((a, b) => a - b);
 
-  // Modal: overlay+click-outside-to-close. Dock: fixed right rail
-  // that stays open while the user clicks around the SIM tab. Both
-  // share the same dialog body — only the wrapper changes.
+  // The modal and dock share the dialog body.
   const isDock = mode === 'dock';
   const wrapperClass = isDock ? styles.dockOverlay : styles.overlay;
   const innerClass = isDock ? styles.dock : styles.modal;
@@ -87,7 +99,7 @@ export function ActorDrillInModal({ actorName, actorIndex, state, onClose, mode 
   return (
     <div className={wrapperClass} role="presentation" onClick={wrapperOnClick}>
       <div
-        ref={dialogRef}
+        ref={isDock ? dockRef : dialogRef}
         className={innerClass}
         role="dialog"
         aria-modal={ariaModal}
