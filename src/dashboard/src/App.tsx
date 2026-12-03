@@ -343,9 +343,15 @@ function AppContent() {
   const visitedOtherTab = useRef(initialRoute.tab !== 'quickstart');
   const runEntry = activeTab === 'quickstart' ? (visitedOtherTab.current ? 'from_tab' : initialRunEntry) : null;
   const pageRef = useRef<HTMLDivElement>(null);
+  const tabHeadingRef = useRef<HTMLHeadingElement>(null);
+  const focusSettingsHeading = useRef(false);
   useLayoutEffect(() => {
     if (activeTab !== 'quickstart') visitedOtherTab.current = true;
     if (pageRef.current) pageRef.current.scrollTop = 0;
+    if (activeTab === 'settings' && focusSettingsHeading.current) {
+      focusSettingsHeading.current = false;
+      tabHeadingRef.current?.focus({ preventScroll: true });
+    }
   }, [activeTab]);
   const [studioInitialSubTab] = useState<'author' | 'branches'>(
     initialRoute.tab === 'studio' && initialRoute.sub === 'branches' ? 'branches' : 'author',
@@ -385,7 +391,10 @@ function AppContent() {
     window.history.replaceState(window.history.state, '', href);
   }, []);
   const changeFrameTab = useCallback((tab: DashboardTab) => {
-    if (tab !== activeTab) sendEvent('tab_change', { to: tab });
+    if (tab !== activeTab) {
+      focusSettingsHeading.current = tab === 'settings';
+      sendEvent('tab_change', { to: tab });
+    }
     setActiveTab(tab);
   }, [activeTab, setActiveTab]);
 
@@ -1431,7 +1440,11 @@ function AppContent() {
                   section structure. */}
               {/* The Run tab's first screen shows its own visible h1, the
                   scenario's name, so the page keeps one h1 there. */}
-              {activeTab !== 'quickstart' && <h1 className="sr-only">{TAB_NAMES[activeTab]}</h1>}
+              {activeTab !== 'quickstart' && (
+                <h1 ref={tabHeadingRef} tabIndex={activeTab === 'settings' ? -1 : undefined} className="sr-only">
+                  {TAB_NAMES[activeTab]}
+                </h1>
+              )}
               {/* QuickstartView stays mounted across tab switches so an in-
                   flight compile/research/actors run survives navigation. The
                   handleSeedReady pipeline is a chain of long fetches (compile
@@ -1629,7 +1642,11 @@ function AppContent() {
                   tabIndex={-1}
                   className={styles.tabPanel}
                 >
-                  <StudioTab initialSubTab={studioInitialSubTab} onOpenRunFile={runLive ? undefined : handleLoad} />
+                  <StudioTab
+                    initialSubTab={studioInitialSubTab}
+                    onOpenRunFile={runLive ? undefined : handleLoad}
+                    onOpenSettings={() => changeFrameTab('settings')}
+                  />
                 </section>
               )}
 

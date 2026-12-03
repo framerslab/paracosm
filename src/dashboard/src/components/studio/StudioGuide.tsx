@@ -1,8 +1,7 @@
 /**
  * Onboarding guide rendered above the Studio drop zone. Explains how to
- * obtain a RunArtifact JSON for a user landing here cold, links over to
- * the Settings tab to configure a scenario, and tucks a fully-formed
- * example artifact behind an inline `<details>` so the page stays short.
+ * save a run and open it in Studio. Links to Settings and shows a
+ * RunArtifact example.
  *
  * @module paracosm/dashboard/studio/StudioGuide
  */
@@ -56,41 +55,34 @@ const EXAMPLE_ARTIFACT = `{
   }
 }`;
 
-function openSettings(event: React.MouseEvent<HTMLAnchorElement>) {
-  // SPA-style navigation: update the URL search params, then fire a
-  // synthetic popstate so App.tsx's existing listener swaps the active
-  // tab without a full page reload. Falls back to the `<a href>` for
-  // right-click "open in new tab" and no-JS environments.
-  event.preventDefault();
-  const url = new URL(window.location.href);
-  url.searchParams.set('tab', 'settings');
-  url.searchParams.delete('sub');
-  window.history.replaceState({}, '', url.toString());
-  window.dispatchEvent(new PopStateEvent('popstate'));
-}
+export function StudioGuide({ onOpenSettings }: { onOpenSettings: () => void }): JSX.Element {
+  function openSettings(event: React.MouseEvent<HTMLAnchorElement>) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    onOpenSettings();
+  }
 
-export function StudioGuide(): JSX.Element {
   return (
     <section className={styles.guide} aria-label="How to author a RunArtifact JSON">
       <div className={styles.guideHead}>
         <h3 className={styles.guideTitle}>How to get a RunArtifact JSON</h3>
         <p className={styles.guideSub}>
-          Studio takes a deterministic Paracosm <code>RunArtifact</code> — the JSON that a single sim run produces — and lets you inspect, promote to the Library, branch, or compare. Four steps to author one.
+          Studio opens run files so you can inspect them. With a <code>RunArtifact</code>, you can also promote a run to the Library, branch it, or compare it with another.
         </p>
       </div>
 
       <ol className={styles.guideSteps}>
         <li>
-          <strong>Configure a scenario in Settings.</strong> Pick a built-in (Frontier AI Lab, Submarine, Corporate Quarterly, T2D Protocol) or load your own. Set turns, seed, population, time-per-turn.
+          <strong>Choose a scenario on Run.</strong> Use the Scenario picker or select Write your own.
         </li>
         <li>
-          <strong>Run the sim.</strong> Switch to the Sim tab, hit Run. The runtime emits events deterministically, the actor LLM produces dialogue and decisions, and the judge attaches a verdict at the end.
+          <strong>Press Start.</strong> The run plays on Watch.
         </li>
         <li>
-          <strong>Download the artifact.</strong> Sim output panel has a Save button — that JSON is the RunArtifact. You can also produce one from the CLI: <code>paracosm run scenarios/frontier-ai-lab.json --turns 20 --out run.json</code>.
+          <strong>Save the run file.</strong> Open the run actions menu and select Save to download the JSON file.
         </li>
         <li>
-          <strong>Drop it in the zone below.</strong> Single artifact or a bundle (array of artifacts, e.g. for branch comparisons). Max 10&nbsp;MB. A bundle over the server&rsquo;s request limit (5&nbsp;MiB unless <code>MAX_REQUEST_BODY_BYTES</code> sets another) is promoted in parts of whole runs, snapshots included, into one Library bundle; a run that alone passes the limit is refused.
+          <strong>Open the file in Studio.</strong> Select Open a run file and pick the JSON you downloaded.
         </li>
       </ol>
 
@@ -98,9 +90,9 @@ export function StudioGuide(): JSX.Element {
         <a
           href="?tab=settings"
           onClick={openSettings}
-          className={styles.guideCta}
+          className={`${styles.guideCtaSecondary} ${styles.settingsKey}`}
         >
-          Open Settings →
+          Open Settings
         </a>
         <a
           href="https://github.com/framerslab/paracosm/blob/master/docs/COOKBOOK.md"

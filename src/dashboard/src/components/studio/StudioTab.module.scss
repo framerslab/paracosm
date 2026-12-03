@@ -230,27 +230,6 @@
   gap: 0.5rem;
 }
 
-.guideCta {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.5rem 1rem;
-  border-radius: 4px;
-  border: 1px solid var(--accent, #4fb1ff);
-  background: var(--accent, #4fb1ff);
-  // White text guarantees AA contrast against any --accent value the
-  // host page injects (was #000 → 4.34:1 against the live #dc2626).
-  color: var(--accent-foreground, #fff);
-  font-weight: 600;
-  font-size: var(--font-lg);
-  text-decoration: none;
-  transition: opacity 0.15s ease;
-
-  &:hover {
-    opacity: 0.85;
-  }
-}
-
 .guideCtaSecondary {
   display: inline-flex;
   align-items: center;
@@ -265,6 +244,18 @@
 
   &:hover {
     border-color: var(--accent, #4fb1ff);
+  }
+}
+
+.settingsKey {
+  min-block-size: 44px;
+  border-color: var(--edge-control);
+  background: var(--bg-card);
+  color: var(--text-1);
+  font-size: var(--font-xl);
+
+  &:hover {
+    border-color: var(--text-1);
   }
 }
 
