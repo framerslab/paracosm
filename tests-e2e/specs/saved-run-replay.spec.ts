@@ -14,7 +14,7 @@
  *   looks, and its keys stand on one row.
  */
 import { test, expect, type Browser, type Page } from '@playwright/test';
-import { runReplayLink } from '../../scripts/remotion/demo-controls.mjs';
+import { openDemoReplay, runReplayLink } from '../../scripts/remotion/demo-controls.mjs';
 import { openTab } from '../support/frame.js';
 import { failures, measureText, saidOf, settle } from '../support/readability.js';
 
@@ -65,8 +65,17 @@ test('the demo can fall back to the saved Mars run offered on Run', async ({ pag
   if (await reject.isVisible()) await reject.click();
   const replay = runReplayLink(page);
   await expect(replay).toHaveAccessibleName('Replay last run: Mars Genesis');
-  await replay.click();
+  await openDemoReplay(page);
   await page.waitForURL(url => url.searchParams.get('replay') === id);
+});
+
+test('the demo can open the saved Mars replay directly from Reports', async ({ page }) => {
+  const id = await savedRunId(page);
+  await page.goto('/sim');
+  await openTab(page, 'reports');
+  await openDemoReplay(page, `${SERVER}/sim?replay=${encodeURIComponent(id)}&tab=sim`);
+  await expect(page.getByRole('status').filter({ hasText: /^Watching a saved run/i })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get('replay')).toBe(id);
 });
 
 for (const look of LOOKS) {
