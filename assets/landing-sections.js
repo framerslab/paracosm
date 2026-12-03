@@ -461,9 +461,13 @@
   var demo = doc.getElementById('lp-demo-dialog');
   if (demoKey && demo) {
     var video = demo.querySelector('video');
+    var poster = video && video.getAttribute('data-poster');
     demoKey.addEventListener('click', function () {
-      if (typeof demo.showModal === 'function') demo.showModal();
-      else if (video) window.location.assign(video.src);
+      if (typeof demo.showModal === 'function') {
+        // Keep the closed player's poster out of the initial page load.
+        if (poster && !video.poster) video.poster = poster;
+        demo.showModal();
+      } else if (video) window.location.assign(video.src);
     });
     demo.addEventListener('close', function () {
       if (video) video.pause();
