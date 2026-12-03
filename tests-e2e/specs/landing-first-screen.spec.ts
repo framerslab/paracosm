@@ -566,6 +566,28 @@ for (const viewport of VIEWPORTS) {
 
 // The header is the one header of every page; tests-e2e/specs/site-header.spec.ts
 // holds its keys to the dashboard's and the docs'.
+test('a phone reload lands at the Privacy link after scrolling away', async ({ browser }) => {
+  const { page, close } = await open(browser, 'light', {
+    base: HOSTED, viewport: { width: 390, height: 844 }, reducedMotion: 'reduce',
+  });
+  try {
+    const privacy = page.locator('#privacy details');
+    const text = privacy.locator('p').first();
+    await page.getByRole('region', { name: 'Analytics choices' })
+      .getByRole('link', { name: 'How each tool works' }).click();
+    await expect(page).toHaveURL(/\/#privacy$/);
+    await expect(text).toBeInViewport();
+
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await expect(text).not.toBeInViewport();
+    await page.reload();
+    await expect(privacy).toHaveJSProperty('open', true);
+    await expect(text).toBeInViewport();
+  } finally {
+    await close();
+  }
+});
+
 test('the header stays one row from 320 to 768 px, with more than one control', async ({ browser }) => {
   for (const look of LOOKS) {
     for (const width of [320, 360, 390, 430, 480, 768]) {

@@ -620,9 +620,10 @@ test('the captioned demo opens on request and returns focus after closing', asyn
   const video = dialog.locator('video');
   try {
     await expect(dialog).toBeHidden();
-    await expect(page.locator('#lp-demo-dialog video')).toHaveJSProperty('poster', '');
+    await expect(page.locator('#lp-demo-dialog video')).toHaveCount(0);
     await openDemo.click();
     await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Close demo', exact: true })).toBeFocused();
     await expect(video).toHaveAttribute('src', '/demo/e2e-2026-12-03.mp4');
     await expect(video).toHaveAttribute('poster', '/demo/e2e-2026-12-03-poster.jpg');
     await expect(video).toHaveAttribute('preload', 'none');
