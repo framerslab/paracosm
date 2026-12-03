@@ -245,11 +245,11 @@ export function HowItWorksCard({ open, onClose, anchor }: HowItWorksCardProps) {
       const target = e.target as Node | null;
       if (!target) return;
       if (cardRef.current?.contains(target) || anchor.current?.contains(target)) return;
-      onClose();
+      closeToKey();
     };
     document.addEventListener('click', onPress, true);
     return () => document.removeEventListener('click', onPress, true);
-  }, [open, sheet, onClose, anchor]);
+  }, [open, sheet, closeToKey, anchor]);
 
   if (!open && !present) return null;
   if (typeof document === 'undefined') return null;
@@ -301,9 +301,14 @@ export function HowItWorksCard({ open, onClose, anchor }: HowItWorksCardProps) {
         style={{ '--card-top': `${place.top}px`, '--sheet-bottom': `${place.bottom}px` } as CSSProperties}
         onKeyDown={modal ? holdFocus : undefined}
       >
+        <header className={styles.head}>
+          <h2 id={titleId} ref={titleRef} tabIndex={-1} className={styles.title} data-text="heading">{HOW_IT_WORKS}</h2>
+          <button ref={closeRef} type="button" className={styles.close} onClick={closeToKey} data-testid="how-it-works-close">
+            {CLOSE}
+          </button>
+        </header>
         {/* The words scroll inside the card's own height; a keyboard reaches them to scroll. */}
         <div ref={bodyRef} className={styles.body} role="group" aria-labelledby={titleId} tabIndex={0} data-testid="how-it-works-body">
-          <h2 id={titleId} ref={titleRef} tabIndex={-1} className={styles.title} data-text="heading">{HOW_IT_WORKS}</h2>
           <ol className={styles.lines}>
             {lines.map((line, i) => {
               const drawing = DRAWINGS[i];
@@ -317,11 +322,6 @@ export function HowItWorksCard({ open, onClose, anchor }: HowItWorksCardProps) {
               );
             })}
           </ol>
-        </div>
-        <div className={styles.foot}>
-          <button ref={closeRef} type="button" className={styles.close} onClick={closeToKey} data-testid="how-it-works-close">
-            {CLOSE}
-          </button>
         </div>
       </div>
     </>,
