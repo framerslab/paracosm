@@ -1,95 +1,305 @@
-import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { expect, test, type FileChooser, type Page } from '@playwright/test';
 import { lookOf, openTab, SERVERS } from '../support/frame.js';
 import { FIGURES, measureText } from '../support/readability.js';
 
 const capture = process.env.STUDIO_AUTHOR_CAPTURE;
 const studio = '/sim?tab=studio';
-const guide = (page: Page) => page.getByRole('region', { name: 'How to author a RunArtifact JSON' });
-const openSettings = (page: Page) => guide(page).getByRole('link', { name: /^Open Settings/ });
-const steps = [
-  'Choose a scenario on Run. Use the Scenario picker or select Write your own.',
-  'Press Start. The run plays on Watch.',
-  'Save the run file. Open the run actions menu and select Save to download the JSON file.',
-  'Open the file in Studio. Select Open a run file and pick the JSON you downloaded.',
-];
+const area = (page: Page) => page.getByRole('region', { name: 'Open a file', exact: true });
+const confirmLoad = /^(Load|Load anyway|Replace current simulation)$/;
+const instruction = 'Drop a saved run or a bundle of runs. Bundles can be up to 10 MB.';
+
+function jsonFile(name: string, buffer: Buffer) {
+  return { name, mimeType: 'application/json', buffer };
+}
+
+function padTo14MB(file: ReturnType<typeof jsonFile>) {
+  const buffer = Buffer.alloc(14 * 1024 * 1024, 32);
+  file.buffer.copy(buffer);
+  return jsonFile(file.name, buffer);
+}
+
+function bundle(count: number) {
+  const fixture = JSON.parse(readFileSync(new URL('../../tests/fixtures/runArtifact-v0.8-bundle.json', import.meta.url), 'utf8'));
+  const artifacts = Array.from({ length: count }, (_, index) => {
+    const run = fixture[index % fixture.length];
+    return { ...run, metadata: { ...run.metadata, runId: `run_studio_${index}` } };
+  });
+  return jsonFile(`bundle-${count}.json`, Buffer.from(JSON.stringify({ bundleId: 'mars-fixture', artifacts })));
+}
+
+async function choose(page: Page, file: Parameters<FileChooser['setFiles']>[0], label = 'Choose a file') {
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    area(page).getByRole('button', { name: label, exact: true }).click(),
+  ]);
+  await chooser.setFiles(file);
+}
+
+const preview = (page: Page) => page.getByRole('dialog', { name: 'Load simulation' });
+const watchHeading = (page: Page) => page.getByRole('main', { name: 'Watch', exact: true })
+  .getByRole('heading', { name: 'Watch', level: 1, exact: true });
+
+const savedRun = readFileSync(new URL('../../tests/fixtures/mars-pair-chat-2026-11-11.json', import.meta.url));
+
+test('a delayed run link cannot change the destination of a Studio preview', async ({ page, baseURL }) => {
+  const linkedRunUrl = new URL('/linked-run.json', baseURL).href;
+  let releaseLink!: () => void;
+  const linkReady = new Promise<void>(resolve => { releaseLink = resolve; });
+  await page.route(linkedRunUrl, async route => {
+    await linkReady;
+    await route.fulfill({ contentType: 'application/json', body: savedRun });
+  });
+  const request = page.waitForRequest(linkedRunUrl);
+  await page.goto(`/sim?tab=reports&load=${encodeURIComponent(linkedRunUrl)}`);
+  await request;
+  await openTab(page, 'studio');
+  await choose(page, jsonFile('studio-run.json', savedRun));
+  await expect(preview(page).getByText('studio-run.json')).toBeVisible();
+  const response = page.waitForResponse(linkedRunUrl);
+  releaseLink();
+  expect((await response).ok()).toBe(true);
+  await expect(page).not.toHaveURL(/[?&]load=/);
+  await expect(preview(page).getByText('studio-run.json')).toBeVisible();
+  await preview(page).getByRole('button', { name: confirmLoad }).click();
+  await expect(watchHeading(page)).toBeFocused();
+});
+
+test('opens a 14 MB saved run on Watch', async ({ page }) => {
+  await page.goto(studio);
+  await choose(page, padTo14MB(jsonFile('large-saved-run.json', savedRun)));
+  await expect(preview(page).getByText('large-saved-run.json')).toBeVisible();
+  await preview(page).getByRole('button', { name: confirmLoad }).click();
+  await expect(watchHeading(page)).toBeFocused();
+});
+
+test('a file drop works with a legacy drag type list', async ({ page }) => {
+  await page.goto(studio);
+  const accepted = await area(page).evaluate((element, text) => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File([text], 'bundle-12.json', { type: 'application/json' }));
+    Object.defineProperty(dataTransfer, 'types', {
+      value: { 0: 'Files', length: 1, contains: (type: string) => type === 'Files' },
+    });
+    const over = new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer });
+    element.dispatchEvent(over);
+    if (over.defaultPrevented) element.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }));
+    return over.defaultPrevented;
+  }, bundle(12).buffer.toString());
+  expect(accepted).toBe(true);
+  await expect(page.getByRole('region', { name: 'Loaded file' })).toContainText('bundle of 12');
+});
+
+const waitingNote = (page: Page) => area(page).getByText('A run opens once the run on screen ends.', { exact: true });
+
+async function routeMarsRuns(page: Page, currentRun: () => { key: string; finished: boolean }) {
+  const { events } = JSON.parse(savedRun.toString());
+  const turns = events.filter((event: { type: string; data: { turn: number } }) =>
+    event.type === 'turn_start' && event.data.turn === 1);
+  const frame = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  await page.route('**/events', route => {
+    const { key, finished } = currentRun();
+    return route.fulfill({
+      contentType: 'text/event-stream',
+      body: [
+        frame('connected', {}),
+        frame('active_scenario', { id: 'mars-genesis', runKey: key }),
+        frame('status', { phase: 'parallel', actors: turns.map((turn: { leader: string }) => ({ name: turn.leader })) }),
+        ...turns.map((turn: unknown) => frame('sim', turn)),
+        ...(finished ? [frame('sim', { type: 'sim_aborted', leader: '', data: { reason: 'user_aborted', completedTurns: 1 } })] : []),
+        frame('replay_done', {}),
+      ].join(''),
+    });
+  });
+}
+
+test('a queued Studio run returns after a second run interrupts confirmation', async ({ page }) => {
+  let run = { key: 'first-mars-run', finished: false };
+  await routeMarsRuns(page, () => run);
+  await page.goto(studio);
+  const waiting = waitingNote(page);
+  const dialog = preview(page);
+  const file = dialog.getByText('waiting-run.json', { exact: true });
+  await expect(waiting).toBeVisible();
+  await choose(page, jsonFile('waiting-run.json', savedRun));
+  await expect(area(page).getByRole('button', { name: 'Choose a file', exact: true })).toBeEnabled();
+  await expect(dialog).toBeHidden();
+
+  run = { ...run, finished: true };
+  await expect(file).toBeVisible();
+
+  run = { key: 'second-mars-run', finished: false };
+  await expect(waiting).toBeVisible();
+  await dialog.getByRole('button', { name: confirmLoad }).click();
+  await expect(dialog).toBeHidden();
+  await expect(waiting).toBeVisible();
+
+  run = { ...run, finished: true };
+  await expect(waiting).toBeHidden();
+  await expect(file).toBeVisible();
+  await dialog.getByRole('button', { name: confirmLoad }).click();
+  await expect(watchHeading(page)).toBeFocused();
+});
+
+for (const newerBundle of [false, true]) {
+  test(newerBundle ? 'a newer bundle replaces the waiting run' : 'the waiting run opens after playback ends', async ({ page }) => {
+    let finished = false;
+    await routeMarsRuns(page, () => ({ key: 'mars-run', finished }));
+    await page.goto(studio);
+    const waiting = waitingNote(page);
+    await expect(waiting).toBeVisible();
+    await choose(page, jsonFile('waiting-run.json', savedRun));
+    await expect(area(page).getByRole('button', { name: 'Choose a file', exact: true })).toBeEnabled();
+    await expect(preview(page)).toBeHidden();
+
+    if (newerBundle) {
+      await choose(page, bundle(12));
+      await page.getByRole('button', { name: 'Drop another', exact: true }).click();
+    }
+    finished = true;
+    await expect(waiting).toBeHidden();
+    if (newerBundle) {
+      await expect(preview(page)).toBeHidden();
+    } else {
+      await expect(preview(page).getByText('waiting-run.json')).toBeVisible();
+    }
+  });
+}
 
 for (const width of [390, 1440]) {
   for (const look of ['light', 'dark'] as const) {
     test.describe(`Studio Author at ${width} px in the ${look} look`, () => {
       test.use({ viewport: { width, height: 900 }, colorScheme: look, reducedMotion: 'reduce' });
 
-      test('opens Settings in the dashboard and focuses its heading', async ({ page }) => {
+      test('shows one readable file area in the frame', async ({ page }) => {
         await page.goto(studio);
-        const key = openSettings(page);
-        await expect(key).toHaveAttribute('href', '?tab=settings');
-        const documentBefore = await page.evaluateHandle(() => document);
-        await key.click();
-        await expect(page).toHaveURL('/sim?tab=settings');
-        const settings = page.getByRole('main', { name: 'Settings', exact: true });
-        const heading = settings.getByRole('heading', { name: 'Settings', level: 1, exact: true });
-        await expect(heading).toBeVisible();
-        await expect(heading).toBeFocused();
-        await expect(settings.getByRole('tab', { name: 'Settings', exact: true })).toHaveAttribute('aria-selected', 'true');
-        expect(await documentBefore.evaluate(previous => previous === document)).toBe(true);
-        await documentBefore.dispose();
-      });
+        const main = page.getByRole('main', { name: 'Studio', exact: true });
+        const box = area(page);
+        const line = box.getByText(instruction, { exact: true });
+        const key = box.getByRole('button', { name: 'Choose a file', exact: true });
+        await expect(line).toBeVisible();
+        await expect(main.getByRole('tab', { name: 'Author' })).toHaveAttribute('aria-selected', 'true');
+        await expect(main.getByRole('tab', { name: 'Branches' })).toBeVisible();
+        await expect(main.getByRole('region', { name: 'How to author a RunArtifact JSON' })).toHaveCount(0);
+        await expect(main.getByRole('link', { name: /Open Settings|Read the cookbook|Browse example scenarios/i })).toHaveCount(0);
+        await expect(main.getByRole('button', { name: /Open a run file|Drop a paracosm RunArtifact JSON/ })).toHaveCount(0);
+        await expect(box.locator('input[type="file"]')).toHaveAttribute('accept', '.json');
 
-      test('draws a readable Open Settings key', async ({ page }) => {
-        await page.goto(studio);
-        const key = openSettings(page);
-        await expect(key).toBeVisible();
         expect((await lookOf(page)).scheme).toBe(look);
-        const [label] = await measureText(page, key, { unroundedContrast: true });
-        expect(label?.ratio, 'text contrast').toBeGreaterThanOrEqual(FIGURES.otherRatio);
-        expect(label?.px, 'text size in px').toBeGreaterThanOrEqual(FIGURES.otherPx);
-        expect((await key.boundingBox())?.height, 'key height in px').toBeGreaterThanOrEqual(FIGURES.phoneTarget);
-        await expect(key).toHaveAccessibleName('Open Settings');
+        const light = look === 'light';
+        await expect(line).toHaveCSS('color', light ? 'rgb(26, 18, 8)' : 'rgb(245, 240, 228)');
+        const [body] = await measureText(page, line, { unroundedContrast: true });
+        expect(body?.ratio).toBeGreaterThanOrEqual(12);
+        await expect(box).toHaveCSS('background-color', light ? 'rgb(243, 234, 218)' : 'rgb(20, 17, 14)');
+        await expect(box).toHaveCSS('border-top-style', 'dashed');
+        await expect(box).toHaveCSS('border-top-color', light ? 'rgb(106, 92, 68)' : 'rgb(168, 152, 120)');
+        const target = (await key.boundingBox())!;
+        expect(target.height).toBeGreaterThanOrEqual(FIGURES.phoneTarget);
+        expect(target.width).toBeGreaterThanOrEqual(160);
+        const header = (await page.locator('#root .sh-bar[data-measured]').boundingBox())!;
+        const content = (await page.locator('#tabpanel-studio').boundingBox())!;
+        expect(content.x).toBeGreaterThanOrEqual(header.x - 1);
+        expect(content.x + content.width).toBeLessThanOrEqual(header.x + header.width + 1);
+
+        const before = await box.boundingBox();
+        const transfer = await page.evaluateHandle(() => {
+          const data = new DataTransfer();
+          data.items.add(new File(['{}'], 'drag.json', { type: 'application/json' }));
+          return data;
+        });
+        await box.dispatchEvent('dragover', { dataTransfer: transfer });
+        await expect(box.getByText('Drop to open', { exact: true })).toBeVisible();
+        await expect(box).toHaveCSS('border-top-color', light ? 'rgb(107, 71, 0)' : 'rgb(232, 180, 74)');
+        expect(await box.boundingBox()).toEqual(before);
+        await transfer.dispose();
       });
 
-      test('names the controls for opening a saved run', async ({ page }, testInfo) => {
+      test('opens a run saved from Watch and focuses its heading', async ({ page }, testInfo) => {
         await page.goto(SERVERS.replay + studio);
-        await expect.soft(guide(page).getByRole('listitem')).toHaveText(steps);
-        await expect(page.getByRole('button', { name: 'Open a run file', exact: true })).toBeVisible();
-        await openTab(page, 'quickstart');
-        const run = page.getByRole('main', { name: 'Run', exact: true });
-        const picker = width < 600
-          ? run.getByRole('combobox', { name: 'Scenario', exact: true })
-          : run.getByRole('button', { name: /^Scenario: / });
-        await expect(picker).toBeVisible();
-        await expect(run.getByRole('button', { name: 'Write your own', exact: true })).toBeVisible();
-        await expect(run.getByRole('button', { name: /^Start\b/ })).toBeVisible();
-
-        // Use a completed Mars Genesis run from the shared-run fixture.
         await openTab(page, 'library');
         await page.getByRole('region', { name: 'Saved runs' })
           .getByRole('link', { name: /(?=.*Aria Chen)(?=.*Dietrich Voss)(?=.*Mars Genesis)/i }).click();
-        await expect(page.getByRole('main', { name: 'Watch', exact: true })).toBeVisible();
-        const status = page.getByRole('region', { name: 'Run status', exact: true });
-        await expect(status.getByRole('status', { name: /^Simulation status: Complete/ })).toBeVisible();
+        const watch = page.getByRole('main', { name: 'Watch', exact: true });
+        await expect(watch).toBeVisible();
+        await expect(page.getByRole('region', { name: 'Run status', exact: true })
+          .getByRole('status', { name: /^Simulation status: Complete/ })).toBeVisible();
         await page.getByRole('button', { name: 'Open run actions menu', exact: true }).click();
         const [download] = await Promise.all([
           page.waitForEvent('download'),
           page.getByRole('menuitem', { name: 'Save', exact: true }).click(),
         ]);
-        const filename = download.suggestedFilename();
-        expect(filename).toMatch(/\.json$/);
-        const runFile = testInfo.outputPath(filename);
+        const runFile = testInfo.outputPath(download.suggestedFilename());
         await download.saveAs(runFile);
+
         await openTab(page, 'studio');
-        const [chooser] = await Promise.all([
-          page.waitForEvent('filechooser'),
-          page.getByRole('button', { name: 'Open a run file', exact: true }).click(),
-        ]);
-        await chooser.setFiles(runFile);
-        await expect(page.getByRole('dialog', { name: 'Load simulation' })).toBeVisible();
+        await choose(page, runFile);
+        await expect(area(page).getByRole('status')).toHaveText('Opening the run on Watch…');
+        const preview = page.getByRole('dialog', { name: 'Load simulation' });
+        await preview.getByRole('button', { name: confirmLoad }).click();
+        await expect(preview).toBeHidden();
+        await expect(watch.getByRole('heading', { name: 'Watch', level: 1, exact: true })).toBeFocused();
+        await expect(page.getByRole('region', { name: 'Run status', exact: true })
+          .getByRole('status', { name: /^Simulation status: Complete/ })).toBeVisible();
       });
 
-      test('captures the Author guide @studio-author-picture', async ({ page }) => {
+      test('opens a bundle of 12 runs in Studio and focuses its loaded bar', async ({ page }) => {
+        await page.goto(studio);
+        await choose(page, bundle(12));
+        const loaded = page.getByRole('region', { name: 'Loaded file', exact: true });
+        await expect(loaded).toBeFocused();
+        await expect(loaded.getByRole('status')).toHaveText('Opening the bundle of 12 runs in Studio…');
+        await expect(loaded).toContainText('bundle-12.json · bundle of 12');
+        await expect(page.getByRole('button', { name: 'Promote bundle (12)' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Compare bundle' })).toBeVisible();
+        const author = page.getByRole('tab', { name: 'Author', exact: true });
+        const branches = page.getByRole('tab', { name: 'Branches', exact: true });
+        await author.press('ArrowRight');
+        await expect(branches).toBeFocused();
+        await branches.press('ArrowLeft');
+        await expect(author).toBeFocused();
+      });
+
+      test('names each refusal and lets the visitor pick again', async ({ page }) => {
+        await page.goto(studio);
+        const cases = [
+          [jsonFile('notes.json', Buffer.from('These are notes.')), 'This file is not JSON.'],
+          [jsonFile('mars.json', readFileSync(new URL('../../scenarios/mars.json', import.meta.url))), 'This JSON is not a run or a bundle of runs.'],
+          [bundle(64), 'A bundle holds 50 runs at most; this one holds 64.'],
+          [padTo14MB(bundle(12)), 'This file is 14 MB; the most is 10 MB.'],
+        ] as const;
+        for (const [index, [file, reason]] of cases.entries()) {
+          await choose(page, file, index === 0 ? 'Choose a file' : 'Choose another file');
+          await expect(area(page).getByRole('status')).toHaveText(`⚠ ${reason}`);
+          await expect(area(page).getByRole('button', { name: 'Choose another file', exact: true })).toBeEnabled();
+        }
+        await choose(page, bundle(12), 'Choose another file');
+        await expect(page.getByRole('button', { name: 'Promote bundle (12)' })).toBeVisible();
+      });
+
+      test('captures Studio Author @studio-author-picture', async ({ page }) => {
         test.skip(!capture, 'Capture workflow only');
         await page.goto(studio);
+        await expect(capture === 'before'
+          ? page.getByRole('region', { name: 'How to author a RunArtifact JSON' })
+          : area(page)).toBeVisible();
         await page.evaluate(() => document.fonts.ready);
-        await guide(page).screenshot({ path: `test-pictures/studio-author/${capture}-${width}-${look}.png` });
+        await page.screenshot({ path: `test-pictures/studio-author/${capture}-${width}-${look}.png` });
       });
     });
   }
+}
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`Studio Author fits 320 px in the ${colorScheme} look`, async ({ browser }) => {
+    const page = await browser.newPage({ viewport: { width: 320, height: 780 }, colorScheme });
+    try {
+      await page.goto(SERVERS.dashboard + studio);
+      await expect(area(page).getByRole('button', { name: 'Choose a file', exact: true })).toBeVisible();
+      const overflowing = await page.locator('html, body, #root, main, #tabpanel-studio')
+        .evaluateAll(elements => elements.filter(el => el.scrollWidth > el.clientWidth).map(el => el.tagName));
+      expect(overflowing).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
 }

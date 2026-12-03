@@ -133,7 +133,7 @@ async function startPairRun(page: Page): Promise<void> {
 async function loadSavedRun(page: Page): Promise<void> {
   await openTab(page, 'studio');
   const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Open a run file', exact: true }).click();
+  await page.getByRole('button', { name: 'Choose a file', exact: true }).click();
   await (await chooser).setFiles(savedRun());
   await page.getByRole('button', { name: /^(Load|Replace current simulation)$/ }).click();
 }

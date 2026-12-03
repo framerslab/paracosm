@@ -205,7 +205,7 @@ test.describe('after a load link is cancelled', () => {
     };
     await openTab(page, 'studio');
     const chooser = page.waitForEvent('filechooser');
-    await page.getByRole('button', { name: 'Open a run file', exact: true }).click();
+    await page.getByRole('button', { name: 'Choose a file', exact: true }).click();
     await (await chooser).setFiles({ name: 'own-run.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(ownRun)) });
 
     // The link's autoload=1 was for the link's file, which the visitor

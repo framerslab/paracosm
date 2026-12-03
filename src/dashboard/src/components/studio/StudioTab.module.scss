@@ -1,42 +1,12 @@
-@use '../../theme/typography' as typo;
-
 .tab {
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  padding: 1.5rem;
-  height: 100%;
-  overflow: auto;
-}
-
-.dropZone {
-  border: 2px dashed var(--border, #444);
-  border-radius: 8px;
-  padding: 3rem;
-  text-align: center;
-  cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease;
-  background: var(--surface-2, rgba(255, 255, 255, 0.02));
-}
-
-.dropZoneActive {
-  border-color: var(--accent, #4fb1ff);
-  background: var(--surface-3, rgba(79, 177, 255, 0.08));
-}
-
-.dropZoneError {
-  border-color: var(--danger, #e57373);
-  background: rgba(229, 115, 115, 0.06);
-}
-
-.dropZoneHint {
-  color: var(--text-dim, #888);
-  font-size: var(--font-lg);
-  margin-top: 0.5rem;
-}
-
-.fileInput {
-  display: none;
+  min-inline-size: 0;
+  min-block-size: 0;
+  flex: 1;
+  padding-block: 20px 24px;
+  overflow-y: auto;
 }
 
 .errorBanner {
@@ -47,16 +17,17 @@
   color: var(--danger, #e57373);
 }
 
-.errorHint {
-  font-size: var(--font-lg);
-  color: var(--text-dim, #888);
-  margin-top: 0.25rem;
+.tabKey[aria-selected='true'] {
+  box-shadow: inset 0 calc(-1 * var(--mark-underline)) 0 var(--amber);
 }
 
 .loadedBar {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: var(--frame-gap);
+  overflow-wrap: anywhere;
   padding: 0.5rem 0.75rem;
   border-radius: 4px;
   background: var(--surface-2);
@@ -111,7 +82,7 @@
 
 .bundleGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   gap: 1rem;
 }
 
@@ -164,169 +135,4 @@
   border: 1px solid var(--border);
   border-radius: 4px;
   margin-bottom: 1rem;
-}
-
-.guide {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  padding: 1.25rem 1.5rem;
-  border: 1px solid var(--border, #2a2a2a);
-  border-radius: 8px;
-  background: var(--surface-2, rgba(255, 255, 255, 0.02));
-}
-
-.guideHead {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-}
-
-// "How to get a RunArtifact JSON" — preserve casing.
-.guideTitle {
-  @include typo.panel-title;
-  margin: 0;
-  text-transform: none;
-  letter-spacing: 0.4px;
-}
-
-.guideSub {
-  margin: 0;
-  font-size: var(--font-lg);
-  color: var(--text-dim, #888);
-  line-height: 1.5;
-
-  code {
-    font-family: var(--mono, ui-monospace, monospace);
-    font-size: 0.85em;
-    padding: 0.1em 0.35em;
-    border-radius: 3px;
-    background: var(--surface-3, rgba(255, 255, 255, 0.06));
-  }
-}
-
-.guideSteps {
-  margin: 0;
-  padding-left: 1.25rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.55rem;
-  font-size: var(--font-lg);
-  line-height: 1.55;
-
-  code {
-    font-family: var(--mono, ui-monospace, monospace);
-    font-size: 0.85em;
-    padding: 0.1em 0.35em;
-    border-radius: 3px;
-    background: var(--surface-3, rgba(255, 255, 255, 0.06));
-    color: var(--text, inherit);
-  }
-}
-
-.guideCtaRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.guideCtaSecondary {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.5rem 1rem;
-  border-radius: 4px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  color: inherit;
-  font-size: var(--font-lg);
-  text-decoration: none;
-  transition: border-color 0.15s ease;
-
-  &:hover {
-    border-color: var(--accent, #4fb1ff);
-  }
-}
-
-.settingsKey {
-  min-block-size: 44px;
-  border-color: var(--edge-control);
-  background: var(--bg-card);
-  color: var(--text-1);
-  font-size: var(--font-xl);
-
-  &:hover {
-    border-color: var(--text-1);
-  }
-}
-
-.guideExample {
-  border-top: 1px solid var(--border, #2a2a2a);
-  padding-top: 0.75rem;
-
-  summary {
-    cursor: pointer;
-    font-size: var(--font-lg);
-    font-weight: 600;
-    user-select: none;
-    list-style: revert;
-  }
-
-  summary:hover {
-    color: var(--accent, #4fb1ff);
-  }
-}
-
-.guideExampleCode {
-  margin: 0.75rem 0 0.5rem;
-  padding: 0.75rem;
-  border-radius: 4px;
-  background: var(--bg-card, rgba(0, 0, 0, 0.25));
-  border: 1px solid var(--border, #2a2a2a);
-  font-family: var(--mono, ui-monospace, monospace);
-  font-size: var(--font-sm);
-  line-height: 1.5;
-  overflow-x: auto;
-  max-height: 320px;
-
-  code {
-    background: none;
-    padding: 0;
-    color: var(--text, inherit);
-  }
-}
-
-.guideExampleNote {
-  margin: 0.5rem 0 0;
-  font-size: var(--font-sm);
-  color: var(--text-dim, #888);
-  line-height: 1.5;
-
-  code {
-    font-family: var(--mono, ui-monospace, monospace);
-    font-size: 0.85em;
-    padding: 0.1em 0.35em;
-    border-radius: 3px;
-    background: var(--surface-3, rgba(255, 255, 255, 0.06));
-  }
-}
-
-.openRunFile {
-  color: var(--text-1);
-  font: 400 var(--font-read)/1.4 var(--sans);
-
-  p { margin: var(--frame-gap) 0 0; }
-
-  button {
-    min-height: var(--frame-target-size);
-    padding-inline: var(--frame-gap);
-    border: var(--frame-rule-width) solid var(--edge-control);
-    border-radius: var(--radius-md);
-    background: var(--bg-deep);
-    color: var(--text-1);
-    font: inherit;
-    cursor: pointer;
-
-    &:hover { border-color: var(--amber); }
-    &:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
-  }
 }

@@ -29,6 +29,7 @@ const sampleMetadata: PreviewMetadata = {
   fileSize: '142 KB',
 };
 
+const sampleFile = new File([], 'sample.json');
 const sampleData: unknown = { events: [], schemaVersion: 2 };
 
 const canonicalFixture = {
@@ -253,7 +254,7 @@ test('reducePreviewState: idle + open-started -> parsing', () => {
 test('reducePreviewState: parsing + open-succeeded -> preview with metadata + data', () => {
   const next = reducePreviewState(
     { kind: 'parsing' },
-    { type: 'open-succeeded', metadata: sampleMetadata, data: sampleData },
+    { type: 'open-succeeded', metadata: sampleMetadata, data: sampleData, file: sampleFile },
   );
   assert.equal(next.kind, 'preview');
   if (next.kind === 'preview') {
@@ -275,6 +276,7 @@ test('reducePreviewState: preview + cancel -> idle', () => {
     kind: 'preview',
     metadata: sampleMetadata,
     data: sampleData,
+    file: sampleFile,
   };
   const next = reducePreviewState(previewState, { type: 'cancel' });
   assert.equal(next.kind, 'idle');
@@ -285,6 +287,7 @@ test('reducePreviewState: preview + confirm -> dispatching carrying data', () =>
     kind: 'preview',
     metadata: sampleMetadata,
     data: sampleData,
+    file: sampleFile,
   };
   const next = reducePreviewState(previewState, { type: 'confirm' });
   assert.equal(next.kind, 'dispatching');
@@ -306,6 +309,7 @@ test('reducePreviewState: open-started while in preview is rejected (no-op to id
     kind: 'preview',
     metadata: sampleMetadata,
     data: sampleData,
+    file: sampleFile,
   };
   const next = reducePreviewState(previewState, { type: 'open-started' });
   assert.equal(next.kind, 'preview', 'state unchanged');
