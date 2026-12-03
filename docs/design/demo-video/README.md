@@ -50,6 +50,10 @@ The hero loop keeps What-if, Run, Watch, Reports and Fork. The title and end car
 
 The recording fills the top 620 px of the frame and the captions sit in a 100 px band below it, so a caption never covers the control in use. Each component has one caption line in Inter at 30 px, #f5f0e4 on #0a0806 (the site's dark tokens, 17.6:1). Each component name appears in the band and in the chapter track. A sped-up span carries its playback speed in the band. Page loads and dismissed overlays are cut.
 
+## The current cut
+
+[Full demo](https://paracosm.agentos.sh/demo/e2e-2026-12-03.mp4) (48 seconds) and [hero loop](https://paracosm.agentos.sh/demo/e2e-2026-12-03-hero.mp4) (21 seconds). Both have captions and chapters. Open the full player from **Use it today** on the landing page.
+
 ## The first cut
 
 The pictures here are from the first cut, recorded from the live site on 2 December 2026 by [run 46870776354](https://github.com/framerslab/paracosm/actions/runs/46870776354), before the own-scenario compile on Run and the Watch comparison of colonies and verdicts shipped. The host took a new run, so the cut shows a live pair run of Mars Genesis.
