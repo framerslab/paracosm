@@ -28,11 +28,22 @@ interface PairVerdictProps {
   onAllTurns: () => void;
 }
 
+/**
+ * True for a pair's verdict: `mode` is "pair", or `mode` is absent (a
+ * verdict recorded before verdicts named their mode) and `winner` is "A",
+ * "B" or "tie". A single run's verdict without `mode` that carries one of
+ * those winners reads as a pair's, so a caller checks the run's leaders too.
+ */
 export function isPairVerdict(verdict: Record<string, unknown> | null | undefined): boolean {
   return verdict?.mode === 'pair' || verdict?.mode === undefined &&
     (verdict?.winner === 'A' || verdict?.winner === 'B' || verdict?.winner === 'tie');
 }
 
+/**
+ * The verdict's outcome line: "A tie." on a tie; otherwise "<name> wins.",
+ * with the name from the verdict's `winnerName`, then the winning place's
+ * name in `names` (place 2 for winner "B", place 1 otherwise), then "The winner".
+ */
 export function pairOutcome(verdict: Record<string, unknown>, names?: readonly [string, string]): string {
   if (verdict.winner === 'tie') return 'A tie.';
   const name = typeof verdict.winnerName === 'string' && verdict.winnerName.trim();
@@ -79,6 +90,15 @@ function Comparison({ title, names, authoredNames, rows, scored = false }: {
   );
 }
 
+/**
+ * A pair's verdict at the end of Watch. With `pending`, it says the verdict
+ * is on its way and shows nothing else. Otherwise it shows the outcome and
+ * the fiction note, and for a judged verdict (winner "A", "B" or "tie") the
+ * headline, the split with its deciding turn (shown when it is a whole turn
+ * from 1 to `turns`), the scores and the judge's model; an unjudged run shows
+ * `lastFigures`. `grid` and `figures` render beside it, and "Read all N turns
+ * at once" appears once `arrived` is 2 or more.
+ */
 export function PairVerdict({ verdict, names, authoredNames, fictionNote, turns, arrived, lastFigures, grid, figures, pending, onReport, onAllTurns }: PairVerdictProps) {
   const [open, setOpen] = useState(false);
   const [copyResult, setCopyResult] = useState<'copied' | 'refused' | null>(null);
