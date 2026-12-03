@@ -203,9 +203,9 @@ for (const width of [390, 1440]) {
         await dismissEachWay(page, toolbox.getByRole('button', { name: /^Actors: / }),
           page.getByRole('dialog', { name: 'Choose actors' }), 'Close');
         await expect(toolbox).toBeVisible();
+        const openGroups = toolbox.getByRole('button', { name: 'Open all groups', exact: true });
+        if (await openGroups.isVisible() && await openGroups.isEnabled()) await openGroups.click();
         const row = toolbox.locator('[data-tool-row]').first().getByRole('button');
-        await expect(row).toBeAttached();
-        if (!(await row.isVisible())) await toolbox.locator('summary').first().click();
         await dismissEachWay(page, row, page.getByRole('dialog', { name: /forged tool \d+$/ }), 'Close the trace');
       });
 
