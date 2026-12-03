@@ -20,7 +20,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FPS, GIF_FPS, GIF_WIDTH, LIMITS, VIDEO_HEIGHT, WIDTH, chaptersVtt, planFitted, webVtt } from './demo-plan.mjs';
+import { FPS, GIF_FPS, GIF_WIDTH, LIMITS, VIDEO_HEIGHT, WIDTH, chaptersVtt, planFitted, recordingOffset, webVtt } from './demo-plan.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -52,6 +52,12 @@ if (existsSync(OUT)) {
   }
 }
 const record = JSON.parse(readFileSync(path.join(IN, 'segments.json'), 'utf8'));
+const pixels = execFileSync('ffmpeg', [
+  '-v', 'error', '-t', '5', '-i', raw,
+  '-vf', `crop=2:2,scale=1:1,format=rgb24,fps=${FPS}`, '-an', '-f', 'rawvideo', 'pipe:1',
+]);
+const clockOffset = recordingOffset(pixels, record.syncMs);
+log(`video clock offset: ${clockOffset.toFixed(3)}s`);
 const [{ bundle }, { renderMedia, renderStill, selectComposition }] = await Promise.all([
   import('@remotion/bundler'),
   import('@remotion/renderer'),
@@ -81,7 +87,7 @@ function cutComponent(component) {
   });
   const joined = `${pieces.map((_, i) => `[p${i}]`).join('')}concat=n=${pieces.length}:v=1:a=0[body]`;
   ffmpeg([
-    '-ss', start.toFixed(3), '-t', (pieces.at(-1).srcEnd - start + 0.1).toFixed(3), '-i', raw,
+    '-ss', (start + clockOffset).toFixed(3), '-t', (pieces.at(-1).srcEnd - start + 0.1).toFixed(3), '-i', raw,
     '-filter_complex', `${chains.join(';')};${joined}`,
     '-map', '[body]', '-r', String(FPS),
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '14', '-pix_fmt', 'yuv420p', '-an',

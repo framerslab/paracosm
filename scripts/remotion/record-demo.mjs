@@ -32,9 +32,11 @@ const VIEW = { width: 1280, height: 620 };
 const RUN_CAP_MS = Number(process.env.DEMO_RUN_CAP_MS || 9 * 60_000);
 
 /** The what-if typed into the landing page. Over 200 characters, the size the demo compiles. */
-const WHAT_IF = 'What if a port city of 400,000 closes its harbour for a week after a chemical spill? '
+const DRAFT = 'What if a port city of 400,000 closes its harbour for a week after a chemical spill? '
   + 'The mayor must choose: close it fully, reopen one terminal for food and fuel, or send ships to a rival port. '
-  + 'The port authority has to keep food and fuel moving while protecting dock workers and nearby residents.';
+  + 'The port authority has to keep food and fuel moving';
+const FINISH_BRIEF = ' while protecting dock workers and nearby residents.';
+const WHAT_IF = DRAFT + FINISH_BRIEF;
 
 mkdirSync(OUT, { recursive: true });
 const videoDir = path.join(OUT, 'video');
@@ -154,6 +156,13 @@ async function openTab(label) {
   await press(page.getByRole('menu', { name: 'Sections', exact: true }).getByRole('menuitem', { name: new RegExp(`^${label}\\b`, 'i') }));
 }
 
+// Anchor the edit marks to a frame in Playwright's video, whose clock starts at its first paint.
+await page.setContent('<body style="background: #000"></body>');
+await hold(600);
+const syncMs = now();
+await page.evaluate(() => { document.body.style.background = '#ff00ff'; });
+await hold(500);
+
 // ── 1. Landing page ──────────────────────────────────────────────────────
 await step('load-landing', 'cut', async () => {
   await page.goto(`${HOST}/`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
@@ -170,7 +179,7 @@ await step('load-landing', 'cut', async () => {
 await step('carry-brief', 'cut', async () => {
   const field = page.getByRole('textbox', { name: 'Your what-if' });
   await bringIntoView(field);
-  await field.fill(WHAT_IF);
+  await field.fill(DRAFT);
   await press(page.getByRole('button', { name: 'Run this what-if', exact: true }));
 });
 
@@ -198,8 +207,10 @@ await step('open-write', 'cut', async () => {
 
 const writeAt = now();
 await step('write', 'show', async () => {
-  if ((await brief.inputValue()).trim() !== WHAT_IF) throw new Error('the landing brief did not carry over to Run');
-  await hold(1050);
+  if ((await brief.inputValue()).trim() !== DRAFT) throw new Error('the landing brief did not carry over to Run');
+  await brief.press('Control+End');
+  await page.keyboard.type(FINISH_BRIEF, { delay: 15 });
+  await hold(400);
   await press(compile);
 });
 
@@ -224,6 +235,8 @@ await step('read', 'show', async () => {
   await holdUntil(writeAt + 6850);
 });
 
+await hold(400);
+
 await step('ready-run', 'cut', async () => {
   const clear = page.getByRole('button', { name: 'Clear your draft', exact: true });
   if (await visible(clear)) await press(clear);
@@ -237,6 +250,7 @@ await step('ready-run', 'cut', async () => {
   await bringIntoView(page.getByRole('region', { name: 'Leaders', exact: true }));
 });
 
+await hold(300);
 const runAt = now();
 await step('leaders', 'show', async () => {
   const leaders = page.getByRole('region', { name: 'Leaders', exact: true });
@@ -255,6 +269,8 @@ await step('start', 'show', async () => {
   }
   await holdUntil(runAt + 6850);
 });
+
+await hold(400);
 
 // A new run when the host takes one, else the saved run it offers.
 await step('run-begins', 'wait', async () => {
@@ -317,6 +333,8 @@ await step('grid', 'show', async () => {
   await holdUntil(watchAt + 6850);
 });
 
+await hold(400);
+
 // ── 4. Reports ───────────────────────────────────────────────────────────
 const sections = page.getByRole('navigation', { name: 'Report sections', exact: true });
 await step('open-reports', 'cut', async () => {
@@ -339,6 +357,8 @@ await step('reports', 'show', async () => {
   }
   await holdUntil(at + 6850);
 });
+
+await hold(400);
 
 // ── 5. Replay a turn and open its fork ────────────────────────────────────
 const line = page.getByRole('slider', { name: 'Run line', exact: true }).first();
@@ -391,7 +411,7 @@ if (!rawVideo || !existsSync(rawVideo)) {
 renameSync(rawVideo, path.join(OUT, 'raw.webm'));
 rmSync(videoDir, { recursive: true, force: true });
 
-const record = { host: HOST, view: VIEW, whatIf: WHAT_IF, recordedAt: new Date().toISOString(), ...shown, segments };
+const record = { host: HOST, view: VIEW, syncMs, whatIf: WHAT_IF, recordedAt: new Date().toISOString(), ...shown, segments };
 writeFileSync(path.join(OUT, 'segments.json'), `${JSON.stringify(record, null, 2)}\n`);
 log(`mode ${shown.mode}; ${segments.filter((s) => s.ok).length} of ${segments.length} steps recorded`);
 log(`wrote ${path.join(OUT, 'raw.webm')} and segments.json`);

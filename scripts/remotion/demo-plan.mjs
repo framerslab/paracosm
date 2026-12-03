@@ -17,24 +17,24 @@ const MAX_HOLD = 90;
 export const COMPONENTS = [
   {
     id: 'write', name: 'Write your own what-if',
-    caption: 'Compile your brief into a scenario with actors, choices and turns.',
-    spans: ['write', 'compile', 'read'], focus: { x: 49, y: 35, zoom: 1.16 }, frames: 334,
+    caption: 'Write a brief and compile it into a scenario you can run.',
+    spans: ['write', 'compile', 'read'], focus: { x: 12, y: 35, zoom: 1.08 }, frames: 334,
   },
   {
     id: 'run', name: 'Run with its leaders',
     caption: 'Mars Genesis gives each colony a leader. See who leads before you start.',
     replayCaption: 'Mars Genesis gives each colony a leader. Read their profiles before opening the replay.',
-    spans: ['leaders', 'start'], focus: { x: 40, y: 64, zoom: 1.12 }, frames: 334,
+    spans: ['leaders', 'start'], focus: { x: 8, y: 64, zoom: 1.07 }, frames: 334,
   },
   {
     id: 'watch', name: 'Watch the run play',
     caption: 'Step through decisions and see how they change each colony on the map.',
-    spans: ['watch-live', 'watch', 'grid'], focus: { x: 50, y: 60, zoom: 1.1 }, frames: 334,
+    spans: ['watch-live', 'watch', 'grid'], focus: { x: 12, y: 60, zoom: 1.04 }, frames: 334,
   },
   {
     id: 'reports', name: 'Reports and the verdict',
     caption: 'Compare the leaders’ results and read the verdict that explains the outcome.',
-    spans: ['reports'], focus: { x: 47, y: 45, zoom: 1.14 }, frames: 333,
+    spans: ['reports'], focus: { x: 8, y: 45, zoom: 1.08 }, frames: 333,
   },
   {
     id: 'fork', name: 'Fork and replay',
@@ -48,6 +48,17 @@ export const CUT_COMPONENTS = {
   full: COMPONENTS,
   hero: COMPONENTS.filter(({ id }) => id === 'watch' || id === 'reports'),
 };
+
+/** Converts recorder time to video time using the first magenta frame. */
+export function recordingOffset(pixels, syncMs) {
+  if (!Number.isFinite(syncMs)) throw new Error('the recording has no sync marker time');
+  for (let i = 0; i + 2 < pixels.length; i += 3) {
+    if (pixels[i] > 190 && pixels[i + 1] < 50 && pixels[i + 2] > 190) {
+      return i / 3 / FPS - syncMs / 1000;
+    }
+  }
+  throw new Error('the video has no magenta sync marker');
+}
 
 function planComponent(record, spec, from) {
   const optional = new Set(record.mode === 'replay' ? ['watch-live'] : []);
