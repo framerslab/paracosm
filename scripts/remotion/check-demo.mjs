@@ -22,6 +22,8 @@ const fail = (line) => { failures.push(line); console.log(`FAIL ${line}`); };
 const pass = (line) => console.log(`ok   ${line}`);
 
 const manifest = JSON.parse(readFileSync(path.join(DIST, 'manifest.json'), 'utf8'));
+const record = JSON.parse(readFileSync(path.join(DIST, 'segments.json'), 'utf8'));
+if (!record.forkLeaderSelected) fail('full: the recorder did not select a leader in the fork dialog');
 console.log(`mode ${manifest.mode}, recorded ${manifest.recordedAt}`);
 for (const problem of manifest.problems) console.log(`note ${problem}`);
 
