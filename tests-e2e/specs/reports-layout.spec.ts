@@ -28,6 +28,27 @@ for (const viewport of sizes) {
 
         if (before) await report.evaluate(node => node.scrollTo({ top: 0, behavior: 'instant' }));
         else await expect.poll(() => report.evaluate(node => node.scrollTop)).toBe(0);
+        if (!before) {
+          const head = report.locator('header').first();
+          const picker = head.getByRole('button', { name: 'Run', exact: true });
+          const download = head.getByRole('button', { name: 'Download the report' });
+          await expect.soft(head).toBeVisible();
+          const widths = await head.evaluate(node => ({ width: node.clientWidth, content: node.scrollWidth }));
+          expect.soft(widths.content, 'the entire report head fits its column').toBe(widths.width);
+          await expect(picker).toBeVisible();
+          await picker.click();
+          const savedRun = head.getByRole('link', { name: /Aria Chen and Dietrich Voss/ });
+          await expect(savedRun).toBeVisible();
+          const column = (await report.boundingBox())!;
+          for (const control of [picker, download, savedRun]) {
+            const box = (await control.boundingBox())!;
+            expect.soft(box.x).toBeGreaterThanOrEqual(column.x - 1);
+            expect.soft(box.x + box.width).toBeLessThanOrEqual(column.x + column.width + 1);
+          }
+          await savedRun.press('Escape');
+          await expect(picker).toBeFocused();
+        }
+
         await page.screenshot({
           path: `test-pictures/reports-layout/${viewport.width}-${look}.png`,
           animations: 'disabled',
