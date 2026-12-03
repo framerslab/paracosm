@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { createCostTracker } from '../economics/cost-tracker.js';
 
 const modelConfig = {
-  commander: 'claude-sonnet-4-6',
-  departments: 'claude-sonnet-4-6',
-  judge: 'claude-haiku-4-5-20251001',
-  director: 'claude-sonnet-4-6',
-  agentReactions: 'claude-haiku-4-5-20251001',
+  commander: 'claude-sonnet-5-5',
+  departments: 'claude-sonnet-5-5',
+  judge: 'claude-haiku-5-5',
+  director: 'claude-sonnet-5-5',
+  agentReactions: 'claude-haiku-5-5',
 };
 
 test('recordSchemaAttempt aggregates per-schema counts', () => {

@@ -36,10 +36,14 @@ export const MODEL_PRICING: Record<string, ModelRate> = {
   'gpt-5.4-nano':              { input: 0.20, output: 1.25 },
   'gpt-4o':                    { input: 2.50, output: 10.00 },
   'gpt-4o-mini':               { input: 0.15, output: 0.60 },
-  // Anthropic
+  // Anthropic (the 4.x rows price usage recorded before the move to 5.5)
   'claude-opus-4-7':           { input: 5.00, output: 25.00 },
   'claude-sonnet-4-6':         { input: 3.00, output: 15.00 },
   'claude-haiku-4-5-20251001': { input: 1.00, output: 5.00 },
+  'claude-opus-5-5':           { input: 4.00, output: 20.00 },
+  'claude-sonnet-5-5':         { input: 2.00, output: 10.00 },
+  // Haiku 5.5: $0.10 / $0.50 per 1M for a prompt up to 100K tokens.
+  'claude-haiku-5-5':          { input: 0.10, output: 0.50 },
 };
 
 /** Fallback rate used when a model is missing from the pricing table. */

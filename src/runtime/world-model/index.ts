@@ -83,7 +83,7 @@ export interface WorldModelQuickstartOptions {
   /** Provider for the leader-generation LLM call and the per-leader
    *  simulation. Default 'anthropic'. */
   provider?: 'openai' | 'anthropic';
-  /** Model for the leader-generation LLM call. Default 'claude-sonnet-4-6'. */
+  /** Model for the leader-generation LLM call. Default 'claude-sonnet-5-5'. */
   model?: string;
 }
 
@@ -505,7 +505,7 @@ export class WorldModel {
       maxTurns = this.scenario.setup.defaultTurns,
       captureSnapshots = true,
       provider = 'anthropic',
-      model = 'claude-sonnet-4-6',
+      model = 'claude-sonnet-5-5',
     } = options;
 
     if (actorCount < 2 || actorCount > 6) {
@@ -806,7 +806,7 @@ export async function generateQuickstartActors(
   } = {},
 ): Promise<ActorConfig[]> {
   const provider = opts.provider ?? 'anthropic';
-  const model = opts.model ?? 'claude-sonnet-4-6';
+  const model = opts.model ?? 'claude-sonnet-5-5';
   const deptRoles = scenario.departments.map(d => `${d.label} (${d.role})`).join(', ');
   const systemPrompt = `You generate archetypal decision-maker profiles for paracosm simulation runs.
 Every actor must have a distinct HEXACO profile designed to diverge from the others on at least one high-impact trait (openness, conscientiousness, emotionality).

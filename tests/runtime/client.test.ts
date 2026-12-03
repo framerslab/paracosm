@@ -60,7 +60,7 @@ test('env vars populate client defaults when no explicit options given', async (
   clearEnv();
   process.env.PARACOSM_PROVIDER = 'anthropic';
   process.env.PARACOSM_COST_PRESET = 'economy';
-  process.env.PARACOSM_MODEL_DEPARTMENTS = 'claude-sonnet-4-6';
+  process.env.PARACOSM_MODEL_DEPARTMENTS = 'claude-sonnet-5-5';
   process.env.PARACOSM_MODEL_JUDGE = 'gpt-5.4';
   try {
     const { createParacosmClient } = await import('../../src/runtime/client.js');

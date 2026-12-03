@@ -3697,9 +3697,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // Force the cheapest class only when the host is billing
         // (hosted-demo mode + no session key). Local dev and BYO-key
         // paths honor the requested model.
-        const demoCompileModel = provider === 'anthropic' ? 'claude-haiku-4-5-20251001' : 'gpt-5.4-nano';
+        const demoCompileModel = provider === 'anthropic' ? 'claude-haiku-5-5' : 'gpt-5.4-nano';
         const model = !hostBilled
-          ? (requestedModel || (provider === 'anthropic' ? 'claude-sonnet-4-6' : 'gpt-5.4-mini'))
+          ? (requestedModel || (provider === 'anthropic' ? 'claude-sonnet-5-5' : 'gpt-5.4-mini'))
           : demoCompileModel;
 
         // SSE progress stream

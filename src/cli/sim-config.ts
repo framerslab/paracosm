@@ -245,13 +245,13 @@ export const DEFAULT_MODELS: Record<LlmProvider, SimulationModelConfig> = {
   },
   anthropic: {
     // Flagship: forge code correctness.
-    departments: 'claude-sonnet-4-6',
+    departments: 'claude-sonnet-5-5',
     // Mid-tier: structured output, no novel code.
-    commander: 'claude-haiku-4-5-20251001',
-    director: 'claude-haiku-4-5-20251001',
-    judge: 'claude-haiku-4-5-20251001',
+    commander: 'claude-haiku-5-5',
+    director: 'claude-haiku-5-5',
+    judge: 'claude-haiku-5-5',
     // Cheapest: high-volume parallel reactions.
-    agentReactions: 'claude-haiku-4-5-20251001',
+    agentReactions: 'claude-haiku-5-5',
   },
 };
 
@@ -344,11 +344,11 @@ export const DEMO_MODELS: Record<LlmProvider, SimulationModelConfig> = {
     // agents tier (Sonnet) in demo mode. That is a bigger cost bump
     // than the OpenAI equivalent; hosted-demo sites that prefer the
     // Anthropic stack should verify the cost math before shipping.
-    departments: 'claude-sonnet-4-6',
-    commander: 'claude-haiku-4-5-20251001',
-    director: 'claude-haiku-4-5-20251001',
-    judge: 'claude-haiku-4-5-20251001',
-    agentReactions: 'claude-haiku-4-5-20251001',
+    departments: 'claude-sonnet-5-5',
+    commander: 'claude-haiku-5-5',
+    director: 'claude-haiku-5-5',
+    judge: 'claude-haiku-5-5',
+    agentReactions: 'claude-haiku-5-5',
   },
 };
 
@@ -511,7 +511,7 @@ export function inferProviderFromKeys(
  * Cost-vs-quality preset for `runSimulation` model routing.
  *
  * - `'quality'` (default): `DEFAULT_MODELS` — departments on flagship
- *   (`gpt-5.4` / `claude-sonnet-4-6`) for reliable tool forging, other
+ *   (`gpt-5.4` / `claude-sonnet-5-5`) for reliable tool forging, other
  *   roles on mid/cheap tier. Per-run spend ~$1-3 on OpenAI, ~$3-7 on
  *   Anthropic at 6 turns × 5 depts × 100 agents.
  *

@@ -44,7 +44,7 @@ test('buildScenarioCompileRequest forwards explicit provider and model overrides
     webSearch: true,
     maxSearches: '5',
     provider: ' anthropic ',
-    model: ' claude-sonnet-4-6 ',
+    model: ' claude-sonnet-5-5 ',
   });
 
   assert.deepEqual(request, {
@@ -52,7 +52,7 @@ test('buildScenarioCompileRequest forwards explicit provider and model overrides
     webSearch: true,
     maxSearches: 5,
     provider: 'anthropic',
-    model: 'claude-sonnet-4-6',
+    model: 'claude-sonnet-5-5',
   });
 });
 

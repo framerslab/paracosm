@@ -67,7 +67,7 @@ export interface ParacosmClientOptions {
   /**
    * Model to use for compile-time LLM calls. Env fallback:
    * `PARACOSM_COMPILER_MODEL`. If omitted the compiler picks a
-   * provider-default (gpt-5.4-mini on OpenAI, claude-sonnet-4-6 on
+   * provider-default (gpt-5.4-mini on OpenAI, claude-sonnet-5-5 on
    * Anthropic).
    */
   compilerModel?: string;
@@ -177,7 +177,7 @@ function readEnvClientOptions(): ParacosmClientOptions {
  * ```bash
  * PARACOSM_PROVIDER=anthropic \
  * PARACOSM_COST_PRESET=economy \
- * PARACOSM_MODEL_DEPARTMENTS=claude-sonnet-4-6 \
+ * PARACOSM_MODEL_DEPARTMENTS=claude-sonnet-5-5 \
  *   node my-runner.js
  * ```
  * ```typescript

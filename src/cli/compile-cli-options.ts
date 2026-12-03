@@ -15,7 +15,7 @@ export interface CompileCliOptions {
 export function parseCompileCliOptions(argv: readonly string[]): CompileCliOptions {
   const options: CompileCliOptions = {
     provider: 'anthropic',
-    model: 'claude-sonnet-4-6',
+    model: 'claude-sonnet-5-5',
     cache: true,
     cacheDir: '.paracosm/cache',
     webSearch: true,

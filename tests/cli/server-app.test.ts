@@ -321,7 +321,7 @@ test('POST /setup normalizes config and hands it to the simulation runner', asyn
     assert.equal(cfg.startingResources.pressurizedVolumeM3, 4100);
     assert.equal(cfg.startingPolitics.earthDependencyPct, 68);
     assert.equal(cfg.execution.commanderMaxSteps, 7);
-    assert.equal(cfg.models.commander, 'claude-haiku-4-5-20251001');
+    assert.equal(cfg.models.commander, 'claude-haiku-5-5');
     assert.equal(cfg.economics.id, 'balanced');
     assert.equal(cfg.customEvents[0].title, 'Blackout');
     const run = capturedRun as RunRecord;
@@ -671,7 +671,7 @@ test('POST /compile persists the compiled scenario for later switching and forwa
       body: JSON.stringify({
         scenario: { id: compiledScenario.id, departments: [] },
         provider: 'anthropic',
-        model: 'claude-sonnet-4-6',
+        model: 'claude-sonnet-5-5',
         seedUrl: 'https://example.com/ocean-station',
         webSearch: false,
         maxSearches: 7,
@@ -685,7 +685,7 @@ test('POST /compile persists the compiled scenario for later switching and forwa
     const cap = captured as { scenarioJson: Record<string, unknown>; options: Record<string, unknown> };
     assert.equal(cap.scenarioJson.id, compiledScenario.id);
     assert.equal(cap.options.provider, 'anthropic');
-    assert.equal(cap.options.model, 'claude-sonnet-4-6');
+    assert.equal(cap.options.model, 'claude-sonnet-5-5');
     assert.equal(cap.options.seedUrl, 'https://example.com/ocean-station');
     assert.equal(cap.options.webSearch, false);
     assert.equal(cap.options.maxSearches, 7);

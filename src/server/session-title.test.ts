@@ -192,5 +192,5 @@ test('generateSessionTitle defaults to provider-specific smallest model', async 
   await generateSessionTitle([frame('active_scenario', { name: 'Mars' })], 'openai', stub);
   await generateSessionTitle([frame('active_scenario', { name: 'Mars' })], 'anthropic', stub);
   assert.equal(captured[0], 'openai:gpt-5.4-nano');
-  assert.equal(captured[1], 'anthropic:claude-haiku-4-5-20251001');
+  assert.equal(captured[1], 'anthropic:claude-haiku-5-5');
 });

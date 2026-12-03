@@ -442,7 +442,7 @@ export interface RunOptions extends RuntimeCredentialOptions {
   /**
    * Cost-vs-quality switch for model routing. Defaults to `'quality'`
    * which keeps department agents on the flagship tier (gpt-5.4 /
-   * claude-sonnet-4-6) for reliable tool forging — ~$1-3 per 6-turn run
+   * claude-sonnet-5-5) for reliable tool forging — ~$1-3 per 6-turn run
    * on OpenAI. Set to `'economy'` to drop every role to mid/cheap
    * (gpt-4o departments, gpt-5.4-nano everything else; haiku on
    * Anthropic) — ~$0.20-0.60 per 6-turn run on OpenAI, ~5-10× cheaper.

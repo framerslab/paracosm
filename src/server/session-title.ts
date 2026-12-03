@@ -26,7 +26,7 @@ export interface TitleModelConfig {
  *  a separate nano-tier model matrix. */
 export const DEFAULT_TITLE_MODELS: Record<'openai' | 'anthropic', string> = {
   openai: 'gpt-5.4-nano',
-  anthropic: 'claude-haiku-4-5-20251001',
+  anthropic: 'claude-haiku-5-5',
 };
 
 interface RunHighlights {
