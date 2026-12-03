@@ -34,7 +34,7 @@ Both cuts are H.264 at 1280 by 720 with no audio track.
 7. **Fork**. Open the fork controls for a past turn.
 8. **Replay**. Save the run file or step through the saved run.
 
-When a new run is unavailable, the recorder continues with the team's saved run from the landing page. The caption for Watch names the saved run.
+If the compiler stops after showing progress, the edit keeps that progress and the recorder continues with a ready scenario. When a new run is unavailable, the recorder continues with the team's saved run from the landing page. The caption for Watch names the saved run.
 
 The hero loop keeps What-if, Run, Watch, Reports and Fork. The title and end cards together take four seconds per cut.
 

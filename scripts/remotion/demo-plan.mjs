@@ -74,7 +74,10 @@ export function planCut(record, cut, budgets = BUDGETS[cut]) {
   const budget = budgets;
   if (!budget) throw new Error(`unknown cut ${cut}`);
   const replay = record.mode === 'replay';
-  const byId = new Map(record.segments.filter((s) => s.ok && s.kind !== 'cut').map((s) => [s.id, s]));
+  // A refused compile can still have a marked span showing real progress.
+  const byId = new Map(record.segments.filter((segment) => segment.kind !== 'cut'
+    && (segment.ok || (segment.id === 'compile' && segment.visibleUntil !== undefined)))
+    .map((segment) => [segment.id, segment]));
   const pieces = [];
   const dropped = [];
   let from = 0;
@@ -100,7 +103,9 @@ export function planCut(record, cut, budgets = BUDGETS[cut]) {
       srcStart = srcEnd - budget[id] * speed;
     }
     const frames = Math.max(1, Math.round(((srcEnd - srcStart) / speed) * FPS));
-    const caption = (replay && REPLAY_CAPTIONS[component.id]) || component.caption;
+    const caption = segment.ok
+      ? (replay && REPLAY_CAPTIONS[component.id]) || component.caption
+      : 'Press Compile to build a scenario from the brief.';
     pieces.push({
       id, component: component.id, label: component.name, srcStart, srcEnd, speed, frames, from, caption,
     });

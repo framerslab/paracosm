@@ -208,7 +208,6 @@ await step('load-run', 'cut', async () => {
 });
 
 const builder = page.getByRole('region', { name: 'Make or choose a scenario', exact: true });
-const source = (name) => builder.getByRole('tab', { name, exact: true });
 const brief = builder.getByRole('textbox', { name: 'Brief', exact: true });
 const compiled = builder.getByRole('region', { name: 'Compiled scenario', exact: true });
 const compile = builder.getByRole('button', { name: 'Compile', exact: true });
@@ -229,11 +228,16 @@ await step('write', 'show', async () => {
   await hold(3200);
 });
 
-await step('compile', 'wait', async () => {
-  await press(source('Write'));
+await step('compile', 'wait', async (segment) => {
   if ((await brief.inputValue()).trim() !== WHAT_IF) await brief.fill(WHAT_IF);
   if (!(await compile.isEnabled())) return false;
-  await press(compile);
+  await press(compile, () => { segment.start = now() - 350; });
+  const progress = builder.getByRole('region', { name: 'Compile progress', exact: true });
+  if (await visible(progress, 2000)) {
+    await bringIntoView(progress);
+    await hold(3000);
+    if (await progress.isVisible()) segment.visibleUntil = now();
+  }
   const result = compiled.getByRole('heading', { name: /^Compiled: / });
   const timeout = 315_000;
   const outcome = await Promise.race([
@@ -241,6 +245,7 @@ await step('compile', 'wait', async () => {
     builder.getByRole('alert').waitFor({ state: 'visible', timeout }).then(() => 'refused'),
   ]).catch(() => 'timeout');
   if (outcome !== 'compiled') throw new Error(`compile ${outcome}`);
+  delete segment.visibleUntil;
   compiledName = (await result.innerText()).replace(/^Compiled: /, '').trim();
   await hold(2500);
 });
@@ -256,11 +261,19 @@ await step('read', 'show', async (segment) => {
   });
 });
 
-await step('load-scenario', 'cut', async () => {
+const loaded = await step('load-scenario', 'cut', async () => {
   if (!compiledName) return false;
   await press(compiled.getByRole('button', { name: 'Load it', exact: true }));
   await heading(compiledName).waitFor({ state: 'visible', timeout: 45_000 });
 });
+
+if (!loaded) {
+  await step('clear-draft', 'cut', async () => {
+    const clear = page.getByRole('button', { name: 'Clear your draft', exact: true });
+    if (await visible(clear)) await press(clear);
+    await toTop();
+  });
+}
 
 await step('run', 'show', async () => {
   const picker = page.getByRole('button', { name: /^Scenario: / });
@@ -429,14 +442,14 @@ await step('reports', 'show', async () => {
 });
 
 // ── 5. Fork from a turn ──────────────────────────────────────────────────
-await step('fork', 'show', async () => {
+await step('fork', 'show', async (segment) => {
   const fork = page.getByRole('button', { name: /^Fork at / });
   if (!(await visible(fork, 4000)) || !(await fork.first().isEnabled())) {
     log('no Fork key on this run');
     return false;
   }
   await bringIntoView(fork);
-  await press(fork);
+  await press(fork, () => { segment.start = now() - 350; });
   const dialog = page.getByRole('dialog', { name: /^Fork at / });
   await dialog.first().waitFor({ state: 'visible', timeout: 5000 });
   shown.forkShown = true;
@@ -447,12 +460,33 @@ await step('fork', 'show', async () => {
     await hold(1600);
   }
   await hold(1400);
-  await press(dialog.getByRole('button', { name: 'Close fork modal', exact: true }));
+  await press(dialog.getByRole('button', { name: 'Close fork modal', exact: true }), () => {
+    segment.visibleUntil = now();
+  });
   await hold(800);
 });
 
 // ── 6. The run's saved file, or its replay ───────────────────────────────
+if (shown.mode === 'replay') {
+  await step('return-to-watch', 'cut', async () => {
+    await openTab('Watch');
+    await page.getByRole('slider', { name: 'Run line', exact: true }).waitFor({ state: 'visible' });
+    await toTop();
+  });
+}
+
 await step('save', 'show', async () => {
+  if (shown.mode === 'replay') {
+    const line = page.getByRole('slider', { name: 'Run line', exact: true });
+    await line.focus();
+    await page.keyboard.press('Home');
+    await hold(1100);
+    await page.keyboard.press('ArrowRight');
+    await hold(1100);
+    await page.keyboard.press('ArrowRight');
+    await hold(1900);
+    return;
+  }
   const actions = page.getByRole('button', { name: 'Open run actions menu', exact: true });
   if (await visible(actions, 3000)) {
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));

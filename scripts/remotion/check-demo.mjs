@@ -114,8 +114,8 @@ for (const cut of ['full', 'hero']) {
     fail(`${cut}: expected components ${required.map(({ name }) => name).join(', ')} in order`);
   }
   const shown = new Set(entry.pieces.map((piece) => piece.id));
-  if (cut === 'full' && manifest.mode === 'live' && !['compile', 'read', 'start'].every((id) => shown.has(id))) {
-    fail('full: a live cut must show compiling the brief, reading it and starting the run');
+  if (cut === 'full' && manifest.mode === 'live' && !shown.has('start')) {
+    fail('full: a live cut must show starting the run');
   }
   const sped = entry.pieces.filter((p) => p.speed > 1).map((p) => `${p.id} ${p.speed}x`);
   console.log(`     ${cut} speed marks: ${sped.join(', ') || 'none'}`);
