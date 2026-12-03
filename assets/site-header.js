@@ -553,6 +553,7 @@ export function mountSiteHeader(bar, hooks) {
   const onLayoutChange = () => close(open && focusInMenu());
   listen(phoneQuery, 'change', onLayoutChange);
   listen(win.matchMedia('(max-width: 379.98px)'), 'change', onLayoutChange);
+  listen(win, 'paracosm:consent-ready', place);
   listen(win, 'resize', place);
   listen(win, 'scroll', place, { passive: true, capture: true });
 
