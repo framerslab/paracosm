@@ -60,6 +60,7 @@ export const DEMO_DEFAULTS: DemoCutProps = { titleFrames: 60, bodyFrames: 30, en
 
 function useSiteFonts() {
   const [handle] = useState(() => delayRender('the site fonts'));
+  const [ready, setReady] = useState(false);
   useEffect(() => {
     const faces = [
       new FontFace('Inter', `url(${staticFile('fonts/inter-latin-wght-normal.woff2')}) format('woff2')`, { weight: '100 900' }),
@@ -68,14 +69,18 @@ function useSiteFonts() {
     Promise.all(faces.map((face) => face.load()))
       .then((loaded) => {
         loaded.forEach((face) => document.fonts.add(face));
-        continueRender(handle);
+        setReady(true);
       })
       .catch((error) => cancelRender(error));
-  }, [handle]);
+  }, []);
+  useEffect(() => {
+    if (ready) continueRender(handle);
+  }, [handle, ready]);
+  return ready;
 }
 
 export const DemoCut: React.FC<DemoCutProps> = ({ titleFrames, bodyFrames, endFrames, components, cues }) => {
-  useSiteFonts();
+  const fontsReady = useSiteFonts();
   return (
     <AbsoluteFill style={{ background: T.bg, color: T.t1, fontFamily: T.sans }}>
       {titleFrames > 0 && <Sequence durationInFrames={titleFrames} name="Title"><TitleCard /></Sequence>}
@@ -87,7 +92,7 @@ export const DemoCut: React.FC<DemoCutProps> = ({ titleFrames, bodyFrames, endFr
             </Sequence>
           ))}
         </div>
-        <Band components={components} cues={cues} titleFrames={titleFrames} />
+        {fontsReady && <Band components={components} cues={cues} titleFrames={titleFrames} />}
       </Sequence>
       {endFrames > 0 && <Sequence from={titleFrames + bodyFrames} durationInFrames={endFrames} name="End"><EndCard /></Sequence>}
     </AbsoluteFill>
