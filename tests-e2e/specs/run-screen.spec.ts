@@ -2037,7 +2037,17 @@ test('the scenario figures compare both recorded histories', async ({ browser },
       await releaseFigureReadings(page, runKey, 3, [readings(29, .71), null]);
       await expect(line).toHaveAttribute('aria-valuenow', '3');
       await expect(figure(3, 'population')).toContainText('29');
-      await expect(figure(3, 'population')).toContainText('Dietrich Voss: n/a');
+      // Dietrich Voss's turn 3 has not come: his turn 2 reading stands,
+      // marked with its turn, and nothing says the run left the figure out.
+      await expect(figure(3, 'population')).toContainText('Dietrich Voss: 31 at turn 2');
+      await expect(figure(3, 'population')).not.toContainText('This run did not send');
+      await page.getByRole('tab', { name: /Dietrich Voss/ }).click();
+      const lagging = page.getByRole('list', { name: 'Dietrich Voss’s figures at turn 3' }).locator('[data-figure="population"]');
+      await expect(lagging).toContainText('31');
+      await expect(lagging).toContainText('at turn 2');
+      await expect(lagging).toContainText('Aria Chen: 29');
+      await page.getByRole('tab', { name: /Aria Chen/ }).click();
+      await expect(figure(3, 'population')).toBeVisible();
       await releaseFigureReadings(page, runKey, 3, [null, readings(31, .69)]);
       await releaseFigureReadings(page, runKey, 4, [readings(28, .75, 410), readings(31, .68, 410)]);
       await expect(first(4).getByRole('listitem')).toHaveCount(6);
@@ -2129,6 +2139,50 @@ test('the scenario figures compare both recorded histories', async ({ browser },
       await page.request.post('/clear');
       await context.close();
     }
+  }
+});
+
+test('a pair restored from this browser keeps its starting colony, fiction note and figures', async ({ browser }, info) => {
+  test.setTimeout(240_000);
+  const note = 'Fiction. Not medical advice.';
+  const { page, context, runKey } = await openPair(browser, host, 1440, 'light', 700 + info.retry, 'reduce', true, false, 't2d-glp1-protocol');
+  const line = page.getByRole('slider', { name: 'Run line' });
+  const verdict = verdictRegion(page);
+  const colony = page.locator('#tabpanel-sim').getByTestId('watch-grid-panel').first()
+    .getByRole('img', { name: /colony at turn 1/ });
+  const firstFigures = page.getByTestId('pair-figures').getByRole('list').first();
+  const chartLine = page.getByTestId('pair-figures').locator('[data-chart-line="1"]').first();
+  // Watch at the verdict and at turn 1, as the run ended and as it comes back:
+  // turn 1 stands on the starting colony, and each figure's line starts at turn 0.
+  const watchOfRun = async () => {
+    await line.press('End');
+    await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
+    await expect(verdict.getByText(note, { exact: true })).toBeVisible();
+    await line.press('Home');
+    await expect(line).toHaveAttribute('aria-valuenow', '1');
+    await expect(colony).toBeVisible();
+    await expect(page.getByText('The starting colony was not recorded.', { exact: true })).toHaveCount(0);
+    await expect(chartLine).toHaveAttribute('data-turns', /^0\b/);
+    return { colony: await colony.getAttribute('aria-label'), figures: await firstFigures.innerText() };
+  };
+  try {
+    for (let turn = 1; turn <= 6; turn++) await releaseTurn(page, runKey, turn);
+    await releaseVerdict(page, runKey, { winner: 'A', winnerName: 'Dr. Marcus Reinhardt' });
+    await expect(verdict.getByRole('heading', { name: 'Dr. Marcus Reinhardt wins.', exact: true })).toBeVisible();
+    await expect.poll(() => page.evaluate(() =>
+      (JSON.parse(localStorage.getItem('paracosm-local-history-v2') ?? '[]') as unknown[]).length)).toBeGreaterThan(0);
+    const ended = await watchOfRun();
+    // The server forgets the run: the copy kept in this browser is all that is left.
+    await page.request.post('/clear');
+    await page.goto('/sim?tab=library');
+    page.on('dialog', dialog => void dialog.accept());
+    await page.getByRole('region', { name: 'Kept in this browser' })
+      .getByRole('button', { name: 'Restore', exact: true }).first().click();
+    await expect(page).toHaveURL(/[?&]tab=sim\b/);
+    expect(await watchOfRun()).toEqual(ended);
+  } finally {
+    await page.request.post('/clear');
+    await context.close();
   }
 });
 
