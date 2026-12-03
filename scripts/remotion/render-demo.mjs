@@ -20,7 +20,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FPS, GIF_FPS, GIF_WIDTH, LIMITS, VIDEO_HEIGHT, WIDTH, planFitted, webVtt } from './demo-plan.mjs';
+import { FPS, GIF_FPS, GIF_WIDTH, LIMITS, VIDEO_HEIGHT, WIDTH, chaptersVtt, planFitted, webVtt } from './demo-plan.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -107,11 +107,12 @@ function finish(source, file, limit, span) {
 
 function renderClips(video, plan) {
   mkdirSync(path.join(OUT, 'clips'), { recursive: true });
-  return plan.pieces.map((piece) => {
-    const file = `clips/paracosm-demo-${piece.id}.mp4`;
-    const at = Math.floor((plan.titleFrames + piece.from) * 1e6 / FPS) / 1e6;
-    finish(video, path.join(OUT, file), LIMITS.clip, { at, frames: piece.frames });
-    return { id: piece.id, file };
+  return plan.chapters.map((chapter) => {
+    const { component: id } = plan.pieces.find((piece) => plan.titleFrames + piece.from === chapter.start);
+    const file = `clips/paracosm-demo-${id}.mp4`;
+    const at = Math.floor(chapter.start * 1e6 / FPS) / 1e6;
+    finish(video, path.join(OUT, file), LIMITS.clip, { at, frames: chapter.end - chapter.start });
+    return { id, file };
   });
 }
 
@@ -158,7 +159,7 @@ for (const cut of ['full', 'hero']) {
     titleFrames: plan.titleFrames,
     bodyFrames: plan.bodyFrames,
     endFrames: plan.endFrames,
-    pieces: plan.pieces.map(({ id, from, frames, speed, caption }) => ({ id, from, frames, speed, caption })),
+    pieces: plan.pieces.map(({ id, label, from, frames, speed }) => ({ id, label, from, frames, speed })),
     cues: plan.cues,
   };
   const composition = await selectComposition({ serveUrl, id: 'DemoCut', inputProps });
@@ -182,6 +183,7 @@ for (const cut of ['full', 'hero']) {
   const video = path.join(OUT, `${name}.mp4`);
   const crf = finish(rendered, video, LIMITS[cut]);
   writeFileSync(path.join(OUT, `${name}.vtt`), webVtt(plan));
+  writeFileSync(path.join(OUT, `${name}-chapters.vtt`), chaptersVtt(plan));
 
   // The poster: the living map when the cut holds it, else Watch.
   const posterPiece = plan.pieces.find((p) => p.id === 'grid') || plan.pieces.find((p) => p.id === 'watch') || plan.pieces[0];
@@ -207,13 +209,15 @@ for (const cut of ['full', 'hero']) {
     poster: `${name}-poster.jpg`,
     posterAt,
     captions: `${name}.vtt`,
+    chapters: `${name}-chapters.vtt`,
     contact: `${name}-contact.png`,
     stillEvery: every,
     dropped: plan.dropped,
-    pieces: plan.pieces.map(({ id, speed, frames, from, caption }) => ({
-      id, speed, seconds: frames / FPS, at: (plan.titleFrames + from) / FPS, caption,
+    pieces: plan.pieces.map(({ id, component, label, speed, frames, from, caption }) => ({
+      id, component, label, speed, seconds: frames / FPS, at: (plan.titleFrames + from) / FPS, caption,
     })),
     cues: plan.cues.map((c) => ({ start: c.start / FPS, end: c.end / FPS, text: c.text })),
+    chapterCues: plan.chapters.map((c) => ({ start: c.start / FPS, end: c.end / FPS, text: c.text })),
     titleSeconds: plan.titleFrames / FPS,
     endSeconds: plan.endFrames / FPS,
   };

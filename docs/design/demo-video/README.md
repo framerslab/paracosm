@@ -10,11 +10,12 @@ The run uploads one artifact, `demo-video`:
 
 | File | What it is |
 |---|---|
-| `paracosm-demo-full.mp4` | The full demo, two to three minutes, at most 20 MB |
-| `paracosm-demo-hero.mp4` | The hero loop, 30 to 45 seconds, at most 6 MB |
+| `paracosm-demo-full.mp4` | The full demo, at most 60 seconds and 12 MB |
+| `paracosm-demo-hero.mp4` | The hero loop, at most 30 seconds and 6 MB |
 | `paracosm-demo-hero.gif` | The hero loop at 720 px wide and 12 frames per second, at most 8 MB |
-| `clips/` | One captioned H.264 clip per full-cut segment, at most 4 MB each |
+| `clips/` | One captioned H.264 clip per full-cut component, at most 4 MB each |
 | `paracosm-demo-<cut>.vtt` | The cut's captions as WebVTT, the same lines burned into the video |
+| `paracosm-demo-<cut>-chapters.vtt` | The component names and their times in the cut |
 | `paracosm-demo-<cut>-poster.jpg` | A poster still from the cut |
 | `paracosm-demo-<cut>-contact.png` | A contact sheet: one still every 4 seconds (full) or 2 seconds (hero) |
 | `stills/` | The same stills at 1280 by 720 |
@@ -24,15 +25,18 @@ Both cuts are H.264 at 1280 by 720 with no audio track.
 
 ## What it shows, in order
 
-1. The landing page: the claim, then a what-if typed into "Bring your own what-if" and "Run this what-if" pressed.
-2. Run: Write your own, the three steps, Write, Link and PDF, then Compile, Read it and Load it. The scenario dropdown and leaders lead into Start.
-3. Watch while the run plays: turns, decisions and the run line.
-4. Watch: the colonies side by side at the same turn, then the verdict and scores.
-5. Reports: the verdict and the comparison.
-6. A fork from a turn.
-7. The run's saved file (Save in the run actions menu), or the replay of a saved run.
+1. **What-if**. Enter a what-if on the landing page.
+2. **Write your own**. Continue with the editable brief on Run.
+3. **Compile**. Compile the brief and read the resulting scenario.
+4. **Run**. Open the scenario dropdown, review the leaders and start.
+5. **Watch**. Step through turns and compare the colonies.
+6. **Reports**. Read the verdict and compare leaders.
+7. **Fork**. Open the fork controls for a past turn.
+8. **Replay**. Save the run file or step through the saved run.
 
-When the host refuses a new run, the recorder opens the team's saved run that Run or the landing page offers and records its replay. That cut has no live turns to speed through, so it can run shorter than two minutes; the check reports it as a warning.
+When a new run is unavailable, the recorder continues with the team's saved run from the landing page. The caption for Watch names the saved run.
+
+The hero loop keeps What-if, Run, Watch, Reports and Fork. The title and end cards together take four seconds per cut.
 
 ## How it is made
 
@@ -40,11 +44,11 @@ When the host refuses a new run, the recorder opens the team's saved run that Ru
 |---|---|
 | Record, marking each step's start and end; controls found by role and accessible name | `scripts/remotion/record-demo.mjs` |
 | Plan each cut: the spans kept, their speeds, their captions | `scripts/remotion/demo-plan.mjs` |
-| Title card, caption band with speed mark, end card | `scripts/remotion/src/DemoCut.tsx` |
-| Cut, render, encode, captions, posters, stills, GIF and slides clips | `scripts/remotion/render-demo.mjs` |
-| Check the cuts, GIF, clips, captions and steps | `scripts/remotion/check-demo.mjs` |
+| Title card, caption band with component chip and speed mark, end card | `scripts/remotion/src/DemoCut.tsx` |
+| Cut, render, encode, captions, chapters, posters, stills, GIF and slide clips | `scripts/remotion/render-demo.mjs` |
+| Check the cuts, GIF, clips, captions and chapters | `scripts/remotion/check-demo.mjs` |
 
-The recording fills the top 620 px of the frame and the captions sit in a 100 px band below it, so a caption never covers the control in use. Captions are one line a step in Inter at 30 px, #f5f0e4 on #0a0806 (the site's dark tokens, 17.6:1). A sped-up span carries its speed ("8x") in the band. Page loads and dismissed overlays are cut.
+The recording fills the top 620 px of the frame and the captions sit in a 100 px band below it, so a caption never covers the control in use. Each component has one caption line in Inter at 30 px, #f5f0e4 on #0a0806 (the site's dark tokens, 17.6:1). Each component name appears in the band and in the chapter track. A sped-up span carries its playback speed in the band. Page loads and dismissed overlays are cut.
 
 ## The first cut
 

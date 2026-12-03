@@ -4,7 +4,7 @@
  *
  *   1. the landing page: its claim, then "Bring your own what-if" with a
  *      what-if typed in and "Run this what-if" pressed
- *   2. Run: Write your own, the source tabs, Compile, Read it and Load it,
+ *   2. Run: Write your own, Compile, Read it and Load it,
  *      then the scenario dropdown, who leads and Start
  *   3. Watch: the run line, decisions, colonies and verdict
  *   4. Reports: the verdict and the comparison
@@ -55,8 +55,6 @@ const RUN_CAP_MS = Number(process.env.DEMO_RUN_CAP_MS || 9 * 60_000);
 const WHAT_IF = 'What if a port city of 400,000 closes its harbour for a week after a chemical spill? '
   + 'The mayor must choose: close it fully, reopen one terminal for food and fuel, or send ships to a rival port. '
   + 'The port authority has to keep food and fuel moving while protecting dock workers and nearby residents.';
-const PUBLIC_BRIEF = 'https://en.wikipedia.org/wiki/Port_of_Rotterdam';
-const SAMPLE_PDF = path.resolve(__dirname, '../../tests-e2e/fixtures/sample.pdf');
 
 mkdirSync(OUT, { recursive: true });
 const videoDir = path.join(OUT, 'video');
@@ -188,10 +186,6 @@ await step('load-landing', 'cut', async () => {
   await hold(600);
 });
 
-await step('landing', 'show', async () => {
-  await hold(3200);
-});
-
 await step('whatif', 'show', async (segment) => {
   const field = page.getByRole('textbox', { name: 'Your what-if' });
   await bringIntoView(field);
@@ -200,7 +194,7 @@ await step('whatif', 'show', async (segment) => {
   await hold(1400);
   // The click can replace the landing page immediately. Keep the filled form up to that point.
   await press(page.getByRole('button', { name: 'Run this what-if', exact: true }), () => {
-    segment.visibleUntil = now();
+    segment.visibleUntil = now() - 250;
   });
 });
 
@@ -222,39 +216,17 @@ const heading = (name) => page.getByRole('heading', { level: 1, name, exact: tru
 const start = page.getByRole('button', { name: /^Start(?: |$)/ });
 let compiledName;
 
-await step('brief', 'show', async () => {
-  const guide = page.getByRole('list', { name: 'How to run a scenario', exact: true });
-  await bringIntoView(guide);
-  await hold(3300);
-  await press(page.getByRole('button', { name: 'Write your own', exact: true }));
+await step('open-write', 'cut', async () => {
+  if (!(await visible(brief))) await press(page.getByRole('button', { name: 'Write your own', exact: true }));
+  await brief.waitFor({ state: 'visible' });
+  await bringIntoView(brief);
 });
 
 await step('write', 'show', async () => {
-  await bringIntoView(brief);
   if ((await brief.inputValue()).trim() !== WHAT_IF) {
     throw new Error('the landing brief did not carry over to Run');
   }
-  await hold(5900);
-});
-
-await step('link', 'show', async () => {
-  await press(source('Link'));
-  await builder.getByRole('textbox', { name: 'Public link', exact: true }).fill(PUBLIC_BRIEF);
-  await hold(900);
-  await press(builder.getByRole('button', { name: 'Fetch', exact: true }));
-  await brief.waitFor({ state: 'visible', timeout: 25_000 });
-  await hold(2500);
-  await press(builder.getByRole('button', { name: 'Undo', exact: true }));
-});
-
-await step('pdf', 'show', async () => {
-  await press(source('PDF'));
-  const file = page.waitForEvent('filechooser');
-  await press(builder.getByRole('button', { name: 'Choose a PDF', exact: true }));
-  await (await file).setFiles(SAMPLE_PDF);
-  await brief.waitFor({ state: 'visible' });
-  await hold(2500);
-  await press(builder.getByRole('button', { name: 'Undo', exact: true }));
+  await hold(3200);
 });
 
 await step('compile', 'wait', async () => {
@@ -273,26 +245,21 @@ await step('compile', 'wait', async () => {
   await hold(2500);
 });
 
-await step('read', 'show', async () => {
+await step('read', 'show', async (segment) => {
   if (!compiledName) return false;
   await press(compiled.getByRole('button', { name: 'Read it', exact: true }));
   const reader = page.getByRole('dialog', { name: `Scenario detail: ${compiledName}`, exact: true });
   await reader.waitFor({ state: 'visible' });
-  await hold(6600);
-  await press(reader.getByRole('button', { name: 'Close scenario detail', exact: true }));
-  await hold(1200);
+  await hold(1850);
+  await press(reader.getByRole('button', { name: 'Close scenario detail', exact: true }), () => {
+    segment.visibleUntil = now();
+  });
 });
 
 await step('load-scenario', 'cut', async () => {
   if (!compiledName) return false;
   await press(compiled.getByRole('button', { name: 'Load it', exact: true }));
   await heading(compiledName).waitFor({ state: 'visible', timeout: 45_000 });
-});
-
-await step('loaded', 'show', async () => {
-  if (!compiledName || !(await visible(heading(compiledName)))) return false;
-  await toTop();
-  await hold(4300);
 });
 
 await step('run', 'show', async () => {
@@ -403,11 +370,11 @@ await step('watch', 'show', async () => {
   const slider = line.first();
   const max = Number(await slider.getAttribute('aria-valuemax'));
   // A live run was watched as it played; a replay is read turn by turn here.
-  const perTurn = shown.mode === 'replay' ? 4200 : 1500;
+  const perTurn = shown.mode === 'replay' ? 1400 : 850;
   await slider.focus();
   await page.keyboard.press('Home');
   await hold(1800);
-  for (let turn = 1; turn < Math.min(max, 9); turn += 1) {
+  for (let turn = 1; turn < Math.min(max, 6); turn += 1) {
     await page.keyboard.press('ArrowRight');
     await hold(perTurn);
   }
@@ -418,7 +385,7 @@ await step('grid', 'show', async () => {
   const colonies = page.getByRole('img', { name: /'s colony at turn \d+:/i });
   await colonies.nth(1).waitFor({ state: 'visible' });
   await bringIntoView(colonies);
-  await hold(8700);
+  await hold(2000);
 });
 
 const verdict = page.getByRole('region', { name: 'Verdict', exact: true });
