@@ -35,6 +35,16 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         await expect(page.locator('#terms summary')).toBeInViewport({ ratio: 1 });
         await page.screenshot({ path: `test-pictures/landing-first-screen/${phase}/1440-${look}-legal.png` });
       }
+      if (phase === 'after') {
+        await page.getByRole('button', { name: /^Watch the .+ demo$/ }).click();
+        const dialog = page.getByRole('dialog', { name: 'Paracosm demo' });
+        await expect(dialog).toBeVisible();
+        const bounds = await dialog.boundingBox();
+        if (!bounds) throw new Error('The open dialog has no bounds.');
+        expect(bounds.x + bounds.width / 2).toBeCloseTo(viewport.width / 2, 0);
+        expect(bounds.y + bounds.height / 2).toBeCloseTo(viewport.height / 2, 0);
+        await page.screenshot({ path: `test-pictures/landing-first-screen/${phase}/${viewport.width}-${look}-demo.png` });
+      }
       await context.close();
     });
   }

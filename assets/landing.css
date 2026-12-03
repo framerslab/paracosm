@@ -2328,9 +2328,14 @@ html[data-mark-breathe] .lp-hero-mark .pc-orbit line { animation: sh-spoke-breat
 @media (min-width: 1100px) { .lp-ways { gap: 48px; } }
 .lp-way { display: grid; gap: 12px; align-content: start; min-width: 0; }
 .lp-way p[data-text="body"] { font: 400 var(--lp-read)/1.55 var(--sans); color: var(--lp-ink); }
-.lp-way-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
-/* The key and its npm link share one row from 320 px: 174 + 16 + 92 px in a 288 px column. */
-.lp-way-row .lp-quiet-key { padding: 0 16px; }
+.lp-way-row { display: flex; align-items: stretch; gap: 8px; }
+.lp-way-row .lp-quiet-key {
+  min-width: 0;
+  padding: 4px 8px;
+  text-align: center;
+  line-height: 1.2;
+}
+.lp-way-row .lp-text-link { flex: 0 0 auto; }
 .lp-quiet-key {
   display: inline-flex;
   align-items: center;
@@ -2354,6 +2359,43 @@ html[data-mark-breathe] .lp-hero-mark .pc-orbit line { animation: sh-spoke-breat
   min-height: 44px;
   font: 400 var(--lp-small)/1.4 var(--sans);
   white-space: nowrap;
+}
+.lp-demo-dialog {
+  box-sizing: border-box;
+  width: min(960px, calc(100% - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border: 1px solid var(--lp-edge);
+  border-radius: 4px;
+  background: var(--lp-panel);
+  color: var(--lp-ink);
+}
+.lp-demo-dialog::backdrop { background: color-mix(in srgb, var(--lp-ground) 76%, transparent); }
+.lp-demo-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 8px 12px;
+  font: var(--lp-type-heading);
+}
+.lp-demo-dialog video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  background: var(--lp-ground);
+}
+@media (max-width: 599px) {
+  .lp-demo-dialog { width: 100%; border-inline: 0; border-radius: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp-way-row .lp-quiet-key:active, .lp-demo-bar .lp-quiet-key:active { transform: none; }
 }
 .lp-refs { display: flex; flex-wrap: nowrap; gap: 0 20px; }
 @media (min-width: 768px) { .lp-refs { display: grid; gap: 0; } }

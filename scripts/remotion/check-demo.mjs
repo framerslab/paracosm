@@ -2,12 +2,8 @@
  * Checks the two cuts render-demo.mjs wrote, from the files themselves:
  * H.264 at 1280 by 720 with no audio track, each cut's length and size,
  * a poster, a contact sheet, a WebVTT file whose cues are the burned-in
- * captions, the hero GIF, and one captioned clip per full-cut segment.
+ * captions, WebVTT chapters, the hero GIF, and one clip per full-cut component.
  * Exits 1 on any failure.
- *
- * A cut recorded from the team's saved run (the host took no new run) has
- * no live run's turns to show, so it may fall short of its length: that is
- * reported as a warning down to a floor, and fails below it.
  *
  * Usage: node check-demo.mjs [--dist output/demo/dist]
  */
@@ -16,22 +12,19 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BUILDER_REQUIRED, CAPTION_MAX, FPS, GIF_FPS, GIF_WIDTH, HEIGHT, LENGTHS, LIMITS, REQUIRED, WIDTH } from './demo-plan.mjs';
+import { BUDGETS, CAPTION_MAX, COMPONENTS, FPS, GIF_FPS, GIF_WIDTH, HEIGHT, LENGTHS, LIMITS, WIDTH } from './demo-plan.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const i = process.argv.indexOf('--dist');
 const DIST = path.resolve(i > -1 ? process.argv[i + 1] : path.join(__dirname, 'output', 'demo', 'dist'));
-/** The shortest a cut from a saved run may be. */
-const REPLAY_FLOOR = { full: 95, hero: 25 };
-
 const failures = [];
-const warnings = [];
 const fail = (line) => { failures.push(line); console.log(`FAIL ${line}`); };
-const warn = (line) => { warnings.push(line); console.log(`WARN ${line}`); };
 const pass = (line) => console.log(`ok   ${line}`);
 
 const manifest = JSON.parse(readFileSync(path.join(DIST, 'manifest.json'), 'utf8'));
-console.log(`host ${manifest.host}, mode ${manifest.mode}, recorded ${manifest.recordedAt}`);
+const record = JSON.parse(readFileSync(path.join(DIST, 'segments.json'), 'utf8'));
+if (!record.forkLeaderSelected) fail('full: the recorder did not select a leader in the fork dialog');
+console.log(`mode ${manifest.mode}, recorded ${manifest.recordedAt}`);
 for (const problem of manifest.problems) console.log(`note ${problem}`);
 
 function vttCues(file) {
@@ -77,43 +70,57 @@ function checkMp4(name, media) {
   } else fail(`${name}: expected H.264 yuv420p at ${WIDTH} by ${HEIGHT}, got ${JSON.stringify(video)}`);
 }
 
+function checkTrack(cut, file, expected, seconds) {
+  if (typeof file !== 'string' || !existsSync(path.join(DIST, file))) {
+    fail(`${cut}: missing WebVTT track ${file ?? ''}`);
+    return [];
+  }
+  const cues = vttCues(path.join(DIST, file));
+  const same = cues?.length > 0 && cues.length === expected.length && cues.every((cue, n) =>
+    cue.text === expected[n].text && Math.abs(cue.start - expected[n].start) < 0.001
+    && Math.abs(cue.end - expected[n].end) < 0.001 && cue.end > cue.start
+    && cue.end <= seconds && (!n || cue.start >= cues[n - 1].end));
+  if (same) pass(`${cut}: ${file} has ${cues.length} matching cues`);
+  else fail(`${cut}: ${file} differs from the rendered timeline`);
+  return cues ?? [];
+}
+
 for (const cut of ['full', 'hero']) {
   const entry = manifest.cuts[cut];
   if (!entry) { fail(`${cut}: no cut in the manifest`); continue; }
+  const shown = new Set(entry.pieces.map(({ id }) => id));
+  const requiredSpans = cut === 'full' && manifest.mode === 'live'
+    ? ['start', 'watch-live', 'watch', 'grid']
+    : ['watch', 'grid'];
+  const missing = requiredSpans.filter((id) => !shown.has(id));
+  if (missing.length) fail(`${cut}: missing recorded spans ${missing.join(', ')}`);
   const media = inspect(cut, entry.file, LIMITS[cut]);
   if (!media) continue;
   checkMp4(cut, media);
   const { seconds } = media;
-  const [low, high] = LENGTHS[cut];
-  if (seconds >= low && seconds <= high) pass(`${cut}: ${seconds.toFixed(1)} s, inside ${low} to ${high} s`);
-  else if (manifest.mode === 'replay' && seconds >= REPLAY_FLOOR[cut] && seconds <= high) warn(`${cut}: ${seconds.toFixed(1)} s from the saved run, under ${low} s`);
-  else fail(`${cut}: ${seconds.toFixed(1)} s, outside ${low} to ${high} s`);
+  const max = LENGTHS[cut];
+  if (seconds > 0 && seconds <= max) pass(`${cut}: ${seconds.toFixed(1)} s, at most ${max} s`);
+  else fail(`${cut}: ${seconds.toFixed(1)} s, expected at most ${max} s`);
+  if (!(entry.titleSeconds + entry.endSeconds <= LENGTHS.cards)) {
+    fail(`${cut}: the title and end cards exceed ${LENGTHS.cards} s`);
+  }
 
   for (const extra of [entry.poster, entry.contact]) {
     if (existsSync(path.join(DIST, extra)) && statSync(path.join(DIST, extra)).size > 0) pass(`${cut}: ${extra}`);
     else fail(`${cut}: ${extra} is missing`);
   }
 
-  const vttFile = path.join(DIST, entry.captions);
-  const cues = existsSync(vttFile) ? vttCues(vttFile) : null;
-  if (!cues) fail(`${cut}: ${entry.captions} is missing or not WebVTT`);
-  else {
-    const same = cues.length === entry.cues.length && cues.every((cue, n) => cue.text === entry.cues[n].text
-      && Math.abs(cue.start - entry.cues[n].start) < 0.05 && Math.abs(cue.end - entry.cues[n].end) < 0.05);
-    if (same) pass(`${cut}: ${cues.length} WebVTT cues match the burned-in captions`);
-    else fail(`${cut}: the WebVTT cues differ from the burned-in captions`);
-    const long = cues.filter((cue) => cue.text.length > CAPTION_MAX);
-    if (long.length) fail(`${cut}: caption over ${CAPTION_MAX} characters: ${long.map((c) => c.text).join(' | ')}`);
-    const late = cues.filter((cue) => cue.end > seconds + 0.1);
-    if (late.length) fail(`${cut}: ${late.length} cue(s) end after the video`);
-    if (/[—§]/.test(cues.map((c) => c.text).join(''))) fail(`${cut}: a caption holds an em dash or a section symbol`);
-  }
+  const cues = checkTrack(cut, entry.captions, entry.cues, seconds);
+  const long = cues.filter((cue) => cue.text.length > CAPTION_MAX);
+  if (long.length) fail(`${cut}: caption over ${CAPTION_MAX} characters: ${long.map((c) => c.text).join(' | ')}`);
+  if (/[\u2014\u00a7]/.test(cues.map((c) => c.text).join(''))) fail(`${cut}: caption contains banned punctuation`);
 
-  const shown = new Set(entry.pieces.map((p) => p.id));
-  const required = cut === 'full' ? [...REQUIRED, ...BUILDER_REQUIRED, 'fork', 'save'] : REQUIRED;
-  const missing = required.filter((id) => !shown.has(id));
-  if (missing.length) fail(`${cut}: the cut does not show ${missing.join(', ')}`);
-  else pass(`${cut}: shows ${[...new Set(entry.pieces.map((p) => p.id))].join(', ')}`);
+  const chapters = checkTrack(cut, entry.chapters, entry.chapterCues, seconds);
+  const required = COMPONENTS.filter(({ spans }) => spans.some((id) => id in BUDGETS[cut]));
+  const chapterNames = chapters.map(({ text }) => text);
+  if (required.map(({ name }) => name).join('|') !== chapterNames.join('|')) {
+    fail(`${cut}: expected components ${required.map(({ name }) => name).join(', ')} in order`);
+  }
   const sped = entry.pieces.filter((p) => p.speed > 1).map((p) => `${p.id} ${p.speed}x`);
   console.log(`     ${cut} speed marks: ${sped.join(', ') || 'none'}`);
 }
@@ -134,9 +141,10 @@ if (gif) {
 }
 
 const clips = manifest.clips ?? [];
-const fullPieces = manifest.cuts.full?.pieces ?? [];
-if (clips.length !== fullPieces.length || clips.some((clip, i) => clip.id !== fullPieces[i]?.id)) {
-  fail('clips: expected one clip for each full-cut segment in order');
+const fullChapters = manifest.cuts.full?.chapterCues ?? [];
+const fullComponents = fullChapters.map(({ text }) => COMPONENTS.find(({ name }) => name === text)?.id);
+if (clips.length !== fullChapters.length || clips.some((clip, i) => clip.id !== fullComponents[i])) {
+  fail('clips: expected one clip for each full-cut component in order');
 }
 for (const clip of clips) {
   const name = `clip ${clip.id}`;
@@ -145,11 +153,11 @@ for (const clip of clips) {
   const media = inspect(name, clip.file, LIMITS.clip);
   if (!media) continue;
   checkMp4(name, media);
-  const piece = fullPieces.find(({ id }) => id === clip.id);
-  if (Number(media.video.nb_frames) !== Math.round(piece?.seconds * FPS)) {
+  const chapter = fullChapters[fullComponents.indexOf(clip.id)];
+  if (Number(media.video.nb_frames) !== Math.round((chapter?.end - chapter?.start) * FPS)) {
     fail(`${name}: its frame count differs from the captioned segment`);
   }
 }
 
-console.log(`\n${failures.length} failure(s), ${warnings.length} warning(s)`);
+console.log(`\n${failures.length} failure(s)`);
 process.exit(failures.length ? 1 : 0);

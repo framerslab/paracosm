@@ -71,6 +71,9 @@ const REQUIRED_FILES = [
   'assets/diagrams/paracosm-flow.svg',
   'assets/favicons/favicon-32.png',
   'assets/demo/e2e-atlas-8-poster.jpg',
+  'assets/demo/e2e-2026-12-03-poster.jpg',
+  'assets/demo/e2e-2026-12-03.vtt',
+  'assets/demo/e2e-2026-12-03-chapters.vtt',
 ];
 
 /** [path, content type prefix, text the body must contain (or null)] */
@@ -93,6 +96,9 @@ const PAGES = [
   ['/brand/fonts/inter-latin-wght-normal.woff2', 'font/woff2', null],
   ['/diagrams/paracosm-flow.svg', 'image/svg+xml', '<svg'],
   ['/favicon.png', 'image/png', null],
+  ['/demo/e2e-2026-12-03-poster.jpg', 'image/jpeg', null],
+  ['/demo/e2e-2026-12-03.vtt', 'text/vtt', 'WEBVTT'],
+  ['/demo/e2e-2026-12-03-chapters.vtt', 'text/vtt', 'What-if'],
 ];
 
 /**
@@ -102,10 +108,11 @@ const PAGES = [
  */
 const ANALYTICS_HOSTS = ['analytics.manic.agency', 'googletagmanager.com', 'clarity.ms', '/brand/consent/'];
 
-/** [path, Location of the redirect]: the package ships no docs/api, so the docs links go to the hosted reference. */
+/** [path, Location of the redirect] for media and docs served outside the package. */
 const REDIRECTS = [
   ['/docs', 'https://docs.agentos.sh/paracosm'],
   ['/docs/modules.html', 'https://docs.agentos.sh/paracosm'],
+  ['/demo/e2e-2026-12-03.mp4', 'https://paracosm.agentos.sh/demo/e2e-2026-12-03.mp4'],
 ];
 
 function freePort() {

@@ -4,9 +4,8 @@
  * pieces with their place in the cut, so the render and the captions file
  * read one timeline.
  *
- *   show   kept at 1x up to its budget; a longer span is sped up to fit,
- *          by a whole factor the speed mark names (2x, 4x)
- *   wait   sped up by the smallest of 2x, 4x, 8x, 16x, 32x that fits its budget
+ *   show   a short action or readable result
+ *   wait   sped up by the smallest allowed factor that fits the budget
  *   cut    dropped, with every step the recorder left out
  */
 
@@ -17,71 +16,48 @@ export const HEIGHT = 720;
 export const VIDEO_HEIGHT = 620;
 export const BAND_HEIGHT = HEIGHT - VIDEO_HEIGHT;
 
-const SPEEDS = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32];
+const SPEEDS = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128];
 
 /** The most each cut may weigh, in bytes. */
-export const LIMITS = { full: 20_000_000, hero: 6_000_000, gif: 8_000_000, clip: 4_000_000 };
+export const LIMITS = { full: 12_000_000, hero: 6_000_000, gif: 8_000_000, clip: 4_000_000 };
 /** Dimensions and playback rate of the hero GIF. */
 export const GIF_WIDTH = 720;
 export const GIF_FPS = 12;
-/** Each cut's length in seconds: the full demo two to three minutes, the hero loop 30 to 45 seconds. */
-export const LENGTHS = { full: [120, 180], hero: [30, 45] };
-/** The steps a cut must show to count as the demo. */
-export const REQUIRED = ['whatif', 'run', 'watch', 'grid', 'verdict', 'reports'];
-/** The builder steps the full cut needs after the landing brief opens Run. */
-export const BUILDER_REQUIRED = ['brief', 'write', 'link', 'pdf', 'compile', 'read', 'loaded'];
+/** Maximum length of each cut and of its two cards together, in seconds. */
+export const LENGTHS = { full: 60, hero: 30, cards: 4 };
 /** The longest a caption line may be, in characters. */
 export const CAPTION_MAX = 60;
 
-/** One line a segment, in the site's own words. Replay lines stand in when the host ran no new run. */
-export const CAPTIONS = {
-  landing: 'Paracosm simulates how decisions change what happens next.',
-  whatif: 'Start from your own what-if, written as a short brief.',
-  brief: 'Choose a scenario, choose who leads, then start the run.',
-  write: 'Write the brief that sets up your simulation.',
-  link: 'Fetch a public link to use its text as your brief.',
-  pdf: 'Choose a PDF to bring its text into the brief.',
-  compile: 'Compile the brief into a scenario you can review.',
-  read: 'Read the scenario before you load it.',
-  loaded: 'Load the scenario to see who leads and start a run.',
-  run: "Pick a scenario and read each leader's scores before Start.",
-  start: "Pick a scenario and read each leader's scores before Start.",
-  'run-begins': 'AI agents run each future from the same start.',
-  'watch-live': 'Watch turn by turn where the futures part, and why.',
-  watch: "Step the run line to any turn's events and decisions.",
-  grid: 'Compare the two colonies at the same turn.',
-  verdict: 'See where the colonies split and how the judge scored them.',
-  reports: 'Reports gives the verdict and compares the leaders.',
-  fork: 'Fork from a turn to try a different leader.',
-  save: 'Save the run as one JSON file and replay it later.',
-};
+/** Component labels, caption copy and source spans in viewing order. */
+export const COMPONENTS = [
+  { id: 'whatif', name: 'What-if', caption: 'Give Paracosm a what-if to simulate.', spans: ['whatif'] },
+  { id: 'write', name: 'Write your own', caption: 'Your what-if opens as an editable brief.', spans: ['write'] },
+  { id: 'compile', name: 'Compile', caption: 'Compile the brief and read the scenario it makes.', spans: ['compile', 'read'] },
+  { id: 'run', name: 'Run', caption: 'Pick a scenario, see who leads and start the run.', spans: ['run', 'leaders', 'start'] },
+  { id: 'watch', name: 'Watch', caption: 'See each turn and the decisions that change the run.', spans: ['watch-live', 'watch', 'grid'] },
+  { id: 'reports', name: 'Reports', caption: 'Read the verdict and compare leaders side by side.', spans: ['verdict', 'reports'] },
+  { id: 'fork', name: 'Fork', caption: 'Fork from a turn to try a different leader.', spans: ['fork'] },
+  { id: 'replay', name: 'Replay', caption: 'Save the run as JSON and replay it later.', spans: ['save'] },
+];
 
 const REPLAY_CAPTIONS = {
-  watch: "The team's saved run: step the run line through each turn.",
-  save: 'A saved run replays turn by turn, with no model called.',
+  run: 'Pick a scenario and see who leads before you run it.',
+  watch: 'Step through turns and decisions in the saved run.',
+  replay: 'Open the saved run and replay it turn by turn.',
 };
 
-/** Seconds of the cut each segment may take: the full demo and the hero loop. */
+/** Time budgets in seconds. The remaining time is left out of the cut. */
 export const BUDGETS = {
   full: {
-    title: 4, end: 6,
-    landing: 4, whatif: 10, brief: 6, write: 6, link: 9, pdf: 8,
-    compile: 14, read: 9, loaded: 5, run: 12, start: 4, 'run-begins': 5,
-    'watch-live': 27, watch: 20, grid: 10, verdict: 13, reports: 14, fork: 8, save: 6,
+    title: 1.3, end: 2.7,
+    whatif: 5, write: 3.5, compile: 3, read: 3, run: 3.5, leaders: 4, start: 2,
+    'watch-live': 4, watch: 5, grid: 3, verdict: 4, reports: 5, fork: 5, save: 5,
   },
-  // The hero loop keeps each caption on screen long enough to read, so it leaves out Save.
   hero: {
-    title: 2, end: 3,
-    landing: 3.3, whatif: 4, run: 4, start: 2, 'run-begins': 2,
-    'watch-live': 6, watch: 4, grid: 4, verdict: 4, reports: 4, fork: 3,
+    title: 1.3, end: 2.7,
+    whatif: 4, run: 2, leaders: 2.5, watch: 5, grid: 3, reports: 5, fork: 4,
   },
 };
-
-/** The order the demo shows its steps in. */
-export const ORDER = [
-  'landing', 'whatif', 'brief', 'write', 'link', 'pdf', 'compile', 'read', 'loaded',
-  'run', 'start', 'run-begins', 'watch-live', 'watch', 'grid', 'verdict', 'reports', 'fork', 'save',
-];
 
 /** The smallest speed in `allowed` that fits `seconds` into `budget`; null when none does. */
 export function speedToFit(seconds, budget, allowed = SPEEDS) {
@@ -91,18 +67,24 @@ export function speedToFit(seconds, budget, allowed = SPEEDS) {
 
 /**
  * Builds one cut's pieces from the recorder's record.
- * Returns { pieces, titleFrames, endFrames, bodyFrames, totalFrames, cues, dropped }.
+ * Returns { pieces, titleFrames, endFrames, bodyFrames, totalFrames, cues, chapters, dropped }.
  * Each piece: { id, srcStart, srcEnd, speed, frames, from (frame in the body), caption }.
  */
 export function planCut(record, cut, budgets = BUDGETS[cut]) {
   const budget = budgets;
   if (!budget) throw new Error(`unknown cut ${cut}`);
   const replay = record.mode === 'replay';
-  const byId = new Map(record.segments.filter((s) => s.ok && s.kind !== 'cut').map((s) => [s.id, s]));
+  // A refused compile can still have a marked span showing real progress.
+  const byId = new Map(record.segments.filter((segment) => segment.kind !== 'cut'
+    && (segment.ok || (segment.id === 'compile' && segment.visibleUntil !== undefined)))
+    .map((segment) => [segment.id, segment]));
   const pieces = [];
   const dropped = [];
   let from = 0;
-  for (const id of ORDER) {
+  const componentsBySpan = new Map(COMPONENTS.flatMap((component) => (
+    component.spans.map((id) => [id, component])
+  )));
+  for (const [id, component] of componentsBySpan) {
     const segment = byId.get(id);
     if (!segment || budget[id] === undefined) {
       if (record.segments.some((s) => s.id === id)) dropped.push(id);
@@ -121,8 +103,12 @@ export function planCut(record, cut, budgets = BUDGETS[cut]) {
       srcStart = srcEnd - budget[id] * speed;
     }
     const frames = Math.max(1, Math.round(((srcEnd - srcStart) / speed) * FPS));
-    const caption = (replay && REPLAY_CAPTIONS[id]) || CAPTIONS[id];
-    pieces.push({ id, kind: segment.kind, srcStart, srcEnd, speed, frames, from, caption });
+    const caption = segment.ok
+      ? (replay && REPLAY_CAPTIONS[component.id]) || component.caption
+      : 'Press Compile to build a scenario from the brief.';
+    pieces.push({
+      id, component: component.id, label: component.name, srcStart, srcEnd, speed, frames, from, caption,
+    });
     from += frames;
   }
   const titleFrames = Math.round(budget.title * FPS);
@@ -136,43 +122,30 @@ export function planCut(record, cut, budgets = BUDGETS[cut]) {
     endFrames,
     bodyFrames,
     totalFrames: titleFrames + bodyFrames + endFrames,
-    cues: cuesOf(pieces, titleFrames),
+    cues: cuesOf(pieces, titleFrames, 'caption'),
+    chapters: cuesOf(pieces, titleFrames, 'label'),
   };
 }
 
-/**
- * Lets waits absorb slack when they contain enough footage, then rejects a
- * short live cut before encoding. Saved replays have a shorter fallback range.
- */
+/** Rejects a cut outside its time budget before the render starts. */
 export function planFitted(record, cut) {
-  let plan = planCut(record, cut);
-  const [low, high] = LENGTHS[cut];
-  const [targetLow, targetHigh] = [low + 5, high - 5];
-  const seconds = plan.totalFrames / FPS;
-  const waits = plan.pieces.filter((p) => p.kind === 'wait');
-  if (waits.length && (seconds < targetLow || seconds > targetHigh)) {
-    const share = ((low + high) / 2 - seconds) / waits.length;
-    const budgets = { ...BUDGETS[cut] };
-    for (const wait of waits) budgets[wait.id] = Math.max(1, wait.frames / FPS + share);
-    plan = planCut(record, cut, budgets);
-  }
-
-  const fitted = plan.totalFrames / FPS;
-  if (record.mode === 'live' && fitted < low) {
-    throw new Error(`${cut} cut has only ${fitted.toFixed(1)} s of usable footage; needs ${low} s`);
+  const plan = planCut(record, cut);
+  if (plan.totalFrames > LENGTHS[cut] * FPS || plan.titleFrames + plan.endFrames > LENGTHS.cards * FPS) {
+    throw new Error(`${cut} cut exceeds its time budget`);
   }
   return plan;
 }
 
-/** Joins neighbouring pieces with one caption into one cue, timed on the whole cut. */
-export function cuesOf(pieces, offsetFrames) {
+/** Joins neighbouring pieces with the same caption or chapter label. */
+function cuesOf(pieces, offsetFrames, field) {
   const cues = [];
   for (const piece of pieces) {
     const start = offsetFrames + piece.from;
     const end = start + piece.frames;
-    const last = cues[cues.length - 1];
-    if (last && last.text === piece.caption && last.end === start) last.end = end;
-    else cues.push({ start, end, text: piece.caption });
+    const text = piece[field];
+    const last = cues.at(-1);
+    if (last && last.text === text && last.end === start) last.end = end;
+    else cues.push({ start, end, text });
   }
   return cues;
 }
@@ -187,11 +160,20 @@ function stamp(frames) {
   return `${two(h)}:${two(m)}:${two(s)}.${String(rest).padStart(3, '0')}`;
 }
 
-/** The WebVTT file of a cut's burned-in captions. */
-export function webVtt(plan) {
+function formatVtt(cues) {
   const lines = ['WEBVTT', ''];
-  plan.cues.forEach((cue, i) => {
+  cues.forEach((cue, i) => {
     lines.push(String(i + 1), `${stamp(cue.start)} --> ${stamp(cue.end)}`, cue.text, '');
   });
   return lines.join('\n');
+}
+
+/** The WebVTT file of a cut's burned-in captions. */
+export function webVtt(plan) {
+  return formatVtt(plan.cues);
+}
+
+/** The WebVTT chapters file of a cut's component labels. */
+export function chaptersVtt(plan) {
+  return formatVtt(plan.chapters);
 }

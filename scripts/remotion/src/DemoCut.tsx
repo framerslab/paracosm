@@ -6,7 +6,6 @@ import {
   cancelRender,
   continueRender,
   delayRender,
-  interpolate,
   staticFile,
   useCurrentFrame,
 } from 'remotion';
@@ -36,7 +35,7 @@ export const VIDEO_HEIGHT = 620;
 /** Captions are at least 28 px at 1280 by 720; this cut sets them at 30. */
 const CAPTION_PX = 30;
 
-export type Piece = { id: string; from: number; frames: number; speed: number; caption: string };
+export type Piece = { id: string; from: number; frames: number; speed: number; label: string };
 export type Cue = { start: number; end: number; text: string };
 export type DemoCutProps = {
   body: string;
@@ -70,7 +69,7 @@ export const DemoCut: React.FC<DemoCutProps> = ({ body, titleFrames, bodyFrames,
   return (
     <AbsoluteFill style={{ background: T.bg, color: T.t1, fontFamily: T.sans }}>
       <Sequence durationInFrames={titleFrames} name="Title">
-        <TitleCard frames={titleFrames} />
+        <TitleCard />
       </Sequence>
       <Sequence from={titleFrames} durationInFrames={bodyFrames} name="Recording">
         <AbsoluteFill>
@@ -81,7 +80,7 @@ export const DemoCut: React.FC<DemoCutProps> = ({ body, titleFrames, bodyFrames,
         </AbsoluteFill>
       </Sequence>
       <Sequence from={titleFrames + bodyFrames} durationInFrames={endFrames} name="End">
-        <EndCard frames={endFrames} />
+        <EndCard />
       </Sequence>
     </AbsoluteFill>
   );
@@ -92,14 +91,13 @@ const Band: React.FC<{ pieces: Piece[]; cues: Cue[]; titleFrames: number }> = ({
   const absolute = frame + titleFrames;
   const cue = cues.find((c) => absolute >= c.start && absolute < c.end);
   const piece = pieces.find((p) => frame >= p.from && frame < p.from + p.frames);
-  const fadeIn = cue ? interpolate(absolute, [cue.start, cue.start + 6], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }) : 0;
   const line = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     const el = line.current;
     if (el && el.scrollWidth > el.clientWidth + 1) {
       cancelRender(new Error(`The caption "${cue?.text}" does not fit on one line.`));
     }
-  }, [cue?.text]);
+  }, [cue?.text, piece?.label, piece?.speed]);
   return (
     <div
       style={{
@@ -108,12 +106,20 @@ const Band: React.FC<{ pieces: Piece[]; cues: Cue[]; titleFrames: number }> = ({
         display: 'flex', alignItems: 'center', gap: 24, padding: '0 40px',
       }}
     >
+      {piece ? (
+        <span style={{
+          flexShrink: 0, fontFamily: T.mono, fontSize: 21, fontWeight: 700,
+          color: T.t1, border: `1px solid ${T.border}`, borderRadius: 6, padding: '5px 12px',
+        }}>
+          {piece.label}
+        </span>
+      ) : null}
       <p
         ref={line}
         style={{
           flex: 1, margin: 0, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden',
           fontFamily: T.sans, fontSize: CAPTION_PX, fontWeight: 500, lineHeight: 1.25,
-          letterSpacing: '-0.01em', color: T.t1, opacity: fadeIn,
+          letterSpacing: '-0.01em', color: T.t1,
         }}
       >
         {cue?.text ?? ''}
@@ -160,38 +166,23 @@ const Wordmark: React.FC<{ px: number }> = ({ px }) => (
   </span>
 );
 
-function useFade(frames: number) {
-  const frame = useCurrentFrame();
-  return interpolate(frame, [0, 8, frames - 8, frames], [0, 1, 1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
-}
+const TitleCard: React.FC = () => (
+  <AbsoluteFill style={{ background: T.bg, alignItems: 'center', justifyContent: 'center', gap: 24 }}>
+    <Mark size={64} />
+    <h1 style={{ margin: 0, fontSize: 46, fontWeight: 600, letterSpacing: '-0.02em', color: T.t1 }}>
+      Paracosm: the open-source digital twin API
+    </h1>
+  </AbsoluteFill>
+);
 
-const TitleCard: React.FC<{ frames: number }> = ({ frames }) => {
-  const opacity = useFade(frames);
-  return (
-    <AbsoluteFill style={{ background: T.bg, alignItems: 'center', justifyContent: 'center', opacity }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 18, marginBottom: 36 }}>
-        <Mark size={64} />
-        <Wordmark px={34} />
-      </div>
-      <h1 style={{ margin: 0, fontFamily: T.sans, fontSize: 46, fontWeight: 600, letterSpacing: '-0.02em', color: T.t1 }}>
-        Paracosm: the open-source digital twin API
-      </h1>
-      <p style={{ margin: '18px 0 0', fontFamily: T.sans, fontSize: 28, fontWeight: 400, color: T.t2 }}>
-        Simulate any what-if as divergent timelines.
-      </p>
-    </AbsoluteFill>
-  );
-};
-
-const EndCard: React.FC<{ frames: number }> = ({ frames }) => {
-  const opacity = useFade(frames);
+const EndCard: React.FC = () => {
   const rows: Array<[string, string]> = [
     ['TRY IT', 'paracosm.agentos.sh'],
     ['SOURCE', 'github.com/framerslab/paracosm'],
     ['INSTALL', 'npm install paracosm'],
   ];
   return (
-    <AbsoluteFill style={{ background: T.bg, alignItems: 'center', justifyContent: 'center', opacity }}>
+    <AbsoluteFill style={{ background: T.bg, alignItems: 'center', justifyContent: 'center' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 44 }}>
         <Mark size={52} />
         <Wordmark px={28} />
