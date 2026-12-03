@@ -1203,6 +1203,16 @@ screenTest('feature 14: one colony field, the key people, no ticks', async ({ pa
         await expect(popover).toContainText(people[0].department);
         await page.keyboard.press('Escape');
         await expect(popover).toHaveCount(0);
+        await expect(person).toBeFocused();
+        await person.press('Enter');
+        await expect(popover).toBeVisible();
+        await page.mouse.click(3, 3);
+        await expect(popover).toHaveCount(0);
+        await expect(person).toBeFocused();
+        await person.press('Enter');
+        await popover.getByRole('button', { name: 'Close drilldown' }).click();
+        await expect(popover).toHaveCount(0);
+        await expect(person).toBeFocused();
 
         // The panel is one stop: the arrow keys move between the people.
         await expect(colony.locator('[data-person][tabindex="0"]')).toHaveCount(1);

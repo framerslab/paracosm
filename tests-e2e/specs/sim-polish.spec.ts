@@ -1,6 +1,6 @@
 import { mkdir } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { SERVERS, lookOf } from '../support/frame.js';
+import { SERVERS, lookOf, routeScenario } from '../support/frame.js';
 
 const library = 'http://127.0.0.1:3460';
 const viz = 'http://127.0.0.1:3466';
@@ -106,8 +106,9 @@ for (const width of [390, 1440]) {
         await expect(banner).toBeHidden();
         await expect(chip).toBeHidden();
         await expect(page).toHaveURL(first);
+        const replayRequested = page.waitForResponse(response => response.url().endsWith('/replay') && response.ok());
         await page.reload();
-        await expect(page.getByRole('main')).toHaveAttribute('data-run-connection', 'connected');
+        await replayRequested;
         await expect(banner).toBeHidden();
         await page.goto(second);
         await expect(banner).toBeVisible();
@@ -155,6 +156,38 @@ for (const width of [390, 1440]) {
         ] as const) {
           await dismissEachWay(page, page.getByRole('button', { name: key }), page.getByRole('dialog', { name: title }), close);
         }
+        await dismissEachWay(page, page.getByRole('button', { name: 'Open roster' }).first(),
+          page.getByRole('dialog', { name: / roster$/ }), 'Close roster');
+      });
+
+      test('scenario details and load confirmation dismiss three ways', async ({ page }) => {
+        test.skip(!!phase);
+        await routeScenario(page, scenario => {
+          delete scenario.labels.tagline;
+          delete scenario.labels.summary;
+        });
+        await page.route('**/scenarios', async route => {
+          const response = await route.fetch();
+          const { scenarios } = await response.json();
+          await route.fulfill({ response, json: { scenarios: scenarios.map((scenario: { name: string }) =>
+            scenario.name === 'Mars Genesis' ? { ...scenario, source: 'compiled', seedText: null, summary: undefined } : scenario) } });
+        });
+        await page.goto(SERVERS.dashboard + '/sim');
+        const details = page.getByTestId('scenario-details');
+        await dismissEachWay(page, details, page.getByRole('dialog', { name: 'Scenario detail: Mars Genesis' }),
+          'Close scenario detail');
+
+        // A direct load link has no opener in the document.
+        const confirmation = page.getByRole('dialog', { name: 'Load a run from another site?' });
+        const link = SERVERS.dashboard + '/sim?load=' + encodeURIComponent('https://runs.example.test/recording.json');
+        for (const way of ['Escape', 'outside', 'close']) {
+          await page.goto(link);
+          await expect(confirmation).toBeVisible();
+          if (way === 'Escape') await page.keyboard.press('Escape');
+          if (way === 'outside') await page.mouse.click(3, 3);
+          if (way === 'close') await confirmation.getByRole('button', { name: 'Close load confirmation' }).click();
+          await expect(confirmation).toBeHidden();
+        }
       });
 
       test('toolbox and actor picker dismiss three ways and return focus', async ({ page }) => {
@@ -170,6 +203,10 @@ for (const width of [390, 1440]) {
         await dismissEachWay(page, toolbox.getByRole('button', { name: /^Actors: / }),
           page.getByRole('dialog', { name: 'Choose actors' }), 'Close');
         await expect(toolbox).toBeVisible();
+        const row = toolbox.locator('[data-tool-row]').first().getByRole('button');
+        await expect(row).toBeAttached();
+        if (!(await row.isVisible())) await toolbox.locator('summary').first().click();
+        await dismissEachWay(page, row, page.getByRole('dialog', { name: /forged tool \d+$/ }), 'Close the trace');
       });
 
       test('capture Brief, scenario and replay', async ({ page }) => {
