@@ -279,6 +279,7 @@ for (const width of [390, 1440]) {
       test('captures Studio Author @studio-author-picture', async ({ page }) => {
         test.skip(!capture, 'Capture workflow only');
         await page.goto(studio);
+        await expect(area(page).getByRole('button', { name: 'Choose a file', exact: true })).toBeVisible();
         await expect(capture === 'before'
           ? page.getByRole('region', { name: 'How to author a RunArtifact JSON' })
           : area(page)).toBeVisible();
