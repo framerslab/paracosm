@@ -625,6 +625,35 @@ async function narrowRowOf(page: Page, bar: string) {
   });
 }
 
+test('an open More menu fits above a consent bar that appears later', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    const release = new Promise<void>(resolve => {
+      window.addEventListener('test:release-consent-digest', () => resolve(), { once: true });
+    });
+    const digest = crypto.subtle.digest.bind(crypto.subtle);
+    crypto.subtle.digest = async (...args) => {
+      await release;
+      return digest(...args);
+    };
+  });
+
+  await page.goto(SERVERS.consent + '/sim');
+  await ready(page, PAGES[1]);
+  const consent = page.getByRole('region', { name: 'Analytics choices' });
+  const menu = page.getByRole('menu', { name: 'Sections', exact: true });
+  await expect(consent).toBeHidden();
+  await page.locator('#root .sh-more').click();
+  await expect(menu).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('test:release-consent-digest')));
+  await expect(consent).toBeVisible();
+  await expect(menu).toBeVisible();
+
+  const [menuBox, consentBox] = await Promise.all([menu.boundingBox(), consent.boundingBox()]);
+  expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(consentBox!.y);
+});
+
 for (const [index, width] of [320, 360].entries()) {
   test(`at ${width} px the row fits with a run open, every key whole and a 44 px target, the look switch in the row`, async ({ browser }) => {
     test.setTimeout(120_000);
