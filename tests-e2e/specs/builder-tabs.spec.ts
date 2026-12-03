@@ -649,7 +649,7 @@ const twinRunning = (page: Page) => page.getByRole('heading', { name: /Digital T
 const twinResult = (page: Page) => page.getByRole('heading', { name: 'Digital Twin · Intervention Result' });
 const twinStat = (page: Page, label: string) => page.locator('[class*="statsBar"]').getByText(label, { exact: true }).locator('xpath=..');
 const runStatus = (page: Page) => page.getByRole('region', { name: 'Run status' });
-const frameHeader = (page: Page) => page.locator('#root').getByRole('banner');
+const headerStatus = (page: Page) => page.locator('#root .sh-bar .sh-status');
 const pairRunning = (page: Page) => page.getByRole('status', { name: /^Simulation status: Running\./ });
 
 /** Holds until released. */
@@ -761,7 +761,7 @@ test('a free or unknown twin has no usage figures on the card, Watch or Result',
         expect(await usageFigures(page)).toEqual([]);
 
         await setSavedKey(page, SAVED_KEY);
-        await expect(frameHeader(page)).toContainText(/Your (API )?key/);
+        await expect(headerStatus(page)).toHaveCount(0);
         expect(await usageFigures(page)).toEqual([]);
 
         answer.release();
@@ -809,7 +809,7 @@ test('a free or unknown twin has no usage figures on the card, Watch or Result',
 
       // The run was launched on the key: forgetting the key takes none of its figures away.
       await setSavedKey(page, null);
-      await expect(frameHeader(page)).toContainText(/Free demo|free run/i);
+      await expect(headerStatus(page)).toHaveCount(0);
       await expect(twinStat(page, 'LLM Calls')).toContainText('18');
       await expect(twinStat(page, 'Cost')).toContainText('$0.0180');
 

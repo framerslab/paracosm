@@ -93,7 +93,7 @@ for (const [name, path] of PAGES) {
       if (path === '/sim') {
         await page.goto(DEMO + '/sim');
         await pressStart(page);
-        await expect(page.locator('#root .sh-bar #run-actions-key')).toBeVisible({ timeout: 20_000 });
+        await expect(page.locator('#root .sh-bar #run-actions-key')).toBeAttached({ timeout: 20_000 });
       } else {
         await page.goto(SITE + path);
       }

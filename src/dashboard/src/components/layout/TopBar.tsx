@@ -1,13 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { ScenarioClientPayload } from '../../hooks/useScenario';
-import { createDashboardTabHref, createSettingsKeyHref, SETTINGS_KEY_REQUEST, type DashboardTab } from '../../tab-routing';
+import { createDashboardTabHref, type DashboardTab } from '../../tab-routing';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { GITHUB_EVENT, SECTION_EVENT, mountSiteHeader, siteHeaderHtml, type SiteHeaderHandle } from '../../../../../assets/site-header.js';
 import '../../../../../assets/site-header.css';
 import { sendEvent } from '../../analytics/send';
-import { useVisitorState } from './visitorState';
 import styles from './TopBar.module.scss';
 
 interface TopBarProps {
@@ -33,11 +32,7 @@ interface TopBarProps {
   onWatchStop?: () => void;
   onRunDetails?: () => void;
   /**
-   * Opens and closes the How it works card. The header's key says whether
-   * the card is open; `howItWorksKeyRef` holds the key the card stands under
-   * and returns focus to: How it works where the row shows it, else MORE,
-   * whose menu holds How it works on a narrow row. It follows the fold while
-   * the card is open.
+   * Opens and closes the How it works card, anchored to More.
    */
   onHowItWorks: () => void;
   howItWorksOpen?: boolean;
@@ -54,11 +49,17 @@ interface TopBarProps {
   runExists: boolean;
 }
 
+/** The visible header control that opens run actions, for restoring focus. */
+export function runActionsAnchor(): HTMLElement | null {
+  const key = document.getElementById('run-actions-key');
+  if (!key || key.getClientRects().length > 0) return key;
+  return document.querySelector<HTMLElement>('#root .sh-more');
+}
+
 /**
  * The dashboard's header: the one header of every page (assets/site-header.js),
  * the same markup the server writes into the landing page and the API docs,
- * with the dashboard's tabs, How it works, the look and the visitor's state
- * moved through its hooks. The run's actions stand in its slot while a run
+ * with the dashboard's tabs, How it works and the look moved through its hooks. The run's actions stand in its slot while a run
  * is on screen.
  */
 export function TopBar({
@@ -66,13 +67,11 @@ export function TopBar({
   onWatchStop, onRunDetails, onHowItWorks, howItWorksOpen = false, howItWorksKeyRef, onCopy, onShareViz, runExists,
 }: TopBarProps) {
   const { setTheme } = useTheme();
-  const visitor = useVisitorState();
   const host = useRef<HTMLDivElement>(null);
   const header = useRef<SiteHeaderHandle | null>(null);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  // The markup is written once; the open tab, the state and How it works
-  // move through the header's update, so focus stays where it is.
-  const [html] = useState(() => siteHeaderHtml({ page: 'sim', current: activeTab, status: null }));
+  // Write the markup once so tab updates preserve focus.
+  const [html] = useState(() => siteHeaderHtml({ page: 'sim', current: activeTab }));
   const latest = useRef({ onTabChange, onHowItWorks, howItWorksOpen, setTheme, chat: scenario.policies.characterChat });
   latest.current = { onTabChange, onHowItWorks, howItWorksOpen, setTheme, chat: scenario.policies.characterChat };
 
@@ -87,22 +86,12 @@ export function TopBar({
         if (keyRef) keyRef.current = anchor;
         latest.current.onHowItWorks();
       },
-      // The fold moves How it works in and out of the row while the card is
-      // open: the card returns focus to the key the row shows for it.
-      onHowKey: key => {
-        if (keyRef) keyRef.current = key;
-      },
       onLook: to => latest.current.setTheme(to),
-      onStatus: () => {
-        latest.current.onTabChange('settings');
-        window.history.replaceState({}, '', createSettingsKeyHref(window.location.href));
-        // A Settings tab already open takes the field from this request; one
-        // that opens now reads the field from the address.
-        window.dispatchEvent(new Event(SETTINGS_KEY_REQUEST));
-      },
-      // MORE's menu holds How it works on a narrow row: opening the menu closes the card.
       onMenuOpen: () => {
-        if (latest.current.howItWorksOpen) latest.current.onHowItWorks();
+        if (latest.current.howItWorksOpen) {
+          latest.current.onHowItWorks();
+          return false;
+        }
       },
       showChat: () => latest.current.chat,
     });
@@ -116,8 +105,8 @@ export function TopBar({
   }, []);
 
   useLayoutEffect(() => {
-    header.current?.update({ current: activeTab, status: visitor, howOpen: howItWorksOpen });
-  }, [activeTab, visitor, howItWorksOpen]);
+    header.current?.update({ current: activeTab });
+  }, [activeTab]);
 
   // The header says when its GitHub key takes a press; the dashboard counts
   // it under the visitor's analytics choices.

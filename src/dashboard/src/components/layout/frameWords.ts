@@ -36,12 +36,8 @@ export const OPEN_RUN_FILE_HINT = 'A run you saved with Save in the run actions 
 /** Settings group for resetting dashboard and server data. */
 export const STORED_DATA = 'Stored data';
 
-/**
- * The header's words, the visitor's states and the tabs' names come from the
- * one header of every page (assets/site-header.js), which the landing page
- * and the API docs show too.
- */
-export { MORE_TAB_LINES, NO_FREE_RUNS, OWN_KEYS, SERVER_KEYS, TAB_NAMES, freeRuns } from '../../../../../assets/site-header.js';
+/** The tabs share their names with the site header. */
+export { TAB_NAMES } from '../../../../../assets/site-header.js';
 
 /** Watch your last run again, and a failed tab's Try again key with its busy label. */
 export { WATCH_LAST_RUN, TRY_AGAIN, trying as TRYING } from '../quickstart/first-screen/words';

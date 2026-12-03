@@ -51,7 +51,7 @@ import { sendEvent } from './analytics/send';
 import { useCitationRegistry, CitationRegistryContext } from './hooks/useCitationRegistry';
 import { useToolRegistry, ToolRegistryContext } from './hooks/useToolRegistry';
 import { ForgeViewProvider } from './components/forge/ForgeViewProvider';
-import { TopBar } from './components/layout/TopBar';
+import { runActionsAnchor, TopBar } from './components/layout/TopBar';
 import { ServerFactsProvider } from './components/quickstart/first-screen/useServerFacts';
 import { TAB_NAMES } from './components/layout/frameWords';
 import { lazyTab } from './components/layout/lazyTab';
@@ -1338,7 +1338,8 @@ function AppContent() {
     };
     if (result !== 'stopped') setStopFeedback({ identity: shownRun, text: messages[result] });
     if (result === 'failed') requestAnimationFrame(() => {
-      const retry = document.getElementById(phoneHead && sse.runFacts?.payer !== 'own' ? 'run-actions-key' : 'watch-stop-key');
+      const retry = phoneHead && sse.runFacts?.payer !== 'own'
+        ? runActionsAnchor() : document.getElementById('watch-stop-key');
       retry?.focus();
     });
   };

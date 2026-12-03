@@ -1,24 +1,4 @@
-/**
- * One header on every page. The landing page at /, the dashboard at /sim and
- * the API docs under /docs carry the same header row, from one source
- * (assets/site-header.js and assets/site-header.css): the same mark and
- * logotype, the same keys in the same order, the same look switch, at the
- * same sizes and places at every width, with what does not fit behind MORE.
- * The key of the page a visitor is on is marked, every link the three
- * headers carried before stays reachable, and the look a visitor picks holds
- * from page to page. Until a visitor picks one, every page follows the
- * system's look from its first paint. No page scrolls sideways: the docs'
- * foot lays its links out on a phone as the landing page's foot does. At 320
- * and 360 px the row fits with a run open, every key whole, the look switch
- * under MORE where it left the row; How it works's card returns focus to the
- * key that holds it.
- *
- * The landing page's timelines set each role (a leader, an event, a
- * decision, an outcome, a label, a figure) in one face, size and weight.
- *
- * It opens the API docs the TypeDoc step builds, so CI runs it after that
- * step.
- */
+/** The shared header on the real site pages and dashboard, in both looks. */
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { SERVERS } from '../support/frame.js';
 import { pressStart } from '../support/start-run.js';
@@ -29,9 +9,13 @@ const LOOKS = ['dark', 'light'] as const;
 type Look = typeof LOOKS[number];
 
 const PAGES = [
-  { name: 'the landing page', path: '/', bar: '.sh-bar' },
-  { name: 'the dashboard', path: '/sim', bar: '#root .sh-bar' },
-  { name: 'the API docs', path: '/docs', bar: '.sh-bar' },
+  { name: 'the landing page', path: '/', bar: '.sh-bar', more: 'More' },
+  { name: 'the dashboard', path: '/sim', bar: '#root .sh-bar', more: 'More' },
+  { name: 'the API docs', path: '/docs', bar: '.sh-bar', more: 'Docs' },
+  { name: 'About', path: '/about', bar: '.sh-bar', more: 'About' },
+  { name: 'FAQ', path: '/faq', bar: '.sh-bar', more: 'FAQ' },
+  { name: 'Contact', path: '/contact', bar: '.sh-bar', more: 'Contact' },
+  { name: 'an API docs article', path: '/docs/index.html', bar: '.sh-bar', more: 'Docs' },
 ] as const;
 type Site = typeof PAGES[number];
 
@@ -48,7 +32,7 @@ const NPM = 'https://www.npmjs.com/package/paracosm';
  */
 const IN_THE_HEADER = [
   '/', '/sim', '/sim?tab=sim', '/sim?tab=reports', '/sim?tab=studio', '/sim?tab=viz', '/sim?tab=chat',
-  '/sim?tab=library', '/sim?tab=settings', '/docs', GITHUB, NPM,
+  '/sim?tab=library', '/sim?tab=settings', '/about', '/faq', '/contact', '/docs', GITHUB, NPM,
 ];
 const IN_THE_DOCS_FOOT = ['https://agentos.sh/en', 'https://wilds.ai/discord'];
 
@@ -83,7 +67,6 @@ async function open(browser: Browser, look: Look, site: Site, width: number, opt
 
 async function ready(page: Page, site: Site): Promise<void> {
   await expect(page.locator(site.bar + '[data-measured]')).toHaveCount(1, { timeout: 20_000 });
-  await expect(page.locator(site.bar + ' .sh-status:not([data-empty])')).toHaveCount(1, { timeout: 20_000 });
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await settle(page);
 }
@@ -94,8 +77,7 @@ type Row = {
   mark: Box | null;
   wordmark: Box | null;
   look: Box | null;
-  status: Box | null;
-  how: Box | null;
+  controlsInOrder: string[];
   controls: Box[];
   bar: Box;
   rowOverflow: number;
@@ -128,8 +110,8 @@ async function rowOf(page: Page, site: Site): Promise<Row> {
       mark: box(bar.querySelector('.sh-mark')),
       wordmark: box(bar.querySelector('.sh-wordmark')),
       look: box(bar.querySelector('.sh-look')),
-      status: box(bar.querySelector('.sh-status')),
-      how: box(bar.querySelector('.sh-how')),
+      controlsInOrder: Array.from(row.querySelectorAll('a, button')).filter(el => box(el)).map(el =>
+        el.getAttribute('aria-label') || el.textContent!.trim()),
       controls,
       bar: box(bar)!,
       rowOverflow: row.scrollWidth - row.clientWidth,
@@ -146,15 +128,8 @@ function sameBox(what: string, a: Box | null, b: Box | null): void {
   expect(Math.abs(a.height - b.height), `${what}: height`).toBeLessThanOrEqual(1);
 }
 
-/** The keys each width shows, as the design round decided them (FEATURES.md, feature 1). */
-const KEYS_AT: Record<number, string[]> = {
-  320: ['quickstart', 'more'],
-  390: ['quickstart', 'sim', 'more'],
-  1440: ['quickstart', 'sim', 'reports', 'about', 'features', 'faq', 'more'],
-};
-
 for (const look of LOOKS) {
-  test(`one header row on the three pages at every width, ${look}`, async ({ browser }) => {
+  test(`one header row on every page at every width, ${look}`, async ({ browser }) => {
     test.setTimeout(240_000);
     const opened = [];
     for (const site of PAGES) opened.push({ site, ...(await open(browser, look, site, 1440)) });
@@ -167,49 +142,41 @@ for (const look of LOOKS) {
             await settle(page);
             await settle(page);
             expect(await page.evaluate(() => document.documentElement.classList.contains('light')), `${site.name}: the ${look} look`).toBe(look === 'light');
+            await expect(page.locator(site.bar + ' .sh-status, ' + site.bar + ' .sh-how')).toHaveCount(0);
             rows.push(await rowOf(page, site));
           }
-          const [landing, dashboard, docs] = rows;
+          const [landing] = rows;
           for (const [index, row] of rows.entries()) {
             const name = `${PAGES[index].name} at ${width} px, ${look}`;
             // One row: every control's middle on one line, more than one control, nothing past the edge.
             const middles = row.controls.map(b => b.y + b.height / 2);
-            expect(row.controls.length, `${name}: controls in the row`).toBeGreaterThan(2);
+
             expect(Math.max(...middles) - Math.min(...middles), `${name}: one row`).toBeLessThanOrEqual(1);
             expect(row.rowOverflow, `${name}: the row holds its controls`).toBeLessThanOrEqual(1);
             expect(row.rightmost, `${name}: nothing reaches past the window`).toBeLessThanOrEqual(0);
             expect(row.bar.height, `${name}: the bar is 56 px high`).toBeLessThanOrEqual(57);
-            for (const b of row.controls) expect(b.height, `${name}: a 44 px target`).toBeGreaterThanOrEqual(44);
-            if (KEYS_AT[width]) expect(row.keys.map(key => key.id), `${name}: the keys this width shows`).toEqual(KEYS_AT[width]);
-            if (width === 1440) {
-              expect(row.status, `${name}: the status stands in the row`).not.toBeNull();
-              expect(row.how, `${name}: How it works stands in the row`).not.toBeNull();
-              expect(row.wordmark, `${name}: the logotype stands beside the mark`).not.toBeNull();
+            for (const b of row.controls) {
+              expect(b.height, `${name}: a 44 px target`).toBeGreaterThanOrEqual(44);
+              expect(b.width, `${name}: a 44 px target`).toBeGreaterThanOrEqual(44);
             }
-            if (width <= 390) {
-              expect(row.status, `${name}: the status folds into MORE`).toBeNull();
-              expect(row.how, `${name}: How it works folds into MORE`).toBeNull();
-              expect(row.wordmark, `${name}: the mark stands alone`).toBeNull();
+            if (width === 390) {
+              for (let index = 1; index < row.controls.length; index++) {
+                const previous = row.controls[index - 1];
+                expect(row.controls[index].x - previous.x - previous.width, `${name}: space between targets`).toBeGreaterThanOrEqual(4);
+              }
             }
+            const site = PAGES[index];
+            expect(row.keys.map(key => key.label), name).toEqual(['Run', 'Watch', 'Reports', site.more]);
+            expect(row.controlsInOrder, name).toEqual([
+              'Paracosm, home', 'Run', 'Watch', 'Reports',
+              site.more === 'More' ? 'More' : site.more.toUpperCase(),
+              'Paracosm on GitHub', `Switch to the ${look === 'dark' ? 'light' : 'dark'} look`,
+            ]);
+            expect(row.current, name).toEqual(site.path === '/sim' ? ['quickstart'] : site.more === 'More' ? [] : ['more']);
+            sameBox('the mark', landing.mark, row.mark);
+            sameBox('the logotype', landing.wordmark, row.wordmark);
+            sameBox('the look switch', landing.look, row.look);
           }
-          // The same keys, labels and order on the three pages. MORE reads
-          // DOCS on the docs, as it names a section of its own that is open.
-          const keysOf = (row: Row) => row.keys.map(key => key.id === 'more' ? 'more' : `${key.id}:${key.label}`);
-          expect(keysOf(dashboard), 'the dashboard\'s keys').toEqual(keysOf(landing));
-          expect(keysOf(docs), 'the docs\' keys').toEqual(keysOf(landing));
-          for (const other of [dashboard, docs]) {
-            sameBox('the mark', landing.mark, other.mark);
-            sameBox('the logotype', landing.wordmark, other.wordmark);
-            sameBox('the look switch', landing.look, other.look);
-            for (const [index, key] of landing.keys.entries()) sameBox(`the ${key.id} key`, key.box, other.keys[index]?.box ?? null);
-          }
-          // The open page's key: none on the landing page, the open tab on
-          // the dashboard, MORE reading Docs on the docs.
-          expect(landing.current, 'no key is open on the landing page').toEqual([]);
-          expect(dashboard.current, 'Run is open on the dashboard').toEqual(['quickstart']);
-          expect(docs.current, 'MORE names the docs on the docs').toEqual(['more']);
-          expect(docs.keys.find(key => key.id === 'more')?.label).toBe('Docs');
-          expect(landing.keys.find(key => key.id === 'more')?.label).toBe('More');
         });
       }
       for (const { errors } of opened) expect(errors, 'no page error').toEqual([]);
@@ -221,8 +188,8 @@ for (const look of LOOKS) {
 
 test('every link the three headers carried stays reachable, and MORE holds one menu on every page', async ({ browser }) => {
   test.setTimeout(180_000);
-  const menus: Record<string, string[]> = {};
-  const narrow: Record<string, string[]> = {};
+  const expected = ['About', 'Features', 'FAQ', 'How it works', 'Studio', 'Visualization', 'Chat',
+    'Library', 'Settings', 'Contact', 'Docs', 'npm'];
   for (const site of PAGES) {
     const { page, errors, context } = await open(browser, 'dark', site, 1440);
     try {
@@ -251,15 +218,13 @@ test('every link the three headers carried stays reachable, and MORE holds one m
       await page.keyboard.press('Escape');
       await expect(menu).toBeHidden();
 
-      // At 390 px the status, How it works, Reports and the landing page's
-      // sections lead the menu, in one column as wide as the page's column,
-      // which scrolls only up and down.
+      // On a phone the menu is as wide as the page column and scrolls vertically.
       await page.setViewportSize({ width: 390, height: 844 });
       await settle(page);
       await settle(page);
       await more.click();
       await expect(menu).toBeVisible();
-      menus[site.path] = (await menu.locator('.sh-item-name').allTextContents()).map(text => text.trim());
+      await expect(menu.locator('.sh-item-name')).toHaveText(expected);
       const shape = await menu.evaluate(el => ({ width: el.getBoundingClientRect().width, left: el.getBoundingClientRect().left, sideways: el.scrollWidth - el.clientWidth }));
       expect(shape.width, `${site.name}: the menu is as wide as the column`).toBeCloseTo(390 - 32, 0);
       expect(shape.left).toBeCloseTo(16, 0);
@@ -272,7 +237,7 @@ test('every link the three headers carried stays reachable, and MORE holds one m
         await settle(page);
         await more.click();
         await expect(menu).toBeVisible();
-        if (width === 320) narrow[site.path] = (await menu.locator('.sh-item-name').allTextContents()).map(text => text.trim());
+        await expect(menu.locator('.sh-item-name')).toHaveText(expected);
         expect(await menu.evaluate(el => el.scrollWidth - el.clientWidth), `${site.name}: no sideways scroll at ${width} px`).toBeLessThanOrEqual(0);
         await page.keyboard.press('Escape');
       }
@@ -281,17 +246,6 @@ test('every link the three headers carried stays reachable, and MORE holds one m
       await context.close();
     }
   }
-  // At 390 px About, Features and FAQ have left the row, so the menu lists
-  // them; GitHub stands in the row at every width, so the menu does not.
-  const expected = [
-    'Use your own key', 'How it works', 'Reports', 'Features', 'Studio', 'Visualization', 'Chat', 'Library', 'Settings', 'About',
-    'FAQ', 'Contact', 'Docs', 'npm',
-  ];
-  for (const site of PAGES) expect(menus[site.path], `${site.name}: the menu at 390 px`).toEqual(expected);
-  // At 320 px Watch folds too. The menu takes the folded keys in the order
-  // the row folds them (FOLD_STEPS): Reports leaves the row before Watch.
-  const atNarrowest = [...expected.slice(0, 3), 'Watch', ...expected.slice(3)];
-  for (const site of PAGES) expect(narrow[site.path], `${site.name}: the menu at 320 px`).toEqual(atNarrowest);
 });
 
 test('the look switch changes the look, and the choice holds on the next page', async ({ browser }) => {
@@ -423,13 +377,12 @@ for (const width of [320, 390] as const) {
 
 for (const width of [1440, 390] as const) {
   test(`keyboard order through the header and focus back on MORE at ${width} px`, async ({ browser }) => {
-    for (const site of PAGES) {
+    for (const site of PAGES.slice(0, 3)) {
       const { page, errors, context } = await open(browser, 'light', site, width);
       try {
         const bar = page.locator(site.bar);
-        const order = width === 1440
-          ? ['Skip to the page', 'Paracosm, home', 'Run', 'Watch', 'Reports', 'About', 'Features', 'FAQ', site.path === '/docs' ? 'DOCS' : 'More', 'Use your own key', 'How it works', 'Paracosm on GitHub', 'Switch to the dark look']
-          : ['Skip to the page', 'Paracosm, home', 'Run', 'Watch', site.path === '/docs' ? 'DOCS' : 'More', 'Paracosm on GitHub', 'Switch to the dark look'];
+        const order = ['Skip to the page', 'Paracosm, home', 'Run', 'Watch', 'Reports',
+          site.more === 'More' ? 'More' : site.more.toUpperCase(), 'Paracosm on GitHub', 'Switch to the dark look'];
         // Start the tab order at the top of the page.
         await page.evaluate(() => {
           const start = document.createElement('span');
@@ -465,72 +418,6 @@ for (const width of [1440, 390] as const) {
   });
 }
 
-test('an open MORE menu takes the status when it arrives, and keeps focus on its item, at 320 px', async ({ browser }) => {
-  // At 320 px the status stands only in MORE's menu. The dashboard learns it
-  // from /admin-config and /rate-limit; held, the menu opens without it.
-  const context = await browser.newContext({ viewport: { width: 320, height: 844 }, reducedMotion: 'reduce' });
-  try {
-    const page = await context.newPage();
-    const errors: string[] = [];
-    page.on('pageerror', error => errors.push(error.message));
-    let release: () => void = () => {};
-    const held = new Promise<void>(resolve => { release = resolve; });
-    await page.route(/\/(admin-config|rate-limit)(\?|$)/, async route => {
-      await held;
-      await route.continue();
-    });
-    await page.goto(SITE + '/sim');
-    const bar = page.locator('#root .sh-bar[data-measured]');
-    await expect(bar).toHaveCount(1);
-    await expect(bar.locator('.sh-status')).toHaveAttribute('data-empty', '');
-    await bar.locator('.sh-more').focus();
-    await page.keyboard.press('Enter');
-    const menu = bar.getByRole('menu', { name: 'Sections' });
-    await expect(menu).toBeVisible();
-    await expect(menu.locator('[data-status]')).toHaveCount(0);
-    await page.keyboard.press('ArrowDown');
-    const focused = (await page.locator(':focus').textContent())!.trim();
-    release();
-    await expect(menu.locator('[data-status]')).toHaveCount(1);
-    await expect(menu.getByRole('menuitem').first()).toHaveAccessibleName('Use your own key');
-    await expect(menu).toBeVisible();
-    await expect(page.locator(':focus')).toHaveText(focused);
-    expect(errors, 'no page error').toEqual([]);
-  } finally {
-    await context.close();
-  }
-});
-
-test('a key saved in the dashboard shows as the visitor\'s own on the landing page and the docs', async ({ browser }) => {
-  // Settings keeps a visitor's provider key in this tab's session storage
-  // (paracosm:keyOverrides). The server cannot read it, so the landing page
-  // and the docs read it as the dashboard does: a saved key comes first, and
-  // a blank or masked value is no key.
-  const own = 'sk-ant-visitor-own-key-0123';
-  const context = await browser.newContext({ viewport: { width: 1440, height: 844 }, reducedMotion: 'reduce' });
-  try {
-    const page = await context.newPage();
-    const errors: string[] = [];
-    page.on('pageerror', error => errors.push(error.message));
-    const statusOn = async (site: Site) => {
-      await page.goto(SITE + site.path);
-      await ready(page, site);
-      return (await page.locator(site.bar + ' .sh-status .sh-long').textContent())?.trim();
-    };
-    expect(await statusOn(PAGES[0]), 'the landing page with no key saved').toBe('Use your own key');
-    await page.evaluate(() => sessionStorage.setItem('paracosm:keyOverrides', JSON.stringify({ openai: '  ', anthropic: 'sk-...wxyz' })));
-    for (const site of PAGES) expect(await statusOn(site), `${site.name} with a blank and a masked key`).toBe('Use your own key');
-    await page.evaluate((key) => sessionStorage.setItem('paracosm:keyOverrides', JSON.stringify({ anthropic: key })), own);
-    for (const site of PAGES) {
-      expect(await statusOn(site), `${site.name} with a saved key`).toBe('Your API key');
-      expect(await page.content(), `${site.name} keeps the key out of its markup`).not.toContain(own);
-    }
-    expect(errors, 'no page error').toEqual([]);
-  } finally {
-    await context.close();
-  }
-});
-
 test('a MORE link that opens a new tab leaves focus on MORE', async ({ browser }) => {
   for (const site of PAGES) {
     const { page, errors, context } = await open(browser, 'dark', site, 1440);
@@ -555,11 +442,11 @@ test('a MORE link that opens a new tab leaves focus on MORE', async ({ browser }
   }
 });
 
-test('a modified click on the folded How it works link closes MORE and returns focus to it', async ({ browser }) => {
+test('a modified click on the How it works link closes MORE and returns focus to it', async ({ browser }) => {
   // Review of #384: on the landing page and the docs a Cmd, Ctrl, Shift or Alt
   // click on the folded How it works link closed the menu and left focus on no
   // control, where every other link that opens another tab returns it to MORE.
-  for (const site of PAGES.filter(entry => entry.path !== '/sim')) {
+  for (const site of [PAGES[0], PAGES[2]]) {
     const { page, errors, context } = await open(browser, 'dark', site, 320);
     try {
       const bar = page.locator(site.bar);
@@ -607,27 +494,17 @@ test('the mark breathes for under 5 seconds after a page loads, and never moves 
   }
 });
 
-test('the status leads to the demo\'s Settings at the key field, and the docs keep their search on their own first row', async ({ browser }) => {
-  for (const site of PAGES) {
-    const { page, context } = await open(browser, 'dark', site, 1440);
-    try {
-      await expect(page.locator(site.bar + ' .sh-status')).toHaveAttribute('href', '/sim?tab=settings#key-openai');
-      if (site.path === '/docs') {
-        await expect(page.locator('.pdh-hamburger')).toHaveCount(0);
-        const first = page.locator('.pdh-first');
-        await expect(first).toContainText(/API reference v\d+\.\d+\.\d+/);
-        await expect(first.getByRole('button', { name: 'Search the docs' })).toBeVisible();
-        const [barBox, firstBox] = await Promise.all([page.locator(site.bar).boundingBox(), first.boundingBox()]);
-        expect(firstBox!.y, 'the first row stands under the header').toBeGreaterThanOrEqual(barBox!.y + barBox!.height - 1);
-      }
-      if (site.path === '/') {
-        await page.locator(site.bar + ' .sh-status').click();
-        await expect(page).toHaveURL(/\/sim\?tab=settings#key-openai$/);
-        await expect(page.locator('#key-openai')).toBeVisible({ timeout: 20_000 });
-      }
-    } finally {
-      await context.close();
-    }
+test('the docs keep their search on their own first row', async ({ browser }) => {
+  const { page, context } = await open(browser, 'dark', PAGES[2], 1440);
+  try {
+    await expect(page.locator('.pdh-hamburger')).toHaveCount(0);
+    const first = page.locator('.pdh-first');
+    await expect(first).toContainText(/API reference v\d+\.\d+\.\d+/);
+    await expect(first.getByRole('button', { name: 'Search the docs' })).toBeVisible();
+    const [bar, tools] = await Promise.all([page.locator(PAGES[2].bar).boundingBox(), first.boundingBox()]);
+    expect(tools!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height - 1);
+  } finally {
+    await context.close();
   }
 });
 
@@ -691,36 +568,6 @@ test('the landing page\'s timelines set each role in one face, size and weight a
   }
 });
 
-test('an open MORE menu closes when the window folds a control into it, and opens again holding it', async ({ browser }) => {
-  // Review of #384: below 840 px the stylesheet folds How it works into MORE
-  // by the window's width alone. A menu open across that width kept the rows
-  // it was built with, so How it works stood neither in the row nor in it.
-  for (const site of PAGES) {
-    const { page, errors, context } = await open(browser, 'dark', site, 1440);
-    try {
-      const bar = page.locator(site.bar);
-      const more = bar.locator('.sh-more');
-      const menu = bar.getByRole('menu', { name: 'Sections' });
-      const how = menu.getByRole('menuitem', { name: 'How it works', exact: true });
-      await expect(bar.locator('.sh-row .sh-how')).toBeVisible();
-      await more.focus();
-      await page.keyboard.press('Enter');
-      await expect(menu.getByRole('menuitem').first()).toBeFocused();
-      await expect(how).toHaveCount(0);
-      await page.setViewportSize({ width: 800, height: 844 });
-      await expect(bar.locator('.sh-row .sh-how')).toBeHidden();
-      await expect(menu, `${site.name}: the menu closes as the row folds How it works`).toBeHidden();
-      await expect(more, `${site.name}: focus returns to MORE`).toBeFocused();
-      await page.keyboard.press('Enter');
-      await expect(how, `${site.name}: the menu holds How it works`).toBeVisible();
-      await page.keyboard.press('Escape');
-      expect(errors, 'no page error').toEqual([]);
-    } finally {
-      await context.close();
-    }
-  }
-});
-
 test('the browser\'s bar takes the look the visitor saved when a page opens', async ({ browser }) => {
   // Review of #384: the landing page set the browser's bar colour only when
   // the look switch was pressed, so a saved light look opened under a dark bar.
@@ -734,144 +581,6 @@ test('the browser\'s bar takes the look the visitor saved when a page opens', as
         await context.close();
       }
     }
-  }
-});
-
-test('the status takes a visitor already in Settings to the key field, from the form and from Event Log', async ({ browser }) => {
-  // Review of #384: in the dashboard the status named the key field in the
-  // address but moved nothing while Settings was open, and Event Log stayed.
-  const context = await browser.newContext({ viewport: { width: 1440, height: 844 }, reducedMotion: 'reduce' });
-  try {
-    const page = await context.newPage();
-    const errors: string[] = [];
-    page.on('pageerror', error => errors.push(error.message));
-    const status = page.locator('#root .sh-bar .sh-status');
-    const field = page.locator('#key-openai');
-    for (const path of ['/sim?tab=settings', '/sim?tab=settings&sub=log']) {
-      await page.goto(SITE + path);
-      await ready(page, PAGES[1]);
-      if (path.endsWith('sub=log')) {
-        await expect(page.getByRole('tab', { name: 'Event Log', exact: true })).toHaveAttribute('aria-selected', 'true', { timeout: 20_000 });
-        await expect(field).toHaveCount(0);
-      } else {
-        await expect(field).toBeVisible({ timeout: 20_000 });
-        await expect(field).not.toBeFocused();
-      }
-      await status.click();
-      await expect(field, `${path}: the key field has focus`).toBeFocused();
-    }
-    expect(errors, 'no page error').toEqual([]);
-  } finally {
-    await context.close();
-  }
-});
-
-test('a page shown again from the back-forward cache reads the free runs left again', async ({ browser }) => {
-  // Review of #384: the landing page kept the count the server wrote when it
-  // first loaded, so a visitor who spent the day's free run and came Back
-  // was still offered it. Playwright's Chromium keeps no back-forward cache,
-  // so the page gets the pageshow event the browser sends on such a return.
-  test.setTimeout(120_000);
-  // An address of its own on each attempt, since an attempt spends its day's run.
-  const visitor = { 'x-real-ip': `192.0.2.${143 + test.info().retry}` };
-  const context = await browser.newContext({ viewport: { width: 1440, height: 844 }, reducedMotion: 'reduce', extraHTTPHeaders: visitor });
-  try {
-    const landing = await context.newPage();
-    const errors: string[] = [];
-    landing.on('pageerror', error => errors.push(error.message));
-    await landing.goto(SERVERS.demo + '/');
-    const status = landing.locator('.sh-bar .sh-status .sh-long');
-    await expect(status).toHaveText('Free demo: 1 run left today', { timeout: 20_000 });
-    // The day's free run, spent in the dashboard in another tab.
-    const dashboard = await context.newPage();
-    await dashboard.goto(SERVERS.demo + '/sim');
-    const start = dashboard.getByRole('button', { name: /^Start\b/i });
-    await expect(start).toBeEnabled({ timeout: 20_000 });
-    await start.click();
-    await expect(dashboard).toHaveURL(/[?&]tab=sim/);
-    await expect.poll(async () => (await (await context.request.get(SERVERS.demo + '/rate-limit', { headers: visitor })).json()).remaining, { timeout: 20_000 }).toBe(0);
-    await expect(status, 'the landing page before it is shown again').toHaveText('Free demo: 1 run left today');
-    await landing.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
-    await expect(status, 'the landing page shown again').toHaveText('Free demo: no run left today');
-    expect(errors, 'no page error').toEqual([]);
-  } finally {
-    await context.request.post(SERVERS.demo + '/clear', { headers: visitor }).catch(() => undefined);
-    await context.close();
-  }
-});
-
-test('the status keeps its ask for the key field while Forget my keys waits for the server', async ({ browser }) => {
-  // Review of #391: Forget my keys disables the key fields until the server
-  // answers, so a status pressed meanwhile lost its focus for good.
-  const context = await browser.newContext({ viewport: { width: 1440, height: 844 }, reducedMotion: 'reduce' });
-  try {
-    const page = await context.newPage();
-    const errors: string[] = [];
-    page.on('pageerror', error => errors.push(error.message));
-    let release: () => void = () => {};
-    const held = new Promise<void>(resolve => { release = resolve; });
-    await page.route('**/forget-keys', async route => {
-      await held;
-      await route.continue();
-    });
-    await page.goto(SITE + '/sim?tab=settings');
-    await ready(page, PAGES[1]);
-    const field = page.locator('#key-openai');
-    await expect(field).toBeVisible({ timeout: 20_000 });
-    await page.getByRole('button', { name: 'Forget my keys', exact: true }).click();
-    await expect(field).toBeDisabled();
-    await page.locator('#root .sh-bar .sh-status').click();
-    await expect(field).not.toBeFocused();
-    release();
-    await expect(field).toBeEnabled();
-    await expect(field, 'the key field has focus once the server answers').toBeFocused();
-    expect(errors, 'no page error').toEqual([]);
-  } finally {
-    await context.close();
-  }
-});
-
-test('of two reads of the free runs left, the newer answer stands', async ({ browser }) => {
-  // Review of #391: each return from the back-forward cache reads the free
-  // runs left, and an older answer that arrived last put back a spent run.
-  // The two answers come from the test, so no run is spent.
-  const visitor = { 'x-real-ip': `192.0.2.${146 + test.info().retry}` };
-  const context = await browser.newContext({ viewport: { width: 1440, height: 844 }, reducedMotion: 'reduce', extraHTTPHeaders: visitor });
-  try {
-    const page = await context.newPage();
-    const errors: string[] = [];
-    page.on('pageerror', error => errors.push(error.message));
-    await page.goto(SERVERS.demo + '/');
-    const status = page.locator('.sh-bar .sh-status .sh-long');
-    await expect(status).toHaveText('Free demo: 1 run left today', { timeout: 20_000 });
-    let releaseOlder: () => void = () => {};
-    const older = new Promise<void>(resolve => { releaseOlder = resolve; });
-    let reads = 0;
-    let olderAnswered = false;
-    await page.route('**/rate-limit', async route => {
-      reads += 1;
-      if (reads === 1) {
-        await older;
-        await route.fulfill({ json: { remaining: 1, limit: 1 } });
-        olderAnswered = true;
-        return;
-      }
-      await route.fulfill({ json: { remaining: 0, limit: 1 } });
-    });
-    const showAgain = () => page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
-    await showAgain();
-    await expect.poll(() => reads).toBe(1);
-    await showAgain();
-    await expect(status).toHaveText('Free demo: no run left today');
-    releaseOlder();
-    await expect.poll(() => olderAnswered).toBe(true);
-    // Let the page take the older answer before the count is read again.
-    await page.waitForTimeout(500);
-    await settle(page);
-    await expect(status, 'the newer answer stands').toHaveText('Free demo: no run left today');
-    expect(errors, 'no page error').toEqual([]);
-  } finally {
-    await context.close();
   }
 });
 
@@ -916,42 +625,37 @@ async function narrowRowOf(page: Page, bar: string) {
   });
 }
 
-/**
- * Presses the look switch where it stands: in the row, or as its item in
- * MORE's menu, which names the look it switches to. Returns where it stood.
- */
-async function switchLookFrom(page: Page, bar: string): Promise<'row' | 'more'> {
-  const header = page.locator(bar);
-  const before = await page.evaluate(() => document.documentElement.classList.contains('light'));
-  const name = before ? 'Switch to the dark look' : 'Switch to the light look';
-  const inRow = header.locator('.sh-row .sh-look');
-  let where: 'row' | 'more';
-  if (await inRow.isVisible()) {
-    where = 'row';
-    await inRow.click();
-  } else {
-    where = 'more';
-    const more = header.locator('.sh-more');
-    await more.click();
-    const menu = header.getByRole('menu', { name: 'Sections' });
-    const item = menu.getByRole('menuitem', { name, exact: true });
-    await expect(item, `${bar}: the look switch stands in MORE where it left the row`).toBeVisible();
-    await item.click();
-    await expect(menu).toBeHidden();
-    await expect(more, `${bar}: focus returns to MORE`).toBeFocused();
-  }
-  await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains('light')), `${bar}: the look switches`).toBe(!before);
-  return where;
-}
+test('an open More menu fits above a consent bar that appears later', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    const release = new Promise<void>(resolve => {
+      window.addEventListener('test:release-consent-digest', () => resolve(), { once: true });
+    });
+    const digest = crypto.subtle.digest.bind(crypto.subtle);
+    crypto.subtle.digest = async (...args) => {
+      await release;
+      return digest(...args);
+    };
+  });
+
+  await page.goto(SERVERS.consent + '/sim');
+  await ready(page, PAGES[1]);
+  const consent = page.getByRole('region', { name: 'Analytics choices' });
+  const menu = page.getByRole('menu', { name: 'Sections', exact: true });
+  await expect(consent).toBeHidden();
+  await page.locator('#root .sh-more').click();
+  await expect(menu).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('test:release-consent-digest')));
+  await expect(consent).toBeVisible();
+  await expect(menu).toBeVisible();
+
+  const [menuBox, consentBox] = await Promise.all([menu.boundingBox(), consent.boundingBox()]);
+  expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(consentBox!.y);
+});
 
 for (const [index, width] of [320, 360].entries()) {
-  test(`at ${width} px the row fits with a run open, every key whole and a 44 px target, the look switch in the row or under MORE`, async ({ browser }) => {
-    // Review of #384: at 320 px with a run open on the dashboard the run's
-    // actions key took the room the row had left. The controls ran over the
-    // row's end padding to the window's edge, which the row's measure did
-    // not see; with a little more text the keys scrolled sideways in a strip
-    // 28 px wide between the arrows, narrower than any key. Where the row
-    // does not fit, the look switch leaves it for MORE, before the keys scroll.
+  test(`at ${width} px the row fits with a run open, every key whole and a 44 px target, the look switch in the row`, async ({ browser }) => {
     test.setTimeout(120_000);
     const visitor = { 'x-real-ip': `192.0.2.${160 + index * 3 + test.info().retry}` };
     const dashboard = await browser.newContext({ viewport: { width: 1440, height: 844 }, colorScheme: 'dark', reducedMotion: 'reduce', extraHTTPHeaders: visitor });
@@ -973,16 +677,30 @@ for (const [index, width] of [320, 360].entries()) {
       expect(row.keysScroll, `${name}: the keys do not scroll sideways`).toBeLessThanOrEqual(1);
       expect(row.cut, `${name}: every key shows whole`).toEqual([]);
       expect(row.small, `${name}: every key is a 44 px target`).toEqual([]);
-      expect(row.shown, `${name}: the run's actions stand in the row`).toContain('Open run actions menu');
-      if (width === 320) expect(row.look, `${name}: the look switch leaves the row`).toBe(false);
-      await switchLookFrom(page, '#root .sh-bar');
+      expect(row.look, `${name}: the look switch stays in the row`).toBe(true);
+      if (width < 380) {
+        await expect(runActions).toBeHidden();
+        const consent = page.getByRole('region', { name: 'Analytics choices' });
+        await expect(consent).toBeVisible();
+        await page.locator('#root .sh-more').click({ timeout: 10_000 });
+        const menu = page.getByRole('menu', { name: 'Sections', exact: true });
+        const [menuBox, consentBox] = await Promise.all([menu.boundingBox(), consent.boundingBox()]);
+        expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(consentBox!.y);
+        await menu.getByRole('menuitem', { name: 'Run actions', exact: true }).click({ timeout: 10_000 });
+        await expect(page.getByRole('menuitem', { name: 'Run details' })).toBeVisible();
+        await page.keyboard.press('Escape');
+      } else {
+        await expect(runActions).toBeVisible();
+      }
+      await page.locator('#root .sh-look').click();
+      await expect(page.locator('html')).toHaveClass(/\blight\b/);
       expect(errors, 'no page error').toEqual([]);
     } finally {
       await dashboard.request.post(SERVERS.demo + '/clear').catch(() => undefined);
       await dashboard.close();
     }
     // The landing page and the docs follow the same rule at the same width.
-    for (const site of PAGES.filter(entry => entry.path !== '/sim')) {
+    for (const site of [PAGES[0], PAGES[2]]) {
       const { page, errors, context } = await open(browser, 'dark', site, width);
       try {
         const row = await narrowRowOf(page, site.bar);
@@ -992,7 +710,8 @@ for (const [index, width] of [320, 360].entries()) {
         expect(row.keysScroll, `${name}: the keys do not scroll sideways`).toBeLessThanOrEqual(1);
         expect(row.cut, `${name}: every key shows whole`).toEqual([]);
         expect(row.small, `${name}: every key is a 44 px target`).toEqual([]);
-        await switchLookFrom(page, site.bar);
+        await page.locator(site.bar + ' .sh-look').click();
+        await expect(page.locator('html')).toHaveClass(/\blight\b/);
         expect(errors, 'no page error').toEqual([]);
       } finally {
         await context.close();
@@ -1001,87 +720,22 @@ for (const [index, width] of [320, 360].entries()) {
   });
 }
 
-test('closing How it works returns focus to MORE when the row has folded its key, and to the key when the row shows it', async ({ browser }) => {
-  // Review of #384: with the card open, a window narrowed past 840 px folds
-  // How it works into MORE; Close then sent focus to the folded-away key,
-  // which a person cannot see or reach.
+test('closing How it works returns focus to More after resizing', async ({ browser }) => {
   const { page, errors, context } = await open(browser, 'dark', PAGES[1], 1440);
   try {
-    const bar = page.locator('#root .sh-bar');
-    const how = bar.locator('.sh-row .sh-how');
-    const more = bar.locator('.sh-more');
-    const card = page.getByTestId('how-it-works-card');
-    const close = card.getByRole('button', { name: 'Close', exact: true });
-
-    await how.click();
-    await expect(card).toBeVisible();
-    await page.setViewportSize({ width: 700, height: 844 });
-    await expect(how, 'the row folds How it works into MORE').toBeHidden();
-    await settle(page);
-    await close.click();
-    await expect(card).toHaveCount(0);
-    await expect(more, 'focus returns to MORE, which holds How it works').toBeFocused();
-
-    // Opened from MORE on the narrow row, closed after the row shows the key again.
-    await more.click();
-    await bar.getByRole('menu', { name: 'Sections' }).getByRole('menuitem', { name: 'How it works', exact: true }).click();
-    await expect(card).toBeVisible();
-    await page.setViewportSize({ width: 1440, height: 844 });
-    await expect(how, 'the row shows How it works again').toBeVisible();
-    await settle(page);
-    await close.click();
-    await expect(card).toHaveCount(0);
-    await expect(how, 'focus returns to How it works').toBeFocused();
-    expect(errors, 'no page error').toEqual([]);
+    const more = page.locator('#root .sh-more');
+    for (const width of [390, 1440]) {
+      await more.click();
+      await page.getByRole('menuitem', { name: 'How it works', exact: true }).click();
+      const card = page.getByTestId('how-it-works-card');
+      await expect(card).toBeVisible();
+      await page.setViewportSize({ width, height: 844 });
+      await card.getByRole('button', { name: 'Close', exact: true }).click();
+      await expect(card).toHaveCount(0);
+      await expect(more).toBeFocused();
+    }
+    expect(errors).toEqual([]);
   } finally {
-    await context.close();
-  }
-});
-
-test('the look item in an open MORE names the look its press switches to after the system\'s look changes', async ({ browser }) => {
-  // Review of #395: MORE's look item took its name when the menu was built.
-  // With no look chosen the dashboard follows the system's look, so a change
-  // of it while the menu stood open left the item naming the look the page
-  // already showed, while its press switched to the other one.
-  test.setTimeout(120_000);
-  const visitor = { 'x-real-ip': `192.0.2.${180 + test.info().retry}` };
-  const context = await browser.newContext({ viewport: { width: 1440, height: 844 }, colorScheme: 'dark', reducedMotion: 'reduce', extraHTTPHeaders: visitor });
-  try {
-    const page = await context.newPage();
-    const errors: string[] = [];
-    page.on('pageerror', error => errors.push(error.message));
-    await page.goto(SERVERS.demo + '/sim');
-    await pressStart(page);
-    const bar = page.locator('#root .sh-bar');
-    await expect(bar.locator('#run-actions-key'), 'a run is open: its actions key stands in the header').toBeVisible({ timeout: 20_000 });
-    await page.setViewportSize({ width: 320, height: 844 });
-    await settle(page);
-    await settle(page);
-    await expect(bar.locator('.sh-row .sh-look'), 'the row has folded the look switch into MORE').toBeHidden();
-    const light = () => page.evaluate(() => document.documentElement.classList.contains('light'));
-    expect(await light(), 'with no look chosen the page opens in the system\'s dark look').toBe(false);
-
-    const more = bar.locator('.sh-more');
-    await more.click();
-    const menu = bar.getByRole('menu', { name: 'Sections' });
-    const item = menu.locator('[data-look]');
-    await expect(item).toHaveAccessibleName('Switch to the light look');
-    await item.focus();
-
-    await page.emulateMedia({ colorScheme: 'light' });
-    await expect.poll(light, 'the page follows the system to the light look').toBe(true);
-    await settle(page);
-    await expect(menu, 'the menu stays open').toBeVisible();
-    await expect(item, 'the item names the look its press switches to').toHaveAccessibleName('Switch to the dark look');
-    await expect(item, 'focus stays on the item').toBeFocused();
-
-    await item.click();
-    await expect(menu).toBeHidden();
-    await expect(more, 'focus returns to MORE').toBeFocused();
-    await expect.poll(light, 'the press switches to the look the item named').toBe(false);
-    expect(errors, 'no page error').toEqual([]);
-  } finally {
-    await context.request.post(SERVERS.demo + '/clear').catch(() => undefined);
     await context.close();
   }
 });

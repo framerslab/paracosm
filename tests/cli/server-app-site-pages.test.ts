@@ -188,18 +188,13 @@ for (const { path, page: name, more, title, h1 } of PAGES) {
   test(`${path} is under the one header, with the open page marked once, and over the landing page's foot`, () => {
     const html = page(path);
     assert.match(html, new RegExp(`<header class="sh-bar" role="banner" data-page="${name}"`));
-    // The row names each key once. About and FAQ have keys of their own in
-    // the row: on their pages that key is marked and MORE reads More. Contact
-    // has none, so on its page MORE marks the page and names it.
-    const row = between(html, '<div class="sh-keys"', '</div>');
+    const header = between(html, '<header class="sh-bar"', '</header>');
+    const row = between(header, '<div class="sh-keys"', '</div>');
     const labels = [...row.matchAll(/<span class="sh-label"[^>]*>([^<]*)<\/span>/g)].map((m) => m[1]);
-    assert.deepEqual(labels, ['Run', 'Watch', 'Reports', 'About', 'Features', 'FAQ', name === 'contact' ? 'Contact' : 'More'], `${path}: each key once in the row`);
-    if (name === 'contact') {
-      assert.match(html, new RegExp(`<button type="button" class="sh-key sh-more"[^>]* aria-current="page" aria-label="${more}"`));
-    } else {
-      assert.match(html, new RegExp(`<a class="sh-key" data-section="${name}" href="/${name}" aria-current="page">`));
-      assert.doesNotMatch(html, /<button type="button" class="sh-key sh-more"[^>]* aria-current=/);
-    }
+    assert.deepEqual(labels, ['Run', 'Watch', 'Reports', more === 'FAQ' ? 'FAQ' : more[0] + more.slice(1).toLowerCase()]);
+    assert.match(row, new RegExp(`<button type="button" class="sh-key sh-more"[^>]* aria-current="page" aria-label="${more}"`));
+    assert.doesNotMatch(header, /class="sh-(status|how)"/);
+    assert.match(header, /class="sh-github"[\s\S]*?<button type="button" class="sh-look"/);
     assert.match(html, /<a class="sh-skip" href="#[^"]+">Skip to the page<\/a>/);
     const target = html.match(/<a class="sh-skip" href="#([^"]+)">/)![1];
     assert.match(html, new RegExp(`\\sid="${target}"`), 'the skip link lands on an element of the page');
@@ -248,7 +243,7 @@ test('the foot keeps every link it carries, and Frame.dev\'s group ends with one
   for (const path of ['/', '/about', '/faq', '/contact']) {
     const links = footLinks(path);
     assert.deepEqual(links, {
-      Product: ['Demo', 'How it works', 'World models', 'About', 'FAQ', 'Compared with agent frameworks'],
+      Product: ['Demo', 'How it works', 'World models', 'About', 'Features', 'FAQ', 'Compared with agent frameworks'],
       Developers: ['API reference', 'HTTP API', 'Cookbook', 'GitHub', 'npm'],
       'Frame.dev': ['Frame.dev', 'AgentOS', 'Wilds.ai', 'Blog', 'Contact', 'team@frame.dev', ...SOCIALS.map(s => s.name)],
       Legal: ['Privacy', 'Terms', 'Analytics choices'],
