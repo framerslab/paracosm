@@ -270,12 +270,12 @@ export type PreviewSource = 'studio' | 'link';
 export type PreviewState =
   | { kind: 'idle' }
   | { kind: 'parsing' }
-  | { kind: 'preview'; metadata: PreviewMetadata; data: unknown; source?: PreviewSource }
+  | { kind: 'preview'; metadata: PreviewMetadata; data: unknown; file: File; source?: PreviewSource }
   | { kind: 'dispatching'; data: unknown };
 
 export type PreviewAction =
   | { type: 'open-started' }
-  | { type: 'open-succeeded'; metadata: PreviewMetadata; data: unknown; source?: PreviewSource }
+  | { type: 'open-succeeded'; metadata: PreviewMetadata; data: unknown; file: File; source?: PreviewSource }
   | { type: 'open-failed' }
   | { type: 'cancel' }
   | { type: 'confirm' }
@@ -293,7 +293,7 @@ export function reducePreviewState(
     return { kind: 'parsing' };
   }
   if (state.kind === 'parsing' && action.type === 'open-succeeded') {
-    return { kind: 'preview', metadata: action.metadata, data: action.data, source: action.source };
+    return { kind: 'preview', metadata: action.metadata, data: action.data, file: action.file, source: action.source };
   }
   if (state.kind === 'parsing' && action.type === 'open-failed') {
     return { kind: 'idle' };

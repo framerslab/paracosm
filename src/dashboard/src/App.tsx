@@ -574,8 +574,9 @@ function AppContent() {
     },
     parseFile: persistence.parseFile,
     currentScenario: { id: scenario.id, name: scenario.labels.name },
-    onConfirm: ({ events, results, verdict, provenance, source }) => {
+    onConfirm: ({ events, results, verdict, provenance, file, source }) => {
       if (runLiveRef.current) {
+        if (source === 'studio') queuedStudioRun.current = file;
         toast('info', 'Run in progress', 'A run file opens once the run on screen ends.');
         return;
       }

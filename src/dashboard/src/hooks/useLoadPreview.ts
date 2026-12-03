@@ -42,6 +42,7 @@ export interface UseLoadPreviewOptions {
     results: unknown[];
     verdict: Record<string, unknown> | null;
     provenance?: RunProvenance;
+    file: File;
     source?: PreviewSource;
   }) => void;
   /** Called when a pick fails (non-JSON, empty events, parse error, too-new schema). */
@@ -106,7 +107,7 @@ export function useLoadPreview(opts: UseLoadPreviewOptions): UseLoadPreviewApi {
         onError?.('No valid game data found in file.');
         return;
       }
-      dispatch({ type: 'open-succeeded', metadata, data: parsed.data, source });
+      dispatch({ type: 'open-succeeded', metadata, data: parsed.data, file, source });
     } catch {
       if (read !== currentRead.current) return;
       dispatch({ type: 'open-failed' });
@@ -134,6 +135,7 @@ export function useLoadPreview(opts: UseLoadPreviewOptions): UseLoadPreviewApi {
         events: (data.events ?? []) as SimEvent[],
         results: (data.results ?? []) as unknown[],
         verdict: (data.verdict ?? null) as Record<string, unknown> | null,
+        file: state.file,
         source: state.source,
         ...(data.provenance ? { provenance: data.provenance } : {}),
       });

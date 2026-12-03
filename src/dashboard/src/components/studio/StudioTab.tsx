@@ -70,7 +70,7 @@ export function StudioTab({ initialSubTab = 'author', beginFile, openRun, runLiv
   }, [loadedInput]);
 
   function openFile(value: unknown, file: File) {
-    const input = parseStudioValue(value);
+    const input = parseStudioValue(value, file.size);
     if (input.kind !== 'error') {
       setLoaded({ input, filename: file.name, promote: null });
       return;
@@ -164,7 +164,7 @@ export function StudioTab({ initialSubTab = 'author', beginFile, openRun, runLiv
       <div id="studio-panel-author" role="tabpanel" aria-labelledby="studio-tab-author" hidden={subTab !== 'author'}>
         {subTab === 'author' && !loaded && (
           <FileDropArea
-            instruction="Drop a saved run or a bundle of runs, up to 10 MB."
+            instruction="Drop a saved run or a bundle of runs. Bundles can be up to 10 MB."
             fileKinds={FILE_KINDS}
             onPick={beginFile}
             onOpen={openFile}

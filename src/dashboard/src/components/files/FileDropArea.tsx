@@ -2,9 +2,6 @@ import * as React from 'react';
 import { hasFilesDragPayload } from '../../hooks/useDashboardDropZone.helpers.js';
 import styles from './FileDropArea.module.scss';
 
-const MAX_FILE_MB = 10;
-const BYTES_PER_MB = 1024 * 1024;
-
 type FileStatus =
   | { kind: 'reading'; filename: string }
   | { kind: 'refused'; reason: string };
@@ -30,12 +27,6 @@ export function FileDropArea({ instruction, fileKinds, onPick, onOpen, message, 
   async function open(file: File) {
     if (busy.current) return;
     const isCurrent = onPick?.();
-    if (file.size > MAX_FILE_MB * BYTES_PER_MB) {
-      const size = Math.ceil(file.size / BYTES_PER_MB);
-      setStatus({ kind: 'refused', reason: `This file is ${size} MB; the most is ${MAX_FILE_MB} MB.` });
-      return;
-    }
-
     busy.current = true;
     setStatus({ kind: 'reading', filename: file.name });
     try {
