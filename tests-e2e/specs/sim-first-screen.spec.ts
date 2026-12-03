@@ -3891,11 +3891,12 @@ screenTest('feature 11: layouts', async ({ page }) => {
   // page out in half its width and height. The card scrolls inside its own
   // height and Close stays in view at its foot.
   await test.step('200 per cent text at 320 in the light look', async () => {
-    await openReadyAt(page, '/sim', sizeAt(320), 'light');
-    await page.setViewportSize({ width: 160, height: 422 });
+    await openReadyAt(page, '/sim', { width: 160, height: 422 }, 'light');
     // At 160 px the header row is wider than the window, so the key is pressed in the page.
     await pressInPage(howKey(page));
-    await pressInPage(page.getByRole('menu', { name: 'Sections' }).getByRole('menuitem', { name: HOW_TITLE, exact: true }));
+    const item = page.getByRole('menu', { name: 'Sections' }).getByRole('menuitem', { name: HOW_TITLE, exact: true });
+    await expect(item).toBeVisible();
+    await pressInPage(item);
     const card = await expectHowCard(page, MARS_LINES);
     await card.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished.catch(() => undefined))));
     const at = await layoutOf(card);

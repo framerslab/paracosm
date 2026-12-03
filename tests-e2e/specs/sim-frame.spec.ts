@@ -624,10 +624,12 @@ test('feature 1: the same row on every tab, and offline', async ({ page, context
 test('feature 1: large text in the header', async ({ page }) => {
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 });
-    await page.goto(SIM);
+    await page.goto(`${SIM}?tab=library`);
+    await expect(more(page)).toHaveAccessibleName(/^Library$/i);
     await expect(switchLook(page)).toBeVisible();
     const next = (await lookOf(page)).light ? 'dark' : 'light';
     await scaleText(page, 2);
+    await expect(more(page)).toHaveAccessibleName(/^Library$/i);
     await expect.poll(() => spacingFaults(banner(page))).toEqual({ cut: [], overlaps: [] });
     await expect.poll(() => banner(page).evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     if (await switchLook(page, next).isVisible()) {
