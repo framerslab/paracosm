@@ -1479,15 +1479,10 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
       const report = page.getByRole('region', { name: 'Turn-by-turn report' });
       await expect(report.locator('#turn-6')).toBeAttached();
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
-      // Reports tails the finished run when it mounts. Wait for that scroll
-      // to reach the end before returning to the top for the picture.
-      await expect.poll(() => report.evaluate(node =>
-        node.scrollHeight - node.clientHeight - node.scrollTop
-      ), { message: 'Reports finishes scrolling to the last turn' }).toBeLessThanOrEqual(1);
-      await report.evaluate(node => node.scrollTo({ top: 0, behavior: 'instant' }));
-      await expect.poll(() => page.getByRole('navigation', { name: 'Report sections' })
-        .getByRole('link', { name: 'Strip', exact: true })
-        .evaluate(link => link.style.color)).toBe('var(--amber)');
+      await expect.poll(() => report.evaluate(node => node.scrollTop)).toBe(0);
+      await expect(report.getByRole('heading', { name: 'Mars Genesis', exact: true })).toBeVisible();
+      await expect(page.getByRole('navigation', { name: 'Report sections' })
+        .getByRole('link', { name: 'Verdict', exact: true })).toHaveAttribute('aria-current', 'location');
       await captureVerdict(page, 'reports-return-dark');
       expect(await report.evaluate(node => node.scrollTop), 'Reports capture starts at the top').toBe(0);
       await banner.getByRole('button', { name: 'See it on Watch', exact: true }).click();
