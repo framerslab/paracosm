@@ -159,6 +159,12 @@ for (const look of LOOKS) {
               expect(b.height, `${name}: a 44 px target`).toBeGreaterThanOrEqual(44);
               expect(b.width, `${name}: a 44 px target`).toBeGreaterThanOrEqual(44);
             }
+            if (width === 390) {
+              for (let index = 1; index < row.controls.length; index++) {
+                const previous = row.controls[index - 1];
+                expect(row.controls[index].x - previous.x - previous.width, `${name}: space between targets`).toBeGreaterThanOrEqual(4);
+              }
+            }
             const site = PAGES[index];
             expect(row.keys.map(key => key.label), name).toEqual(['Run', 'Watch', 'Reports', site.more]);
             expect(row.controlsInOrder, name).toEqual([
