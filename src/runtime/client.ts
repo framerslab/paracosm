@@ -25,7 +25,8 @@
  * @module paracosm/runtime/client
  */
 
-import { runSimulation, type RunOptions, type ActorConfig } from './orchestrator/index.js';
+import { runSimulation, type RunOptions } from './orchestrator/index.js';
+import type { ActorInput } from '../engine/types.js';
 import { runBatch, type BatchConfig, type BatchManifest } from './batch.js';
 import { compileScenario } from '../engine/compiler/index.js';
 import type { CompileOptions } from '../engine/compiler/types.js';
@@ -66,7 +67,7 @@ export interface ParacosmClientOptions {
   /**
    * Model to use for compile-time LLM calls. Env fallback:
    * `PARACOSM_COMPILER_MODEL`. If omitted the compiler picks a
-   * provider-default (gpt-5.4-mini on OpenAI, claude-sonnet-4-6 on
+   * provider-default (gpt-5.4-mini on OpenAI, claude-sonnet-5-5 on
    * Anthropic).
    */
   compilerModel?: string;
@@ -83,7 +84,7 @@ export interface ParacosmClient {
    * other options inherit from the client with per-call overrides.
    */
   runSimulation: (
-    leader: ActorConfig,
+    leader: ActorInput,
     keyPersonnel: KeyPersonnel[],
     opts?: RunOptions,
   ) => ReturnType<typeof runSimulation>;
@@ -176,7 +177,7 @@ function readEnvClientOptions(): ParacosmClientOptions {
  * ```bash
  * PARACOSM_PROVIDER=anthropic \
  * PARACOSM_COST_PRESET=economy \
- * PARACOSM_MODEL_DEPARTMENTS=claude-sonnet-4-6 \
+ * PARACOSM_MODEL_DEPARTMENTS=claude-sonnet-5-5 \
  *   node my-runner.js
  * ```
  * ```typescript

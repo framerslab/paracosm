@@ -1,3 +1,4 @@
+import { openTab } from '../support/frame.js';
 /**
  * Each visitor keeps the scenario they picked.
  *
@@ -14,6 +15,9 @@
  * page sees.
  */
 import { test, expect, type Page } from '@playwright/test';
+import { waitForRunConnection } from '../support/frame.js';
+import { marsScenario } from '../../src/engine/scenarios/index.js';
+import { SimulationKernel } from '../../src/engine/core/kernel.js';
 
 interface SetupBody {
   actors: Array<{ name: string }>;
@@ -40,13 +44,13 @@ async function openSettings(page: Page): Promise<void> {
   await expect(settingsLaunch(page)).toBeEnabled();
 }
 
-/** A saved run file, as the dashboard's Save writes it: two turns and a forkable artifact. */
-function savedRun(scenarioId: string, name: string, leader: string) {
+/** A saved run file, as the dashboard's Save writes it, with a forkable artifact. */
+function savedRun(scenarioId: string, name: string, leader: string, turns = [1, 2]) {
   return {
     schemaVersion: 3,
     startedAt: '2026-11-02T00:00:00.000Z',
     completedAt: '2026-11-02T00:10:00.000Z',
-    events: [1, 2].flatMap(turn => ['turn_start', 'turn_done'].map(type => ({
+    events: turns.flatMap(turn => ['turn_start', 'turn_done'].map(type => ({
       type, leader, data: { turn, time: turn, title: `${name} turn ${turn}` },
     }))),
     results: [{
@@ -56,7 +60,7 @@ function savedRun(scenarioId: string, name: string, leader: string) {
       artifact: {
         metadata: { runId: `parent-${scenarioId}`, scenario: { id: scenarioId, name }, mode: 'turn-loop', startedAt: '2026-11-02T00:00:00.000Z', seed: 11 },
         scenarioExtensions: {
-          kernelSnapshotsPerTurn: [1, 2].map(turn => ({
+          kernelSnapshotsPerTurn: turns.map(turn => ({
             snapshotVersion: 1, scenarioId, turn, time: turn, state: {}, rngState: 0, startTime: 1, seed: 11,
           })),
         },
@@ -64,6 +68,47 @@ function savedRun(scenarioId: string, name: string, leader: string) {
     }],
     verdict: null,
   };
+}
+
+/**
+ * Opens Reports on a saved Mars Genesis run of the scenario's own turns,
+ * with a real kernel snapshot at the end of each turn, so every turn but the
+ * last offers a fork.
+ */
+async function openForkableMarsRun(page: Page, baseURL: string | undefined): Promise<void> {
+  const { id, labels, setup } = marsScenario;
+  const leader = 'Aria Chen';
+  const turns = Array.from({ length: setup.defaultTurns }, (_, index) => index + 1);
+  const run = savedRun(id, labels.name, leader, turns);
+  const kernel = new SimulationKernel(11, leader, [], { startTime: setup.defaultStartTime, scenario: marsScenario });
+  run.results[0].artifact.scenarioExtensions.kernelSnapshotsPerTurn = turns.map(turn => {
+    kernel.advanceTurn(turn, setup.defaultStartTime + turn, marsScenario.hooks?.progressionHook);
+    return kernel.toSnapshot(id);
+  });
+  const fileUrl = `${baseURL}/saved-runs/${id}.json`;
+  await page.route(fileUrl, async route => {
+    await waitForRunConnection(page);
+    await route.fulfill({ json: run });
+  });
+  await page.goto(`/sim?load=${encodeURIComponent(fileUrl)}&autoload=1&tab=reports`);
+}
+
+/** Captures the dialog at the two report widths in both dashboard looks. */
+async function captureForkPictures(page: Page, prefix = ''): Promise<void> {
+  if (!process.env.FORK_EVENT_PICTURES) return;
+  const notifications = page.getByRole('status', { name: 'Notifications' });
+  await expect(notifications.getByRole('button', { name: 'Dismiss', exact: true })).toHaveCount(0);
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 960 }]) {
+    await page.setViewportSize(viewport);
+    for (const look of ['dark', 'light'] as const) {
+      await page.emulateMedia({ colorScheme: look, reducedMotion: 'reduce' });
+      await expect(page.locator('html')).toHaveCSS('color-scheme', look);
+      await page.screenshot({
+        path: `test-pictures/fork-events/${prefix}${viewport.width}-${look}.png`,
+        animations: 'disabled',
+      });
+    }
+  }
 }
 
 test.describe('Scenario per visitor @scenario', () => {
@@ -120,7 +165,7 @@ test.describe('Scenario per visitor @scenario', () => {
     await expect(page.getByRole('heading', { name: 'Atlas Lab', exact: true }).first()).toBeVisible();
     await expect(firstName(page)).toHaveValue('Marcus Reinhardt');
 
-    await page.getByRole('tab', { name: 'SIM', exact: true }).click();
+    await openTab(page, 'sim');
     const reloaded = served;
     await expect.poll(() => served).toBeGreaterThan(reloaded + 1);
     await expect(finishedRun(page)).toHaveCount(0);
@@ -128,7 +173,7 @@ test.describe('Scenario per visitor @scenario', () => {
 
     // A plain reload is no switch: the page shows what the server holds.
     await page.reload();
-    await page.getByRole('tab', { name: 'SIM', exact: true }).click();
+    await openTab(page, 'sim');
     await expect(finishedRun(page)).toBeVisible();
   });
 
@@ -156,7 +201,7 @@ test.describe('Scenario per visitor @scenario', () => {
 
     await expect(page.getByRole('heading', { name: 'Atlas Lab', exact: true }).first()).toBeVisible();
     await expect(page.getByText(/Compiled: atlas-lab/)).toBeVisible();
-    await page.getByRole('tab', { name: 'SIM', exact: true }).click();
+    await openTab(page, 'sim');
     const compiled = served;
     await expect.poll(() => served).toBeGreaterThan(compiled + 1);
     await expect(finishedRun(page)).toHaveCount(0);
@@ -192,7 +237,7 @@ test.describe('Scenario per visitor @scenario', () => {
     });
     await openSettings(page);
     await expect(firstName(page)).toHaveValue('Aria Chen');
-    await page.getByRole('tab', { name: 'SIM', exact: true }).click();
+    await openTab(page, 'sim');
     const opened = served;
     await expect.poll(() => served).toBeGreaterThan(opened + 1);
     await expect(finishedRun(page)).toHaveCount(0);
@@ -216,7 +261,7 @@ test.describe('Scenario per visitor @scenario', () => {
     await page.locator('#scenario-select').selectOption('atlas-lab');
     await expect(page.getByRole('heading', { name: 'Atlas Lab', exact: true }).first()).toBeVisible();
     await expect(firstName(page)).toHaveValue('Marcus Reinhardt');
-    await page.getByRole('tab', { name: 'SIM', exact: true }).click();
+    await openTab(page, 'sim');
     const reloaded = served;
     await expect.poll(() => served).toBeGreaterThan(reloaded + 1);
     await expect(finishedRun(page)).toHaveCount(0);
@@ -244,13 +289,13 @@ test.describe('Scenario per visitor @scenario', () => {
       return route.fulfill({ status: 200, headers: { 'Content-Type': 'text/event-stream' }, body });
     });
     await openSettings(page);
-    await page.getByRole('tab', { name: 'SIM', exact: true }).click();
+    await openTab(page, 'sim');
     const opened = served;
     await expect.poll(() => served).toBeGreaterThan(opened + 1);
     await expect(finishedRun(page)).toHaveCount(0);
 
     body = runBody('atlas-lab', 'Marcus Reinhardt');
-    await expect(page.getByRole('status', { name: /^Interrupted\. Run interrupted: you started another run/ }).first()).toBeVisible();
+    await expect(page.getByRole('status', { name: /^Simulation status: Interrupted\. Run interrupted: you started another run/ }).first()).toBeVisible();
   });
 
   test("a new run in the page's scenario starts clean after the run it replaced", async ({ page }) => {
@@ -272,18 +317,16 @@ test.describe('Scenario per visitor @scenario', () => {
       return route.fulfill({ status: 200, headers: { 'Content-Type': 'text/event-stream' }, body });
     });
     await openSettings(page);
-    await page.getByRole('tab', { name: 'SIM', exact: true }).click();
+    await openTab(page, 'sim');
     const opened = served;
     await expect.poll(() => served).toBeGreaterThan(opened + 1);
 
     body = runBody('atlas-lab', 'run-2', 'Marcus Reinhardt');
-    await expect(page.getByRole('status', { name: /^Interrupted\./ }).first()).toBeVisible();
+    await expect(page.getByRole('status', { name: /^Simulation status: Interrupted\./ }).first()).toBeVisible();
 
-    // Each mocked stream ends after its replay, so the pill of a run in
-    // progress reads Reconnecting more often than Live between connects.
     body = runBody('mars-genesis', 'run-3', 'Aria Chen');
-    await expect(page.getByRole('status', { name: /^Interrupted\./ })).toHaveCount(0);
-    await expect(page.getByRole('status', { name: /^(Live|Reconnecting)\./ }).first()).toBeVisible();
+    await expect(page.getByRole('status', { name: /^Simulation status: Interrupted\./ })).toHaveCount(0);
+    await expect(page.getByRole('status', { name: /^Simulation status: Running\./ }).first()).toBeVisible();
   });
 
   test('a page keeps the run it holds while a fork of it runs', async ({ page }) => {
@@ -312,13 +355,17 @@ test.describe('Scenario per visitor @scenario', () => {
       return route.fulfill({ status: 200, headers: { 'Content-Type': 'text/event-stream' }, body });
     });
     await openSettings(page);
-    await page.getByRole('tab', { name: 'SIM', exact: true }).click();
-    await expect(page.getByRole('status', { name: /^Complete\./ }).first()).toBeVisible();
+    await openTab(page, 'sim');
+    await expect(page.getByRole('status', { name: /^Simulation status: Complete\./ }).first()).toBeVisible();
 
+    // The fork runs as a branch of the held run: the page keeps that run
+    // rather than starting clean, and its run status reads the fork's own
+    // state, Running, not the parent's end.
     body = forkRun;
     const forked = served;
     await expect.poll(() => served).toBeGreaterThan(forked + 1);
-    await expect(page.getByRole('status', { name: /^Complete\./ }).first()).toBeVisible();
+    await expect(page.getByRole('status', { name: /^Simulation status: Running\./ }).first()).toBeVisible();
+    await expect(page.getByRole('status', { name: /^Simulation status: (Complete|Idle)\./ })).toHaveCount(0);
   });
 
   test("a loaded run offers a fork only in the page's own scenario", async ({ page, baseURL }) => {
@@ -332,7 +379,7 @@ test.describe('Scenario per visitor @scenario', () => {
     await page.route('**/saved-runs/*.json', async route => {
       // The live feed's first connect clears the page's events, so the
       // saved run is answered once the feed is up, or it can be cleared.
-      await expect(page.getByRole('status', { name: /^Live\./ }).first()).toBeVisible();
+      await waitForRunConnection(page);
       const id = new URL(route.request().url()).pathname.split('/').pop()!.replace(/\.json$/, '');
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(runs[id]) });
     });
@@ -350,6 +397,146 @@ test.describe('Scenario per visitor @scenario', () => {
     await expect(page.locator('#turn-1')).toBeVisible();
     await expect(page.getByRole('note')).toContainText('This run is in Atlas Lab');
     await expect(forkButton()).toHaveCount(0);
+  });
+
+  test('custom events must name a year the fork will play', async ({ page, baseURL }) => {
+    await openForkableMarsRun(page, baseURL);
+    await page.getByRole('button', { name: 'Fork at Year 3' }).click();
+
+    const dialog = page.getByRole('dialog', { name: 'Fork at Year 3' });
+    await dialog.getByText('Advanced: custom events', { exact: true }).click();
+    const events = dialog.getByRole('textbox');
+    const fork = dialog.getByRole('button', { name: 'Fork', exact: true });
+    const message = 'Line 1 is for Year 3. This fork starts at Year 4.';
+    const status = dialog.getByRole('status').filter({ hasText: message });
+    const supplyDrop = 'Supply drop: Relief arrives with 3 months of food.';
+
+    await events.fill(`3: ${supplyDrop}`);
+    await expect(status).toBeVisible();
+    await expect(events).toHaveAccessibleDescription(`Fork is disabled until you fix or remove these lines. ${message}`);
+    await expect(fork).toBeDisabled();
+
+    await captureForkPictures(page);
+
+    await events.fill(`4: ${supplyDrop}`);
+    await expect(status).toHaveCount(0);
+    await expect(fork).toBeEnabled();
+  });
+
+  test('on the hosted demo, custom events must fit the turns and the one event a turn the host pays for', async ({ page, baseURL }) => {
+    // Reports posts a fork with no provider key, so on the hosted demo the
+    // host pays: /setup ends the fork at the demo's turn cap and keeps the
+    // first custom event of each turn. This server reports a cap one turn
+    // under Mars Genesis's own turns.
+    const cap = marsScenario.setup.defaultTurns - 1;
+    let answerLimits!: () => void;
+    const limitsHeld = new Promise<void>(resolve => { answerLimits = resolve; });
+    await page.route('**/admin-config', async route => {
+      await limitsHeld;
+      const response = await route.fetch();
+      const body = await response.json() as { demoCaps?: Record<string, unknown> };
+      await route.fulfill({ response, json: { ...body, hostedDemo: true, demoCaps: { ...body.demoCaps, maxTurns: cap } } });
+    });
+    await openForkableMarsRun(page, baseURL);
+    const openFork = page.getByRole('button', { name: 'Fork at Year 3' });
+    await expect(openFork).toBeDisabled();
+    await expect(openFork).toHaveAccessibleDescription("Checking this demo's limits.");
+    answerLimits();
+    await openFork.click();
+
+    const dialog = page.getByRole('dialog', { name: 'Fork at Year 3' });
+    await dialog.getByText('Advanced: custom events', { exact: true }).click();
+    const events = dialog.getByRole('textbox');
+    const fork = dialog.getByRole('button', { name: 'Fork', exact: true });
+    const lead = 'Fork is disabled until you fix or remove these lines.';
+
+    await events.fill('4: Supply drop: Relief arrives.\n4: Dust storm: Solar output drops.');
+    const second = 'Line 2 is a second event for Year 4. This fork keeps only the first, line 1.';
+    await expect(dialog.getByRole('status').filter({ hasText: second })).toBeVisible();
+    await expect(events).toHaveAccessibleDescription(`${lead} ${second}`);
+    await expect(fork).toBeDisabled();
+
+    await events.fill(`${cap + 1}: Arrival: The next crew lands.`);
+    const late = `Line 1 is for Year ${cap + 1}. This fork ends at Year ${cap}.`;
+    await expect(dialog.getByRole('status').filter({ hasText: late })).toBeVisible();
+    await expect(fork).toBeDisabled();
+
+    await events.fill(`4: Supply drop: Relief arrives.\n${cap}: Arrival: The next crew lands.`);
+    await expect(dialog.getByRole('status').filter({ hasText: lead })).toHaveCount(0);
+    await expect(fork).toBeEnabled();
+
+    // No fork at the cap's last turn, where the host's run has nothing left to play.
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('button', { name: `Fork at Year ${cap - 1}` }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: `Fork at Year ${cap}` })).toHaveCount(0);
+  });
+
+  test('Fork stays unavailable while failed limits are retried', async ({ page, baseURL }) => {
+    let requests = 0;
+    let answerRetry!: () => void;
+    const retryHeld = new Promise<void>(resolve => { answerRetry = resolve; });
+    await page.route('**/admin-config', async route => {
+      if (++requests === 1) {
+        await route.fulfill({ status: 503 });
+        return;
+      }
+      await retryHeld;
+      await route.continue();
+    });
+
+    await openForkableMarsRun(page, baseURL);
+    const openFork = page.getByRole('button', { name: 'Fork at Year 3' });
+    await expect(openFork).toBeDisabled();
+    await expect(openFork).toHaveAccessibleDescription("Couldn't check this demo's limits. Retrying.");
+    await expect.poll(() => requests).toBeGreaterThan(1);
+    await expect(openFork).toBeDisabled();
+    answerRetry();
+    await expect(openFork).toBeEnabled();
+  });
+
+  test('an open fork checks again and blocks a newly final turn', async ({ page, baseURL }) => {
+    const finalTurn = marsScenario.setup.defaultTurns;
+    const cap = finalTurn - 1;
+    let requests = 0;
+    let answerLimits!: () => void;
+    const limitsHeld = new Promise<void>(resolve => { answerLimits = resolve; });
+    await page.route('**/admin-config', async route => {
+      if (++requests === 1) {
+        await route.continue();
+        return;
+      }
+      await limitsHeld;
+      const response = await route.fetch();
+      const body = await response.json() as { demoCaps?: Record<string, unknown> };
+      await route.fulfill({ response, json: { ...body, hostedDemo: true, demoCaps: { ...body.demoCaps, maxTurns: cap } } });
+    });
+
+    await openForkableMarsRun(page, baseURL);
+    await page.getByRole('button', { name: `Fork at Year ${cap}` }).click();
+
+    const dialog = page.getByRole('dialog', { name: `Fork at Year ${cap}` });
+    const fork = dialog.getByRole('button', { name: 'Fork', exact: true });
+    await expect(fork).toBeDisabled();
+    await expect(fork).toHaveAccessibleDescription("Checking this demo's limits.");
+    await captureForkPictures(page, 'checking-');
+
+    await dialog.getByText('Advanced: custom events', { exact: true }).click();
+    const events = dialog.getByRole('textbox');
+    await events.fill(`${finalTurn}: Supply drop: Relief arrives.`);
+    answerLimits();
+
+    await expect(events).toHaveAccessibleDescription(
+      `Fork is disabled until you fix or remove these lines. Line 1 is for Year ${finalTurn}. This fork ends at Year ${cap}.`,
+    );
+    await events.clear();
+    await expect(fork).toBeDisabled();
+    await expect(fork).toHaveAccessibleDescription(`No turns remain after Year ${cap}.`);
+
+    await dialog.getByRole('button', { name: 'Close fork modal' }).click();
+    await expect(page.getByRole('button', { name: `Fork at Year ${cap}` })).toHaveCount(0);
+    await page.getByRole('button', { name: `Fork at Year ${cap - 1}` }).click();
+    await expect(page.getByRole('dialog').getByRole('button', { name: 'Fork', exact: true })).toBeEnabled();
   });
 
   test('a run loaded from a file before the page knows its scenario stays once it does', async ({ page, baseURL }) => {
@@ -376,7 +563,7 @@ test.describe('Scenario per visitor @scenario', () => {
     await page.route('**/saved-runs/*.json', async route => {
       // The live feed's first connect clears the page's events, so the
       // saved run is answered once the feed has delivered the buffered run.
-      await expect(page.getByRole('status', { name: /^Complete\./ }).first()).toBeVisible();
+      await expect(page.getByRole('status', { name: /^Simulation status: Complete\./ }).first()).toBeVisible();
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(savedRun('mars-genesis', 'Mars Genesis', 'Aria Chen')) });
     });
     await page.goto(`/sim?load=${encodeURIComponent(`${baseURL}/saved-runs/mars-genesis.json`)}&autoload=1&tab=reports`);

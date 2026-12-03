@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { judgeCohort, judgePair, type JudgedRun } from '../../src/cli/pair-runner.js';
 import { loadDiskCustomScenarios } from '../../src/cli/custom-scenarios.js';
@@ -420,6 +421,7 @@ test('the mortality line counts the deaths in the run\'s event log', async () =>
 
 test('a run that forged and cited nothing says zero, though its artifact drops the empty lists', async () => {
   const artifact = buildRunArtifact({
+    provenance: { aiGenerated: true, generator: 'paracosm', models: {} },
     runId: 'atlas-empty',
     scenarioId: 'atlas-lab',
     scenarioName: 'Atlas Lab',
@@ -698,3 +700,168 @@ for (const kind of ['pair', 'fork'] as const) {
     }
   });
 }
+
+/** The frames a fork writes when the engine returns an artifact with these fields. No provider is called. */
+async function forkFramesFor(outcome: Record<string, unknown>): Promise<Array<{ event: string; data: any }>> {
+  const { runForkSimulation } = await import('../../src/cli/pair-runner.js');
+  const { normalizeSimulationConfig } = await import('../../src/cli/sim-config.js');
+  const snapshot = { snapshotVersion: 1, scenarioId: marsScenario.id, turn: 1, state: {}, rngState: 1, seed: 950, startTime: 2035, time: 2036 };
+  const parent = { metadata: { runId: 'parent' }, scenarioExtensions: { kernelSnapshotsPerTurn: [snapshot] } };
+  const config = normalizeSimulationConfig({
+    actors: marsScenario.presets[0].leaders.slice(0, 1), turns: 2, captureSnapshots: true,
+    forkFrom: { parentArtifact: parent, atTurn: 1 },
+  } as any, marsScenario);
+  const artifact = {
+    metadata: { runId: 'child', forkedFrom: { parentRunId: 'parent', atTurn: 1 } },
+    finalState: { metrics: {} }, citations: [], fingerprint: null,
+    scenarioExtensions: { outputPath: '/tmp/fork-output.json', kernelSnapshotsPerTurn: [snapshot] },
+    ...outcome,
+  } as any;
+  const { events, broadcast } = captureBroadcast();
+  await (runForkSimulation as (...args: any[]) => Promise<void>)(
+    config, broadcast, undefined, marsScenario, undefined, {}, async () => artifact,
+  );
+  return events;
+}
+
+for (const [cut, outcome] of [
+  ['a stop', { aborted: true }],
+  ['a terminal provider error', { providerError: { kind: 'quota', provider: 'openai', message: 'The account is out of credit.' } }],
+] as const) {
+  test(`a fork cut short by ${cut} ends as aborted`, async () => {
+    // The engine returns a cut run's artifact instead of throwing, and a pair
+    // ends such a run with `complete {aborted: true}`. A fork ended it as a
+    // finished run, so its page announced a completed simulation.
+    const complete = (await forkFramesFor(outcome)).filter(frame => frame.event === 'complete');
+    assert.equal(complete.length, 1);
+    assert.equal(complete[0].data.fork, true);
+    assert.equal(complete[0].data.aborted, true, 'the fork ends as aborted');
+  });
+}
+
+test('a fork that ran every turn ends as a finished fork', async () => {
+  const complete = (await forkFramesFor({})).filter(frame => frame.event === 'complete');
+  assert.equal(complete.length, 1);
+  assert.equal(complete[0].data.fork, true);
+  assert.equal(complete[0].data.aborted, undefined);
+});
+
+test('pair, cohort and fork persist every actor’s resolved model roles', async () => {
+  const { runPairSimulations, runBatchSimulations, runForkSimulation } = await import('../../src/cli/pair-runner.js');
+  const { normalizeSimulationConfig } = await import('../../src/cli/sim-config.js');
+  const { withStubOpenAi } = await import('../runtime/helpers/stub-openai-transport.js');
+  const { runMarsWithStubModel } = await import('../runtime/helpers/stub-model-mars-run.js');
+  const { artifact: parentArtifact } = await runMarsWithStubModel({ writeOutputFile: false });
+  const models = {
+    commander: 'gpt-4o', departments: 'gpt-4o-mini', judge: 'gpt-4o-mini',
+    director: 'gpt-4o', agentReactions: 'gpt-4o-mini',
+  };
+  const provenance = { aiGenerated: true, generator: 'paracosm', models };
+  const leaders = marsScenario.presets[0].leaders;
+  const actors = [...leaders.slice(0, 2), { ...leaders[0], name: 'Cohort leader', archetype: 'Cohort observer' }];
+  const outputDir = mkdtempSync(join(tmpdir(), 'paracosm-pair-role-artifacts-'));
+  try {
+    await withStubOpenAi(() => '{}', async () => {
+      for (const kind of ['pair', 'cohort', 'fork'] as const) {
+        const selected = kind === 'pair' ? actors.slice(0, 2) : kind === 'fork' ? actors.slice(0, 1) : actors;
+        const config = {
+          ...normalizeSimulationConfig({
+            actors: selected,
+            turns: 2,
+            seed: 950,
+            population: 30,
+            liveSearch: false,
+            captureSnapshots: false,
+            provider: 'openai',
+            ...(kind === 'fork' ? { forkFrom: { parentArtifact, atTurn: 1 } } : {}),
+          }, marsScenario),
+          apiKey: 'placeholder-key-for-a-test',
+          models,
+        };
+        const { events, broadcast } = captureBroadcast();
+        const artifacts: Array<{ name: string; artifact: typeof parentArtifact }> = [];
+        const record = (artifact: typeof parentArtifact, actor: { name: string }) => {
+          artifacts.push({ name: actor.name, artifact });
+        };
+        if (kind === 'cohort') {
+          await runBatchSimulations(config, broadcast, undefined, marsScenario, record, undefined, { outputDir });
+        } else {
+          const run = kind === 'pair' ? runPairSimulations : runForkSimulation;
+          await run(config, broadcast, undefined, marsScenario, record, { outputDir });
+        }
+        assert.deepEqual(artifacts.map(entry => entry.name).sort(), selected.map(actor => actor.name).sort());
+        for (const { artifact } of artifacts) {
+          assert.deepEqual(artifact.provenance, provenance);
+          const path = artifact.scenarioExtensions?.outputPath;
+          assert.equal(typeof path, 'string');
+          const stored = JSON.parse(readFileSync(String(path), 'utf8')) as typeof artifact;
+          assert.deepEqual(stored.provenance, provenance);
+        }
+        const results = events.filter(event => event.event === 'result');
+        assert.equal(results.length, selected.length);
+        for (const result of results) {
+          if (kind === 'fork') assert.deepEqual(result.data.artifact.provenance, provenance);
+          else assert.equal(result.data.artifact, undefined);
+        }
+      }
+    });
+  } finally {
+    rmSync(outputDir, { recursive: true, force: true });
+  }
+});
+
+/** A finished run whose artifact records each turn's decision, as the orchestrator writes it. */
+function runWithTurns(leader: any, index: number, turns: number): JudgedRun {
+  const judged = run(leader, index, { metrics: initialMetrics(marsScenario) });
+  judged.result.scenarioExtensions.paracosmInternal.commanderDecisions = Array.from({ length: turns }, (_, i) => ({
+    turn: i + 1, time: 2035 + i, eventIndex: 0, eventTitle: `Storm ${i + 1}`,
+    decision: { decision: `${leader.name} chose plan ${i + 1}.` }, outcome: 'risky_success',
+  }));
+  return judged;
+}
+
+/** Stands in for the provider call, answering as a named model. */
+function stubModelNamed(response: unknown, model: string) {
+  const requests: Array<{ prompt: string }> = [];
+  const impl = (async (req: { prompt: string }) => {
+    requests.push(req);
+    return { object: response, text: JSON.stringify(response), usage: {}, model };
+  }) as any;
+  return { requests, impl };
+}
+
+test('the pair verdict asks for the turn its split happened in and broadcasts only a turn the run played', async () => {
+  const [leaderA, leaderB] = (marsScenario.presets[0] as any).leaders as any[];
+  for (const [proposed, kept] of [[0, undefined], [1, 1], [6, 6], [7, undefined], [2.5, undefined]] as const) {
+    const model = stubModelNamed({ ...PAIR_RESPONSE, decidingTurn: proposed }, 'gpt-4o-mini');
+    const { events, broadcast } = captureBroadcast();
+    await judgePair({
+      credentials, verdictModel: 'gpt-5.4', turns: 6, scenario: marsScenario, broadcast,
+      a: runWithTurns(leaderA, 0, 6), b: runWithTurns(leaderB, 1, 6), generateObjectImpl: model.impl,
+    });
+    const prompt = model.requests[0].prompt;
+    assert.match(prompt, /DECISIONS BY TURN/);
+    assert.match(prompt, new RegExp(`Turn 3 \\(Storm 3\\): ${leaderA.name} chose plan 3\\.`));
+    assert.match(prompt, /decidingTurn: the turn \(a whole number from 1 to 6\)/);
+    const verdict = events.find(e => e.event === 'verdict');
+    assert.ok(verdict, `verdict broadcast for ${proposed}`);
+    assert.equal(verdict.data.decidingTurn, kept, String(proposed));
+    assert.equal(Object.hasOwn(verdict.data, 'decidingTurn'), kept !== undefined, String(proposed));
+    // A malformed turn costs nothing else the judge sent.
+    assert.equal(verdict.data.winner, 'B');
+    assert.deepEqual(verdict.data.scores, PAIR_RESPONSE.scores);
+    assert.equal(verdict.data.verdictModel, 'gpt-4o-mini');
+  }
+});
+
+test('a pair whose runs record no turn is asked for no deciding turn, and none is broadcast', async () => {
+  const [a, b] = atlasRuns();
+  const model = stubModel({ ...PAIR_RESPONSE, decidingTurn: 3 });
+  const { events, broadcast } = captureBroadcast();
+  await judgePair({ credentials, verdictModel: 'stub', turns: 6, scenario: atlasLab, broadcast, a, b, generateObjectImpl: model.impl });
+  assert.doesNotMatch(model.requests[0].prompt, /decidingTurn|DECISIONS BY TURN/);
+  const verdict = events.find(e => e.event === 'verdict');
+  assert.ok(verdict, 'verdict broadcast');
+  assert.equal(Object.hasOwn(verdict.data, 'decidingTurn'), false);
+  assert.equal(verdict.data.winnerName, 'Priya Kapoor');
+});

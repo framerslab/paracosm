@@ -54,10 +54,10 @@ Options:
   --provider <p>          openai | anthropic (defaults to whichever key is set)
   --cost <p>              quality | economy (default: quality)
   --live                  Enable live web search during department analysis
-  --name <s>              Override actor name
+  --name <s>              Override actor name; its written orders take the new name
   --archetype <s>         Override actor archetype
   --unit <s>              Override actor unit
-  --instructions <s>      Override actor instructions
+  --instructions <s>      Override actor instructions; an empty value fills them
   --openness <0-1>        HEXACO openness override
   --conscientiousness <0-1>
   --extraversion <0-1>
@@ -100,7 +100,7 @@ so re-runs hit disk. Cost: roughly $0.10 per first compile, free thereafter.
 Options:
   <scenario.json>       Required: path to a scenario JSON draft
   --provider <p>        openai | anthropic (default: anthropic)
-  --model <m>           Model name (default: claude-sonnet-4-6)
+  --model <m>           Model name (default: claude-sonnet-5-5)
   --no-cache            Skip disk cache; force regeneration
   --cache-dir <dir>     Cache directory (default: .paracosm/cache)
   --seed-text <s>       Ground the scenario with an inline brief

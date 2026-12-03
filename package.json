@@ -1,7 +1,7 @@
 {
   "name": "paracosm",
   "version": "0.9.0",
-  "description": "Agent swarm simulation for structured world modeling with LLMs. Multi-agent worlds with HEXACO personalities, deterministic kernels, runtime tool forging, and reproducible forkable RunArtifacts. Built on AgentOS.",
+  "description": "Open-source digital twin API for what-if simulation. Run a person, team or world with and without a change from one seed. Fork and replay runs saved with snapshots. TypeScript, built on AgentOS.",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -50,6 +50,11 @@
     "assets/favicons/",
     "assets/fonts/",
     "assets/landing.css",
+    "assets/landing-replay.js",
+    "assets/landing-sections.js",
+    "assets/site-header.js",
+    "assets/site-header.d.ts",
+    "assets/site-header.css",
     "assets/diagrams/",
     "assets/demo/e2e-atlas-8-poster.jpg",
     "README.md",
@@ -77,7 +82,7 @@
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:install": "playwright install chromium",
     "test:e2e:fixtures": "node tests-e2e/fixtures/build-fixtures.mjs",
-    "docs": "typedoc && cp assets/docs-theme/paracosm-override.css docs/api/assets/paracosm-override.css",
+    "docs": "typedoc && cp assets/docs-theme/paracosm-override.css docs/api/assets/paracosm-override.css && node scripts/docs-home-head.mjs",
     "changelog": "node scripts/generate-changelog.mjs",
     "export:json-schema": "npx tsx scripts/export-json-schema.ts",
     "snapshot:schema": "npx tsx scripts/snapshot-schema.ts",
@@ -88,17 +93,19 @@
     "leader:b": "npx tsx src/cli/run-b.ts"
   },
   "dependencies": {
-    "@framers/agentos": "^0.19.3",
+    "@framers/agentos": "^0.21.5",
+    "@framers/agentos-ext-web-search": "1.5.1",
     "@framers/sql-storage-adapter": "^0.9.7",
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
     "better-sqlite3": "^12.11.1",
     "quickjs-emscripten-core": "0.32.0",
-    "resend": "^6.38.1",
+    "resend": "^6.41.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.65.1",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "pdf-lib": "^1.17.1",

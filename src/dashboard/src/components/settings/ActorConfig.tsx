@@ -1,3 +1,4 @@
+import type { ActorAuthorship } from '../../../../engine/types.js';
 import { useId } from 'react';
 import { HexacoSlider } from './HexacoSlider';
 import { TraitModelNotice } from './TraitModelNotice';
@@ -7,7 +8,9 @@ export interface ActorFormData {
   name: string;
   archetype: string;
   unit: string;
-  instructions: string;
+  instructions?: string;
+  description?: string;
+  aiAuthorship?: ActorAuthorship;
   hexaco: Record<string, number>;
 }
 
@@ -47,11 +50,17 @@ export function ActorConfig({ label, sideColor, data, onChange }: ActorConfigPro
   const instructionsId = `${idPrefix}-instructions`;
   const presetId = `${idPrefix}-preset`;
 
-  const update = (field: keyof ActorFormData, value: string) =>
-    onChange({ ...data, [field]: value });
+  const editAuthorship = (field: string) => {
+    if (!data.aiAuthorship) return undefined;
+    const fields = data.aiAuthorship.fields.filter(value => value !== field);
+    return fields.length ? { ...data.aiAuthorship, fields } : undefined;
+  };
+
+  const update = (field: 'name' | 'archetype' | 'unit' | 'instructions', value: string) =>
+    onChange({ ...data, [field]: value, aiAuthorship: data[field] === value ? data.aiAuthorship : editAuthorship(field) });
 
   const updateHexaco = (key: string, value: number) =>
-    onChange({ ...data, hexaco: { ...data.hexaco, [key]: value } });
+    onChange({ ...data, hexaco: { ...data.hexaco, [key]: value }, aiAuthorship: editAuthorship('hexaco') });
 
   return (
     <div
@@ -77,7 +86,7 @@ export function ActorConfig({ label, sideColor, data, onChange }: ActorConfigPro
         <label htmlFor={instructionsId} className={styles.label}>Instructions</label>
         <textarea
           id={instructionsId}
-          value={data.instructions}
+          value={data.instructions ?? ''}
           onChange={e => update('instructions', e.target.value)}
           rows={3}
           className={styles.textarea}
@@ -92,7 +101,7 @@ export function ActorConfig({ label, sideColor, data, onChange }: ActorConfigPro
           className={`pc-select ${styles.presetSelect}`}
           onChange={e => {
             const p = PERSONALITY_PRESETS.find(p => p.id === e.target.value);
-            if (p) onChange({ ...data, hexaco: { ...p.hexaco } });
+            if (p) onChange({ ...data, hexaco: { ...p.hexaco }, aiAuthorship: editAuthorship('hexaco') });
           }}
           defaultValue=""
         >

@@ -14,14 +14,20 @@
  * canonical contract; this module only provides a convenience entry for
  * callers that start from unstructured source material.
  *
+ * A seed that is a URL alone (an empty `seedText` with a `sourceUrl`) is
+ * read first: the page's text, up to `MAX_SEED_PAGE_CHARS` of it, is the
+ * seed the draft is written from. A page that cannot be read ends the
+ * compile before any model call.
+ *
  * @module paracosm/compiler/compile-from-seed
  */
 import { z } from 'zod';
 import { compileScenario } from './index.js';
 import { seedDraftToScenarioJson } from './seed-draft-world.js';
+import { readSeedPage } from './seed-ingestion.js';
 import { validateSeedWorld } from './validate.js';
 import type { CompileOptions } from './types.js';
-import type { ScenarioPackage } from '../types.js';
+import type { ScenarioLabels, ScenarioPackage } from '../types.js';
 import { apiKeyForProvider, resolveProviderFromCredentials } from '../provider/credentials.js';
 import { generateValidatedObject } from '../../llm/generateValidatedObject.js';
 
@@ -114,11 +120,29 @@ export const DraftScenarioSchema = z.object({
 
 export type DraftScenario = z.infer<typeof DraftScenarioSchema>;
 
+/**
+ * The most characters of a page read from `sourceUrl` that become the
+ * draft's seed: the most a pasted seed holds
+ * (`POST /api/quickstart/compile-from-seed`, `paracosm init`).
+ */
+export const MAX_SEED_PAGE_CHARS = 50_000;
+
 /** Seed source material + optional domain hint passed by the caller. */
 export interface CompileFromSeedInput {
+  /**
+   * The prompt, brief or document the scenario is drafted from. Empty (or
+   * blank) with a `sourceUrl`: the page at that URL is read and its text is
+   * the seed.
+   */
   seedText: string;
   domainHint?: string;
+  /**
+   * Where the seed came from. Its page is what the seed extraction reads;
+   * with an empty `seedText` it is also what the draft is written from.
+   */
   sourceUrl?: string;
+  /** Authored catalog labels supplied with the seed package. */
+  labels?: Pick<ScenarioLabels, 'summary' | 'fictionNote'>;
 }
 
 /**
@@ -185,7 +209,7 @@ Keep all labels natural language. Leave hooks, citations, and implementation det
 export interface CompileFromSeedOptions extends CompileOptions {
   /** Override the provider for the draft-generation LLM call. Default: 'anthropic'. */
   draftProvider?: string;
-  /** Override the model for the draft-generation LLM call. Default: 'claude-sonnet-4-6'. */
+  /** Override the model for the draft-generation LLM call. Default: 'claude-sonnet-5-5'. */
   draftModel?: string;
 }
 
@@ -212,23 +236,57 @@ export interface CompileFromSeedOptions extends CompileOptions {
  * preserves the raw model output so the caller can see what the LLM
  * tried to produce.
  *
+ * A seed that is a URL alone (blank `seedText`, a `sourceUrl`) is read
+ * before the draft: by `options.readSeedUrl` when given, else by
+ * `readSeedPage` (Firecrawl when a key is set, else a plain fetch of a
+ * public address, 15 s and 2 MiB at most). The first
+ * `MAX_SEED_PAGE_CHARS` characters of the page are the draft's seed, and
+ * the seed extraction reads the same page without a second fetch.
+ *
  * @throws Error when the LLM fails to produce a valid draft after the
  *   retry budget is exhausted. Wraps any ObjectGenerationError so the
  *   message names the field bounds that likely tripped validation.
+ * @throws Error naming the URL when a seed that is a URL alone cannot be
+ *   read or its page holds no text. No model call is made.
  */
 export async function compileFromSeed(
   input: CompileFromSeedInput,
   options: CompileFromSeedOptions = {},
 ): Promise<ScenarioPackage> {
+  options.onProgress?.('draft', 'generating');
+  const { summary, fictionNote } = input.labels ?? {};
   const provider = resolveProviderFromCredentials(
     (options.draftProvider ?? options.provider) as CompileOptions['provider'],
     options,
     'anthropic',
   );
-  const model = options.draftModel ?? options.model ?? 'claude-sonnet-4-6';
+  const model = options.draftModel ?? options.model ?? 'claude-sonnet-5-5';
+
+  // A seed that is a URL alone: the page is read here, once. Its text is
+  // the draft's seed, and the compile below is handed the same text in
+  // place of a second fetch.
+  let seedText = input.seedText;
+  let readSeedUrl = options.readSeedUrl;
+  if (!seedText.trim() && input.sourceUrl) {
+    const url = input.sourceUrl;
+    let page: string;
+    try {
+      page = options.readSeedUrl ? await options.readSeedUrl(url) : await readSeedPage(url, options);
+    } catch (err) {
+      options.onProgress?.('draft', 'failed');
+      const reason = err instanceof Error ? err.message : String(err);
+      throw new Error(`compileFromSeed: could not read the page at ${url}: ${reason}`, { cause: err });
+    }
+    if (typeof page !== 'string' || !page.trim()) {
+      options.onProgress?.('draft', 'failed');
+      throw new Error(`compileFromSeed: the page at ${url} has no text to read`);
+    }
+    seedText = page.trim().slice(0, MAX_SEED_PAGE_CHARS);
+    readSeedUrl = async () => page;
+  }
 
   const hint = input.domainHint ? `\n\nDomain hint: ${input.domainHint}` : '';
-  const prompt = `Seed source material:\n"""\n${input.seedText}\n"""${hint}\n\nRespond with a scenario JSON that matches DraftScenarioSchema. Remember: defaultPopulation must be 10-1000 (representative sample, NOT the real-world headcount from the seed). All ids must be kebab-case. Department instructions must be 10-400 chars. Give every metric its starting value, and list the kinds of event with what each brings.`;
+  const prompt = `Seed source material:\n"""\n${seedText}\n"""${hint}\n\nRespond with a scenario JSON that matches DraftScenarioSchema. Remember: defaultPopulation must be 10-1000 (representative sample, NOT the real-world headcount from the seed). All ids must be kebab-case. Department instructions must be 10-400 chars. Give every metric its starting value, and list the kinds of event with what each brings.`;
 
   let result: Awaited<ReturnType<typeof generateValidatedObject<typeof DraftScenarioSchema>>>;
   try {
@@ -244,6 +302,7 @@ export async function compileFromSeed(
       stayOnProvider: options.stayOnProvider,
     });
   } catch (err) {
+    options.onProgress?.('draft', 'failed');
     const rawText = (err as { rawText?: string }).rawText;
     const baseMessage = err instanceof Error ? err.message : String(err);
     const failureHint = ' (common cause: defaultPopulation > 1000 from a real-world count, or a non-kebab id like "Stardrift Online")';
@@ -252,21 +311,26 @@ export async function compileFromSeed(
     throw wrapped;
   }
 
+  options.onProgress?.('draft', 'done');
+
   // The draft becomes a scenario JSON that declares a world. Each default
   // and repair prints one line, as seed ingestion prints its own. The check
   // holds that JSON to the seed path's rules; an error there is a fault in
   // the normalizer, so it is printed and the compile goes on.
   const { scenario, notes } = seedDraftToScenarioJson(result.object);
-  for (const note of notes) console.log(`  [draft] ${note.message}`);
-  for (const error of validateSeedWorld(scenario).errors) console.log(`  [draft] invariant: ${error}`);
+  if (!options.onProgress) {
+    for (const note of notes) console.log(`  [draft] ${note.message}`);
+    for (const error of validateSeedWorld(scenario).errors) console.log(`  [draft] invariant: ${error}`);
+  }
 
   // Route the scenario JSON into the existing compiler with seedText
   // grounding so the research + hook-generation stages still pull
   // citations and generate TypeScript.
   const compiled = await compileScenario(scenario, {
     ...options,
-    seedText: input.seedText,
+    seedText,
     seedUrl: input.sourceUrl,
+    readSeedUrl,
   });
 
   // The director is told its category must be one the knowledge bundle
@@ -282,5 +346,13 @@ export async function compileFromSeed(
     const kept = Object.prototype.hasOwnProperty.call(merged, key) ? merged[key] : [];
     categoryMapping[key] = kept.length > 0 ? [...kept] : [...topics];
   }
-  return { ...compiled, knowledge: { ...compiled.knowledge, categoryMapping } };
+  return {
+    ...compiled,
+    labels: {
+      ...compiled.labels,
+      ...(typeof summary === 'string' && summary.trim() ? { summary } : {}),
+      ...(typeof fictionNote === 'string' && fictionNote.trim() ? { fictionNote } : {}),
+    },
+    knowledge: { ...compiled.knowledge, categoryMapping },
+  };
 }

@@ -85,10 +85,8 @@
   text-align: left;
   line-height: 1.4;
   font-family: var(--sans);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  display: block;
+  overflow-wrap: anywhere;
   width: 100%;
 }
 
@@ -161,15 +159,25 @@
   &:hover { color: var(--text-1); }
 }
 
-/* Phone / narrow tablet portrait. The banner's five-column row layout
-   (winner label | divider | headline | view button | reports chip |
-   dismiss) cannot squeeze into ~360-600px viewports without truncating
-   `.winnerName` ("Turn 6/0" was clipping mid-character on iPhone 12)
-   and the action buttons overlapping each other. Stack the banner into
-   three rows: header (winner + dismiss), headline, action row. The
-   left-border accent on `.headlineColumn` flips to a top border so the
-   visual separator survives the column flip. */
-@media (max-width: 600px) {
+/* Wider than 768 px the banner is one row. A long winner's name wraps
+   before the headline column narrows past 192 px, so the headline keeps
+   whole words. */
+@media (min-width: 769px) {
+  .winnerLabel {
+    flex: 0 1 auto;
+    min-width: 112px;
+  }
+
+  .winnerName {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .headlineColumn { min-width: 192px; }
+}
+
+/* Give the winner and headline the full width on phones and portrait tablets. */
+@media (max-width: 768px) {
   .banner {
     flex-direction: column;
     align-items: stretch;
@@ -223,3 +231,33 @@
     padding: 2px 6px;
   }
 }
+
+.returnLine {
+  display: flex;
+  align-items: center;
+  gap: var(--frame-gap);
+  justify-content: space-between;
+  padding-inline: var(--frame-side-padding);
+  color: var(--text-2);
+  background: var(--bg-deep);
+  border-block-end: var(--frame-rule-width) solid var(--edge-control);
+  font: 400 var(--font-read)/1.4 var(--sans);
+}
+
+.returnWords { min-inline-size: 0; overflow-wrap: anywhere; }
+
+.returnKey, .returnDismiss {
+  min-block-size: var(--frame-target-size);
+  color: var(--text-1);
+  cursor: pointer;
+
+  &:hover { background: var(--bg-panel); }
+  &:active { background: var(--bg-card); }
+  &:focus-visible { outline: var(--frame-rule-width) solid var(--amber); }
+}
+
+.returnKey {
+  font: inherit;
+  text-decoration: underline;
+}
+.returnDismiss { flex: none; min-inline-size: var(--frame-target-size); }

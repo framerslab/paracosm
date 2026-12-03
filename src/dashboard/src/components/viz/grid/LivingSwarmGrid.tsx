@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import type { TurnSnapshot, ClusterMode, CellSnapshot } from '../viz-types.js';
 import styles from './LivingSwarmGrid.module.scss';
 import { computeGridPositions } from './gridPositions.js';
@@ -35,10 +35,13 @@ import { DEFAULT_GRID_SETTINGS, type GridSettings } from './GridSettingsDrawer.j
 import { RosterDrawer } from './RosterDrawer.js';
 import { FeaturedSpotlight } from './FeaturedSpotlight.js';
 import { useScenarioLabels } from '../../../hooks/useScenarioLabels.js';
+import { nearestPointOnLabel, placeNameLabels, type NameLabelPlace } from './nameLabelLayout.js';
 
 interface HexacoShape { O: number; C: number; E: number; A: number; Em: number; HH: number }
 
 interface LivingSwarmGridProps {
+  /** Use the Viz panel's layout and keep its floating notices outside the field. */
+  vizPanel?: boolean;
   snapshot: TurnSnapshot | undefined;
   previousSnapshot?: TurnSnapshot | undefined;
   /** Full snapshot history for this side; enables recent-memory lookup. */
@@ -112,7 +115,48 @@ interface LivingSwarmGridProps {
    * directly connected to the canvas.
    */
   chronicleHover?: { kind: 'birth' | 'death' | 'forge' | 'crisis'; side: 'a' | 'b'; turn: number } | null;
+  /**
+   * Drawn in place of the leader strip above the canvas. The strip is what
+   * names the panel's leader, so with a header the canvas's own corner
+   * readout of the leader (name, archetype, turn and population) is left out
+   * too, and `actorName` is the panel's whole spoken name: the canvas, an
+   * image, is named by it alone, and the panel is no named region of its
+   * own. Omitted, the strip and the readout draw as they do on the Viz tab.
+   */
+  header?: ReactNode;
+  /**
+   * `'featured'` sets the people's names as text over the field in place of
+   * the names the canvas paints: each featured person's name stands by its
+   * ring at 15 px in the ink, no two overlapping, and every other person's
+   * name shows on focus, on hover or on a press. Each name is a key that
+   * opens the person's popover, and the arrow keys move between them, so the
+   * panel is one stop. The spotlight pills, the roster key and the hover
+   * cards, which name the same people at the Viz tab's sizes, are left out.
+   * Omitted, the canvas paints the names as it does on the Viz tab.
+   */
+  nameLabels?: 'featured';
+  /** Cap the names that stand over a Watch grid. */
+  maxAlwaysOnNames?: number;
+  /**
+   * True for a panel at rest, before a run: the Game of Life layer is seeded
+   * once from the people's places and moods and no later generation is
+   * drawn, no frame loop runs, and nothing fades in under reduced motion.
+   * The cells draw at the side colour's full strength on a flat field edged
+   * in the control edge, with none of a run's morale border and glow, and
+   * the canvas takes the height its holder sets in `--grid-field-height`.
+   * Omitted, the panel plays as it does on the Viz tab.
+   */
+  resting?: boolean;
+  /** Freeze the pictured colony while the playhead is held. */
+  paused?: boolean;
 }
+
+/** The live tile strength of a playing panel, by look; see the note where the tiles draw. */
+const PLAYING_TILE_STRENGTH = { light: 0.22, dark: 0.65 } as const;
+/** A resting panel's cells draw at the side colour itself: drawGol scales a fresh cell by 0.9. */
+const RESTING_TILE_STRENGTH = 1 / 0.9;
+/** How far a name may stand from its ring before a line joins the two. */
+const NAME_LINE_FROM = 18;
 
 /**
  * The readings ECOLOGY tints its quadrants by, as the canvas's accessible
@@ -149,6 +193,7 @@ function resolveCssColor(color: string, element: HTMLElement | null): string {
  */
 export function LivingSwarmGrid(props: LivingSwarmGridProps) {
   const {
+    vizPanel = false,
     snapshot,
     previousSnapshot,
     snapshotHistory,
@@ -176,11 +221,19 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     onOpenChat,
     eventFilter = 'all',
     chronicleHover = null,
+    header,
+    nameLabels,
+    maxAlwaysOnNames,
+    resting = false,
+    paused = false,
   } = props;
   const isFocused = focusedSide === side;
+  const hasHeader = header !== undefined;
+  const domNames = nameLabels === 'featured';
 
   const narrow = useMediaQuery(NARROW_QUERY);
   const reducedMotion = useMediaQuery(REDUCED_MOTION_QUERY);
+  const watchPhone = useMediaQuery('(width < 600px)');
   const scenarioLabels = useScenarioLabels();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasWrapRef = useRef<HTMLDivElement | null>(null);
@@ -196,6 +249,15 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
   // is between glyphs (i.e. no glyph hit but cursor is still on-canvas).
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null);
   const [popover, setPopover] = useState<ClickPopoverPayload | null>(null);
+  const [nearest, setNearest] = useState<CellSnapshot[]>([]);
+  const nearbyRef = useRef<HTMLDivElement>(null);
+  const ringOpener = useRef<HTMLButtonElement | null>(null);
+  const closePerson = useCallback(() => {
+    setPopover(null);
+    setNearest([]);
+    ringOpener.current?.focus({ preventScroll: true });
+    ringOpener.current = null;
+  }, []);
   const [rosterOpen, setRosterOpen] = useState(false);
   // Conway tile hover: populated when the cursor is over a live GoL
   // cell or a birth/death marker but NOT over a colonist glyph. Drives
@@ -218,7 +280,8 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
    * the tab a smooth "curtain rise" on mount without requiring any
    * per-frame redraw. Reduced-motion users get instant reveal.
    */
-  const [revealed, setRevealed] = useState(false);
+  const [revealed, setRevealed] = useState(reducedMotion || paused);
+  const revealCoverRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (reducedMotion) {
       setRevealed(true);
@@ -229,6 +292,12 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     const raf = requestAnimationFrame(() => setRevealed(true));
     return () => cancelAnimationFrame(raf);
   }, [reducedMotion]);
+  useEffect(() => {
+    for (const animation of revealCoverRef.current?.getAnimations() ?? []) {
+      if (paused) animation.pause();
+      else if (animation.playState === 'paused') animation.play();
+    }
+  }, [paused]);
   // Conway Game of Life ambient overlay. Seeded from colonist
   // mood + position on turn change (5 warmup ticks to stabilize into
   // recognizable Conway patterns), and advanced one generation per
@@ -241,6 +310,14 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
   // The commander the grid was last seeded for. A cohort run's pair view
   // changes a panel's commander on the same turn, mode and filter.
   const lastGolActorRef = useRef<string | null>(null);
+  // The canvas size a resting panel was last seeded at. The people's places
+  // follow the canvas's size, and a resting panel draws the seed itself, so
+  // it seeds again when its size changes.
+  const lastGolSizeRef = useRef<string>('');
+  // The tile each living colonist seeded the Conway layer from. A Viz panel
+  // keeps its tiles through a resize while the people's places follow the
+  // new size, so a hovered tile is credited to the seed that drew it.
+  const golSeedTilesRef = useRef<Map<string, { col: number; row: number }>>(new Map());
   const lastFlareSignatureRef = useRef<string | null>(null);
   // Timestamp (performance.now) when the GoL tile fade started, or
   // -Infinity when no fade is active. Set on the first seed, on a jump of
@@ -248,6 +325,10 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
   // panel's commander changes, so the tile layer eases in instead of
   // painting its whole steady state in one frame. See golReveal.ts.
   const golRevealStartRef = useRef<number>(Number.NEGATIVE_INFINITY);
+  const revealPaintTimes = useRef<number[]>([]);
+  const lastDrawTime = useRef<number | null>(null);
+  const frozenAt = useRef<number | null>(null);
+  const frozenDuration = useRef(0);
 
   // Relationship-flare: when a colonist is clicked, brighten their
   // partner/child arcs briefly (~1s decay). Ref, not state, so the
@@ -337,11 +418,84 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
       forgeAttempts,
       reuseCalls,
       eventCategories: snapshot?.eventCategories,
+      still: resting,
+      paused,
+      paintTimes: vizPanel ? revealPaintTimes : undefined,
     },
     canvasWrapRef,
     () => positions,
     () => deptCentersOverlay,
   );
+
+  // A resting panel has no frame loop to pick up a change of look, so it
+  // repaints when the page's look changes: the canvas reads its colours from
+  // the look's tokens each time it draws.
+  const [lookTick, setLookTick] = useState(0);
+  useEffect(() => {
+    if ((!resting && !paused) || typeof MutationObserver === 'undefined') return;
+    const observer = new MutationObserver(() => setLookTick(tick => tick + 1));
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, [resting, paused]);
+
+  // The people's names as text over the field (`nameLabels`): each name's
+  // own size is read from the page once it is laid out, again when the
+  // served faces load, and again whenever a name's box changes size (a
+  // larger text setting), and the names are then placed so no two overlap.
+  const peopleRef = useRef<HTMLDivElement | null>(null);
+  const [nameSizes, setNameSizes] = useState<Map<string, { w: number; h: number }>>(() => new Map());
+  const [rovingId, setRovingId] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    if (!domNames) return;
+    const layer = peopleRef.current;
+    if (!layer) return;
+    let cancelled = false;
+    const measure = () => {
+      if (cancelled) return;
+      const next = new Map<string, { w: number; h: number }>();
+      // A name's whole width, whatever box it stands in now (scrollWidth is
+      // a whole number, so one more pixel covers its rounding), and no wider
+      // than the field less its margins.
+      const widest = Math.max(0, layer.clientWidth - 4);
+      layer.querySelectorAll<HTMLElement>('[data-person]').forEach(el => {
+        const id = el.dataset.person;
+        if (id) next.set(id, { w: Math.min(el.scrollWidth + 1, widest), h: el.offsetHeight });
+      });
+      setNameSizes(prev => {
+        if (prev.size === next.size && [...next].every(([id, s]) => prev.get(id)?.w === s.w && prev.get(id)?.h === s.h)) return prev;
+        return next;
+      });
+    };
+    measure();
+    void document.fonts?.ready.then(measure);
+    // A name's box does not depend on where it stands, so reading it again
+    // when it changes size cannot start a loop.
+    const boxes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    layer.querySelectorAll<HTMLElement>('[data-person]').forEach(el => boxes?.observe(el));
+    return () => {
+      cancelled = true;
+      boxes?.disconnect();
+    };
+  }, [domNames, snapshot, size.w, size.h]);
+
+  const namePlaces = useMemo(() => {
+    const none = new Map<string, NameLabelPlace>();
+    if (!domNames || !snapshot || size.w === 0 || size.h === 0) return none;
+    const alive = snapshot.cells.filter(c => c.alive && positions.has(c.agentId));
+    const rings = alive.map(c => {
+      const pos = positions.get(c.agentId)!;
+      return { x: pos.x, y: pos.y, r: c.featured ? 12 : 6 };
+    });
+    const items = alive
+      .filter(c => c.featured && nameSizes.has(c.agentId))
+      .slice(0, maxAlwaysOnNames)
+      .map(c => {
+        const pos = positions.get(c.agentId)!;
+        const s = nameSizes.get(c.agentId)!;
+        return { id: c.agentId, x: pos.x, y: pos.y, w: s.w, h: s.h };
+      });
+    return placeNameLabels(items, { w: size.w, h: size.h }, rings);
+  }, [domNames, snapshot, positions, nameSizes, size.w, size.h, maxAlwaysOnNames]);
 
   // Mode-driven glyph intensity. Forge dims glyphs slightly so forge
   // flare pulses dominate visually; ecology hides them so the metrics
@@ -389,6 +543,14 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     if (!overlay || !snapshot || size.w === 0 || size.h === 0) return;
     const ctx = overlay.getContext('2d');
     if (!ctx) return;
+    const now = performance.now();
+    if (paused) frozenAt.current ??= lastDrawTime.current ?? now;
+    else if (frozenAt.current !== null) {
+      frozenDuration.current += now - frozenAt.current;
+      frozenAt.current = null;
+    }
+    lastDrawTime.current = frozenAt.current ?? now;
+    const frameTime = lastDrawTime.current - frozenDuration.current;
 
     // Apply the chronicle-strip filter here so the user's "show me
     // only forges" / "only crises" choice propagates through to the
@@ -409,6 +571,11 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
 
     const resolvedSide = resolveCssColor(sideColor, containerRef.current);
     const cs = containerRef.current ? getComputedStyle(containerRef.current) : null;
+    const watchTextSize = parseFloat(cs?.getPropertyValue('--watch-grid-label-size') ?? '');
+    const watchLabels = Number.isFinite(watchTextSize);
+    const textSize = watchLabels ? watchTextSize
+      : vizPanel ? parseFloat(cs?.getPropertyValue('--viz-read-size') || '15') : undefined;
+    const labelInk = watchLabels ? cs?.getPropertyValue('--watch-grid-ink').trim() : undefined;
     const hexToRgba = (hex: string, alpha: number): string | null => {
       if (!hex.startsWith('#') || hex.length !== 7) return null;
       const n = parseInt(hex.slice(1), 16);
@@ -418,7 +585,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
       return `rgba(${r}, ${g}, ${b}, ${alpha})`;
     };
     const labelBg =
-      (cs && hexToRgba(cs.getPropertyValue('--bg-deep').trim(), 0.85)) ||
+      (cs && hexToRgba(cs.getPropertyValue('--bg-deep').trim(), watchLabels ? 1 : 0.85)) ||
       'rgba(10, 8, 6, 0.85)';
     const textMuted =
       (cs && hexToRgba(cs.getPropertyValue('--text-2').trim(), 0.8)) ||
@@ -461,20 +628,33 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     const turnChanged = snapshot.turn !== lastGolTurnRef.current;
     const filterChanged = eventFilter !== lastGolFilterRef.current;
     const actorChanged = actorName !== lastGolActorRef.current;
+    const sizeKey = `${size.w}x${size.h}`;
+    const fieldResized = resting && sizeKey !== lastGolSizeRef.current;
     const prevGolTurn = lastGolTurnRef.current;
-    if (turnChanged || modeChanged || filterChanged || actorChanged) {
+    if (turnChanged || modeChanged || filterChanged || actorChanged || fieldResized) {
+      lastGolSizeRef.current = sizeKey;
       lastGolTurnRef.current = snapshot.turn;
       lastGolModeRef.current = mode;
       lastGolFilterRef.current = eventFilter;
       lastGolActorRef.current = actorName;
       seedFromColonists(gol, snapshot.cells, positions, size.w, size.h, eventFilter);
+      const seedTiles = new Map<string, { col: number; row: number }>();
+      for (const c of snapshot.cells) {
+        const p = positions.get(c.agentId);
+        if (c.alive && p) seedTiles.set(c.agentId, cellToTile(p, size.w, size.h, gol.cols, gol.rows));
+      }
+      golSeedTilesRef.current = seedTiles;
       // Mode determines warmup depth so clicking a mode pill produces
       // a visibly different CA state: LIVING = stabilized (5 ticks),
       // MOOD = fresh seed (0 ticks, patterns sit unstabilized), FORGE
       // = over-evolved (8 ticks, gliders escape), ECOLOGY = minimal
       // (2 ticks), DIVERGENCE = extreme (12 ticks, chaos).
       let warmup: number;
-      if (reducedMotion) {
+      if (resting) {
+        // At rest the seed itself is drawn: each person's own pattern at its
+        // place, and no generation after it.
+        warmup = 0;
+      } else if (reducedMotion) {
         warmup = 3;
       } else if (mode === 'mood') {
         warmup = 0;
@@ -487,18 +667,29 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
       } else {
         warmup = 5;
       }
+      // Keep the colonists' seeded pattern if all of its tiles would die
+      // before the first frame. A turn with no seeds still draws no tiles.
+      const seeded = vizPanel && warmup > 0 ? gol.grid.slice() : undefined;
       for (let i = 0; i < warmup; i += 1) tickGol(gol);
+      if (seeded && !gol.grid.some(Boolean)) gol.grid.set(seeded);
       // First seed, cached load, replay, multi-turn scrub or a new commander
       // on this panel: ease the tile layer in instead of painting the full
       // steady state in one frame. Single-turn advances (a live run,
       // playback) reseed in place.
-      if (!reducedMotion && ((turnChanged && isJumpReveal(prevGolTurn, snapshot.turn)) || actorChanged)) {
-        golRevealStartRef.current = performance.now();
+      if (paused) {
+        golRevealStartRef.current = Number.NEGATIVE_INFINITY;
+        revealPaintTimes.current = [];
+      } else if (!reducedMotion && !resting && ((turnChanged && isJumpReveal(prevGolTurn, snapshot.turn)) || actorChanged)) {
+        const began = performance.now();
+        golRevealStartRef.current = frameTime;
+        // A scrub can start with the grid offscreen. Let that canvas paint
+        // during the fade and settle at full strength for capture.
+        if (vizPanel) revealPaintTimes.current = [began + GOL_REVEAL_MS / 6, began + GOL_REVEAL_MS];
       }
       lastFlareSignatureRef.current = visibleFlares.length
         ? `${visibleFlares[0].kind}|${visibleFlares[0].x}|${visibleFlares[0].y}`
         : null;
-    } else if (visibleFlares.length > 0) {
+    } else if (!paused && visibleFlares.length > 0) {
       // Detect a newly-added flare via signature of the first flare
       // (queue is stable order; new flares push to front). When a new
       // event arrives, inject its effect + advance one generation so
@@ -525,13 +716,31 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
       && document.documentElement.classList.contains('light');
     // The tile layer draws on every run, live, finished or replayed. On a
     // jump it eases in over GOL_REVEAL_MS (see golRevealStartRef above).
-    const golAlpha = golRevealAlpha(
-      isLightTheme ? 0.22 : 0.65,
-      performance.now() - golRevealStartRef.current,
-      GOL_REVEAL_MS,
-      reducedMotion,
-    );
+    const golAlpha = resting
+      ? RESTING_TILE_STRENGTH
+      : golRevealAlpha(
+          isLightTheme ? PLAYING_TILE_STRENGTH.light : PLAYING_TILE_STRENGTH.dark,
+          frameTime - golRevealStartRef.current,
+          GOL_REVEAL_MS,
+          reducedMotion,
+        );
     drawGol(ctx, gol, size.w, size.h, resolvedSide, golAlpha);
+    if (resting) {
+      // A resting panel's cells are the colour of its rings, so each ring
+      // gets a clear disc of the field under it and never stands on a cell.
+      ctx.save();
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.fillStyle = '#000';
+      for (const c of snapshot.cells) {
+        if (!c.alive) continue;
+        const pos = positions.get(c.agentId);
+        if (!pos) continue;
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, c.featured ? 14 : 7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
     // DEATHS filter: gray hollow tombstone squares with an X at each
     // dead colonist's historical position. BIRTHS filter: green filled
     // squares with a "+" glyph at each native-born colonist's position.
@@ -570,15 +779,16 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         glyphIntensity,
         divergedIds,
         mode === 'divergence',
-        reducedMotion ? 0 : performance.now(),
+        reducedMotion ? 0 : frameTime,
         searchQuery,
-        true, // always-on labels for featured + diverged
-        textMuted,
-        // labelChipBg — theme-aware bg-deep at 55% opacity. Was
-        // hardcoded near-black in GlyphLayer which stamped dark
-        // splotches across light-mode cohort canvases on cached-run
-        // loads (100+ colonist labels per panel × 6 panels).
+        // Always-on labels for featured + diverged, unless the names are
+        // set as text over the field.
+        !domNames,
+        labelInk || textMuted,
+        // Use the current theme for labels against the field.
         labelBg,
+        textSize,
+        maxAlwaysOnNames ?? (watchLabels ? 3 : undefined),
       );
     // Mode-specific overlays. Each runs AFTER the base layers so its
     // own visual signature rides on top of the RD backdrop, and
@@ -594,10 +804,11 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
           approved: f.approved,
         })),
         resolvedSide,
+        textSize,
       );
     }
     if (mode === 'ecology') {
-      drawEcologyResourceMap(ctx, snapshot, size.w, size.h, ecologyLabelColor);
+      drawEcologyResourceMap(ctx, snapshot, size.w, size.h, ecologyLabelColor, textSize);
     }
     if (mode === 'divergence') {
       drawDivergenceHighlight(
@@ -605,26 +816,31 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         snapshot.cells,
         positions,
         divergedIds,
-        reducedMotion ? 0 : performance.now(),
+        reducedMotion ? 0 : frameTime,
         resolvedSide,
       );
     }
-    drawHud(ctx, snapshot, {
-      actorName,
-      actorArchetype,
-      startTime,
-      sideColor: resolvedSide,
-      width: size.w,
-      height: size.h,
-      lagTurns,
-      cells: snapshot.cells,
-      positions,
-      previousSnapshot,
-      labelBg,
-      textMuted,
-      deptLabels: settings.deptLabels,
-      timeUnitShort: scenarioLabels.Time,
-    });
+    // The corner readout names the panel's leader; a header given in the
+    // strip's place says what the panel is, so the readout is left out.
+    if (!hasHeader)
+      drawHud(ctx, snapshot, {
+        actorName,
+        actorArchetype,
+        startTime,
+        sideColor: resolvedSide,
+        width: size.w,
+        height: size.h,
+        lagTurns,
+        cells: snapshot.cells,
+        positions,
+        previousSnapshot,
+        labelBg,
+        textMuted,
+        labelInk,
+        deptLabels: settings.deptLabels,
+        textSize,
+        timeUnitShort: scenarioLabels.Time,
+      });
 
     // Hover ring on top of HUD so it reads as "selected".
     if (hovered) {
@@ -680,7 +896,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         ctx.stroke();
         ctx.setLineDash([]);
         ctx.fillStyle = crosshairTracerFill;
-        ctx.font = 'bold 11px ui-monospace, monospace';
+        ctx.font = `bold ${textSize ?? 11}px ui-monospace, monospace`;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'top';
         ctx.fillText(`\u2192 ${nearest.name.split(' ')[0]}`, cursor.x + 6, cursor.y + 6);
@@ -727,6 +943,13 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     startTime,
     forgeAttempts,
     eventFilter,
+    resting,
+    paused,
+    hasHeader,
+    vizPanel,
+    domNames,
+    lookTick,
+    maxAlwaysOnNames,
   ]);
 
   const onMouseMove = useCallback(
@@ -787,7 +1010,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
                 if (!c.alive) continue;
                 const p = positions.get(c.agentId);
                 if (!p) continue;
-                const tile = cellToTile(p, size.w, size.h, cols, rows);
+                const tile = golSeedTilesRef.current.get(c.agentId) ?? cellToTile(p, size.w, size.h, cols, rows);
                 const d = (tile.col - golHit.col) ** 2 + (tile.row - golHit.row) ** 2;
                 if (d < bestDist) { bestDist = d; nearest = c; }
               }
@@ -807,12 +1030,34 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     setCursor(null);
     onHoverChange?.(null);
   }, [onHoverChange]);
+  const openNearest = useCallback((x: number, y: number) => {
+    if (maxAlwaysOnNames === undefined || !snapshot) return false;
+    const candidates = snapshot.cells.flatMap(cell => {
+      const point = positions.get(cell.agentId);
+      return cell.alive && point
+        ? [{ cell, distance: (point.x - x) ** 2 + (point.y - y) ** 2 }]
+        : [];
+    });
+    if (candidates.length <= (watchPhone ? 40 : 160)) return false;
+    ringOpener.current = peopleRef.current?.querySelector('[data-person][tabindex="0"]') ?? null;
+    setPopover(null);
+    setHovered(null);
+    setHoveredTile(null);
+    setNearest(candidates.sort((a, b) => a.distance - b.distance).slice(0, 8).map(({ cell }) => cell));
+    return true;
+  }, [snapshot, positions, maxAlwaysOnNames, watchPhone]);
+
+  useEffect(() => {
+    if (nearest.length > 0) nearbyRef.current?.querySelector('button')?.focus();
+  }, [nearest]);
+
   const onClick = useCallback(
     (e: React.MouseEvent<HTMLCanvasElement>) => {
       if (!snapshot) return;
       const rect = e.currentTarget.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
+      if (openNearest(x, y)) return;
       const hit = hitTestGlyph(snapshot.cells, positions, x, y);
       if (hit) {
         setPopover({ cell: hit, x, y });
@@ -832,7 +1077,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         setHoveredTile(null);
       }
     },
-    [snapshot, positions, hoveredTile],
+    [snapshot, positions, hoveredTile, openNearest],
   );
 
   // Touch: first tap on a glyph shows the hover tooltip, second tap on
@@ -842,7 +1087,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
   const lastTouchIdRef = useRef<string | null>(null);
   const onTouchStart = useCallback(
     (e: React.TouchEvent<HTMLCanvasElement>) => {
-      if (!snapshot) return;
+      if (!snapshot || maxAlwaysOnNames !== undefined) return;
       const touch = e.touches[0];
       if (!touch) return;
       const rect = e.currentTarget.getBoundingClientRect();
@@ -868,7 +1113,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         onHoverChange?.(hit.agentId);
       }
     },
-    [snapshot, positions, onHoverChange],
+    [snapshot, positions, onHoverChange, maxAlwaysOnNames],
   );
 
   // Close popover when the selected colonist vanishes (death during
@@ -884,6 +1129,40 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
   useEffect(() => {
     if (!popover) lastTouchIdRef.current = null;
   }, [popover]);
+
+  // The people as keys over the field (`nameLabels`): one stop, the arrow
+  // keys moving between them in the order the snapshot lists them.
+  const people = useMemo(
+    () => (domNames && snapshot ? snapshot.cells.filter(c => c.alive && positions.has(c.agentId)) : []),
+    [domNames, snapshot, positions],
+  );
+  const rovingPerson = people.find(c => c.agentId === rovingId)?.agentId ?? people[0]?.agentId ?? null;
+  const onPeopleKeyDown = useCallback((e: KeyboardEvent<HTMLDivElement>) => {
+    const layer = peopleRef.current;
+    if (!layer) return;
+    const keys = Array.from(layer.querySelectorAll<HTMLButtonElement>('[data-person]'));
+    const at = keys.indexOf(document.activeElement as HTMLButtonElement);
+    if (at < 0 || keys.length === 0) return;
+    const last = keys.length - 1;
+    const to = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? (at === last ? 0 : at + 1)
+      : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? (at === 0 ? last : at - 1)
+        : e.key === 'Home' ? 0
+          : e.key === 'End' ? last
+            : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    keys[to]?.focus();
+  }, []);
+  /** Where a name that is not standing shows when its person is focused, hovered or pressed: under its ring, inside the field. */
+  const quietPlace = (pos: { x: number; y: number }, s: { w: number; h: number } | undefined): NameLabelPlace => {
+    // Not measured yet: at the field's corner, unseen, where its whole width shows.
+    if (!s) return { left: 0, top: 0 };
+    const { w, h } = s;
+    return {
+      left: Math.max(2, Math.min(pos.x - w / 2, size.w - w - 2)),
+      top: pos.y + 14 + h > size.h - 2 ? Math.max(2, pos.y - 14 - h) : pos.y + 14,
+    };
+  };
 
   // Compute morale + chronicle-hover-driven border/glow once per render
   // so the canvas's hot path doesn't reflow on every animation frame.
@@ -919,17 +1198,33 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
           : '0 0 20px rgba(196, 74, 30, 0.25)'
       : 'none';
 
+  const spotlight = !domNames && (
+    <FeaturedSpotlight
+      snapshot={snapshot}
+      previousSnapshot={previousSnapshot}
+      sideColor={resolveCssColor(sideColor, containerRef.current)}
+      inFlow={vizPanel}
+      onSelect={cell => {
+        const pos = positions.get(cell.agentId);
+        if (pos) setPopover({ cell, x: pos.x, y: pos.y });
+      }}
+    />
+  );
+
   return (
     <div
       ref={containerRef}
-      data-testid={`living-colony-grid-${side}`}
-      role="region"
-      aria-label={`${actorName} ${scenarioLabels.place} viz`}
-      className={[styles.region, narrow ? styles.narrow : ''].filter(Boolean).join(' ')}
+      // A resting panel is no leader's side: the Run tab keeps one mounted
+      // while another tab shows the leaders' own panels.
+      data-testid={`living-colony-grid-${resting ? 'rest' : side}`}
+      role={hasHeader ? undefined : 'region'}
+      aria-label={hasHeader ? undefined : `${actorName} ${scenarioLabels.place} viz`}
+      className={[styles.region, narrow ? styles.narrow : '', vizPanel ? styles.vizPanel : '', resting ? styles.resting : ''].filter(Boolean).join(' ')}
     >
-      {snapshot && <GridMetricsStrip snapshot={snapshot} sideColor={sideColor} />}
+      {hasHeader ? header : snapshot && <GridMetricsStrip snapshot={snapshot} sideColor={sideColor} />}
       <div
         ref={canvasWrapRef}
+        data-testid={`living-colony-field-${resting ? 'rest' : side}`}
         className={styles.canvasWrap}
         style={{
           '--tint-color': tintColor,
@@ -941,9 +1236,11 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
           ref={overlayCanvasRef}
           role="img"
           aria-label={
-            snapshot
-              ? `${actorName} ${scenarioLabels.place}, turn ${snapshot.turn}. ${snapshot.cells.filter(c => c.alive).length} alive, morale ${Math.round(snapshot.morale * 100)}%${ecologyReadings(snapshot)}. ${snapshot.births} births, ${snapshot.deaths} deaths this turn. Click a ${scenarioLabels.person} glyph for drilldown.`
-              : `${actorName} ${scenarioLabels.place} — waiting for first turn.`
+            hasHeader
+              ? actorName
+              : snapshot
+                ? `${actorName} ${scenarioLabels.place}, turn ${snapshot.turn}. ${snapshot.cells.filter(c => c.alive).length} alive, morale ${Math.round(snapshot.morale * 100)}%${ecologyReadings(snapshot)}. ${snapshot.births} births, ${snapshot.deaths} deaths this turn. Click a ${scenarioLabels.person} glyph for drilldown.`
+                : `${actorName} ${scenarioLabels.place} — waiting for first turn.`
           }
           onMouseMove={onMouseMove}
           onMouseLeave={onMouseLeave}
@@ -952,28 +1249,96 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
           className={styles.canvas}
           style={{ '--canvas-cursor': hovered ? 'pointer' : 'default' } as CSSProperties}
         />
-        {/* Staged fade-in cover. Starts opaque on mount, transitions
-            to transparent so the canvas emerges over 400ms with a
-            slight radial reveal. */}
-        <div
-          aria-hidden="true"
-          className={styles.revealCover}
-          style={{ '--reveal-opacity': revealed ? '0' : '1' } as CSSProperties}
-        />
-        <button
-          type="button"
-          onClick={() => setRosterOpen(v => !v)}
-          aria-label={rosterOpen ? 'Close roster' : 'Open roster'}
-          title={rosterOpen ? 'Close roster' : 'Open roster'}
-          className={styles.cornerBtn}
-          style={{
-            '--right-offset': onToggleFocus ? '36px' : '8px',
-            '--btn-color': rosterOpen ? 'var(--amber)' : 'var(--text-3)',
-            '--btn-border': rosterOpen ? 'var(--amber)' : 'var(--border)',
-          } as CSSProperties}
-        >
-          {'\u2630'}
-        </button>
+        {!vizPanel && (
+          <div
+            aria-hidden="true"
+            ref={revealCoverRef}
+            className={styles.revealCover}
+            style={{ '--reveal-opacity': revealed ? '0' : '1' } as CSSProperties}
+          />
+        )}
+        {domNames && snapshot && (
+          <div ref={peopleRef} className={styles.people} onKeyDown={onPeopleKeyDown}>
+            <svg className={styles.nameLines} width={size.w} height={size.h} aria-hidden="true" focusable="false">
+              {people.map(cell => {
+                const pos = positions.get(cell.agentId);
+                const place = namePlaces.get(cell.agentId);
+                const s = nameSizes.get(cell.agentId);
+                if (!pos || !place || !s) return null;
+                const to = nearestPointOnLabel(place, s, pos);
+                if (to.distance < NAME_LINE_FROM) return null;
+                // From the ring's edge, not its middle.
+                const from = 13 / to.distance;
+                return (
+                  <line
+                    key={cell.agentId}
+                    x1={pos.x + (to.x - pos.x) * from}
+                    y1={pos.y + (to.y - pos.y) * from}
+                    x2={to.x}
+                    y2={to.y}
+                  />
+                );
+              })}
+            </svg>
+            {people.map(cell => {
+              const pos = positions.get(cell.agentId);
+              if (!pos) return null;
+              const standing = namePlaces.get(cell.agentId);
+              const measured = nameSizes.get(cell.agentId);
+              const at = standing ?? quietPlace(pos, measured);
+              const active = hovered?.cell.agentId === cell.agentId || popover?.cell.agentId === cell.agentId;
+              return (
+                <button
+                  key={cell.agentId}
+                  type="button"
+                  className={styles.person}
+                  aria-label={maxAlwaysOnNames === undefined ? undefined : `${cell.name}, ${cell.department}, ${cell.mood}`}
+                  data-person={cell.agentId}
+                  data-featured={cell.featured ? 'true' : 'false'}
+                  data-standing={standing ? 'true' : 'false'}
+                  data-measured={measured ? 'true' : 'false'}
+                  data-active={active ? 'true' : undefined}
+                  data-ring-x={pos.x}
+                  data-ring-y={pos.y}
+                  tabIndex={cell.agentId === rovingPerson ? 0 : -1}
+                  translate="no"
+                  style={{ '--name-left': `${at.left}px`, '--name-top': `${at.top}px` } as CSSProperties}
+                  onClick={event => {
+                    if (event.detail > 0 && openNearest(pos.x, pos.y)) return;
+                    if (maxAlwaysOnNames !== undefined) ringOpener.current = event.currentTarget;
+                    setPopover({ cell, x: pos.x, y: pos.y });
+                    setHoveredTile(null);
+                  }}
+                  onFocus={() => {
+                    setRovingId(cell.agentId);
+                    setHovered({ cell, x: pos.x, y: pos.y });
+                  }}
+                  onBlur={() => setHovered(prev => (prev?.cell.agentId === cell.agentId ? null : prev))}
+                  onMouseEnter={() => setHovered({ cell, x: pos.x, y: pos.y })}
+                  onMouseLeave={() => setHovered(prev => (prev?.cell.agentId === cell.agentId ? null : prev))}
+                >
+                  {cell.name}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {!domNames && (
+          <button
+            type="button"
+            onClick={() => setRosterOpen(v => !v)}
+            aria-label={rosterOpen ? 'Close roster' : 'Open roster'}
+            title={rosterOpen ? 'Close roster' : 'Open roster'}
+            className={styles.cornerBtn}
+            style={{
+              '--right-offset': onToggleFocus ? '36px' : '8px',
+              '--btn-color': rosterOpen ? 'var(--amber)' : 'var(--text-3)',
+              '--btn-border': rosterOpen ? 'var(--amber)' : 'var(--border)',
+            } as CSSProperties}
+          >
+            {'\u2630'}
+          </button>
+        )}
         {onToggleFocus && (
           <button
             type="button"
@@ -989,16 +1354,8 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
             {isFocused ? '\u2921' : '\u2922'}
           </button>
         )}
-        <FeaturedSpotlight
-          snapshot={snapshot}
-          previousSnapshot={previousSnapshot}
-          sideColor={resolveCssColor(sideColor, containerRef.current)}
-          onSelect={c => {
-            const pos = positions.get(c.agentId);
-            if (pos) setPopover({ cell: c, x: pos.x, y: pos.y });
-          }}
-        />
-        <RosterDrawer
+        {!vizPanel && spotlight}
+        {!domNames && <RosterDrawer
           open={rosterOpen}
           cells={snapshot?.cells ?? []}
           actorName={actorName}
@@ -1023,7 +1380,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
             if (pos) setPopover({ cell: c, x: pos.x, y: pos.y });
           }}
           onClose={() => setRosterOpen(false)}
-        />
+        />}
         {mode === 'divergence' && snapshot && (divergedIds?.size ?? 0) === 0 && (
           <div className={styles.divergenceEmpty}>
             <div className={styles.divergenceEmptyMsg}>
@@ -1031,7 +1388,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
             </div>
           </div>
         )}
-        {hoveredTile && !hovered && !popover && (() => {
+        {!domNames && hoveredTile && !hovered && !popover && (() => {
           const ttW = 220;
           const margin = 8;
           const left = Math.min(
@@ -1112,7 +1469,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
             </div>
           );
         })()}
-        {hovered && !popover && (() => {
+        {!domNames && hovered && !popover && (() => {
           const ttW = 200;
           const ttH = 80;
           const margin = 8;
@@ -1207,17 +1564,33 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
           </div>
           );
         })()}
+        {nearest.length > 0 && <div ref={nearbyRef} role="group" aria-label={`${nearest.length} people near here`}
+          className={styles.nearby} onKeyDown={event => {
+            if (event.key !== 'Escape') return;
+            event.stopPropagation();
+            closePerson();
+          }}>
+          <p>{nearest.length} people near here</p>
+          {nearest.map(cell => <button key={cell.agentId} type="button" onClick={() => {
+            const point = positions.get(cell.agentId);
+            if (!point) return;
+            setNearest([]);
+            setPopover({ cell, ...point });
+          }}>{cell.name} · {cell.department} · {cell.mood}</button>)}
+        </div>}
         <ClickPopover
           payload={popover}
+          keepHeaderInView={vizPanel}
           containerW={size.w}
           containerH={size.h}
           sideColor={resolveCssColor(sideColor, containerRef.current)}
           hexacoById={hexacoById}
           snapshots={snapshotHistory}
-          onClose={() => setPopover(null)}
+          onClose={closePerson}
           onOpenChat={onOpenChat}
         />
       </div>
+      {vizPanel && !domNames && <div className={styles.spotlightSlot}>{spotlight}</div>}
     </div>
   );
 }

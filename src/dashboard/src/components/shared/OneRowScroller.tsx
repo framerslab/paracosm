@@ -1,5 +1,8 @@
+import * as React from 'react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import styles from './OneRowScroller.module.scss';
+
+void React;
 
 /** Props of {@link OneRowScroller}. */
 export interface OneRowScrollerProps {
@@ -8,6 +11,10 @@ export interface OneRowScrollerProps {
    * and "Show next <label>".
    */
   label: string;
+  previousName?: string;
+  nextName?: string;
+  /** Whether the row overflows, when its parent already measures its fit. */
+  overflow?: boolean;
   /** The row's keys, in order. */
   children: ReactNode;
   /** A class for the outer box, which holds the arrow keys and the row. */
@@ -18,6 +25,8 @@ export interface OneRowScrollerProps {
   role?: string;
   /** The row's accessible name, given with `role`. */
   ariaLabel?: string;
+  /** Give a scrolling row of static content its own keyboard stop. */
+  focusRow?: boolean;
 }
 
 /** How far one press of an arrow key moves the row: about one view. */
@@ -33,7 +42,10 @@ const VIEW_SHARE = 0.8;
  * to the other, whether a press, a swipe or a trackpad moved the row. While
  * the keys fit, the row shows no arrow keys and no fade.
  */
-export function OneRowScroller({ label, children, className, rowClassName, role, ariaLabel }: OneRowScrollerProps) {
+export function OneRowScroller({
+  label, previousName = `Show previous ${label}`, nextName = `Show next ${label}`,
+  overflow, children, className, rowClassName, role, ariaLabel, focusRow = false,
+}: OneRowScrollerProps) {
   const rowRef = useRef<HTMLDivElement>(null);
   const previousRef = useRef<HTMLButtonElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
@@ -53,7 +65,7 @@ export function OneRowScroller({ label, children, className, rowClassName, role,
     const room = box.clientWidth
       - parseFloat(boxStyle.paddingLeft) - parseFloat(boxStyle.paddingRight)
       - parseFloat(style.marginLeft) - parseFloat(style.marginRight);
-    const scrolls = row.scrollWidth > room + 1;
+    const scrolls = overflow ?? (row.scrollWidth > room + 1);
     const end = row.scrollWidth - row.clientWidth;
     const previous = scrolls && row.scrollLeft > 1;
     const next = scrolls && row.scrollLeft < end - 1;
@@ -64,7 +76,7 @@ export function OneRowScroller({ label, children, className, rowClassName, role,
     if (active === nextRef.current && !nextRef.current?.disabled && !next && previous) handFocusTo.current = 'previous';
     else if (active === previousRef.current && !previousRef.current?.disabled && !previous && next) handFocusTo.current = 'next';
     setEdges(e => (e.scrolls === scrolls && e.previous === previous && e.next === next ? e : { scrolls, previous, next }));
-  }, []);
+  }, [overflow]);
 
   useEffect(() => {
     const row = rowRef.current;
@@ -116,7 +128,7 @@ export function OneRowScroller({ label, children, className, rowClassName, role,
     row.scrollTo({ left, behavior: reduced ? 'auto' : 'smooth' });
   };
 
-  const { scrolls } = edges;
+  const scrolls = overflow ?? edges.scrolls;
 
   return (
     <div className={[styles.scroller, className].filter(Boolean).join(' ')}>
@@ -125,8 +137,8 @@ export function OneRowScroller({ label, children, className, rowClassName, role,
           ref={previousRef}
           type="button"
           className={styles.arrow}
-          aria-label={`Show previous ${label}`}
-          title={`Show previous ${label}`}
+          aria-label={previousName}
+          title={previousName}
           disabled={!edges.previous}
           onClick={() => step(-1)}
         >
@@ -137,6 +149,7 @@ export function OneRowScroller({ label, children, className, rowClassName, role,
         ref={rowRef}
         role={role}
         aria-label={ariaLabel}
+        tabIndex={focusRow && scrolls ? 0 : undefined}
         className={[styles.row, rowClassName].filter(Boolean).join(' ')}
         data-fade-start={edges.previous ? 'true' : 'false'}
         data-fade-end={edges.next ? 'true' : 'false'}
@@ -148,8 +161,8 @@ export function OneRowScroller({ label, children, className, rowClassName, role,
           ref={nextRef}
           type="button"
           className={styles.arrow}
-          aria-label={`Show next ${label}`}
-          title={`Show next ${label}`}
+          aria-label={nextName}
+          title={nextName}
           disabled={!edges.next}
           onClick={() => step(1)}
         >

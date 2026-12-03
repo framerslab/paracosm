@@ -26,7 +26,7 @@ export interface TitleModelConfig {
  *  a separate nano-tier model matrix. */
 export const DEFAULT_TITLE_MODELS: Record<'openai' | 'anthropic', string> = {
   openai: 'gpt-5.4-nano',
-  anthropic: 'claude-haiku-4-5-20251001',
+  anthropic: 'claude-haiku-5-5',
 };
 
 interface RunHighlights {
@@ -238,7 +238,7 @@ export function fallbackTitle(h: RunHighlights): string {
 export async function generateSessionTitle(
   events: TimestampedEvent[],
   provider: 'openai' | 'anthropic',
-  runGenerateText: (args: { provider: string; model: string; prompt: string; apiKey?: string; fallbackProviders?: [] }) => Promise<{ text: string }>,
+  runGenerateText: (args: { provider: string; model: string; prompt: string; effort?: string; apiKey?: string; fallbackProviders?: [] }) => Promise<{ text: string }>,
   modelOverride?: string,
   apiKey?: string,
   stayOnProvider?: boolean,
@@ -255,6 +255,9 @@ export async function generateSessionTitle(
       provider,
       model,
       prompt,
+      ...(provider === 'anthropic' && /^claude-(?:haiku|sonnet|opus)-5-5$/.test(model)
+        ? { effort: 'low' }
+        : {}),
       ...(apiKey ? { apiKey } : {}),
       ...(fallbackProviders ? { fallbackProviders } : {}),
     });

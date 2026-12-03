@@ -148,12 +148,18 @@ async function pressInspect(inspect: Locator): Promise<void> {
 const lookShown = (page: Page, look: Look) =>
   page.waitForFunction((l) => document.documentElement.classList.contains('light') === (l === 'light'), look);
 
-/** Opens the pair run's replay on the Sim tab at one size in one look, played in to its last tool. */
+/** Opens a saved pair's turn history from Watch. */
+async function openPairHistory(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /^Read all \d+ turns at once$/ }).click();
+}
+
+/** Opens the pair run's replay and waits for its last tool in turn history. */
 async function openPairSim(page: Page, request: APIRequestContext, size: Size, look: Look): Promise<void> {
   await page.setViewportSize(size);
   await useLook(page, look);
   await page.goto(replayUrl(PAIR_SERVER, await pairSessionId(request), 'sim'));
   await lookShown(page, look);
+  await openPairHistory(page);
   await expect(page.getByText(LAST_TOOL).first()).toBeAttached();
 }
 
@@ -291,7 +297,8 @@ test.describe('feature 1 on the run\'s record', () => {
       await test.step(`${size.width} in the ${look} look`, async () => {
         await openPairSim(page, request, size, look);
 
-        // A tool the record marks approved: five filled stations, each closed to its one line.
+        // A tool the record marks approved: Request starts closed and keeps its mark when opened.
+        await forgetOpenStations(page);
         await pressInspect(inspectKey(page, LANDING));
         const passed = traceOf(page, LANDING, 1);
         await expect(passed.getByText('Passed. The judge approved it.', { exact: true })).toBeVisible();
@@ -302,9 +309,20 @@ test.describe('feature 1 on the run\'s record', () => {
         // Judge, the station that decided a passed tool, opens with the trace: the confidence shows open or closed.
         await expect(passed.locator('[data-station="judge"]')).toContainText('0.98 out of 1');
         await expect(passed.locator('[data-station="added"]')).toContainText('Used 1 time');
-        await expect(passed.getByText('Written by an AI model during this paracosm run', { exact: true })).toBeVisible();
+        const requestKey = passed.getByRole('button', { name: 'Request: reached', exact: true });
+        const description = passed.locator('[data-station="request"]').getByText(LANDING_TEXT, { exact: true });
+        await expect(requestKey).toHaveAttribute('aria-expanded', 'false');
+        await expect(description).toBeVisible();
+        await expect(description).toHaveAttribute('data-ai-generated', 'true');
+        expect(await passed.innerText()).not.toContain('Written by an AI model during this paracosm run');
+        expect(await passed.innerText()).not.toContain('AI-written');
         await expect(passed.getByText('The reason the run recorded')).toHaveCount(0);
         await picture(page, `${size.width}-${look}-f1-passed`);
+        await requestKey.click();
+        await expect(requestKey).toHaveAttribute('aria-expanded', 'true');
+        await expect(description).toBeVisible();
+        await expect(description).toHaveAttribute('data-ai-generated', 'true');
+        await requestKey.click();
         await passed.getByRole('button', { name: 'Close the trace' }).click();
         await expect(passed).toBeHidden();
 
@@ -324,7 +342,8 @@ test.describe('feature 1 on the run\'s record', () => {
         await expect(failed.getByText('The reason the run recorded', { exact: true })).toBeVisible();
         await expect(failed.getByText(RADIATION_REASON, { exact: true })).toBeVisible();
         await expect(failed.getByText('The run\'s record keeps at most 240 characters of this reason.', { exact: true })).toBeVisible();
-        await expect(failed.getByText('Written by an AI model during this paracosm run', { exact: true })).toBeVisible();
+        expect(await failed.innerText()).not.toContain('Written by an AI model during this paracosm run');
+        expect(await failed.innerText()).not.toContain('AI-written');
         await picture(page, `${size.width}-${look}-f1-did-not-pass`);
         await failed.getByRole('button', { name: 'Close the trace' }).click();
         await expect(failed).toBeHidden();
@@ -970,6 +989,7 @@ test.describe('the stations on the run\'s record', () => {
     await useLook(page, 'dark');
     await page.goto(replayUrl(PAIR_SERVER, id, 'sim'));
     await lookShown(page, 'dark');
+    await openPairHistory(page);
     // Turn 1 holds the first forge of water_ration_index, which did not pass: Request decided it.
     await pressInspect(inspectKey(page, RATION).first());
     const trace = traceOf(page, RATION);
@@ -993,6 +1013,7 @@ test.describe('the stations on the run\'s record', () => {
     await page.goto(replayUrl(PAIR_SERVER, id, 'sim'));
     await lookShown(page, 'dark');
     await replayComplete(page, 60_000);
+    await openPairHistory(page);
     await pressInspect(inspectKey(page, RATION).first());
     const trace = traceOf(page, RATION);
     const keys = attemptKeys(trace);
@@ -1170,7 +1191,10 @@ test.describe('Record and the attempts on the run\'s record', () => {
         ]);
         expect(download.suggestedFilename()).toBe(`${LANDING}-trace.json`);
         // The file holds the record the panel shows.
-        expect(JSON.parse(readFileSync(await download.path(), 'utf8'))).toEqual(record);
+        expect(JSON.parse(readFileSync(await download.path(), 'utf8'))).toEqual({
+          provenance: { aiGenerated: true, generator: 'paracosm', models: {} },
+          frames: record,
+        });
       });
     }
   });
@@ -1477,8 +1501,8 @@ async function rationReforgedWithOtherFields(page: Page, id: string): Promise<vo
 }
 
 /**
- * Serves the pair run's replay without its second turn and its end, so the
- * page plays in turn 1 and waits for more. `release` serves the whole run
+ * Serves the pair replay through the opening frame of turn 2 so Watch can
+ * open All turns before the next forge arrives. `release` serves the whole run
  * on the stream's next connection, which brings the rest as a run that goes
  * on does; the page drops the frames it holds already.
  */
@@ -1503,7 +1527,7 @@ async function holdReplayAtTurn2(page: Page, id: string): Promise<{ release: () 
     };
     const cut = frames.findIndex(chunk => turnOf(chunk) === 2);
     expect(cut, 'the pair run holds a second turn').toBeGreaterThan(0);
-    const body = frames.slice(0, cut).filter(chunk => !/^event: complete$/m.test(chunk)).join('');
+    const body = frames.slice(0, cut + 1).filter(chunk => !/^event: complete$/m.test(chunk)).join('');
     await route.fulfill({ response, body });
   });
   return { release: () => { held = false; } };
@@ -1524,9 +1548,16 @@ async function recordTraceNames(page: Page): Promise<void> {
   });
 }
 
+/**
+ * How long a dialog may take to show once the 300-actor run has played in:
+ * the page is busy with a run of that size for a while after its status
+ * reads Complete, as the toolbox's waits at 300 actors allow for.
+ */
+const MAXIMUM_SETTLES = 60_000;
+
 /** Waits until the replay has played in to its end: the page's run status reads Complete. */
 const replayComplete = (page: Page, timeout: number) =>
-  expect(page.locator('[role="status"][aria-label^="Complete."]').first()).toBeAttached({ timeout });
+  expect(page.getByRole('status', { name: /^Simulation status: Complete\./ })).toBeAttached({ timeout });
 
 const traceNamesSeen = (page: Page): Promise<string[]> =>
   page.evaluate(() => (window as unknown as { traceNames?: string[] }).traceNames ?? []);
@@ -1609,6 +1640,7 @@ test.describe('a link to one tool', () => {
     await useLook(page, 'dark');
     await page.goto(replayUrl(PAIR_SERVER, id, 'sim'));
     await lookShown(page, 'dark');
+    await openPairHistory(page);
     await pressInspect(inspectKey(page, RATION).first());
     const trace = traceOf(page, RATION);
     await expect(trace).toBeVisible();
@@ -1672,7 +1704,7 @@ test.describe('a link to one tool', () => {
   });
 
   test('f1 q30: a link to A300\'s tool opens with its 40px tile', async ({ page, request }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(300_000);
     const id = await sessionIdByName(request, COHORT_SERVER, RUNS.maximum);
     const { tool, n } = maximumTool(299, 'first');
     await page.setViewportSize(WIDTHS[0]);
@@ -1680,7 +1712,9 @@ test.describe('a link to one tool', () => {
     await page.goto(withParams(replayUrl(COHORT_SERVER, id, 'sim'), { tool: String(n) }));
     await replayComplete(page, 150_000);
     const trace = traceOf(page, tool, n);
-    await expect(trace).toBeVisible();
+    // The page is busy for a while once a run of this size has played in, as
+    // for the toolbox at 300 actors, so the trace the link names waits longer.
+    await expect(trace, 'the trace the link names opens').toBeVisible({ timeout: MAXIMUM_SETTLES });
     const tile = trace.locator('[data-forge-header] [data-actor-tile]');
     await expect(tile).toHaveText('A300');
     expect((await tile.boundingBox())?.width ?? 0).toBeCloseTo(40, 0);
@@ -1706,6 +1740,7 @@ test.describe('a link to one tool', () => {
         expect(address.searchParams.has('open')).toBe(false);
         expect(address.searchParams.get('replay')).toBe(id);
         expect(address.searchParams.get('tab')).toBe('sim');
+        await openPairHistory(page);
         await expect(page.getByText(LAST_TOOL).first()).toBeAttached();
         await expect(page.getByRole('dialog', { name: /, forged tool \d+$/ })).toHaveCount(0);
         expect(await traceNamesSeen(page)).toEqual([]);
@@ -1786,7 +1821,8 @@ test.describe('a link to one tool', () => {
   });
 
   test('at 300 actors, a link opens A299\'s re-forged tool with Request and Added open, and its Record holds A299\'s frames alone', async ({ page, request }) => {
-    test.setTimeout(300_000);
+    // Two walks, each a 300-actor replay and the wait for the page to settle.
+    test.setTimeout(480_000);
     const id = await sessionIdByName(request, COHORT_SERVER, RUNS.maximum);
     const { tool, n, forges, frames } = maximumTool(298, 'reforged');
     expect(forges).toBeGreaterThan(1);
@@ -1797,7 +1833,7 @@ test.describe('a link to one tool', () => {
         await page.goto(withParams(replayUrl(COHORT_SERVER, id, 'sim'), { tool: String(n), open: 'request,added' }));
         await replayComplete(page, 150_000);
         const trace = traceOf(page, tool, n);
-        await expect(trace).toBeVisible();
+        await expect(trace, 'the trace the link names opens').toBeVisible({ timeout: MAXIMUM_SETTLES });
         await expect(trace.locator('[data-forge-header] [data-actor-tile]')).toHaveText('A299');
         await expect(attemptKeys(trace).line).toHaveText(`${forges} of ${forges}`);
         await expect(stationOf(trace, 'request').getByRole('link', { name: 'Attempt 1 · Did not pass', exact: true })).toBeVisible();
@@ -2147,7 +2183,9 @@ test.describe('the forged toolbox on the run\'s record', () => {
         const exported = async (): Promise<Array<Record<string, unknown>>> => {
           const [download] = await Promise.all([page.waitForEvent('download'), exportKey.click()]);
           expect(download.suggestedFilename()).toBe('paracosm-toolbox.json');
-          return JSON.parse(readFileSync(await download.path(), 'utf8'));
+          const payload = JSON.parse(readFileSync(await download.path(), 'utf8'));
+          expect(payload.provenance).toEqual({ aiGenerated: true, generator: 'paracosm', models: {} });
+          return payload.tools;
         };
 
         // Every row, each with the fields the file has always held and the actor that holds the tool.
@@ -2658,6 +2696,27 @@ async function openCohortToolbox(page: Page, request: APIRequestContext, run: st
   return toolbox;
 }
 
+test.describe('a saved replay plays in once', () => {
+  test('the page reads a saved run\'s replay once and keeps the run when the stream ends', async ({ page, request }) => {
+    test.setTimeout(120_000);
+    const id = await pairSessionId(request);
+    const route = `/sessions/${encodeURIComponent(id)}/replay`;
+    const reads: string[] = [];
+    page.on('request', asked => {
+      if (new URL(asked.url()).pathname === route) reads.push(asked.url());
+    });
+    await page.goto(replayUrl(PAIR_SERVER, id, 'sim'));
+    await replayComplete(page, 60_000);
+    // A page that took the stream's end for a lost connection opened the
+    // replay again half a second later, then after 1, 2, 4 and 8 seconds,
+    // each time playing the whole run in once more. Three seconds hold the
+    // first two of those.
+    await page.waitForTimeout(3_000);
+    expect(reads, 'the replay is read once').toHaveLength(1);
+    await expect(page.getByRole('status', { name: /^Simulation status: Complete\./ })).toBeAttached();
+  });
+});
+
 test.describe('the forged toolbox at 24 and 300 actors', () => {
   test('f10 q18: the pair\'s toolbox reads Group: None', async ({ page, request }) => {
     test.setTimeout(180_000);
@@ -2945,7 +3004,7 @@ test.describe('the forged toolbox at 24 and 300 actors', () => {
       toolbox.getByRole('button', { name: 'Export JSON', exact: true }).click(),
     ]);
     expect(download.suggestedFilename()).toBe('paracosm-toolbox.json');
-    const rows = JSON.parse(readFileSync(await download.path(), 'utf8')) as Array<Record<string, unknown>>;
+    const rows = JSON.parse(readFileSync(await download.path(), 'utf8')).tools as Array<Record<string, unknown>>;
     expect(rows).toHaveLength(3612);
     expect(new Set(rows.map(row => row.actor)).size).toBe(300);
     const said = await page.evaluate(() => (window as unknown as { exportSaid?: string[] }).exportSaid ?? []);
@@ -3356,7 +3415,7 @@ test.describe('one actor picker for the toolbox', () => {
           page.waitForEvent('download'),
           toolbox.getByRole('button', { name: 'Export JSON', exact: true }).click(),
         ]);
-        const rows = JSON.parse(readFileSync(await download.path(), 'utf8')) as Array<Record<string, unknown>>;
+        const rows = JSON.parse(readFileSync(await download.path(), 'utf8')).tools as Array<Record<string, unknown>>;
         expect(rows).toHaveLength(picked.reduce((sum, a) => sum + a.counts.tools, 0));
         expect([...new Set(rows.map(row => row.actor))]).toEqual(['A1', 'A3', 'A7']);
         await picture(page, `${size.width}-dark-f10-toolbox-3-of-24`);

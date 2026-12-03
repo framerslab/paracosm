@@ -13,10 +13,52 @@ For the SDK (`WorldModel.simulate()`, `WorldModel.batch()`, `WorldModel.interven
 - Routes are CORS-permissive (`Access-Control-Allow-Origin: *`) for local dashboard development.
 - A local server (neither `PARACOSM_HOSTED_DEMO` nor `PARACOSM_PLATFORM_API` set) answers **403 `cross_site_refused`** to any request, the CORS preflight included, sent to a name it does not answer: its `Host` must be a loopback name (`localhost`, `127.0.0.1`, `[::1]`), an IP address, the name `HOST` gives or a name `PARACOSM_ALLOWED_HOSTS` lists (an internationalized name in its ASCII form, `xn--...`), on any port, whatever `Origin` says. It also answers 403 to any request but the preflight whose `Origin` is not a loopback address (any port) or the host the request was sent to, `Origin: null` included. Requests with no `Origin` (same-origin reads, curl, scripts) to such a name pass.
 - `paracosm dashboard` listens on `127.0.0.1` on a local server; set `HOST` (for example `HOST=0.0.0.0` in a container or for a LAN demo) to listen elsewhere. The hosted demo and the platform API mode listen on every interface unless `HOST` is set. To reach a local server by a name while it listens on an address, list the name in `PARACOSM_ALLOWED_HOSTS` (empty by default; comma-separated names, no port). Behind a proxy, also have the proxy pass the browser's `Host` header unchanged, name and port (nginx: `proxy_set_header Host $http_host;`); a `Host` without the page's port works only for a page on its scheme's default port.
-- On the hosted demo, every model call a request makes runs on the caller's own provider key when the request brings one (`apiKey` for OpenAI, `anthropicKey` for Anthropic in a body; `X-API-Key` and `X-Anthropic-Key` on `/simulate`), on the provider that key belongs to (with both keys, on the `provider` the request names; `compile-from-seed`, `generate-actors` and `simulate-intervention` take no `provider` and run such a request on OpenAI). A request with no key of its own runs on the host's keys, always on OpenAI, whatever `provider` it names. No call of either kind falls back to another provider or to another provider's key. A key the server reads as no key (blank, or a masked value such as `sk-...`) is no key, and the dashboard's Settings reads it the same way: such a value leaves its provider and model choices locked and is not posted. This holds for a `/setup` run (its commander, departments, director, reactions, tool review and verdict, and the title of its saved session), `/simulate`, `/compile`, `/chat`, `compile-from-seed` (its draft and its compile), `generate-actors` and `simulate-intervention`. A host-paid `/setup`, `/simulate` or `simulate-intervention` runs on the demo's OpenAI models (the set `applyDemoCaps` gives a `/setup`), whatever `models` or `costPreset` the request names; a host-paid `/compile` compiles on `gpt-5.4-nano`; a host-paid draft and actor call run on `gpt-5.4-mini`. When the host holds no OpenAI key (`OPENAI_API_KEY`), whatever other key it holds, each of these requests with no key of its own answers **503** with the reason, before any of the day's limits counts it and, for `simulate-intervention`, before its world is prepared. A `simulate-intervention` that names no `scenarioId` runs in the Digital Twin's world, which the server compiles from `scenarios/t2d-glp1-protocol.json` and keeps: a kept world is served to every caller, and serving it makes no model call. A request that finds no kept world compiles it as one more of its model calls: on the caller's own key and that key's provider (`gpt-5.4-mini` on OpenAI, `claude-sonnet-4-6` on Anthropic), else on the host's OpenAI key on `gpt-5.4-mini`, with no fallback to another provider. A compile in flight serves only the requests the same key pays for; a request another key pays for compiles on its own key. A compile that fails is not kept: its request answers **503**, or runs in the world another request's compile has left meanwhile, and the next request compiles again. At most 4 compiles of the world run at once, whoever pays: a request past them starts none, waits for them to end and runs in the world they leave, or answers **503** when they leave none. A request that compiles the world, or waits for a compile, answers after that compile and its own run; behind a gateway with a response deadline such a request can be cut, and then the compile goes on, the world it leaves is kept, and the next request runs in it at once. When the hosted server starts it compiles the world on the host's OpenAI key; a host with no OpenAI key compiles nothing at its start and logs one line saying so. A `/chat` with no key of its own on a run started with the caller's own key (a `/setup` run or a Digital Twin run) runs on that run's key and provider; a `/chat` with no key of its own on a host-paid run is host-paid; a `/chat` that brings a key runs on that key, whoever paid for the run. When a finished run is saved, its title comes from one model call, made with the run's own key when the run had one. A local server and the npm package's dashboard keep the routing a request and the environment give them: there the Digital Twin's world is compiled on the server's keys, at its start or for the first request that finds none, whatever key a request brings.
-- On the hosted demo, a `POST /simulate` (where enabled) that names `options.seedUrl` answers **400** (send the seed as `options.seedText`), before the day's run limit counts it, and the compile behind every `/simulate` runs without web search: the host's scraping and search keys would read the seed, and the request's model keys do not pay for them. A Quickstart request on the caller's own key takes none of the host's limits on `generate-actors` and `simulate-intervention` (the Quickstart and run limits of the day, the two-leader cap, the turn cap): `generate-actors` writes the 2 to 300 leaders its `count` asks for. A host-paid `generate-actors` writes at most 2 leaders and a host-paid `simulate-intervention` runs at most the demo's turns, with the daily limiter on or off. A `compile-from-seed` counts against the day's compiles whoever pays for its model, since its research reads the web on the host's search keys.
+- On the hosted demo, every model call a request makes runs on the caller's own provider key when the request brings one (`apiKey` for OpenAI, `anthropicKey` for Anthropic in a body; `X-API-Key` and `X-Anthropic-Key` on `/simulate`), on the provider that key belongs to (with both keys, on the `provider` the request names; `compile-from-seed`, `generate-actors` and `simulate-intervention` take no `provider` and run such a request on OpenAI). A request with no key of its own runs on the host's keys, always on OpenAI, whatever `provider` it names. No call of either kind falls back to another provider or to another provider's key. A key the server reads as no key (blank, or a masked value such as `sk-...`) is no key, and the dashboard's Settings reads it the same way: such a value leaves its provider and model choices locked and is not posted. This holds for a `/setup` run (its commander, departments, director, reactions, tool review and verdict, and the title of its saved session), `/simulate`, `/compile`, `/chat`, `compile-from-seed` (its draft and its compile), `generate-actors` and `simulate-intervention`. A host-paid `/setup`, `/simulate` or `simulate-intervention` runs on the demo's OpenAI models (the set `applyDemoCaps` gives a `/setup`), whatever `models` or `costPreset` the request names; a host-paid `/compile` compiles on `gpt-5.4-nano`; a host-paid draft and actor call run on `gpt-5.4-mini`. When the host holds no OpenAI key (`OPENAI_API_KEY`), whatever other key it holds, each of these requests with no key of its own answers **503** with the reason, before any of the day's limits counts it and, for `simulate-intervention`, before its world is prepared. A `simulate-intervention` that names no `scenarioId` runs in the Digital Twin's world, which the server compiles from `scenarios/t2d-glp1-protocol.json` and keeps: a kept world is served to every caller, and serving it makes no model call. A request that finds no kept world compiles it as one more of its model calls: on the caller's own key and that key's provider (`gpt-5.4-mini` on OpenAI, `claude-sonnet-5-5` on Anthropic), else on the host's OpenAI key on `gpt-5.4-mini`, with no fallback to another provider. A compile in flight serves only the requests the same key pays for; a request another key pays for compiles on its own key. A compile that fails is not kept: its request answers **503**, or runs in the world another request's compile has left meanwhile, and the next request compiles again. At most 4 compiles of the world run at once, whoever pays: a request past them starts none, waits for them to end and runs in the world they leave, or answers **503** when they leave none. A request that compiles the world, or waits for a compile, answers after that compile and its own run; behind a gateway with a response deadline such a request can be cut, and then the compile goes on, the world it leaves is kept, and the next request runs in it at once. When the hosted server starts it compiles the world on the host's OpenAI key; a host with no OpenAI key compiles nothing at its start and logs one line saying so. A `/chat` with no key of its own on a run started with the caller's own key (a `/setup` run or a Digital Twin run) runs on that run's key and provider; a `/chat` with no key of its own on a host-paid run is host-paid; a `/chat` that brings a key runs on that key, whoever paid for the run. When a finished run is saved, its title comes from one model call, made with the run's own key when the run had one. A local server and the npm package's dashboard keep the routing a request and the environment give them: there the Digital Twin's world is compiled on the server's keys, at its start or for the first request that finds none, whatever key a request brings.
+- On the hosted demo, a `POST /simulate` (where enabled) that names `options.seedUrl` answers **400** (send the seed as `options.seedText`), before the day's run limit counts it, and the compile behind every `/simulate` runs without web search: the host's scraping and search keys would read the seed, and the request's model keys do not pay for them. A Quickstart request on the caller's own key takes none of the host's limits on `generate-actors` and `simulate-intervention` (the Quickstart and run limits of the day, the two-leader cap, the turn cap): `generate-actors` writes the 2 to 300 leaders its `count` asks for. On any server, a model that answers `generate-actors` with fewer leaders than it was asked for is asked again for the missing ones, at most twice more; when it still falls short, or one of those later calls fails (a refusal of the caller's own key there answers the **401** that follows), the route answers **502** `{ "error": "The model wrote 6 of the 24 leaders asked for. Start again, or ask for fewer leaders.", "code": "leader_shortfall", "asked": 24, "got": 6 }` and returns no leaders, so no smaller run starts. The dashboard shows `error` as written. When the provider refuses the caller's own key, `generate-actors` answers **401** `{ "error": "key_refused" }` with fixed words and none of the provider's. A host-paid `generate-actors` writes at most 2 leaders and a host-paid `simulate-intervention` runs at most the demo's turns, with the daily limiter on or off. A `compile-from-seed` counts against the day's compiles whoever pays for its model, since its research reads the web on the host's search keys.
 - On the hosted demo, a `POST` from a page on another site answers **403 `cross_site_refused`** on `/setup`, `/chat` and `/simulate` (where enabled) without the caller's own provider key; on `/compile` without one or with a `seedText` or `seedUrl` the host's search or scraping keys would read; and on every `/api/quickstart/*` route and `/scenario/switch` always. An `Origin` that `PARACOSM_ALLOWED_ORIGINS` lists counts as the demo's own first; when it lists origins, a request whose `Origin` is any other origin (not `null`) is another site's, whatever `Sec-Fetch-Site` says. Otherwise `Sec-Fetch-Site: cross-site` or `same-site` names another site, and `same-origin` or `none` passes. With no known `Sec-Fetch-Site`, `Origin` must be absent or an HTTP(S) URL whose host and port match `Host`; `Origin: null` is refused. Requests with neither header (curl, scripts) are answered as before. `PARACOSM_ALLOWED_ORIGINS` is hosted-demo-only and empty by default: comma-separated origins (`https://host` or `https://host:port`, also `http:`), with no path, trailing slash, user part or explicit default port, an internationalized name in its ASCII form (`xn--...`). Invalid entries are dropped. The deploy lists the demo's own public origin so its pages pass even when a proxy rewrites `Host`.
 - In `platform_api` mode every `/api/v1/*` route except `GET /api/v1/demo/status` takes the admin credential, however the request target that names it is written: `ADMIN_WRITE=true`, `ADMIN_TOKEN` set, and a matching `X-Admin-Token` header (403 without `ADMIN_WRITE`, 503 without `ADMIN_TOKEN`, 401 without a matching header).
+
+## Leader orders on simulation requests
+
+Orders are optional in `actors[].instructions` on `POST /setup` and in `leader.instructions` on `POST /simulate` and `POST /api/quickstart/simulate-intervention`. Each leader can also include an optional `description`. Missing, empty or whitespace-only orders are filled deterministically from the leader's name, archetype, temperament and traits. Written orders keep their whitespace.
+
+Host-paid `/setup` and `/simulate` requests limit written orders to 400 UTF-16 code units. If the remaining text is blank, the engine fills it. The Digital Twin endpoint returns **400** when supplied orders exceed 400 UTF-16 code units.
+
+## Dashboard run stream and Stop
+
+`GET /events` opens a run with `active_scenario`. An accepted dashboard run
+can include `payer` on that frame. Its values are `host` for a hosted run paid
+by the service, `own` for a visitor-key run and `server` for a server-paid
+run. A missing value means the payer is unknown. Reconnecting reads the
+same run facts.
+
+For an accepted pair, `active_scenario.startingColony` can carry the shared
+turn-zero roster. It contains `scenarioId`, `seed`, `turn: 0`, `time`, `agents`,
+the initial population, morale and world metrics, `births`, `deaths`,
+`rosterDepartments`, `activeDepartments` and `capped`. Later
+`systems_snapshot` events belong to individual leaders. The opening frame
+can also include `fictionNote` from the scenario's labels and `headerMetrics`
+with the definitions used to display the run's figures. Older recordings
+can omit these fields.
+
+A pair's `verdict` payload can include `decidingTurn`, the integer turn
+where the judge identified the divergence. When the field is absent, the
+dashboard displays the recorded divergence without a turn number.
+
+An `outcome` payload can include `barCheck`, the recorded trait threshold
+and bold-option decision check. Watch uses that field as soon as it arrives.
+For older streams without it, Watch can read the recorded check from the
+leader's result artifact using the leader, turn and event index.
+
+`POST /clear` accepts an optional JSON field `stop`. With
+`{"runKey":"<run key>","stop":true}`, it stops the caller's current run if it
+is still in flight. Success returns HTTP 200 with
+`{"cleared":true,"runKey":"<run key>"}`. If that run has finished, the server
+keeps it and returns HTTP 200 with `{"cleared":false,"reason":"ended"}`.
+A replaced or absent run answers with `not_current` or `no_run`. The page
+that confirmed a matching Stop keeps the turns it already received
+available to read and replay. A request without `stop` uses ordinary Clear,
+which can also remove a finished run.
 
 ## Run history in `hosted_demo` mode
 
@@ -50,7 +92,15 @@ A local server and `platform_api` mode answer every caller that reaches the rout
 | GET    | `/api/v1/demo/status` | Public-demo capability flags (always reachable) |
 | POST   | `/scenario/store` | Store a scenario in this visitor's memory; with `saveToDisk`, write it to the scenarios folder and the shared catalog instead (admin credential) |
 | POST   | `/compile` | Compile a scenario JSON into the shared catalog under an id that names nothing yet |
-| POST   | `/api/event` | Hosted demo only: one page view from the consent bar, forwarded as the public page it names to the site's Plausible count |
+| POST   | `/api/quickstart/compile-from-seed` | Start or resume compilation from a brief |
+| POST   | `/api/quickstart/compile-from-seed/status` | Read a job's status and result |
+| GET    | `/rate-limit` | The day's run allowance and, on the hosted demo, the compile allowance and host model settings |
+| GET    | `/admin-config` | What the dashboard may show: server mode, run caps and bounds, batch concurrency, key presence, the key idle time |
+| GET    | `/leader-prompt` | The exact opening inputs and a sample turn for a written leader in the selected scenario |
+| GET    | `/scenarios` | The scenarios this visitor can run, with their figures, leaders and labels |
+| POST   | `/forget-keys` | Drop the run and chat agents that hold this visitor's keys |
+| POST   | `/api/event` | Hosted demo only: one page view from the consent bar, or one named dashboard or landing page event, forwarded as the public page it names to the site's Plausible count |
+| GET    | `/landing-replay.json` | The digest of the saved pair run the landing page replays on its first screen |
 
 ---
 
@@ -145,7 +195,7 @@ Single run record plus the full RunArtifact loaded from disk.
 - `410 artifact_unreadable` — file was preserved but is missing or unreadable on disk
 - `410 artifact_outside_runs_dir` — the record's artifact path resolves outside the server's runs directory (`PARACOSM_OUTPUT_DIR`, else `<cwd>/output`, links resolved); the file is not read. A record imported before imports wrote their own copy can carry such a path.
 
-The runs directory is resolved from the environment the server was started with. The server's own runs (`/setup` and `/simulate`) write their output files there, as imports do, so every record the server stores points into it. A digital-twin run through `/api/quickstart/simulate-intervention` returns its artifact without writing an output file. Like any run, its stream frames are held in `<APP_DIR>/.live-runs/<key>.json` until the run is dropped. Those frames do not include the subject.
+The runs directory is resolved from the environment the server was started with. The server's own runs (`/setup` and `/simulate`) write their output files there, as imports do, so every record the server stores points into it. A digital-twin run through `/api/quickstart/simulate-intervention` returns its artifact without writing an output file. Like any run, its stream frames are held in `<APP_DIR>/.live-runs/<key>.json` until the run is dropped. Those frames do not carry the subject or the intervention as data. Text a model wrote in them (a decision, a report, an event) can name either, since the run's prompts include both. The run's prompts carry the fields the route keeps: the subject's `id`, `name`, `profile`, `signals` and `markers`, and the intervention's `id`, `name`, `description`, `duration` and `adherenceProfile`. The route drops any other field, `personality`, `conditions`, `category`, `mechanism` and `targetBehaviors` among them. The server's log lines for the run leave out its decisions' text, its events' titles and categories, the replies a schema refused, and the names its models give effects and tools.
 
 The server resolves the path, opens the resolved file once without following a link at its last component, checks that the path still resolves inside the runs directory to that same open file, and reads from it. On Linux it also reads the path the kernel holds for the open file (`/proc/self/fd/<n>`) and refuses the file when that path is outside the runs directory, so a parent directory swapped between the checks cannot point the read elsewhere. An entry that changes between the check and the read answers `410 artifact_unreadable`, or `410 artifact_outside_runs_dir` when it then resolves outside the runs directory.
 
@@ -365,25 +415,234 @@ Always reachable (not gated by `paracosmRoutesEnabled`). Lets a public-demo clie
 
 ## `POST /api/event`
 
-Served on the hosted demo alone (`PARACOSM_HOSTED_DEMO=true`); elsewhere the path answers `404`. The consent bar's script (`assets/consent/consent.js`) sends one page view per path while the visitor's count purpose is on, and the server forwards it to the shared Plausible instance with the visitor's `User-Agent` and address, as Plausible's [events API](https://plausible.io/docs/events-api) asks. The address is the connection's, or the `PARACOSM_CLIENT_IP_HEADER` header's value as the rate limits read it. The count limit below keys on it as the other per-client limits do (an IPv6 address by its /64), holds it in memory only, and drops it when its minute ends.
+Served on the hosted demo alone (`PARACOSM_HOSTED_DEMO=true`); elsewhere the path answers `404`. It takes two kinds of body. The consent bar's script (`assets/consent/consent.js`) sends one page view per path, and the dashboard at `/sim` sends one named event when a visitor uses the Run screen or moves between its sections. The server forwards each to the shared Plausible instance with the visitor's `User-Agent` and address, as Plausible's [events API](https://plausible.io/docs/events-api) asks. The address is the connection's, or the `PARACOSM_CLIENT_IP_HEADER` header's value as the rate limits read it. The count limit below keys on it as the other per-client limits do (an IPv6 address by its /64), holds it in memory only, and drops it when its minute ends.
+
+**When a browser sends it.** Both kinds go while the visitor's count purpose is on. The count is on before the visitor answers the consent bar, and stops on Reject all, on the count's own switch, or when the browser sends Global Privacy Control or Do Not Track. The dashboard reads the consent bar's current answer at each action and keeps no queue, so an action made while the count is off is never sent later. A page with no consent bar, which is every self-hosted server, sends neither kind. The same named events reach Google Analytics 4 only after a yes to measure, and Microsoft Clarity, by name alone and only for the events the table marks, after a yes to record. Those two go from the browser to their vendor and never through this route.
 
 **Request body** (any content type; at most 4,096 bytes)
+
+A page view:
 
 ```json
 { "n": "pageview", "u": "/sim" }
 ```
 
-`u` is the page's path. The server forwards one of the site's public pages in its place, on the counted domain: `/` (for `/` and `/index.html`), `/sim` (for `/sim` and any path under it, whose rest is never sent), or a built API docs page under its own path. A query string or fragment never leaves the server. No referrer is sent: the server ignores any other field of the body.
+`u` is the page's path. The server forwards one of the site's public pages in its place, on the counted domain: `/` (for `/` and `/index.html`), `/sim` (for `/sim` and any path under it, whose rest is never sent), or a built API docs page under its own path. A query string or fragment never leaves the server. No referrer is sent: the server ignores any other field of a page view's body.
+
+A named event:
+
+```json
+{ "n": "qs_pair_switch", "u": "/sim", "p": { "to": "2" } }
+```
+
+The body holds exactly `n`, `u` and `p`. `n` is one of the nineteen names below. `u` is the page the event belongs to: the landing page's own events (the six `lp_` names) are sent from `/`, every other one from the dashboard's path, `/sim` or a path under it. `p` holds exactly that event's fields, each a string from the field's list, and `{}` for an event with no fields. The server copies those values and nothing else. Another name, a missing, extra or inherited field, a value off its list, free text, a number, an array or `null` in place of a value, a key other than `n`, `u` and `p`, or a malformed path answers `400`, and nothing is forwarded. An event sent from a page other than its own answers `204`.
+
+| Event | Sent when | Fields and their values | Clarity |
+|-------|-----------|-------------------------|---------|
+| `qs_view` | The Run screen's input shows, once its state is known | `state`: `ready`, `no_run_left`. `entry`: `direct`, `from_landing`, `from_tab` | Yes |
+| `qs_start` | An enabled Start takes a press | `picked`: `yes`, `no`. `key`: `host`, `own`, `server`. `size`: `2`, `3_8`, `9_24`, `25_100`, `101_300` | Yes |
+| `run_started` | A launch from the Run screen opens Watch | `key`: `host`, `own` | Yes |
+| `run_failed` | That launch ends before its run opens | `reason`: `no_run_left`, `capacity`, `network`, `key_refused`, `other` | Yes |
+| `qs_how_open` | The header opens How it works | none | No |
+| `qs_no_run_left_view` | The Start band shows the daily limit | none | Yes |
+| `qs_no_run_left_action` | At that limit, a visitor picks the offered replay or Settings | `action`: `replay_last`, `add_key` | Yes |
+| `qs_pair_switch` | The narrow layout shows the other leader of a pair | `to`: `1`, `2` | No |
+| `qs_prompt_open` | A written leader’s full prompt opens | `side`: `left`, `right` | Yes |
+| `tab_change` | A visitor picks a different section in the header's section row or its More menu; links inside a page that open another section are not counted | `to`: `quickstart`, `sim`, `reports`, `studio`, `viz`, `chat`, `library`, `settings`, `about` | No |
+| `mk_tab` | A visitor chooses the other tab of the Run screen's row, Simulation or Digital twin, by press or by key | `to`: `simulation`, `twin` | No |
+| `mk_start` | An enabled Start takes a press, with `qs_start` | `tab`: `simulation`. `key`: `host`, `own`, `server` | No |
+| `lp_demo_open` | The landing page's Run a what-if key, the header's Run key on the landing page, the replay's link to the demo or its Read the whole scenario link opens `/sim`, or Run this what-if sends the visitor's own what-if to Quickstart (the text is never in the event) | `from`: `hero`, `header`, `closing`, `replay`, `replay_scenario`, `size`, `whatif`. `state`: `run_left`, `no_run_left`, `unknown` | Yes |
+| `lp_copy` | A press of a copy key on the landing page | `what`: `install`, `example`, `fork`. `result`: `copied`, `refused` | Yes |
+| `lp_replay` | The landing page's saved-run replay starts by itself, is played, paused or stepped, reaches the verdict, or is played again | `action`: `auto_start`, `play`, `pause`, `step`, `end`, `again`. `motion`: `full`, `reduced` | Yes |
+| `lp_look` | The landing page's look switch | `to`: `light`, `dark` | No |
+| `lp_github_open` | The repository opens from the landing page: the header's GitHub key, Star on GitHub on the first screen, or the trust line's link | `from`: `header`, `hero`, `trust` | Yes |
+| `lp_social_open` | One of Frame.dev's social keys in the landing page's foot takes a press | `network`: `x`, `linkedin`, `github`, `discord` | Yes |
+| `github_open` | The header's GitHub key takes a press in the dashboard | `from`: `header` | No |
+
+The prompt event records one open. `left` is the first written card and `right` the second, including on the narrow switch. Closing, retrying and moving between parts send no additional event.
+
+`size` gives the number of leaders as a range: 2, 3 to 8, 9 to 24, 25 to 100, or 101 to 300.
+
+`mk_tab` records one choice of the other tab on the Run screen. A press of the tab already chosen, a tab the address opens, a tab the page restores and a press while a run starts send none. `mk_start` goes out with each `qs_start`, once a press: `tab` is the Run tab Start was pressed on, and `key` is who pays for the run, the host's keys (`host`), the visitor's own key (`own`) or the keys of the server the dashboard runs on (`server`).
+
+`qs_view` and `qs_no_run_left_view` count the Simulation tab's first screen when it shows. A page opened on Digital twin sends them once Simulation is chosen, and a return to Simulation along the row sends no second one, nor does the first screen a failed compile brings back; leaving Run for another section and coming back counts a new view, `from_tab`.
+
+**What the server forwards**
+
+A page view goes to the instance as its name and its public page:
+
+```json
+{ "name": "pageview", "url": "https://paracosm.agentos.sh/sim", "domain": "paracosm.agentos.sh" }
+```
+
+A named event goes with its copied fields as `props`, and always under the dashboard's public address:
+
+```json
+{ "name": "qs_pair_switch", "url": "https://paracosm.agentos.sh/sim", "domain": "paracosm.agentos.sh", "props": { "to": "2" } }
+```
+
+The rest of the path, any query string and any fragment stay on the server, and no referrer or cookie is sent. The request to the instance carries the visitor's `User-Agent` and an `X-Forwarded-For` header with the address.
 
 **Responses**
 
-- `202`: the instance took the page view
-- `204`: nothing was forwarded, because the request sent a privacy signal (`Sec-GPC: 1` or `DNT: 1`), came from a page on another site (the rule in "Base URL and gating"), or named a path that is no page of the site
-- `400 invalid_event`: the body is not a page view of a path, or the request has no `User-Agent`
+- `202`: the instance took the page view or event
+- `204`: nothing was forwarded, because the request sent a privacy signal (`Sec-GPC: 1` or `DNT: 1`), came from a page on another site (the rule in "Base URL and gating"), or named a path that is no page of the site (for a named event, a path outside the dashboard)
+- `400 invalid_event`: the body is neither a page view of a path nor a named event that passes the checks above, or the request has no `User-Agent`
 - `405`: a method other than `POST`
 - `413 body_too_large`: the body is over 4,096 bytes
-- `429 too_many_events`: the address (an IPv6 address by its /64) has sent 120 page views in its current minute, or 32 forwards are open at once; nothing is forwarded, and `Retry-After` is 60 seconds
+- `429 too_many_events`: the address (an IPv6 address by its /64) has sent 120 page views and named events together in its current minute, or 32 forwards are open at once across all visitors; nothing is forwarded, and `Retry-After` is 60 seconds
 - `502`: the instance did not take it (refused, unreachable or slower than 5 seconds)
+
+## `GET /landing-replay.json`
+
+The landing page's first screen replays one saved pair run of Mars Genesis from this file. The dashboard's build writes it from the pinned run in `src/dashboard/src/landing/pinned-run.json` (`buildLandingReplay` in `src/dashboard/src/landing/replayDigest.ts`) into `src/dashboard/dist/landing-replay.json`, and a pinned run that is not a pair of 6 to 8 turns fails the build. It holds the run's session id, scenario, seed and turns; both leaders with their HEXACO profiles; the people both colonies start with; for each turn, each timeline's event as the scenario or the event director wrote it, the leader's decision and its outcome class, the tools the departments forged with the judge's verdict and confidence, the population, morale and each person's state; the run's spend at the end of each turn; the verdict with the turn where the two timelines split; and what the run started from (`input`): the brief it was compiled from (`kind: "brief"`) when its `active_scenario` frame carries one, else the `labels.summary` of its scenario file in `scenarios/` (`kind: "premise"`), and a pinned run with neither fails the build. The pinned run is the team's own, so a brief in it is never a visitor's. The replay's head shows that text under the run's name, labelled PROMPT or SCENARIO, cut at a word to two lines at 1,440 px and three at 390 px, with a Read the whole scenario link to the same place as the replay's own link. The page asks no model and no saved-run store for anything. A build that holds no digest answers `404`, and the page says no saved run ships with that copy. When this server holds the saved session, the replay's link says "Open this run in the demo" and opens `/sim?replay=<session id>&tab=sim`; otherwise it says "Open the demo" and opens `/sim`.
+
+## `GET /rate-limit`
+
+The Run tab reads this for the notice beside Start. It reports the day's run allowance for the caller's internet address: `allowed`, `remaining`, `limit` and `resetAt` (Unix time in milliseconds), with `resetAtISO` for the same instant. On the hosted demo it also names what a run on the host's keys uses: `turns`, the most turns such a run takes, `provider`, and `models`. The address below is a documentation address and the reset time is an example.
+
+```json
+{
+  "ip": "192.0.2.1",
+  "allowed": true,
+  "remaining": 1,
+  "limit": 1,
+  "resetAt": 1795478400000,
+  "resetAtISO": "2026-11-24T00:00:00.000Z",
+  "turns": 6,
+  "provider": "openai",
+  "models": {
+    "commander": "gpt-5.4-mini",
+    "departments": "gpt-5.4-mini",
+    "judge": "gpt-5.4-mini",
+    "director": "gpt-5.4-nano",
+    "agentReactions": "gpt-5.4-nano"
+  }
+}
+```
+
+`models` gives the model each simulation role runs on: `commander`, `departments`, `judge`, `director` and `agentReactions`. Several roles can share a model. The notice beside Start names the provider and each model once. A run on the visitor's own provider key runs on that key's provider and does not use the allowance.
+
+A local or platform server with a limiter answers with the allowance alone.
+
+```json
+{
+  "ip": "192.0.2.1",
+  "allowed": false,
+  "remaining": 0,
+  "limit": 1,
+  "resetAt": 1795478400000,
+  "resetAtISO": "2026-11-24T00:00:00.000Z"
+}
+```
+
+A server with no limiter, in any mode, answers with exactly these two fields.
+
+```json
+{ "unlimited": true, "ip": "192.0.2.1" }
+```
+
+## `GET /admin-config`
+
+Reports what the dashboard may show: whether the server takes admin writes (`adminWrite`), its mode (`hostedDemo`, `serverMode`), `visitorKeyIdleMinutes`, the caps on a run the host pays for (`demoCaps`), which keys the server holds (`keys`, booleans only, never a key), and `memoryScenarios`, the ids of the scenarios this visitor stored in memory. On the hosted demo it also gives `run` and `batch`. A hosted answer:
+
+```json
+{
+  "adminWrite": false,
+  "hostedDemo": true,
+  "serverMode": "hosted_demo",
+  "visitorKeyIdleMinutes": 30,
+  "demoCaps": { "maxTurns": 6, "maxPopulation": 30, "maxActiveDepartments": 3, "maxActors": 2 },
+  "run": { "minActors": 2, "maxActors": 300, "maxTurns": 100 },
+  "batch": { "maxConcurrency": 8 },
+  "memoryScenarios": [],
+  "keys": { "openai": true, "anthropic": false, "serper": false, "firecrawl": false, "tavily": false, "cohere": false }
+}
+```
+
+- `demoCaps` holds a run on the host's keys to its turns, population, active departments and, on the hosted demo, two leaders (`maxActors`).
+- `run` gives the bounds of a run's leader count and turns. The size control on Run offers 2 to 300 leaders on the visitor's own key.
+- `batch.maxConcurrency` is how many leaders of a run of more than two the server runs at once by default. On the hosted demo `PARACOSM_BATCH_CONCURRENCY` (a whole number above 0) sets it for the site, for runs on the default economics profile. Another profile runs at its own concurrency, and `economics.batchConcurrency` on `POST /setup` sets it for one run. How it works names the figure a launch from Run takes.
+- `visitorKeyIdleMinutes` is the server's idle limit for the keys a finished run or a visitor-key chat agent holds. Settings and the privacy paragraph at `/#privacy` print it. **Forget my keys** in Settings clears this tab's keys at once and asks the server to drop them with [`POST /forget-keys`](#post-forget-keys).
+- A local or platform answer leaves out `demoCaps.maxActors`, `run` and `batch`.
+
+The answer carries `Cache-Control: no-store` and `Vary: Cookie`.
+
+## `GET /leader-prompt`
+
+Request `GET /leader-prompt?scenario=mars-genesis&place=1` to read the first written leader in the visitor's selected scenario. Pass one scenario id and a one-based place in the first preset's written leaders. The server selects the scenario from the visitor's current selection and checks that it matches the query. The route reads no request body and needs no provider credentials.
+
+The optional `X-Paracosm-Prompt-Mode: own` header selects the visitor-key preview on the hosted demo. Omit it to preview the host-paid run's order limit of 400 UTF-16 code units. Other values select the host-paid preview. A self-hosted server uses the full configured orders in either case. A launch determines its payer independently.
+
+Example with shortened prompt text and one of the six scores:
+
+```json
+{
+  "scenarioId": "mars-genesis",
+  "place": 1,
+  "name": "Aria Chen",
+  "filled": false,
+  "parts": {
+    "system": "…",
+    "opening": "…",
+    "sampleTurn": "[this turn's event] … [the department reports, written during the run]"
+  },
+  "scores": [{ "trait": "openness", "value": 0.95, "line": "…" }],
+  "speaking": ["emotionality", "extraversion", "openness"],
+  "bar": 36,
+  "model": null
+}
+```
+
+`filled` reports when the run would supply deterministic orders. `parts.system` and `parts.opening` are the exact initial inputs to the commander. `parts.sampleTurn` uses example options and placeholders for the event and reports. `scores[].line` is the corresponding personality directive or `null`. `speaking` lists the traits with directives in prompt order. `bar` gives the starting decision threshold as an integer out of 100. For a leader on another trait model, `scores` and `speaking` are empty and `bar` is `null`. The hosted demo returns the free-run commander's `{ provider, model }` in both preview modes. A self-hosted server returns `null`.
+
+| Status | Meaning |
+|--------|---------|
+| `200` | The written leader's prompt. |
+| `400` | Missing or invalid scenario or place, a place outside the written roster, or a scenario that cannot be resolved or run. |
+| `404` | The selected scenario has no written leaders. |
+| `409` | `scenario_changed`. Reload the selected scenario before requesting again. |
+| `429` | `prompt_read_limit`. The address has reached the separate in-memory limit of 60 reads per minute. The response carries `Retry-After: 60`. |
+| `500` | `prompt_unavailable`. The server could not construct the prompt. |
+| `503` | The selected scenario is still loading. The response carries `Retry-After: 5`. |
+
+All responses carry `Content-Type: application/json`, `Cache-Control: no-store` and `Vary: Cookie, X-Paracosm-Prompt-Mode`. Reading a prompt makes no model call and leaves the daily run allowance unchanged.
+
+## `GET /scenarios`
+
+Lists the scenarios this visitor can run, and `active`, the visitor's pick. A hosted answer, with one row shown:
+
+```json
+{
+  "scenarios": [
+    {
+      "id": "lunar-outpost",
+      "name": "Lunar Outpost",
+      "description": "Built-in scenario",
+      "departments": 5,
+      "source": "builtin",
+      "leaders": ["Commander Sarah Lindgren", "Commander Raj Patel"],
+      "turns": 8,
+      "summary": "A crew at the Moon's south pole. Two commanders decide how hard to push.",
+      "runCount": 0
+    }
+  ],
+  "active": "mars-genesis"
+}
+```
+
+- `departments` and `turns` are the scenario's own department count and default length. A run on the host's keys takes the lesser of each and the host's cap (`demoCaps.maxActiveDepartments`, and `turns` from `GET /rate-limit`). The scenario dropdown on Run shows each row's `name` and its `summary` line, and the selected scenario's `seedText`, when the server sends it, as its prompt.
+- `leaders` names the leaders of the scenario's first preset, in its order. An empty array means the scenario names none, and Paracosm writes the leaders when the run starts.
+- `summary` and `fictionNote` are the scenario's own labels. A row leaves out a label the scenario does not carry, and leaves out `turns` when the scenario names no default length.
+- A local or platform server leaves out `leaders`, `turns`, `summary` and `fictionNote`.
+- A compiled row carries `compiledAt`. On the hosted demo its brief (`seedText`) goes only to the visitor who compiled it. `runCount` counts the scenario's recorded runs where the server keeps run history.
+- The list joins the shared catalog and the runnable scenarios this visitor stored with [`POST /scenario/store`](#post-scenariostore). Another visitor's stored scenarios and pick never appear in it. The answer carries `Cache-Control: no-store` and `Vary: Cookie`.
+
+## `POST /forget-keys`
+
+Settings uses this endpoint when the visitor selects **Forget my keys**. It needs no request body. The server drops the run held for this visitor's dashboard cookie, stops it if it is running, and closes its pooled chat agents. On a local server, a visitor with no run of their own chats on the shared run they watch: its chat agents are closed and the run stays. A Digital Twin run's engine takes no stop signal, so a twin run in flight runs to its end, as it does after Clear. The response reports `runConfigsDropped` and `chatAgentsDropped`. Saved replays and run history remain available.
+
+Model and search keys entered in Settings are kept for the current browser tab, and never in the last launch the dashboard saves on the device for Run again. The dashboard starts an action that would send a visitor key only from a page the browser calls a secure context and that was opened over HTTPS or at a loopback name (`localhost`, `127.0.0.1`, `[::1]`). On any other page it sends no key, keeps the key in its field, and shows the server's refusal beside the key fields and at the control that was pressed. A blank or masked value in a key field is no key, to the page and to the server. The server refuses a key-bearing request (403) unless it came over TLS, or carries `X-Forwarded-Proto: https` from a proxy on the same computer or from behind the proxy `PARACOSM_CLIENT_IP_HEADER` names, or was sent to a loopback name (`localhost`, `127.0.0.1`, `[::1]`) with no proxy between, as through a container's published port. `GET /admin-config` reports `visitorKeyIdleMinutes`, the server's idle limit for the keys a finished run or a visitor-key chat agent holds.
 
 ## `POST /scenario/store`
 
@@ -400,7 +659,7 @@ The memory store holds a scenario of at most 256 KiB of JSON (`MEMORY_SCENARIO_M
 
 With `saveToDisk: true` the server writes the scenario to `<scenarios folder>/<id>.json`, where the boot loader reads it after a restart, and, when it is runnable, puts it in the catalog every visitor reads; it does not also hold it in memory. The disk write takes the admin credential the `/admin/*` routes take: the server started with `ADMIN_WRITE=true` and `ADMIN_TOKEN` set, and the request's `X-Admin-Token` header equal to `ADMIN_TOKEN` (compared in constant time). Its id must be 1 to 128 letters, digits, hyphens or underscores, starting with a letter or digit, and must name one file directly in the scenarios folder. A refused request stores nothing, in memory or on disk.
 
-The dashboard sends the header from the token an operator enters in Settings, in the Admin Token field. The field shows only when `GET /admin-config` answers `adminWrite: true`. It is a password field with Save and Clear; the token is kept in that browser's localStorage under `paracosm:adminToken` (in memory until the page reloads, where the browser cannot store it) and is sent as `X-Admin-Token` on four calls only: this disk write (Save to Disk in the scenario editor), `POST /admin/data/wipe` (Delete server data in the run actions menu), and `POST /scenarios/:id/rename` and `DELETE /admin/scenarios/:id` (Rename and Delete in a scenario's details). A `401` from any of the four clears the token it was sent with, and its message ends by saying where to enter the token. A token saved while the call was out is not the refused one: it is kept, and the message says the server refused the token the call was sent with and that the newer one is saved. A request header carries characters up to U+00FF only, so Save refuses a token holding any other character, or a control character, and says which characters a token may hold: U+0020 to U+007E and U+00A0 to U+00FF. A call that finds such a token stored clears it with the same words and sends nothing. Clear local data in the run actions menu clears that browser's cached data, with a token saved or not, and sends `POST /clear`, which lets go of that browser's own run on the server and stops it when it is running, so a reload does not replay the events just cleared; run history, saved sessions and output files are kept. Its question says so. Clear local data in the RUN menu's local history sends the same `POST /clear` as well as emptying that browser's saved-runs ring, and its tooltip and question say so too. Delete server data, beside it in the same menu, shows only where `adminWrite` is true and a token is saved; it sends `POST /admin/data/wipe` with `wipeRuns`, `wipeSessions` and `wipeOutput`, after a question that says it deletes the server's stored runs, saved sessions and run output files for every visitor, and that every page showing a finished run the server holds, the asking page included, empties its view of it: the wipe drops those runs and tells their pages with `run_cleared`. A finished Digital Twin's result is a view of its run and empties with it. A run in progress keeps running. When the dashboard's `GET /admin-config` request fails, it asks again the next time the run actions menu opens. When the wipe's answer does not arrive or cannot be read, the dashboard says the outcome could not be confirmed. When the server answers the wipe with an error of its own (a `5xx` other than the `503` of a server with no `ADMIN_TOKEN`), the dashboard shows the error and says the server may have deleted some of its data before it: the wipe deletes store by store and restores nothing.
+The dashboard sends the header from the token an operator enters in Settings, in the Admin Token field. The field shows only when `GET /admin-config` answers `adminWrite: true`. It is a password field with Save and Clear; the token is kept in that browser's localStorage under `paracosm:adminToken` (in memory until the page reloads, where the browser cannot store it) and is sent as `X-Admin-Token` on four calls only: this disk write (Save to Disk in the scenario editor), `POST /admin/data/wipe` (Delete server data, under Stored data in Settings and in the run actions menu while a run is open), and `POST /scenarios/:id/rename` and `DELETE /admin/scenarios/:id` (Rename and Delete in a scenario's details). A `401` from any of the four clears the token it was sent with, and its message ends by saying where to enter the token. A token saved while the call was out is not the refused one: it is kept, and the message says the server refused the token the call was sent with and that the newer one is saved. A request header carries characters up to U+00FF only, so Save refuses a token holding any other character, or a control character, and says which characters a token may hold: U+0020 to U+007E and U+00A0 to U+00FF. A call that finds such a token stored clears it with the same words and sends nothing. Clear local data, under Stored data in Settings and in the run actions menu while a run is open, clears that browser's cached data, with a token saved or not, and sends `POST /clear`, which lets go of that browser's own run on the server and stops it when it is running, so a reload does not replay the events just cleared; run history, saved sessions and output files are kept. Its question says so. Clear this list, under Kept in this browser in Library, sends the same `POST /clear` as well as emptying that browser's saved-runs ring, and its question says so too. Delete server data, beside Clear local data in both places, shows only where `adminWrite` is true and a token is saved; it sends `POST /admin/data/wipe` with `wipeRuns`, `wipeSessions` and `wipeOutput`, after a question that says it deletes the server's stored runs, saved sessions and run output files for every visitor, and that every page showing a finished run the server holds, the asking page included, empties its view of it: the wipe drops those runs and tells their pages with `run_cleared`. A finished Digital Twin's result is a view of its run and empties with it. A run in progress keeps running. When the dashboard's `GET /admin-config` request fails, it asks again after 2 seconds, then at twice the gap up to 15 seconds, and at once when the run actions menu opens or Settings shows Stored data. When the wipe's answer does not arrive or cannot be read, the dashboard says the outcome could not be confirmed. When the server answers the wipe with an error of its own (a `5xx` other than the `503` of a server with no `ADMIN_TOKEN`), the dashboard shows the error and says the server may have deleted some of its data before it: the wipe deletes store by store and restores nothing.
 
 **Request body**
 
@@ -476,6 +735,45 @@ A `text/event-stream`: `status`, one `progress` event per hook, a `compile_valid
 
 ---
 
+## Compile a brief before loading it
+
+Send `POST /api/quickstart/compile-from-seed` with `seedText` (200 to
+50,000 characters), optional `domainHint` (up to 80 characters), optional
+`sourceUrl` (a public HTTP(S) URL up to 2,048 characters) and
+`readBeforeLoad: true`. Set `ground: true` to request grounding. A new or
+pending matching job answers **202** with `{jobId, status: "pending"}`.
+A matching completed job can answer **200** with the result and
+`cached: true`.
+
+Send `POST /api/quickstart/compile-from-seed/status` with
+`{jobId, readBeforeLoad: true}` and the submitting visitor's cookie. The
+answer has `pending`, `done` or `error` status. The same response carries
+ordered `steps`, `searches`, kept `sources` (title, link and domain),
+`milestones` and elapsed job time. A done answer includes `scenario` and
+`scenarioId`. An unknown or expired id, a different visitor, or a poll
+without the job's read mode answers **404**. A poll that finds a failed job
+returns its `error` alongside its status.
+
+A readable job and its deduplication belong to the submitting visitor.
+Compile leaves the current scenario and run in place. To select the result,
+send `POST /scenario/switch` with `{id: scenarioId}` using that cookie.
+Existing clients can omit `readBeforeLoad` on both requests to retain
+automatic selection. Such a compile request also clears the visitor's
+finished run that is not running; send `readBeforeLoad: true` to keep the
+current run.
+
+On the hosted demo, `GET /rate-limit` includes a noncharging
+`compile: {remaining, limit, resetAt}` read alongside the run allowance.
+The compile limit is five per address each day, with the same limit when a
+visitor supplies a provider key. A cache hit or a poll spends no compile,
+and compiling spends no run. Link reads and grounding have a separate
+daily limit of 20. At most four brief compiles can wait at once. A new job
+above that cap answers **503** with `capacity`, `retryAfter` and a
+`Retry-After` header. The dashboard polls every two seconds for up to five
+minutes and can resume the same job within its ten-minute window.
+
+---
+
 ## `POST /scenarios/:id/rename`
 
 Changes the display name (`labels.name`) of a compiled scenario, the name every visitor sees, and writes the scenario's file under `<scenarios folder>/compiled/` so the name holds after a restart. The id never changes. It takes the admin credential the `/admin/*` routes take: the server started with `ADMIN_WRITE=true` and `ADMIN_TOKEN` set, and the request's `X-Admin-Token` header equal to `ADMIN_TOKEN`. The dashboard's scenario drawer shows the rename control only when an admin token is saved in the browser, as it does the delete control. A rename the server refuses with `401` clears the token it was sent with and says where to enter one, as the delete does.
@@ -533,6 +831,7 @@ The dashboard at `/sim` also accepts a client-side query-param contract for shar
 | `?load=`   | yes      | URL of a remote `.json` save (http/https only, CORS-readable). A file on another site is fetched only after the visitor answers a question that names that site; Cancel fetches nothing. A file that a redirect serves from another origin than the link's is not loaded. |
 | `?tab=`    | no       | Tab to land on after the load resolves: `sim` (default), `viz`, `reports`, `chat`, `library`, `settings`, `studio`. |
 | `?autoload=` | no     | `1` or `true` skips the F9 preview-confirm modal. For a file on another site, the question naming the site is still asked first. |
+| `?focus=`  | no       | With `tab=settings`, `api-key` puts the keyboard focus in the OpenAI key field once when Settings opens, and `api-key-anthropic` in the Anthropic key field. The `#key-openai` and `#key-anthropic` addresses do the same. Moving to another tab or sub-tab drops it. |
 | `?replay=` | no       | Session ID from a server-stored run. Switches the SSE source to `/sessions/:id/replay` instead of fetching a remote file. Pairs with `?tab=` the same way. |
 
 A loaded run's provider error banner links only to the provider key and billing pages the server itself sends (`platform.openai.com`, `console.anthropic.com`); any other address in the file is shown as text.

@@ -1,0 +1,1217 @@
+/**
+ * The landing page's header row and first screen, served by the real server
+ * at / with the real build's digest of the pinned Mars Genesis pair run
+ * (src/dashboard/src/landing/pinned-run.json, written at build into
+ * dist/landing-replay.json and sent at GET /landing-replay.json).
+ *
+ * What it proves, at 390 by 844 and 1,440 by 900 px in both looks:
+ * - the title, main heading and lead describe divergent timelines; the one filled
+ *   key, Run a what-if, opens /sim; the trust
+ *   line names the licence, AgentOS and the running package's version;
+ * - the install line aligns with the Run key and reveals its fixed-size Copy
+ *   control on hover or focus, or by default on touch;
+ * - Privacy and Terms are folded until opened, including by their links;
+ * - the nameplate carries the header mark and shares its motion setting;
+ * - the replay of the saved run stands inside the first screen, plays by
+ *   itself, pauses, and its run line, Previous turn and Next turn step it
+ *   frame by frame through the run's own turns to the verdict, each frame
+ *   drawing both timelines from the digest: the turn's event, each leader's
+ *   decision and outcome, and one cell a person, alive or not;
+ * - the replay's head says what its run started from, under the run's name:
+ *   SCENARIO and the scenario file's own words, or PROMPT and the brief in
+ *   quotation marks, in the replay's own type, cut at a word within two
+ *   lines at 1,440 px and three at 390 px, read whole by a screen reader,
+ *   with the controls where they stand whatever the text's length; its link
+ *   opens the run's scenario in the demo and counts as the landing page's;
+ * - under reduced motion the replay rests on the verdict and nothing moves;
+ * - on a fresh server the replay's link says "Open the demo" and opens the
+ *   dashboard, since the server holds no saved run to open;
+ * - keyboard focus moves through the first screen in the order it is shown;
+ * - body text is 18 px at 12:1 or more and every other word 15 px at 7:1
+ *   or more, apart from the primary key's label and the logotype, the two
+ *   named exceptions;
+ * - the header stays one row at 320, 360, 390, 430, 480 and 768 px;
+ * - on a phone's first visit to the hosted demo the analytics choices bar
+ *   stands 16 px or more below the Run key;
+ * - the key, Copy, the replay and the look switch send their fixed events
+ *   through the site's count route, which forwards them as the landing
+ *   page's (tests-e2e/support/consent-server.ts);
+ * - no page error at any width or look.
+ */
+import { test, expect, type Browser, type BrowserContextOptions, type Locator, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { failures, measureText, saidOf } from '../support/readability.js';
+
+test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The landing page is read from the local servers this suite starts.');
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '../..');
+const VERSION = (JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf-8')) as { version: string }).version;
+
+const BASE = 'http://127.0.0.1:3456';
+/** The hosted demo's server with its analytics on (tests-e2e/support/consent-server.ts) and its count sink. */
+const HOSTED = 'http://127.0.0.1:3464';
+const SINK = 'http://127.0.0.1:3465';
+
+const CLAIM = 'Simulate any what-if as divergent timelines.';
+const TITLE = 'Paracosm: Open-Source Digital Twin API to Simulate What-Ifs';
+const LEAD = "Paracosm is an open-source digital twin API. Describe a person, a team or a colony and the change you're weighing. AI agents run each future from the same start, so you can see where they part and why.";
+const VIEWPORTS = [{ width: 390, height: 844 }, { width: 1440, height: 900 }] as const;
+const LOOKS = ['dark', 'light'] as const;
+type Look = typeof LOOKS[number];
+
+interface Side {
+  event: string;
+  emergent: boolean;
+  decision: string;
+  outcome: string;
+  population: number;
+  people: Array<[number, number, 0 | 1, 0 | 1]>;
+}
+interface Digest {
+  session: string;
+  scenario: string;
+  seed: number;
+  turns: number;
+  leaders: Array<{ name: string; archetype: string }>;
+  start: { year: number; people: Array<[number, number, 0 | 1, 0 | 1]> };
+  frames: Array<{ turn: number; year: number; cost: { usd: number; tokens: number }; sides: [Side, Side] }>;
+  verdict: { winner: string; winnerCode: 'A' | 'B' | 'tie'; population: [number, number]; splitTurn: number };
+  /** What the run started from: the brief it was compiled from, or its scenario file's own words. */
+  input: { kind: 'brief' | 'premise'; text: string };
+}
+
+let digest: Digest;
+
+test.beforeAll(async ({ request }) => {
+  const response = await request.get(`${BASE}/landing-replay.json`);
+  expect(response.status(), 'the server sends the build’s digest of the pinned run').toBe(200);
+  digest = await response.json() as Digest;
+  expect(digest.leaders.length, 'the pinned run is a pair').toBe(2);
+  expect(digest.frames.length).toBe(digest.turns);
+});
+
+/** Opens / in one look and size, collecting every page error. */
+async function open(browser: Browser, look: Look, options: BrowserContextOptions & { base?: string; beforeGoto?: (page: Page) => Promise<void>; waitUntil?: 'load' | 'commit' } = {}): Promise<{ page: Page; errors: string[]; close: () => Promise<void> }> {
+  const { base = BASE, beforeGoto, waitUntil = 'load', ...contextOptions } = options;
+  const context = await browser.newContext({ baseURL: base, viewport: { width: 1440, height: 900 }, ...contextOptions });
+  await context.addInitScript((chosen) => {
+    try { localStorage.setItem('paracosm-theme', chosen); } catch { /* storage refused: the look stays the default */ }
+  }, look);
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await beforeGoto?.(page);
+  await page.goto('/', { waitUntil });
+  return { page, errors, close: () => context.close() };
+}
+
+const replay = (page: Page) => page.getByRole('region', { name: 'A saved run of Mars Genesis, replayed' });
+const runLine = (page: Page) => replay(page).getByRole('slider', { name: 'Turns' });
+const playKey = (page: Page) => replay(page).locator('.lp-play');
+
+/** The slider's value as a number. */
+async function frameOf(page: Page): Promise<number> {
+  return Number(await runLine(page).inputValue());
+}
+
+/** Waits for the replay to have drawn the digest. */
+async function ready(page: Page): Promise<void> {
+  await expect(replay(page)).toHaveAttribute('data-state', 'ready', { timeout: 15_000 });
+}
+
+/** How many people each timeline's grid draws alive, in the leaders' order. */
+async function aliveCells(page: Page): Promise<number[]> {
+  return replay(page).locator('.lp-side').evaluateAll(sides => sides.map(side => side.querySelectorAll('.lp-cell[data-alive="1"]').length));
+}
+
+const alive = (people: Side['people']) => people.filter(person => person[2] === 1).length;
+
+/** An element's face, size and weight, as the replay's type sets a role. */
+async function typeOf(locator: Locator): Promise<string> {
+  return locator.evaluate(el => {
+    const style = getComputedStyle(el);
+    return `${style.fontFamily.split(',')[0].replace(/["']/g, '').trim()} ${style.fontSize} ${style.fontWeight}`;
+  });
+}
+
+/** How many lines the shown words of the replay's prompt take. */
+async function promptLines(page: Page): Promise<number> {
+  return replay(page).locator('.lp-prompt-text').evaluate(el => {
+    const shown = el.querySelector('.lp-prompt-cut') as HTMLElement;
+    return Math.round(shown.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
+  });
+}
+
+/** Waits for the page's fonts and the frame after them, so the prompt is cut in its own face. */
+async function fontsSettled(page: Page): Promise<void> {
+  await page.evaluate(() => document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))));
+}
+
+/** A brief whose first word, an unbroken address of 300 characters, is longer than the head's lines at any width. */
+const LONG_TOKEN = `https://example.org/${'colony-ration-ledger-'.repeat(14)}`.slice(0, 300);
+const TOKEN_BRIEF = `${LONG_TOKEN} holds the colony's ration ledger. Two commanders read it before the second winter.`;
+
+/** A 600-character brief, longer than the replay's head shows at any width. */
+const LONG_BRIEF = Array.from({ length: 12 }, (_, index) =>
+  `In year ${2035 + index * 4} the colony faces a dust storm, a failed water pump and a vote on how to share the rations.`).join(' ').slice(0, 600);
+
+for (const viewport of VIEWPORTS) {
+  for (const look of LOOKS) {
+    test(`the header and the first screen at ${viewport.width} px in the ${look} look`, async ({ browser }) => {
+      const { page, errors, close } = await open(browser, look, { viewport, reducedMotion: 'reduce' });
+      try {
+        await ready(page);
+        expect(await page.evaluate(() => document.documentElement.classList.contains('light'))).toBe(look === 'light');
+
+        const h1 = page.getByRole('heading', { level: 1 });
+        await expect(h1).toHaveCount(1);
+        await expect(h1).toHaveText(CLAIM);
+        await expect(h1).toHaveAttribute('id', 'lp-title');
+        await expect(h1).toHaveAttribute('tabindex', '-1');
+        await expect(h1).toHaveAttribute('data-text', 'heading');
+        await expect(page).toHaveTitle(TITLE);
+        await expect(page.locator('.lp-first p.lp-nameplate[translate="no"]')).toHaveText('PARACOSM');
+        await expect(page.getByRole('heading', { name: 'PARACOSM', exact: true })).toHaveCount(0);
+        expect((await page.locator('.lp-lead').textContent())?.trim()).toBe(LEAD);
+
+        const key = page.getByRole('link', { name: /^Run a what-if in the demo/ });
+        await expect(key).toBeVisible();
+        await expect(key).toHaveAttribute('href', '/sim');
+        await expect(key.locator('.lp-key-label')).toHaveText('Run a what-if');
+        await expect(key.locator('.lp-key-line')).not.toBeEmpty();
+        expect(await page.locator('.lp-first a.lp-key').count(), 'one filled key on the first screen').toBe(1);
+
+        await expect(page.getByRole('region', { name: 'Install command' })).toHaveText('npm install paracosm');
+
+        const trust = page.locator('.lp-trust');
+        await expect(trust).toContainText('Open-source simulation engine in TypeScript');
+        await expect(trust).toContainText('Apache-2.0');
+        await expect(trust).toContainText('Built on AgentOS');
+        await expect(trust).toContainText(`v${VERSION} on npm`);
+        await expect(trust.getByRole('link', { name: 'AgentOS' })).toHaveAttribute('href', 'https://agentos.sh');
+        await expect(trust.getByRole('link', { name: 'Paracosm on npm' })).toHaveAttribute('href', 'https://www.npmjs.com/package/paracosm');
+        // The source is one press away: the trust line's open source links to
+        // the repository, and an outlined Star on GitHub key stands beside the
+        // one filled key. Runs can use the visitor's own key, said as a capability.
+        await expect(trust.getByRole('link', { name: /^Open-source/ })).toHaveAttribute('href', 'https://github.com/framerslab/paracosm');
+        await expect(trust).toContainText('Bring your own OpenAI or Anthropic key');
+        const star = page.locator('.lp-first').getByRole('link', { name: /^Star on GitHub/ });
+        await expect(star).toBeVisible();
+        await expect(star).toHaveAttribute('href', 'https://github.com/framerslab/paracosm');
+        await expect(star.locator('svg'), 'the GitHub mark on the Star key').toBeVisible();
+        const starLook = await star.evaluate(el => ({ ground: getComputedStyle(el).backgroundColor, edge: parseFloat(getComputedStyle(el).borderTopWidth) }));
+        expect(starLook.ground, 'Star on GitHub is outlined, never filled').toBe('rgba(0, 0, 0, 0)');
+        expect(starLook.edge).toBeGreaterThanOrEqual(1);
+        const runBox = (await key.boundingBox())!;
+        const starBox = (await star.boundingBox())!;
+        const apart = Math.max(starBox.x - (runBox.x + runBox.width), starBox.y - (runBox.y + runBox.height));
+        expect(apart, 'Star on GitHub stands beside Run a what-if').toBeLessThanOrEqual(12);
+        expect(apart).toBeGreaterThanOrEqual(0);
+        expect(starBox.height, 'a 44 px target').toBeGreaterThanOrEqual(44);
+
+        // The key and the replay stand on the first screen.
+        const keyBox = await key.boundingBox();
+        expect(keyBox && keyBox.y + keyBox.height <= viewport.height, 'the Run key is inside the first screen').toBe(true);
+        const replayBox = await replay(page).boundingBox();
+        expect(replayBox && replayBox.y < viewport.height, 'the replay starts inside the first screen').toBe(true);
+
+        // Under reduced motion the replay rests on the verdict, paused.
+        const last = digest.turns + 1;
+        expect(await frameOf(page)).toBe(last);
+        await expect(playKey(page)).toHaveText('Play');
+        await expect(replay(page).locator('.lp-verdict')).toContainText(digest.verdict.winner);
+        expect(await aliveCells(page)).toEqual(digest.verdict.population);
+
+        await expect(replay(page).getByText('A saved run', { exact: true })).toBeVisible();
+        await expect(replay(page).locator('.lp-replay-figures')).toHaveText(`${digest.scenario} · 2 leaders · ${digest.turns} turns · seed ${digest.seed}`);
+        await expect(replay(page).getByText('A replay of a finished run. No model is called.')).toBeVisible();
+
+        const demoLink = page.getByRole('link', { name: 'Open the demo', exact: true });
+        await expect(demoLink).toHaveAttribute('href', '/sim');
+
+        // Words at their floors in the bar and the first screen. The primary
+        // key's label and the logotype are the page's two named exceptions.
+        for (const part of [page.locator('.sh-bar'), page.locator('.lp-first')]) {
+          const words = await measureText(page, part);
+          expect(words.length).toBeGreaterThan(0);
+          const under = failures(words).filter(word => !/lp-key|lp-wordmark|lp-nameplate|lp-cosm|sh-cosm/.test(word.selector));
+          expect(under.map(saidOf), `words under their figures at ${viewport.width} px, ${look}`).toEqual([]);
+        }
+        const leadPx = await page.locator('.lp-lead').evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+        expect(leadPx).toBeGreaterThanOrEqual(18);
+        const smallest = await page.locator('.sh-bar, .lp-first').evaluateAll(parts => {
+          let least = Infinity;
+          for (const part of parts) {
+            const walker = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+              const el = node.parentElement;
+              if (!el || !node.textContent?.trim()) continue;
+              const box = el.getBoundingClientRect();
+              const style = getComputedStyle(el);
+              if (box.width === 0 || style.visibility === 'hidden' || el.closest('[hidden], .lp-sr')) continue;
+              least = Math.min(least, parseFloat(style.fontSize));
+            }
+          }
+          return least;
+        });
+        expect(smallest, 'no word under 15 px').toBeGreaterThanOrEqual(15);
+
+        // The primary key's label holds 4.5 to 1 or more, the floor its exception keeps.
+        const keyRatio = await key.evaluate((el) => {
+          const lum = (rgb: string) => {
+            const [r, g, b] = (rgb.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number).map(v => v / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+          };
+          const label = el.querySelector('.lp-key-label') as HTMLElement;
+          const a = lum(getComputedStyle(label).color);
+          const b = lum(getComputedStyle(el).backgroundColor);
+          return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        });
+        expect(keyRatio).toBeGreaterThanOrEqual(4.5);
+
+        expect(errors, 'no page error').toEqual([]);
+      } finally {
+        await close();
+      }
+    });
+  }
+}
+
+for (const viewport of VIEWPORTS) {
+  for (const look of LOOKS) {
+    test(`the replay's head says what its run started from at ${viewport.width} px in the ${look} look`, async ({ browser }) => {
+      const { page, errors, close } = await open(browser, look, { viewport, reducedMotion: 'reduce' });
+      try {
+        await ready(page);
+        await fontsSettled(page);
+        const prompt = replay(page).locator('.lp-prompt');
+        const label = prompt.locator('.lp-label');
+        const text = prompt.locator('.lp-prompt-text');
+        await expect(label).toHaveText(digest.input.kind === 'brief' ? 'PROMPT' : 'SCENARIO');
+        await expect(text.locator('.lp-prompt-cut')).toHaveText(digest.input.kind === 'brief' ? `“${digest.input.text}”` : digest.input.text);
+        await expect(text).toHaveAttribute('title', digest.input.text);
+        expect(await replay(page).ariaSnapshot(), 'a screen reader reads what the run started from').toContain(digest.input.text);
+
+        // Under the run's name, in the replay's own type: the label as a turn's tag, the words as a decision.
+        const name = await replay(page).locator('.lp-replay-title').boundingBox();
+        const labelBox = await label.boundingBox();
+        expect(name && labelBox && labelBox.y >= name.y + name.height, 'the label sits under the run’s name').toBe(true);
+        expect(await typeOf(label)).toBe(await typeOf(replay(page).locator('.lp-tag').first()));
+        expect(await typeOf(text)).toBe(await typeOf(replay(page).locator('.lp-decision').first()));
+        expect(await typeOf(label)).toBe('JetBrains Mono 15px 400');
+        expect(await typeOf(text)).toBe('Inter 18px 400');
+        expect(await promptLines(page)).toBeLessThanOrEqual(viewport.width === 390 ? 3 : 2);
+
+        const link = prompt.getByRole('link', { name: 'Read the whole scenario' });
+        await expect(link).toBeVisible();
+        expect(await link.getAttribute('href'), 'the link opens the run’s scenario where the replay’s own link does').toBe(await page.locator('.lp-open').getAttribute('href'));
+        expect(errors, 'no page error').toEqual([]);
+      } finally {
+        await close();
+      }
+    });
+
+    test(`a 600-character brief is cut at a word within its lines, read whole, and moves nothing at ${viewport.width} px in the ${look} look`, async ({ browser }) => {
+      expect(LONG_BRIEF.length).toBe(600);
+      const controlsTop = (page: Page) => replay(page).locator('.lp-controls').evaluate(el => Math.round(el.getBoundingClientRect().top + window.scrollY));
+      const pinned = await open(browser, look, { viewport, reducedMotion: 'reduce' });
+      let pinnedTop = 0;
+      try {
+        await ready(pinned.page);
+        await fontsSettled(pinned.page);
+        pinnedTop = await controlsTop(pinned.page);
+      } finally {
+        await pinned.close();
+      }
+
+      const { page, errors, close } = await open(browser, look, {
+        viewport,
+        reducedMotion: 'reduce',
+        beforeGoto: page => page.route('**/landing-replay.json', route => route.fulfill({ json: { ...digest, input: { kind: 'brief', text: LONG_BRIEF } } })),
+      });
+      try {
+        await ready(page);
+        await fontsSettled(page);
+        const text = replay(page).locator('.lp-prompt-text');
+        await expect(replay(page).locator('.lp-prompt .lp-label')).toHaveText('PROMPT');
+        const shown = (await text.locator('.lp-prompt-cut').textContent()) ?? '';
+        expect(shown.startsWith('“') && shown.endsWith('…”'), `the brief is quoted and cut: ${shown}`).toBe(true);
+        const words = shown.slice(1, -2);
+        expect(words.length, 'the cut keeps some of the brief').toBeGreaterThan(0);
+        expect(words.length, 'the cut shows less than the whole brief').toBeLessThan(LONG_BRIEF.length);
+        expect(LONG_BRIEF.startsWith(words), 'the cut keeps the brief’s own words in order').toBe(true);
+        expect(words, 'the cut ends on a whole word').toMatch(/[\p{L}\p{N}]$/u);
+        expect(LONG_BRIEF.charAt(words.length), 'the brief’s next character ends that word').toMatch(/[\s.,;!?]/);
+        expect(await promptLines(page)).toBeLessThanOrEqual(viewport.width === 390 ? 3 : 2);
+        await expect(text).toHaveAttribute('title', LONG_BRIEF);
+        await expect(text.locator('.lp-prompt-cut')).toHaveAttribute('aria-hidden', 'true');
+        expect(await replay(page).ariaSnapshot(), 'a screen reader reads the whole brief').toContain(LONG_BRIEF);
+        expect(await controlsTop(page), 'the controls stand where they stand with the pinned run’s words').toBe(pinnedTop);
+        expect(errors, 'no page error').toEqual([]);
+      } finally {
+        await close();
+      }
+    });
+
+    test(`Copy reveals on hover or focus and keeps its size at ${viewport.width} px in ${look}`, async ({ browser }) => {
+      const { page, close } = await open(browser, look, {
+        viewport,
+        reducedMotion: 'reduce',
+        permissions: ['clipboard-read', 'clipboard-write'],
+      });
+      try {
+        await page.evaluate(() => document.fonts.ready);
+        const key = page.getByRole('link', { name: /^Run a what-if in the demo/ });
+        const field = page.locator('.lp-install-field');
+        const command = page.getByRole('region', { name: 'Install command' });
+        const copy = page.locator('.lp-copy');
+
+        await expect(copy).toHaveCSS('opacity', '0');
+        await field.hover();
+        await expect(copy).toHaveCSS('opacity', '1');
+        await key.hover();
+        await expect(copy).toHaveCSS('opacity', '0');
+
+        await key.focus();
+        // Star on GitHub stands between the Run key and the install line.
+        await page.keyboard.press('Tab');
+        await expect(page.getByRole('link', { name: /^Star on GitHub/ })).toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(command).toBeFocused();
+        await expect(copy).toHaveCSS('opacity', '1');
+        await page.keyboard.press('Tab');
+        await expect(copy).toBeFocused();
+
+        await expect(command).toHaveCSS('font-size', '18px');
+        const fieldBox = (await field.boundingBox())!;
+        const keyBox = (await key.boundingBox())!;
+        expect(Math.abs(fieldBox.height - keyBox.height)).toBeLessThanOrEqual(2);
+        if (viewport.width === 1440) {
+          expect(Math.abs(fieldBox.y + fieldBox.height / 2 - keyBox.y - keyBox.height / 2)).toBeLessThanOrEqual(4);
+        }
+
+        const initial = await copy.boundingBox();
+        const pageHeight = () => page.evaluate(() => document.documentElement.scrollHeight);
+        const height = await pageHeight();
+        await page.keyboard.press('Enter');
+        await expect(copy).toHaveText('Copied');
+        await expect(page.locator('.lp-copy-status')).toHaveText('The line was copied.');
+        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('npm install paracosm');
+        expect(await copy.boundingBox()).toEqual(initial);
+        expect(await pageHeight()).toBe(height);
+        await expect(copy).toHaveText('Copy');
+        expect(await copy.boundingBox()).toEqual(initial);
+        expect(await pageHeight()).toBe(height);
+      } finally {
+        await close();
+      }
+    });
+
+    test(`Copy shows on a tap of its block on touch at ${viewport.width} px in ${look}`, async ({ browser }) => {
+      const { page, close } = await open(browser, look, { viewport, hasTouch: true, isMobile: true });
+      try {
+        const copy = page.getByRole('button', { name: 'Copy the install command' });
+        // Hidden in place until the block is tapped: it keeps its room and takes no press.
+        await expect(copy).toHaveCSS('opacity', '0');
+        await expect(copy).toHaveCSS('pointer-events', 'none');
+        const hidden = (await copy.boundingBox())!;
+        await page.getByRole('region', { name: 'Install command' }).tap();
+        await expect(copy, 'the first tap on the block shows Copy').toHaveCSS('opacity', '1');
+        await expect(copy).toHaveCSS('pointer-events', 'auto');
+        expect(await copy.boundingBox(), 'Copy shows with no layout shift').toEqual(hidden);
+        await copy.tap();
+        await expect(page.locator('.lp-copy-status'), 'a tap on Copy copies').not.toBeEmpty();
+        // The code samples below the first screen follow the same rule.
+        const sample = page.locator('.lp-code').first();
+        await sample.scrollIntoViewIfNeeded();
+        const sampleCopy = sample.getByRole('button', { name: 'Copy the example' });
+        await expect(sampleCopy).toHaveCSS('opacity', '0');
+        await sample.locator('pre').tap();
+        await expect(sampleCopy).toHaveCSS('opacity', '1');
+        if (viewport.width === 390) {
+          await page.setViewportSize({ width: 320, height: viewport.height });
+          await page.evaluate(() => document.fonts.ready);
+          const field = (await page.locator('.lp-install-field').boundingBox())!;
+          const command = (await page.getByRole('region', { name: 'Install command' }).boundingBox())!;
+          const button = (await copy.boundingBox())!;
+          expect(field.x + field.width).toBeLessThanOrEqual(320);
+          expect(command.x + command.width).toBeLessThanOrEqual(button.x);
+          expect(button.x + button.width).toBeLessThanOrEqual(field.x + field.width);
+          expect(Math.abs(command.y + command.height / 2 - button.y - button.height / 2)).toBeLessThanOrEqual(2);
+        }
+      } finally {
+        await close();
+      }
+    });
+
+    test(`the code samples' Copy shows on hover or focus of its block at ${viewport.width} px in ${look}`, async ({ browser }) => {
+      const { page, close } = await open(browser, look, { viewport, reducedMotion: 'reduce' });
+      try {
+        const sample = page.locator('.lp-code').first();
+        await sample.scrollIntoViewIfNeeded();
+        const copy = sample.getByRole('button', { name: 'Copy the example' });
+        await page.mouse.move(1, viewport.height - 1);
+        await expect(copy).toHaveCSS('opacity', '0');
+        await expect(copy).toHaveCSS('pointer-events', 'none');
+        const hidden = (await copy.boundingBox())!;
+        await sample.hover();
+        await expect(copy).toHaveCSS('opacity', '1');
+        expect(await copy.boundingBox(), 'Copy shows with no layout shift').toEqual(hidden);
+        await page.mouse.move(1, viewport.height - 1);
+        await expect(copy).toHaveCSS('opacity', '0');
+        await sample.locator('pre').focus();
+        await expect(copy, 'focus inside the block shows Copy').toHaveCSS('opacity', '1');
+        await copy.focus();
+        await expect(copy, 'Copy stays in the tab order').toBeFocused();
+      } finally {
+        await close();
+      }
+    });
+
+    test(`Privacy and Terms open only when requested at ${viewport.width} px in ${look}`, async ({ browser }) => {
+      const { page, close } = await open(browser, look, { base: HOSTED, viewport, reducedMotion: 'reduce' });
+      try {
+        await page.evaluate(() => document.fonts.ready);
+        const privacy = page.locator('#privacy details');
+        const terms = page.locator('#terms details');
+        const privacyText = privacy.locator('p').first();
+        if (viewport.width === 1440) {
+          const note = privacy.locator('.lp-legal-note');
+          const lines = await note.evaluate(el =>
+            el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight),
+          );
+          expect(lines, 'the desktop Privacy summary fits on one line').toBeCloseTo(1);
+        }
+        await expect(privacy).toHaveJSProperty('open', false);
+        await expect(terms).toHaveJSProperty('open', false);
+        await expect(privacyText).toBeHidden();
+        await expect(terms.locator('p').first()).toBeHidden();
+        const pageHeight = () => page.evaluate(() => document.documentElement.scrollHeight);
+        const closedHeight = await pageHeight();
+
+        const bar = page.getByRole('region', { name: 'Analytics choices' });
+        await bar.getByRole('link', { name: 'How each tool works' }).click();
+        await expect(page).toHaveURL(/\/#privacy$/);
+        await expect(privacy).toHaveJSProperty('open', true);
+        await expect(privacyText).toBeInViewport();
+        const textHeight = await privacy.evaluate(el => {
+          const first = el.querySelector('p')!.getBoundingClientRect();
+          const last = Array.from(el.querySelectorAll('p')).at(-1)!.getBoundingClientRect();
+          return last.bottom - first.top;
+        });
+        expect(closedHeight).toBeLessThanOrEqual(await pageHeight() - Math.floor(textHeight));
+
+        await page.reload();
+        await expect(privacy).toHaveJSProperty('open', true);
+        await expect(privacyText).toBeInViewport();
+        await bar.getByRole('button', { name: 'Reject all' }).click();
+        await privacy.locator('summary').click();
+        await expect(privacy).toHaveJSProperty('open', false);
+        const footer = page.getByRole('navigation', { name: 'Footer' });
+        await footer.getByRole('link', { name: 'Privacy', exact: true }).click();
+        await expect(privacy).toHaveJSProperty('open', true);
+        await footer.getByRole('link', { name: 'Terms', exact: true }).click();
+        await expect(page).toHaveURL(/\/#terms$/);
+        await expect(terms).toHaveJSProperty('open', true);
+        await page.reload();
+        await expect(terms).toHaveJSProperty('open', true);
+        await expect(terms.locator('p').first()).toBeInViewport();
+      } finally {
+        await close();
+      }
+    });
+
+    test(`the nameplate mark shares the header motion at ${viewport.width} px in ${look}`, async ({ browser }) => {
+      const { page, close } = await open(browser, look, { viewport, reducedMotion: 'no-preference' });
+      try {
+        await page.evaluate(() => document.fonts.ready);
+        const nameplate = page.locator('.lp-first p.lp-nameplate[translate="no"]');
+        const mark = nameplate.locator('svg');
+        await expect(mark).toBeVisible();
+        await expect(mark).toHaveAttribute('aria-hidden', 'true');
+        const cap = await nameplate.evaluate(el => {
+          const cap = document.createElement('span');
+          cap.style.cssText = 'display:inline-block;height:1cap';
+          el.append(cap);
+          const height = cap.getBoundingClientRect().height;
+          cap.remove();
+          return height;
+        });
+        expect(Math.abs((await mark.boundingBox())!.height - cap)).toBeLessThanOrEqual(1);
+        // The nameplate's mark breathes with the one header's mark, under 5
+        // seconds after load, and both are at rest after it.
+        const orbit = mark.locator('.pc-orbit line').first();
+        const headerSpoke = page.locator('.sh-bar .sh-mark .sh-spoke').first();
+        await expect(headerSpoke).toHaveCSS('animation-name', 'sh-spoke-breathe');
+        await expect(orbit).toHaveCSS('animation-name', 'sh-spoke-breathe');
+        await expect(orbit).toHaveCSS('animation-duration', await headerSpoke.evaluate(el => getComputedStyle(el).animationDuration));
+        await expect(orbit).toHaveCSS('animation-name', 'none', { timeout: 6_000 });
+        await expect(headerSpoke).toHaveCSS('animation-name', 'none');
+        expect(await mark.evaluate(el => el.getAnimations({ subtree: true }))).toEqual([]);
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await page.reload();
+        await expect(mark).toBeVisible();
+        await expect(orbit).toHaveCSS('animation-name', 'none');
+        await expect(headerSpoke).toHaveCSS('animation-name', 'none');
+        expect(await mark.evaluate(el => el.getAnimations({ subtree: true }))).toEqual([]);
+      } finally {
+        await close();
+      }
+    });
+  }
+}
+
+// The header is the one header of every page; tests-e2e/specs/site-header.spec.ts
+// holds its keys to the dashboard's and the docs'.
+test('the header stays one row from 320 to 768 px, with more than one control', async ({ browser }) => {
+  for (const look of LOOKS) {
+    for (const width of [320, 360, 390, 430, 480, 768]) {
+      const { page, errors, close } = await open(browser, look, { viewport: { width, height: 800 } });
+      try {
+        await expect(page.locator('.sh-bar[data-measured]')).toHaveCount(1);
+        const items = page.locator('.sh-row a, .sh-row button').filter({ visible: true });
+        const boxes = await items.evaluateAll(els => els.map(el => el.getBoundingClientRect().toJSON() as DOMRect));
+        expect(boxes.length, `${width} px, ${look}: controls in the row`).toBeGreaterThanOrEqual(4);
+        const middles = boxes.map(box => box.y + box.height / 2);
+        expect(Math.max(...middles) - Math.min(...middles), `${width} px, ${look}: one row`).toBeLessThanOrEqual(1);
+        for (const box of boxes) expect(box.height, `${width} px: a target of 44 px`).toBeGreaterThanOrEqual(44);
+        const bar = await page.locator('.sh-bar').boundingBox();
+        expect(bar?.height, `${width} px, ${look}: the bar is 56 px high`).toBeLessThanOrEqual(57);
+        // Nothing in the header or the first screen reaches past the window's right edge.
+        const sideways = await page.evaluate(() => {
+          let worst = -Infinity;
+          for (const el of Array.from(document.querySelectorAll('.sh-bar *, .lp-first *'))) {
+            const box = el.getBoundingClientRect();
+            if (box.width > 0 && box.height > 0) worst = Math.max(worst, box.right - window.innerWidth);
+          }
+          return worst;
+        });
+        expect(sideways, `${width} px, ${look}: nothing scrolls sideways`).toBeLessThanOrEqual(0);
+        expect(errors).toEqual([]);
+      } finally {
+        await close();
+      }
+    }
+  }
+});
+
+test('the replay waits for the whole Pause key on a phone and keeps the controls in place', async ({ browser }) => {
+  test.setTimeout(45_000);
+  const viewport = { width: 390, height: 844 };
+  const { page, close } = await open(browser, 'dark', { viewport, reducedMotion: 'no-preference' });
+  try {
+    await ready(page);
+    const panel = await replay(page).boundingBox();
+    const key = playKey(page);
+    const button = await key.boundingBox();
+    expect(panel?.y, 'the top of the replay is on screen').toBeLessThan(viewport.height);
+    expect(button?.y, 'the Pause key is below the fold').toBeGreaterThanOrEqual(viewport.height);
+
+    // Each turn lasts 2,500 ms. The replay stays on turn 0 for more than two intervals.
+    await page.waitForTimeout(5_250);
+    expect(await frameOf(page)).toBe(0);
+    await expect(key).toHaveText('Play');
+
+    await key.scrollIntoViewIfNeeded();
+    await expect(key).toBeInViewport({ ratio: 1 });
+    await expect(key).toHaveText('Pause');
+    const controls = replay(page).locator('.lp-controls');
+    const controlsTop = () => controls.evaluate(el => el.getBoundingClientRect().top + window.scrollY);
+    const initialTop = await controlsTop();
+    for (let turn = 1; turn <= digest.turns + 1; turn++) {
+      await expect.poll(() => frameOf(page), { timeout: 8_000 }).toBe(turn);
+      expect(await controlsTop(), `the controls stay in place at turn ${turn}`).toBe(initialTop);
+      await expect(key).toBeInViewport({ ratio: 1 });
+    }
+    await expect(key).toHaveText('Play again');
+    await key.click();
+    expect(await frameOf(page)).toBe(0);
+    expect(await controlsTop(), 'restarting keeps the controls in place').toBe(initialTop);
+  } finally {
+    await close();
+  }
+});
+
+test('the status figures are accessible without announcing each change', async ({ browser }) => {
+  const { page, close } = await open(browser, 'dark', { reducedMotion: 'reduce' });
+  try {
+    await ready(page);
+    const last = digest.frames[digest.turns - 1];
+    const status = replay(page).locator('.lp-status');
+    expect(await status.getAttribute('aria-live')).toBeNull();
+    await expect(status.locator('[aria-live], [role="status"], [role="alert"], [role="log"]')).toHaveCount(0);
+    const snapshot = await replay(page).ariaSnapshot();
+    const year = `Y${last.year}`;
+    const spend = `$${last.cost.usd.toFixed(2)}`;
+    const tokens = `${Math.round(last.cost.tokens / 1000).toLocaleString('en-US')}k tokens`;
+    expect(snapshot).toContain(`${year} · ${spend} · ${tokens}`);
+  } finally {
+    await close();
+  }
+});
+
+for (const format of ['current', 'legacy'] as const) {
+  test(`a tied replay verdict names both colonies in the ${format} digest`, async ({ browser }) => {
+    const tied = {
+      ...digest,
+      verdict: { ...digest.verdict, winner: 'Tie', winnerCode: format === 'current' ? 'tie' : undefined },
+    };
+    const { page, close } = await open(browser, 'dark', {
+      reducedMotion: 'reduce',
+      beforeGoto: async page => {
+        await page.route('**/landing-replay.json', route => route.fulfill({ json: tied }));
+      },
+    });
+    try {
+      await ready(page);
+      const [a, b] = tied.leaders;
+      const [populationA, populationB] = tied.verdict.population;
+      await expect(replay(page).locator('.lp-verdict')).toContainText(
+        `Verdict: Tie. ${a.name}’s colony ends with ${populationA} people and ${b.name}’s with ${populationB}.`,
+      );
+    } finally {
+      await close();
+    }
+  });
+}
+
+test('the verdict code keeps the winner and population on the same side', async ({ browser }) => {
+  const [a, b] = digest.leaders;
+  const verdict = { ...digest.verdict, winner: b.name, winnerCode: 'A' };
+  const { page, close } = await open(browser, 'dark', {
+    reducedMotion: 'reduce',
+    beforeGoto: async page => {
+      await page.route('**/landing-replay.json', route => route.fulfill({ json: { ...digest, verdict } }));
+    },
+  });
+  try {
+    await ready(page);
+    const [populationA, populationB] = verdict.population;
+    await expect(replay(page).locator('.lp-verdict')).toContainText(
+      `Verdict: ${a.name}. ${a.name}’s colony ends with ${populationA} people and ${b.name}’s with ${populationB}.`,
+    );
+  } finally {
+    await close();
+  }
+});
+
+test('the replay reserves turn space on window resize without ResizeObserver', async ({ browser }) => {
+  const { page, close } = await open(browser, 'dark', {
+    viewport: { width: 1440, height: 900 },
+    beforeGoto: async page => {
+      await page.addInitScript(() => { Object.defineProperty(window, 'ResizeObserver', { value: undefined }); });
+    },
+  });
+  try {
+    await ready(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const controls = replay(page).locator('.lp-controls');
+    const controlsTop = () => controls.evaluate(el => el.getBoundingClientRect().top + window.scrollY);
+    const initialTop = await controlsTop();
+    const next = replay(page).getByRole('button', { name: 'Next turn' });
+    for (let turn = 1; turn <= digest.turns; turn++) {
+      await next.click();
+      expect(await frameOf(page)).toBe(turn);
+      expect(await controlsTop()).toBe(initialTop);
+    }
+  } finally {
+    await close();
+  }
+});
+
+for (const withObserver of [true, false]) {
+  test(`Pause must clear the sticky header before autoplay, with IntersectionObserver ${withObserver ? 'present' : 'absent'}`, async ({ browser }) => {
+    const { page, close } = await open(browser, 'dark', {
+      viewport: { width: 390, height: 844 },
+      beforeGoto: async page => {
+        if (!withObserver) await page.addInitScript(() => { Object.defineProperty(window, 'IntersectionObserver', { value: undefined }); });
+      },
+    });
+    try {
+      await ready(page);
+      const key = playKey(page);
+      const header = await page.locator('.sh-bar').boundingBox();
+      if (!header) throw new Error('the sticky header has no box');
+      await key.evaluate((el, headerHeight) => {
+        const button = el.getBoundingClientRect();
+        const inset = (headerHeight - button.height) / 2;
+        window.scrollTo({ top: window.scrollY + button.top - inset, behavior: 'instant' });
+      }, header.height);
+      await expect(key).toBeInViewport({ ratio: 1 });
+      const button = await key.boundingBox();
+      expect(button && header && button.y + button.height <= header.y + header.height).toBe(true);
+      await page.waitForTimeout(2_750);
+      expect(await frameOf(page)).toBe(0);
+      await expect(key).toHaveText('Play');
+
+      await key.evaluate(el => window.scrollTo({ top: window.scrollY + el.getBoundingClientRect().top - window.innerHeight / 2, behavior: 'instant' }));
+      await expect(key).toHaveText('Pause');
+      await expect.poll(() => frameOf(page), { timeout: 8_000 }).toBeGreaterThan(0);
+    } finally {
+      await close();
+    }
+  });
+}
+
+test('the replay plays by itself with Pause already in view on desktop, and can pause and resume', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'dark', { viewport: { width: 1440, height: 1400 } });
+  try {
+    await ready(page);
+    await expect(playKey(page)).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => frameOf(page), { timeout: 12_000, message: 'the replay moves on from turn 0 by itself' }).toBeGreaterThanOrEqual(1);
+    await expect(playKey(page)).toHaveText('Pause');
+    await playKey(page).click();
+    await expect(playKey(page)).toHaveText('Play');
+    const held = await frameOf(page);
+    await page.waitForTimeout(3_500);
+    expect(await frameOf(page), 'no frame follows a Pause').toBe(held);
+    if (held < digest.turns + 1) {
+      await playKey(page).click();
+      await expect(playKey(page)).toHaveText('Pause');
+      await expect.poll(() => frameOf(page), { timeout: 8_000 }).toBeGreaterThan(held);
+      await playKey(page).click();
+    }
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+for (const viewport of VIEWPORTS) {
+  test(`the run line, Previous turn and Next turn step the saved run frame by frame at ${viewport.width} px`, async ({ browser }) => {
+    const look: Look = viewport.width === 390 ? 'light' : 'dark';
+    const { page, errors, close } = await open(browser, look, { viewport, reducedMotion: 'reduce' });
+    try {
+      await ready(page);
+      const last = digest.turns + 1;
+      const previous = replay(page).getByRole('button', { name: /^Previous turn/ });
+      const next = replay(page).getByRole('button', { name: /^Next turn/ });
+      await expect(runLine(page)).toHaveAttribute('aria-valuetext', 'Verdict');
+      await expect(next).toBeDisabled();
+
+      await previous.click();
+      expect(await frameOf(page)).toBe(last - 1);
+      await expect(runLine(page)).toHaveAttribute('aria-valuetext', `Turn ${digest.turns} of ${digest.turns}`);
+      await next.click();
+      expect(await frameOf(page)).toBe(last);
+
+      // The run line is one tab stop worked by Home, End and the arrow keys.
+      await runLine(page).focus();
+      await page.keyboard.press('Home');
+      expect(await frameOf(page)).toBe(0);
+      await expect(runLine(page)).toHaveAttribute('aria-valuetext', `Turn 0 of ${digest.turns}`);
+      await expect(previous).toBeDisabled();
+      await expect(replay(page).locator('.lp-start')).toContainText(`Both colonies start with the same ${digest.start.people.length} people`);
+      expect(await replay(page).locator('.lp-start .lp-cell').count(), 'turn 0 draws one shared colony').toBe(digest.start.people.length);
+
+      for (let turn = 1; turn <= digest.turns; turn++) {
+        await page.keyboard.press('ArrowRight');
+        expect(await frameOf(page)).toBe(turn);
+        await expect(runLine(page)).toHaveAttribute('aria-valuetext', `Turn ${turn} of ${digest.turns}`);
+        const frame = digest.frames[turn - 1];
+        const sides = replay(page).locator('.lp-side');
+        await expect(sides).toHaveCount(2);
+        for (const index of [0, 1] as const) {
+          const side = sides.nth(index);
+          const want = frame.sides[index];
+          await expect(side.locator('.lp-name')).toContainText(digest.leaders[index].name);
+          await expect(side.locator('.lp-event')).toHaveText(want.event);
+          const decision = side.locator('.lp-decision');
+          await expect(decision).toHaveText(want.decision);
+          expect(await decision.evaluate(el => el.scrollHeight - el.clientHeight), `turn ${turn}: full decision for ${digest.leaders[index].name}`).toBeLessThanOrEqual(1);
+          await expect(side.locator('.lp-outcome')).toHaveText({
+            risky_success: 'RISKY WIN', risky_failure: 'RISKY LOSS', conservative_success: 'SAFE WIN', conservative_failure: 'SAFE LOSS',
+          }[want.outcome] ?? '');
+        }
+        expect(await aliveCells(page), `turn ${turn}: each colony's people alive`).toEqual(frame.sides.map(side => alive(side.people)));
+      }
+      await page.keyboard.press('End');
+      expect(await frameOf(page)).toBe(last);
+      await expect(replay(page).locator('.lp-verdict')).toContainText(`Where they split: turn ${digest.verdict.splitTurn}`);
+      // The two timelines end apart.
+      expect(digest.verdict.population[0]).not.toBe(digest.verdict.population[1]);
+
+      // A press of the slider's track moves it too.
+      await runLine(page).scrollIntoViewIfNeeded();
+      const track = await runLine(page).boundingBox();
+      if (!track) throw new Error('the run line has no box');
+      await page.mouse.click(track.x + 4, track.y + track.height / 2);
+      expect(await frameOf(page)).toBe(0);
+      expect(errors).toEqual([]);
+    } finally {
+      await close();
+    }
+  });
+}
+
+test('under reduced motion the replay rests on the verdict and nothing moves', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'light', { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  try {
+    await ready(page);
+    const last = digest.turns + 1;
+    expect(await frameOf(page)).toBe(last);
+    await page.waitForTimeout(3_000);
+    expect(await frameOf(page)).toBe(last);
+    await expect(playKey(page)).toHaveText('Play');
+    // The replay's head says what the run started from, and the first screen
+    // shows all of it; the controls sit under it, and reaching them moves nothing.
+    await expect(replay(page).getByRole('link', { name: 'Read the whole scenario' })).toBeInViewport({ ratio: 1 });
+    await playKey(page).scrollIntoViewIfNeeded();
+    await expect(playKey(page)).toBeInViewport({ ratio: 1 });
+    await page.waitForTimeout(3_000);
+    expect(await frameOf(page)).toBe(last);
+    await expect(playKey(page)).toHaveText('Play');
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+test('on a fresh server the replay’s link says Open the demo and opens the dashboard', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'dark', { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  try {
+    await ready(page);
+    expect((await page.request.get(`/sessions/${digest.session}`)).status()).toBe(404);
+    const dashboard = page.waitForResponse(response => response.request().isNavigationRequest() && new URL(response.url()).pathname === '/sim');
+    await expect(page.getByRole('link', { name: 'Open this run in the demo' })).toHaveCount(0);
+    await page.getByRole('link', { name: 'Open the demo', exact: true }).click();
+    expect((await dashboard).ok()).toBe(true);
+    await expect(page).toHaveURL(/\/sim$/);
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+for (const control of ['Next turn', 'Turns']) {
+  test(`manual replay control (${control}) before visibility keeps playback paused`, async ({ browser }) => {
+    const { page, close } = await open(browser, 'dark', { viewport: { width: 390, height: 390 } });
+    try {
+      await ready(page);
+      const region = replay(page);
+      expect((await region.boundingBox())?.y).toBeGreaterThanOrEqual(390);
+      await expect(playKey(page)).toHaveText('Play');
+      if (control === 'Next turn') {
+        // Dispatch directly to exercise the control before scrolling, which a pointer click would do first.
+        await region.getByRole('button', { name: control }).dispatchEvent('click');
+      } else {
+        await runLine(page).evaluate((input: HTMLInputElement) => {
+          input.value = '1';
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+      }
+      expect(await frameOf(page)).toBe(1);
+      // At the original height the two timelines can be too tall to reach
+      // the observer's threshold even after a scroll. Make room for both.
+      await page.setViewportSize({ width: 390, height: 2_000 });
+      await expect(region).toBeInViewport({ ratio: 0.25 });
+      await expect(playKey(page)).toHaveText('Play');
+      expect(await frameOf(page)).toBe(1);
+    } finally {
+      await close();
+    }
+  });
+}
+
+/** The count events the hosted server forwarded for one browser, by its user agent. */
+async function forwarded(agent: string): Promise<Array<{ name?: string; url?: string; props?: Record<string, string> }>> {
+  const all = await (await fetch(`${SINK}/received`)).json() as Array<{ body: { name?: string; url?: string; props?: Record<string, string> }; userAgent: string | null }>;
+  return all.filter(event => event.userAgent === agent).map(event => event.body);
+}
+
+for (const look of LOOKS) {
+  for (const viewport of [{ width: 390, height: 844 }, { width: 360, height: 800 }]) {
+    test(`on a first visit the analytics choices bar stands clear of the Run key at ${viewport.width} by ${viewport.height} px, ${look}`, async ({ browser }) => {
+      const { page, errors, close } = await open(browser, look, { base: HOSTED, viewport });
+      try {
+        const bar = page.getByRole('region', { name: 'Analytics choices' });
+        await expect(bar).toBeVisible();
+        const barBox = await bar.boundingBox();
+        const keyBox = await page.getByRole('link', { name: /^Run a what-if in the demo/ }).boundingBox();
+        if (!barBox || !keyBox) throw new Error('the bar or the key has no box');
+        const clear = barBox.y - (keyBox.y + keyBox.height);
+        test.info().annotations.push({ type: 'clearance', description: `${viewport.width} by ${viewport.height}, ${look}: the key's bottom stands ${Math.round(clear)} px above the bar` });
+        // The floor holds at 390 by 844; at 360 by 800 the clearance is measured and reported.
+        if (viewport.width === 390) expect(clear, 'the key’s bottom stands 16 px or more above the bar').toBeGreaterThanOrEqual(16);
+        expect(errors).toEqual([]);
+      } finally {
+        await close();
+      }
+    });
+  }
+}
+
+test('the key, Copy, the replay and the look switch send their fixed events as the landing page’s', async ({ browser }) => {
+  const agent = `paracosm-landing-e2e/${Math.random().toString(36).slice(2, 10)}`;
+  // A tall window keeps the replay's keys above the analytics choices bar, which stays up unanswered so the count runs.
+  const { page, errors, close } = await open(browser, 'dark', {
+    base: HOSTED,
+    viewport: { width: 1440, height: 1400 },
+    userAgent: agent,
+    beforeGoto: page => page.addInitScript(() => {
+      const digest = crypto.subtle.digest.bind(crypto.subtle);
+      const consentGate = new Promise<void>(resolve => {
+        document.addEventListener('release-consent-digest', () => resolve(), { once: true });
+      });
+      crypto.subtle.digest = async (algorithm, data) => {
+        await consentGate;
+        return digest(algorithm, data);
+      };
+    }),
+  });
+  try {
+    await ready(page);
+    await expect(playKey(page)).toHaveText('Pause');
+    await expect(page.getByRole('region', { name: 'Analytics choices' })).toBeHidden();
+    expect(await forwarded(agent)).toEqual([]);
+    await page.evaluate(() => document.dispatchEvent(new Event('release-consent-digest')));
+    await expect.poll(async () => (await forwarded(agent)).some(event => event.name === 'lp_replay' && event.props?.action === 'auto_start'), { timeout: 12_000 }).toBe(true);
+    await playKey(page).click();
+    await page.locator('.lp-install-field').hover();
+    await page.getByRole('button', { name: 'Copy the install command' }).click();
+    await expect(page.locator('.lp-copy-status')).not.toBeEmpty();
+    const copyResult = (await page.locator('.lp-copy-status').textContent())?.trim();
+    await page.getByRole('button', { name: 'Switch to the light look' }).click();
+    await expect(page.getByRole('button', { name: 'Switch to the dark look' })).toBeVisible();
+    await page.getByRole('link', { name: /^Run a what-if in the demo/ }).click();
+    await expect(page).toHaveURL(/\/sim$/);
+
+    const pause = expect.objectContaining({ name: 'lp_replay', props: { action: 'pause', motion: 'full' } });
+    await expect.poll(() => forwarded(agent), { timeout: 10_000 }).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'lp_copy' }),
+      expect.objectContaining({ name: 'lp_demo_open' }),
+      expect.objectContaining({ name: 'lp_look' }),
+      pause,
+    ]));
+    const events = await forwarded(agent);
+    const landing = events.filter(event => event.name?.startsWith('lp_'));
+    for (const event of landing) expect(event.url, `${event.name} counts as the landing page`).toBe('https://paracosm.agentos.sh/');
+    expect(landing).toContainEqual(pause);
+    expect(landing).toContainEqual(expect.objectContaining({ name: 'lp_look', props: { to: 'light' } }));
+    expect(landing).toContainEqual(expect.objectContaining({ name: 'lp_demo_open', props: { from: 'hero', state: 'unknown' } }));
+    const copy = landing.find(event => event.name === 'lp_copy');
+    expect(copy?.props?.what).toBe('install');
+    expect(copy?.props?.result).toBe(copyResult === 'The line was copied.' ? 'copied' : 'refused');
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+test('the replay’s start is counted when the analytics choices arrive after it starts', async ({ browser }) => {
+  const agent = `paracosm-landing-e2e/${Math.random().toString(36).slice(2, 10)}`;
+  // Hold the consent bar's script back, as a slow network can, until the
+  // replay has started by itself. The page cannot reach its load event
+  // meanwhile, so it is opened at its first byte.
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const { page, errors, close } = await open(browser, 'dark', {
+    base: HOSTED,
+    viewport: { width: 1440, height: 1400 },
+    userAgent: agent,
+    waitUntil: 'commit',
+    beforeGoto: page => page.route('**/brand/consent/consent.js*', async route => {
+      await held;
+      await route.continue();
+    }),
+  });
+  try {
+    await ready(page);
+    await expect(playKey(page)).toHaveText('Pause');
+    expect(await page.evaluate(() => 'paracosmConsent' in window), 'the bar’s script has not run yet').toBe(false);
+    expect(await forwarded(agent)).toEqual([]);
+    release();
+    await expect(page.getByRole('region', { name: 'Analytics choices' })).toBeVisible();
+    await expect.poll(async () => (await forwarded(agent)).filter(event => event.name === 'lp_replay' && event.props?.action === 'auto_start'), { timeout: 12_000 })
+      .toEqual([expect.objectContaining({ url: 'https://paracosm.agentos.sh/', props: { action: 'auto_start', motion: 'full' } })]);
+    expect(errors).toEqual([]);
+  } finally {
+    release();
+    await close();
+  }
+});
+
+for (const viewport of VIEWPORTS) {
+  test(`a brief whose first word outruns the head's lines shows the start of that word, cut with an ellipsis, at ${viewport.width} px`, async ({ browser }) => {
+    expect(LONG_TOKEN.length).toBe(300);
+    expect(LONG_TOKEN).not.toMatch(/\s/);
+    const { page, errors, close } = await open(browser, 'dark', {
+      viewport,
+      reducedMotion: 'reduce',
+      beforeGoto: page => page.route('**/landing-replay.json', route => route.fulfill({ json: { ...digest, input: { kind: 'brief', text: TOKEN_BRIEF } } })),
+    });
+    try {
+      await ready(page);
+      await fontsSettled(page);
+      const text = replay(page).locator('.lp-prompt-text');
+      const shown = (await text.locator('.lp-prompt-cut').textContent()) ?? '';
+      expect(shown.startsWith('“') && shown.endsWith('…”'), `the brief is quoted and cut: ${shown}`).toBe(true);
+      const start = shown.slice(1, -2);
+      expect(start.length, 'the head shows the start of the first word, not an ellipsis alone').toBeGreaterThan(20);
+      expect(LONG_TOKEN.startsWith(start), 'the start is the first word’s own characters').toBe(true);
+      expect(await promptLines(page)).toBeLessThanOrEqual(viewport.width === 390 ? 3 : 2);
+      await expect(text).toHaveAttribute('title', TOKEN_BRIEF);
+      expect(await replay(page).ariaSnapshot(), 'a screen reader reads the whole brief').toContain(TOKEN_BRIEF);
+      expect(errors, 'no page error').toEqual([]);
+    } finally {
+      await close();
+    }
+  });
+}
+
+test('Read the whole scenario opens the run’s scenario in the demo and counts as the landing page’s', async ({ browser }) => {
+  const agent = `paracosm-landing-e2e/${Math.random().toString(36).slice(2, 10)}`;
+  const { page, errors, close } = await open(browser, 'dark', { base: HOSTED, viewport: { width: 1440, height: 1400 }, userAgent: agent, reducedMotion: 'reduce' });
+  try {
+    await ready(page);
+    // The bar stays up unanswered, so the count runs.
+    await expect(page.getByRole('region', { name: 'Analytics choices' })).toBeVisible();
+    const link = replay(page).getByRole('link', { name: 'Read the whole scenario' });
+    await expect(link).toHaveAttribute('data-lp-demo', 'replay_scenario');
+    expect(await link.getAttribute('href')).toBe(await page.locator('.lp-open').getAttribute('href'));
+    const dashboard = page.waitForResponse(response => response.request().isNavigationRequest() && new URL(response.url()).pathname === '/sim');
+    await link.click();
+    expect((await dashboard).ok()).toBe(true);
+    await expect(page).toHaveURL(/\/sim(\?|$)/);
+    await expect.poll(() => forwarded(agent), { timeout: 10_000 }).toContainEqual(
+      expect.objectContaining({ name: 'lp_demo_open', url: 'https://paracosm.agentos.sh/', props: { from: 'replay_scenario', state: 'unknown' } }),
+    );
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+test('a missing or failed saved run: the page says so and the rest of the first screen works', async ({ browser }) => {
+  const missing = await open(browser, 'dark', {
+    beforeGoto: page => page.route('**/landing-replay.json', route => route.fulfill({ status: 404, contentType: 'text/plain', body: 'No saved run ships with this copy.' })),
+  });
+  try {
+    const { page } = missing;
+    await expect(replay(page)).toHaveAttribute('data-state', 'empty');
+    await expect(replay(page).locator('.lp-replay-problem')).toHaveText('This copy ships without the saved run. Start a run of your own in the demo.');
+    await expect(replay(page).getByRole('link', { name: 'Start a run of your own in the demo' })).toHaveAttribute('href', '/sim');
+    await expect(replay(page).locator('.lp-controls')).toBeHidden();
+    await page.locator('.lp-install-field').hover();
+    await page.getByRole('button', { name: 'Copy the install command' }).click();
+    await expect(page.locator('.lp-copy-status')).not.toBeEmpty();
+    await page.getByRole('button', { name: 'Switch to the light look' }).click();
+    await expect(page.locator('html')).toHaveClass(/\blight\b/);
+    await expect(page.getByRole('link', { name: /^Run a what-if in the demo/ })).toHaveAttribute('href', '/sim');
+    expect(missing.errors).toEqual([]);
+  } finally {
+    await missing.close();
+  }
+
+  let failing = true;
+  const failed = await open(browser, 'dark', {
+    beforeGoto: page => page.route('**/landing-replay.json', route => failing
+      ? route.fulfill({ status: 503, contentType: 'text/plain', body: 'unavailable' })
+      : route.continue()),
+  });
+  try {
+    const { page } = failed;
+    await expect(replay(page)).toHaveAttribute('data-state', 'error');
+    await expect(replay(page).locator('.lp-problem-line')).toHaveText('The saved run did not load.');
+    failing = false;
+    await replay(page).getByRole('button', { name: 'Try again' }).click();
+    await ready(page);
+    await expect(replay(page).locator('.lp-replay-problem')).toBeHidden();
+    await expect(replay(page).locator('.lp-controls')).toBeVisible();
+    expect(failed.errors).toEqual([]);
+  } finally {
+    await failed.close();
+  }
+});
+
+for (const viewport of VIEWPORTS) {
+  test(`keyboard focus moves through the first screen in the order it is shown at ${viewport.width} px`, async ({ browser }) => {
+    const { page, errors, close } = await open(browser, 'dark', { viewport, reducedMotion: 'reduce' });
+    try {
+      await ready(page);
+      await page.getByRole('link', { name: /^Run a what-if in the demo/ }).focus();
+      const stops: Array<{ name: string; top: number }> = [];
+      for (let press = 0; press < 20; press++) {
+        await page.keyboard.press('Tab');
+        const stop = await page.evaluate(() => {
+          const focused = document.activeElement as HTMLElement | null;
+          if (!focused || !focused.closest('.lp-col')) return null;
+          return {
+            name: focused.getAttribute('aria-label') || focused.textContent?.trim() || focused.tagName,
+            top: Math.round(focused.getBoundingClientRect().top + window.scrollY),
+          };
+        });
+        if (!stop) break;
+        stops.push(stop);
+      }
+      const names = stops.map(stop => stop.name);
+      expect(names.slice(0, 3)).toEqual(['Star on GitHub', 'Install command', 'Copy the install command']);
+      expect(names).toEqual(expect.arrayContaining(['Paracosm on npm', 'Play', 'Turns']));
+      // Keys that share a row may sit a few pixels apart; a key shown higher
+      // up the page than the one before it moves focus backwards.
+      for (let i = 1; i < stops.length; i++) {
+        expect(stops[i].top, `${stops[i].name} is shown after ${stops[i - 1].name}`).toBeGreaterThanOrEqual(stops[i - 1].top - 24);
+      }
+      expect(errors).toEqual([]);
+    } finally {
+      await close();
+    }
+  });
+}
+
+// Review findings on the nameplate mark (pull request #381).
+test('the nameplate mark has a size in a browser without the cap unit', async ({ request }) => {
+  // Safari before 17.2 drops both cap declarations; with nothing before them
+  // the inline SVG fell back to its default replaced size and stretched the row.
+  const sheet = await request.get(`${BASE}/brand/landing.css`);
+  expect(sheet.status(), 'the server sends the landing stylesheet the page links').toBe(200);
+  expect(sheet.headers()['content-type']).toContain('text/css');
+  const css = await sheet.text();
+  const rule = css.match(/\.lp-hero-mark\s*\{([^}]*)\}/);
+  expect(rule, 'the stylesheet sizes the nameplate mark').not.toBeNull();
+  const declarations = rule![1].replace(/\/\*[\s\S]*?\*\//g, '').split(';').map(part => part.trim()).filter(Boolean);
+  const firstWidth = declarations.findIndex(part => /^width\s*:/.test(part));
+  const firstHeight = declarations.findIndex(part => /^height\s*:/.test(part));
+  expect(declarations[firstWidth], 'a width in em comes before the cap width').toMatch(/^width\s*:\s*[\d.]+em$/);
+  expect(declarations[firstHeight], 'a height in em comes before the cap height').toMatch(/^height\s*:\s*[\d.]+em$/);
+  expect(declarations.slice(firstWidth + 1).some(part => /^width\s*:\s*1cap$/.test(part))).toBe(true);
+  expect(declarations.slice(firstHeight + 1).some(part => /^height\s*:\s*1cap$/.test(part))).toBe(true);
+});
+
+test('a refused copy says so, leaves the row under it clickable and clears by itself', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'dark', {
+    viewport: { width: 1440, height: 900 },
+    reducedMotion: 'reduce',
+    beforeGoto: async (p) => {
+      await p.addInitScript(() => {
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: { writeText: () => Promise.reject(new Error('refused')) },
+        });
+      });
+    },
+  });
+  try {
+    const field = page.locator('.lp-install-field');
+    await field.hover();
+    await page.locator('.lp-copy').click();
+    const note = page.locator('.lp-copy-status');
+    await expect(note).toHaveText('The browser did not copy the line. Select it and copy it.');
+    const link = page.locator('.lp-trust a').first();
+    const box = (await link.boundingBox())!;
+    const hit = await page.evaluate(([x, y]) => {
+      const element = document.elementFromPoint(x, y);
+      return element ? (element.closest('a') ? 'link' : element.className || element.tagName) : null;
+    }, [box.x + box.width / 2, box.y + box.height / 2]);
+    expect(hit, 'the row under the install line takes the click while the note shows').toBe('link');
+    await expect(note).toBeEmpty({ timeout: 10_000 });
+    await expect(note).not.toHaveClass(/lp-refused/);
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});

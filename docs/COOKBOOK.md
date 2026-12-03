@@ -61,6 +61,17 @@ const wm = await WorldModel.fromPrompt(
 
 The full input recorded by the runner: [`output/cookbook/01-input-fromPrompt.json`](../output/cookbook/01-input-fromPrompt.json)
 
+### A seed that is a URL
+
+`WorldModel.fromPrompt({ seedText: '', sourceUrl })` compiles from a page, and `runMany(new URL(...))` and `run(new URL(...))` send exactly that. The compiler reads the page first and writes the draft from its text:
+
+- The page is read once: through Firecrawl when a Firecrawl key is set, else by a plain fetch of a public address that ends after 15 seconds and 2 MiB. The seed extraction reads the same text.
+- The first 50,000 characters of the page are the draft's seed, the most a pasted seed holds.
+- A page that cannot be read (a refused address, a status outside 2xx, a timeout) or that holds no text ends the compile with an error that names the URL. No model call is made.
+- `readSeedUrl` in `fromPrompt`'s options (its second argument) reads the page in place of the compiler's own reader, for a caller that already holds it.
+
+A `seedText` given with a `sourceUrl` is the draft's seed as written; the page is then read for the seed extraction alone, and when it cannot be read the extraction reads the `seedText`.
+
 ### Output (excerpt)
 
 The compiled `ScenarioPackage` minus its function hooks. The runner persists this minus-hooks JSON because a `ScenarioPackage` includes `progressionHook`, `directorPromptHook`, etc., which are functions and don't serialize.
@@ -210,6 +221,22 @@ Three structured-output `LeaderConfig` objects with HEXACO bounds enforced via Z
 
 Full actors: [`output/cookbook/02-output-actors.json`](../output/cookbook/02-output-actors.json).
 
+### Writing your own leader input
+
+Use `instructions` for orders you want the commander to receive verbatim. Leave the field out or blank to let Paracosm fill it from the name, archetype, temperament and traits. For example, pass either of these objects as the `actor` in `WorldModel.simulate`.
+
+```ts
+const leader = {
+  name: 'Aria Chen',
+  archetype: 'The Visionary',
+  unit: 'Colony Alpha',
+  hexaco: { openness: 0.95, conscientiousness: 0.35, extraversion: 0.85,
+            agreeableness: 0.55, emotionality: 0.30, honestyHumility: 0.65 },
+};
+const written = { ...leader, instructions: '  Keep the reserve.\nWait.  ' };
+const filledAtLaunch = { ...leader, description: 'Check the stores.' };
+```
+
 ### Output: artifacts (excerpt for Marin Kade)
 
 ```json
@@ -357,17 +384,25 @@ For non-SSE consumers (curl, Python integrations, third-party dashboards) the se
 ```bash
 PARACOSM_ENABLE_SIMULATE_ENDPOINT=true paracosm dashboard
 
-curl -X POST http://localhost:3456/simulate \
+jq -n --slurpfile scenario ./my-world.json '{
+  scenario: $scenario[0],
+  leader: {
+    name: "Aria Chen",
+    archetype: "The Visionary",
+    unit: "Colony Alpha",
+    hexaco: { openness: 0.95, conscientiousness: 0.35, extraversion: 0.85,
+              agreeableness: 0.55, emotionality: 0.30, honestyHumility: 0.65 },
+    description: "Check the stores."
+  },
+  options: { maxTurns: 2, seed: 7, captureSnapshots: false, provider: "openai", costPreset: "economy" }
+}' | curl -X POST http://localhost:3456/simulate \
   -H 'Content-Type: application/json' \
-  -H 'X-OpenAI-Key: sk-...' \
-  -d '{
-    "scenario": { ... },
-    "leader": { ... },
-    "options": { "maxTurns": 2, "seed": 7, "captureSnapshots": false, "provider": "openai", "costPreset": "economy" }
-  }'
+  --data-binary @-
 ```
 
-The runner calls this in-process: it boots `createMarsServer({ env })` on a random port, fetches against `localhost:<port>/simulate`, then closes the server. Full request: [`output/cookbook/05-input-http-simulate.json`](../output/cookbook/05-input-http-simulate.json).
+This request uses a local server with a provider key configured. The `leader` omits `instructions`, so the engine fills the orders using the supplied description and traits. Add `instructions` to send your own orders. On hosted requests paid by the host, `/simulate` limits written orders to 400 UTF-16 code units.
+
+The runner that produced the response below calls the endpoint in-process: it boots `createMarsServer({ env })` on a random port, fetches against `localhost:<port>/simulate`, then closes the server. Full request: [`output/cookbook/05-input-http-simulate.json`](../output/cookbook/05-input-http-simulate.json).
 
 ### Response (real captured)
 
@@ -405,7 +440,7 @@ Full response: [`output/cookbook/05-output-http-simulate.json`](../output/cookbo
 
 ## 6. `wm.intervene`
 
-Digital-twin pattern: model a single subject under a counterfactual intervention. The artifact's `subject` and `intervention` fields carry the inputs for downstream consumers (LangGraph-style pipelines populate them from their own flow).
+Digital-twin pattern: model a single subject under a counterfactual intervention. The run applies both: its departments, its actor and its Event Director read them in their prompts, and the artifact's `subject` and `intervention` fields record them for downstream consumers.
 
 ### Input
 
@@ -474,7 +509,7 @@ Both `subject` and `intervention` carry through verbatim. Full output: [`output/
 
 ### What just happened
 
-`wm.intervene` is sugar over `wm.simulate` that names the digital-twin pattern in the call site. Turn-loop mode stashes both fields verbatim without semantic consumption; external batch-trajectory executors (LangGraph-style pipelines) populate them from their own flow. The artifact is still a universal `RunArtifact` validated against the same Zod shape every other entry point produces.
+`wm.intervene` is `wm.simulate` with a subject and an intervention, named for the digital-twin pattern at the call site. The turn loop prints both in one block that each department's system text, each decision request and each Event Director prompt carry (a decision prompt whose session already holds the block names them in one line), and the first played turn's department prompts open with one sentence naming them; the run's start (the actor's system text, its opening message and the promotions) reads neither. The artifact records both verbatim, and `scenarioExtensions.paracosmInternal.twinContext` holds the block the models were sent. The output above was captured before the run applied them; it shows the fields the artifact records. The artifact is still a universal `RunArtifact` validated against the same Zod shape every other entry point produces.
 
 ---
 
@@ -501,6 +536,12 @@ const manifest = await wm.batch({
 ```
 
 Full input: [`output/cookbook/07-input-batch-config.json`](../output/cookbook/07-input-batch-config.json).
+
+### Limit: a batch run cannot be forked
+
+`BatchConfig` has no `captureSnapshots` option, so a run `wm.batch` returns holds no per-turn snapshots and `wm.forkFromArtifact` refuses it. This covers every run of more than six leaders made from code: `runMany` and `wm.quickstart` take 2 to 6 leaders, and the recipe above six is `generateQuickstartActors` followed by `wm.batch`. To branch one of those leaders, run that leader again with `wm.simulate({ actor, captureSnapshots: true, ... })` and fork the artifact it returns.
+
+`generateQuickstartActors(scenario, count)` returns `count` leaders or throws. A model that answers with fewer is asked again for the missing ones, at most twice more; when it still falls short, or one of those later calls fails, the call throws `QuickstartActorShortfallError`, whose `asked` and `got` hold the two counts, and `wm.quickstart` and `runMany` throw the same error.
 
 ### Output (real captured)
 
@@ -788,7 +829,7 @@ const result = await wm.simulate({
 
 The static method validated the JSON against `ScenarioPackageSchema` and rebuilt the in-memory hooks from cached source text on the package. Validation failure throws synchronously with the same Zod error shape as `compileScenario`. Because hooks are restored from text, the model is portable across processes — you can compile on one machine, ship the JSON, and run on another with no behavioral drift.
 
-This is also the path the dashboard's Studio tab uses when a user drops a `.json` save file: parse, hand to `fromJson`, present.
+Open Studio from More to inspect a run artifact. To open a dashboard run saved as JSON, use Studio's **Open a run file** or drop the file anywhere on the dashboard.
 
 ---
 
@@ -798,9 +839,9 @@ A saved `.json` run can be turned into a shareable URL that auto-fetches the fil
 
 Four surfaces produce these links from inside the dashboard so you don't have to construct them by hand:
 
-- **TopBar ⋯ menu → Share viz link** — appears whenever the current run has a server-stored session id (either the sim just finished and `sim_saved` landed, or the dashboard is replaying a previously-shared link). Copies `paracosm.agentos.sh/sim?replay=<sessionId>&tab=viz`.
-- **Run detail drawer → Share viz link** — Library → Open on a run whose session was linked when it was saved. Same URL shape.
-- **Quickstart actor card → Copy viz share link** — per-actor button on the [Quickstart results](../src/dashboard/src/components/quickstart/QuickstartResults.tsx) panel. Same URL shape, different invocation point.
+- **Share viz link** in the header's run actions menu, while the open run has a saved replay. Copies `paracosm.agentos.sh/sim?replay=<sessionId>&tab=viz`.
+- **Share viz link** in the run detail drawer. Open Library from More, then open a run with a linked replay.
+- **Copy viz share link** on a leader's [results card](../src/dashboard/src/components/quickstart/QuickstartResults.tsx) in Run.
 - **Library card → Share**: on a run whose session was linked when it was saved. Same URL shape.
 
 Every route goes through the public `/sessions/:id/replay` SSE endpoint, so the viewer streams the stored run live; the recipient does not need to download a `.json` first. Anyone who has the link and can reach the dashboard that made it can watch the run; a link made on a dashboard served at `localhost` opens only on that computer. Every one of these keys shows the link in a field after the press, with whether it was copied and who can open it; when the browser refuses the clipboard or does not answer within three seconds, the note says so and the link stays in the field to copy by hand. The `?load=` URL shape below is the fallback for runs that exist as a static remote JSON instead of a server session.

@@ -22,6 +22,8 @@
  * The real `fetch` is put back however the run ends.
  */
 
+import { readWireMessages } from '../../runtime/helpers/stub-openai-transport.js';
+
 export type WireProvider = 'openai' | 'anthropic' | 'openrouter' | 'other';
 
 /** One request the stub received. */
@@ -36,12 +38,14 @@ export interface WireCall {
   key?: string;
   /** Every string in its JSON body, one a line: the system text, the messages, the instructions. */
   text: string;
+  system: string;
+  lastUser: string;
   /** True when the body asks for a stream. */
   stream: boolean;
 }
 
-/** Writes the text a completion request is answered with, or undefined for the 400. */
-export type WireReply = (call: WireCall) => string | undefined;
+/** Supplies completion text, a full provider reply, or undefined for the default 400. */
+export type WireReply = (call: WireCall) => string | Response | undefined;
 
 /** The message every model call is answered with. */
 export const OVERLOADED = 'The stub model is overloaded.';
@@ -103,7 +107,7 @@ function openAiCompletion(call: WireCall, text: string): Response {
 
 /** A message carrying `text`, whole or as a stream, as Anthropic sends one. */
 function anthropicMessage(call: WireCall, text: string): Response {
-  const model = call.model ?? 'claude-sonnet-4-6';
+  const model = call.model ?? 'claude-sonnet-5-5';
   const head = { id: 'msg-wire', type: 'message', role: 'assistant', model };
   if (!call.stream) {
     return json({
@@ -135,10 +139,12 @@ function answer(call: WireCall, reply: WireReply | undefined, anthropicReply: Wi
   }
   if (call.provider === 'anthropic') {
     const message = anthropicReply?.(call);
+    if (message instanceof Response) return message;
     if (message !== undefined) return anthropicMessage(call, message);
     return json({ type: 'error', error: { type: 'invalid_request_error', message: OVERLOADED } }, 400);
   }
   const text = call.provider === 'openai' ? reply?.(call) : undefined;
+  if (text instanceof Response) return text;
   if (text !== undefined) return openAiCompletion(call, text);
   return json({ error: { message: OVERLOADED, type: 'invalid_request_error', code: null } }, 400);
 }
@@ -167,6 +173,7 @@ export async function withProviderWire<T>(run: (calls: WireCall[]) => Promise<T>
     }
     const strings: string[] = [];
     stringsOf(body, strings);
+    const { system, lastUser } = readWireMessages(body);
     const call: WireCall = {
       provider,
       url,
@@ -174,6 +181,8 @@ export async function withProviderWire<T>(run: (calls: WireCall[]) => Promise<T>
       model: typeof body.model === 'string' ? body.model : undefined,
       key: keyOf(provider, headers),
       text: strings.join('\n'),
+      system,
+      lastUser,
       stream: body.stream === true,
     };
     calls.push(call);

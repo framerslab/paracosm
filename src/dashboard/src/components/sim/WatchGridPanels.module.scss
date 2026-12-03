@@ -1,0 +1,191 @@
+// The living field has one frame and keeps the grid's own palette.
+.pair {
+  --watch-colony-phone: calc(5 * var(--frame-target-size));
+  --watch-colony-desktop: calc(5 * var(--frame-row-height));
+  --watch-colony-wide: calc(3 * var(--frame-skip-width) / 2);
+  --watch-colony-height: var(--watch-colony-phone);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--frame-gap);
+  flex: 0 0 auto;
+  min-width: 0;
+
+  @media (width <= 320px) {
+    --watch-colony-height: var(--frame-skip-width);
+  }
+  @media (width >= 600px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  @media (width >= 1100px) {
+    --watch-colony-height: var(--watch-colony-desktop);
+  }
+  @media (width >= 1440px) {
+    --watch-colony-height: var(--watch-colony-wide);
+
+    &[data-final='true'] {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--frame-gap);
+  min-width: 0;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-block-size: var(--watch-colony-height);
+  border: var(--frame-rule-width) solid var(--edge-control);
+  background: var(--bg-deep);
+
+  > div[data-testid^='living-colony-grid-'] {
+    min-height: 0;
+    padding: 0;
+    gap: 0;
+  }
+  div[data-testid^='living-colony-field-'] {
+    min-block-size: calc(var(--watch-colony-height) - var(--frame-target-size) - 2 * var(--frame-rule-width));
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+.heading, .placeSwitch, .legend {
+  grid-column: 1 / -1;
+}
+
+.heading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--frame-gap);
+}
+
+.panelHead, .legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--frame-gap);
+  padding-inline: var(--frame-gap);
+}
+
+.leaderKey, .panelActions > * {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--frame-target-size);
+  color: var(--text-1);
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: var(--focus-ring-width);
+  cursor: pointer;
+}
+
+.panelActions {
+  display: flex;
+  gap: var(--frame-gap);
+
+  > * { font: 400 var(--font-read)/1.4 var(--sans); }
+}
+
+.legend {
+  color: var(--forge-quiet);
+
+  span[aria-hidden='true'] { color: var(--text-1); }
+}
+
+// From 3 leaders: the track keeps to the tab's width and scrolls its
+// panels sideways inside itself.
+.track {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 100%;
+  background: var(--bg-deep);
+}
+
+.placeSwitch {
+  background: var(--bg-deep);
+  border-block-end: var(--frame-rule-width) solid var(--edge-control);
+}
+
+.placeKey {
+  min-block-size: var(--frame-target-size);
+  min-inline-size: var(--frame-target-size);
+  padding-inline: var(--frame-gap);
+  border-block-end: var(--frame-rule-width) solid transparent;
+  color: var(--text-1);
+  font: 600 var(--font-read)/1.4 var(--sans);
+  cursor: pointer;
+  white-space: nowrap;
+
+  .placeFigure { font-family: var(--mono); }
+  &:hover { background: var(--bg-panel); }
+  &:active { background: var(--bg-card); }
+  &[aria-selected='true'] { border-block-end-color: var(--amber); }
+  &:focus-visible {
+    outline: var(--frame-rule-width) solid var(--amber);
+    outline-offset: calc(-1 * var(--frame-rule-width));
+  }
+}
+
+// Keep the data and interaction of the grid's strip and field. Its drawing
+// still reads each colony's palette, while the surrounding UI reads in ink.
+.pair .panel {
+  --watch-grid-label-size: var(--font-read);
+  --viz-read-size: var(--watch-grid-label-size);
+  --watch-grid-ink: var(--text-1);
+  --watch-grid-quiet: var(--forge-quiet);
+
+  [style*='--side-color:'] { --side-color: var(--text-1) !important; }
+  [style*='--age-bg:']:not([style*='--age-bg: transparent']) { --age-bg: var(--edge-control) !important; }
+  button[aria-label^='Spotlight:'] {
+    border-color: var(--edge-control) !important;
+    min-block-size: var(--frame-target-size);
+    font-family: var(--sans) !important;
+    line-height: 1.4;
+
+    > span:last-child { color: var(--forge-quiet) !important; }
+    > span[aria-hidden='true'] { color: var(--text-1) !important; }
+  }
+
+  button[aria-label$=' roster'] {
+    --btn-color: var(--text-1) !important;
+    --btn-border: var(--edge-control) !important;
+    inline-size: var(--frame-target-size);
+    block-size: var(--frame-target-size);
+  }
+
+  div[data-testid^='living-colony-field-'] {
+    order: 0;
+    --tint-color: var(--bg-deep) !important;
+    --wrap-border: var(--edge-control) !important;
+  }
+}
+
+
+.placeRow > button {
+  flex: 1 0 auto;
+}
+
+@media (width < 600px) {
+  .pair[data-watch-place='1'] .column[data-place='2'],
+  .pair[data-watch-place='2'] .column[data-place='1'] {
+    display: none;
+  }
+}
+
+@media (width >= 600px) {
+  .placeSwitch {
+    display: none;
+  }
+}
+
+.failed {
+  display: flex;
+  align-items: center;
+  gap: var(--frame-gap);
+}

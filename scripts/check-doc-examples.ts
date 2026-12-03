@@ -1,7 +1,7 @@
 #!/usr/bin/env npx tsx
 /**
- * Extract every TypeScript code-block from `landing.html` and
- * type-check each against the local paracosm package.
+ * Type-check TypeScript examples from the landing page and Quickstart
+ * against the local paracosm package.
  *
  * Catches doc/code drift before publish: if a public-facing example
  * imports from a removed subpath, calls a renamed method, or uses an
@@ -13,6 +13,7 @@ import { readFileSync, mkdirSync, writeFileSync, readdirSync, existsSync, rmSync
 import { execSync } from 'node:child_process';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { renderTsRecipe } from '../src/dashboard/src/components/quickstart/view-as-code.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '..');
@@ -23,9 +24,10 @@ if (existsSync(`${SANDBOX}/wrapped`)) rmSync(`${SANDBOX}/wrapped`, { recursive: 
 mkdirSync(SANDBOX, { recursive: true });
 mkdirSync(`${SANDBOX}/wrapped`, { recursive: true });
 
-// ── Step 1: pull every code-body from landing.html ────────────────────
+// ── Step 1: pull every code pane from landing.html ────────────────────
+// Each example stands in `<pre class="lp-code-body" id="…-code"><code>…</code></pre>`.
 const landingHtml = readFileSync(`${REPO_ROOT}/src/dashboard/landing.html`, 'utf8');
-const landingRe = /<div[^>]*class="code-body"[^>]*id="([a-z0-9-]+-code)"[^>]*>([\s\S]*?)<\/div>/g;
+const landingRe = /<pre[^>]*class="lp-code-body"[^>]*id="([a-z0-9-]+-code)"[^>]*><code>([\s\S]*?)<\/code><\/pre>/g;
 const blocks: { id: string; text: string }[] = [];
 let m: RegExpExecArray | null;
 while ((m = landingRe.exec(landingHtml)) !== null) {
@@ -37,6 +39,11 @@ while ((m = landingRe.exec(landingHtml)) !== null) {
     .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ');
   blocks.push({ id, text: text.trim() });
 }
+// A page whose markup the pattern no longer finds would check nothing and pass.
+if (blocks.length === 0) {
+  console.error('check-doc-examples: found no code pane in src/dashboard/landing.html; update the pattern to the page\'s markup.');
+  process.exit(1);
+}
 
 // ── Step 2: filter to TypeScript blocks (skip shell, JSON, etc.) ───────
 // A block is TS only when it has a real `import ... from '...'` line OR
@@ -46,6 +53,14 @@ const tsBlocks = blocks.filter((b) => {
   const hasImportFrom = /^\s*import\b[\s\S]*?from\s+['"]/m.test(b.text);
   const hasMethodCall = /\bWorldModel\.|\.simulate\(|\.intervene\(|\brunMany\(|\brun\(/.test(b.text);
   return hasImportFrom || hasMethodCall;
+});
+
+tsBlocks.push({
+  id: 'quickstart-24-leaders',
+  text: renderTsRecipe({
+    seedText: 'A coastal council must keep its ferry running through a winter fuel shortage. '.repeat(4),
+    actorCount: 24,
+  }),
 });
 
 // Step 3: stubs for placeholder identifiers used in docs
@@ -73,7 +88,7 @@ for (const b of tsBlocks) {
     .filter((l) => !l.includes(`with { type: 'json' }`));
   const body = lines.filter((l) => !l.trim().startsWith('import ')).join('\n');
   const wrapped = [
-    `// Auto-wrapped from landing.html#${b.id}`,
+    `// Auto-wrapped example ${b.id}`,
     ...imports,
     STUBS,
     '',

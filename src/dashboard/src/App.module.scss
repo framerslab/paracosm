@@ -12,10 +12,34 @@
   color: var(--text-1);
 }
 
+.page {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  overflow: auto;
+}
+
 .main {
+  flex: 0 0 100%;
+  overflow: hidden;
   background: var(--bg-deep);
   display: flex;
   flex-direction: column;
+}
+
+// On a short Viz screen the replay chrome, panel and footer share the
+// dashboard scroll. The grid can use the full window as it scrolls past.
+@media (max-height: 500px) {
+  .vizShortScroll {
+    overflow-y: auto;
+
+    .page,
+    .main {
+      flex: 1 0 auto;
+      overflow: visible;
+    }
+  }
 }
 
 .chatSurfaceHidden { display: none; }

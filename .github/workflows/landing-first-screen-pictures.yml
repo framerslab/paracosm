@@ -1,0 +1,109 @@
+name: Landing first screen pictures
+
+on:
+  pull_request:
+    paths:
+      - src/dashboard/landing.html
+      - assets/landing.css
+      - assets/landing-replay.js
+      - assets/landing-sections.js
+      - src/server/site-pages.ts
+      - src/dashboard/src/landing/**
+      - tests-e2e/specs/landing-first-screen-pictures.spec.ts
+      - tests-e2e/specs/landing-full-page-pictures.spec.ts
+      - .github/workflows/landing-first-screen-pictures.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: landing-first-screen-pictures-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    name: Capture (${{ matrix.phase }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        phase: [before, after]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: matrix.phase == 'before'
+        with:
+          path: before
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: Copy the same capture specs to the before checkout
+        if: matrix.phase == 'before'
+        run: cp tests-e2e/specs/landing-first-screen-pictures.spec.ts tests-e2e/specs/landing-full-page-pictures.spec.ts before/tests-e2e/specs/
+      - name: Capture the landing page's first screen and the whole page
+        working-directory: ${{ matrix.phase == 'before' && 'before' || '.' }}
+        env:
+          LANDING_CAPTURE: ${{ matrix.phase }}
+        run: |
+          npm ci
+          npm ci --prefix src/dashboard
+          npx playwright install --with-deps chromium
+          npx playwright test tests-e2e/specs/landing-first-screen-pictures.spec.ts tests-e2e/specs/landing-full-page-pictures.spec.ts --project=chromium-desktop
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: landing-first-screen-${{ matrix.phase }}
+          path: ${{ matrix.phase == 'before' && 'before/' || '' }}test-pictures/landing-first-screen/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: landing-full-page-${{ matrix.phase }}
+          path: ${{ matrix.phase == 'before' && 'before/' || '' }}test-pictures/landing-full-page/
+          if-no-files-found: error
+          retention-days: 14
+
+  # The head's whole page, at each width and look, is no taller than the
+  # base's: the page below the first screen prints less and keeps every fact.
+  height:
+    name: Page no taller than the base
+    needs: capture
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Each artifact holds its phase's folder (before/ or after/), so both
+      # are downloaded into the workspace and land side by side.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: landing-full-page-before
+          path: .
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: landing-full-page-after
+          path: .
+      - name: Compare the heights
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const captures = ["390-dark", "390-light", "1440-dark", "1440-light"];
+            let failed = 0;
+            for (const capture of captures) {
+              const read = (phase) => {
+                const file = `${phase}/${capture}.json`;
+                if (!fs.existsSync(file)) { console.error(`${file} is missing`); failed += 1; return null; }
+                return JSON.parse(fs.readFileSync(file, "utf8"));
+              };
+              const before = read("before");
+              const after = read("after");
+              if (!before || !after) continue;
+              const verdict = after.height <= before.height ? "no taller" : "TALLER";
+              console.log(`${after.width} px, ${after.look}: base ${before.height} px, head ${after.height} px, ${verdict}`);
+              if (after.height > before.height) failed += 1;
+            }
+            if (failed) { console.error(`${failed} capture(s) missing or taller than the base`); process.exit(1); }
+          '

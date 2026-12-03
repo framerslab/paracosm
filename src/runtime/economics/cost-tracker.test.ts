@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { createCostTracker } from '../economics/cost-tracker.js';
 
 const modelConfig = {
-  commander: 'claude-sonnet-4-6',
-  departments: 'claude-sonnet-4-6',
-  judge: 'claude-haiku-4-5-20251001',
-  director: 'claude-sonnet-4-6',
-  agentReactions: 'claude-haiku-4-5-20251001',
+  commander: 'claude-sonnet-5-5',
+  departments: 'claude-sonnet-5-5',
+  judge: 'claude-haiku-5-5',
+  director: 'claude-sonnet-5-5',
+  agentReactions: 'claude-haiku-5-5',
 };
 
 test('recordSchemaAttempt aggregates per-schema counts', () => {
@@ -176,21 +176,16 @@ test('finalCost omits cacheStats when no cache activity was reported', () => {
 });
 
 test('fallback pricing uses the site-assigned model rate, not commander-tier', () => {
-  // Anthropic default config: commander=haiku, departments=sonnet.
-  // Before the 2026-04-18 fix, a dept call without provider-reported
-  // costUSD would bill at haiku rates (~$1/M input) instead of sonnet's
-  // ~$3/M. This test pins the site-aware fallback behavior.
-  const tracker = createCostTracker(modelConfig);  // sonnet depts, haiku everything else
+  const tracker = createCostTracker(modelConfig); // Sonnet departments, Haiku commander
   tracker.trackUsage({
     usage: { totalTokens: 1000, promptTokens: 800, completionTokens: 200 },
   }, 'departments');
   const deptFinal = tracker.finalCost();
-  // Sonnet: 800 * 3/M + 200 * 15/M = 0.0024 + 0.003 = 0.0054
-  // Haiku : 800 * 1/M + 200 * 5/M = 0.0008 + 0.001 = 0.0018
-  // After fix: cost should be closer to the sonnet value than the haiku one.
+  // Sonnet 5.5 costs $2/M input and $10/M output. Haiku 5.5 would cost $0.00018 here.
+  const expectedSonnetCost = 800 * 2 / 1_000_000 + 200 * 10 / 1_000_000;
   assert.ok(
-    deptFinal.totalCostUSD > 0.004,
-    `departments call should cost ~$0.0054 at sonnet, got ${deptFinal.totalCostUSD}`,
+    Math.abs(deptFinal.totalCostUSD - expectedSonnetCost) < 1e-9,
+    `departments call should cost $${expectedSonnetCost} at Sonnet 5.5 rates, got ${deptFinal.totalCostUSD}`,
   );
 });
 

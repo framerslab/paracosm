@@ -28,9 +28,11 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { publicResultFrame, withoutBrief } from './services/run-record.js';
+import { publicResultFrame, readRunProvenance, recordedRunProvenance, withoutBrief, withRunProvenance } from './services/run-record.js';
+import { makeRunProvenance, type RunProvenance } from '../engine/schema/index.js';
 import type { BroadcastFn } from '../cli/pair-runner.js';
 import type { NormalizedSimulationConfig } from '../cli/sim-config.js';
+import type { StartingColony } from '../runtime/orchestrator/snapshot-agents.js';
 import type { LlmProvider, ScenarioPackage } from '../engine/types.js';
 
 /** The first-party cookie that names a browser to this server. */
@@ -125,6 +127,7 @@ export interface LiveRun {
   readonly seedText: string | null;
   /** Null for a Digital Twin run and for a run read back after a restart. */
   readonly config: NormalizedSimulationConfig | null;
+  readonly provenance: RunProvenance;
   /** See {@link OpenRunInput.ownKeyAddress}. */
   readonly ownKeyAddress: string | null;
   /** See {@link OpenRunInput.ownKeys}. Never written with the run. */
@@ -269,12 +272,20 @@ export interface LiveRunRegistryOptions {
 }
 
 /** A run to open with {@link LiveRunRegistry.open}. */
+export type RunPayer = 'host' | 'own' | 'server';
+
 export interface OpenRunInput {
+  payer?: RunPayer;
+  /** The accepted pair's common starting roster. */
+  startingColony?: StartingColony;
+  /** Display definitions are recorded with the run that used them. */
+  headerMetrics?: ReadonlyArray<{ id: string; format: string; label?: string; unit?: string; max?: number; initial?: number }>;
   visitorId: string;
   kind: RunKind;
   scenario: ScenarioPackage;
   seedText: string | null;
   config: NormalizedSimulationConfig | null;
+  provenance?: RunProvenance;
   /** A fork's parent run and turn. */
   forkedFrom?: { parentRunId: string; atTurn: number } | null;
   /** The run's key; minted when absent. */
@@ -324,6 +335,18 @@ const USED_KEYS_MAX = 1024;
 const PERSIST_DEBOUNCE_MS = 500;
 const SWEEP_INTERVAL_MS = 60_000;
 
+/** The fields of a run's config that hold the caller's model and search keys. */
+const RUN_KEY_FIELDS = ['apiKey', 'anthropicKey', 'serperKey', 'firecrawlKey', 'tavilyKey', 'cohereKey'] as const;
+
+/** Lets go of the keys a run holds in memory: its config's and a Digital Twin run's own. */
+function forgetRunKeys(run: LiveRun): void {
+  if (run.config) for (const field of RUN_KEY_FIELDS) delete run.config[field];
+  if (run.ownKeys) {
+    delete run.ownKeys.apiKey;
+    delete run.ownKeys.anthropicKey;
+  }
+}
+
 interface PersistedRun {
   version: 1;
   key: string;
@@ -332,6 +355,7 @@ interface PersistedRun {
   scenarioId: string;
   scenarioName: string;
   seedText: string | null;
+  provenance?: RunProvenance;
   aborted: boolean;
   errored: boolean;
   saved: boolean;
@@ -621,6 +645,7 @@ export class LiveRunRegistry {
       scenario: input.scenario,
       seedText: input.seedText,
       config: input.config,
+      provenance: input.provenance ?? makeRunProvenance({}),
       ownKeyAddress: input.ownKeyAddress ?? null,
       ownKeys: input.ownKeys ?? null,
       buffer: [],
@@ -673,10 +698,16 @@ export class LiveRunRegistry {
 
     // The run's first frame names its scenario. A page tells a new run from
     // a replay of the one it holds by `runKey`, an intervention run from a
-    // pair run by `kind`, and a fork shows as a branch of its parent.
+    // pair run by `kind`, and a fork shows as a branch of its parent. The
+    // scenario's fiction note goes with the run, so its verdict reads the
+    // run's own note after the visitor switches scenarios.
+    const fictionNote = typeof input.scenario.labels?.fictionNote === 'string' ? input.scenario.labels.fictionNote.trim() : '';
     this.broadcastFor(run)('active_scenario', {
       id: input.scenario.id,
       name: run.scenarioName,
+      ...(fictionNote ? { fictionNote } : {}),
+      ...(input.startingColony ? { startingColony: input.startingColony } : {}),
+      ...(input.headerMetrics ? { headerMetrics: input.headerMetrics } : {}),
       settlementNoun: input.scenario.labels?.settlementNoun,
       populationNoun: input.scenario.labels?.populationNoun,
       departments: input.scenario.departments?.length ?? 0,
@@ -684,6 +715,12 @@ export class LiveRunRegistry {
       runKey: key,
       forkedFrom: input.forkedFrom ?? null,
       kind: input.kind,
+      provenance: run.provenance,
+      payer: input.payer,
+      leaders: input.config?.actors.length,
+      turns: input.config?.turns,
+      seed: input.config?.seed,
+      startedAt: now,
     });
     run.metaFrame = run.buffer[0] ?? null;
     if (this.viewerCount(run) > 0) run.hadViewer = true;
@@ -813,12 +850,15 @@ export class LiveRunRegistry {
    * for a stream subscribed to one, and the brief left out with `hideBrief`.
    */
   replay(res: ServerResponse, run: LiveRun, actorFilter: string | null, hideBrief = false): void {
+    let first = true;
     for (let i = 0; i < run.buffer.length; i++) {
       const tag = run.actorIds[i] ?? null;
       if (actorFilter !== null && tag !== null && tag !== actorFilter) continue;
       try {
         const frame = publicResultFrame(run.buffer[i]);
-        res.write(hideBrief ? withoutBrief(frame) : frame);
+        const visible = hideBrief ? withoutBrief(frame) : frame;
+        res.write(first ? withRunProvenance(visible, run.provenance) : visible);
+        first = false;
       } catch {
         break;
       }
@@ -923,7 +963,8 @@ export class LiveRunRegistry {
 
   /**
    * Lets go of what nobody needs: a finished run nobody has read or watched
-   * for the idle time, then the oldest finished runs while the held runs are
+   * for the idle time, and the keys of a finished one that is watched but
+   * not read for it, then the oldest finished runs while the held runs are
    * over their count or byte cap. A run in flight is the watchdog's.
    */
   sweep(now = Date.now()): void {
@@ -931,7 +972,12 @@ export class LiveRunRegistry {
     for (const run of [...this.runs.values()]) {
       if (run.inFlight) continue;
       if (now - run.lastActivity <= this.options.staleMs) continue;
-      if (this.viewerCount(run) > 0) continue;
+      if (this.viewerCount(run) > 0) {
+        // An open page keeps the run, not the keys it ran on: they go after
+        // the idle time, as a chat agent built on them does.
+        forgetRunKeys(run);
+        continue;
+      }
       this.evict(run, 'idle', 'client_disconnected');
     }
     this.enforceCaps();
@@ -1148,6 +1194,7 @@ export class LiveRunRegistry {
       scenarioId: run.scenarioId,
       scenarioName: run.scenarioName,
       seedText: run.seedText,
+      provenance: run.provenance,
       aborted: run.aborted,
       errored: run.errored,
       saved: run.saved,
@@ -1347,6 +1394,7 @@ export class LiveRunRegistry {
       scenario: null,
       seedText: typeof p.seedText === 'string' ? p.seedText : null,
       config: null,
+      provenance: readRunProvenance(p.provenance) ?? recordedRunProvenance(events) ?? makeRunProvenance({}),
       ownKeyAddress: null,
       ownKeys: null,
       buffer: events,

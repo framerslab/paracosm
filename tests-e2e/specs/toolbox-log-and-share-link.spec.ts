@@ -33,6 +33,7 @@
  * test-pictures/toolbox-log-and-share-link/, which CI uploads.
  */
 import { test, expect, type Locator, type Page, type APIRequestContext } from '@playwright/test';
+import { openTab } from '../support/frame.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stored run lives on a local server of its own.');
 
@@ -58,6 +59,15 @@ async function storedSessionId(request: APIRequestContext): Promise<string> {
   const { sessions } = await res.json() as { sessions: Array<{ id: string }> };
   expect(sessions).toHaveLength(1);
   return sessions[0].id;
+}
+
+/** Wait for the stored pair's completion even when it has no verdict frame. */
+async function expectRecordedEnd(page: Page): Promise<void> {
+  const line = page.getByRole('slider', { name: 'Run line' });
+  await expect(line).toHaveAttribute('aria-valuenow', '2', { timeout: 30_000 });
+  await expect(page.getByRole('status', { name: /^Simulation status: Complete\./ })).toBeVisible();
+  await expect(line.locator('[data-run-mark="end"]')).toHaveAttribute('data-selected', 'true');
+  await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
 }
 
 async function useLook(page: Page, look: 'light' | 'dark'): Promise<void> {
@@ -188,8 +198,14 @@ async function clipboardThat(page: Page, answer: 'refuses' | 'never-answers' | '
 /** What the verdict's export key says when the browser does not copy the verdict. */
 const VERDICT_NOT_COPIED = 'The browser refused to copy the verdict.';
 
-/** What a screen reader hears when the verdict's export key copies the verdict. */
-const VERDICT_COPIED = 'The verdict was copied as markdown.';
+/** What Watch's Copy the verdict says, on the page and in its status region, when it copies the verdict. */
+const VERDICT_COPIED = 'The verdict was copied as text.';
+
+/** What a screen reader hears when the Reports verdict's markdown key copies the verdict. */
+const REPORT_VERDICT_COPIED = 'The verdict was copied as markdown.';
+
+/** Watch's key that copies the pair verdict as text. */
+const COPY_VERDICT = 'Copy the verdict';
 
 /** What a screen reader hears when a landing page code block's Copy key copies the code. */
 const CODE_COPIED = 'The code was copied.';
@@ -197,8 +213,11 @@ const CODE_COPIED = 'The code was copied.';
 /** What a landing page code block says when its Copy key's copy does not happen. */
 const CODE_NOT_COPIED = 'The browser did not copy the code. Select it and copy it.';
 
-/** The landing page's install code block, the first one with a Copy key. */
-const installBlock = (page: Page) => page.locator('.code-block').filter({ hasText: 'Install (npm, pnpm, or bun)' });
+/** The landing page's first code example, the Quickstart, which shows with its Copy key before any press. */
+const installBlock = (page: Page) => page.locator('#example-quickstart .lp-code');
+
+/** The Copy key of a landing page code example, named for what it copies. */
+const CODE_COPY_KEY = 'Copy the example';
 
 /** The page errors that name the clipboard, gathered from now on. */
 function clipboardErrorsOf(page: Page): string[] {
@@ -227,6 +246,7 @@ const SAVED_RUN_WITH_VERDICT = {
     headline: 'Aria Chen leads on survival',
     summary: 'Aria Chen scored the landing sites before choosing one; Dietrich Voss landed at the first site with ice.',
     keyDivergence: 'The landing site in turn 1.',
+    reasoning: 'Aria Chen scored the sites first, and her colony kept two more people alive.',
     scores: {
       a: { survival: 8, prosperity: 7, morale: 7, innovation: 8 },
       b: { survival: 6, prosperity: 6, morale: 5, innovation: 6 },
@@ -379,7 +399,7 @@ for (const size of WIDTHS) {
         await useLook(page, look);
         await page.goto('/sim?tab=sim');
         await dropSavedRun(page, SAVED_RUN_WITH_VERDICT);
-        const exportKey = page.getByRole('button', { name: 'Copy verdict as markdown' });
+        const exportKey = page.getByRole('button', { name: COPY_VERDICT, exact: true });
         await expect(exportKey).toBeVisible();
         await exportKey.click();
 
@@ -395,7 +415,9 @@ for (const size of WIDTHS) {
         const clipboardErrors = clipboardErrorsOf(page);
         await page.goto('/');
         const block = installBlock(page);
-        await block.getByRole('button', { name: 'Copy', exact: true }).click();
+        // Copy shows once its block is pointed at.
+        await block.hover();
+        await block.getByRole('button', { name: CODE_COPY_KEY, exact: true }).click();
 
         // Wait a moment for the words so the picture holds them; the checks below decide.
         await block.getByRole('status').waitFor({ timeout: 5_000 }).catch(() => undefined);
@@ -418,7 +440,7 @@ test.describe('the other copy keys and the Library\'s address', () => {
       if (/clipboard|writeText/i.test(error.message)) clipboardErrors.push(error.message);
     });
     await page.goto(`/sim?replay=${encodeURIComponent(id)}&tab=sim`);
-    await expect(page.getByRole('progressbar', { name: 'Simulation progress, turn 2 of 2' })).toBeVisible({ timeout: 30_000 });
+    await expectRecordedEnd(page);
     await page.getByRole('button', { name: 'Open run actions menu' }).click();
     await page.getByRole('menuitem', { name: 'Copy', exact: true }).click();
 
@@ -431,7 +453,9 @@ test.describe('the other copy keys and the Library\'s address', () => {
     const clipboardErrors = clipboardErrorsOf(page);
     await page.goto('/');
     const block = installBlock(page);
-    const copyKey = block.getByRole('button', { name: /^(Copy|Copied)$/ });
+    // Copy shows once its block is pointed at.
+    await block.hover();
+    const copyKey = block.getByRole('button', { name: CODE_COPY_KEY, exact: true });
 
     await copyKey.click();
     await expect(block.getByRole('status')).toHaveText(CODE_NOT_COPIED);
@@ -453,7 +477,9 @@ test.describe('the other copy keys and the Library\'s address', () => {
     await clipboardAnswering(page, ['ok']);
     await page.goto('/');
     const block = installBlock(page);
-    await block.getByRole('button', { name: /^(Copy|Copied)$/ }).click();
+    // Copy shows once its block is pointed at.
+    await block.hover();
+    await block.getByRole('button', { name: CODE_COPY_KEY, exact: true }).click();
     // The words are for a screen reader; the key itself shows Copied.
     await expect(block.getByRole('status')).toHaveText(CODE_COPIED);
   });
@@ -462,7 +488,7 @@ test.describe('the other copy keys and the Library\'s address', () => {
     await clipboardAnswering(page, ['ok']);
     await page.goto('/sim?tab=sim');
     await dropSavedRun(page, SAVED_RUN_WITH_VERDICT);
-    await page.getByRole('button', { name: 'Copy verdict as markdown' }).click();
+    await page.getByRole('button', { name: COPY_VERDICT, exact: true }).click();
     // The key keeps its name, so the region carries the result for a screen reader.
     await expect(page.getByRole('status', { name: 'Verdict copy result' })).toHaveText(VERDICT_COPIED);
   });
@@ -471,7 +497,9 @@ test.describe('the other copy keys and the Library\'s address', () => {
     await clipboardAnswering(page, ['ok', 'refused']);
     await page.goto('/');
     const block = installBlock(page);
-    const copyKey = block.getByRole('button', { name: /^(Copy|Copied)$/ });
+    // Copy shows once its block is pointed at.
+    await block.hover();
+    const copyKey = block.getByRole('button', { name: CODE_COPY_KEY, exact: true });
 
     await copyKey.click();
     await expect(copyKey).toHaveText('Copied');
@@ -484,7 +512,7 @@ test.describe('the other copy keys and the Library\'s address', () => {
   test('the verdict has the place for its copy result before any press', async ({ page }) => {
     await page.goto('/sim?tab=sim');
     await dropSavedRun(page, SAVED_RUN_WITH_VERDICT);
-    await expect(page.getByRole('button', { name: 'Copy verdict as markdown' })).toBeVisible();
+    await expect(page.getByRole('button', { name: COPY_VERDICT, exact: true })).toBeVisible();
     // There with the key and empty, so a screen reader announces the words put in it.
     await expect(page.getByRole('status', { name: 'Verdict copy result' })).toHaveText('');
   });
@@ -493,21 +521,22 @@ test.describe('the other copy keys and the Library\'s address', () => {
     await clipboardAnswering(page, ['ok', 'refused']);
     await page.goto('/sim?tab=sim');
     await dropSavedRun(page, SAVED_RUN_WITH_VERDICT);
-    const exportKey = page.getByRole('button', { name: 'Copy verdict as markdown' });
+    const exportKey = page.getByRole('button', { name: COPY_VERDICT, exact: true });
 
     await exportKey.click();
-    await expect(exportKey).toHaveText('COPIED ✓');
+    await expect(page.getByRole('status', { name: 'Verdict copy result' })).toHaveText(VERDICT_COPIED);
     await exportKey.click();
     await expect(page.getByText(VERDICT_NOT_COPIED, { exact: true })).toBeVisible();
-    // Read at once: the key must not go on saying it copied beside the words.
-    expect(await exportKey.textContent()).toBe('EXPORT MD');
+    // Read at once: the page must not go on saying it copied beside the words.
+    await expect(page.getByText(VERDICT_COPIED, { exact: true })).toHaveCount(0);
+    expect(await exportKey.textContent()).toBe(COPY_VERDICT);
   });
 
   test('a refused verdict export says nothing on the verdict of a run loaded after it', async ({ page }) => {
     await clipboardThat(page, 'refuses');
     await page.goto('/sim?tab=sim');
     await dropSavedRun(page, SAVED_RUN_WITH_VERDICT);
-    await page.getByRole('button', { name: 'Copy verdict as markdown' }).click();
+    await page.getByRole('button', { name: COPY_VERDICT, exact: true }).click();
     await expect(page.getByText(VERDICT_NOT_COPIED, { exact: true })).toBeVisible();
 
     // Another saved run: its verdict was never exported.
@@ -516,7 +545,7 @@ test.describe('the other copy keys and the Library\'s address', () => {
       verdict: { ...SAVED_RUN_WITH_VERDICT.verdict, winner: 'B', winnerName: 'Dietrich Voss', headline: 'Dietrich Voss leads on power' },
     });
     await expect(page.getByText('Dietrich Voss leads on power', { exact: true }).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Copy verdict as markdown' })).toBeVisible();
+    await expect(page.getByRole('button', { name: COPY_VERDICT, exact: true })).toBeVisible();
     await expect(page.getByText(VERDICT_NOT_COPIED, { exact: true })).toHaveCount(0);
   });
 
@@ -524,53 +553,68 @@ test.describe('the other copy keys and the Library\'s address', () => {
     await clipboardThat(page, 'refuses');
     await page.goto('/sim?tab=sim');
     await dropSavedRun(page, SAVED_RUN_WITH_VERDICT);
-    await page.getByRole('button', { name: 'Copy verdict as markdown' }).click();
+    await page.getByRole('button', { name: COPY_VERDICT, exact: true }).click();
     await expect(page.getByText(VERDICT_NOT_COPIED, { exact: true })).toBeVisible();
 
     // The same file again: a run of its own, and its verdict was never exported.
     await dropSavedRun(page, SAVED_RUN_WITH_VERDICT);
-    await expect(page.getByRole('button', { name: 'Copy verdict as markdown' })).toBeVisible();
+    await expect(page.getByRole('button', { name: COPY_VERDICT, exact: true })).toBeVisible();
     await expect(page.getByText(VERDICT_NOT_COPIED, { exact: true })).toHaveCount(0);
   });
 
-  test('a verdict the visitor collapsed stays collapsed when Exit Replay connects the live feed', async ({ page, request }) => {
+  test('the verdict stays where the reader left it when Leave the replay connects the live feed', async ({ page, request }) => {
     const id = await storedSessionId(request);
     await page.goto(`/sim?replay=${encodeURIComponent(id)}&tab=sim`);
-    await expect(page.getByRole('progressbar', { name: 'Simulation progress, turn 2 of 2' })).toBeVisible({ timeout: 30_000 });
+    await expectRecordedEnd(page);
     await dropSavedRun(page, SAVED_RUN_WITH_VERDICT);
-    await page.getByRole('button', { name: 'Collapse verdict' }).click();
-    await expect(page.getByRole('button', { name: 'Expand verdict' })).toBeVisible();
+    const reasoning = page.getByRole('button', { name: 'How the judge reasoned' });
+    await reasoning.click();
+    await expect(reasoning).toHaveAttribute('aria-expanded', 'true');
 
     // Exit Replay drops the replay and opens the live feed, a source of its own.
     const liveFeed = page.waitForResponse((response) => new URL(response.url()).pathname === '/events');
-    await page.getByRole('button', { name: 'EXIT REPLAY' }).click();
+    await page.getByRole('button', { name: 'Leave the replay' }).click();
     await liveFeed;
     // The feed's first frame follows its headers; give the page time to take it.
     await page.waitForTimeout(1_000);
-    await expect(page.getByRole('button', { name: 'Expand verdict' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Copy verdict as markdown' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Aria Chen wins.', exact: true })).toBeVisible();
+    await expect(reasoning).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByText(SAVED_RUN_WITH_VERDICT.verdict.reasoning, { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: COPY_VERDICT, exact: true })).toBeVisible();
+  });
+
+  test('the Reports verdict keeps its markdown copy', async ({ page }) => {
+    await clipboardAnswering(page, ['ok']);
+    await page.goto('/sim?tab=sim');
+    await dropSavedRun(page, SAVED_RUN_WITH_VERDICT);
+    await openTab(page, 'reports');
+    await page.getByRole('button', { name: 'Copy verdict as markdown' }).click();
+    await expect(page.getByRole('status', { name: 'Verdict copy result' })).toHaveText(REPORT_VERDICT_COPIED);
   });
 
   test('a verdict export answered after a later press leaves what the later press showed', async ({ page }) => {
     await clipboardAnsweringFirstWriteLast(page);
     await page.goto('/sim?tab=sim');
     await dropSavedRun(page, SAVED_RUN_WITH_VERDICT);
-    const exportKey = page.getByRole('button', { name: 'Copy verdict as markdown' });
+    const exportKey = page.getByRole('button', { name: COPY_VERDICT, exact: true });
 
     await exportKey.click();
     await exportKey.click();
     await expect(page.getByText(VERDICT_NOT_COPIED, { exact: true })).toBeVisible();
     // The first press's copy is answered now, after the second press was refused.
     await answerFirstWrite(page);
-    expect(await exportKey.textContent()).toBe('EXPORT MD');
+    expect(await exportKey.textContent()).toBe(COPY_VERDICT);
     await expect(page.getByText(VERDICT_NOT_COPIED, { exact: true })).toBeVisible();
+    await expect(page.getByText(VERDICT_COPIED, { exact: true })).toHaveCount(0);
   });
 
   test('a landing page copy answered after a later press leaves what the later press showed', async ({ page }) => {
     await clipboardAnsweringFirstWriteLast(page);
     await page.goto('/');
     const block = installBlock(page);
-    const copyKey = block.getByRole('button', { name: /^(Copy|Copied)$/ });
+    // Copy shows once its block is pointed at.
+    await block.hover();
+    const copyKey = block.getByRole('button', { name: CODE_COPY_KEY, exact: true });
 
     await copyKey.click();
     await copyKey.click();
@@ -624,7 +668,7 @@ for (const size of WIDTHS) {
       await expectLogFilteredToLandingTool(page);
 
       // A second press, from the other toolbox, replaces the first tool's filter with its own.
-      await page.locator('#tab-sim').click();
+      await openTab(page, 'sim');
       await showInEventLog(page, await openSimToolbox(page), WATER);
 
       const log = eventLog(page);
@@ -689,7 +733,7 @@ test.describe('the run actions menu', () => {
     const id = await storedSessionId(request);
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: SERVER });
     await page.goto(`/sim?replay=${encodeURIComponent(id)}&tab=sim`);
-    await expect(page.getByRole('status').filter({ hasText: /^REPLAYING/i })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: /^Watching a saved run/i })).toBeVisible();
     await page.getByRole('button', { name: 'Open run actions menu' }).click();
     await page.getByRole('menuitem', { name: /Share viz link/ }).click();
     await expectShareNote(page, id, 'Link copied.');
@@ -705,7 +749,7 @@ test.describe('the run actions menu', () => {
     const id = await storedSessionId(request);
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: SERVER });
     await page.goto(`/sim?replay=${encodeURIComponent(id)}&tab=sim`);
-    await expect(page.getByRole('status').filter({ hasText: /^REPLAYING/i })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: /^Watching a saved run/i })).toBeVisible();
     await page.getByRole('button', { name: 'Open run actions menu' }).click();
     await page.getByRole('menuitem', { name: /Share viz link/ }).click();
     await expectShareNote(page, id, 'Link copied.');
@@ -736,18 +780,17 @@ test.describe('the run actions menu', () => {
     const id = await storedSessionId(request);
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: SERVER });
     await page.goto(`/sim?replay=${encodeURIComponent(id)}&tab=sim`);
-    await expect(page.getByRole('status').filter({ hasText: /^REPLAYING/i })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: /^Watching a saved run/i })).toBeVisible();
     await page.getByRole('button', { name: 'Open run actions menu' }).click();
     await page.getByRole('menuitem', { name: /Share viz link/ }).click();
 
     await expectShareNote(page, id, 'Link copied.');
     await page.screenshot({ path: `${PICTURES}/1440-dark-run-actions-share-link-shown.png` });
     // The note covers none of the top bar's keys.
-    await page.getByRole('button', { name: 'RUN', exact: true }).click({ trial: true, timeout: 5_000 });
     await page.getByRole('button', { name: 'Open run actions menu' }).click({ trial: true, timeout: 5_000 });
 
     // The note is about this run: once the page leaves the replay, it goes.
-    await page.getByRole('button', { name: 'EXIT REPLAY' }).click();
+    await page.getByRole('button', { name: 'Leave the replay' }).click();
     await expect(page.getByRole('status', { name: 'Share link' })).toHaveCount(0);
 
     // A browser with none of this visitor's storage opens the link and watches the run.

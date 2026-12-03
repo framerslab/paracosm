@@ -10,39 +10,38 @@
  *
  * The first test talks to the real server, over HTTP and SSE, with its pair
  * runner stubbed (tests-e2e/support/pair-run-server.ts), and starts the run
- * from the page's own Run button. The second serves the stream from here and
+ * from the Run tab's Start. The second serves the stream from here and
  * ends it after each replay, so the page reconnects and is handed the whole
  * run again, as a dropped connection is.
  */
 import { test, expect, type Page } from '@playwright/test';
+import { openTab } from '../support/frame.js';
+import { noRunOnPage, pressStart } from '../support/start-run.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stub pair runner runs on a local server of its own.');
 test.use({ baseURL: 'http://127.0.0.1:3458' });
 test.describe.configure({ mode: 'default' });
 
-const running = (page: Page) => page.getByRole('status', { name: /^Simulation status: Running\./ });
-const idle = (page: Page) => page.getByRole('status', { name: /^Simulation status: Idle\./ });
-const progress = (page: Page, maxTurns: number | RegExp) =>
-  page.getByText(typeof maxTurns === 'number' ? `Turn 1 / ${maxTurns}` : maxTurns, { exact: true });
-const runMenuButton = (page: Page) => page.getByRole('button', { name: 'RUN', exact: true });
-const emptyStateRun = (page: Page) => page.getByRole('button', { name: /^(Run Simulation|Loading scenario)/ });
+const running = (page: Page) => page.getByRole('region', { name: 'Run status' }).getByRole('status', { name: /^Simulation status: Running\./ });
+const runLine = (page: Page) => page.getByRole('slider', { name: 'Run line' });
 
 test.describe('Run status events @status', () => {
   test('a run started from the page shows as running from its second status event on', async ({ page, request }) => {
     expect((await request.post('/clear')).ok()).toBe(true);
     await page.goto('/sim?tab=sim');
-    await expect(emptyStateRun(page)).toBeEnabled();
-    await emptyStateRun(page).click();
+    await expect(noRunOnPage(page)).toBeVisible();
+    await pressStart(page);
+    await expect(page).toHaveURL(/[?&]tab=sim\b/);
 
     await expect(running(page)).toBeVisible();
-    await expect(progress(page, /^Turn 1 \/ \d+$/)).toBeVisible();
-    await expect(runMenuButton(page)).toHaveCount(0);
+    await expect(runLine(page)).toHaveAttribute('aria-valuetext', /^Turn 1 of \d+ on screen$/);
+    await expect(page.getByRole('region', { name: 'Run status' }).getByRole('progressbar')).toHaveCount(0);
 
     // A page that opens during the run is handed both frames in the replay.
     await page.reload();
     await expect(running(page)).toBeVisible();
-    await expect(progress(page, /^Turn 1 \/ \d+$/)).toBeVisible();
-    await expect(idle(page)).toHaveCount(0);
+    await expect(runLine(page)).toHaveAttribute('aria-valuetext', /^Turn 1 of \d+ on screen$/);
+    await expect(page.getByRole('region', { name: 'Run status' }).getByRole('progressbar')).toHaveCount(0);
   });
 
   test('a page that reconnects during a run keeps it running', async ({ page }) => {
@@ -71,17 +70,16 @@ test.describe('Run status events @status', () => {
 
     await page.goto('/sim?tab=sim');
     await expect(running(page)).toBeVisible();
-    await expect(progress(page, 4)).toBeVisible();
+    await expect(runLine(page)).toHaveAttribute('aria-valuetext', 'Turn 1 of 4 on screen');
 
     const seen = served;
     await expect.poll(() => served).toBeGreaterThan(seen + 2);
     await expect(running(page)).toBeVisible();
-    await expect(progress(page, 4)).toBeVisible();
-    await expect(runMenuButton(page)).toHaveCount(0);
+    await expect(runLine(page)).toHaveAttribute('aria-valuetext', 'Turn 1 of 4 on screen');
 
     // However often the page was handed the run, it holds each frame once:
     // the two status frames and each leader's turn_start.
-    await page.getByRole('tab', { name: 'SETTINGS', exact: true }).click();
+    await openTab(page, 'settings');
     await page.getByRole('tab', { name: 'Event Log', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Event Log (4 events)' })).toBeVisible();
   });

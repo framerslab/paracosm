@@ -83,7 +83,7 @@ const lookShown = (page: Page, look: Look) =>
 
 /** Waits until the replay has played in to its end: the page's run status reads Complete. */
 const replayComplete = (page: Page, timeout: number) =>
-  expect(page.locator('[role="status"][aria-label^="Complete."]').first()).toBeAttached({ timeout });
+  expect(page.getByRole('status', { name: /^Simulation status: Complete\./ })).toBeAttached({ timeout });
 
 /** Lets the page lay out and paint twice after a change. */
 const painted = (page: Page) =>
@@ -442,8 +442,7 @@ for (const look of LOOKS) {
         await expect(region).toBeVisible();
         await picture(page, `${width}-${look}-sim-evidence-row`, region, 220);
         const row = evidenceRow(page);
-        // The Forged Toolbox key and the layout switch stand in the row.
-        await expect.soft(row.getByRole('group', { name: 'Sim layout' }), `${width}, ${look}: the layout switch is in the evidence row`).toBeVisible();
+        await expect(row.getByRole('button', { name: /^Open Forged Toolbox/ })).toBeVisible();
         const read = await expectOneRow(page, row, `${width}, ${look}, the evidence row`, width);
         if (read.scrolls) await expectScrollKeys(page, row, `${width}, ${look}, the evidence row`);
       });
@@ -659,7 +658,8 @@ test('on a screen too short for the Export menu below its key, every action stan
   await painted(page);
   const read = await page.evaluate(() => {
     const key = document.querySelector('[aria-label="Export options"]')!.getBoundingClientRect();
-    const menu = document.querySelector('[role="menu"]') as HTMLElement;
+    // The Export menu, not the header's MORE menu, which waits hidden in the page.
+    const menu = document.querySelector('[role="menu"]:not(.sh-menu)') as HTMLElement;
     const box = menu.getBoundingClientRect();
     return {
       height: window.innerHeight,
@@ -820,7 +820,7 @@ test('the open Export menu stays by its key when the toolbar moves with nothing 
   await painted(page);
   const where = () => page.evaluate(() => {
     const key = document.querySelector('[aria-label="Export options"]')!.getBoundingClientRect();
-    const menu = document.querySelector('[role="menu"]')!.getBoundingClientRect();
+    const menu = document.querySelector('[role="menu"]:not(.sh-menu)')!.getBoundingClientRect();
     return { keyTop: key.top, keyBottom: key.bottom, menuTop: menu.top, menuBottom: menu.bottom };
   });
   const before = await where();

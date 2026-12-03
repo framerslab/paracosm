@@ -32,6 +32,8 @@ export function getDashboardTabAndSubFromHref(href: string): { tab: DashboardTab
   const tabParam = url.searchParams.get('tab');
   const subParam = url.searchParams.get('sub') as DashboardSubTab | null;
 
+  if (requestsSettingsKeyFocus(href)) return { tab: 'settings', sub: 'config' };
+
   if (tabParam && LEGACY_REDIRECTS[tabParam]) {
     return LEGACY_REDIRECTS[tabParam];
   }
@@ -57,7 +59,124 @@ export function createDashboardTabHref(currentHref: string, tab: Exclude<Dashboa
   // Settings consume it. Without this, leaving Studio with sub=branches
   // active leaves the param dangling on every subsequent tab change.
   url.searchParams.delete('sub');
+  url.searchParams.delete('focus');
+  // The Run tab's own section names no other tab's view.
+  if (tab !== 'quickstart') url.searchParams.delete(RUN_SECTION_PARAM);
   url.hash = '';
+  return url.toString();
+}
+
+/** The two sections of the Run tab, chosen in its tab row: Simulation, the default, and Digital twin. */
+export const RUN_SECTIONS = ['simulation', 'twin'] as const;
+
+export type RunSection = (typeof RUN_SECTIONS)[number];
+
+/** The address parameter that holds the Run tab's section: `make=twin` for Digital twin, none for Simulation. */
+export const RUN_SECTION_PARAM = 'make';
+
+/**
+ * The Run tab's section an address opens: Digital twin for `make=twin` on
+ * the Run tab, Simulation for every other address, an unknown `make` value
+ * included.
+ */
+export function getRunSectionFromHref(href: string): RunSection {
+  if (getDashboardTabFromHref(href) !== 'quickstart') return 'simulation';
+  return new URL(href).searchParams.get(RUN_SECTION_PARAM) === 'twin' ? 'twin' : 'simulation';
+}
+
+/**
+ * The address of one Run section: Digital twin names the Run tab and
+ * `make=twin`, Simulation drops `make`. Every other part of the address
+ * (a landing prompt, a replay, the scenario) stays as it is.
+ */
+export function createRunSectionHref(currentHref: string, section: RunSection): string {
+  const url = new URL(currentHref);
+  if (section === 'twin') {
+    url.searchParams.set('tab', 'quickstart');
+    url.searchParams.set(RUN_SECTION_PARAM, 'twin');
+  } else {
+    url.searchParams.delete(RUN_SECTION_PARAM);
+  }
+  return url.toString();
+}
+
+/**
+ * The address without a `make` value that names no Run section, or a
+ * `make` on another tab, keeping every other part; null when the address
+ * needs no change.
+ */
+export function withoutUnknownRunSection(href: string): string | null {
+  const url = new URL(href);
+  const make = url.searchParams.get(RUN_SECTION_PARAM);
+  if (make === null) return null;
+  if (make === 'twin' && getDashboardTabFromHref(href) === 'quickstart') return null;
+  url.searchParams.delete(RUN_SECTION_PARAM);
+  return url.toString();
+}
+
+/** The value of `focus` that opens Settings on its Simulation settings: the run's turns, seed, people and time. */
+export const RUN_SETTINGS_FOCUS = 'run-settings';
+
+/** The Settings tab with its Simulation settings focused, the run settings the Run tab's next run takes. */
+export function createRunSettingsHref(currentHref: string): string {
+  const url = new URL(createDashboardTabHref(currentHref, 'settings'));
+  url.searchParams.set('focus', RUN_SETTINGS_FOCUS);
+  return url.toString();
+}
+
+/** Whether an address asks Settings to focus its Simulation settings. */
+export function requestsRunSettingsFocus(href: string): boolean {
+  const url = new URL(href);
+  return url.searchParams.get('tab') === 'settings' && url.searchParams.get('focus') === RUN_SETTINGS_FOCUS;
+}
+
+/** A provider key field in Settings that a link can focus. */
+export type SettingsKeyField = 'openai' | 'anthropic';
+
+/**
+ * The Settings key field an address asks to focus: `focus=api-key` or the
+ * `#key-openai` fragment for OpenAI's, `focus=api-key-anthropic` or the
+ * `#key-anthropic` fragment for Anthropic's. Null when it asks for none.
+ */
+export function settingsKeyFocusField(href: string): SettingsKeyField | null {
+  const url = new URL(href);
+  const tab = url.searchParams.get('tab');
+  if (tab === 'settings') {
+    const focus = url.searchParams.get('focus');
+    if (focus === 'api-key') return 'openai';
+    if (focus === 'api-key-anthropic') return 'anthropic';
+  }
+  if (tab === 'settings' || tab === null) {
+    if (url.hash === '#key-openai') return 'openai';
+    if (url.hash === '#key-anthropic') return 'anthropic';
+  }
+  return null;
+}
+
+/** Whether an address asks Settings to focus one of its provider key fields. */
+export function requestsSettingsKeyFocus(href: string): boolean {
+  return settingsKeyFocusField(href) !== null;
+}
+
+/**
+ * The window event that asks an open Settings tab for its key form with the
+ * OpenAI key field focused: the header's status sends it, since an address
+ * change alone moves nothing in a Settings tab that is already open.
+ */
+export const SETTINGS_KEY_REQUEST = 'paracosm:settings-key';
+
+/**
+ * The Settings tab with a key field focused: Anthropic's when `provider` is
+ * `anthropic` (the provider that refused a visitor's key), else OpenAI's.
+ */
+export function createSettingsKeyHref(currentHref: string, provider?: string): string {
+  const url = new URL(createDashboardTabHref(currentHref, 'settings'));
+  // Preserve the recovery route's tab and field suffix when Watch adds a turn.
+  if (url.searchParams.has('watchTurn')) {
+    url.searchParams.delete('tab');
+    url.searchParams.append('tab', 'settings');
+  }
+  url.searchParams.set('focus', provider === 'anthropic' ? 'api-key-anthropic' : 'api-key');
   return url.toString();
 }
 
@@ -91,8 +210,15 @@ export function createToolLogHref(currentHref: string, toolName: string, actorNa
 export function setSubTabUrlParam(sub: string | null): void {
   if (typeof window === 'undefined') return;
   const url = new URL(window.location.href);
+  if (url.hash === '#key-openai' || url.hash === '#key-anthropic') {
+    // A key field address opens Settings even with no tab named: name it
+    // before the fragment goes, so a reload stays in Settings.
+    if (!url.searchParams.has('tab')) url.searchParams.set('tab', 'settings');
+    url.hash = '';
+  }
   if (sub) url.searchParams.set('sub', sub);
   else url.searchParams.delete('sub');
+  url.searchParams.delete('focus');
   window.history.replaceState({}, '', url.toString());
 }
 
@@ -110,4 +236,41 @@ export function resolveSetupRedirectHref(currentHref: string, redirect: string |
 
   targetUrl.hash = '';
   return targetUrl.toString();
+}
+
+/** The colony a phone shows, from the address: `watchPlace=2` is the second (1); any other value is the first (0). */
+export function watchPlaceFromHref(href: string): number {
+  return new URL(href).searchParams.get('watchPlace') === '2' ? 1 : 0;
+}
+
+/** The address with the shown colony: `watchPlace` reads 2 for the second colony (place 1) and 1 otherwise. */
+export function createWatchPlaceHref(href: string, place: number): string {
+  const url = new URL(href);
+  url.searchParams.set('watchPlace', place === 1 ? '2' : '1');
+  return url.toString();
+}
+
+/** The address of the Reports tab opened at one turn: `tab=reports` with the `turn-N` hash its section carries. */
+export function createReportTurnHref(href: string, turn: number): string {
+  const url = new URL(createDashboardTabHref(href, 'reports'));
+  url.hash = `turn-${turn}`;
+  return url.toString();
+}
+
+/** A recorded turn or the verdict at the end of the run. */
+export type WatchTurn = number | 'end';
+
+/** Reads the addressed playhead position once the matching run arrives. */
+export function watchTurnFromHref(href: string): WatchTurn | null {
+  const value = new URL(href).searchParams.get('watchTurn');
+  if (value === 'end') return value;
+  return value && /^(?:[1-9][0-9]?|100)$/.test(value) ? Number(value) : null;
+}
+
+/** Changes only the Watch position. */
+export function createWatchTurnHref(href: string, turn: WatchTurn | null): string {
+  const url = new URL(href);
+  if (turn === null) url.searchParams.delete('watchTurn');
+  else url.searchParams.set('watchTurn', String(turn));
+  return url.toString();
 }

@@ -1,0 +1,85 @@
+.meta {
+  --run-progress-width: calc(10 * var(--frame-gap));
+
+  // One row inside the run status line, which is one static line: its
+  // figures never wrap and the row never shrinks, so nothing in it is cut.
+  // A line too narrow for it lets whole figures go instead, the cost first,
+  // then the seed, the in-sim time and the turn's figure (RunStatusBar's
+  // fit); the progress track and the fallback pill always stay.
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--frame-gap);
+  white-space: nowrap;
+  font: 400 var(--font-read)/1.4 var(--mono);
+  color: var(--text-2);
+
+  > * { flex-shrink: 0; }
+}
+
+// A figure the fit can let go as one piece, with its tooltip.
+.figure {
+  display: inline-flex;
+  align-items: center;
+}
+
+.tokenInline {
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.tokenLabel { color: var(--text-3); }
+.tokenValue { color: var(--text-1); }
+
+.progressTrack {
+  inline-size: var(--run-progress-width);
+  block-size: var(--radius-lg);
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--border);
+}
+
+.progressFill {
+  inline-size: var(--progress-pct, 0%);
+  block-size: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--side-a), var(--side-b));
+}
+
+.tooltipTitle {
+  font-size: var(--font-read);
+  font-weight: 800;
+  color: var(--amber);
+  margin-block-end: var(--frame-gap);
+}
+
+.tooltipSection { margin-block-end: var(--frame-gap); }
+
+.fallbackBlock {
+  margin-block-start: var(--frame-gap);
+  padding-block-start: var(--frame-gap);
+  border-block-start: var(--frame-rule-width) solid var(--border);
+}
+
+.fallbackRow {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--frame-gap);
+  font: 400 var(--font-read)/1.4 var(--mono);
+  color: var(--text-2);
+}
+
+.fallbackRowMeta { color: var(--text-3); }
+
+.fallbackPill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--radius-md);
+  padding: var(--frame-rule-width) var(--radius-lg);
+  border-radius: var(--radius-sm);
+  background: var(--amber-glow);
+  border: var(--frame-rule-width) solid var(--amber);
+  color: var(--amber);
+  font: 700 var(--font-read)/1.4 var(--mono);
+}

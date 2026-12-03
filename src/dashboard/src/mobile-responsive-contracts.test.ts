@@ -6,22 +6,6 @@ function read(path: string): string {
   return readFileSync(new URL(path, import.meta.url), 'utf8');
 }
 
-test('mobile contracts: TabBar is CSS responsive and has no viewport-driven inline styles', () => {
-  const component = read('./components/layout/TabBar.tsx');
-  const styles = read('./components/layout/TabBar.module.scss');
-  const tokens = read('./theme/tokens.css');
-
-  assert.ok(!component.includes('window.innerWidth'), 'TabBar must not branch on window.innerWidth');
-  assert.ok(!component.includes('style={{'), 'TabBar layout should live in its SCSS module');
-  assert.ok(component.includes("from './TabBar.module.scss'"), 'TabBar imports its SCSS module');
-  assert.match(styles, /@media\s*\(max-width:\s*900px\)/, 'TabBar has a tablet/mobile breakpoint');
-  assert.match(styles, /min-width:\s*44px/, 'TabBar keeps a 44px touch-target floor');
-  assert.ok(!styles.includes('min-width: 36px'), 'TabBar module must not shrink below 44px');
-  assert.ok(!tokens.includes('.tab-bar button { min-width: 36px'), 'global phone rules must not shrink tabs below 44px');
-  assert.match(styles, /\.icon/, 'TabBar can expose icons in compact CSS layout');
-  assert.match(styles, /\.label/, 'TabBar can hide labels in compact CSS layout');
-});
-
 test('mobile contracts: RunTable exposes labels and card-like phone layout', () => {
   const component = read('./components/library/RunTable.tsx');
   const styles = read('./components/library/RunTable.module.scss');
@@ -61,15 +45,16 @@ test('mobile contracts: topbar logo references served assets', () => {
   const topbar = read('./components/layout/TopBar.tsx');
 
   assert.ok(!topbar.includes('/brand/icons/'), 'TopBar must not reference missing /brand/icons assets');
-  assert.ok(topbar.includes('/favicon.svg'), 'TopBar uses the dashboard-served favicon asset');
+  // The mark is drawn in the header's own markup, the one header every page renders.
+  assert.ok(topbar.includes('siteHeaderHtml'), 'TopBar renders the one header of every page');
 });
 
 test('mobile contracts: quickstart loaded scenario panel cannot exceed phone width', () => {
-  const seedInput = read('./components/quickstart/SeedInput.module.scss');
+  const briefCompiler = read('./components/quickstart/BriefCompiler.module.scss');
   const loadedCta = read('./components/quickstart/LoadedScenarioCTA.module.scss');
 
-  assert.match(seedInput, /width:\s*min\(100%,\s*640px\)/, 'seed input constrains itself to the viewport');
-  assert.match(seedInput, /min-width:\s*0/, 'seed input can shrink inside the flex column');
+  assert.match(briefCompiler, /inline-size:\s*100%/, 'brief field fits its column');
+  assert.match(briefCompiler, /min-inline-size:\s*0/, 'brief column can shrink on phones');
   assert.match(loadedCta, /min-width:\s*0/, 'loaded CTA can shrink inside the seed panel');
   assert.match(loadedCta, /overflow-wrap:\s*anywhere/, 'loaded CTA text can wrap on phones');
   assert.match(loadedCta, /\.runButtonCompact/, 'loaded CTA has a short phone label');

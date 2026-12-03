@@ -10,22 +10,85 @@
 
   /* === SKIP NAVIGATION (a11y) === */
   .skip-to-content {
-    position: absolute;
-    left: -9999px;
-    top: 0;
+    position: fixed;
+    inset-block-start: 0;
+    inset-inline-start: 0;
     z-index: 999999;
-    padding: 8px 16px;
-    background: var(--amber);
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--frame-target-size);
+    min-inline-size: var(--frame-skip-width);
+    padding-inline: var(--frame-side-padding);
+    background: var(--text-1);
     color: var(--bg-deep);
-    font-weight: 700;
-    font-size: 14px;
+    font: 600 var(--font-read)/1.4 var(--sans);
     text-decoration: none;
     border-radius: 0 0 var(--radius-md) var(--radius-md);
-    font-family: var(--sans);
+    clip-path: inset(50%);
   }
-  .skip-to-content:focus {
-    left: 50%;
-    transform: translateX(-50%);
+  .skip-to-content:is(:focus, :hover, :active) {
+    clip-path: none;
+  }
+
+  .boot-row {
+    block-size: var(--frame-row-height);
+    background: var(--bg-deep);
+    border-block-end: var(--frame-rule-width) solid var(--edge-control);
+  }
+
+  .boot-row-inner,
+  .boot-failed {
+    max-inline-size: calc(var(--frame-column) + 2 * var(--frame-side-padding));
+    margin-inline: auto;
+    padding-inline: var(--frame-side-padding);
+  }
+
+  .boot-row-inner {
+    display: flex;
+    align-items: center;
+    block-size: 100%;
+  }
+
+  .boot-home {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--frame-gap);
+    min-block-size: var(--frame-target-size);
+    min-inline-size: var(--frame-target-size);
+    color: var(--text-1);
+    font: 600 var(--font-read)/1.4 var(--mono);
+    letter-spacing: 0.08em;
+    text-decoration: none;
+  }
+
+  .boot-home img,
+  .boot-failed svg {
+    flex: none;
+    inline-size: var(--frame-glyph-size);
+    block-size: var(--frame-glyph-size);
+  }
+
+  .boot-wordmark { display: none; }
+  .boot-wordmark span { color: var(--amber); }
+  @media (min-width: 430px) {
+    .boot-wordmark { display: inline; }
+  }
+
+  .boot-failed:not([hidden]) {
+    display: flex;
+    align-items: baseline;
+    gap: var(--frame-gap);
+    padding-block: var(--frame-gap);
+    color: var(--text-1);
+    font: 400 var(--font-read-body)/1.55 var(--sans);
+  }
+
+  .boot-failed a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--frame-target-size);
+    text-decoration: underline;
   }
 
   /* === SCREEN-READER ONLY (a11y) ===
@@ -97,8 +160,24 @@
     color-scheme: dark;
 
     /* === FONTS === */
-    --sans: 'Inter', system-ui, -apple-system, sans-serif;
-    --mono: 'JetBrains Mono', 'SF Mono', Menlo, 'Cascadia Code', monospace;
+    --sans: 'Inter', 'Inter Fallback', system-ui, -apple-system, sans-serif;
+    --mono: 'JetBrains Mono', 'JetBrains Mono Fallback', 'SF Mono', Menlo, 'Cascadia Code', monospace;
+
+    /* === PAGE FRAME === */
+    --frame-row-height: 56px;
+    --frame-target-size: 44px;
+    --frame-skip-width: 200px;
+    --frame-column: 1200px;
+    --frame-side-padding: 16px;
+    --frame-gap: 8px;
+    --frame-rule-width: 1px;
+    --frame-glyph-size: 24px;
+    /* Marks drawn from the frame's rule: a chosen tab's underline, the rule
+       at a chosen row's left, and the focus ring and its offset. */
+    --mark-underline: calc(3 * var(--frame-rule-width));
+    --mark-chosen-rule: calc(4 * var(--frame-rule-width));
+    --focus-ring-width: calc(2 * var(--frame-rule-width));
+    --focus-ring-offset: calc(2 * var(--frame-rule-width));
 
     /* === TYPE SCALE — nine canonical sizes ===
        Use the token, not the px value, so the dashboard reads at one
@@ -124,6 +203,14 @@
     --font-xl: 16px;
     --font-2xl: 20px;
     --font-3xl: 24px;
+
+    /* Reading sizes of the Run tab's first screen: body text, every other
+       word, and the page's one heading, which grows with the window (the
+       media queries after this block). Nothing on that screen is smaller
+       than --font-read. */
+    --font-read-body: 18px;
+    --font-read: 15px;
+    --font-display: 28px;
 
     /* === BACKGROUNDS — warm deep blacks === */
     --bg-deep: #0a0806;
@@ -202,6 +289,9 @@
     /* === BORDERS === */
     --border: #302a22;
     --border-hl: #4a3f30;
+    /* The edge of a key, a field, a row or a track that must be seen: the
+       --border tones are too faint against the page's grounds. */
+    --edge-control: var(--text-3);
     --border-primary: var(--border);
     --border-subtle: #242018;
     --border-interactive: var(--border-hl);
@@ -244,8 +334,8 @@
        Five named layers covering every overlay surface in the dashboard.
        Use the variable, not a literal. Higher = nearer to the user.
 
-       --z-popover            popovers anchored to a control (RunMenu,
-                              LoadMenu, AddFilterPopover). Above content,
+       --z-popover            popovers anchored to a control (the run
+                              actions menu, AddFilterPopover). Above content,
                               below dialogs.
        --z-modal              context modals (CompareModal). Sits below
                               the detail drawer because the drawer is
@@ -254,7 +344,7 @@
                               Sits above context modals so it stays
                               reachable when nested.
        --z-modal-top          top-level dialogs that are the focus of
-                              attention (ForkModal, ActorPresetPicker).
+                              attention (ForkModal).
        --z-modal-critical     critical full-viewport dialogs that should
                               cover everything (VerdictModal,
                               LoadPreviewModal).
@@ -271,6 +361,22 @@
     /* Select caret. Data URLs cannot read CSS variables, so each theme
        gets its own encoded chevron matching the theme's text-2 tone. */
     --select-caret-url: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1l5 5 5-5' stroke='%23d8ccb0' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+  }
+
+  /* The page's one heading grows with the window: 28 px on a phone, then
+     32, 36 and 40 px from the tablet, desktop and wide widths. */
+  @media (min-width: 600px) {
+    :root { --font-display: 32px; }
+  }
+  @media (min-width: 1100px) {
+    :root { --font-display: 36px; }
+  }
+  @media (min-width: 1440px) {
+    :root { --font-display: 40px; }
+  }
+
+  @media (min-width: 600px) {
+    :root { --frame-side-padding: 24px; }
   }
 
   /* === LIGHT MODE — warm sepia, aged parchment, WCAG AA compliant === */
@@ -343,6 +449,7 @@
     /* Borders — warm and defined */
     --border: #b8a888;
     --border-hl: #9a8868;
+    --edge-control: var(--text-4);
     --border-subtle: #c8bca0;
     --border-interactive: var(--border-hl);
 
@@ -413,7 +520,7 @@
   /* === FOCUS STYLES (a11y) ===
      All interactive elements share a consistent amber ring so
      keyboard users can track focus across pills, chronicle dots,
-     LoadMenu cards, settings-drawer toggles, etc. The box-shadow
+     saved-run links, settings-drawer toggles, etc. The box-shadow
      variant is a fallback for elements inside `overflow: hidden`
      containers that would otherwise clip the outline — setting
      both means one of them lands regardless of ancestor layout. */
@@ -452,7 +559,18 @@
     box-shadow: 0 0 0 2px rgba(232, 180, 74, 0.35);
   }
 
-  /* === SCROLLBAR === */
+  /* === SCROLLBAR ===
+     Thin, in the look's own tones, on the page and on every panel that
+     scrolls on its own: the standard properties where the browser reads
+     them, the WebKit parts below where it does not. A one-row scroller
+     hides its bar and carries arrow keys (OneRowScroller).
+     The colours are set once on the root and inherited (scrollbar-color
+     inherits; scrollbar-width does not). The rule on every element holds a
+     plain keyword alone: a var() or a .light ancestor test there costs every
+     element at every restyle, which slows a 300-actor replay to a crawl. */
+  :root { scrollbar-color: var(--border-hl) var(--bg-deep); }
+  :root.light { scrollbar-color: var(--border-hl) var(--bg-panel); }
+  * { scrollbar-width: thin; }
   ::-webkit-scrollbar { width: 5px; height: 5px; }
   ::-webkit-scrollbar-track { background: var(--bg-deep); }
   ::-webkit-scrollbar-thumb { background: var(--border-hl); border-radius: 3px; }
@@ -615,28 +733,6 @@
 
   /* === RESPONSIVE — MOBILE FIRST === */
 
-  /* Tablet and below */
-  /* Wider than 1024 but still narrow enough that the full topbar
-     (logo + PARACOSM + AGENTOS + | + scenario name + turn meta +
-     progress bar + GITHUB + HOW IT WORKS + RUN + Save + Copy + Load
-     + Clear + status + theme) overflows. At ~1440 the scenario name
-     already starts kissing the turn meta block once a sim is mid-
-     run. Drop AGENTOS + scenario name here, before the collision. */
-  @media (max-width: 1440px) {
-    .topbar-agentos { display: none !important; }
-    .topbar-scenario { display: none !important; }
-  }
-
-  /* Narrow desktop / tablet landscape. At this width even without
-     the scenario name the tour-label + some action labels start
-     overlapping, so fold the tour button to an icon + drop the
-     per-turn progress bar. */
-  @media (max-width: 1200px) {
-    .topbar-tour-label { display: none !important; }
-    .topbar-tour-icon { display: inline !important; }
-    .topbar-progress { display: none !important; }
-  }
-
   /* Tablet / narrow laptop. Matches ReportSideNav's own desktop gate
      (min-width: 1024px): below this width the side rail renders as a
      horizontal pill strip, so flip the outer Reports flex container
@@ -649,17 +745,6 @@
   @media (max-width: 1023.98px) {
     .reports-layout { flex-direction: column !important; }
     .reports-layout > nav[aria-label="Report sections"] { order: -1 !important; }
-  }
-
-  /* Let the topbar's own flex children shrink below their content
-     width. Without min-width:0 on the flex items, long text blocks
-     refuse to shrink at all and the row blows past the viewport. */
-  .topbar > div { min-width: 0; }
-  .topbar-scenario {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    max-width: 180px;
   }
 
   @media (max-width: 768px) {
@@ -706,10 +791,6 @@
     /* Reports padding */
     .reports-content { padding: 16px !important; }
 
-    /* TopBar compact. Further drops (agentos tag, scenario name, tour
-       label) already triggered by the 1024px block above. */
-    .topbar-center { display: none !important; }
-
     /* Timeline stacks */
     .timeline-row { flex-direction: column !important; max-height: 200px !important; }
 
@@ -721,50 +802,16 @@
        widths where the set almost fit produced a jarring layout. */
     .stats-bar { overflow-x: auto !important; justify-content: flex-start !important; -webkit-overflow-scrolling: touch; }
 
-    /* TabBar stays a single row at every width now that labels switch
-       to icons below 900px in TabBar.module.scss. The bar horizontal-scrolls
-       past very narrow viewports (tab count × 44px min-width) so each tap
-       target stays readable rather than crushing into 24px slivers,
-       and `-webkit-overflow-scrolling: touch` keeps momentum on iOS. */
-    .tab-bar {
-      flex-wrap: nowrap !important;
-      overflow-x: auto !important;
-      -webkit-overflow-scrolling: touch;
-    }
-    .tab-bar button { flex-shrink: 0 !important; min-width: 44px !important; }
   }
 
-  /* Narrow tablet portrait / phone landscape. The mid-row of T / Y / S
-     meta tokens + the GITHUB chip + the status pill all fight the
-     PARACOSM logo for horizontal space below ~640px and used to render
-     overlapping. Drop the meta tokens (still visible on the StatsBar
-     pills below the topbar) and collapse GITHUB to icon-only here so
-     the brand never collides with the action cluster. */
+  /* Narrow tablet portrait and phone landscape. */
   @media (max-width: 640px) {
-    .topbar-meta { display: none !important; }
-    .topbar-github-label { display: none !important; }
-    .topbar-github { padding-left: 7px !important; padding-right: 7px !important; }
-    /* Hide the "Live"/"Complete" status text; the colored dot still
-       conveys state, freeing room for the overflow menu + theme toggle. */
-    .topbar-status-text { display: none !important; }
-
     /* Chat sidebar collapses on phones (was at 768px and stranded the
        tablet chat empty-state under a 180px-tall roster strip). At
        640px the screen is narrow enough that vertical stack reads
        better than the side-by-side roster + window. */
     .chat-layout { flex-direction: column !important; }
     .chat-sidebar { width: 100% !important; max-height: 180px !important; }
-
-    /* Footer wraps onto multiple rows below ~640px because the nav
-       links + status chip + cost span + brand attribution can't fit a
-       single row. Justify-content: flex-start so wrapped rows hug the
-       left edge instead of leaving uneven gaps from space-between, and
-       tighten padding for phone density. */
-    footer[role="contentinfo"] {
-      justify-content: flex-start !important;
-      padding: 6px 12px !important;
-      row-gap: 6px !important;
-    }
   }
 
   /* Phone */
@@ -788,10 +835,6 @@
     .pill-label-full { display: none !important; }
     .pill-label-short { display: inline !important; }
 
-    /* TabBar stays at the 44px touch floor on phones. Very narrow
-       viewports can scroll the row horizontally instead of shrinking
-       tap targets below a comfortable size. */
-    .tab-bar button { min-width: 44px !important; padding: 6px 0 !important; }
   }
 
   /* The short-label span stays hidden above phone breakpoint. */
@@ -911,7 +954,7 @@
       color: black !important;
       font-size: 10pt;
     }
-    .topbar, .tab-bar, .toolbar, footer, .skip-to-content {
+    .toolbar, footer, .skip-to-content {
       display: none !important;
     }
   }

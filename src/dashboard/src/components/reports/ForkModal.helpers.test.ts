@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { resolveLeaderPresets, estimateForkCost, parseCustomEvents, canForkAtTurn, forkFinalTurn, forkParentForPost } from './ForkModal.helpers.js';
+import { resolveLeaderPresets, estimateForkCost, parseCustomEvents, inspectCustomEventLines, canForkAtTurn, forkFinalTurn, forkRunLimits, forkParentForPost } from './ForkModal.helpers.js';
 import { marsScenario } from '../../../../engine/scenarios/index.js';
 import type { ActorConfig } from '../../../../engine/types.js';
 
@@ -51,11 +51,15 @@ test('resolveLeaderPresets: incomplete HEXACO records are normalized with neutra
         name: 'Partial Leader',
         archetype: 'Partial',
         hexaco: { openness: 0.9 },
+        description: 'Check the stores.',
         instructions: '',
       }],
     }],
   } as typeof marsScenario;
   const [leader] = resolveLeaderPresets(scenario);
+  const posted = JSON.parse(JSON.stringify({ actors: [leader] }));
+  assert.equal(Object.hasOwn(posted.actors[0], 'instructions'), false);
+  assert.equal(posted.actors[0].description, 'Check the stores.');
   assert.equal(leader.hexaco?.openness, 0.9);
   assert.equal(leader.hexaco?.conscientiousness, 0.5);
   assert.equal(leader.hexaco?.honestyHumility, 0.5);
@@ -111,6 +115,28 @@ test('parseCustomEvents: empty, whitespace, and malformed lines are dropped', ()
   assert.equal(events[0].description, 'yes');
 });
 
+test('inspectCustomEventLines: explains every unusable line and keeps the first and last playable years', () => {
+  const maxTurns = marsScenario.setup.defaultTurns;
+  const input = [
+    '3: Supply drop: Relief arrives with 3 months of food.',
+    '2: Dust storm: Solar output drops.',
+    '  ',
+    '4: Survey: Check the reserve: water first.',
+    `${maxTurns}: Arrival: The next crew lands.`,
+    `${maxTurns + 1}: Handover: The new crew takes over.`,
+    'No event fields',
+  ].join('\n');
+
+  assert.deepEqual(inspectCustomEventLines(input, 3, maxTurns), [
+    { lineNumber: 1, status: 'before-fork', turn: 3 },
+    { lineNumber: 2, status: 'before-fork', turn: 2 },
+    { lineNumber: 4, status: 'used', event: { turn: 4, title: 'Survey', description: 'Check the reserve: water first.' } },
+    { lineNumber: 5, status: 'used', event: { turn: maxTurns, title: 'Arrival', description: 'The next crew lands.' } },
+    { lineNumber: 6, status: 'after-fork', turn: maxTurns + 1 },
+    { lineNumber: 7, status: 'malformed' },
+  ]);
+});
+
 test('canForkAtTurn: no fork at the run\'s last turn, where nothing is left to run', () => {
   // The Reports tab offered a fork at turn 6 of a 6-turn run and posted
   // turns 6; /setup answers 400 for it, so the button must not be there.
@@ -141,6 +167,44 @@ test('forkFinalTurn: a forked run counts its turns from its snapshots', () => {
   assert.equal(canForkAtTurn(child, 4), true);
   assert.equal(canForkAtTurn(child, 5), true);
   assert.equal(canForkAtTurn(child, 6), false);
+});
+
+test('forkRunLimits: a fork on the hosted demo\'s keys ends at the turn cap and keeps one custom event a turn', () => {
+  // Reports posts a fork with no provider key, so on the hosted demo the
+  // host pays and /setup ends the fork at the demo's turn cap and keeps the
+  // first custom event of each turn (applyDemoCaps).
+  const turns = Array.from({ length: marsScenario.setup.defaultTurns }, (_, index) => index + 1);
+  const parent = {
+    trajectory: { timepoints: turns.map(t => ({ t })) },
+    scenarioExtensions: { kernelSnapshotsPerTurn: turns.map(turn => ({ turn })) },
+  };
+  const finalTurn = marsScenario.setup.defaultTurns;
+  const cap = finalTurn - 1;
+  const hosted = { hostedDemo: true, demoCaps: { maxTurns: cap } };
+
+  assert.deepEqual(forkRunLimits(parent, hosted), { finalTurn: cap, onePerTurn: true });
+  assert.deepEqual(forkRunLimits(parent, { hostedDemo: false, demoCaps: { maxTurns: cap } }), { finalTurn, onePerTurn: false });
+  assert.deepEqual(forkRunLimits(parent), { finalTurn, onePerTurn: false });
+  assert.deepEqual(forkRunLimits(parent, { hostedDemo: true, demoCaps: { maxTurns: finalTurn + 4 } }), { finalTurn, onePerTurn: true });
+  assert.equal(canForkAtTurn(parent, cap - 1, hosted), true);
+  assert.equal(canForkAtTurn(parent, cap, hosted), false);
+  assert.equal(canForkAtTurn(parent, cap), true);
+
+  const input = [
+    '4: Supply drop: Relief arrives with 3 months of food.',
+    '4: Dust storm: Solar output drops.',
+    `${cap}: Arrival: The next crew lands.`,
+    `${cap + 1}: Handover: The new crew takes over.`,
+  ].join('\n');
+  const { finalTurn: hostedFinal, onePerTurn } = forkRunLimits(parent, hosted);
+  assert.deepEqual(inspectCustomEventLines(input, 3, hostedFinal, { onePerTurn }), [
+    { lineNumber: 1, status: 'used', event: { turn: 4, title: 'Supply drop', description: 'Relief arrives with 3 months of food.' } },
+    { lineNumber: 2, status: 'same-turn', turn: 4, firstLineNumber: 1 },
+    { lineNumber: 3, status: 'used', event: { turn: cap, title: 'Arrival', description: 'The next crew lands.' } },
+    { lineNumber: 4, status: 'after-fork', turn: cap + 1 },
+  ]);
+  // Off the host's keys a turn keeps every event, through the parent's final turn.
+  assert.deepEqual(inspectCustomEventLines(input, 3, finalTurn).map(line => line.status), ['used', 'used', 'used', 'used']);
 });
 
 test('forkParentForPost: the fork posts the end-of-turn snapshots it branches from and leaves out the ones only replay reads', () => {

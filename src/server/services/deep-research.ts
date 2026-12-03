@@ -1,27 +1,5 @@
-/**
- * Quickstart "Ground with citations" stage. Takes a freshly-compiled
- * ScenarioPackage and runs it through a small batch of Serper web
- * searches, returning citations the actor-generation + run prompts
- * can ground against. The goal is "the simulation is informed by real
- * sources" rather than "every claim cites a footnote" — we surface 3-5
- * citations per derived query, deduplicated by URL.
- *
- * Why Serper rather than the wilds-ai deep-research stack: Serper is a
- * plain HTTPS POST + JSON response and has no internal-package
- * dependencies (no Cohere reranker, no Tavily, no Firecrawl). Paracosm
- * already has SERPER_API_KEY in .env, so this works without new deps.
- * The wilds-ai stack is preferable when reranking quality matters
- * (game-design research, lore enrichment), but for a 4-second grounding
- * pass a single search provider is enough — the LLM judge that consumes
- * citations will weight them by reading the snippets.
- *
- * @module paracosm/cli/server/deep-research
- */
+import { SearchProviderService } from '@framers/agentos-ext-web-search';
 import type { ScenarioPackage } from '../../engine/types.js';
-
-const SERPER_ENDPOINT = 'https://google.serper.dev/search';
-const TAVILY_ENDPOINT = 'https://api.tavily.com/search';
-const FIRECRAWL_ENDPOINT = 'https://api.firecrawl.dev/v1/search';
 
 /** Identifier for the search provider that surfaced a given result.
  *  Lets the UI render a per-source provider chip and lets the
@@ -54,7 +32,9 @@ export interface GroundingCitation {
 
 export interface GroundingProgressEvent {
   /** Phase tag drives the log-line tone in the Quickstart card. */
-  kind: 'query_started' | 'query_done' | 'query_failed' | 'complete';
+  kind: 'query_started' | 'query_done' | 'query_failed' | 'provider_failed' | 'complete';
+  provider?: SearchProvider;
+  sources?: SerperResult[];
   /** Query string. Populated for query_started/query_done/query_failed. */
   query?: string;
   /** Result count. Populated for query_done/complete. */
@@ -128,289 +108,150 @@ export function deriveGroundingQueries(scenario: ScenarioPackage): string[] {
   return [...new Set(queries.filter(Boolean))].slice(0, 3);
 }
 
-/** Extract the registrable domain (host minus leading "www.") from a URL. */
-function urlDomain(url: string): string {
-  try {
-    const u = new URL(url);
-    return u.hostname.replace(/^www\./, '');
-  } catch {
-    return '';
+/** A provider result before grounding has validated its link and added its origin. */
+type SearchHit = Pick<SerperResult, 'title' | 'link' | 'snippet' | 'date'>;
+type GroundingSearch = (provider: SearchProvider, query: string, maxResults: number) => Promise<SearchHit[]>;
+
+export interface GroundingOptions {
+  serperApiKey?: string;
+  tavilyApiKey?: string;
+  firecrawlApiKey?: string;
+  maxResultsPerQuery?: number;
+  onProgress?: (event: GroundingProgressEvent) => void;
+  search?: GroundingSearch;
+}
+
+const PROVIDER_LATE = 'The search provider did not answer within 15 seconds.';
+const PROVIDER_LIMITED = "The search provider's rate limit was reached.";
+const PROVIDER_FAILED = 'The search provider refused or failed the search.';
+const PROVIDER_SILENT = 'Search provider did not answer.';
+
+/** A provider's failure in words safe to return: its kind, never the provider's body. */
+class ProviderFailure extends Error {}
+
+function createGroundingSearch(keys: Pick<GroundingOptions, 'serperApiKey' | 'tavilyApiKey' | 'firecrawlApiKey'>): GroundingSearch {
+  // Tavily's basic search, the depth grounding used before the extension,
+  // costs one credit a search; the extension's default, advanced, costs two.
+  const service = new SearchProviderService({ ...keys, tavily: { searchDepth: 'basic' } });
+  return async (provider, query, maxResults) => {
+    // Pinned Serper exposes its response directly. Tavily and Firecrawl
+    // report failures as outcomes only through the extension's multiSearch.
+    const results = provider === 'serper'
+      ? await service.search(query, { provider, maxResults, signal: AbortSignal.timeout(15_000) })
+        .then(({ results }) => results, (error: unknown) => {
+          const name = (error as { name?: unknown } | null)?.name;
+          throw new ProviderFailure(name === 'TimeoutError' || name === 'AbortError' ? PROVIDER_LATE : PROVIDER_FAILED);
+        })
+      : await service.multiSearch(query, { providers: [provider], fallback: false, maxResults, deadlineMs: 15_000 })
+        .then(({ results, metadata }) => {
+          const outcome = metadata.outcomes[provider];
+          if (outcome === 'answered' || outcome === 'empty') return results;
+          throw new ProviderFailure(outcome === 'late' ? PROVIDER_LATE : outcome === 'limited' ? PROVIDER_LIMITED : PROVIDER_FAILED);
+        });
+    return results.map(({ title, url, snippet }) => ({ title, link: url, snippet }));
+  };
+}
+
+function collectSources(hits: SearchHit[], provider: SearchProvider, maxResults: number): SerperResult[] {
+  const sources: SerperResult[] = [];
+  for (const hit of hits) {
+    if (sources.length >= maxResults) break;
+    if (typeof hit.title !== 'string' || !hit.title.trim() || typeof hit.link !== 'string') continue;
+    let url: URL;
+    try {
+      url = new URL(hit.link);
+    } catch {
+      continue;
+    }
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) continue;
+    url.hash = '';
+    sources.push({
+      title: hit.title,
+      link: url.href,
+      snippet: typeof hit.snippet === 'string' ? hit.snippet : '',
+      date: hit.date,
+      domain: url.hostname.replace(/^www\./, ''),
+      provider,
+    });
   }
+  return sources;
 }
 
-interface SerperRawResult {
-  title?: string;
-  link?: string;
-  snippet?: string;
-  date?: string;
-}
-
-interface TavilyRawResult {
-  title?: string;
-  url?: string;
-  content?: string;
-  published_date?: string;
-}
-
-interface FirecrawlRawResult {
-  title?: string;
-  url?: string;
-  description?: string;
-}
-
-/**
- * One Serper search. Returns up to `maxResults` results. Throws on
- * network/parse errors so the caller can mark the query as failed
- * in its progress log; never returns null/undefined.
- */
-export async function searchSerper(
-  query: string,
-  apiKey: string,
-  maxResults = 5,
-  fetchImpl: typeof fetch = fetch,
-): Promise<SerperResult[]> {
-  const res = await fetchImpl(SERPER_ENDPOINT, {
-    method: 'POST',
-    headers: {
-      'X-API-KEY': apiKey,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ q: query, num: maxResults }),
-  });
-  if (!res.ok) {
-    throw new Error(`Serper HTTP ${res.status}: ${await res.text().catch(() => '<no body>')}`);
-  }
-  const body = (await res.json()) as { organic?: SerperRawResult[] };
-  const organic = body.organic ?? [];
-  return organic
-    .filter((r): r is SerperRawResult & { title: string; link: string } =>
-      typeof r.title === 'string' && typeof r.link === 'string')
-    .slice(0, maxResults)
-    .map((r) => ({
-      title: r.title,
-      link: r.link,
-      snippet: typeof r.snippet === 'string' ? r.snippet : '',
-      date: typeof r.date === 'string' ? r.date : undefined,
-      domain: urlDomain(r.link),
-      provider: 'serper' as const,
-    }));
-}
-
-/**
- * One Tavily search. Tavily ships its own AI-summarized results so
- * the snippets are denser than Serper's. Auth is body-based
- * (api_key field) rather than header — we use the modern body shape.
- */
-export async function searchTavily(
-  query: string,
-  apiKey: string,
-  maxResults = 5,
-  fetchImpl: typeof fetch = fetch,
-): Promise<SerperResult[]> {
-  const res = await fetchImpl(TAVILY_ENDPOINT, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ api_key: apiKey, query, max_results: maxResults }),
-  });
-  if (!res.ok) {
-    throw new Error(`Tavily HTTP ${res.status}: ${await res.text().catch(() => '<no body>')}`);
-  }
-  const body = (await res.json()) as { results?: TavilyRawResult[] };
-  const results = body.results ?? [];
-  return results
-    .filter((r): r is TavilyRawResult & { title: string; url: string } =>
-      typeof r.title === 'string' && typeof r.url === 'string')
-    .slice(0, maxResults)
-    .map((r) => ({
-      title: r.title,
-      link: r.url,
-      snippet: typeof r.content === 'string' ? r.content : '',
-      date: typeof r.published_date === 'string' ? r.published_date : undefined,
-      domain: urlDomain(r.url),
-      provider: 'tavily' as const,
-    }));
-}
-
-/**
- * One Firecrawl search. Currently disabled in the grounding pass
- * because the production account is out of credits (HTTP 402). Kept
- * for completeness so the grounding helper can light up Firecrawl
- * automatically once credits are topped up — no code change required.
- */
-export async function searchFirecrawl(
-  query: string,
-  apiKey: string,
-  maxResults = 5,
-  fetchImpl: typeof fetch = fetch,
-): Promise<SerperResult[]> {
-  const res = await fetchImpl(FIRECRAWL_ENDPOINT, {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ query, limit: maxResults }),
-  });
-  if (!res.ok) {
-    throw new Error(`Firecrawl HTTP ${res.status}: ${await res.text().catch(() => '<no body>')}`);
-  }
-  const body = (await res.json()) as { data?: FirecrawlRawResult[] };
-  const data = body.data ?? [];
-  return data
-    .filter((r): r is FirecrawlRawResult & { title: string; url: string } =>
-      typeof r.title === 'string' && typeof r.url === 'string')
-    .slice(0, maxResults)
-    .map((r) => ({
-      title: r.title,
-      link: r.url,
-      snippet: typeof r.description === 'string' ? r.description : '',
-      domain: urlDomain(r.url),
-      provider: 'firecrawl' as const,
-    }));
-}
-
-/**
- * Run the grounding pass for a scenario. For each derived query, fans
- * out to every configured search provider (Serper, Tavily, Firecrawl)
- * in parallel, dedupes by URL across providers + queries, and emits
- * progress callbacks for the Quickstart UI.
- *
- * Provider selection: every provider whose API key is non-empty is
- * tried. A provider that fails on every query (e.g. Firecrawl HTTP 402
- * when out of credits) is reported in `providersFailed` rather than
- * crashing the whole pass — the run continues with whatever providers
- * are healthy.
- *
- * Returns null only when ALL providers are missing API keys; otherwise
- * returns a result that may be partially-populated.
- */
+/** Searches the configured providers and keeps citations in query order. */
 export async function groundScenario(
   scenario: ScenarioPackage,
-  options: {
-    serperApiKey?: string;
-    tavilyApiKey?: string;
-    firecrawlApiKey?: string;
-    maxResultsPerQuery?: number;
-    onProgress?: (event: GroundingProgressEvent) => void;
-    fetchImpl?: typeof fetch;
-  } = {},
+  options: GroundingOptions = {},
 ): Promise<GroundingResult | null> {
-  const serperKey = options.serperApiKey ?? process.env.SERPER_API_KEY ?? '';
-  const tavilyKey = options.tavilyApiKey ?? process.env.TAVILY_API_KEY ?? '';
-  const firecrawlKey = options.firecrawlApiKey ?? process.env.FIRECRAWL_API_KEY ?? '';
-  if (!serperKey && !tavilyKey && !firecrawlKey) return null;
+  const keys = {
+    serperApiKey: options.serperApiKey ?? process.env.SERPER_API_KEY ?? '',
+    tavilyApiKey: options.tavilyApiKey ?? process.env.TAVILY_API_KEY ?? '',
+    firecrawlApiKey: options.firecrawlApiKey ?? process.env.FIRECRAWL_API_KEY ?? '',
+  };
+  const configured = [
+    ['serper', keys.serperApiKey],
+    ['tavily', keys.tavilyApiKey],
+    ['firecrawl', keys.firecrawlApiKey],
+  ] as const;
+  const providers = configured.filter(([, key]) => !!key).map(([provider]) => provider);
+  if (!providers.length) return null;
 
   const maxPerQuery = options.maxResultsPerQuery ?? 4;
-  const fetchImpl = options.fetchImpl ?? fetch;
-
-  const t0 = Date.now();
+  const search = options.search ?? createGroundingSearch(keys);
+  const started = Date.now();
+  const report = (event: Omit<GroundingProgressEvent, 'elapsedMs'>) =>
+    options.onProgress?.({ ...event, elapsedMs: Date.now() - started });
   const queries = deriveGroundingQueries(scenario);
   const seenUrls = new Set<string>();
   const citations: GroundingCitation[] = [];
   const emptyQueries: string[] = [];
+  const providersUsed = new Set<SearchProvider>();
+  const failures = new Map<SearchProvider, number>();
+  const reasons = new Map<SearchProvider, string>();
 
-  // Track per-provider success/failure across all queries so we can
-  // surface providersUsed / providersFailed at the end. We treat a
-  // provider as "used" when it returned at least one result for any
-  // query, "failed" when it errored on every query that asked it.
-  const providerSucceededAtLeastOnce = new Set<SearchProvider>();
-  const providerFailureMessages = new Map<SearchProvider, string>();
-  const providerCallCount = new Map<SearchProvider, number>();
-  const providerFailureCount = new Map<SearchProvider, number>();
-
-  type ProviderCall = {
-    provider: SearchProvider;
-    fn: () => Promise<SerperResult[]>;
-  };
-
-  const providersForQuery = (q: string): ProviderCall[] => {
-    const calls: ProviderCall[] = [];
-    if (serperKey) {
-      calls.push({ provider: 'serper', fn: () => searchSerper(q, serperKey, maxPerQuery, fetchImpl) });
-    }
-    if (tavilyKey) {
-      calls.push({ provider: 'tavily', fn: () => searchTavily(q, tavilyKey, maxPerQuery, fetchImpl) });
-    }
-    if (firecrawlKey) {
-      calls.push({ provider: 'firecrawl', fn: () => searchFirecrawl(q, firecrawlKey, maxPerQuery, fetchImpl) });
-    }
-    return calls;
-  };
-
-  await Promise.all(
-    queries.map(async (q) => {
-      options.onProgress?.({
-        kind: 'query_started',
-        query: q,
-        elapsedMs: Date.now() - t0,
-      });
-      const calls = providersForQuery(q);
-      const settled = await Promise.allSettled(calls.map((c) => c.fn()));
-      const merged: SerperResult[] = [];
-      for (let i = 0; i < calls.length; i += 1) {
-        const { provider } = calls[i];
-        const result = settled[i];
-        providerCallCount.set(provider, (providerCallCount.get(provider) ?? 0) + 1);
-        if (result.status === 'fulfilled') {
-          if (result.value.length > 0) providerSucceededAtLeastOnce.add(provider);
-          merged.push(...result.value);
-        } else {
-          providerFailureCount.set(provider, (providerFailureCount.get(provider) ?? 0) + 1);
-          const msg = result.reason instanceof Error ? result.reason.message : String(result.reason);
-          providerFailureMessages.set(provider, msg);
-        }
-      }
-      // Dedup by URL across providers and prior queries so a Wikipedia
-      // hit that appears on both Serper + Tavily is shown once. The
-      // surviving copy is the first one we saw; later copies could
-      // theoretically merge metadata but the simple-first-wins rule
-      // is what the UI expects.
-      const deduped = merged.filter((r) => {
-        if (seenUrls.has(r.link)) return false;
-        seenUrls.add(r.link);
-        return true;
-      });
-      if (deduped.length === 0) emptyQueries.push(q);
-      citations.push({ query: q, sources: deduped });
-      options.onProgress?.({
-        kind: 'query_done',
-        query: q,
-        resultCount: deduped.length,
-        totalCitations: seenUrls.size,
-        elapsedMs: Date.now() - t0,
-      });
-    }),
-  );
-
-  // A provider is "failed" iff it was called for every query and
-  // failed every call. A provider that hit credits-exhausted on the
-  // first query and was therefore tried again on the second / third
-  // (and failed there too) gets reported. A provider that succeeded
-  // even once goes into providersUsed instead.
-  const providersFailed: Array<{ provider: SearchProvider; reason: string }> = [];
-  for (const [provider, fails] of providerFailureCount.entries()) {
-    if (providerSucceededAtLeastOnce.has(provider)) continue;
-    const calls = providerCallCount.get(provider) ?? 0;
-    if (calls > 0 && fails === calls) {
-      providersFailed.push({
-        provider,
-        reason: providerFailureMessages.get(provider) ?? 'unknown',
-      });
-    }
+  for (const query of queries) {
+    report({ kind: 'query_started', query });
   }
+  const requests = queries.map(query =>
+    Promise.allSettled(providers.map(async provider => search(provider, query, maxPerQuery))));
+  for (const [index, query] of queries.entries()) {
+    const settled = await requests[index];
+    const sources: SerperResult[] = [];
+    for (const [providerIndex, provider] of providers.entries()) {
+      const answer = settled[providerIndex];
+      if (answer.status === 'rejected') {
+        failures.set(provider, (failures.get(provider) ?? 0) + 1);
+        reasons.set(provider, answer.reason instanceof ProviderFailure ? answer.reason.message : PROVIDER_SILENT);
+        report({ kind: 'provider_failed', query, provider });
+        continue;
+      }
+      const found = collectSources(answer.value, provider, maxPerQuery);
+      if (found.length) providersUsed.add(provider);
+      for (const source of found) {
+        if (seenUrls.has(source.link)) continue;
+        seenUrls.add(source.link);
+        sources.push(source);
+      }
+    }
+    if (!sources.length) emptyQueries.push(query);
+    citations.push({ query, sources });
+    report({
+      kind: settled.every(answer => answer.status === 'rejected') ? 'query_failed' : 'query_done',
+      query,
+      sources,
+      resultCount: sources.length,
+      totalCitations: seenUrls.size,
+    });
+  }
+  report({ kind: 'complete', totalCitations: seenUrls.size });
 
-  const result: GroundingResult = {
+  return {
     citations,
     totalSources: seenUrls.size,
-    durationMs: Date.now() - t0,
+    durationMs: Date.now() - started,
     emptyQueries,
-    providersUsed: [...providerSucceededAtLeastOnce],
-    providersFailed,
+    providersUsed: providers.filter(provider => providersUsed.has(provider)),
+    providersFailed: providers
+      .filter(provider => failures.get(provider) === queries.length)
+      .map(provider => ({ provider, reason: reasons.get(provider) ?? PROVIDER_SILENT })),
   };
-  options.onProgress?.({
-    kind: 'complete',
-    totalCitations: seenUrls.size,
-    elapsedMs: result.durationMs,
-  });
-  return result;
 }

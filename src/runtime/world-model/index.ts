@@ -48,7 +48,7 @@ import {
 } from '../swarm/index.js';
 import type { KernelSnapshot } from '../../engine/core/snapshot.js';
 import { z } from 'zod';
-import { generateValidatedObject } from '../../llm/generateValidatedObject.js';
+import { generateValidatedObject, type ValidatedObjectOptions } from '../../llm/generateValidatedObject.js';
 
 /**
  * Options accepted by {@link WorldModel.simulate}. Identical to
@@ -83,7 +83,7 @@ export interface WorldModelQuickstartOptions {
   /** Provider for the leader-generation LLM call and the per-leader
    *  simulation. Default 'anthropic'. */
   provider?: 'openai' | 'anthropic';
-  /** Model for the leader-generation LLM call. Default 'claude-sonnet-4-6'. */
+  /** Model for the leader-generation LLM call. Default 'claude-sonnet-5-5'. */
   model?: string;
 }
 
@@ -423,11 +423,21 @@ export class WorldModel {
   /**
    * Simulate an intervention applied to a subject within this world.
    *
-   * Sugar over {@link WorldModel.simulate} that names the digital-twin
-   * pattern: a subject (a person, organization, system, or biological
-   * entity) is held constant, an intervention (a treatment, policy, or
-   * action) is applied, and the leader drives the run. The returned
-   * RunArtifact carries `subject` and `intervention` for traceability.
+   * The digital-twin form of {@link WorldModel.simulate}: a subject (a
+   * person, an organization, a system) is held constant, an intervention
+   * (a treatment, a policy, a product change) is applied, and the actor
+   * drives the run. The run's departments read both in their system text,
+   * the actor in each decision request (its session keeps the block once,
+   * and a later decision prompt names them in one line) and the Event
+   * Director in each prompt, and the first played turn's department
+   * prompts open with one sentence naming them. The run's start (the
+   * commander's system text, its opening message and the promotions)
+   * reads neither, so two arms from one seed and one actor start alike.
+   * The returned RunArtifact records `subject` and `intervention`
+   * verbatim, and
+   * `scenarioExtensions.paracosmInternal.twinContext` holds the block the
+   * models were sent. For a subject's baseline, call `simulate` with the
+   * subject alone. A fork applies only what its own call passes.
    *
    * @param opts Options bag containing the subject, intervention, actor,
    * and normal simulation settings.
@@ -439,8 +449,12 @@ export class WorldModel {
    *
    * const wm = await WorldModel.fromJson(scenarioJson);
    * const artifact = await wm.intervene({
-   *   subject: { id: 'company', kind: 'organization', attributes: { headcount: 100 } },
-   *   intervention: { id: 'layoff', kind: 'policy', description: '25% RIF', parameters: { percent: 25 } },
+   *   subject: { id: 'northwind', name: 'Northwind', profile: { headcount: 100 } },
+   *   intervention: {
+   *     id: 'layoff', name: 'Reduction in force',
+   *     description: 'A 25% reduction in force across all departments.',
+   *     category: 'policy',
+   *   },
    *   actor: leader,
    *   maxTurns: 4,
    * });
@@ -491,7 +505,7 @@ export class WorldModel {
       maxTurns = this.scenario.setup.defaultTurns,
       captureSnapshots = true,
       provider = 'anthropic',
-      model = 'claude-sonnet-4-6',
+      model = 'claude-sonnet-5-5',
     } = options;
 
     if (actorCount < 2 || actorCount > 6) {
@@ -734,11 +748,48 @@ const QuickstartActorsSchema = z.object({
   actors: z.array(QuickstartActorSchema).min(2).max(MAX_QUICKSTART_ACTORS),
 });
 
+/** The most model calls one request for leaders makes: the first, and two more for leaders it left out. */
+const MAX_QUICKSTART_ACTOR_CALLS = 3;
+
+/**
+ * The model wrote fewer leaders than a caller asked for, after every call
+ * {@link generateQuickstartActors} makes. `message` says both counts in
+ * plain words; a caller shows it as written. When a call after the first
+ * failed, `cause` holds its error.
+ */
+export class QuickstartActorShortfallError extends Error {
+  /** The leaders asked for. */
+  readonly asked: number;
+  /** The leaders the model wrote, each under a name of its own. */
+  readonly got: number;
+
+  constructor(asked: number, got: number, options?: { cause?: unknown }) {
+    super(`The model wrote ${got} of the ${asked} leaders asked for. Start again, or ask for fewer leaders.`, options);
+    this.name = 'QuickstartActorShortfallError';
+    this.asked = asked;
+    this.got = got;
+  }
+}
+
+/** A leader's name as two leaders are compared: case and spacing aside. */
+const actorNameKey = (name: string): string => name.trim().toLowerCase().replace(/\s+/g, ' ');
+
 /**
  * Generate `count` archetypal HEXACO actors for `scenario` via a
  * structured-output LLM call. Exported so the server `/api/quickstart/generate-actors`
  * route can reuse the exact same prompt + schema.
  *
+ * A model can answer with fewer leaders than asked for. The call is then
+ * made again for the missing ones, naming the leaders already written, at
+ * most twice more. A leader whose name an earlier one holds is not counted.
+ * The answer is `count` leaders, never fewer and never more.
+ *
+ * An error from the first call is thrown as it is (a refused key, a
+ * provider that is down). An error from a later call ends the asking: the
+ * leaders in hand are short, and the shortfall is what the caller hears.
+ *
+ * @throws QuickstartActorShortfallError when the model has written fewer
+ *   than `count` leaders after its last call. No smaller list is returned.
  * @internal
  */
 export async function generateQuickstartActors(
@@ -751,35 +802,73 @@ export async function generateQuickstartActors(
     apiKey?: string;
     /** Keep the call on `provider`: no fallback to another provider. */
     stayOnProvider?: boolean;
+    generateObjectImpl?: ValidatedObjectOptions<typeof QuickstartActorsSchema>['_generateObjectImpl'];
   } = {},
 ): Promise<ActorConfig[]> {
   const provider = opts.provider ?? 'anthropic';
-  const model = opts.model ?? 'claude-sonnet-4-6';
+  const model = opts.model ?? 'claude-sonnet-5-5';
   const deptRoles = scenario.departments.map(d => `${d.label} (${d.role})`).join(', ');
   const systemPrompt = `You generate archetypal decision-maker profiles for paracosm simulation runs.
 Every actor must have a distinct HEXACO profile designed to diverge from the others on at least one high-impact trait (openness, conscientiousness, emotionality).
 Names and units match the scenario domain: for a space settlement use space-appropriate names; for a corporate scenario use corporate names.
 Instructions are short directives the actor internalizes (one to three sentences).`;
-  const prompt = `Scenario: ${scenario.labels.name}
+  const world = `Scenario: ${scenario.labels.name}
 Population: ${scenario.labels.populationNoun}
 Settlement: ${scenario.labels.settlementNoun}
 Time unit: ${scenario.labels.timeUnitNoun}
-Departments under the actor: ${deptRoles}
+Departments under the actor: ${deptRoles}`;
 
-Generate exactly ${count} archetypal actors. Each one makes recognizably different decisions against the same events.`;
+  const actors: ActorConfig[] = [];
+  const taken = new Set<string>();
+  for (let call = 0; call < MAX_QUICKSTART_ACTOR_CALLS && actors.length < count; call++) {
+    // The schema takes two leaders at least, so a call for one missing
+    // leader asks for two and the second is left out below.
+    const missing = Math.max(count - actors.length, 2);
+    const prompt = call === 0
+      ? `${world}
 
-  const result = await generateValidatedObject({
-    provider,
-    model,
-    schema: QuickstartActorsSchema,
-    schemaName: 'QuickstartActors',
-    systemCacheable: systemPrompt,
-    prompt,
-    maxRetries: 1,
-    apiKey: opts.apiKey,
-    stayOnProvider: opts.stayOnProvider,
-  });
+Generate exactly ${count} archetypal actors. Each one makes recognizably different decisions against the same events.`
+      : `${world}
 
-  // The leaders asked for, never more.
-  return (result.object.actors as ActorConfig[]).slice(0, count);
+${actors.length} of the ${count} actors asked for are written: ${actors.map(a => `${a.name} (${a.archetype})`).join('; ')}.
+
+Generate exactly ${missing} more archetypal actors. Give each a name and an archetype none of those above holds, and a HEXACO profile that differs from theirs. Each one makes recognizably different decisions against the same events.`;
+
+    let result: Awaited<ReturnType<typeof generateValidatedObject<typeof QuickstartActorsSchema>>>;
+    try {
+      result = await generateValidatedObject({
+        provider,
+        model,
+        schema: QuickstartActorsSchema,
+        schemaName: 'QuickstartActors',
+        systemCacheable: systemPrompt,
+        prompt,
+        maxRetries: 1,
+        apiKey: opts.apiKey,
+        stayOnProvider: opts.stayOnProvider,
+        _generateObjectImpl: opts.generateObjectImpl,
+      });
+    } catch (err) {
+      if (call === 0) throw err;
+      throw new QuickstartActorShortfallError(count, actors.length, { cause: err });
+    }
+
+    for (const actor of result.object.actors as ActorConfig[]) {
+      // The leaders asked for, never more.
+      if (actors.length >= count) break;
+      const key = actorNameKey(actor.name);
+      if (taken.has(key)) continue;
+      taken.add(key);
+      actors.push(result.fromFallback ? actor : {
+        ...actor,
+        aiAuthorship: {
+          model: result.model ?? model,
+          fields: ['name', 'archetype', 'unit', 'hexaco', 'instructions'],
+        },
+      });
+    }
+  }
+
+  if (actors.length < count) throw new QuickstartActorShortfallError(count, actors.length);
+  return actors;
 }

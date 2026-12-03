@@ -11,7 +11,7 @@
   cursor: pointer;
   transition: background 0.15s, color 0.15s, border-color 0.15s;
 
-  &:hover {
+  &:hover:not(:disabled) {
     background: var(--teal-glow);
     color: var(--amber);
     border-color: var(--amber);
@@ -121,6 +121,18 @@
   font-size: var(--font-xs);
   color: var(--text-3);
   font-family: var(--sans);
+}
+
+.hint.eventFeedback {
+  font-size: var(--font-read);
+
+  p {
+    margin: 0;
+  }
+
+  p + p {
+    margin-top: 4px;
+  }
 }
 
 .warning {

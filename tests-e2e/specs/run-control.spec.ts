@@ -8,6 +8,9 @@
  * with "Actor A" and "Actor B" in units named "Colony Alpha" and "Colony
  * Beta".
  *
+ * A new run starts from the Run tab's Start, from Settings' Launch, or from
+ * a finished run's Run again; each waits for GET /scenario.
+ *
  * The page talks to the real server, with its own browser context
  * switched to Atlas Lab. /setup is intercepted, so nothing here starts a
  * run or calls a model; the body the real server takes is covered in
@@ -16,12 +19,14 @@
  * one another's scenario.
  */
 import { test, expect, type Page } from '@playwright/test';
+import { openTab } from '../support/frame.js';
+import { openRunTab, pressStart, startKey } from '../support/start-run.js';
 
 // Each browser context holds its own pick, so the tests need no order.
 test.describe.configure({ mode: 'parallel' });
 
 interface SetupBody {
-  actors: Array<{ name: string; unit?: string }>;
+  actors: Array<{ name: string; unit?: string; description?: string; instructions?: string }>;
   scenarioId?: string;
   startTime?: number;
   population?: number;
@@ -50,10 +55,83 @@ async function holdScenario(page: Page): Promise<() => void> {
   return release;
 }
 
-const runMenuButton = (page: Page) => page.getByRole('button', { name: 'RUN', exact: true });
-const runNewItem = (page: Page) => page.getByRole('menuitem', { name: /Run New Simulation|Loading scenario/ });
-const emptyStateRun = (page: Page) => page.getByRole('button', { name: /^(Run Simulation|Loading scenario)/ });
 const settingsLaunch = (page: Page) => page.getByRole('button', { name: /Launch simulation|Loading scenario/i });
+
+const orderSweeps = [320, 390, 1440].flatMap(width =>
+  (['light', 'dark'] as const).map(look => ({ width, look, reducedMotion: 'no-preference' as const })),
+);
+const reducedSweep = { width: 390, look: 'dark', reducedMotion: 'reduce' } as const;
+for (const { width, look, reducedMotion } of [...orderSweeps, reducedSweep]) {
+  test(`Run and Settings preserve leader orders at ${width} px in ${look} with ${reducedMotion}`, async ({ page }) => {
+    const bodies = await captureSetup(page);
+    const description = 'Check the stores.';
+    const instructions = '  Keep the reserve.\nWait.  ';
+    const scenarioId = 'mars-genesis';
+    const switched = await page.request.post('/scenario/switch', { data: { id: scenarioId } });
+    expect(switched.ok()).toBe(true);
+    const response = await page.request.get('/scenario');
+    expect(response.ok()).toBe(true);
+    const scenario = await response.json();
+    const preset = scenario.presets.find((entry: { id: string }) => entry.id === 'default');
+    const leaders = [
+      { ...preset.leaders[0], description, instructions: '' },
+      { ...preset.leaders[1], instructions },
+    ];
+    let useSavedRoster = false;
+    await page.route('**/scenario', route => route.fulfill({
+      json: { ...scenario, presets: useSavedRoster ? [] : [{ ...preset, leaders }] },
+    }));
+    await page.setViewportSize({ width, height: 960 });
+    await page.emulateMedia({ reducedMotion });
+    await page.addInitScript(theme => localStorage.setItem('paracosm-theme', theme), look);
+
+    const checkOrders = (body: SetupBody) => {
+      expect(body.actors.map(actor => actor.name)).toEqual(['Aria Chen', 'Dietrich Voss']);
+      expect(Object.hasOwn(body.actors[0], 'instructions')).toBe(false);
+      expect(body.actors[0].description).toBe(description);
+      expect(body.actors[1].instructions).toBe(instructions);
+    };
+
+    await page.goto('/sim?tab=settings');
+    await openRunTab(page);
+    await expect(page.getByTestId('living-colony-grid-rest')).toBeVisible();
+    const comparison = page.getByTestId('leaders');
+    for (const name of ['Aria Chen', 'Dietrich Voss']) {
+      await expect(comparison.getByText(name, { exact: true }).first()).toBeVisible();
+    }
+    await pressStart(page);
+    await expect.poll(() => bodies.length).toBe(1);
+    await expect(page).toHaveURL(/[?&]tab=sim\b/);
+    expect(bodies[0].quickstart?.scenarioId).toBe(scenarioId);
+    checkOrders(bodies[0]);
+
+    await page.goto('/sim?tab=settings');
+    const orderFields = page.getByRole('textbox', { name: 'Instructions', exact: true });
+    await expect(settingsLaunch(page)).toBeEnabled();
+    await expect(orderFields.nth(1)).toHaveValue(instructions);
+    await orderFields.first().fill('Check the water.');
+    await orderFields.first().fill('   ');
+    await settingsLaunch(page).click();
+    await expect.poll(() => bodies.length).toBe(2);
+    await expect(page).toHaveURL(/[?&]tab=sim\b/);
+    checkOrders(bodies[1]);
+
+    // A roster saved by an older dashboard can contain empty strings.
+    // With no preset, Settings restores the actual saved values.
+    await page.evaluate(({ actors, id }) => {
+      localStorage.setItem('paracosm:activeRunActors', JSON.stringify(actors));
+      localStorage.setItem('paracosm:activeRunScenarioId', id);
+    }, { actors: leaders, id: scenarioId });
+    useSavedRoster = true;
+    await page.goto('/sim?tab=settings');
+    await expect(settingsLaunch(page)).toBeEnabled();
+    await expect(orderFields.first()).toHaveValue('');
+    await expect(orderFields.nth(1)).toHaveValue(instructions);
+    await settingsLaunch(page).click();
+    await expect.poll(() => bodies.length).toBe(3);
+    checkOrders(bodies[2]);
+  });
+}
 
 test.describe('Run controls @run', () => {
   test.beforeEach(async ({ page }) => {
@@ -63,19 +141,17 @@ test.describe('Run controls @run', () => {
     expect(switched.ok()).toBe(true);
   });
 
-  test("Run New Simulation posts Atlas Lab's leaders, in units named for a lab", async ({ page }) => {
+  test("Start posts Atlas Lab's leaders, for Atlas Lab", async ({ page }) => {
     const bodies = await captureSetup(page);
     await page.goto('/sim?tab=sim');
-    await runMenuButton(page).click();
-    await expect(runNewItem(page)).toHaveText(/Run New Simulation/);
-    // The pointer has not left the RUN button: its tooltip must not sit
-    // over the menu it just opened.
-    await runNewItem(page).click();
+    await pressStart(page);
 
+    // Start posts the scenario's written leaders and the scenario's id; the
+    // server names each leader's unit for the scenario
+    // (tests/cli/dashboard-run-payload.test.ts).
     await expect.poll(() => bodies.length).toBe(1);
-    expect(bodies[0].scenarioId).toBe('atlas-lab');
+    expect(bodies[0].quickstart?.scenarioId).toBe('atlas-lab');
     expect(bodies[0].actors.map(a => a.name)).toEqual(['Marcus Reinhardt', 'Priya Kapoor']);
-    expect(bodies[0].actors.map(a => a.unit)).toEqual(['Lab Alpha', 'Lab Beta']);
   });
 
   test("Settings launches Atlas Lab's leaders, in units named for a lab", async ({ page }) => {
@@ -92,27 +168,24 @@ test.describe('Run controls @run', () => {
     expect(bodies[0].actors.map(a => a.unit)).toEqual(['Lab Alpha', 'Lab Beta']);
   });
 
-  test('the Sim tab Run and the Run menu wait for GET /scenario', async ({ page }) => {
+  test('Start waits for GET /scenario', async ({ page }) => {
     const bodies = await captureSetup(page);
     const release = await holdScenario(page);
     await page.goto('/sim?tab=sim');
+    await openRunTab(page);
 
-    await expect(emptyStateRun(page)).toBeDisabled();
-    await expect(emptyStateRun(page)).toHaveText(/Loading scenario/);
-    await runMenuButton(page).click();
-    await expect(runNewItem(page)).toBeDisabled();
-    await expect(runNewItem(page)).toHaveText(/Loading scenario/);
+    await expect(startKey(page)).toBeDisabled();
+    // A press made in the page reaches the key while it says it is unavailable, and posts nothing.
+    await startKey(page).evaluate(el => (el as HTMLElement).click());
     expect(bodies).toHaveLength(0);
 
     release();
-    await expect(runNewItem(page)).toBeEnabled();
-    await expect(runNewItem(page)).toHaveText(/Run New Simulation/);
-    await page.keyboard.press('Escape');
-    await expect(emptyStateRun(page)).toBeEnabled();
-    await emptyStateRun(page).click();
+    await expect(startKey(page)).toBeEnabled();
+    await expect(startKey(page)).toHaveAccessibleName(/^Start Atlas Lab\b/);
+    await startKey(page).click();
 
     await expect.poll(() => bodies.length).toBe(1);
-    expect(bodies[0].scenarioId).toBe('atlas-lab');
+    expect(bodies[0].quickstart?.scenarioId).toBe('atlas-lab');
     expect(bodies[0].actors.map(a => a.name)).toEqual(['Marcus Reinhardt', 'Priya Kapoor']);
   });
 
@@ -259,7 +332,7 @@ test.describe('Run controls @run', () => {
     // The launch opens the Sim tab without a reload, so Atlas Lab and its
     // preset are already in hand when Settings mounts again.
     await expect(page).toHaveURL(/[?&]tab=sim\b/);
-    await page.getByRole('tab', { name: 'SETTINGS', exact: true }).click();
+    await openTab(page, 'settings');
     await expect(settingsLaunch(page)).toBeEnabled();
     await expect(units).toHaveCount(3);
     await expect(units.first()).toHaveValue('East Wing');
@@ -304,7 +377,7 @@ test.describe('Run controls @run', () => {
     expect(bodies[0].seed).toBe(8);
   });
 
-  test('a failed GET /scenario keeps Run waiting, and the page tries again', async ({ page }) => {
+  test('a failed GET /scenario keeps Start waiting, and the page tries again', async ({ page }) => {
     let answered = 0;
     let release = () => {};
     const released = new Promise<void>(resolve => { release = resolve; });
@@ -320,60 +393,46 @@ test.describe('Run controls @run', () => {
     const failed = page.waitForResponse(r => r.url().endsWith('/scenario') && r.status() === 500);
     await page.goto('/sim?tab=sim');
     await failed;
+    await openRunTab(page);
 
-    await expect(emptyStateRun(page)).toBeDisabled();
+    await expect(startKey(page)).toBeDisabled();
     await expect.poll(() => answered, { timeout: 15_000 }).toBeGreaterThan(1);
-    await expect(emptyStateRun(page)).toBeDisabled();
+    await expect(startKey(page)).toBeDisabled();
 
     release();
-    await expect(emptyStateRun(page)).toBeEnabled();
+    await expect(startKey(page)).toBeEnabled();
   });
 
-  test('the run the catalog hands across its reload waits for GET /scenario', async ({ page }) => {
+  test('a run an earlier page left waiting across a reload starts nothing', async ({ page }) => {
     const bodies = await captureSetup(page);
-    // The catalog's Run stashes this and reloads after /scenario/switch.
+    // Pages before the scenario list stashed a run here and started it after the reload.
     await page.addInitScript(() => {
       if (sessionStorage.getItem('e2e:seeded')) return;
       sessionStorage.setItem('e2e:seeded', '1');
       sessionStorage.setItem('paracosm:catalogPendingRun', JSON.stringify({ scenarioId: 'atlas-lab', actorCount: 2, ts: Date.now() }));
     });
     await page.goto('/sim?tab=quickstart');
-
-    await expect.poll(() => bodies.length).toBe(1);
-    expect(bodies[0].quickstart?.scenarioId).toBe('atlas-lab');
-    expect(bodies[0].actors.map(a => a.name)).toEqual(['Marcus Reinhardt', 'Priya Kapoor']);
-  });
-
-  test('a run the catalog handed across its reload for another scenario does not start', async ({ page }) => {
-    const bodies = await captureSetup(page);
-    // This tab asked for Deep Ocean Station; another switch made Atlas Lab
-    // active before the reload's GET /scenario.
-    await page.addInitScript(() => {
-      if (sessionStorage.getItem('e2e:seeded')) return;
-      sessionStorage.setItem('e2e:seeded', '1');
-      sessionStorage.setItem('paracosm:catalogPendingRun', JSON.stringify({ scenarioId: 'deep-ocean-station', actorCount: 2, ts: Date.now() }));
-    });
-    await page.goto('/sim?tab=quickstart');
-
-    await expect(page.getByText('Scenario changed', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Atlas Lab', exact: true })).toBeVisible();
+    await expect(startKey(page)).toBeEnabled();
+    await page.waitForTimeout(1_000);
     expect(bodies).toHaveLength(0);
-    expect(await page.evaluate(() => sessionStorage.getItem('paracosm:catalogPendingRun'))).toBeNull();
   });
 
-  test('a catalog switch whose answer is lost leaves no run for the next load', async ({ page }) => {
+  test('a scenario chosen in the dropdown whose switch answer is lost keeps the scenario and runs nothing', async ({ page }) => {
     const bodies = await captureSetup(page);
     // The switch's answer never reaches the page, so no cookie is set.
     await page.route('**/scenario/switch', route => route.abort());
     await page.goto('/sim?tab=quickstart');
-    await page.getByRole('button', { name: /against Deep Ocean Station$/ }).click();
-    await expect(page.getByText('Scenario switch failed', { exact: true })).toBeVisible();
-    expect(await page.evaluate(() => sessionStorage.getItem('paracosm:catalogPendingRun'))).toBeNull();
+    const picker = page.getByTestId('scenario-picker');
+    await expect(picker).toHaveAttribute('data-choices', 'many');
+    await picker.getByRole('button', { name: /^Scenario: / }).click();
+    await picker.getByRole('listbox', { name: 'Scenarios' }).getByRole('option', { name: 'Deep Ocean Station', exact: true }).click();
+    await expect(picker.getByTestId('scenario-choice-state').getByRole('status')).toHaveText('Deep Ocean Station did not load.');
 
     // The reload finds the page's own pick, Atlas Lab, and runs nothing.
     await page.reload();
-    await expect(page.getByRole('heading', { name: /loaded scenario: Atlas Lab$/ })).toBeVisible();
-    // The loaded scenario's card and its catalog card both offer the run.
-    await expect(page.getByRole('button', { name: /against Atlas Lab$/ }).first()).toBeEnabled();
+    await expect(page.getByRole('heading', { level: 1, name: 'Atlas Lab', exact: true })).toBeVisible();
+    await expect(startKey(page)).toBeEnabled();
     await page.waitForTimeout(1_000);
     expect(bodies).toHaveLength(0);
   });

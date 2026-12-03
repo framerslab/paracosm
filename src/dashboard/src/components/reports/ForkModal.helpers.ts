@@ -5,10 +5,11 @@
  *
  * @module reports/ForkModal.helpers
  */
-import type { ScenarioPackage, ActorConfig } from '../../../../engine/types.js';
+import type { ScenarioPackage, ActorInput } from '../../../../engine/types.js';
+import { actorForLaunch } from '../../run-payload.js';
 
-function normalizeHexacoProfile(hexaco: Record<string, number>): NonNullable<ActorConfig['hexaco']> {
-  const readTrait = (trait: keyof NonNullable<ActorConfig['hexaco']>) => {
+function normalizeHexacoProfile(hexaco: Record<string, number>): NonNullable<ActorInput['hexaco']> {
+  const readTrait = (trait: keyof NonNullable<ActorInput['hexaco']>) => {
     const value = hexaco[trait];
     return Number.isFinite(value) ? value : 0.5;
   };
@@ -35,21 +36,20 @@ function normalizeHexacoProfile(hexaco: Record<string, number>): NonNullable<Act
  *
  * @param scenario Currently-active scenario.
  * @param sessionCustoms Extra leaders the user built this session.
- * @returns Array of {@link ActorConfig}. Empty when scenario has
+ * @returns Array of {@link ActorInput}. Empty when scenario has
  *   no presets and no customs were supplied.
  */
 export function resolveLeaderPresets(
   scenario: ScenarioPackage,
-  sessionCustoms: ActorConfig[] = [],
-): ActorConfig[] {
-  const presetLeaders = (scenario.presets?.[0]?.leaders ?? []).map(l => ({
-    name: l.name,
-    archetype: l.archetype,
+  sessionCustoms: ActorInput[] = [],
+): ActorInput[] {
+  const presetLeaders = (scenario.presets?.[0]?.leaders ?? []).map(leader => ({
+    ...leader,
     unit: 'Forked Branch',
-    hexaco: normalizeHexacoProfile(l.hexaco),
-    instructions: l.instructions,
+    hexaco: normalizeHexacoProfile(leader.hexaco),
+    ...(leader.aiAuthorship ? { aiAuthorship: { ...leader.aiAuthorship, fields: leader.aiAuthorship.fields.filter(field => field !== 'unit') } } : {}),
   }));
-  return [...presetLeaders, ...sessionCustoms];
+  return [...presetLeaders, ...sessionCustoms].map(actorForLaunch);
 }
 
 /** Per-turn cost envelope in USD. Rough numbers anchored to the
@@ -84,32 +84,70 @@ export function estimateForkCost(
   return `~$${rounded.toFixed(2)}`;
 }
 
+type CustomEvent = { turn: number; title: string; description: string };
+
+/** Whether a non-empty custom-event line will be used by the fork. */
+export type CustomEventLine =
+  | { lineNumber: number; status: 'used'; event: CustomEvent }
+  | { lineNumber: number; status: 'before-fork' | 'after-fork'; turn: number }
+  | { lineNumber: number; status: 'same-turn'; turn: number; firstLineNumber: number }
+  | { lineNumber: number; status: 'malformed' };
+
+function parseCustomEventLine(line: string): CustomEvent | undefined {
+  const match = /^(\d+)\s*:\s*([^:]+?)\s*:\s*(.+)$/.exec(line);
+  if (!match) return undefined;
+  const title = match[2].trim();
+  if (!title) return undefined;
+  return { turn: parseInt(match[1], 10), title, description: match[3].trim() };
+}
+
 /**
- * Parse the fork modal's custom-events textarea. One event per line,
- * format: `{turn}: {title}: {description}`. Lines without a turn
- * prefix, empty title, or malformed structure are silently dropped.
- * Shape matches {@link RunOptions.customEvents} so the parsed output
- * can be forwarded directly to `/setup`.
- *
- * @param input Raw textarea value.
- * @returns Array of `{ turn, title, description }`.
+ * Parse lines in `turn: title: description` form into the event payload for
+ * `/setup`. Use {@link inspectCustomEventLines} for line-by-line feedback
+ * and the playable turn range.
  */
-export function parseCustomEvents(
+export function parseCustomEvents(input: string): CustomEvent[] {
+  return input.split('\n').flatMap(rawLine => {
+    const event = parseCustomEventLine(rawLine.trim());
+    return event ? [event] : [];
+  });
+}
+
+/**
+ * Inspect each non-empty line against the turns the fork will play,
+ * from the turn after its snapshot through the final turn, inclusive.
+ * With `onePerTurn` (a fork on the hosted demo's keys, see
+ * {@link forkRunLimits}), a later line for a turn that an earlier usable
+ * line already holds is `same-turn`: the run keeps the first.
+ */
+export function inspectCustomEventLines(
   input: string,
-): Array<{ turn: number; title: string; description: string }> {
-  const events: Array<{ turn: number; title: string; description: string }> = [];
-  for (const rawLine of input.split('\n')) {
+  atTurn: number,
+  maxTurns: number,
+  { onePerTurn = false }: { onePerTurn?: boolean } = {},
+): CustomEventLine[] {
+  const lines: CustomEventLine[] = [];
+  const firstLineOfTurn = new Map<number, number>();
+  for (const [index, rawLine] of input.split('\n').entries()) {
     const line = rawLine.trim();
     if (!line) continue;
-    const match = /^(\d+)\s*:\s*([^:]+?)\s*:\s*(.+)$/.exec(line);
-    if (!match) continue;
-    const turn = parseInt(match[1], 10);
-    const title = match[2].trim();
-    const description = match[3].trim();
-    if (!title) continue;
-    events.push({ turn, title, description });
+    const lineNumber = index + 1;
+    const event = parseCustomEventLine(line);
+    if (!event) {
+      lines.push({ lineNumber, status: 'malformed' });
+    } else if (event.turn <= atTurn) {
+      lines.push({ lineNumber, status: 'before-fork', turn: event.turn });
+    } else if (event.turn > maxTurns) {
+      lines.push({ lineNumber, status: 'after-fork', turn: event.turn });
+    } else if (onePerTurn && firstLineOfTurn.has(event.turn)) {
+      const firstLineNumber = firstLineOfTurn.get(event.turn) ?? lineNumber;
+      lines.push({ lineNumber, status: 'same-turn', turn: event.turn, firstLineNumber });
+    } else {
+      firstLineOfTurn.set(event.turn, lineNumber);
+      lines.push({ lineNumber, status: 'used', event });
+    }
   }
-  return events;
+  return lines;
 }
 
 /** The snapshots a saved run holds for replay alone (#235); a fork branches from `kernelSnapshotsPerTurn`. */
@@ -158,12 +196,35 @@ export function forkFinalTurn(parent: ForkParent): number {
   return last > 0 ? last : 6;
 }
 
+/** What the server's `/admin-config` says about who pays for a fork and its turn cap. */
+export interface ForkServer {
+  hostedDemo?: boolean;
+  demoCaps?: { maxTurns?: number };
+}
+
+/**
+ * The last turn a fork plays and whether a turn keeps one custom event.
+ * Reports posts a fork with no provider key, so on the hosted demo the host
+ * pays and `/setup` applies the demo caps (`applyDemoCaps`): the fork ends
+ * at the smaller of the parent's final turn and the turn cap, and each turn
+ * keeps its first custom event. Elsewhere the fork plays through the
+ * parent's final turn and keeps every event.
+ */
+export function forkRunLimits(parent: ForkParent, server?: ForkServer): { finalTurn: number; onePerTurn: boolean } {
+  const finalTurn = forkFinalTurn(parent);
+  if (server?.hostedDemo !== true) return { finalTurn, onePerTurn: false };
+  const cap = server.demoCaps?.maxTurns;
+  const capped = typeof cap === 'number' && Number.isInteger(cap) && cap > 0 ? Math.min(finalTurn, cap) : finalTurn;
+  return { finalTurn: capped, onePerTurn: true };
+}
+
 /**
  * Whether the Reports tab offers a fork at `turn`: the parent holds a
  * snapshot for it, and a turn is left to run after it. A fork at the
  * final turn posts `turns` equal to its fork turn, which `/setup`
- * refuses, so the control is not shown there.
+ * refuses, so the control is not shown there; on the hosted demo the
+ * final turn is the one {@link forkRunLimits} gives.
  */
-export function canForkAtTurn(parent: ForkParent, turn: number): boolean {
-  return snapshotTurns(parent).includes(turn) && turn < forkFinalTurn(parent);
+export function canForkAtTurn(parent: ForkParent, turn: number, server?: ForkServer): boolean {
+  return snapshotTurns(parent).includes(turn) && turn < forkRunLimits(parent, server).finalTurn;
 }

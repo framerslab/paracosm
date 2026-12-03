@@ -2,9 +2,10 @@
  * Shared types for the scenario compiler module.
  */
 
-import type { LlmProvider } from '../types.js';
+import type { LlmProvider, MilestoneEventDef } from '../types.js';
 import type { RuntimeCredentialOptions } from '../provider/credentials.js';
 import type { CompilerTelemetry } from './telemetry.js';
+import type { ResearchSearch } from '../provider/web-search.js';
 import type { CompiledHookSources } from './hook-sources.js';
 
 /**
@@ -35,6 +36,43 @@ export type GenerateTextFn = (
       },
 ) => Promise<string>;
 
+/**
+ * The state a compile step reports through `onProgress`: `generating` when it
+ * starts, `cached` when a cached result stands in for it, `done` when it wrote
+ * its result, `fallback` when it used its default instead, `failed` when it
+ * ended with an error, and `skipped` when it did not run.
+ */
+export type CompileStepStatus = 'generating' | 'cached' | 'done' | 'fallback' | 'failed' | 'skipped';
+
+/** A web source a compile search returned: its title and its address. */
+export interface CompileSource {
+  title: string;
+  url: string;
+}
+
+/** The search a seed compile runs its research queries through, in place of the configured providers. */
+export interface SeedResearchSearch {
+  hasProviders: ResearchSearch['hasProviders'];
+  search(query: string, maxResults: number): Promise<{
+    results: Array<CompileSource & { snippet: string }>;
+  }>;
+}
+
+/**
+ * One report of the seed's research searches: `skipped` once when no search
+ * runs (web search off, no query, or no provider configured); for each query,
+ * `generating` when it is sent, then `done` with the sources it returned or
+ * `failed` when the search threw. `provider` names the provider when one is
+ * pinned.
+ */
+export type SeedSearchProgress =
+  | { status: 'skipped' }
+  | { status: 'generating' | 'failed'; query: string; provider?: string }
+  | { status: 'done'; query: string; provider?: string; sources: CompileSource[] };
+
+/** A milestone the compile wrote, with the turn it falls on (1 for the founding one, the last turn for the legacy one). */
+export type CompileMilestone = Pick<MilestoneEventDef, 'title' | 'relevantDepartments'> & { turn: number };
+
 /** Options for compileScenario(). */
 export interface CompileOptions extends RuntimeCredentialOptions {
   /** LLM provider to use for hook generation. */
@@ -48,11 +86,29 @@ export interface CompileOptions extends RuntimeCredentialOptions {
   /** Custom generateText function (overrides provider/model). */
   generateText?: GenerateTextFn;
   /** Progress callback for each hook being generated. */
-  onProgress?: (hookName: string, status: 'generating' | 'cached' | 'done' | 'fallback') => void;
+  onProgress?: (hookName: string, status: CompileStepStatus) => void;
+  /** Supplies seed research at the search service boundary. */
+  seedSearch?: SeedResearchSearch;
+  /** Observes live seed searches and the results retained for knowledge. */
+  onSearchProgress?: (event: SeedSearchProgress) => void;
+  /** Observes validated written milestones, including restored ones. */
+  onMilestone?: (milestone: CompileMilestone) => void;
   /** Prompt, brief, or document text to ingest into the scenario's knowledge bundle via LLM extraction + optional web search. */
   seedText?: string;
-  /** URL to fetch and ingest as source material. If set, seedText is ignored. */
+  /**
+   * URL to fetch and ingest as source material. If set, its page is what
+   * the seed extraction reads, in place of `seedText`. When the page cannot
+   * be read, a `seedText` given with it is read instead; with no `seedText`
+   * the compile ends in the read's error.
+   */
   seedUrl?: string;
+  /**
+   * Reads the text of the page a seed URL names, in place of the compiler's
+   * own reader (Firecrawl when a key is set, else a plain fetch of a public
+   * address: 15 s and 2 MiB at most). For a caller that already holds the
+   * page, and for tests. A rejection is a page that cannot be read.
+   */
+  readSeedUrl?: (url: string) => Promise<string>;
   /** Enable live web search during seed ingestion. Requires search API keys. Default: true. */
   webSearch?: boolean;
   /** Max web searches during seed ingestion. Default: 5. */

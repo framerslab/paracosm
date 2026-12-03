@@ -5,7 +5,7 @@
 <h1 align="center">PARACOSM</h1>
 
 <p align="center">
-  <em>Agent swarm simulation for structured world modeling with LLMs. Prompt to runnable multi-agent world to forked futures.</em>
+  <em>The open-source digital twin API. Describe a person, a team or a world, change one thing, and run both futures from the same start.</em>
 </p>
 
 <p align="center">
@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <em>Type a what-if. Compile a typed world. Run multiple LLM commanders against it side by side. Fork any past turn. Watch the trajectories diverge.</em>
+  <em>Type a what-if. Compile a typed world. Run it as timelines side by side and change one thing between them: who leads or an event at any turn. Watch the trajectories diverge.</em>
 </p>
 
 <p align="center">
@@ -40,7 +40,7 @@
 
 ---
 
-Paracosm compiles a JSON scenario draft (or a prompt, or an extracted document) into a runnable multi-agent world, plays it through a deterministic seeded kernel, and lets actors with HEXACO personality profiles decide turn by turn how the world unfolds. The kernel reproduces byte-for-byte. The LLM Event Director reads each actor's HEXACO profile and accumulated state, so events diverge from turn 1. Snapshot any turn, fork with a different actor, seed, or custom event, and the branch streams alongside the trunk: the contrast is visible in the artifact, not promised in copy.
+Paracosm simulates any what-if as divergent timelines from the same seed, roster and dice. It compiles a JSON scenario draft (or a prompt, or an extracted document) into a runnable multi-agent world. The kernel reproduces byte-for-byte. The LLM Event Director writes each timeline’s unscripted crises from what happens in it. Snapshot any turn, fork with a different actor, seed, or custom event, and the branch streams alongside the trunk: the contrast is visible in the artifact, not promised in copy.
 
 <p align="center">
   <img src="assets/diagrams/paracosm-flow.svg" alt="Paracosm system flow: world source through Scenario Compiler, ScenarioPackage, Deterministic Kernel, Runtime Orchestrator turn loop (Director → Departments → Commander → Reactions, with Tool Forge + LLM Judge + HEXACO Drift + AgentMemory side modules), Agent Swarm of personality-typed cells, and a Zod-validated RunArtifact that can be replayed byte-for-byte or forked at any past turn into divergent branches." width="100%" />
@@ -92,11 +92,13 @@ With `captureSnapshots: true` the turn loop saves, beside each turn's end-of-tur
 
 ---
 
-## Personality is the variable
+## Change one thing: the leader’s personality
 
 > "We don't want to conquer the cosmos, we only want to extend the boundaries of Earth to the frontiers of the cosmos. We don't want other worlds; we want mirrors."
 >
 > Stanislaw Lem, *Solaris*, 1961
+
+By default a comparison in paracosm holds the scenario, the seed and the dice fixed and changes one thing. The commonest is the actor’s personality. A fork can also change the seed.
 
 Two simulation runs against an identical compiled scenario, starting from the same kernel state, produce divergent trajectories when the only thing that changes is the actor's personality. The kernel is reproducible. The divergence comes from the LLM stages reading a HEXACO profile and deciding accordingly. Both runs roll the same dice for the same person, so the people who die on one side and not the other are the ones whose world that run changed: a habitat that shields more of the dose, supplies held above what the colony landed with, morale that holds, a department that keeps them off the airlock. On Mars Genesis, which keeps one death die for each person and cause for a life, a person both sides lose dies no earlier on the side that gave them better chances in every year.
 
@@ -108,7 +110,7 @@ import worldJson from './my-world.json' with { type: 'json' };
 
 const scenario = await compileScenario(worldJson, {
   provider: 'anthropic',
-  model: 'claude-sonnet-4-6',
+  model: 'claude-sonnet-5-5',
 });
 const wm = WorldModel.fromScenario(scenario);
 
@@ -123,7 +125,7 @@ const okafor = {
   name: 'Captain Okafor', archetype: 'The Innovator', unit: 'Station Beta',
   hexaco: { openness: 0.9, conscientiousness: 0.4, extraversion: 0.8,
             agreeableness: 0.5, emotionality: 0.3, honestyHumility: 0.6 },
-  instructions: 'You lead by experimentation. Push boundaries.',
+  description: 'Test one small change before expanding it.',
 };
 
 const [a, b] = await Promise.all(
@@ -133,6 +135,8 @@ const [a, b] = await Promise.all(
 );
 console.log(a.fingerprint, b.fingerprint); // diverges visibly within two turns
 ```
+
+The library uses written leader orders as provided. Omit `instructions` or leave it blank to have Paracosm fill it from the leader's name, archetype, optional `description` and trait scores. The same inputs produce the same orders without a model call. All ten built-in leader presets include their own written orders.
 
 ### Inspecting the agent swarm
 
@@ -172,7 +176,7 @@ const { actors, artifacts } = await wm.quickstart({ actorCount: 3 });
 artifacts.forEach((a, i) => console.log(actors[i].name, a.fingerprint));
 ```
 
-In the dashboard, Quickstart is the default landing tab. A user pastes a brief, drops a PDF, or supplies a URL, and three streaming actors arrive within a minute of first click. A curated library of HEXACO archetypes ships at `paracosm.ACTOR_PRESETS` for programmatic `wm.batch` sweeps.
+Run is the default dashboard tab. It shows the loaded scenario, two leaders and their HEXACO scores and written orders, the colony's living grid at turn 0, and one Start button. At its top, one scenario dropdown chooses the scenario and shows its prompt: the brief it was compiled from, or the premise its file states. Beside the dropdown, **Write your own** opens the brief compiler. Compile a written brief, a public link or a PDF, then read and load the result before pressing **Start**. A curated library of HEXACO archetypes ships at `paracosm.ACTOR_PRESETS` for programmatic `wm.batch` sweeps.
 
 ---
 
@@ -244,7 +248,7 @@ import worldJson from './my-world.json' with { type: 'json' };
 // First compile is roughly $0.10 and caches to disk; reruns are free
 const scenario = await compileScenario(worldJson, {
   provider: 'anthropic',
-  model: 'claude-sonnet-4-6',
+  model: 'claude-sonnet-5-5',
 });
 const wm = WorldModel.fromScenario(scenario);
 
@@ -277,6 +281,71 @@ npm run dashboard     # opens http://localhost:3456
 
 The dashboard ships a scenario editor for writing, importing, compiling, and running custom worlds from the browser, plus the live Branches view for forks.
 
+### Run: Simulation and Digital twin
+
+The landing page's **Run a what-if** key and the header's **Run** open the
+dashboard's **Run** tab at `/sim`. A row of two tabs stands at its top.
+**Simulation**, the default, shows the scenario, its colony at turn 0, its
+two leaders and **Start**. **Digital twin** (`/sim?tab=quickstart&make=twin`)
+holds a subject, the change to test on it and **Run digital twin**. The
+address keeps the tab you chose, so a reload or a shared link opens it again.
+The arrow keys, Home and End move between the two tabs.
+
+To make a scenario, select **Write your own** beside the scenario dropdown.
+Describe the place, the people, the decision and what's at stake in **Brief**,
+or start with an example and edit it. A link to `/sim?prompt=...` fills the
+brief for you. Use **Link** to fetch text from a public page or **PDF** to
+extract text from a file on your device. If the PDF is a scan, paste its text
+into **Write**. If a link can't be read, paste its text there too.
+
+Press **Compile** to see the steps and sources as they arrive. **Stop waiting**
+keeps the server job running. Press **Compile** again within ten minutes to
+resume it. The hosted demo has a separate daily compile allowance that resets
+at midnight UTC. Compiling keeps your selected scenario and finished Watch run
+available. **Read it** opens the compiled scenario and its TypeScript and curl
+recipes. **Load it** selects that scenario. Choose who leads and press **Start**
+when you're ready. After a cohort finishes, **Compare all actors** on **Watch**
+opens that run's leaders side by side.
+
+Each tab keeps what you typed in this browser tab while the other is shown,
+through a change of look, Back and a reload. A tab that holds a draft the
+other tab hides shows a dot beside its name. From a press of Start or Run
+digital twin until the server opens the run or the launch fails, both tabs are
+unavailable.
+
+Both tabs open their run on **Watch**. Start opens the pair, turn by turn;
+Run digital twin opens the twin's turns as they arrive, then its result. A run
+on the hosted demo's keys shows no dollar, token or call figure.
+
+### Watch a pair
+
+Choose a scenario and two leaders on **Run**, then press **Start**. **Watch**
+shows the current crisis, both recorded decisions and figures from each
+colony's own grid. Use the colony switch to compare the two sides on a phone.
+
+Press **Pause** to hold the turn and its grids while the simulation continues.
+Use the run line or step keys to read turns that have arrived. **Speed** sets
+the reading pace, and **Latest** takes you back to the newest turn. Watch and
+Visualization share the chosen turn. The figure histories compare both
+colonies using each scenario's readings.
+
+The verdict follows the final turn on **Watch**. It shows the outcome, where
+the leaders split, both final colonies and the judge's scores. Open **How the
+judge reasoned** when the run includes an explanation. Use **See the full
+report** to open the same run in **Reports**, or **Play from turn 1** to
+review the recorded turns. If the run finishes without a judgment, Watch
+keeps the final figures and says no verdict came back.
+
+**Stop** asks for confirmation and leaves the turns that already arrived
+playable on that page. On a phone using the free run, find **Stop the run** in
+the run actions menu. **Save** in the run actions menu keeps the Stop: the file
+reopens as a run stopped at its last turn. A run a provider error cut short saves that stop the same way. A fork of a reopened run that stopped, whether by its
+reader, a provider error or a server restart, runs as a run of its own with its own **Stop**: the stop and the provider's
+error banner stay the parent's, a provider error of the fork's own shows its banner, and the fork's saved file keeps the parent's turns as its history
+with no stop but the fork's own. A saved replay plays recorded events without calling a
+model. Use **Leave the replay** to return to an empty Watch; **Back** in the
+browser opens the replay again.
+
 ### Or run the standalone CLI
 
 ```bash
@@ -289,18 +358,18 @@ paracosm compile scenarios/lunar.json --seed-url <url> --max-searches 5
 paracosm init my-app --domain "Submarine crew of 8" --actors 3
 ```
 
-The CLI looks for `actors.json` via `--actors`, then `./actors.json`, then `./config/actors.json`, then a bundled example. A back-compat `paracosm-dashboard` alias is shipped for existing scripts and Docker invocations.
+The CLI looks for `actors.json` via `--actors`, then `./actors.json`, then `./config/actors.json`, then a bundled example. `--name` renames the chosen actor, and its written orders take the new name wherever they name the old one. A back-compat `paracosm-dashboard` alias is shipped for existing scripts and Docker invocations.
 
 ### Share a sim with a one-click link
 
-The dashboard ships two ways to produce a shareable run link, both landing the viewer on the visualization tab with no upload step.
+The dashboard ships two ways to produce a shareable run link, both landing the viewer on the Visualization tab with no upload step.
 
 **From the dashboard UI** — four places copy `paracosm.agentos.sh/sim?replay=<sessionId>&tab=viz` to the clipboard:
 
-- **TopBar overflow menu** (⋯ → Share viz link) — for the run you're currently watching, including replays loaded from a previously shared link.
-- **Run detail drawer** (Library → Open → Share viz link) — for the run the drawer shows.
-- **Quickstart actor cards** — per-actor "Copy viz share link" button.
-- **Library row Share button** — for any historical run whose broadcast session was successfully linked at save time (any run completed after this feature shipped). Library rows from before the link wire-up render without the Share button.
+- **Share viz link** in the header's run actions menu, while a run is open and has a saved replay.
+- **Share viz link** in a run's detail drawer. Open Library from More, then open the run.
+- **Copy viz share link** on a leader's results card in Run.
+- **Share** on a Library row whose replay was linked when the run was saved.
 
 All four routes hit the public `/sessions/:id/replay` SSE endpoint so the viewer streams the stored run directly. Anyone who has the link and can reach the dashboard that made it can watch the run; a link made on a dashboard served at `localhost` opens only on that computer. Every one of these keys shows the link in a field after the press, with whether it was copied and who can open it; when the browser refuses the clipboard or does not answer within three seconds, the note says so and the link stays in the field to copy by hand.
 
@@ -332,7 +401,7 @@ The `?load=` and `?autoload=` params are stripped after the fetch resolves, so r
 
 ## The universal result contract
 
-Every simulation returns a `RunArtifact`: one Zod-validated shape exported from `paracosm/schema`. The same shape covers civilization sims (turn-loop), digital-twin runs (batch-trajectory), and one-shot forecasts (batch-point).
+Every simulation returns a `RunArtifact`: one Zod-validated shape exported from `paracosm/schema`. The same shape covers civilization sims (turn-loop), digital-twin runs (batch-trajectory), and one-shot forecasts (batch-point). New results expose `artifact.provenance` with `aiGenerated`, `generator`, and `models` by role.
 
 ```typescript
 import { RunArtifactSchema, type RunArtifact } from 'paracosm/schema';
@@ -348,13 +417,17 @@ switch (artifact.metadata.mode) {
 }
 ```
 
+Run JSON, the first replay event, and HTML, PDF and PNG run exports carry `provenance`. Older files can be read without the field. In the dashboard and HTML reports, each model-written block carries `data-ai-generated="true"`. A page with model-written content has one `ai-generated-content` meta tag. Human-written text stays unmarked.
+
+The dashboard shows a disclosure before Start and one at the top of each chat. HTML and PDF reports show one disclosure under the title when a passage is model-written.
+
 For non-TypeScript consumers, `npm run export:json-schema` emits `schema/run-artifact.schema.json` and `schema/stream-event.schema.json`. Python projects generate Pydantic types via `datamodel-codegen`; any ecosystem with a JSON-Schema generator adopts cleanly.
 
 ---
 
 ## Digital twins: subjects and interventions
 
-For simulations that revolve around a single subject under an intervention, paracosm exposes a `DigitalTwin` subpath plus `SubjectConfig` and `InterventionConfig` as first-class input primitives.
+For simulations that revolve around a single subject under an intervention, paracosm exposes a `DigitalTwin` subpath plus `SubjectConfig` and `InterventionConfig` as first-class input primitives. The subject can be a persona: a person with a HEXACO personality, a profile and conditions, with a product change as the intervention.
 
 ```typescript
 import { DigitalTwin } from 'paracosm/digital-twin';
@@ -363,25 +436,33 @@ import { SubjectConfigSchema, InterventionConfigSchema } from 'paracosm/schema';
 const twin = await DigitalTwin.fromJson(scenarioJson);
 
 const subject = SubjectConfigSchema.parse({
-  id: 'user-42',
-  name: 'Alice',
-  profile: { age: 34, diet: 'mediterranean' },
-  signals: [{ label: 'HRV', value: 48.2, unit: 'ms', recordedAt: '2026-04-21T08:00:00Z' }],
-  markers: [{ id: 'rs4680', category: 'genome', value: 'AA' }],
+  id: 'persona-dana',
+  name: 'Dana Okafor',
+  profile: { age: 31, job: 'shift nurse', device: 'phone', sessionMinutes: 10 },
+  personality: {
+    openness: 0.72, conscientiousness: 0.4, extraversion: 0.3,
+    agreeableness: 0.66, emotionality: 0.58, honestyHumility: 0.61,
+  },
+  conditions: ['uses the product in short breaks', 'new to tools of this kind'],
 });
 
 const intervention = InterventionConfigSchema.parse({
-  id: 'intv-1',
-  name: 'Creatine + Sleep Hygiene',
-  description: '5g daily + 11pm bedtime.',
-  duration: { value: 12, unit: 'weeks' },
-  adherenceProfile: { expected: 0.7 },
+  id: 'three-step-setup',
+  name: 'Three-step setup',
+  description: 'First use asks three questions in place of twelve and offers a worked example.',
+  category: 'product change',
+  mechanism: 'A shorter first session lets a new person reach a first result before a break ends.',
+  targetBehaviors: ['finishes setup', 'returns the next day'],
+  duration: { value: 7, unit: 'days' },
+  adherenceProfile: { expected: 0.9, risks: ['skips the worked example'] },
 });
 
-const artifact = await twin.intervene({ subject, intervention, actor });
+const treated = await twin.intervene({ subject, intervention, actor, maxTurns: 4, seed: 11 });
+// The control arm: the same subject, actor and seed, with no intervention.
+const baseline = await twin.simulate({ subject, actor, maxTurns: 4, seed: 11 });
 ```
 
-`DigitalTwin` is an alias of `WorldModel`. The subpath names the use case in the import path. `RunArtifact.subject` and `RunArtifact.intervention` carry through to any consumer.
+`DigitalTwin` is an alias of `WorldModel`. The subpath names the use case in the import path. The run's departments read the subject and the intervention in their system text, the actor in each decision request (its session keeps the block once, and a later decision prompt names them in one line) and the Event Director in each prompt it is sent; the run's start (the actor's system text, its opening message and the promotions) reads neither, so both arms start alike. `RunArtifact.subject` and `RunArtifact.intervention` record them, and `scenarioExtensions.paracosmInternal.twinContext` holds the block the models were sent. A fork applies only the subject and intervention its own call passes.
 
 ---
 
@@ -431,12 +512,12 @@ Running a simulation calls real LLM APIs against the user's key. Paracosm assign
 
 | Preset                | Departments                          | Commander · Director · Judge                       | Reactions                                          | OpenAI / run | Anthropic / run |
 |-----------------------|--------------------------------------|-----------------------------------------------------|----------------------------------------------------|--------------|-----------------|
-| `quality` (default)   | gpt-5.4 · claude-sonnet-4-6          | gpt-4o (commander), gpt-5.4-mini (director, judge) · claude-haiku-4-5-20251001 | gpt-5.4-nano · claude-haiku-4-5-20251001           | ~$1 to $3    | ~$3 to $7       |
-| `economy`             | gpt-4o · claude-sonnet-4-6           | gpt-5.4-nano · claude-haiku-4-5-20251001            | gpt-5.4-nano · claude-haiku-4-5-20251001           | ~$0.20 to $0.60 | ~$3 to $5    |
+| `quality` (default)   | gpt-5.4 · claude-sonnet-5-5          | gpt-4o (commander), gpt-5.4-mini (director, judge) · claude-haiku-5-5 | gpt-5.4-nano · claude-haiku-5-5           | ~$1 to $3    | ~$3 to $7       |
+| `economy`             | gpt-4o · claude-sonnet-5-5           | gpt-5.4-nano · claude-haiku-5-5            | gpt-5.4-nano · claude-haiku-5-5           | ~$0.20 to $0.60 | ~$3 to $5    |
 
 Numbers assume 6 turns, 5 departments, 100 agents, up to 3 events per turn. Forge approval rate drops 10 to 20 points on `economy` because the mid-tier department model occasionally violates structured-output schemas the judge rejects. Use `economy` for iteration and CI; use `quality` for publishable runs. Explicit `models` entries always win over the preset, so per-role overrides combine cleanly with global defaults.
 
-`WorldModel.simulate` returns a `cost` field with the run's USD spend and its LLM call count; it leaves the token counts empty. Stable system prefixes (the director's instructions, the department prompts) route through a `cacheBreakpoint: true` block, so on Anthropic the shared prefix serves from prompt cache at one-tenth input cost from turn 2 onward once it reaches the model's minimum (4,096 tokens on Claude Haiku 4.5, [prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)); OpenAI caches a prefix on its own once it reaches the model's minimum (1,024 tokens on GPT-5.6 and later, set by the request on earlier models, [prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching)). The cost payload on each streamed event (`_cost`) carries the tokens, the prompt-cache reads and writes, and the USD the cache saved, per stage.
+`WorldModel.simulate` returns a `cost` field with the run's USD spend and its LLM call count; it leaves the token counts empty. Stable system prefixes (the director's instructions, the department prompts) route through a `cacheBreakpoint: true` block, so on Anthropic the shared prefix serves from prompt cache at one-tenth input cost from turn 2 onward once it reaches the model's minimum ([prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)); OpenAI caches a prefix on its own once it reaches the model's minimum (1,024 tokens on GPT-5.6 and later, set by the request on earlier models, [prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching)). The cost payload on each streamed event (`_cost`) carries the tokens, the prompt-cache reads and writes, and the USD the cache saved, per stage.
 
 ---
 
@@ -534,7 +615,7 @@ Paracosm uses [AgentOS](https://agentos.sh/en) for agent orchestration, LLM disp
 |---|---|---|
 | Where | [paracosm.agentos.sh/sim](https://paracosm.agentos.sh/sim), in the browser, without an account. | Your machine or server: `npm install paracosm` for the SDK and the CLI, `paracosm dashboard` for the same dashboard at `http://localhost:3456`. To reach it by another name (a LAN name, a server behind a proxy), list the name in `PARACOSM_ALLOWED_HOSTS`, and from another machine also set `HOST=0.0.0.0`. |
 | Model keys | The host's keys, or your own OpenAI or Anthropic key entered in Settings. | Your own keys, from the environment or a `.env` file. |
-| Limits | Runs on the host's keys are capped in turns, population, departments and leaders (two), and each IP address has a daily run limit, which a Digital Twin run also counts against. Quickstart compiles count against a daily compile limit, and its grounding, actor and URL requests against a daily limit of their own. Your own key lifts the run caps and the run limit for a run you start (a Digital Twin run takes no key, so it always counts); live search there runs only on search keys you bring. | No hosted quotas: the SDK and `paracosm run` cap no turns, population, departments or daily runs. The API has its own bounds: `runMany()` and `WorldModel.quickstart()` take 2 to 6 actors and throw outside that range, `run()` runs two and returns the first, and a dashboard run takes 2 to 300 actors (a fork takes 1). The dashboard server limits runs on its own keys to `RATE_LIMIT` per IP address per day (1 when unset); `RATE_LIMIT=0` turns the limit off. |
+| Limits | Runs on the host's keys are capped in turns, population, departments and leaders (two), and each IP address has a daily run limit, which a Digital Twin run also counts against. Quickstart compiles count against a daily compile limit, and its grounding, actor and URL requests against a daily limit of their own. Your own key lifts the run caps and the run limit for a run you start (a Digital Twin run takes no key, so it always counts); live search there runs only on search keys you bring. | No hosted quotas: the SDK and `paracosm run` cap no turns, population, departments or daily runs. The API has its own bounds: `runMany()` and `WorldModel.quickstart()` take 2 to 6 actors and throw outside that range (more run through `wm.batch`, whose runs keep no snapshots and cannot be forked), `run()` runs two and returns the first, and a dashboard run takes 2 to 300 actors (a fork takes 1). The dashboard server limits runs on its own keys to `RATE_LIMIT` per IP address per day (1 when unset); `RATE_LIMIT=0` turns the limit off. |
 | Cost | Free to try. | Free. You pay your model provider for the runs you make. |
 | Support | Community via Discord and GitHub. | Community via Discord and GitHub. |
 
@@ -548,6 +629,9 @@ Commercial, partnership and sponsorship inquiries go to [team@frame.dev](mailto:
 |----------------|--------------------------------------------------------------|
 | Live demo      | [paracosm.agentos.sh/sim](https://paracosm.agentos.sh/sim)   |
 | Landing page   | [paracosm.agentos.sh](https://paracosm.agentos.sh)           |
+| About          | [paracosm.agentos.sh/about](https://paracosm.agentos.sh/about): what Paracosm is, who builds it, how to try it |
+| FAQ            | [paracosm.agentos.sh/faq](https://paracosm.agentos.sh/faq): cost, API keys, data, license and how a run works |
+| Contact        | [paracosm.agentos.sh/contact](https://paracosm.agentos.sh/contact): team@frame.dev, issues and contributions |
 | API docs       | [paracosm.agentos.sh/docs](https://paracosm.agentos.sh/docs) |
 | HTTP API       | [docs/HTTP_API.md](https://github.com/framerslab/paracosm/blob/master/docs/HTTP_API.md) |
 | Cookbook       | [docs/COOKBOOK.md](https://github.com/framerslab/paracosm/blob/master/docs/COOKBOOK.md) |
@@ -571,7 +655,7 @@ Commercial, partnership and sponsorship inquiries go to [team@frame.dev](mailto:
 
 Apache-2.0
 
-The landing page, the dashboard and the API docs load their fonts from the site itself: Inter and JetBrains Mono, in `assets/fonts/`, from the `@fontsource-variable/inter` and `@fontsource-variable/jetbrains-mono` packages. Both fonts are under the [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/); the licence texts are `assets/fonts/LICENSE-Inter.txt` and `assets/fonts/LICENSE-JetBrains-Mono.txt`.
+The landing page, the About, FAQ and Contact pages, the dashboard and the API docs load their fonts from the site itself: Inter and JetBrains Mono, in `assets/fonts/`, from the `@fontsource-variable/inter` and `@fontsource-variable/jetbrains-mono` packages. Both fonts are under the [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/); the licence texts are `assets/fonts/LICENSE-Inter.txt` and `assets/fonts/LICENSE-JetBrains-Mono.txt`.
 
 ---
 

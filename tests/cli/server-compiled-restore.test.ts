@@ -12,7 +12,7 @@
  *   the compiler's disk cache.
  * - `orchard-seasons` (tests/fixtures/compiler/draft-orchard-bare.json),
  *   compiled through Quickstart on a visitor's own Anthropic key, so its
- *   hooks come from `claude-sonnet-4-6`, a model no host-paid call on the
+ *   hooks come from `claude-sonnet-5-5`, a model no host-paid call on the
  *   hosted demo uses.
  *
  * The providers are stubs at the wire (./helpers/provider-wire.ts): every
@@ -257,7 +257,7 @@ test('a restart on a hosted demo with the host OpenAI key lists every saved comp
 test('a saved scenario compiled on a model the host cannot serve is listed after a restart and runs the hooks it was compiled with', async () => {
   await withSavedScenarios(async ({ scenarioDir, listed }) => {
     // The host holds an OpenAI key alone, and a host-paid call on the hosted
-    // demo stays on OpenAI: the orchard's model, claude-sonnet-4-6, is not
+    // demo stays on OpenAI: the orchard's model, claude-sonnet-5-5, is not
     // one it serves.
     await restart(scenarioDir, { OPENAI_API_KEY: HOST_OPENAI_KEY }, async (api) => {
       const entries = await restored(api);

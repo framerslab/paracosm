@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useId, useState } from 'react';
 import { renderTsRecipe, renderCurlRecipe, type RecipeInput } from './view-as-code.js';
 import styles from './ViewAsCodePanel.module.scss';
 
@@ -38,15 +38,19 @@ export function ViewAsCodePanel(props: ViewAsCodePanelProps) {
   const [tab, setTab] = useState<Tab>(initialTab);
   const [copyState, setCopyState] = useState<'idle' | 'ok' | 'fail'>('idle');
 
-  const tsCode = useMemo(
-    () => renderTsRecipe(recipeState),
-    [recipeState.seedText, recipeState.domainHint, recipeState.sourceUrl, recipeState.actorCount],
-  );
-  const curlCode = useMemo(
-    () => renderCurlRecipe(recipeState),
-    [recipeState.seedText, recipeState.domainHint, recipeState.sourceUrl, recipeState.actorCount],
-  );
-  const activeCode = tab === 'ts' ? tsCode : curlCode;
+  const activeCode = expanded ? (tab === 'ts' ? renderTsRecipe(recipeState) : renderCurlRecipe(recipeState)) : '';
+  const language = tab === 'ts' ? 'TypeScript' : 'curl';
+  const prefix = useId();
+
+  const handleDownload = () => {
+    const file = new Blob([activeCode], { type: 'text/plain' });
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = tab === 'ts' ? 'scenario.ts' : 'scenario.sh';
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
 
   const handleCopy = useCallback(async () => {
     try {
@@ -58,9 +62,9 @@ export function ViewAsCodePanel(props: ViewAsCodePanelProps) {
     window.setTimeout(() => setCopyState('idle'), 1500);
   }, [activeCode]);
 
-  const panelId = 'quickstart-view-as-code-panel';
-  const tsTabId = 'quickstart-view-as-code-tab-ts';
-  const curlTabId = 'quickstart-view-as-code-tab-curl';
+  const panelId = prefix + '-recipe';
+  const tsTabId = prefix + '-ts';
+  const curlTabId = prefix + '-curl';
   const activeTabId = tab === 'ts' ? tsTabId : curlTabId;
 
   return (
@@ -73,7 +77,7 @@ export function ViewAsCodePanel(props: ViewAsCodePanelProps) {
         disabled={disabled}
         onClick={() => setExpanded(v => !v)}
       >
-        {expanded ? '▾ Hide code' : '▸ View as code'}
+        {expanded ? 'Hide code' : 'View as code'}
       </button>
 
       {expanded && (
@@ -108,6 +112,9 @@ export function ViewAsCodePanel(props: ViewAsCodePanelProps) {
             >
               curl
             </button>
+          </div>
+          <div className={styles.tabRow}>
+            <button type="button" className={styles.copyBtn} onClick={handleDownload} aria-label={`Download ${language} recipe`}>Download</button>
             <button
               type="button"
               className={styles.copyBtn}
@@ -117,7 +124,7 @@ export function ViewAsCodePanel(props: ViewAsCodePanelProps) {
               {copyState === 'ok' ? 'Copied ✓' : copyState === 'fail' ? 'Press ⌘C' : 'Copy'}
             </button>
           </div>
-          <pre className={styles.code}><code>{activeCode}</code></pre>
+          <pre data-ai-generated={recipeState.compiledScenario ? "true" : undefined} className={styles.code}><code>{activeCode}</code></pre>
         </div>
       )}
     </div>

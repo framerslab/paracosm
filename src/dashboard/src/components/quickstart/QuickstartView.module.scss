@@ -1,13 +1,70 @@
 @use '../../theme/typography' as typo;
 
 .view {
+  // The view's top padding, which the Run tab's stuck row rises past.
+  --run-view-pad-top: 24px;
   display: flex;
   flex-direction: column;
   gap: 20px;
-  padding: 24px 20px;
+  padding: var(--run-view-pad-top) 20px 24px;
   height: 100%;
   overflow-y: auto;
+  // The view holds what it places: a spoken-only name (.sr-only, placed
+  // absolutely) stays inside this scroller instead of lengthening the
+  // document past the page's foot.
+  position: relative;
   background: var(--bg-deep);
+
+  // A phone's column is the screen's width less 16 px at each side.
+  @media (max-width: 599.98px) {
+    --run-view-pad-top: 20px;
+    padding: var(--run-view-pad-top) 16px 20px;
+  }
+}
+
+// A Run tab's panel: Simulation or Digital twin, under the tab row. A
+// hidden panel leaves the layout and keeps its state.
+.runPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-inline-size: 0;
+
+  &[hidden] { display: none; }
+}
+
+// The Digital twin tab's heading and lead, in the first screen's column and
+// in the type of the scenario's name and its sentences.
+.twinHead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--frame-gap);
+  inline-size: 100%;
+  max-inline-size: var(--frame-column);
+  margin-inline: auto;
+}
+
+.twinHeading {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: var(--font-display);
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text-1);
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+
+.twinLead {
+  margin: 0;
+  max-inline-size: calc(85 * var(--frame-gap));
+  font-family: var(--sans);
+  font-size: var(--font-read-body);
+  line-height: 1.55;
+  font-weight: 400;
+  color: var(--text-1);
+  text-wrap: pretty;
 }
 
 .header {
@@ -192,5 +249,30 @@
   &:hover {
     transform: translateY(-1px);
     box-shadow: 0 8px 24px rgba(232, 180, 74, 0.35);
+  }
+}
+
+.finishedCohort {
+  color: var(--text-1);
+  padding-block: var(--font-xl);
+  font: 400 var(--font-read-body)/1.55 var(--sans);
+}
+
+.finishedKeys {
+  display: flex;
+  gap: var(--font-2xs);
+
+  .compareCta {
+    min-block-size: calc(var(--font-read-body) + var(--font-xl) + var(--font-2xs));
+    border: calc(var(--font-2xs) / 10) solid var(--edge-control);
+    background: var(--bg-deep);
+    color: var(--text-1);
+    font: 600 var(--font-read)/1.4 var(--sans);
+    margin: 0;
+  }
+
+  .compareCta:focus-visible {
+    outline: calc(var(--font-2xs) / 5) solid var(--amber);
+    outline-offset: calc(var(--font-2xs) / 5);
   }
 }

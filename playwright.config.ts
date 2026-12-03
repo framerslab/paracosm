@@ -34,16 +34,20 @@ export default defineConfig({
     // many runs it holds.
     // So does the dashboard display spec, whose Library server counts the
     // replays its tests run. The toolbox log and share link spec, the forged
-    // tool view spec, the Viz living grid spec, the phone rows and grid
-    // window spec, the phone rows more spec and the run view toast and Event
-    // Log chip spec set each width they check themselves, so one project runs
-    // them. So does the saved run replay spec, which reads the one shared-run
-    // server.
-    { name: 'chromium-tablet',  testIgnore: /digital-twin-events|run-status-events|run-per-visitor|dashboard-display|toolbox-log-and-share-link|forged-tool-view|viz-living-grid|phone-rows-and-grid-window|phone-rows-more|saved-run-replay|run-view-toast-and-log-chip/, use: { ...devices['Desktop Chrome'], viewport: { width: 768, height: 1024 } } },
+    // tool view spec, the Viz living grid spec, the mobile responsive spec, the Run tab's first screen
+    // spec, the phone rows and grid window spec, the phone rows more spec, the
+    // run view toast and Event Log chip spec and the Viz rows and type spec set
+    // each width they check themselves, so one project runs them. So does
+    // the saved run replay spec, which reads the one shared-run server. So does
+    // the landing page's first screen spec, which sets each width it checks,
+    // and so do its spec of the page below the first screen and its whole-page
+    // pictures, the site polish spec, which sets each width it checks, and the
+    // About, FAQ and Contact pages spec.
+    { name: 'chromium-tablet',  testIgnore: /run-screen|ai-marks|digital-twin-events|run-status-events|run-per-visitor|dashboard-display|toolbox-log-and-share-link|forged-tool-view|viz-living-grid|sim-first-screen|first-screen-events|full-prompt|settings-key-field|sim-frame|mobile-responsive|phone-rows-and-grid-window|phone-rows-more|saved-run-replay|run-view-toast-and-log-chip|viz-rows-type|landing-first-screen|landing-below-first-screen|landing-full-page|site-header|site-header-pictures|site-polish|builder-tabs|builder-compile|site-pages/, use: { ...devices['Desktop Chrome'], viewport: { width: 768, height: 1024 } } },
     // Pixel 5 ships with the Chromium engine in Playwright's device
     // catalogue. iPhone 13 would force the webkit channel, which we
     // don't bundle (only chromium is installed via test:e2e:install).
-    { name: 'chromium-mobile',  testIgnore: /digital-twin-events|run-status-events|run-per-visitor|dashboard-display|toolbox-log-and-share-link|forged-tool-view|viz-living-grid|phone-rows-and-grid-window|phone-rows-more|saved-run-replay|run-view-toast-and-log-chip/, use: { ...devices['Pixel 5'] } },
+    { name: 'chromium-mobile',  testIgnore: /run-screen|ai-marks|digital-twin-events|run-status-events|run-per-visitor|dashboard-display|toolbox-log-and-share-link|forged-tool-view|viz-living-grid|sim-first-screen|first-screen-events|full-prompt|settings-key-field|sim-frame|mobile-responsive|phone-rows-and-grid-window|phone-rows-more|saved-run-replay|run-view-toast-and-log-chip|viz-rows-type|landing-first-screen|landing-below-first-screen|landing-full-page|site-header|site-header-pictures|site-polish|builder-tabs|builder-compile|site-pages/, use: { ...devices['Pixel 5'] } },
   ],
   webServer: process.env.PARACOSM_E2E_BASE_URL
     ? undefined
@@ -67,6 +71,32 @@ export default defineConfig({
           stdout: 'pipe',
           stderr: 'pipe',
         },
+        // The stub Digital Twin engine once more, as the hosted demo runs it:
+        // a twin with no key is on the host's keys and is the day's one run
+        // of its address, for the Run tab's two-tab spec.
+        {
+          command: 'PORT=3482 TWIN_HOSTED=1 npx tsx tests-e2e/support/digital-twin-server.ts',
+          url: 'http://127.0.0.1:3482/health',
+          timeout: 180_000,
+          reuseExistingServer: !process.env.CI,
+          stdout: 'pipe',
+          stderr: 'pipe',
+        },
+        // The same hosted server once for each build the builder spec
+        // pictures, when the job has built them: the pull request's base on
+        // 3483 and its head on 3484 (tests-e2e/support/builder-pictures.ts).
+        ...[
+          { port: 3483, dist: process.env.BUILDER_BASE_DIST },
+          { port: 3484, dist: process.env.BUILDER_HEAD_DIST },
+        ].filter(({ dist }) => !!dist).map(({ port, dist }) => ({
+          command: `PORT=${port} TWIN_HOSTED=1 npx tsx tests-e2e/support/digital-twin-server.ts`,
+          env: { BUILDER_DIST: dist! },
+          url: `http://127.0.0.1:${port}/health`,
+          timeout: 180_000,
+          reuseExistingServer: !process.env.CI,
+          stdout: 'pipe' as const,
+          stderr: 'pipe' as const,
+        })),
         // The same server with a stub pair runner, for the spec that starts a
         // pair run from the page.
         {
@@ -93,6 +123,19 @@ export default defineConfig({
         {
           command: 'PORT=3459 PARACOSM_MAX_RUNS=2 npx tsx tests-e2e/support/stub-runner-server.ts',
           url: 'http://127.0.0.1:3459/health',
+          timeout: 180_000,
+          reuseExistingServer: !process.env.CI,
+          stdout: 'pipe',
+          stderr: 'pipe',
+        },
+        // The scripted-runner server once more, for the visitor key spec's
+        // tests that start runs from a network address and from localhost.
+        // It is theirs alone, so they take no place on the capped server
+        // above. Each of the three projects runs the two tests that start a
+        // run, one run in flight each: six at once at most.
+        {
+          command: 'PORT=3475 PARACOSM_MAX_RUNS=6 npx tsx tests-e2e/support/stub-runner-server.ts',
+          url: 'http://127.0.0.1:3475/health',
           timeout: 180_000,
           reuseExistingServer: !process.env.CI,
           stdout: 'pipe',
@@ -141,6 +184,55 @@ export default defineConfig({
           stdout: 'pipe',
           stderr: 'pipe',
         },
+        // The hosted demo's server, with one run a day for each internet
+        // address and a stub pair runner, for the Run tab's first screen spec;
+        // a second port, 3472, answers what each run's snapshots held.
+        {
+          command: 'PORT=3470 npx tsx tests-e2e/support/first-screen-server.ts',
+          url: 'http://127.0.0.1:3470/health',
+          timeout: 180_000,
+          reuseExistingServer: !process.env.CI,
+          stdout: 'pipe',
+          stderr: 'pipe',
+        },
+        ...(process.env.BUILDER_COMPILE_FIXTURE ? [{
+          command: 'PORT=3485 FIRST_SCREEN_ROSTER_PORT=3486 FIRST_SCREEN_COMPILE_FIXTURE=1 npx tsx tests-e2e/support/first-screen-server.ts',
+          url: 'http://127.0.0.1:3485/health',
+          timeout: 180_000,
+          reuseExistingServer: !process.env.CI,
+          stdout: 'pipe' as const,
+          stderr: 'pipe' as const,
+        }, {
+          command: 'PORT=3487 BUILDER_COHORT_FIXTURE=1 npx tsx tests-e2e/support/cohort-run-server.ts',
+          url: 'http://127.0.0.1:3487/health',
+          timeout: 180_000,
+          reuseExistingServer: !process.env.CI,
+          stdout: 'pipe' as const,
+          stderr: 'pipe' as const,
+        }] : []),
+        ...[
+          { port: 3488, dist: process.env.BUILDER_COMPILE_BASE_DIST },
+          { port: 3489, dist: process.env.BUILDER_COMPILE_HEAD_DIST },
+        ].filter(({ dist }) => !!dist).map(({ port, dist }) => ({
+          command: `PORT=${port} BUILDER_COHORT_FIXTURE=1 npx tsx tests-e2e/support/cohort-run-server.ts`,
+          env: { BUILDER_COMPILE_DIST: dist! },
+          url: `http://127.0.0.1:${port}/health`,
+          timeout: 180_000,
+          reuseExistingServer: !process.env.CI,
+          stdout: 'pipe' as const,
+          stderr: 'pipe' as const,
+        })),
+        // The same server with stored Mars Genesis runs of 3, 24 and 300
+        // leaders, one turn each from the engine's kernel, for the first
+        // screen spec's cases that open a larger run on the Sim tab.
+        {
+          command: 'PORT=3471 npx tsx tests-e2e/support/cohort-replay-server.ts',
+          url: 'http://127.0.0.1:3471/health',
+          timeout: 180_000,
+          reuseExistingServer: !process.env.CI,
+          stdout: 'pipe',
+          stderr: 'pipe',
+        },
         // The same server with one finished Mars Genesis pair run of six turns
         // stored as a session, for the spec that reads the run view's toasts
         // and the Event Log as it opens after a forged tool's Show in Event
@@ -153,6 +245,42 @@ export default defineConfig({
           stdout: 'pipe',
           stderr: 'pipe',
         },
+        // The Viz tab's two stored runs with each turn's event_start frame, as
+        // a live run sends it, so the Viz tab draws the event row the live
+        // replays draw above the living grid, for the spec that lays out the
+        // Viz tab on a phone and a short screen.
+        {
+          command: 'PORT=3473 VIZ_REPLAY_EVENT_STARTS=1 VIZ_REPLAY_HOSTED_CHROME=1 npx tsx tests-e2e/support/viz-replay-server.ts',
+          url: 'http://127.0.0.1:3473/health',
+          timeout: 180_000,
+          reuseExistingServer: !process.env.CI,
+          stdout: 'pipe',
+          stderr: 'pipe',
+        },
+        {
+          command: 'PORT=3474 npx tsx tests-e2e/support/ai-marks-server.ts',
+          url: 'http://127.0.0.1:3474/health',
+          timeout: 180_000,
+          reuseExistingServer: !process.env.CI,
+          stdout: 'pipe',
+          stderr: 'pipe',
+        },
+        ...[
+          { port: 3476, hosted: true, base: false },
+          { port: 3477, hosted: false, base: false },
+          ...(process.env.WATCH_BASE_DIST ? [
+            { port: 3478, hosted: true, base: true },
+            { port: 3479, hosted: false, base: true },
+          ] : []),
+        ].map(({ port, hosted, base }) => ({
+          command: `PORT=${port} WATCH_PAIR=1 WATCH_HOSTED=${hosted ? '1' : '0'} npx tsx tests-e2e/support/pair-run-server.ts`,
+          env: { WATCH_BASE_DIST: base ? process.env.WATCH_BASE_DIST! : '' },
+          url: `http://127.0.0.1:${port}/health`,
+          timeout: 180_000,
+          reuseExistingServer: !process.env.CI,
+          stdout: 'pipe' as const,
+          stderr: 'pipe' as const,
+        })),
         // The hosted demo's server with its visitor analytics on and made-up
         // ids, for the consent bar spec; the count events it forwards go to a
         // sink on port 3465.

@@ -119,6 +119,14 @@ export interface DirectorContext {
    * reads "100%".
    */
   world?: DeclaredWorld | null;
+  /**
+   * A digital-twin run's block for its subject and intervention
+   * (twin-context.ts). The prompt prints it after the profile paragraph,
+   * before the decision history, so each event the director writes is
+   * about that subject and that intervention. Absent, the prompt is a
+   * plain run's.
+   */
+  twinContext?: string;
 }
 
 /**
@@ -254,7 +262,7 @@ O: ${ctx.leaderHexaco.openness.toFixed(2)} C: ${ctx.leaderHexaco.conscientiousne
 A: ${ctx.leaderHexaco.agreeableness.toFixed(2)} Em: ${ctx.leaderHexaco.emotionality.toFixed(2)} HH: ${ctx.leaderHexaco.honestyHumility.toFixed(2)}
 ${ctx.leaderHexacoHistory ? buildTrajectoryCue(ctx.leaderHexacoHistory, ctx.leaderHexaco) : ''}
 
-Use this profile to colour (not determine) the next event. A high-openness ${w.actor} should face events that reward novel responses and punish rigid thinking. A high-conscientiousness ${w.actor} should face events that reward procedure and expose improvisation gaps. A high-emotionality ${w.actor} should face events that test how their human-impact weighting plays against the math. Events are not rigged against the ${w.actor}; they reflect the ${w.settlement} they shaped. Two ${w.actor}s with opposing profiles should diverge into genuinely different pressures by turn 3. Write times as ${w.timeUnitPlural} ("${w.TimeUnit} ${ctx.time}"), and call the people ${w.population}.
+Use this profile to colour (not determine) the next event. A high-openness ${w.actor} should face events that reward novel responses and punish rigid thinking. A high-conscientiousness ${w.actor} should face events that reward procedure and expose improvisation gaps. A high-emotionality ${w.actor} should face events that test how their human-impact weighting plays against the math. Events are not rigged against the ${w.actor}; they reflect the ${w.settlement} they shaped. Two ${w.actor}s with opposing profiles should diverge into genuinely different pressures by turn 3. Write times as ${w.timeUnitPlural} ("${w.TimeUnit} ${ctx.time}"), and call the people ${w.population}.${ctx.twinContext ? `\n\n${ctx.twinContext}` : ''}
 
 DECISION HISTORY:
 ${prevHistory}
@@ -395,7 +403,9 @@ export class EventDirector {
           pacing: object.pacing,
           reasoning: object.reasoning,
         };
-        console.log(`  [director] Generated ${batch.events.length} events (${batch.pacing}) for ${ctx.actorName}: ${batch.events.map(e => `"${e.title}"`).join(', ')}`);
+        // A twin run's titles can repeat its subject, which the caller wrote,
+        // so its log line counts the events and names none.
+        console.log(`  [director] Generated ${batch.events.length} events (${batch.pacing}) for ${ctx.actorName}${ctx.twinContext ? '' : `: ${batch.events.map(e => `"${e.title}"`).join(', ')}`}`);
         return batch;
       }
     } catch (err) {

@@ -315,6 +315,11 @@ export class IpRateLimiter {
     }
   }
 
+  /** Read the daily compile allowance without consuming it. */
+  checkCompile(ip: string): RateLimitDecision {
+    return this.bump(this.compileStore, ip, this.maxCompilePerDay, 'daily', false);
+  }
+
   /** Check AND consume a slot for /compile (daily bucket, ~$0.10/call). */
   consumeCompile(ip: string): RateLimitDecision {
     return this.bump(this.compileStore, ip, this.maxCompilePerDay, 'daily', true);

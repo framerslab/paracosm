@@ -190,3 +190,54 @@ test('compileScenarioWithPolling: abort signal cancels polling', async () => {
     /Aborted/,
   );
 });
+
+test('read-before-load polling binds the mode and resumes the acknowledged id without resubmitting', async () => {
+  const first = scriptedFetch([{ status: 202, body: { jobId: 'job-read', status: 'pending' } }]);
+  const controller = new AbortController();
+  const brief = { seedText: 'A coastal station must decide how to supply the clinics. '.repeat(5), readBeforeLoad: true as const };
+  let jobId: string | undefined;
+  await assert.rejects(compileScenarioWithPolling(brief, {
+    fetchImpl: first.fetch,
+    signal: controller.signal,
+    waitImpl: FAST_WAIT,
+    onJobId: (id: string) => {
+      jobId = id;
+      controller.abort();
+    },
+  }), { name: 'AbortError' });
+  assert.equal(jobId, 'job-read');
+  assert.deepEqual(first.calls()[0].body, brief);
+
+  const resumed = scriptedFetch([
+    { status: 200, body: { jobId, status: 'done', scenario: FIXTURE_SCENARIO } },
+  ]);
+  const result = await compileScenarioWithPolling(brief, {
+    fetchImpl: resumed.fetch, waitImpl: FAST_WAIT, resumeJobId: jobId,
+  });
+  assert.equal(result.scenarioId, FIXTURE_SCENARIO.id);
+  assert.deepEqual(resumed.calls(), [{
+    url: '/api/quickstart/compile-from-seed/status',
+    body: { jobId, readBeforeLoad: true },
+  }]);
+});
+
+test('a resumed wait reports no status until the server answers, so a failed first poll keeps the last progress', async () => {
+  const brief = { seedText: 'A coastal station must decide how to supply the clinics. '.repeat(5), readBeforeLoad: true as const };
+  const statuses: unknown[] = [];
+  const failing = scriptedFetch([{ status: 500, body: { error: 'The status check failed.' } }]);
+  await assert.rejects(compileScenarioWithPolling(brief, {
+    fetchImpl: failing.fetch, waitImpl: FAST_WAIT, resumeJobId: 'job-kept', onStatus: status => statuses.push(status),
+  }), /The status check failed\./);
+  assert.equal(statuses.length, 0);
+
+  const answered = { jobId: 'job-kept', status: 'pending', steps: [{ sequence: 1, step: 'draft', status: 'generating' }] };
+  const resumed = scriptedFetch([
+    { status: 200, body: answered },
+    { status: 200, body: { jobId: 'job-kept', status: 'done', scenario: FIXTURE_SCENARIO } },
+  ]);
+  await compileScenarioWithPolling(brief, {
+    fetchImpl: resumed.fetch, waitImpl: FAST_WAIT, resumeJobId: 'job-kept', onStatus: status => statuses.push(status),
+  });
+  assert.deepEqual(statuses[0], answered);
+  assert.equal(statuses.length, 2);
+});

@@ -2,9 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createDashboardTabHref,
+  createRunSectionHref,
+  createRunSettingsHref,
+  createSettingsKeyHref,
   createToolLogHref,
+  createWatchTurnHref,
+  watchTurnFromHref,
   getDashboardTabFromHref,
+  getRunSectionFromHref,
+  requestsRunSettingsFocus,
+  requestsSettingsKeyFocus,
   resolveSetupRedirectHref,
+  settingsKeyFocusField,
+  withoutUnknownRunSection,
 } from './tab-routing.js';
 
 test('getDashboardTabFromHref prefers the query-param tab contract', () => {
@@ -50,4 +60,93 @@ test('createToolLogHref with no actor leaves the log on every actor', () => {
   const url = new URL(createToolLogHref('http://localhost:3456/sim?tab=reports&logLeader=Aria%20Chen', 'habitat_pressure_check'));
   assert.equal(url.searchParams.has('logLeader'), false);
   assert.equal(url.hash, '#log=habitat_pressure_check&logExact=1');
+});
+
+test('a key link names the field of the provider that refused the key', () => {
+  const watch = 'http://localhost:3456/sim?tab=sim&sub=log#log=x';
+  const openai = createSettingsKeyHref(watch);
+  assert.equal(openai, 'http://localhost:3456/sim?tab=settings&focus=api-key');
+  assert.equal(settingsKeyFocusField(openai), 'openai');
+  assert.equal(createSettingsKeyHref(watch, 'openai'), openai);
+  const anthropic = createSettingsKeyHref(watch, 'anthropic');
+  assert.equal(anthropic, 'http://localhost:3456/sim?tab=settings&focus=api-key-anthropic');
+  assert.equal(settingsKeyFocusField(anthropic), 'anthropic');
+  assert.equal(requestsSettingsKeyFocus(anthropic), true);
+  // The Run tab's add-key fragment still names OpenAI's field; another tab names none.
+  assert.equal(settingsKeyFocusField('http://localhost:3456/sim#key-openai'), 'openai');
+  assert.equal(settingsKeyFocusField('http://localhost:3456/sim?tab=settings#key-anthropic'), 'anthropic');
+  assert.equal(settingsKeyFocusField('http://localhost:3456/sim?tab=sim&focus=api-key'), null);
+  assert.equal(requestsSettingsKeyFocus('http://localhost:3456/sim?tab=settings'), false);
+});
+
+test('Watch turn addresses survive tab changes and preserve the replay and other route state', () => {
+  const href = 'http://localhost:3456/sim?replay=run&tab=sim&watchPlace=2#evidence';
+  const selected = createWatchTurnHref(href, 3);
+  assert.equal(selected, 'http://localhost:3456/sim?replay=run&tab=sim&watchPlace=2&watchTurn=3#evidence');
+  assert.equal(watchTurnFromHref(createDashboardTabHref(selected, 'viz')), 3);
+  assert.equal(createWatchTurnHref(selected, null), href);
+  assert.equal(watchTurnFromHref(createWatchTurnHref(href, 'end')), 'end');
+  for (const invalid of ['0', '1.5', '-1', '01', '101', '1e1', 'NaN']) {
+    assert.equal(watchTurnFromHref(href.replace('#', '&watchTurn=' + invalid + '#')), null, invalid);
+  }
+});
+
+test('the Settings recovery address preserves a held turn and its existing focus suffix', () => {
+  const watch = 'http://localhost:3456/sim?replay=abc&tab=sim&watchTurn=3';
+  const settings = createSettingsKeyHref(watch, 'anthropic');
+  assert.equal(settings, 'http://localhost:3456/sim?replay=abc&watchTurn=3&tab=settings&focus=api-key-anthropic');
+  assert.equal(watchTurnFromHref(settings), 3);
+  assert.equal(settingsKeyFocusField(settings), 'anthropic');
+});
+
+test('the Run tab opens Digital twin for make=twin and Simulation for every other address', () => {
+  assert.equal(getRunSectionFromHref('http://localhost:3456/sim'), 'simulation');
+  assert.equal(getRunSectionFromHref('http://localhost:3456/sim?tab=quickstart'), 'simulation');
+  assert.equal(getRunSectionFromHref('http://localhost:3456/sim?tab=quickstart&make=twin'), 'twin');
+  assert.equal(getRunSectionFromHref('http://localhost:3456/sim?make=twin'), 'twin');
+  assert.equal(getRunSectionFromHref('http://localhost:3456/sim?tab=quickstart&make=Twin'), 'simulation');
+  assert.equal(getRunSectionFromHref('http://localhost:3456/sim?tab=quickstart&make=%3Cscript%3E'), 'simulation');
+  // Another tab has no Run section in view.
+  assert.equal(getRunSectionFromHref('http://localhost:3456/sim?tab=sim&make=twin'), 'simulation');
+});
+
+test('a Run section\'s address keeps the landing prompt, the replay and the scenario', () => {
+  const landing = 'http://localhost:3456/sim?prompt=A%20colony%20on%20Mars&replay=abc&scenario=mars';
+  const twin = new URL(createRunSectionHref(landing, 'twin'));
+  assert.equal(twin.searchParams.get('tab'), 'quickstart');
+  assert.equal(twin.searchParams.get('make'), 'twin');
+  assert.equal(twin.searchParams.get('prompt'), 'A colony on Mars');
+  assert.equal(twin.searchParams.get('replay'), 'abc');
+  assert.equal(twin.searchParams.get('scenario'), 'mars');
+  const simulation = new URL(createRunSectionHref(twin.toString(), 'simulation'));
+  assert.equal(simulation.searchParams.has('make'), false);
+  assert.equal(simulation.searchParams.get('prompt'), 'A colony on Mars');
+  assert.equal(simulation.searchParams.get('replay'), 'abc');
+  assert.equal(getRunSectionFromHref(simulation.toString()), 'simulation');
+});
+
+test('an unknown make value leaves the address with the rest of it kept', () => {
+  const cleaned = withoutUnknownRunSection('http://localhost:3456/sim?tab=quickstart&make=bogus&prompt=Hello&replay=abc');
+  assert.ok(cleaned);
+  const url = new URL(cleaned);
+  assert.equal(url.searchParams.has('make'), false);
+  assert.equal(url.searchParams.get('tab'), 'quickstart');
+  assert.equal(url.searchParams.get('prompt'), 'Hello');
+  assert.equal(url.searchParams.get('replay'), 'abc');
+  assert.equal(withoutUnknownRunSection('http://localhost:3456/sim?tab=quickstart&make=twin'), null);
+  assert.equal(withoutUnknownRunSection('http://localhost:3456/sim?prompt=Hello'), null);
+  assert.equal(new URL(withoutUnknownRunSection('http://localhost:3456/sim?tab=reports&make=twin')!).searchParams.has('make'), false);
+});
+
+test('leaving the Run tab drops its section; Run settings opens Settings on the Simulation settings', () => {
+  const watch = new URL(createDashboardTabHref('http://localhost:3456/sim?tab=quickstart&make=twin&prompt=Hello', 'sim'));
+  assert.equal(watch.searchParams.has('make'), false);
+  assert.equal(watch.searchParams.get('prompt'), 'Hello');
+  assert.equal(new URL(createDashboardTabHref('http://localhost:3456/sim?tab=quickstart&make=twin', 'quickstart')).searchParams.get('make'), 'twin');
+  const settings = createRunSettingsHref('http://localhost:3456/sim?tab=quickstart&make=twin');
+  assert.equal(settings, 'http://localhost:3456/sim?tab=settings&focus=run-settings');
+  assert.equal(requestsRunSettingsFocus(settings), true);
+  assert.equal(getDashboardTabFromHref(settings), 'settings');
+  assert.equal(settingsKeyFocusField(settings), null);
+  assert.equal(requestsRunSettingsFocus('http://localhost:3456/sim?tab=quickstart&focus=run-settings'), false);
 });

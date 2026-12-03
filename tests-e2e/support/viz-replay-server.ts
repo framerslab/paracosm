@@ -34,6 +34,16 @@
  *
  * GET /sessions lists the two stored runs; /sim?replay=<id> plays one through
  * the server's own /sessions/:id/replay.
+ *
+ * With VIZ_REPLAY_EVENT_STARTS=1 each commander's turn also carries the
+ * event_start frame the orchestrator sends as the turn's first event begins
+ * (src/runtime/orchestrator/index.ts): its title, description and category
+ * are the turn_start's, which the orchestrator takes from that same event.
+ * The hosted demo's recording keeps no event_start frames, so without them
+ * the Viz tab draws no event row; the live replays draw one. The spec that
+ * lays out the rows above the living grid on a phone
+ * (tests-e2e/specs/viz-rows-type.spec.ts) reads the runs this way, from a
+ * server of its own.
  */
 import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -45,6 +55,10 @@ import { SimulationKernel } from '../../src/engine/core/kernel.js';
 import { ageInYears } from '../../src/engine/core/time-unit.js';
 import { marsScenario } from '../../src/engine/scenarios/index.js';
 import { systemsSnapshotTotals } from '../../src/runtime/orchestrator/outcome-effects.js';
+
+/** Whether each turn carries its first event's event_start frame, as a live run's does. */
+const EVENT_STARTS = process.env.VIZ_REPLAY_EVENT_STARTS === '1';
+const HOSTED_CHROME = process.env.VIZ_REPLAY_HOSTED_CHROME === '1';
 
 const appDir = mkdtempSync(join(tmpdir(), 'paracosm-e2e-viz-replay-'));
 const runsDir = join(appDir, 'runs');
@@ -79,6 +93,7 @@ interface ColonyTurn {
   deathCauses?: Record<string, number>;
   metrics: Record<string, number>;
   agents: Array<Record<string, unknown>>;
+  featuredReactions: Array<Record<string, unknown>>;
 }
 
 /** The mood each colonist who reacted under `leader` in `turn` gave, by agent id. */
@@ -138,6 +153,19 @@ function colony(seed: number, leader: string): ColonyTurn[] {
       deaths: deathEvents.length,
       deathCauses: Object.keys(deathCauses).length > 0 ? deathCauses : undefined,
       metrics: { ...after.metrics } as Record<string, number>,
+      featuredReactions: after.agents.filter(a => a.health.alive && a.narrative.featured).map(a => ({
+        agentId: a.core.id,
+        name: a.core.name,
+        mood: moods.get(a.core.id) ?? 'neutral',
+        hexaco: {
+          O: a.hexaco.openness,
+          C: a.hexaco.conscientiousness,
+          E: a.hexaco.extraversion,
+          A: a.hexaco.agreeableness,
+          Em: a.hexaco.emotionality,
+          HH: a.hexaco.honestyHumility,
+        },
+      })),
       agents: after.agents.map(a => ({
         agentId: a.core.id,
         name: a.core.name,
@@ -197,7 +225,28 @@ function leaderTurn(leader: string, t: ColonyTurn, wordsOf = leader): string[] {
   const start = mine.find(e => e.type === 'turn_start' && e.data.title !== 'Director generating...');
   const between = mine.filter(e => e.type !== 'turn_start' && e.type !== 'systems_snapshot');
   const outcomes = between.filter(e => e.type === 'outcome').length;
+  const reactions = between.find(e => e.type === 'agent_reactions');
+  const recordedReactions = (reactions?.data.reactions as Array<Record<string, unknown>> | undefined) ?? [];
   const at = { turn: t.turn, time: t.time };
+  // The recording omits usage. Use fixture totals in the per-leader
+  // cumulative shape the dashboard consumes from a completed turn.
+  const usage = HOSTED_CHROME ? {
+    _cost: { totalTokens: t.turn * 15_000, totalCostUSD: t.turn * 0.02, llmCalls: t.turn * 10 },
+  } : {};
+  // The first event's event_start, as the orchestrator sends it after the turn_start.
+  const eventStart = EVENT_STARTS && start?.data.title
+    ? [sim(leader, 'event_start', {
+        ...at,
+        eventIndex: 0,
+        totalEvents: outcomes,
+        title: start.data.title,
+        description: start.data.crisis ?? '',
+        category: start.data.category ?? '',
+        emergent: start.data.emergent ?? false,
+        turnSummary: start.data.turnSummary ?? '',
+        pacing: start.data.pacing ?? 'normal',
+      })]
+    : [];
   return [
     sim(leader, 'turn_start', {
       ...at,
@@ -212,8 +261,17 @@ function leaderTurn(leader: string, t: ColonyTurn, wordsOf = leader): string[] {
       totalEvents: outcomes,
       pacing: start?.data.pacing ?? 'normal',
     }),
-    ...between.map(e => sim(leader, e.type, { ...e.data, ...at })),
-    sim(leader, 'turn_done', { ...at, metrics: t.metrics, toolsForged: 0, totalEvents: outcomes, ...(t.deathCauses ? { deathCauses: t.deathCauses } : {}) }),
+    ...eventStart,
+    ...between.filter(e => !HOSTED_CHROME || e.type !== 'agent_reactions')
+      .map(e => sim(leader, e.type, { ...e.data, ...at })),
+    // The stream deduplicates reaction frames by leader and turn. Include
+    // the generated colony's featured traits in that same per-turn frame.
+    ...(HOSTED_CHROME ? [sim(leader, 'agent_reactions', {
+      ...reactions?.data,
+      ...at,
+      reactions: [...recordedReactions, ...t.featuredReactions],
+    })] : []),
+    sim(leader, 'turn_done', { ...at, metrics: t.metrics, toolsForged: 0, totalEvents: outcomes, ...usage, ...(t.deathCauses ? { deathCauses: t.deathCauses } : {}) }),
     sim(leader, 'systems_snapshot', { ...at, agents: t.agents, ...systemsSnapshotTotals(t.metrics), births: t.births, deaths: t.deaths }),
   ];
 }
@@ -238,7 +296,23 @@ await sessionStore.saveSession(events, {
   scenarioName: marsScenario.labels.name,
   leaderA: LEADERS[0].name,
   leaderB: LEADERS[1].name,
-});
+}, { pinned: HOSTED_CHROME });
+
+if (HOSTED_CHROME && EVENT_STARTS) {
+  const opening = frame('active_scenario', {
+    id: marsScenario.id,
+    name: marsScenario.labels.name,
+    runKey: 'a-keyed-viz-replay-pair-run',
+    forkedFrom: null,
+    payer: 'own',
+  });
+  await sessionStore.saveSession(events.map((entry, index) => index === 0 ? { ...entry, sse: opening } : entry), {
+    scenarioId: marsScenario.id,
+    scenarioName: marsScenario.labels.name,
+    leaderA: LEADERS[0].name,
+    leaderB: LEADERS[1].name,
+  }, { pinned: true });
+}
 
 // The second stored run: the same two colonies and a third, Yuki Tanaka's, on
 // the first seed past the pair's search, with Dietrich Voss's words.
@@ -262,13 +336,16 @@ await sessionStore.saveSession(cohortFrames.map((sse, i) => ({ ts: cohortStartTs
   scenarioName: marsScenario.labels.name,
   leaderA: LEADERS[0].name,
   leaderB: LEADERS[1].name,
-});
+}, { pinned: HOSTED_CHROME });
 
 mkdirSync(runsDir, { recursive: true });
 const runHistoryStore = createSqliteRunHistoryStore({ dbPath: join(appDir, 'runs.db') });
 
 const server = createMarsServer({
-  env: { ...process.env, APP_DIR: appDir, PARACOSM_OUTPUT_DIR: runsDir, PARACOSM_HOSTED_DEMO: '' },
+  // Platform mode wins over the hosted demo (src/server/server-mode.ts), so a
+  // PARACOSM_PLATFORM_API set in the shell is cleared here.
+  env: { ...process.env, APP_DIR: appDir, PARACOSM_OUTPUT_DIR: runsDir, PARACOSM_PLATFORM_API: '', PARACOSM_HOSTED_DEMO: HOSTED_CHROME ? 'true' : '' },
+  siteAnalyticsIds: HOSTED_CHROME ? { ga: 'G-E2E0TEST00', clarity: 'e2econsent' } : undefined,
   maxSimsPerDay: 0,
   runHistoryStore,
   sessionStore,

@@ -12,7 +12,7 @@ import { parseCliRunOptions } from './cli-run-options.js';
 import { DEFAULT_KEY_PERSONNEL } from './sim-config.js';
 import { marsScenario } from '../engine/scenarios/index.js';
 import { resolveActors, parseActorsFlag } from './actors-resolver.js';
-import type { ActorConfig } from './types.js';
+import type { ActorInput } from '../engine/types.js';
 
 /**
  * Load `.env` from the current working directory (CWD-scoped, not
@@ -25,7 +25,7 @@ function loadEnv(): void {
   }
 }
 
-function loadActors(argv: readonly string[]): ActorConfig[] {
+function loadActors(argv: readonly string[]): ActorInput[] {
   const explicitPath = parseActorsFlag(argv);
   try {
     const resolved = resolveActors({ explicitPath });
@@ -42,16 +42,17 @@ function loadActors(argv: readonly string[]): ActorConfig[] {
   }
 }
 
-function parseActorFromArgs(args: readonly string[]): Partial<ActorConfig> {
-  const actor: Partial<ActorConfig> & { hexaco?: Partial<ActorConfig['hexaco']> } = {};
-  const hexaco: Partial<ActorConfig['hexaco']> = {};
+function parseActorFromArgs(args: readonly string[]): Partial<ActorInput> {
+  const actor: Partial<ActorInput> & { hexaco?: Partial<ActorInput['hexaco']> } = {};
+  const hexaco: Partial<ActorInput['hexaco']> = {};
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     const next = args[i + 1];
     if (arg === '--name' && next) { actor.name = next; i += 1; }
     else if (arg === '--archetype' && next) { actor.archetype = next; i += 1; }
     else if (arg === '--unit' && next) { actor.unit = next; i += 1; }
-    else if (arg === '--instructions' && next) { actor.instructions = next; i += 1; }
+    // An empty value is kept: it asks for orders filled from the actor's traits.
+    else if (arg === '--instructions' && next !== undefined) { actor.instructions = next; i += 1; }
     else if (arg === '--openness' && next) { hexaco.openness = parseFloat(next); i += 1; }
     else if (arg === '--conscientiousness' && next) { hexaco.conscientiousness = parseFloat(next); i += 1; }
     else if (arg === '--extraversion' && next) { hexaco.extraversion = parseFloat(next); i += 1; }
@@ -59,8 +60,8 @@ function parseActorFromArgs(args: readonly string[]): Partial<ActorConfig> {
     else if (arg === '--emotionality' && next) { hexaco.emotionality = parseFloat(next); i += 1; }
     else if (arg === '--honesty' && next) { hexaco.honestyHumility = parseFloat(next); i += 1; }
   }
-  if (Object.keys(hexaco).length) actor.hexaco = hexaco as ActorConfig['hexaco'];
-  return actor as Partial<ActorConfig>;
+  if (Object.keys(hexaco).length) actor.hexaco = hexaco as ActorInput['hexaco'];
+  return actor as Partial<ActorInput>;
 }
 
 function getActorIndex(args: readonly string[]): number {
@@ -93,16 +94,27 @@ export async function runSim(argv: readonly string[]): Promise<number> {
   // traitProfile must be set on baseActor for the runtime to accept).
   const mergedHexaco =
     baseActor.hexaco || cliActor.hexaco
-      ? { ...(baseActor.hexaco ?? {}), ...(cliActor.hexaco ?? {}) } as ActorConfig['hexaco']
+      ? { ...(baseActor.hexaco ?? {}), ...(cliActor.hexaco ?? {}) } as ActorInput['hexaco']
       : undefined;
-  const actor: ActorConfig = {
+  const actor: ActorInput = {
     ...baseActor,
     ...cliActor,
     ...(mergedHexaco ? { hexaco: mergedHexaco } : {}),
   };
-
-  if (cliActor.name && !cliActor.instructions) {
-    actor.instructions = `You are ${actor.name}. ${actor.archetype}. Respond with JSON.`;
+  // A new name takes the old one's place in the file's written orders, so
+  // the commander is not told it is the leader it replaces. Only the name as
+  // a whole changes, never part of a longer word. Orders that do not name the
+  // old leader, and orders given with --instructions, go as written.
+  const oldName = typeof baseActor.name === 'string' ? baseActor.name.trim() : '';
+  const newName = cliActor.name;
+  if (
+    newName && cliActor.instructions === undefined && oldName && newName !== oldName
+    && typeof actor.instructions === 'string'
+  ) {
+    const escaped = oldName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // Letters, combining marks, digits and _ go on a word, so none of them may touch the name.
+    const wholeName = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_])${escaped}(?![\\p{L}\\p{M}\\p{N}_])`, 'gu');
+    actor.instructions = actor.instructions.replace(wholeName, () => newName);
   }
 
   process.stdout.write(`\n  Actor: ${actor.name} (${actor.archetype}): ${actor.unit}\n`);

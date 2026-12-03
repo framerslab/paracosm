@@ -51,9 +51,9 @@ test('inference: user supplies only OpenAI key → provider is openai', () => {
     actors: twoLeaders,
     apiKey: 'sk-fake-test-key',
     models: {
-      commander: 'claude-haiku-4-5-20251001',
-      departments: 'claude-sonnet-4-6',
-      judge: 'claude-haiku-4-5-20251001',
+      commander: 'claude-haiku-5-5',
+      departments: 'claude-sonnet-5-5',
+      judge: 'claude-haiku-5-5',
     },
   });
   assert.equal(cfg.provider, 'openai');
@@ -65,7 +65,7 @@ test('inference: both keys supplied → model hints win (keys tie, defer to next
     actors: twoLeaders,
     apiKey: 'sk-openai',
     anthropicKey: 'sk-ant',
-    models: { commander: 'claude-haiku-4-5-20251001' },
+    models: { commander: 'claude-haiku-5-5' },
   });
   assert.equal(cfg.provider, 'anthropic');
 });
@@ -76,7 +76,7 @@ test('inference: both keys supplied + explicit provider → explicit provider wi
     provider: 'openai',
     apiKey: 'sk-openai',
     anthropicKey: 'sk-ant',
-    models: { commander: 'claude-haiku-4-5-20251001' },
+    models: { commander: 'claude-haiku-5-5' },
   });
   assert.equal(cfg.provider, 'openai');
 });

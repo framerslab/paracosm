@@ -1,3 +1,4 @@
+import { AiWritten } from '../shared/AiWritten';
 /**
  * Right-side drawer that opens when the user clicks a scenario card
  * body in {@link ScenarioCatalogGrid}. Shows full meta, complete seed
@@ -13,6 +14,8 @@
  * @module paracosm/dashboard/quickstart/ScenarioDetailDrawer
  */
 import * as React from 'react';
+import { ViewAsCodePanel } from './ViewAsCodePanel';
+import type { RecipeInput } from './view-as-code';
 import { useEffect, useRef, useState } from 'react';
 import type { CatalogScenario } from './ScenarioCatalogGrid';
 import styles from './ScenarioDetailDrawer.module.scss';
@@ -76,6 +79,7 @@ interface ScenarioDetail {
       unit?: string;
       hexaco?: Record<string, number>;
       instructions?: string;
+      aiAuthorship?: { model: string; fields: string[] };
     }>;
   }>;
   departments: Array<{
@@ -89,6 +93,7 @@ interface ScenarioDetail {
 export interface ScenarioDetailDrawerProps {
   /** Scenario to render. When null, the drawer is closed. */
   scenario: CatalogScenario | null;
+  recipe?: RecipeInput;
   /** Disabled flag from the parent — prevents the Run button click
    *  during a running compile / setup. */
   disabled?: boolean;
@@ -98,6 +103,10 @@ export interface ScenarioDetailDrawerProps {
    *  is responsible for routing through /scenario/switch + /setup
    *  the same way the catalog card's Run button does. */
   onRunScenario: (id: string, actorCount: number) => void;
+  /** False where the drawer only shows a scenario's details (the Run
+   *  tab's list, where a row loads a scenario and Start runs it): no
+   *  Actors slider and no Run key. */
+  showRun?: boolean;
   /** Fired on Esc, backdrop click, or close-button click. */
   onClose: () => void;
   /** Optional: fires after a successful admin delete so the parent
@@ -154,7 +163,7 @@ function getFocusableElements(root: HTMLElement | null): HTMLElement[] {
 }
 
 export function ScenarioDetailDrawer(props: ScenarioDetailDrawerProps): JSX.Element | null {
-  const { scenario, disabled = false, initialActorCount = 2, onRunScenario, onClose, onDeleted, onRenamed } = props;
+  const { scenario, disabled = false, initialActorCount = 2, onRunScenario, showRun = true, onClose, onDeleted, onRenamed } = props;
   const open = scenario !== null;
   const [actorCount, setActorCount] = useState<number>(initialActorCount);
   const [recentRuns, setRecentRuns] = useState<RecentRunRow[]>([]);
@@ -510,7 +519,7 @@ export function ScenarioDetailDrawer(props: ScenarioDetailDrawerProps): JSX.Elem
             </form>
           ) : (
             <div className={styles.nameRow}>
-              <h2 className={styles.name}>{displayName ?? scenario.name}</h2>
+              <h2 className={styles.name} data-ai-generated={props.recipe ? "true" : undefined}>{displayName ?? scenario.name}</h2>
               {canRename && (
                 <button
                   type="button"
@@ -525,7 +534,7 @@ export function ScenarioDetailDrawer(props: ScenarioDetailDrawerProps): JSX.Elem
             </div>
           )}
           {scenario.description && (
-            <p className={styles.description}>{scenario.description}</p>
+            <p className={styles.description} data-ai-generated={props.recipe ? "true" : undefined}>{scenario.description}</p>
           )}
           <dl className={styles.metaGrid}>
             {typeof scenario.runCount === 'number' && (
@@ -556,11 +565,10 @@ export function ScenarioDetailDrawer(props: ScenarioDetailDrawerProps): JSX.Elem
         {scenario.seedText && (
           <section className={styles.seedSection} aria-labelledby="scenario-detail-seed-heading">
             <h3 className={styles.sectionHeading} id="scenario-detail-seed-heading">
-              Seed prompt
+              Brief
             </h3>
             <p className={styles.seedHint}>
-              Original brief that compile-from-seed turned into this scenario. Truncated to 1KB at
-              persist time so very long sources read as their leading section.
+              {props.recipe ? 'The original brief for this scenario.' : 'The first 1 KB of the original brief for this scenario.'}
             </p>
             <pre className={styles.seedBody}>{scenario.seedText}</pre>
           </section>
@@ -576,14 +584,13 @@ export function ScenarioDetailDrawer(props: ScenarioDetailDrawerProps): JSX.Elem
               Leader presets
             </h3>
             <p className={styles.sectionHint}>
-              Default leader pair the scenario ships with. Picking Run with the slot count below
-              fills these in first; extra slots beyond the preset get LLM-generated.
+              These leaders are written into the scenario.
             </p>
             <ul className={styles.presetList} role="list">
               {detail.presets[0].leaders.map((leader, idx) => (
                 <li key={`${leader.name}-${idx}`} className={styles.presetCard}>
                   <div className={styles.presetHeader}>
-                    <span className={styles.presetName}>{leader.name}</span>
+                    <span className={styles.presetName} data-ai-generated={leader.aiAuthorship?.fields.includes("name") ? "true" : undefined}>{leader.name}</span>
                     {leader.archetype && (
                       <span className={styles.presetArchetype}>{leader.archetype}</span>
                     )}
@@ -617,11 +624,11 @@ export function ScenarioDetailDrawer(props: ScenarioDetailDrawerProps): JSX.Elem
                     </ul>
                   )}
                   {leader.instructions && (
-                    <p className={styles.presetInstructions} title={leader.instructions}>
+                    <AiWritten as="p" title={leader.instructions} className={styles.presetInstructions} authored={leader.aiAuthorship?.fields.includes("instructions") === true}>
                       {leader.instructions.length > 220
                         ? `${leader.instructions.slice(0, 220)}…`
                         : leader.instructions}
-                    </p>
+                    </AiWritten>
                   )}
                 </li>
               ))}
@@ -677,7 +684,7 @@ export function ScenarioDetailDrawer(props: ScenarioDetailDrawerProps): JSX.Elem
                     )}
                   </span>
                   <span className={styles.recentMeta}>
-                    {formatAge(r.createdAt)} · {formatCost(r.costUSD)} · {formatDuration(r.durationMs)}
+                    {formatAge(r.createdAt)} · {!props.recipe && <>{formatCost(r.costUSD)} · </>}{formatDuration(r.durationMs)}
                   </span>
                 </li>
               ))}
@@ -685,33 +692,39 @@ export function ScenarioDetailDrawer(props: ScenarioDetailDrawerProps): JSX.Elem
           )}
         </section>
 
+        {props.recipe && <ViewAsCodePanel {...props.recipe} />}
+
         <footer className={styles.footer}>
-          <div className={styles.actorRow}>
-            <label htmlFor={sliderId} className={styles.actorLabel}>
-              Actors
-            </label>
-            <input
-              id={sliderId}
-              type="range"
-              min={1}
-              max={300}
-              value={actorCount}
-              onChange={(e) => setActorCount(parseInt(e.target.value, 10))}
-              disabled={disabled}
-              className={styles.actorSlider}
-              aria-label="Number of parallel actors"
-            />
-            <span className={styles.actorValue}>{actorCount}</span>
-          </div>
-          <button
-            type="button"
-            className={styles.runButton}
-            onClick={() => onRunScenario(scenario.id, actorCount)}
-            disabled={disabled || deleting}
-            aria-label={`Run ${actorCount} actor${actorCount === 1 ? '' : 's'} against ${scenario.name}`}
-          >
-            Run {actorCount} {actorCount === 1 ? 'actor' : 'actors'} →
-          </button>
+          {showRun && (
+            <>
+              <div className={styles.actorRow}>
+                <label htmlFor={sliderId} className={styles.actorLabel}>
+                  Actors
+                </label>
+                <input
+                  id={sliderId}
+                  type="range"
+                  min={1}
+                  max={300}
+                  value={actorCount}
+                  onChange={(e) => setActorCount(parseInt(e.target.value, 10))}
+                  disabled={disabled}
+                  className={styles.actorSlider}
+                  aria-label="Number of parallel actors"
+                />
+                <span className={styles.actorValue}>{actorCount}</span>
+              </div>
+              <button
+                type="button"
+                className={styles.runButton}
+                onClick={() => onRunScenario(scenario.id, actorCount)}
+                disabled={disabled || deleting}
+                aria-label={`Run ${actorCount} actor${actorCount === 1 ? '' : 's'} against ${scenario.name}`}
+              >
+                Run {actorCount} {actorCount === 1 ? 'actor' : 'actors'} →
+              </button>
+            </>
+          )}
           {canDelete && (
             <button
               type="button"

@@ -29,8 +29,16 @@
  * import { DigitalTwin, type SubjectConfig, type InterventionConfig } from 'paracosm/digital-twin';
  *
  * const twin = await DigitalTwin.fromJson(scenarioJson);
- * const subject: SubjectConfig = { id: 'company', kind: 'organization', attributes: { headcount: 100 } };
- * const intervention: InterventionConfig = { id: 'rif', kind: 'policy', description: '25% RIF', parameters: { percent: 25 } };
+ * const subject: SubjectConfig = {
+ *   id: 'northwind', name: 'Northwind', profile: { headcount: 100, runwayMonths: 18 },
+ * };
+ * const intervention: InterventionConfig = {
+ *   id: 'rif', name: 'Reduction in force',
+ *   description: 'A 25% reduction in force across all departments.',
+ *   category: 'policy', targetBehaviors: ['runway', 'retention'],
+ * };
+ * // The run's departments, its actor and its Event Director read both;
+ * // the artifact records them.
  * const artifact = await twin.intervene({ subject, intervention, actor: leader, maxTurns: 4 });
  * ```
  *

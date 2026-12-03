@@ -1,3 +1,4 @@
+import { AiWritten, isAiWritten } from '../shared/AiWritten';
 /**
  * DigitalTwinPanel — renders a finished `simulateIntervention` artifact
  * inline in the SIM tab. Activates when the loaded artifact has both
@@ -9,7 +10,9 @@
  *  - Intervention card (name, description, duration, adherence)
  *  - Final-state metrics with delta against the first kernel snapshot
  *  - Trajectory mini-chart (per-metric line for up to three key metrics)
- *  - Cost / fingerprint summary row
+ *  - Fingerprint summary row, and the run's cost and call figures with
+ *    `showUsage`: for a run on the visitor's own key that the server
+ *    acknowledged
  *
  * Designed to be self-contained: takes a single `artifact` prop and
  * renders read-only. The "dismiss" button calls `onDismiss` which the
@@ -36,6 +39,12 @@ export interface DigitalTwinPanelProps {
    */
   state?: GameState;
   onDismiss?: () => void;
+  /**
+   * True when the run's cost and call figures may show: a run launched on
+   * the visitor's own key, under the run key its answer named. Unset shows
+   * none.
+   */
+  showUsage?: boolean;
 }
 
 const METRIC_LABELS: Record<string, string> = {
@@ -91,15 +100,18 @@ const CHART_COLORS: Record<string, string> = {
   marketShare: '#7cb6ff',
 };
 
-// A run saved before the kernel seeded only declared metrics carries the
-// colony defaults (powerKw, foodMonthsReserve, waterLitersPerDay,
-// pressurizedVolumeM3, lifeSupportCapacity, infrastructureModules,
-// scienceOutput) beside its scenario's world.metrics, and every run
-// carries morale. For a patient digital-twin run those values are noise — the panel would render HbA1c next to
-// lifeSupportCapacity. We allow-list the medical metrics the
-// t2d-glp1-protocol scenario declares so the grid only shows
-// subject-relevant numbers. Falls back to "show every metric" when the
-// artifact is from a non-medical scenario.
+// Legacy runs may carry colony defaults beside their own scenario metrics.
+const COLONY_DEFAULT_METRICS = new Set([
+  'powerKw',
+  'foodMonthsReserve',
+  'waterLitersPerDay',
+  'pressurizedVolumeM3',
+  'lifeSupportCapacity',
+  'infrastructureModules',
+  'scienceOutput',
+]);
+
+// The medical twin shows only its patient metrics.
 const DIGITAL_TWIN_METRICS = new Set([
   'hba1c',
   'fastingGlucose',
@@ -132,9 +144,14 @@ function formatDelta(initial: number, final: number): { text: string; direction:
   };
 }
 
-function formatProfileValue(value: unknown): string {
+const PROFILE_NUMBER_FORMAT = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+
+/** Formats a subject profile value for the result card. */
+export function formatProfileValue(value: unknown, key: string): string {
   if (value == null) return '—';
-  if (typeof value === 'number') return formatNumber(value);
+  if (typeof value === 'number') {
+    return Number.isInteger(value) && /year$/i.test(key) ? String(value) : PROFILE_NUMBER_FORMAT.format(value);
+  }
   if (typeof value === 'boolean') return value ? 'true' : 'false';
   if (typeof value === 'string') return value;
   return JSON.stringify(value);
@@ -160,20 +177,24 @@ const EVENT_LABELS: Record<string, string> = {
   complete: 'Complete',
 };
 
-function eventBody(event: { type: string; data: Record<string, unknown> }): string {
-  const d = event.data ?? {};
-  if (typeof d.title === 'string') return d.title;
-  if (typeof d.summary === 'string') return d.summary;
-  if (typeof d.name === 'string') return d.name;
-  if (typeof d.description === 'string') return d.description;
-  if (typeof d.outcome === 'string') return d.outcome;
-  if (typeof d.toolName === 'string') return d.toolName;
-  if (typeof d.department === 'string') return d.department;
-  return '';
+function eventBody(event: { data?: Record<string, unknown> }) {
+  const source = event.data ?? {};
+  for (const key of ['title', 'summary', 'name', 'description', 'outcome', 'toolName', 'department']) {
+    const text = source[key];
+    if (typeof text === 'string') return { text, authored: isAiWritten(source, key) };
+  }
+  return { text: '', authored: false };
 }
 
-export function DigitalTwinPanel({ artifact, state, onDismiss }: DigitalTwinPanelProps) {
-  const { subject, intervention, finalState, trajectory, cost, fingerprint, metadata } = artifact;
+function EventExcerpt({ event }: { event: { data?: Record<string, unknown> } }) {
+  const { text, authored } = eventBody(event);
+  return <AiWritten className={styles.playbackBody} authored={authored}>{text}</AiWritten>;
+}
+
+
+export function DigitalTwinPanel({ artifact, state, onDismiss, showUsage = false }: DigitalTwinPanelProps) {
+  const { subject, intervention, finalState, trajectory, cost, fingerprint, metadata, scenarioExtensions } = artifact;
+  const declaredMetricKeys = scenarioExtensions?.declaredMetricKeys;
 
   const initialMetrics = useMemo(() => {
     const tj = trajectory as { sampleTimepoint?: { worldSnapshot?: { metrics?: Record<string, number> } }; timepoints?: Array<{ worldSnapshot?: { metrics?: Record<string, number> } }> } | undefined;
@@ -208,17 +229,14 @@ export function DigitalTwinPanel({ artifact, state, onDismiss }: DigitalTwinPane
     const keys = new Set<string>();
     Object.keys(finalMetrics).forEach(k => keys.add(k));
     Object.keys(initialMetrics).forEach(k => keys.add(k));
-    // If any digital-twin medical metric is present we're in
-    // patient-twin mode; filter the grid to subject-shaped metrics.
-    // Otherwise we're rendering against a non-medical artifact and the
-    // unrestricted first-12 view is the right fallback (Mars /
-    // corporate-quarterly / lunar / submarine / frontier-ai-lab).
-    const inDigitalTwinScenario = Array.from(keys).some(k => DIGITAL_TWIN_METRICS.has(k));
+    const metricKeys = Array.from(keys);
+    const inDigitalTwinScenario = metricKeys.some(key => DIGITAL_TWIN_METRICS.has(key));
+    const declared = new Set(Array.isArray(declaredMetricKeys) ? declaredMetricKeys : []);
     const filtered = inDigitalTwinScenario
-      ? Array.from(keys).filter(k => DIGITAL_TWIN_METRICS.has(k))
-      : Array.from(keys);
+      ? metricKeys.filter(key => DIGITAL_TWIN_METRICS.has(key))
+      : metricKeys.filter(key => !COLONY_DEFAULT_METRICS.has(key) || declared.has(key));
     return filtered.slice(0, 12);
-  }, [finalMetrics, initialMetrics]);
+  }, [finalMetrics, initialMetrics, declaredMetricKeys]);
 
   const fingerprintTop = fingerprint
     ? Object.entries(fingerprint).slice(0, 6)
@@ -235,8 +253,8 @@ export function DigitalTwinPanel({ artifact, state, onDismiss }: DigitalTwinPane
         </div>
         <div className={styles.runMeta}>
           {metadata?.runId && <span>run: {metadata.runId.slice(0, 28)}</span>}
-          {cost?.totalUSD != null && <span>${cost.totalUSD.toFixed(3)}</span>}
-          {cost?.llmCalls != null && <span>{cost.llmCalls} LLM calls</span>}
+          {showUsage && cost?.totalUSD != null && <span>${cost.totalUSD.toFixed(3)}</span>}
+          {showUsage && cost?.llmCalls != null && <span>{cost.llmCalls} LLM calls</span>}
         </div>
       </div>
 
@@ -252,7 +270,7 @@ export function DigitalTwinPanel({ artifact, state, onDismiss }: DigitalTwinPane
               {profileEntries.map(([key, value]) => (
                 <div key={key} className={styles.kv}>
                   <span>{key}</span>
-                  <span>{formatProfileValue(value)}</span>
+                  <span>{formatProfileValue(value, key)}</span>
                 </div>
               ))}
             </div>
@@ -484,9 +502,7 @@ function DigitalTwinPlayback({ state }: { state?: GameState }) {
               <span className={styles.playbackType}>
                 {EVENT_LABELS[event.type] ?? event.type}
               </span>
-              <span className={styles.playbackBody}>
-                {eventBody(event)}
-              </span>
+              <EventExcerpt event={event} />
             </div>
           ))
         )}

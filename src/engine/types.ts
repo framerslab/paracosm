@@ -22,6 +22,10 @@ export type AgentFieldValue = number | string | boolean | string[];
 export interface ScenarioLabels {
   /** Full display name (e.g., "Mars Genesis") */
   name: string;
+  /** A short description for the scenario list. */
+  summary?: string;
+  /** A note about how to read the scenario. */
+  fictionNote?: string;
   /** Short identifier used in file names and localStorage keys */
   shortName: string;
   /** What to call population members (e.g., "colonists", "crew members") */
@@ -285,7 +289,7 @@ export interface ScenarioPolicies {
 export interface ScenarioPreset {
   id: string;
   label: string;
-  leaders?: Array<{ name: string; archetype: string; hexaco: Record<string, number>; instructions: string }>;
+  leaders?: Array<{ name: string; archetype: string; hexaco: Record<string, number>; instructions?: string; description?: string; aiAuthorship?: ActorAuthorship }>;
   personnel?: Array<{ name: string; department: string; role: string; specialization: string; age: number; featured: boolean }>;
   startingState?: Partial<WorldState>;
 }
@@ -407,7 +411,13 @@ export interface Scenario {
  * The legacy `ActorConfig` name is exported below as a `@deprecated`
  * type alias so 0.7.x callers compile unchanged. Drop in 1.0.
  */
+export interface ActorAuthorship {
+  model: string;
+  fields: string[];
+}
+
 export interface ActorConfig {
+  aiAuthorship?: ActorAuthorship;
   name: string;
   archetype: string;
   /**
@@ -435,8 +445,12 @@ export interface ActorConfig {
    * `modelId: 'hexaco'`.
    */
   traitProfile?: TraitProfile;
+  description?: string;
   instructions: string;
 }
+
+/** A leader supplied before its orders are resolved. */
+export type ActorInput = Omit<ActorConfig, 'instructions'> & { instructions?: string };
 
 // ---------------------------------------------------------------------------
 // LLM provider types

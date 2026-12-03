@@ -2,23 +2,11 @@
 // gradient, side accent, and per-state toggles flow in via CSS custom
 // properties.
 
-.kbd {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.kbdKey {
-  padding: 1px 5px;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: 2px;
-  font-family: var(--mono);
-  font-size: var(--font-3xs);
-  color: var(--text-3);
-}
-
-.kbdLabel { color: var(--text-4); }
+// The words on the keys of the Viz toolbar and its More panel: 15 px, the
+// size nothing in the Viz rows goes under (the play controls and the
+// keyboard legend set it in VizControls.module.scss and
+// KeyLegend.module.scss).
+$read-size: 15px;
 
 .empty {
   flex: 1;
@@ -27,7 +15,7 @@
   justify-content: center;
   gap: 12px;
   color: var(--text-3);
-  font-size: var(--font-md);
+  font-size: $read-size;
   text-align: center;
   padding: 0 24px;
 }
@@ -51,11 +39,126 @@
 }
 
 .root {
+  --viz-read-size: #{$read-size};
   display: flex;
   flex-direction: column;
   flex: 1;
   overflow: hidden;
   position: relative;
+}
+
+// The rows share the panel's scroll once they need more than the viewport.
+.body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+
+  > * { flex-shrink: 0; }
+}
+
+.content,
+.firstSight,
+.replayPair,
+.transientRow,
+.notices {
+  display: contents;
+}
+
+// A notice in its row: its kicker line, a 2 px gap, two lines of its body,
+// 8 px of padding and its borders, plus 3 px for a symbol drawn from a
+// fallback font.
+$notice-row: $read-size * 1.2 + 2px + $read-size * 1.3 * 2 + 10px + 3px;
+
+@media (width > 768px) {
+  // Keep the live notices in a row of their own. Appearance, dismissal and
+  // wrapping leave the space for the fields constant. The Latest key sits
+  // in the play row (VizControls.tsx).
+  .transientRow[data-live-notices] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    flex: 0 0 $notice-row;
+    min-height: 0;
+    gap: 8px;
+  }
+
+  // The alert and the crisis notice stand side by side, each whole.
+  .transientRow[data-live-notices] .notices {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    overflow: hidden;
+    padding-inline: 8px;
+  }
+
+  .transientRow[data-live-notices] :is(.toast, .alertRegion) {
+    align-self: flex-start;
+    flex: 0 1 520px;
+    min-width: 0;
+    width: auto;
+  }
+
+  .transientRow[data-live-notices] .toast {
+    margin: 0;
+    padding: 4px 12px;
+  }
+
+  .transientRow .toastKicker {
+    line-height: 1.2;
+    white-space: nowrap;
+
+    > :first-child { flex: none; }
+  }
+
+  .transientRow .toastKickerMeta {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  // A body longer than two lines ends in an ellipsis; the card's title
+  // holds its whole text.
+  .transientRow .toastBody,
+  .transientRow .toastBodyMd {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+}
+
+@media (width > 768px) and (height > 500px) {
+  // Keep playback in view while the narrative and grids share their own
+  // scroll area. On narrow and short windows they still scroll together.
+  .body { overflow: hidden; }
+
+  .content {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden auto;
+    scrollbar-gutter: stable;
+
+    > *,
+    > .firstSight > * { flex-shrink: 0; }
+  }
+
+  // Give the replay's turn text and fields the space above playback first.
+  // Keep the usual field height when it fits and the panel scroll when short.
+  .replayPair {
+    display: flex;
+    flex-direction: column;
+    max-height: max(100%, 550px);
+    --viz-field-preferred-height: 200px;
+    --viz-field-min-height: 148px;
+
+    > * { flex-shrink: 0; }
+
+    > .leadersRow { flex: 0 1 auto; }
+  }
 }
 
 .toolbarStrip {
@@ -98,7 +201,7 @@
   border-radius: 3px;
   cursor: pointer;
   font-family: var(--mono);
-  font-size: var(--font-lg);
+  font-size: $read-size;
   font-weight: 800;
   letter-spacing: 0.08em;
   line-height: 1;
@@ -117,7 +220,7 @@
   border-radius: 4px;
   cursor: pointer;
   font-family: var(--mono);
-  font-size: var(--font-sm);
+  font-size: $read-size;
   font-weight: 800;
   letter-spacing: 0.04em;
   display: inline-flex;
@@ -142,7 +245,7 @@
   background: var(--bg-card);
   color: var(--amber);
   font-family: var(--sans);
-  font-size: var(--forge-text-meta);
+  font-size: $read-size;
   font-weight: 600;
   line-height: 1.4;
   white-space: nowrap;
@@ -180,7 +283,7 @@
   border-radius: 3px;
   cursor: pointer;
   font-family: var(--mono);
-  font-size: var(--font-2xs);
+  font-size: $read-size;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -194,7 +297,7 @@
   border-radius: 3px;
   cursor: pointer;
   font-family: var(--mono);
-  font-size: var(--font-2xs);
+  font-size: $read-size;
   font-weight: 800;
   letter-spacing: 0.08em;
 }
@@ -207,7 +310,7 @@
   border-radius: 3px;
   cursor: pointer;
   font-family: var(--mono);
-  font-size: var(--font-lg);
+  font-size: $read-size;
   font-weight: 800;
   line-height: 1;
 }
@@ -218,11 +321,11 @@
 }
 
 .modeHint {
-  font-size: var(--font-3xs);
-  color: var(--text-4);
+  font-size: $read-size;
+  line-height: 1.35;
+  color: var(--text-2);
   font-family: var(--mono);
   letter-spacing: 0.04em;
-  min-height: 12px;
 }
 
 /* ECOLOGY on a run that holds none of its four readings: says so, with a
@@ -233,14 +336,14 @@
   align-items: center;
   gap: 8px;
   margin-top: 4px;
-  font-size: var(--font-2xs);
+  font-size: $read-size;
   font-family: var(--mono);
   color: var(--text-2);
 }
 
 .ecologyBack {
   font-family: var(--mono);
-  font-size: var(--font-2xs);
+  font-size: $read-size;
   color: var(--text-1);
   background: var(--bg-card);
   border: 1px solid var(--border);
@@ -252,7 +355,7 @@
 
 .diffLine {
   padding: 4px 12px;
-  font-size: var(--font-2xs);
+  font-size: $read-size;
   font-family: var(--mono);
   color: var(--text-3);
   background: var(--bg-panel);
@@ -276,7 +379,7 @@
   border-radius: 3px;
   cursor: pointer;
   font-family: var(--mono);
-  font-size: var(--font-xs);
+  font-size: $read-size;
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -296,16 +399,12 @@
 .leadersRow {
   display: flex;
   flex-direction: row;
-  flex: 1;
+  flex: 1 0 auto;
   min-height: 0;
   gap: 4px;
-  overflow: hidden;
 }
 
-.leadersRowNarrow {
-  flex-direction: column;
-  overflow: auto;
-}
+.leadersRowNarrow { flex-direction: column; }
 
 .sideWrap {
   display: flex;
@@ -316,36 +415,34 @@
 
 .sideWrapHidden { display: none; }
 
-// On a phone the pair view's grid fills the scroll window whether the turn's
-// lines are open or folded; the lines stand below it, a scroll away. The
-// grid's box takes the grid's own height (420 px at least on a phone,
-// LivingSwarmGrid.module.scss) and at least the window's, so the lines start
-// below the grid's end rather than over its lower part.
-.leadersRowLinesBelow > .sideWrap {
+// On a phone the turn's lines stand below the pair view's grid, a scroll
+// away, whether they are open or folded. The grid's box takes the grid's own
+// height (420 px at least on a phone, LivingSwarmGrid.module.scss), so the
+// lines start below the grid's end rather than over its lower part.
+// The row itself lays out at its own height in the panel's one scroll (the
+// end of this file).
+.leadersRowLinesBelow {
   flex: 0 0 auto;
-  min-height: 100%;
+  overflow: visible;
+
+  > .sideWrap { flex: 0 0 auto; }
 }
 
 // The cohort view's box. Wider than a phone it lays out as if absent, so the
 // cohort grid stands in the Viz tab's column as it always has.
 .cohortWindow { display: contents; }
 
-// On a phone it is the cohort grid's scroll window: the grid keeps the
-// window's height whether the turn's lines are open or folded, and the lines
-// stand below it, a scroll away.
+// On a phone the turn's lines stand below the cohort grid, a scroll away,
+// whether they are open or folded; the box lays out at its own height in the
+// panel's one scroll (the end of this file).
 .cohortWindowLinesBelow {
   display: flex;
   flex-direction: column;
-  flex: 1 1 0;
-  min-height: 0;
-  overflow-y: auto;
+  flex: 0 0 auto;
 }
 
-// The cohort grid in that window: as tall as its columns, up to the window.
-.cohortTrackLinesBelow {
-  flex: 0 0 auto;
-  max-height: 100%;
-}
+// The cohort grid in that box: as tall as its columns.
+.cohortTrackLinesBelow { flex: 0 0 auto; }
 
 // The turn's lines below the grid, in the turn banner's own type and ground.
 .turnLinesSlot {
@@ -354,25 +451,12 @@
   flex-direction: column;
   gap: 2px;
   padding: 4px 12px;
-  font-size: var(--font-xs);
+  font-size: $read-size;
   font-family: var(--mono);
   background: var(--bg-panel);
   border-top: 1px solid var(--border);
 
   &:empty { display: none; }
-}
-
-.footerKeys {
-  padding: 2px 10px 4px;
-  background: var(--bg-deep);
-  border-top: 1px solid var(--border);
-  font-size: var(--font-3xs);
-  font-family: var(--mono);
-  color: var(--text-4);
-  letter-spacing: 0.08em;
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
 }
 
 .srOnly {
@@ -387,10 +471,14 @@
   border: 0;
 }
 
+.jumpLatestAnchor {
+  display: flex;
+  justify-content: flex-end;
+}
+
 .jumpLatest {
-  position: absolute;
-  right: 16px;
-  bottom: 72px;
+  margin: 6px 12px;
+  min-height: 44px;
   padding: 6px 12px;
   background: var(--amber);
   color: var(--bg-deep);
@@ -398,7 +486,7 @@
   border-radius: 999px;
   cursor: pointer;
   font-family: var(--mono);
-  font-size: var(--font-2xs);
+  font-size: $read-size;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -406,23 +494,25 @@
   z-index: 20;
   display: flex;
   align-items: center;
+  min-width: 0;
+  white-space: nowrap;
   gap: 6px;
   animation: paracosm-jump-pulse 2.2s ease-in-out infinite;
 }
 
 .jumpLatestBehind {
-  font-size: var(--font-3xs);
-  opacity: 0.7;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: $read-size;
 }
 
 .toast {
-  position: absolute;
-  // --toast-top set inline (alert sometimes shifts to clear crisis above).
-  top: var(--toast-top, 8px);
-  left: 50%;
-  transform: translateX(-50%);
+  align-self: center;
   max-width: 520px;
   width: calc(100% - 24px);
+  margin: 4px 0;
   padding: 8px 14px;
   background: var(--bg-panel);
   // --side-color set inline; --left-accent set inline (rust/amber).
@@ -430,7 +520,7 @@
   border-left: 3px solid var(--left-accent, var(--rust));
   border-radius: 4px;
   font-family: var(--sans);
-  font-size: var(--font-sm);
+  font-size: $read-size;
   color: var(--text-1);
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6);
   z-index: 30;
@@ -438,11 +528,23 @@
   animation: paracosm-toast-in 280ms ease-out;
 }
 
+.alertRegion {
+  display: flex;
+  align-self: center;
+  width: calc(100% - 24px);
+  max-width: 520px;
+}
+
+.notices .alertRegion > .toast {
+  flex: 1;
+  width: 100%;
+}
+
 .toastKicker {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: var(--font-3xs);
+  font-size: $read-size;
   font-family: var(--mono);
   letter-spacing: 0.12em;
   // --kicker-color set inline.
@@ -454,27 +556,13 @@
 .toastKickerMeta { color: var(--text-3); }
 
 .toastBody {
-  font-size: var(--font-sm);
+  font-size: $read-size;
   line-height: 1.3;
 }
 
 .toastBodyMd {
-  font-size: var(--font-md);
+  font-size: $read-size;
   line-height: 1.3;
-}
-
-.vignette {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  // Flat dim instead of radial. The previous radial gradient produced
-  // a heavy corner-darken artifact on the viz tab, which was the
-  // user-reported "dark corner vignetting" — kept the visual cue
-  // (whole-canvas dim on a scrub jump) without the painterly
-  // vignette effect that read as a rendering bug to viewers.
-  background: rgba(0, 0, 0, 0.25);
-  animation: paracosm-vignette 450ms ease-out forwards;
-  z-index: 50;
 }
 
 /* Cohort view controls — sits above TurnBanner on the Viz tab for
@@ -490,7 +578,7 @@
   flex-wrap: wrap;
   gap: 8px;
   padding: 4px 12px;
-  font-size: var(--font-sm);
+  font-size: $read-size;
   color: var(--text-1);
   border-bottom: 1px solid var(--border);
 }
@@ -506,7 +594,7 @@
 
 .cohortViewModeButton {
   font-family: var(--mono);
-  font-size: var(--font-xs);
+  font-size: $read-size;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -559,7 +647,7 @@
 
 .cohortPairPickerLabel {
   font-family: var(--mono);
-  font-size: var(--font-xs);
+  font-size: $read-size;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -568,7 +656,7 @@
 
 .cohortPairPickerSelect {
   font-family: var(--mono);
-  font-size: var(--font-sm);
+  font-size: $read-size;
   padding: 4px 8px;
   background: var(--bg-deep);
   color: var(--text-1);
@@ -600,14 +688,36 @@
 .cohortPairPickerVs {
   font-family: var(--mono);
   color: var(--text-3);
-  font-size: var(--font-xs);
+  font-size: $read-size;
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
 
 .cohortPairPickerHint {
-  font-size: var(--font-xs);
+  font-size: $read-size;
   color: var(--text-2);
   flex-basis: 100%;
   line-height: 1.5;
+}
+
+@media (max-height: 500px) {
+  .root {
+    flex: 1 0 auto;
+    overflow: visible;
+  }
+
+  .body {
+    display: contents;
+    overflow: visible;
+  }
+
+  .leadersRow,
+  .leadersRowNarrow {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+
+  .leadersRow > .sideWrap { min-height: 420px; }
+
+  .leadersRowNarrow > .sideWrap { flex: 0 0 auto; }
 }

@@ -202,16 +202,16 @@ function resolveVerdictModel(
       return null;
     case 'cheap':
       return provider === 'anthropic'
-        ? 'claude-haiku-4-5-20251001'
+        ? 'claude-haiku-5-5'
         : 'gpt-5.4-mini';
     case 'flagship':
       return provider === 'anthropic'
-        ? 'claude-opus-4-7'
+        ? 'claude-opus-5-5'
         : 'gpt-5.4-pro';
     case 'balanced':
     default:
       return provider === 'anthropic'
-        ? 'claude-sonnet-4-6'
+        ? 'claude-sonnet-5-5'
         : 'gpt-5.4';
   }
 }
@@ -284,6 +284,7 @@ export async function runPairSimulations(
       archetype: leader.archetype,
       unit: leader.unit,
       hexaco: leader.hexaco,
+      aiAuthorship: leader.aiAuthorship,
     })),
   });
 
@@ -435,6 +436,7 @@ export async function runForkSimulation(
       archetype: leader.archetype,
       unit: leader.unit,
       hexaco: leader.hexaco,
+      aiAuthorship: leader.aiAuthorship,
     },
     parentRunId: simConfig.forkFrom.parentArtifact.metadata.runId,
     atTurn: simConfig.forkFrom.atTurn,
@@ -453,6 +455,9 @@ export async function runForkSimulation(
     broadcast('sim', event, lname);
   };
 
+  // An external stop or a terminal provider error ends the fork before its
+  // last turn. The engine returns such a run's artifact instead of throwing.
+  let cutShort = false;
   try {
     const result = await forkedWm.simulate({
       actor: leader,
@@ -484,6 +489,7 @@ export async function runForkSimulation(
       outputDir: runnerOptions.outputDir,
       searchEnv: runnerOptions.searchEnv,
     }, runSimulationImpl);
+    cutShort = (result as any)?.aborted === true || Boolean((result as any)?.providerError);
     broadcast('result', {
       leader: leaderTag(leader, 0),
       summary: {
@@ -514,7 +520,8 @@ export async function runForkSimulation(
     throw err;
   }
 
-  broadcast('complete', { timestamp: new Date().toISOString(), fork: true });
+  // A cut fork ends as a cut pair does, so the page shows it as interrupted.
+  broadcast('complete', { timestamp: new Date().toISOString(), fork: true, ...(cutShort ? { aborted: true } : {}) });
 }
 
 /**
@@ -556,6 +563,7 @@ export async function runBatchSimulations(
       archetype: leader.archetype,
       unit: leader.unit,
       hexaco: leader.hexaco,
+      aiAuthorship: leader.aiAuthorship,
     })),
   });
 
@@ -773,9 +781,38 @@ function verdictContext(scenario: ScenarioPackage, runs: JudgedRun[], tags: stri
   return { words, rows, intro, scoreBlock: scores + otherState, mortality };
 }
 
+/** The most decisions of one leader the deciding-turn block lists. */
+const MAX_TURN_LINES = 60;
+
+/**
+ * A run's decisions by turn, as its artifact records them
+ * (`scenarioExtensions.paracosmInternal.commanderDecisions`), oldest first.
+ * Only turns from 1 to the run's turns count.
+ */
+function recordedDecisionTurns(result: any, turns: number): Array<{ turn: number; title: string; choice: string }> {
+  const recorded = result?.scenarioExtensions?.paracosmInternal?.commanderDecisions;
+  if (!Array.isArray(recorded)) return [];
+  return recorded.flatMap((entry: any) => {
+    const turn = entry?.turn;
+    if (!Number.isInteger(turn) || turn < 1 || turn > turns) return [];
+    const said = typeof entry.decision?.decision === 'string' ? entry.decision.decision
+      : typeof entry.decision === 'string' ? entry.decision : '';
+    const choice = said.trim().replace(/\s+/g, ' ');
+    return choice ? [{ turn, title: typeof entry.eventTitle === 'string' ? entry.eventTitle : '', choice: choice.slice(0, 160) }] : [];
+  }).slice(0, MAX_TURN_LINES);
+}
+
 /** The judge request for two finished runs, with the words and rows the broadcast reuses. */
 function pairVerdictRequest(turns: number, scenario: ScenarioPackage, a: JudgedRun, b: JudgedRun) {
   const { words, rows, intro, scoreBlock, mortality } = verdictContext(scenario, [a, b], ['A', 'B']);
+  // The judge names a deciding turn only when both runs record what each
+  // leader decided in which turn; otherwise it would guess one.
+  const byTurn = [a, b].map(run => recordedDecisionTurns(run.result, turns));
+  const namesTurn = Number.isInteger(turns) && turns >= 1 && byTurn.every(list => list.length > 0);
+  const turnBlock = namesTurn
+    ? `\n\nDECISIONS BY TURN\n${byTurn.map((list, i) => `LEADER ${i === 0 ? 'A' : 'B'} (${[a, b][i].leader.name}):\n${list
+      .map(({ turn, title, choice }) => `  Turn ${turn}${title ? ` (${title})` : ''}: ${choice}`).join('\n')}`).join('\n\n')}`
+    : '';
   const prompt = `${intro}
 
 Two AI ${words.actors} with opposing HEXACO personality profiles each ran the same ${words.settlement} through ${turns} turns from the same starting conditions and deterministic seed. Your job is to decide which of them ran the ${words.settlement} better on ${words.name}'s own scores, and to explain WHY the runs diverged the way they did, not just WHO won.
@@ -784,7 +821,7 @@ ${scoreBlock}
 
 ${formatActorSummary('LEADER A', a.leader, a.result, words)}
 
-${formatActorSummary('LEADER B', b.leader, b.result, words)}
+${formatActorSummary('LEADER B', b.leader, b.result, words)}${turnBlock}
 
 HOW TO DECIDE
 The scores above are how ${words.name} measures ${words.aSettlement}; decide the winner on them. Where a line says which way is better, use it; where it does not, judge the direction from the score's name and the scenario. A leader who leads on most of the scores wins, even when each lead is small. A tie is only for outcomes that are the same on these scores; runs whose scores differ are never a tie on account of style, toolbox or cost.
@@ -808,8 +845,10 @@ Then fill out:
   headline: one-line verdict grounded in the key divergence (max 80 chars)
   summary: 2-3 sentences naming the personality + tool-use pattern and the scores that decided it
   keyDivergence: the single most impactful difference between the two runs
-  scores: { a: { survival, prosperity, morale, innovation }, b: { survival, prosperity, morale, innovation } }: each 0-10, where survival is how well the ${words.settlement} and its ${words.population} came through, prosperity is the standing on ${words.name}'s scores above, morale is the ${words.population}' morale and innovation is the tool signature`;
-  return { prompt, words, rows };
+  scores: { a: { survival, prosperity, morale, innovation }, b: { survival, prosperity, morale, innovation } }: each 0-10, where survival is how well the ${words.settlement} and its ${words.population} came through, prosperity is the standing on ${words.name}'s scores above, morale is the ${words.population}' morale and innovation is the tool signature${namesTurn
+    ? `\n  decidingTurn: the turn (a whole number from 1 to ${turns}) in which the key divergence happened, read from DECISIONS BY TURN; leave it out when no single turn decided it`
+    : ''}`;
+  return { prompt, words, rows, namesTurn };
 }
 
 /**
@@ -824,8 +863,8 @@ export async function judgePair(opts: VerdictCallOptions & { a: JudgedRun; b: Ju
   const colA = a.result.finalState?.metrics;
   const colB = b.result.finalState?.metrics;
   try {
-    const { prompt, words, rows } = pairVerdictRequest(turns, scenario, a, b);
-    const { object: verdict, fromFallback } = await generateValidatedObject({
+    const { prompt, words, rows, namesTurn } = pairVerdictRequest(turns, scenario, a, b);
+    const { object: verdict, fromFallback, model } = await generateValidatedObject({
       provider: credentials.provider || 'openai',
       model: verdictModel,
       apiKey: apiKeyForProvider(credentials.provider || 'openai', credentials),
@@ -846,8 +885,15 @@ export async function judgePair(opts: VerdictCallOptions & { a: JudgedRun; b: Ju
         detail: 'Schema validation fallback exhausted',
       });
     } else {
+      // A turn the run never played, a fraction, or a turn the judge was
+      // not asked for is left out; the winner and the scores stand.
+      const { decidingTurn: proposed, ...judged } = verdict;
+      const decidingTurn = namesTurn && typeof proposed === 'number' && Number.isInteger(proposed) && proposed >= 1 && proposed <= turns
+        ? proposed : undefined;
       broadcast('verdict', {
-        ...verdict,
+        ...judged,
+        ...(decidingTurn === undefined ? {} : { decidingTurn }),
+        verdictModel: model ?? verdictModel,
         leaderA: { name: a.leader.name, archetype: a.leader.archetype, unit: a.leader.unit },
         leaderB: { name: b.leader.name, archetype: b.leader.archetype, unit: b.leader.unit },
         settlementNoun: words.settlement,
@@ -931,7 +977,7 @@ export async function judgeCohort(opts: VerdictCallOptions & { runs: JudgedRun[]
   const { credentials, verdictModel, turns, scenario, broadcast, runs: cleanRuns, generateObjectImpl } = opts;
   try {
     const { prompt, words, rows } = cohortVerdictRequest(turns, scenario, cleanRuns);
-    const { object: cohortVerdict, fromFallback } = await generateValidatedObject({
+    const { object: cohortVerdict, fromFallback, model } = await generateValidatedObject({
       provider: credentials.provider || 'openai',
       model: verdictModel,
       apiKey: apiKeyForProvider(credentials.provider || 'openai', credentials),
@@ -948,7 +994,7 @@ export async function judgeCohort(opts: VerdictCallOptions & { runs: JudgedRun[]
       // the broadcast, leaving the dashboard with no verdict and
       // no explanation — exactly the user-reported "I see no
       // victor for cohort runs" failure. Cheap-tier models
-      // (gpt-5.4-nano, claude-haiku-4-5) hit the rankings array
+      // (gpt-5.4-nano, claude-haiku-5-5) hit the rankings array
       // schema (min 2 entries, each with rank + scores + rationale)
       // more often than they hit the simpler pair Verdict schema,
       // so cohort runs lost the banner where pair runs kept it.
@@ -961,6 +1007,7 @@ export async function judgeCohort(opts: VerdictCallOptions & { runs: JudgedRun[]
     } else {
       broadcast('cohort_verdict', {
         ...cohortVerdict,
+        verdictModel: model ?? verdictModel,
         actors: cleanRuns.map(({ leader, index }) => ({
           name: leader.name,
           archetype: leader.archetype,

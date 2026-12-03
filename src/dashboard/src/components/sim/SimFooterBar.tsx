@@ -1,4 +1,6 @@
+import { useRunExportProvenance } from '../shared/RunReportDownloads';
 import { useState, useCallback, useEffect, type MouseEvent, type ReactNode } from 'react';
+import { downloadJson } from '../../download';
 import type { CitationRegistry } from '../../hooks/useCitationRegistry';
 import type { ToolRegistry } from '../../hooks/useToolRegistry';
 import { useForgeView } from '../forge/ForgeViewProvider';
@@ -32,6 +34,7 @@ interface SimFooterBarProps {
  * row, on the row's line when there is room and on a line of its own below.
  */
 export function SimFooterBar({ citationRegistry, toolRegistry, layoutToggle }: SimFooterBarProps) {
+  const provenance = useRunExportProvenance();
   const [open, setOpen] = useState<null | 'refs'>(null);
   const close = useCallback(() => setOpen(null), []);
   const { openToolbox } = useForgeView();
@@ -86,14 +89,14 @@ export function SimFooterBar({ citationRegistry, toolRegistry, layoutToggle }: S
             <ExportButton
               label="EXPORT JSON"
               filename="paracosm-references.json"
-              data={citationRegistry.list.map(e => ({
+              data={{ provenance, references: citationRegistry.list.map(e => ({
                 n: e.n,
                 text: e.text,
                 url: e.url,
                 doi: e.doi,
                 departments: [...e.departments],
                 actorNames: [...e.actorNames],
-              }))}
+              })) }}
             />
           }
         >
@@ -108,14 +111,7 @@ export function SimFooterBar({ citationRegistry, toolRegistry, layoutToggle }: S
 function ExportButton({ label, filename, data }: { label: string; filename: string; data: unknown }) {
   return (
     <button
-      onClick={() => {
-        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = filename;
-        a.click();
-        URL.revokeObjectURL(a.href);
-      }}
+      onClick={() => downloadJson(JSON.stringify(data, null, 2), filename)}
       className={styles.exportBtn}
     >
       {label}

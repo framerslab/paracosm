@@ -1,9 +1,11 @@
+import { AiWritten, isAiWritten } from '../shared/AiWritten';
 /**
  * DigitalTwinProgress — live-streaming view rendered while a
  * simulate-intervention call is in flight. Echoes the prefilled
- * subject + intervention up top, shows turn / cost / forge /
- * citation counters as they tick, and renders the streaming SSE
- * event log below.
+ * subject + intervention up top, shows turn / forge / citation
+ * counters as they tick, and renders the streaming SSE event log
+ * below. The run's call and cost counters show only with `showUsage`:
+ * for a run on the visitor's own key that the server acknowledged.
  *
  * Activates when App.tsx receives `interventionRunning` (the user
  * just clicked Run) and there is no `interventionArtifact` yet.
@@ -19,6 +21,12 @@ export interface DigitalTwinProgressProps {
   state: GameState;
   subject: { id: string; name: string; profile?: Record<string, unknown> };
   intervention: { id: string; name: string; description: string; duration?: { value: number; unit: string } };
+  /**
+   * True when the run's call and cost figures may show: a run launched on
+   * the visitor's own key, under the run key the server named. Unset shows
+   * none.
+   */
+  showUsage?: boolean;
 }
 
 const EVENT_LABELS: Record<string, string> = {
@@ -50,19 +58,22 @@ function formatNumber(value: number): string {
   return value.toFixed(2);
 }
 
-function eventBody(event: { type: string; data?: Record<string, unknown> }): string {
-  const d = event.data ?? {};
-  if (typeof d.title === 'string') return d.title;
-  if (typeof d.summary === 'string') return d.summary;
-  if (typeof d.name === 'string') return d.name;
-  if (typeof d.description === 'string') return d.description;
-  if (typeof d.outcome === 'string') return d.outcome;
-  if (typeof d.toolName === 'string') return d.toolName;
-  if (typeof d.department === 'string') return d.department;
-  return '';
+function eventBody(event: { data?: Record<string, unknown> }) {
+  const source = event.data ?? {};
+  for (const key of ['title', 'summary', 'name', 'description', 'outcome', 'toolName', 'department']) {
+    const text = source[key];
+    if (typeof text === 'string') return { text, authored: isAiWritten(source, key) };
+  }
+  return { text: '', authored: false };
 }
 
-export function DigitalTwinProgress({ state, subject, intervention }: DigitalTwinProgressProps) {
+function EventExcerpt({ event }: { event: { data?: Record<string, unknown> } }) {
+  const { text, authored } = eventBody(event);
+  return <AiWritten className={styles.eventBody} authored={authored}>{text}</AiWritten>;
+}
+
+
+export function DigitalTwinProgress({ state, subject, intervention, showUsage = false }: DigitalTwinProgressProps) {
   const [elapsedSec, setElapsedSec] = useState(0);
   const startedAtRef = useRef<number>(Date.now());
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -164,14 +175,18 @@ export function DigitalTwinProgress({ state, subject, intervention }: DigitalTwi
             <div className={styles.progressFill} style={{ width: `${progressPct}%` }} />
           </div>
         </div>
-        <div className={styles.stat}>
-          <span className={styles.statLabel}>LLM Calls</span>
-          <span className={styles.statValue}>{llmCalls}</span>
-        </div>
-        <div className={styles.stat}>
-          <span className={styles.statLabel}>Cost</span>
-          <span className={styles.statValue}>${cost.toFixed(4)}</span>
-        </div>
+        {showUsage && (
+          <>
+            <div className={styles.stat}>
+              <span className={styles.statLabel}>LLM Calls</span>
+              <span className={styles.statValue}>{llmCalls}</span>
+            </div>
+            <div className={styles.stat}>
+              <span className={styles.statLabel}>Cost</span>
+              <span className={styles.statValue}>${cost.toFixed(4)}</span>
+            </div>
+          </>
+        )}
         <div className={styles.stat}>
           <span className={styles.statLabel}>Tools forged</span>
           <span className={styles.statValue}>{tools}</span>
@@ -199,7 +214,7 @@ export function DigitalTwinProgress({ state, subject, intervention }: DigitalTwi
                 <span className={styles.eventType}>
                   {EVENT_LABELS[event.type] ?? event.type}
                 </span>
-                <span className={styles.eventBody}>{eventBody(event)}</span>
+                <EventExcerpt event={event} />
               </div>
             ))
           )}

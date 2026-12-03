@@ -29,7 +29,7 @@ test('parseCompileCliOptions defaults to the compiler runtime defaults', () => {
 
   assert.equal(options.scenarioPath, undefined);
   assert.equal(options.provider, 'anthropic');
-  assert.equal(options.model, 'claude-sonnet-4-6');
+  assert.equal(options.model, 'claude-sonnet-5-5');
   assert.equal(options.cache, true);
   assert.equal(options.cacheDir, '.paracosm/cache');
   assert.equal(options.webSearch, true);

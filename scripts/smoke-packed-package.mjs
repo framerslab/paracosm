@@ -19,6 +19,10 @@
  * install of a user who commits a lockfile. The deploy workflow runs that on
  * Node 22 in an image with no make, compiler or Python, where a lockfile
  * install that needs a toolchain fails.
+ *
+ * Both installs run again when the registry lists a dependency's version but
+ * does not serve its tarball yet, as for a version published moments before
+ * (scripts/npm-install-retry.mjs); any other install failure fails the check.
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -26,6 +30,8 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { npmWithRetry } from './npm-install-retry.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -55,6 +61,11 @@ const REQUIRED_FILES = [
   'dist/dashboard/dist/index.html',
   'dist/dashboard/landing.html',
   'assets/landing.css',
+  'assets/landing-replay.js',
+  'assets/landing-sections.js',
+  'assets/site-header.js',
+  'assets/site-header.css',
+  'dist/dashboard/dist/landing-replay.json',
   'assets/fonts/fonts.css',
   'assets/fonts/inter-latin-wght-normal.woff2',
   'assets/diagrams/paracosm-flow.svg',
@@ -65,10 +76,19 @@ const REQUIRED_FILES = [
 /** [path, content type prefix, text the body must contain (or null)] */
 const PAGES = [
   ['/', 'text/html', '<title>Paracosm'],
-  // The package leaves the hero video out; the landing page must name the hosted copy.
-  ['/', 'text/html', 'https://paracosm.agentos.sh/demo/e2e-atlas-8-hero.mp4'],
+  // The landing page's first screen replays the saved pair run the build's digest holds.
+  // A packed copy holds no saved session, so the replay's link opens the demo.
+  ['/', 'text/html', 'data-lp-demo="replay">Open the demo</a>'],
+  ['/brand/landing-replay.js', 'application/javascript', '/landing-replay.json'],
+  // The page below the first screen: its folds, tabs and Copy keys.
+  ['/brand/landing-sections.js', 'application/javascript', 'lp-example-list'],
+  ['/landing-replay.json', 'application/json', '"leaders"'],
   ['/sim', 'text/html', '<div id="root">'],
   ['/brand/landing.css', 'text/css', null],
+  // The one header of every page: the server writes it into the landing page from this module.
+  ['/', 'text/html', '<header class="sh-bar" role="banner" data-page="landing"'],
+  ['/brand/site-header.js', 'application/javascript', 'export function mountSiteHeader'],
+  ['/brand/site-header.css', 'text/css', '.sh-bar'],
   ['/brand/fonts/fonts.css', 'text/css', "font-family: 'Inter'"],
   ['/brand/fonts/inter-latin-wght-normal.woff2', 'font/woff2', null],
   ['/diagrams/paracosm-flow.svg', 'image/svg+xml', '<svg'],
@@ -149,14 +169,14 @@ async function main() {
     const project = join(work, 'project');
     mkdirSync(project);
     writeFileSync(join(project, 'package.json'), JSON.stringify({ name: 'paracosm-package-smoke', private: true }));
-    execFileSync('npm', ['install', tarball, '--no-audit', '--no-fund'], { cwd: project, stdio: 'inherit' });
+    await npmWithRetry(['install', tarball, '--no-audit', '--no-fund'], { cwd: project });
     if (options.reinstallFromLockfile) {
       // The lockfile the install wrote, installed again as `npm ci` installs it: npm builds a
       // package from its lockfile entry, which can differ from the fresh install (a package
       // whose entry records no `gypfile` gets `node-gyp rebuild`, which needs make and Python).
       if (!existsSync(join(project, 'package-lock.json'))) throw new Error('the install wrote no package-lock.json');
       rmSync(join(project, 'node_modules'), { recursive: true, force: true });
-      execFileSync('npm', ['ci', '--no-audit', '--no-fund'], { cwd: project, stdio: 'inherit' });
+      await npmWithRetry(['ci', '--no-audit', '--no-fund'], { cwd: project });
       console.log(`reinstalled from package-lock.json with npm ci on Node ${process.version}`);
     }
 

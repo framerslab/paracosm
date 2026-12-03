@@ -1,6 +1,11 @@
-import { useRef, useEffect, useState, useMemo, useCallback } from 'react';
+import type { ReactNode } from 'react';
+import { Fragment, useRef, useEffect, useState, useMemo, useCallback } from 'react';
 import type { GameState, LeaderInfo } from '../../hooks/useGameState';
-import { useScenarioContext, useScenarioReady } from '../../App';
+import type { RunFacts } from '../../hooks/useSSE';
+import type { RunPlayhead } from '../../hooks/useRunPlayhead';
+import { RunPlayBar } from './RunPlayBar';
+import { useScenarioContext } from '../../App';
+import { sendEvent } from '../../analytics/send';
 import { leaderUnit } from '../../hooks/useScenarioLabels.helpers';
 import { readActiveRunActors } from '../../hooks/useLastLaunchConfig';
 import { DigitalTwinPanel } from '../digital-twin/DigitalTwinPanel';
@@ -13,10 +18,21 @@ import { StatsBar } from '../layout/StatsBar';
 import { Timeline } from './Timeline';
 import { TurnGrid } from './TurnGrid';
 import { MultiActorTurnGrid } from './MultiActorTurnGrid';
+import { WatchGridPanels } from './WatchGridPanels';
+import { isAiWritten } from '../shared/AiWritten';
+import { PairTurn } from './PairTurn';
+import { hasChoice, pairTurnAt } from './pair-turn';
+import { createDashboardTabHref, createReportTurnHref, createWatchPlaceHref, watchPlaceFromHref } from '../../tab-routing';
 import { SimFooterBar } from './SimFooterBar';
 import { RerunPanel } from './RerunPanel';
 import { VerdictPanel } from './VerdictCard';
-import { LoadPriorRunsCTA } from '../settings/LoadPriorRunsCTA';
+import { PairVerdict } from './PairVerdict';
+import { fictionNoteOf } from './fiction-notes';
+import { useRecordedHeaderMetrics } from '../../hooks/useScenario';
+import { PairFigures } from './PairFigures';
+import { figureValue, pairFigureRows } from './pair-figures';
+import { EmptyTab } from '../layout/EmptyTab';
+import { useOnline } from '../quickstart/first-screen/useOnline';
 import { SimLayoutToggle, type SimLayout } from './SimLayoutToggle';
 import { ConstellationView } from './ConstellationView';
 import { ActorTable } from './ActorTable';
@@ -26,18 +42,22 @@ import styles from './SimView.module.scss';
 
 interface SimViewProps {
   state: GameState;
+  playhead: RunPlayhead;
+  pairTurns: readonly number[];
+  stoppedPair: boolean;
+  pairWatch: boolean;
+  runFacts: RunFacts | null;
+  readerStopped: boolean;
+  onOpenReport: () => void;
+  watchRun?: boolean;
   sseStatus?: string;
-  onRun?: () => void;
-  /** Optional — opens the guided tour (demo replay) from the empty
-   *  state CTA. Without this, first-time users land on a dense
-   *  empty page with no affordance to learn what the dashboard
-   *  does before spending LLM credits on their own run. */
-  onTour?: () => void;
+  openReportTurn?: (href: string) => void;
   verdict?: Record<string, unknown> | null;
   /** Names the run the page shows. What the verdict's export key said
    *  about one run never shows on the next, the same saved file loaded
    *  again included. */
   shownRun?: string;
+  retryColony?: () => void;
   /** App-level launching flag — survives tab navigation so users can
    *  switch to viz/chat/etc. and come back to a still-loading sim. */
   launching?: boolean;
@@ -59,17 +79,13 @@ interface SimViewProps {
   /** The state the Digital Twin views read: the run this page started,
    *  whichever scenario it is in. Falls back to `state`. */
   interventionState?: GameState;
+  /** True when the Digital Twin views may show the run's dollar and call
+   *  figures: a run on the visitor's own key that the server acknowledged
+   *  under its key. Unset shows none. */
+  interventionUsage?: boolean;
   /** Clears the intervention artifact so SimView returns to the standard
    *  parallel-actor layout. */
   onInterventionDismiss?: () => void;
-  /** Pins the layout to a fixed value, overriding the auto-default and
-   *  any previous user pick. The GuidedTour passes 'side-by-side' so its
-   *  highlight selectors (`.leaders-row`, `.sim-columns`,
-   *  `[aria-label="Colony statistics"]`) always exist — without this,
-   *  a viewer who had previously run a 3+ actor sim would see the tour
-   *  attempt to highlight nodes that the constellation layout never
-   *  renders, and the tour would silently no-op past Sim. */
-  forceLayout?: SimLayout;
 }
 
 // LeaderColumn (the per-leader scrolling-column helper) was removed
@@ -77,52 +93,8 @@ interface SimViewProps {
 // turn-aligned grid groups events by turn across both leaders so the
 // per-leader column is no longer a meaningful unit.
 
-/**
- * Compact introduction bar. The old full-paragraph version took three
- * text lines and shoved the actual sim columns below the fold on short
- * viewports. Now collapses to a single short headline with a show/hide
- * toggle; expanded body is only rendered when the user asks for it.
- */
-function IntroBar({ onDismiss }: { onDismiss: () => void }) {
-  const [expanded, setExpanded] = useState(false);
-  return (
-    <div
-      role="region"
-      aria-label="How to read the simulation"
-      className={styles.introBar}
-    >
-      <div className={styles.introBody}>
-        <b className={styles.introHeading}>How to read this:</b>{' '}
-        {expanded ? (
-          <>
-            Multiple commanders with different HEXACO profiles run the same seed side by side. Each turn, departments analyze in parallel and may forge a new computational tool in a QuickJS WebAssembly sandbox or reuse an existing one. Commanders decide. The settlement diverges. Click any tile in Viz to drill into a colonist; click any forge card to inspect the generated code.
-          </>
-        ) : (
-          <>
-            multiple commanders, one seed, divergent histories. HEXACO shapes every LLM call.{' '}
-            <button
-              onClick={() => setExpanded(true)}
-              className={styles.introExpandButton}
-            >
-              more
-            </button>
-          </>
-        )}
-      </div>
-      <button
-        onClick={onDismiss}
-        className={styles.introDismissButton}
-        aria-label="Dismiss introduction"
-      >
-        Got it
-      </button>
-    </div>
-  );
-}
-
-export function SimView({ state, sseStatus, onRun, onTour, verdict, shownRun, launching: launchingProp, interventionArtifact, interventionRunning, interventionState = state, onInterventionDismiss, forceLayout }: SimViewProps) {
+export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pair, runFacts, readerStopped, onOpenReport, watchRun = false, sseStatus, openReportTurn, verdict, shownRun, retryColony, launching = false, interventionArtifact, interventionRunning, interventionState = state, interventionUsage = false, onInterventionDismiss }: SimViewProps) {
   const scenario = useScenarioContext();
-  const scenarioReady = useScenarioReady();
   // Digital-twin short-circuit: when the dashboard receives an artifact
   // produced by simulateIntervention (subject + intervention populated),
   // we replace the entire SIM body with DigitalTwinPanel. Single-actor
@@ -132,7 +104,7 @@ export function SimView({ state, sseStatus, onRun, onTour, verdict, shownRun, la
     return (
       <div className={styles.root}>
         <div className={styles.scrollableBody}>
-          <DigitalTwinPanel artifact={interventionArtifact} state={interventionState} onDismiss={onInterventionDismiss} />
+          <DigitalTwinPanel artifact={interventionArtifact} state={interventionState} onDismiss={onInterventionDismiss} showUsage={interventionUsage} />
         </div>
       </div>
     );
@@ -145,18 +117,13 @@ export function SimView({ state, sseStatus, onRun, onTour, verdict, shownRun, la
     return (
       <div className={styles.root}>
         <div className={styles.scrollableBody}>
-          <DigitalTwinProgress state={interventionState} subject={interventionRunning.subject} intervention={interventionRunning.intervention} />
+          <DigitalTwinProgress state={interventionState} subject={interventionRunning.subject} intervention={interventionRunning.intervention} showUsage={interventionUsage} />
         </div>
       </div>
     );
   }
   const citationRegistry = useCitationContext();
   const toolRegistry = useToolContext();
-  // Local fallback only used when no parent-controlled launching flag is
-  // passed (legacy callers). The App now owns this state and threads it
-  // through so it survives tab navigation.
-  const [localLaunching, setLocalLaunching] = useState(false);
-  const launching = launchingProp ?? localLaunching;
 
   // Layout state. Default to side-by-side because the N-actor surface
   // (`MultiActorTurnGrid`) renders feature parity with the 2-actor
@@ -182,7 +149,7 @@ export function SimView({ state, sseStatus, onRun, onTour, verdict, shownRun, la
       setLayoutState('constellation');
     }
   }, [state.actorIds.length, layoutState]);
-  const layout: SimLayout = forceLayout ?? layoutState;
+  const layout = layoutState;
 
   const [drillInActor, setDrillInActor] = useState<string | null>(null);
   const drillInIndex = drillInActor ? state.actorIds.indexOf(drillInActor) : 0;
@@ -193,16 +160,6 @@ export function SimView({ state, sseStatus, onRun, onTour, verdict, shownRun, la
   const sideB = secondId ? state.actors[secondId] : null;
   const hasEvents = Object.values(state.actors).some(s => s.events.length > 0);
   const showLoading = state.isRunning && !hasEvents;
-
-  // Clear local launching state once events start arriving or sim is running
-  useEffect(() => {
-    if ((hasEvents || state.isRunning) && launchingProp === undefined) setLocalLaunching(false);
-  }, [hasEvents, state.isRunning, launchingProp]);
-
-  const handleRun = useCallback(() => {
-    if (launchingProp === undefined) setLocalLaunching(true);
-    onRun?.();
-  }, [onRun, launchingProp]);
 
   // Fallback leader info for the live header. Two-step chain:
   //   1. Scenario presets (Mars Genesis / Lunar / etc. ship leaders).
@@ -235,15 +192,45 @@ export function SimView({ state, sseStatus, onRun, onTour, verdict, shownRun, la
     ? { name: fallbackB.name, archetype: fallbackB.archetype ?? '', unit: fallbackB.unit ?? leaderUnit(scenario, 1), hexaco: (fallbackB.hexaco ?? {}) as LeaderInfo['hexaco'], instructions: fallbackB.instructions ?? '', quote: '' }
     : null;
 
-  const [showIntro, setShowIntro] = useState(() => {
-    if (typeof window === 'undefined') return true;
-    return localStorage.getItem('paracosm-intro-dismissed') !== '1';
-  });
-
-  const dismissIntro = () => {
-    setShowIntro(false);
-    localStorage.setItem('paracosm-intro-dismissed', '1');
+  const [place, setPlace] = useState(() => typeof window === 'undefined' ? 0 : watchPlaceFromHref(window.location.href));
+  const selectPlace = (next: number) => {
+    setPlace(next);
+    window.history.replaceState(window.history.state, '', createWatchPlaceHref(window.location.href, next));
   };
+  const [stack, setStack] = useState<string | null>(null);
+  const showingStack = stack === (shownRun ?? '');
+  const atEnd = pair && playhead.selected === 'end';
+  const turn = typeof playhead.selected === 'number' ? playhead.selected : playhead.newest ?? 1;
+  const paused = playhead.mode === 'hold' || atEnd || (stoppedPair && playhead.mode !== 'replay');
+  const focusTurn = () => {
+    setStack(null);
+    requestAnimationFrame(() => document.getElementById('watch-turn-heading')?.focus({ preventScroll: true }));
+  };
+  const focusVerdict = () => {
+    setStack(null);
+    requestAnimationFrame(() => document.getElementById('watch-verdict-outcome')?.focus());
+  };
+  const turnTitle = (number: number) => {
+    const event = sideA?.events.find(event => event.turn === number && event.type === 'event_start') ??
+      sideB?.events.find(event => event.turn === number && event.type === 'event_start');
+    const when = event?.time === undefined ? '' : `, ${event.time}`;
+    const title = typeof event?.data.title === 'string' ? `: ${event.data.title}` : '';
+    return { label: `Turn ${number}${when}${title}`, authored: isAiWritten(event?.data, 'title') };
+  };
+  const headerMetrics = useRecordedHeaderMetrics(pair ? runFacts?.scenarioId : undefined, runFacts?.headerMetrics);
+  const figureTurn = playhead.selected === null ? 0 : turn;
+  const figureRows = useMemo(() => pair ? pairFigureRows(state, figureTurn, headerMetrics, runFacts?.startingColony) : [],
+    [pair, state, figureTurn, headerMetrics, runFacts?.startingColony]);
+  const [figureSelection, setFigureSelection] = useState<{ run: string | null | undefined; id: string }>();
+  const data = useMemo(() => pairTurnAt(state, turn), [state, turn]);
+  const [firstEvidence, setFirstEvidence] = useState<{ run: string | undefined; turn: number } | null>(null);
+  useEffect(() => {
+    if (!pair || firstEvidence?.run === shownRun && firstEvidence?.turn !== undefined) return;
+    if (data.crises.some(crisis => crisis.sides.some(side => side?.outcome && hasChoice(side.choice)))) {
+      setFirstEvidence({ run: shownRun, turn });
+    }
+  }, [pair, shownRun, firstEvidence, turn, data.crises]);
+  const reportHref = typeof window === 'undefined' ? `/sim?tab=reports#turn-${turn}` : createReportTurnHref(window.location.href, turn);
 
   // Build turn-event text for the shared stats bar
   const eventA = sideA?.event;
@@ -265,63 +252,111 @@ export function SimView({ state, sseStatus, onRun, onTour, verdict, shownRun, la
     ? Math.min(100, Math.max(0, (state.turn / state.maxTurns) * 100))
     : 0;
 
-  const handleScrollToReplayCta = useCallback(() => {
-    // Prior UX tried to programmatically click the TopBar LOAD
-    // dropdown. That dropdown opens at the top of the screen while
-    // the user is looking at the empty state in the middle, so the
-    // click registered as "nothing happened" from the user's POV.
-    //
-    // Instead, scroll to the WATCH A PRIOR RUN card directly below.
-    const cta = document.querySelector<HTMLElement>(
-      '[data-paracosm-replay-cta="true"]',
-    );
-    if (!cta) return;
-    cta.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    // Flash the card border so the user's eye catches the landing
-    // spot (scroll alone is easy to miss on a long empty state).
-    cta.classList.add(styles.flashOn);
-    window.setTimeout(() => cta.classList.remove(styles.flashOn), 1200);
-  }, []);
-
-  const handleGoToSettings = useCallback(() => {
-    const url = new URL(window.location.href);
-    url.searchParams.set('tab', 'settings');
-    window.history.replaceState({}, '', url.toString());
-    window.location.reload();
-  }, []);
+  const online = useOnline();
+  const replayRequested = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('replay');
+  if (!state.isRunning && !state.isComplete && !hasEvents && !launching && !watchRun && !replayRequested && (sseStatus === 'connected' || !online)) {
+    return <EmptyTab kind="watch" />;
+  }
 
   const columnsVisible = state.isRunning || state.isComplete || hasEvents || sseStatus === 'connected';
 
-  return (
-    <div className={styles.root}>
-      {/*
-        Two-pane SimView shell:
-          • <div.scrollableBody> — everything that scrolls (the active
-            layout's content, plus Timeline). The app shell is
-            `overflow: hidden; height: 100dvh` to keep the topbar /
-            tab nav pinned, so SimView creates its own scroll context
-            here. Constellation mode (with DistributionPanel + ActorTable
-            + Timeline below the constellation SVG) easily exceeds
-            viewport height; without an internal scroll the bottom of
-            the column was simply clipped and unreachable.
-          • <SimFooterBar> + <RerunPanel> — sit OUTSIDE the scroll body
-            as flex siblings, so the layout-toggle row and rerun
-            controls stay glued to the bottom of the SIM panel
-            regardless of how much content is above. Sticky positioning
-            inside a flex column is fragile across browsers; siblings
-            outside the scroll context are not.
-      */}
-      <div className={styles.scrollableBody}>
-      {/* Inline verdict panel — appears at the top of the SIM body
-          when the run completes and the LLM verdict is in. Persistent
-          (not dismissable) so the winner + reasoning stays in place
-          while the user scrolls through the run details below. The
-          global VerdictBanner at the top of every tab remains the
-          dismissable surface; this panel is the always-visible
-          counterpart pinned to the SIM tab. */}
-      {state.isComplete && verdict && (verdict as Record<string, unknown>).winner ? (
-        <VerdictPanel verdict={verdict} shownRun={shownRun} />
-      ) : null}
+  const verdictPanel = !pair && state.isComplete && verdict?.winner
+    ? <VerdictPanel key="verdict" verdict={verdict} shownRun={shownRun} />
+    : null;
+  const grid = (heading?: ReactNode, decisions?: ReactNode[]) => <WatchGridPanels
+    state={state} place={place} onSelectPlace={selectPlace} turn={playhead.selected === null ? 0 : turn} paused={paused}
+    final={atEnd && !showingStack} startingColony={runFacts?.startingColony}
+    heading={heading} decisions={decisions} onRetry={retryColony}
+    onLeader={id => {
+      sendEvent('watch_leader_open', { from: 'name' });
+      setDrillInActor(id);
+    }} />;
+  const nameFor = (leader: unknown, fallback: string | undefined, placeName: string): string => {
+    const name = (leader as { name?: unknown } | undefined)?.name;
+    return typeof name === 'string' && name.trim() ? name : fallback || placeName;
+  };
+  const names = [
+    nameFor(verdict?.leaderA, sideA?.leader?.name ?? firstId, 'Leader 1'),
+    nameFor(verdict?.leaderB, sideB?.leader?.name ?? secondId, 'Leader 2'),
+  ] as const;
+  const authoredNames = [
+    sideA?.leader?.aiAuthorship?.fields.includes('name') === true,
+    sideB?.leader?.aiAuthorship?.fields.includes('name') === true,
+  ] as const;
+  const lastFigures = atEnd && !verdict?.winner ? figureRows.slice(0, 6).map(row => ({
+    label: row.label,
+    a: figureValue(row.sides[0], row.metric),
+    b: figureValue(row.sides[1], row.metric),
+  })) : [];
+  const figures = <PairFigures rows={figureRows} names={names} authored={authoredNames} turn={figureTurn}
+    place={place} chosen={figureSelection?.run === shownRun ? figureSelection?.id : undefined}
+    choose={id => setFigureSelection({ run: shownRun, id })}
+    reportHref={createDashboardTabHref(window.location.href, 'reports')}
+    onReport={onOpenReport} />;
+  const verdictPending = !atEnd && !stoppedPair && !state.isComplete && state.maxTurns > 0 &&
+    turn === state.maxTurns && [sideA, sideB].every(side => side?.events.some(event =>
+      event.type === 'turn_done' && event.turn === turn));
+  const pairVerdict = (pending = false) => <PairVerdict
+    key={shownRun}
+    verdict={verdict ?? null}
+    names={names}
+    authoredNames={authoredNames}
+    fictionNote={fictionNoteOf(runFacts?.fictionNote, runFacts?.scenarioId)}
+    turns={playhead.newest ?? 0}
+    arrived={pairTurns.length}
+    lastFigures={lastFigures}
+    grid={pending ? undefined : grid()}
+    figures={pending ? undefined : figures}
+    pending={pending}
+    onReport={onOpenReport}
+    onAllTurns={() => {
+      setStack(shownRun ?? '');
+      requestAnimationFrame(() => document.getElementById('watch-back-to-one')?.focus());
+    }} />;
+
+  const pairBody = (
+    <Fragment key="pair">
+      {!showingStack && atEnd && pairVerdict()}
+      {!showingStack && verdictPending && pairVerdict(true)}
+      {showingStack ? <>
+        {grid()}
+        <button type="button" id="watch-back-to-one" className={styles.watchKey} onClick={atEnd ? focusVerdict : focusTurn}>
+          Back to one turn at a time
+        </button>
+        <div className={`leaders-row ${styles.leadersRow} ${styles.watchHistoryLeaders}`}>
+          {[sideA, sideB].map((side, index) => <ActorBar
+            key={index} actorIndex={index} leader={side?.leader ?? null}
+            popHistory={side?.popHistory ?? []} moraleHistory={side?.moraleHistory ?? []}
+          />)}
+        </div>
+        <div className={`${styles.turnRows} ${styles.watchHistory}`}><TurnGrid state={state} /></div>
+      </> : (!atEnd || !verdict) && <PairTurn
+        key={`${shownRun}:${turn}`}
+        turn={turn} maxTurns={state.maxTurns} data={data} place={place}
+        noun={scenario.labels.eventNounSingular ?? 'crisis'}
+        metrics={headerMetrics ?? []}
+        reportHref={reportHref}
+        firstEvidence={!firstEvidence || firstEvidence.run !== shownRun || firstEvidence.turn === turn}
+        stopped={stoppedPair}
+        openReport={openReportTurn ? event => {
+          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          openReportTurn(reportHref);
+        } : undefined}
+        grid={atEnd ? undefined : grid}
+        figures={atEnd ? undefined : <div className={styles.watchFigures}>{figures}</div>}
+      />}
+      {!showingStack && !atEnd && readerStopped && <button type="button" className={styles.watchKey} onClick={() => {
+        sendEvent('watch_report_open', { from: 'verdict' });
+        onOpenReport();
+      }}>See the full report</button>}
+      {!showingStack && !atEnd && pairTurns.length >= 2 && <button type="button" className={styles.watchKey}
+        onClick={() => setStack(shownRun ?? '')}>Read all {pairTurns.length} turns at once</button>}
+    </Fragment>
+  );
+
+  const cohortBody = (
+    <Fragment key="cohort">
       {layout === 'constellation' ? (
         <>
           <ConstellationView
@@ -408,7 +443,6 @@ export function SimView({ state, sseStatus, onRun, onTour, verdict, shownRun, la
         </div>
       )}
 
-      {showIntro && (sideA?.events.length ?? 0) > 0 && <IntroBar onDismiss={dismissIntro} />}
 
       {/* DivergenceRail used to render here as its own full-width row.
           Per-turn divergence is already badged on each TurnRow header
@@ -423,7 +457,7 @@ export function SimView({ state, sseStatus, onRun, onTour, verdict, shownRun, la
           when this state mounts. Spinner is aria-hidden — purely
           decorative, the visible "Simulation starting..." text is the
           accessible signal. */}
-      {showLoading && !hasEvents && !state.isComplete && state.turn === 0 && (
+      {!watchRun && showLoading && !hasEvents && !state.isComplete && state.turn === 0 && (
         <div className={styles.centerState} role="status" aria-live="polite">
           <span className={`spinner ${styles.centerStateSpinnerSmall}`} aria-hidden="true" />
           <div className={styles.centerStateHeading}>Simulation starting...</div>
@@ -434,7 +468,7 @@ export function SimView({ state, sseStatus, onRun, onTour, verdict, shownRun, la
       )}
 
       {/* Launching state: user clicked Run, waiting for first events */}
-      {launching && !hasEvents && !state.isRunning && (
+      {!watchRun && launching && !hasEvents && !state.isRunning && (
         <div className={styles.centerState} role="status" aria-live="polite">
           <span className={`spinner ${styles.centerStateSpinnerLarge}`} aria-hidden="true" />
           <div className={styles.centerStateHeadingAmber}>Launching Simulation...</div>
@@ -460,57 +494,12 @@ export function SimView({ state, sseStatus, onRun, onTour, verdict, shownRun, la
           shortly. Showing the generic "No simulation running" copy here
           reads as a broken load. Mirror the SwarmViz fix from 147d55055
           (instant cached-run replay + replay-aware empty state). */}
-      {!state.isRunning && !state.isComplete && !hasEvents && sseStatus === 'connected' && !launching && typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('replay') && (
+      {!state.isRunning && !state.isComplete && !hasEvents && sseStatus === 'connected' && !launching && replayRequested && (
         <div className={styles.centerState} role="status" aria-live="polite">
           <span className={`spinner ${styles.centerStateSpinnerSmall}`} aria-hidden="true" />
           <div className={styles.centerStateHeading}>Loading replay…</div>
           <div className={styles.centerStateCopy}>
             Streaming the cached run back from the server. Turns and events will populate as they arrive.
-          </div>
-        </div>
-      )}
-
-      {/* Empty state: connected but no events and no sim running */}
-      {!state.isRunning && !state.isComplete && !hasEvents && sseStatus === 'connected' && !launching && !(typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('replay')) && (
-        <div className={styles.centerState}>
-          <div className={styles.centerStateHeadingLarger}>No simulation running</div>
-          <div className={styles.centerStateCopyWide}>
-            Configure your commanders with different HEXACO personality profiles, choose a scenario, and launch from the Settings tab. Or load a previously saved simulation.
-          </div>
-          <div className={styles.emptyStateActions}>
-            {onRun && (
-              <button
-                onClick={handleRun}
-                disabled={launching || !scenarioReady}
-                className={styles.buttonRun}
-              >
-                {launching ? 'Launching…' : scenarioReady ? 'Run Simulation' : 'Loading scenario…'}
-              </button>
-            )}
-            <button onClick={handleScrollToReplayCta} className={styles.buttonLoad}>
-              Load Prior Run
-            </button>
-            <button onClick={handleGoToSettings} className={styles.buttonSettings}>
-              Settings
-            </button>
-          </div>
-          {onTour && (
-            <div className={styles.tourHint}>
-              First time here?{' '}
-              <button type="button" onClick={onTour} className={styles.tourLink}>
-                Take the guided tour →
-              </button>
-              <span className={styles.tourAside}>(canned demo, no LLM cost)</span>
-            </div>
-          )}
-          {/* Surface saved-run replays right in the empty state so users
-              who land on SIM without a running simulation can start
-              watching a prior run with one click. */}
-          <div
-            data-paracosm-replay-cta="true"
-            className={`${styles.replayCtaWrap} ${styles.flashCard}`}
-          >
-            <LoadPriorRunsCTA />
           </div>
         </div>
       )}
@@ -525,41 +514,45 @@ export function SimView({ state, sseStatus, onRun, onTour, verdict, shownRun, la
           `columnsVisible` so the grid doesn't render in the empty /
           launching state. Side-by-side layout only — constellation
           mode handles its own surface above. */}
-      {columnsVisible && layout === 'side-by-side' && state.actorIds.length === 2 && (
-        <TurnGrid state={state} />
-      )}
+      {/* The living grid, each leader's own colony once the run has sent a
+          roster: a pair's two panels, or from 3 leaders the track of one
+          panel a leader, in either layout. It stands above the turn rows,
+          which keep a readable height under it. */}
+      {columnsVisible && <WatchGridPanels state={state} />}
       {columnsVisible && layout === 'side-by-side' && state.actorIds.length >= 3 && (
-        <MultiActorTurnGrid state={state} />
+        <div className={styles.turnRows}>
+          <MultiActorTurnGrid state={state} />
+        </div>
       )}
 
-      {/* Verdict surfaces as a global top banner (App.tsx) and inline
-          on the Reports tab. */}
-
-      {/* Timeline at bottom — gets the full vertical room now that
-          References / Toolbox have moved out of the inline column flow. */}
+      {/* Timeline takes the room below the comparison. */}
       <Timeline state={state} />
-      </div>
+    </Fragment>
+  );
 
-      {/* End-of-sim evidence bar: small pills that open References and
-          Forged Toolbox in modals. Sits OUTSIDE scrollableBody so the
-          layout-toggle row + reference/toolbox pills stay pinned at the
-          bottom of the SIM panel even when constellation-mode content
-          overflows the viewport. */}
+  return (
+    <div className={styles.root} data-watch-pair={pair || undefined}>
+      {pair && <RunPlayBar playhead={playhead} arrivedTurns={pairTurns} maxTurns={state.maxTurns}
+        stopped={stoppedPair} verdict={Boolean(verdict?.winner)} turnTitle={turnTitle} focusTurn={focusTurn}
+        focusVerdict={focusVerdict} />}
+      <div className={styles.scrollableBody}>
+        {[verdictPanel, pair ? pairBody : cohortBody]}
+      </div>
       <SimFooterBar
         citationRegistry={citationRegistry}
         toolRegistry={toolRegistry}
-        layoutToggle={
+        layoutToggle={pair ? undefined : (
           <SimLayoutToggle
             layout={layout}
             actorCount={state.actorIds.length}
             onChange={setLayoutWithOverride}
           />
-        }
+        )}
       />
 
       {/* Re-run-with-seed+1 epilogue. Extracted to its own file in F4
           batch 2 to satisfy audit finding F8 (modular concerns). */}
-      <RerunPanel enabled={state.isComplete && !state.isRunning} />
+      <RerunPanel enabled={state.isComplete && !state.isRunning && !(atEnd && verdict)} />
 
       {/* Drill-in surface for constellation / actor-table clicks. For
           5+ actor runs the dock keeps the report open while the user

@@ -22,7 +22,12 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { createMarsServer } from '../../src/server/server-app.js';
+import { PACKAGE_LINKS } from '../../assets/site-header.js';
 import * as builtInScenarioModule from '../../src/engine/scenarios/index.js';
+import { DEMO_EXECUTION, minutesForTurns, scenarioKeyPersonnel } from '../../src/cli/sim-config.js';
+import { generateInitialPopulation } from '../../src/engine/core/agent-generator.js';
+import { buildLandingReplay, type SavedRun } from '../../src/dashboard/src/landing/replayDigest.js';
+import { minutesForTurns as dashboardMinutesForTurns } from '../../src/dashboard/src/components/quickstart/first-screen/effectiveLaunch.js';
 
 const root = resolve(import.meta.dirname, '..', '..');
 
@@ -39,6 +44,8 @@ const PROMISES: ReadonlyArray<readonly [string, RegExp]> = [
 function promisesIn(text: string): string[] {
   return PROMISES.filter(([, pattern]) => pattern.test(text)).map(([label]) => label);
 }
+
+const LANDING_DESCRIPTION = "Paracosm runs digital twins of people, teams and worlds with AI agents. Change one thing and run each future from the same start. Fork and replay runs. Open source.";
 
 let html = '';
 let localSite = '';
@@ -68,7 +75,7 @@ after(() => closeServer());
 
 /** The markup of the landing page section with the given id, up to its closing tag. */
 function section(id: string): string {
-  const start = html.indexOf(`<section class="sec sec-alt" id="${id}">`);
+  const start = html.search(new RegExp(`<section\\b[^>]*\\sid="${id}"`));
   assert.notEqual(start, -1, `the landing page has no #${id} section`);
   return html.slice(start, html.indexOf('</section>', start));
 }
@@ -83,7 +90,9 @@ test('the landing page tells a visitor what to use today', () => {
   assert.match(getStarted, /npm install paracosm/, 'the section must carry the install line');
   assert.match(getStarted, /href="\/sim"/, 'the section must link the hosted dashboard');
   assert.match(getStarted, /href="\/docs"/, 'the section must link the API reference');
-  assert.match(html, /<a href="#get-started"/, 'the navigation must link the section');
+  const first = html.slice(html.indexOf('<section class="lp-first"'), html.indexOf('</section>', html.indexOf('<section class="lp-first"')));
+  assert.match(first, /npm install paracosm/, 'the first screen must carry the install line');
+  assert.match(first, /<a class="lp-key" href="\/sim"/, 'the first screen must link the hosted dashboard');
 });
 
 /** The markup from `open` up to the first `close` after it. */
@@ -93,12 +102,27 @@ function between(open: string, close: string): string {
   return html.slice(start, html.indexOf(close, start));
 }
 
-test('wherever the landing page links the API reference it also links the HTTP API reference and the Cookbook', () => {
+/** The words of a piece of markup, its tags removed until none remains, so a tag split by another reads as no words. */
+function wordsOf(markup: string): string {
+  let words = markup;
+  let previous: string;
+  do {
+    previous = words;
+    words = words.replace(/<[^<>]*>/g, '');
+  } while (words !== previous);
+  return words;
+}
+
+test('the footer and the get-started section link the API reference, the HTTP API reference and the Cookbook; the header’s Docs link under MORE opens the API reference', () => {
   const httpApi = 'href="https://github.com/framerslab/paracosm/blob/master/docs/HTTP_API.md"';
   const cookbook = 'href="https://github.com/framerslab/paracosm/blob/master/docs/COOKBOOK.md"';
+  // The header is the one header of every page: RUN opens the demo and MORE's
+  // menu holds Docs, which names the API reference alone.
+  const header = between('<header class="sh-bar"', '</header>');
+  assert.match(header, /<a class="sh-key" data-tab="quickstart" data-fold-key="quickstart" href="\/sim" data-lp-demo="header">/);
+  assert.match(header, /<button type="button" class="sh-key sh-more" aria-haspopup="menu"/);
+  assert.deepEqual(PACKAGE_LINKS.find((link) => link.label === 'Docs'), { label: 'Docs', href: '/docs', external: false, description: 'The API reference and guides.' });
   const places: Record<string, string> = {
-    'the Docs menu': between('type="button">Docs <svg', '</div>'),
-    'the mobile Docs menu': between('<summary><span>Docs</span></summary>', '</details>'),
     'the footer': between('<nav class="ft-links"', '</nav>'),
     'the get-started section': section('get-started'),
   };
@@ -136,15 +160,14 @@ function countWord(count: number): string {
 }
 
 test('the scenarios section lists exactly the scenario files in scenarios/, and every scenario count on the page matches them', () => {
-  const listed = [...section('scenarios').matchAll(/<summary>([^<]+)<\/summary>/g)]
-    .map((match) => match[1].split('\u00b7')[0].trim())
-    .sort();
-  const inRepository = readdirSync(resolve(root, 'scenarios'))
+  const rows = [...section('scenarios').matchAll(/<li class="lp-scn" data-scenario="([^"]+)" data-people="(\d+)" data-turns="(\d+)">[\s\S]*?<span class="lp-scn-name"[^>]*>([^<]+)<\/span>[\s\S]*?<span class="lp-scn-summary"[^>]*>([^<]+)<\/span>/g)]
+    .map((match) => ({ id: match[1], people: Number(match[2]), turns: Number(match[3]), name: match[4].replaceAll('&amp;', '&'), summary: match[5].replaceAll('&#39;', "'").replaceAll('&rsquo;', '\u2019') }));
+  const listed = rows.map((row) => row.name).sort();
+  const drafts = readdirSync(resolve(root, 'scenarios'))
     .filter((name) => name.endsWith('.json'))
-    .map((name) => JSON.parse(readFileSync(resolve(root, 'scenarios', name), 'utf8')) as { id?: unknown; labels?: { name?: string } })
-    .filter((draft) => typeof draft.id === 'string')
-    .map((draft) => draft.labels?.name)
-    .sort();
+    .map((name) => JSON.parse(readFileSync(resolve(root, 'scenarios', name), 'utf8')) as { id?: unknown; labels?: { name?: string; summary?: string }; setup?: { defaultPopulation?: number; defaultTurns?: number } })
+    .filter((draft) => typeof draft.id === 'string');
+  const inRepository = drafts.map((draft) => draft.labels?.name).sort();
 
   assert.deepEqual(
     listed,
@@ -156,13 +179,23 @@ test('the scenarios section lists exactly the scenario files in scenarios/, and 
   const builtIns = Object.values(builtInScenarioModule).filter(
     (value) => typeof value === 'object' && value !== null && 'id' in value && 'labels' in value,
   ).length;
-  const total = countWord(inRepository.length);
   const exported = countWord(builtIns);
   const more = countWord(inRepository.length - builtIns);
-  const heading = `${total.charAt(0).toUpperCase()}${total.slice(1)} scenarios to start from`;
 
-  assert.ok(section('scenarios').includes(`>${heading}</h2>`), `the section heading must read "${heading}"`);
-  assert.ok(section('scenarios').includes(`All ${total} below`), `the section must say "All ${total} below"`);
+  // Each row's people, turns and summary are its file's.
+  for (const draft of drafts) {
+    const row = rows.find((candidate) => candidate.id === draft.id);
+    assert.ok(row, `the scenarios section must carry a row for ${String(draft.id)}`);
+    assert.equal(row.people, draft.setup?.defaultPopulation, `${row.name}'s people must be its file's`);
+    assert.equal(row.turns, draft.setup?.defaultTurns, `${row.name}'s turns must be its file's`);
+    assert.equal(row.summary, draft.labels?.summary, `${row.name}'s summary must be its file's`);
+    const size = section('scenarios').slice(section('scenarios').indexOf(`data-scenario="${String(draft.id)}"`)).match(/<span class="lp-scn-size">([^<]+)<\/span>/)?.[1];
+    assert.match(size ?? '', new RegExp(`^${row.people} [^<]+ \u00b7 ${row.turns} turns$`), `${row.name}'s size line must read its people and turns`);
+  }
+  assert.ok(section('scenarios').includes('>Start from a scenario</h2>'), 'the section heading must read "Start from a scenario"');
+  assert.ok(section('scenarios').includes(`The engine ships with ${inRepository.length} scenarios`), `the lead must count ${inRepository.length} scenarios`);
+  assert.ok(section('scenarios').includes(`All ${inRepository.length} scenario files on GitHub`), `the link must count ${inRepository.length} files`);
+  assert.ok(section('scenarios').includes(`>Or start from one of the ${inRepository.length} scenarios</h3>`), `the list's heading must count ${inRepository.length} scenarios`);
   const faqCount = new RegExp(`exports ${exported} scenarios[^.]*?holds ${more} more`, 'g');
   assert.equal(
     [...html.matchAll(faqCount)].length,
@@ -173,10 +206,40 @@ test('the scenarios section lists exactly the scenario files in scenarios/, and 
   assert.match(llmsFull, new RegExp(`exports ${exported} scenarios[^.]*?holds ${more} more`), 'llms-full.txt must give the same counts');
 });
 
+test('Bring your own what-if is a form that opens Quickstart with its text, before the scenarios, with no written what-ifs', () => {
+  const scenarios = section('scenarios');
+  const form = scenarios.match(/<form\b[\s\S]*?<\/form>/)?.[0];
+  assert.ok(form, 'the scenarios section must hold the what-if form');
+  // A plain GET to /sim, so it works with scripts off: tab=quickstart, then the prompt, as the address Quickstart reads.
+  assert.match(form, /^<form\b[^>]*\saction="\/sim"/, 'the form must send to /sim');
+  assert.match(form, /^<form\b[^>]*\smethod="get"/, 'the form must send a GET');
+  assert.match(form, /<input type="hidden" name="tab" value="quickstart">/, 'the form must carry tab=quickstart');
+  const field = form.match(/<textarea\b[^>]*>/)?.[0] ?? '';
+  assert.match(field, /\sname="prompt"/, 'the field must send the prompt');
+  assert.match(field, /\sid="lp-own-field"/);
+  // With scripts off nothing else holds the text: 880 characters at up to 9 bytes each fit in 8,000 bytes of the address.
+  assert.match(field, /\smaxlength="880"/, 'with scripts off the field must hold 880 characters at most, so the address fits the server');
+  assert.match(field, /\srequired/, 'with scripts off an empty field must not send');
+  assert.ok(form.indexOf('name="tab"') < form.indexOf('name="prompt"'), 'the address must read tab=quickstart before the prompt');
+  assert.match(form, /<label\b[^>]*\sfor="lp-own-field"[^>]*>Your what-if<\/label>/, 'the field must carry its label');
+  assert.match(form, /<button\b[^>]*\stype="submit"[^>]*>[\s\S]*?Run this what-if[\s\S]*?<\/button>/, 'the form must carry its key');
+  assert.ok(scenarios.indexOf('<form') < scenarios.indexOf('class="lp-scn-list"'), 'the form must come before the scenario list');
+  assert.doesNotMatch(scenarios, /lp-whatif|prompt=/, 'no written what-if may be left');
+});
+
 test("the landing page's structured data parses and every FAQ entry has an answer", () => {
   const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(
-    (match) => JSON.parse(match[1]) as { '@type'?: string; mainEntity?: Array<{ name?: string; acceptedAnswer?: { text?: string } }> },
+    (match) => JSON.parse(match[1]) as {
+      '@type'?: string;
+      description?: string;
+      mainEntity?: Array<{ name?: string; acceptedAnswer?: { text?: string } }>;
+    },
   );
+  for (const type of ['SoftwareApplication', 'TechArticle', 'WebSite']) {
+    const entry = blocks.find((block) => block['@type'] === type);
+    assert.equal(entry?.description, LANDING_DESCRIPTION, `${type} describes the digital twin API`);
+  }
+
   const faq = blocks.find((block) => block['@type'] === 'FAQPage');
 
   assert.ok(faq?.mainEntity && faq.mainEntity.length > 0, 'expected a FAQPage block with questions');
@@ -355,6 +418,63 @@ test("the landing page's privacy section names each purpose, its tool and its ro
   assert.ok(footer.includes('<button type="button" data-consent-open hidden>Analytics choices</button>'), 'the footer must hold the Analytics choices control');
 });
 
+test('the served privacy section explains who receives the first-screen events', () => {
+  const privacy = section('privacy');
+  const paragraphs = [...privacy.matchAll(/<p\b[^>]*>(.*?)<\/p>/gs)].map(match => wordsOf(match[1]));
+  const launches = paragraphs.find(text => text.includes('Viewing the Run screen')) ?? '';
+  for (const action of ['pressing Start', 'opening a leader’s full prompt', 'a run opening or failing to start', 'seeing the daily limit', 'choosing a replay or Settings']) {
+    assert.ok(launches.includes(action), action);
+  }
+  assert.match(launches, /Plausible counts.*Google Analytics 4 measures.*with your permission.*Microsoft Clarity marks.*by name.*recording/s);
+
+  const navigation = paragraphs.find(text => text.includes('Opening How it works')) ?? '';
+  assert.match(navigation, /switching between the two leaders.*choosing a section.*Plausible.*Google Analytics 4.*permission/s);
+  assert.doesNotMatch(navigation, /Clarity/);
+  assert.match(privacy, /counts full prompt reads separately by IP address in memory for one minute/);
+  assert.match(privacy, /only fixed choices and ranges for the number of leaders/);
+  assert.match(privacy, /count runs before you answer/);
+  assert.match(privacy, /Reject all or its switch stops it/);
+  assert.match(privacy, /Global Privacy Control or Do Not Track.*count included/);
+});
+
+test('the served privacy section explains which saved run data can be seen and when it expires', () => {
+  const privacy = section('privacy');
+  assert.match(privacy, /send its prompts to OpenAI or Anthropic.*includes any orders you write for a leader/);
+  assert.match(privacy, /in a Digital Twin run, the subject and the change/);
+  assert.match(privacy, /Digital Twin run is not saved for replay/);
+  assert.match(privacy, /run's key can read them/);
+  assert.match(privacy, /saves finished runs for replay.*scenario, its leaders, the sequence of turns, decisions and results.*brief you started from/);
+  assert.match(privacy, /visitor cookie lets this browser list your saved runs.*Everyone can also see runs our team has pinned/);
+  assert.match(privacy, /Anyone with a replay link can watch.*including any orders you wrote that appear in the replay/);
+  assert.match(privacy, /own unpinned run, the original brief is visible only to your browser/);
+  assert.match(privacy, /ten newer runs are saved for your browser/);
+  assert.match(privacy, /50 unpinned replays in total, so a replay can be removed sooner/);
+  assert.match(privacy, /Team runs that we pin stay outside these limits/);
+  assert.match(privacy, /separate history of runs on this device.*Clearing this site's data.*removes that local history.*Saved replays on our server follow the limits above/);
+  assert.doesNotMatch(privacy, /shows on no one else's/);
+});
+
+test('the served privacy section carries one release date and keeps the standing disclosures', () => {
+  const privacy = section('privacy');
+  const dates = [...privacy.matchAll(/<time\b[^>]*datetime="(\d{4}-\d{2}-\d{2})"[^>]*>([^<]+)<\/time>/g)];
+  assert.equal(dates.length, 1);
+  const [, iso, words] = dates[0];
+  const date = new Date(iso + 'T00:00:00Z');
+  assert.equal(date.toISOString().slice(0, 10), iso);
+  assert.equal(words, new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(date));
+  assert.match(privacy, /Updated\s+<time\b/);
+  assert.match(privacy, /<code>paracosm_scenario<\/code>.*lasts 30 days.*<code>paracosm_visitor<\/code>.*lasts 30 days/);
+  for (const cookie of ['_ga', '_ga_*', '_clck', '_clsk']) assert.ok(privacy.includes(`<code>${cookie}</code>`), cookie);
+  assert.match(privacy, /server keeps your IP address with a count of your requests/);
+  assert.match(privacy, /If you add API keys, we use them for the runs and chats you start/);
+  assert.match(privacy, /This tab keeps them until it closes or you select Forget my keys/);
+  assert.match(privacy, /Our server holds them in memory while in use and for up to \d+ minutes afterward, then drops them/);
+  assert.match(privacy, /Each key is sent only to the provider it belongs to/);
+  assert.match(privacy, /Paracosm is for a general audience.*children under 13.*delete what we hold/);
+  assert.match(privacy, /href="mailto:team@frame.dev"/);
+  assert.match(privacy, /install from npm or run from the repository loads none of these tools/);
+});
+
 test('/docs and /docs/ answer a permanent redirect to the API reference', async () => {
   for (const path of ['/docs', '/docs/']) {
     const res = await fetch(`${localSite}${path}`, { redirect: 'manual' });
@@ -363,12 +483,30 @@ test('/docs and /docs/ answer a permanent redirect to the API reference', async 
   }
 });
 
-test('the landing page title fits in 60 characters and its meta description in 120 to 160', () => {
+test('the landing page title fits in 60 characters and leads with the digital twin API, as do the social titles', () => {
   const title = html.match(/<title>([^<]*)<\/title>/)?.[1] ?? '';
-  const description = html.match(/<meta name="description" content="([^"]*)">/)?.[1] ?? '';
-
   assert.ok(title.length > 0 && title.length <= 60, `the title has ${title.length} characters: ${title}`);
-  assert.ok(description.length >= 120 && description.length <= 160, `the description has ${description.length} characters: ${description}`);
+  assert.equal(title, 'Paracosm: Open-Source Digital Twin API to Simulate What-Ifs');
+  // Social cards cut near 60 characters, so the card title is the short form.
+  const social = 'Paracosm: the open-source digital twin API';
+  assert.equal(html.match(/<meta property="og:title" content="([^"]*)">/)?.[1], social);
+  assert.equal(html.match(/<meta name="twitter:title" content="([^"]*)">/)?.[1], social);
+});
+
+test('the served landing page leads with the digital twin API and keeps what differs between timelines', () => {
+  const lead = "Paracosm is an open-source digital twin API. Describe a person, a team or a colony and the change you're weighing. AI agents run each future from the same start, so you can see where they part and why.";
+  assert.equal(html.match(/<meta name="description" content="([^"]*)">/)?.[1], LANDING_DESCRIPTION);
+  assert.equal(html.match(/<meta property="og:description" content="([^"]*)">/)?.[1], LANDING_DESCRIPTION);
+  assert.equal(html.match(/<meta name="twitter:description" content="([^"]*)">/)?.[1], LANDING_DESCRIPTION);
+  assert.equal(html.match(/<p class="hero-positioning[^"]*"[^>]*>([^<]*)<\/p>/)?.[1].trim(), lead);
+  // The hosted twin runs only the changed arm and fork and replay need snapshots, so no copy promises both futures from one run or every run's fork and replay.
+  assert.doesNotMatch(html, /run both futures|fork any turn|replay any run/);
+  const banner = between('<section class="banner">', '</section>');
+  assert.equal(banner.match(/<h2 class="rv">([^<]*)<\/h2>/)?.[1], 'Same start, same seed, divergent timelines.');
+  assert.equal(banner.match(/<p class="rv">([^<]*)<\/p>/)?.[1], 'Compile a brief, change one thing between the timelines, such as who leads or an event at any turn, and watch where each one ends up.');
+  // The lead offers two things to change between timelines, a leader's personality and an event at a past turn; an intervention on one subject is the Digital Twin's own surface.
+  assert.doesNotMatch(html, /change one thing between them:[^.<]*intervention/);
+  assert.doesNotMatch(html, /LLM leaders with HEXACO personalities play it out|Generate three actors/);
 });
 
 test("the dashboard page's one static h1 sits inside #root, which React clears when the dashboard mounts", async (t) => {
@@ -445,4 +583,175 @@ test('the privacy section says what the server keeps of a page view and for how 
   assert.doesNotMatch(privacy, /browser.s name/, 'the User-Agent is more than the browser\'s name');
   assert.match(privacy, /holds your IP address in memory for one minute/, 'names the count limit and its length');
   assert.match(privacy, /never writes it to disk/, 'says the count limit is not saved');
+});
+
+/** The pinned pair run the landing page replays, as the repository keeps it. */
+const pinnedRun = JSON.parse(readFileSync(resolve(root, 'src/dashboard/src/landing/pinned-run.json'), 'utf-8')) as SavedRun;
+/** The scenario files in scenarios/, as the dashboard's build reads them beside the pinned run. */
+const scenarioFiles = readdirSync(resolve(root, 'scenarios'))
+  .filter(name => name.endsWith('.json'))
+  .map(name => JSON.parse(readFileSync(resolve(root, 'scenarios', name), 'utf-8')) as unknown);
+/** Mars Genesis's own words about itself, as its scenario file states them. */
+const marsSummary = (JSON.parse(readFileSync(resolve(root, 'scenarios/mars.json'), 'utf-8')) as { labels: { summary: string } }).labels.summary;
+
+test('GET /landing-replay.json sends the digest the dashboard build wrote from the pinned pair run', async (t) => {
+  if ((await fetch(`${localSite}/sim`)).status === 503) {
+    t.skip('the dashboard is not built in this checkout (CI builds it before the tests)');
+    return;
+  }
+  const res = await fetch(`${localSite}/landing-replay.json`);
+  assert.equal(res.status, 200, 'CI builds the dashboard, which writes the digest, before the tests');
+  assert.match(res.headers.get('content-type') ?? '', /^application\/json/);
+  const digest = await res.json() as ReturnType<typeof buildLandingReplay>;
+  assert.deepEqual(digest, buildLandingReplay(pinnedRun, scenarioFiles));
+
+  assert.equal(digest.session, pinnedRun.session);
+  assert.equal(digest.leaders.length, 2);
+  assert.equal(digest.frames.length, digest.turns);
+  for (const frame of digest.frames) {
+    for (const side of frame.sides) {
+      assert.ok(side.event && side.event !== 'Director generating...', `turn ${frame.turn} names its event`);
+      assert.ok(side.decision, `turn ${frame.turn} names each decision`);
+      assert.match(side.outcome, /^(risky|conservative)_(success|failure)$/);
+      assert.equal(side.people.filter(person => person[2] === 1).length, side.population, `turn ${frame.turn}: the living people are the population`);
+    }
+  }
+  assert.equal(digest.verdict.winner, 'Dietrich Voss');
+  assert.equal(digest.verdict.winnerCode, 'B');
+  assert.deepEqual(digest.verdict.population, [37, 43]);
+  assert.equal(digest.cost.llmCalls, 121);
+  assert.deepEqual(digest.input, { kind: 'premise', text: marsSummary }, 'the build reads what the run started from out of its scenario file');
+});
+
+test('the digest says what the pinned run started from: the team’s own preset run holds no brief, so its scenario file’s summary', () => {
+  // The pinned run is the team's own Mars Genesis run from the scenario's
+  // preset, not a visitor's: none of its frames carries a brief, so nothing
+  // a visitor typed reaches the digest the landing page shows.
+  const briefs = pinnedRun.events.filter(event => event.event === 'active_scenario' &&
+    typeof (event.data as { seedText?: unknown }).seedText === 'string');
+  assert.deepEqual(briefs, [], 'the pinned run holds no brief');
+  const scenario = pinnedRun.events.find(event => event.event === 'active_scenario')?.data as { id?: unknown } | undefined;
+  assert.equal(scenario?.id, 'mars-genesis');
+  assert.deepEqual(buildLandingReplay(pinnedRun, scenarioFiles).input, { kind: 'premise', text: marsSummary });
+});
+
+test('a run compiled from a brief carries the brief, and a run with neither a brief nor its scenario’s summary fails the build, naming the run', () => {
+  const brief = 'A colony of 30 on Mars has one year of supplies. Two commanders decide how hard to push the first greenhouse.';
+  const withBrief = (seedText: unknown): SavedRun => ({
+    ...pinnedRun,
+    events: pinnedRun.events.map(event => event.event === 'active_scenario'
+      ? { ...event, data: { ...event.data as Record<string, unknown>, seedText } }
+      : event),
+  });
+  assert.deepEqual(buildLandingReplay(withBrief(`\n  ${brief}  \n`), scenarioFiles).input, { kind: 'brief', text: brief });
+  // A replay that withholds the brief sends it as null: the scenario's own words stand.
+  assert.deepEqual(buildLandingReplay(withBrief(null), scenarioFiles).input, { kind: 'premise', text: marsSummary });
+  assert.deepEqual(buildLandingReplay(withBrief('   '), scenarioFiles).input, { kind: 'premise', text: marsSummary });
+  assert.throws(() => buildLandingReplay(pinnedRun, []), new RegExp(`${pinnedRun.session} has no brief, and its scenario file states no summary`));
+});
+
+test('the digest keeps a tied verdict from the pinned run', () => {
+  const tied: SavedRun = {
+    ...pinnedRun,
+    events: pinnedRun.events.map(event => event.event === 'verdict'
+      ? { ...event, data: { ...event.data as Record<string, unknown>, winner: 'tie', winnerName: 'Tie' } }
+      : event),
+  };
+
+  const { verdict } = buildLandingReplay(tied, scenarioFiles);
+  assert.deepEqual({ ...verdict }, { ...verdict, winner: 'Tie', winnerCode: 'tie' });
+});
+
+test('turn 0 uses the Mars Genesis roster before either commander assigns department heads', () => {
+  const replay = buildLandingReplay(pinnedRun, scenarioFiles);
+  const mars = builtInScenarioModule.marsScenario;
+  const generated = generateInitialPopulation(replay.seed, replay.start.year, scenarioKeyPersonnel(mars), 30);
+  assert.deepEqual(
+    replay.start.people.map(([name, department, alive, named]) => ({
+      name: replay.names[name], department: replay.departments[department], alive: !!alive, featured: !!named,
+    })),
+    generated.map(agent => ({
+      name: agent.core.name, department: agent.core.department, alive: agent.health.alive, featured: agent.narrative.featured,
+    })),
+  );
+  const { start: _start, ...withoutStart } = pinnedRun as SavedRun & { start?: unknown };
+  assert.throws(() => buildLandingReplay(withoutStart, scenarioFiles), /has no starting colony/);
+});
+
+test('each timeline keeps the birth name recorded for a shared agent id', () => {
+  const replay = buildLandingReplay(pinnedRun, scenarioFiles);
+  const snapshots = pinnedRun.events
+    .filter(event => event.event === 'sim')
+    .map(event => event.data as { type: string; leader: string; data: { turn: number; agents?: { agentId: string; name: string }[] } });
+  const frame = replay.frames.find(frame => frame.turn === 5)!;
+  const names = frame.sides.map((side, index) => {
+    const snapshot = snapshots.find(event => event.type === 'systems_snapshot' && event.leader === replay.leaders[index].name && event.data.turn === frame.turn);
+    const personIndex = snapshot?.data.agents?.findIndex(agent => agent.agentId === 'col-born-2066-8807') ?? -1;
+    assert.notEqual(personIndex, -1);
+    return replay.names[side.people[personIndex][0]];
+  });
+  assert.deepEqual(names, ['Sol Tanaka', 'Sol Yamamoto']);
+  assert.equal(frame.sides[0].people[0][0], frame.sides[1].people[0][0], 'the same starting person shares a name index');
+});
+
+test('the replay reports only divergences recorded in the saved frames', () => {
+  type TurnEvent = { type: string; leader: string; data: { turn: number; title?: string; outcome?: string } };
+  const withoutDifferences = (types: string[]): SavedRun => ({
+    ...pinnedRun,
+    events: pinnedRun.events.map(event => {
+      if (event.event !== 'sim') return event;
+      const sim = event.data as TurnEvent;
+      if (sim.leader !== 'Dietrich Voss' || !types.includes(sim.type)) return event;
+      const peer = pinnedRun.events.filter(candidate => candidate.event === 'sim')
+        .map(candidate => candidate.data as TurnEvent)
+        .findLast(candidate => candidate.type === sim.type && candidate.leader === 'Aria Chen' && candidate.data.turn === sim.data.turn);
+      assert.ok(peer);
+      return { ...event, data: { ...sim, data: { ...sim.data, title: peer.data.title, outcome: peer.data.outcome } } };
+    }),
+  });
+
+  const outcomeOnly = buildLandingReplay(withoutDifferences(['turn_start']), scenarioFiles);
+  assert.ok(outcomeOnly.verdict.splitTurn);
+  assert.equal(outcomeOnly.verdict.eventSplitTurn, null);
+  assert.throws(() => buildLandingReplay(withoutDifferences(['turn_start', 'outcome']), scenarioFiles), /has no event or outcome split/);
+});
+
+test('the build refuses a pinned run that is not a pair of 6 to 8 turns, naming the run', () => {
+  const status = pinnedRun.events.find(event => event.event === 'status') as { data: { actors: unknown[] } };
+  const three: SavedRun = {
+    ...pinnedRun,
+    events: pinnedRun.events.map(event => event === status
+      ? { event: 'status', data: { ...status.data, actors: [...status.data.actors, status.data.actors[0]] } }
+      : event),
+  };
+  assert.throws(() => buildLandingReplay(three, scenarioFiles), new RegExp(`${pinnedRun.session} has 3 leaders`));
+  const short: SavedRun = {
+    ...pinnedRun,
+    events: pinnedRun.events.filter(event => !(event.event === 'sim' && (event.data as { data: { turn?: number } }).data.turn! > 5)),
+  };
+  assert.throws(() => buildLandingReplay(short, scenarioFiles), new RegExp(`${pinnedRun.session} has 5 turns`));
+});
+
+test('the served landing page falls back to the demo when the pinned run is absent and says what a run costs', async () => {
+  assert.equal((await fetch(`${localSite}/sessions/${pinnedRun.session}`)).status, 404);
+  assert.match(html, /class="lp-open" href="\/sim" data-lp-demo="replay">Open the demo<\/a>/, 'with no saved run to open, the link says it opens the demo');
+  assert.doesNotMatch(html, /Open this run in the demo/, 'nothing promises a run this server does not hold');
+  assert.doesNotMatch(html, /__LANDING_[A-Z_]+__/, 'every landing fill is filled');
+  assert.doesNotMatch(html, /registry\.npmjs\.org|api\.github\.com/, 'the page asks npm and GitHub nothing');
+  assert.match(html, /<span class="lp-key-line">Runs on this server’s API keys\.<\/span>/, 'a copy from the package or a clone runs on its own keys');
+  const trust = html.slice(html.indexOf('<ul class="lp-trust"'), html.indexOf('</ul>', html.indexOf('<ul class="lp-trust"')));
+  const version = (JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf-8')) as { version: string }).version;
+  for (const fact of ['Open-source simulation engine in TypeScript', 'Apache-2.0', 'Built on <a href="https://agentos.sh">AgentOS</a>', `v${version} on npm`]) {
+    assert.ok(trust.includes(fact), fact);
+  }
+
+  for (let turns = 1; turns <= 20; turns++) {
+    assert.equal(minutesForTurns(turns), dashboardMinutesForTurns(turns), `the server and the dashboard time ${turns} turns alike`);
+  }
+  const hosted = await (await fetch(`${await hostedSite()}/`)).text();
+  assert.match(hosted, /class="lp-open" href="\/sim" data-lp-demo="replay">Open the demo<\/a>/);
+  const minutes = minutesForTurns(DEMO_EXECUTION.maxTurns);
+  const figure = `${Math.floor(minutes) || ''}${minutes % 1 ? '½' : ''}`;
+  assert.ok(hosted.includes(`<span class="lp-key-line">A free run, about ${figure} minutes</span>`), `the hosted demo's key says a free run takes about ${figure} minutes`);
+  assert.ok(hosted.includes(`aria-label="Run a what-if in the demo: a free run, about ${Math.floor(minutes)}${minutes % 1 ? ' and a half' : ''} minutes"`));
 });

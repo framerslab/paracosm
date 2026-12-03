@@ -15,14 +15,30 @@
  * page. The token guards nothing but this server's temporary folders: its
  * saved sessions and its runs folder are temporary ones, so a wipe sent with
  * the token removes nothing from output/.
+ *
+ * With TWIN_HOSTED=1 the same server runs as the hosted demo does
+ * (PARACOSM_HOSTED_DEMO=true): a twin with no key is on the host's keys and
+ * is the caller's one run of the day, counted by the address in the
+ * x-real-ip header, and a twin that brings a key is on that key. The host
+ * holds a stand-in OpenAI key, which no request reaches a model with: the
+ * engine and the pair runner are the stubs below. Its analytics ids are
+ * empty, so its pages load no vendor script, and the visits it counts go to
+ * the specs' own sink on port 3465.
+ *
+ * With BUILDER_DIST set to a dashboard build's folder, the hosted server
+ * serves that build's page and files in place of the checkout's own, for
+ * the builder spec's before and after pictures (tests-e2e/support/
+ * builder-pictures.ts): the page at /sim keeps the server's visitor cookie,
+ * and the instance counts no visits, so neither build shows a consent bar.
  */
-import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { extname, join, resolve, sep } from 'node:path';
 import { createMarsServer } from '../../src/server/server-app.js';
 import { createNoopRunHistoryStore } from '../../src/server/stores/run-history.js';
 import type { WorldModel } from '../../src/runtime/world-model/index.js';
-import { TWIN_ENGINE_ERROR, TWIN_ENGINE_FAILS, TWIN_ENGINE_SLOW, twinArtifact, twinEvents, type TwinEvent } from './digital-twin-run.js';
+import { TWIN_ENGINE_ERROR, TWIN_ENGINE_FAILS, TWIN_ENGINE_FALLBACK, TWIN_ENGINE_SLOW, twinArtifact, twinEvents, type TwinEvent } from './digital-twin-run.js';
 
 const scenario = JSON.parse(readFileSync(new URL('../../scenarios/t2d-glp1-protocol.json', import.meta.url), 'utf-8')) as unknown;
 
@@ -52,6 +68,14 @@ const world = {
       throw new Error(TWIN_ENGINE_ERROR);
     }
     const gapMs = subject.id === TWIN_ENGINE_SLOW ? 150 : 5;
+    if (subject.id === TWIN_ENGINE_FALLBACK) {
+      const firstTurnEnds = events.findIndex(event => event.type === 'turn_done') + 1;
+      events.splice(firstTurnEnds, 0, {
+        type: 'validation_fallback',
+        leader: actor.name,
+        data: { site: 'commander:turn1:event1', schemaName: 'CommanderDecision', rawTextPreview: '{}', error: 'Validation failed after 3 attempts' },
+      });
+    }
     for (const event of events) {
       onEvent?.(event);
       await new Promise(resolve => setTimeout(resolve, gapMs));
@@ -60,18 +84,27 @@ const world = {
   },
 } as unknown as WorldModel;
 
+/** True when this instance runs as the hosted demo does. */
+const HOSTED = process.env.TWIN_HOSTED === '1';
+
+/** The dashboard build this instance serves in place of the checkout's own, for the builder pictures. */
+const BUILD = process.env.BUILDER_DIST ? resolve(process.env.BUILDER_DIST) : undefined;
+
 const server = createMarsServer({
   env: {
     ...process.env,
     APP_DIR: appDir,
     PARACOSM_OUTPUT_DIR: runsDir,
-    PARACOSM_HOSTED_DEMO: '',
-    ADMIN_WRITE: 'true',
-    ADMIN_TOKEN,
+    PARACOSM_HOSTED_DEMO: HOSTED ? 'true' : '',
+    ...(HOSTED
+      ? { PARACOSM_CLIENT_IP_HEADER: 'x-real-ip', PARACOSM_DISABLE_RUN_HISTORY: '1', OPENAI_API_KEY: 'sk-twin-hosted-stand-in' }
+      : { ADMIN_WRITE: 'true', ADMIN_TOKEN }),
   },
+  // The hosted demo counts its visits: this one's go to the specs' own sink.
+  ...(HOSTED && !BUILD ? { siteAnalyticsIds: { ga: '', clarity: '' }, countEventUrl: 'http://127.0.0.1:3465/api/event' } : {}),
   runHistoryStore: createNoopRunHistoryStore(),
   getDigitalTwinWorld: async () => world,
-  maxSimsPerDay: 0,
+  maxSimsPerDay: HOSTED ? 1 : 0,
   // Each test is a visitor of its own, and a pair run here holds until it is
   // stopped: nothing stops it when the test's page closes, before the
   // watchdog's grace. Under the default cap of 3 runs in flight, the tests
@@ -96,4 +129,31 @@ const server = createMarsServer({
     });
   },
 });
+if (BUILD) {
+  const page = readFileSync(resolve(BUILD, 'index.html'));
+  const types: Record<string, string> = {
+    '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png',
+  };
+  const [dashboard] = server.listeners('request') as Array<(req: IncomingMessage, res: ServerResponse) => void>;
+  server.removeListener('request', dashboard);
+  server.on('request', (req: IncomingMessage, res: ServerResponse) => {
+    const path = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
+    if (req.method === 'GET' && (path === '/sim' || path.startsWith('/sim/'))) {
+      // The server writes its headers (the visitor cookie among them), then this build's page.
+      const end = res.end.bind(res) as (body: Buffer) => ServerResponse;
+      res.end = ((..._body: unknown[]) => end(page)) as unknown as ServerResponse['end'];
+      dashboard.call(server, req, res);
+      return;
+    }
+    const file = resolve(BUILD, `.${decodeURIComponent(path)}`);
+    const type = types[extname(file)];
+    if (req.method === 'GET' && type && file.startsWith(BUILD + sep) && existsSync(file) && statSync(file).isFile()) {
+      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+      createReadStream(file).pipe(res);
+      return;
+    }
+    dashboard.call(server, req, res);
+  });
+}
+
 server.listen(Number(process.env.PORT ?? 3457));

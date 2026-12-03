@@ -48,6 +48,48 @@ type FlagStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 /** The tab's sessionStorage, read inside the callers' try: the read throws where storage is blocked. */
 const tabStorage = (): FlagStorage => window.sessionStorage;
 
+const RUN_HANDOFF_KEY = 'paracosm:runLaunchHandoff';
+
+export interface RunLaunchHandoff {
+  runKey: string;
+  usedVisitorKey: boolean;
+}
+
+/** Passes the accepted run's ID and payer flag to the next document in this tab. */
+export function markRunLaunchHandoff(runKey: unknown, usedVisitorKey = false): void {
+  if (typeof runKey !== 'string' || runKey.length === 0) return;
+  try {
+    tabStorage().setItem(RUN_HANDOFF_KEY, JSON.stringify({ runKey, usedVisitorKey }));
+  } catch { /* storage unavailable */ }
+}
+
+function parseRunLaunchHandoff(stored: string | null): RunLaunchHandoff | null {
+  if (!stored) return null;
+  if (!stored.startsWith('{')) return { runKey: stored, usedVisitorKey: false };
+  try {
+    const parsed = JSON.parse(stored) as Partial<RunLaunchHandoff>;
+    if (typeof parsed?.runKey === 'string' && parsed.runKey) {
+      return { runKey: parsed.runKey, usedVisitorKey: parsed.usedVisitorKey === true };
+    }
+  } catch { /* malformed entry */ }
+  return null;
+}
+
+/** Reads the handoff during render. The mounted page clears it after commit. */
+export function readRunLaunchHandoff(): RunLaunchHandoff | null {
+  try { return parseRunLaunchHandoff(tabStorage().getItem(RUN_HANDOFF_KEY)); } catch { return null; }
+}
+
+/** Consumes the handoff once the receiving page has kept it in state. */
+export function clearRunLaunchHandoff(runKey: string): void {
+  try {
+    const storage = tabStorage();
+    if (parseRunLaunchHandoff(storage.getItem(RUN_HANDOFF_KEY))?.runKey === runKey) {
+      storage.removeItem(RUN_HANDOFF_KEY);
+    }
+  } catch { /* storage unavailable */ }
+}
+
 /**
  * Marks this tab as having just switched its scenario, right before the
  * reload that brings the new one up. The server still holds the visitor's

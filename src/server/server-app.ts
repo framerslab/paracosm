@@ -1,11 +1,13 @@
+import { hookSourcesOf } from '../engine/compiler/hook-sources.js';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { isIP } from 'node:net';
+import type { TLSSocket } from 'node:tls';
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync, unlinkSync, createReadStream, realpathSync, type Stats } from 'node:fs';
 import { resolve, dirname, relative, sep } from 'node:path';
 import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
-import { normalizeSimulationConfig, applyDemoCaps, DEMO_EXECUTION, type NormalizedSimulationConfig, type SimulationSetupPayload } from '../cli/sim-config.js';
+import { normalizeSimulationConfig, applyDemoCaps, countMissingOrders, DEFAULT_MODELS, DEMO_EXECUTION, DEMO_PROVIDER, minutesForTurns, MIN_SIMULATION_ACTORS, MAX_SIMULATION_ACTORS, MAX_SIMULATION_TURNS, type NormalizedSimulationConfig, type SimulationSetupPayload } from '../cli/sim-config.js';
 import { runPairSimulations, runForkSimulation, runBatchSimulations, type BroadcastFn, type RunnerOptions } from '../cli/pair-runner.js';
 import {
   handleFetchSeed, handleCompileFromSeed, handleCompileFromSeedStatus,
@@ -13,18 +15,25 @@ import {
   QUICKSTART_SCENARIO_ID_MAX, QUICKSTART_MODELS, defaultModelCalls, endFinishedJobsOf,
   type QuickstartDeps, type QuickstartModelCalls,
 } from './routes/quickstart.js';
+import { resolveEconomicsProfile } from '../runtime/economics/economics-profile.js';
 import { WorldModel } from '../runtime/world-model/index.js';
+import { projectStartingColony, type StartingColony } from '../runtime/orchestrator/snapshot-agents.js';
 import { handleSimulate, type SimulateDeps } from './routes/simulate.js';
+import { buildWrittenLeaderPrompt, PROMPT_MODE_HEADER, writtenLeaderCount } from './routes/leader-prompt.js';
 import { compileScenario as compileScenarioReal } from '../engine/compiler/index.js';
 import { marsScenario } from '../engine/scenarios/index.js';
 import { lunarScenario } from '../engine/scenarios/index.js';
 import type { ScenarioPackage } from '../engine/types.js';
+import { clipOrderText, MAX_ORDER_CHARS } from '../engine/presets/fill-instructions.js';
 import {
   apiKeyForProvider,
+  carriesVisitorKey,
   credentialFingerprint,
   hasProviderCredentials,
+  LOOPBACK_HOSTNAMES,
   normalizeCredential,
   resolveProviderFromCredentials,
+  VISITOR_KEY_TRANSPORT_REFUSAL,
 } from '../engine/provider/credentials.js';
 import { hostedModelRouting, hostedRunModels } from './hosted-model-policy.js';
 import {
@@ -61,7 +70,7 @@ import { resolveServerMode } from './server-mode.js';
 import {
   countAddresses,
   COUNT_FORWARDS_AT_ONCE,
-  countEventFrom,
+  countedEvent,
   CountEventLimit,
   forwardCountEvent,
   PLAUSIBLE_EVENT_URL,
@@ -71,7 +80,11 @@ import {
   withSiteAnalytics,
   type SiteAnalyticsIds,
 } from './site-analytics.js';
-import { createRunRecord, hashActorConfig, publicResultFrame, withoutBrief } from './services/run-record.js';
+import {
+  createRunRecord, hashActorConfig, publicResultFrame, recordedRunProvenance,
+  resolveRunProvenance, withoutBrief, withRunProvenance,
+} from './services/run-record.js';
+import { makeRunProvenance } from '../engine/schema/index.js';
 import { enrichRunRecordFromArtifact } from './services/enrich-run-record.js';
 import { isRunOutputFileName, resolveRunsDir } from './services/run-artifact-file.js';
 import { createNoopRunHistoryStore, type RunHistoryStore } from './stores/run-history.js';
@@ -82,6 +95,8 @@ import { handleWaitlistClosed } from './routes/waitlist.js';
 import { handleUnsubscribeRoute } from './routes/unsubscribe.js';
 import { mailDbPath } from './stores/mail-suppression.js';
 import { handlePublicDemoRoute } from './routes/public-demo.js';
+import { freeRuns, NO_FREE_RUNS, SERVER_KEYS, siteHeaderHtml, siteLookScript, siteSkipHtml, type SiteHeaderState } from '../../assets/site-header.js';
+import { SITE_PAGE_PATHS, siteFooterHtml, sitePageAt, sitePageHtml } from './site-pages.js';
 import { handlePlatformApiRoute } from './routes/platform-api.js';
 import { validateForkSetupPreconditions } from './fork-preconditions.js';
 import { fetchSeedFromUrl } from '../cli/fetch-seed-url.js';
@@ -96,8 +111,50 @@ import {
   type LiveRun,
 } from './live-runs.js';
 
-function projectScenarioForClient(sc: ScenarioPackage) {
+interface HostedScenarioFacts {
+  turns?: number;
+  leaders: string[];
+  summary?: string;
+  fictionNote?: string;
+}
+
+function hostedScenarioFacts(sc: ScenarioPackage): HostedScenarioFacts {
+  const text = (value: unknown) => typeof value === 'string' && value.trim() ? value.trim() : undefined;
+  // Older compiles wrote the first preset's leaders as `actors`; Start runs either.
+  const preset = sc.presets?.[0] as { leaders?: unknown; actors?: unknown } | undefined;
+  const firstPreset = (preset?.leaders ?? preset?.actors) as Array<{ name?: unknown } | null> | undefined;
+  const leaders = Array.isArray(firstPreset)
+    ? firstPreset.map(leader => text(leader?.name)).filter((name): name is string => name !== undefined)
+    : [];
+  const turns = sc.setup?.defaultTurns;
+  const summary = text(sc.labels?.summary);
+  const fictionNote = text(sc.labels?.fictionNote);
   return {
+    leaders,
+    ...(Number.isSafeInteger(turns) && turns > 0 ? { turns } : {}),
+    ...(summary ? { summary } : {}),
+    ...(fictionNote ? { fictionNote } : {}),
+  };
+}
+
+function projectHeaderMetrics(sc: ScenarioPackage) {
+  return sc.ui?.headerMetrics?.map(metric => {
+    const field = sc.world?.metrics?.[metric.id];
+    return {
+      ...metric,
+      label: field?.label,
+      unit: field?.unit,
+      max: field?.max,
+      initial: typeof field?.initial === 'number' ? field.initial : undefined,
+    };
+  });
+}
+
+function projectScenarioForClient(sc: ScenarioPackage) {
+  const sources = hookSourcesOf(sc);
+  const compiled = sources && Object.keys(sources.hooks).length > 0;
+  return {
+    ...(compiled ? { provenance: makeRunProvenance({ compiler: sources.model }) } : {}),
     id: sc.id,
     sourceUrl: sc.sourceUrl,
     version: sc.version,
@@ -110,10 +167,7 @@ function projectScenarioForClient(sc: ScenarioPackage) {
     // field's ceiling, or failing that its starting value, to show it once.
     ui: {
       ...sc.ui,
-      headerMetrics: sc.ui?.headerMetrics?.map(m => {
-        const field = sc.world?.metrics?.[m.id];
-        return { ...m, max: field?.max, initial: typeof field?.initial === 'number' ? field.initial : undefined };
-      }),
+      headerMetrics: projectHeaderMetrics(sc),
     },
     policies: {
       // Compiled scenarios can express policies either as
@@ -226,12 +280,17 @@ export function pickCookie(id: string, secure = false): string | null {
  */
 const PER_VISITOR_HEADERS: Record<string, string> = { 'Cache-Control': 'no-store', Vary: 'Cookie' };
 
+/**
+ * The last frame of a saved run's replay (`GET /sessions/:id/replay`): the
+ * run has played in whole. The live feed sends the same event once it has
+ * replayed its buffer.
+ */
+const REPLAY_DONE_FRAME = 'event: replay_done\ndata: {}\n\n';
+
 /** Puts {@link PER_VISITOR_HEADERS} on an answer a route handler writes itself. */
 function sendPerVisitor(res: ServerResponse): void {
   for (const [name, value] of Object.entries(PER_VISITOR_HEADERS)) res.setHeader(name, value);
 }
-
-const LOOPBACK_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 
 /** The hostname of a `Host` header value (`name:port`, `[v6]:port`), lowercased; '' when it has none. */
 function hostHeaderName(value: string | undefined): string {
@@ -305,6 +364,29 @@ function fromAnotherSite(req: IncomingMessage, allowedOrigins: ReadonlySet<strin
   } catch {
     return true;
   }
+}
+
+/**
+ * Keys travel over TLS or stay on this computer. A request came over HTTPS
+ * when its own connection is TLS, or when `X-Forwarded-Proto: https` comes
+ * from a proxy on this computer or from the proxy the operator named
+ * (`namedProxy`: PARACOSM_CLIENT_IP_HEADER is set). A browser that addressed
+ * this computer by a loopback name, with no proxy between, sends from this
+ * computer, through a container's published port too.
+ */
+function refuseUnencryptedKeys(req: IncomingMessage, res: ServerResponse, namedProxy: boolean, keys: Record<string, unknown>): boolean {
+  if (!carriesVisitorKey(keys)) return false;
+  if ((req.socket as TLSSocket).encrypted) return false;
+
+  const peer = req.socket.remoteAddress?.replace(/^::ffff:/, '') ?? '';
+  const proxyScheme = req.headers['x-forwarded-proto'];
+  const localPeer = LOOPBACK_HOSTNAMES.has(peer) || peer === '::1';
+  if (proxyScheme === 'https' && (localPeer || namedProxy)) return false;
+  if (proxyScheme === undefined && LOOPBACK_HOSTNAMES.has(hostHeaderName(req.headers.host))) return false;
+
+  res.writeHead(403, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify({ error: VISITOR_KEY_TRANSPORT_REFUSAL }));
+  return true;
 }
 
 /** Uses the compiler's seed test, including truthy values that are not strings. */
@@ -400,6 +482,39 @@ function streamFile(
   });
   // A visitor who leaves before the file opens: release the file handle.
   res.once('close', () => { if (!res.writableFinished) file.destroy(); });
+}
+
+/**
+ * The landing page's link into the demo for the saved pair run it replays:
+ * the session named by the digest the dashboard's build wrote beside itself
+ * (dist/landing-replay.json), when the session store can serve it. The
+ * digest id is cached, while availability follows the store on each request.
+ */
+let landingRunSession: string | null = null;
+async function landingRunHref(
+  distDir: string,
+  savedSessionIds: (ids: readonly string[]) => Promise<ReadonlySet<string>>,
+): Promise<string> {
+  if (landingRunSession === null) {
+    try {
+      const digest = JSON.parse(readFileSync(resolve(distDir, 'landing-replay.json'), 'utf-8')) as { session?: unknown };
+      if (typeof digest.session === 'string' && /^[A-Za-z0-9-]{1,80}$/.test(digest.session)) landingRunSession = digest.session;
+    } catch {
+      // No digest in this build: the link opens the demo.
+    }
+  }
+  const id = landingRunSession;
+  if (id === null || !(await savedSessionIds([id])).has(id)) return '/sim';
+  return `/sim?replay=${id}&amp;tab=sim`;
+}
+
+/** A free run's length as the landing page's key says it, written and spoken: "3½" and "3 and a half". */
+function freeRunMinutes(): { written: string; spoken: string } {
+  const minutes = minutesForTurns(DEMO_EXECUTION.maxTurns);
+  const whole = Math.floor(minutes);
+  const half = minutes - whole >= 0.5;
+  if (whole === 0) return { written: '½', spoken: 'half a' };
+  return { written: half ? `${whole}½` : String(whole), spoken: half ? `${whole} and a half` : String(whole) };
 }
 
 /** Resolved paracosm version from package.json (for docs header and API responses). */
@@ -556,6 +671,8 @@ export interface CreateMarsServerOptions {
    * fixture, so no model is called.
    */
   compileFromSeed?: QuickstartDeps['compileFn'];
+  /** Supplies deterministic search providers to the browser fixture. */
+  quickstartGroundingOptions?: QuickstartDeps['groundingOptions'];
   scenarioDir?: string;
   /** Max simulations per IP per day. 0 = unlimited. Overrides the RATE_LIMIT env var; with neither set the limit is 1. */
   maxSimsPerDay?: number;
@@ -605,6 +722,7 @@ export interface CreateMarsServerOptions {
    * calls no model.
    */
   chatAgent?: typeof import('../runtime/agents/chat-agents.js').getOrCreateChatAgent;
+  generateActorObject?: QuickstartDeps['generateActorObject'];
   /**
    * Override the session store instance. Intended for tests; the
    * default production path opens a SQLite store at
@@ -642,6 +760,11 @@ export interface CreateMarsServerOptions {
  * already live).
  */
 export interface StartConfigHooks {
+  /** The accepted pair's shared turn-zero frame. */
+  startingColony?: StartingColony;
+  payer?: import('./live-runs.js').RunPayer;
+  /** Count of admitted leaders whose source orders needed filling. */
+  filledOrderCount?: number;
   /**
    * The scenario the config was normalized for: the one the /setup body
    * named, a fork's parent's, or the visitor's pick. Absent: the server's
@@ -809,6 +932,17 @@ export function buildResultsPayloadFromEventBuffer(eventBuffer: readonly string[
 export function createMarsServer(options: CreateMarsServerOptions = {}): MarsServer {
   const env = options.env ?? process.env;
   const serverMode = resolveServerMode(env);
+  const siteBatchSetting = env.PARACOSM_BATCH_CONCURRENCY?.trim() ?? '';
+  const siteBatch = Number(siteBatchSetting);
+  const hostedBatchConcurrency = serverMode === 'hosted_demo' &&
+    /^\d+$/.test(siteBatchSetting) && Number.isSafeInteger(siteBatch) && siteBatch > 0
+    ? siteBatch
+    : undefined;
+  const defaultBatchConcurrency = resolveEconomicsProfile({
+    provider: DEMO_PROVIDER,
+    baseModels: DEFAULT_MODELS[DEMO_PROVIDER],
+    batchConcurrency: hostedBatchConcurrency,
+  }).batch.maxConcurrency;
   const allowedOrigins = serverMode === 'hosted_demo' ? readAllowedOrigins(env) : new Set<string>();
   const allowedHosts = serverMode === 'local_demo' ? readAllowedHosts(env) : new Set<string>();
   // The one directory run output, imported artifacts, run reads, the
@@ -823,10 +957,16 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   let countForwardWarnedAt = 0;
   /** The page views forwarded per address this minute, and the forwards open now. */
   const countEventLimit = new CountEventLimit();
+  const promptReadLimit = new CountEventLimit(60, 60_000);
   let countForwardsOpen = 0;
   const pickCookieSecure = serverMode === 'hosted_demo';
   /** The visitor whose compile installed each compiled scenario's brief. */
   const compiledBriefOwners = new Map<string, string>();
+  // A read-before-load compile stays in this process and is visible only to
+  // its owner. It uses the same bounded catalog as the legacy compile.
+  const privateCompiledIds = new Set<string>();
+  const canReadCompiled = (id: string, req: IncomingMessage): boolean =>
+    !privateCompiledIds.has(id) || compiledBriefOwners.get(id) === readVisitorId(req);
   /**
    * The brief a compiled scenario came from, for this request: on the hosted
    * demo only the visitor whose compile installed it reads it (a caller with
@@ -835,7 +975,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
    */
   const briefFor = (id: string, req: IncomingMessage, seedText: string | null | undefined): string | undefined => {
     if (seedText === null || seedText === undefined) return undefined;
-    if (serverMode !== 'hosted_demo') return seedText;
+    if (serverMode !== 'hosted_demo' && !privateCompiledIds.has(id)) return seedText;
     const visitorId = readVisitorId(req);
     return visitorId !== ANONYMOUS_VISITOR && compiledBriefOwners.get(id) === visitorId ? seedText : undefined;
   };
@@ -968,14 +1108,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   const HOSTED_COMPILE_MAX_SEARCHES = 5;
 
   /**
-   * The Quickstart routes' limits on the hosted demo, where every
-   * Quickstart call bills the host's keys (the routes take no caller key):
-   * a compile counts against the caller's daily compile limit, as /compile
-   * does;
-   * the grounding, actor and URL routes against a daily Quickstart limit of
-   * their own; a Digital Twin run against the day's run limit, as /setup
-   * does, on the demo's turn cap and the economy tier. Elsewhere the
-   * operator's keys pay.
+   * Hosted Quickstart limits. Compiles, grounding and link reads use host
+   * resources regardless of who pays for the model. Leader generation on
+   * the caller's key skips its request limit. Runs use their own allowance.
    */
   const quickstartHostLimits = (req: IncomingMessage): QuickstartDeps['hostLimits'] => {
     const limiter = rateLimiter;
@@ -1167,6 +1302,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   // to revisit live in sessions.db through the auto-save path; that store
   // is canonical for replay, the live runs are not.
   const STALE_BUFFER_MS = options.staleBufferMs ?? 30 * 60 * 1000;
+  const visitorKeyIdleMinutes = STALE_BUFFER_MS / 60_000;
+  let chatAgentPool: typeof import('../runtime/agents/chat-agents.js') | undefined;
 
   // Bound each run's event buffer. At 300 actors × 20 turns a buffer
   // approaches 100k events at ~1-3KB per SSE message: 150MB+ resident in
@@ -1257,7 +1394,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     },
     // A dropped run's chat agents (their memories and histories) go with it.
     onDrop: run => {
-      import('../runtime/agents/chat-agents.js').then(m => m.clearPool(run.key)).catch(() => {});
+      chatAgentPool?.clearPool(run.key);
     },
   });
 
@@ -1385,15 +1522,16 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     hydratingScenarioIds.delete(id);
     compiledScenarioMeta.delete(id);
     compiledBriefOwners.delete(id);
+    const privateCompile = privateCompiledIds.delete(id);
     groundingCitationsByScenarioId.delete(id);
     compiledEntryInfo.delete(id);
-    deletePersistedCompiledScenario(scenarioDir, id);
+    if (!privateCompile) deletePersistedCompiledScenario(scenarioDir, id);
     pruneRetiredScenarioIds();
     const digest = createHash('sha256').update(id).digest('hex');
     retiredScenarioIds.delete(digest);
     retiredScenarioIds.set(digest, Date.now());
     if (entry?.source === 'compiled') endFinishedJobsOf(entry.scenario);
-    console.log(`[scenarios] ${JSON.stringify(id)} left the catalog to keep it at ${COMPILED_SCENARIOS_CAP} compiled scenarios`);
+    if (!privateCompile) console.log(`[scenarios] ${JSON.stringify(id)} left the catalog to keep it at ${COMPILED_SCENARIOS_CAP} compiled scenarios`);
   };
 
   /** Makes room after a compile, preserving the new entry and every run's scenario. */
@@ -1593,7 +1731,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
    */
   function lookupScenario(req: IncomingMessage, id: string): ScenarioPackage | undefined {
     const entry = customScenarioCatalog.get(id);
-    if (entry) return entry.scenario;
+    if (entry) return canReadCompiled(id, req) ? entry.scenario : undefined;
     const held = ownMemoryScenarios(req)?.get(id);
     if (!held || !isRunnableScenarioPackage(held.scenario)) return undefined;
     held.usedAt = Date.now();
@@ -2130,9 +2268,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // and title calls are not an actor's. A run with no artifact costs
         // (a runner that hands none back) takes the cost its frames carry.
         const artifactCosts = [...run.artifactCosts.values()];
-        const override = artifactCosts.length > 0
-          ? { totalCostUSD: artifactCosts.reduce((sum, cost) => sum + cost, 0) }
-          : undefined;
+        const override = {
+          provenance: run.provenance,
+          ...(artifactCosts.length > 0 ? { totalCostUSD: artifactCosts.reduce((sum, cost) => sum + cost, 0) } : {}),
+        };
         result = await sessionStore.saveSession(events, override, { owner: sessionOwner(run.visitorId), runKey: run.key });
       } finally {
         savesCommitting.delete(commit);
@@ -2321,9 +2460,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   };
 
   /**
-   * POST /api/event on the hosted demo: one page view from the consent bar's
-   * script (assets/consent/consent.js), forwarded to the shared Plausible
-   * instance as the public page it names (countEventFrom), with nothing of
+   * POST /api/event forwards one page view or approved dashboard event
+   * to the shared Plausible instance under its public page, with nothing of
    * the referring page, and with the visitor's full User-Agent header and
    * one address, as its events API asks. A request from another site, one that
    * sends a privacy signal, or a path that is no page of the site is
@@ -2342,9 +2480,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       res.end();
       return;
     }
-    let event: ReturnType<typeof countEventFrom>;
+    let event: ReturnType<typeof countedEvent>;
     try {
-      event = countEventFrom(await readBody(req, 4096), isDocsPage);
+      event = countedEvent(await readBody(req, 4096), isDocsPage);
     } catch (error) {
       // The answer names the refusal alone, never the error's text.
       const tooLarge = error instanceof RequestBodyTooLargeError;
@@ -2378,7 +2516,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     }
     if (!accepted && Date.now() - countForwardWarnedAt > 60_000) {
       countForwardWarnedAt = Date.now();
-      console.warn('  [analytics] The Plausible instance did not accept a page view; further failures this minute are not logged.');
+      console.warn('  [analytics] The Plausible instance did not accept an event; further failures this minute are not logged.');
     }
     res.writeHead(accepted ? 202 : 502, { 'Cache-Control': 'no-store' });
     res.end();
@@ -2416,7 +2554,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     }
 
     if (serverMode === 'hosted_demo' && req.method === 'POST' &&
-        (req.url?.startsWith('/api/quickstart/') || req.url === '/scenario/switch') &&
+        (req.url?.startsWith('/api/quickstart/') || req.url === '/scenario/switch' || req.url === '/forget-keys') &&
         fromAnotherSite(req, allowedOrigins)) {
       writeCrossSiteRefusal(res);
       return;
@@ -2525,6 +2663,28 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       scenarioLookup: (id) => lookupScenario(req, id),
       runScope: runScopeFor(req),
       savedSessionIds,
+      savedVerdict: async (id, actorName) => {
+        const session = await sessionStore?.getSession(id).catch(() => null);
+        const event = session?.events.slice().reverse().find(({ sse }) => /^event: (?:cohort_)?verdict\r?\n/.test(sse));
+        const json = event?.sse.split('\n').find(line => line.startsWith('data: '))?.slice(6);
+        if (!json) return undefined;
+        try {
+          const verdict = JSON.parse(json) as Record<string, unknown>;
+          const fields = Object.fromEntries(
+            ['headline', 'summary', 'keyDivergence', 'reasoning', 'verdictModel']
+              .filter(field => typeof verdict[field] === 'string')
+              .map(field => [field, verdict[field]]),
+          );
+          const ranking = actorName && Array.isArray(verdict.rankings)
+            ? verdict.rankings.find(entry => entry?.actorName === actorName) : undefined;
+          if (typeof ranking?.rationale === 'string') {
+            return { ...fields, rankings: [{ actorName, rationale: ranking.rationale }] };
+          }
+          return fields;
+        } catch {
+          return undefined;
+        }
+      },
     })) {
       return;
     }
@@ -2572,7 +2732,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         'Connection': 'keep-alive',
         'Access-Control-Allow-Origin': '*',
       });
-      res.write(`event: connected\ndata: ${JSON.stringify({ actorFilter, runKey: run?.key ?? null, visitorId })}\n\n`);
+      const connected = { actorFilter, runKey: run?.key ?? null, visitorId, ...(run ? { provenance: run.provenance } : {}) };
+      res.write(`event: connected\ndata: ${JSON.stringify(connected)}\n\n`);
       // Replay the run's buffered events so a new client catches up. The
       // trailing `replay_done` marker lets the client distinguish
       // historical-buffer events from truly live ones so toasts (transient
@@ -2621,6 +2782,47 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       return;
     }
 
+    if (req.method === 'GET' && (req.url === '/leader-prompt' || req.url?.startsWith('/leader-prompt?'))) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Vary', `Cookie, ${PROMPT_MODE_HEADER}`);
+      res.setHeader('Content-Type', 'application/json');
+      const refuse = (status: number, error: string) => {
+        res.statusCode = status;
+        res.end(JSON.stringify({ error }));
+      };
+
+      const query = new URL(req.url, 'http://localhost').searchParams;
+      const [id, ...otherIds] = query.getAll('scenario');
+      const [rawPlace, ...otherPlaces] = query.getAll('place');
+      if (!id?.trim() || otherIds.length) return refuse(400, 'invalid_scenario');
+      const place = Number(rawPlace);
+      if (otherPlaces.length || !/^\d+$/.test(rawPlace ?? '') || place < 1 || place > MAX_SIMULATION_ACTORS) {
+        return refuse(400, 'invalid_place');
+      }
+      if (!promptReadLimit.take(IpRateLimiter.getIp(req, clientIpHeader))) {
+        res.setHeader('Retry-After', '60');
+        return refuse(429, 'prompt_read_limit');
+      }
+
+      const resolved = resolveRequestScenario(req);
+      if (!('scenario' in resolved)) return writeScenarioRefusal(res, resolved);
+      if (id !== resolved.scenario.id) return refuse(409, 'scenario_changed');
+      const written = writtenLeaderCount(resolved.scenario);
+      if (written === 0) return refuse(404, 'no_written_leaders');
+      if (place > written) return refuse(400, 'invalid_place');
+
+      const hostedDemo = serverMode === 'hosted_demo';
+      const own = req.headers[PROMPT_MODE_HEADER.toLowerCase()] === 'own';
+      const mode = !hostedDemo ? 'server' : own ? 'own' : 'host';
+      try {
+        const answer = buildWrittenLeaderPrompt(resolved.scenario, place, mode, hostedDemo);
+        res.end(JSON.stringify(answer));
+      } catch {
+        refuse(500, 'prompt_unavailable');
+      }
+      return;
+    }
+
     // List scenarios that can be switched to. Builtins, disk-loaded and
     // compiled scenarios all live in the same catalog, and this endpoint is
     // a uniform iteration over it, followed by the runnable scenarios this
@@ -2635,7 +2837,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     // missing aggregate impl falls through to a 0 count rather than
     // failing the whole list.
     if (req.url === '/scenarios' && req.method === 'GET') {
-      type ScenarioListEntry = {
+      type ScenarioListEntry = Partial<HostedScenarioFacts> & {
         id: string;
         name: string;
         description: string;
@@ -2647,6 +2849,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       };
       const entries: ScenarioListEntry[] = [];
       for (const [id, entry] of customScenarioCatalog) {
+        if (!canReadCompiled(id, req)) continue;
         const sc = entry.scenario;
         const meta = compiledScenarioMeta.get(id);
         entries.push({
@@ -2657,6 +2860,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           source: entry.source,
           compiledAt: meta?.compiledAt,
           seedText: briefFor(id, req, meta?.seedText),
+          ...(serverMode === 'hosted_demo' ? hostedScenarioFacts(sc) : {}),
         });
       }
       // The runnable scenarios this visitor stored in memory, theirs alone.
@@ -2668,6 +2872,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           description: describeCustomScenarioSource('memory'),
           departments: stored.departments?.length || 0,
           source: 'memory',
+          ...(serverMode === 'hosted_demo' ? hostedScenarioFacts(stored) : {}),
         });
       }
       // While the pick re-compiles after a restart, `active` is its id, so
@@ -2715,7 +2920,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       }
       const id = decodeURIComponent(scenarioRenameMatch[1]);
       const entry = customScenarioCatalog.get(id);
-      if (!entry) {
+      if (!entry || privateCompiledIds.has(id)) {
         res.writeHead(404, { 'Content-Type': 'application/json', ...corsHeaders });
         res.end(JSON.stringify({ error: 'scenario_not_found', id }));
         return;
@@ -2879,18 +3084,23 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       // accurate `demo:N` lock labels without hardcoding the number
       // in the client. Lets operators flip the env var + pm2 restart
       // and the UI updates on the next page load without a redeploy.
-      const { DEMO_EXECUTION } = await import('../cli/sim-config.js');
       // `memoryScenarios` is this visitor's own, so the answer varies by cookie.
       res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', ...PER_VISITOR_HEADERS });
       res.end(JSON.stringify({
         adminWrite,
         hostedDemo,
         serverMode,
+        visitorKeyIdleMinutes,
         demoCaps: {
           maxTurns: DEMO_EXECUTION.maxTurns,
           maxPopulation: DEMO_EXECUTION.maxPopulation,
           maxActiveDepartments: DEMO_EXECUTION.maxActiveDepartments,
+          ...(hostedDemo ? { maxActors: DEMO_EXECUTION.maxActors } : {}),
         },
+        ...(hostedDemo ? {
+          run: { minActors: MIN_SIMULATION_ACTORS, maxActors: MAX_SIMULATION_ACTORS, maxTurns: MAX_SIMULATION_TURNS },
+          batch: { maxConcurrency: defaultBatchConcurrency },
+        } : {}),
         memoryScenarios: [...(ownMemoryScenarios(req)?.keys() ?? [])],
         keys: {
           openai: !!env.OPENAI_API_KEY,
@@ -2954,6 +3164,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             deletePersistedCompiledScenario(scenarioDir, scenarioJson.id);
             compiledScenarioMeta.delete(scenarioJson.id);
             compiledBriefOwners.delete(scenarioJson.id);
+            privateCompiledIds.delete(scenarioJson.id);
             compiledEntryInfo.delete(scenarioJson.id);
             if (!switchable) {
               if (customScenarioCatalog.get(scenarioJson.id)?.source === 'compiled') customScenarioCatalog.delete(scenarioJson.id);
@@ -3076,63 +3287,77 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     if (req.url?.startsWith('/api/quickstart/') && req.method === 'POST') {
       try {
         const body = JSON.parse(await readBody(req, maxRequestBodyBytes));
+        if (body && typeof body === 'object' && refuseUnencryptedKeys(req, res, clientIpHeader !== null, body as Record<string, unknown>)) return;
         const quickstartVisitor = readVisitorId(req);
-        const quickstartDeps: QuickstartDeps = {
-          installCompiledScenario: (compiledFromSeed, seedText) => {
-            const seed = typeof seedText === 'string' && seedText.trim().length > 0
-              ? seedText.slice(0, 1000)
-              : null;
-            // The compile picks the id, and it never replaces a scenario
-            // that id already names (scenarioIdTaken): the compiled scenario
-            // lands under the next free id instead, `<id>-2`, `<id>-3`, with
-            // the id cut short where it must be so the whole stays within
-            // QUICKSTART_SCENARIO_ID_MAX, the longest id the page's next
-            // Quickstart calls take. The catalog's own entry for this very
-            // scenario (a second request for a compile that already landed)
-            // keeps its id.
-            let sc = compiledFromSeed;
-            if (customScenarioCatalog.get(sc.id)?.scenario === sc) return sc;
-            if (scenarioIdTaken(quickstartVisitor, sc.id)) {
-              const takenId = sc.id;
-              const withSuffix = (n: number): string => {
-                const tail = `-${n}`;
-                return `${takenId.slice(0, Math.max(0, QUICKSTART_SCENARIO_ID_MAX - tail.length))}${tail}`;
-              };
-              let suffix = 2;
-              while (scenarioIdTaken(quickstartVisitor, withSuffix(suffix))) suffix += 1;
-              sc = { ...sc, id: withSuffix(suffix) };
-            }
-            // Quickstart-compiled scenarios reuse the 'compiled' source
-            // tag; same post-compile semantics, no new source state
-            // required. Nothing becomes active for anyone: the visitor who
-            // compiled it gets it as their pick through pickHeaders on the
-            // answers they receive.
-            enterCatalog(sc.id, { scenario: sc, source: 'compiled' });
-            compiledEntryInfo.set(sc.id, {
-              enteredAt: Date.now(),
-              address: serverMode === 'hosted_demo' ? IpRateLimiter.getIp(req, clientIpHeader) : null,
-            });
-            makeRoomAfter(sc.id);
-            // Auto-persist to disk so the catalog survives server
-            // restarts. The hooks themselves are excluded (functions
-            // don't serialize); their sources are saved beside the
-            // scenario (`_persistHooks`), and boot rebuilds the hooks
-            // from them with no model call.
-            // Persistence metadata (compiledAt, truncated seedText)
-            // travels alongside the scenario for catalog rendering.
-            // Best-effort: filesystem failures stay silent so a read-
-            // only volume doesn't break the in-memory run.
-            //
-            // Mirror the EXACT meta block written to disk into the
-            // in-memory map so subsequent /scenarios responses agree
-            // with what a fresh restart would re-load. Re-deriving the
-            // timestamp here would drift by however long writeFileSync
-            // took to flush. A failed write still records the meta in
-            // memory, so /setup carries the brief into the run either way.
-            const persistResult = persistCompiledScenario(scenarioDir, sc, seed, keep);
-            compiledScenarioMeta.set(sc.id, persistResult?.meta ?? { compiledAt: new Date().toISOString(), seedText: seed });
+        const installCompiledScenario = (
+          compiledFromSeed: ScenarioPackage, seedText: string | undefined, readBeforeLoad: boolean,
+        ): ScenarioPackage => {
+          const seed = typeof seedText === 'string' && seedText.trim().length > 0
+            ? seedText.slice(0, 1000)
+            : null;
+          // The compile picks the id, and it never replaces a scenario
+          // that id already names (scenarioIdTaken): the compiled scenario
+          // lands under the next free id instead, `<id>-2`, `<id>-3`, with
+          // the id cut short where it must be so the whole stays within
+          // QUICKSTART_SCENARIO_ID_MAX, the longest id the page's next
+          // Quickstart calls take. The catalog's own entry for this very
+          // scenario (a second request for a compile that already landed)
+          // keeps its id.
+          let sc = compiledFromSeed;
+          if (customScenarioCatalog.get(sc.id)?.scenario === sc
+            && privateCompiledIds.has(sc.id) === readBeforeLoad
+            && (!readBeforeLoad || compiledBriefOwners.get(sc.id) === quickstartVisitor)) return sc;
+          if (scenarioIdTaken(quickstartVisitor, sc.id)) {
+            const takenId = sc.id;
+            const withSuffix = (n: number): string => {
+              const tail = `-${n}`;
+              return `${takenId.slice(0, Math.max(0, QUICKSTART_SCENARIO_ID_MAX - tail.length))}${tail}`;
+            };
+            let suffix = 2;
+            while (scenarioIdTaken(quickstartVisitor, withSuffix(suffix))) suffix += 1;
+            sc = { ...sc, id: withSuffix(suffix) };
+          }
+          // Quickstart-compiled scenarios reuse the 'compiled' source
+          // tag; same post-compile semantics, no new source state
+          // required. Only the legacy route updates the visitor's pick
+          // in the answer. The readable result waits for an explicit switch.
+          enterCatalog(sc.id, { scenario: sc, source: 'compiled' });
+          compiledEntryInfo.set(sc.id, {
+            enteredAt: Date.now(),
+            address: serverMode === 'hosted_demo' ? IpRateLimiter.getIp(req, clientIpHeader) : null,
+          });
+          compiledBriefOwners.set(sc.id, quickstartVisitor);
+          if (readBeforeLoad) privateCompiledIds.add(sc.id);
+          makeRoomAfter(sc.id);
+          if (readBeforeLoad) {
+            compiledScenarioMeta.set(sc.id, { compiledAt: new Date().toISOString(), seedText: seed });
             return sc;
-          },
+          }
+          // Auto-persist to disk so the catalog survives server
+          // restarts. The hooks themselves are excluded (functions
+          // don't serialize); their sources are saved beside the
+          // scenario (`_persistHooks`), and boot rebuilds the hooks
+          // from them with no model call.
+          // Persistence metadata (compiledAt, truncated seedText)
+          // travels alongside the scenario for catalog rendering.
+          // Best-effort: filesystem failures stay silent so a read-
+          // only volume doesn't break the in-memory run.
+          //
+          // Mirror the EXACT meta block written to disk into the
+          // in-memory map so subsequent /scenarios responses agree
+          // with what a fresh restart would re-load. Re-deriving the
+          // timestamp here would drift by however long writeFileSync
+          // took to flush. A failed write still records the meta in
+          // memory, so /setup carries the brief into the run either way.
+          const persistResult = persistCompiledScenario(scenarioDir, sc, seed, keep);
+          compiledScenarioMeta.set(sc.id, persistResult?.meta ?? { compiledAt: new Date().toISOString(), seedText: seed });
+          return sc;
+        };
+        const quickstartDeps: QuickstartDeps = {
+          compileVisitor: quickstartVisitor === ANONYMOUS_VISITOR ? undefined : quickstartVisitor,
+          storeReadableCompile: (scenario, seedText) => installCompiledScenario(scenario, seedText, true),
+          generateActorObject: options.generateActorObject,
+          installCompiledScenario: (scenario, seedText) => installCompiledScenario(scenario, seedText, false),
           getScenarioById: (id) => lookupScenario(req, id),
           pickHeaders: (id): Record<string, string> => {
             const cookie = pickCookie(id, pickCookieSecure);
@@ -3185,18 +3410,19 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           },
           getDigitalTwinWorld,
           ...(options.compileFromSeed ? { compileFn: options.compileFromSeed } : {}),
+          groundingOptions: options.quickstartGroundingOptions,
           outputDir: runsDir,
           // A digital-twin run is its caller's run, as a /setup run is: it
           // replaces their current run and leaves every other visitor's
           // alone, and it holds a capacity slot until `finish`. Its events go
           // through the broadcast bound to it, so a late event of a twin its
           // visitor has since replaced is discarded.
-          openRun: (scenario, runKey, calls) => {
+          openRun: (scenario, runKey, calls, costPreset) => {
             // A twin on the caller's own key skips the day limit, as a /setup
             // run on one does, so its address holds all but one of the run
             // slots; and it has no config to hold its keys, so the run keeps
             // them, in memory alone, for a chat that brings none.
-            const ownKeys = calls && !calls.hostPaid
+            const ownKeys = !calls.hostPaid
               ? {
                   provider: calls.provider,
                   ...(calls.apiKey ? { apiKey: calls.apiKey } : {}),
@@ -3209,6 +3435,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
               scenario,
               seedText: briefFor(scenario.id, req, compiledScenarioMeta.get(scenario.id)?.seedText) ?? null,
               config: null,
+              provenance: resolveRunProvenance({ ...calls, models: calls.runModels, costPreset }, env),
               runKey,
               ownKeyAddress: ownKeys ? IpRateLimiter.getIp(req, clientIpHeader) : null,
               ownKeys,
@@ -3232,18 +3459,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // simulating). A run of theirs in flight is left alone, and so is
         // every other visitor's run. Status polls are NOT a fresh-launch
         // event: they fire every 2s while a compile is in flight.
-        // The brief a compile installs is its visitor's (briefFor).
-        const installCompiled = quickstartDeps.installCompiledScenario;
-        quickstartDeps.installCompiledScenario = (scenario, seedText) => {
-          const installed: unknown = installCompiled(scenario, seedText);
-          const installedId = installed && typeof installed === 'object' && typeof (installed as { id?: unknown }).id === 'string'
-            ? (installed as { id: string }).id
-            : scenario.id;
-          compiledBriefOwners.set(installedId, readVisitorId(req));
-          return installed as ReturnType<typeof installCompiled>;
-        };
-        if (req.url === '/api/quickstart/compile-from-seed') {
-          const own = liveRuns.current(readVisitorId(req));
+        if (req.url === '/api/quickstart/compile-from-seed' && body?.readBeforeLoad !== true) {
+          const own = liveRuns.current(quickstartVisitor);
           if (own && !own.inFlight) liveRuns.clear(own, 'a new compile');
         }
         if (req.url === '/api/quickstart/fetch-seed') {
@@ -3251,10 +3468,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           return;
         }
         if (req.url === '/api/quickstart/compile-from-seed') {
+          sendPerVisitor(res);
           await handleCompileFromSeed(req, res, body, quickstartDeps);
           return;
         }
         if (req.url === '/api/quickstart/compile-from-seed/status') {
+          sendPerVisitor(res);
           await handleCompileFromSeedStatus(req, res, body, quickstartDeps);
           return;
         }
@@ -3295,6 +3514,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           apiKey: normalizeCredential(userApiKey),
           anthropicKey: normalizeCredential(userAnthropicKey),
         };
+        if (refuseUnencryptedKeys(req, res, clientIpHeader !== null, simulateCredentials)) return;
         const hasUserKeys = hasProviderCredentials(simulateCredentials);
         if (serverMode === 'hosted_demo' && !hasUserKeys && fromAnotherSite(req, allowedOrigins)) {
           writeCrossSiteRefusal(res);
@@ -3352,7 +3572,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           },
           runSimulation: async (leader, keyPersonnel, runOpts) => {
             const { runSimulation } = await import('../runtime/orchestrator/index.js');
-            return runSimulation(leader, keyPersonnel, { ...runOpts, outputDir: runsDir });
+            const actor = simulateRouting?.payer === 'host' && leader.instructions?.trim()
+              ? { ...leader, instructions: clipOrderText(leader.instructions) }
+              : leader;
+            return runSimulation(actor, keyPersonnel, { ...runOpts, outputDir: runsDir });
           },
         };
         await handleSimulate(req, res, body, deps, simulateCredentials, simulateRouting
@@ -3373,6 +3596,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       try {
         const body = JSON.parse(await readBody(req, maxRequestBodyBytes));
         const { scenario: scenarioJson, provider: requestedProvider, model: requestedModel, seedText, seedUrl, webSearch, maxSearches, apiKey, anthropicKey } = body;
+        if (refuseUnencryptedKeys(req, res, clientIpHeader !== null, { apiKey, anthropicKey })) return;
         if (!scenarioJson || typeof scenarioJson !== 'object') {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'scenario JSON object required' }));
@@ -3505,9 +3729,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // Force the cheapest class only when the host is billing
         // (hosted-demo mode + no session key). Local dev and BYO-key
         // paths honor the requested model.
-        const demoCompileModel = provider === 'anthropic' ? 'claude-haiku-4-5-20251001' : 'gpt-5.4-nano';
+        const demoCompileModel = provider === 'anthropic' ? 'claude-haiku-5-5' : 'gpt-5.4-nano';
         const model = !hostBilled
-          ? (requestedModel || (provider === 'anthropic' ? 'claude-sonnet-4-6' : 'gpt-5.4-mini'))
+          ? (requestedModel || (provider === 'anthropic' ? 'claude-sonnet-5-5' : 'gpt-5.4-mini'))
           : demoCompileModel;
 
         // SSE progress stream
@@ -3618,12 +3842,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     // refused. A caller with no run of their own clears nothing: the
     // anonymous run they may be watching is not theirs.
     if (req.url === '/clear' && req.method === 'POST') {
-      let body: { runKey?: unknown } = {};
+      let body: { runKey?: unknown; stop?: unknown } = {};
       try {
         const raw = await readBody(req, maxRequestBodyBytes);
         if (raw.trim()) {
           const parsed: unknown = JSON.parse(raw);
-          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) body = parsed as { runKey?: unknown };
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) body = parsed as { runKey?: unknown; stop?: unknown };
         }
       } catch (err) {
         if (err instanceof RequestBodyTooLargeError) {
@@ -3639,12 +3863,16 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         res.end(JSON.stringify(payload));
       };
       const named = typeof body.runKey === 'string' && body.runKey.length > 0 ? body.runKey : null;
+      if (body.stop === true && named === null) {
+        answer(400, { error: 'Stop requires a run key' });
+        return;
+      }
       if (named !== null && named !== own?.key) {
         const other = liveRuns.get(named);
         if (other && other.visitorId !== visitorId) {
           answer(403, { error: 'Not your run' });
         } else {
-          answer(200, { cleared: false, reason: 'not_current' });
+          answer(200, { cleared: false, reason: body.stop === true && !own ? 'no_run' : 'not_current' });
         }
         return;
       }
@@ -3652,8 +3880,26 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         answer(200, { cleared: false, reason: 'no_run' });
         return;
       }
+      if (body.stop === true && (own.ended || !own.inFlight)) {
+        answer(200, { cleared: false, reason: 'ended' });
+        return;
+      }
       liveRuns.clear(own);
       answer(200, { cleared: true, runKey: own.key });
+      return;
+    }
+
+    if (req.url === '/forget-keys' && req.method === 'POST') {
+      const visitorId = readVisitorId(req);
+      const run = visitorId === ANONYMOUS_VISITOR ? undefined : liveRuns.current(visitorId);
+      // The run their chats went to: their own, else on a local server the
+      // shared run they watch, whose agents go and which stays.
+      const chatRun = visitorId === ANONYMOUS_VISITOR ? undefined : liveRuns.watched(visitorId);
+      const runConfigsDropped = run && (run.config || run.ownKeys) ? 1 : 0;
+      const chatAgentsDropped = chatRun ? chatAgentPool?.clearPool(chatRun.key) ?? 0 : 0;
+      if (run) liveRuns.clear(run, 'keys_forgotten');
+      res.writeHead(200, { 'Content-Type': 'application/json', ...PER_VISITOR_HEADERS });
+      res.end(JSON.stringify({ runConfigsDropped, chatAgentsDropped }));
       return;
     }
 
@@ -3670,6 +3916,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       try {
         const parsed = JSON.parse(await readBody(req, maxRequestBodyBytes));
         const { agentId, message, history, apiKey, anthropicKey, runKey: chatRunKey, leader: chatLeader } = parsed;
+        if (refuseUnencryptedKeys(req, res, clientIpHeader !== null, { apiKey, anthropicKey })) return;
         if (!agentId || !message) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'agentId and message required' }));
@@ -3818,7 +4065,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         liveRuns.touch(chatRun);
 
         // Import chat agent system (lazy to avoid startup cost)
-        const chatAgents = await import('../runtime/agents/chat-agents.js');
+        const chatAgents = chatAgentPool ??= await import('../runtime/agents/chat-agents.js');
+        if (chatRun.dropped) {
+          res.writeHead(409, { 'Content-Type': 'application/json', ...corsHeaders });
+          res.end(JSON.stringify({ error: 'This run has been cleared.' }));
+          return;
+        }
         const { extractColonistMemories, extractColonistRoster, extractRunTurns } = chatAgents;
         const getOrCreateChatAgent = options.chatAgent ?? chatAgents.getOrCreateChatAgent;
 
@@ -3902,10 +4154,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         const provider = chatRouting
           ? chatRouting.provider
           : resolveProviderFromCredentials(chatRun.config?.provider, chatCredentials, envDefaultProvider);
-        const { session, isNew } = await getOrCreateChatAgent(profile, memories, {
+        const { session, isNew, release, model } = await getOrCreateChatAgent(profile, memories, {
           provider,
           apiKey: chatCredentials.apiKey,
           anthropicKey: chatCredentials.anthropicKey,
+          visitorKeyIdleMs: STALE_BUFFER_MS,
+          isRunDropped: () => chatRun.dropped,
           ...(chatRouting ? { stayOnProvider: true } : {}),
           settlementNoun: runLabels?.settlementNoun,
           populationNoun: runLabels?.populationNoun,
@@ -3919,7 +4173,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         });
 
         // Send message through the agent session (full history + memory + RAG automatic)
-        const result = await session.send(message);
+        const result = await session.send(message).finally(() => release?.());
+        const { model: responseModel, modelId } = result as { model?: unknown; modelId?: unknown };
+        const reportedModel = responseModel ?? modelId;
+        const chatModel = typeof reportedModel === 'string' && reportedModel.trim() ? reportedModel : model;
 
         // Surface per-turn token usage + cost so the dashboard footer
         // can fold chat spend into the run-total display. Without this,
@@ -3929,6 +4186,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json' });
         res.end(JSON.stringify({
           reply: result.text,
+          ...(chatModel ? { aiAuthorship: { model: chatModel, fields: ['reply'] } } : {}),
           colonist: profile.name,
           memorySeeded: memories.length,
           firstMessage: isNew,
@@ -3983,8 +4241,19 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         return;
       }
       const status = rateLimiter.check(clientIp);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ip: clientIp, ...status, resetAtISO: new Date(status.resetAt).toISOString() }));
+      const { remaining, limit, resetAt } = rateLimiter.checkCompile(clientIp);
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({
+        ip: clientIp,
+        ...status,
+        resetAtISO: new Date(status.resetAt).toISOString(),
+        ...(serverMode === 'hosted_demo' ? {
+          turns: DEMO_EXECUTION.maxTurns,
+          provider: DEMO_PROVIDER,
+          models: hostedRunModels(),
+          compile: { remaining, limit, resetAt },
+        } : {}),
+      }));
       return;
     }
 
@@ -4149,14 +4418,16 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       // Compiled-from-seed scenarios: drop disk file (best-effort) +
       // in-memory catalog + meta map. A visitor whose cookie still names
       // it reads as having no pick and gets the default, Mars Genesis.
-      const fileDeleted = deletePersistedCompiledScenario(scenarioDir, id);
+      const privateCompile = privateCompiledIds.delete(id);
+      if (privateCompile && entry) endFinishedJobsOf(entry.scenario);
+      const fileDeleted = !privateCompile && deletePersistedCompiledScenario(scenarioDir, id);
       const catalogDeleted = customScenarioCatalog.delete(id);
       const metaDeleted = compiledScenarioMeta.delete(id);
       compiledEntryInfo.delete(id);
       compiledBriefOwners.delete(id);
       groundingCitationsByScenarioId.delete(id);
       const memoryDeleted = dropFromMemory();
-      console.log(`[scenarios] admin deleted ${id} (file=${fileDeleted} catalog=${catalogDeleted} meta=${metaDeleted} memory=${memoryDeleted})`);
+      if (!privateCompile) console.log(`[scenarios] admin deleted ${id} (file=${fileDeleted} catalog=${catalogDeleted} meta=${metaDeleted} memory=${memoryDeleted})`);
       res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders });
       res.end(JSON.stringify({
         deleted: true,
@@ -4351,7 +4622,18 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       // was reads it, on the hosted demo.
       const hideBrief = briefHiddenFrom(session, req);
       void (async () => {
-        let prevTs = session.events[0]?.ts ?? 0;
+        const provenance = session.meta.provenance
+          ?? recordedRunProvenance(session.events.map(event => event.sse))
+          ?? makeRunProvenance({});
+        // The stream ends with `replay_done`: the saved run has played in
+        // whole, and the dashboard keeps it rather than taking the closed
+        // stream for a lost connection and reading the run again.
+        if (session.events.length === 0) {
+          res.end(`event: provenance\ndata: ${JSON.stringify({ provenance })}\n\n${REPLAY_DONE_FRAME}`);
+          return;
+        }
+        let first = true;
+        let prevTs = session.events[0].ts;
         for (const ev of session.events) {
           if (cancelled || res.destroyed) return;
           if (!isInstant) {
@@ -4364,12 +4646,15 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             // a reader that does not read holds a buffer's worth of the
             // session, never the whole of it.
             const frame = publicResultFrame(ev.sse);
-            if (!res.write(hideBrief ? withoutBrief(frame) : frame)) await waitForDrain(res);
+            const visible = hideBrief ? withoutBrief(frame) : frame;
+            const outgoing = first ? withRunProvenance(visible, provenance) : visible;
+            first = false;
+            if (!res.write(outgoing)) await waitForDrain(res);
           } catch {
             return;
           }
         }
-        try { res.end(); } catch { /* socket already closed */ }
+        try { res.end(REPLAY_DONE_FRAME); } catch { /* socket already closed */ }
       })();
       return;
     }
@@ -4416,6 +4701,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           actors?: unknown;
           forkFrom?: unknown;
         };
+        if (refuseUnencryptedKeys(req, res, clientIpHeader !== null, config)) return;
 
         // The run's scenario: the one the body names (Settings and the
         // re-run button at the top level, the Quickstart tab under
@@ -4458,7 +4744,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         /** Answers 429 and returns true when the caller's IP has used its runs of the day. */
         const overTheDay = (): boolean => {
           if (!rateLimiter || rateIp === null) return false;
-          const { allowed, limit } = rateLimiter.check(rateIp);
+          const { allowed, limit, resetAt } = rateLimiter.check(rateIp);
           if (allowed) return false;
           console.log(`  [rate-limit] /setup blocked (${limit}/${limit} used)`);
           res.writeHead(429, {
@@ -4471,6 +4757,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             error: `Rate limit exceeded. Maximum ${limit} simulations per day. Add your own API keys in Settings to remove this limit.`,
             limit,
             remaining: 0,
+            // When the day's count resets, as GET /rate-limit says it: the
+            // page keeps the refusal until a count for a later day has a run.
+            resetAt,
           }));
           return true;
         };
@@ -4496,7 +4785,15 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // person, so such a caller's run gets a visitor id of its own, sent
         // back as its cookie and in the answer (runVisitorFor).
         const { visitorId, setCookie: visitorSetCookie } = runVisitorFor(req);
-        let simConfig = normalizeSimulationConfig(config as SimulationSetupPayload, runScenario);
+        const setup = config as SimulationSetupPayload;
+        const useSiteBatch = hostedBatchConcurrency !== undefined &&
+          Array.isArray(setup.actors) && setup.actors.length > MIN_SIMULATION_ACTORS &&
+          setup.economics?.batchConcurrency == null &&
+          (setup.economics?.profileId ?? 'balanced') === 'balanced';
+        let simConfig = normalizeSimulationConfig(useSiteBatch ? {
+          ...setup,
+          economics: { ...setup.economics, batchConcurrency: hostedBatchConcurrency },
+        } : setup, runScenario);
 
         // Spec 2B: validate fork preconditions against the supplied
         // parent artifact before spinning up the orchestrator.
@@ -4677,16 +4974,28 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
 
         // startWithConfig opens the run with its active_scenario event, so a
         // page that connects later replays it too.
+        const payer = setupRouting?.payer === 'visitor' ||
+          (!setupRouting && apiKeyForProvider(launchConfig.provider, requestCredentials))
+          ? 'own' : setupRouting?.payer === 'host' ? 'host' : 'server';
         const launched = (() => {
           try {
+            const startingColony = !launchConfig.forkFrom && launchConfig.actors.length === 2
+              ? projectStartingColony(launchConfig, launchConfig.actors[0], runScenario, payer === 'host')
+              : undefined;
             return marsServer.startWithConfig(launchConfig, {
+              startingColony,
               scenario: runScenario,
               seedText: runScenarioSeedText,
               onArtifact: onArtifactPersist,
               visitorId,
               runKey: launchRunKey,
+              payer,
               ownKeyAddress: hasUserKeys ? IpRateLimiter.getIp(req, clientIpHeader) : null,
               searchEnv: isHostedDemo ? {} : undefined,
+              filledOrderCount: countMissingOrders(
+                setup.actors.slice(0, launchConfig.actors.length),
+                setupRouting?.payer === 'host' ? MAX_ORDER_CHARS : undefined,
+              ),
             });
           } catch (err) {
             if (err instanceof RunCapacityError) return err;
@@ -4740,12 +5049,6 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       } catch (error) {
         writeJsonError(res, error);
       }
-      return;
-    }
-
-    if (req.url === '/about') {
-      res.writeHead(302, { Location: '/sim?tab=about' });
-      res.end();
       return;
     }
 
@@ -4966,6 +5269,38 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     const hasViteBuild = existsSync(resolve(distDir, 'index.html'));
     const pathname = (req.url || '/').split('?')[0];
 
+    // The digest of the saved pair run the landing page replays, written by
+    // the dashboard's build (src/dashboard/vite.config.ts). A copy whose
+    // build holds none answers 404, and the page says no saved run ships.
+    if (pathname === '/landing-replay.json') {
+      const digestPath = resolve(distDir, 'landing-replay.json');
+      if (regularFileStat(digestPath)) {
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=300' });
+        res.end(readFileSync(digestPath));
+      } else {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('No saved run ships with this copy.');
+      }
+      return;
+    }
+
+    /**
+     * The visitor's state the header's status shows on the pages the server
+     * writes whole (the landing page and the API docs): a server on its own
+     * keys says so; the hosted demo says how many free runs the visitor's
+     * address has left today, without spending one. A key the visitor saved
+     * in the browser pays first, as on the dashboard
+     * (src/dashboard/src/components/layout/visitorState.ts); the server
+     * cannot read it, so the header reads it in the page and shows
+     * OWN_KEYS (assets/site-header.js, hasSavedProviderKey).
+     */
+    const headerState = (request: IncomingMessage): SiteHeaderState | null => {
+      if (serverMode !== 'hosted_demo') return SERVER_KEYS;
+      if (!rateLimiter) return null;
+      const { remaining } = rateLimiter.check(IpRateLimiter.getIp(request, clientIpHeader));
+      return remaining === 0 ? NO_FREE_RUNS : freeRuns(remaining);
+    };
+
     // Landing page at /
     if (pathname === '/' || pathname === '/index.html') {
       const landingPath = resolve(__dirname, '../dashboard/landing.html');
@@ -4976,14 +5311,63 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // (`0.1.0` lingered in the HTML long after we shipped 0.4.x).
         // The placeholder is what lives on disk; we swap it per-request
         // since it's a one-line string replace on a cached template.
+        // The Run key says what a run costs and how long it takes: on the
+        // hosted demo a free run on the host's keys, elsewhere a run on this
+        // server's own keys. The replay's link opens the run the build's
+        // digest names when this server holds that saved session, and says
+        // so; otherwise it says it opens the demo.
+        const freeRun = freeRunMinutes();
+        const runHref = await landingRunHref(distDir, savedSessionIds);
+        const runWords = runHref === '/sim' ? 'Open the demo' : 'Open this run in the demo';
+        const keyLine = serverMode === 'hosted_demo' ? `A free run, about ${freeRun.written} minutes` : 'Runs on this server’s API keys.';
+        const keySpoken = serverMode === 'hosted_demo' ? `a free run, about ${freeRun.spoken} minutes` : 'runs on this server’s API keys';
+        // The one header of every page, with the visitor's free-run state
+        // read as the dashboard reads it.
+        const header = siteHeaderHtml({ page: 'landing', status: headerState(req) });
         const page = readFileSync(landingPath, 'utf-8').replace(
           /__PARACOSM_VERSION__/g,
           PARACOSM_VERSION,
-        );
+        ).replaceAll('__SITE_LOOK__', () => siteLookScript('landing'))
+          .replaceAll('__SITE_SKIP__', () => siteSkipHtml('lp-title'))
+          .replaceAll('__SITE_HEADER__', () => header)
+          .replaceAll('__SITE_FOOTER__', () => siteFooterHtml('landing'))
+          .replaceAll('__VISITOR_KEY_IDLE_MINUTES__', String(visitorKeyIdleMinutes))
+          .replaceAll('__LANDING_RUN_HREF__', runHref)
+          .replaceAll('__LANDING_RUN_WORDS__', runWords)
+          .replaceAll('__LANDING_KEY_LINE__', keyLine)
+          .replaceAll('__LANDING_KEY_SPOKEN__', keySpoken);
         res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-cache' });
         res.end(siteAnalytics ? withSiteAnalytics(page, analyticsPage(req)) : page);
         return;
       }
+    }
+
+    // The About, FAQ and Contact pages (src/server/site-pages.ts), in the
+    // landing page's look under the one header and over the landing page's
+    // foot. The FAQ page reads its questions from the landing page's source.
+    // An address with a trailing slash answers a permanent redirect to the
+    // page's own address, read from the pages' table: nothing of the request
+    // goes into it. The pages take no query.
+    const slashed = pathname.length > 1 && pathname.endsWith('/') ? sitePageAt(pathname.slice(0, -1)) : null;
+    if (slashed) {
+      res.writeHead(301, { Location: SITE_PAGE_PATHS[slashed] });
+      res.end();
+      return;
+    }
+    const sitePage = sitePageAt(pathname);
+    if (sitePage) {
+      // Only the FAQ page reads the landing page (for its questions); About and Contact skip the read.
+      const landingPath = resolve(__dirname, '../dashboard/landing.html');
+      const markup = sitePageHtml(sitePage, {
+        version: PARACOSM_VERSION,
+        status: headerState(req),
+        landingHtml: sitePage === 'faq' && existsSync(landingPath) ? readFileSync(landingPath, 'utf-8') : null,
+        keyIdleMinutes: visitorKeyIdleMinutes,
+        hostedDemo: serverMode === 'hosted_demo',
+      });
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.end(markup);
+      return;
     }
 
     // API docs (TypeDoc generated). Only /docs and paths under /docs/ reach
@@ -5058,107 +5442,43 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             html = html.replace(/src="\.\.\/media\//g, 'src="/docs/media/');
             html = html.replace(/href="media\//g, 'href="/docs/media/');
             html = html.replace(/src="media\//g, 'src="/docs/media/');
+            // A code sample takes focus, by keyboard or by a tap, so its Copy
+            // key shows while it is pointed at or holds focus (the docs' theme).
+            html = html.replace(/<pre((?:\s[^>]*)?)>(?=\s*<code)/g, (whole: string, attrs: string) => (
+              /\stabindex=/.test(attrs) ? whole : `<pre${attrs} tabindex="0">`
+            ));
             // TypeDoc toolbar + page title hidden via CSS (kept in DOM so JS doesn't crash)
             // Add our CSS override + fonts + favicon + inline mobile styles
             html = html.replace('</head>',
-              `<link rel="icon" href="/favicon.png" sizes="32x32"><link rel="icon" type="image/svg+xml" href="/icon.svg"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link href="/brand/fonts/fonts.css" rel="stylesheet"><link rel="stylesheet" href="/docs/assets/paracosm-override.css">
+              `<link rel="icon" href="/favicon.png" sizes="32x32"><link rel="icon" type="image/svg+xml" href="/icon.svg"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link href="/brand/fonts/fonts.css" rel="stylesheet"><link rel="stylesheet" href="/docs/assets/paracosm-override.css"><link rel="stylesheet" href="/brand/site-header.css?v=${PARACOSM_VERSION}">
+${siteLookScript('docs')}
 <style>
-/* Hamburger button (hidden on desktop) */
-.pdh-hamburger{display:none;background:none;border:1px solid var(--color-text-aside);border-radius:6px;width:32px;height:32px;cursor:pointer;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:7px;flex-shrink:0;opacity:.6;transition:opacity .2s}
-.pdh-hamburger:hover{opacity:1}
-.pdh-hamburger span{display:block;width:16px;height:2px;background:var(--color-text);border-radius:1px;transition:transform .25s,opacity .25s}
-.pdh-hamburger.open span:nth-child(1){transform:translateY(6px) rotate(45deg)}
-.pdh-hamburger.open span:nth-child(2){opacity:0}
-.pdh-hamburger.open span:nth-child(3){transform:translateY(-6px) rotate(-45deg)}
-/* Mobile nav dropdown (site links, not API sidebar) */
-.pdh-mobile-nav{display:none;position:fixed;top:44px;left:0;right:0;z-index:99999;background:var(--color-background);border-bottom:1px solid var(--color-background-active);padding:8px 16px;flex-direction:column;gap:0}
-.pdh-mobile-nav.open{display:flex}
-.pdh-mobile-nav a{display:block;padding:12px 8px;font-size:15px;font-weight:500;color:var(--color-text-aside);text-decoration:none;border-bottom:1px solid var(--color-background-active);font-family:'Inter',system-ui,sans-serif}
-.pdh-mobile-nav a:last-child{border-bottom:none}
-.pdh-mobile-nav a:hover{color:var(--color-text)}
 @media(max-width:1100px){
   header.tsd-page-toolbar{height:0!important;overflow:hidden!important;visibility:hidden!important;padding:0!important;margin:0!important;border:none!important}
   .container-main{display:block!important;grid-template-columns:none!important}
   .col-sidebar{display:none!important}
-  .pdh-hamburger{display:flex}
-  .pdh-right a,.pdh-right .pdh-search{display:none!important}
-}
-/* Below 600px the AGENTOS tag, separator, and "API Reference vX" text
- * all squeeze between the brand and the theme/hamburger buttons,
- * forcing the version label to wrap onto 3 lines. The user is already
- * on /docs at that point so the breadcrumb is redundant — drop it. */
-@media(max-width:600px){
-  .pdh-tag,.pdh-sep,.pdh-current{display:none!important}
 }
 </style></head>`
             );
             // Inject nav header after <body>
             html = html.replace(/<body[^>]*>/, `$&
-<div class="paracosm-docs-header">
-  <div class="pdh-left">
-    <a href="/" style="display:flex;align-items:center;text-decoration:none" aria-label="Paracosm home">
-      <svg class="pdh-logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="22" height="22" style="margin-right:8px;flex-shrink:0;display:block" role="img" aria-label="Paracosm"><line x1="32" y1="32" x2="37.63" y2="10.98" stroke="var(--pc-line)" stroke-width="1.6" opacity=".5"/><line x1="32" y1="32" x2="53.02" y2="26.37" stroke="var(--pc-line)" stroke-width="1.6" opacity=".5"/><line x1="32" y1="32" x2="47.39" y2="47.39" stroke="var(--pc-line)" stroke-width="1.6" opacity=".5"/><line x1="32" y1="32" x2="26.37" y2="53.02" stroke="var(--pc-line)" stroke-width="1.6" opacity=".5"/><line x1="32" y1="32" x2="10.98" y2="37.63" stroke="var(--pc-line)" stroke-width="1.6" opacity=".5"/><line x1="32" y1="32" x2="16.61" y2="16.61" stroke="var(--pc-line)" stroke-width="1.6" opacity=".5"/><line x1="37.63" y1="10.98" x2="47.39" y2="47.39" stroke="var(--pc-line)" stroke-width="1.1" opacity=".18"/><line x1="53.02" y1="26.37" x2="26.37" y2="53.02" stroke="var(--pc-line)" stroke-width="1.1" opacity=".18"/><line x1="47.39" y1="47.39" x2="10.98" y2="37.63" stroke="var(--pc-line)" stroke-width="1.1" opacity=".18"/><line x1="26.37" y1="53.02" x2="16.61" y2="16.61" stroke="var(--pc-line)" stroke-width="1.1" opacity=".18"/><line x1="10.98" y1="37.63" x2="37.63" y2="10.98" stroke="var(--pc-line)" stroke-width="1.1" opacity=".18"/><line x1="16.61" y1="16.61" x2="53.02" y2="26.37" stroke="var(--pc-line)" stroke-width="1.1" opacity=".18"/><circle cx="32" cy="32" r="9.2" fill="var(--pc-amber)" opacity=".08"/><circle cx="32" cy="32" r="5.12" fill="var(--pc-amber)"/><circle cx="37.63" cy="10.98" r="3.52" fill="var(--pc-rust)"/><circle cx="53.02" cy="26.37" r="3.52" fill="var(--pc-amber)"/><circle cx="47.39" cy="47.39" r="3.52" fill="var(--pc-teal)"/><circle cx="26.37" cy="53.02" r="3.52" fill="var(--pc-rust)"/><circle cx="10.98" cy="37.63" r="3.52" fill="var(--pc-teal)"/><circle cx="16.61" cy="16.61" r="3.52" fill="var(--pc-amber)"/></svg>
-      <span class="pdh-brand">PARA<span style="color:#e8b44a">COSM</span></span>
-    </a>
-    <a href="https://agentos.sh/en" target="_blank" rel="noopener" class="pdh-tag">AGENTOS</a>
-    <span class="pdh-sep">|</span>
-    <span class="pdh-current">API Reference v${PARACOSM_VERSION}</span>
-  </div>
-  <div class="pdh-right">
-    <a href="/">Home</a>
-    <a href="/sim">Simulation</a>
-    <a href="/docs">API Docs</a>
-    <a href="https://github.com/framerslab/paracosm" target="_blank" rel="noopener">GitHub</a>
-    <a href="https://www.npmjs.com/package/paracosm" target="_blank" rel="noopener">npm</a>
-    <button class="pdh-search" onclick="document.getElementById('tsd-search-trigger')?.click()" aria-label="Search docs"><svg width="14" height="14" viewBox="0 0 16 16" fill="none"><circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.5"/><line x1="11" y1="11" x2="15" y2="15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
-    <button class="pdh-theme" id="pdh-theme-toggle" aria-label="Toggle theme"></button>
-    <button class="pdh-hamburger" id="pdh-hamburger" aria-label="Toggle menu"><span></span><span></span><span></span></button>
-  </div>
+${siteSkipHtml('sh-page')}${siteHeaderHtml({ page: 'docs', status: headerState(req) })}
+<div class="pdh-first" id="sh-page" tabindex="-1">
+  <span class="pdh-current">API reference v${PARACOSM_VERSION}</span>
+  <button type="button" class="pdh-search" aria-label="Search the docs" onclick="document.getElementById('tsd-search-trigger')?.click()"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.5"/><line x1="11" y1="11" x2="15" y2="15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span>Search</span></button>
 </div>
-<div class="pdh-mobile-nav" id="pdh-mobile-nav">
-  <a href="/">Home</a>
-  <a href="/sim">Simulation</a>
-  <a href="/docs">API Docs</a>
-  <a href="https://github.com/framerslab/paracosm" target="_blank" rel="noopener">GitHub</a>
-  <a href="https://www.npmjs.com/package/paracosm" target="_blank" rel="noopener">npm</a>
-  <a href="https://agentos.sh/en" target="_blank" rel="noopener">AgentOS</a>
-  <a href="https://wilds.ai/discord" target="_blank" rel="noopener">Discord</a>
-</div>
+<script type="module">
+import { mountSiteHeader } from '/brand/site-header.js?v=${PARACOSM_VERSION}';
+const bar = document.querySelector('.sh-bar');
+if (bar) mountSiteHeader(bar);
+</script>
 <script>
 (function(){
   // Search: intercept showModal -> show() so CSS can position it as popover
   var d=document.getElementById('tsd-search');
   if(d){
-    d.showModal=function(){d.show();d.style.position='fixed';d.style.top='54px';d.style.right='24px';d.style.left='auto';d.style.bottom='auto';d.style.width='420px';d.style.maxWidth='calc(100vw - 48px)';d.style.maxHeight='480px';d.style.margin='0';d.style.borderRadius='8px';d.style.boxShadow='0 12px 40px rgba(0,0,0,.5)';d.style.zIndex='99999';var i=d.querySelector('input');if(i)i.focus();};
+    d.showModal=function(){var b=document.querySelector('.sh-bar');d.show();d.style.position='fixed';d.style.top=Math.round((b?b.getBoundingClientRect().bottom:56)+8)+'px';d.style.right='24px';d.style.left='auto';d.style.bottom='auto';d.style.width='420px';d.style.maxWidth='calc(100vw - 48px)';d.style.maxHeight='480px';d.style.margin='0';d.style.borderRadius='8px';d.style.boxShadow='0 12px 40px rgba(0,0,0,.5)';d.style.zIndex='99999';var i=d.querySelector('input');if(i)i.focus();};
     document.addEventListener('click',function(e){if(d.open&&!d.contains(e.target)&&!e.target.closest('.pdh-search'))d.close();});
-  }
-  // Theme toggle
-  var btn=document.getElementById('pdh-theme-toggle');
-  if(btn){
-    function applyTheme(t){
-      document.documentElement.dataset.theme=t;
-      localStorage.setItem('tsd-theme',t);
-      btn.textContent=t==='dark'?'\\u2600':'\\u263D';
-    }
-    var saved=localStorage.getItem('tsd-theme')||'os';
-    if(saved==='os') saved=window.matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';
-    applyTheme(saved);
-    btn.addEventListener('click',function(){
-      var next=document.documentElement.dataset.theme==='dark'?'light':'dark';
-      applyTheme(next);
-    });
-  }
-  // Hamburger: toggle mobile nav dropdown
-  var hb=document.getElementById('pdh-hamburger');
-  var mn=document.getElementById('pdh-mobile-nav');
-  if(hb&&mn){
-    hb.addEventListener('click',function(){
-      hb.classList.toggle('open');
-      mn.classList.toggle('open');
-    });
-    mn.querySelectorAll('a').forEach(function(a){
-      a.addEventListener('click',function(){hb.classList.remove('open');mn.classList.remove('open');});
-    });
   }
   // a11y: typedoc renders <details><summary><a>...</a></summary></details>
   // for module accordion entries in the left nav. axe flags this as
@@ -5198,13 +5518,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
               `<div class="paracosm-docs-footer">
   <div class="pdf-links">
     <a href="https://agentos.sh/en">agentos.sh</a>
+    <a href="https://wilds.ai/discord">Discord</a>
     <a href="https://github.com/framerslab/paracosm">GitHub</a>
     <a href="https://www.npmjs.com/package/paracosm">npm</a>
     <a href="https://frame.dev">Frame.dev</a>
     <a href="https://frame.dev">Frame</a>
     <a href="/#privacy">Privacy</a>${siteAnalytics ? '\n    <button type="button" class="pdf-consent" data-consent-open hidden>Analytics choices</button>' : ''}
   </div>
-  <span><span style="font-family:'JetBrains Mono','SF Mono',Menlo,monospace;font-weight:700;letter-spacing:.08em;font-size:10px">PARA<span style="color:#e8b44a">COSM</span></span> &middot; Apache-2.0 &middot; <a href="https://frame.dev">Frame.dev</a></span>
+  <span><span style="font-family:'JetBrains Mono','SF Mono',Menlo,monospace;font-weight:700;letter-spacing:.08em">PARA<span style="color:#e8b44a">COSM</span></span> &middot; Apache-2.0 &middot; <a href="https://frame.dev">Frame.dev</a></span>
 </div></body>`);
             res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-cache' });
             res.end(siteAnalytics ? withSiteAnalytics(html, analyticsPage(req)) : html);
@@ -5318,6 +5639,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   // pending writes (flushed, so a restart reads every run back) and timers.
   (server as Server).on('close', () => {
     clearInterval(importCleanupTimer);
+    promptReadLimit.close();
     if (rateLimiter) rateLimiter.destroy();
     linkRetriesStopped = true;
     for (const timer of linkRetryTimers) clearTimeout(timer);
@@ -5352,15 +5674,21 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       const run = liveRuns.open({
         visitorId,
         runKey: hooks?.runKey,
+        payer: hooks?.payer,
+        startingColony: hooks?.startingColony,
+        headerMetrics: !config.forkFrom && config.actors.length === 2 ? projectHeaderMetrics(runScenario) : undefined,
         ownKeyAddress: hooks?.ownKeyAddress ?? null,
         kind: config.forkFrom ? 'fork' : config.actors.length >= 3 ? 'batch' : 'pair',
         scenario: runScenario,
         seedText: hooks?.seedText ?? null,
         config,
+        provenance: resolveRunProvenance(config, env),
         forkedFrom: config.forkFrom
           ? { parentRunId: config.forkFrom.parentArtifact.metadata.runId, atTurn: config.forkFrom.atTurn }
           : null,
       });
+      const filledOrderCount = hooks?.filledOrderCount ?? 0;
+      if (filledOrderCount > 0) console.log(`[orders] filled empty instructions for ${filledOrderCount} leader(s)`);
       // The run writes to its own buffer and viewers. Once its visitor has
       // replaced or cleared it, its last events and its end go nowhere.
       const runBroadcast = liveRuns.broadcastFor(run);

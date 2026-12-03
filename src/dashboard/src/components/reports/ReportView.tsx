@@ -1,4 +1,5 @@
-import { useMemo, useEffect, useRef, useState, useCallback, type CSSProperties, type ReactNode } from 'react';
+import { AiWritten, isAiWritten, isAiWrittenPassage } from '../shared/AiWritten';
+import { useMemo, useEffect, useId, useRef, useState, useCallback, type CSSProperties, type ReactNode } from 'react';
 import type { GameState } from '../../hooks/useGameState';
 import { useCitationContext } from '../../hooks/useCitationRegistry';
 import { useToolContext } from '../../hooks/useToolRegistry';
@@ -6,7 +7,8 @@ import { useBranchesContext } from '../branches/BranchesContext';
 import { useDashboardNavigation, useRunStart, useScenarioContext, useScenarioReady } from '../../App';
 import { useScenarioLabels } from '../../hooks/useScenarioLabels';
 import { ForkModal, type ForkConfirmPayload } from './ForkModal';
-import { canForkAtTurn, forkFinalTurn, forkParentForPost } from './ForkModal.helpers';
+import { canForkAtTurn, forkFinalTurn, forkParentForPost, forkRunLimits } from './ForkModal.helpers';
+import { useServerFactsIfProvided } from '../quickstart/first-screen/useServerFacts';
 import forkStyles from './ForkModal.module.scss';
 import { Badge } from '../shared/Badge';
 import { CitationPills } from '../shared/CitationPills';
@@ -31,6 +33,7 @@ import { MetricSparklines } from './MetricSparklines';
 import { ReportSideNav, type SideNavItem } from './ReportSideNav';
 import { collectMetricSeries, collectMetricSeriesCohort, collectRunStripData } from './reports-shared';
 import { getActorColorVar } from '../../hooks/useGameState';
+import { EmptyTab } from '../layout/EmptyTab';
 import styles from './ReportView.module.scss';
 import { emitLaunched } from '../../scenario-sync';
 
@@ -74,10 +77,12 @@ interface EventBlock {
   emergent?: boolean;
   description?: string;
   decision?: string;
+  decisionAuthorship?: { aiWrittenFields?: unknown };
+  eventAuthorship?: { aiWrittenFields?: unknown };
   rationale?: string;
   policies?: string[];
   outcome?: string;
-  depts: Record<string, { summary: string; tools: number; citations: number; citationList: Array<{ text: string; url: string; doi?: string }> }>;
+  depts: Record<string, { summary: string; aiWrittenFields?: unknown; tools: number; citations: number; citationList: Array<{ text: string; url: string; doi?: string }> }>;
 }
 
 interface TurnData {
@@ -116,7 +121,7 @@ function buildSideTurnMap(
 ): Map<number, TurnData> {
   const map = new Map<number, TurnData>();
   if (!events) return map;
-  const pending = new Map<number, { decision: string; rationale: string; policies: string[] }>();
+  const pending = new Map<number, { decision: string; rationale: string; policies: string[]; aiWrittenFields?: unknown }>();
   for (const evt of events) {
     const turn = evt.turn;
     // Reject only events with no turn assignment. Falsy `!turn` would
@@ -145,6 +150,7 @@ function buildSideTurnMap(
     if (evt.type === 'event_start') {
       const block = getEventBlock(t, eventIndex, totalEvents);
       block.title = evt.data?.title as string | undefined;
+      block.eventAuthorship = { aiWrittenFields: evt.data?.aiWrittenFields };
       block.category = evt.data?.category as string | undefined;
       block.emergent = evt.data?.emergent as boolean | undefined;
       block.description = (evt.data?.description as string) || (evt.data?.turnSummary as string) || '';
@@ -153,6 +159,7 @@ function buildSideTurnMap(
       pending.set(eventIndex, {
         decision: String(evt.data?.decision || ''),
         rationale: String(evt.data?.rationale || ''),
+        aiWrittenFields: evt.data?.aiWrittenFields,
         policies: Array.isArray(evt.data?.selectedPolicies)
           ? (evt.data.selectedPolicies as unknown[]).map(p => typeof p === 'string' ? p : JSON.stringify(p))
           : [],
@@ -166,6 +173,12 @@ function buildSideTurnMap(
         block.decision = p.decision;
         block.rationale = p.rationale;
         block.policies = p.policies;
+        block.decisionAuthorship = p;
+      } else if (evt.data?._decision) {
+        block.decision = String(evt.data._decision);
+        block.rationale = String(evt.data._rationale || '');
+        block.policies = (evt.data._policies as string[]) || [];
+        block.decisionAuthorship = { aiWrittenFields: evt.data.aiWrittenFields };
         pending.delete(eventIndex);
       }
     }
@@ -176,6 +189,7 @@ function buildSideTurnMap(
         const filtered = (evt.data?._filteredTools as Array<Record<string, unknown>>) || [];
         const approvedCount = filtered.filter((tool) => tool?.approved !== false).length;
         block.depts[dept] = {
+          aiWrittenFields: evt.data?.aiWrittenFields,
           summary: (evt.data?.summary as string) || '',
           tools: approvedCount,
           citations: Number(evt.data?.citations ?? 0),
@@ -198,6 +212,21 @@ function toneColor(tone: 'pos' | 'neg' | 'neutral' | undefined): string {
 }
 
 export function ReportView({ state, verdict, shownRun, reportSections }: ReportViewProps) {
+  const focusedTurn = useRef<string | null>(null);
+  // Tail-to-bottom: auto-scroll on new turns only when the user is
+  // already near the bottom. Releases as soon as they scroll up to
+  // read an earlier turn, or when the address opens one.
+  const pinnedRef = useRef(true);
+  useEffect(() => {
+    const hash = window.location.hash.slice(1);
+    if (!/^turn-\d+$/.test(hash) || focusedTurn.current === hash) return;
+    const section = document.getElementById(hash);
+    if (!section) return;
+    focusedTurn.current = hash;
+    pinnedRef.current = false;
+    section.focus();
+    section.scrollIntoView({ block: 'start' });
+  }, [state]);
   const citationRegistry = useCitationContext();
   const toolRegistry = useToolContext();
   // User's expand/collapse preference for References + Toolbox in this tab,
@@ -223,15 +252,38 @@ export function ReportView({ state, verdict, shownRun, reportSections }: ReportV
   // is not forked from this page: its fork would never show here.
   const parentScenario = parentArtifact?.metadata?.scenario;
   const parentInOtherScenario = typeof parentScenario?.id === 'string' && parentScenario.id !== pageScenario.id;
-  const canFork = useCallback(
-    (turnNum: number): boolean => {
-      if (!parentArtifact) return false;
-      if (state.isRunning) return false;
-      if (!pageScenarioReady || parentInOtherScenario) return false;
-      // No fork at the final turn: nothing is left to run after it.
-      return canForkAtTurn(parentArtifact, turnNum);
-    },
-    [parentArtifact, state.isRunning, pageScenarioReady, parentInOtherScenario],
+  // The fork posts no provider key, so on the hosted demo it runs on the
+  // host's keys under the demo caps (forkRunLimits).
+  const serverFacts = useServerFactsIfProvided();
+  const forkServer = serverFacts?.adminConfig;
+  const forkLimitsKnown = forkServer?.status === 'ready' && (
+    forkServer.hostedDemo === false || (forkServer.hostedDemo === true && forkServer.demoCaps?.maxTurns !== undefined)
+  );
+  const forkLimits = parentArtifact && forkLimitsKnown ? forkRunLimits(parentArtifact, forkServer) : undefined;
+  const forkLimitsMessage = forkLimitsKnown ? undefined : forkServer?.status === 'loading'
+    ? "Checking this demo's limits."
+    : forkServer?.status === 'error' ? "Couldn't check this demo's limits. Retrying."
+      : "Couldn't check this demo's limits. Reload the page to retry.";
+  const forkLimitsMessageId = useId();
+  const showsForkControl = (turnNum: number) => Boolean(
+    parentArtifact && !state.isRunning && pageScenarioReady && !parentInOtherScenario
+    && canForkAtTurn(parentArtifact, turnNum, forkLimitsKnown ? forkServer : undefined),
+  );
+  const renderForkButton = (turnNum: number) => showsForkControl(turnNum) && (
+    <button
+      type="button"
+      className={forkStyles.forkButton}
+      disabled={!forkLimits}
+      aria-describedby={forkLimitsMessage ? forkLimitsMessageId : undefined}
+      aria-label={`Fork at ${labels.time} ${turnNum}`}
+      onClick={() => {
+        if (!forkLimits) return;
+        serverFacts?.refreshAdminConfig();
+        setForkModalAtTurn(turnNum);
+      }}
+    >
+      &#x21B3; Fork at {labels.Time} {turnNum}
+    </button>
   );
   const handleForkConfirm = useCallback(
     async (payload: ForkConfirmPayload) => {
@@ -271,10 +323,10 @@ export function ReportView({ state, verdict, shownRun, reportSections }: ReportV
           });
           return;
         }
-        const launched = (await res.json().catch(() => ({}))) as { visitorId?: string };
+        const launched = (await res.json().catch(() => ({}))) as { visitorId?: string; runKey?: string };
+        // The fork opens under its own key, including when launched from playback.
+        runStart(typeof launched.runKey === 'string' ? launched.runKey : undefined);
         emitLaunched(window, launched.visitorId);
-        // The server took the fork: it replaces the Digital Twin views.
-        runStart();
         // Branches is a sub-tab of Studio after the merge.
         navigate('studio');
       } catch (err) {
@@ -441,10 +493,6 @@ export function ReportView({ state, verdict, shownRun, reportSections }: ReportV
   // React throws #310 ("rendered more hooks than during the previous
   // render") when the empty-state early-return branch stops taking.
   const scrollRef = useRef<HTMLDivElement>(null);
-  // Tail-to-bottom: auto-scroll on new turns only when the user is
-  // already near the bottom. Releases as soon as they scroll up to
-  // read an earlier turn.
-  const pinnedRef = useRef(true);
   const onScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
@@ -474,13 +522,7 @@ export function ReportView({ state, verdict, shownRun, reportSections }: ReportV
         </div>
       );
     }
-    return (
-      <div className={styles.empty}>
-        <div className={styles.emptyMsg}>
-          Run a simulation first to see the report.
-        </div>
-      </div>
-    );
+    return <EmptyTab kind="reports" />;
   }
 
   return (
@@ -548,7 +590,7 @@ export function ReportView({ state, verdict, shownRun, reportSections }: ReportV
                   Run {turnCount} turn{turnCount === 1 ? '' : 's'} — verdict pending
                 </span>
               ) : null}
-              {headline && <span className={styles.tldrSub}>{headline}</span>}
+              {headline && <AiWritten className={styles.tldrSub} authored>{headline}</AiWritten>}
             </div>
             <div className={styles.tldrStats}>
               {stats.map(s => (
@@ -743,6 +785,9 @@ export function ReportView({ state, verdict, shownRun, reportSections }: ReportV
         />
       )}
 
+      {forkLimitsMessage && (isNActor ? nActorTurnList : turns).some(([turnNum]) => showsForkControl(turnNum)) && (
+        <p id={forkLimitsMessageId} role="status" className={styles.forkNotice}>{forkLimitsMessage}</p>
+      )}
       {/* Turn-by-turn: split rendering between pair-mode (N=2) and the
           N-actor horizontally-scrolling view (N>=3). Pair mode keeps
           the rich DiffBadge + TurnSharedFooter layout the dashboard has
@@ -768,6 +813,7 @@ export function ReportView({ state, verdict, shownRun, reportSections }: ReportV
           <section
             key={turnNum}
             id={`turn-${turnNum}`}
+            tabIndex={-1}
             className={[styles.turnSection, diverged ? styles.diverged : ''].filter(Boolean).join(' ')}
           >
             <div className={styles.turnHeader}>
@@ -781,16 +827,7 @@ export function ReportView({ state, verdict, shownRun, reportSections }: ReportV
                 <span className={[styles.divergenceFlag, diverged ? styles.diverged : ''].filter(Boolean).join(' ')}>
                   {diverged ? 'DIVERGENT' : 'SHARED'}
                 </span>
-                {canFork(turnNum) && (
-                  <button
-                    type="button"
-                    className={forkStyles.forkButton}
-                    onClick={() => setForkModalAtTurn(turnNum)}
-                    aria-label={`Fork at ${labels.time} ${turnNum}`}
-                  >
-                    &#x21B3; Fork at {labels.Time} {turnNum}
-                  </button>
-                )}
+                {renderForkButton(turnNum)}
               </div>
             </div>
 
@@ -839,6 +876,7 @@ export function ReportView({ state, verdict, shownRun, reportSections }: ReportV
           <section
             key={turnNum}
             id={`turn-${turnNum}`}
+            tabIndex={-1}
             className={[styles.turnSection, diverged ? styles.diverged : ''].filter(Boolean).join(' ')}
           >
             <div className={styles.turnHeader}>
@@ -852,16 +890,7 @@ export function ReportView({ state, verdict, shownRun, reportSections }: ReportV
                 <span className={[styles.divergenceFlag, diverged ? styles.diverged : ''].filter(Boolean).join(' ')}>
                   {diverged ? 'DIVERGENT' : 'SHARED'}
                 </span>
-                {canFork(turnNum) && (
-                  <button
-                    type="button"
-                    className={forkStyles.forkButton}
-                    onClick={() => setForkModalAtTurn(turnNum)}
-                    aria-label={`Fork at ${labels.time} ${turnNum}`}
-                  >
-                    &#x21B3; Fork at {labels.Time} {turnNum}
-                  </button>
-                )}
+                {renderForkButton(turnNum)}
               </div>
             </div>
 
@@ -1009,7 +1038,9 @@ export function ReportView({ state, verdict, shownRun, reportSections }: ReportV
         <ForkModal
           parentArtifact={parentArtifact}
           atTurn={forkModalAtTurn}
-          maxTurns={forkFinalTurn(parentArtifact)}
+          maxTurns={forkLimits?.finalTurn}
+          onePerTurn={forkLimits?.onePerTurn}
+          limitsMessage={forkLimitsMessage}
           costPreset="economy"
           provider="openai"
           onConfirm={handleForkConfirm}
@@ -1053,18 +1084,18 @@ function EventSide({ block, eventIndex, totalEvents, name, sideColor, sections }
     crisis: (
       <div key="crisis">
         <div className={styles.eventTitle}>
-          {block.title}
+          <AiWritten authored={Boolean(block.title) && isAiWritten(block.eventAuthorship, "title")}>{block.title}</AiWritten>
           {block.category && <span className={styles.categoryPill}>{block.category}</span>}
           {block.emergent && <span className={styles.emergentPill}>EMERGENT</span>}
         </div>
 
         {block.description && (
-          <div className={styles.eventDescription}>{block.description}</div>
+          <AiWritten as="div" className={styles.eventDescription} authored={isAiWritten(block.eventAuthorship, "description")}>{block.description}</AiWritten>
         )}
       </div>
     ),
     decision: block.decision ? (
-      <div key="decision" className={styles.eventDecision}>{block.decision}</div>
+      <AiWritten as="div" key="decision" className={styles.eventDecision} authored={isAiWrittenPassage(block.decisionAuthorship, "decision", block.decision)}>{block.decision}</AiWritten>
     ) : null,
     outcome: block.outcome ? (
       <div key="outcome" className={styles.eventOutcomeRow}>
@@ -1079,7 +1110,7 @@ function EventSide({ block, eventIndex, totalEvents, name, sideColor, sections }
     causality: block.rationale ? (
       <details key="causality" className={styles.eventDetails}>
         <summary className={styles.eventDetailsSummary} style={sideStyle}>Rationale</summary>
-        <div className={styles.eventRationale} style={sideStyle}>{block.rationale}</div>
+        <AiWritten as="div" className={styles.eventRationale} style={sideStyle} authored={isAiWrittenPassage(block.decisionAuthorship, "rationale", block.rationale)}>{block.rationale}</AiWritten>
       </details>
     ) : null,
     departments: Object.keys(block.depts).length > 0 ? (
@@ -1094,7 +1125,7 @@ function EventSide({ block, eventIndex, totalEvents, name, sideColor, sections }
                 <span className={styles.deptName}>{dept.charAt(0).toUpperCase() + dept.slice(1)}</span>
                 <span className={styles.deptMeta}>{d.citations}c {d.tools}t</span>
               </div>
-              {d.summary && <div className={styles.deptSummary}>{d.summary}</div>}
+              {d.summary && <AiWritten as="div" className={styles.deptSummary} authored={isAiWrittenPassage(d, "summary", d.summary)}>{d.summary}</AiWritten>}
               <CitationPills citations={d.citationList} label="" />
             </div>
           ))}
@@ -1158,9 +1189,9 @@ function TurnSharedFooter({ data, name, sideColor, showQuotes }: { data: TurnDat
                     {String(r.mood || '').toUpperCase()}
                   </span>
                 </div>
-                <div className={styles.reactionQuote}>
+                <AiWritten as="div" className={styles.reactionQuote} authored={Boolean(r.quote)}>
                   &ldquo;{String(r.quote || '')}&rdquo;
-                </div>
+                </AiWritten>
                 {!!r.role && (
                   <div className={styles.reactionRole}>
                     {String(r.role)} {r.department ? `in ${String(r.department)}` : ''}

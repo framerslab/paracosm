@@ -24,6 +24,20 @@
   max-width: 100%;
 }
 
+// A panel at rest, before a run (the `resting` prop): it fills its holder
+// with no padding of its own and no phone minimum, and its field is flat,
+// edged in the control edge, with none of a run's morale border and glow.
+// The holder sets the field's height in --grid-field-height.
+.region.resting,
+.region.resting.narrow {
+  flex: 0 0 auto;
+  gap: 8px;
+  padding: 0;
+  min-height: 0;
+  max-width: 100%;
+  overflow: visible;
+}
+
 .canvasWrap {
   flex: 1;
   position: relative;
@@ -40,6 +54,64 @@
   border-radius: 4px;
   box-shadow: var(--wrap-glow, none);
   transition: border-color 200ms ease, box-shadow 200ms ease;
+}
+
+.resting .canvasWrap {
+  flex: 0 0 auto;
+  height: var(--grid-field-height, 240px);
+  background: transparent;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+  transition: none;
+}
+
+// On a phone the grid comes first in its box and the colony's stats card
+// stands under it, so the grid is in view as soon as the Viz panel is,
+// never below the card. The grid keeps the height it has wider: the box's
+// height less the card's. A panel at rest keeps its header above the field.
+@media (max-width: 480px) {
+  .region:not(.resting) .canvasWrap { order: -1; }
+}
+
+// Viz uses the available column width and keeps the 244 px drawing
+// plus its border independent of the metrics and spotlight rows.
+@media (max-width: 768px) {
+  .region.vizPanel {
+    flex: 1 1 auto;
+
+    .canvasWrap {
+      order: -2;
+      flex: 0 0 248px;
+    }
+
+    .spotlightSlot > [data-grid-spotlight] {
+      order: -1;
+      flex-direction: column;
+    }
+  }
+}
+
+.vizPanel .canvasWrap {
+  flex-basis: var(--viz-field-preferred-height, 0%);
+  min-height: var(--viz-field-min-height, 200px);
+}
+
+.spotlightSlot { display: contents; }
+
+@media (width > 768px) {
+  .spotlightSlot {
+    display: flex;
+    flex: 0 0 30px;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+
+  .spotlightSlot > [data-grid-spotlight] {
+    flex-direction: row;
+
+    > button { min-width: 0; }
+  }
 }
 
 .canvas {
@@ -69,6 +141,84 @@
   z-index: 2;
 }
 
+// Nothing fades in under reduced motion: the panel shows at once.
+@media (prefers-reduced-motion: reduce) {
+  .revealCover {
+    transition: none;
+  }
+}
+
+// The people's names as text over the field (the `nameLabels` prop). The
+// layer itself takes no press; each name is a key.
+.people {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.nameLines {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+
+  line {
+    stroke: var(--edge-control);
+    stroke-width: 1;
+  }
+}
+
+// A name: 15 px in the ink on a plate of the page's ground, so it reads
+// over a cell. A name that is not standing shows on focus, on hover or on a
+// press.
+.person {
+  position: absolute;
+  left: var(--name-left, 0);
+  top: var(--name-top, 0);
+  max-width: calc(100% - 4px);
+  min-height: 24px;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--bg-deep);
+  color: var(--text-1);
+  font-family: var(--sans);
+  font-size: var(--font-read, 15px);
+  line-height: 1.4;
+  font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  pointer-events: auto;
+
+  &[data-measured='false'] {
+    visibility: hidden;
+  }
+
+  &[data-standing='false'] {
+    opacity: 0;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  &[data-standing='false']:focus,
+  &[data-standing='false'][data-active='true'] {
+    opacity: 1;
+  }
+
+  &:hover,
+  &[data-active='true'] {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  &:focus-visible {
+    outline-offset: 1px;
+  }
+}
+
 .cornerBtn {
   position: absolute;
   top: 8px;
@@ -87,14 +237,14 @@
   border-radius: 3px;
   cursor: pointer;
   font-family: var(--mono);
-  font-size: var(--font-xs);
+  font-size: var(--viz-read-size, var(--font-xs));
   font-weight: 800;
   line-height: 1;
   z-index: 6;
 }
 
 .focusBtn {
-  font-size: var(--font-sm);
+  font-size: var(--viz-read-size, var(--font-sm));
   font-weight: 400;
 }
 
@@ -115,7 +265,7 @@
   border: 1px solid var(--border);
   border-radius: 4px;
   font-family: var(--mono);
-  font-size: var(--font-2xs);
+  font-size: var(--viz-read-size, var(--font-2xs));
   color: var(--text-3);
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -133,7 +283,7 @@
   border-left: 3px solid var(--kind-color, var(--amber));
   border-radius: 4px;
   font-family: var(--mono);
-  font-size: var(--font-2xs);
+  font-size: var(--viz-read-size, var(--font-2xs));
   color: var(--text-2);
   pointer-events: none;
   z-index: 5;
@@ -146,12 +296,12 @@
   color: var(--kind-color, var(--amber));
   font-weight: 800;
   letter-spacing: 0.08em;
-  font-size: var(--font-3xs);
+  font-size: var(--viz-read-size, var(--font-3xs));
   margin-bottom: 3px;
 }
 
 .tileCoords {
-  font-size: var(--font-3xs);
+  font-size: var(--viz-read-size, var(--font-3xs));
   color: var(--text-3);
   margin-bottom: 4px;
 }
@@ -162,25 +312,25 @@
 }
 
 .tileNearestRole {
-  font-size: var(--font-3xs);
+  font-size: var(--viz-read-size, var(--font-3xs));
   color: var(--text-3);
   margin-top: 2px;
 }
 
 .tileNearestDeath {
-  font-size: var(--font-3xs);
+  font-size: var(--viz-read-size, var(--font-3xs));
   color: var(--rust);
   margin-top: 3px;
 }
 
 .tileNearestBirth {
-  font-size: var(--font-3xs);
+  font-size: var(--viz-read-size, var(--font-3xs));
   color: var(--green);
   margin-top: 3px;
 }
 
 .tileNearestPattern {
-  font-size: var(--font-3xs);
+  font-size: var(--viz-read-size, var(--font-3xs));
   color: var(--text-3);
   margin-top: 3px;
 }
@@ -198,7 +348,7 @@
   border: 1px solid color-mix(in srgb, var(--side-color, var(--amber)) 40%, transparent);
   border-radius: 4px;
   font-family: var(--mono);
-  font-size: var(--font-2xs);
+  font-size: var(--viz-read-size, var(--font-2xs));
   color: var(--text-2);
   pointer-events: none;
   z-index: 5;
@@ -215,7 +365,7 @@
 .hoverHeader {
   color: var(--side-color, var(--amber));
   font-weight: 700;
-  font-size: var(--font-xs);
+  font-size: var(--viz-read-size, var(--font-xs));
   display: flex;
   align-items: baseline;
   gap: 6px;
@@ -224,7 +374,7 @@
 
 .hoverFeaturedPill {
   flex: 0 0 auto;
-  font-size: var(--font-3xs);
+  font-size: var(--viz-read-size, var(--font-3xs));
   padding: 1px 4px;
   border-radius: 2px;
   background: color-mix(in srgb, var(--side-color, var(--amber)) 20%, transparent);
@@ -246,7 +396,7 @@
 .psychBlock { margin-top: 4px; }
 
 .psychLabel {
-  font-size: var(--font-3xs);
+  font-size: var(--viz-read-size, var(--font-3xs));
   color: var(--text-4);
   letter-spacing: 0.1em;
 }
@@ -260,6 +410,32 @@
 
 .hoverHint {
   margin-top: 3px;
-  font-size: var(--font-3xs);
+  font-size: var(--viz-read-size, var(--font-3xs));
   color: var(--text-4);
+}
+
+.nearby {
+  --nearby-target: calc(2 * var(--frame-side-padding));
+  position: absolute;
+  z-index: 5;
+  inset: var(--frame-gap);
+  overflow: auto;
+  padding: var(--frame-gap);
+  border: var(--frame-rule-width) solid var(--edge-control);
+  background: var(--bg-deep);
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+
+  @media (width < 600px) {
+    --nearby-target: var(--frame-target-size);
+  }
+
+  button {
+    display: block;
+    inline-size: 100%;
+    min-block-size: var(--nearby-target);
+    border-block-end: var(--frame-rule-width) solid var(--edge-control);
+    color: inherit;
+    text-align: start;
+  }
 }

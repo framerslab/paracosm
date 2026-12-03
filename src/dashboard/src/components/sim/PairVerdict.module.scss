@@ -1,0 +1,184 @@
+.verdict, .pending {
+  min-inline-size: 0;
+  padding: var(--frame-side-padding);
+  color: var(--text-1);
+  background: var(--bg-deep);
+  overflow-wrap: anywhere;
+}
+
+.verdict {
+  --verdict-key-height: calc(var(--frame-target-size) + var(--frame-gap) / 2);
+  --verdict-measure: 47ch;
+  --verdict-duration: 200ms;
+  display: grid;
+  gap: var(--frame-side-padding);
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'outcome' 'split' 'colonies' 'narrative' 'evidence' 'reasoning' 'actions';
+  animation: verdict-in var(--verdict-duration) ease-out;
+}
+
+@keyframes verdict-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .verdict { animation: none; }
+}
+
+.outcomeBlock { grid-area: outcome; }
+.narrative { grid-area: narrative; }
+.split { grid-area: split; }
+.evidence { grid-area: evidence; }
+.reasoning { grid-area: reasoning; }
+.colonies { grid-area: colonies; min-inline-size: 0; }
+.actions { grid-area: actions; }
+
+.outcome:focus-visible,
+.actions button:focus-visible,
+.reasoning button:focus-visible {
+  outline: var(--frame-rule-width) solid var(--amber);
+  outline-offset: var(--frame-rule-width);
+}
+
+.pendingOutcome {
+  font: 600 var(--font-3xl)/1.4 var(--sans);
+}
+
+.narrative, .split, .evidence, .reasoning {
+  display: grid;
+  gap: var(--frame-gap);
+  min-inline-size: 0;
+}
+
+.narrative, .split, .reasoning {
+  max-inline-size: var(--verdict-measure);
+}
+
+.turnLabel { display: block; }
+.warning, .higher { color: var(--amber); }
+.higher::before { content: '↑'; font-family: var(--sans); }
+
+.table {
+  inline-size: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+
+  th, td { padding: var(--frame-gap); }
+  thead th, td { text-align: center; }
+  tbody tr { border-block-start: var(--frame-rule-width) solid var(--edge-control); }
+}
+
+.attribution {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--frame-gap);
+}
+
+.actions {
+  display: grid;
+  gap: var(--frame-gap);
+  min-inline-size: 0;
+
+  [role='status']:empty { margin: 0; }
+}
+
+.quietKey, .copyKey, .reportKey {
+  min-block-size: var(--frame-target-size);
+  padding-inline: var(--frame-gap);
+  color: var(--text-1);
+  font: 600 var(--font-read)/1.4 var(--sans);
+  cursor: pointer;
+
+  &:hover { background: var(--bg-panel); }
+  &:active { background: var(--bg-card); }
+}
+
+.quietKey {
+  justify-self: start;
+  text-align: start;
+  text-decoration: underline;
+}
+
+.copyKey, .reportKey {
+  border: var(--frame-rule-width) solid var(--edge-control);
+  border-radius: var(--radius-md);
+}
+
+.copyKey { background: var(--bg-card); }
+.reportKey {
+  min-block-size: var(--verdict-key-height);
+  border-color: var(--rust);
+  color: var(--text-contrast);
+  background: var(--rust);
+  font-size: var(--font-read-body);
+
+  &:hover { box-shadow: 0 0 0 var(--frame-rule-width) var(--rust); }
+  &:hover, &:active { background: var(--rust); }
+}
+
+.secondary button { white-space: nowrap; }
+
+.secondaryStack {
+  display: grid;
+  gap: var(--frame-gap);
+  justify-items: start;
+
+  button { max-inline-size: 100%; }
+}
+
+@media (min-width: 600px) {
+  .verdict {
+    grid-template-areas: 'outcome' 'narrative' 'split' 'evidence' 'reasoning' 'colonies' 'actions';
+  }
+
+  .evidence { max-inline-size: calc(var(--frame-column) * .4); }
+  .actions {
+    grid-template-columns: auto minmax(0, 1fr);
+    justify-content: start;
+    align-items: center;
+
+    [role='status'] { grid-column: 1 / -1; }
+  }
+}
+
+@media (min-width: 1100px) {
+  .verdict, .pending {
+    --verdict-frame-gutters: calc(4 * var(--frame-side-padding));
+    inline-size: calc(100% - var(--verdict-frame-gutters));
+    max-inline-size: var(--frame-column);
+    margin-inline: auto;
+  }
+
+  .verdict {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto auto auto 1fr auto auto;
+    grid-template-areas:
+      'outcome evidence'
+      'narrative evidence'
+      'split evidence'
+      'reasoning evidence'
+      'colonies colonies'
+      'actions actions';
+  }
+
+  .evidence { max-inline-size: none; }
+}
+
+@media (min-width: 1440px) {
+  .verdict {
+    grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+    grid-template-rows: auto auto auto auto auto 1fr;
+    grid-template-areas:
+      'colonies outcome'
+      'colonies split'
+      'colonies narrative'
+      'colonies evidence'
+      'colonies reasoning'
+      'colonies actions';
+  }
+}

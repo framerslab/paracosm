@@ -1,0 +1,80 @@
+// Migrated from inline `style={{}}`. Status color flows in via
+// --status-color CSS custom property.
+
+.bar {
+  // One line at every width, 32 px high at the default text size and taller
+  // only when text is enlarged, so nothing in it is cut off top or bottom.
+  // What a narrow line cannot hold goes as whole parts, the cost first, then
+  // the seed, the in-sim time and the turn's figure (fitRunStatus); the
+  // status is cut with an ellipsis last and keeps its full words in its
+  // accessible name.
+  box-sizing: border-box;
+  min-block-size: calc(4 * var(--frame-gap));
+  padding: 0 16px;
+  background: var(--bg-deep);
+  border-top: var(--frame-rule-width) solid var(--edge-control);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  overflow: hidden;
+  font-size: var(--font-read);
+  line-height: 1.4;
+  white-space: nowrap;
+  color: var(--text-3);
+}
+
+// A part the fit has let go.
+.bar [data-dropped] { display: none; }
+
+.bar.phone {
+  padding-inline: calc(var(--frame-side-padding) - var(--frame-gap) / 2);
+}
+
+.statusChip {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  // --status-color set inline.
+  color: var(--status-color, var(--text-3));
+  font-family: var(--mono);
+  font-size: var(--font-read);
+  font-weight: 700;
+  cursor: help;
+}
+
+.cost {
+  // The first part to give way on a narrow line.
+  flex: 0 1000 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: var(--font-read);
+  cursor: help;
+
+  > * + * { margin-inline-start: 6px; }
+}
+
+.costAmount {
+  color: var(--green);
+  font-weight: 800;
+  font-size: var(--font-read);
+}
+
+.costMuted { color: var(--text-3); }
+
+.watchStatus {
+  line-height: 1.4;
+
+  .statusChip, .cost, .costAmount {
+    color: var(--text-1);
+    font-family: var(--sans);
+  }
+
+  .costMuted { color: var(--forge-quiet); }
+}

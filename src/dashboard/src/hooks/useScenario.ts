@@ -1,5 +1,17 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { subscribeScenarioUpdates } from '../scenario-sync';
+import type { ScenarioPreset } from '../../../engine/types.js';
+
+type ScenarioClientLeader = NonNullable<ScenarioPreset['leaders']>[number] & { unit?: string };
+
+export interface ScenarioHeaderMetric {
+  id: string;
+  format: string;
+  label?: string;
+  unit?: string;
+  max?: number;
+  initial?: number;
+}
 
 export interface ScenarioClientPayload {
   id: string;
@@ -25,6 +37,10 @@ export interface ScenarioClientPayload {
     /** Optional 1-2 sentence "what is this scenario about" copy
      *  surfaced on the LoadedScenarioCTA. <=200 chars, plain prose. */
     tagline?: string;
+    /** The scenario's fiction line ("Fiction. Not medical advice."), shown
+     *  under a verdict of a run in it. A run's first frame carries its own
+     *  scenario's line, which the verdict reads first. */
+    fictionNote?: string;
   };
   theme: {
     primaryColor: string;
@@ -36,6 +52,8 @@ export interface ScenarioClientPayload {
     defaultStartTime: number;
     defaultTimePerTurn?: number;
     defaultPopulation: number;
+    /** The most events a turn may hold; the engine reads 2 when a scenario names none. */
+    maxEventsPerTurn?: number;
   };
   departments: Array<{
     id: string;
@@ -51,14 +69,14 @@ export interface ScenarioClientPayload {
      *  the dashboard receives `leaders`, not `actors`. The legacy
      *  `actors` alias is preserved as optional so older code paths
      *  that expected it still typecheck while we migrate. */
-    leaders?: Array<{ name: string; archetype: string; unit?: string; hexaco: Record<string, number>; instructions: string }>;
-    actors?: Array<{ name: string; archetype: string; unit?: string; hexaco: Record<string, number>; instructions: string }>;
+    leaders?: ScenarioClientLeader[];
+    actors?: ScenarioClientLeader[];
     personnel?: Array<{ name: string; department: string; role: string; specialization: string; age: number; featured: boolean }>;
   }>;
   ui: {
     /** `max` and `initial` are the world field's: a percent metric held on
      *  0 to 1 declares max 1, one held on 0 to 100 declares max 100. */
-    headerMetrics: Array<{ id: string; format: string; max?: number; initial?: number }>;
+    headerMetrics: ScenarioHeaderMetric[];
     tooltipFields: string[];
     reportSections: Array<'crisis' | 'departments' | 'decision' | 'outcome' | 'quotes' | 'causality'>;
     departmentIcons: Record<string, string>;
@@ -106,33 +124,44 @@ const LONGEST_RETRY_MS = 15_000;
  * The active scenario. `scenario` is the Mars Genesis fallback until GET
  * /scenario answers, so the page has something to draw; `ready` is true
  * only while `scenario` is the server's answer. A run must wait for it:
- * the fallback's leaders and setup values belong to another world. A failed
- * fetch tries again, with `ready` false, until the server answers.
+ * the fallback's leaders and setup values belong to another world, and no
+ * part of the page may paint the fallback's name or figures as the
+ * scenario's. A failed fetch tries again, with `ready` false, after 2
+ * seconds and then at doubling gaps up to 15 seconds; `failed` is true from
+ * a failed fetch until one succeeds. `retryNow()` asks at once and settles
+ * when that answer is in; a page that comes back online asks at once too.
  */
 export function useScenario() {
   const [scenario, setScenario] = useState<ScenarioClientPayload>(MARS_FALLBACK);
   const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const loadRef = useRef<() => Promise<void>>(() => Promise.resolve());
 
   useEffect(() => {
     let latestRequest = 0;
     let failures = 0;
+    let lastFailed = false;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
-    const loadScenario = () => {
+    const loadScenario = (): Promise<void> => {
       const request = ++latestRequest;
       clearTimeout(retryTimer);
       setReady(false);
       const tryAgain = () => {
         if (request !== latestRequest) return;
+        lastFailed = true;
+        setFailed(true);
         retryTimer = setTimeout(loadScenario, Math.min(FIRST_RETRY_MS * 2 ** failures, LONGEST_RETRY_MS));
         failures += 1;
       };
-      fetch('/scenario')
+      return fetch('/scenario')
         .then(r => r.ok ? r.json() : null)
         .then(data => {
           if (request !== latestRequest) return;
           if (data?.id) {
             failures = 0;
+            lastFailed = false;
+            setFailed(false);
             setScenario(data);
             setReady(true);
           } else {
@@ -142,14 +171,51 @@ export function useScenario() {
         .catch(tryAgain);
     };
 
-    loadScenario();
+    loadRef.current = loadScenario;
+    const onOnline = () => {
+      if (lastFailed) void loadScenario();
+    };
+    void loadScenario();
     const unsubscribe = subscribeScenarioUpdates(window, loadScenario);
+    window.addEventListener('online', onOnline);
     return () => {
       latestRequest += 1;
       clearTimeout(retryTimer);
       unsubscribe();
+      window.removeEventListener('online', onOnline);
+      loadRef.current = () => Promise.resolve();
     };
   }, []);
 
-  return { scenario, ready };
+  const retryNow = useCallback((): Promise<void> => loadRef.current(), []);
+
+  return { scenario, ready, failed, retryNow };
+}
+
+/** Older recordings can resolve their own scenario by ID. Never use the current pick. */
+export function useRecordedHeaderMetrics(scenarioId: string | undefined, recorded: ScenarioHeaderMetric[] | undefined) {
+  const [lookup, setLookup] = useState<{ id: string; metrics: ScenarioHeaderMetric[] }>();
+
+  useEffect(() => {
+    if (!scenarioId || recorded) return;
+    const controller = new AbortController();
+    const load = () => {
+      void fetch(`/scenario?${new URLSearchParams({ id: scenarioId })}`, { signal: controller.signal })
+        .then(response => response.ok ? response.json() as Promise<ScenarioClientPayload> : undefined)
+        .then(scenario => {
+          if (!controller.signal.aborted && scenario?.id === scenarioId && Array.isArray(scenario.ui?.headerMetrics)) {
+            setLookup({ id: scenarioId, metrics: scenario.ui.headerMetrics });
+          }
+        })
+        .catch(() => { /* The recording's raw readings are still available. */ });
+    };
+    load();
+    window.addEventListener('online', load);
+    return () => {
+      controller.abort();
+      window.removeEventListener('online', load);
+    };
+  }, [scenarioId, recorded]);
+
+  return recorded ?? (lookup?.id === scenarioId ? lookup?.metrics : undefined);
 }

@@ -1,0 +1,489 @@
+import { memo, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { sendEvent } from '../../analytics/send';
+import { readTabKeyOverrides } from '../../hooks/useLastLaunchConfig';
+import { OneRowScroller } from '../shared/OneRowScroller';
+import { sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
+import { CompileRequestError, compileScenarioWithPolling, type CompileScenarioResult, type CompileStatus } from './compile-poll';
+import { formatResetTime } from './first-screen/launchFailure';
+import { writeDraft } from './builder-draft';
+import { WarningGlyph } from './first-screen/marks';
+import type { Payer } from './first-screen/effectiveLaunch';
+import { useOnline } from './first-screen/useOnline';
+import { useServerFacts } from './first-screen/useServerFacts';
+import { countOf } from './first-screen/words';
+import { extractPdfText } from './pdf-extract';
+import { QUICKSTART_TEMPLATES } from './quickstart-templates';
+import { validateSeedText, validateSeedUrl } from './QuickstartView.helpers';
+import { ScenarioDetailDrawer } from './ScenarioDetailDrawer';
+import { ScenarioSources } from './ScenarioSources';
+import styles from './BriefCompiler.module.scss';
+
+const SOURCES = ['Ready', 'Write', 'Link', 'PDF'] as const;
+type Source = typeof SOURCES[number];
+const SOURCE_EVENT = { Ready: 'catalog', Write: 'brief', Link: 'url', PDF: 'pdf' } as const;
+const EXAMPLES = ['Hurricane evacuation', 'A $14 middle plan', 'A frontier model six weeks early', 'A fuel leak in year 18', 'Congestion pricing'];
+const MIN = 200;
+const MAX = 50_000;
+const MB = 1024 * 1024;
+const RESUME_MS = 10 * 60 * 1000;
+
+interface Props {
+  brief: string;
+  link?: string;
+  payer: Payer;
+  size: number;
+  locked: boolean;
+  onBrief: (text: string) => void;
+  onLink: (url?: string) => void;
+  onBusy: (busy: boolean) => void;
+  goToDraft: { current: () => void };
+  focusCompile?: boolean;
+}
+interface KeptDraft { brief: string; link?: string; pdf?: string; title?: string }
+/** A replaced brief, kept for Undo, and the words that say what replaced it. */
+interface Replaced extends KeptDraft { by: string }
+
+/** Keeps the brief and its compile job mounted across Run and Watch. */
+export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, size, locked, onBrief, onLink, onBusy, goToDraft, focusCompile = false }: Props) {
+  const id = useId();
+  const [source, setSource] = useState<Source>('Write');
+  const [url, setUrl] = useState(link ?? '');
+  const [field, setField] = useState('');
+  const [pdf, setPdf] = useState<string>();
+  const [linkTitle, setLinkTitle] = useState<string>();
+  const [undo, setUndo] = useState<Replaced | null>(null);
+  const [reading, setReading] = useState('');
+  const [dragging, setDragging] = useState(false);
+  const [problem, setProblem] = useState('');
+  const [notice, setNotice] = useState('');
+  const [result, setResult] = useState<CompileScenarioResult | null>(null);
+  const [read, setRead] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [status, setStatus] = useState<CompileStatus>({});
+  const [since, setSince] = useState<number>();
+  const [elapsed, setElapsed] = useState(0);
+  const [limitRefusal, setLimitRefusal] = useState<number>();
+  const job = useRef<{ id: string; at: number } | null>(null);
+  const waiting = useRef<AbortController | null>(null);
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
+  const compileRef = useRef<HTMLButtonElement>(null);
+  const promptFocused = useRef(false);
+  const header = useRef<HTMLHeadingElement>(null);
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const focusBrief = useRef(false);
+  const online = useOnline();
+  const facts = useServerFacts();
+  const quota = facts.rateLimit.answer?.compile;
+  const refreshCount = facts.rateLimit.refresh;
+  const resetAt = quota?.remaining === 0 ? quota.resetAt : limitRefusal;
+  const limited = resetAt !== undefined && resetAt > Date.now();
+  const compiling = since !== undefined;
+  const held = locked || compiling || loading || reading !== '';
+  const length = brief.trim().length;
+  const scenario = result?.scenario;
+  const count = status.sources?.length ?? 0;
+
+  useEffect(() => () => waiting.current?.abort(), []);
+  useEffect(() => {
+    if (focusCompile && !promptFocused.current && compileRef.current) {
+      promptFocused.current = true;
+      compileRef.current.focus();
+    }
+  }, [focusCompile]);
+  useEffect(() => {
+    if (source === 'Write' && focusBrief.current) {
+      focusBrief.current = false;
+      fieldRef.current?.focus();
+    }
+  }, [source]);
+  useEffect(() => {
+    if (result) header.current?.focus();
+  }, [result]);
+  useEffect(() => {
+    if (problem) errorRef.current?.focus();
+  }, [problem]);
+  useEffect(() => {
+    if (since === undefined) return;
+    const tick = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 5 : 1;
+    const update = () => setElapsed(tick * Math.floor((Date.now() - since) / (tick * 1000)));
+    update();
+    const timer = window.setInterval(update, tick * 1000);
+    return () => window.clearInterval(timer);
+  }, [since]);
+  useEffect(() => {
+    if (!limited || resetAt === undefined) return;
+    const timer = window.setTimeout(() => { setLimitRefusal(undefined); void refreshCount(); }, resetAt - Date.now() + 100);
+    return () => window.clearTimeout(timer);
+  }, [limited, resetAt, refreshCount]);
+  // A brief emptied outside the field (the Start band's Clear your draft)
+  // takes its compile with it, as Clear the brief does here.
+  useEffect(() => {
+    if (brief !== '' || (!job.current && !result && !waiting.current)) return;
+    waiting.current?.abort();
+    invalidate();
+    setPdf(undefined);
+    setLinkTitle(undefined);
+  }, [brief]);
+  useEffect(() => {
+    goToDraft.current = () => {
+      sectionRef.current?.scrollIntoView({ block: 'start' });
+      if (fieldRef.current && !fieldRef.current.closest('[hidden]')) fieldRef.current.focus();
+      else {
+        focusBrief.current = true;
+        setSource('Write');
+      }
+    };
+  }, [goToDraft]);
+
+  function choose(next: Source) {
+    if (next === source || held) return;
+    setSource(next);
+    setProblem('');
+    sendEvent('mk_source', { how: SOURCE_EVENT[next] });
+  }
+  function moveSource(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? SOURCES.length - 1
+      : event.key === 'ArrowLeft' ? (index + SOURCES.length - 1) % SOURCES.length
+      : event.key === 'ArrowRight' ? (index + 1) % SOURCES.length : null;
+    if (next === null || held) return;
+    event.preventDefault();
+    choose(SOURCES[next]!);
+    document.getElementById(`${id}-tab-${next}`)?.focus();
+  }
+  function invalidate() {
+    job.current = null;
+    setResult(null);
+    setStatus({});
+    setProblem('');
+    setNotice('');
+  }
+  function replace(next: KeptDraft) {
+    invalidate();
+    onBrief(next.brief.slice(0, MAX));
+    onLink(next.link);
+    setLinkTitle(next.title);
+    setPdf(next.pdf);
+  }
+  /** Keeps the brief being replaced for Undo; an empty brief has nothing to keep. */
+  function keep(by: string) {
+    setUndo(brief ? { brief, link, pdf, title: linkTitle, by } : null);
+  }
+  /**
+   * A paste or an input over the whole brief replaces it, and with it the link
+   * or PDF it came from. Paste is read on its own too: React reads some
+   * browsers' paste from its fallback path, which sends no beforeinput. A
+   * read-only or disabled brief (while it compiles or loads) takes no edit,
+   * though the browser still fires paste on it, so its source stays.
+   */
+  function replacingWhole() {
+    const control = fieldRef.current;
+    if (!control || control.readOnly || control.disabled) return;
+    if (control.value && control.selectionStart === 0 && control.selectionEnd === control.value.length) {
+      onLink(undefined);
+      setPdf(undefined);
+    }
+  }
+  function openWrite() {
+    focusBrief.current = true;
+    choose('Write');
+  }
+  async function fetchLink() {
+    const validation = validateSeedUrl(url);
+    if (!validation.ok) { setProblem(validation.error); return; }
+    setReading(`Reading ${validation.url.hostname}…`);
+    setProblem('');
+    try {
+      const response = await fetch('/api/quickstart/fetch-seed', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: validation.url.href }),
+      });
+      const body = await response.json();
+      if (!response.ok || typeof body.text !== 'string') {
+        throw new Error(typeof body.error === 'string' ? body.error : 'This page could not be read.');
+      }
+      keep('Replaced your brief with the page’s text.');
+      replace({ brief: body.text, link: body.sourceUrl ?? validation.url.href, title: body.title });
+      focusBrief.current = true;
+      setSource('Write');
+    } catch (error) {
+      setProblem(error instanceof Error && !(error instanceof TypeError || error instanceof SyntaxError)
+        ? error.message : 'Could not read the page. Check the link and your connection.');
+    } finally {
+      setReading('');
+    }
+  }
+  async function readPdf(file: File) {
+    if (held) return;
+    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+      setProblem('This file is not a PDF. Choose a PDF, or paste its text into Write.');
+      return;
+    }
+    if (file.size > 10 * MB) {
+      setProblem(`This PDF is ${(file.size / MB).toLocaleString(undefined, { maximumFractionDigits: 1 })} MB; the most is 10 MB.`);
+      return;
+    }
+    setReading('Reading the PDF…');
+    setProblem('');
+    try {
+      const { text } = await extractPdfText(file);
+      keep('Replaced your brief with the PDF’s text.');
+      replace({ brief: text, pdf: file.name });
+      focusBrief.current = true;
+      setSource('Write');
+    } catch (error) {
+      setProblem((error as { code?: string }).code === 'PDF_NO_TEXT'
+        ? 'No text in this PDF: it looks like a scanned image. Paste its text into Write.'
+        : "Couldn't read this PDF. Choose a different PDF or paste its text into Write.");
+    } finally {
+      setReading('');
+    }
+  }
+
+  async function compile() {
+    if (held || waiting.current || !validateSeedText(brief).ok) return;
+    const saved = job.current;
+    const resume = saved && Date.now() - saved.at < RESUME_MS ? saved : null;
+    if (limited && !resume) return;
+    const keys = sessionProviderKeys(readTabKeyOverrides());
+    const transport = visitorKeyTransportError(keys);
+    if (transport) { setProblem(transport); return; }
+    const controller = new AbortController();
+    waiting.current = controller;
+    setProblem('');
+    setNotice('');
+    setResult(null);
+    if (!resume) setStatus({});
+    const now = Date.now();
+    setSince(resume?.at ?? now);
+    onBusy(true);
+    if (!resume) sendEvent('mk_compile', { how: link ? 'url' : pdf ? 'pdf' : 'brief', key: payer });
+    try {
+      const compiled = await compileScenarioWithPolling({
+        seedText: brief.trim(), sourceUrl: link, domainHint: field.trim() || undefined,
+        readBeforeLoad: true, ground: true, ...keys,
+      }, {
+        resumeJobId: resume?.id,
+        signal: controller.signal,
+        onJobId: jobId => { job.current = { id: jobId, at: now }; },
+        onStatus: setStatus,
+      });
+      job.current = null;
+      setResult(compiled);
+      sendEvent('mk_compiled', { result: 'done' });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (error instanceof CompileRequestError) {
+        job.current = null;
+        if (error.status === 429) {
+          setLimitRefusal(error.body.resetAt ?? quota?.resetAt ?? Date.now() + RESUME_MS);
+          sendEvent('mk_compiled', { result: 'refused_limit' });
+          return;
+        }
+        setProblem(error.status === 503 && error.body.capacity
+          ? `The server is compiling ${error.body.capacity} other scenarios. Try again in a minute.`
+          : `The compile failed: ${error.message} Press Compile to try again.`);
+      } else if (error instanceof Error && error.message.startsWith('Compile is taking longer')) {
+        setProblem('The compile is taking longer than 5 minutes. The server keeps working; press Compile again in a minute to pick up its result.');
+        sendEvent('mk_compiled', { result: 'timeout' });
+        return;
+      } else {
+        setProblem('Could not reach the compiler. Check your connection and press Compile again.');
+      }
+      sendEvent('mk_compiled', { result: 'failed' });
+    } finally {
+      waiting.current = null;
+      setSince(undefined);
+      onBusy(false);
+      void refreshCount();
+    }
+  }
+  async function load() {
+    if (!result || held) return;
+    setLoading(true);
+    setProblem('');
+    try {
+      const response = await fetch('/scenario/switch', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: result.scenarioId }),
+      });
+      if (!response.ok) throw new Error();
+      replace({ brief: '' });
+      onLink(undefined);
+      writeDraft('simulation:write', '');
+      writeDraft('simulation:link', '');
+      const current = new URL(window.location.href);
+      current.searchParams.delete('prompt');
+      window.location.replace(current.href);
+    } catch {
+      setProblem('The scenario could not be loaded. Press Load it to try again.');
+      setLoading(false);
+    }
+  }
+
+  const selected = SOURCES.indexOf(source);
+  const deficit = Math.max(0, MIN - length);
+  const resumeAvailable = job.current !== null && Date.now() - job.current.at < RESUME_MS;
+  const domain = link ? validateSeedUrl(link) : null;
+  const compileDisabled = held || !online || !validateSeedText(brief).ok || (limited && !resumeAvailable);
+  return (
+    <section id="scenario-brief-compiler" ref={sectionRef} className={styles.compiler} data-testid="write-your-own" aria-labelledby={`${id}-heading`}>
+      <h2 id={`${id}-heading`} className={styles.heading} data-text="heading">Make or choose a scenario</h2>
+      <div className={styles.tabs} data-row="scenario sources" role="tablist" aria-label="Scenario source">
+        {SOURCES.map((tab, index) => <button key={tab} type="button" role="tab" id={`${id}-tab-${index}`}
+          aria-selected={tab === source} aria-controls={`${id}-panel`} tabIndex={tab === source ? 0 : -1}
+          disabled={held} onClick={() => choose(tab)} onKeyDown={event => moveSource(event, index)}>{tab}</button>)}
+      </div>
+      <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-tab-${selected}`} className={styles.panel} data-source={source}>
+        {source === 'Ready' && <div className={styles.ready}>
+          <p>Choose a ready scenario from the current scenario’s dropdown.</p>
+          <div className={styles.actions}>
+            <a href="#scenario-ready" onClick={event => {
+              event.preventDefault();
+              const picker = document.querySelector<HTMLElement>('[data-testid="scenario-control"] button, [data-testid="scenario-control"] select');
+              picker?.focus();
+              if (picker instanceof HTMLButtonElement) picker.click();
+              if (picker instanceof HTMLSelectElement && typeof picker.showPicker === 'function') {
+                try { picker.showPicker(); } catch { /* The focused select still opens from its own key. */ }
+              }
+            }}>Go to scenarios</a>
+            <button type="button" onClick={openWrite}>Open Write</button>
+          </div>
+        </div>}
+        {source === 'Write' && <>
+          <div className={styles.examples}>
+            <h3 className={styles.heading}>Examples</h3>
+            <OneRowScroller label="examples" className={styles.exampleScroller} rowClassName={styles.exampleRow}>
+              {QUICKSTART_TEMPLATES.map((example, index) => <button type="button" key={example.id} data-brief-example disabled={held}
+                aria-pressed={brief === example.seedText} onClick={() => {
+                  keep('Replaced your brief with the example.');
+                  replace({ brief: example.seedText });
+                }}>{EXAMPLES[index]}</button>)}
+            </OneRowScroller>
+            {undo && <div className={styles.actions}>
+              <span role="status">{undo.by}</span>
+              <button type="button" disabled={held} onClick={() => { replace(undo); setUndo(null); }}>Undo</button>
+            </div>}
+          </div>
+          <div className={styles.write}>
+            <label htmlFor="quickstart-seed-field">Brief</label>
+            <textarea id="quickstart-seed-field" data-quickstart-seed ref={fieldRef} maxLength={MAX} rows={8}
+              disabled={locked || loading} readOnly={compiling} value={brief}
+              placeholder="Describe the place, the people, what is at stake and who decides. At least 200 characters."
+              aria-describedby={`${id}-count${length && deficit ? ' quickstart-seed-min' : ''}`}
+              onBeforeInput={replacingWhole} onPaste={replacingWhole} onChange={event => { invalidate(); setUndo(null); onBrief(event.target.value); }} />
+            <div className={styles.fieldMeta}>
+              {domain?.ok && <span><span>From {domain.url.hostname}</span>{linkTitle && <><br />{linkTitle}</>}</span>}
+              {pdf && brief && <span>From {pdf}, the first 50 KB of its text</span>}
+              <span id={`${id}-count`} className={styles.data}>{brief.length.toLocaleString('en-US')} / 50,000</span>
+            </div>
+            {length > 0 && deficit > 0 && <p id="quickstart-seed-min" data-testid="seed-min-note">At least 200 characters. {deficit} to go.</p>}
+            <div className={styles.controls}>
+              <label>Field (optional)<input maxLength={80} value={field} disabled={held}
+                onChange={event => { invalidate(); setField(event.target.value); }} /></label>
+              <div className={styles.actions} data-row="compile actions">
+                {compiling ? <button type="button" onClick={() => {
+                  waiting.current?.abort();
+                  // Only a job the server acknowledged can be picked up again.
+                  const kept = job.current;
+                  const minutes = kept ? Math.ceil((RESUME_MS - (Date.now() - kept.at)) / 60_000) : 0;
+                  setNotice(minutes > 0
+                    ? `Press Compile again within ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} to pick up its result.`
+                    : 'The compile was not confirmed. Press Compile to start it again.');
+                }}>Stop waiting</button> : <button type="button" ref={compileRef} aria-label={deficit ? 'Compile, needs 200 characters' : undefined}
+                  aria-describedby={length > 0 && deficit ? 'quickstart-seed-min' : undefined}
+                  aria-disabled={compileDisabled}
+                  onClick={() => { if (!compileDisabled) void compile(); }}>Compile</button>}
+                <button type="button" disabled={held || !brief} onClick={() => {
+                  if (length < MIN || window.confirm('Clear your brief?')) { replace({ brief: '' }); setUndo(null); }
+                }}>Clear the brief</button>
+              </div>
+            </div>
+          </div>
+        </>}
+        {source === 'Link' && <div className={styles.importer}>
+          <label>Public link<input type="url" maxLength={2048} placeholder="https://example.com/article" value={url}
+            disabled={held} onChange={event => { setUrl(event.target.value); setProblem(''); }} /></label>
+          <div className={styles.actions}>
+            <button type="button" disabled={held || !online || !url.trim()} onClick={() => void fetchLink()}>Fetch</button>
+            <button type="button" disabled={held} onClick={openWrite}>Open Write</button>
+          </div>
+        </div>}
+        {source === 'PDF' && <div className={styles.importer}>
+          <div className={styles.drop} data-dragging={dragging}
+            onDragOver={event => { event.preventDefault(); if (!held) setDragging(true); }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={event => {
+              event.preventDefault();
+              setDragging(false);
+              const file = event.dataTransfer.files[0];
+              if (file) void readPdf(file);
+            }}>
+            <p>Drop a PDF here, up to 10 MB</p>
+            <input ref={input} type="file" accept="application/pdf,.pdf" hidden disabled={held} onChange={event => {
+              const file = event.target.files?.[0];
+              if (file) void readPdf(file);
+              event.target.value = '';
+            }} />
+            <div className={styles.actions}>
+              <button type="button" disabled={held} onClick={() => input.current?.click()}>Choose a PDF</button>
+              <button type="button" disabled={held} onClick={openWrite}>Open Write</button>
+            </div>
+          </div>
+        </div>}
+        <div className={styles.feedback}>
+          {reading && <p role="status">{reading}</p>}
+          {problem && <p role="alert" ref={errorRef} tabIndex={-1}><WarningGlyph className={styles.warning} />{problem}
+            {source === 'Link' && <> Paste the page’s text into Write.</>}</p>}
+          {notice && <p role="status">{notice}</p>}
+          {!online && <p role="status">Compile when you are back online.</p>}
+          {limited ? <p role="status">No compile left today on the free demo. It resets at midnight UTC{formatResetTime(resetAt ?? 0) ? `, ${formatResetTime(resetAt ?? 0)}` : ''}.</p>
+            : quota && <p>{quota.remaining} {quota.remaining === 1 ? 'compile' : 'compiles'} left today on the free demo.</p>}
+          {(quota || payer === 'host') && <p>Compiling does not use your free run.</p>}
+          {compiling && <CompileProgress status={status} elapsed={elapsed} />}
+          {(!compiling && count > 0) && <ScenarioSources status={status} />}
+          {scenario && <section className={styles.result} aria-label="Compiled scenario">
+            <h3 className={styles.heading} ref={header} tabIndex={-1} data-ai-generated="true">Compiled: {scenario.labels.name}</h3>
+            <p className={styles.data}>{scenario.departments.length} departments · {scenario.setup.defaultTurns} turns · {scenario.events.length} kinds of event · {countOf(count, 'source', 'sources')}</p>
+            <div className={styles.actions}>
+              <button type="button" disabled={held} onClick={() => setRead(true)}>Read it</button>
+              <button type="button" disabled={held} onClick={() => void load()}>{loading ? 'Loading…' : 'Load it'}</button>
+            </div>
+          </section>}
+        </div>
+      </div>
+      <ScenarioDetailDrawer scenario={scenario && read ? {
+        id: scenario.id, name: scenario.labels.name, description: scenario.labels.summary,
+        source: 'compiled', seedText: brief, departments: scenario.departments.length,
+      } : null} showRun={false} onRunScenario={() => undefined} onClose={() => setRead(false)}
+        recipe={scenario ? { actorCount: size, seedText: brief, domainHint: field, sourceUrl: link, scenarioId: scenario.id, compiledScenario: scenario } : undefined} />
+    </section>
+  );
+});
+
+function CompileProgress({ status, elapsed }: { status: CompileStatus; elapsed: number }) {
+  const steps = [
+    { hooks: ['draft'], label: 'Draft the world' },
+    { hooks: ['seed', 'grounding'], label: 'Ground it in sources' },
+    { hooks: ['milestones'], label: 'Write the departments and the events' },
+  ];
+  const clock = [Math.floor(elapsed / 60), elapsed % 60].map(value => String(value).padStart(2, '0')).join(':');
+  const recent = status.steps?.at(-1);
+  const step = recent ? steps.findIndex(item => item.hooks.includes(recent.step)) : -1;
+  return <section className={styles.progress} aria-label="Compile progress">
+    <h3 className={styles.heading}>Compiling your brief</h3>
+    <p className={styles.data}>compiling · <time>{clock}</time>{step >= 0 ? ` · step ${step + 1} of ${steps.length}` : ''}</p>
+    <span className="sr-only" role="status">{step >= 0 ? steps[step]?.label : 'Compiling your brief'}</span>
+    <ol className={styles.steps}>
+      {steps.map(item => {
+        const last = status.steps?.filter(mark => item.hooks.includes(mark.step)).at(-1);
+        return <li key={item.label} data-state={last?.status} aria-current={last?.status === 'generating' ? 'step' : undefined}>{item.label}</li>;
+      })}
+    </ol>
+    <ScenarioSources status={status} />
+    {status.milestones?.length ? <ul className={styles.log} aria-label="Written milestones">
+      {status.milestones.map(mark => <li key={mark.turn}><span>Turn {mark.turn}</span> · <strong data-ai-generated="true">{mark.title}</strong></li>)}
+    </ul> : null}
+  </section>;
+}

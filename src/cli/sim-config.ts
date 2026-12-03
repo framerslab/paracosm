@@ -1,11 +1,20 @@
+import {
+  apiKeyForProvider,
+  resolveProviderFromCredentials,
+  type ProviderCredentialOptions,
+  type ProviderRoutingOptions,
+} from '../engine/provider/credentials.js';
+import { resolveProviderWithFallback } from '../engine/provider/resolver.js';
 import type { KeyPersonnel } from '../engine/core/agent-generator.js';
 import type { Department } from '../engine/core/state.js';
-import type { ScenarioPackage } from '../engine/types.js';
+import type { ActorInput, ScenarioPackage } from '../engine/types.js';
+import { clipOrderText, fillInstructions } from '../engine/presets/fill-instructions.js';
 import { marsScenario } from '../engine/scenarios/index.js';
 import { buildTimeSchedule } from '../runtime/util/runtime-helpers.js';
 import type { ActorConfig } from './types.js';
 import type { HexacoProfile } from '../engine/core/state.js';
 import { hexacoModel } from '../engine/traits/hexaco.js';
+import { AI_AUTHORED_LEADER_FIELDS, AI_AUTHORSHIP_MODEL_PATTERN } from '../engine/ai-authorship.js';
 import {
   resolveEconomicsProfile,
   type ResolvedEconomicsProfile,
@@ -60,7 +69,7 @@ export interface SimulationExecutionConfig {
 }
 
 export interface SimulationSetupPayload {
-  actors: ActorConfig[];
+  actors: ActorInput[];
   provider?: LlmProvider;
   turns?: number;
   seed?: number;
@@ -236,13 +245,13 @@ export const DEFAULT_MODELS: Record<LlmProvider, SimulationModelConfig> = {
   },
   anthropic: {
     // Flagship: forge code correctness.
-    departments: 'claude-sonnet-4-6',
+    departments: 'claude-sonnet-5-5',
     // Mid-tier: structured output, no novel code.
-    commander: 'claude-haiku-4-5-20251001',
-    director: 'claude-haiku-4-5-20251001',
-    judge: 'claude-haiku-4-5-20251001',
+    commander: 'claude-haiku-5-5',
+    director: 'claude-haiku-5-5',
+    judge: 'claude-haiku-5-5',
     // Cheapest: high-volume parallel reactions.
-    agentReactions: 'claude-haiku-4-5-20251001',
+    agentReactions: 'claude-haiku-5-5',
   },
 };
 
@@ -335,11 +344,11 @@ export const DEMO_MODELS: Record<LlmProvider, SimulationModelConfig> = {
     // agents tier (Sonnet) in demo mode. That is a bigger cost bump
     // than the OpenAI equivalent; hosted-demo sites that prefer the
     // Anthropic stack should verify the cost math before shipping.
-    departments: 'claude-sonnet-4-6',
-    commander: 'claude-haiku-4-5-20251001',
-    director: 'claude-haiku-4-5-20251001',
-    judge: 'claude-haiku-4-5-20251001',
-    agentReactions: 'claude-haiku-4-5-20251001',
+    departments: 'claude-sonnet-5-5',
+    commander: 'claude-haiku-5-5',
+    director: 'claude-haiku-5-5',
+    judge: 'claude-haiku-5-5',
+    agentReactions: 'claude-haiku-5-5',
   },
 };
 
@@ -397,6 +406,14 @@ function resolveDemoMaxTurns(): number {
   return 6;
 }
 
+/** The measured seconds a turn of a pair's run on the host's keys takes (the dashboard's copy: effectiveLaunch.ts). */
+export const DEMO_SECONDS_A_TURN = 34;
+
+/** About how long a run of this many turns takes on the host's keys, in minutes, to the nearest half. */
+export function minutesForTurns(turns: number): number {
+  return Math.round((turns * DEMO_SECONDS_A_TURN) / 60 * 2) / 2;
+}
+
 export const DEMO_EXECUTION: SimulationExecutionConfig & {
   maxTurns: number;
   maxPopulation: number;
@@ -425,7 +442,6 @@ export const DEMO_EXECUTION: SimulationExecutionConfig & {
 };
 
 /** The hosted demo's bounds on what a run's body may add to every prompt. */
-const DEMO_MAX_INSTRUCTIONS_CHARS = 400;
 const DEMO_MAX_EVENT_TITLE_CHARS = 120;
 const DEMO_MAX_EVENT_DESCRIPTION_CHARS = 600;
 /** A leader's name, archetype and unit, and a key person's name, role and specialization. */
@@ -495,7 +511,7 @@ export function inferProviderFromKeys(
  * Cost-vs-quality preset for `runSimulation` model routing.
  *
  * - `'quality'` (default): `DEFAULT_MODELS` — departments on flagship
- *   (`gpt-5.4` / `claude-sonnet-4-6`) for reliable tool forging, other
+ *   (`gpt-5.4` / `claude-sonnet-5-5`) for reliable tool forging, other
  *   roles on mid/cheap tier. Per-run spend ~$1-3 on OpenAI, ~$3-7 on
  *   Anthropic at 6 turns × 5 depts × 100 agents.
  *
@@ -513,7 +529,7 @@ export function resolveSimulationModels(
   provider: LlmProvider,
   models?: Partial<SimulationModelConfig>,
   costPreset: CostPreset = 'quality',
-): SimulationModelConfig {
+): Required<SimulationModelConfig> {
   const defaults = costPreset === 'economy' ? DEMO_MODELS[provider] : DEFAULT_MODELS[provider];
   const normalizeModel = (
     requested: string | undefined,
@@ -533,6 +549,32 @@ export function resolveSimulationModels(
     // forcing the orchestrator to fall back to a hardcoded gpt-4o-mini even
     // when the run is on Anthropic.
     agentReactions: normalizeModel(models?.agentReactions, defaults.agentReactions ?? defaults.departments),
+  };
+}
+
+type SimulationRoutingOptions = ProviderCredentialOptions & ProviderRoutingOptions & {
+  provider?: LlmProvider;
+  models?: Partial<SimulationModelConfig>;
+  costPreset?: CostPreset;
+};
+
+/** Resolve the provider and the five role assignments before a simulation starts. */
+export function resolveSimulationRouting(
+  options: SimulationRoutingOptions,
+  env?: NodeJS.ProcessEnv,
+  silent = false,
+) {
+  const requested = resolveProviderFromCredentials(options.provider, options, 'openai');
+  const { provider } = resolveProviderWithFallback(requested, {
+    apiKey: apiKeyForProvider(requested, options),
+    stayOnProvider: options.stayOnProvider,
+    env,
+    silent,
+  });
+  return {
+    provider,
+    apiKey: apiKeyForProvider(provider, options),
+    models: resolveSimulationModels(provider, options.models, options.costPreset),
   };
 }
 
@@ -622,6 +664,14 @@ export function demoEconomics(provider: LlmProvider = DEMO_PROVIDER): ResolvedEc
     : economy;
 }
 
+/** Count source orders that need filling among the leaders admitted to a run. */
+export function countMissingOrders(actors: readonly ActorInput[], budget?: number): number {
+  return actors.filter(({ instructions }) => {
+    if (typeof instructions !== 'string') return true;
+    return !(budget === undefined ? instructions : clipOrderText(instructions, budget)).trim();
+  }).length;
+}
+
 /**
  * Apply demo-mode caps to an already-normalized sim config.
  *
@@ -655,12 +705,12 @@ export function applyDemoCaps(input: NormalizedSimulationConfig): NormalizedSimu
     // the population, each name, role and specialization at most 120; one
     // custom event a turn at most, each with a short title and description;
     // no live search.
-    actors: config.actors.slice(0, DEMO_EXECUTION.maxActors).map(actor => ({
+    actors: config.actors.slice(0, DEMO_EXECUTION.maxActors).map(actor => fillInstructions({
       ...actor,
       name: demoLabel(actor.name),
       archetype: demoLabel(actor.archetype),
       unit: demoLabel(actor.unit),
-      instructions: (actor.instructions ?? '').slice(0, DEMO_MAX_INSTRUCTIONS_CHARS),
+      instructions: clipOrderText(actor.instructions),
     })),
     keyPersonnel: config.keyPersonnel.slice(0, initialPopulation).map(person => ({
       ...person,
@@ -798,7 +848,18 @@ function forkParentTimeline(
  * five traits undefined, and the rule threw on every decision of the run.
  * An actor without a HEXACO profile is returned as it came.
  */
-function withNeutralTraits(actor: ActorConfig): ActorConfig {
+function withNeutralTraits(input: ActorInput): ActorInput {
+  let actor = input;
+  if (input.aiAuthorship !== undefined) {
+    const { aiAuthorship, ...base } = input;
+    actor = base;
+    const fields: readonly string[] = AI_AUTHORED_LEADER_FIELDS;
+    if (typeof aiAuthorship?.model === 'string' && AI_AUTHORSHIP_MODEL_PATTERN.test(aiAuthorship.model)
+        && Array.isArray(aiAuthorship.fields)) {
+      const authored = aiAuthorship.fields.filter(field => fields.includes(field));
+      if (authored.length) actor = { ...base, aiAuthorship: { model: aiAuthorship.model, fields: [...new Set(authored)] } };
+    }
+  }
   const given = actor.hexaco as Partial<Record<keyof HexacoProfile, unknown>> | undefined;
   if (!given || typeof given !== 'object') return actor;
   const filled: string[] = [];
@@ -813,6 +874,12 @@ function withNeutralTraits(actor: ActorConfig): ActorConfig {
   console.warn(`[setup] ${actor.name ?? '<unnamed>'}: HEXACO traits missing or not a number, set to the neutral value: ${filled.map(id => `${id} ${hexaco[id]}`).join(', ')}`);
   return { ...actor, hexaco: hexaco as unknown as HexacoProfile };
 }
+
+/** The fewest actors in a fresh simulation. */
+export const MIN_SIMULATION_ACTORS = 2;
+
+/** The most actors in a simulation. */
+export const MAX_SIMULATION_ACTORS = 300;
 
 /**
  * The most turns one run takes, whoever pays for it. A turn the provider
@@ -880,10 +947,10 @@ export function normalizeSimulationConfig(
     if (!Array.isArray(input.actors) || input.actors.length !== 1) {
       throw new Error('Fork setup requires exactly one actor');
     }
-  } else if (!Array.isArray(input.actors) || input.actors.length < 2) {
-    throw new Error('Simulation requires at least 2 actors');
-  } else if (input.actors.length > 300) {
-    throw new Error(`Simulation accepts at most 300 actors per run, got ${input.actors.length}`);
+  } else if (!Array.isArray(input.actors) || input.actors.length < MIN_SIMULATION_ACTORS) {
+    throw new Error(`Simulation requires at least ${MIN_SIMULATION_ACTORS} actors`);
+  } else if (input.actors.length > MAX_SIMULATION_ACTORS) {
+    throw new Error(`Simulation accepts at most ${MAX_SIMULATION_ACTORS} actors per run, got ${input.actors.length}`);
   }
 
   // Priority for provider resolution:
@@ -946,7 +1013,7 @@ export function normalizeSimulationConfig(
   }
 
   return {
-    actors: input.actors.map(withNeutralTraits),
+    actors: input.actors.map(actor => fillInstructions(withNeutralTraits(actor))),
     provider: inferredProvider,
     turns,
     seed: input.seed ?? setup.defaultSeed ?? 42,

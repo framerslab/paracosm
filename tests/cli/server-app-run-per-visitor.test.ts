@@ -19,7 +19,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, symlinkSync, lstatSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, mkdirSync, symlinkSync, lstatSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -27,6 +27,8 @@ import {
   type Frame,
 } from './helpers/run-server.js';
 import type { Visitor } from './helpers/visitor.js';
+import { BUNDLED_FICTION_NOTES } from '../../src/dashboard/src/components/sim/fiction-notes.js';
+import { installWatchMedicalScenario } from '../../tests-e2e/support/watch-pair-frames.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -381,6 +383,104 @@ test('a Clear that names a run the visitor has replaced stops nothing; one that 
   }, { runner: held.runner });
 });
 
+test('the opening frame names who pays by the hosting mode, never by the day limit', async () => {
+  // A server of one's own that keeps the default day limit pays with its own
+  // keys; the hosted demo with no day limit still pays with the host's.
+  for (const [options, payer] of [
+    [{ maxSimsPerDay: 1 }, 'server'],
+    [{ env: { PARACOSM_HOSTED_DEMO: 'true', OPENAI_API_KEY: 'host-openai-key-of-this-test' } }, 'host'],
+  ] as const) {
+    const held = heldRun();
+    await withVisitors(async ({ cookied }) => {
+      const visitor = cookied();
+      const stream = await openStream(visitor);
+      try {
+        const run = await setup(visitor, settingsBody(mars));
+        assert.equal(run.status, 200, JSON.stringify(run.answer));
+        const opening = await stream.next(frame => frame.event === 'active_scenario', 'opening run');
+        assert.equal(opening.data.payer, payer, JSON.stringify(options));
+        (await waitFor(() => held.runs[0], 'runner')).release();
+      } finally {
+        stream.close();
+      }
+    }, { runner: held.runner, ...options });
+  }
+});
+
+test("the opening frame carries the run scenario's fiction note, and none for a scenario without one", async () => {
+  // The verdict reads its run's own note, so a visitor who switches
+  // scenarios after Start still sees the note of the run they watch.
+  const scenarioStore = mkdtempSync(join(tmpdir(), 'paracosm-fiction-scenarios-'));
+  try {
+    installWatchMedicalScenario(scenarioStore);
+    for (const [scenario, note] of [
+      [readScenario('t2d-glp1-protocol.json'), 'Fiction. Not medical advice.'],
+      [readScenario('corporate-quarterly.json'), 'Fiction. Not financial advice.'],
+      [mars, undefined],
+    ] as const) {
+      const held = heldRun();
+      await withVisitors(async ({ cookied }) => {
+        const visitor = cookied();
+        const stream = await openStream(visitor);
+        try {
+          const run = await setup(visitor, settingsBody(scenario));
+          assert.equal(run.status, 200, JSON.stringify(run.answer));
+          const opening = await stream.next(frame => frame.event === 'active_scenario', 'opening run');
+          assert.equal(opening.data.fictionNote, note, scenario.id);
+          assert.equal(Object.hasOwn(opening.data, 'fictionNote'), note !== undefined, scenario.id);
+          assert.equal(openings(await readReplay(visitor))[0]?.data.fictionNote, note, `${scenario.id} replay`);
+          (await waitFor(() => held.runs[0], 'runner')).release();
+        } finally {
+          stream.close();
+        }
+      }, { runner: held.runner, env: { PARACOSM_SCENARIO_STORE_DIR: scenarioStore } });
+    }
+  } finally {
+    rmSync(scenarioStore, { recursive: true, force: true });
+  }
+});
+
+test("the page's notes for recordings made before the opening frame carried one match the bundled scenarios", () => {
+  const bundled = Object.fromEntries(readdirSync(new URL('../../scenarios/', import.meta.url)).filter(file => file.endsWith('.json'))
+    .map(file => readScenario(file) as unknown as { id: string; labels?: { fictionNote?: string } })
+    .filter(scenario => scenario.labels?.fictionNote)
+    .map(scenario => [scenario.id, scenario.labels!.fictionNote]));
+  assert.deepEqual(BUNDLED_FICTION_NOTES, bundled);
+});
+
+test('named Stop retains a finished run and leaves ordinary Clear available', async () => {
+  const held = heldRun();
+  await withVisitors(async ({ cookied }) => {
+    const visitor = cookied();
+    const stream = await openStream(visitor);
+    const stop = async (runKey: unknown) => (await visitor.post('/clear', { runKey, stop: true })).json();
+    try {
+      const first = await setup(visitor, settingsBody(mars));
+      assert.equal(first.status, 200);
+      const opening = await stream.next(frame => frame.event === 'active_scenario', 'opening run');
+      assert.equal(opening.data.runKey, first.answer.runKey);
+      assert.equal(opening.data.payer, 'server');
+      assert.equal(openings(await readReplay(visitor))[0]?.data.payer, 'server');
+      const started = await waitFor(() => held.runs[0], 'first runner');
+      started.release();
+      await stream.next(frame => frame.event === 'complete', 'completed run');
+      assert.deepEqual(await stop(first.answer.runKey), { cleared: false, reason: 'ended' });
+      const results = await (await visitor.get('/results')).json() as { runKey?: string };
+      assert.equal(results.runKey, first.answer.runKey);
+      assert.deepEqual(await clearEmpty(visitor), { cleared: true, runKey: first.answer.runKey });
+
+      const next = await setup(visitor, settingsBody(mars));
+      const running = await waitFor(() => held.runs[1], 'second runner');
+      assert.deepEqual(await stop(first.answer.runKey), { cleared: false, reason: 'not_current' });
+      assert.equal(running.signal?.aborted, false);
+      assert.deepEqual(await stop(next.answer.runKey), { cleared: true, runKey: next.answer.runKey });
+      assert.equal(running.signal?.reason, 'user_aborted');
+    } finally {
+      stream.close();
+    }
+  }, { runner: held.runner, maxSimsPerDay: 0 });
+});
+
 test("Clear tells the visitor's other tabs, and nothing of the stopped run reaches them after", async () => {
   const held = heldRun();
   await withVisitors(async ({ cookied }) => {
@@ -721,6 +821,17 @@ test('the held-run caps let the oldest finished runs go first', async () => {
     assert.equal((await visitors[2].json<Results>('/results')).isComplete, true);
   }, { runner: byCount.runner, maxHeldRuns: 2 });
 
+  const sample = heldRun();
+  let oneRunBytes = 0;
+  await withVisitors(async ({ cookied }) => {
+    const visitor = cookied();
+    await finishRun(visitor, sample, 0);
+    const frames = await readReplay(visitor);
+    oneRunBytes = frames.reduce((total, { event, data }) =>
+      total + `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`.length, 0);
+    assert.ok(oneRunBytes > 0);
+  }, { runner: sample.runner });
+
   const byBytes = heldRun();
   await withVisitors(async ({ cookied }) => {
     const older = cookied();
@@ -729,7 +840,7 @@ test('the held-run caps let the oldest finished runs go first', async () => {
     await finishRun(newer, byBytes, 1);
     assert.equal((await older.json<Results>('/results')).runKey, null, 'the older run is gone');
     assert.equal((await newer.json<Results>('/results')).isComplete, true);
-  }, { runner: byBytes.runner, maxHeldRunBytes: 1800 });
+  }, { runner: byBytes.runner, maxHeldRunBytes: Math.ceil(oneRunBytes * 1.5) });
 });
 
 test("chat reads the caller's own run: a visitor with none is told there is no simulation", async () => {
@@ -868,4 +979,39 @@ test('boot removes legacy buffer data through its state-directory link', async (
     await api.close();
     rmSync(appDir, { recursive: true, force: true });
   }
+});
+
+test('readable jobs and their results belong to the submitting cookie', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 10, 29, 12) });
+  const seed = {
+    seedText: 'The harbour director must decide whether to close a damaged quay while keeping the clinics supplied. '.repeat(3),
+    readBeforeLoad: true,
+  };
+  const start = '/api/quickstart/compile-from-seed';
+  await withVisitors(async ({ cookied }) => {
+    const a = cookied();
+    const b = cookied();
+    const first = await a.post(start, seed);
+    assert.equal(first.status, 202);
+    const { jobId } = await first.json();
+    const poll = { jobId, readBeforeLoad: true };
+    assert.equal((await b.post(`${start}/status`, poll)).status, 404);
+    assert.equal((await a.post(`${start}/status`, { jobId })).status, 404);
+    const done = await a.post(`${start}/status`, poll);
+    assert.equal(done.status, 200);
+    assert.equal(done.headers.get('set-cookie'), null);
+    const { scenarioId, status } = await done.json();
+    assert.equal(status, 'done');
+    assert.equal((await a.get(`/scenarios/${scenarioId}`)).status, 200);
+    assert.equal((await b.get(`/scenarios/${scenarioId}`)).status, 404);
+    assert.equal((await b.post('/scenario/switch', { id: scenarioId })).status, 400);
+    const other = await b.post(start, seed);
+    assert.equal(other.status, 202);
+    assert.notEqual((await other.json()).jobId, jobId);
+
+    t.mock.timers.tick(10 * 60_000 + 1);
+    assert.equal((await a.post(`${start}/status`, poll)).status, 404);
+  }, {
+    extra: { compileFromSeed: async () => ({ ...mars, id: 'harbour-private' }) },
+  });
 });

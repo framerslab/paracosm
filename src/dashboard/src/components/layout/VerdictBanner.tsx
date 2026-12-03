@@ -1,14 +1,16 @@
+import { AiWritten } from '../shared/AiWritten';
 /**
  * Global verdict banner. Visible on every tab as soon as the verdict
- * LLM returns; closable per-verdict (a new run's headline re-shows the
- * banner even after dismissal). Click the middle strip or the "View
+ * LLM returns; closable for the current run. Click the middle strip or the "View
  * Full Verdict" button to open the full breakdown modal; the "Reports"
  * chip jumps to the Reports tab.
  *
  * Renders two shapes:
- * - Pair verdict (mode=`pair`): A-vs-B winner from the 2-actor pair
- *   runner. `winner` is `'A' | 'B' | 'tie'` and the banner color comes
- *   from the side palette.
+ * - Pair verdict (mode=`pair`), given `onSeeOnWatch`: one quiet line on
+ *   the tabs other than Watch, "The verdict is in: Aria Chen wins. See it
+ *   on Watch.", whose key opens the verdict on Watch. A pair's skip reads
+ *   "No verdict came back for this run." the same way. Watch shows the
+ *   verdict itself in the run's flow and no banner.
  * - Cohort verdict (mode=`cohort`): top-ranked actor across an N-actor
  *   cohort run. `winner` is the actor name + `winnerIndex` is the slot,
  *   so the banner color comes from the 8-slot actor palette.
@@ -20,12 +22,15 @@ import styles from './VerdictBanner.module.scss';
 
 interface VerdictBannerProps {
   verdict: Record<string, unknown> | null;
+  runIdentity: string;
   currentTurn: number;
   maxTurns: number;
   dismissedKey: string | null;
   onOpenModal: () => void;
   onDismiss: (key: string) => void;
   onNavigateTab: (tab: Exclude<DashboardTab, 'about'>) => void;
+  /** Opens this run's verdict on Watch; a pair's result shows as one return line when set. */
+  onSeeOnWatch?: () => void;
 }
 
 function resolvePairWinColor(winner: 'A' | 'B' | 'tie'): string {
@@ -49,14 +54,37 @@ function winColorCssVars(winColor: string): CSSProperties {
 
 export function VerdictBanner({
   verdict,
+  runIdentity,
   currentTurn,
   maxTurns,
   dismissedKey,
   onOpenModal,
   onDismiss,
   onNavigateTab,
+  onSeeOnWatch,
 }: VerdictBannerProps) {
   if (!verdict) return null;
+  // A pair's result: one line back to its verdict on Watch. A verdict saved
+  // before verdicts named their mode is a pair's unless it was skipped.
+  const pairResult = verdict.mode === 'pair' || (verdict.mode === undefined && !verdict.skipped);
+  if (pairResult && onSeeOnWatch) {
+    const skipped = verdict.skipped === true;
+    if (!skipped && !verdict.winner) return null;
+    const lineKey = JSON.stringify([runIdentity, 'pair', skipped ? 'skipped' : verdict.winner, String(verdict.headline || '')]);
+    if (dismissedKey === lineKey) return null;
+    const outcome = verdict.winner === 'tie' ? 'a tie' : `${String(verdict.winnerName || 'the winner')} wins`;
+    return (
+      <div role="status" aria-label="Simulation verdict" className={styles.returnLine}>
+        <p className={styles.returnWords}>
+          {skipped ? 'No verdict came back for this run.' : `The verdict is in: ${outcome}.`}
+          {' '}<button type="button" className={styles.returnKey} onClick={onSeeOnWatch}>See it on Watch</button>.
+        </p>
+        <button type="button" onClick={() => onDismiss(lineKey)} aria-label="Dismiss verdict banner" className={styles.returnDismiss}>
+          <span aria-hidden="true">×</span>
+        </button>
+      </div>
+    );
+  }
   // Skipped-verdict branch: server emitted `verdict_skipped` (LLM call
   // failed, cohort too large, or economics profile turned verdicts
   // off). Renders an explanatory chip so the user understands the
@@ -67,11 +95,12 @@ export function VerdictBanner({
       switch (reason) {
         case 'generation_failed': return 'Verdict LLM call failed — open Reports for the raw run stats.';
         case 'cohort_too_large': return `Cohort exceeded the verdict cap (${verdict.actorCount}/${verdict.max} actors). Open Reports for the cohort breakdown.`;
+        case 'single_actor_fork': return 'A fork runs one leader. Open Reports for the branch results.';
         case 'economics_skip': return 'Verdict generation off in your economics profile. Reports tab carries the run summary.';
         default: return 'Verdict unavailable. Open Reports for the run breakdown.';
       }
     })();
-    const skippedKey = `skipped|${reason}`;
+    const skippedKey = JSON.stringify([runIdentity, 'skipped', reason]);
     if (dismissedKey === skippedKey) return null;
     return (
       <div
@@ -112,7 +141,7 @@ export function VerdictBanner({
   }
   if (!verdict.winner) return null;
   const headline = String(verdict.headline || '');
-  const winnerKey = `${verdict.winner}|${headline}`;
+  const winnerKey = JSON.stringify([runIdentity, 'winner', verdict.winner, headline]);
   if (dismissedKey === winnerKey) return null;
 
   // Mode discriminator: pair verdict uses A/B/tie; cohort verdict uses
@@ -139,7 +168,9 @@ export function VerdictBanner({
     kickerLabel = '★ Run Complete';
   }
 
-  const turnLabel = `Turn ${currentTurn}/${maxTurns} · verdict by gpt-4o`;
+  // The verdict's own model, never a fixed one; none when the verdict does not name it.
+  const judge = typeof verdict.verdictModel === 'string' && verdict.verdictModel.trim() ? verdict.verdictModel.trim() : '';
+  const turnLabel = `Turn ${currentTurn}/${maxTurns}${judge ? ` · verdict by ${judge}` : ''}`;
   return (
     <div
       // role=status + aria-live polite so screen readers announce the
@@ -163,7 +194,7 @@ export function VerdictBanner({
           className={styles.headlineButton}
           title="Click to open the full verdict breakdown"
         >
-          {headline || 'Verdict delivered — click to see full breakdown.'}
+          {headline ? <AiWritten authored>{headline}</AiWritten> : 'Verdict delivered — click to see full breakdown.'}
         </button>
         <div className={styles.turnLabel}>{turnLabel}</div>
       </div>

@@ -1,3 +1,5 @@
+import type { ScenarioPackage, ScenarioPreset } from '../../../../engine/types.js';
+
 /**
  * Pure helpers that render the Quickstart form state as a TypeScript SDK
  * recipe and a curl recipe. Used by ViewAsCodePanel; no React, no DOM,
@@ -11,19 +13,77 @@ export interface RecipeInput {
   seedText: string;
   domainHint?: string;
   sourceUrl?: string;
-  /** Number of HEXACO leaders the run will generate. Default 3 — when
-   *  the form value equals the default, the recipes omit it so the
-   *  output stays short for the common case. */
+  /** Number of HEXACO leaders the run will generate. */
   actorCount: number;
+  scenarioId?: string;
+  compiledScenario?: ScenarioPackage;
+  leaders?: ReadonlyArray<{ name: string }>;
 }
 
 /**
- * Render the form state as a TypeScript recipe using the v0.9
- * `runMany` top-level shortcut. Single import, the prompt is the
- * first arg (string brief or URL instance for sourceUrl-driven runs).
+ * Render the form state as a TypeScript recipe. Use runMany for up to
+ * six leaders and compile, generate and batch explicitly for larger runs.
  */
+function scenarioLeaders(state: RecipeInput): ReadonlyArray<{ name: string }> {
+  const preset: (ScenarioPreset & { actors?: ScenarioPreset['leaders'] }) | undefined = state.compiledScenario?.presets[0];
+  return state.leaders ?? preset?.leaders ?? preset?.actors ?? [];
+}
+
 export function renderTsRecipe(state: RecipeInput): string {
+  if (state.scenarioId && state.actorCount <= 6) {
+    const scenario = state.compiledScenario;
+    const leaders = scenarioLeaders(state);
+    const selected = leaders.slice(0, state.actorCount);
+    // The reviewed world stays the run's world at every size up to six;
+    // leaders it does not write are generated for it.
+    const imports = selected.length >= state.actorCount ? 'WorldModel' : 'WorldModel, generateQuickstartActors';
+    const world = scenario
+      ? 'const scenario = ' + JSON.stringify(scenario, null, 2) + ' as ScenarioPackage;'
+      : `const scenario: ScenarioPackage = JSON.parse(await readFile('${escapeForTsSingleQuote(state.scenarioId)}.json', 'utf8'));`;
+    return [
+      ...(scenario ? [] : ["import { readFile } from 'node:fs/promises';"]),
+      `import { ${imports}, type ScenarioPackage } from 'paracosm';`,
+      '',
+      world,
+      'const wm = WorldModel.fromScenario(scenario);',
+      selected.length >= state.actorCount
+        ? `const actors = ${JSON.stringify(selected, null, 2)};`
+        : `const actors = await generateQuickstartActors(scenario, ${state.actorCount});`,
+      'const { results } = await wm.batch({',
+      '  actors,',
+      '  turns: scenario.setup.defaultTurns,',
+      '  seed: scenario.setup.defaultSeed ?? 42,',
+      '});',
+      'results.forEach(({ leader, fingerprint }) => console.log(leader, fingerprint));',
+    ].join('\n');
+  }
+  if (state.scenarioId && state.actorCount > 6) {
+    return '// Use the curl tab for the server requests for this cohort.\n' + renderCurlRecipe(state).split('\n').map(line => '// ' + line).join('\n');
+  }
   const seed = escapeForTsTemplate(state.seedText.length > 0 ? state.seedText : '<paste your scenario above>');
+  if (state.actorCount > 6) {
+    const input = state.sourceUrl
+      ? `{ seedText: '', sourceUrl: new URL('${escapeForTsSingleQuote(state.sourceUrl)}').toString() }`
+      : `{ seedText: \`${seed}\` }`;
+    return [
+      '// Recreate this Quickstart run from your code.',
+      '// runMany takes 2 to 6 leaders.',
+      "import { WorldModel, generateQuickstartActors } from 'paracosm';",
+      '',
+      `const wm = await WorldModel.fromPrompt(${input});`,
+      `const actors = await generateQuickstartActors(wm.scenario, ${state.actorCount});`,
+      'const { results } = await wm.batch({',
+      '  actors,',
+      '  turns: wm.scenario.setup.defaultTurns,',
+      '  seed: wm.scenario.setup.defaultSeed ?? 42,',
+      '  // Leaders that run at once; batch runs one at a time without it.',
+      '  maxConcurrency: 8,',
+      '});',
+      '',
+      'results.forEach(({ leader, fingerprint }) => console.log(leader, fingerprint));',
+    ].join('\n');
+  }
+
   const lines: string[] = [];
   lines.push("// Recreate this Quickstart run from your code.");
   lines.push("import { runMany } from 'paracosm';");
@@ -74,6 +134,31 @@ function escapeForTsSingleQuote(s: string): string {
  * flow.
  */
 export function renderCurlRecipe(state: RecipeInput): string {
+  if (state.scenarioId) {
+    const id = state.scenarioId;
+    const quote = (value: unknown) => "'" + JSON.stringify(value).replace(/'/g, "'\\''") + "'";
+    const scenario = state.compiledScenario;
+    const leaders = scenarioLeaders(state).slice(0, state.actorCount);
+    const setup = {
+      scenarioId: id,
+      ...(scenario ? { turns: scenario.setup.defaultTurns, seed: scenario.setup.defaultSeed ?? 42 } : {}),
+      quickstart: { scenarioId: id },
+    };
+    return [
+      '# Use the cookie jar from the session that compiled this scenario.',
+      'curl -b cookies.txt -c cookies.txt -H "Content-Type: application/json" ' +
+        `-d ${quote({ id })} "$PARACOSM_URL/scenario/switch"`,
+      ...(leaders.length === state.actorCount ? [
+        'curl -b cookies.txt -H "Content-Type: application/json" ' +
+          `-d ${quote({ ...setup, actors: leaders })} "$PARACOSM_URL/setup"`,
+      ] : [
+        'curl -b cookies.txt -H "Content-Type: application/json" ' +
+          `-d ${quote({ scenarioId: id, count: state.actorCount })} "$PARACOSM_URL/api/quickstart/generate-actors" > leaders.json`,
+        `jq --argjson setup ${quote(setup)} '$setup + {actors}' leaders.json |`,
+        '  curl -b cookies.txt -H "Content-Type: application/json" -d @- "$PARACOSM_URL/setup"',
+      ]),
+    ].join('\n');
+  }
   const body: Record<string, string | number> = {
     seedText: state.seedText.length > 0 ? state.seedText : '<paste your scenario above>',
   };

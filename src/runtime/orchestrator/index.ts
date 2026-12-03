@@ -1,9 +1,15 @@
+import { GENERAL_AUDIENCE_GUIDANCE } from '../util/audience.js';
+import { fillInstructions } from '../../engine/presets/fill-instructions.js';
+import type { ActorInput } from '../../engine/types.js';
 import { writeRunOutput } from '../io/output-writer.js';
 import { buildRunArtifact } from '../io/build-artifact.js';
+import { makeRunProvenance } from '../../engine/schema/provenance.js';
+import { hookSourcesOf } from '../../engine/compiler/hook-sources.js';
 import type {
   Decision,
   InterventionConfig,
   RunArtifact,
+  RunProvenance,
   SubjectConfig,
 } from '../../engine/schema/index.js';
 import type { ITool } from '@framers/agentos';
@@ -36,6 +42,9 @@ import {
   type BarCheck,
   type DecisionRuleArgs,
   buildEffectsBlock,
+  commanderAgentOptions,
+} from './commander-prompt.js';
+import {
   resolveActiveDepartments,
   resolveEventDepartments,
   runDepartmentPromotions,
@@ -54,6 +63,8 @@ import { traitModelRegistry, type TraitProfile } from '../../engine/traits/index
 import { driftLeaderProfile } from '../../engine/traits/drift.js';
 import type { DepartmentReport, CommanderDecision, TurnArtifact } from '../contracts.js';
 import { SimulationKernel } from '../../engine/core/kernel.js';
+import { createRunKernel } from './run-kernel.js';
+import { snapshotAgents } from './snapshot-agents.js';
 import type { KeyPersonnel } from '../../engine/core/agent-generator.js';
 import { getResearchFromBundle } from '../research/scenario-research.js';
 import { createResearchMemory, researchEmergentEvent, type ResearchMemory } from '../research/research-memory.js';
@@ -66,17 +77,14 @@ import type { ScenarioPackage } from '../../engine/types.js';
 import type { LlmProvider, ScenarioLabels, SimulationModelConfig } from '../../engine/types.js';
 import {
   DEFAULT_EXECUTION,
-  resolveSimulationModels,
+  resolveSimulationRouting,
   type CostPreset,
   type SimulationExecutionConfig,
   type StartingPolitics,
   type StartingResources,
 } from '../../cli/sim-config.js';
-import { resolveProviderWithFallback } from '../../engine/provider/resolver.js';
 import {
-  apiKeyForProvider,
   fallbackProvidersFor,
-  resolveProviderFromCredentials,
   type RuntimeCredentialOptions,
 } from '../../engine/provider/credentials.js';
 import { applyCustomEventToCrisis, buildTimeSchedule } from '../util/runtime-helpers.js';
@@ -88,6 +96,7 @@ import type { ActorConfig } from '../../engine/types.js';
 import type { ResolvedEconomicsProfile } from '../economics/economics-profile.js';
 import { projectSystemBags } from '../io/world-snapshot.js';
 import { ageInYears } from '../../engine/core/time-unit.js';
+import { buildTwinContext, twinForDecision } from './twin-context.js';
 export type { ActorConfig };
 
 
@@ -127,6 +136,10 @@ export interface SimEventCostPayload {
  * events, degraded vs healthy paths, etc.). Adding a new field to a
  * payload is non-breaking; removing or renaming one is.
  */
+type EventAuthorship = Array<'title' | 'description' | 'turnSummary'>;
+type DecisionAuthorship = Array<'decision' | 'rationale' | 'reasoning'>;
+type ReportAuthorship = Array<'summary' | 'risks' | 'opportunities' | 'recommendedActions' | 'openQuestions'>;
+
 export interface SimEventPayloadMap {
   /** Fires once at the start of every turn. Title/crisis carry the first event's headline when `totalEvents > 0`. */
   turn_start: {
@@ -140,6 +153,7 @@ export interface SimEventPayloadMap {
     turnSummary?: string;
     totalEvents?: number;
     pacing?: unknown;
+    aiWrittenFields?: EventAuthorship;
   };
   /** Fires before each event within a turn. One turn can carry multiple events (up to `maxEventsPerTurn`). */
   event_start: {
@@ -151,6 +165,7 @@ export interface SimEventPayloadMap {
     emergent?: boolean;
     turnSummary?: string;
     pacing?: unknown;
+    aiWrittenFields?: EventAuthorship;
   };
   /** Department agent starts analyzing an event. `department` is the scenario-defined id. */
   specialist_start: { department: string; eventIndex: number };
@@ -164,6 +179,7 @@ export interface SimEventPayloadMap {
     risks: string[];
     forgedTools: unknown[];
     recommendedActions?: string[];
+    aiWrittenFields?: ReportAuthorship;
   };
   /** A department tried to forge a runtime tool. `approved` reflects the LLM-judge verdict. */
   forge_attempt: {
@@ -187,6 +203,7 @@ export interface SimEventPayloadMap {
     rationale: string;
     reasoning: string;
     selectedPolicies: unknown[];
+    aiWrittenFields?: DecisionAuthorship;
     selectedOptionId?: string;
     eventIndex: number;
   };
@@ -198,6 +215,8 @@ export interface SimEventPayloadMap {
     systemDeltas: Record<string, number>;
     /** Changes to the politics bag, when the outcome made any. */
     politicsDeltas?: Record<string, number>;
+    /** The decision's chance against the leader's bar, when the decision had a bold option. */
+    barCheck?: BarCheck;
     eventIndex: number;
   };
   /** Per-turn HEXACO drift for promoted agents + the commander. */
@@ -286,6 +305,7 @@ export type SimEvent = {
     leader: string;
     turn?: number;
     time?: number;
+    provenance?: RunProvenance;
     data: SimEventPayloadMap[K] & SimEventCostPayload;
   };
 }[SimEventType];
@@ -423,7 +443,7 @@ export interface RunOptions extends RuntimeCredentialOptions {
   /**
    * Cost-vs-quality switch for model routing. Defaults to `'quality'`
    * which keeps department agents on the flagship tier (gpt-5.4 /
-   * claude-sonnet-4-6) for reliable tool forging — ~$1-3 per 6-turn run
+   * claude-sonnet-5-5) for reliable tool forging — ~$1-3 per 6-turn run
    * on OpenAI. Set to `'economy'` to drop every role to mid/cheap
    * (gpt-4o departments, gpt-5.4-nano everything else; haiku on
    * Anthropic) — ~$0.20-0.60 per 6-turn run on OpenAI, ~5-10× cheaper.
@@ -472,15 +492,19 @@ export interface RunOptions extends RuntimeCredentialOptions {
    */
   signal?: AbortSignal;
   /**
-   * Subject being simulated (digital-twin person, game character,
-   * etc.). Passed through verbatim to `RunArtifact.subject`.
-   * Turn-loop mode does not consume this semantically; future
-   * batch-trajectory executor will.
+   * The subject of the run (a person, an organization, a character). The
+   * turn loop prints it, with the intervention, in a block that each
+   * department's system text, each decision request and each Event Director
+   * prompt carry, and records it verbatim on `RunArtifact.subject`. Alone,
+   * without an intervention, it is the subject's baseline. The run's start
+   * (the commander's system text, its opening message and the promotions)
+   * reads neither. A fork applies only what its own call passes.
    */
   subject?: SubjectConfig;
   /**
-   * Intervention being tested on the subject. Passed through verbatim to
-   * `RunArtifact.intervention`. Turn-loop ignores; batch modes consume.
+   * The change tested on the subject (a treatment, a policy, a product
+   * change). The turn loop prints it in the same block as the subject and
+   * records it verbatim on `RunArtifact.intervention`.
    */
   intervention?: InterventionConfig;
   /**
@@ -507,11 +531,13 @@ export interface RunOptions extends RuntimeCredentialOptions {
   searchEnv?: NodeJS.ProcessEnv;
 }
 
-export async function runSimulation(leader: ActorConfig, keyPersonnel: KeyPersonnel[], opts: RunOptions = {}): Promise<RunArtifact> {
+export async function runSimulation(leader: ActorInput, keyPersonnel: KeyPersonnel[], opts: RunOptions = {}): Promise<RunArtifact> {
+  const actor = fillInstructions(leader);
+  if (actor !== leader) console.log('[orders] filled empty instructions for 1 leader(s)');
   // Each run owns its research memory and closes it however the run ends.
   const research = await createResearchMemory((opts.scenario ?? marsScenario).knowledge);
   try {
-    return await runWithResearch(research, leader, keyPersonnel, opts);
+    return await runWithResearch(research, actor, keyPersonnel, opts);
   } finally {
     await research.close();
   }
@@ -542,20 +568,7 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
   // values back. Either way, every `.hexaco.X` read below is safe.
   const leaderHexaco: HexacoProfile = leader.hexaco ?? traitsToHexaco(normalized.traitProfile.traits);
   const timePerTurn = opts.timePerTurn ?? opts.scenario?.setup?.defaultTimePerTurn ?? 1;
-  const requestedProvider = resolveProviderFromCredentials(opts.provider, opts, 'openai');
-  const requestedProviderApiKey = apiKeyForProvider(requestedProvider, opts);
-  // Preflight env check. Falls back to the other supported provider if
-  // the requested one has no key; throws ProviderKeyMissingError when
-  // neither OPENAI_API_KEY nor ANTHROPIC_API_KEY is set, rather than
-  // hanging in a retry loop during the first LLM call. A run that stays on
-  // its provider (`stayOnProvider`, the hosted demo) never moves to another
-  // provider's key: its provider's missing key throws instead.
-  const resolvedProvider = resolveProviderWithFallback(requestedProvider, {
-    apiKey: requestedProviderApiKey,
-    stayOnProvider: opts.stayOnProvider,
-  });
-  const provider = resolvedProvider.provider;
-  const providerApiKey = apiKeyForProvider(provider, opts);
+  const { provider, apiKey: providerApiKey, models: modelConfig } = resolveSimulationRouting(opts);
   // The fallback chain every model call of the run passes AgentOS: none on
   // the run's own key or when the run stays on its provider.
   const callFallbackProviders = fallbackProvidersFor(providerApiKey, opts.stayOnProvider);
@@ -564,7 +577,16 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
     || (typeof leader.name === 'string' ? leader.name : '').toLowerCase().replace(/\s+/g, '-')
     || 'leader';
   const sid = `${sc.labels.shortName}-v2-${archetypeSlug}`;
-  const modelConfig = resolveSimulationModels(provider, opts.models, opts.costPreset);
+  // A compiled scenario's milestone events are text its compiler model
+  // wrote; a scenario's own milestones, and a compile that left the hook on
+  // its fallback, record no milestones source.
+  const compiledSources = hookSourcesOf(sc);
+  const compiledMilestones = compiledSources?.hooks.milestones ? compiledSources : undefined;
+  const provenance = makeRunProvenance({
+    ...modelConfig,
+    ...(leader.aiAuthorship?.fields.length ? { leaderWriter: leader.aiAuthorship.model } : {}),
+    ...(compiledMilestones ? { compiler: compiledMilestones.model } : {}),
+  });
   // Cost tracking: accumulate token usage and estimated cost across all LLM calls
   // Cost tracker: per-site buckets + cache-aware fallback estimation.
   // Lives in cost-tracker.ts so the math has one home and the turn loop
@@ -588,6 +610,7 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
   // having to type-narrow or know which fields carry a title — the
   // exact pain point that produced the "undefined" spam in casual
   // examples before this was wired up.
+  let firstEvent = true;
   const emit = (type: SimEventType, data?: Record<string, unknown>) => {
     const merged: Record<string, unknown> = {
       ...data,
@@ -598,9 +621,12 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
     // Record-typed data bag that doesn't structurally match the narrow
     // per-event payload interfaces; we guarantee the shape via the
     // emit() call-sites in the orchestrator, so the double-cast is safe.
+    const opening = firstEvent;
+    firstEvent = false;
     opts.onEvent?.({
       type,
       leader: leader.name,
+      ...(opening ? { provenance: { ...provenance, models: { ...provenance.models } } } : {}),
       data: merged,
     } as unknown as SimEvent);
   };
@@ -667,13 +693,22 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
     // hid an actionable shape mismatch behind a generic message.
     const zodIssues = (details.err as { validationErrors?: { issues?: Array<{ path?: unknown[]; message?: string; code?: string }> } } | undefined)?.validationErrors?.issues;
     const issueSummary = Array.isArray(zodIssues) && zodIssues.length > 0
-      ? zodIssues.slice(0, 5).map(i => `${(i.path ?? []).join('.') || '<root>'}:${i.code ?? ''}=${i.message ?? ''}`).join(' | ')
+      // A message can quote the value a model wrote and a path can hold a key
+      // it wrote (an effect key the run does not hold), so a twin run's line
+      // keeps the field the issue starts at and its code alone.
+      ? zodIssues.slice(0, 5).map(i => (twinContext
+        ? `${String((i.path ?? [])[0] ?? '<root>')}:${i.code ?? ''}`
+        : `${(i.path ?? []).join('.') || '<root>'}:${i.code ?? ''}=${i.message ?? ''}`)).join(' | ')
       : '';
     const headline = (details.err as { message?: string })?.message ?? String(details.err);
     console.warn(
       `  [${site}] SCHEMA FALLBACK on ${details.schemaName ?? '<unknown>'}: ${headline}` +
       (issueSummary ? `\n    issues: ${issueSummary}` : '') +
-      `\n    raw[:600]: ${details.rawText.slice(0, 600).replace(/\n/g, '\\n')}`,
+      // A twin run's replies can repeat its subject, which the caller wrote,
+      // so its line leaves the reply out; the event below still carries it.
+      (twinContext
+        ? `\n    raw: left out in a twin run (${details.rawText.length} characters)`
+        : `\n    raw[:600]: ${details.rawText.slice(0, 600).replace(/\n/g, '\\n')}`),
     );
     emit('validation_fallback', validationFallbackData(site, details));
   };
@@ -706,10 +741,11 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
   // byte-equivalent to the one that produced the snapshot.
   const kernel = opts._resumeFrom
     ? SimulationKernel.fromSnapshot(opts._resumeFrom, sc.id, sc)
-    : new SimulationKernel(seed, leader.name, keyPersonnel, {
+    : createRunKernel({
+        seed,
+        keyPersonnel,
         startTime,
         initialPopulation: opts.initialPopulation,
-        scenario: sc,
         // StartingResources / StartingPolitics are subsets of the kernel's
         // Partial<WorldMetrics / WorldPolitics> shape. The kernel's types
         // carry index signatures for scenario-defined fields; the starter
@@ -718,9 +754,38 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
         startingPolitics: opts.startingPolitics as Partial<import('../../engine/core/state.js').WorldPolitics> | undefined,
         startingStatuses: opts.startingStatuses,
         startingEnvironment: opts.startingEnvironment,
-      });
+      }, leader, sc);
   // When forking, start the turn loop after the snapshot's turn.
   const firstTurn = opts._resumeFrom ? opts._resumeFrom.turn + 1 : 1;
+  // A digital-twin run's subject and intervention, as its prompts carry them
+  // (twin-context.ts): each department's system text and each director
+  // prompt get the block, each decision request holds it once (the
+  // commander's session keeps its history, so a decision prompt carries the
+  // block only while that history lacks it, and a one-line reminder
+  // otherwise), and the first played turn's department prompts the framing
+  // sentence. A run given neither gets no
+  // block and sends a plain run's prompts. The run's start (the commander's
+  // system text, its opening message and the promotions) reads no block, so
+  // two arms from one seed and one actor promote the same heads.
+  // The block names the time of the first played turn, as the turn's prompts
+  // write it ("Week 1"), so a model can tell when an intervention's duration ends.
+  const twinStart = buildTimeSchedule(startTime, maxTurns, timePerTurn)[firstTurn - 1] ?? startTime;
+  const twin = buildTwinContext(opts.subject, opts.intervention, { start: `${scenarioWords(sc.labels).TimeUnit} ${twinStart}` });
+  const twinContext = twin.context;
+  if (twin.skipped.length > 0) {
+    console.warn(`[twin] Not applied, outside the schema or of the wrong type: ${twin.skipped.join(', ')}`);
+  }
+  // Set when a request that carries the block is sent, so the artifact
+  // records the block only for a run whose models were given it.
+  let twinSent = false;
+  // A twin run's models can repeat its subject, which the caller wrote, in
+  // the names they give (an effect key, an effect id), so a log line that
+  // ends in such names keeps its lead and leaves them out. A policy line
+  // that lists the effects applied names only keys the run holds.
+  const twinLog = (line: string) => console.log(
+    line.startsWith('  [policy] effects: ') ? line : line.replace(/^(\s*\[[^\]]*\] [^:]*): .*$/s, '$1: left out in a twin run'),
+  );
+
   // Per-turn kernel snapshots captured when opts.captureSnapshots is on.
   // Populates RunArtifact.scenarioExtensions.kernelSnapshotsPerTurn.
   const kernelSnapshotsPerTurn: import('../../engine/core/snapshot.js').KernelSnapshot[] = [];
@@ -821,8 +886,7 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
     provider, model: modelConfig.commander,
     apiKey: providerApiKey,
     fallbackProviders: callFallbackProviders,
-    instructions: leader.instructions,
-    personality: { openness: leaderHexaco.openness, conscientiousness: leaderHexaco.conscientiousness, extraversion: leaderHexaco.extraversion, agreeableness: leaderHexaco.agreeableness, emotionality: leaderHexaco.emotionality, honesty: leaderHexaco.honestyHumility },
+    ...commanderAgentOptions(leader, leaderHexaco),
     maxSteps: opts.execution?.commanderMaxSteps ?? DEFAULT_EXECUTION.commanderMaxSteps,
     // Commander outputs CommanderDecision JSON: rationale + reasoning +
     // selectedOptionId etc. Typical ~500-1500 output tokens; cap 3000
@@ -944,7 +1008,7 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
     const dept = p.promotion!.department;
     const cfg = sc.departments.find(c => c.id === dept);
     if (!cfg) continue;
-    const wrapped = wrapForgeTool(forgeTool, `${sid}-${dept}`, sid, dept, captureForge(dept));
+    const wrapped = wrapForgeTool(forgeTool, `${sid}-${dept}`, sid, dept, captureForge(dept), { twinRun: !!twinContext });
     // call_forged_tool lets this dept execute any tool another dept
     // (or this one) forged in a prior turn. Reuse costs ~zero vs a
     // fresh forge, so including it in the tools array on turn 1 is
@@ -968,7 +1032,7 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
     // every subsequent one hit the provider's prefix cache at 0.1x
     // billed rate on Anthropic. Combined across 5 depts x ~12 calls,
     // this is the single largest savings in the sim pipeline.
-    const deptSystemPrompt = cfg.instructions + forgeGuidance;
+    const deptSystemPrompt = `${GENERAL_AUDIENCE_GUIDANCE}\n\n${cfg.instructions}${forgeGuidance}${twinContext ? `\n\n${twinContext.block}` : ''}`;
     const a = agent({
       provider,
       model: modelConfig.departments || cfg.defaultModel,
@@ -1004,7 +1068,7 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
   const allCommanderDecisions: Array<{ turn: number; time: number; eventIndex: number; eventTitle: string; decision: CommanderDecision; outcome: TurnOutcome; barCheck?: BarCheck }> = [];
   const allForges: Array<CapturedForge & { turn: number; time: number; eventIndex: number }> = [];
   const allAgentReactions: Array<{ turn: number; time: number; reactions: import('../agents/agent-reactions.js').AgentReaction[] }> = [];
-  const allDirectorEvents: Array<{ turn: number; time: number; eventIndex: number; event: DirectorEvent; pacing: string }> = [];
+  const allDirectorEvents: Array<{ turn: number; time: number; eventIndex: number; event: DirectorEvent & { aiWrittenFields?: EventAuthorship }; pacing: string }> = [];
   // Per-turn slots that fill during the inner event loop and then get
   // merged into TurnArtifact at the end of the turn.
   let turnPolicyLimited: NonNullable<TurnArtifact['policyEffectsLimited']> = [];
@@ -1090,6 +1154,9 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
     const maxEvents = sc.setup.maxEventsPerTurn ?? 2;
     let turnEvents: DirectorEvent[];
     let batchPacing = 'normal';
+    // Whether a model wrote this turn's events: the director, or the
+    // compiler of a compiled scenario's milestones.
+    let eventsAuthored = false;
 
     const getMilestone = sc.hooks.getMilestoneEvent;
     const milestone = getMilestone?.(turn, maxTurns);
@@ -1110,6 +1177,7 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
         ? (turn === 1 ? effectKeys[0] : effectKeys[effectKeys.length - 1])
         : milestone.category;
       turnEvents = [{ ...milestone, category: forcedCategory, description: (milestone as any).description || (milestone as any).crisis || '' } as DirectorEvent];
+      eventsAuthored = compiledMilestones !== undefined;
     } else {
       const preState = kernel.getState();
       const alive = preState.agents.filter(c => c.health.alive);
@@ -1142,6 +1210,7 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
         departments: sc.departments.filter(d => activeDepartments.has(d.id)),
         // The state lines read the units the scenario declares: full morale is "100%".
         world: sc.world,
+        ...(twinContext ? { twinContext: twinContext.block } : {}),
       };
       emit('turn_start', { turn, time, title: 'Director generating...', crisis: '', births: 0, deaths: 0, metrics: preState.metrics });
       // Abort gate: if the client already left during the gap between
@@ -1153,6 +1222,7 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
         turnEvents = [];
       } else {
       const dirInstructions = sc.hooks.directorInstructions?.();
+      if (twinContext) twinSent = true;
       const batch = await director.generateEventBatch(
         dirCtx,
         maxEvents,
@@ -1168,7 +1238,10 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
         // fallback events.
         (err) => reportProviderError(err, 'director'),
         // Feed per-schema retry telemetry.
-        (attempts, fellBack) => recordSchemaAttempt('DirectorEventBatch', attempts, fellBack),
+        (attempts, fellBack) => {
+          eventsAuthored = !fellBack;
+          recordSchemaAttempt('DirectorEventBatch', attempts, fellBack);
+        },
         providerApiKey,
         opts.stayOnProvider,
       );
@@ -1195,7 +1268,9 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
     console.log(`  Turn ${turn}/${maxTurns}. ${TimeNoun} ${time}: ${turnEvents.length} event(s) [${milestone ? 'MILESTONE' : 'EMERGENT'}]`);
     console.log(`${'─'.repeat(50)}`);
 
-    emit('turn_start', { turn, time, title: turnEvents[0]?.title || '', crisis: turnEvents[0]?.description?.slice(0, 200) || '', category: turnEvents[0]?.category || '', births, deaths, metrics: state.metrics, emergent: !milestone, turnSummary: turnEvents[0]?.turnSummary || '', totalEvents: turnEvents.length, pacing: batchPacing });
+    emit('turn_start', { turn, time, title: turnEvents[0]?.title || '', crisis: turnEvents[0]?.description?.slice(0, 200) || '', category: turnEvents[0]?.category || '', births, deaths, metrics: state.metrics, emergent: !milestone, turnSummary: turnEvents[0]?.turnSummary || '', totalEvents: turnEvents.length, pacing: batchPacing,
+      aiWrittenFields: eventsAuthored ? ['title', 'description', 'turnSummary'] : [],
+    });
 
     // ── Inner event loop ──────────────────────────────────────────────
     let reactions: import('../agents/agent-reactions.js').AgentReaction[] = [];
@@ -1213,14 +1288,20 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
 
     for (let ei = 0; ei < turnEvents.length; ei++) {
       try {
-      let event = applyCustomEventToCrisis(turnEvents[ei], opts.customEvents ?? [], turn);
+      const originalEvent = turnEvents[ei];
+      const event = applyCustomEventToCrisis(originalEvent, opts.customEvents ?? [], turn);
+      const aiWrittenFields: EventAuthorship = eventsAuthored ? ['title'] : [];
+      if (eventsAuthored && event.description === originalEvent.description) aiWrittenFields.push('description');
+      if (eventsAuthored && event.turnSummary === originalEvent.turnSummary) aiWrittenFields.push('turnSummary');
 
       // Update context so any forge_attempt SSE emitted during this event
       // (from inside parallel dept calls) is attributed to the right slot.
       currentEmitContext = { turn, time, eventIndex: ei };
 
-      console.log(`  Event ${ei + 1}/${turnEvents.length}: ${event.title} (${event.category})`);
-      emit('event_start', { turn, time, eventIndex: ei, totalEvents: turnEvents.length, title: event.title, description: event.description?.slice(0, 200), category: event.category, emergent: !milestone, turnSummary: event.turnSummary, pacing: batchPacing });
+      // A twin run's event titles and categories can repeat its subject,
+      // which the caller wrote, so its log line leaves both out.
+      console.log(`  Event ${ei + 1}/${turnEvents.length}${twinContext ? '' : `: ${event.title} (${event.category})`}`);
+      emit('event_start', { turn, time, eventIndex: ei, totalEvents: turnEvents.length, title: event.title, description: event.description, category: event.category, emergent: !milestone, turnSummary: event.turnSummary, pacing: batchPacing, aiWrittenFields });
       turnEventTitles.push(event.title);
 
       // Research
@@ -1290,7 +1371,11 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
         const bootstrapDirective = turn === 1
           ? '\n\nTURN 1 IS A BOOTSTRAP TURN. You MUST call forge_tool at least once this turn to contribute a reusable computational tool to the shared toolbox. Later turns will reuse what you forge here. Pick a quantifiable aspect of THIS event (e.g. a risk score, a capacity calculator, a resource allocator) and forge a tool that computes it. Do not skip the forge — the whole run depends on building a toolbox every turn can draw from.\n'
           : '';
-        const ctx = baseCtx + bootstrapDirective + availableToolsBlock;
+        // The first played turn is a milestone in a compiled scenario, written
+        // before the run: the sentence ties its event to the run's subject and
+        // intervention. Turn 1 for a fresh run, the first resumed turn for a fork.
+        const twinFraming = twinContext && turn === firstTurn ? `${twinContext.framing}\n\n` : '';
+        const ctx = twinFraming + baseCtx + bootstrapDirective + availableToolsBlock;
         emit('specialist_start', { turn, time, department: dept, eventIndex: ei });
         // Snapshot the dept's forge bucket index BEFORE the LLM call so we
         // can attribute new forges to this specific specialist completion. The LLM
@@ -1298,10 +1383,13 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
         // it actually forged — captured forges below are authoritative.
         const forgeBucketStart = deptForgeBuckets.get(dept)?.length ?? 0;
         try {
+          // A department's system text carries the block on every call.
+          if (twinContext) twinSent = true;
           // A salvaged report and a fallback are each counted in the run's
           // schemaRetries and go out as a validation_fallback event
           // (sendDepartmentReport).
           const sendResult = await sendDepartmentReport({
+            ...(twinContext ? { log: twinLog } : {}),
             session: sess,
             prompt: ctx,
             department: dept,
@@ -1318,7 +1406,9 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
           // Cast schema-inferred result back to the legacy DepartmentReport
           // nominal type so downstream code (reports consumer, cost tracker,
           // citation plumbing) sees the same shape it always has.
-          const report = parsedDeptReport as unknown as DepartmentReport;
+          const aiWrittenFields: ReportAuthorship = sendResult.fromFallback
+            ? [] : ['summary', 'risks', 'opportunities', 'recommendedActions', 'openQuestions'];
+          const report = Object.assign(parsedDeptReport as unknown as DepartmentReport, { aiWrittenFields });
           // Citation provenance guarantee: when the LLM omits citations but the
           // research packet carried real sources, attribute them to the report.
           // This keeps the citation flow auditable end-to-end (seed → memory →
@@ -1504,7 +1594,7 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
               history: ledgerEntry.history,
             };
           });
-          emit('specialist_done', { turn, time, department: dept, summary: report.summary, eventIndex: ei, citations: report.citations.length, citationList: report.citations.slice(0, 5).map(c => ({ text: c.text, url: c.url, doi: c.doi })), risks: report.risks, forgedTools: validTools, recommendedActions: report.recommendedActions?.slice(0, 2) });
+          emit('specialist_done', { turn, time, department: dept, summary: report.summary, eventIndex: ei, citations: report.citations.length, citationList: report.citations.slice(0, 5).map(c => ({ text: c.text, url: c.url, doi: c.doi })), risks: report.risks, forgedTools: validTools, recommendedActions: report.recommendedActions?.slice(0, 2), aiWrittenFields });
           if (validTools.length) {
             const names = validTools.map(t => t.name).filter(Boolean);
             if (names.length) toolRegs[dept] = [...(toolRegs[dept] || []), ...names];
@@ -1616,6 +1706,9 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
       };
       const decisionRule = buildDecisionRule(ruleArgs);
       const ruleNumbers = decisionRuleNumbers(ruleArgs);
+      // The block once per request: in this prompt while the commander's
+      // kept history lacks it, else the line that points back to it.
+      const decisionTwin = twinForDecision(twinContext, twinContext ? cmdSess.messages() : []);
       const cmdPrompt = buildCommanderTurnPrompt({
         turn,
         time,
@@ -1630,6 +1723,7 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
         effectsText,
         decisionRule,
         labels: sc.labels,
+        twinContext: decisionTwin,
       });
 
       // Abort gate: skip the commander LLM call if the client left
@@ -1642,6 +1736,7 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
         break;
       }
       emit('decision_pending', { turn, time, eventIndex: ei });
+      if (twinContext) twinSent = true;
       const cmdResult = await sendAndValidate({
         session: cmdSess,
         prompt: cmdPrompt,
@@ -1657,8 +1752,15 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
       if (decisionFallback) {
         console.log(`  [commander] schema fallback for turn ${turn} event ${ei + 1}`);
       }
-      const decision = decisionParsed as unknown as CommanderDecision;
-      console.log(`  [commander] ${decision.decision.slice(0, 120)}...`);
+      const decisionAiWrittenFields: DecisionAuthorship = decisionFallback ? [] : ['decision', 'rationale', 'reasoning'];
+      const decision = Object.assign(decisionParsed as unknown as CommanderDecision, { aiWrittenFields: decisionAiWrittenFields });
+      // A twin run's decision text can repeat its subject, which the caller
+      // wrote, so its log line names the chosen option alone, and only when
+      // it is one of the event's own option ids.
+      const loggedOption = event.options.some(o => o.id === decision.selectedOptionId) ? decision.selectedOptionId : 'no option of the event';
+      console.log(twinContext
+        ? `  [commander] turn ${turn} event ${ei + 1}: chose ${loggedOption}`
+        : `  [commander] ${decision.decision.slice(0, 120)}...`);
       emit('decision_made', {
         turn, time,
         decision: decision.decision,
@@ -1668,10 +1770,11 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
          *  rationale is the default compressed view. */
         reasoning: decision.reasoning ?? '',
         selectedPolicies: decision.selectedPolicies,
+        aiWrittenFields: decisionAiWrittenFields,
         eventIndex: ei,
       });
 
-      const policyApplied = applyCommanderPolicy(kernel, decision, reports, turn, time, console.log, policyTables);
+      const policyApplied = applyCommanderPolicy(kernel, decision, reports, turn, time, twinContext ? twinLog : console.log, policyTables);
       for (const key of policyApplied.notHeld) if (!turnPolicyKeysDropped.includes(key)) turnPolicyKeysDropped.push(key);
       for (const [key, { asked, applied }] of Object.entries(policyApplied.limited)) turnPolicyLimited.push({ eventIndex: ei, key, asked, applied });
       const agentUpdates = reports.flatMap(r => (r.featuredAgentUpdates || []).filter(u => u && u.agentId && u.updates).map(u => ({ agentId: u.agentId, health: u.updates?.health, career: u.updates?.career, narrativeEvent: u.updates?.narrative?.event })));
@@ -1745,13 +1848,14 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
         turnPolicyEffects.push(...decision.selectedPolicies.map(p => typeof p === 'string' ? p : JSON.stringify(p)));
       }
       allCommanderDecisions.push({ turn, time, eventIndex: ei, eventTitle: event.title, decision, outcome, ...(barCheck ? { barCheck } : {}) });
-      allDirectorEvents.push({ turn, time, eventIndex: ei, event, pacing: batchPacing });
+      allDirectorEvents.push({ turn, time, eventIndex: ei, event: { ...event, aiWrittenFields }, pacing: batchPacing });
       lastOutcome = outcome;
       lastEventCategory = event.category;
 
       const movedPolitics = Object.keys(politicsDeltas).length > 0;
-      console.log(`  [outcome] ${outcome} (${event.category}) effects: ${JSON.stringify(systemDeltas)}${movedPolitics ? ` politics: ${JSON.stringify(politicsDeltas)}` : ''}`);
-      emit('outcome', { turn, time, outcome, category: event.category, emergent: !milestone, systemDeltas, ...(movedPolitics ? { politicsDeltas } : {}), eventIndex: ei });
+      // A twin run's category can repeat its subject; its line leaves it out.
+      console.log(`  [outcome] ${outcome}${twinContext ? '' : ` (${event.category})`} effects: ${JSON.stringify(systemDeltas)}${movedPolitics ? ` politics: ${JSON.stringify(politicsDeltas)}` : ''}`);
+      emit('outcome', { turn, time, outcome, category: event.category, emergent: !milestone, systemDeltas, ...(movedPolitics ? { politicsDeltas } : {}), eventIndex: ei, ...(barCheck ? { barCheck } : {}) });
       } catch (err) {
         // Classify event-loop errors. Provider-side failures (auth,
         // quota, rate_limit, network) route through reportProviderError
@@ -1921,62 +2025,17 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
       deathCauses: Object.keys(deathCauses).length > 0 ? deathCauses : undefined,
     });
 
-    // Emit full agent roster for swarm visualization.
-    //
-    // Generation depth: 0 = earth-born ancestor, N = N levels of native-born descent.
-    // Mars-born agents get gen >= 1. Computed by walking parent chain when possible,
-    // otherwise inferred from age (younger native-borns = deeper generation).
-    const agentById = new Map(after.agents.map(a => [a.core.id, a]));
-    const generationCache = new Map<string, number>();
-    const computeGeneration = (id: string, depth = 0): number => {
-      if (depth > 10) return depth; // safety guard
-      const cached = generationCache.get(id);
-      if (cached !== undefined) return cached;
-      const agent = agentById.get(id);
-      if (!agent) return 0;
-      if (!agent.core.marsborn) {
-        generationCache.set(id, 0);
-        return 0;
-      }
-      // Find parents by scanning who lists this agent as a child
-      const parents = after.agents.filter(p => p.social.childrenIds.includes(id));
-      if (parents.length === 0) {
-        generationCache.set(id, 1);
-        return 1;
-      }
-      const parentGen = Math.max(...parents.map(p => computeGeneration(p.core.id, depth + 1)));
-      const gen = parentGen + 1;
-      generationCache.set(id, gen);
-      return gen;
-    };
-
-    const snapshotAgents = after.agents.map(a => ({
-      agentId: a.core.id,
-      name: a.core.name,
-      department: a.core.department,
-      role: a.core.role,
-      rank: a.career.rank,
-      alive: a.health.alive,
-      marsborn: a.core.marsborn,
-      psychScore: a.health.psychScore,
-      age: Math.max(0, Math.floor(ageInYears(a, time, kernel.yearsPerUnit))),
-      generation: computeGeneration(a.core.id),
-      partnerId: a.social.partnerId,
-      childrenIds: a.social.childrenIds,
-      featured: a.narrative.featured,
-      mood: reactions.find(r => r.agentId === a.core.id)?.mood || 'neutral',
-      shortTermMemory: (a.memory?.shortTerm || []).slice(-2).map(m => m.content),
-    }));
+    const roster = snapshotAgents(kernel, time, reactions);
     emit('systems_snapshot', {
       turn, time,
-      agents: snapshotAgents,
+      agents: roster,
       ...systemsSnapshotTotals(after.metrics),
       births, deaths,
     });
     latestSwarmSnapshot = {
       turn,
       time,
-      agents: snapshotAgents,
+      agents: roster,
       population: after.metrics.population,
       morale: after.metrics.morale,
       births,
@@ -2070,12 +2129,15 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
     rationale: cd.decision.rationale ?? '',
     reasoning: cd.decision.reasoning,
     outcome: cd.outcome as Decision['outcome'],
+    aiWrittenFields: (cd.decision as CommanderDecision & { aiWrittenFields?: DecisionAuthorship })
+      .aiWrittenFields?.map(field => field === 'decision' ? 'choice' as const : field),
   }));
 
   const peSnapshot = providerErrorState as ClassifiedProviderError | null;
   const finalCost = costTracker.finalCost();
 
   const output: RunArtifact = buildRunArtifact({
+    provenance,
     runId: `${sc.labels.shortName}-${archetypeSlug}-${Date.now()}`,
     scenarioId: sc.id,
     scenarioName: sc.labels.name,
@@ -2118,16 +2180,24 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
     subject: opts.subject,
     intervention: opts.intervention,
     scenarioExtensionsExtra: {
+      // A twin result can be viewed without its original scenario loaded.
+      ...(opts.subject && opts.intervention
+        ? { declaredMetricKeys: Object.keys({ ...sc.world.metrics, ...sc.world.capacities }) }
+        : {}),
       paracosmInternal: {
         simulation: `${sc.id}-v3`,
         leader: {
           name: leader.name,
           archetype: leader.archetype,
           unit: leader.unit,
+          ...(leader.aiAuthorship ? { aiAuthorship: leader.aiAuthorship } : {}),
           hexaco: commanderHexacoLive,
           hexacoBaseline: { ...leader.hexaco },
           hexacoHistory: commanderHexacoHistory,
         },
+        // What the run's models were told about its subject and intervention,
+        // recorded only when a request carried it.
+        ...(twinSent && twinContext ? { twinContext: twinContext.block } : {}),
         turnArtifacts: artifacts,
         finalState: final,
         toolRegistries: toolRegs,
@@ -2370,6 +2440,7 @@ export async function replaySimulation(
   const freshRunId = `replay-${artifact.metadata.runId}-${Date.now().toString(36)}`;
   const freshArtifact: RunArtifact = {
     ...artifact,
+    provenance: makeRunProvenance(artifact.provenance?.models ?? {}),
     metadata: {
       ...artifact.metadata,
       runId: freshRunId,

@@ -1,13 +1,21 @@
+import type { RunFacts } from '../../hooks/useSSE';
+import { watchPlaceFromHref } from '../../tab-routing';
+import { colonyHistory } from '../sim/watch-grid.helpers';
+import { RUN_SPEEDS, type RunPlayhead, type RunSpeed } from '../../hooks/useRunPlayhead';
+import { useRunExportProvenance } from '../shared/RunReportDownloads';
+import { markRunPng } from '../../exports/media-metadata';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { downloadBlob, downloadJson } from '../../download';
 import type { GameState, LeaderInfo } from '../../hooks/useGameState.js';
 import styles from './SwarmViz.module.scss';
 import { useScenarioContext, useDashboardNavigation } from '../../App';
 import { leaderUnit } from '../../hooks/useScenarioLabels.helpers';
 import { useToast } from '../shared/Toast';
-import { useVizSnapshots } from './useVizSnapshots.js';
+import { startingColonySnapshot, useVizSnapshots } from './useVizSnapshots.js';
 import { CohortSwarmGrid } from './CohortSwarmGrid.js';
 import { TurnBanner, turnHeadline } from './TurnBanner.js';
 import { VizControls } from './VizControls.js';
+import { KeyLegend, type KeyHint } from './KeyLegend.js';
 import { LivingSwarmGrid } from './grid/LivingSwarmGrid.js';
 import { GridModePills, gridModeHint, type GridMode } from './grid/GridModePills.js';
 import { GridHelpOverlay } from './grid/GridHelpOverlay.js';
@@ -69,14 +77,6 @@ function aggregateByDept(snap: TurnSnapshot | undefined): DiffCell[] {
   return out;
 }
 
-function Kbd({ k, v }: { k: string; v: string }) {
-  return (
-    <span className={styles.kbd}>
-      <kbd className={styles.kbdKey}>{k}</kbd>
-      <span className={styles.kbdLabel}>{v}</span>
-    </span>
-  );
-}
 import {
   computeDivergence,
   type CellSnapshot,
@@ -86,6 +86,10 @@ import {
 interface HexacoShape { O: number; C: number; E: number; A: number; Em: number; HH: number }
 
 interface SwarmVizProps {
+  startingColony?: RunFacts['startingColony'];
+  isReplay: boolean;
+  playhead?: RunPlayhead;
+  stoppedPair?: boolean;
   state: GameState;
   onNavigateToChat?: (colonistName: string) => void;
 }
@@ -100,13 +104,47 @@ function hasEcologyReadings(snap: TurnSnapshot | undefined): boolean {
 const PRESSABLE = 'button, a[href], summary, [role="button"], [role="link"], [role="menuitem"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"]';
 
 /**
- * VIZ tab composition root. Owns playhead state, grid mode, palette,
+ * The Viz panel as a picture holds it, for the PNG export and the timelapse.
+ *
+ * Undo the body's scroll offset when placing its canvases. On compact
+ * layouts the whole body scrolls, including playback. On desktop only the
+ * content area scrolls, so extend the picture only if a canvas needs room.
+ */
+function panelLaidOut(root: HTMLElement, body: HTMLElement | null) {
+  const view = root.getBoundingClientRect();
+  const desktop = body?.classList.contains(styles.content);
+  const beyondView = body && !desktop ? Math.max(0, body.scrollHeight - body.clientHeight) : 0;
+  const scrolled = body ? body.scrollTop : 0;
+  const height = body && desktop
+    ? Array.from(body.querySelectorAll('canvas')).reduce((bottom, canvas) => {
+        const rect = canvas.getBoundingClientRect();
+        return rect.height > 0 ? Math.max(bottom, rect.bottom - view.top + scrolled) : bottom;
+      }, view.height)
+    : view.height + beyondView;
+  return {
+    width: view.width,
+    height,
+    /** Where a canvas stands in the picture, in CSS px; null for one that is not shown. */
+    place(canvas: HTMLCanvasElement): { x: number; y: number; width: number; height: number } | null {
+      const r = canvas.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) return null;
+      const inScroll = !!body && body.contains(canvas);
+      return { x: r.left - view.left, y: r.top - view.top + (inScroll ? scrolled : 0), width: r.width, height: r.height };
+    },
+  };
+}
+
+/**
+ * VIZ tab composition root. Uses the shared pair playhead and owns grid mode, palette,
  * chronicle filter, focused-side, and timelapse recording. Delegates
  * everything visual to LivingSwarmGrid (canvas + HUD + popovers) and
  * the strip widgets (TurnBanner, TimelineSparkline, EventChronicle).
  */
-export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
+export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, startingColony, onNavigateToChat }: SwarmVizProps) {
+  const provenance = useRunExportProvenance();
   const snapshotMap = useVizSnapshots(state);
+  const start = useMemo(() => startingColony && startingColonySnapshot(startingColony), [startingColony]);
+  const selected = typeof playhead?.selected === 'number' ? playhead.selected : playhead?.newest ?? 0;
   // Cohort-aware focus-pair: SwarmViz's living-swarm grid is built for
   // exactly two side-by-side panels (side='a' + side='b' on each
   // LivingSwarmGrid prop). For cohort runs the user picks which two
@@ -123,8 +161,10 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
   }, [state.actorIds, pickedAId, pickedBId, defaultAId, defaultBId]);
   const firstLeaderId = pickedAId ?? defaultAId;
   const secondLeaderId = pickedBId ?? defaultBId;
-  const snapsA = (firstLeaderId ? snapshotMap[firstLeaderId] : undefined) ?? [];
-  const snapsB = (secondLeaderId ? snapshotMap[secondLeaderId] : undefined) ?? [];
+  const recordedA = (firstLeaderId ? snapshotMap[firstLeaderId] : undefined) ?? [];
+  const recordedB = (secondLeaderId ? snapshotMap[secondLeaderId] : undefined) ?? [];
+  const snapsA = start ? [start, ...recordedA] : recordedA;
+  const snapsB = start ? [start, ...recordedB] : recordedB;
   const sideStateA = firstLeaderId ? state.actors[firstLeaderId] : null;
   const sideStateB = secondLeaderId ? state.actors[secondLeaderId] : null;
   const isCohort = state.actorIds.length > 2;
@@ -139,10 +179,23 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
   useEffect(() => {
     setVizMode(isCohort ? 'cohort' : 'pair');
   }, [isCohort]);
-  const maxTurn = Math.max(snapsA.length, snapsB.length);
-  const [currentTurn, setCurrentTurn] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState(1);
+  const maxTurn = playhead?.turns.length ?? Math.max(snapsA.length, snapsB.length);
+  const [localTurn, setCurrentTurn] = useState(0);
+  const [localPlaying, setPlaying] = useState(false);
+  const [localSpeed, setLocalSpeed] = useState(1);
+  const recordedTurn = playhead ? selected : undefined;
+  const currentTurn = playhead && recordedTurn != null ? Math.max(0, playhead.turns.indexOf(recordedTurn)) : localTurn;
+  const playing = playhead ? playhead.mode !== 'hold' && playhead.selected !== 'end' &&
+    (!stoppedPair || playhead.mode === 'replay') : localPlaying;
+  const speed = playhead?.speed ?? localSpeed;
+  // Scrubbing in Viz retains the colony's turn transition. An explicit
+  // Pause shared from either tab holds the grids on the selected frame.
+  const paused = playhead?.paused || stoppedPair && !playing;
+  const sharedPlayback = playhead !== undefined;
+  const setSpeed = (next: number) => {
+    if (playhead && (RUN_SPEEDS as readonly number[]).includes(next)) playhead.setSpeed(next as RunSpeed);
+    else if (!playhead) setLocalSpeed(next);
+  };
 
   // Grid mode (new living-colony grid). Shared across both leaders so
   // tabs toggle in lockstep. Persisted to localStorage so the user's
@@ -168,12 +221,12 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
   useEffect(() => {
     const prev = prevMaxTurnRef.current;
     prevMaxTurnRef.current = maxTurn;
-    if (maxTurn > prev && !playing) setCurrentTurn(maxTurn - 1);
-  }, [maxTurn, playing]);
+    if (!sharedPlayback && maxTurn > prev && !localPlaying) setCurrentTurn(maxTurn - 1);
+  }, [maxTurn, localPlaying, sharedPlayback]);
 
   useEffect(() => {
-    if (!playing) return;
-    const interval = 2000 / speed;
+    if (!localPlaying || sharedPlayback) return;
+    const interval = 2000 / localSpeed;
     timerRef.current = window.setInterval(() => {
       setCurrentTurn(prev => {
         if (prev >= maxTurn - 1) {
@@ -184,30 +237,38 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
       });
     }, interval);
     return () => clearInterval(timerRef.current);
-  }, [playing, speed, maxTurn]);
+  }, [localPlaying, localSpeed, maxTurn, sharedPlayback]);
 
   const handlePlayPause = useCallback(() => {
+    if (playhead) {
+      if (stoppedPair && !playing && currentTurn === maxTurn - 1) playhead.restart();
+      else playhead.toggle();
+      return;
+    }
     if (maxTurn <= 1) return;
     setPlaying(p => {
       if (!p && currentTurn >= maxTurn - 1) setCurrentTurn(0);
       return !p;
     });
-  }, [currentTurn, maxTurn]);
+  }, [currentTurn, maxTurn, playhead, playing, stoppedPair]);
 
+  // Viz exposes indices to its existing controls. Shared playback uses the
+  // recorded turn number, even when one side skipped a snapshot.
+  const handleTurnChange = useCallback((index: number) => {
+    if (playhead) {
+      const turn = playhead.turns[index];
+      if (turn !== undefined) playhead.select(turn, false);
+      return;
+    }
+    setPlaying(false);
+    setCurrentTurn(index);
+  }, [playhead]);
   const handleStepBack = useCallback(() => {
-    setPlaying(false);
-    setCurrentTurn(t => Math.max(0, t - 1));
-  }, []);
-
+    if (currentTurn > 0) handleTurnChange(currentTurn - 1);
+  }, [currentTurn, handleTurnChange]);
   const handleStepForward = useCallback(() => {
-    setPlaying(false);
-    setCurrentTurn(t => Math.min(maxTurn - 1, t + 1));
-  }, [maxTurn]);
-
-  const handleTurnChange = useCallback((turn: number) => {
-    setPlaying(false);
-    setCurrentTurn(turn);
-  }, []);
+    if (currentTurn < maxTurn - 1) handleTurnChange(currentTurn + 1);
+  }, [currentTurn, handleTurnChange, maxTurn]);
 
   // Cross-tab nav: switch to Reports and scroll to the given turn's
   // detail section. Fired by the chronicle strip on shift+click so
@@ -307,7 +368,7 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
   // not monitoring a live run.
   useEffect(() => {
     if (!gridSettings.alerts) return;
-    if (!state.isRunning) return;
+    if (isReplay || !state.isRunning) return;
     const crisisKinds = new Set(['event_start', 'director_crisis']);
     const storageKey = 'paracosm:seenCrisisToasts';
     const readSeen = (): Set<string> => {
@@ -364,7 +425,7 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
       if (prev && prev.key === latest.key) return prev;
       return { ...latest, expiresAt: performance.now() + 5500 };
     });
-  }, [state.actorIds, state.actors, gridSettings.alerts, state.isRunning]);
+  }, [state.actorIds, state.actors, gridSettings.alerts, isReplay, state.isRunning]);
 
   // Dismiss crisis toast after timeout.
   useEffect(() => {
@@ -417,7 +478,7 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
     // crossings from a completed sim aren't fresh news. Only surface
     // alerts while the sim is actively running so the user isn't
     // spammed on tab open with past morale crashes and food drops.
-    if (!state.isRunning) return;
+    if (isReplay || !state.isRunning) return;
     const seen = readSeenAlerts();
     const fire = (key: string, toast: Omit<
       NonNullable<typeof alertToast>,
@@ -453,7 +514,7 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
     check('a', snapsA);
     check('b', snapsB);
     writeSeenAlerts(seen);
-  }, [snapsA, snapsB, gridSettings.alerts, readSeenAlerts, writeSeenAlerts, state.isRunning]);
+  }, [snapsA, snapsB, gridSettings.alerts, readSeenAlerts, writeSeenAlerts, isReplay, state.isRunning]);
   useEffect(() => {
     if (!alertToast) return;
     const remaining = alertToast.expiresAt - performance.now();
@@ -513,6 +574,10 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
     return true;
   }, [firstLeaderId, secondLeaderId, state.actorIds, toolRegistry, forgeView]);
   const [focusedSide, setFocusedSide] = useState<'a' | 'b' | null>(null);
+  const addressedPlace = playhead ? watchPlaceFromHref(window.location.href) : 0;
+  useEffect(() => {
+    setFocusedSide(addressedPlace === 1 ? 'b' : null);
+  }, [addressedPlace]);
   const toggleFocus = useCallback((side: 'a' | 'b') => {
     setFocusedSide(prev => (prev === side ? null : side));
   }, []);
@@ -532,8 +597,8 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
   // variable referenced by any hook's deps array MUST appear above the
   // hook. React component scope is one giant `let` block after
   // minification, so forward refs are runtime errors not parse errors.
-  const snapA = snapsA[currentTurn] ?? snapsA[snapsA.length - 1];
-  const snapB = snapsB[currentTurn] ?? snapsB[snapsB.length - 1];
+  const snapA = playhead ? colonyHistory(snapsA, recordedTurn ?? 0).at(-1) : snapsA[currentTurn] ?? snapsA.at(-1);
+  const snapB = playhead ? colonyHistory(snapsB, recordedTurn ?? 0).at(-1) : snapsB[currentTurn] ?? snapsB.at(-1);
   const snapATurn = snapA?.turn ?? 0;
   const snapBTurn = snapB?.turn ?? 0;
   const defaultPreset = scenario.presets.find(p => p.id === 'default');
@@ -554,6 +619,8 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
   // Timelapse recording state. Uses MediaRecorder on a composite
   // canvas stream so the user can capture a short webm of the viz.
   const vizRootRef = useRef<HTMLDivElement | null>(null);
+  // The panel's one scroll on a phone and on a short screen (styles.body).
+  const vizBodyRef = useRef<HTMLDivElement | null>(null);
   const [recording, setRecording] = useState(false);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const recChunksRef = useRef<Blob[]>([]);
@@ -563,9 +630,9 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
   const startTimelapse = useCallback(() => {
     const root = vizRootRef.current;
     if (!root) return;
-    const rect = root.getBoundingClientRect();
-    const width = Math.max(640, Math.round(rect.width));
-    const height = Math.max(360, Math.round(rect.height));
+    const whole = panelLaidOut(root, vizBodyRef.current);
+    const width = Math.max(640, Math.round(whole.width));
+    const height = Math.max(360, Math.round(whole.height));
     const composite = document.createElement('canvas');
     composite.width = width;
     composite.height = height;
@@ -593,14 +660,10 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
       if (recRafRef.current) cancelAnimationFrame(recRafRef.current);
       recRafRef.current = 0;
       const blob = new Blob(recChunksRef.current, { type: mimeType });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `paracosm-timelapse-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.webm`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      downloadBlob(
+        blob,
+        `paracosm-timelapse-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.webm`,
+      );
     };
     recorderRef.current = rec;
     setRecording(true);
@@ -614,20 +677,20 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
       if (!cctx) return;
       cctx.fillStyle = getComputedStyle(r).getPropertyValue('--bg-deep').trim() || '#0a0806';
       cctx.fillRect(0, 0, c.width, c.height);
-      const rootRect = r.getBoundingClientRect();
-      const sx = c.width / Math.max(1, rootRect.width);
-      const sy = c.height / Math.max(1, rootRect.height);
+      const whole = panelLaidOut(r, vizBodyRef.current);
+      // One scale for both axes, the panel centred in the frame. The frame's
+      // size is set as the recording starts (640 x 360 at least); the panel
+      // can be narrower than it, and its size can change under the recording
+      // (a turn's words, the More panel), so the grids keep their proportions
+      // and the frame's spare room stays the background's.
+      const scale = Math.min(c.width / Math.max(1, whole.width), c.height / Math.max(1, whole.height));
+      const left = (c.width - whole.width * scale) / 2;
+      const top = (c.height - whole.height * scale) / 2;
       const allCanvases = Array.from(r.querySelectorAll('canvas')) as HTMLCanvasElement[];
       for (const cv of allCanvases) {
-        const cr = cv.getBoundingClientRect();
-        if (cr.width === 0 || cr.height === 0) continue;
-        cctx.drawImage(
-          cv,
-          (cr.left - rootRect.left) * sx,
-          (cr.top - rootRect.top) * sy,
-          cr.width * sx,
-          cr.height * sy,
-        );
+        const at = whole.place(cv);
+        if (!at) continue;
+        cctx.drawImage(cv, left + at.x * scale, top + at.y * scale, at.width * scale, at.height * scale);
       }
       recRafRef.current = requestAnimationFrame(loop);
     };
@@ -662,6 +725,7 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
   // Export the current run state as a JSON replay file.
   const handleExportJson = useCallback(() => {
     const payload = {
+      provenance,
       exportedAt: new Date().toISOString(),
       leaderA: { name: leaderA?.name ?? 'Leader A', archetype: leaderA?.archetype ?? '' },
       leaderB: { name: leaderB?.name ?? 'Leader B', archetype: leaderB?.archetype ?? '' },
@@ -669,18 +733,11 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
       snapshots: { a: snapsA, b: snapsB },
       events: { a: sideStateA?.events ?? [], b: sideStateB?.events ?? [] },
     };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], {
-      type: 'application/json',
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `paracosm-replay-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }, [currentTurn, leaderA, leaderB, snapsA, snapsB, sideStateA, sideStateB]);
+    downloadJson(
+      JSON.stringify(payload, null, 2),
+      `paracosm-replay-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.json`,
+    );
+  }, [provenance, currentTurn, leaderA, leaderB, snapsA, snapsB, sideStateA, sideStateB]);
 
 
   const handleExportPng = useCallback(() => {
@@ -688,63 +745,54 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
     if (!root) return;
     const allCanvases = Array.from(root.querySelectorAll('canvas')) as HTMLCanvasElement[];
     if (allCanvases.length === 0) return;
-    const rootRect = root.getBoundingClientRect();
+    const whole = panelLaidOut(root, vizBodyRef.current);
     const scale = 2;
     const out = document.createElement('canvas');
-    out.width = Math.round(rootRect.width * scale);
-    out.height = Math.round(rootRect.height * scale);
+    out.width = Math.round(whole.width * scale);
+    out.height = Math.round(whole.height * scale);
     const ctx = out.getContext('2d');
     if (!ctx) return;
     ctx.fillStyle = getComputedStyle(root).getPropertyValue('--bg-deep').trim() || '#0a0806';
     ctx.fillRect(0, 0, out.width, out.height);
     ctx.scale(scale, scale);
     for (const c of allCanvases) {
-      const r = c.getBoundingClientRect();
-      if (r.width === 0 || r.height === 0) continue;
-      ctx.drawImage(c, r.left - rootRect.left, r.top - rootRect.top, r.width, r.height);
+      const at = whole.place(c);
+      if (!at) continue;
+      ctx.drawImage(c, at.x, at.y, at.width, at.height);
     }
     out.toBlob(
       blob => {
         if (!blob) return;
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `paracosm-viz-t${currentTurn + 1}-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.png`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        const filename = `paracosm-viz-t${currentTurn + 1}-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.png`;
+        void markRunPng(blob, provenance).then(marked => downloadBlob(marked, filename)).catch(error => {
+          console.warn('Could not export the marked image', error);
+        });
       },
       'image/png',
     );
-  }, [currentTurn]);
-  // Scene-transition vignette — briefly dims the whole viz when the
-  // user jumps the playhead more than 1 turn in either direction.
-  const [vignetteKey, setVignetteKey] = useState(0);
-  const lastTurnRef = useRef<number>(-1);
+  }, [currentTurn, provenance]);
   useEffect(() => {
-    if (lastTurnRef.current === -1) {
-      lastTurnRef.current = currentTurn;
-      return;
-    }
-    if (Math.abs(currentTurn - lastTurnRef.current) >= 2) {
-      setVignetteKey(k => k + 1);
-    }
-    lastTurnRef.current = currentTurn;
-  }, [currentTurn]);
-  useEffect(() => {
-    const useNewGridFlag = import.meta.env.VITE_NEW_GRID !== '0';
     const onKey = (e: KeyboardEvent) => {
       const target = e.target instanceof Element ? e.target : null;
       const tag = target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       // A dialog over the tab keeps its own keys, the forge view's trace and
-      // toolbox among them; Escape still closes the help.
-      if (e.key !== 'Escape' && target?.closest('[role="dialog"]')) return;
+      // toolbox among them; Escape still closes the help, and from inside the
+      // help, which holds focus while open, ? closes it as it says.
+      const dialog = target?.closest('[role="dialog"]');
+      const helpKey = e.key === '?' || (e.shiftKey && e.key === '/');
+      if (e.key !== 'Escape' && dialog && !(helpKey && dialog.hasAttribute('data-viz-help'))) return;
+      // While the help is open the panel behind it keeps still, wherever
+      // focus has gone: only Escape and ? reach the tab, to close it.
+      if (helpOpen && e.key !== 'Escape' && !helpKey) return;
       // Space presses the control that holds focus, as it does on any page.
       if ((e.key === ' ' || e.key === 'Spacebar') && target?.closest(PRESSABLE)) return;
+      if (e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey) return;
+      if (sharedPlayback && ['ArrowLeft', 'ArrowRight', 'End', ' '].includes(e.key) &&
+        target?.closest(PRESSABLE + ', [contenteditable], [role="tablist"], [data-testid^="living-colony-grid"]')) return;
       if (e.key === 'ArrowLeft') { e.preventDefault(); handleStepBack(); }
       else if (e.key === 'ArrowRight') { e.preventDefault(); handleStepForward(); }
+      else if (e.key === 'End' && playhead) { e.preventDefault(); playhead.latest(); }
       else if (e.key === ' ' || e.key === 'Spacebar') { e.preventDefault(); handlePlayPause(); }
       else if (e.key === '?' || (e.shiftKey && e.key === '/')) { e.preventDefault(); setHelpOpen(h => !h); }
       else if (e.key === 'Escape' && helpOpen) { e.preventDefault(); setHelpOpen(false); }
@@ -756,7 +804,7 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [handleStepBack, handleStepForward, handlePlayPause, helpOpen, setGridMode]);
+  }, [handleStepBack, handleStepForward, handlePlayPause, helpOpen, playhead, setGridMode, sharedPlayback]);
 
   // Per-side snapshot resolution with lag tolerance. Two leaders run in
   // parallel via Promise.all, but one side can lag by 10-30 seconds
@@ -924,6 +972,8 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
   // the user switched from a running sim (hooks fire) to the empty
   // state (hooks don't fire), producing React error #310.
   const narrow = useMediaQuery(NARROW_QUERY);
+  const short = useMediaQuery('(max-height: 500px)');
+  const splitPlayback = !narrow && !short;
   const phone = useMediaQuery(PHONE_QUERY);
   // Below 900 px the toolbar's diff and help keys stand in its More panel.
   const touchKeys = useMediaQuery(TOUCH_KEYS_QUERY);
@@ -943,21 +993,34 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
   // Recomputes on turn change. Nothing async, no LLM.
   const highlightNameA = leaderA?.name ?? 'Leader A';
   const highlightNameB = leaderB?.name ?? 'Leader B';
-  const highlightText = useMemo(() => {
-    const a = snapsA[currentTurn]
-      ? snapToHighlight(snapsA[currentTurn], snapsA[currentTurn - 1])
-      : null;
-    const b = snapsB[currentTurn]
-      ? snapToHighlight(snapsB[currentTurn], snapsB[currentTurn - 1])
-      : null;
-    return computeTurnHighlight(a, b, currentTurn + 1, {
-      nameA: highlightNameA,
-      nameB: highlightNameB,
-      person: scenarioLabels.person,
-      people: scenarioLabels.people,
-      places: scenarioLabels.places,
-    });
-  }, [snapsA, snapsB, currentTurn, highlightNameA, highlightNameB, scenarioLabels.person, scenarioLabels.people, scenarioLabels.places]);
+  const highlight = useMemo(() => {
+    // Shared playback can stand on a turn a colony has no snapshot for
+    // yet. The highlight then compares the newest turn both colonies have
+    // at or before it, so a lagging colony's older turn is never told as
+    // the selected turn's.
+    const selected = recordedTurn ?? 0;
+    const turnsB = new Set(snapsB.map(snap => snap.turn));
+    const sharedA = sharedPlayback ? snapsA.findLast(snap => snap.turn <= selected && turnsB.has(snap.turn)) : undefined;
+    const sharedTurn = sharedA?.turn;
+    const sharedB = sharedTurn === undefined ? undefined : snapsB.find(snap => snap.turn === sharedTurn);
+    const a = sharedPlayback
+      ? (sharedA ? snapToHighlight(sharedA) : null)
+      : snapsA[currentTurn] ? snapToHighlight(snapsA[currentTurn], snapsA[currentTurn - 1]) : null;
+    const b = sharedPlayback
+      ? (sharedB ? snapToHighlight(sharedB) : null)
+      : snapsB[currentTurn] ? snapToHighlight(snapsB[currentTurn], snapsB[currentTurn - 1]) : null;
+    const turn = sharedTurn ?? currentTurn + 1;
+    return {
+      turn,
+      text: computeTurnHighlight(a, b, turn, {
+        nameA: highlightNameA,
+        nameB: highlightNameB,
+        person: scenarioLabels.person,
+        people: scenarioLabels.people,
+        places: scenarioLabels.places,
+      }),
+    };
+  }, [sharedPlayback, recordedTurn, snapsA, snapsB, currentTurn, highlightNameA, highlightNameB, scenarioLabels.person, scenarioLabels.people, scenarioLabels.places]);
 
   // Department list for the legend popover. Colors come from the shared
   // DEPARTMENT_COLORS table so the swatch in the legend matches the
@@ -1000,11 +1063,13 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
   }, []);
 
   // D hotkey toggle. Skipped while typing in inputs / textareas / contenteditable
-  // so the user's search query doesn't get interrupted.
+  // so the user's search query doesn't get interrupted, and, like the tab's
+  // other keys, while the help or another dialog is over the tab.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
+      const target = e.target instanceof Element ? e.target : null;
       if (target && target.matches('input, textarea, [contenteditable=true]')) return;
+      if (helpOpen || target?.closest('[role="dialog"]')) return;
       if (e.key === 'd' || e.key === 'D') {
         e.preventDefault();
         setDiffOverlay(!diffOverlayOn);
@@ -1012,55 +1077,48 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [diffOverlayOn, setDiffOverlay]);
+  }, [diffOverlayOn, helpOpen, setDiffOverlay]);
 
   // Per-department diff at the current turn. Computed only when the
   // overlay is on — useMemo dependency on diffOverlayOn means the heavy
   // work is skipped entirely when the user has the toggle off.
   const cellDiff = useMemo<Map<string, import('./viz-diff').CellDiff> | null>(() => {
     if (!diffOverlayOn) return null;
-    const aCells = aggregateByDept(snapsA[currentTurn]);
-    const bCells = aggregateByDept(snapsB[currentTurn]);
+    // Under shared playback, the colonies the grids draw.
+    const aCells = aggregateByDept(sharedPlayback ? snapA : snapsA[currentTurn]);
+    const bCells = aggregateByDept(sharedPlayback ? snapB : snapsB[currentTurn]);
     return computeCellDiff(aCells, bCells);
-  }, [diffOverlayOn, snapsA, snapsB, currentTurn]);
+  }, [diffOverlayOn, sharedPlayback, snapA, snapB, snapsA, snapsB, currentTurn]);
 
-  if (maxTurn === 0) {
-    // Running but no first-turn snapshot yet: the run starts with
-    // research + commander prompts that take ~10-30s before the first
-    // kernel snapshot lands. Showing the static "Run a simulation"
-    // empty state in that window read as "nothing happened" even though
-    // the SSE stream was carrying status events. Render a live waiting
-    // state instead so the user sees the run is on the way.
-    if (state.isRunning) {
-      return (
-        <div className={`viz-content ${styles.empty}`} role="status" aria-live="polite">
-          <span className={styles.emptySpinner} aria-hidden="true" />
-          <span>Awaiting first turn snapshot — the {scenarioLabels.place} viz will populate once the kernel reports state.</span>
-        </div>
-      );
-    }
-    // Replay mode: ?replay=<id> is in the URL but events haven't streamed
-    // back yet (or the session was empty). Showing "Run a simulation"
-    // here reads as "the cached run failed to load" — instead show a
-    // replay-aware empty state so the user knows the load is in flight.
-    const isReplaying = typeof window !== 'undefined'
-      && new URLSearchParams(window.location.search).has('replay');
-    if (isReplaying) {
-      return (
-        <div className={`viz-content ${styles.empty}`} role="status" aria-live="polite">
-          <span className={styles.emptySpinner} aria-hidden="true" />
-          <span>Loading replay — the {scenarioLabels.place} viz will populate as the cached events stream in.</span>
-        </div>
-      );
-    }
-    return (
-      <div className={`viz-content ${styles.empty}`}>
-        Run a simulation to see the {scenarioLabels.place} visualization.
-      </div>
-    );
-  }
+  // The keyboard legend's hints, most useful first: a narrow row keeps the
+  // first ones and a key to the help overlay's full list.
+  const legendHints = useMemo<KeyHint[]>(() => [
+    { k: '?', v: 'help' },
+    { k: '1-5', v: 'mode' },
+    { k: '\u2190 \u2192', v: 'scrub turn' },
+    { k: 'space', v: 'play / pause' },
+    { k: 'click', v: `${scenarioLabels.person} drilldown` },
+    { k: 'esc', v: 'close popover' },
+  ], [scenarioLabels.person]);
 
-  // Leader metadata is now resolved above (pre-early-return) so
+  // Keep the same Viz content mounted while the first snapshots arrive.
+  // The threshold region must already exist when its first alert is added.
+  const waitingForReplay = isReplay && snapsA.length === 0 && snapsB.length === 0;
+  const emptyState = (
+    <div className={styles.empty} role={state.isRunning || waitingForReplay ? 'status' : undefined}>
+      {(state.isRunning || waitingForReplay) && <span className={styles.emptySpinner} aria-hidden="true" />}
+      {state.isRunning
+        ? <span>Awaiting first turn snapshot — the {scenarioLabels.place} viz will populate once the kernel reports state.</span>
+        : waitingForReplay
+          ? <span>Loading replay — the {scenarioLabels.place} viz will populate as the cached events stream in.</span>
+          : <>Run a simulation to see the {scenarioLabels.place} visualization.</>}
+    </div>
+  );
+  const hasSnapshots = snapsA.length > 0 || snapsB.length > 0;
+  const waitingForFirstTurn = start && state.isRunning && recordedA.length === 0 && recordedB.length === 0;
+  const showAlert = !isReplay && hasSnapshots && alertToast;
+
+  // Leader metadata is now resolved above so
   // dependency arrays in searchMatchesMemo / useSoundCues don't hit TDZ.
   const diffLine = snapA && snapB
     ? `A vs B: ${snapB.population - snapA.population >= 0 ? '+' : ''}${snapB.population - snapA.population} pop, ${snapB.morale - snapA.morale >= 0 ? '+' : ''}${Math.round((snapB.morale - snapA.morale) * 100)}% morale${typeof snapA.foodReserve === 'number' && typeof snapB.foodReserve === 'number' ? `, ${snapB.foodReserve - snapA.foodReserve > 0 ? '+' : ''}${(snapB.foodReserve - snapA.foodReserve).toFixed(1)}mo food` : ''}`
@@ -1071,10 +1129,10 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
   // vertically it doubles scroll length. A/B toggle above gives the
   // user deliberate control without giving up deliberate design.
   const effectiveFocusedSide: 'a' | 'b' | null = phone ? (focusedSide ?? 'a') : focusedSide;
-  const prevSnapA = currentTurn > 0
+  const prevSnapA = playhead ? snapsA.findLast(snap => snap.turn < (snapA?.turn ?? 0)) : currentTurn > 0
     ? (snapsA[currentTurn - 1] ?? snapsA[snapsA.length - 2])
     : undefined;
-  const prevSnapB = currentTurn > 0
+  const prevSnapB = playhead ? snapsB.findLast(snap => snap.turn < (snapB?.turn ?? 0)) : currentTurn > 0
     ? (snapsB[currentTurn - 1] ?? snapsB[snapsB.length - 2])
     : undefined;
   // Search matches are recomputed only when the query or snapshots
@@ -1107,10 +1165,51 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
       ? Help
     </button>
   );
-  // On a phone the turn's lines stand below the living grid in its scroll
-  // window, in the pair view (one grid at a time) and in the cohort view, so
-  // opening them never shrinks the grid's window.
-  const linesBelowGrid = phone;
+  const eventRow = (
+    <EventChronicle
+      eventsA={sideStateA?.events ?? []}
+      eventsB={sideStateB?.events ?? []}
+      currentTurn={currentTurn}
+      onJumpToTurn={handleTurnChange}
+      hoveredTurn={hoveredTurn}
+      onHoverTurnChange={setHoveredTurn}
+      filter={chronicleFilter}
+      onFilterChange={setChronicleFilter}
+      onHoverEventChange={setHoveredChronicleEvent}
+      onJumpToReports={handleJumpToReports}
+      onForgeSelect={openForgeMark}
+    />
+  );
+  // On the stacked layout the grid precedes the outcomes and comparisons.
+  const linesBelowGrid = narrow;
+  const latestKey = maxTurn > 1 && currentTurn < maxTurn - 1 && (
+    <div className={styles.jumpLatestAnchor}>
+      <button
+        type="button"
+        onClick={() => playhead ? playhead.latest() : handleTurnChange(maxTurn - 1)}
+        aria-label={`Jump to latest turn (T${maxTurn})`}
+        className={styles.jumpLatest}
+      >
+        {'\u2193'} Latest · T{maxTurn}
+        <span className={styles.jumpLatestBehind}>
+          ({maxTurn - 1 - currentTurn} turn{maxTurn - 1 - currentTurn === 1 ? '' : 's'} behind)
+        </span>
+      </button>
+    </div>
+  );
+  const comparison = (
+    <>
+      <TimelineSparkline
+        snapsA={snapsA}
+        snapsB={snapsB}
+        currentTurn={currentTurn}
+        onJumpToTurn={handleTurnChange}
+        hoveredTurn={hoveredTurn}
+        onHoverTurnChange={setHoveredTurn}
+      />
+      {vizMode === 'pair' && diffLine && <div className={styles.diffLine}>{diffLine}</div>}
+    </>
+  );
   // The banner names the turn and its time only on a turn with a title; on a
   // phone the play controls leave the time to it only then.
   const timeInBanner = turnHeadline(state, currentTurn) !== '';
@@ -1119,7 +1218,15 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
       <div
         ref={vizRootRef}
         className={`viz-content ${styles.root}`}
+        // ? opens this tab's own help (the key listener above), so the
+        // page's shortcuts overlay leaves the key to it: ShortcutsOverlay.tsx.
+        data-own-help-key={hasSnapshots ? '?' : undefined}
       >
+        <div ref={splitPlayback ? undefined : vizBodyRef} className={styles.body} data-viz-layout="">
+        <div ref={splitPlayback ? vizBodyRef : undefined} className={styles.content}>
+        {waitingForFirstTurn && <p className={styles.diffLine} role="status">Awaiting first turn snapshot.</p>}
+        {hasSnapshots ? (
+        <div className={isReplay && vizMode === 'pair' ? styles.replayPair : styles.firstSight}>
         {isCohort && (
           <div className={styles.cohortViewBar} role="region" aria-label="Cohort view controls">
             <div className={styles.cohortViewModeToggle} role="tablist" aria-label="Swarm grid view mode">
@@ -1187,7 +1294,7 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
           linesTarget={linesBelowGrid ? turnLinesSlot : null}
           cohortGridShown={vizMode === 'cohort'}
         />
-        <HighlightStrip text={highlightText} turn={currentTurn + 1} />
+        <HighlightStrip text={highlight.text} turn={highlight.turn} />
         <VizLegendBar departments={legendDepartments} />
         {diffOverlayOn && cellDiff && (
           <DivergenceDetail diff={cellDiff} departmentLabels={departmentLabels} />
@@ -1320,30 +1427,7 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
           eventsB={(sideStateB?.events ?? []) as Array<{ type: string; turn?: number; data?: Record<string, unknown> }>}
           totalDepartments={scenario.departments.length}
         />
-        <EventChronicle
-          eventsA={sideStateA?.events ?? []}
-          eventsB={sideStateB?.events ?? []}
-          currentTurn={currentTurn}
-          onJumpToTurn={handleTurnChange}
-          hoveredTurn={hoveredTurn}
-          onHoverTurnChange={setHoveredTurn}
-          filter={chronicleFilter}
-          onFilterChange={setChronicleFilter}
-          onHoverEventChange={setHoveredChronicleEvent}
-          onJumpToReports={handleJumpToReports}
-          onForgeSelect={openForgeMark}
-        />
-        <TimelineSparkline
-          snapsA={snapsA}
-          snapsB={snapsB}
-          currentTurn={currentTurn}
-          onJumpToTurn={handleTurnChange}
-          hoveredTurn={hoveredTurn}
-          onHoverTurnChange={setHoveredTurn}
-        />
-        {vizMode === 'pair' && diffLine && (
-          <div className={styles.diffLine}>{diffLine}</div>
-        )}
+        {!narrow && eventRow}
         {vizMode === 'pair' && phone && (
           <div
             role="tablist"
@@ -1381,6 +1465,7 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
             ].filter(Boolean).join(' ')}
           >
           <CohortSwarmGrid
+            vizPanel
             className={linesBelowGrid ? styles.cohortTrackLinesBelow : undefined}
             state={state}
             snapshotMap={snapshotMap}
@@ -1392,7 +1477,7 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
             searchQuery={searchQuery}
             chronicleFilter={chronicleFilter}
             chronicleHover={hoveredChronicleEvent}
-            startTime={scenario.setup?.defaultStartTime}
+            startTime={startingColony?.time ?? scenario.setup?.defaultStartTime}
             onOpenChat={handleOpenChat}
           />
           {linesBelowGrid && (
@@ -1416,7 +1501,9 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
             ].filter(Boolean).join(' ')}
           >
           <LivingSwarmGrid
+            vizPanel
             snapshot={snapA}
+            paused={paused}
             previousSnapshot={prevSnapA}
             snapshotHistory={snapsA}
             actorName={leaderA?.name ?? 'Leader A'}
@@ -1443,7 +1530,7 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
             searchQuery={searchQuery}
             palette={palette === 'cool' ? 1 : palette === 'mono' ? 2 : 0}
             settings={gridSettings}
-            startTime={scenario.setup?.defaultStartTime}
+            startTime={startingColony?.time ?? scenario.setup?.defaultStartTime}
             focusedSide={effectiveFocusedSide}
             onToggleFocus={phone ? undefined : toggleFocus}
             onOpenChat={handleOpenChat}
@@ -1458,7 +1545,9 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
             ].filter(Boolean).join(' ')}
           >
           <LivingSwarmGrid
+            vizPanel
             snapshot={snapB}
+            paused={paused}
             previousSnapshot={prevSnapB}
             snapshotHistory={snapsB}
             actorName={leaderB?.name ?? 'Leader B'}
@@ -1485,7 +1574,7 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
             searchQuery={searchQuery}
             palette={palette === 'cool' ? 1 : palette === 'mono' ? 2 : 0}
             settings={gridSettings}
-            startTime={scenario.setup?.defaultStartTime}
+            startTime={startingColony?.time ?? scenario.setup?.defaultStartTime}
             focusedSide={effectiveFocusedSide}
             onToggleFocus={phone ? undefined : toggleFocus}
             onOpenChat={handleOpenChat}
@@ -1500,6 +1589,80 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
           )}
         </div>
         )}
+        </div>
+        ) : emptyState}
+        {hasSnapshots && narrow && eventRow}
+        {/* Live notices come before the comparison on every layout. On
+            desktop the comparison follows the fields, which keeps both whole
+            fields above playback. */}
+        <div className={styles.transientRow} data-live-notices={hasSnapshots ? '' : undefined}>
+          <div className={styles.notices}>
+            <div
+              role="status"
+              aria-label="Viz threshold alerts"
+              aria-live="assertive"
+              aria-atomic="true"
+              className={showAlert ? styles.alertRegion : styles.srOnly}
+            >
+              {showAlert && (
+                <div
+                  key={showAlert.key}
+                  onClick={() => setAlertToast(null)}
+                  className={styles.toast}
+                  style={{
+                    '--side-color': showAlert.side === 'a' ? 'var(--vis)' : 'var(--eng)',
+                    '--left-accent': showAlert.kind === 'morale-crash' ? 'var(--rust)' : 'var(--amber)',
+                  } as CSSProperties}
+                  title={`${showAlert.message} (click to dismiss)`}
+                >
+                  <div
+                    className={styles.toastKicker}
+                    style={{
+                      '--kicker-color': showAlert.kind === 'morale-crash' ? 'var(--rust)' : 'var(--amber)',
+                    } as CSSProperties}
+                  >
+                    <span>{showAlert.kind === 'morale-crash' ? '\u25BC Alert' : '\u26A0 Alert'}</span>
+                    <span className={styles.toastKickerMeta}>
+                      {showAlert.side.toUpperCase()} · T{showAlert.turn}
+                    </span>
+                  </div>
+                  <div className={styles.toastBody}>{showAlert.message}</div>
+                </div>
+              )}
+            </div>
+            {hasSnapshots && !isReplay && crisisToast && (
+              <div
+                key={crisisToast.key}
+                role="status"
+                aria-live="polite"
+                onClick={() => setCrisisToast(null)}
+                className={styles.toast}
+                style={{
+                  '--side-color': crisisToast.side === 'a' ? 'var(--vis)' : 'var(--eng)',
+                  '--left-accent': 'var(--rust)',
+                } as CSSProperties}
+                title={`${crisisToast.title || `${crisisToast.category} crisis unfolding`} (click to dismiss)`}
+              >
+                <div className={styles.toastKicker}>
+                  <span>⚡ Crisis</span>
+                  <span className={styles.toastKickerMeta}>
+                    {crisisToast.side.toUpperCase()} · T{crisisToast.turn} · {crisisToast.category}
+                  </span>
+                </div>
+                <div className={styles.toastBodyMd}>
+                  {crisisToast.title || `${crisisToast.category} crisis unfolding`}
+                </div>
+              </div>
+            )}
+          </div>
+          {hasSnapshots && narrow && comparison}
+          {/* On a phone the Latest key stands in the flow above the play
+              controls. Wider than 768 px it sits in the play row. */}
+          {hasSnapshots && narrow && latestKey}
+        </div>
+        {hasSnapshots && !narrow && comparison}
+        </div>
+        {hasSnapshots && <>
         <VizControls
           currentTurn={currentTurn}
           maxTurn={maxTurn}
@@ -1512,15 +1675,9 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
           onStepBack={handleStepBack}
           onStepForward={handleStepForward}
           onSpeedChange={setSpeed}
+          latest={narrow ? undefined : latestKey}
         />
-        <div className={styles.footerKeys}>
-          <Kbd k="?" v="help" />
-          <Kbd k="1-5" v="mode" />
-          <Kbd k="← →" v="scrub turn" />
-          <Kbd k="space" v="play / pause" />
-          <Kbd k="click" v={`${scenarioLabels.person} drilldown`} />
-          <Kbd k="esc" v="close popover" />
-        </div>
+        <KeyLegend hints={legendHints} onShowAll={() => setHelpOpen(true)} />
         {/* Off-screen aria-live region announces turn deltas to
             screen readers without visual change. Only updates when
             the turn index changes. */}
@@ -1533,19 +1690,9 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
             ? `Turn ${Math.max(snapA.turn, snapB.turn)}. ${leaderA?.name ?? 'A'} ${scenarioLabels.place}: ${snapA.cells.filter(c => c.alive).length} alive, ${snapA.births} born, ${snapA.deaths} died, morale ${Math.round(snapA.morale * 100)}%. ${leaderB?.name ?? 'B'} ${scenarioLabels.place}: ${snapB.cells.filter(c => c.alive).length} alive, ${snapB.births} born, ${snapB.deaths} died, morale ${Math.round(snapB.morale * 100)}%.`
             : ''}
         </div>
-        {maxTurn > 1 && currentTurn < maxTurn - 1 && (
-          <button
-            type="button"
-            onClick={() => handleTurnChange(maxTurn - 1)}
-            aria-label={`Jump to latest turn (T${maxTurn})`}
-            className={styles.jumpLatest}
-          >
-            {'\u2193'} Latest · T{maxTurn}
-            <span className={styles.jumpLatestBehind}>
-              ({maxTurn - 1 - currentTurn} turn{maxTurn - 1 - currentTurn === 1 ? '' : 's'} behind)
-            </span>
-          </button>
-        )}
+        </>}
+        </div>
+        {hasSnapshots && <>
         <GridHelpOverlay open={helpOpen} onClose={() => setHelpOpen(false)} />
         <GridSettingsDrawer
           open={settingsOpen}
@@ -1568,74 +1715,10 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
             (divergenceData.aliveOnlyA?.size ?? 0) + (divergenceData.aliveOnlyB?.size ?? 0)
           }
         />
-        {alertToast && (
-          <div
-            key={alertToast.key}
-            role="status"
-            aria-live="assertive"
-            onClick={() => setAlertToast(null)}
-            className={styles.toast}
-            style={{
-              '--toast-top': crisisToast ? '68px' : '8px',
-              '--side-color': alertToast.side === 'a' ? 'var(--vis)' : 'var(--eng)',
-              '--left-accent': alertToast.kind === 'morale-crash' ? 'var(--rust)' : 'var(--amber)',
-            } as CSSProperties}
-            title="Click to dismiss"
-          >
-            <div
-              className={styles.toastKicker}
-              style={{
-                '--kicker-color': alertToast.kind === 'morale-crash' ? 'var(--rust)' : 'var(--amber)',
-              } as CSSProperties}
-            >
-              <span>{alertToast.kind === 'morale-crash' ? '\u25BC Alert' : '\u26A0 Alert'}</span>
-              <span className={styles.toastKickerMeta}>
-                {alertToast.side.toUpperCase()} · T{alertToast.turn}
-              </span>
-            </div>
-            <div className={styles.toastBody}>{alertToast.message}</div>
-          </div>
-        )}
-        {crisisToast && (
-          <div
-            key={crisisToast.key}
-            role="status"
-            aria-live="polite"
-            onClick={() => setCrisisToast(null)}
-            className={styles.toast}
-            style={{
-              '--side-color': crisisToast.side === 'a' ? 'var(--vis)' : 'var(--eng)',
-              '--left-accent': 'var(--rust)',
-            } as CSSProperties}
-            title="Click to dismiss"
-          >
-            <div className={styles.toastKicker}>
-              <span>⚡ Crisis</span>
-              <span className={styles.toastKickerMeta}>
-                {crisisToast.side.toUpperCase()} · T{crisisToast.turn} · {crisisToast.category}
-              </span>
-            </div>
-            <div className={styles.toastBodyMd}>
-              {crisisToast.title || `${crisisToast.category} crisis unfolding`}
-            </div>
-          </div>
-        )}
-        {vignetteKey > 0 && (
-          <div
-            key={vignetteKey}
-            aria-hidden="true"
-            className={styles.vignette}
-          />
-        )}
         <style>{`
-          @keyframes paracosm-vignette {
-            0% { opacity: 0; }
-            25% { opacity: 1; }
-            100% { opacity: 0; }
-          }
           @keyframes paracosm-toast-in {
-            0% { opacity: 0; transform: translate(-50%, -8px); }
-            100% { opacity: 1; transform: translate(-50%, 0); }
+            0% { opacity: 0; transform: translateY(-8px); }
+            100% { opacity: 1; transform: translateY(0); }
           }
           @keyframes paracosm-jump-pulse {
             0%, 100% { box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5), 0 0 0 0 rgba(232, 180, 74, 0.4); }
@@ -1650,6 +1733,7 @@ export function SwarmViz({ state, onNavigateToChat }: SwarmVizProps) {
             100% { opacity: 1; transform: translateY(0); }
           }
         `}</style>
+        </>}
       </div>
     );
 }

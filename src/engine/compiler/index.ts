@@ -43,7 +43,7 @@ import {
 import { HOOK_NAMES, recordHookSources, type CompiledHookSources, type HookName } from './hook-sources.js';
 import { generateProgressionHook, parseResponse as parseProgression } from './generate-progression.js';
 import { generateDirectorInstructions } from './generate-director.js';
-import { generateMilestones, parseMilestones } from './generate-milestones.js';
+import { generateMilestones, parseMilestones, writtenMilestones } from './generate-milestones.js';
 import { generateFingerprintHook, parseResponse as parseFingerprint } from './generate-fingerprint.js';
 import { generatePoliticsHook, parseResponse as parsePolitics } from './generate-politics.js';
 import { generateReactionContextHook, parseResponse as parseReactions } from './generate-reactions.js';
@@ -54,6 +54,7 @@ import { removedBuiltInNamedIn } from './own-context.js';
 import type { MilestoneEventDef } from '../types.js';
 
 export type { CompileOptions, GenerateTextFn };
+export type { CompileMilestone, CompileStepStatus, SeedSearchProgress } from './types.js';
 export type { CompiledHookSources } from './hook-sources.js';
 export { ingestSeed, ingestFromUrl } from './seed-ingestion.js';
 export type { SeedIngestionOptions } from './seed-ingestion.js';
@@ -272,7 +273,7 @@ export async function compileScenario(
   const {
     // Default to OpenAI since OPENAI_API_KEY is the more commonly set
     // one, and runSimulation already defaults to openai. Swap with
-    // provider: 'anthropic' + model: 'claude-sonnet-4-6' when desired.
+    // provider: 'anthropic' + model: 'claude-sonnet-5-5' when desired.
     provider: requestedProviderRaw,
     model: requestedModel,
     cache = true,
@@ -312,7 +313,7 @@ export async function compileScenario(
     // When fallback kicked in, the caller's model (if any) was chosen for
     // the requested provider and will not work on the fallback. Force the
     // fallback provider's default model in that case and log the swap.
-    const fallbackDefaultModel = provider === 'openai' ? 'gpt-5.4-mini' : 'claude-sonnet-4-6';
+    const fallbackDefaultModel = provider === 'openai' ? 'gpt-5.4-mini' : 'claude-sonnet-5-5';
     model = resolved.fellBack
       ? fallbackDefaultModel
       : (requestedModel ?? fallbackDefaultModel);
@@ -351,6 +352,15 @@ export async function compileScenario(
   // empty so the next compile retries against the LLM. Prior bug:
   // `'// No-op: generation failed'` was cached for `progression`, then
   // crashed the sandbox at parse on every subsequent simulate.
+  const reportMilestones = (source: string) => {
+    if (!options.onMilestone) return;
+    const pair = parseMilestones(source);
+    if (!pair) return;
+    for (const milestone of writtenMilestones(pair, json.setup?.defaultTurns ?? 8)) {
+      options.onMilestone(milestone);
+    }
+  };
+
   await Promise.all(HOOK_NAMES.map(async (hookName) => {
     // A restore takes the hook from its saved source alone, checked as a
     // cached source is (`restoreHookFromCache`); a hook it does not hold,
@@ -362,6 +372,7 @@ export async function compileScenario(
         onProgress?.(hookName, 'cached');
         Object.assign(hooks, restored);
         sources[hookName] = savedSource;
+        if (hookName === 'milestones') reportMilestones(savedSource);
         return;
       }
     }
@@ -385,6 +396,7 @@ export async function compileScenario(
           onProgress?.(hookName, 'cached');
           Object.assign(hooks, restored);
           sources[hookName] = cached;
+          if (hookName === 'milestones') reportMilestones(cached);
           return;
         }
       }
@@ -392,8 +404,10 @@ export async function compileScenario(
 
     onProgress?.(hookName, 'generating');
     // A generated source is kept, and cached, unless it is the fallback's.
+    let fellBack = false;
     const keep = (result: { source: string; fromFallback: boolean }): void => {
-      if (result.fromFallback) return;
+      fellBack = result.fromFallback;
+      if (fellBack) return;
       sources[hookName] = result.source;
       if (cache) writeCache(json, hookName, result.source, model, cacheDir);
     };
@@ -421,6 +435,7 @@ export async function compileScenario(
         const result = await generateMilestones(json, genText, { telemetry: options.telemetry });
         hooks.getMilestoneEvent = result.hook;
         keep(result);
+        if (!result.fromFallback) reportMilestones(result.source);
         break;
       }
       case 'fingerprint': {
@@ -443,7 +458,7 @@ export async function compileScenario(
       }
     }
 
-    onProgress?.(hookName, 'done');
+    onProgress?.(hookName, fellBack ? 'fallback' : 'done');
   }));
 
   // Seed ingestion: enrich knowledge bundle from document or URL.
@@ -480,12 +495,29 @@ export async function compileScenario(
         tavilyKey: options.tavilyKey,
         braveKey: options.braveKey,
         cohereKey: options.cohereKey,
+        readSeedUrl: options.readSeedUrl,
+        seedSearch: options.seedSearch,
+        onSearchProgress: options.onSearchProgress,
         onProgress: (step: string, status: 'start' | 'done') =>
           onProgress?.(`seed-${step}`, status === 'start' ? 'generating' : 'done'),
       };
-      seedBundle = options.seedUrl
-        ? await ingestFromUrl(options.seedUrl, ingestOpts)
-        : await ingestSeed(options.seedText!, ingestOpts);
+      const seedTextGiven = options.seedText?.trim() ? options.seedText : undefined;
+      if (options.seedUrl && seedTextGiven) {
+        // A seed text that came with its URL: the page is read for the
+        // extraction, and when it cannot be read (a refused address, a
+        // status outside 2xx, a timeout) the text in hand is read instead.
+        // One line says so; the compile goes on.
+        try {
+          seedBundle = await ingestFromUrl(options.seedUrl, ingestOpts);
+        } catch {
+          console.log('  [seed] Could not read the source page. Reading the supplied text instead.');
+          seedBundle = await ingestSeed(seedTextGiven, ingestOpts);
+        }
+      } else {
+        seedBundle = options.seedUrl
+          ? await ingestFromUrl(options.seedUrl, ingestOpts)
+          : await ingestSeed(options.seedText!, ingestOpts);
+      }
       if (cache) writeSeedBundleCache(json, sig, seedBundle, cacheDir);
       onProgress?.('seed-ingestion', 'done');
     }

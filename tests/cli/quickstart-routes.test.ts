@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { readFileSync } from 'node:fs';
 
 import {
   handleFetchSeed, handleCompileFromSeed, handleCompileFromSeedStatus,
@@ -8,9 +9,13 @@ import {
   _resetCompileJobsForTest,
   type QuickstartDeps,
 } from '../../src/server/routes/quickstart.js';
-import type { WorldModel } from '../../src/runtime/world-model/index.js';
+import { compileScenario } from '../../src/engine/compiler/index.js';
+import { WorldModel } from '../../src/runtime/world-model/index.js';
 import { marsScenario } from '../../src/engine/scenarios/index.js';
 import type { ScenarioPackage } from '../../src/engine/types.js';
+import { GENERAL_AUDIENCE_GUIDANCE } from '../../src/runtime/util/audience.js';
+import { modelCalls, setHostKeys, withProviderWire } from './helpers/provider-wire.js';
+import { withVisitors } from './helpers/run-server.js';
 
 function fakeRes() {
   let status = 0;
@@ -36,7 +41,7 @@ function fakeDeps(overrides: Partial<QuickstartDeps> = {}): QuickstartDeps {
     getScenarioById: (id) => id === marsScenario.id ? marsScenario : undefined,
     fetchSeedFromUrl: async () => ({ text: 'test content', title: 'T', sourceUrl: 'https://x.test' }),
     defaultProvider: 'anthropic',
-    defaultModel: 'claude-sonnet-4-6',
+    defaultModel: 'claude-sonnet-5-5',
     ...overrides,
   };
 }
@@ -124,6 +129,132 @@ test('generate-leaders: count up to 300 accepted', async () => {
 });
 
 // ---------------------------------------------------------------------
+// A model that writes fewer leaders than it was asked for
+// ---------------------------------------------------------------------
+// The route runs the real `generateQuickstartActors` on a stub model. The
+// stub answers each call with the next leaders of a script, so a test says
+// how many the model writes on its first call and on each call after it.
+
+/** The leader the stub model writes under `name`: every trait at one half. */
+function stubLeader(name: string) {
+  return {
+    name,
+    archetype: 'The Steward',
+    unit: 'Habitat One',
+    hexaco: { openness: 0.5, conscientiousness: 0.5, extraversion: 0.5, agreeableness: 0.5, emotionality: 0.5, honestyHumility: 0.5 },
+    instructions: 'Lead the settlement through each turn and choose one option for every event.',
+  };
+}
+
+/**
+ * A stub actor model. Call `n` answers with `answers[n]`, a list of leader
+ * names; a call past the script's end answers with its last entry again.
+ * `prompts` holds the prompt of every call, in order.
+ */
+function stubActorModel(answers: string[][]) {
+  const prompts: string[] = [];
+  const impl = async (opts: { prompt: string }) => {
+    const names = answers[Math.min(prompts.length, answers.length - 1)];
+    prompts.push(opts.prompt);
+    return { object: { actors: names.map(stubLeader) }, text: '', usage: {} };
+  };
+  return { prompts, impl: impl as never as NonNullable<QuickstartDeps['generateActorObject']> };
+}
+
+/** `count` leader names, numbered from `from`: "Leader 1", "Leader 2". */
+const leaderNames = (from: number, count: number): string[] =>
+  Array.from({ length: count }, (_, i) => `Leader ${from + i}`);
+
+test('generate-leaders: a model that first writes two of 24 leaders is asked again, and 24 come back', async () => {
+  // The second call writes more than the 22 missing: the answer is still 24.
+  const model = stubActorModel([leaderNames(1, 2), leaderNames(3, 30)]);
+  const { res, get } = fakeRes();
+  await handleGenerateActors({} as IncomingMessage, res, { scenarioId: marsScenario.id, count: 24 }, fakeDeps({ generateActorObject: model.impl }));
+
+  assert.equal(get().status, 200);
+  const names = (get().body.actors as Array<{ name: string }>).map(a => a.name);
+  assert.deepEqual(names, leaderNames(1, 24), 'the 24 leaders asked for, the first call\'s two first');
+  assert.equal(model.prompts.length, 2, 'one call more, for the leaders the first call left out');
+  assert.match(model.prompts[1], /\b22\b/, 'the second call asks for the 22 missing leaders');
+  assert.match(model.prompts[1], /Leader 1\b[\s\S]*Leader 2\b/, 'and names the leaders already written');
+});
+
+test('generate-leaders: a model that keeps writing two leaders is asked three times, then the shortfall is said in plain words', async () => {
+  const model = stubActorModel([leaderNames(1, 2), leaderNames(3, 2), leaderNames(5, 2)]);
+  const { res, get } = fakeRes();
+  await handleGenerateActors({} as IncomingMessage, res, { scenarioId: marsScenario.id, count: 24 }, fakeDeps({ generateActorObject: model.impl }));
+
+  assert.equal(model.prompts.length, 3, 'the first call and two more, never a fourth');
+  assert.equal(get().status, 502);
+  const body = get().body as { error: string; code: string; asked: number; got: number; actors?: unknown };
+  assert.equal(body.code, 'leader_shortfall');
+  assert.equal(body.asked, 24);
+  assert.equal(body.got, 6);
+  assert.match(body.error, /6 of the 24 leaders/, 'the words name the count written and the count asked for');
+  assert.equal(body.actors, undefined, 'no smaller run is handed back');
+});
+
+test('generate-leaders: the same leaders written again do not count twice', async () => {
+  // Every call writes the same two names: two leaders is all there are.
+  const model = stubActorModel([leaderNames(1, 2)]);
+  const { res, get } = fakeRes();
+  await handleGenerateActors({} as IncomingMessage, res, { scenarioId: marsScenario.id, count: 4 }, fakeDeps({ generateActorObject: model.impl }));
+
+  assert.equal(model.prompts.length, 3);
+  assert.equal(get().status, 502);
+  assert.equal(get().body.got, 2);
+  assert.equal(get().body.asked, 4);
+});
+
+test('generate-leaders: a later call that fails ends as the shortfall, with the leaders the first call wrote', async () => {
+  let calls = 0;
+  const impl = (async () => {
+    calls += 1;
+    if (calls > 1) throw new Error('the provider is down');
+    return { object: { actors: leaderNames(1, 2).map(stubLeader) }, text: '', usage: {} };
+  }) as never as NonNullable<QuickstartDeps['generateActorObject']>;
+  const { res, get } = fakeRes();
+  await handleGenerateActors({} as IncomingMessage, res, { scenarioId: marsScenario.id, count: 24 }, fakeDeps({ generateActorObject: impl }));
+
+  assert.equal(calls, 2);
+  assert.equal(get().status, 502);
+  assert.equal(get().body.code, 'leader_shortfall');
+  assert.equal(get().body.got, 2);
+  assert.match(get().body.error, /2 of the 24 leaders/);
+  assert.doesNotMatch(get().body.error, /provider is down/, 'the provider\'s own words stay on the server');
+});
+
+test("generate-leaders: the visitor's own key refused on a later call is answered as a refused key, not as a shortfall", async () => {
+  let calls = 0;
+  const impl = (async () => {
+    calls += 1;
+    if (calls > 1) throw Object.assign(new Error('401 invalid x-api-key'), { httpStatus: 401 });
+    return { object: { actors: leaderNames(1, 2).map(stubLeader) }, text: '', usage: {} };
+  }) as never as NonNullable<QuickstartDeps['generateActorObject']>;
+  const { res, get } = fakeRes();
+  await handleGenerateActors(
+    {} as IncomingMessage,
+    res,
+    { scenarioId: marsScenario.id, count: 24, anthropicKey: 'placeholder-key-of-a-visitor-for-a-test' },
+    fakeDeps({ generateActorObject: impl }),
+  );
+
+  assert.equal(calls, 2);
+  assert.equal(get().status, 401);
+  assert.deepEqual(get().body, { error: 'key_refused', message: 'The provider refused your API key.' });
+});
+
+test('generate-leaders: a model that writes every leader asked for is called once', async () => {
+  const model = stubActorModel([leaderNames(1, 24)]);
+  const { res, get } = fakeRes();
+  await handleGenerateActors({} as IncomingMessage, res, { scenarioId: marsScenario.id, count: 24 }, fakeDeps({ generateActorObject: model.impl }));
+
+  assert.equal(get().status, 200);
+  assert.equal(get().body.actors.length, 24);
+  assert.equal(model.prompts.length, 1);
+});
+
+// ---------------------------------------------------------------------
 // Async-job pattern for compile-from-seed
 // ---------------------------------------------------------------------
 // These tests exercise the start + status state machine without the
@@ -145,6 +276,24 @@ function deferred<T>(): { promise: Promise<T>; resolve: (v: T) => void; reject: 
   const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
   return { promise, resolve, reject };
 }
+
+test('compile-from-seed: rejects one actor before starting the compile', async () => {
+  const { res, get } = fakeRes();
+  let compileCalls = 0;
+  const deps = fakeDeps({
+    compileFn: async () => {
+      compileCalls++;
+      return ASYNC_TEST_SCENARIO;
+    },
+  });
+  const seedText = 'A coastal council must keep its ferry running through a winter fuel shortage. '.repeat(4);
+
+  await handleCompileFromSeed({} as IncomingMessage, res, { seedText, actorCount: 1 }, deps);
+
+  assert.equal(get().status, 400);
+  assert.equal(get().body.error, 'Invalid compile-from-seed payload');
+  assert.equal(compileCalls, 0);
+});
 
 test('compile-from-seed: start returns 202 + jobId for new compile', async () => {
   _resetCompileJobsForTest();
@@ -394,6 +543,31 @@ const twinBody = {
   intervention: { id: 'glp1', name: 'Semaglutide', description: 'A 12-week semaglutide and lifestyle protocol.' },
 };
 
+test('simulate-intervention rejects a leader authorship model that is not a model id before opening a run', async () => {
+  let opened = 0;
+  let intervened = 0;
+  const world = {
+    scenario: ASYNC_TEST_SCENARIO,
+    intervene: async () => { intervened += 1; return { metadata: { runId: 'twin-1' } }; },
+  } as unknown as WorldModel;
+  const { res, get } = fakeRes();
+  await handleSimulateIntervention({} as IncomingMessage, res, {
+    ...twinBody,
+    leader: {
+      name: 'Dr. Ada Lin',
+      archetype: 'Clinician',
+      hexaco: { openness: 0.5, conscientiousness: 0.5, extraversion: 0.5, agreeableness: 0.5, emotionality: 0.5, honestyHumility: 0.5 },
+      aiAuthorship: { model: 'Written by hand, not by a model', fields: ['name'] },
+    },
+  }, fakeDeps({
+    getDigitalTwinWorld: async () => world,
+    openRun: () => { opened += 1; return recordingRun().handle; },
+  } as Partial<QuickstartDeps>));
+  assert.equal(get().status, 400);
+  assert.equal(opened, 0);
+  assert.equal(intervened, 0);
+});
+
 test("simulate-intervention writes the run's events through the run it opened and releases the run when the engine returns", async () => {
   const run = recordingRun();
   const world = {
@@ -485,4 +659,241 @@ test('a digital-twin answer omits outputPath without changing the engine artifac
   assert.equal(get().status, 200);
   assert.deepEqual(get().body.artifact.scenarioExtensions, { label: 'kept' });
   assert.equal(artifact.scenarioExtensions.outputPath, '/tmp/twin-answer.json');
+});
+
+test('Digital Twin sends filled orders or the default evaluator orders to the commander', async () => {
+  const key = 'openai-for-twin-orders-test';
+  const restore = setHostKeys({ OPENAI_API_KEY: key });
+  const route = '/api/quickstart/simulate-intervention';
+  const body = { ...twinBody, options: { maxTurns: 1 } };
+  const { instructions: _instructions, ...leader } = marsScenario.presets[0].leaders[0];
+  const mira = { ...leader, name: 'Mira', archetype: 'The Surveyor' };
+  const closing = 'Your HEXACO profile drives your leadership style.';
+  const ariaOrders = 'You are Aria Chen, "The Visionary." Bets on bold experiments. Tolerates ambiguity. Casts a wide pattern net. You stay flat when others panic. You look for what this moment makes possible. You say it out loud rather than sit with it. ' + closing;
+  const cases = [
+    { leader, expected: ariaOrders },
+    { leader: { ...leader, instructions: ' \t\n\u00a0' }, expected: ariaOrders },
+    {
+      leader: { ...mira, description: 'Check the stores.' },
+      expected: 'You are Mira, "The Surveyor." Check the stores. You stay flat when others panic. You look for what this moment makes possible. You say it out loud rather than sit with it. ' + closing,
+    },
+    {
+      leader: undefined,
+      expected: 'You are Cautious Methodical Evaluator, "The Methodical Evaluator." Compare the proposed change with the starting conditions. Record uncertainty before drawing a conclusion. ' + closing,
+    },
+  ];
+  try {
+    await withVisitors(async api => {
+      for (const { leader: input, expected } of cases) {
+        await withProviderWire(async calls => {
+          const response = await api.cookied().post(route, { ...body, leader: input });
+          assert.equal(response.status, 200);
+          await response.json();
+          const boot = modelCalls(calls).filter(call =>
+            call.lastUser.includes('You receive department reports and make strategic decisions'));
+          assert.ok(boot.some(call => call.system.includes(GENERAL_AUDIENCE_GUIDANCE + '\n\n' + expected)),
+            'the expected orders reached the commander system message');
+        }, call => call.text.includes('You must promote') ? '{}' : undefined);
+      }
+
+      await withProviderWire(async calls => {
+        const response = await api.cookied().post(route, { ...body, leader: { ...leader, instructions: 'a'.repeat(401) } });
+        assert.equal(response.status, 400);
+        assert.equal(modelCalls(calls).length, 0);
+      });
+    }, {
+      env: { PARACOSM_HOSTED_DEMO: 'true', OPENAI_API_KEY: key },
+      extra: { getDigitalTwinWorld: async () => WorldModel.fromScenario(marsScenario) },
+    });
+  } finally {
+    restore();
+  }
+});
+
+/** The line only the commander's decision prompt carries (its options block). */
+const DECISION_PROMPT_MARK = 'You MUST include "selectedOptionId"';
+
+test("a Digital Twin run sends the visitor's subject and intervention to the actor and the departments", async () => {
+  const key = 'openai-for-twin-inputs-test';
+  const restore = setHostKeys({ OPENAI_API_KEY: key });
+  const route = '/api/quickstart/simulate-intervention';
+  // The world the hosted tab runs: the T2D clinic, compiled with no model,
+  // so turn 1 and turn 2 are its milestones and the run asks no director.
+  const t2d = await compileScenario(
+    JSON.parse(readFileSync(new URL('../../scenarios/t2d-glp1-protocol.json', import.meta.url), 'utf-8')),
+    { cache: false, generateText: async () => 'not a hook' },
+  ) as ScenarioPackage;
+  const subject = { id: 'patient-1', name: 'Maria Chen', profile: { age: 52, a1c: 7.8 } };
+  const intervention = {
+    id: 'glp1', name: 'Semaglutide', description: 'A 12-week semaglutide and lifestyle protocol.',
+    duration: { value: 12, unit: 'weeks' }, adherenceProfile: { expected: 0.8, risks: ['nausea'] },
+  };
+  const other = { ...intervention, description: 'A 24-week tirzepatide protocol with a dietitian.' };
+  try {
+    await withVisitors(async api => {
+      // Every call is answered, so the run sends every prompt: a promotions
+      // call that failed at the provider would end the run.
+      const post = (change: typeof intervention) => withProviderWire(async calls => {
+        const response = await api.cookied().post(route, { subject, intervention: change, options: { maxTurns: 2, seed: 11, costPreset: 'economy' } });
+        assert.equal(response.status, 200);
+        const answer = await response.json() as { artifact: { subject?: unknown; intervention?: unknown } };
+        return { answer, calls: modelCalls(calls) };
+      }, () => '{}');
+      const first = await post(intervention);
+      const second = await post(other);
+
+      const turnOneDecision = (calls: typeof first.calls) => calls.find(c => c.lastUser.includes(DECISION_PROMPT_MARK) && /^TURN 1,/m.test(c.lastUser))?.lastUser;
+      const decision = turnOneDecision(first.calls);
+      assert.ok(decision, "the run sends turn 1's decision prompt");
+      for (const text of [subject.name, intervention.name, intervention.description]) {
+        assert.ok(decision.includes(text), `turn 1's decision prompt names ${JSON.stringify(text)}`);
+      }
+      const departments = first.calls.filter(c => c.system.includes('forge_tool('));
+      assert.ok(departments.some(c => [subject.name, intervention.name, intervention.description].every(t => c.system.includes(t))),
+        "a department's system text names the subject and the intervention");
+
+      const otherDecision = turnOneDecision(second.calls);
+      assert.ok(otherDecision?.includes(other.description), "the second run's decision prompt names its own intervention");
+      assert.notEqual(otherDecision, decision, 'a different intervention sends a different decision prompt');
+      const commanderSystem = (calls: typeof first.calls) => calls.find(c => c.lastUser.includes('You receive department reports and make strategic decisions'))?.system;
+      assert.ok(commanderSystem(first.calls));
+      assert.equal(commanderSystem(second.calls), commanderSystem(first.calls), "the commander's system text is the same in both runs");
+
+      assert.deepEqual(first.answer.artifact.subject, subject);
+      assert.deepEqual(first.answer.artifact.intervention, intervention);
+    }, {
+      env: { PARACOSM_HOSTED_DEMO: 'true', OPENAI_API_KEY: key },
+      extra: { getDigitalTwinWorld: async () => WorldModel.fromScenario(t2d) },
+    });
+  } finally {
+    restore();
+  }
+});
+
+test('readable compile identity preserves case-sensitive URL paths and the selected model', async () => {
+  _resetCompileJobsForTest();
+  const jobs: string[] = [];
+  const seed = { seedText: VALID_SEED, readBeforeLoad: true };
+  try {
+    for (const [sourceUrl, model] of [
+      ['https://example.com/Report', 'model-a'],
+      ['https://example.com/report', 'model-a'],
+      ['https://example.com/report', 'model-b'],
+    ]) {
+      const response = fakeRes();
+      await handleCompileFromSeed({} as IncomingMessage, response.res, { ...seed, sourceUrl }, fakeDeps({
+        compileVisitor: 'fixture-visitor',
+        defaultModel: model,
+        compileFn: () => new Promise(() => {}),
+      }));
+      assert.equal(response.get().status, 202);
+      jobs.push(response.get().body.jobId);
+    }
+    assert.equal(new Set(jobs).size, 3);
+  } finally {
+    _resetCompileJobsForTest();
+  }
+});
+
+test('a legacy cache hit can reuse the public scenario across visitors', async () => {
+  _resetCompileJobsForTest();
+  try {
+    const d = deferred<ScenarioPackage>();
+    const compileFn = () => d.promise;
+    const owner = fakeDeps({ compileFn, compileVisitor: 'fixture-visitor-a' });
+    const nextVisitor = fakeDeps({ compileFn, compileVisitor: 'fixture-visitor-b' });
+    const req = {} as IncomingMessage;
+    const seed = { seedText: VALID_SEED };
+    const first = fakeRes();
+    await handleCompileFromSeed(req, first.res, seed, owner);
+    assert.equal(first.get().status, 202);
+    d.resolve(ASYNC_TEST_SCENARIO);
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    const hit = fakeRes();
+    await handleCompileFromSeed(req, hit.res, seed, nextVisitor);
+    assert.equal(hit.get().status, 200);
+    assert.equal(hit.get().body.jobId, first.get().body.jobId);
+    assert.equal(hit.get().body.scenarioId, ASYNC_TEST_SCENARIO.id);
+
+    const readable = fakeRes();
+    await handleCompileFromSeed(req, readable.res, { ...seed, readBeforeLoad: true }, nextVisitor);
+    assert.equal(readable.get().status, 202);
+    assert.notEqual(readable.get().body.jobId, first.get().body.jobId);
+  } finally {
+    _resetCompileJobsForTest();
+  }
+});
+
+test('readable compile trace stays available while a fifth job is refused', async () => {
+  _resetCompileJobsForTest();
+  try {
+    const req = {} as IncomingMessage;
+    const deps = fakeDeps({
+      compileVisitor: 'fixture-visitor',
+      compileFn: async (_seed, options) => {
+        options?.onProgress?.('draft', 'generating');
+        return new Promise(() => {});
+      },
+    });
+    const starts = await Promise.all(Array.from({ length: 5 }, async (_, i) => {
+      const result = fakeRes();
+      await handleCompileFromSeed(req, result.res, { readBeforeLoad: true, seedText: VALID_SEED + i }, deps);
+      return result.get();
+    }));
+    assert.deepEqual(starts.map(start => start.status), [202, 202, 202, 202, 503]);
+    const data = { jobId: starts[3].body.jobId, readBeforeLoad: true };
+    const poll = fakeRes();
+    await handleCompileFromSeedStatus(req, poll.res, data, deps);
+    assert.equal(poll.get().body.status, 'pending');
+    assert.deepEqual(poll.get().body.steps, [{ sequence: 1, step: 'draft', status: 'generating' }]);
+    assert.deepEqual(poll.get().body.milestones, []);
+  } finally {
+    _resetCompileJobsForTest();
+  }
+});
+
+test('a compile that finishes near its deadline keeps its scenario while grounding runs', async t => {
+  _resetCompileJobsForTest();
+  let now = 1_800_000_000_000;
+  t.mock.method(Date, 'now', () => now);
+  try {
+    const compiled = deferred<ScenarioPackage>();
+    const searched = deferred<void>();
+    let release = () => {};
+    const grounding = new Promise<void>(resolve => { release = resolve; });
+    const deps = fakeDeps({
+      compileVisitor: 'fixture-visitor',
+      compileFn: () => compiled.promise,
+      groundingOptions: {
+        serperApiKey: 'fixture-serper',
+        search: async () => { searched.resolve(); await grounding; return []; },
+      },
+    });
+    const req = {} as IncomingMessage;
+    const start = fakeRes();
+    await handleCompileFromSeed(req, start.res, { seedText: VALID_SEED, readBeforeLoad: true, ground: true }, deps);
+    assert.equal(start.get().status, 202);
+    const poll = { jobId: start.get().body.jobId, readBeforeLoad: true };
+
+    // The compile itself ends a minute before its ten minutes are up.
+    now += 9 * 60 * 1000;
+    compiled.resolve(ASYNC_TEST_SCENARIO);
+    await searched.promise;
+    // Grounding runs past the compile's ten minutes.
+    now += 2 * 60 * 1000;
+    const during = fakeRes();
+    await handleCompileFromSeedStatus(req, during.res, poll, deps);
+    assert.equal(during.get().body.status, 'pending');
+    release();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    const after = fakeRes();
+    await handleCompileFromSeedStatus(req, after.res, poll, deps);
+    assert.equal(after.get().body.status, 'done');
+    assert.equal(after.get().body.scenarioId, ASYNC_TEST_SCENARIO.id);
+  } finally {
+    _resetCompileJobsForTest();
+  }
 });

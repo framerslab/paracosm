@@ -1,0 +1,58 @@
+name: Quickstart leaders pictures
+
+on:
+  pull_request:
+    paths:
+      - scripts/check-doc-examples.ts
+      - src/dashboard/src/components/digital-twin/InterventionDemoCard.module.scss
+      - src/dashboard/src/components/quickstart/ActorPresetPicker.module.scss
+      - src/dashboard/src/components/quickstart/ActorPresetPicker.tsx
+      - src/dashboard/src/components/quickstart/LoadedScenarioCTA.test.tsx
+      - src/dashboard/src/components/quickstart/LoadedScenarioCTA.tsx
+      - src/dashboard/src/components/quickstart/QuickstartResults.module.scss
+      - src/dashboard/src/components/quickstart/QuickstartResults.tsx
+      - src/dashboard/src/components/quickstart/QuickstartView.tsx
+      - src/dashboard/src/components/quickstart/SeedInput.tsx
+      - src/dashboard/src/components/quickstart/view-as-code.test.ts
+      - src/dashboard/src/components/quickstart/view-as-code.ts
+      - src/dashboard/src/theme/tokens.css
+      - src/server/routes/quickstart.ts
+      - tests-e2e/specs/quickstart-leaders.spec.ts
+      - tests-e2e/specs/sim-first-screen.spec.ts
+      - tests/cli/quickstart-routes.test.ts
+      - .github/workflows/quickstart-leaders-pictures.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quickstart-leaders-pictures-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    name: Capture Quickstart form and results
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: Check and capture the form and results
+        env:
+          QUICKSTART_LEADERS_PICTURES: '1'
+        run: |
+          npm ci
+          npm ci --prefix src/dashboard
+          npx playwright install --with-deps chromium
+          npx playwright test tests-e2e/specs/quickstart-leaders.spec.ts --project=chromium-desktop
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: quickstart-leaders-pictures-${{ github.event.pull_request.head.sha }}
+          path: test-pictures/quickstart-leaders/
+          if-no-files-found: error
+          retention-days: 14

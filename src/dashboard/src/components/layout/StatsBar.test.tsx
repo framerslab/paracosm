@@ -57,3 +57,23 @@ test("StatsBar: Atlas Lab's Release Readiness, held on 0 to 1, reads 65%, and it
   assert.match(html, />\+5</);
   assert.match(html, />-5</);
 });
+
+test('StatsBar: a recorded turn keeps each figure’s unit and names its leader in text a screen reader reads', () => {
+  const done = (turn: number, metrics: Record<string, number>) => ({ type: 'turn_done', turn, data: { metrics } });
+  const recorded = (id: string, food: number) => ({
+    id,
+    state: { events: [done(2, { population: 30, foodMonthsReserve: food - 2 }), done(3, { population: 31, foodMonthsReserve: food })] },
+  }) as unknown as StatsBarLeader;
+  const html = renderToString(
+    <ScenarioContext.Provider value={scenarioContext('mars.json')}>
+      <StatsBar actors={[recorded('Aria Chen', 14), recorded('Dietrich Voss', 9)]} selectedTurn={3} />
+    </ScenarioContext.Provider>,
+  );
+  // The current figures read "14mo"; the recorded turn read "14".
+  assert.match(html, />14mo</);
+  assert.match(html, />9mo</);
+  // The place figure is hidden from screen readers, and a name on a plain
+  // span is not read, so the leader's name stands as text of its own.
+  assert.match(html, /<span class="sr-only">Aria Chen: <\/span>/);
+  assert.match(html, /<span class="sr-only">Dietrich Voss: <\/span>/);
+});
