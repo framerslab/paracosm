@@ -141,22 +141,27 @@ export function planCut(record, cut, budgets = BUDGETS[cut]) {
 }
 
 /**
- * Plans a cut, then lets its waits absorb the slack: when the cut falls
- * outside its length less a 5 second margin, each wait's budget moves by an
- * equal share of the distance to the middle of the range and the cut is
- * planned again. A cut with no wait (a saved run's replay) keeps its length.
+ * Lets waits absorb slack when they contain enough footage, then rejects a
+ * short live cut before encoding. Saved replays have a shorter fallback range.
  */
 export function planFitted(record, cut) {
-  const plan = planCut(record, cut);
+  let plan = planCut(record, cut);
   const [low, high] = LENGTHS[cut];
+  const [targetLow, targetHigh] = [low + 5, high - 5];
   const seconds = plan.totalFrames / FPS;
-  if (seconds >= low + 5 && seconds <= high - 5) return plan;
   const waits = plan.pieces.filter((p) => p.kind === 'wait');
-  if (!waits.length) return plan;
-  const share = ((low + high) / 2 - seconds) / waits.length;
-  const budgets = { ...BUDGETS[cut] };
-  for (const wait of waits) budgets[wait.id] = Math.max(1, wait.frames / FPS + share);
-  return planCut(record, cut, budgets);
+  if (waits.length && (seconds < targetLow || seconds > targetHigh)) {
+    const share = ((low + high) / 2 - seconds) / waits.length;
+    const budgets = { ...BUDGETS[cut] };
+    for (const wait of waits) budgets[wait.id] = Math.max(1, wait.frames / FPS + share);
+    plan = planCut(record, cut, budgets);
+  }
+
+  const fitted = plan.totalFrames / FPS;
+  if (record.mode === 'live' && fitted < low) {
+    throw new Error(`${cut} cut has only ${fitted.toFixed(1)} s of usable footage; needs ${low} s`);
+  }
+  return plan;
 }
 
 /** Joins neighbouring pieces with one caption into one cue, timed on the whole cut. */

@@ -33,6 +33,7 @@
  */
 
 import { chromium } from 'playwright';
+import { runReplayLink } from './demo-controls.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdirSync, renameSync, writeFileSync, existsSync, rmSync } from 'node:fs';
@@ -208,6 +209,7 @@ await step('load-run', 'cut', async () => {
   await page.waitForURL(/\/sim/, { timeout: 30_000 });
   await page.getByRole('tablist', { name: 'Run sections', exact: true }).waitFor({ state: 'visible', timeout: 45_000 });
   await dismissConsent();
+  await page.getByRole('button', { name: 'Write your own', exact: true }).waitFor({ state: 'visible', timeout: 45_000 });
   await hold(800);
 });
 
@@ -232,7 +234,7 @@ await step('write', 'show', async () => {
   if ((await brief.inputValue()).trim() !== WHAT_IF) {
     throw new Error('the landing brief did not carry over to Run');
   }
-  await hold(4800);
+  await hold(5900);
 });
 
 await step('link', 'show', async () => {
@@ -276,7 +278,7 @@ await step('read', 'show', async () => {
   await press(compiled.getByRole('button', { name: 'Read it', exact: true }));
   const reader = page.getByRole('dialog', { name: `Scenario detail: ${compiledName}`, exact: true });
   await reader.waitFor({ state: 'visible' });
-  await hold(4700);
+  await hold(6600);
   await press(reader.getByRole('button', { name: 'Close scenario detail', exact: true }));
   await hold(1200);
 });
@@ -364,11 +366,11 @@ await step('run-begins', 'wait', async () => {
 
 await step('open-replay', 'cut', async () => {
   if (shown.mode === 'live') return false;
-  const replayKey = page.getByRole('link', { name: /^Watch (?:our team’s run|your last run again)/ });
-  if (await visible(replayKey, 4000)) {
-    await press(replayKey);
-  } else if (shown.replayHref) {
+  const replayKey = runReplayLink(page);
+  if (shown.replayHref) {
     await page.goto(shown.replayHref, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+  } else if (await visible(replayKey, 4000)) {
+    await press(replayKey);
   } else {
     throw new Error('no new run and no saved run to replay');
   }
@@ -416,7 +418,7 @@ await step('grid', 'show', async () => {
   const colonies = page.getByRole('img', { name: /'s colony at turn \d+:/i });
   await colonies.nth(1).waitFor({ state: 'visible' });
   await bringIntoView(colonies);
-  await hold(6300);
+  await hold(8700);
 });
 
 const verdict = page.getByRole('region', { name: 'Verdict', exact: true });
@@ -426,10 +428,10 @@ await step('verdict', 'show', async () => {
   await page.keyboard.press('End');
   const outcome = verdict.getByRole('heading', { level: 2 });
   await bringIntoView(outcome);
-  await hold(3800);
+  await hold(4400);
   const scores = verdict.getByRole('table', { name: /^(Scores|Final figures)$/ });
   await bringIntoView(scores);
-  await hold(3800);
+  await hold(4400);
   const reason = verdict.getByRole('button', { name: 'How the judge reasoned', exact: true });
   if (await visible(reason, 800)) {
     await press(reason);
@@ -517,12 +519,12 @@ await step('save', 'show', async () => {
 const video = page.video();
 await ctx.close();
 await browser.close();
-const source = await video?.path();
-if (!source || !existsSync(source)) {
+const rawVideo = await video?.path();
+if (!rawVideo || !existsSync(rawVideo)) {
   console.error('[demo] the browser wrote no video');
   process.exit(1);
 }
-renameSync(source, path.join(OUT, 'raw.webm'));
+renameSync(rawVideo, path.join(OUT, 'raw.webm'));
 rmSync(videoDir, { recursive: true, force: true });
 
 const record = { host: HOST, view: VIEW, whatIf: WHAT_IF, recordedAt: new Date().toISOString(), ...shown, segments };
