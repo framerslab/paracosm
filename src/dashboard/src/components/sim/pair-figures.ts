@@ -14,6 +14,7 @@ export interface FigurePoint {
 export interface FigureSide {
   value?: number;
   change?: number;
+  turn?: number;
   history: FigurePoint[];
   loading: boolean;
 }
@@ -65,19 +66,23 @@ export function pairFigureRows(
         const raw = finite(frames.get(n)?.[metric.id]);
         return raw === undefined ? undefined : headerMetricValue(raw, metric);
       };
-      const value = finite(frames.get(turn)?.[metric.id]);
+      const recorded = [...frames.keys()];
+      const from = frames.has(turn) ? turn : recorded.length > 0 ? Math.max(...recorded) : undefined;
+      const value = from === undefined ? undefined : finite(frames.get(from)?.[metric.id]);
       const history = turns.map(n => ({ turn: n, value: valueAt(n) }));
-      const previous = history.slice(0, -1).findLast(point => point.value !== undefined)?.value;
+      const previous = from === undefined ? undefined
+        : history.filter(point => point.turn < from).findLast(point => point.value !== undefined)?.value;
       return {
         value,
         change: value === undefined || previous === undefined ? undefined : headerMetricValue(value, metric) - previous,
+        turn: from,
         history,
         loading: turn === 0 && !start && !state.isComplete && left.size === 0 && right.size === 0,
       };
     };
     const a = series(left);
     const b = series(right);
-    const higher = statLeader(a.value, b.value);
+    const higher = a.turn === b.turn ? statLeader(a.value, b.value) : null;
     return { metric, label: figureLabel(metric), sides: [a, b], higher: higher === 'a' ? 0 : higher === 'b' ? 1 : null };
   });
 }
@@ -89,8 +94,19 @@ export function figureValue(side: FigureSide, metric: ScenarioHeaderMetric): str
   return metric.unit === '%' ? `${text}%` : `${text}\u00a0${metric.unit}`;
 }
 
+export function figureLag(side: FigureSide, turn: number): string {
+  if (side.value === undefined || side.turn === undefined || side.turn === turn) return '';
+  return side.turn === 0 ? 'at the start' : `at turn ${side.turn}`;
+}
+
+export function figureSent(side: FigureSide): boolean {
+  return side.turn === undefined || side.value !== undefined;
+}
+
 export function figureChange(side: FigureSide, metric: ScenarioHeaderMetric, turn: number): string {
   if (side.value === undefined) return '';
+  const lag = figureLag(side, turn);
+  if (lag) return lag;
   if (turn === 0) return 'at the start';
   if (side.change === undefined) return '';
   const amount = Number(Math.abs(side.change).toFixed(2));

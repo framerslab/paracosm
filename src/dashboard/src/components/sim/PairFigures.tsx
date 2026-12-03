@@ -3,7 +3,7 @@ import { AiWritten } from '../shared/AiWritten';
 import { OneRowScroller } from '../shared/OneRowScroller';
 import { useMediaQuery } from '../viz/grid/useMediaQuery';
 import { formatHeaderMetric, headerMetricValue } from '../layout/StatsBar.helpers';
-import { figureChange, figureValue, type FigurePoint, type PairFigureRow } from './pair-figures';
+import { figureChange, figureLag, figureSent, figureValue, type FigurePoint, type FigureSide, type PairFigureRow } from './pair-figures';
 import styles from './PairFigures.module.scss';
 
 const maximumRows = 6;
@@ -15,6 +15,11 @@ type AuthoredNames = readonly [boolean, boolean];
 
 function higherMark() {
   return <> <span className={styles.higher} aria-hidden="true">▴</span><span className="sr-only">higher</span></>;
+}
+
+function valueWithLag(side: FigureSide, metric: PairFigureRow['metric'], turn: number) {
+  const lag = figureLag(side, turn);
+  return lag ? `${figureValue(side, metric)} ${lag}` : figureValue(side, metric);
 }
 
 function defined(point: FigurePoint): point is { turn: number; value: number } {
@@ -173,7 +178,7 @@ export function PairFigures({ rows, names, authored, turn, place, chosen, choose
               const reading = sides[side];
               const other = side === 0 ? 1 : 0;
               const change = figureChange(reading, metric, turn);
-              const missing = reading.value === undefined || phone && sides[other].value === undefined;
+              const missing = !figureSent(reading) || phone && !figureSent(sides[other]);
               return (
                 <li className={styles.reading} key={metric.id} data-figure={metric.id}>
                   <span className={styles.label} data-type-role="quiet">{label}</span>{' '}
@@ -184,7 +189,7 @@ export function PairFigures({ rows, names, authored, turn, place, chosen, choose
                   {change && <span className={styles.change} data-type-role="quiet">{change}</span>}
                   {phone && !reading.loading && <>
                     <span className={styles.other} data-type-role="quiet">
-                      <AiWritten authored={authored[other]}>{names[other]}</AiWritten>: {figureValue(sides[other], metric)}
+                      <AiWritten authored={authored[other]}>{names[other]}</AiWritten>: {valueWithLag(sides[other], metric, turn)}
                       {higher === other && higherMark()}
                     </span>
                     <Chart row={row} names={names} authored={authored} shown={side} />
@@ -205,7 +210,7 @@ export function PairFigures({ rows, names, authored, turn, place, chosen, choose
         <OneRowScroller label="figures" role="tablist" ariaLabel="Chart a figure" className={styles.selector} rowClassName={styles.tabs}>
           {displayed.map((row, index) => {
             const active = row === selected;
-            const label = `${row.label}, ${names[0]} ${figureValue(row.sides[0], row.metric)}, ${names[1]} ${figureValue(row.sides[1], row.metric)}`;
+            const label = `${row.label}, ${names[0]} ${valueWithLag(row.sides[0], row.metric, turn)}, ${names[1]} ${valueWithLag(row.sides[1], row.metric, turn)}`;
             return <button className={styles.tab} type="button" role="tab" key={row.metric.id} id={`${id}-${index}`}
               aria-controls={`${id}-panel`} aria-selected={active} aria-label={label} tabIndex={active ? 0 : -1}
               onClick={() => choose(row.metric.id)} onKeyDown={event => handleTab(event, index)}>
