@@ -1,0 +1,227 @@
+import { useEffect, useId, type KeyboardEvent, type MouseEvent } from 'react';
+import { AiWritten } from '../shared/AiWritten';
+import { OneRowScroller } from '../shared/OneRowScroller';
+import { useMediaQuery } from '../viz/grid/useMediaQuery';
+import { formatHeaderMetric, headerMetricValue } from '../layout/StatsBar.helpers';
+import { figureChange, figureLag, figureSent, figureValue, type FigurePoint, type FigureSide, type PairFigureRow } from './pair-figures';
+import styles from './PairFigures.module.scss';
+
+const maximumRows = 6;
+const places = [0, 1] as const;
+
+type Place = typeof places[number];
+type PairNames = readonly [string, string];
+type AuthoredNames = readonly [boolean, boolean];
+
+function higherMark() {
+  return <> <span className={styles.higher} aria-hidden="true">▴</span><span className="sr-only">higher</span></>;
+}
+
+function valueWithLag(side: FigureSide, metric: PairFigureRow['metric'], turn: number) {
+  const lag = figureLag(side, turn);
+  return lag ? `${figureValue(side, metric)} ${lag}` : figureValue(side, metric);
+}
+
+function defined(point: FigurePoint): point is { turn: number; value: number } {
+  return point.value !== undefined;
+}
+
+function segments(history: FigurePoint[]) {
+  const runs: Array<Array<{ turn: number; value: number }>> = [];
+  let previous = -2;
+  for (const point of history) {
+    if (defined(point)) {
+      if (point.turn !== previous + 1) runs.push([]);
+      runs.at(-1)?.push(point);
+      previous = point.turn;
+    }
+  }
+  return runs;
+}
+
+function Chart({ row, names, authored, shown }: {
+  row: PairFigureRow;
+  names: PairNames;
+  authored: AuthoredNames;
+  shown?: Place;
+}) {
+  const histories = row.sides.map(side => side.history);
+  const values = histories.flatMap(history => history.filter(defined).map(point => point.value));
+  const firstTurn = histories[0][0]?.turn ?? 0;
+  const lastTurn = histories[0].at(-1)?.turn ?? firstTurn;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const x = (turn: number) => firstTurn === lastTurn ? 98 : 2 + 96 * (turn - firstTurn) / (lastTurn - firstTurn);
+  const y = (value: number) => min === max ? 50 : 8 + 84 * (max - value) / (max - min);
+  const historyOf = (place: Place) => {
+    const text = histories[place].map(({ value }) => value === undefined ? 'n/a' : formatHeaderMetric(value, { format: 'number' }));
+    return `${place + 1} ${names[place]} ${text.join(', ')}`;
+  };
+  const missingTurns = histories[0].some((point, i, list) => i > 0 && point.turn > list[i - 1].turn + 1);
+
+  const endpoint = (place: Place) => {
+    const point = histories[place].findLast(defined);
+    return point ? y(point.value) : 50;
+  };
+  const ends = places.toSorted((a, b) => endpoint(a) - endpoint(b));
+  const endOffset = (place: Place) => {
+    const upper = ends[0] === place;
+    return upper
+      ? Math.max(16, Math.min(endpoint(place), endpoint(ends[1]) - 36, 48))
+      : Math.min(84, Math.max(endpoint(place), endpoint(ends[0]) + 36, 52));
+  };
+
+  return (
+    <div className={shown === undefined ? styles.chart : styles.sparkline} role="img"
+      aria-label={`${row.label} by turn: ${historyOf(0)}; ${historyOf(1)}${missingTurns ? '. The recording skips turns.' : ''}`}>
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+        {shown === undefined && <path className={styles.axis} d="M2 4V96H98" vectorEffect="non-scaling-stroke" />}
+        {places.map(place => {
+          const paths = segments(histories[place]);
+          const dashed = place !== (shown ?? 0);
+          return <g key={place} data-chart-line={place + 1} data-pattern={dashed ? 'dashed' : 'solid'}
+            data-turns={paths.map(segment => segment.map(point => point.turn).join(' ')).join(' | ')}>
+            {paths.map(segment => {
+              const { turn, value } = segment[0];
+              return segment.length === 1
+                ? <line className={styles.point} key={turn} x1={x(turn)} x2={x(turn)} y1={y(value)} y2={y(value)} vectorEffect="non-scaling-stroke" />
+                : <polyline key={turn} points={segment.map(point => `${x(point.turn)},${y(point.value)}`).join(' ')}
+                  vectorEffect="non-scaling-stroke" />;
+            })}
+          </g>;
+        })}
+      </svg>
+      {shown === undefined && <div className={styles.endLabels} aria-hidden="true">
+        {places.map(place => <div className={styles.endLabel} key={place} style={{ insetBlockStart: `${endOffset(place)}%` }}>
+          <span className={styles.pattern} data-pattern={place === 0 ? 'solid' : 'dashed'} />
+          <span data-type-role="label">{place + 1}</span>
+          <span data-type-role="leader-name"><AiWritten authored={authored[place]}>{names[place]}</AiWritten></span>
+        </div>)}
+      </div>}
+    </div>
+  );
+}
+
+function defaultFigure(rows: PairFigureRow[]): PairFigureRow | undefined {
+  const gap = ({ metric, sides }: PairFigureRow) => {
+    if (sides[0].value === undefined || sides[1].value === undefined) return -1;
+    return Math.abs(headerMetricValue(sides[0].value, metric) - headerMetricValue(sides[1].value, metric));
+  };
+  return rows.reduce<PairFigureRow | undefined>((selected, row) => !selected || gap(row) > gap(selected) ? row : selected, undefined);
+}
+
+export function PairFigures({ rows, names, authored, turn, place, chosen, choose, reportHref, onReport }: {
+  rows: PairFigureRow[];
+  names: PairNames;
+  authored: AuthoredNames;
+  turn: number;
+  place: number;
+  chosen?: string;
+  choose: (id: string) => void;
+  reportHref: string;
+  onReport: () => void;
+}) {
+  const id = useId();
+  const phone = useMediaQuery('(width < 600px)');
+  const shown = place === 1 ? 1 : 0;
+  const displayed = rows.slice(0, maximumRows);
+  const selected = displayed.find(row => row.metric.id === chosen) ?? defaultFigure(displayed);
+  const selectedTabId = selected ? `${id}-${displayed.indexOf(selected)}` : undefined;
+
+  useEffect(() => {
+    if (phone || !selectedTabId) return;
+    const tab = document.getElementById(selectedTabId);
+    const row = tab?.parentElement;
+    if (!tab || !row) return;
+    const reveal = () => {
+      const key = tab.getBoundingClientRect();
+      const room = row.getBoundingClientRect();
+      if (key.left < room.left) row.scrollLeft += key.left - room.left;
+      else if (key.right > room.right) row.scrollLeft += key.right - room.right;
+    };
+    reveal();
+    const sizes = new ResizeObserver(reveal);
+    sizes.observe(row);
+    return () => sizes.disconnect();
+  }, [phone, selectedTabId]);
+
+  if (!selected) return null;
+
+  function handleTab(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    let next: number;
+    switch (event.key) {
+      case 'Home': next = 0; break;
+      case 'End': next = displayed.length - 1; break;
+      case 'ArrowLeft': next = (index + displayed.length - 1) % displayed.length; break;
+      case 'ArrowRight': next = (index + 1) % displayed.length; break;
+      default: return;
+    }
+    event.preventDefault();
+    choose(displayed[next].metric.id);
+    document.getElementById(`${id}-${next}`)?.focus();
+  }
+
+  function openReports(event: MouseEvent<HTMLAnchorElement>) {
+    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    onReport();
+  }
+
+  return (
+    <section className={styles.figures} aria-labelledby={id} data-testid="pair-figures">
+      <p className={styles.heading} id={id} data-type-role="body" data-text="body">The verdict reads these figures.</p>
+      <div className={styles.values}>
+        {places.map(side => (!phone || side === shown) && (
+          <ul role="list" key={side} className={styles.list} aria-label={`${names[side]}’s figures at turn ${turn}`}>
+            {displayed.map(row => {
+              const { label, metric, sides, higher } = row;
+              const reading = sides[side];
+              const other = side === 0 ? 1 : 0;
+              const change = figureChange(reading, metric, turn);
+              const missing = !figureSent(reading) || phone && !figureSent(sides[other]);
+              return (
+                <li className={styles.reading} key={metric.id} data-figure={metric.id}>
+                  <span className={styles.label} data-type-role="quiet">{label}</span>{' '}
+                  {reading.loading ? <span className={styles.loading} aria-label="Loading figure" /> :
+                    <span className={styles.value}><span data-type-role="figure">{figureValue(reading, metric)}</span>
+                      {higher === side && higherMark()}
+                    </span>}
+                  {change && <span className={styles.change} data-type-role="quiet">{change}</span>}
+                  {phone && !reading.loading && <>
+                    <span className={styles.other} data-type-role="quiet">
+                      <AiWritten authored={authored[other]}>{names[other]}</AiWritten>: {valueWithLag(sides[other], metric, turn)}
+                      {higher === other && higherMark()}
+                    </span>
+                    <Chart row={row} names={names} authored={authored} shown={side} />
+                  </>}
+                  {missing && !reading.loading && <span className={styles.missing} data-type-role="quiet">
+                    This run did not send {label}.
+                  </span>}
+                </li>
+              );
+            })}
+          </ul>
+        ))}
+      </div>
+      {rows.length > maximumRows && <a className={styles.more} href={reportHref} onClick={openReports}>
+        {rows.length - maximumRows} more in Reports
+      </a>}
+      {!phone && <>
+        <OneRowScroller label="figures" role="tablist" ariaLabel="Chart a figure" className={styles.selector} rowClassName={styles.tabs}>
+          {displayed.map((row, index) => {
+            const active = row === selected;
+            const label = `${row.label}, ${names[0]} ${valueWithLag(row.sides[0], row.metric, turn)}, ${names[1]} ${valueWithLag(row.sides[1], row.metric, turn)}`;
+            return <button className={styles.tab} type="button" role="tab" key={row.metric.id} id={`${id}-${index}`}
+              aria-controls={`${id}-panel`} aria-selected={active} aria-label={label} tabIndex={active ? 0 : -1}
+              onClick={() => choose(row.metric.id)} onKeyDown={event => handleTab(event, index)}>
+              {row.label}
+            </button>;
+          })}
+        </OneRowScroller>
+        <div role="tabpanel" id={`${id}-panel`} aria-labelledby={selectedTabId}>
+          <Chart row={selected} names={names} authored={authored} />
+        </div>
+      </>}
+    </section>
+  );
+}

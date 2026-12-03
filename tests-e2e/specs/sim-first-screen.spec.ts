@@ -3237,8 +3237,8 @@ screenTest('a dismissed banner returns for a new run with the same winner and he
     const nextKey = await launchFromSettings(page);
     expect(nextKey).not.toBe(firstKey);
     await openTab(page, 'reports');
-    await expect(banner.getByText('Priya Kapoor wins', { exact: true })).toBeVisible();
-    await expect(banner.getByRole('button', { name: 'Priya ships a cleaner model' })).toBeVisible();
+    await expect(banner.locator('p')).toHaveText('The verdict is in: Priya Kapoor wins. See it on Watch.');
+    await expect(banner.getByRole('button', { name: 'See it on Watch', exact: true })).toBeVisible();
   } finally {
     await page.request.post(`${SERVER}/clear`).catch(() => undefined);
   }
@@ -3262,6 +3262,8 @@ screenTest('an Atlas Lab pair shows its verdict and notices after Run again', as
     await secondAddress(context, info, 2);
     const documentStart = () => page.evaluate(() => performance.timeOrigin);
     const beforeRerun = await documentStart();
+    // The verdict's actions are for reading this run. Run again is available on its turns.
+    await page.getByRole('button', { name: 'Play from turn 1', exact: true }).click();
     const again = page.getByText('Spin up a new run').locator('..').getByRole('button');
     await expect(again).toBeEnabled();
     await expect(again).toHaveText(/Run again/);
@@ -3311,16 +3313,16 @@ screenTest('feature 14: Watch shows the pair on the first frame', async ({ page,
         const eng = await tokenColour(page, '--eng');
         const panelBounds = [];
         for (const [place, panel] of [panels.nth(0), panels.nth(1)].entries()) {
-          if (size.width < 768) {
-            await page.getByRole('button', { name: `${place + 1} ${PAIR[place].name}`, exact: true }).click();
+          if (size.width < 600) {
+            await page.getByRole('tab', { name: `${place + 1} ${PAIR[place].name}`, exact: true }).click();
             await expect(panels.nth(1 - place)).toBeHidden();
           }
           panelBounds.push(await box(panel));
           const canvas = panel.locator('canvas');
           await expect(canvas).toHaveCount(1);
           await panel.scrollIntoViewIfNeeded();
-          // The field keeps a height its cells can be read at, under the figures strip, at every width.
-          expect((await box(panel.locator('[data-testid^="living-colony-field-"]'))).height, `panel ${place + 1}'s field`).toBeGreaterThanOrEqual(189);
+          // The strip sits inside the panel's minimum height and can grow when its text wraps.
+          expect(panelBounds.at(-1)!.height, `panel ${place + 1}'s height`).toBeGreaterThanOrEqual(size.width < 600 ? 220 : 300);
           await expect.poll(() => canvas.evaluate(countTiles), { message: `panel ${place + 1} draws its Game of Life cells`, timeout: 30_000 }).toBeGreaterThan(0);
           // The cells ease in, so the colours are read until they show: how far the panel's own colour leads the other's.
           await expect
@@ -3330,10 +3332,10 @@ screenTest('feature 14: Watch shows the pair on the first frame', async ({ page,
             }, { message: place === 0 ? 'the first leader\'s panel draws in the amber' : 'the second leader\'s panel draws in teal', timeout: 15_000 })
             .toBeGreaterThan(0);
           // Each panel names its leader.
-          await expect(panel.getByRole('img', { name: new RegExp(`^${PAIR[place].name} `) })).toHaveCount(1);
+          await expect(panel.getByRole('img', { name: new RegExp(`^${PAIR[place].name}'s `) })).toHaveCount(1);
         }
         const [first, second] = panelBounds;
-        if (size.width >= 768) {
+        if (size.width >= 600) {
           expect(Math.abs(first.y - second.y), 'the two panels stand side by side').toBeLessThanOrEqual(1);
           expect(first.x + first.width).toBeLessThanOrEqual(second.x + 1);
         } else {
@@ -3345,7 +3347,7 @@ screenTest('feature 14: Watch shows the pair on the first frame', async ({ page,
           expect(b.x + b.width).toBeLessThanOrEqual(size.width + 1);
         }
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'the page has no sideways scroll').toBe(true);
-        if (size.width < 768) await page.getByRole('button', { name: `1 ${PAIR[0].name}`, exact: true }).click();
+        if (size.width < 600) await page.getByRole('tab', { name: `1 ${PAIR[0].name}`, exact: true }).click();
         await panels.nth(0).scrollIntoViewIfNeeded();
         await picture(page, `watch-pair-${size.width}-dark`);
       });
@@ -5258,10 +5260,8 @@ screenTest('pictures: Watch on the stub pair at 390 and 1,440 in both looks', as
     for (const size of [PHONE, WIDE]) {
       for (const look of LOOKS) {
         await test.step(`${size.width} in the ${look} look`, async () => {
-          if (step > 0) {
-            await page.request.post(`${SERVER}/clear`);
-            await context.setExtraHTTPHeaders({ 'x-real-ip': `198.18.0.${1 + step * 3 + info.retry}` });
-          }
+          if (step > 0) await page.request.post(`${SERVER}/clear`);
+          await context.setExtraHTTPHeaders({ 'x-real-ip': `198.18.0.${80 + step * 3 + info.retry}` });
           step += 1;
           const root = await openReadyAt(page, '/sim', size, look);
           await startAndWatch(page, root);
@@ -5270,12 +5270,12 @@ screenTest('pictures: Watch on the stub pair at 390 and 1,440 in both looks', as
           await expect(panels).toHaveCount(2);
           const [first, second] = await Promise.all([tokenColour(page, '--vis'), tokenColour(page, '--eng')]);
           for (const [place, panel] of [panels.nth(0), panels.nth(1)].entries()) {
-            if (size.width < 768) await page.getByRole('button', { name: `${place + 1} ${PAIR[place].name}`, exact: true }).click();
+            if (size.width < 600) await page.getByRole('tab', { name: `${place + 1} ${PAIR[place].name}`, exact: true }).click();
             await expect
               .poll(async () => (await drawingOf(panel.locator('canvas'), first, second)).drawn, { message: 'the panel has drawn its colony' })
               .toBeGreaterThan(0);
           }
-          if (size.width < 768) await page.getByRole('button', { name: `1 ${PAIR[0].name}`, exact: true }).click();
+          if (size.width < 600) await page.getByRole('tab', { name: `1 ${PAIR[0].name}`, exact: true }).click();
           await wholePicture(page, panels.nth(0), `${size.width}-${look}-watch`);
         });
       }

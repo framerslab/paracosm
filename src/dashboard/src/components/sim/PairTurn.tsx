@@ -2,8 +2,10 @@ import { useId, useState, type MouseEvent, type ReactNode } from 'react';
 import type { ScenarioClientPayload } from '../../hooks/useScenario';
 import { sendEvent } from '../../analytics/send';
 import { AiWritten, isAiWritten, isAiWrittenPassage } from '../shared/AiWritten';
+import { useMediaQuery } from '../viz/grid/useMediaQuery';
 import { Badge, outcomeLabel } from '../shared/Badge';
 import { describeBarCheck } from './EventCard';
+import { figureLabel } from './pair-figures';
 import { hasChoice, type PairDecision, type PairTurnData } from './pair-turn';
 import styles from './SimView.module.scss';
 
@@ -35,8 +37,8 @@ function Crisis({ info, noun }: { info: Record<string, unknown>; noun: string })
   const body = useId();
   return (
     <article className={styles.watchCrisis} aria-labelledby={heading}>
-      <h3 id={heading}><AiWritten authored={isAiWritten(info, 'title')}>{title}</AiWritten></h3>
-      {typeof info.category === 'string' && <p className={styles.watchKind} data-testid="watch-crisis-kind">{info.category.charAt(0).toUpperCase() + info.category.slice(1)}</p>}
+      <h3 id={heading} data-type-role="event-title"><AiWritten authored={isAiWritten(info, 'title')}>{title}</AiWritten></h3>
+      {typeof info.category === 'string' && <p className={styles.watchKind} data-type-role="quiet" data-testid="watch-crisis-kind">{info.category.charAt(0).toUpperCase() + info.category.slice(1)}</p>}
       {description && <>
         <AiWritten as="p" className={open ? styles.watchProse : styles.watchSummary} authored={authored}>
           <span id={body}>{description}</span>
@@ -55,10 +57,11 @@ function changesOf(outcome: Record<string, unknown>, metrics: DisplayMetrics) {
   return Object.entries(changes).flatMap(([id, value]) => {
     if (typeof value !== 'number' || !Number.isFinite(value) || value === 0) return [];
     const metric = metrics.find(entry => entry.id === id);
-    const label = id.replace(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ');
+    const label = figureLabel(metric ?? { id, format: 'number' });
     const percent = metric?.format === 'percent' || id === 'morale';
-    const amount = +Math.abs(value * (percent && metric?.max !== 100 ? 100 : 1)).toFixed(2);
-    return [`${label.charAt(0).toUpperCase()}${label.slice(1)} ${value < 0 ? 'down' : 'up'} ${amount}${percent ? (amount === 1 ? ' point' : ' points') : ''}`];
+    const ceiling = metric?.max ?? metric?.initial ?? 1;
+    const amount = +Math.abs(value * (percent && ceiling <= 1 ? 100 : 1)).toFixed(2);
+    return [`${label} ${value < 0 ? 'down' : 'up'} ${amount}${percent ? (amount === 1 ? ' point' : ' points') : ''}`];
   }).join(' · ');
 }
 
@@ -92,10 +95,10 @@ function Decision({ name, nameAuthored, side, place, noun, metrics, firstStamp, 
   const policies = Array.isArray(choice?.selectedPolicies) ? choice.selectedPolicies : [];
   return (
     <article className={styles.watchDecision} aria-labelledby={heading}>
-      <h3 id={heading}><span aria-hidden="true" className={styles.watchPlaceFigure}>{place + 1}</span> <AiWritten authored={nameAuthored}>{name}</AiWritten><span className="sr-only">’s decision</span></h3>
+      <h3 id={heading}><span aria-hidden="true" data-type-role="figure">{place + 1}</span> <span data-type-role="leader-name"><AiWritten authored={nameAuthored}>{name}</AiWritten></span><span className="sr-only">’s decision</span></h3>
       {replied ? <>
         <div className={styles.watchChoiceRow}>
-          <AiWritten as="p" className={styles.watchChoice} authored={isAiWrittenPassage(choice, 'decision', choice?.decision)}>{String(choice?.decision)}</AiWritten>
+          <p data-type-role="decision"><AiWritten authored={isAiWrittenPassage(choice, 'decision', choice?.decision)}>{String(choice?.decision)}</AiWritten></p>
           {outcome && <div className={styles.watchStamp}>
             <Badge outcome={outcome} neutral />
             {!firstStamp && <button type="button" className={styles.watchKey} aria-label="What the stamps mean" aria-controls={explanation}
@@ -134,13 +137,14 @@ function Decision({ name, nameAuthored, side, place, noun, metrics, firstStamp, 
   );
 }
 
-export function PairTurn({ data, turn, maxTurns, noun, place, grid, metrics, reportHref, openReport, firstEvidence, stopped = false }: {
+export function PairTurn({ data, turn, maxTurns, noun, place, grid, figures, metrics, reportHref, openReport, firstEvidence, stopped = false }: {
   data: PairTurnData;
   turn: number;
   maxTurns: number;
   noun: string;
   place: number;
-  grid: ReactNode;
+  figures?: ReactNode;
+  grid?: (heading: ReactNode, decisions: ReactNode[]) => ReactNode;
   metrics: DisplayMetrics;
   reportHref: string;
   openReport?: (e: MouseEvent<HTMLAnchorElement>) => void;
@@ -148,6 +152,7 @@ export function PairTurn({ data, turn, maxTurns, noun, place, grid, metrics, rep
   /** The run stopped: work that never came reads as stopped, not pending. */
   stopped?: boolean;
 }) {
+  const phone = useMediaQuery('(width < 600px)');
   const label = `Turn ${turn}${maxTurns > 0 ? ` of ${maxTurns}` : ''}`;
   const heading = `${label}${data.time !== undefined ? `, ${data.time}` : ''}`;
   // The phone shows one colony: its heading names that colony's crisis.
@@ -157,58 +162,72 @@ export function PairTurn({ data, turn, maxTurns, noun, place, grid, metrics, rep
   let showStampHelp = firstEvidence;
   let showBarHelp = firstEvidence;
 
+  const turnHeading = <h2 id="watch-turn-heading" data-type-role="turn-title" className={styles.watchHeading} tabIndex={-1}>
+    <span className={styles.watchWideHeading}>{heading}{data.time !== undefined && maxTurns > 0 ? `. The verdict comes after turn ${maxTurns}.` : ''}</span>
+    <span className={styles.watchPhoneHeading}>{heading}{title && <> · <span data-type-role="event-title"><AiWritten authored={isAiWritten(first, 'title')}>{title}</AiWritten></span></>}
+      {data.crises.length > 1 && ` and ${data.crises.length - 1} more ${data.crises.length > 2 ? plural : noun}`}
+    </span>
+  </h2>;
+  const choices = (sides: (typeof data.crises)[number]['sides']) => data.leaders.map(({ name, info }, index) => {
+    const side = sides[index];
+    const firstStamp = showStampHelp && hasChoice(side?.choice) && Boolean(side?.outcome?.outcome);
+    const firstBar = showBarHelp && hasChoice(side?.choice) && Boolean(side?.barCheck);
+    if (firstStamp) showStampHelp = false;
+    if (firstBar) showBarHelp = false;
+    return <div data-watch-side={index + 1} className={styles.watchDecisionColumn} key={name}>
+      <Decision name={name} nameAuthored={info?.aiAuthorship?.fields.includes('name') === true}
+        place={index} side={side} noun={noun} metrics={metrics} firstStamp={firstStamp} firstBar={firstBar}
+        reportHref={reportHref} openReport={openReport} stopped={stopped} />
+    </div>;
+  });
+
   return (
     <section className={styles.watchTurn} aria-label={label} data-watch-place={place + 1}>
-      <h2 id="watch-turn-heading" className={styles.watchHeading} tabIndex={-1}>
-        <span className={styles.watchWideHeading}>{heading}{data.time !== undefined && maxTurns > 0 ? `. The verdict comes after turn ${maxTurns}.` : ''}</span>
-        <span className={styles.watchPhoneHeading}>{heading}{title && <> · <AiWritten authored={isAiWritten(first, 'title')}>{title}</AiWritten></>}
-          {data.crises.length > 1 && ` and ${data.crises.length - 1} more ${data.crises.length > 2 ? plural : noun}`}
-        </span>
-      </h2>
-      {data.crises.length === 0 && <p className={styles.watchWaiting}>{stopped ? `The run stopped before turn ${turn} came.` : `Turn ${turn} is on its way.`}</p>}
-      {grid}
+      {!grid && turnHeading}
+      {data.crises.length === 0 && <>
+        {grid?.(turnHeading, [])}
+        <p className={styles.watchWaiting}>{stopped ? `The run stopped before turn ${turn} came.` : `Turn ${turn} is on its way.`}</p>
+      </>}
       {data.crises.map(({ index, sides }) => {
         const a = sides[0]?.crisis;
         const b = sides[1]?.crisis;
         const shared = Boolean(a && b && a.title === b.title && a.category === b.category && a.description === b.description);
         const firstCrisis = index === data.crises[0].index;
+        const sectionHeading = data.crises.length > 1 &&
+          <h3 data-type-role="section-heading">{noun.charAt(0).toUpperCase() + noun.slice(1)} {index + 1} of {data.crises.length}</h3>;
+        const events = <div className={styles.watchEvents}>
+          {a && b && <p className={styles.watchMatch}>{shared ? `Same ${noun} for both colonies` : `Different ${plural} this turn`}</p>}
+          <div className={styles.watchColumns}>
+            {shared && a ? <div className={styles.watchShared}><Crisis info={a} noun={noun} /></div> :
+              [a, b].map((info, i) => <div data-watch-side={i + 1} key={i}>{info && <Crisis info={info} noun={noun} />}</div>)}
+          </div>
+        </div>;
+        const decisions = choices(sides);
+        const firstGrid = firstCrisis && grid?.(<>
+          {turnHeading}
+          {!phone && sectionHeading}
+          {!phone && events}
+        </>, decisions);
         return (
           <div className={styles.watchCrisisGroup} data-first={firstCrisis} key={index}>
-            {data.crises.length > 1 && <h3 className={styles.watchCrisisCount}>{noun.charAt(0).toUpperCase() + noun.slice(1)} {index + 1} of {data.crises.length}</h3>}
-            <div className={styles.watchEvents}>
-              {a && b && <p className={styles.watchMatch}>{shared ? `Same ${noun} for both colonies` : `Different ${plural} this turn`}</p>}
-              <div className={styles.watchColumns}>
-                {shared && a ? <div className={styles.watchShared}><Crisis info={a} noun={noun} /></div> :
-                  [a, b].map((info, i) => <div data-watch-side={i + 1} key={i}>{info && <Crisis info={info} noun={noun} />}</div>)}
-              </div>
-            </div>
-            <div className={styles.watchColumns}>
-              {data.leaders.map(({ name, info }, i) => {
-                const side = sides[i];
-                const firstStamp = showStampHelp && hasChoice(side?.choice) && Boolean(side?.outcome?.outcome);
-                const firstBar = showBarHelp && hasChoice(side?.choice) && Boolean(side?.barCheck);
-                if (firstStamp) showStampHelp = false;
-                if (firstBar) showBarHelp = false;
-                return <div data-watch-side={i + 1} className={styles.watchDecisionColumn} key={name}>
-                  <Decision name={name} nameAuthored={info?.aiAuthorship?.fields.includes('name') === true}
-                    place={i} side={side} noun={noun} metrics={metrics} firstStamp={firstStamp} firstBar={firstBar}
-                    reportHref={reportHref} openReport={openReport} stopped={stopped} />
-                </div>;
-              })}
-            </div>
+            {firstGrid}
+            {(!firstGrid || phone) && sectionHeading}
+            {(!firstGrid || phone) && events}
+            {!firstGrid && <div className={styles.watchColumns}>{decisions}</div>}
             {[0, 1].map(i => {
               const choice = sides[i]?.choice;
               const leader = data.leaders[i];
               if (!leader || !hasChoice(choice)) return null;
               const outcome = sides[i]?.outcome?.outcome;
               return <p className={styles.watchCompact} data-watch-other={i + 1} key={i}>
-                <AiWritten authored={leader.info?.aiAuthorship?.fields.includes('name') === true}>{leader.name}</AiWritten>: {typeof outcome === 'string' && `${outcomeLabel(outcome)}, `}
+                <span data-type-role="leader-name"><AiWritten authored={leader.info?.aiAuthorship?.fields.includes('name') === true}>{leader.name}</AiWritten></span>: {typeof outcome === 'string' && `${outcomeLabel(outcome)}, `}
                 <AiWritten authored={isAiWrittenPassage(choice, 'decision', choice?.decision)}>{String(choice?.decision)}</AiWritten>
               </p>;
             })}
           </div>
         );
       })}
+      {figures}
     </section>
   );
 }

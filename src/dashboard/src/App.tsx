@@ -13,7 +13,8 @@ import { useRunPlayhead } from './hooks/useRunPlayhead';
 import { useGameState } from './hooks/useGameState';
 import { useGamePersistence } from './hooks/useGamePersistence';
 import { useLocalHistory } from './hooks/useLocalHistory';
-import { useLoadPreview } from './hooks/useLoadPreview';
+import { useLoadPreview, type UseLoadPreviewApi } from './hooks/useLoadPreview';
+import { inferScenarioIdentity } from './hooks/useLoadPreview.helpers';
 import { useLoadFromUrl } from './hooks/useLoadFromUrl';
 import { writeClipboardText } from './hooks/writeClipboardText';
 import {
@@ -35,6 +36,7 @@ import { useSimSavedToast } from './hooks/useSimSavedToast';
 import { useShareLink } from './hooks/useShareLink';
 import { ShareLinkNote } from './components/shared/ShareLinkNote';
 import { useLaunchState } from './hooks/useLaunchState';
+import { isPairVerdict } from './components/sim/PairVerdict';
 import { VerdictBanner } from './components/layout/VerdictBanner';
 import { VerdictModal } from './components/layout/VerdictModal';
 import { ReplayBanner, ReplayNotFoundBanner } from './components/layout/ReplayBanner';
@@ -557,7 +559,7 @@ function AppContent() {
   const runLiveRef = useRef(runLive);
   runLiveRef.current = runLive;
 
-  const loadPreview = useLoadPreview({
+  const loadPreview: UseLoadPreviewApi = useLoadPreview({
     pickFile: async () => {
       const file = await persistence.pickFile();
       if (file) linkFileRef.current = false;
@@ -572,7 +574,8 @@ function AppContent() {
         return;
       }
       leaveDigitalTwin();
-      sse.loadEvents(events, results, verdict, provenance);
+      const fileScenario = loadPreview.state.kind === 'preview' ? inferScenarioIdentity(loadPreview.state.data).id : undefined;
+      sse.loadEvents(events, results, verdict, provenance, fileScenario);
       clearShareLink();
       toast('info', 'Loaded', `${events.length} events loaded.`);
       // Respect the share-link's `?tab=` when it was specified alongside
@@ -1159,6 +1162,7 @@ function AppContent() {
       results: sse.results,
       verdict: sse.verdict,
       provenance: sse.provenance,
+      runFacts: sse.runFacts,
     });
   }, [
     sse.isComplete,
@@ -1169,6 +1173,7 @@ function AppContent() {
     sse.events,
     sse.results,
     sse.verdict,
+    sse.runFacts,
     scenario.labels.shortName,
     history,
   ]);
@@ -1190,7 +1195,8 @@ function AppContent() {
   // The status bar's spend is the run its progress shows: a Digital Twin's
   // own when the page shows one.
   const shownRunCost = (showsDigitalTwin ? interventionState : gameState).cost;
-  const pairWatch = !showsDigitalTwin && gameState.actorIds.length === 2;
+  const pairWatch = !showsDigitalTwin && (gameState.actorIds.length === 2 ||
+    gameState.actorIds.length === 0 && isPairVerdict(ownVerdict));
   const pairIdentity = pairWatch
     ? sse.runKey ?? (replaySessionId ? `replay:${replaySessionId}` : `recording:${sse.loadedRuns}`)
     : null;
@@ -1217,6 +1223,12 @@ function AppContent() {
       replaySessionId || sse.loadedRuns && !sse.runKey && sse.replayDone ||
       sse.runKey !== null && shownRunComplete && !forkEnded);
   const playhead = useRunPlayhead(pairIdentity, pairTurns, pairEndReady);
+  const pairReturn = pairEndReady && isPairVerdict(ownVerdict);
+  function seePairVerdict() {
+    playhead.select('end');
+    changeFrameTab('sim');
+    requestAnimationFrame(() => document.getElementById('watch-verdict-outcome')?.focus());
+  }
   const showRunHead = activeTab === 'sim' && !showsDigitalTwin && replaySessionId === null &&
     (pairWatch || sse.runFacts?.leaders === 2) && runExists;
   const showPairUsage = sse.runFacts?.payer === 'own';
@@ -1305,7 +1317,7 @@ function AppContent() {
     runState = `The run stopped at turn ${sse.abortReason?.completedTurns ?? lastTurn}: ${explanation}.`;
   } else if (shownRunComplete) runState = 'The run is over.';
   else if (offline) runState = 'You are offline. Turns that arrive while you are away show when you are back.';
-  else if (newest !== null) runState = newest >= turns ? 'The verdict is on its way.' : `Turn ${newest + 1} is on its way.`;
+  else if (newest !== null) runState = newest >= turns ? 'All turns have arrived.' : `Turn ${newest + 1} is on its way.`;
   const watchEntered = useRef<string | null>(null);
   const watchEndSeen = useRef(new Set<string>());
   const viewingPair = activeTab === 'sim' && (showRunHead || pairWatch);
@@ -1342,7 +1354,8 @@ function AppContent() {
         <RunExportProvenanceContext.Provider value={sse.provenance}>
         <ForgeViewProvider state={gameState} runKey={sse.runKey ?? null} sessionId={currentSessionId} showToolLog={showToolLog}>
         <BranchesSyncer sse={sse} />
-        <div className={`scanline-overlay ${styles.shell} ${activeTab === 'viz' ? styles.vizShortScroll : ''}`}>
+        <div className={`scanline-overlay ${styles.shell} ${activeTab === 'viz' ? styles.vizShortScroll : ''}`}
+          data-inline-watch-notices={activeTab === 'sim' && pairEndReady || undefined}>
           {sse.providerError && !bannerDismissed ? (
             <ProviderErrorBanner
               providerError={sse.providerError}
@@ -1379,9 +1392,10 @@ function AppContent() {
             <ShareLinkNote shared={shareLink.shared} onClose={shareLink.clear} />
           )}
           {/* The banner and finish notices share the launch gate. */}
-          {userTriggeredRun && !(activeTab === 'sim' && gameState.actorIds.length === 2) && (
+          {(pairReturn ? activeTab !== 'sim' : userTriggeredRun && !(activeTab === 'sim' && pairWatch)) && (
             <VerdictBanner
               verdict={shownRunVerdict}
+              onSeeOnWatch={pairReturn ? seePairVerdict : undefined}
               runIdentity={shownRun}
               currentTurn={gameState.turn}
               maxTurns={gameState.maxTurns}
@@ -1459,6 +1473,7 @@ function AppContent() {
                 <section
                   id="tabpanel-sim"
                   aria-label={TAB_NAMES.sim}
+                  data-pair-typography={pairWatch || showRunHead || undefined}
                   // tabIndex={-1}: panel contains its own focusable
                   // descendants (buttons, inputs, etc.), so per ARIA APG
                   // we don't insert an extra Tab stop on the panel
@@ -1480,13 +1495,18 @@ function AppContent() {
                       onAskStop={askStop} onKeepWatching={keepWatching} onConfirmStop={confirmStop}
                       onCloseDetails={() => openRunHeadPanel(null)} />}
                   {sse.status === 'replay_not_found' ? <EmptyTab kind="watch" missingReplay /> : <SimView
+                    retryColony={sse.runKey !== null || replaySessionId !== null ? sse.reconnect : undefined}
                     state={gameState}
                     sseStatus={sse.status}
                     openReportTurn={openReportTurn}
                     playhead={playhead}
                     pairTurns={pairTurns}
                     stoppedPair={stoppedPair}
-                    verdict={sse.verdict}
+                    verdict={pairWatch ? ownVerdict : sse.verdict}
+                    pairWatch={pairWatch}
+                    runFacts={sse.runFacts}
+                    readerStopped={readerStopped}
+                    onOpenReport={() => changeFrameTab('reports')}
                     shownRun={shownRun}
                     launching={launching}
                     interventionArtifact={interventionArtifact}
@@ -1511,7 +1531,7 @@ function AppContent() {
                   tabIndex={-1}
                   className={styles.tabPanel}
                 >
-                  <SwarmViz key={shownRun} state={gameState} playhead={pairWatch ? playhead : undefined} stoppedPair={stoppedPair} isReplay={replaySessionId !== null} onNavigateToChat={navigateToChat} />
+                  <SwarmViz key={shownRun} state={gameState} startingColony={pairWatch ? sse.runFacts?.startingColony : undefined} playhead={pairWatch ? playhead : undefined} stoppedPair={stoppedPair} isReplay={replaySessionId !== null} onNavigateToChat={navigateToChat} />
                 </section>
               )}
 

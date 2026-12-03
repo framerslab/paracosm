@@ -637,7 +637,24 @@ The browser checks the rendered parts, focus, recovery and consent, and measures
 
 **The colony before the run.** `SharedColonyPanel` draws `LivingSwarmGrid` once, at rest, above the leaders, since every leader starts from the same people. Its cells are the scenario's key people: `GET /scenario` sends the presets whole, every run starts with those people (`scenarioKeyPersonnel` in `src/cli/sim-config.ts`), and the kernel gives each of them the same starting values (`generateInitialPopulation` in `src/engine/core/agent-generator.ts`), so each cell carries the run's own data at turn 0 (`startingColony.ts`). The rest of the population is generated when the run starts, and the panel's words say the colony holds the run's population with these people among them. The panel's header names those key people and states no count of departments: the scenario line's figures state the departments the run uses (`effectiveDepartments`), and that is the one count of departments on the screen. Drawing every person at turn 0 needs the server to send the starting roster; [#323](https://github.com/framerslab/paracosm/issues/323) tracks it.
 
-**Watch.** Once Start opens a pair, Watch shows the selected turn and each leader's own colony in [`WatchGridPanels`](../src/dashboard/src/components/sim/WatchGridPanels.tsx). The panels sit side by side from 768 px and share a leader switch on phones. From three leaders up, each leader has a compact panel in the colony track. Each panel uses Visualization's living grid and draws its cells from the run's `systems_snapshot` roster. Reduced motion shows each turn as a still frame.
+**Watch.** An accepted pair records one starting roster and its readings in
+the opening stream frame. Both panels in [WatchGridPanels](../src/dashboard/src/components/sim/WatchGridPanels.tsx)
+use that roster until they have a snapshot from their own timeline at or
+before the selected turn. An older replay without the opening roster shows
+each colony's first recorded snapshot and identifies its turn. Both panels
+use Visualization's living grid. Phones switch between the leaders and
+reduced motion draws each turn as a still frame. From three leaders up, the
+colony track continues to show the compact panels.
+
+[PairFigures](../src/dashboard/src/components/sim/PairFigures.tsx) reads the
+scenario's recorded header metric definitions and plots each leader's own
+series up to the selected turn. Missing readings break a line and a recorded
+zero stays a reading. Phones show both histories beside each figure. Wider
+screens show both series for the selected figure in one chart.
+
+At the end, [PairVerdict](../src/dashboard/src/components/sim/PairVerdict.tsx)
+uses the recorded verdict and opens the same run in Reports. The shared
+playhead still selects any arrived turn from the verdict's replay bar.
 
 **Start and scenario details.** Start launches the selected scenario. On a scenario of Yours, the prompt's reader has a Details key that opens its details (`ScenarioDetailDrawer` with `showRun={false}`), where a compiled scenario can be renamed or deleted with the admin token, and a rename shows on Run at once. A scenario of Yours with no brief and no premise shows, in the prompt's place, a key that says its file states no premise and opens its details. The header's How it works key opens `HowItWorksCard` on any tab.
 

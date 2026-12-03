@@ -1,11 +1,45 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { RunArtifact } from '../../src/engine/schema/index.js';
 import { crewOf, framesToSimEvents, leaderTurn, systemsSnapshot } from './run-frames.js';
 import { marsScenario } from '../../src/engine/scenarios/index.js';
 import { SimulationKernel } from '../../src/engine/core/kernel.js';
 
-export const watchPhases = ['crisis', 'departments', 'decisions', 'result-first', 'result-second', 'verdict', 'verdict-skipped', 'fork-complete', 'usage', 'provider-error', 'result-forkable'] as const;
+export const watchPhases = ['crisis', 'departments', 'decisions', 'decisions-hold-second-colony', 'result-first', 'result-second', 'result-forkable', 'verdict', 'verdict-failed', 'verdict-skipped', 'fork-complete', 'usage', 'provider-error'] as const;
 export type WatchPhase = typeof watchPhases[number];
+
+/** The medical draft needs hooks to enter the catalog. Scripted runs supply every turn. */
+export function installWatchMedicalScenario(directory: string): void {
+  const filename = 't2d-glp1-protocol.json';
+  const draft = JSON.parse(readFileSync(new URL('../../scenarios/t2d-glp1-protocol.json', import.meta.url), 'utf8'));
+  writeFileSync(join(directory, filename), JSON.stringify({
+    ...draft,
+    dataDrivenHooks: {
+      directorInstructions: '', departments: {}, postureRules: [], fingerprintAxes: [], politics: {}, reactionTemplate: '',
+    },
+  }));
+}
+
+export function installWatchFigureScenarios(directory: string): void {
+  const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
+  const mars = read('../../scenarios/mars.json');
+  // The saved result of a seed compile supplies the real world fields and format choices.
+  const scenario = read('../../tests/fixtures/compiler/persisted/compiled/saltmere-delta-council.json');
+  writeFileSync(join(directory, 'watch-compiled-figures.json'), JSON.stringify({
+    ...scenario,
+    id: 'watch-compiled-figures',
+    presets: mars.presets,
+    dataDrivenHooks: {
+      directorInstructions: '', departments: {}, postureRules: [], fingerprintAxes: [], politics: {}, reactionTemplate: '',
+    },
+  }));
+  mars.id = 'watch-eight-figures';
+  mars.ui.headerMetrics.push(
+    { id: 'waterLitersPerDay', format: 'number' },
+    { id: 'pressurizedVolumeM3', format: 'number' },
+  );
+  writeFileSync(join(directory, 'watch-eight-figures.json'), JSON.stringify(mars));
+}
 
 const artifact = JSON.parse(readFileSync(
   new URL('../../tests/fixtures/runArtifact-v0.8-turn-loop.json', import.meta.url), 'utf8',
@@ -66,7 +100,7 @@ const choices = ['Ration the water for the greenhouse.', 'Keep a reserve of wate
 const replayNames = ['Aria Chen', 'Dietrich Voss'];
 const outcomes = ['risky_success', 'conservative_success', 'risky_failure', 'conservative_failure'];
 
-export function watchPairFrames(names: string[], phase: 'crisis' | 'departments' | 'decisions', turn: number) {
+export function watchPairFrames(names: string[], phase: 'crisis' | 'departments' | 'decisions', turn: number, colonySize?: number) {
   const time = 2035 + (turn - 1) * 8;
   const count = turn === 1 ? 3 : turn === 2 ? 2 : 1;
   return names.flatMap((name, place) => {
@@ -95,15 +129,33 @@ export function watchPairFrames(names: string[], phase: 'crisis' | 'departments'
     }).flat();
     if (phase === 'crisis') return [{ ...start, data: { ...start.data, ...at, title, totalEvents: count } }, ...indexed];
     if (phase === 'departments') return indexed;
-    const [snapshot] = framesToSimEvents([systemsSnapshot(name, turn, time, crewOf(name, turn, departments, 8 + turn + place))]);
-    return [...indexed, ...(turn === 4 && place === 1 ? [] : [snapshot]), { ...done, data: { ...done.data, ...at, metrics: { morale: 0.87, population: 8 + turn + place, ...(turn === 4 && place === 1 ? {} : { powerKw: 400 + turn * 10 + place }) } } }];
+    const roster = crewOf(name, turn, colonySize && place === 1 ? departments.slice(1) : departments, colonySize ?? 8 + turn + place);
+    if (colonySize) {
+      for (const [index, person] of roster.entries()) {
+        person.name = `${place === 0 ? 'North' : 'South'} ${person.name}`;
+        person.featured = index < 6;
+        if (place === 1) person.psychScore = 1 - person.psychScore;
+        if (index === 0) person.childrenIds = [roster[6 + place].agentId];
+        if (index === colonySize - 1 && place === 1 && turn > 1) person.alive = false;
+      }
+    }
+    const [snapshot] = framesToSimEvents([systemsSnapshot(name, turn, time, roster)]);
+    const metrics = {
+      morale: 0.87,
+      population: 8 + turn + place,
+      foodMonthsReserve: 18 + turn - place / 2,
+      ...(turn === 4 && place === 1 ? {} : { powerKw: 400 + turn * 10 + place }),
+      infrastructureModules: 3 + Math.floor(turn / 2),
+      scienceOutput: turn * (place === 0 ? 3 : 2),
+    };
+    return [...indexed, ...(turn === 4 && place === 1 ? [] : [snapshot]), { ...done, data: { ...done.data, ...at, metrics } }];
   });
 }
 
 /** A saved pair made from the same recorded frames as the live fixture. */
-export function watchPairReplay(turns: number, stopped = false) {
+export function watchPairReplay(turns: number, stopped = false, colonySize?: number) {
   const events = Array.from({ length: turns }, (_, i) =>
-    (['crisis', 'departments', 'decisions'] as const).flatMap(phase => watchPairFrames(replayNames, phase, i + 1)),
+    (['crisis', 'departments', 'decisions'] as const).flatMap(phase => watchPairFrames(replayNames, phase, i + 1, colonySize)),
   ).flat();
   return {
     schemaVersion: 3,

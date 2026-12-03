@@ -32,6 +32,19 @@ by the service, `own` for a visitor-key run and `server` for a server-paid
 run. A missing value means the payer is unknown. Reconnecting reads the
 same run facts.
 
+For an accepted pair, `active_scenario.startingColony` can carry the shared
+turn-zero roster. It contains `scenarioId`, `seed`, `turn: 0`, `time`, `agents`,
+the initial population, morale and world metrics, `births`, `deaths`,
+`rosterDepartments`, `activeDepartments` and `capped`. Later
+`systems_snapshot` events belong to individual leaders. The opening frame
+can also include `fictionNote` from the scenario's labels and `headerMetrics`
+with the definitions used to display the run's figures. Older recordings
+can omit these fields.
+
+A pair's `verdict` payload can include `decidingTurn`, the integer turn
+where the judge identified the divergence. When the field is absent, the
+dashboard displays the recorded divergence without a turn number.
+
 An `outcome` payload can include `barCheck`, the recorded trait threshold
 and bold-option decision check. Watch uses that field as soon as it arrives.
 For older streams without it, Watch can read the recorded check from the

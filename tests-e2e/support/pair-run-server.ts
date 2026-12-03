@@ -23,7 +23,10 @@ import { createMarsServer } from '../../src/server/server-app.js';
 import { createNoopRunHistoryStore } from '../../src/server/stores/run-history.js';
 
 import type { CreateMarsServerOptions } from '../../src/server/server-app.js';
-import { watchPairForkableResult, watchPairFrames, watchPairResult, watchPairVerdict } from './watch-pair-frames.js';
+import {
+  installWatchFigureScenarios, installWatchMedicalScenario, watchPairForkableResult,
+  watchPairFrames, watchPairResult, watchPairVerdict,
+} from './watch-pair-frames.js';
 
 const port = Number(process.env.PORT ?? 3458);
 const scripted = process.env.WATCH_PAIR === '1';
@@ -34,8 +37,15 @@ interface ScriptedRun {
   names: string[];
   broadcast: Parameters<Runner>[1];
   finish?: () => void;
+  heldColony?: { visitor: string; event: ReturnType<typeof watchPairFrames>[number] };
 }
 let live: ScriptedRun | undefined;
+
+const appDir = mkdtempSync(join(tmpdir(), 'paracosm-e2e-pair-run-'));
+if (scripted) {
+  installWatchMedicalScenario(appDir);
+  installWatchFigureScenarios(appDir);
+}
 
 /** Holds a run open until a scripted phase finishes it or the server aborts it. */
 async function hold(run: ScriptedRun, signal?: AbortSignal) {
@@ -54,9 +64,13 @@ async function hold(run: ScriptedRun, signal?: AbortSignal) {
 const server = createMarsServer({
   env: {
     ...process.env,
-    APP_DIR: mkdtempSync(join(tmpdir(), 'paracosm-e2e-pair-run-')),
+    APP_DIR: appDir,
     PARACOSM_HOSTED_DEMO: hosted ? 'true' : '',
-    ...(scripted ? { OPENAI_API_KEY: 'sk-watch-fixture', PARACOSM_CLIENT_IP_HEADER: 'x-real-ip' } : {}),
+    ...(scripted ? {
+      OPENAI_API_KEY: 'sk-watch-fixture',
+      PARACOSM_CLIENT_IP_HEADER: 'x-real-ip',
+      PARACOSM_SCENARIO_STORE_DIR: appDir,
+    } : {}),
   },
   maxSimsPerDay: hosted ? 1 : 0,
   ...(scripted ? { siteAnalyticsIds: { ga: '', clarity: '' } } : {}),
@@ -110,9 +124,22 @@ if (scripted) {
           res.writeHead(409).end();
           return;
         }
-        if (phase === 'crisis' || phase === 'departments' || phase === 'decisions') {
-          for (const event of watchPairFrames(run.names, phase, turn)) {
+        if (phase === 'crisis' || phase === 'departments' || phase === 'decisions' || phase === 'decisions-hold-second-colony') {
+          const eventPhase = phase === 'decisions-hold-second-colony' ? 'decisions' : phase;
+          for (const event of watchPairFrames(run.names, eventPhase, turn)) {
+            if (phase === 'decisions-hold-second-colony' && event.type === 'systems_snapshot' && event.leader === run.names[1]) {
+              run.heldColony = { visitor: String(req.headers['x-real-ip'] ?? ''), event };
+              continue;
+            }
             run.broadcast('sim', event, event.leader);
+          }
+        } else if (phase === 'figures') {
+          const readings = JSON.parse(url.searchParams.get('readings') ?? '[]') as Array<Record<string, number> | null>;
+          for (const event of watchPairFrames(run.names, 'decisions', turn)) {
+            if (event.type === 'turn_done') {
+              const metrics = readings[run.names.indexOf(event.leader)];
+              if (metrics) run.broadcast('sim', { ...event, data: { ...event.data, metrics } }, event.leader);
+            }
           }
         } else if (phase === 'result-first' || phase === 'result-second') {
           const leader = run.names[phase === 'result-first' ? 0 : 1];
@@ -133,7 +160,19 @@ if (scripted) {
           run.broadcast('complete', { aborted: true });
           run.finish?.();
         } else if (phase === 'verdict') {
-          run.broadcast('verdict', watchPairVerdict(run.names));
+          // `verdict` lays its JSON fields over the stub verdict, and `omit`
+          // names the fields a verdict leaves out, as an older one does.
+          const verdict: Record<string, unknown> = {
+            ...watchPairVerdict(run.names),
+            ...JSON.parse(url.searchParams.get('verdict') ?? '{}') as Record<string, unknown>,
+          };
+          for (const field of (url.searchParams.get('omit') ?? '').split(',').filter(Boolean)) delete verdict[field];
+          run.broadcast('verdict', verdict);
+          run.broadcast('complete', { timestamp: '2026-11-27T17:00:00.000Z' });
+          run.finish?.();
+        } else if (phase === 'verdict-failed') {
+          // The judge's call failed, as judgePair in src/cli/pair-runner.ts reports it.
+          run.broadcast('verdict_skipped', { mode: 'pair', reason: 'generation_failed', detail: 'Fixture judge refused the request' });
           run.broadcast('complete', { timestamp: '2026-11-27T17:00:00.000Z' });
           run.finish?.();
         } else if (phase === 'verdict-skipped') {
@@ -169,6 +208,12 @@ if (scripted) {
         createReadStream(path).pipe(res);
         return;
       }
+    }
+    const run = live;
+    if (req.method === 'GET' && url.pathname === '/events' && run?.heldColony && run.heldColony.visitor === req.headers['x-real-ip']) {
+      const { event } = run.heldColony;
+      delete run.heldColony;
+      run.broadcast('sim', event, event.leader);
     }
     dashboard.call(server, req, res);
   });

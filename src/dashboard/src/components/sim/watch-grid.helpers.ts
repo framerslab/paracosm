@@ -33,3 +33,16 @@ export function alignToNewest(
 export function latestTurn(snaps: readonly TurnSnapshot[] | undefined): number {
   return snaps && snaps.length > 0 ? snaps[snaps.length - 1].turn : 0;
 }
+
+/** Select recorded frames of one place, allowing the first frame as the legacy start. */
+export function colonyHistory(
+  recorded: TurnSnapshot[],
+  turn: number | undefined,
+  start?: TurnSnapshot,
+): TurnSnapshot[] {
+  const past = recorded.filter(snapshot => turn === undefined || snapshot.turn <= turn);
+  if (start && (turn === undefined || turn >= start.turn) && !past.some(snapshot => snapshot.turn === start.turn)) {
+    return [start, ...past];
+  }
+  return turn === 0 && past.length === 0 && recorded.length > 0 ? recorded.slice(0, 1) : past;
+}
