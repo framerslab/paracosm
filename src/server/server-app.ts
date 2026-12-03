@@ -5106,9 +5106,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     // every visitor. The mp4 itself has +faststart (moov atom at the
     // front) so the browser only needs the byte range it asked for to
     // render any timestamp.
-    if (req.url?.split('?')[0].startsWith('/demo/')) {
+    const demoRequestPath = req.url?.split('?')[0];
+    if (demoRequestPath?.startsWith('/demo/')) {
       const demoRoot = resolve(__dirname, '..', '..', 'assets', 'demo');
-      const demoPath = resolve(demoRoot, req.url.split('?')[0].replace('/demo/', ''));
+      const demoPath = resolve(demoRoot, demoRequestPath.slice('/demo/'.length));
       // Path-traversal guard: same vulnerability as the /brand/ route.
       // Reject anything that resolves outside the demo asset root.
       const insideDemo = demoPath === demoRoot || demoPath.startsWith(demoRoot + sep);
@@ -5181,6 +5182,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           'Accept-Ranges': 'bytes',
           'Cache-Control': 'public, max-age=86400',
         });
+        return;
+      }
+      // An npm installation keeps the poster and tracks locally and plays the hosted cut.
+      if (serverMode !== 'hosted_demo' && demoRequestPath === '/demo/e2e-2026-12-03.mp4') {
+        res.writeHead(302, { Location: `https://paracosm.agentos.sh${demoRequestPath}` });
+        res.end();
         return;
       }
     }
