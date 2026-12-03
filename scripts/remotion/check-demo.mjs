@@ -88,6 +88,12 @@ function checkTrack(cut, file, expected, seconds) {
 for (const cut of ['full', 'hero']) {
   const entry = manifest.cuts[cut];
   if (!entry) { fail(`${cut}: no cut in the manifest`); continue; }
+  const shown = new Set(entry.pieces.map(({ id }) => id));
+  const requiredSpans = cut === 'full' && manifest.mode === 'live'
+    ? ['start', 'watch-live', 'watch', 'grid']
+    : ['watch', 'grid'];
+  const missing = requiredSpans.filter((id) => !shown.has(id));
+  if (missing.length) fail(`${cut}: missing recorded spans ${missing.join(', ')}`);
   const media = inspect(cut, entry.file, LIMITS[cut]);
   if (!media) continue;
   checkMp4(cut, media);
@@ -114,10 +120,6 @@ for (const cut of ['full', 'hero']) {
   const chapterNames = chapters.map(({ text }) => text);
   if (required.map(({ name }) => name).join('|') !== chapterNames.join('|')) {
     fail(`${cut}: expected components ${required.map(({ name }) => name).join(', ')} in order`);
-  }
-  const shown = new Set(entry.pieces.map((piece) => piece.id));
-  if (cut === 'full' && manifest.mode === 'live' && !shown.has('start')) {
-    fail('full: a live cut must show starting the run');
   }
   const sped = entry.pieces.filter((p) => p.speed > 1).map((p) => `${p.id} ${p.speed}x`);
   console.log(`     ${cut} speed marks: ${sped.join(', ') || 'none'}`);

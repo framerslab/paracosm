@@ -459,9 +459,12 @@
 
   var demoKey = doc.getElementById('lp-demo-open');
   var demo = doc.getElementById('lp-demo-dialog');
-  if (demoKey && demo && typeof demo.showModal === 'function') {
+  if (demoKey && demo) {
     var video = demo.querySelector('video');
-    demoKey.addEventListener('click', function () { demo.showModal(); });
+    demoKey.addEventListener('click', function () {
+      if (typeof demo.showModal === 'function') demo.showModal();
+      else if (video) window.location.assign(video.src);
+    });
     demo.addEventListener('close', function () {
       if (video) video.pause();
       demoKey.focus({ preventScroll: true });

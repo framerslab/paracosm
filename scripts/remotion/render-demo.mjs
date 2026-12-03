@@ -1,8 +1,8 @@
 /**
  * Edits the recording record-demo.mjs made into the two cuts of the demo:
  *
- *   paracosm-demo-full.mp4   the full demo, two to three minutes
- *   paracosm-demo-hero.mp4   the hero loop, 30 to 45 seconds
+ *   paracosm-demo-full.mp4   the full demo, up to 60 seconds
+ *   paracosm-demo-hero.mp4   the hero loop, up to 30 seconds
  *
  * For each cut: ffmpeg keeps the planned spans of the recording at their
  * speeds (demo-plan.mjs), Remotion adds the title card, the caption band
