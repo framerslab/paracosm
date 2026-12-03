@@ -650,6 +650,23 @@ test('the captioned demo opens on request and returns focus after closing', asyn
   }
 });
 
+test('the demo key opens the video directly when native dialogs are unavailable', async ({ browser }) => {
+  const { page, close } = await open(browser, 'light', {
+    init: () => Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { value: undefined }),
+  });
+  const video = '/demo/e2e-2026-12-03.mp4';
+  try {
+    await page.route(`**${video}`, route => route.fulfill({ status: 204 }));
+    const [request] = await Promise.all([
+      page.waitForRequest(request => new URL(request.url()).pathname === video),
+      page.getByRole('button', { name: 'Watch the 48-second demo', exact: true }).click(),
+    ]);
+    expect(request.isNavigationRequest()).toBe(true);
+  } finally {
+    await close();
+  }
+});
+
 test('every row of keys below the first screen is one row holding more than one control, at 320 to 768 px', async ({ browser }) => {
   for (const width of [320, 360, 390, 430, 480, 768]) {
     const { page, errors, close } = await open(browser, 'light', { viewport: { width, height: 900 } });

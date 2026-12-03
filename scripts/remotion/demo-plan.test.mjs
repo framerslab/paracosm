@@ -77,6 +77,30 @@ test('a refused Mars compile keeps only the marked progress before the ready-sce
   assert.equal(cut.pieces[1].srcStart, 101);
 });
 
+test('the media checker rejects a live Mars cut with a Watch chapter but missing footage', (t) => {
+  const dist = mkdtempSync(path.join(tmpdir(), 'paracosm-demo-check-'));
+  t.after(() => rmSync(dist, { recursive: true, force: true }));
+  const record = {
+    mode: 'live',
+    scenario: mars.labels.name,
+    forkLeaderSelected: true,
+    segments: [
+      { id: 'start', kind: 'show', ok: true, start: 0, end: 2_000 },
+      { id: 'watch', kind: 'show', ok: true, start: 2_000, end: 7_000 },
+    ],
+  };
+  const full = planCut(record, 'full');
+  assert.ok(full.chapters.some(({ text }) => text === 'Watch'));
+  writeFileSync(path.join(dist, 'segments.json'), JSON.stringify(record));
+  writeFileSync(path.join(dist, 'manifest.json'), JSON.stringify({
+    mode: record.mode, problems: [], cuts: { full },
+  }));
+  const checker = fileURLToPath(new URL('./check-demo.mjs', import.meta.url));
+  const result = spawnSync(process.execPath, [checker, '--dist', dist], { encoding: 'utf8' });
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /full: missing recorded spans watch-live, grid/);
+});
+
 test('the render command preserves the recording when output contains input', (t) => {
   const root = mkdtempSync(path.join(tmpdir(), 'paracosm-demo-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
