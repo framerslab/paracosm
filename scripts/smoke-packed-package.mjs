@@ -71,6 +71,10 @@ const REQUIRED_FILES = [
   'assets/diagrams/paracosm-flow.svg',
   'assets/favicons/favicon-32.png',
   'assets/demo/e2e-atlas-8-poster.jpg',
+  'assets/demo/e2e-2026-12-03.mp4',
+  'assets/demo/e2e-2026-12-03-poster.jpg',
+  'assets/demo/e2e-2026-12-03.vtt',
+  'assets/demo/e2e-2026-12-03-chapters.vtt',
 ];
 
 /** [path, content type prefix, text the body must contain (or null)] */
@@ -93,6 +97,10 @@ const PAGES = [
   ['/brand/fonts/inter-latin-wght-normal.woff2', 'font/woff2', null],
   ['/diagrams/paracosm-flow.svg', 'image/svg+xml', '<svg'],
   ['/favicon.png', 'image/png', null],
+  ['/demo/e2e-2026-12-03.mp4', 'video/mp4', null],
+  ['/demo/e2e-2026-12-03-poster.jpg', 'image/jpeg', null],
+  ['/demo/e2e-2026-12-03.vtt', 'text/vtt', 'WEBVTT'],
+  ['/demo/e2e-2026-12-03-chapters.vtt', 'text/vtt', 'What-if'],
 ];
 
 /**
