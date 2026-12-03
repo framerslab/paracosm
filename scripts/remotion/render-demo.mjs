@@ -52,7 +52,7 @@ if (existsSync(OUT)) {
   }
 }
 const record = JSON.parse(readFileSync(path.join(IN, 'segments.json'), 'utf8'));
-const [{ bundle }, { renderMedia, selectComposition }] = await Promise.all([
+const [{ bundle }, { renderMedia, renderStill, selectComposition }] = await Promise.all([
   import('@remotion/bundler'),
   import('@remotion/renderer'),
 ]);
@@ -161,6 +161,13 @@ for (const cut of ['full', 'hero']) {
     cues: plan.cues,
   };
   const composition = await selectComposition({ serveUrl, id: 'DemoCut', inputProps });
+  if (cut === 'hero') {
+    // Exercise the caption on frame zero, where there is no title card to warm the fonts.
+    await renderStill({
+      composition, serveUrl, inputProps, frame: 0, imageFormat: 'jpeg',
+      output: path.join(OUT, 'stills', 'hero-opening.jpg'),
+    });
+  }
   const rendered = path.join(IN, `rendered-${cut}.mp4`);
   log(`${cut}: rendering ${composition.durationInFrames} frames`);
   await renderMedia({
