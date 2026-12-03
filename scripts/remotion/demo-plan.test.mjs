@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { BUDGETS, planCut, planFitted } from './demo-plan.mjs';
@@ -39,4 +41,27 @@ test('a live Mars cut with too little footage fails before rendering', () => {
   assert.throws(() => planFitted({
     mode: 'live', scenario: mars.labels.name, whatIf: mars.labels.tagline, segments,
   }, 'full'), /full cut has only .* s of usable footage; needs 120 s/);
+});
+
+test('the render command preserves the recording when output contains input', (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), 'paracosm-demo-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const recording = path.join(root, 'recording');
+  mkdirSync(recording);
+  const segments = path.join(recording, 'segments.json');
+  const raw = path.join(recording, 'raw.webm');
+  const record = JSON.stringify({
+    scenario: mars.labels.name, whatIf: mars.labels.tagline, segments: [],
+  });
+  writeFileSync(segments, record);
+  writeFileSync(raw, 'source footage');
+
+  const command = fileURLToPath(new URL('./render-demo.mjs', import.meta.url));
+  for (const output of [recording, root]) {
+    const result = spawnSync(process.execPath, [command, '--in', recording, '--out', output], { encoding: 'utf8' });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /output directory must be separate from or inside the recording directory/);
+    assert.equal(readFileSync(segments, 'utf8'), record);
+    assert.equal(readFileSync(raw, 'utf8'), 'source footage');
+  }
 });
