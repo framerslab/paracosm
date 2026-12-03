@@ -6,6 +6,8 @@ import {
   cancelRender,
   continueRender,
   delayRender,
+  Easing,
+  interpolate,
   staticFile,
   useCurrentFrame,
 } from 'remotion';
@@ -35,18 +37,26 @@ export const VIDEO_HEIGHT = 620;
 /** Captions are at least 28 px at 1280 by 720; this cut sets them at 30. */
 const CAPTION_PX = 30;
 
-export type Piece = { id: string; from: number; frames: number; speed: number; label: string };
+type Component = {
+  id: string;
+  name: string;
+  from: number;
+  frames: number;
+  openFrames: number;
+  holdFrames: number;
+  focus: { x: number; y: number; zoom: number };
+  pieces: { frames: number; speed: number }[];
+};
 export type Cue = { start: number; end: number; text: string };
 export type DemoCutProps = {
-  body: string;
   titleFrames: number;
   bodyFrames: number;
   endFrames: number;
-  pieces: Piece[];
+  components: Component[];
   cues: Cue[];
 };
 
-export const DEMO_DEFAULTS: DemoCutProps = { body: '', titleFrames: 60, bodyFrames: 30, endFrames: 60, pieces: [], cues: [] };
+export const DEMO_DEFAULTS: DemoCutProps = { titleFrames: 60, bodyFrames: 30, endFrames: 90, components: [], cues: [] };
 
 function useSiteFonts() {
   const [handle] = useState(() => delayRender('the site fonts'));
@@ -64,40 +74,62 @@ function useSiteFonts() {
   }, [handle]);
 }
 
-export const DemoCut: React.FC<DemoCutProps> = ({ body, titleFrames, bodyFrames, endFrames, pieces, cues }) => {
+export const DemoCut: React.FC<DemoCutProps> = ({ titleFrames, bodyFrames, endFrames, components, cues }) => {
   useSiteFonts();
   return (
     <AbsoluteFill style={{ background: T.bg, color: T.t1, fontFamily: T.sans }}>
-      <Sequence durationInFrames={titleFrames} name="Title">
-        <TitleCard />
-      </Sequence>
+      {titleFrames > 0 && <Sequence durationInFrames={titleFrames} name="Title"><TitleCard /></Sequence>}
       <Sequence from={titleFrames} durationInFrames={bodyFrames} name="Recording">
-        <AbsoluteFill>
-          <div style={{ position: 'absolute', top: 0, left: 0, width: 1280, height: VIDEO_HEIGHT, overflow: 'hidden' }}>
-            {body ? <OffthreadVideo src={staticFile(body)} muted style={{ width: 1280, height: VIDEO_HEIGHT }} /> : null}
-          </div>
-          <Band pieces={pieces} cues={cues} titleFrames={titleFrames} />
-        </AbsoluteFill>
+        <div style={{ position: 'absolute', inset: '0 0 auto', height: VIDEO_HEIGHT, overflow: 'hidden' }}>
+          {components.map((component, index) => (
+            <Sequence key={component.id} name={component.name} from={component.from} durationInFrames={component.frames}>
+              <Screen component={component} fadeFrames={index === 0 ? 0 : components[index - 1].from + components[index - 1].frames - component.from} />
+            </Sequence>
+          ))}
+        </div>
+        <Band components={components} cues={cues} titleFrames={titleFrames} />
       </Sequence>
-      <Sequence from={titleFrames + bodyFrames} durationInFrames={endFrames} name="End">
-        <EndCard />
-      </Sequence>
+      {endFrames > 0 && <Sequence from={titleFrames + bodyFrames} durationInFrames={endFrames} name="End"><EndCard /></Sequence>}
     </AbsoluteFill>
   );
 };
 
-const Band: React.FC<{ pieces: Piece[]; cues: Cue[]; titleFrames: number }> = ({ pieces, cues, titleFrames }) => {
+const Screen: React.FC<{ component: Component; fadeFrames: number }> = ({ component, fadeFrames }) => {
+  const frame = useCurrentFrame();
+  const { openFrames, holdFrames, frames, focus, id } = component;
+  const scale = interpolate(frame, [openFrames, frames - holdFrames], [1, focus.zoom], {
+    easing: Easing.inOut(Easing.cubic), extrapolateLeft: 'clamp', extrapolateRight: 'clamp',
+  });
+  return (
+    <OffthreadVideo src={staticFile(`demo/${id}.mp4`)} muted style={{
+      width: 1280, height: VIDEO_HEIGHT,
+      transform: `scale(${scale})`, transformOrigin: `${focus.x}% ${focus.y}%`,
+      opacity: fadeFrames > 0 ? Math.min(1, frame / fadeFrames) : 1,
+    }} />
+  );
+};
+
+const Band: React.FC<{ components: Component[]; cues: Cue[]; titleFrames: number }> = ({ components, cues, titleFrames }) => {
   const frame = useCurrentFrame();
   const absolute = frame + titleFrames;
-  const cue = cues.find((c) => absolute >= c.start && absolute < c.end);
-  const piece = pieces.find((p) => frame >= p.from && frame < p.from + p.frames);
+  const index = cues.findIndex((c) => absolute >= c.start && absolute < c.end);
+  const cue = cues[index];
+  const component = components[index];
+  let speed = 1;
+  if (component) {
+    let end = component.from + component.openFrames;
+    for (const piece of component.pieces) {
+      if (frame >= end && frame < end + piece.frames) speed = piece.speed;
+      end += piece.frames;
+    }
+  }
   const line = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     const el = line.current;
-    if (el && el.scrollWidth > el.clientWidth + 1) {
-      cancelRender(new Error(`The caption "${cue?.text}" does not fit on one line.`));
+    if (el && el.scrollHeight > el.clientHeight + 1) {
+      cancelRender(new Error(`The caption "${cue?.text}" does not fit in the caption band.`));
     }
-  }, [cue?.text, piece?.label, piece?.speed]);
+  }, [cue?.text]);
   return (
     <div
       style={{
@@ -106,35 +138,37 @@ const Band: React.FC<{ pieces: Piece[]; cues: Cue[]; titleFrames: number }> = ({
         display: 'flex', alignItems: 'center', gap: 24, padding: '0 40px',
       }}
     >
-      {piece ? (
+      {component ? (
         <span style={{
-          flexShrink: 0, fontFamily: T.mono, fontSize: 21, fontWeight: 700,
+          flexShrink: 0, fontFamily: T.mono, fontSize: 18, fontWeight: 700,
           color: T.t1, border: `1px solid ${T.border}`, borderRadius: 6, padding: '5px 12px',
         }}>
-          {piece.label}
+          {component.name}
         </span>
       ) : null}
       <p
         ref={line}
         style={{
-          flex: 1, margin: 0, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden',
+          flex: 1, margin: 0, minWidth: 0, maxHeight: 76, overflow: 'hidden',
           fontFamily: T.sans, fontSize: CAPTION_PX, fontWeight: 500, lineHeight: 1.25,
           letterSpacing: '-0.01em', color: T.t1,
         }}
       >
         {cue?.text ?? ''}
       </p>
-      {piece && piece.speed > 1 ? (
+      <div style={{ width: 90, flexShrink: 0, textAlign: 'right' }}>
+      {speed > 1 ? (
         <span
-          aria-label={`${piece.speed} times speed`}
+          aria-label={`${Number(speed.toFixed(1))} times speed`}
           style={{
             fontFamily: T.mono, fontSize: 22, fontWeight: 700, color: T.amber,
             border: `1.5px solid ${T.amber}`, borderRadius: 6, padding: '3px 12px', letterSpacing: '0.02em',
           }}
         >
-          {piece.speed}x
+          {Number(speed.toFixed(1))}x
         </span>
       ) : null}
+      </div>
     </div>
   );
 };
@@ -170,7 +204,7 @@ const TitleCard: React.FC = () => (
   <AbsoluteFill style={{ background: T.bg, alignItems: 'center', justifyContent: 'center', gap: 24 }}>
     <Mark size={64} />
     <h1 style={{ margin: 0, fontSize: 46, fontWeight: 600, letterSpacing: '-0.02em', color: T.t1 }}>
-      Paracosm: the open-source digital twin API
+      Simulate a what-if with Paracosm
     </h1>
   </AbsoluteFill>
 );

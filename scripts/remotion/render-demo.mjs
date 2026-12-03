@@ -2,7 +2,7 @@
  * Edits the recording record-demo.mjs made into the two cuts of the demo:
  *
  *   paracosm-demo-full.mp4   the full demo, up to 60 seconds
- *   paracosm-demo-hero.mp4   the hero loop, up to 30 seconds
+ *   paracosm-demo-hero.mp4   the hero loop, up to 25 seconds
  *
  * For each cut: ffmpeg keeps the planned spans of the recording at their
  * speeds (demo-plan.mjs), Remotion adds the title card, the caption band
@@ -10,7 +10,7 @@
  * the final H.264 file without audio, under the cut's size limit. Beside
  * each video: its WebVTT captions, a poster still, a contact sheet of
  * stills and the stills themselves. The hero also has a GIF, and the full
- * cut has a captioned MP4 per recorded segment in clips/.
+ * cut has a captioned MP4 per component in clips/.
  *
  * Usage:
  *   node render-demo.mjs [--in output/demo] [--out output/demo/dist]
@@ -66,22 +66,26 @@ for (const font of ['inter-latin-wght-normal.woff2', 'jetbrains-mono-latin-wght-
   copyFileSync(path.join(ROOT, 'assets', 'fonts', font), path.join(PUBLIC, 'fonts', font));
 }
 
-/** Keeps the plan's spans of the recording at their speeds, as one 30 fps file the size of the video area. */
-function cutBody(plan, file) {
-  if (!plan.pieces.length) throw new Error(`the ${plan.cut} cut has no recorded step to show`);
-  const chains = plan.pieces.map((piece, i) => (
-    `[0:v]trim=start=${piece.srcStart.toFixed(3)}:end=${piece.srcEnd.toFixed(3)},`
-    + `setpts=(PTS-STARTPTS)/${piece.speed},fps=${FPS},`
-    + `scale=${WIDTH}:${VIDEO_HEIGHT}:flags=lanczos,setsar=1,`
-    + `tpad=stop_mode=clone:stop_duration=2,trim=end_frame=${piece.frames},setpts=PTS-STARTPTS[p${i}]`
-  ));
-  const joined = `${plan.pieces.map((_, i) => `[p${i}]`).join('')}concat=n=${plan.pieces.length}:v=1:a=0[body]`;
+/** Resamples one continuous component, with frozen first and last frames. */
+function cutComponent(component) {
+  const { pieces, openFrames, holdFrames } = component;
+  const start = pieces[0].srcStart;
+  const chains = pieces.map((piece, i) => {
+    const open = i === 0 ? openFrames : 0;
+    const hold = i === pieces.length - 1 ? holdFrames : 0;
+    return `[0:v]trim=start=${(piece.srcStart - start).toFixed(3)}:end=${(piece.srcEnd - start).toFixed(3)},`
+      + `setpts=(PTS-STARTPTS)/${piece.speed},fps=${FPS}:eof_action=pass,`
+      + `scale=${WIDTH}:${VIDEO_HEIGHT}:flags=lanczos,setsar=1,`
+      + `tpad=start_mode=clone:start=${open}:stop_mode=clone:stop=${hold + 2},`
+      + `trim=end_frame=${open + piece.frames + hold},setpts=PTS-STARTPTS[p${i}]`;
+  });
+  const joined = `${pieces.map((_, i) => `[p${i}]`).join('')}concat=n=${pieces.length}:v=1:a=0[body]`;
   ffmpeg([
-    '-i', raw,
+    '-ss', start.toFixed(3), '-t', (pieces.at(-1).srcEnd - start + 0.1).toFixed(3), '-i', raw,
     '-filter_complex', `${chains.join(';')};${joined}`,
     '-map', '[body]', '-r', String(FPS),
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '14', '-pix_fmt', 'yuv420p', '-an',
-    file,
+    path.join(PUBLIC, `demo/${component.id}.mp4`),
   ]);
 }
 
@@ -107,8 +111,8 @@ function finish(source, file, limit, span) {
 
 function renderClips(video, plan) {
   mkdirSync(path.join(OUT, 'clips'), { recursive: true });
-  return plan.chapters.map((chapter) => {
-    const { component: id } = plan.pieces.find((piece) => plan.titleFrames + piece.from === chapter.start);
+  return plan.chapters.map((chapter, index) => {
+    const { id } = plan.components[index];
     const file = `clips/paracosm-demo-${id}.mp4`;
     const at = Math.floor(chapter.start * 1e6 / FPS) / 1e6;
     finish(video, path.join(OUT, file), LIMITS.clip, { at, frames: chapter.end - chapter.start });
@@ -133,14 +137,11 @@ function renderGif(video) {
 
 const manifest = { host: record.host, mode: record.mode, recordedAt: record.recordedAt, problems: record.problems ?? [], cuts: {} };
 
-// The bodies go into the public folder first: the bundler copies that folder when it bundles.
-const plans = {};
-for (const cut of ['full', 'hero']) {
-  const plan = planFitted(record, cut);
-  log(`${cut}: ${plan.pieces.map((p) => `${p.id} ${(p.frames / FPS).toFixed(1)}s at ${p.speed}x`).join(', ')}`);
-  if (plan.dropped.length) log(`${cut}: left out ${plan.dropped.join(', ')}`);
-  cutBody(plan, path.join(PUBLIC, `demo/body-${cut}.mp4`));
-  plans[cut] = plan;
+// Both cuts reuse the same encoded component footage.
+const plans = { full: planFitted(record, 'full'), hero: planFitted(record, 'hero') };
+for (const component of plans.full.components) {
+  log(`${component.id}: ${component.pieces.map((p) => `${p.id} ${(p.frames / FPS).toFixed(1)}s at ${p.speed.toFixed(1)}x`).join(', ')}`);
+  cutComponent(component);
 }
 
 log(`bundling the compositions (mode ${record.mode ?? 'unknown'})`);
@@ -152,14 +153,11 @@ const serveUrl = await bundle({
 
 for (const cut of ['full', 'hero']) {
   const plan = plans[cut];
-  const body = `demo/body-${cut}.mp4`;
-
   const inputProps = {
-    body,
     titleFrames: plan.titleFrames,
     bodyFrames: plan.bodyFrames,
     endFrames: plan.endFrames,
-    pieces: plan.pieces.map(({ id, label, from, frames, speed }) => ({ id, label, from, frames, speed })),
+    components: plan.components,
     cues: plan.cues,
   };
   const composition = await selectComposition({ serveUrl, id: 'DemoCut', inputProps });
@@ -185,9 +183,9 @@ for (const cut of ['full', 'hero']) {
   writeFileSync(path.join(OUT, `${name}.vtt`), webVtt(plan));
   writeFileSync(path.join(OUT, `${name}-chapters.vtt`), chaptersVtt(plan));
 
-  // The poster: the living map when the cut holds it, else Watch.
-  const posterPiece = plan.pieces.find((p) => p.id === 'grid') || plan.pieces.find((p) => p.id === 'watch') || plan.pieces[0];
-  const posterAt = (plan.titleFrames + posterPiece.from + posterPiece.frames * 0.6) / FPS;
+  // The poster uses the settled view of the living map.
+  const watch = plan.components.find((component) => component.id === 'watch');
+  const posterAt = (plan.titleFrames + watch.from + watch.frames - FPS) / FPS;
   ffmpeg(['-ss', posterAt.toFixed(3), '-i', video, '-frames:v', '1', '-q:v', '2', path.join(OUT, `${name}-poster.jpg`)]);
 
   const seconds = probeSeconds(video);
@@ -212,10 +210,8 @@ for (const cut of ['full', 'hero']) {
     chapters: `${name}-chapters.vtt`,
     contact: `${name}-contact.png`,
     stillEvery: every,
-    dropped: plan.dropped,
-    pieces: plan.pieces.map(({ id, component, label, speed, frames, from, caption }) => ({
-      id, component, label, speed, seconds: frames / FPS, at: (plan.titleFrames + from) / FPS, caption,
-    })),
+    components: plan.components,
+    pieces: plan.components.flatMap(({ pieces }) => pieces),
     cues: plan.cues.map((c) => ({ start: c.start / FPS, end: c.end / FPS, text: c.text })),
     chapterCues: plan.chapters.map((c) => ({ start: c.start / FPS, end: c.end / FPS, text: c.text })),
     titleSeconds: plan.titleFrames / FPS,
@@ -227,6 +223,5 @@ for (const cut of ['full', 'hero']) {
 }
 
 copyFileSync(path.join(IN, 'segments.json'), path.join(OUT, 'segments.json'));
-if (existsSync(path.join(IN, 'run.json'))) copyFileSync(path.join(IN, 'run.json'), path.join(OUT, 'run.json'));
 writeFileSync(path.join(OUT, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 log(`done: ${OUT}`);
