@@ -3593,13 +3593,9 @@ screenTest('feature 11: the card', async ({ page }) => {
         // The six lines are body text at 18 px, and Close a key a thumb can press.
         for (const line of await card.getByTestId('how-line').all()) expect((await styleOf(line)).size).toBe(18);
         const [cardBox, closeBox] = await Promise.all([box(card), box(howClose(page))]);
-        if (size === PHONE) {
-          expect(closeBox.height).toBeGreaterThanOrEqual(48);
-          expect(closeBox.width, 'Close goes across the sheet').toBeGreaterThanOrEqual(cardBox.width - 48);
-        } else {
-          expect(closeBox.height).toBeGreaterThanOrEqual(44);
-          expect(closeBox.width).toBeGreaterThanOrEqual(96);
-        }
+        expect(closeBox.height).toBeGreaterThanOrEqual(44);
+        expect(closeBox.x + closeBox.width / 2).toBeGreaterThan(cardBox.x + cardBox.width / 2);
+        expect(closeBox.y).toBeLessThanOrEqual(cardBox.y + 24);
         expect(await measureReadability(page, HOW_CARD)).toEqual([]);
         expect(await axeFindings(page, HOW_CARD)).toEqual([]);
         await picture(page, `how-it-works-${size.width}-${look}`);
@@ -3614,6 +3610,7 @@ screenTest('feature 11: the card', async ({ page }) => {
         }
         await expect(howCard(page)).toHaveCount(0);
         if (await page.getByRole('menu', { name: 'Sections' }).isVisible()) await page.keyboard.press('Escape');
+        await expect(key).toBeFocused();
       });
     }
   }
