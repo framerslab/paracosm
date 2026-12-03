@@ -61,6 +61,22 @@ test('a live Mars recording fits the cut limits and lists each component once', 
   assert.match(chaptersVtt(full), /Watch\n/);
 });
 
+test('a refused Mars compile keeps only the marked progress before the ready-scenario run', () => {
+  const record = {
+    mode: 'live', scenario: mars.labels.name, whatIf: mars.labels.tagline,
+    segments: [
+      { id: 'compile', kind: 'wait', ok: false, start: 3_000, visibleUntil: 7_000, end: 99_000 },
+      { id: 'read', kind: 'show', ok: false, start: 99_000, end: 99_000 },
+      { id: 'run', kind: 'show', ok: true, start: 101_000, end: 105_000 },
+    ],
+  };
+  const cut = planCut(record, 'full');
+  assert.deepEqual(cut.chapters.map(({ text }) => text), ['Compile', 'Run']);
+  assert.equal(cut.pieces[0].caption, 'Press Compile to build a scenario from the brief.');
+  assert.equal(cut.pieces[0].srcEnd, 7);
+  assert.equal(cut.pieces[1].srcStart, 101);
+});
+
 test('the render command preserves the recording when output contains input', (t) => {
   const root = mkdtempSync(path.join(tmpdir(), 'paracosm-demo-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
