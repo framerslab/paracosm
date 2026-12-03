@@ -173,11 +173,14 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, s
   /**
    * A paste or an input over the whole brief replaces it, and with it the link
    * or PDF it came from. Paste is read on its own too: React reads some
-   * browsers' paste from its fallback path, which sends no beforeinput.
+   * browsers' paste from its fallback path, which sends no beforeinput. A
+   * read-only or disabled brief (while it compiles or loads) takes no edit,
+   * though the browser still fires paste on it, so its source stays.
    */
   function replacingWhole() {
     const control = fieldRef.current;
-    if (control && control.value && control.selectionStart === 0 && control.selectionEnd === control.value.length) {
+    if (!control || control.readOnly || control.disabled) return;
+    if (control.value && control.selectionStart === 0 && control.selectionEnd === control.value.length) {
       onLink(undefined);
       setPdf(undefined);
     }
