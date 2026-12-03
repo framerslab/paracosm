@@ -535,7 +535,7 @@ export function useSSE(options: UseSSEOptions = {}) {
 
   const loadEvents = useCallback((
     events: SimEvent[], results?: unknown[], verdict?: Record<string, unknown> | null, provenance?: RunProvenance | null,
-    fileScenario?: string,
+    fileScenario?: string, keptFacts?: RunFacts | null,
   ) => {
     // Scan loaded events for any previously-persisted provider_error so
     // a reload after a failed run restores the banner state, not just
@@ -570,9 +570,15 @@ export function useSSE(options: UseSSEOptions = {}) {
     // Rebuild validation_fallback rollup from loaded events so a reload
     // after a run with fallbacks preserves the topbar indicator.
     const restoredFallbacks = rollupValidationFallbacks(events);
+    // The run's first frame names its facts. A run kept in this browser
+    // saved its events without that frame and keeps the facts beside them;
+    // they are read again here as any recorded value is.
     const recordedScenario = events.find(event => String(event.type) === 'active_scenario')?.data;
-    const recordedFacts = recordedScenario || fileScenario
-      ? readRunFacts({ ...recordedScenario, id: recordedScenario?.id ?? fileScenario }) : null;
+    const recordedFacts = recordedScenario
+      ? readRunFacts({ ...recordedScenario, id: recordedScenario.id ?? fileScenario })
+      : keptFacts && typeof keptFacts === 'object'
+        ? readRunFacts({ ...keptFacts, id: keptFacts.scenarioId })
+        : fileScenario ? readRunFacts({ id: fileScenario }) : null;
     shownFromFileRef.current = true;
     pendingStopRef.current = null;
     retainedStopRef.current = null;

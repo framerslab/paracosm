@@ -1162,6 +1162,7 @@ function AppContent() {
       results: sse.results,
       verdict: sse.verdict,
       provenance: sse.provenance,
+      runFacts: sse.runFacts,
     });
   }, [
     sse.isComplete,
@@ -1172,6 +1173,7 @@ function AppContent() {
     sse.events,
     sse.results,
     sse.verdict,
+    sse.runFacts,
     scenario.labels.shortName,
     history,
   ]);
