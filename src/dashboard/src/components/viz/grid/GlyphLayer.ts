@@ -38,7 +38,7 @@ export function drawGlyphs(
   // up `var(--bg-deep)` at the active theme value.
   labelChipBg = 'rgba(10, 8, 6, 0.55)',
   textSize = 9,
-  maxNames = Infinity,
+  maxAlwaysOnNames = Infinity,
 ): void {
   void ({} as DrawGlyphsOptions);
   ctx.save();
@@ -120,7 +120,7 @@ export function drawGlyphs(
     ctx.textBaseline = 'top';
     const plates: Array<{ left: number; top: number; right: number; bottom: number }> = [];
     for (const c of cells) {
-      if (plates.length >= maxNames) break;
+      if (plates.length >= maxAlwaysOnNames) break;
       if (!c.alive) continue;
       const pos = positions.get(c.agentId);
       if (!pos) continue;
@@ -137,7 +137,7 @@ export function drawGlyphs(
       const plate = { left: pos.x - halfWidth, top: y - 1, right: pos.x + halfWidth, bottom: y + textSize };
       // The roster and hit targets still expose every colonist. Keep the
       // first readable plate when two names compete for the same pixels.
-      if (maxNames !== Infinity && (plate.left < 0 || plate.right > ctx.canvas.clientWidth ||
+      if (maxAlwaysOnNames !== Infinity && (plate.left < 0 || plate.right > ctx.canvas.clientWidth ||
         plate.bottom > ctx.canvas.clientHeight)) continue;
       if (plates.some(other => plate.left < other.right && plate.right > other.left &&
         plate.top < other.bottom && plate.bottom > other.top)) continue;
@@ -147,7 +147,7 @@ export function drawGlyphs(
       ctx.fillStyle = diverged
         ? 'rgba(232, 180, 74, 0.95)'
         : labelColor;
-      ctx.globalAlpha = maxNames === Infinity ? intensity : 1;
+      ctx.globalAlpha = maxAlwaysOnNames === Infinity ? intensity : 1;
       ctx.fillText(label, pos.x, y);
     }
   }

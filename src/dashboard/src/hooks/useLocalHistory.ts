@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { RunProvenance } from '../../../engine/schema/index.js';
-import type { SimEvent } from './useSSE';
+import type { RunFacts, SimEvent } from './useSSE';
 import {
   DEFAULT_HISTORY_CAP,
   deleteHistoryEntry,
@@ -38,31 +38,35 @@ export interface UseLocalHistoryOptions {
 export interface UseLocalHistoryApi {
   /** Current ring snapshot, newest-first. Re-reads on every mutation. */
   entries: LocalHistoryEntry[];
-  /** Cache a completed run. `verdict` is optional. */
+  /** Cache a completed run. `verdict` and `runFacts` are optional. */
   push(params: {
     events: SimEvent[];
     results: unknown[];
     verdict?: Record<string, unknown> | null;
     provenance?: RunProvenance | null;
+    runFacts?: RunFacts | null;
   }): void;
   /** Drop a specific entry by id. No-op if id is missing. */
   remove(id: number): void;
   /** Empty the ring entirely. */
   clear(): void;
   /**
-   * Restore an entry's events into the live SSE state. Caller supplies
-   * the dispatch function so this module stays agnostic of useSSE.
+   * Restore an entry's events, and the run facts kept with them, into the
+   * live SSE state. Caller supplies the dispatch function so this module
+   * stays agnostic of useSSE.
    */
-  restore(
-    entry: LocalHistoryEntry,
-    loadEvents: (
-      events: SimEvent[],
-      results?: unknown[],
-      verdict?: Record<string, unknown> | null,
-      provenance?: RunProvenance | null,
-    ) => void,
-  ): void;
+  restore(entry: LocalHistoryEntry, loadEvents: LoadKeptRun): void;
 }
+
+/** The part of useSSE's loadEvents a restore calls. */
+type LoadKeptRun = (
+  events: SimEvent[],
+  results?: unknown[],
+  verdict?: Record<string, unknown> | null,
+  provenance?: RunProvenance | null,
+  fileScenario?: string,
+  keptFacts?: RunFacts | null,
+) => void;
 
 /** The storage of a browser that keeps nothing: reads find nothing, writes go nowhere. */
 const NO_STORAGE: StorageLike = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
@@ -130,6 +134,7 @@ export function useLocalHistory(
       results: unknown[];
       verdict?: Record<string, unknown> | null;
       provenance?: RunProvenance | null;
+      runFacts?: RunFacts | null;
     }) => {
       if (!params.events || params.events.length === 0) return;
       const entry: LocalHistoryEntry = {
@@ -139,6 +144,7 @@ export function useLocalHistory(
         results: params.results,
         verdict: params.verdict ?? null,
         ...(params.provenance ? { provenance: params.provenance } : {}),
+        ...(params.runFacts ? { runFacts: params.runFacts } : {}),
         scenarioShortName: opts.scenarioShortName,
         summary: summarizeEvents(params.events, params.results),
       };
@@ -168,16 +174,8 @@ export function useLocalHistory(
   }, [storage]);
 
   const restore = useCallback(
-    (
-      entry: LocalHistoryEntry,
-      loadEvents: (
-        events: SimEvent[],
-        results?: unknown[],
-        verdict?: Record<string, unknown> | null,
-        provenance?: RunProvenance | null,
-      ) => void,
-    ) => {
-      loadEvents(entry.events, entry.results, entry.verdict ?? null, ...(entry.provenance ? [entry.provenance] as const : []));
+    (entry: LocalHistoryEntry, loadEvents: LoadKeptRun) => {
+      loadEvents(entry.events, entry.results, entry.verdict ?? null, entry.provenance ?? null, undefined, entry.runFacts ?? null);
     },
     [],
   );

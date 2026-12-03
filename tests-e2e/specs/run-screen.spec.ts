@@ -17,6 +17,7 @@ const measuredWidths = new Set<number>([320, 390, 600, 768, 1100, 1440]);
 const pictureWidths = [390, 1440] as const;
 const pictureStates = ['playing', 'held', 'stop-menu', 'stop-confirm-own', 'stopped', 'finish'] as const;
 const comparePictures = process.env.WATCH_COMPARE_PICTURES === '1';
+const compareVerdictPictures = process.env.WATCH_COMPARE_VERDICT_PICTURES === '1';
 
 function pictureHeight(width: number) {
   return width < 600 ? 844 : 900;
@@ -27,12 +28,15 @@ test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The pair screen uses its own fix
 // so a regression in an earlier journey still leaves release picture evidence.
 test.describe.configure({ mode: 'default' });
 
-async function openPair(browser: Browser, origin: string, width: number, look: string, visitor: number, reducedMotion: 'reduce' | 'no-preference' = 'reduce', ownKey = false, releaseSweep = false) {
+async function openPair(browser: Browser, origin: string, width: number, look: string, visitor: number, reducedMotion: 'reduce' | 'no-preference' = 'reduce', ownKey = false, releaseSweep = false, scenario?: string) {
+  // Keep each case in its own range so the hosted quota is independent.
+  const fixtureNetworks = ['192.0.2', '198.51.100', '203.0.113'];
+  const address = `${fixtureNetworks[Math.floor(visitor / 256)]}.${visitor % 256}`;
   const context = await browser.newContext({
     baseURL: origin, viewport: { width, height: pictureHeight(width) },
     locale: 'en-US', timezoneId: 'UTC',
     deviceScaleFactor: 2, reducedMotion,
-    extraHTTPHeaders: { 'x-real-ip': `192.0.2.${visitor}` },
+    extraHTTPHeaders: { 'x-real-ip': address },
   });
   await context.addInitScript(theme => localStorage.setItem('paracosm-theme', theme), look);
   if (ownKey) await context.addInitScript(() => {
@@ -62,6 +66,7 @@ async function openPair(browser: Browser, origin: string, width: number, look: s
       };
     });
   }
+  if (scenario) expect((await context.request.post('/scenario/switch', { data: { id: scenario } })).ok()).toBe(true);
   await page.goto('/sim?tab=quickstart');
   const reject = page.getByRole('button', { name: 'Reject all', exact: true });
   if (await reject.isVisible()) await reject.click();
@@ -140,6 +145,8 @@ test('one turn compares the two decisions while they arrive', async ({ browser }
         const watch = page.locator('#tabpanel-sim');
         await release(page, runKey, 'crisis');
         await expect(watch.getByRole('region', { name: 'Turn 1 of 6', exact: true })).toBeVisible();
+        const turnHeadings = watch.getByRole('region', { name: 'Turn 1 of 6', exact: true }).getByRole('heading');
+        await expect(turnHeadings.first()).toHaveText(/Turn 1 of 6/);
         await expect(watch.getByText('Crisis 3 of 3', { exact: true })).toBeVisible();
         await expect(watch.getByText('Deciding…', { exact: true }).first()).toBeVisible();
         await release(page, runKey, 'departments');
@@ -148,14 +155,14 @@ test('one turn compares the two decisions while they arrive', async ({ browser }
 
         const grid = watch.getByTestId('watch-grid');
         await expect(grid.getByTestId('watch-grid-panel').first()).toBeVisible();
-        const pick = (place: string) => watch.getByRole('button', { name: place });
+        const pick = (place: string) => watch.getByRole('tab', { name: place });
         if (width === 390) {
           await expect(grid.getByTestId('watch-grid-panel').nth(1)).toBeHidden();
           await pick('1 Aria Chen').focus();
           const selected = await tones(pick('1 Aria Chen'));
           await pick('2 Dietrich Voss').focus();
           await pick('2 Dietrich Voss').press('Enter');
-          await expect(pick('2 Dietrich Voss')).toHaveAttribute('aria-pressed', 'true');
+          await expect(pick('2 Dietrich Voss')).toHaveAttribute('aria-selected', 'true');
           await expect(grid.getByTestId('watch-grid-panel').nth(1)).toBeVisible();
           await expect.poll(() => tones(pick('2 Dietrich Voss'))).toEqual(selected);
           await expect(watch.getByText('Balanced leader.', { exact: false }).first()).toBeVisible();
@@ -170,30 +177,16 @@ test('one turn compares the two decisions while they arrive', async ({ browser }
         }
         await page.mouse.move(0, 0);
         if (width >= 768) {
-          const featured = grid.getByTestId('watch-grid-panel').nth(1).getByRole('button', { name: /^Spotlight:/ }).first();
+          const featured = grid.getByTestId('watch-grid-panel').nth(1).locator('[data-standing=true]').first();
           await expect(featured).toBeVisible();
-          const spotlightColors = await featured.evaluate(element => {
-            // Independent swatches also avoid sampling a just-started color transition.
-            const paletteColor = (token: string) => {
-              const swatch = document.createElement('span');
-              swatch.style.color = `var(${token})`;
-              swatch.style.transition = 'none';
-              document.body.append(swatch);
-              const color = getComputedStyle(swatch).color;
-              swatch.remove();
-              return color;
-            };
-            const ink = paletteColor('--text-1');
-            const quiet = paletteColor('--forge-quiet');
-            return {
-              ink,
-              quiet,
-              glyph: getComputedStyle(element.querySelector('[aria-hidden]')!).color,
-              department: getComputedStyle(element.lastElementChild!).color,
-            };
-          });
-          expect(spotlightColors.glyph).toBe(spotlightColors.ink);
-          expect(spotlightColors.department).toBe(spotlightColors.quiet);
+          expect((await tones(featured)).color).toBe(await featured.evaluate(element => {
+            const swatch = document.createElement('span');
+            swatch.style.color = 'var(--text-1)';
+            document.body.append(swatch);
+            const color = getComputedStyle(swatch).color;
+            swatch.remove();
+            return color;
+          }));
         }
         await expectInkOutsideCanvas(watch);
         for (const text of ['RISKY WIN', 'SAFE WIN', 'RISKY LOSS', 'SAFE LOSS']) {
@@ -280,7 +273,7 @@ test('one playhead follows the pair from Watch into Viz', async ({ browser }, in
   const turn = (value: number) => expect(line).toHaveAttribute('aria-valuenow', String(value));
   const key = (name: string | RegExp) => watch.getByRole('button', { name });
   const mark = (value: number) => line.locator(`[data-run-mark="${value}"]`);
-  const fields = (root: Locator, value: number) => root.getByRole('img', { name: new RegExp(`colony, turn ${value}\\b`, 'i') });
+  const fields = (root: Locator, value: number) => root.getByRole('img', { name: new RegExp(`colony(?:,| at) turn ${value}\\b`, 'i') });
   const sendTurn = (turn: number) => releaseTurn(page, runKey, turn);
   const pace = async (speed: string) => {
     await key(/^Speed,/).click();
@@ -302,7 +295,7 @@ test('one playhead follows the pair from Watch into Viz', async ({ browser }, in
     await expect(mark(3)).toHaveAttribute('title', 'Turn 3, 2051: Dust Season');
     await expect(mark(3)).toHaveAttribute('data-ai-generated', 'true');
     await expect(fields(watch, 3)).toHaveCount(2);
-    await expect(watch.getByRole('region', { name: 'Leader statistics' }).getByText('430', { exact: true })).toBeVisible();
+    await expect(watch.getByRole('list', { name: 'Aria Chen’s figures at turn 3' }).getByText('430 kW', { exact: true })).toBeVisible();
 
     await key('Pause').click();
     await expect(key('Play')).toBeVisible();
@@ -324,7 +317,7 @@ test('one playhead follows the pair from Watch into Viz', async ({ browser }, in
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await expect(watch.getByText('Turn 3: Ration the water for the greenhouse.', { exact: true }).first()).toBeVisible();
     await expect(fields(watch, 3)).toHaveCount(2);
-    await expect(watch.getByRole('region', { name: 'Leader statistics' }).getByText('430', { exact: true })).toBeVisible();
+    await expect(watch.getByRole('list', { name: 'Aria Chen’s figures at turn 3' }).getByText('430 kW', { exact: true })).toBeVisible();
 
     await openTab(page, 'viz');
     await expect(fields(page.locator('#tabpanel-viz'), 3)).toHaveCount(2);
@@ -374,7 +367,9 @@ test('one playhead follows the pair from Watch into Viz', async ({ browser }, in
     await turn(4);
     await expect(fields(watch, 4)).toHaveCount(1);
     await expect(fields(watch, 3)).toHaveCount(1);
-    await expect(watch.getByText('Figure unavailable', { exact: true }).first()).toBeVisible();
+    const missingPower = watch.getByRole('list', { name: 'Dietrich Voss’s figures at turn 4' }).locator('[data-figure="powerKw"]');
+    await expect(missingPower.getByText('n/a', { exact: true })).toBeVisible();
+    await expect(missingPower.getByText('This run did not send Power.', { exact: true })).toBeVisible();
     await expect(key('Forward')).toBeDisabled();
 
     for (const speed of ['0.5x', '4x', '2x', '1x']) await pace(speed);
@@ -435,12 +430,13 @@ test('one playhead follows the pair from Watch into Viz', async ({ browser }, in
     await key('Back').click();
     await turn(1);
     // Forward from the last turn opens the verdict, which removes the turn's
-    // heading and the Forward key: focus moves to the run line.
+    // heading and the Forward key: a key that opens the verdict moves focus
+    // to its outcome.
     await mark(6).click();
     await turn(6);
     await key('Forward').click();
     await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
-    await expect(line).toBeFocused();
+    await expect(watch.locator('#watch-verdict-outcome')).toBeFocused();
   } finally {
     await page.request.post('/clear');
     await context.close();
@@ -498,7 +494,10 @@ test('one playhead follows the pair from Watch into Viz', async ({ browser }, in
     });
     await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
     await expect(page.getByText('No verdict came back for this run.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Verdict', exact: true }).getByRole('button', { name: 'See the full report' })).toBeVisible();
     await expect(page.getByText('Turn 3: Ration the water for the greenhouse.', { exact: true }).first()).toBeVisible();
+    await openTab(page, 'viz');
+    await expect(page.getByRole('status', { name: 'Simulation verdict' })).toHaveCount(0);
   } finally {
     await saved.close();
   }
@@ -659,7 +658,7 @@ test('a stopped turn says what never came, and a phone heads the shown colony’
     // names the one of the colony it shows.
     const heading = watch.locator('#watch-turn-heading');
     await expect(heading).toContainText('Dust Season');
-    await watch.getByRole('button', { name: '2 Dietrich Voss' }).click();
+    await watch.getByRole('tab', { name: '2 Dietrich Voss' }).click();
     await expect(heading).toContainText('Water Shortage');
     await expect(heading).not.toContainText('Dust Season');
     await expect(watch.getByText('Deciding…', { exact: true }).filter({ visible: true }).first()).toBeVisible();
@@ -921,10 +920,25 @@ test('Watch announces a missing replay and returns to Run without it', async ({ 
 });
 
 async function expectReleaseLayout(page: Page, width: number) {
+  // Resize and text zoom change which rows are visible and trigger new
+  // measurements in the scrollers. Let the new layout paint before testing it.
+  await settle(page.locator('body'));
   expect.soft(await page.evaluate(() => document.documentElement.scrollWidth), 'document width').toBeLessThanOrEqual(width);
   expect.soft(await rowsOnOneRow(page)).toEqual([]);
   const rows = page.locator('[data-fade-start]:visible, [data-watch-play-keys]:visible, [data-watch-run-keys]:visible');
-  for (const row of await rows.all()) {
+  const rowIds = await rows.evaluateAll(nodes => {
+    for (const old of document.querySelectorAll('[data-watch-layout-check]')) {
+      old.removeAttribute('data-watch-layout-check');
+    }
+    return nodes.map((node, i) => {
+      const id = String(i);
+      node.setAttribute('data-watch-layout-check', id);
+      return id;
+    });
+  });
+  for (const id of rowIds) {
+    // Keep measuring the same row while focus and scrolling affect the layout.
+    const row = page.locator(`[data-watch-layout-check="${id}"]`);
     const { name, centres, overflow } = await row.evaluate(node => ({
       name: node.getAttribute('aria-label') ?? node.className,
       centres: Array.from(node.children)
@@ -974,8 +988,7 @@ async function expectReleaseLayout(page: Page, width: number) {
   }
 }
 
-async function expectReleaseWords(page: Page, state: string) {
-  const body = page.locator('body');
+async function expectReleaseWords(page: Page, state: string, body = page.locator('body')) {
   await settle(body);
   const words = await measureText(page, body, { unroundedContrast: true });
   const faults = words.filter(word => {
@@ -991,16 +1004,13 @@ async function expectReleaseWords(page: Page, state: string) {
 }
 
 async function expectReleaseGrid(page: Page) {
-  const labels = await page.getByTestId('watch-grid').getByRole('img', { name: /colony, turn/ }).evaluateAll(canvases => {
-    const read = (window as unknown as {
-      watchCanvasWords: (canvas: HTMLCanvasElement) => Array<{ text: string; font: string; color: string; alpha: number }>;
-    }).watchCanvasWords;
-    return canvases.map(canvas => read(canvas as HTMLCanvasElement));
-  });
-  for (const words of labels) {
-    expect.soft(words.length).toBeGreaterThan(0);
-    for (const { text, font } of words) {
-      expect.soft(Number(font.match(/([\d.]+)px/)?.[1]), text).toBeGreaterThanOrEqual(FIGURES.otherPx);
+  const panels = page.getByTestId('watch-grid-panel').filter({ visible: true });
+  for (const panel of await panels.all()) {
+    const standing = panel.locator('[data-standing=true]');
+    expect.soft(await standing.count()).toBeLessThanOrEqual(3);
+    for (const label of await standing.all()) {
+      expect.soft(await label.evaluate(node => parseFloat(getComputedStyle(node).fontSize)))
+        .toBeGreaterThanOrEqual(FIGURES.otherPx);
     }
   }
 }
@@ -1033,8 +1043,8 @@ async function readPictureMatrix(page: Page, runKey: string, width: number, look
   if (prior) await expect(page.locator('#turn-row-3')).toBeVisible();
   else {
     await expect(line).toHaveAttribute('aria-valuenow', '3');
-    await expect(page.getByRole('img', { name: /Aria Chen colony, turn 3\. 11 alive/i })).toBeVisible();
-    if (width >= 768) await expect(page.getByRole('img', { name: /Dietrich Voss colony, turn 3\. 12 alive/i })).toBeVisible();
+    await expect(page.getByRole('img', { name: /Aria Chen.s colony at turn 3: 11 people/i })).toBeVisible();
+    if (width >= 768) await expect(page.getByRole('img', { name: /Dietrich Voss.s colony at turn 3: 12 people/i })).toBeVisible();
   }
   await snap('playing');
   await menu.click();
@@ -1082,15 +1092,20 @@ async function readPictureMatrix(page: Page, runKey: string, width: number, look
   const verdict = page.getByRole('main', { name: 'Watch', exact: true }).getByText(headline, { exact: true });
   await expect(verdict).toBeVisible();
   if (!prior) {
-    const collapse = page.getByRole('button', { name: 'Collapse verdict' });
-    const exportMd = page.getByRole('button', { name: 'Copy verdict as markdown' });
-    await expect(collapse).toBeVisible();
-    await expect(exportMd).toBeVisible();
-    const close = (await collapse.boundingBox())!;
-    const copy = (await exportMd.boundingBox())!;
-    const overlapWidth = Math.min(close.x + close.width, copy.x + copy.width) - Math.max(close.x, copy.x);
-    const overlapHeight = Math.min(close.y + close.height, copy.y + copy.height) - Math.max(close.y, copy.y);
-    expect(overlapWidth <= 0 || overlapHeight <= 0, 'Collapse and Export MD have separate targets').toBe(true);
+    const keys = ['See the full report', 'Copy the verdict', 'Read all 6 turns at once'];
+    const boxes = [];
+    for (const name of keys) {
+      const key = page.getByRole('button', { name, exact: true });
+      await expect(key).toBeVisible();
+      boxes.push((await key.boundingBox())!);
+    }
+    for (const [i, a] of boxes.entries()) {
+      for (const b of boxes.slice(i + 1)) {
+        const overlapWidth = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+        const overlapHeight = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+        expect(overlapWidth <= 0 || overlapHeight <= 0, 'the end keys have separate targets').toBe(true);
+      }
+    }
   }
   await settle(page.locator('body'));
   if (prior) {
@@ -1116,7 +1131,7 @@ for (const [lookIndex, look] of looks.entries()) {
     test(`captures the pair at ${width}px in ${look}`, async ({ browser }, info) => {
       test.setTimeout(120_000);
       let visitor = 190 + lookIndex * 24 + widthIndex * 12 + info.retry * 4;
-      const sides = process.env.WATCH_BASE_DIST ? ['before', 'after'] as const : ['after'] as const;
+      const sides = process.env.WATCH_BASE_DIST && !process.env.WATCH_PAIR_B_PICTURES ? ['before', 'after'] as const : ['after'] as const;
       for (const side of sides) {
         const prior = side === 'before';
         const origin = prior ? base : host;
@@ -1229,54 +1244,1123 @@ for (const [index, look] of looks.entries()) {
   });
 }
 
-test('compares the published pair pictures', async ({ page }) => {
-  test.skip(!comparePictures, 'The published picture comparison runs after the capture upload.');
-  test.setTimeout(120_000);
-  const expectedFiles = pictureStates.flatMap(state =>
-    pictureWidths.flatMap(width => looks.map(look => `${state}-${width}-${look}.png`)),
-  ).sort();
-  let missing = false;
-  for (const dir of [pictures, published]) {
-    for (const side of ['before', 'after']) {
+async function comparePublishedPictures(page: Page, captured: string, committed: string, before: string[], after: string[]) {
+  for (const [side, expected] of [['before', before], ['after', after]] as const) {
+    for (const dir of [captured, committed]) {
       const files = await readdir(`${dir}/${side}`).catch(error => {
         if (error.code !== 'ENOENT') throw error;
         return [];
       });
-      expect.soft(files.sort(), `${dir}/${side}`).toEqual(expectedFiles);
-      missing ||= files.length !== expectedFiles.length || expectedFiles.some((file, i) => files[i] !== file);
+      expect(files.sort(), `${dir}/${side}`).toEqual([...expected].sort());
     }
   }
-  if (missing) return;
-  for (const width of pictureWidths) {
-    for (const look of looks) {
-      for (const state of pictureStates) {
-        const file = `${state}-${width}-${look}.png`;
-        const files = await Promise.all([
-          readFile(`${pictures}/before/${file}`),
-          readFile(`${pictures}/after/${file}`),
-          readFile(`${published}/after/${file}`),
-        ]);
-        const comparison = await page.evaluate(async sources => {
-          const decode = async (png: string) => {
-            const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(png), byte => byte.charCodeAt(0))], { type: 'image/png' }));
-            const canvas = document.createElement('canvas');
-            canvas.width = bitmap.width;
-            canvas.height = bitmap.height;
-            const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-            ctx.drawImage(bitmap, 0, 0);
-            bitmap.close();
-            return { size: [canvas.width, canvas.height], pixels: ctx.getImageData(0, 0, canvas.width, canvas.height).data };
-          };
-          const [before, actual, expected] = await Promise.all(sources.map(decode));
-          return {
-            sizes: [before.size, actual.size, expected.size],
-            equal: actual.pixels.length === expected.pixels.length &&
-              actual.pixels.every((byte, index) => byte === expected.pixels[index]),
-          };
-        }, files.map(file => file.toString('base64')));
-        const size = [width * 2, pictureHeight(width) * 2];
-        expect.soft(comparison, file).toEqual({ sizes: [size, size, size], equal: true });
+  for (const side of ['before', 'after'] as const) {
+    for (const file of side === 'before' ? before : after) {
+      const [actual, expected] = await Promise.all([
+        readFile(`${captured}/${side}/${file}`),
+        readFile(`${committed}/${side}/${file}`),
+      ]);
+      const width = Number(file.match(/-(\d+)\.png$|-(\d+)-(?:light|dark)\.png$/)?.slice(1).find(Boolean));
+      const size = [width * 2, pictureHeight(width) * 2];
+      expect.soft([actual.readUInt32BE(16), actual.readUInt32BE(20)], `${side}/${file}`).toEqual(size);
+      expect.soft([expected.readUInt32BE(16), expected.readUInt32BE(20)], `published ${side}/${file}`).toEqual(size);
+      if (side === 'before' || actual.equals(expected)) continue;
+      const comparison = await page.evaluate(async sources => {
+        const decode = async (png: string) => {
+          const bytes = Uint8Array.from(atob(png), byte => byte.charCodeAt(0));
+          const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+          const canvas = document.createElement('canvas');
+          canvas.width = bitmap.width;
+          canvas.height = bitmap.height;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+          ctx.drawImage(bitmap, 0, 0);
+          bitmap.close();
+          return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        };
+        const [actual, expected] = await Promise.all(sources.map(decode));
+        return actual.length === expected.length && actual.every((byte, index) => byte === expected[index]);
+      }, [actual.toString('base64'), expected.toString('base64')]);
+      expect.soft(comparison, `after/${file} matches the published pixels`).toBe(true);
+    }
+  }
+}
+
+test('compares the published pair pictures', async ({ page }) => {
+  test.skip(!comparePictures, 'The published picture comparison runs after the capture upload.');
+  test.setTimeout(120_000);
+  const files = pictureStates.flatMap(state => pictureWidths.flatMap(width => looks.map(look => `${state}-${width}-${look}.png`)));
+  await comparePublishedPictures(page, pictures, published, files, files);
+});
+
+const pairNames = ['Aria Chen', 'Dietrich Voss'] as const;
+const winScores = {
+  a: { survival: 8, prosperity: 7, morale: 6, innovation: 9 },
+  b: { survival: 6, prosperity: 7, morale: 8, innovation: 5 },
+};
+const judgeReasoning = '1. Survival: Aria Chen kept two more colonists alive.\n2. The reserve decided the dust season.';
+const verdictPictures = 'test-pictures/run-screen-b';
+const verdictRegion = (page: Page) => page.locator('#tabpanel-sim').getByRole('region', { name: 'Verdict', exact: true });
+
+async function releaseVerdict(page: Page, runKey: string, verdict: Record<string, unknown> = {}, omit: string[] = []) {
+  const response = await page.request.post('/__watch_frames', {
+    params: { runKey, phase: 'verdict', turn: 1, verdict: JSON.stringify(verdict), omit: omit.join(',') },
+  });
+  expect(response.status()).toBe(204);
+}
+
+async function waitForVerdictNotices(page: Page) {
+  const notices = page.getByRole('status', { name: 'Notifications' });
+  // The verdict can render before the completion and cache effects run.
+  // Observe both notices before waiting for the stack to empty.
+  await Promise.all([
+    expect(notices.getByText('Simulation complete', { exact: true })).toBeVisible(),
+    expect(notices.getByText(/^(Saved to cache|Not cached|Cache save failed)$/)).toBeVisible(),
+  ]);
+  await expect(notices.getByRole('button', { name: 'Dismiss' })).toHaveCount(0, { timeout: 16_000 });
+}
+
+test('compares the published verdict and colony pictures', async ({ page }) => {
+  test.skip(!compareVerdictPictures, 'The published picture comparison runs after the capture upload.');
+  test.setTimeout(120_000);
+  const matched = looks.flatMap(look => [
+    ...pictureWidths.flatMap(width => ['watch-playing', 'watch-figures', 'watch-verdict'].map(state => `${state}-${look}-${width}.png`)),
+    `watch-playing-place-2-${look}-390.png`,
+  ]);
+  const added = [
+    ...looks.flatMap(look => [
+      `colonies-final-${look}-1440.png`, `colonies-final-place-2-${look}-390.png`,
+      `starting-colony-${look}-1440.png`, `starting-colony-${look}-390.png`,
+      `starting-colony-place-2-${look}-390.png`,
+    ]),
+    'reports-return-dark-1440.png', 'verdict-corporate-quarterly-dark-1440.png',
+    'verdict-failed-light-1440.png', 'verdict-held-dark-390.png', 'verdict-long-headline-light-320.png',
+    'verdict-pending-dark-1440.png', 'verdict-reasoning-dark-1440.png', 'verdict-skipped-dark-390.png',
+    'verdict-t2d-glp1-protocol-dark-1440.png', 'verdict-tie-light-390.png',
+    'verdict-win-dark-1440.png', 'verdict-win-dark-390.png',
+  ];
+  await comparePublishedPictures(page, verdictPictures, 'docs/design/sim-first-screen/run-screen-b', matched, [...matched, ...added]);
+});
+
+/** This release's working pictures, beside P11a's. */
+async function captureVerdict(page: Page, name: string, side: 'before' | 'after' = 'after', subject?: Locator) {
+  const dir = `${verdictPictures}/${side}`;
+  await expect(page.getByRole('status', { name: 'Notifications' }).getByRole('button', { name: 'Dismiss' }))
+    .toHaveCount(0, { timeout: 16_000 });
+  if (subject) await subject.scrollIntoViewIfNeeded();
+  await mkdir(dir, { recursive: true });
+  await page.mouse.move(0, 0);
+  await settle(page.locator('body'));
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const viewport = page.viewportSize()!;
+  const rendered = await page.screenshot({ path: `${dir}/${name}-${viewport.width}.png`, animations: 'disabled' });
+  expect([rendered.readUInt32BE(16), rendered.readUInt32BE(20)], name).toEqual([viewport.width * 2, viewport.height * 2]);
+}
+
+/** A clipboard that keeps what it is given, or refuses every write. */
+async function answerClipboard(page: Page, answer: 'ok' | 'refused') {
+  await page.evaluate(result => {
+    const copies: string[] = [];
+    Object.assign(window, { watchCopies: copies });
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: (text: string) => {
+          if (result === 'refused') return Promise.reject(new DOMException('Write permission denied.', 'NotAllowedError'));
+          copies.push(text);
+          return Promise.resolve();
+        },
+        readText: () => Promise.resolve(''),
+      },
+    });
+  }, answer);
+}
+
+/** The scores' table: a header naming both leaders, then one row a score out of 10, the higher marked. */
+async function expectScores(verdict: Locator, names: readonly [string, string], scores: typeof winScores) {
+  const table = verdict.getByRole('table', { name: 'Scores' });
+  await expect(table.getByRole('columnheader')).toHaveText(['out of 10', ...names]);
+  const rows = table.getByRole('row');
+  await expect(rows).toHaveCount(5);
+  const axes = [['Survival', 'survival'], ['Prosperity', 'prosperity'], ['Morale', 'morale'], ['Innovation', 'innovation']] as const;
+  for (const [index, [label, axis]] of axes.entries()) {
+    const row = rows.nth(index + 1);
+    await expect(row.getByRole('rowheader')).toHaveText(label);
+    const [a, b] = [scores.a[axis], scores.b[axis]];
+    await expect(row.getByRole('cell')).toHaveText([
+      a > b ? `${a} higher` : String(a),
+      b > a ? `${b} higher` : String(b),
+    ]);
+  }
+}
+
+test('the pair verdict stays with its run and opens Reports', async ({ browser }, info) => {
+  test.setTimeout(480_000);
+  let visitor = 300 + info.retry * 24;
+  const outcome = (page: Page) => page.locator('#watch-verdict-outcome');
+
+  {
+    // Followed to its verdict on a wide screen (QA 9.1, 9.2, 9.3, 9.7, 9.8, 9.9, 9.11, 9.14, 9.16, 9.17).
+    const { page, context, runKey } = await openPair(browser, host, 1440, 'dark', visitor++);
+    try {
+      const watch = page.locator('#tabpanel-sim');
+      const line = page.getByRole('slider', { name: 'Run line' });
+      const verdict = verdictRegion(page);
+      for (let turn = 1; turn <= 6; turn++) await releaseTurn(page, runKey, turn);
+      await expect(line).toHaveAttribute('aria-valuenow', '6');
+      await expect(verdict.getByText('The verdict is on its way.', { exact: true })).toBeInViewport();
+      await captureVerdict(page, 'verdict-pending-dark');
+      // Read the last decision while offline, before the fixture sends the verdict.
+      await context.setOffline(true);
+      await expect(watch.getByText('You are offline. Turns that arrive while you are away show when you are back.')).toBeVisible();
+      await expect(watch.getByText('Turn 6: Ration the water for the greenhouse.', { exact: true }).first()).toBeAttached();
+      await releaseVerdict(page, runKey, {
+        winner: 'A', winnerName: pairNames[0], scores: winScores, verdictModel: 'gpt-4o-mini', decidingTurn: 3, reasoning: judgeReasoning,
+      });
+      await context.setOffline(false);
+      await waitForVerdictNotices(page);
+      await expect(verdict.getByRole('heading', { name: 'Aria Chen wins.', exact: true })).toBeVisible({ timeout: 30_000 });
+      await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
+      // A verdict that arrives on its own never takes focus.
+      await expect(outcome(page)).not.toBeFocused();
+      await expect(verdict.getByText('Judged by gpt-4o-mini', { exact: true })).toBeVisible();
+      await expect(verdict.getByText(/^Fiction\./)).toHaveCount(0);
+      await expectScores(verdict, pairNames, winScores);
+      await expect(verdict.getByRole('heading', { name: 'Where they split', exact: true })).toBeVisible();
+      await expect(verdict.getByText('TURN 3', { exact: true })).toBeVisible();
+      await expect(verdict.getByText('The reserve supplied the wells through the dust season.', { exact: true })).toBeVisible();
+      await expect(verdict.getByText('Stored water protected the colony.', { exact: true })).toBeVisible();
+      await expect(verdict.getByText('The second colony kept more water available.', { exact: true })).toBeVisible();
+      const reasoningKey = verdict.getByRole('button', { name: 'How the judge reasoned' });
+      await expect(reasoningKey).toHaveAttribute('aria-expanded', 'false');
+      await expect(verdict.getByText(/kept two more colonists alive/)).toBeHidden();
+      await captureVerdict(page, 'verdict-win-dark');
+      await reasoningKey.click();
+      await expect(reasoningKey).toHaveAttribute('aria-expanded', 'true');
+      const reasoning = verdict.getByText(/kept two more colonists alive/);
+      await expect(reasoning).toBeVisible();
+      await expect(reasoning.locator('xpath=ancestor-or-self::*[@data-ai-generated="true"][1]')).toHaveCount(1);
+      await captureVerdict(page, 'verdict-reasoning-dark');
+      // The end holds three keys and nothing more; one of them is filled.
+      for (const name of ['See the full report', 'Copy the verdict', 'Read all 6 turns at once']) {
+        await expect(verdict.getByRole('button', { name, exact: true })).toBeVisible();
+      }
+      await expect(watch.locator('[data-read-exception="primary-key-label"]')).toHaveCount(1);
+      await expect(watch.getByRole('button', { name: /Run again with seed/ })).toHaveCount(0);
+      await expect(page.getByRole('status', { name: 'Simulation verdict' })).toHaveCount(0);
+      expect(await watch.innerText()).not.toContain('AI-written');
+
+      await answerClipboard(page, 'ok');
+      await verdict.getByRole('button', { name: 'Copy the verdict', exact: true }).click();
+      const copyResult = verdict.getByRole('status', { name: 'Verdict copy result' });
+      await expect(copyResult).toHaveText('The verdict was copied as text.');
+      expect(await page.evaluate(() => (window as unknown as { watchCopies: string[] }).watchCopies)).toEqual([[
+        'Aria Chen wins.',
+        'Stored water protected the colony.',
+        'The second colony kept more water available.',
+        'Where they split (turn 3): The reserve supplied the wells through the dust season.',
+        'Scores out of 10, Aria Chen then Dietrich Voss:',
+        'Survival: 8, 6',
+        'Prosperity: 7, 7',
+        'Morale: 6, 8',
+        'Innovation: 9, 5',
+      ].join('\n')]);
+      await answerClipboard(page, 'refused');
+      await verdict.getByRole('button', { name: 'Copy the verdict', exact: true }).click();
+      await expect(copyResult).toHaveText('The browser refused to copy the verdict.');
+
+      await verdict.getByRole('button', { name: 'See the full report', exact: true }).click();
+      await expect(page).toHaveURL(/[?&]tab=reports\b/);
+      const banner = page.getByRole('status', { name: 'Simulation verdict' });
+      await expect(banner.locator('p')).toHaveText('The verdict is in: Aria Chen wins. See it on Watch.');
+      const report = page.getByRole('region', { name: 'Turn-by-turn report' });
+      await expect(report.locator('#turn-6')).toBeAttached();
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      // Reports tails the finished run when it mounts. Wait for that scroll
+      // to reach the end before returning to the top for the picture.
+      await expect.poll(() => report.evaluate(node =>
+        node.scrollHeight - node.clientHeight - node.scrollTop
+      ), { message: 'Reports finishes scrolling to the last turn' }).toBeLessThanOrEqual(1);
+      await report.evaluate(node => node.scrollTo({ top: 0, behavior: 'instant' }));
+      await expect.poll(() => page.getByRole('navigation', { name: 'Report sections' })
+        .getByRole('link', { name: 'Strip', exact: true })
+        .evaluate(link => link.style.color)).toBe('var(--amber)');
+      await captureVerdict(page, 'reports-return-dark');
+      expect(await report.evaluate(node => node.scrollTop), 'Reports capture starts at the top').toBe(0);
+      await banner.getByRole('button', { name: 'See it on Watch', exact: true }).click();
+      await expect(page).toHaveURL(/[?&]tab=sim\b/);
+      await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
+      await expect(outcome(page)).toBeFocused();
+      await verdict.getByRole('button', { name: 'Read all 6 turns at once', exact: true }).click();
+      const back = watch.getByRole('button', { name: 'Back to one turn at a time', exact: true });
+      await expect(back).toBeVisible();
+      await back.click();
+      await expect(outcome(page)).toBeFocused();
+    } finally {
+      await page.request.post('/clear');
+      await context.close();
+    }
+  }
+
+  {
+    // A phone reader holds turn 3 while the verdict arrives (QA 9.4, 9.15).
+    const { page, context, runKey } = await openPair(browser, host, 390, 'dark', visitor++);
+    try {
+      const watch = page.locator('#tabpanel-sim');
+      const line = page.getByRole('slider', { name: 'Run line' });
+      const verdict = verdictRegion(page);
+      for (let turn = 1; turn <= 3; turn++) await releaseTurn(page, runKey, turn);
+      await expect(line).toHaveAttribute('aria-valuenow', '3');
+      await line.locator('[data-run-mark="3"]').click();
+      const heading = watch.locator('#watch-turn-heading');
+      await expect(heading).toBeFocused();
+      for (let turn = 4; turn <= 6; turn++) await releaseTurn(page, runKey, turn);
+      await releaseVerdict(page, runKey, { winner: 'A', winnerName: pairNames[0], scores: winScores, verdictModel: 'gpt-4o-mini', reasoning: judgeReasoning });
+      await expect(watch.getByText('The verdict is in. Press Latest to see it, or keep going and it follows turn 6.', { exact: true })).toBeVisible();
+      await expect(line).toHaveAttribute('aria-valuenow', '3');
+      await expect(heading).toBeFocused();
+      await expect(verdict).toHaveCount(0);
+      const notices = page.getByRole('status', { name: 'Notifications' });
+      await expect(notices.getByText('Simulation complete', { exact: true })).toBeVisible();
+      const noticeBox = (await notices.boundingBox())!;
+      const watchBox = (await watch.boundingBox())!;
+      expect(noticeBox.y, 'finish notices do not cover Watch').toBeGreaterThanOrEqual(watchBox.y + watchBox.height);
+      await captureVerdict(page, 'verdict-held-dark');
+      await watch.getByRole('button', { name: 'Latest', exact: true }).click();
+      await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
+      await expect(outcome(page)).toBeFocused();
+      await expect(verdict.getByRole('heading', { name: 'Aria Chen wins.', exact: true })).toBeVisible();
+      // On a phone the fold stands under Judged by, then the filled key, then the two plain keys under it.
+      const order = await Promise.all([
+        verdict.getByText('Judged by gpt-4o-mini', { exact: true }),
+        verdict.getByRole('button', { name: 'How the judge reasoned' }),
+        verdict.getByRole('button', { name: 'See the full report', exact: true }),
+        verdict.getByRole('button', { name: 'Copy the verdict', exact: true }),
+        verdict.getByRole('button', { name: 'Read all 6 turns at once', exact: true }),
+      ].map(async part => (await part.boundingBox())!));
+      for (let i = 1; i < order.length; i++) {
+        expect(order[i].y, `part ${i} stands under part ${i - 1}`).toBeGreaterThan(order[i - 1].y);
+      }
+      expect(order[2].width, 'See the full report spans the column').toBeGreaterThan(300);
+      expect(order[2].height).toBeGreaterThanOrEqual(48);
+      for (const part of [order[1], order[3], order[4]]) expect(part.height).toBeGreaterThanOrEqual(44);
+      await captureVerdict(page, 'verdict-win-dark');
+      // The replay goes back to turn 1, and the end mark returns to the verdict.
+      await watch.getByRole('button', { name: 'Play from turn 1', exact: true }).click();
+      await expect(line).toHaveAttribute('aria-valuenow', '1');
+      await line.locator('[data-run-mark="end"]').click();
+      await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
+      await expect(outcome(page)).toBeFocused();
+    } finally {
+      await page.request.post('/clear');
+      await context.close();
+    }
+  }
+
+  {
+    // A tie reads both columns of scores with no higher mark on an even row (QA 9.1 at a tie).
+    const { page, context, runKey } = await openPair(browser, host, 390, 'light', visitor++);
+    try {
+      const verdict = verdictRegion(page);
+      const tied = { a: { survival: 7, prosperity: 7, morale: 6, innovation: 8 }, b: { survival: 7, prosperity: 7, morale: 7, innovation: 7 } };
+      for (let turn = 1; turn <= 6; turn++) await releaseTurn(page, runKey, turn);
+      await releaseVerdict(page, runKey, { winner: 'tie', winnerName: 'Tie', scores: tied });
+      await expect(verdict.getByRole('heading', { name: 'A tie.', exact: true })).toBeVisible();
+      await expectScores(verdict, pairNames, tied);
+      await expect(verdict.getByText(/^Judged by/)).toHaveText('Judged by fixture-judge');
+      await captureVerdict(page, 'verdict-tie-light');
+    } finally {
+      await page.request.post('/clear');
+      await context.close();
+    }
+  }
+
+  for (const [phase, width, look] of [['verdict-failed', 1440, 'light'], ['verdict-skipped', 390, 'dark']] as const) {
+    // A failed judgment and a pair with judging turned off each end without a winner (QA 9.5).
+    const { page, context, runKey } = await openPair(browser, host, width, look, visitor++);
+    try {
+      const verdict = verdictRegion(page);
+      for (let turn = 1; turn <= 6; turn++) await releaseTurn(page, runKey, turn);
+      await release(page, runKey, phase);
+      await expect(page.getByRole('slider', { name: 'Run line' })).toHaveAttribute('aria-valuetext', 'Verdict');
+      await expect(verdict.getByRole('heading', { name: 'No verdict came back for this run.', exact: true })).toBeVisible();
+      const figures = verdict.getByRole('table', { name: 'Final figures' });
+      await expect(figures.getByRole('columnheader')).toHaveText(['Final figures', ...pairNames]);
+      const population = figures.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'Population', exact: true }) });
+      const morale = figures.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'Morale', exact: true }) });
+      await expect(population.getByRole('cell')).toHaveText(['14', '15']);
+      await expect(morale.getByRole('cell')).toHaveText(['87%', '87%']);
+      await expect(verdict.getByRole('button', { name: 'See the full report', exact: true })).toBeVisible();
+      await expect(verdict.getByRole('button', { name: 'Copy the verdict' })).toHaveCount(0);
+      await expect(verdict.getByText(/ wins\.$/)).toHaveCount(0);
+      await captureVerdict(page, `${phase}-${look}`);
+      await openTab(page, 'reports');
+      const banner = page.getByRole('status', { name: 'Simulation verdict' });
+      await expect(banner.locator('p')).toHaveText('No verdict came back for this run. See it on Watch.');
+      await expect(page.getByText('Verdict LLM call failed', { exact: false })).toHaveCount(0);
+    } finally {
+      await page.request.post('/clear');
+      await context.close();
+    }
+  }
+});
+
+test('the verdict keeps its run’s fiction note and reads each recorded field on its own', async ({ browser }, info) => {
+  test.setTimeout(360_000);
+  let visitor = 340 + info.retry * 12;
+  for (const [scenario, note, winner, turns] of [
+    ['t2d-glp1-protocol', 'Fiction. Not medical advice.', 'Dr. Marcus Reinhardt', 6],
+    ['corporate-quarterly', 'Fiction. Not financial advice.', 'Priya Kapoor', 12],
+  ] as const) {
+    // QA 9.6: the note stands under the outcome, and stays with the run once the visitor switches scenarios.
+    const { page, context, runKey } = await openPair(browser, host, 1440, 'dark', visitor++, 'reduce', true, false, scenario);
+    try {
+      const verdict = verdictRegion(page);
+      for (let turn = 1; turn <= turns; turn++) await releaseTurn(page, runKey, turn);
+      await releaseVerdict(page, runKey, { winner: 'A', winnerName: winner });
+      const heading = verdict.getByRole('heading', { name: `${winner} wins.`, exact: true });
+      await expect(heading).toBeVisible();
+      const fiction = verdict.getByText(note, { exact: true });
+      await expect(fiction).toBeVisible();
+      expect((await fiction.boundingBox())!.y).toBeGreaterThan((await heading.boundingBox())!.y);
+      await captureVerdict(page, `verdict-${scenario}-dark`);
+      if (scenario !== 't2d-glp1-protocol') continue;
+      let id = '';
+      await expect.poll(async () => {
+        const { sessions } = await (await page.request.get('/sessions')).json() as { sessions: Array<{ id: string; leaderA?: string }> };
+        id = sessions.find(session => session.leaderA === winner)?.id ?? '';
+        return id;
+      }, { timeout: 30_000 }).not.toBe('');
+      expect((await context.request.post('/scenario/switch', { data: { id: 'mars-genesis' } })).ok()).toBe(true);
+      await page.goto(`/sim?replay=${encodeURIComponent(id)}&tab=sim`);
+      await expect(page.getByRole('slider', { name: 'Run line' })).toHaveAttribute('aria-valuetext', 'Verdict', { timeout: 30_000 });
+      await expect(verdict.getByRole('heading', { name: `${winner} wins.`, exact: true })).toBeVisible();
+      await expect(verdict.getByText(note, { exact: true })).toBeVisible();
+    } finally {
+      await page.request.post('/clear');
+      await context.close();
+    }
+  }
+
+  // Saved pairs: each optional field stands or falls on its own.
+  const saved = await browser.newContext({ baseURL: host, viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', deviceScaleFactor: 2 });
+  try {
+    const page = await saved.newPage();
+    await page.goto('/sim?tab=sim');
+    await waitForRunConnection(page);
+    const reject = page.getByRole('button', { name: 'Reject all', exact: true });
+    if (await reject.isVisible()) await reject.click();
+    const verdict = verdictRegion(page);
+    const recorded = (fields: Record<string, unknown>, omit: string[] = []) => {
+      const recording = watchPairReplay(3);
+      const next: Record<string, unknown> = { ...recording.verdict, ...fields };
+      for (const field of omit) delete next[field];
+      return { ...recording, verdict: next };
+    };
+    for (const [decidingTurn, shown] of [[0, null], [1, 'TURN 1'], [3, 'TURN 3'], [4, null], [1.5, null]] as const) {
+      await loadPairRecording(page, recorded({ decidingTurn, reasoning: judgeReasoning }));
+      await expect(verdict.getByText('The reserve supplied the wells through the dust season.', { exact: true })).toBeVisible();
+      await expect(verdict.getByText(/^TURN \d+$/), `deciding turn ${decidingTurn} in a three-turn recording`).toHaveCount(shown ? 1 : 0);
+      if (shown) await expect(verdict.getByText(shown, { exact: true })).toBeVisible();
+    }
+    const olderMedicalFile = {
+      ...recorded({}), scenario: { id: 't2d-glp1-protocol', shortName: 't2d-care', version: '1.0.0' },
+    };
+    await loadPairRecording(page, olderMedicalFile);
+    await expect(verdict.getByText('Fiction. Not medical advice.', { exact: true })).toBeVisible();
+
+    // No reasoning, blank reasoning and no model each leave only their own part out.
+    await loadPairRecording(page, recorded({ verdictModel: 'gpt-4o-mini' }, ['reasoning']));
+    await expect(verdict.getByRole('button', { name: 'How the judge reasoned' })).toHaveCount(0);
+    await expect(verdict.getByText('Judged by gpt-4o-mini', { exact: true })).toBeVisible();
+    await loadPairRecording(page, recorded({ reasoning: '   ' }));
+    await expect(verdict.getByRole('button', { name: 'How the judge reasoned' })).toHaveCount(0);
+    await loadPairRecording(page, recorded({ reasoning: judgeReasoning }, ['verdictModel']));
+    await expect(verdict.getByText(/^Judged by/)).toHaveCount(0);
+    await expect(verdict.getByRole('button', { name: 'How the judge reasoned' })).toBeVisible();
+    // Another saved run with the same winner starts with nothing copied.
+    await answerClipboard(page, 'ok');
+    await verdict.getByRole('button', { name: 'Copy the verdict', exact: true }).click();
+    await expect(verdict.getByRole('status', { name: 'Verdict copy result' })).toHaveText('The verdict was copied as text.');
+    await loadPairRecording(page, recorded({ reasoning: judgeReasoning }, ['verdictModel']));
+    await expect(verdict.getByRole('heading', { name: 'Dietrich Voss wins.', exact: true })).toBeVisible();
+    await expect(verdict.getByRole('status', { name: 'Verdict copy result' })).toHaveText('');
+
+    // QA 9.10: the longest headline the schema takes wraps whole at 320 px; 200% text keeps three columns.
+    const headline = 'Warming winds and widespread wildfires overwhelmed Mars while reserves dwindled.';
+    expect(headline).toHaveLength(80);
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.evaluate(() => localStorage.setItem('paracosm-theme', 'light'));
+    await page.reload();
+    await waitForRunConnection(page);
+    await loadPairRecording(page, recorded({ headline }));
+    const title = verdict.getByText(headline, { exact: true });
+    await expect(title).toBeVisible();
+    const box = (await title.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(320);
+    expect(box.height, 'the headline wraps').toBeGreaterThan(40);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await title.scrollIntoViewIfNeeded();
+    await captureVerdict(page, 'verdict-long-headline-light');
+    await scaleText(page, 2);
+    await settle(page.locator('body'));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    const rows = verdict.getByRole('table', { name: 'Scores' }).getByRole('row');
+    for (let i = 1; i < 5; i++) await expect(rows.nth(i).getByRole('cell')).toHaveCount(2);
+    expect(await verdict.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+  } finally {
+    await saved.close();
+  }
+});
+
+test('the turn and the verdict set each type role in one face, size and weight', async ({ browser }, info) => {
+  test.setTimeout(240_000);
+  const { page, context, runKey } = await openPair(browser, host, 1440, 'dark', 380 + info.retry * 4);
+  try {
+    const watch = page.locator('#tabpanel-sim');
+    const line = page.getByRole('slider', { name: 'Run line' });
+    const seen = new Map<string, Set<string>>();
+    const read = async (state: string) => {
+      for (const width of [390, 1440]) {
+        await page.setViewportSize({ width, height: pictureHeight(width) });
+        await settle(page.locator('body'));
+        const found = await watch.locator('[data-type-role]').evaluateAll(nodes => nodes
+          .filter(node => node.getClientRects().length > 0)
+          .map(node => {
+            const style = getComputedStyle(node);
+            return { role: node.getAttribute('data-type-role')!, type: `${style.fontFamily} | ${style.fontSize} | ${style.fontWeight}` };
+          }));
+        expect(found.length, `${state} at ${width}px`).toBeGreaterThan(0);
+        for (const { role, type } of found) seen.set(role, (seen.get(role) ?? new Set()).add(type));
+        // One hierarchy: the run's heading, then the turn or the outcome, then their sections.
+        const levels = await watch.evaluate(root => Array.from(root.querySelectorAll('h1, h2, h3, h4, h5, h6'))
+          .filter(heading => heading.getClientRects().length > 0)
+          .map(heading => Number(heading.tagName[1])));
+        expect(levels[0], `${state} at ${width}px`).toBe(2);
+        for (let i = 1; i < levels.length; i++) {
+          expect(levels[i] - Math.max(...levels.slice(0, i)), `${state} at ${width}px skips no heading level`).toBeLessThanOrEqual(1);
+        }
+      }
+    };
+    for (let turn = 1; turn <= 3; turn++) await releaseTurn(page, runKey, turn);
+    await expect(line).toHaveAttribute('aria-valuenow', '3');
+    await read('turn 3');
+    await line.locator('[data-run-mark="1"]').click();
+    await expect(line).toHaveAttribute('aria-valuenow', '1');
+    await read('turn 1, three crises');
+    for (let turn = 4; turn <= 6; turn++) await releaseTurn(page, runKey, turn);
+    await releaseVerdict(page, runKey, { winner: 'A', winnerName: pairNames[0], scores: winScores, verdictModel: 'gpt-4o-mini', decidingTurn: 3, reasoning: judgeReasoning });
+    await watch.getByRole('button', { name: 'Latest', exact: true }).click();
+    await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
+    await read('verdict');
+    const roles = [...seen.keys()].sort();
+    expect(roles).toEqual(expect.arrayContaining([
+      'body', 'decision', 'event-title', 'figure', 'headline', 'label', 'leader-name', 'outcome', 'quiet', 'section-heading', 'turn-title',
+    ]));
+    for (const role of roles) {
+      const types = [...seen.get(role)!];
+      expect(types, `${role} has one face, size and weight`).toHaveLength(1);
+      const mono = role === 'label' || role === 'figure';
+      expect(types[0], `${role} face`).toMatch(mono ? /^"?JetBrains Mono/ : /^"?Inter/);
+    }
+  } finally {
+    await page.request.post('/clear');
+    await context.close();
+  }
+});
+
+test('the two colonies show their own people at the selected turn', async ({ browser }, info) => {
+  test.setTimeout(120_000);
+  let visitor = 420 + info.retry * 4;
+  for (const look of looks) {
+    const context = await browser.newContext({
+      baseURL: host,
+      viewport: { width: 1440, height: 900 },
+      deviceScaleFactor: 2,
+      locale: 'en-US',
+      timezoneId: 'UTC',
+      reducedMotion: 'reduce',
+      extraHTTPHeaders: { 'x-real-ip': `198.51.100.${visitor++ - 256}` },
+    });
+    try {
+      await context.addInitScript(theme => localStorage.setItem('paracosm-theme', theme), look);
+      const page = await context.newPage();
+      await page.clock.setFixedTime(captureDate);
+      await page.goto('/sim?tab=quickstart');
+      const reject = page.getByRole('button', { name: 'Reject all', exact: true });
+      if (await reject.isVisible()) await reject.click();
+      const people = page.getByTestId('shared-colony').locator('[data-person]');
+      await expect(people.first()).toBeAttached();
+      const previewNames = await people.allTextContents();
+
+      await pressStart(page);
+      await expect(page).toHaveURL(/[?&]tab=sim\b/);
+      const opening = await page.evaluate(() => new Promise<{
+        startingColony?: {
+          agents: Array<{ agentId: string; name: string; department: string; mood: string }>;
+          population: number;
+          morale: number;
+          rosterDepartments: string[];
+          activeDepartments: string[];
+        };
+      }>((resolve, reject) => {
+        const stream = new EventSource('/events');
+        stream.addEventListener('active_scenario', (event: MessageEvent<string>) => {
+          stream.close();
+          resolve(JSON.parse(event.data));
+        }, { once: true });
+        stream.onerror = () => {
+          stream.close();
+          reject(new Error('Could not read the accepted pair’s opening frame'));
+        };
+      }));
+      const start = opening.startingColony;
+      expect(start).toBeDefined();
+      expect(start!.population).toBe(30);
+      expect(start!.rosterDepartments.length).toBeGreaterThan(start!.activeDepartments.length);
+
+      const watch = page.locator('#tabpanel-sim');
+      const panels = watch.getByTestId('watch-grid-panel');
+      const expectColony = async (place: number, leader: string) => {
+        const panel = panels.nth(place);
+        const spoken = `${leader}'s colony at turn 0: 30 people in ${start!.rosterDepartments.length} departments`;
+        await expect(panel.getByRole('img', { name: new RegExp(spoken) })).toBeVisible();
+        const roster = panel.locator('[data-person]');
+        await expect(roster).toHaveText(start!.agents.map(person => person.name));
+        expect(await roster.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-person'))))
+          .toEqual(start!.agents.map(person => person.agentId));
+        for (const name of previewNames) {
+          const person = start!.agents.find(agent => agent.name === name);
+          expect(person?.mood).toBe('neutral');
+          await expect(panel.getByRole('button', { name: `${person!.name}, ${person!.department}, ${person!.mood}` })).toBeAttached();
+        }
+        await expect(panel.getByText(/30 people in \d+ departments/)).toBeVisible();
+      };
+      await expectColony(0, 'Aria Chen');
+      await expectColony(1, 'Dietrich Voss');
+      await captureVerdict(page, `starting-colony-${look}`);
+      await page.reload();
+      await expectColony(0, 'Aria Chen');
+      await expectColony(1, 'Dietrich Voss');
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expectColony(0, 'Aria Chen');
+      const phonePanel = panels.first();
+      const [header, field] = await Promise.all([
+        phonePanel.getByRole('button', { name: 'Aria Chen', exact: true }).boundingBox(),
+        phonePanel.getByRole('img').boundingBox(),
+      ]);
+      expect(header!.y + header!.height, 'the colony strip precedes its field').toBeLessThanOrEqual(field!.y);
+      await captureVerdict(page, `starting-colony-${look}`);
+      await watch.getByRole('tab', { name: '2 Dietrich Voss' }).click();
+      await expectColony(1, 'Dietrich Voss');
+      await captureVerdict(page, `starting-colony-place-2-${look}`);
+    } finally {
+      await context.request.post('/clear');
+      await context.close();
+    }
+  }
+
+  // The older file has no starting frame. Its recorded turn 1 remains
+  // available without a request for the current scenario’s starting colony.
+  const context = await browser.newContext({ baseURL: host, viewport: { width: 1440, height: 900 } });
+  try {
+    const page = await context.newPage();
+    let reads = 0;
+    await page.route('**/scenario/turn-zero**', async route => {
+      reads++;
+      await route.abort();
+    });
+    await page.goto('/sim?tab=sim');
+    await waitForRunConnection(page);
+    const reject = page.getByRole('button', { name: 'Reject all', exact: true });
+    if (await reject.isVisible()) await reject.click();
+    await loadPairRecording(page, watchPairReplay(6));
+    await page.getByRole('slider', { name: 'Run line' }).press('Home');
+    await expect(page.getByTestId('watch-grid-panel').first().getByRole('img', { name: /Aria Chen.s colony at turn 1/i })).toBeVisible();
+    await expect(page.getByText('The starting colony was not recorded.', { exact: true }).first()).toBeVisible();
+    expect(reads).toBe(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test('the living colonies keep their own frames through replay and Visualization', async ({ browser }) => {
+  test.setTimeout(120_000);
+  for (const look of looks) {
+    const context = await browser.newContext({
+      baseURL: host,
+      viewport: { width: 1440, height: 900 },
+      deviceScaleFactor: 2,
+      reducedMotion: 'reduce',
+    });
+    try {
+      await context.addInitScript(theme => localStorage.setItem('paracosm-theme', theme), look);
+      const page = await context.newPage();
+      await page.clock.setFixedTime(captureDate);
+      await page.goto('/sim?tab=sim');
+      await waitForRunConnection(page);
+      const reject = page.getByRole('button', { name: 'Reject all', exact: true });
+      if (await reject.isVisible()) await reject.click();
+      await loadPairRecording(page, watchPairReplay(6, false, 400));
+      const watch = page.locator('#tabpanel-sim');
+      const panels = watch.getByTestId('watch-grid-panel');
+      const line = watch.getByRole('slider', { name: 'Run line' });
+      const a = panels.nth(0);
+      const b = panels.nth(1);
+      const colony = (panel: Locator, turn: number) =>
+        panel.getByRole('img', { name: new RegExp(`colony at turn ${turn}:`) });
+      await expect(colony(a, 6)).toBeVisible();
+      await expect(colony(b, 6)).toBeVisible();
+      const [aEnd, bEnd] = await Promise.all([a.boundingBox(), b.boundingBox()]);
+      expect(aEnd!.height).toBeCloseTo(300, 0);
+      expect(bEnd!.height).toBeCloseTo(300, 0);
+      expect(bEnd!.y).toBeGreaterThanOrEqual(aEnd!.y + aEnd!.height);
+      await captureVerdict(page, `colonies-final-${look}`);
+
+      await line.press('Home');
+      await line.press('ArrowRight');
+      await line.press('ArrowRight');
+      await expect(colony(a, 3)).toBeVisible();
+      await expect(colony(b, 3)).toBeVisible();
+      expect(await a.locator('[data-standing=true]').count()).toBeLessThanOrEqual(3);
+      expect(await b.locator('[data-standing=true]').count()).toBeLessThanOrEqual(3);
+      await expect(a.locator('[data-person]').first()).toContainText('North');
+      await expect(b.locator('[data-person]').first()).toContainText('South');
+      const first = b.locator('[data-person][tabindex="0"]');
+      await first.focus();
+      await first.press('ArrowRight');
+      const focusedRing = b.locator('[data-person]:focus');
+      await expect(focusedRing).toHaveCount(1);
+      const id = await focusedRing.getAttribute('data-person');
+      await focusedRing.press('Enter');
+      await page.keyboard.press('Escape');
+      await expect(b.locator(`[data-person="${id}"]`)).toBeFocused();
+
+      await page.setViewportSize({ width: 390, height: 844 });
+      const switcher = watch.getByRole('tablist', { name: 'Shown colony' });
+      await switcher.getByRole('tab', { name: '2 Dietrich Voss' }).click();
+      await expect(colony(b, 3)).toBeVisible();
+      await expect(a).toBeHidden();
+      const image = colony(b, 3);
+      await image.scrollIntoViewIfNeeded();
+      const point = (await image.boundingBox())!;
+      await page.mouse.click(point.x + 120, point.y + 90);
+      const nearby = b.getByRole('group', { name: '8 people near here' });
+      await expect(nearby.getByRole('button')).toHaveCount(8);
+      await nearby.getByRole('button').first().click();
+      await page.keyboard.press('Escape');
+
+      const link = watch.getByRole('link', { name: 'See this colony in Viz' });
+      await expect(link).toHaveCSS('font-size', '15px');
+      await link.click();
+      await expect(page).toHaveURL(/[?&]tab=viz\b/);
+      await expect(page.locator('#tabpanel-viz').getByRole('img', { name: /^Dietrich Voss colony, turn 3/ })).toBeVisible();
+      await openTab(page, 'sim');
+      await expect(colony(b, 3)).toBeVisible();
+      await expect(page).toHaveURL(/[?&]watchPlace=2\b/);
+      await line.press('End');
+      await expect(colony(b, 6)).toBeVisible();
+      await captureVerdict(page, `colonies-final-place-2-${look}`);
+    } finally {
+      await context.close();
+    }
+  }
+});
+
+test('one colony retries its missing roster and keeps the other colony readable', async ({ browser }, info) => {
+  test.setTimeout(120_000);
+  let visitor = 460 + 4 * info.retry;
+  for (const look of looks) {
+    for (const width of [390, 1440]) {
+      const { page, context, runKey } = await openPair(browser, host, width, look, visitor++);
+      try {
+        const watch = page.locator('#tabpanel-sim');
+        const [first, second] = [0, 1].map(index => watch.getByTestId('watch-grid-panel').nth(index));
+        const firstTurn = first.getByRole('img', { name: /Aria Chen.s colony at turn 1/i });
+        const secondTurn = second.getByRole('img', { name: /Dietrich Voss.s colony at turn 1/i });
+        await expect(first.getByRole('img', { name: /at turn 0/ })).toBeVisible();
+        if (width === 1440) {
+          await first.locator('..').getByRole('link', { name: 'See this colony in Viz' }).click();
+          const viz = page.locator('#tabpanel-viz');
+          await expect(viz.getByRole('img', { name: /Aria Chen colony, turn 0/ })).toBeVisible();
+          await expect(viz.getByText('Awaiting first turn snapshot.', { exact: true })).toBeVisible();
+          await openTab(page, 'sim');
+        }
+        await release(page, runKey, 'crisis');
+        await release(page, runKey, 'departments');
+        await release(page, runKey, 'decisions-hold-second-colony');
+        await expect(firstTurn).toBeVisible();
+        if (width < 600) await watch.getByRole('tab', { name: '2 Dietrich Voss' }).click();
+        const failure = watch.getByText('This colony could not be drawn.', { exact: true });
+        await expect(failure).toBeVisible();
+        await expect(failure.locator('..').locator('[data-mark="broken-link"]')).toBeVisible();
+        await watch.getByRole('button', { name: 'Try again', exact: true }).click();
+        await expect(secondTurn).toBeVisible();
+        await expect(failure).toHaveCount(0);
+        await context.setOffline(true);
+        await expect(secondTurn).toBeVisible();
+        if (width < 600) await watch.getByRole('tab', { name: '1 Aria Chen' }).click();
+        await expect(firstTurn).toBeVisible();
+      } finally {
+        await context.setOffline(false);
+        await page.request.post('/clear');
+        await context.close();
       }
     }
   }
 });
+
+async function releaseFigureReadings(
+  page: Page, runKey: string, turn: number, readings: Array<Record<string, number> | null>,
+) {
+  const response = await page.request.post('/__watch_frames', {
+    params: { runKey, phase: 'figures', turn, readings: JSON.stringify(readings) },
+  });
+  expect(response.status()).toBe(204);
+}
+
+test('the scenario figures compare both recorded histories', async ({ browser }, info) => {
+  test.setTimeout(180_000);
+  for (const [index, look] of looks.entries()) {
+    const { page, context, runKey } = await openPair(browser, host, 390, look, 480 + index + info.retry * 2, 'reduce', false, true);
+    const line = page.getByRole('slider', { name: 'Run line' });
+    const first = (turn: number) => page.getByRole('list', { name: `Aria Chen’s figures at turn ${turn}` });
+    const figure = (turn: number, id: string) => first(turn).locator(`[data-figure="${id}"]`);
+    try {
+      await expect(figure(0, 'population')).toContainText('at the start');
+      const readings = (population: number, morale: number, power?: number) => ({
+        population, morale, foodMonthsReserve: 24.9, infrastructureModules: 7, scienceOutput: 0,
+        ...(power === undefined ? {} : { powerKw: power }),
+      });
+      await releaseFigureReadings(page, runKey, 1, [readings(30, .70, 400), readings(30, .70, 400)]);
+      await releaseFigureReadings(page, runKey, 2, [readings(31, .72), readings(31, .69, 410)]);
+      await releaseFigureReadings(page, runKey, 3, [readings(29, .71), null]);
+      await expect(line).toHaveAttribute('aria-valuenow', '3');
+      await expect(figure(3, 'population')).toContainText('29');
+      // Dietrich Voss's turn 3 has not come: his turn 2 reading stands,
+      // marked with its turn, and nothing says the run left the figure out.
+      await expect(figure(3, 'population')).toContainText('Dietrich Voss: 31 at turn 2');
+      await expect(figure(3, 'population')).not.toContainText('This run did not send');
+      await page.getByRole('tab', { name: /Dietrich Voss/ }).click();
+      const lagging = page.getByRole('list', { name: 'Dietrich Voss’s figures at turn 3' }).locator('[data-figure="population"]');
+      await expect(lagging).toContainText('31');
+      await expect(lagging).toContainText('at turn 2');
+      await expect(lagging).toContainText('Aria Chen: 29');
+      await page.getByRole('tab', { name: /Aria Chen/ }).click();
+      await expect(figure(3, 'population')).toBeVisible();
+      await releaseFigureReadings(page, runKey, 3, [null, readings(31, .69)]);
+      await releaseFigureReadings(page, runKey, 4, [readings(28, .75, 410), readings(31, .68, 410)]);
+      await expect(first(4).getByRole('listitem')).toHaveCount(6);
+      await expect(figure(4, 'population')).toContainText('28');
+      await expect(figure(4, 'population')).toContainText('down 1');
+      await expect(figure(4, 'morale')).toContainText('75%');
+      await expect(figure(4, 'morale')).toContainText('up 4\u00a0points');
+      await expect(figure(4, 'foodMonthsReserve')).toContainText('24.9\u00a0months');
+      await expect(figure(4, 'scienceOutput')).toContainText('0');
+      await expect(figure(4, 'scienceOutput').getByText('higher', { exact: true })).toHaveCount(0);
+      await expect(figure(4, 'powerKw')).toContainText('up 10');
+      await expect(figure(4, 'powerKw').locator('[data-chart-line="1"]')).toHaveAttribute('data-turns', '0 1 | 4');
+      const morale = figure(4, 'morale').getByRole('img', {
+        name: /Morale by turn: 1 Aria Chen .*70, 72, 71, 75; 2 Dietrich Voss .*70, 69, 69, 68/,
+      });
+      await expect(morale).toBeVisible();
+      await expect(morale.locator('[data-chart-line="1"]')).toHaveAttribute('data-pattern', 'solid');
+      await expect(morale.locator('[data-chart-line="2"]')).toHaveAttribute('data-pattern', 'dashed');
+      await page.getByRole('tab', { name: /Dietrich Voss/ }).click();
+      const other = page.getByRole('list', { name: 'Dietrich Voss’s figures at turn 4' });
+      await expect(other.locator('[data-figure="morale"]')).toContainText('Aria Chen: 75%');
+      await expect(other.locator('[data-chart-line="2"]').first()).toHaveAttribute('data-pattern', 'solid');
+      await expect(other.locator('[data-chart-line="1"]').first()).toHaveAttribute('data-pattern', 'dashed');
+      await context.setOffline(true);
+      await line.locator('[data-run-mark="3"]').click();
+      await expect(other).toHaveCount(0);
+      await expect(page.getByText('This run did not send Power.', { exact: true })).toBeVisible();
+      await context.setOffline(false);
+
+      const tabs = page.getByRole('tablist', { name: 'Chart a figure' });
+      for (const width of [320, 600, 1100, 1440]) {
+        await page.setViewportSize({ width, height: pictureHeight(width) });
+        await expect(tabs).toHaveCount(width < 600 ? 0 : 1);
+        await expectReleaseLayout(page, width);
+      }
+      const moraleTab = tabs.getByRole('tab', { name: /^Morale,/ });
+      const chart = page.getByRole('img', { name: /by turn:/ });
+      const endpoint = chart.getByText('Dietrich Voss', { exact: true });
+      expect(await endpoint.evaluate(node => {
+        const name = node.firstChild!;
+        const firstName = document.createRange();
+        firstName.setStart(name, 0);
+        firstName.setEnd(name, 'Dietrich'.length);
+        return firstName.getClientRects().length;
+      })).toBe(1);
+      const pairedRows = page.getByTestId('pair-figures').getByRole('listitem');
+      await expect(pairedRows).toHaveCount(12);
+      const position = (row: Locator) => row.evaluate(node => {
+        const bounds = node.getBoundingClientRect();
+        return { y: bounds.y, height: bounds.height };
+      });
+      for (let row = 0; row < 6; row++) {
+        expect(await position(pairedRows.nth(row))).toEqual(await position(pairedRows.nth(row + 6)));
+      }
+      expect((await position(pairedRows.nth(0))).height).toBeLessThan((await position(pairedRows.nth(3))).height);
+      await expect(tabs).toHaveAccessibleName('Chart a figure');
+      await moraleTab.press('End');
+      const scienceTab = tabs.getByRole('tab', { name: /^Science,/ });
+      await expect(scienceTab).toBeFocused();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(tabs).toHaveCount(0);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await expect(scienceTab).toHaveAttribute('aria-selected', 'true');
+      await expect.poll(() => scienceTab.evaluate(tab => {
+        const bounds = tab.getBoundingClientRect();
+        const row = tab.parentElement!.getBoundingClientRect();
+        return bounds.left >= row.left && bounds.right <= row.right;
+      })).toBe(true);
+      const scrollKeys = page.getByTestId('pair-figures').getByRole('button', { name: /^Show (previous|next) figures$/ });
+      await expect(scrollKeys).toHaveCount(2);
+      const scrollEdges = (await measureGlyphs(page, page.getByTestId('pair-figures')))
+        .filter(glyph => glyph.selector.startsWith('edge ') && /Show (previous|next) figures/.test(glyph.selector));
+      expect(scrollEdges).toHaveLength(2);
+      for (const edge of scrollEdges) expect(edge.ratio).toBeGreaterThanOrEqual(FIGURES.glyphRatio);
+      await moraleTab.click();
+      await expect(moraleTab).toHaveAttribute('aria-selected', 'true');
+      await moraleTab.press('ArrowRight');
+      await expect(tabs.getByRole('tab', { name: /^Food Reserve,/ })).toBeFocused();
+      await expect(page.getByRole('img', { name: /^Food Reserve by turn:/ })).toBeVisible();
+      await line.locator('[data-run-mark="1"]').click();
+      await expect(page.getByRole('img', { name: /^Food Reserve by turn:/ })).toBeVisible();
+      await expect(figure(1, 'population')).toContainText('30');
+      await page.setViewportSize({ width: 320, height: 844 });
+      await expect(tabs).toHaveCount(0);
+      if (look === 'light') await scaleText(page, 2);
+      await expectReleaseLayout(page, 320);
+    } finally {
+      await context.setOffline(false);
+      await page.request.post('/clear');
+      await context.close();
+    }
+  }
+});
+
+test('a pair restored from this browser keeps its starting colony, fiction note and figures', async ({ browser }, info) => {
+  test.setTimeout(240_000);
+  const note = 'Fiction. Not medical advice.';
+  const { page, context, runKey } = await openPair(browser, host, 1440, 'light', 700 + info.retry, 'reduce', true, false, 't2d-glp1-protocol');
+  const line = page.getByRole('slider', { name: 'Run line' });
+  const verdict = verdictRegion(page);
+  const colony = page.locator('#tabpanel-sim').getByTestId('watch-grid-panel').first()
+    .getByRole('img', { name: /colony at turn 1/ });
+  const firstFigures = page.getByTestId('pair-figures').getByRole('list').first();
+  const chartLine = page.getByTestId('pair-figures').locator('[data-chart-line="1"]').first();
+  // Watch at the verdict and at turn 1, as the run ended and as it comes back:
+  // turn 1 stands on the starting colony, and each figure's line starts at turn 0.
+  const watchOfRun = async () => {
+    await line.press('End');
+    await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
+    await expect(verdict.getByText(note, { exact: true })).toBeVisible();
+    await line.press('Home');
+    await expect(line).toHaveAttribute('aria-valuenow', '1');
+    await expect(colony).toBeVisible();
+    await expect(page.getByText('The starting colony was not recorded.', { exact: true })).toHaveCount(0);
+    await expect(chartLine).toHaveAttribute('data-turns', /^0\b/);
+    return { colony: await colony.getAttribute('aria-label'), figures: await firstFigures.innerText() };
+  };
+  try {
+    for (let turn = 1; turn <= 6; turn++) await releaseTurn(page, runKey, turn);
+    await releaseVerdict(page, runKey, { winner: 'A', winnerName: 'Dr. Marcus Reinhardt' });
+    await expect(verdict.getByRole('heading', { name: 'Dr. Marcus Reinhardt wins.', exact: true })).toBeVisible();
+    await expect.poll(() => page.evaluate(() =>
+      (JSON.parse(localStorage.getItem('paracosm-local-history-v2') ?? '[]') as unknown[]).length)).toBeGreaterThan(0);
+    const ended = await watchOfRun();
+    // The server forgets the run: the copy kept in this browser is all that is left.
+    await page.request.post('/clear');
+    await page.goto('/sim?tab=library');
+    page.on('dialog', dialog => void dialog.accept());
+    await page.getByRole('region', { name: 'Kept in this browser' })
+      .getByRole('button', { name: 'Restore', exact: true }).first().click();
+    await expect(page).toHaveURL(/[?&]tab=sim\b/);
+    expect(await watchOfRun()).toEqual(ended);
+  } finally {
+    await page.request.post('/clear');
+    await context.close();
+  }
+});
+
+test('Watch uses its run’s bundled, compiled and extended scenario headers', async ({ browser }, info) => {
+  test.setTimeout(240_000);
+  const cases = [
+    ['mars-genesis', 'mars'], ['lunar-outpost', 'lunar'], ['deep-ocean-station', 'submarine'],
+    ['corporate-quarterly', 'corporate-quarterly'], ['atlas-lab', 'atlas-lab'],
+    ['dual-superintelligence-council', 'dual-superintelligence-council'], ['t2d-glp1-protocol', 't2d-glp1-protocol'],
+    ['watch-compiled-figures', ''], ['watch-eight-figures', ''],
+  ] as const;
+  for (const [index, [id, file]] of cases.entries()) {
+    const { page, context, runKey } = await openPair(browser, host, 1440, 'dark', 430 + index + info.retry * 12, 'reduce', true, false, id);
+    try {
+      const payload = await (await page.request.get('/scenario')).json();
+      const headers = payload.ui.headerMetrics as Array<{ id: string; format: string; max?: number; initial?: number; label?: string; unit?: string }>;
+      expect(headers).toHaveLength(id === 'watch-compiled-figures' ? 4 : id === 'watch-eight-figures' ? 8 : 6);
+      if (file) {
+        const source = JSON.parse(await readFile(new URL(`../../scenarios/${file}.json`, import.meta.url), 'utf8'));
+        expect(headers.map(({ id: metricId, label, unit }) => [metricId, label, unit]))
+          .toEqual(source.ui.headerMetrics.map(({ id: metricId }: { id: string }) =>
+            [metricId, source.world.metrics[metricId]?.label, source.world.metrics[metricId]?.unit]));
+      }
+      const values = Object.fromEntries(headers.map((metric, index) => [
+        metric.id, metric.format !== 'percent' ? index + 1 : (metric.max ?? metric.initial ?? 1) <= 1 ? .75 : 72,
+      ]));
+      await releaseFigureReadings(page, runKey, 1, [values, values]);
+      const lists = page.getByRole('list', { name: /figures at turn 1/ });
+      const rows = lists.first().getByRole('listitem');
+      await expect(rows).toHaveCount(Math.min(headers.length, 6));
+      for (const [i, metric] of headers.slice(0, 6).entries()) {
+        const value = values[metric.id];
+        const text = metric.format === 'percent'
+          ? `${value === .75 ? 75 : 72}%`
+          : `${value}${metric.unit === '%' ? '%' : metric.unit ? `\u00a0${metric.unit}` : ''}`;
+        await expect(rows.nth(i)).toHaveAttribute('data-figure', metric.id);
+        await expect(rows.nth(i).getByText(text, { exact: true })).toBeVisible();
+      }
+      if (id === 'watch-eight-figures') {
+        const reports = page.getByRole('link', { name: '2 more in Reports' });
+        await expect(reports).toBeVisible();
+        await reports.click();
+        await expect(page).toHaveURL(/[?&]tab=reports\b/);
+      }
+    } finally {
+      await page.request.post('/clear');
+      await context.close();
+    }
+  }
+});
+
+for (const [lookIndex, look] of looks.entries()) {
+  for (const [widthIndex, width] of pictureWidths.entries()) {
+    test(`captures paired figures at ${width}px in ${look}`, async ({ browser }, info) => {
+      test.skip(!process.env.WATCH_PAIR_B_PICTURES, 'The matched pair figures are captured on the pair comparison branch.');
+      test.setTimeout(140_000);
+      let visitor = 513 + lookIndex * 16 + widthIndex * 8 + info.retry * 2;
+      for (const side of ['before', 'after'] as const) {
+        const before = side === 'before';
+        const { page, context, runKey } = await openPair(browser, before ? base : host, width, look, visitor++, 'reduce', false, true);
+        try {
+          await paintTurn3(page, runKey, before);
+          await expect(page.getByRole('slider', { name: 'Run line' })).toHaveAttribute('aria-valuenow', '3');
+          const figures = before ? page.getByRole('region', { name: 'Leader statistics' }) : page.getByTestId('pair-figures');
+          await expect(figures).toBeVisible();
+          const watching = page.locator('#tabpanel-sim');
+          await captureVerdict(page, `watch-playing-${look}`, side);
+          if (width === 390) {
+            const colonyKey = before
+              ? page.getByRole('group', { name: 'Shown colony' }).getByRole('button', { name: /Dietrich Voss/ })
+              : page.getByRole('tablist', { name: 'Shown colony' }).getByRole('tab', { name: /Dietrich Voss/ });
+            await colonyKey.click();
+            const colony = watching.getByTestId('watch-grid-panel').filter({ visible: true });
+            await expect(colony).toHaveAttribute('data-place', '2');
+            await captureVerdict(page, `watch-playing-place-2-${look}`, side, colony);
+          }
+          const subject = !before && width >= 600
+            ? figures.getByRole('img', { name: /by turn:/ })
+            : figures;
+          await expect(subject).toBeVisible();
+          await captureVerdict(page, `watch-figures-${look}`, side, subject);
+          for (let turn = 4; turn <= 6; turn++) await releaseTurn(page, runKey, turn);
+          await releaseVerdict(page, runKey, {
+            winner: 'A', winnerName: pairNames[0], scores: winScores, decidingTurn: 3, reasoning: judgeReasoning,
+          });
+          if (!before) await waitForVerdictNotices(page);
+          const outcome = before
+            ? watching.getByText('Stored water protected the colony.', { exact: true }).first()
+            : watching.getByRole('heading', { name: 'Aria Chen wins.', exact: true });
+          await expect(outcome).toBeVisible();
+          await captureVerdict(page, `watch-verdict-${look}`, side, outcome);
+        } finally {
+          await page.request.post('/clear');
+          await context.close();
+        }
+      }
+    });
+  }
+}
+
+for (const [index, look] of looks.entries()) {
+  test(`the pair release keeps the verdict, figures and Reports return readable in ${look}`, async ({ browser }, info) => {
+    test.setTimeout(240_000);
+    const { page, context, runKey } = await openPair(browser, host, 390, look, 610 + index * 8 + info.retry, 'reduce', false, true);
+    try {
+      const watch = page.locator('#tabpanel-sim');
+      const line = page.getByRole('slider', { name: 'Run line' });
+      const tabs = watch.getByRole('tablist', { name: 'Chart a figure' });
+      const verdict = verdictRegion(page);
+      const reason = verdict.getByRole('button', { name: 'How the judge reasoned' });
+      const report = verdict.getByRole('button', { name: 'See the full report' });
+      const banner = page.getByRole('status', { name: 'Simulation verdict' });
+      const measure = async (state: string, root = page.locator('body')) => {
+        for (const width of widths) {
+          await page.setViewportSize({ width, height: pictureHeight(width) });
+          if (state !== 'Reports' && state !== 'starting colony') await expect(tabs).toHaveCount(width < 600 ? 0 : 1);
+          await settle(root);
+          await expectReleaseLayout(page, width);
+          if (measuredWidths.has(width)) await expectReleaseWords(page, `${look}, ${width}px, ${state}`, root);
+        }
+      };
+      const countComposition = async (state: string) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await settle(page.locator('body'));
+        const composition = await firstScreen(page, page.locator('body'));
+        await info.attach(`${state}-390-${look}-composition`, {
+          contentType: 'application/json',
+          body: JSON.stringify(composition, null, 2),
+        });
+      };
+
+      await expect(watch.getByRole('img', { name: /colony at turn 0:/ }).filter({ visible: true })).toHaveCount(1);
+      await measure('starting colony');
+      await paintTurn3(page, runKey);
+      await expect(line).toHaveAttribute('aria-valuenow', '3');
+      await countComposition('playing');
+      await measure('turn 3');
+      await tabs.getByRole('tab', { name: /^Morale,/ }).press('Enter');
+      await expect(watch.getByRole('img', { name: /^Morale by turn:/ })).toBeVisible();
+      for (const turn of [4, 5, 6]) await releaseTurn(page, runKey, turn);
+      await expect(line).toHaveAttribute('aria-valuenow', '6');
+      await measure('last turn');
+      await releaseVerdict(page, runKey, {
+        winner: 'A', winnerName: pairNames[0], scores: winScores, verdictModel: 'gpt-4o-mini',
+        decidingTurn: 3, reasoning: judgeReasoning,
+      });
+      await waitForVerdictNotices(page);
+      await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
+      await expect(reason).toHaveAttribute('aria-expanded', 'false');
+      await countComposition('verdict');
+      const places = verdict.getByRole('tablist', { name: 'Shown colony' });
+      await places.getByRole('tab', { name: /Dietrich Voss/ }).click();
+      await expect(verdict.getByTestId('watch-grid-panel').filter({ visible: true })).toHaveAttribute('data-place', '2');
+      await expectReleaseGrid(page);
+      await reason.press('Enter');
+      await expect(reason).toBeFocused();
+      await expect(reason).toHaveAttribute('aria-expanded', 'true');
+      await measure('verdict with reasoning');
+      expect.soft(await axeFindings(page, 'body')).toEqual([]);
+
+      await report.press('Enter');
+      await expect(page).toHaveURL(/[?&]tab=reports\b/);
+      await expect(banner).toBeVisible();
+      const returnKey = banner.getByRole('button', { name: 'See it on Watch', exact: true });
+      await expect.soft(returnKey).toHaveCSS('font-size', `${FIGURES.otherPx}px`);
+      await measure('Reports', banner);
+      await returnKey.press('Enter');
+      await expect(page.locator('#watch-verdict-outcome')).toBeFocused();
+      await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
+      await page.setViewportSize({ width: 320, height: 844 });
+      await expect(tabs).toHaveCount(0);
+      await scaleText(page, 2);
+      await page.addStyleTag({ content: '#tabpanel-sim, #tabpanel-sim * { line-height: 1.5 !important; letter-spacing: .12em !important; word-spacing: .16em !important; }' });
+      await expectReleaseLayout(page, 320);
+      await expect(report).toBeVisible();
+    } finally {
+      await page.request.post('/clear');
+      await context.close();
+    }
+  });
+}

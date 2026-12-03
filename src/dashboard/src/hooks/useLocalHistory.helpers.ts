@@ -7,7 +7,7 @@
  */
 import { RunProvenanceSchema } from '../../../engine/schema/primitives.js';
 import type { RunProvenance } from '../../../engine/schema/index.js';
-import type { SimEvent } from './useSSE';
+import type { RunFacts, SimEvent } from './useSSE';
 
 /** Single localStorage key shared across scenarios. v2 bump (0.8.0)
  * orphans entries written under the v0.7 schema where the summary
@@ -49,6 +49,13 @@ export interface LocalHistoryEntry {
   /** End-of-sim verdict payload when present. */
   verdict?: Record<string, unknown> | null;
   provenance?: RunProvenance;
+  /**
+   * The run's facts from its first frame (scenario, fiction note, starting
+   * colony, figure definitions). The saved events leave that frame out, so
+   * a restore reads them here. Entries saved before this field restore
+   * without them.
+   */
+  runFacts?: RunFacts;
   /** Scenario short-name so the UI can filter cross-scenario. */
   scenarioShortName: string;
   /** Cached summary — recompute would re-scan every render otherwise. */

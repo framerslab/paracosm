@@ -1593,7 +1593,8 @@ test('eventBuffer is bounded by PARACOSM_EVENT_BUFFER_MAX (FIFO drop on overflow
     }
     await reader.cancel();
 
-    const simEventCount = (buf.match(/event:\s*sim\b/g) ?? []).length;
+    const simFrames = buf.split('\n\n').filter(frame => frame.startsWith('event: sim\n'));
+    const simEventCount = simFrames.length;
     // Hysteresis: trim fires when len > ceil(cap * 1.1) and drops back
     // to cap. With cap=5 the buffer oscillates between 5 and 6 in
     // steady state, so the upper bound on observed events is 6 (the
@@ -1606,16 +1607,11 @@ test('eventBuffer is bounded by PARACOSM_EVENT_BUFFER_MAX (FIFO drop on overflow
       `bounded buffer should replay <=${trimThreshold} sim events; saw ${simEventCount}\nbuf head: ${buf.slice(0, 400)}`,
     );
     assert.ok(simEventCount < 50, 'cap should have dropped the bulk of the broadcast events');
-    // The most recent events survived; the earliest got dropped.
-    // Asserting on turn 49 (the very last broadcast) confirms FIFO
-    // direction: oldest dropped, newest kept.
-    assert.ok(buf.includes('"turn":49'), `last-broadcast event missing from replay\nbuf head: ${buf.slice(0, 400)}`);
-    // Regex with a word-boundary so we match "turn":0 regardless of
-    // what follows ("turn":0,, "turn":0}, "turn":0\n) while still
-    // rejecting "turn":0 as a prefix of larger numbers (e.g. "turn":01
-    // would never match — JSON.stringify of integers has no leading
-    // zeros, but the boundary keeps the assertion robust).
-    assert.ok(!/\"turn\":0\b/.test(buf), `oldest event should have been trimmed\nbuf head: ${buf.slice(0, 400)}`);
+    // Turn zero in active_scenario is the starting roster, outside the
+    // rolling series. Check the FIFO direction in the simulated events.
+    const turns = simFrames.map(frame => JSON.parse(frame.split('\ndata: ')[1]).data.turn);
+    assert.ok(turns.includes(49), 'last-broadcast event missing from replay');
+    assert.ok(!turns.includes(0), 'oldest simulated event should have been trimmed');
   } finally {
     server.close();
     await once(server, 'close');

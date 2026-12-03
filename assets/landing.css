@@ -2668,18 +2668,42 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
 .lp-closing-who p { margin: 0; }
 
 /* -------------------------------------------------------------- the foot */
-footer { padding: 40px var(--lp-pad) 32px; }
+/* A compact foot. Each group's links flow side by side on shared rows, 16 px
+   apart; an item of a group's list is a run of links that keeps together, so
+   no link stands alone on a row. A row is 28 px on a fine pointer and a 44 px
+   target under a coarse one; the social keys are 44 px targets everywhere.
+   Under 768 px each heading starts its group's first row; from 768 px two
+   groups stand side by side, and from 1,280 px all four under their headings.
+   From 768 px the tagline and the copyright line share the bottom row. */
+footer { --ft-row: 28px; padding: 20px var(--lp-pad); }
+@media (pointer: coarse) { footer { --ft-row: 44px; } }
+@media (min-width: 768px) { footer { padding: 24px var(--lp-pad) 20px; } }
 /* The old light look gave the foot a darker ground; the foot reads on the page's own. */
 .light footer { background: var(--lp-ground); border-top-color: var(--lp-rule); }
-.ft-inner { max-width: var(--lp-column); margin: 0 auto; display: grid; gap: 24px; justify-content: stretch; }
-.ft-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 16px; font-size: inherit; }
-@media (min-width: 600px) { .ft-links { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.ft-name { margin: 0 0 4px; font: 600 var(--lp-read)/1.4 var(--sans); color: var(--lp-ink); }
-.ft-group ul { display: grid; }
+.ft-inner { max-width: var(--lp-column); margin: 0 auto; display: grid; gap: 12px; justify-content: stretch; }
+.ft-links { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; font-size: inherit; }
+@media (min-width: 768px) {
+  .ft-inner { grid-template-columns: minmax(0, 1fr) auto; gap: 16px 24px; align-items: end; }
+  .ft-links { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 24px; }
+}
+/* Each column is as wide as its longest run of links needs. */
+@media (min-width: 1280px) {
+  .ft-links { grid-template-columns: minmax(0, 36fr) minmax(0, 22fr) minmax(0, 28fr) minmax(0, 27fr); gap: 0 24px; }
+}
+.ft-group { display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; min-width: 0; }
+.ft-name { margin: 0; font: 600 var(--lp-read)/1.4 var(--sans); color: var(--lp-ink); }
+/* Under 1,280 px the runs flow in the heading's row; from 1,280 px under it. */
+.ft-list { display: contents; }
+.ft-list > li { display: flex; flex-wrap: wrap; column-gap: 16px; min-width: 0; }
+@media (min-width: 1280px) {
+  .ft-group { display: block; }
+  .ft-list { display: flex; flex-wrap: wrap; column-gap: 16px; }
+}
 .ft-group a, .ft-group button {
   display: flex;
   align-items: center;
-  min-height: 44px;
+  min-height: var(--ft-row);
+  min-width: var(--ft-row);
   padding: 0;
   background: none;
   border: 0;
@@ -2692,15 +2716,21 @@ footer { padding: 40px var(--lp-pad) 32px; }
   cursor: pointer;
 }
 .ft-group button[hidden] { display: none; }
-/* Two short links share one row of a group, each a 44 px target, 16 px apart. */
-.ft-group .ft-pair { display: flex; flex-wrap: wrap; column-gap: 16px; }
-.ft-pair a { min-width: 44px; }
 /* The consent sheet loads after this one and sizes its control at max(14px, 1em);
    in the foot it reads at the links' 15 px. */
 .ft-group button[data-consent-open] { font-size: var(--lp-small); line-height: 1.35; }
 .ft-group a:hover, .ft-group button:hover { color: var(--lp-ink); text-decoration-thickness: 2px; }
+/* Frame.dev's social keys: one row of marks in the text's colour, each a 44 px target. */
+.ft-social { display: flex; flex: 0 0 100%; gap: 8px; margin-top: 4px; }
+.ft-group .ft-social a { justify-content: center; width: 44px; height: 44px; min-width: 44px; min-height: 44px; border-radius: 6px; text-decoration: none; }
+.ft-group .ft-social a:hover { background: color-mix(in srgb, var(--lp-ink) 12%, transparent); }
+.ft-mark { display: block; width: 20px; height: 20px; }
 .ft-tagline { max-width: 64ch; font: 400 var(--lp-read)/1.55 var(--sans); color: var(--lp-ink); text-align: left; }
 .ft-copy { font: 400 var(--lp-small)/1.4 var(--mono); color: var(--lp-quiet); }
+@media (min-width: 768px) {
+  .ft-tagline { max-width: 72ch; }
+  .ft-copy { justify-self: end; text-align: right; white-space: nowrap; }
+}
 .ft-word { font-weight: 600; letter-spacing: 0.08em; }
 .ft-cosm { color: inherit; }
 

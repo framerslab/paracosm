@@ -375,7 +375,8 @@ test('a replayed result frame omits outputPath and keeps the saved frame unchang
     assert.equal(data.artifact.scenarioExtensions.outputPath, undefined);
     assert.deepEqual(data.artifact.scenarioExtensions.kernelSnapshotsPerTurn, [{ turn: 1 }]);
     assert.equal(data.leader, 'a');
-    assert.ok(text.endsWith(other));
+    // The saved frame goes out as it was saved, then the replay's end.
+    assert.ok(text.endsWith(`${other}event: replay_done\ndata: {}\n\n`));
     assert.doesNotMatch(text, /saved-output\.json/);
   });
   assert.equal(events[0].sse, result);

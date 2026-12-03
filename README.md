@@ -310,10 +310,15 @@ colony's own grid. Use the colony switch to compare the two sides on a phone.
 Press **Pause** to hold the turn and its grids while the simulation continues.
 Use the run line or step keys to read turns that have arrived. **Speed** sets
 the reading pace, and **Latest** takes you back to the newest turn. Watch and
-Visualization share the chosen turn. At the end of the run, use **Play from
-turn 1** to review it or open **Reports** to read the run log. The end holds
-the verdict, or says none came back when the run ends without one, as a run on
-the Deterministic First profile does.
+Visualization share the chosen turn. The figure histories compare both
+colonies using each scenario's readings.
+
+The verdict follows the final turn on **Watch**. It shows the outcome, where
+the leaders split, both final colonies and the judge's scores. Open **How the
+judge reasoned** when the run includes an explanation. Use **See the full
+report** to open the same run in **Reports**, or **Play from turn 1** to
+review the recorded turns. If the run finishes without a judgment, Watch
+keeps the final figures and says no verdict came back.
 
 **Stop** asks for confirmation and leaves the turns that already arrived
 playable on that page. On a phone using the free run, find **Stop the run** in

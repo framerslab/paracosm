@@ -64,6 +64,7 @@ import { driftLeaderProfile } from '../../engine/traits/drift.js';
 import type { DepartmentReport, CommanderDecision, TurnArtifact } from '../contracts.js';
 import { SimulationKernel } from '../../engine/core/kernel.js';
 import { createRunKernel } from './run-kernel.js';
+import { snapshotAgents } from './snapshot-agents.js';
 import type { KeyPersonnel } from '../../engine/core/agent-generator.js';
 import { getResearchFromBundle } from '../research/scenario-research.js';
 import { createResearchMemory, researchEmergentEvent, type ResearchMemory } from '../research/research-memory.js';
@@ -2024,62 +2025,17 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
       deathCauses: Object.keys(deathCauses).length > 0 ? deathCauses : undefined,
     });
 
-    // Emit full agent roster for swarm visualization.
-    //
-    // Generation depth: 0 = earth-born ancestor, N = N levels of native-born descent.
-    // Mars-born agents get gen >= 1. Computed by walking parent chain when possible,
-    // otherwise inferred from age (younger native-borns = deeper generation).
-    const agentById = new Map(after.agents.map(a => [a.core.id, a]));
-    const generationCache = new Map<string, number>();
-    const computeGeneration = (id: string, depth = 0): number => {
-      if (depth > 10) return depth; // safety guard
-      const cached = generationCache.get(id);
-      if (cached !== undefined) return cached;
-      const agent = agentById.get(id);
-      if (!agent) return 0;
-      if (!agent.core.marsborn) {
-        generationCache.set(id, 0);
-        return 0;
-      }
-      // Find parents by scanning who lists this agent as a child
-      const parents = after.agents.filter(p => p.social.childrenIds.includes(id));
-      if (parents.length === 0) {
-        generationCache.set(id, 1);
-        return 1;
-      }
-      const parentGen = Math.max(...parents.map(p => computeGeneration(p.core.id, depth + 1)));
-      const gen = parentGen + 1;
-      generationCache.set(id, gen);
-      return gen;
-    };
-
-    const snapshotAgents = after.agents.map(a => ({
-      agentId: a.core.id,
-      name: a.core.name,
-      department: a.core.department,
-      role: a.core.role,
-      rank: a.career.rank,
-      alive: a.health.alive,
-      marsborn: a.core.marsborn,
-      psychScore: a.health.psychScore,
-      age: Math.max(0, Math.floor(ageInYears(a, time, kernel.yearsPerUnit))),
-      generation: computeGeneration(a.core.id),
-      partnerId: a.social.partnerId,
-      childrenIds: a.social.childrenIds,
-      featured: a.narrative.featured,
-      mood: reactions.find(r => r.agentId === a.core.id)?.mood || 'neutral',
-      shortTermMemory: (a.memory?.shortTerm || []).slice(-2).map(m => m.content),
-    }));
+    const roster = snapshotAgents(kernel, time, reactions);
     emit('systems_snapshot', {
       turn, time,
-      agents: snapshotAgents,
+      agents: roster,
       ...systemsSnapshotTotals(after.metrics),
       births, deaths,
     });
     latestSwarmSnapshot = {
       turn,
       time,
-      agents: snapshotAgents,
+      agents: roster,
       population: after.metrics.population,
       morale: after.metrics.morale,
       births,

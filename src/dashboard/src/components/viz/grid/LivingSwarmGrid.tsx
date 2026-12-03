@@ -135,6 +135,8 @@ interface LivingSwarmGridProps {
    * Omitted, the canvas paints the names as it does on the Viz tab.
    */
   nameLabels?: 'featured';
+  /** Cap the names that stand over a Watch grid. */
+  maxAlwaysOnNames?: number;
   /**
    * True for a panel at rest, before a run: the Game of Life layer is seeded
    * once from the people's places and moods and no later generation is
@@ -221,6 +223,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     chronicleHover = null,
     header,
     nameLabels,
+    maxAlwaysOnNames,
     resting = false,
     paused = false,
   } = props;
@@ -230,6 +233,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
 
   const narrow = useMediaQuery(NARROW_QUERY);
   const reducedMotion = useMediaQuery(REDUCED_MOTION_QUERY);
+  const watchPhone = useMediaQuery('(width < 600px)');
   const scenarioLabels = useScenarioLabels();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasWrapRef = useRef<HTMLDivElement | null>(null);
@@ -245,6 +249,15 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
   // is between glyphs (i.e. no glyph hit but cursor is still on-canvas).
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null);
   const [popover, setPopover] = useState<ClickPopoverPayload | null>(null);
+  const [nearest, setNearest] = useState<CellSnapshot[]>([]);
+  const nearbyRef = useRef<HTMLDivElement>(null);
+  const ringOpener = useRef<HTMLButtonElement | null>(null);
+  const closePerson = useCallback(() => {
+    setPopover(null);
+    setNearest([]);
+    ringOpener.current?.focus({ preventScroll: true });
+    ringOpener.current = null;
+  }, []);
   const [rosterOpen, setRosterOpen] = useState(false);
   // Conway tile hover: populated when the cursor is over a live GoL
   // cell or a birth/death marker but NOT over a colonist glyph. Drives
@@ -475,13 +488,14 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     });
     const items = alive
       .filter(c => c.featured && nameSizes.has(c.agentId))
+      .slice(0, maxAlwaysOnNames)
       .map(c => {
         const pos = positions.get(c.agentId)!;
         const s = nameSizes.get(c.agentId)!;
         return { id: c.agentId, x: pos.x, y: pos.y, w: s.w, h: s.h };
       });
     return placeNameLabels(items, { w: size.w, h: size.h }, rings);
-  }, [domNames, snapshot, positions, nameSizes, size.w, size.h]);
+  }, [domNames, snapshot, positions, nameSizes, size.w, size.h, maxAlwaysOnNames]);
 
   // Mode-driven glyph intensity. Forge dims glyphs slightly so forge
   // flare pulses dominate visually; ecology hides them so the metrics
@@ -774,7 +788,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         // Use the current theme for labels against the field.
         labelBg,
         textSize,
-        watchLabels ? 3 : undefined,
+        maxAlwaysOnNames ?? (watchLabels ? 3 : undefined),
       );
     // Mode-specific overlays. Each runs AFTER the base layers so its
     // own visual signature rides on top of the RD backdrop, and
@@ -935,6 +949,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     vizPanel,
     domNames,
     lookTick,
+    maxAlwaysOnNames,
   ]);
 
   const onMouseMove = useCallback(
@@ -1015,12 +1030,34 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     setCursor(null);
     onHoverChange?.(null);
   }, [onHoverChange]);
+  const openNearest = useCallback((x: number, y: number) => {
+    if (maxAlwaysOnNames === undefined || !snapshot) return false;
+    const candidates = snapshot.cells.flatMap(cell => {
+      const point = positions.get(cell.agentId);
+      return cell.alive && point
+        ? [{ cell, distance: (point.x - x) ** 2 + (point.y - y) ** 2 }]
+        : [];
+    });
+    if (candidates.length <= (watchPhone ? 40 : 160)) return false;
+    ringOpener.current = peopleRef.current?.querySelector('[data-person][tabindex="0"]') ?? null;
+    setPopover(null);
+    setHovered(null);
+    setHoveredTile(null);
+    setNearest(candidates.sort((a, b) => a.distance - b.distance).slice(0, 8).map(({ cell }) => cell));
+    return true;
+  }, [snapshot, positions, maxAlwaysOnNames, watchPhone]);
+
+  useEffect(() => {
+    if (nearest.length > 0) nearbyRef.current?.querySelector('button')?.focus();
+  }, [nearest]);
+
   const onClick = useCallback(
     (e: React.MouseEvent<HTMLCanvasElement>) => {
       if (!snapshot) return;
       const rect = e.currentTarget.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
+      if (openNearest(x, y)) return;
       const hit = hitTestGlyph(snapshot.cells, positions, x, y);
       if (hit) {
         setPopover({ cell: hit, x, y });
@@ -1040,7 +1077,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         setHoveredTile(null);
       }
     },
-    [snapshot, positions, hoveredTile],
+    [snapshot, positions, hoveredTile, openNearest],
   );
 
   // Touch: first tap on a glyph shows the hover tooltip, second tap on
@@ -1050,7 +1087,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
   const lastTouchIdRef = useRef<string | null>(null);
   const onTouchStart = useCallback(
     (e: React.TouchEvent<HTMLCanvasElement>) => {
-      if (!snapshot) return;
+      if (!snapshot || maxAlwaysOnNames !== undefined) return;
       const touch = e.touches[0];
       if (!touch) return;
       const rect = e.currentTarget.getBoundingClientRect();
@@ -1076,7 +1113,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         onHoverChange?.(hit.agentId);
       }
     },
-    [snapshot, positions, onHoverChange],
+    [snapshot, positions, onHoverChange, maxAlwaysOnNames],
   );
 
   // Close popover when the selected colonist vanishes (death during
@@ -1255,6 +1292,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
                   key={cell.agentId}
                   type="button"
                   className={styles.person}
+                  aria-label={maxAlwaysOnNames === undefined ? undefined : `${cell.name}, ${cell.department}, ${cell.mood}`}
                   data-person={cell.agentId}
                   data-featured={cell.featured ? 'true' : 'false'}
                   data-standing={standing ? 'true' : 'false'}
@@ -1265,7 +1303,9 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
                   tabIndex={cell.agentId === rovingPerson ? 0 : -1}
                   translate="no"
                   style={{ '--name-left': `${at.left}px`, '--name-top': `${at.top}px` } as CSSProperties}
-                  onClick={() => {
+                  onClick={event => {
+                    if (event.detail > 0 && openNearest(pos.x, pos.y)) return;
+                    if (maxAlwaysOnNames !== undefined) ringOpener.current = event.currentTarget;
                     setPopover({ cell, x: pos.x, y: pos.y });
                     setHoveredTile(null);
                   }}
@@ -1524,6 +1564,20 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
           </div>
           );
         })()}
+        {nearest.length > 0 && <div ref={nearbyRef} role="group" aria-label={`${nearest.length} people near here`}
+          className={styles.nearby} onKeyDown={event => {
+            if (event.key !== 'Escape') return;
+            event.stopPropagation();
+            closePerson();
+          }}>
+          <p>{nearest.length} people near here</p>
+          {nearest.map(cell => <button key={cell.agentId} type="button" onClick={() => {
+            const point = positions.get(cell.agentId);
+            if (!point) return;
+            setNearest([]);
+            setPopover({ cell, ...point });
+          }}>{cell.name} · {cell.department} · {cell.mood}</button>)}
+        </div>}
         <ClickPopover
           payload={popover}
           keepHeaderInView={vizPanel}
@@ -1532,7 +1586,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
           sideColor={resolveCssColor(sideColor, containerRef.current)}
           hexacoById={hexacoById}
           snapshots={snapshotHistory}
-          onClose={() => setPopover(null)}
+          onClose={closePerson}
           onOpenChat={onOpenChat}
         />
       </div>

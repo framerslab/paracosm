@@ -40,6 +40,10 @@
  *   link and structured data that parses;
  * - the closing band's key and Run this what-if send their fixed events as
  *   the landing page's, and the what-if's text is never in one;
+ * - the foot stands 520 px tall or less at 390 px and 260 px or less at
+ *   1,440 px, each group's links on shared rows, with Frame.dev's social
+ *   keys in its Frame.dev group, and a press of each key sends one fixed
+ *   event, lp_social_open with its network, as the landing page's;
  * - no page error.
  */
 import { test, expect, type Browser, type BrowserContextOptions, type Locator, type Page } from '@playwright/test';
@@ -48,6 +52,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { failures, measureText, saidOf } from '../support/readability.js';
 import { MASTER_CODE, MASTER_CODE_CAPTIONS, MASTER_HEADINGS, MASTER_LINKS } from '../support/landing-master-ledger.js';
+import { FOOT_SOCIALS, expectCompactFoot, expectFootTargets } from '../support/site-foot.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The landing page is read from the local servers this suite starts.');
 
@@ -737,6 +742,50 @@ test('the foot\u2019s Analytics choices reads at 15 px or more and 7:1 or more i
   }
 });
 
+for (const viewport of VIEWPORTS) {
+  for (const look of LOOKS) {
+    test(`the foot is compact and carries Frame.dev's social keys at ${viewport.width} px in the ${look} look`, async ({ browser }) => {
+      // The hosted demo's page, whose foot also shows Analytics choices.
+      const { page, errors, close } = await open(browser, look, { base: HOSTED, viewport, reducedMotion: 'reduce', route: VENDOR_HOSTS });
+      try {
+        await expect(page.getByRole('contentinfo').getByRole('button', { name: 'Analytics choices', exact: true })).toBeVisible();
+        await expectCompactFoot(page, viewport.width, `the landing page in the ${look} look`);
+        if (viewport.width >= 768) await expectFootTargets(page, 'fine', `the landing page at ${viewport.width} px in the ${look} look`);
+        expect(errors).toEqual([]);
+      } finally {
+        await close();
+      }
+    });
+  }
+}
+
+test('each of Frame.dev\u2019s social keys sends one fixed event as the landing page\u2019s', async ({ browser }) => {
+  const agent = `paracosm-landing-below-e2e/${Math.random().toString(36).slice(2, 10)}`;
+  const { page, errors, close } = await open(browser, 'dark', {
+    base: HOSTED,
+    viewport: { width: 1440, height: 900 },
+    userAgent: agent,
+    route: VENDOR_HOSTS,
+  });
+  try {
+    // The keys open their accounts in a new tab; the test keeps the tab here and lets the page count the press.
+    await page.evaluate(() => document.addEventListener('click', (event) => event.preventDefault(), true));
+    const social = page.getByRole('contentinfo').getByRole('list', { name: 'Frame.dev on social media' });
+    await social.scrollIntoViewIfNeeded();
+    // A press made in the page: the unanswered consent bar may stand over the foot at the window's end.
+    for (const { name } of FOOT_SOCIALS) await social.getByRole('link', { name, exact: true }).evaluate((key) => (key as HTMLElement).click());
+    const sent = () => forwarded(agent).then(events => events.filter(event => event.name === 'lp_social_open'));
+    await expect.poll(async () => (await sent()).length, { timeout: 10_000 }).toBe(FOOT_SOCIALS.length);
+    const events = await sent();
+    expect(events.map(event => event.props).sort((a, b) => (a?.network ?? '').localeCompare(b?.network ?? '')))
+      .toEqual(FOOT_SOCIALS.map(({ network }) => ({ network })).sort((a, b) => a.network.localeCompare(b.network)));
+    for (const event of events) expect(event.url, 'the press counts as the landing page').toBe('https://paracosm.agentos.sh/');
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
 test('every link to Genie 3 opens DeepMind\u2019s announcement of it', async ({ browser }) => {
   const { page, errors, close } = await open(browser, 'dark');
   try {
@@ -957,7 +1006,7 @@ test('the closing key and the install field below the first screen send their fi
     ]));
     const landing = (await forwarded(agent)).filter(event => event.name?.startsWith('lp_'));
     for (const event of landing) {
-      expect(['lp_demo_open', 'lp_copy', 'lp_replay', 'lp_look', 'lp_github_open'], `${event.name} is an event of the contract`).toContain(event.name);
+      expect(['lp_demo_open', 'lp_copy', 'lp_replay', 'lp_look', 'lp_github_open', 'lp_social_open'], `${event.name} is an event of the contract`).toContain(event.name);
       expect(event.url, `${event.name} counts as the landing page`).toBe('https://paracosm.agentos.sh/');
     }
     expect(errors).toEqual([]);

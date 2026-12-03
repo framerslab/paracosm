@@ -6,6 +6,8 @@ import { consumeScenarioSwitched, subscribeLaunched } from '../scenario-sync';
 import { refreshOnSimSaved, savedSessions } from './useSessions';
 import { RunProvenanceSchema } from '../../../engine/schema/primitives.js';
 import type { RunArtifact, RunProvenance } from '../../../engine/schema/index.js';
+import type { StartingColony } from '../../../runtime/orchestrator/snapshot-agents.js';
+import type { ScenarioHeaderMetric } from './useScenario';
 import type { Payer } from '../components/quickstart/first-screen/effectiveLaunch';
 import { estimateQuickstartCostUSD } from '../components/quickstart/SeedInput.helpers';
 
@@ -17,6 +19,44 @@ export interface RunFacts {
   seed?: number;
   startedAt?: number;
   estimate?: number;
+  /** The run's scenario, as its first frame names it. */
+  scenarioId?: string;
+  /** The run's scenario's fiction line, as its first frame carries it. */
+  fictionNote?: string;
+  /** The accepted pair roster, when this run recorded a starting colony. */
+  startingColony?: StartingColony;
+  headerMetrics?: ScenarioHeaderMetric[];
+}
+
+function readStartingColony(value: unknown, scenarioId: unknown): StartingColony | undefined {
+  if (!value || typeof value !== 'object') return;
+  const start = value as Partial<StartingColony>;
+  if (start.scenarioId !== scenarioId || start.turn !== 0 ||
+      !Number.isFinite(start.time) || !Number.isFinite(start.population) || !Number.isFinite(start.morale) ||
+      !Array.isArray(start.rosterDepartments) || !Array.isArray(start.activeDepartments) ||
+      start.births !== 0 || start.deaths !== 0 ||
+      !Array.isArray(start.agents) || !start.agents.every(agent =>
+        agent && typeof agent.agentId === 'string' && typeof agent.name === 'string' &&
+        typeof agent.department === 'string' && Array.isArray(agent.childrenIds) &&
+        Array.isArray(agent.shortTermMemory))) return;
+  return start as StartingColony;
+}
+
+function readHeaderMetrics(value: unknown): ScenarioHeaderMetric[] | undefined {
+  if (!Array.isArray(value)) return;
+  const seen = new Set<string>();
+  return value.flatMap((entry: Partial<ScenarioHeaderMetric> | null) => {
+    if (!entry || typeof entry.id !== 'string' || !entry.id || typeof entry.format !== 'string' || seen.has(entry.id)) return [];
+    seen.add(entry.id);
+    return [{
+      id: entry.id,
+      format: entry.format,
+      label: typeof entry.label === 'string' && entry.label.trim() ? entry.label : undefined,
+      unit: typeof entry.unit === 'string' && entry.unit.trim() ? entry.unit : undefined,
+      max: Number.isFinite(entry.max) ? entry.max : undefined,
+      initial: Number.isFinite(entry.initial) ? entry.initial : undefined,
+    }];
+  });
 }
 
 function readRunFacts(data: Record<string, unknown> | null): RunFacts {
@@ -32,6 +72,10 @@ function readRunFacts(data: Record<string, unknown> | null): RunFacts {
     seed: typeof data?.seed === 'number' && Number.isFinite(data.seed) ? data.seed : undefined,
     startedAt: typeof data?.startedAt === 'number' && Number.isFinite(new Date(data.startedAt).getTime()) ? data.startedAt : undefined,
     estimate: payer === 'own' && leaders ? estimateQuickstartCostUSD(leaders) : undefined,
+    scenarioId: typeof data?.id === 'string' ? data.id : undefined,
+    startingColony: readStartingColony(data?.startingColony, data?.id),
+    headerMetrics: readHeaderMetrics(data?.headerMetrics),
+    fictionNote: typeof data?.fictionNote === 'string' && data.fictionNote.trim() ? data.fictionNote.trim() : undefined,
   };
 }
 
@@ -333,6 +377,8 @@ export function useSSE(options: UseSSEOptions = {}) {
   // reset(). A reconnect replays the same key. A different key is a new
   // run, which the page starts clean on unless it is a fork, the branch
   // of the run the page holds. Read when an event arrives, as above.
+  const reconnectRef = useRef<(() => void) | null>(null);
+  const reconnect = useCallback(() => reconnectRef.current?.(), []);
   const runKeyRef = useRef<string | null>(null);
   const pendingStopRef = useRef<{ key: string; cleared: boolean } | null>(null);
   const retainedStopRef = useRef<string | null>(null);
@@ -489,6 +535,7 @@ export function useSSE(options: UseSSEOptions = {}) {
 
   const loadEvents = useCallback((
     events: SimEvent[], results?: unknown[], verdict?: Record<string, unknown> | null, provenance?: RunProvenance | null,
+    fileScenario?: string, keptFacts?: RunFacts | null,
   ) => {
     // Scan loaded events for any previously-persisted provider_error so
     // a reload after a failed run restores the banner state, not just
@@ -523,6 +570,15 @@ export function useSSE(options: UseSSEOptions = {}) {
     // Rebuild validation_fallback rollup from loaded events so a reload
     // after a run with fallbacks preserves the topbar indicator.
     const restoredFallbacks = rollupValidationFallbacks(events);
+    // The run's first frame names its facts. A run kept in this browser
+    // saved its events without that frame and keeps the facts beside them;
+    // they are read again here as any recorded value is.
+    const recordedScenario = events.find(event => String(event.type) === 'active_scenario')?.data;
+    const recordedFacts = recordedScenario
+      ? readRunFacts({ ...recordedScenario, id: recordedScenario.id ?? fileScenario })
+      : keptFacts && typeof keptFacts === 'object'
+        ? readRunFacts({ ...keptFacts, id: keptFacts.scenarioId })
+        : fileScenario ? readRunFacts({ id: fileScenario }) : null;
     shownFromFileRef.current = true;
     pendingStopRef.current = null;
     retainedStopRef.current = null;
@@ -531,7 +587,7 @@ export function useSSE(options: UseSSEOptions = {}) {
       status: 'connected',
       events,
       provenance: RunProvenanceSchema.safeParse(provenance ?? events.find(event => event.provenance)?.provenance).data ?? null,
-      runFacts: null,
+      runFacts: recordedFacts,
       stoppedByReader: false,
       results: (results || []) as SSEState['results'],
       verdict: verdict || null,
@@ -697,6 +753,11 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
         : '/events';
       const es = new EventSource(sourceUrl);
       esRef.current = es;
+      // A saved replay ends with `replay_done` once the run has played in
+      // whole; the server then closes the stream, which the browser reports
+      // as an error. That end is the replay's, not a lost connection: the
+      // page keeps the run and does not read it again.
+      let replayEnded = false;
 
       es.addEventListener('connected', (e: MessageEvent) => {
         attempt = 0;
@@ -735,6 +796,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
           const newSource = connectedSourceRef.current !== replaySessionId || shownFromFileRef.current;
           connectedSourceRef.current = replaySessionId;
           seenEventKeys.clear();
+          const fromFile = shownFromFileRef.current;
           shownFromFileRef.current = false;
           if (newSource) {
             runKeyRef.current = null;
@@ -744,9 +806,9 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
           setState(prev => ({
             ...prev,
             status: 'connected',
-            events: [],
+            events: fromFile ? prev.events : [],
             replayDone: false,
-            ...(newSource ? { runKey: null, provenance: null, runFacts: null, stoppedByReader: false, simSaved: null, loadedRuns: prev.loadedRuns + 1 } : {}),
+            ...(newSource && !fromFile ? { runKey: null, provenance: null, runFacts: null, stoppedByReader: false, simSaved: null, loadedRuns: prev.loadedRuns + 1 } : {}),
           }));
         } else {
           setState(prev => ({ ...prev, status: 'connected', replayDone: false }));
@@ -754,6 +816,11 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
       });
 
       es.addEventListener('replay_done', () => {
+        if (replaySessionId) {
+          replayEnded = true;
+          setState(prev => ({ ...prev, status: 'connected', replayDone: true }));
+          return;
+        }
         const mark = bound && (runKeyRef.current === null || bound.runKey === runKeyRef.current) ? bound.provenance : null;
         const provenance = !skipped() && !shownFromFileRef.current ? mark : null;
         setState(prev => ({ ...prev, replayDone: true, provenance: provenance ?? prev.provenance }));
@@ -1034,9 +1101,12 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
         try {
           const data = JSON.parse(e.data);
           const verdictRunKey = runKeyRef.current;
+          // A pair's failed judgment says mode 'pair'; the skip keeps it, so
+          // Watch and the other tabs read a pair's end, never a cohort's.
+          const mode = data?.mode === 'pair' ? 'pair' : 'cohort';
           setState(prev => prev.verdictRunKey === verdictRunKey && prev.verdict
             ? prev
-            : { ...prev, verdictRunKey, verdict: { ...data, mode: 'cohort', skipped: true } });
+            : { ...prev, verdictRunKey, verdict: { ...data, mode, skipped: true } });
         } catch {}
       });
 
@@ -1049,17 +1119,28 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
         // might not emit it).
         let wasAborted = false;
         let fork = false;
+        let judgingOff: Record<string, unknown> | null = null;
         try {
           const data = e.data ? JSON.parse(e.data) : null;
           wasAborted = data?.aborted === true;
           fork = data?.fork === true;
+          // A pair whose economics profile turns judging off ends with this
+          // frame alone (src/cli/pair-runner.ts): it reads as the pair's skip.
+          if (data?.verdictSkipped === true && !fork) {
+            judgingOff = {
+              mode: 'pair', skipped: true, reason: 'economics_skip',
+              ...(typeof data.economicsProfile === 'string' ? { economicsProfile: data.economicsProfile } : {}),
+            };
+          }
         } catch { /* payload optional */ }
         const finishRunKey = runKeyRef.current;
         setState(prev => {
           const reason = prev.finishRunKey === finishRunKey ? prev.abortReason : null;
           const isAborted = wasAborted || (prev.finishRunKey === finishRunKey && prev.isAborted);
+          const judged = prev.verdictRunKey === finishRunKey && prev.verdict;
           return {
             ...prev,
+            ...(judgingOff && !judged && !isAborted ? { verdict: judgingOff, verdictRunKey: finishRunKey } : {}),
             isComplete: true,
             finishRunKey,
             isAborted,
@@ -1109,9 +1190,15 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
       });
 
       es.onerror = () => {
+        if (replayEnded) {
+          try { es.close(); } catch {}
+          if (esRef.current === es) esRef.current = null;
+          return;
+        }
         // Browser EventSource auto-reconnects in some failure modes but
         // not all (e.g., 5xx, redeploys). Force a backoff reconnect to
-        // recover without a manual page refresh.
+        // recover without a manual page refresh. A saved replay that broke
+        // off before its `replay_done` is read again the same way.
         setState(prev => ({ ...prev, status: 'error' }));
         try { es.close(); } catch {}
         esRef.current = null;
@@ -1128,22 +1215,26 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
     // tabs, each given an id by its own load, the browser keeping the
     // second): reopen the stream, which then carries the cookie the browser
     // holds now. The page keeps its events, as on any reconnect.
-    const unsubscribeLaunched = replaySessionId ? () => {} : subscribeLaunched(window, visitorId => {
-      if (cancelled || streamVisitorIdRef.current === null || visitorId === streamVisitorIdRef.current) return;
-      streamVisitorIdRef.current = null;
+    const reopen = () => {
       if (reconnectTimer) {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;
       }
-      const es = esRef.current;
-      if (es) { try { es.close(); } catch {} }
+      esRef.current?.close();
       esRef.current = null;
       void open();
+    };
+    reconnectRef.current = reopen;
+    const unsubscribeLaunched = replaySessionId ? () => {} : subscribeLaunched(window, visitorId => {
+      if (cancelled || streamVisitorIdRef.current === null || visitorId === streamVisitorIdRef.current) return;
+      streamVisitorIdRef.current = null;
+      reopen();
     });
 
     return () => {
       cancelled = true;
       unsubscribeLaunched();
+      reconnectRef.current = null;
       if (reconnectTimer) clearTimeout(reconnectTimer);
       const es = esRef.current;
       if (es) { try { es.close(); } catch {} }
@@ -1170,5 +1261,5 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
   const shown = leavingReplay
     ? { ...state, ...NO_RUN, status: 'connecting' as const, runKey: null, replayDone: false, loadedRuns: state.loadedRuns + 1 }
     : ownRunElsewhere ? { ...state, ...NO_RUN, providerError: state.providerError } : state;
-  return { ...shown, ownRun, reset, stopRun, loadEvents, followRun, leaveOwnRun };
+  return { ...shown, ownRun, reset, stopRun, loadEvents, followRun, leaveOwnRun, reconnect };
 }

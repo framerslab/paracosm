@@ -18,8 +18,12 @@
  * - body text and headings are 18 px at 12:1 or more and every other word
  *   15 px at 7:1 or more, measured from computed styles, in the page and its
  *   foot;
- * - two links that share a row of the foot stay on one row from 320 px, each
- *   a 44 px target, so the foot holds the three pages at the height it had;
+ * - the foot of the landing page and of each page stands 520 px tall or
+ *   less at 390 px and 260 px or less at 1,440 px: each group's links share
+ *   rows, 24 to 32 px tall on a fine pointer from 768 px and 44 px targets
+ *   under a coarse pointer, and Frame.dev's group holds one row of social
+ *   keys, X, LinkedIn, GitHub and Discord, each named and opening its
+ *   account in a new tab;
  * - the sitemap the server serves lists the three pages;
  * - no page error.
  *
@@ -29,6 +33,8 @@
 import { test, expect, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { failures, measureText, saidOf } from '../support/readability.js';
+import { expectCompactFoot, expectFootHoldsLargeText, expectFootTargets } from '../support/site-foot.js';
+import { scaleText } from '../support/frame.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The pages are read from the local servers this suite starts.');
 
@@ -195,37 +201,59 @@ for (const viewport of VIEWPORTS) {
   }
 }
 
-test('two links that share a row of the foot stay on one row from 320 px, each a 44 px target', async ({ browser }) => {
+for (const viewport of VIEWPORTS) {
+  for (const look of LOOKS) {
+    test(`the foot is compact and carries Frame.dev's social keys on every page at ${viewport.width} px in the ${look} look`, async ({ browser }) => {
+      const { page, errors, close } = await open(browser, look, { viewport });
+      try {
+        for (const path of ['/', '/about', '/faq', '/contact']) {
+          await page.goto(path);
+          await ready(page);
+          await expectCompactFoot(page, viewport.width, `${path} in the ${look} look`);
+          if (viewport.width >= 768) await expectFootTargets(page, 'fine', `${path} at ${viewport.width} px in the ${look} look`);
+        }
+        expect(errors).toEqual([]);
+      } finally {
+        await close();
+      }
+    });
+  }
+}
+
+test('no link of the foot stands alone on a row at 320 and 360 px, and with text at twice its size each link wraps inside the column', async ({ browser }) => {
   const { page, errors, close } = await open(browser, 'dark', { viewport: { width: 320, height: 844 } });
   try {
-    await page.goto('/contact');
-    await ready(page);
-    // 600 px is where the foot's four groups stand side by side at their narrowest.
-    for (const width of [320, 360, 390, 430, 480, 600, 768, 1440]) {
+    for (const width of [320, 360]) {
       await page.setViewportSize({ width, height: 844 });
-      const pairs = await page.locator('footer .ft-pair').evaluateAll(rows => rows.map((row) => {
-        const links = [...row.querySelectorAll('a')].map((link) => {
-          const box = link.getBoundingClientRect();
-          return { name: (link.textContent ?? '').trim(), top: box.top, left: box.left, right: box.right, width: box.width, height: box.height };
-        });
-        return { links, groupRight: row.closest('.ft-group')!.getBoundingClientRect().right };
-      }));
-      expect(pairs.map(pair => pair.links.map(link => link.name)), `the foot's shared rows at ${width} px`).toEqual([['About', 'FAQ'], ['Blog', 'Discord']]);
-      for (const pair of pairs) {
-        const [first, second] = pair.links;
-        const said = `${first.name} and ${second.name} at ${width} px`;
-        expect(Math.abs(first.top - second.top), `${said}: one row`).toBeLessThanOrEqual(1);
-        expect(second.left - first.right, `${said}: 8 px or more apart`).toBeGreaterThanOrEqual(8);
-        expect(second.right, `${said}: inside their group`).toBeLessThanOrEqual(pair.groupRight + 1);
-        for (const link of pair.links) {
-          expect(link.height, `${link.name} is 44 px tall or more at ${width} px`).toBeGreaterThanOrEqual(44);
-          expect(link.width, `${link.name} is 44 px wide or more at ${width} px`).toBeGreaterThanOrEqual(44);
-        }
+      for (const path of ['/', '/about', '/faq', '/contact']) {
+        await page.goto(path);
+        await ready(page);
+        await expectCompactFoot(page, width, `${path} in the dark look`);
       }
     }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/contact');
+    await ready(page);
+    await scaleText(page, 2);
+    await expectFootHoldsLargeText(page, '/contact at 390 px');
     expect(errors).toEqual([]);
   } finally {
     await close();
+  }
+});
+
+test('under a coarse pointer every link and key of the foot is a 44 px target', async ({ browser }) => {
+  for (const viewport of VIEWPORTS) {
+    const { page, errors, close } = await open(browser, 'dark', { viewport, hasTouch: true });
+    try {
+      await page.goto('/contact');
+      await ready(page);
+      expect(await page.evaluate(() => window.matchMedia('(pointer: coarse)').matches), 'the page sees a coarse pointer').toBe(true);
+      await expectFootTargets(page, 'coarse', `/contact at ${viewport.width} px under a coarse pointer`);
+      expect(errors).toEqual([]);
+    } finally {
+      await close();
+    }
   }
 });
 

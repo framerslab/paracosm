@@ -809,3 +809,59 @@ test('pair, cohort and fork persist every actor’s resolved model roles', async
     rmSync(outputDir, { recursive: true, force: true });
   }
 });
+
+/** A finished run whose artifact records each turn's decision, as the orchestrator writes it. */
+function runWithTurns(leader: any, index: number, turns: number): JudgedRun {
+  const judged = run(leader, index, { metrics: initialMetrics(marsScenario) });
+  judged.result.scenarioExtensions.paracosmInternal.commanderDecisions = Array.from({ length: turns }, (_, i) => ({
+    turn: i + 1, time: 2035 + i, eventIndex: 0, eventTitle: `Storm ${i + 1}`,
+    decision: { decision: `${leader.name} chose plan ${i + 1}.` }, outcome: 'risky_success',
+  }));
+  return judged;
+}
+
+/** Stands in for the provider call, answering as a named model. */
+function stubModelNamed(response: unknown, model: string) {
+  const requests: Array<{ prompt: string }> = [];
+  const impl = (async (req: { prompt: string }) => {
+    requests.push(req);
+    return { object: response, text: JSON.stringify(response), usage: {}, model };
+  }) as any;
+  return { requests, impl };
+}
+
+test('the pair verdict asks for the turn its split happened in and broadcasts only a turn the run played', async () => {
+  const [leaderA, leaderB] = (marsScenario.presets[0] as any).leaders as any[];
+  for (const [proposed, kept] of [[0, undefined], [1, 1], [6, 6], [7, undefined], [2.5, undefined]] as const) {
+    const model = stubModelNamed({ ...PAIR_RESPONSE, decidingTurn: proposed }, 'gpt-4o-mini');
+    const { events, broadcast } = captureBroadcast();
+    await judgePair({
+      credentials, verdictModel: 'gpt-5.4', turns: 6, scenario: marsScenario, broadcast,
+      a: runWithTurns(leaderA, 0, 6), b: runWithTurns(leaderB, 1, 6), generateObjectImpl: model.impl,
+    });
+    const prompt = model.requests[0].prompt;
+    assert.match(prompt, /DECISIONS BY TURN/);
+    assert.match(prompt, new RegExp(`Turn 3 \\(Storm 3\\): ${leaderA.name} chose plan 3\\.`));
+    assert.match(prompt, /decidingTurn: the turn \(a whole number from 1 to 6\)/);
+    const verdict = events.find(e => e.event === 'verdict');
+    assert.ok(verdict, `verdict broadcast for ${proposed}`);
+    assert.equal(verdict.data.decidingTurn, kept, String(proposed));
+    assert.equal(Object.hasOwn(verdict.data, 'decidingTurn'), kept !== undefined, String(proposed));
+    // A malformed turn costs nothing else the judge sent.
+    assert.equal(verdict.data.winner, 'B');
+    assert.deepEqual(verdict.data.scores, PAIR_RESPONSE.scores);
+    assert.equal(verdict.data.verdictModel, 'gpt-4o-mini');
+  }
+});
+
+test('a pair whose runs record no turn is asked for no deciding turn, and none is broadcast', async () => {
+  const [a, b] = atlasRuns();
+  const model = stubModel({ ...PAIR_RESPONSE, decidingTurn: 3 });
+  const { events, broadcast } = captureBroadcast();
+  await judgePair({ credentials, verdictModel: 'stub', turns: 6, scenario: atlasLab, broadcast, a, b, generateObjectImpl: model.impl });
+  assert.doesNotMatch(model.requests[0].prompt, /decidingTurn|DECISIONS BY TURN/);
+  const verdict = events.find(e => e.event === 'verdict');
+  assert.ok(verdict, 'verdict broadcast');
+  assert.equal(Object.hasOwn(verdict.data, 'decidingTurn'), false);
+  assert.equal(verdict.data.winnerName, 'Priya Kapoor');
+});

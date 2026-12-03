@@ -17,6 +17,7 @@ import {
 } from './routes/quickstart.js';
 import { resolveEconomicsProfile } from '../runtime/economics/economics-profile.js';
 import { WorldModel } from '../runtime/world-model/index.js';
+import { projectStartingColony, type StartingColony } from '../runtime/orchestrator/snapshot-agents.js';
 import { handleSimulate, type SimulateDeps } from './routes/simulate.js';
 import { buildWrittenLeaderPrompt, PROMPT_MODE_HEADER, writtenLeaderCount } from './routes/leader-prompt.js';
 import { compileScenario as compileScenarioReal } from '../engine/compiler/index.js';
@@ -134,6 +135,19 @@ function hostedScenarioFacts(sc: ScenarioPackage): HostedScenarioFacts {
   };
 }
 
+function projectHeaderMetrics(sc: ScenarioPackage) {
+  return sc.ui?.headerMetrics?.map(metric => {
+    const field = sc.world?.metrics?.[metric.id];
+    return {
+      ...metric,
+      label: field?.label,
+      unit: field?.unit,
+      max: field?.max,
+      initial: typeof field?.initial === 'number' ? field.initial : undefined,
+    };
+  });
+}
+
 function projectScenarioForClient(sc: ScenarioPackage) {
   const sources = hookSourcesOf(sc);
   const compiled = sources && Object.keys(sources.hooks).length > 0;
@@ -151,10 +165,7 @@ function projectScenarioForClient(sc: ScenarioPackage) {
     // field's ceiling, or failing that its starting value, to show it once.
     ui: {
       ...sc.ui,
-      headerMetrics: sc.ui?.headerMetrics?.map(m => {
-        const field = sc.world?.metrics?.[m.id];
-        return { ...m, max: field?.max, initial: typeof field?.initial === 'number' ? field.initial : undefined };
-      }),
+      headerMetrics: projectHeaderMetrics(sc),
     },
     policies: {
       // Compiled scenarios can express policies either as
@@ -266,6 +277,13 @@ export function pickCookie(id: string, secure = false): string | null {
  * another.
  */
 const PER_VISITOR_HEADERS: Record<string, string> = { 'Cache-Control': 'no-store', Vary: 'Cookie' };
+
+/**
+ * The last frame of a saved run's replay (`GET /sessions/:id/replay`): the
+ * run has played in whole. The live feed sends the same event once it has
+ * replayed its buffer.
+ */
+const REPLAY_DONE_FRAME = 'event: replay_done\ndata: {}\n\n';
 
 /** Puts {@link PER_VISITOR_HEADERS} on an answer a route handler writes itself. */
 function sendPerVisitor(res: ServerResponse): void {
@@ -738,6 +756,8 @@ export interface CreateMarsServerOptions {
  * already live).
  */
 export interface StartConfigHooks {
+  /** The accepted pair's shared turn-zero frame. */
+  startingColony?: StartingColony;
   payer?: import('./live-runs.js').RunPayer;
   /** Count of admitted leaders whose source orders needed filling. */
   filledOrderCount?: number;
@@ -4582,8 +4602,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         const provenance = session.meta.provenance
           ?? recordedRunProvenance(session.events.map(event => event.sse))
           ?? makeRunProvenance({});
+        // The stream ends with `replay_done`: the saved run has played in
+        // whole, and the dashboard keeps it rather than taking the closed
+        // stream for a lost connection and reading the run again.
         if (session.events.length === 0) {
-          res.end(`event: provenance\ndata: ${JSON.stringify({ provenance })}\n\n`);
+          res.end(`event: provenance\ndata: ${JSON.stringify({ provenance })}\n\n${REPLAY_DONE_FRAME}`);
           return;
         }
         let first = true;
@@ -4608,7 +4631,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             return;
           }
         }
-        try { res.end(); } catch { /* socket already closed */ }
+        try { res.end(REPLAY_DONE_FRAME); } catch { /* socket already closed */ }
       })();
       return;
     }
@@ -4933,7 +4956,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           ? 'own' : setupRouting?.payer === 'host' ? 'host' : 'server';
         const launched = (() => {
           try {
+            const startingColony = !launchConfig.forkFrom && launchConfig.actors.length === 2
+              ? projectStartingColony(launchConfig, launchConfig.actors[0], runScenario, payer === 'host')
+              : undefined;
             return marsServer.startWithConfig(launchConfig, {
+              startingColony,
               scenario: runScenario,
               seedText: runScenarioSeedText,
               onArtifact: onArtifactPersist,
@@ -5625,6 +5652,8 @@ if (bar) mountSiteHeader(bar);
         visitorId,
         runKey: hooks?.runKey,
         payer: hooks?.payer,
+        startingColony: hooks?.startingColony,
+        headerMetrics: !config.forkFrom && config.actors.length === 2 ? projectHeaderMetrics(runScenario) : undefined,
         ownKeyAddress: hooks?.ownKeyAddress ?? null,
         kind: config.forkFrom ? 'fork' : config.actors.length >= 3 ? 'batch' : 'pair',
         scenario: runScenario,
