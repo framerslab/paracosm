@@ -9,96 +9,85 @@ import { FPS, chaptersVtt, planCut } from './demo-plan.mjs';
 
 const mars = JSON.parse(readFileSync(new URL('../../scenarios/mars.json', import.meta.url), 'utf8'));
 
-test('both cuts end the landing what-if before the dashboard starts loading', () => {
-  const record = {
-    scenario: mars.labels.name,
-    whatIf: mars.labels.tagline,
-    segments: [
-      { id: 'whatif', kind: 'show', ok: true, start: 3_200, visibleUntil: 7_000, end: 7_500 },
-      { id: 'load-run', kind: 'cut', ok: true, start: 7_500, end: 10_800 },
-      { id: 'run', kind: 'show', ok: true, start: 10_800, end: 16_000 },
-    ],
-  };
-  for (const cut of ['full', 'hero']) {
-    const { pieces } = planCut(record, cut);
-    assert.equal(pieces.find(({ id }) => id === 'whatif').srcEnd, 7);
-    assert.equal(pieces.find(({ id }) => id === 'run').srcStart, 10.8);
-    assert.ok(!pieces.some(({ id }) => id === 'load-run'));
-  }
-});
-
 test('the entry point can start without a duplicate module binding', () => {
   const recorder = fileURLToPath(new URL('./record-demo.mjs', import.meta.url));
   const result = spawnSync(process.execPath, ['--check', recorder], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
 });
 
-test('a live Mars recording fits the cut limits and lists each component once', () => {
-  const durations = {
-    whatif: 7500, write: 6800, compile: 180000, read: 9200,
-    run: 11500, start: 3100, 'watch-live': 440000, watch: 14600,
-    grid: 9600, verdict: 13000, reports: 18700, fork: 6400, save: 5300,
-  };
-  let clock = 0;
-  const segments = Object.entries(durations).map(([id, ms]) => {
-    const kind = id === 'compile' || id === 'watch-live' ? 'wait' : 'show';
-    const start = clock;
-    clock += ms;
-    return { id, kind, ok: true, start, end: clock };
+function calmMarsRecording() {
+  let at = 1000;
+  const spans = [
+    ['write', 2400], ['compile', 96000, 'wait'], ['read', 1900],
+    ['leaders', 5300], ['start', 2100],
+    ['watch-live', 176000, 'wait'], ['watch', 3800], ['grid', 1300],
+    ['reports', 6800], ['replay', 2400], ['fork', 4500],
+  ];
+  const segments = spans.map(([id, duration, kind = 'show']) => {
+    const start = at;
+    at += duration;
+    return { id, kind, ok: true, start, end: at };
   });
-  const record = { mode: 'live', scenario: mars.labels.name, whatIf: mars.labels.tagline, segments };
+  return { mode: 'live', scenario: mars.labels.name, whatIf: mars.labels.tagline, segments };
+}
+
+test('the Mars recording has a readable full cut and a two-component loop', () => {
+  const record = calmMarsRecording();
   const full = planCut(record, 'full');
   const hero = planCut(record, 'hero');
-  assert.ok(full.totalFrames <= 60 * FPS);
-  assert.ok(hero.totalFrames <= 30 * FPS);
-  assert.ok(full.titleFrames + full.endFrames <= 4 * FPS);
-  assert.ok(full.pieces.find(({ id }) => id === 'watch-live').speed >= 16);
+  assert.ok(full.totalFrames >= 58 * FPS && full.totalFrames <= 60 * FPS);
+  assert.ok(hero.totalFrames <= 25 * FPS);
+  assert.equal(full.titleFrames, 2 * FPS);
+  assert.equal(full.endFrames, 3 * FPS);
   assert.deepEqual(full.chapters.map(({ text }) => text), [
-    'What-if', 'Write your own', 'Compile', 'Run', 'Watch', 'Reports', 'Fork', 'Replay',
+    'Write your own what-if', 'Run with its leaders', 'Watch the run play',
+    'Reports and the verdict', 'Fork and replay',
   ]);
-  assert.equal(full.chapters[0].start, full.titleFrames);
-  assert.equal(full.chapters.at(-1).end, full.totalFrames - full.endFrames);
-  assert.match(chaptersVtt(full), /Watch\n/);
+  assert.deepEqual(hero.chapters.map(({ text }) => text), ['Watch the run play', 'Reports and the verdict']);
+  for (const plan of [full, hero]) {
+    assert.equal(plan.chapters[0].start, plan.titleFrames);
+    assert.equal(plan.chapters.at(-1).end, plan.totalFrames - plan.endFrames);
+    for (const [index, chapter] of plan.chapters.entries()) {
+      const { start, end } = chapter;
+      const component = plan.components[index];
+      assert.deepEqual(plan.cues[index], { start, end, text: component.caption });
+      assert.ok(end - start >= 10 * FPS && end - start <= 12 * FPS);
+      assert.equal(component.openFrames, Math.round(1.5 * FPS));
+      assert.ok(component.holdFrames >= 2 * FPS && component.holdFrames <= 3 * FPS);
+      assert.ok(component.focus.zoom > 1 && component.focus.zoom <= 1.4);
+      if (index) assert.equal(plan.components[index - 1].from + plan.components[index - 1].frames - component.from, 12);
+      for (const [i, piece] of component.pieces.entries()) {
+        const source = record.segments.find(({ id }) => id === piece.id);
+        assert.equal(piece.speed > 1, source.kind === 'wait');
+        assert.equal(piece.srcStart, source.start / 1000);
+        assert.equal(piece.srcEnd, source.end / 1000);
+        if (i) assert.equal(component.pieces[i - 1].srcEnd, piece.srcStart);
+      }
+    }
+  }
+  assert.match(chaptersVtt(full), /Watch the run play\n/);
 });
 
-test('a refused Mars compile keeps only the marked progress before the ready-scenario run', () => {
-  const record = {
-    mode: 'live', scenario: mars.labels.name, whatIf: mars.labels.tagline,
-    segments: [
-      { id: 'compile', kind: 'wait', ok: false, start: 3_000, visibleUntil: 7_000, end: 99_000 },
-      { id: 'read', kind: 'show', ok: false, start: 99_000, end: 99_000 },
-      { id: 'run', kind: 'show', ok: true, start: 101_000, end: 105_000 },
-    ],
-  };
-  const cut = planCut(record, 'full');
-  assert.deepEqual(cut.chapters.map(({ text }) => text), ['Compile', 'Run']);
-  assert.equal(cut.pieces[0].caption, 'Press Compile to build a scenario from the brief.');
-  assert.equal(cut.pieces[0].srcEnd, 7);
-  assert.equal(cut.pieces[1].srcStart, 101);
-});
-
-test('the media checker rejects a live Mars cut with a Watch chapter but missing footage', (t) => {
+test('the media checker requires a caption across the entire Mars component', (t) => {
   const dist = mkdtempSync(path.join(tmpdir(), 'paracosm-demo-check-'));
   t.after(() => rmSync(dist, { recursive: true, force: true }));
-  const record = {
-    mode: 'live',
-    scenario: mars.labels.name,
-    forkLeaderSelected: true,
-    segments: [
-      { id: 'start', kind: 'show', ok: true, start: 0, end: 2_000 },
-      { id: 'watch', kind: 'show', ok: true, start: 2_000, end: 7_000 },
-    ],
-  };
+  const record = calmMarsRecording();
   const full = planCut(record, 'full');
-  assert.ok(full.chapters.some(({ text }) => text === 'Watch'));
-  writeFileSync(path.join(dist, 'segments.json'), JSON.stringify(record));
+  const cues = full.cues.map(({ start, end, text }) => ({ start: start / FPS, end: end / FPS, text }));
+  cues[0].end -= 1;
+  writeFileSync(path.join(dist, 'segments.json'), JSON.stringify({ ...record, forkLeaderSelected: true }));
   writeFileSync(path.join(dist, 'manifest.json'), JSON.stringify({
-    mode: record.mode, problems: [], cuts: { full },
+    mode: record.mode, problems: [], cuts: { full: {
+      components: full.components,
+      pieces: full.components.flatMap(({ pieces }) => pieces),
+      cues, chapterCues: full.chapters.map(({ start, end, text }) => ({ start: start / FPS, end: end / FPS, text })),
+      titleSeconds: full.titleFrames / FPS, endSeconds: full.endFrames / FPS,
+    } },
   }));
   const checker = fileURLToPath(new URL('./check-demo.mjs', import.meta.url));
   const result = spawnSync(process.execPath, [checker, '--dist', dist], { encoding: 'utf8' });
   assert.equal(result.status, 1);
-  assert.match(result.stdout, /full: missing recorded spans watch-live, grid/);
+  assert.match(result.stdout, /full: caption must cover the whole component Write your own what-if/);
 });
 
 test('the render command preserves the recording when output contains input', (t) => {
