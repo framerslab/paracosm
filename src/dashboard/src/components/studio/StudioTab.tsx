@@ -75,7 +75,14 @@ export function StudioTab({ initialSubTab = 'author', openRun, runLive, openingR
       return;
     }
     if (input.bundleLimit) return input.message;
-    if (value && typeof value === 'object' && 'events' in value && Array.isArray(value.events) && value.events.length) {
+    // Scenario definitions also have an events array. Saved runs contain
+    // recorded frames with a type, rather than entries in an event catalog.
+    if (
+      value && typeof value === 'object' && 'events' in value && Array.isArray(value.events) &&
+      value.events.some((event: unknown) =>
+        event !== null && typeof event === 'object' && 'type' in event && typeof event.type === 'string'
+      )
+    ) {
       return openRun(file);
     }
     return 'This JSON is not a run or a bundle of runs.';
