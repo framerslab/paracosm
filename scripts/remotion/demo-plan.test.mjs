@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { FPS, chaptersVtt, planCut } from './demo-plan.mjs';
+import { FPS, chaptersVtt, planCut, recordingOffset } from './demo-plan.mjs';
 
 const mars = JSON.parse(readFileSync(new URL('../../scenarios/mars.json', import.meta.url), 'utf8'));
 
@@ -66,6 +66,17 @@ test('the Mars recording has a readable full cut and a two-component loop', () =
     }
   }
   assert.match(chaptersVtt(full), /Watch the run play\n/);
+});
+
+test('the Mars edit uses the video clock when recording starts after page creation', () => {
+  const record = { ...calmMarsRecording(), syncMs: 1300 };
+  const pixels = Buffer.alloc(3 * 90);
+  for (let frame = 15; frame < 28; frame++) pixels.set([250, 0, 250], frame * 3);
+  const offset = recordingOffset(pixels, record.syncMs);
+  assert.equal(offset, -0.8);
+  const opening = planCut(record, 'full').components[0].pieces[0];
+  assert.ok(Math.abs(opening.srcStart + offset - 0.2) < 0.0001);
+  assert.throws(() => recordingOffset(Buffer.alloc(90), record.syncMs), /sync marker/);
 });
 
 test('the media checker requires a caption across the entire Mars component', (t) => {
