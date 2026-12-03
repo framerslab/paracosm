@@ -620,6 +620,7 @@ test('the captioned demo opens on request and returns focus after closing', asyn
   const video = dialog.locator('video');
   try {
     await expect(dialog).toBeHidden();
+    await expect(page.locator('#lp-demo-dialog video')).toHaveJSProperty('poster', '');
     await openDemo.click();
     await expect(dialog).toBeVisible();
     await expect(video).toHaveAttribute('src', '/demo/e2e-2026-12-03.mp4');
@@ -630,7 +631,7 @@ test('the captioned demo opens on request and returns focus after closing', asyn
     await expect(video).toHaveJSProperty('paused', true);
     const captions = video.locator('track[kind="captions"]');
     await expect(captions).toHaveAttribute('src', '/demo/e2e-2026-12-03.vtt');
-    await expect(captions).toHaveAttribute('default', '');
+    await expect(captions).toHaveJSProperty('default', false);
     await expect(video.locator('track[kind="chapters"]')).toHaveAttribute('src', '/demo/e2e-2026-12-03-chapters.vtt');
     const bounds = await dialog.evaluate(el => ({
       width: el.getBoundingClientRect().width,
