@@ -1,171 +1,87 @@
-// Migrated from inline `style={{}}`. Per-side colors flow in via
-// --side-a-color / --side-b-color CSS custom properties.
-
 .section {
-  background: var(--bg-panel);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 12px 14px;
-  margin-bottom: 16px;
-  box-shadow: var(--card-shadow);
-}
-
-.sectionHeader {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  margin-bottom: 8px;
-}
-
-.sectionTitle {
-  font-size: var(--font-xs);
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--amber);
-  font-family: var(--mono);
-}
-
-.legend {
-  font-size: var(--font-2xs);
-  font-family: var(--mono);
-  color: var(--text-3);
-}
-
-.legendA {
-  color: var(--side-a-color, var(--vis));
-  font-weight: 700;
-}
-
-.legendB {
-  color: var(--side-b-color, var(--eng));
-  font-weight: 700;
+  margin-block: 16px;
+  color: var(--text-1);
 }
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+
+  @media (width >= 600px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @media (width >= 1100px) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 .card {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 8px 10px;
-  font-family: var(--mono);
-  font-size: var(--font-2xs);
-  color: var(--text-2);
-}
+  margin: 0;
+  min-width: 0;
+  font-size: var(--font-read);
 
-.cardHeader {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  margin-bottom: 4px;
-}
+  figcaption {
+    font-weight: 600;
+    font-size: var(--font-read-body);
+  }
 
-.cardLabel {
-  font-weight: 700;
-  color: var(--text-1);
-}
+  svg {
+    display: block;
+    width: 100%;
+    max-height: 220px;
+    color: var(--text-1);
+    font-size: 14px;
+    fill: currentColor;
 
-.cardRange { color: var(--text-3); }
-
-.cardFooter {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 4px;
-  font-size: var(--font-2xs);
-}
-
-.lastA {
-  color: var(--side-a-color, var(--vis));
-  font-weight: 700;
-}
-
-.lastB {
-  color: var(--side-b-color, var(--eng));
-  font-weight: 700;
-}
-
-/* Cohort variant: chips of the per-actor last-value, wrapping when
- * many actors are present so a 12-actor cohort doesn't blow up the
- * sparkline card's footer width. */
-.cardFooterCohort {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  margin-top: 4px;
-  font-size: var(--font-2xs);
-  font-family: var(--mono);
-}
-
-.lastCohort {
-  color: var(--actor-color, var(--text-3));
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
-/* Cohort legend at the section header. Wrapping flex of per-actor
- * chips; each chip carries the actor's color via the --actor-color
- * CSS var set inline. */
-.legendCohort {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  font-family: var(--mono);
-  font-size: var(--font-2xs);
-  max-width: 70%;
-  justify-content: flex-end;
-}
-
-.legendCohortEntry {
-  color: var(--actor-color, var(--text-2));
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-  display: inline-flex;
-  align-items: baseline;
-  gap: 4px;
-
-  &::before {
-    content: '';
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--actor-color, var(--text-3));
-    flex-shrink: 0;
-    // No vertical-align: the parent's `align-items: baseline` already
-    // owns the cross-axis alignment for inline-flex children, and the
-    // vertical-align property is ignored on flex items.
+    circle, rect { fill: var(--bg-deep); stroke: currentColor; }
   }
 }
 
-.legendCohortSlot {
-  // Color-independent slot identifier (A, B, ... AA). Pairs with the
-  // color dot in ::before so color-vision-impaired readers can still
-  // identify each actor in the legend without relying on hue.
-  font-family: var(--mono);
-  font-size: var(--font-3xs);
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  color: var(--actor-color, var(--text-3));
-  padding: 1px 4px;
-  border: 1px solid color-mix(in srgb, var(--actor-color, var(--text-3)) 40%, transparent);
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--actor-color, var(--text-3)) 8%, transparent);
+.values {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+
+  li {
+    display: flex;
+    gap: 4px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
 }
 
-.lastCohortSlot {
-  // Per-card last-value chip slot prefix. Mirrors .legendCohortSlot
-  // so the same A/B/C identifier carries from the section-header
-  // legend down into each metric card's footer values.
-  font-family: var(--mono);
-  font-size: var(--font-3xs);
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  margin-right: 3px;
-  opacity: 0.7;
+.section button, .tableControls button, .tableControls input, .tableControls select {
+  min-height: 44px;
+  background: var(--bg-panel);
+  border: 1px solid var(--edge-control);
+  color: var(--text-1);
+  border-radius: var(--radius-md);
+  padding-inline: 10px;
+  font-size: var(--font-read);
+  &[aria-pressed='true'] { box-shadow: inset 0 -2px var(--amber); }
+}
+
+.endFigures {
+  font-size: var(--font-read);
+
+  h3 { font-size: var(--font-read-body); }
+  table { width: 100%; border-collapse: collapse; }
+  th, td {
+    text-align: left;
+    padding: 8px 4px;
+    border-bottom: 1px solid var(--border);
+    overflow-wrap: anywhere;
+  }
+}
+
+.tableControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block: 8px;
+
+  label { display: flex; gap: 8px; align-items: center; min-width: 0; }
+  input { min-width: 0; }
 }

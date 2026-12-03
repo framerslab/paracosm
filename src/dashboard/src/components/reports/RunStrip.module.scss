@@ -11,7 +11,7 @@
 }
 
 .title {
-  font-size: var(--font-xs);
+  font-size: var(--font-read);
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -20,12 +20,7 @@
   margin-bottom: 8px;
 }
 
-.grid {
-  display: grid;
-  // --turn-count set inline so the grid scales to the run length.
-  grid-template-columns: repeat(var(--turn-count, 1), minmax(0, 1fr));
-  gap: 6px;
-}
+.grid { gap: 6px; }
 
 .cell {
   display: flex;
@@ -38,7 +33,8 @@
   cursor: pointer;
   text-align: left;
   font-family: var(--mono);
-  overflow: hidden;
+  flex: 1 0 100px;
+  min-height: 44px;
 }
 
 .cell.diverged {
@@ -49,7 +45,7 @@
 .cellHead {
   display: flex;
   justify-content: space-between;
-  font-size: var(--font-2xs);
+  font-size: var(--font-read);
   color: var(--text-3);
   gap: 2px;
 }
@@ -57,25 +53,23 @@
 .cellTurn { font-weight: 700; }
 
 .badge {
+  width: 100%;
   font-family: var(--mono);
-  font-weight: 800;
-  line-height: 1.2;
-  padding: 2px 4px;
-  // --side-color, --outcome-color, --badge-size, --badge-spacing set inline.
-  border-left: 2px solid var(--side-color, var(--amber));
-  color: var(--outcome-color, var(--text-3));
-  font-size: var(--badge-size, 9px);
-  letter-spacing: var(--badge-spacing, 0.04em);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: var(--font-read);
+  line-height: 1.4;
+  font-weight: 600;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--text-1);
 }
 
 .legend {
   display: flex;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-top: 6px;
-  font-size: var(--font-2xs);
+  font-size: var(--font-read);
   color: var(--text-3);
   font-family: var(--mono);
 }

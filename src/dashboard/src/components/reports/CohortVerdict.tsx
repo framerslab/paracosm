@@ -56,8 +56,6 @@ const MEDIAN_METRICS: Array<{ metric: Metric; label: string; suffix: string; dec
 export function CohortVerdict({ state }: CohortVerdictProps): JSX.Element | null {
   const rows = useMemo(() => projectActorRows(state), [state]);
 
-  if (rows.length < 3) return null;
-
   const quartiles = useMemo(() => QUARTILE_METRICS.map(({ metric, label, suffix }) => ({
     metric, label, suffix,
     ranking: quartileRanking(rows, metric),
@@ -73,13 +71,14 @@ export function CohortVerdict({ state }: CohortVerdictProps): JSX.Element | null
     benchmark: medianBenchmark(rows, metric),
   })), [rows]);
 
+  if (rows.length < 3) return null;
+
   return (
     <section className={styles.panel} aria-labelledby="cohort-verdict-heading">
       <header className={styles.header}>
         <h3 id="cohort-verdict-heading" className={styles.heading}>Cohort verdict</h3>
         <p className={styles.subhead}>
-          {rows.length} actors · ranked across morale, population, deaths, and forged tools.
-          A single winner doesn't generalize past two — this is the cohort-aware reading.
+          {rows.length} leaders compared across morale, population, deaths, and forged tools.
         </p>
       </header>
 

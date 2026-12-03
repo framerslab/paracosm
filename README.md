@@ -397,6 +397,9 @@ paracosm.agentos.sh/sim?load=https://gist.githubusercontent.com/<user>/<id>/raw/
 paracosm.agentos.sh/sim?load=https://example.com/runs/diverged-run.json&tab=reports
 ```
 
+Reports opens at the recorded outcome. Use the contents to jump to Turns, Leaders, Tools, Sources or Details. The Run control opens another saved recording, and turn links keep their position in the URL. Leaders compares recorded colonies and final figures. Download the report offers HTML, PDF and a replayable JSON record.
+
+
 The `?load=` and `?autoload=` params are stripped after the fetch resolves, so refreshing the page won't re-download. `?tab=` is kept so the URL survives copy/paste. Cross-origin fetches require the host to send permissive CORS headers (`Access-Control-Allow-Origin: *` on Gists, S3 with the right bucket policy, etc.).
 
 ---
