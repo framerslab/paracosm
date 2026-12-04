@@ -3214,7 +3214,7 @@ for (const reload of [false, true]) {
       // The fork ends with no verdict of its own, and the pair's verdict stays in Reports.
       await openTab(forkPage, 'reports');
       const report = forkPage.getByRole('region', { name: 'Turn-by-turn report' });
-      await expect(report.getByText('Priya Kapoor wins', { exact: true }).first()).toBeVisible();
+      await expect(report.getByText('Priya Kapoor wins.', { exact: true })).toHaveCount(1);
       await expect(report.getByText('verdict pending', { exact: false })).toHaveCount(0);
     } finally {
       await page.request.post(`${SERVER}/clear`).catch(() => undefined);
