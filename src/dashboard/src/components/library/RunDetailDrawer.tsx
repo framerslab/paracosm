@@ -79,13 +79,16 @@ export function RunDetailDrawer(props: RunDetailDrawerProps): JSX.Element {
   }, [status, runId, onRunMissing]);
 
   React.useLayoutEffect(() => {
-    if (!open) return;
-    lastFocusedRef.current = document.activeElement as HTMLElement | null;
-    const close = drawerRef.current?.querySelector('button');
-    close?.focus({ preventScroll: true });
-    return () => {
+    if (open) {
+      lastFocusedRef.current = document.activeElement as HTMLElement | null;
+      const close = drawerRef.current?.querySelector('button');
+      close?.focus({ preventScroll: true });
+    } else {
+      // Restore after the closed drawer commits so its still-mounted close
+      // button cannot take focus back during React's DOM updates.
       lastFocusedRef.current?.focus({ preventScroll: true });
-    };
+      lastFocusedRef.current = null;
+    }
   }, [open]);
 
   React.useEffect(() => {
