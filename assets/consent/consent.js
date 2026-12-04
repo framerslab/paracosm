@@ -105,7 +105,7 @@
     rows: [
       { id: 'necessary', name: 'Strictly necessary', vendor: '', text: 'The dashboard’s two cookies, which keep your scenario pick and your runs with this browser.' },
       { id: 'count', name: 'Count visits', vendor: 'Plausible', text: 'Counts page views and actions on the dashboard, with no cookie. Our server holds your IP address in memory for one minute to limit repeated counts. Plausible receives your browser’s full User-Agent and your IP address, uses them for a daily visitor identifier, your browser and device and an approximate location, and stores neither.' },
-      { id: 'measure', name: 'Measure use', vendor: measureVendors, text: (GA_ID ? 'Google Analytics uses cookies to measure visits. Google signals and ad personalization stay off.' : '') + (POSTHOG_KEY ? (GA_ID ? ' ' : '') + 'PostHog measures page views and run activity without analytics cookies.' : '') },
+      { id: 'measure', name: 'Measure use', vendor: measureVendors, text: (GA_ID ? (POSTHOG_KEY ? 'Google Analytics uses cookies to measure visits. Google signals and ad personalization stay off.' : 'Sets cookies that tell visits apart, to show how each page is used. Google signals and ad personalization stay off.') : '') + (POSTHOG_KEY ? (GA_ID ? ' ' : '') + 'PostHog measures page views and run activity without analytics cookies.' : '') },
       { id: 'record', name: 'Record sessions', vendor: 'Microsoft Clarity', text: 'Records clicks and scrolling as replays and heatmaps, with the page’s text and images masked.' },
     ].filter(function (row) { return row.id === 'necessary' || RUNS[row.id]; }),
   };
