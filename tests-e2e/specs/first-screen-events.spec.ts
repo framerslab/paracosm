@@ -582,6 +582,7 @@ const MEASURED_WIDTHS: readonly number[] = [320, 390, 600, 768, 1100, 1440];
 const DISCLOSURE_WORDS = [
   'Privacy', 'Updated', 'use up to three tools', 'Count visits: Plausible Analytics', 'Measure use: Google Analytics 4',
   'Record sessions: Microsoft Clarity', 'Viewing the Run screen', 'Opening How it works',
+  'The count also covers About, FAQ and Contact', 'The email unsubscribe page uses no analytics',
   'If your browser sends a privacy signal', 'Strictly necessary', 'paracosm_scenario', 'paracosm_visitor', '_clck',
   'To run a simulation', 'Our server saves finished runs', 'Anyone with a replay link', 'We keep your saved replay',
   'This browser keeps a separate history', 'To apply its usage limits', 'If you add API keys',
@@ -591,6 +592,7 @@ const DISCLOSURE_WORDS = [
 /** The paragraphs held to the body text's figures. */
 const BODY_LEADS = [
   'use up to three tools', 'Viewing the Run screen', 'Opening How it works', 'To run a simulation',
+  'The count also covers About, FAQ and Contact',
   'Our server saves finished runs', 'Anyone with a replay link', 'We keep your saved replay',
   'This browser keeps a separate history',
 ] as const;
@@ -861,7 +863,7 @@ test('the API guide names the thirteen dashboard events the count route takes', 
   expect(section, 'the prompt event accepts only the two sides').toContain('| `qs_prompt_open` | A written leader’s full prompt opens | `side`: `left`, `right` | Yes |');
   expect(section, 'the Run tab event accepts only the two tabs').toContain('| `mk_tab` | A visitor chooses the other tab of the Run screen\'s row, Simulation or Digital twin, by press or by key | `to`: `simulation`, `twin` | No |');
   expect(section, 'the Start event names its tab and its payer').toContain('| `mk_start` | An enabled Start takes a press, with `qs_start` | `tab`: `simulation`. `key`: `host`, `own`, `server` | No |');
-  expect(section, 'the count of names').toContain('`n` is one of the nineteen names below');
+  expect(section, 'the 404 event accepts only the fixed page kinds').toContain('| `page_404` | A missing page is displayed while counting is enabled | `kind`: `page`, `docs` | No |');
   expect(section, 'the social keys event').toContain('| `lp_social_open` | One of Frame.dev\'s social keys in the landing page\'s foot takes a press | `network`: `x`, `linkedin`, `github`, `discord` | Yes |');
   expect(section, 'the GitHub key event').toContain('| `github_open` | The header\'s GitHub key takes a press in the dashboard | `from`: `header` | No |');
   expect(section, 'the page view body').toContain('{ "n": "pageview", "u": "/sim" }');
