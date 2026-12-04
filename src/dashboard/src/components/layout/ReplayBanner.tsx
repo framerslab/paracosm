@@ -90,7 +90,7 @@ function ReplayBannerContent({ replaySessionId, watch = false }: ReplayBannerPro
   }, [presentation]);
 
   const changePresentation = (next: typeof presentation) => {
-    moveFocus.current = next !== 'closed';
+    moveFocus.current = true;
     setPresentation(next);
     try {
       if (next === 'open') sessionStorage.removeItem(storageKey);
@@ -122,17 +122,21 @@ function ReplayBannerContent({ replaySessionId, watch = false }: ReplayBannerPro
     window.history.pushState({}, '', url.toString());
     window.dispatchEvent(new PopStateEvent('popstate'));
   };
-  if (presentation === 'closed') return null;
-  if (presentation === 'minimized') {
+  const leaveLabel = watch ? 'Leave the replay' : 'EXIT REPLAY';
+  if (presentation !== 'open') {
     return (
       <div className={styles.chipRow}>
-        <button ref={presentationKey} type="button" className={styles.chip}
-          aria-label="Show replay banner" onClick={() => changePresentation('open')}>Replay</button>
+        {presentation === 'minimized' && (
+          <button ref={presentationKey} type="button" className={styles.chip}
+            aria-label="Show replay banner" onClick={() => changePresentation('open')}>Replay</button>
+        )}
+        <button ref={presentation === 'closed' ? presentationKey : undefined} type="button"
+          className={styles.chip} onClick={leaveReplay}>{leaveLabel}</button>
       </div>
     );
   }
 
-  const actions = (leaveClass: string, leaveLabel: string) => (
+  const actions = (leaveClass: string) => (
     <div className={styles.actions}>
       <button type="button" className={leaveClass} onClick={leaveReplay}>{leaveLabel}</button>
       <button ref={presentationKey} type="button" className={styles.bannerKey} aria-label="Minimize replay banner"
@@ -153,7 +157,7 @@ function ReplayBannerContent({ replaySessionId, watch = false }: ReplayBannerPro
           <p role="status" aria-atomic="true">
             Watching a saved run{label ? `: ${label}` : ''}{meta?.createdAt ? `, saved ${formatTimestamp(meta.createdAt)}` : ''}. No model is called.
           </p>
-          {actions(watchStyles.runKey, 'Leave the replay')}
+          {actions(watchStyles.runKey)}
         </div>
       </section>
     );
@@ -195,7 +199,7 @@ function ReplayBannerContent({ replaySessionId, watch = false }: ReplayBannerPro
           </span>
         )}
       </span>
-      {actions(styles.exitButton, 'EXIT REPLAY')}
+      {actions(styles.exitButton)}
     </div>
   );
 }

@@ -148,5 +148,6 @@
 .chipRow {
   display: flex;
   justify-content: flex-end;
+  gap: 4px;
   padding: 4px var(--frame-side-padding, 16px);
 }
