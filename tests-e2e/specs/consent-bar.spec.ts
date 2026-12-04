@@ -1283,6 +1283,12 @@ for (const width of [390, 1440]) {
           `,
         }));
         const scenario = await (await context.request.get('/scenario')).json();
+        const usageFrame = {
+          type: 'turn_done', leader: 'Fixture leader', turn: 1,
+          data: { title: 'private-marker', _cost: { totalTokens: 1200, totalCostUSD: 0.012, llmCalls: 2 } },
+        };
+        const sse = (frames: Array<[string, unknown]>) => frames
+          .map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join('');
         let launched = false;
         await page.route('**/rate-limit', route => route.fulfill({
           json: { allowed: true, remaining: 1, limit: 1, resetAt: Date.now() + 60000 },
@@ -1293,21 +1299,22 @@ for (const width of [390, 1440]) {
         });
         await page.route('**/events', route => {
           if (!launched) return route.continue();
-          const frames = [
-            ['connected', {}],
-            ['active_scenario', { id: scenario.id, runKey: 'fixture-run' }],
-            ['sim', {
-              type: 'turn_end', leader: 'Fixture leader', turn: 1,
-              data: { title: 'private-marker', _cost: { totalTokens: 1200, totalCostUSD: 0.012, llmCalls: 2 } },
-            }],
-            ['complete', {}],
-            ['sim_saved', { status: 'saved', id: 'private-marker' }],
-          ];
           return route.fulfill({
             contentType: 'text/event-stream',
-            body: frames.map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join(''),
+            body: sse([
+              ['connected', {}],
+              ['active_scenario', { id: scenario.id, runKey: 'fixture-run' }],
+              ['sim', usageFrame],
+              ['complete', {}],
+              ['sim_saved', { status: 'saved', id: 'private-marker' }],
+            ]),
           });
         });
+        await page.route('**/sessions/private-replay', route => route.fulfill({ json: { meta: {} } }));
+        await page.route('**/sessions/private-replay/replay**', route => route.fulfill({
+          contentType: 'text/event-stream',
+          body: sse([['sim', usageFrame], ['complete', {}], ['replay_done', {}]]),
+        }));
         await page.goto('/sim');
         await bar(page).getByRole('button', { name: 'Accept all' }).click();
         await page.waitForFunction(() => 'posthogEvents' in window);
@@ -1317,6 +1324,9 @@ for (const width of [390, 1440]) {
         };
         await expect.poll(() => namedPosts(watch, 0).find(event => event.n === 'simulation_finished')).toEqual({
           n: 'simulation_finished', u: '/sim', p: metrics,
+        });
+        await expect.poll(() => namedPosts(watch, 0).find(event => event.n === 'simulation_saved')).toEqual({
+          n: 'simulation_saved', u: '/sim', p: metrics,
         });
         const posts = namedPosts(watch, 0);
         expect(posts.filter(event => event.n === 'simulation_started')).toEqual([
@@ -1335,6 +1345,12 @@ for (const width of [390, 1440]) {
           },
         });
         expect(JSON.stringify(posts)).not.toContain('private-marker');
+
+        await page.goto('/sim?tab=sim&replay=private-replay');
+        await expect.poll(() => namedPosts(watch, 0).filter(event => event.n === 'simulation_replayed')).toEqual([
+          { n: 'simulation_replayed', u: '/sim', p: metrics },
+        ]);
+        expect(JSON.stringify(namedPosts(watch, 0))).not.toContain('private-replay');
       } finally {
         await context.close();
       }

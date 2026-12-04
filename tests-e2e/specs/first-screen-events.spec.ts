@@ -163,12 +163,12 @@ test('a hidden Run panel sends no view while the allowance is pending or after i
     const visibleLimit = [tab('quickstart'), view('from_tab', 'no_run_left'), event('qs_no_run_left_view')];
     const expected = [tab('quickstart'), tab('reports'), ...visibleLimit];
     await assertEvents(expected);
+    await assertMetric('daily_limit_reached');
     await page.setViewportSize({ width: 390, height: 844 });
     await assertEvents(expected);
     await openTab(page, 'sim');
     await openTab(page, 'quickstart');
     await assertEvents([...expected, tab('sim'), ...visibleLimit]);
-    await assertMetric('daily_limit_reached');
   } finally {
     count.release();
     await context.close();
