@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { pressReachesControl, useFocusTrap } from '../../hooks/useFocusTrap';
 import styles from './AddFilterPopover.module.scss';
 import type { RunsListFilters } from './hooks/useRunsList.js';
 
@@ -20,9 +20,13 @@ export function AddFilterPopover(props: AddFilterPopoverProps): JSX.Element {
 
   React.useEffect(() => {
     if (!open) return;
-    // A press outside closes it and reaches what was pressed.
+    // A press outside closes it. A press on a control reaches that control; any
+    // other press keeps focus off the page so it returns to + Filter.
     function handler(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        if (!pressReachesControl(e.target)) e.preventDefault();
+        setOpen(false);
+      }
     }
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
