@@ -11,8 +11,8 @@
  * page.route on /scenario; everything else is the server's own answer.
  *
  * The scenario line (feature 3):
- * - The scenario's name is the page's one h1, visible, under the mark
- *   SCENARIO; the sentences describe the timelines and what makes them differ,
+ * - The scenario's name is the page's one visible h1. The sentences describe
+ *   the timelines and what makes them differ,
  *   what Start does and what ends the run. A line of figures gives the run's people,
  *   departments, turns and events a turn, as the run will use them: the
  *   host's caps on a free run, the scenario's own on a visitor's key.
@@ -369,7 +369,7 @@ screenTest('feature 3: shapes first, then the words with no jump', async ({ page
       const root = await openRun(page, PHONE, look);
       const busy = root.locator('[aria-busy="true"]');
       await expect(busy).toBeVisible();
-      // The mark, the heading, the sentences and the figures, each as a shape.
+      // The heading, the sentences and the figures are drawn as shapes.
       expect(await root.locator('[data-shape]').count()).toBeGreaterThanOrEqual(4);
       await expect(root.getByRole('heading', { level: 1 })).toHaveCount(0);
       const before = await box(busy);

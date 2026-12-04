@@ -130,7 +130,8 @@ for (const width of [390, 1440]) {
         await expectHeadingsWithoutLabels(page, 'Watch');
 
         await page.goto(watch.replace('tab=sim', 'tab=viz'));
-        await expect(page.getByTestId(/^living-colony-grid-/).first()).toBeVisible();
+        const visualization = page.getByRole('region', { name: 'Visualization', exact: true });
+        await expect(visualization.getByTestId(/^living-colony-grid-/).first()).toBeVisible();
         await expectHeadingsWithoutLabels(page, 'Visualization');
 
         const response = await page.request.get(SERVERS.replay + '/sessions');
