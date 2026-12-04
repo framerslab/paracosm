@@ -88,3 +88,25 @@
   label { display: flex; gap: 8px; align-items: center; min-width: 0; }
   input { min-width: 0; }
 }
+
+// The pager: one row from 320 px, scrolling with its arrows where it does not fit.
+.pagerRow {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--font-read);
+
+  > button, input {
+    min-height: 44px;
+    background: var(--bg-panel);
+    border: 1px solid var(--edge-control);
+    color: var(--text-1);
+    border-radius: var(--radius-md);
+    padding-inline: 10px;
+    font-size: var(--font-read);
+  }
+  > button, > span, > label { flex: 0 0 auto; white-space: nowrap; }
+  > label { display: flex; align-items: center; gap: 8px; }
+  input { width: 4.5em; box-sizing: border-box; }
+}

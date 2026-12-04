@@ -236,6 +236,22 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
     section.focus();
     section.scrollIntoView({ block: 'start' });
   }, [state]);
+  // Back and Forward between turns the picker chose move the picker and
+  // the reader with the address.
+  useEffect(() => {
+    const onHistory = () => {
+      const hash = window.location.hash.slice(1);
+      if (!/^turn-\d+$/.test(hash)) return;
+      focusedTurn.current = hash;
+      setSelectedTurn(Number(hash.slice(5)));
+      pinnedRef.current = false;
+      const section = document.getElementById(hash);
+      section?.focus({ preventScroll: true });
+      section?.scrollIntoView({ block: 'start' });
+    };
+    window.addEventListener('popstate', onHistory);
+    return () => window.removeEventListener('popstate', onHistory);
+  }, []);
   const citationRegistry = useCitationContext();
   const toolRegistry = useToolContext();
   // User's expand/collapse preference for References + Toolbox in this tab,
@@ -562,12 +578,12 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
           This run is in {parentScenario?.name ?? parentScenario?.id}, and a fork runs in its parent&apos;s scenario. Switch to {parentScenario?.name ?? parentScenario?.id} to fork it.
         </p>
       )}
-      <header className={styles.reportHead}>
-        <h1>{scenarioName}</h1>
+      <header className={styles.reportHead} data-report-head>
+        <h1 data-report-skip>{scenarioName}</h1>
         {outcome && <p className={styles.outcome}>{outcome}</p>}
         <p className={styles.runLine}>{runLine}</p>
         {/* One row of keys; each menu opens its panel over the report under the row. */}
-        <div className={styles.reportActions}>
+        <div className={styles.reportActions} data-report-skip>
           <ReportDownloads report={scrollRef} title={scenarioName} onSave={onSave} verdict={verdict}
             provenance={provenance} data={reportData} />
           <ReportRunPicker replay={replay} scenarioId={runFacts?.scenarioId ?? pageScenario.id} />

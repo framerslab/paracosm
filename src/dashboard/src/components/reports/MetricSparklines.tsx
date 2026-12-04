@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { OneRowScroller } from '../shared/OneRowScroller';
 import { useMediaQuery } from '../viz/grid/useMediaQuery';
 import type { MetricSeries } from './reports-shared';
@@ -157,10 +157,19 @@ export function finalFigureLines(metrics: MetricSeries[], actorIds: string[]): s
   });
 }
 
+/** The address parameter that holds the end table's page, so a reload or a shared link opens that page. */
+const PAGE_PARAM = 'leaders-page';
+const pageInAddress = (): number => {
+  const value = Number(new URLSearchParams(window.location.search).get(PAGE_PARAM));
+  return Number.isInteger(value) && value > 0 ? value : 1;
+};
+
 /** The run's recorded final figures, in launch order. */
 export function ReportFinalFigures({ metrics, actorIds }: { metrics: MetricSeries[]; actorIds: string[] }) {
   const [filter, setFilter] = useState('');
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(pageInAddress);
+  const [wanted, setWanted] = useState('');
+  const [note, setNote] = useState('');
   const [figure, setFigure] = useState<MetricSeries['id']>('population');
   const phone = useMediaQuery('(width < 600px)');
   const columns = phone ? metrics.filter(metric => metric.id === figure) : metrics;
@@ -169,6 +178,26 @@ export function ReportFinalFigures({ metrics, actorIds }: { metrics: MetricSerie
   const perPage = 25;
   const pages = Math.max(1, Math.ceil(rows.length / perPage));
   const shown = Math.min(page, pages);
+  const goTo = (next: number) => {
+    setPage(next);
+    const url = new URL(window.location.href);
+    if (next === 1) url.searchParams.delete(PAGE_PARAM);
+    else url.searchParams.set(PAGE_PARAM, String(next));
+    window.history.replaceState(window.history.state, '', url);
+  };
+  // A page past either end opens the nearest page and says so.
+  const jump = (event: FormEvent) => {
+    event.preventDefault();
+    const asked = Number(wanted);
+    if (wanted.trim() === '' || !Number.isInteger(asked)) {
+      setNote(`Enter a page from 1 to ${pages}.`);
+      return;
+    }
+    const next = Math.min(Math.max(asked, 1), pages);
+    setNote(next === asked ? '' : `There is no page ${asked}. This is page ${next}.`);
+    setWanted('');
+    goTo(next);
+  };
   if (allRows.length === 0) return null;
 
   return (
@@ -176,7 +205,7 @@ export function ReportFinalFigures({ metrics, actorIds }: { metrics: MetricSerie
       <h3>At the end</h3>
       <div className={styles.tableControls}>
         {allRows.length > 2 && <label>Search leaders
-          <input type="search" value={filter} onChange={event => { setFilter(event.target.value); setPage(1); }} />
+          <input type="search" value={filter} onChange={event => { setFilter(event.target.value); setNote(''); goTo(1); }} />
         </label>}
         {phone && <label>Figure
           <select value={figure} onChange={event => setFigure(event.target.value as MetricSeries['id'])}>
@@ -199,11 +228,19 @@ export function ReportFinalFigures({ metrics, actorIds }: { metrics: MetricSerie
         })}</tbody>
       </table>
       {rows.length === 0 && <p>No leader matches.</p>}
-      {pages > 1 && <div className={styles.tableControls}>
-        <button type="button" disabled={shown === 1} onClick={() => setPage(shown - 1)}>Previous page</button>
-        <span>Page {shown} of {pages}</span>
-        <button type="button" disabled={shown === pages} onClick={() => setPage(shown + 1)}>Next page</button>
-      </div>}
+      {pages > 1 && <form onSubmit={jump} aria-label="Pages of the end table">
+        <OneRowScroller label="page keys" rowClassName={styles.pagerRow}>
+          <button type="button" disabled={shown === 1} onClick={() => { setNote(''); goTo(shown - 1); }}>Previous page</button>
+          <label>Page
+            <input type="number" inputMode="numeric" aria-label="Page" min={1} max={pages} value={wanted}
+              placeholder={String(shown)} onChange={event => setWanted(event.target.value)} />
+          </label>
+          <button type="submit">Go</button>
+          <span>Page {shown} of {pages}</span>
+          <button type="button" disabled={shown === pages} onClick={() => { setNote(''); goTo(shown + 1); }}>Next page</button>
+        </OneRowScroller>
+      </form>}
+      {note && <p role="status">{note}</p>}
     </section>
   );
 }

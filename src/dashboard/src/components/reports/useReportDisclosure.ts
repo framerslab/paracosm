@@ -26,5 +26,14 @@ export function useReportDisclosure() {
     close();
     event.stopPropagation();
   };
-  return { disclosure, trigger, close, onKeyDown };
+  // One menu of a row stands open at a time, whatever opened it: a press,
+  // Enter or Space.
+  const onToggle = () => {
+    const node = disclosure.current;
+    if (!node?.open) return;
+    for (const other of node.parentElement?.querySelectorAll<HTMLDetailsElement>(':scope > details[open]') ?? []) {
+      if (other !== node) other.open = false;
+    }
+  };
+  return { disclosure, trigger, close, onKeyDown, onToggle };
 }

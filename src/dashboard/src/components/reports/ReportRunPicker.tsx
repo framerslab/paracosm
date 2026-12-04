@@ -9,7 +9,7 @@ const runDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeSt
 export function ReportRunPicker({ replay, scenarioId }: { replay?: string | null; scenarioId: string }) {
   const { sessions } = useSessions();
   const [scenario, setScenario] = useState(scenarioId);
-  const { disclosure, trigger, close, onKeyDown } = useReportDisclosure();
+  const { disclosure, trigger, close, onKeyDown, onToggle } = useReportDisclosure();
   const groups = new Map<string, string>();
   for (const run of sessions) {
     groups.set(run.scenarioId ?? scenarioId, run.scenarioName ?? run.scenarioId ?? 'Saved runs');
@@ -19,7 +19,7 @@ export function ReportRunPicker({ replay, scenarioId }: { replay?: string | null
   const runs = sessions.filter(run => (run.scenarioId ?? scenarioId) === pickedScenario);
 
   return (
-    <details ref={disclosure} className={styles.savedRunPicker} onKeyDown={onKeyDown}>
+    <details ref={disclosure} className={styles.savedRunPicker} onKeyDown={onKeyDown} onToggle={onToggle}>
       <summary ref={trigger} role="button" aria-label="Run">Run</summary>
       <div className={styles.popPanel}>
         <div className={styles.popHead}>

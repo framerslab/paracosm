@@ -256,6 +256,10 @@
 
 .reportSection {
   min-width: 0;
+
+  // A section's own lines, such as "This run forged no tools.", read at the
+  // body size: the page's phone base is smaller.
+  > p { font-size: var(--font-read-body); }
   border-top: 1px solid var(--border);
   margin-top: 16px;
   padding-block: 12px;

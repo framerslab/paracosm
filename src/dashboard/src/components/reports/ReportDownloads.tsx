@@ -16,10 +16,14 @@ export interface ReportData {
   figures: string[];
 }
 
-/** The report's sections, in the order the page shows them. */
-const SECTIONS = '#summary, #turns, #leaders, #toolbox, #references, #report-details';
-/** What a reader presses, never reads: dropped from the file, with the parts the data lines stand for. */
-const LEFT_OUT = 'button, select, input, textarea, nav, svg, canvas, label, [aria-hidden="true"], [role="menu"], [data-report-data]';
+/** The report's head and sections, in the order the page shows them. */
+const SECTIONS = '[data-report-head], #summary, #turns, #leaders, #toolbox, #references, #report-details';
+/**
+ * What a reader presses, never reads, dropped from the file with the parts
+ * the data lines stand for and the head's title, which the file's own title
+ * holds.
+ */
+const LEFT_OUT = 'button, select, input, textarea, nav, svg, canvas, label, [aria-hidden="true"], [role="menu"], [data-report-data], [data-report-skip]';
 const AI = '[data-ai-generated="true"]';
 const BLOCKS = new Set([
   'ARTICLE', 'BLOCKQUOTE', 'DD', 'DETAILS', 'DIV', 'DL', 'DT', 'FIGCAPTION', 'FIGURE', 'FOOTER', 'H1', 'H2', 'H3',
@@ -113,7 +117,7 @@ export function ReportDownloads({ report, title, onSave, provenance, verdict, da
 }) {
   const [status, setStatus] = useState('');
   const [making, setMaking] = useState(false);
-  const { disclosure, trigger, close, onKeyDown } = useReportDisclosure();
+  const { disclosure, trigger, close, onKeyDown, onToggle } = useReportDisclosure();
   const download = async (format: 'html' | 'pdf') => {
     if (!report.current || making) return;
     setMaking(true);
@@ -131,7 +135,7 @@ export function ReportDownloads({ report, title, onSave, provenance, verdict, da
     }
   };
   return (
-    <details ref={disclosure} className={styles.downloads} onKeyDown={onKeyDown}>
+    <details ref={disclosure} className={styles.downloads} onKeyDown={onKeyDown} onToggle={onToggle}>
       <summary ref={trigger} role="button">Download the report</summary>
       <div className={styles.popPanel}>
         <div className={styles.popHead}>
