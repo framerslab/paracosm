@@ -1269,6 +1269,19 @@ for (const width of [390, 1440]) {
       try {
         await context.addInitScript(theme => localStorage.setItem('paracosm-theme', theme), look);
         await observeVendorCalls(context);
+        await context.route('https://us-assets.i.posthog.com/static/array.js', route => route.fulfill({
+          contentType: 'text/javascript',
+          body: `
+            const options = window.posthog._i[0][1];
+            window.posthogEvents = [];
+            options.loaded({
+              capture(name, properties) {
+                const event = options.before_send({ event: name, properties: { ...properties, $current_url: location.href } });
+                if (event) window.posthogEvents.push(event);
+              }
+            });
+          `,
+        }));
         const scenario = await (await context.request.get('/scenario')).json();
         let launched = false;
         await page.route('**/rate-limit', route => route.fulfill({
@@ -1297,6 +1310,7 @@ for (const width of [390, 1440]) {
         });
         await page.goto('/sim');
         await bar(page).getByRole('button', { name: 'Accept all' }).click();
+        await page.waitForFunction(() => 'posthogEvents' in window);
         await page.getByTestId('start-key').click();
         const metrics = {
           count: 1, duration_ms: expect.any(Number), cost_usd: 0.012, tokens: 1200,
@@ -1314,6 +1328,12 @@ for (const width of [390, 1440]) {
         const calls = await vendorCalls(page);
         expect(calls.measure).toContainEqual(['event', 'simulation_finished', { ...gaContext, ...metrics }]);
         expect(calls.record).toContainEqual(['event', 'simulation_finished']);
+        const captured = await page.evaluate(() => (window as unknown as { posthogEvents: unknown[] }).posthogEvents);
+        expect(captured).toContainEqual({
+          event: 'simulation_finished', properties: {
+            ...metrics, $current_url: BASE + '/sim', $process_person_profile: false, $geoip_disable: true,
+          },
+        });
         expect(JSON.stringify(posts)).not.toContain('private-marker');
       } finally {
         await context.close();
