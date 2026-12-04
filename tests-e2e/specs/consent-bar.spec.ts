@@ -1261,3 +1261,26 @@ for (const purpose of ['count', 'measure', 'reject', 'gpc', 'dnt'] as const) {
     }
   });
 }
+
+test('a private simulation address has one canonical count and measure context', async ({ browser }) => {
+  const { page, context, watch, agent } = await open(browser, 'private-sim-path');
+  try {
+    const path = '/sim/movie?tab=viz&find=private-finder&person=private-person';
+    await page.goto(path);
+    const tag = page.waitForRequest(request => request.url().startsWith('https://www.googletagmanager.com/gtag/js'));
+    await keys(page)[2].click();
+    await tag;
+    await expect.poll(async () => (await forwarded(agent)).filter(row => row.body.name === 'pageview').map(row => row.body.url))
+      .toEqual(['https://paracosm.agentos.sh/sim']);
+    const contextRows = await page.evaluate(() => {
+      const state = window as unknown as { dataLayer: ArrayLike<unknown>[] };
+      return state.dataLayer.map(row => Array.from(row)).filter(row => row[0] === 'config' || row[1] === 'page_view');
+    });
+    expect(contextRows).toHaveLength(2);
+    for (const row of contextRows) expect(row[2]).toMatchObject({ page_location: BASE + '/sim', page_referrer: '' });
+    expect(watch.vendor.some(url => url.includes('clarity.ms'))).toBe(false);
+    expect(JSON.stringify(watch.counts.map(request => request.postData()))).not.toMatch(/private-finder|private-person|movie/);
+  } finally {
+    await context.close();
+  }
+});

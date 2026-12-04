@@ -254,7 +254,12 @@ for (const viewport of [{ width: 320, height: 844 }, ...VIEWPORTS]) {
           [missing, 404, null], [badMail, 404, null], [mailLink, 200, null],
           ['/about', 200, '/about'], ['/faq', 200, '/faq'], ['/contact', 200, '/contact'], ['/docs', 200, '/docs'],
         ] as const) {
+          const requests: string[] = [];
+          const record = (request: { url(): string }) => requests.push(request.url());
+          page.on('request', record);
           const response = await page.goto(path);
+          page.off('request', record);
+          if (path === badMail || path === mailLink) expect(requests).toEqual([new URL(path, BASE).href]);
           expect(response?.status()).toBe(status);
           await expect(page.locator('.sh-bar')).toHaveCount(1);
           await expect(page.getByRole('contentinfo')).toHaveCount(1);
@@ -289,9 +294,15 @@ for (const viewport of [{ width: 320, height: 844 }, ...VIEWPORTS]) {
             await expect(foot.getByRole('link', { name: 'team@frame.dev' })).toHaveAttribute('href', 'mailto:team@frame.dev');
           }
           if (path === mailLink) {
+            const action = page.getByRole('button', { name: 'Unsubscribe', exact: true });
+            const [words, key] = await Promise.all([
+              page.locator('.sp-actions p').boundingBox(), action.boundingBox(),
+            ]);
+            expect(words!.y).toBeLessThan(key!.y + key!.height);
+            expect(key!.y).toBeLessThan(words!.y + words!.height);
             await expect(page.locator('form[method="post"]')).toHaveAttribute('action', unsubscribe);
             const submitted = page.waitForResponse(res => res.request().method() === 'POST' && res.url() === mailLink);
-            await page.getByRole('button', { name: 'Unsubscribe', exact: true }).click();
+            await action.click();
             expect((await submitted).status()).toBe(200);
             await expect(page.getByRole('heading', { level: 1 })).toHaveText('You are unsubscribed');
           }
