@@ -1,0 +1,73 @@
+/**
+ * The public count route's contract for the dashboard's numeric run events:
+ * checkedRunEvent accepts one run's metrics and refuses anything that could
+ * inflate the counted runs, durations, cost or tokens.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { RUN_EVENT_LIMITS, checkedRunEvent, countedPageOf } from '../../src/analytics/first-screen-events.js';
+
+test('a run event with one count and a duration is accepted and copied', () => {
+  const fields = { count: 1, duration_ms: 1_200 };
+  const checked = checkedRunEvent('simulation_finished', fields);
+  assert.deepEqual(checked, { name: 'simulation_finished', fields: { count: 1, duration_ms: 1_200 }, record: true, count: true });
+  assert.notEqual(checked?.fields, fields);
+  fields.duration_ms = 9;
+  assert.equal(checked?.fields.duration_ms, 1_200);
+  assert.equal(countedPageOf('simulation_finished'), '/sim');
+});
+
+test('cost may be a fraction and tokens a whole number', () => {
+  assert.deepEqual(
+    checkedRunEvent('simulation_finished', { count: 1, duration_ms: 0, cost_usd: 0.0425, tokens: 18_204 })?.fields,
+    { count: 1, duration_ms: 0, cost_usd: 0.0425, tokens: 18_204 },
+  );
+});
+
+test('only the listed run events are accepted', () => {
+  const fields = { count: 1, duration_ms: 10 };
+  assert.equal(checkedRunEvent('simulation_deleted', fields), null);
+  assert.equal(checkedRunEvent('qs_view', fields), null);
+  assert.equal(checkedRunEvent(42, fields), null);
+  assert.equal(checkedRunEvent(undefined, fields), null);
+});
+
+test('fields must be a plain object', () => {
+  assert.equal(checkedRunEvent('simulation_started', null), null);
+  assert.equal(checkedRunEvent('simulation_started', [1, 10]), null);
+  assert.equal(checkedRunEvent('simulation_started', 'count=1'), null);
+});
+
+test('an unlisted, symbol or accessor key refuses the whole event', () => {
+  assert.equal(checkedRunEvent('simulation_started', { count: 1, duration_ms: 10, user: 7 }), null);
+  assert.equal(checkedRunEvent('simulation_started', { count: 1, duration_ms: 10, [Symbol('x')]: 1 }), null);
+  const withGetter = { count: 1 };
+  Object.defineProperty(withGetter, 'duration_ms', { get: () => 10, enumerable: true });
+  assert.equal(checkedRunEvent('simulation_started', withGetter), null);
+});
+
+test('count must be exactly 1 and duration_ms must be present', () => {
+  assert.equal(checkedRunEvent('simulation_started', { count: 0, duration_ms: 10 }), null);
+  assert.equal(checkedRunEvent('simulation_started', { count: 2, duration_ms: 10 }), null);
+  assert.equal(checkedRunEvent('simulation_started', { duration_ms: 10 }), null);
+  assert.equal(checkedRunEvent('simulation_started', { count: 1 }), null);
+});
+
+test('negative, non-finite, non-numeric and fractional counts are refused', () => {
+  for (const bad of [-1, Number.NaN, Number.POSITIVE_INFINITY, '10', 1.5]) {
+    assert.equal(checkedRunEvent('simulation_finished', { count: 1, duration_ms: bad }), null, `duration_ms ${String(bad)}`);
+    assert.equal(checkedRunEvent('simulation_finished', { count: 1, duration_ms: 10, tokens: bad }), null, `tokens ${String(bad)}`);
+  }
+  assert.equal(checkedRunEvent('simulation_finished', { count: 1, duration_ms: 10, cost_usd: -0.01 }), null);
+  assert.equal(checkedRunEvent('simulation_finished', { count: 1, duration_ms: 10, cost_usd: Number.NaN }), null);
+});
+
+test('each metric is accepted up to its limit and refused past it', () => {
+  const ok = (extra: Record<string, number>) => checkedRunEvent('simulation_finished', { count: 1, duration_ms: 10, ...extra });
+  assert.notEqual(ok({ duration_ms: RUN_EVENT_LIMITS.duration_ms }), null);
+  assert.equal(ok({ duration_ms: RUN_EVENT_LIMITS.duration_ms + 1 }), null);
+  assert.notEqual(ok({ cost_usd: RUN_EVENT_LIMITS.cost_usd }), null);
+  assert.equal(ok({ cost_usd: RUN_EVENT_LIMITS.cost_usd + 0.01 }), null);
+  assert.notEqual(ok({ tokens: RUN_EVENT_LIMITS.tokens }), null);
+  assert.equal(ok({ tokens: RUN_EVENT_LIMITS.tokens + 1 }), null);
+});

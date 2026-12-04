@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { sendRunEvent } from '../analytics/send';
 import { migrateLegacyEventShape } from './migrateLegacyEventShape';
 import { eventKey } from './sseEventKey';
 import { ownAbort, ownEvent } from './forkHistory';
@@ -710,6 +711,38 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
     // wiping state.events (which would lose the user's view of completed
     // simulations after a transient browser-managed reconnect).
     const seenEventKeys = seenEventKeysRef.current;
+    type Usage = { totalCostUSD?: number; totalTokens?: number };
+    const usage = new Map<string, Usage>();
+    // The run whose metrics this page sends. A page counts a run it saw
+    // open: its active_scenario came live, after the first connection's
+    // replay_done or on a reconnect after that point, or the page launched
+    // the run. The page that watched a historical run already counted it.
+    let observedRun: string | null = null;
+    let startedAt = Date.now();
+    let terminalSent = false;
+    // Whether any connection of this page has finished its replay. A first
+    // connection that closed before its replay ended never caught up, so the
+    // runs the next connection replays began before the page was watching.
+    let caughtUp = false;
+    // A pair or a batch reports each leader's error with sim_error and goes
+    // on to its complete frame; a fork, which has one leader, ends with it.
+    let observedFork = false;
+    let leaderFailed = false;
+
+    const totals = (): Usage => {
+      const total: Usage = {};
+      for (const leader of usage.values()) {
+        if (leader.totalCostUSD !== undefined) total.totalCostUSD = (total.totalCostUSD ?? 0) + leader.totalCostUSD;
+        if (leader.totalTokens !== undefined) total.totalTokens = (total.totalTokens ?? 0) + leader.totalTokens;
+      }
+      return total;
+    };
+    const terminal = (failed: boolean) => {
+      if (terminalSent || (!replaySessionId && observedRun === null)) return;
+      terminalSent = true;
+      sendRunEvent(replaySessionId ? 'simulation_replayed' : failed ? 'simulation_failed' : 'simulation_finished',
+        Date.now() - startedAt, totals());
+    };
     // Each frame's key (sseEventKey.ts) tells a repeat from a new event.
 
     const open = async () => {
@@ -818,9 +851,11 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
       es.addEventListener('replay_done', () => {
         if (replaySessionId) {
           replayEnded = true;
+          terminal(false);
           setState(prev => ({ ...prev, status: 'connected', replayDone: true }));
           return;
         }
+        caughtUp = true;
         const mark = bound && (runKeyRef.current === null || bound.runKey === runKeyRef.current) ? bound.provenance : null;
         const provenance = !skipped() && !shownFromFileRef.current ? mark : null;
         setState(prev => ({ ...prev, replayDone: true, provenance: provenance ?? prev.provenance }));
@@ -885,6 +920,15 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
         }
         const previousRunKey = runKeyRef.current;
         const newRun = runKey !== null && runKey !== previousRunKey;
+        if (!replaySessionId && newRun) {
+          const sawOpen = caughtUp || runKey === ownRunKeyRef.current;
+          observedRun = sawOpen ? runKey : null;
+          startedAt = runFacts?.startedAt ?? Date.now();
+          terminalSent = false;
+          observedFork = fork;
+          leaderFailed = false;
+          usage.clear();
+        }
         const isOwnRun = runKey !== null && runKey === ownRunKeyRef.current;
         const tookOwnRun = newRun && previousRunKey !== null && previousRunKey === ownRunKeyRef.current;
         runKeyRef.current = runKey;
@@ -992,6 +1036,14 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
           const key = eventKey(data);
           if (seenEventKeys.has(key)) return; // skip duplicate from buffer replay
           seenEventKeys.add(key);
+          const cost = data.data?._cost as Usage | undefined;
+          if (cost && data.leader) {
+            const previous = usage.get(data.leader);
+            usage.set(data.leader, {
+              totalCostUSD: Number.isFinite(cost.totalCostUSD) ? cost.totalCostUSD : previous?.totalCostUSD,
+              totalTokens: Number.isSafeInteger(cost.totalTokens) ? cost.totalTokens : previous?.totalTokens,
+            });
+          }
           // Intercept `provider_error` sim events and hoist them into a
           // dedicated state slot for the persistent banner. We still keep
           // them in `events` for audit / reload-restoration purposes.
@@ -1133,6 +1185,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
             };
           }
         } catch { /* payload optional */ }
+        if (!replaySessionId) terminal(wasAborted || leaderFailed);
         const finishRunKey = runKeyRef.current;
         setState(prev => {
           const reason = prev.finishRunKey === finishRunKey ? prev.abortReason : null;
@@ -1158,6 +1211,12 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
         try {
           const data = JSON.parse(e.data);
           const msg = String(data.error || 'Unknown simulation error');
+          if (!replaySessionId) {
+            // The run's end, with its whole spend, is its complete frame,
+            // unless it is a fork, whose one leader's error ends it.
+            if (observedFork) terminal(true);
+            else leaderFailed = true;
+          }
           console.error('[SSE] Simulation error:', msg);
           setState(prev => ({ ...prev, errors: [...prev.errors, msg] }));
         } catch {}
@@ -1183,6 +1242,9 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
             // Title updates refresh the list but do not replace the save outcome.
             simSaved: data.status === 'titled' ? prev.simSaved : evt,
           }));
+          if (!replaySessionId && observedRun !== null && data.status === 'saved') {
+            sendRunEvent('simulation_saved', Date.now() - startedAt, totals());
+          }
           // A save or a title that landed refreshes the saved-run list every
           // mounted picker reads (Quickstart, Load Prior Run, the Run menu).
           void refreshOnSimSaved(savedSessions, data);

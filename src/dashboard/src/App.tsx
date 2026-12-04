@@ -47,7 +47,7 @@ import { BranchesSyncer } from './components/branches/BranchesSyncer';
 import { FinishedCohortCompare, QuickstartView } from './components/quickstart/QuickstartView';
 import type { RunEntry } from './components/quickstart/first-screen/StartBand';
 import { twinUsageShown, type TwinLaunch } from './components/quickstart/first-screen/effectiveLaunch';
-import { sendEvent } from './analytics/send';
+import { sendEvent, sendRunEvent } from './analytics/send';
 import { useCitationRegistry, CitationRegistryContext } from './hooks/useCitationRegistry';
 import { useToolRegistry, ToolRegistryContext } from './hooks/useToolRegistry';
 import { ForgeViewProvider } from './components/forge/ForgeViewProvider';
@@ -434,6 +434,7 @@ function AppContent() {
   const savedCut = sse.runKey !== null && sse.isAborted && sse.finishRunKey === sse.runKey;
   const cutReason = sse.providerError ? 'provider_error' : sse.abortReason?.reason ?? 'unknown';
   const handleSave = useCallback(() => {
+    const started = performance.now();
     // The server drops a run the reader stopped with its later frames, so
     // the file records the Stop itself and reopens as a stopped run. A
     // fork's file keeps its history without the stop of the run it branched
@@ -447,8 +448,10 @@ function AppContent() {
     // Include verdict in the export so reload restores the end-of-sim
     // judgment (previously dropped — saves looked incomplete on load).
     persistence.save(events, sse.results, sse.verdict, sse.provenance);
+    const usage = Object.keys(gameState.costByActor).length ? gameState.cost : undefined;
+    sendRunEvent('simulation_saved', performance.now() - started, usage);
     toast('success', 'Saved', `${events.length} events${sse.verdict ? ' + verdict' : ''} saved to file.`);
-  }, [savedStop, savedCut, cutReason, sse.events, sse.results, sse.verdict, sse.provenance, persistence, toast]);
+  }, [savedStop, savedCut, cutReason, sse.events, sse.results, sse.verdict, sse.provenance, persistence, gameState.costByActor, gameState.cost, toast]);
 
   // Deep-link intent captured once at mount via useState lazy init.
   // Only populated when the initial URL has a valid `?load=<url>` param

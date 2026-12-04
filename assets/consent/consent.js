@@ -9,7 +9,7 @@
  *            views and the dashboard's named events go to this site's own
  *            POST /api/event, which forwards the page's public address and
  *            no referrer.
- *   measure  Google Analytics 4, off until the visitor turns it on.
+ *   measure  Google Analytics 4 and PostHog, off until the visitor turns it on.
  *   record   Microsoft Clarity, off until the visitor turns it on.
  * The bar offers only the purposes whose tool this build configures. No
  * vendor script loads before its purpose's yes. A privacy signal (the
@@ -36,6 +36,12 @@
  * reopens the choices. Turning recordings off ends Clarity on the page
  * without reloading it (withdrawRecord).
  *
+ * Nothing but the count runs for an operator: while an admin token is held
+ * (paracosm:adminToken, or the dashboard's paracosm:admin-token-changed
+ * event) or the address carries a token or load parameter, measure and
+ * record stop. When the token is cleared, in this tab or another, the
+ * visitor's answer runs again: measure at once, record from the next page.
+ *
  * window.paracosmConsent.allows(purpose), read-only, tells the dashboard
  * whether measure or record runs on the page now, so its own events go to
  * Google Analytics and Clarity only under their purposes' yes
@@ -61,10 +67,11 @@
   window.__paracosmConsent = exposed;
 
   var GA_ID = typeof config.ga === 'string' && /^G-[A-Z0-9]{6,16}$/.test(config.ga) ? config.ga : '';
+  var POSTHOG_KEY = typeof config.posthog === 'string' && /^phc_[A-Za-z0-9]{20,100}$/.test(config.posthog) ? config.posthog : '';
   var CLARITY_ID = typeof config.clarity === 'string' && /^[a-z0-9]{6,16}$/.test(config.clarity) ? config.clarity : '';
 
   /** The purposes this page offers: the count always, the others when the build carries their id. */
-  var RUNS = { count: true, measure: GA_ID !== '', record: CLARITY_ID !== '' };
+  var RUNS = { count: true, measure: GA_ID !== '' || POSTHOG_KEY !== '', record: CLARITY_ID !== '' };
   var PURPOSES = ['count', 'measure', 'record'];
 
   var signal = config.signal === true ||
@@ -75,15 +82,21 @@
   // ---------------------------------------------------------------- words
 
   var VENDOR_NAMES = [];
-  if (RUNS.measure) VENDOR_NAMES.push('Google Analytics');
+  var measureVendors = [GA_ID && 'Google Analytics', POSTHOG_KEY && 'PostHog'].filter(Boolean).join(' and ');
+  if (GA_ID) VENDOR_NAMES.push('Google Analytics');
+  if (POSTHOG_KEY) VENDOR_NAMES.push('PostHog');
   if (RUNS.record) VENDOR_NAMES.push('Microsoft Clarity');
+
+  var vendorList = VENDOR_NAMES.length > 1
+    ? VENDOR_NAMES.slice(0, -1).join(', ') + ' and ' + VENDOR_NAMES[VENDOR_NAMES.length - 1]
+    : VENDOR_NAMES[0];
 
   /** Every word the bar shows, and nothing else: their hash is kept with the answer. */
   var WORDS = {
     region: 'Analytics choices',
     choices: 'Choose what runs',
     lead: 'Plausible counts visits to Paracosm without cookies.' +
-      (VENDOR_NAMES.length ? ' ' + VENDOR_NAMES.join(' and ') + (VENDOR_NAMES.length > 1 ? ' run' : ' runs') + ' only if you turn ' + (VENDOR_NAMES.length > 1 ? 'them' : 'it') + ' on.' : '') +
+      (VENDOR_NAMES.length ? ' ' + vendorList + (VENDOR_NAMES.length > 1 ? ' run' : ' runs') + ' only if you turn ' + (VENDOR_NAMES.length > 1 ? 'them' : 'it') + ' on.' : '') +
       ' Change your answer at any time under Analytics choices at the bottom of the page.',
     privacy: 'How each tool works',
     reject: 'Reject all',
@@ -98,7 +111,7 @@
     rows: [
       { id: 'necessary', name: 'Strictly necessary', vendor: '', text: 'The dashboard’s two cookies, which keep your scenario pick and your runs with this browser.' },
       { id: 'count', name: 'Count visits', vendor: 'Plausible', text: 'Counts page views and actions on the dashboard, with no cookie. Our server holds your IP address in memory for one minute to limit repeated counts. Plausible receives your browser’s full User-Agent and your IP address, uses them for a daily visitor identifier, your browser and device and an approximate location, and stores neither.' },
-      { id: 'measure', name: 'Measure use', vendor: 'Google Analytics', text: 'Sets cookies that tell visits apart, to show how each page is used. Google signals and ad personalization stay off.' },
+      { id: 'measure', name: 'Measure use', vendor: measureVendors, text: (GA_ID ? (POSTHOG_KEY ? 'Google Analytics uses cookies to measure visits. Google signals and ad personalization stay off.' : 'Sets cookies that tell visits apart, to show how each page is used. Google signals and ad personalization stay off.') : '') + (POSTHOG_KEY ? (GA_ID ? ' ' : '') + 'PostHog measures page views and run activity without analytics cookies.' : '') },
       { id: 'record', name: 'Record sessions', vendor: 'Microsoft Clarity', text: 'Records clicks and scrolling as replays and heatmaps, with the page’s text and images masked.' },
     ].filter(function (row) { return row.id === 'necessary' || RUNS[row.id]; }),
   };
@@ -184,6 +197,15 @@
     return parseRecord(readLocal(STORE_KEY));
   }
 
+  var operator = false;
+  function thirdPartiesAllowed() {
+    if (operator || readLocal('paracosm:adminToken')) return false;
+    var address = new URL(location.href);
+    return !Array.from(address.searchParams.keys()).some(function (key) {
+      return /token/i.test(key) || key === 'load';
+    });
+  }
+
   /** What runs on this page: the answer, or the count alone; nothing under a privacy signal. */
   function effective() {
     if (signal) return { count: false, measure: false, record: false };
@@ -191,7 +213,12 @@
     // No current answer: the count runs, unless an earlier answer turned it off on this device.
     if (!answer) return { count: RUNS.count && readLocal(IGNORE_KEY) !== 'true', measure: false, record: false };
     var count = answer.count && (pageWins || readLocal(IGNORE_KEY) !== 'true');
-    return { count: count && RUNS.count, measure: answer.measure && RUNS.measure, record: answer.record && RUNS.record };
+    var publicPage = thirdPartiesAllowed();
+    return {
+      count: count && RUNS.count,
+      measure: publicPage && answer.measure && RUNS.measure,
+      record: publicPage && answer.record && RUNS.record,
+    };
   }
 
   /** Saves an answer for the purposes this page offers and applies it; false when the browser refused to store it. */
@@ -220,6 +247,7 @@
   function inject(src) {
     var script = document.createElement('script');
     script.async = true;
+    script.referrerPolicy = 'no-referrer';
     script.src = src;
     document.head.appendChild(script);
   }
@@ -260,6 +288,7 @@
     Object.defineProperty(window, 'paracosmConsent', {
       value: Object.freeze({
         get ready() { return ready; },
+        capturePostHog: capturePostHog,
         allows: function (purpose) {
           if (!ready) return false;
           var purposes = effective();
@@ -279,14 +308,92 @@
     window.dataLayer.push(arguments);
   }
 
+  function measurePath() {
+    return /^\/sim(?:\/|$)/.test(location.pathname) ? '/sim' : location.pathname;
+  }
+
   function measurePage() {
-    gtag('event', 'page_view', { page_location: location.origin + location.pathname, page_title: document.title });
+    if (GA_ID) gtag('event', 'page_view', { page_location: location.origin + measurePath(), page_title: document.title, page_referrer: '' });
+    capturePostHog('$pageview', {});
+  }
+
+  var posthogClient = null;
+  var posthogLoading = false;
+  var pendingMeasures = [];
+
+  function capturePostHog(name, fields) {
+    if (!POSTHOG_KEY || !active.measure || !effective().measure) return;
+    if (!posthogClient) {
+      // One page view will be sent on load for the page then visible.
+      if (name !== '$pageview' && pendingMeasures.length < 32) pendingMeasures.push([name, fields]);
+      return;
+    }
+    try {
+      posthogClient.capture(name, fields);
+    } catch (error) { /* measurement is optional */ }
+  }
+
+  function loadPostHog() {
+    if (!POSTHOG_KEY || posthogLoading) return;
+    posthogLoading = true;
+    // The SDK's browser bootstrap reads initialization options from _i.
+    var queue = [];
+    queue.__SV = 1;
+    queue._i = [[POSTHOG_KEY, {
+      api_host: 'https://us.i.posthog.com',
+      persistence: 'memory',
+      person_profiles: 'identified_only',
+      autocapture: false,
+      capture_pageview: false,
+      capture_pageleave: false,
+      capture_exceptions: false,
+      capture_heatmaps: false,
+      capture_dead_clicks: false,
+      capture_performance: false,
+      disable_session_recording: true,
+      disable_surveys: true,
+      disable_external_dependency_loading: true,
+      advanced_disable_flags: true,
+      request_batching: false,
+      before_send: function (event) {
+        if (!active.measure || !effective().measure) return null;
+        var props = event.properties;
+        // token is the project key: the SDK drops an event whose before_send
+        // removed it, since ingest refuses one without it (posthog-js,
+        // packages/browser/src/posthog-core.ts, _runBeforeSend).
+        var safe = {
+          token: props.token,
+          distinct_id: props.distinct_id,
+          $process_person_profile: false,
+          $geoip_disable: true,
+          $current_url: location.origin + measurePath(),
+        };
+        ['count', 'duration_ms', 'cost_usd', 'tokens'].forEach(function (key) {
+          if (typeof props[key] === 'number' && Number.isFinite(props[key]) && props[key] >= 0) safe[key] = props[key];
+        });
+        event.properties = safe;
+        return event;
+      },
+      loaded: function (client) {
+        posthogClient = client;
+        capturePostHog('$pageview', {});
+        var pending = pendingMeasures.splice(0);
+        pending.forEach(function (params) { capturePostHog(params[0], params[1]); });
+      },
+    }, 'posthog']];
+    window.posthog = queue;
+    inject('https://us-assets.i.posthog.com/static/array.js');
   }
 
   function loadMeasure() {
     active.measure = true;
     // Google's opt-out flag: while it is true the tag sends nothing
     // (https://developers.google.com/analytics/devguides/collection/ga4/disable-analytics).
+    loadPostHog();
+    if (!GA_ID) {
+      measurePage();
+      return;
+    }
     window['ga-disable-' + GA_ID] = false;
     if (loaded.measure) {
       gtag('consent', 'update', { analytics_storage: 'granted' });
@@ -309,10 +416,11 @@
 
   function withdrawMeasure() {
     active.measure = false;
+    pendingMeasures.length = 0;
     // The same flag set: the tag already on this page sends no more hits.
     if (GA_ID) window['ga-disable-' + GA_ID] = true;
     if (loaded.measure) gtag('consent', 'update', { analytics_storage: 'denied' });
-    clearCookies(/^(_ga($|_)|_gid$|_gat)/);
+    clearCookies(/^(_ga($|_)|_gid$|_gat|ph_)/);
   }
 
   function clarity() {
@@ -432,8 +540,28 @@
   }
 
   // A page of the dashboard that changes its path without a load counts as a page view too.
+  function blockOptionalVendors() {
+    if (active.measure) withdrawMeasure();
+    if (loaded.record) withdrawRecord();
+  }
+
+  // While an admin token is held the optional vendors stop. Once it is
+  // cleared, the answer the visitor gave runs again where the page allows
+  // it: measurement at once; recordings, which end for the rest of a page
+  // (withdrawRecord), from the next page.
+  function followAdminToken() {
+    if (!thirdPartiesAllowed()) blockOptionalVendors();
+    else if (ready) apply();
+  }
+
+  window.addEventListener('paracosm:admin-token-changed', function (event) {
+    operator = event.detail === true;
+    followAdminToken();
+  });
+
   var currentPath = location.pathname;
   function onRoute() {
+    if (!thirdPartiesAllowed()) blockOptionalVendors();
     if (location.pathname === currentPath) return;
     currentPath = location.pathname;
     count();
@@ -672,6 +800,10 @@
   // Another tab of this browser saved an answer: this page follows it at
   // once, stopping what it turned off and loading what it turned on.
   window.addEventListener('storage', function (event) {
+    if (event.key === 'paracosm:adminToken') {
+      followAdminToken();
+      return;
+    }
     if (!ready || (event.key !== STORE_KEY && event.key !== IGNORE_KEY && event.key !== null)) return;
     if (event.key !== IGNORE_KEY) {
       pageWins = false;

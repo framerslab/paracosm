@@ -57,11 +57,58 @@ const EVENTS = Object.freeze({
   github_open: rule(false, { from: ['header'] }),
 });
 
+const RUN_EVENTS = [
+  'simulation_started', 'simulation_finished', 'simulation_failed',
+  'simulation_forked', 'simulation_saved', 'simulation_replayed',
+  'scenario_compiled', 'daily_limit_reached', 'keys_added',
+] as const;
+
+/** The dashboard's numeric events. */
+export type RunEventName = (typeof RUN_EVENTS)[number];
+
+/** The only properties the dashboard can attach to a numeric event. */
+export interface RunEventMetrics {
+  count: number;
+  duration_ms: number;
+  cost_usd?: number;
+  tokens?: number;
+}
+
+/**
+ * The largest value each metric of a run event takes: a day, 1,000 USD and a
+ * billion tokens, past any one run the demo or a visitor's own keys can make.
+ * The count route is public, so an event past them is not a run's, and is
+ * dropped whole.
+ */
+export const RUN_EVENT_LIMITS = { duration_ms: 86_400_000, cost_usd: 1_000, tokens: 1_000_000_000 } as const;
+
+/** Validates the public count contract and copies only the allowed fields. */
+export function checkedRunEvent(name: unknown, fields: unknown): {
+  name: RunEventName;
+  fields: Record<string, number>;
+  record: true;
+  count: true;
+} | null {
+  if (typeof name !== 'string' || !RUN_EVENTS.some(event => event === name)
+    || typeof fields !== 'object' || fields === null || Array.isArray(fields)) return null;
+  const metrics: Record<string, number> = {};
+  for (const key of Reflect.ownKeys(fields)) {
+    if (key !== 'count' && key !== 'duration_ms' && key !== 'cost_usd' && key !== 'tokens') return null;
+    const value: unknown = Object.getOwnPropertyDescriptor(fields, key)?.value;
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0
+      || (key !== 'cost_usd' && !Number.isSafeInteger(value))
+      || (key !== 'count' && value > RUN_EVENT_LIMITS[key])) return null;
+    metrics[key] = value;
+  }
+  if (metrics.count !== 1 || metrics.duration_ms === undefined) return null;
+  return { name: name as RunEventName, fields: metrics, record: true, count: true };
+}
+
 /** A named first-screen or dashboard frame event. */
 export type FirstScreenEventName = keyof typeof EVENTS;
 
 /** The page an event is counted on: the landing page's own events on /, every other one on /sim. */
-export function countedPageOf(name: FirstScreenEventName): '/' | '/sim' {
+export function countedPageOf(name: FirstScreenEventName | RunEventName): '/' | '/sim' {
   return name.startsWith('lp_') ? '/' : '/sim';
 }
 

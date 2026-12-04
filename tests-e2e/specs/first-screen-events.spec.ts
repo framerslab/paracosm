@@ -37,7 +37,9 @@ async function open(browser: Browser, host: string = SERVERS.demo, options: Brow
     route => route.fulfill({ contentType: 'text/javascript', body: '' }));
   const requests: Event[] = [];
   const posts: Request[] = [];
+  const runMetrics: Array<{ n: string; u: string; p: Record<string, number> }> = [];
   const vendor: string[] = [];
+  const isFirstScreenEvent = (name: string) => !/^(pageview$|lp_|simulation_|scenario_compiled$|daily_limit_reached$|keys_added$)/.test(name);
   const page = await context.newPage();
   page.on('request', request => {
     const url = new URL(request.url());
@@ -46,7 +48,8 @@ async function open(browser: Browser, host: string = SERVERS.demo, options: Brow
     posts.push(request);
     const payload = request.postDataJSON();
     // The landing page's own events (lp_*) are tests-e2e/specs/landing-first-screen.spec.ts's.
-    if (payload.n !== 'pageview' && !String(payload.n).startsWith('lp_')) requests.push(payload);
+    if (isFirstScreenEvent(payload.n)) requests.push(payload);
+    else if (/^(simulation_|scenario_compiled$|daily_limit_reached$|keys_added$)/.test(payload.n)) runMetrics.push(payload);
   });
   const assertEvents = async (expected: Event[]) => {
     await expect.poll(() => requests.slice()).toEqual(expected);
@@ -59,13 +62,18 @@ async function open(browser: Browser, host: string = SERVERS.demo, options: Brow
         userAgent: string;
         body: { name: string; url: string; domain: string; props: Record<string, string> };
       }>;
-      return sortRows(records.filter(row => row.userAgent === agent && row.body.name !== 'pageview' && !row.body.name.startsWith('lp_')).map(row => row.body));
+      return sortRows(records.filter(row => row.userAgent === agent && isFirstScreenEvent(row.body.name)).map(row => row.body));
     }).toEqual(sortRows(expected.map(({ n, p }) => ({
       name: n, url: publicRunURL, domain: 'paracosm.agentos.sh', props: p,
     }))));
     expect(requests).toEqual(expected);
   };
-  return { context, page, requests, posts, vendor, assertEvents };
+  const assertMetric = async (name: string) => {
+    await expect.poll(() => runMetrics.filter(event => event.n === name)).toEqual([
+      { n: name, u: '/sim', p: { count: 1, duration_ms: expect.any(Number) } },
+    ]);
+  };
+  return { context, page, requests, posts, vendor, assertEvents, assertMetric };
 }
 
 const band = (page: Page) => page.getByTestId('start-band');
@@ -134,7 +142,7 @@ test('a visible Run panel waits for consent startup, then records just once', as
 });
 
 test('a hidden Run panel sends no view while the allowance is pending or after it settles', async ({ browser }) => {
-  const { context, page, assertEvents } = await open(browser);
+  const { context, page, assertEvents, assertMetric } = await open(browser);
   const count = gate();
   try {
     await page.route('**/rate-limit', async route => {
@@ -155,6 +163,7 @@ test('a hidden Run panel sends no view while the allowance is pending or after i
     const visibleLimit = [tab('quickstart'), view('from_tab', 'no_run_left'), event('qs_no_run_left_view')];
     const expected = [tab('quickstart'), tab('reports'), ...visibleLimit];
     await assertEvents(expected);
+    await assertMetric('daily_limit_reached');
     await page.setViewportSize({ width: 390, height: 844 });
     await assertEvents(expected);
     await openTab(page, 'sim');
@@ -248,7 +257,7 @@ for (const size of [24, 300]) {
 }
 
 test('a written scenario whose leaders the provider refuses on the visitor key points to Settings, not an error code', async ({ browser }) => {
-  const { context, page } = await open(browser);
+  const { context, page, assertMetric } = await open(browser);
   try {
     await saveKey(page);
     const scenario = marsScenario;
@@ -262,6 +271,7 @@ test('a written scenario whose leaders the provider refuses on the visitor key p
     const part = page.getByTestId('write-your-own');
     await part.locator('[data-quickstart-seed]').fill('A harbour town loses its ferry for a season and two councils decide how to ration fuel. '.repeat(4));
     await part.getByRole('button', { name: 'Compile', exact: true }).click();
+    await assertMetric('scenario_compiled');
     await part.getByRole('button', { name: 'Load it' }).click();
     await expect(startKey(page)).toBeEnabled();
     await startKey(page).click();
@@ -325,7 +335,7 @@ const refusedSetups = [
 
 for (const refusal of refusedSetups) {
   test(`a launch with ${refusal.label} counts a single failure`, async ({ browser }) => {
-    const { context, page, assertEvents } = await open(browser);
+    const { context, page, assertEvents, assertMetric } = await open(browser);
     try {
       if (refusal.own) await saveKey(page);
       await page.route('**/setup', route => refusal.status === null
@@ -338,6 +348,7 @@ for (const refusal of refusedSetups) {
       const expected = [view('direct'), ...start(key), failed(refusal.reason)];
       if (refusal.reason === 'no_run_left') expected.push(event('qs_no_run_left_view'));
       await assertEvents(expected);
+      await assertMetric('simulation_failed');
       if (refusal.status === 500) {
         await expect(startKey(page)).toBeEnabled();
         await startKey(page).click();
@@ -348,6 +359,19 @@ for (const refusal of refusedSetups) {
     }
   });
 }
+
+test('adding a key in Settings counts the action without the submitted value', async ({ browser }) => {
+  const { context, page, assertMetric } = await open(browser);
+  try {
+    await page.goto('/sim?tab=settings');
+    const key = page.locator('#key-openai');
+    await key.fill('sk-e2e-key-value');
+    await key.press('Tab');
+    await assertMetric('keys_added');
+  } finally {
+    await context.close();
+  }
+});
 
 async function saveKey(page: Page) {
   await page.addInitScript(() => sessionStorage.setItem('paracosm:keyOverrides', '{"openai":"sk-test"}'));
@@ -520,6 +544,8 @@ for (const look of ['light', 'dark'] as const) {
         const privacy = page.locator('#privacy');
         await expect(privacy.getByRole('heading', { name: 'Privacy', exact: true })).toBeVisible();
         const paragraphs = privacy.locator('p');
+        await expect(paragraphs.first()).toContainText('up to four tools');
+        await expect(privacy.getByRole('link', { name: 'PostHog is our processor' })).toBeVisible();
         for (const [lead, text] of [
           ['Viewing the Run screen', /opening a leader’s full prompt.*Plausible counts.*Google Analytics 4 measures.*Microsoft Clarity marks/],
           ['Opening How it works', /switching between the two leaders.*choosing a section.*Plausible.*Google Analytics 4/],
@@ -580,9 +606,10 @@ const WALKED_WIDTHS: readonly number[] = [320, 390, 1440];
 const MEASURED_WIDTHS: readonly number[] = [320, 390, 600, 768, 1100, 1440];
 /** Words from each text node of the section: a measure that misses one of them fails. */
 const DISCLOSURE_WORDS = [
-  'Privacy', 'Updated', 'use up to three tools', 'Count visits: Plausible Analytics', 'Measure use: Google Analytics 4',
+  'Privacy', 'Updated', 'use up to four tools', 'Count visits: Plausible Analytics', 'Measure use: Google Analytics 4',
   'Record sessions: Microsoft Clarity', 'Viewing the Run screen', 'Opening How it works',
-  'If your browser sends a privacy signal', 'Strictly necessary', 'paracosm_scenario', 'paracosm_visitor', '_clck',
+  'If your browser sends a privacy signal', 'none of the four tools', 'Strictly necessary',
+  'paracosm_scenario', 'paracosm_visitor', '_clck',
   'To run a simulation', 'Our server saves finished runs', 'Anyone with a replay link', 'We keep your saved replay',
   'This browser keeps a separate history', 'To apply its usage limits', 'If you add API keys',
   'Paracosm is for a general audience', 'A copy of Paracosm you install', '/sim', 'data policy', "Clarity's terms",
@@ -590,7 +617,7 @@ const DISCLOSURE_WORDS = [
 ] as const;
 /** The paragraphs held to the body text's figures. */
 const BODY_LEADS = [
-  'use up to three tools', 'Viewing the Run screen', 'Opening How it works', 'To run a simulation',
+  'use up to four tools', 'Viewing the Run screen', 'Opening How it works', 'To run a simulation',
   'Our server saves finished runs', 'Anyone with a replay link', 'We keep your saved replay',
   'This browser keeps a separate history',
 ] as const;
