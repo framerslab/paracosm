@@ -526,14 +526,10 @@ footer:has(> .ft-inner) {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
+  min-width: 44px;
   font: 400 var(--ft-small)/1.4 var(--sh-sans);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 .ft-credit { font: 400 var(--ft-small)/1.4 var(--sh-sans); }
 .ft-credit .tsd-generator { font: inherit; color: inherit; }
-
-/* Keep phone targets full size in the shared frame, even with a mouse. */
-@media (max-width: 599.98px) {
-  .sp-body footer:has(> .ft-inner) { --ft-row: 44px; }
-}
