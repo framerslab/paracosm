@@ -153,6 +153,8 @@ for (const cut of ['full', 'hero']) {
   const entry = manifest.cuts[cut];
   if (!entry) { fail(`${cut}: no cut in the manifest`); continue; }
   checkTimeline(cut, entry);
+  const sped = entry.pieces.filter((p) => p.speed > 1).map((p) => `${p.id} ${speedMark(p.speed)}x`);
+  console.log(`     ${cut} speed marks: ${sped.join(', ') || 'none'}`);
   const media = inspect(cut, entry.file, LIMITS[cut]);
   if (!media) continue;
   checkMp4(cut, media);
@@ -172,8 +174,6 @@ for (const cut of ['full', 'hero']) {
   if (long.length) fail(`${cut}: caption over ${CAPTION_MAX} characters: ${long.map((c) => c.text).join(' | ')}`);
   if (/[\u2014\u00a7]/.test(cues.map((c) => c.text).join(''))) fail(`${cut}: caption contains banned punctuation`);
   checkTrack(cut, entry.chapters, entry.chapterCues, seconds);
-  const sped = entry.pieces.filter((p) => p.speed > 1).map((p) => `${p.id} ${speedMark(p.speed)}x`);
-  console.log(`     ${cut} speed marks: ${sped.join(', ') || 'none'}`);
 }
 
 const gif = inspect('hero GIF', manifest.gif, LIMITS.gif, true);

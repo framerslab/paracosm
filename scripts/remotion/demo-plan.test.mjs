@@ -188,7 +188,7 @@ test('the renderer rejects a component with fewer encoded frames than planned', 
   const input = mkdtempSync(path.join(tmpdir(), 'paracosm-demo-short-'));
   t.after(() => rmSync(input, { recursive: true, force: true }));
   const raw = path.join(input, 'raw.webm');
-  // A clock marker and the start of a compile whose final frames never arrive.
+  // The recording has a clock marker but runs out during the last piece.
   const encode = spawnSync('ffmpeg', [
     '-v', 'error', '-f', 'lavfi', '-i', 'color=magenta:size=32x32:rate=30:duration=10',
     '-c:v', 'libvpx-vp9', raw,
