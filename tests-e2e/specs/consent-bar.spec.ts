@@ -1221,6 +1221,11 @@ for (const purpose of ['count', 'measure', 'reject', 'gpc', 'dnt'] as const) {
     const extraHTTPHeaders: Record<string, string> = purpose === 'gpc' ? { 'Sec-GPC': '1' } : purpose === 'dnt' ? { DNT: '1' } : {};
     const { page, context, watch, agent } = await open(browser, `small-pages-${purpose}`, { extraHTTPHeaders });
     try {
+      if (purpose === 'measure' || purpose === 'reject') {
+        await context.addInitScript(() => {
+          if (!localStorage.getItem('analytics_consent_purposes')) localStorage.setItem('plausible_ignore', 'true');
+        });
+      }
       const missing = '/no-such-folio?find=private-person';
       await page.goto('/about');
       if (purpose === 'count' || purpose === 'measure') {
@@ -1232,8 +1237,12 @@ for (const purpose of ['count', 'measure', 'reject', 'gpc', 'dnt'] as const) {
         await expect.poll(async () => (await forwarded(agent)).map(event => event.body.name)).toEqual(['pageview']);
       }
       watch.vendor.length = 0;
-      await page.goto(missing);
-      await page.goto('/docs/no-such-module.html');
+      for (const [path, kind] of [[missing, 'page'], ['/docs/no-such-module.html', 'docs']]) {
+        const sent = purpose === 'count' ? page.waitForResponse(response =>
+          response.url().endsWith('/api/event') && response.request().postDataJSON()?.p?.kind === kind) : undefined;
+        await page.goto(path);
+        if (sent) expect((await sent).status()).toBe(202);
+      }
       await page.goto('/unsubscribe?t=private-test-token');
       await expect(page.locator('#paracosm-consent-config')).toHaveCount(0);
       const expected = purpose === 'count' ? [

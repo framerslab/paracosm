@@ -196,3 +196,35 @@ for (const width of [390, 1440]) {
     }
   });
 }
+
+for (const width of [390, 1440]) {
+  for (const look of ['light', 'dark'] as const) {
+    test(`the six small pages at ${width} px, ${look}`, async ({ browser }) => {
+      const context = await browser.newContext({
+        viewport: { width, height: width === 390 ? 844 : 900 },
+        colorScheme: look,
+        deviceScaleFactor: 2,
+        reducedMotion: 'reduce',
+      });
+      await context.addInitScript(chosen => localStorage.setItem('paracosm-theme', chosen), look);
+      try {
+        const page = await context.newPage();
+        for (const [name, path] of [
+          ['about', '/about'], ['faq', '/faq'], ['contact', '/contact'], ['docs', '/docs'],
+          ['not-found', '/no-such-small-page'], ['unsubscribe', '/unsubscribe?t=aaaa'],
+        ]) {
+          const response = await page.goto(SITE + path);
+          expect(response?.status()).toBe(name === 'not-found' || name === 'unsubscribe' ? 404 : 200);
+          await page.evaluate(() => document.fonts.ready.then(() => undefined));
+          mkdirSync(OUT, { recursive: true });
+          await page.screenshot({ path: `${OUT}/${PHASE}-small-${name}-${width}-${look}.png` });
+          if (await page.getByRole('contentinfo').count() === 1) {
+            await page.getByRole('contentinfo').screenshot({ path: `${OUT}/${PHASE}-small-${name}-foot-${width}-${look}.png` });
+          }
+        }
+      } finally {
+        await context.close();
+      }
+    });
+  }
+}

@@ -12,10 +12,13 @@
  * run.
  */
 import { createServer } from 'node:http';
+import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createMarsServer } from '../../src/server/server-app.js';
+import { mailDbPath, openMailStore } from '../../src/server/stores/mail-suppression.js';
+import { unsubscribeUrl } from '../../src/server/services/optional-mail.js';
 import { createNoopRunHistoryStore } from '../../src/server/stores/run-history.js';
 
 const PORT = Number(process.env.PORT ?? 3464);
@@ -48,6 +51,23 @@ const sink = createServer((req, res) => {
   if (req.method === 'GET' && req.url === '/received') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(received));
+    return;
+  }
+  if (req.method === 'POST' && req.url === '/test-mail') {
+    const store = openMailStore({ dbPath: mailDbPath(appDir) });
+    void (async () => {
+      try {
+        const token = await store.mintUnsubscribeToken(`${randomUUID()}@example.test`);
+        const link = new URL(unsubscribeUrl('https://example.test', token));
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ unsubscribe: link.pathname + link.search }));
+      } catch {
+        res.writeHead(500);
+        res.end();
+      } finally {
+        await store.close();
+      }
+    })();
     return;
   }
   res.writeHead(404);

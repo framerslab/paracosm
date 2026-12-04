@@ -28,7 +28,7 @@ import { test, expect, type Browser, type BrowserContextOptions, type Page } fro
 import { mkdirSync } from 'node:fs';
 import { failures, measureText, saidOf } from '../support/readability.js';
 import { expectCompactFoot, expectFootHoldsLargeText, expectFootTargets } from '../support/site-foot.js';
-import { scaleText } from '../support/frame.js';
+import { scaleText, SERVERS } from '../support/frame.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The pages are read from the local servers this suite starts.');
 
@@ -246,8 +246,12 @@ for (const viewport of [{ width: 320, height: 844 }, ...VIEWPORTS]) {
       try {
         const missing = '/no-such-small-page';
         const badMail = '/unsubscribe?t=aaaa';
+        const message = await page.request.post('http://127.0.0.1:3465/test-mail');
+        expect(message.ok()).toBe(true);
+        const { unsubscribe } = await message.json() as { unsubscribe: string };
+        const mailLink = SERVERS.consent + unsubscribe;
         for (const [path, status, current] of [
-          [missing, 404, null], [badMail, 404, null],
+          [missing, 404, null], [badMail, 404, null], [mailLink, 200, null],
           ['/about', 200, '/about'], ['/faq', 200, '/faq'], ['/contact', 200, '/contact'], ['/docs', 200, '/docs'],
         ] as const) {
           const response = await page.goto(path);
@@ -280,9 +284,16 @@ for (const viewport of [{ width: 320, height: 844 }, ...VIEWPORTS]) {
           await expect(foot.getByRole('link', { name: 'Privacy', exact: true })).toHaveAttribute('href', '/#privacy');
           await expect(foot.getByRole('link', { name: 'Terms', exact: true })).toHaveAttribute('href', '/#terms');
           expect(failures(await measureText(page, page.getByRole('contentinfo'))).map(saidOf)).toEqual([]);
-          if (path === badMail) {
+          if (path === badMail || path === mailLink) {
             await expect(foot.getByRole('link')).toHaveCount(3);
             await expect(foot.getByRole('link', { name: 'team@frame.dev' })).toHaveAttribute('href', 'mailto:team@frame.dev');
+          }
+          if (path === mailLink) {
+            await expect(page.locator('form[method="post"]')).toHaveAttribute('action', unsubscribe);
+            const submitted = page.waitForResponse(res => res.request().method() === 'POST' && res.url() === mailLink);
+            await page.getByRole('button', { name: 'Unsubscribe', exact: true }).click();
+            expect((await submitted).status()).toBe(200);
+            await expect(page.getByRole('heading', { level: 1 })).toHaveText('You are unsubscribed');
           }
           if (path === missing) {
             await expect(page.getByRole('link', { name: 'Go to the home page', exact: true })).toHaveAttribute('href', '/');
