@@ -60,6 +60,8 @@
   var exposed = { words: null, hash: '' };
   window.__paracosmConsent = exposed;
 
+  var publicPath = config.path;
+  var missing = config.missingKind === 'page' || config.missingKind === 'docs';
   var GA_ID = typeof config.ga === 'string' && /^G-[A-Z0-9]{6,16}$/.test(config.ga) ? config.ga : '';
   var CLARITY_ID = typeof config.clarity === 'string' && /^[a-z0-9]{6,16}$/.test(config.clarity) ? config.clarity : '';
 
@@ -279,8 +281,18 @@
     window.dataLayer.push(arguments);
   }
 
+  function measureContext() {
+    return { page_location: location.origin + publicPath, page_title: document.title, page_referrer: '' };
+  }
+
   function measurePage() {
-    gtag('event', 'page_view', { page_location: location.origin + location.pathname, page_title: document.title });
+    gtag('event', 'page_view', measureContext());
+  }
+
+  function canRecord(url) {
+    if (missing) return false;
+    if (publicPath !== '/sim') return true;
+    return url.pathname === '/sim' && !url.searchParams.has('find') && !url.searchParams.has('person');
   }
 
   function loadMeasure() {
@@ -297,12 +309,12 @@
     window.gtag = window.gtag || gtag;
     gtag('consent', 'default', { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'granted' });
     gtag('js', new Date());
-    gtag('config', GA_ID, {
+    gtag('config', GA_ID, Object.assign(measureContext(), {
       send_page_view: false,
       allow_google_signals: false,
       allow_ad_personalization_signals: false,
       cookie_domain: location.hostname,
-    });
+    }));
     measurePage();
     inject('https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(GA_ID));
   }
@@ -406,18 +418,19 @@
   }
 
   var ready = false;
-  var countedPath = null;
+  var counted = false;
 
-  /** Sends this page's view to the site's own count endpoint, once a path. */
+  /** Counts a normal document once under the public address its server supplied. */
   function count() {
-    if (!ready || !effective().count || countedPath === location.pathname) return;
-    countedPath = location.pathname;
+    if (missing || counted || !publicPath || !ready || !effective().count) return;
+    counted = true;
     try {
       window.fetch('/api/event', {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain' },
-        body: JSON.stringify({ n: 'pageview', u: location.pathname }),
-        credentials: 'same-origin',
+        body: JSON.stringify({ n: 'pageview', u: publicPath }),
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
         keepalive: true,
       }).catch(function () {});
     } catch (error) { /* no fetch: nothing is counted */ }
@@ -427,28 +440,25 @@
   function apply() {
     count();
     var purposes = effective();
-    if (purposes.measure && !active.measure) loadMeasure();
-    if (purposes.record && !active.record && !loaded.record) loadRecord();
+    if (!missing && purposes.measure && !active.measure) loadMeasure();
+    if (purposes.record && !active.record && !loaded.record && canRecord(new URL(location.href))) loadRecord();
+    window.dispatchEvent(new Event('paracosm:consent-applied'));
   }
 
-  // A page of the dashboard that changes its path without a load counts as a page view too.
-  var currentPath = location.pathname;
-  function onRoute() {
-    if (location.pathname === currentPath) return;
-    currentPath = location.pathname;
-    count();
-    if (active.measure) measurePage();
+  // A recording tag reads the browser address directly. Stop it before
+  // changing to a private simulation address and before it handles popstate.
+  if (publicPath === '/sim') {
+    ['pushState', 'replaceState'].forEach(function (method) {
+      var original = history[method];
+      history[method] = function (state, unused, url) {
+        if (active.record && url != null && !canRecord(new URL(url, location.href))) withdrawRecord();
+        return original.apply(this, arguments);
+      };
+    });
+    window.addEventListener('popstate', function () {
+      if (active.record && !canRecord(new URL(location.href))) withdrawRecord();
+    }, { capture: true });
   }
-  ['pushState', 'replaceState'].forEach(function (method) {
-    var original = history[method];
-    if (typeof original !== 'function') return;
-    history[method] = function () {
-      var result = original.apply(this, arguments);
-      onRoute();
-      return result;
-    };
-  });
-  window.addEventListener('popstate', onRoute);
 
   // ------------------------------------------------------------------ bar
 

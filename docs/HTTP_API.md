@@ -476,18 +476,20 @@ A page view goes to the instance as its name and its public page:
 { "name": "pageview", "url": "https://paracosm.agentos.sh/sim", "domain": "paracosm.agentos.sh" }
 ```
 
-A named event goes with its copied fields as `props`, and always under the dashboard's public address:
+A named event goes with its copied fields as `props` under its assigned public address:
 
 ```json
 { "name": "qs_pair_switch", "url": "https://paracosm.agentos.sh/sim", "domain": "paracosm.agentos.sh", "props": { "to": "2" } }
 ```
 
-The rest of the path, any query string and any fragment stay on the server, and no referrer or cookie is sent. The request to the instance carries the visitor's `User-Agent` and an `X-Forwarded-For` header with the address.
+Page views cover the home page, dashboard, About, FAQ, Contact and built API reference pages. Each displayed missing page sends a count-only `page_404` event once while counting is enabled. Its synthetic address is `/404` and its only field is `kind`, either `page` or `docs`. The unsubscribe page sends no telemetry and has a short footer with Privacy, Terms and the team address.
+
+The count uses only the assigned public path. The rest of the path, queries, fragments, referrers and cookies stay out of the count. The request to the instance carries the visitor's `User-Agent` and an `X-Forwarded-For` header with the address.
 
 **Responses**
 
 - `202`: the instance took the page view or event
-- `204`: nothing was forwarded, because the request sent a privacy signal (`Sec-GPC: 1` or `DNT: 1`), came from a page on another site (the rule in "Base URL and gating"), or named a path that is no page of the site (for a named event, a path outside the dashboard)
+- `204`: nothing was forwarded, because the request sent a privacy signal (`Sec-GPC: 1` or `DNT: 1`), came from a page on another site (the rule in "Base URL and gating"), or named a path that is no page of the site (for a named event, a path outside its assigned public page)
 - `400 invalid_event`: the body is neither a page view of a path nor a named event that passes the checks above, or the request has no `User-Agent`
 - `405`: a method other than `POST`
 - `413 body_too_large`: the body is over 4,096 bytes

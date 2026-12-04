@@ -18,6 +18,7 @@
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { existsSync } from 'node:fs';
+import { unsubscribePageHtml } from '../site-pages.js';
 import { openMailStore, UNSUBSCRIBE_TOKEN_PATTERN } from '../stores/mail-suppression.js';
 
 export interface UnsubscribeRouteOptions {
@@ -33,65 +34,37 @@ type PageState = 'ask' | 'already' | 'done' | 'unknown';
 function page(state: PageState, token: string): string {
   const action = `/unsubscribe?t=${token}`;
   const nothingElse =
-    '<p>Paracosm sends no account, sign-in or receipt email, so after this no email from Paracosm reaches this address.</p>';
-  const deletion = `<p>To have the address deleted from our list as well, write to <a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a>.</p>`;
+    '<p data-text="body">Paracosm sends no account, sign-in or receipt email, so after this no email from Paracosm reaches this address.</p>';
+  const deletion = `<p data-text="body">To have the address deleted from our list as well, write to <a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a>.</p>`;
   const bodies: Record<PageState, { title: string; html: string }> = {
     ask: {
       title: 'Unsubscribe from Paracosm email',
-      html: `<h1>Unsubscribe from Paracosm email</h1>
-<p>Press the button and Paracosm sends no more email to the address this link was sent to. It takes effect at once, and we send no email to confirm it.</p>
-<form method="post" action="${action}"><button type="submit">Unsubscribe</button></form>
+      html: `<div class="sp-actions">
+<p data-text="body">Press the button and Paracosm sends no more email to the address this link was sent to. It takes effect at once, and we send no email to confirm it.</p>
+<form method="post" action="${action}"><button class="sp-action" data-read-exception="primary" type="submit">Unsubscribe</button></form>
+</div>
 ${nothingElse}
 ${deletion}`,
     },
     already: {
       title: 'This address is unsubscribed',
-      html: `<h1>This address is unsubscribed</h1>
-<p>This address is unsubscribed. Paracosm sends it no more email.</p>
+      html: `<p data-text="body">This address is unsubscribed. Paracosm sends it no more email.</p>
 ${nothingElse}
 ${deletion}`,
     },
     done: {
       title: 'You are unsubscribed',
-      html: `<h1>You are unsubscribed</h1>
-<p>You are unsubscribed. Paracosm sends no more email to this address, starting now, and no email to confirm it.</p>
+      html: `<p data-text="body">You are unsubscribed. Paracosm sends no more email to this address, starting now, and no email to confirm it.</p>
 ${nothingElse}
 ${deletion}`,
     },
     unknown: {
       title: 'This link is not valid',
-      html: `<h1>This link is not valid</h1>
-<p>This unsubscribe link is not valid. If Paracosm email keeps reaching you, write to <a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a> and we will stop it.</p>`,
+      html: `<p data-text="body">This unsubscribe link is not valid. If Paracosm email keeps reaching you, write to <a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a> and we will stop it.</p>`,
     },
   };
   const { title, html } = bodies[state];
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
-<meta name="referrer" content="no-referrer">
-<title>${title} · Paracosm</title>
-<style>
-:root { color-scheme: light dark; --bg: #faf6f1; --fg: #1a1410; --muted: #5c4a3d; --accent: #a5531f; --button-fg: #ffffff; }
-@media (prefers-color-scheme: dark) { :root { --bg: #0a0806; --fg: #f5e6d3; --muted: #c9b5a3; --accent: #e8b44a; --button-fg: #0a0806; } }
-body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.6 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
-main { max-width: 34rem; margin: 0 auto; padding: 48px 16px; }
-h1 { font-size: 1.6rem; line-height: 1.3; margin: 0 0 16px; }
-p { margin: 0 0 16px; color: var(--muted); }
-a { color: var(--accent); }
-button { font: inherit; font-weight: 700; min-height: 48px; padding: 12px 28px; border: 0; border-radius: 8px; background: var(--accent); color: var(--button-fg); cursor: pointer; margin: 8px 0 24px; }
-.brand { font: 700 15px/1 'JetBrains Mono', ui-monospace, monospace; letter-spacing: 1px; color: var(--accent); margin-bottom: 32px; }
-</style>
-</head>
-<body>
-<main>
-<div class="brand">PARACOSM</div>
-${html}
-</main>
-</body>
-</html>`;
+  return unsubscribePageHtml(title, html);
 }
 
 /** Answers with a page: never cached, never indexed, and no Referer carrying the token. */

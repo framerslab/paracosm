@@ -17,7 +17,7 @@
   --dark-color-toolbar-text: #f5f0e4;
 
   --light-color-background: #f0e6d2;
-  --light-color-background-secondary: #d8cab0;
+  --light-color-background-secondary: #f3eada;
   --light-color-background-active: #f8f2e4;
   --light-color-background-warning: rgba(168, 56, 16, 0.08);
   --light-color-icon-background: #e4d8c0;
@@ -92,7 +92,7 @@ html { scroll-padding-top: 72px; }
   overflow-y: auto !important;
   padding-right: 16px !important;
   border-right: 1px solid var(--color-background-active) !important;
-  font-size: 13px !important;
+  font-size: 15px !important;
 }
 .site-menu .tsd-navigation a {
   padding: 4px 8px !important;
@@ -156,7 +156,8 @@ html { scroll-padding-top: 72px; }
 .pdh-home-title {
   margin: 0 0 12px;
   font-size: 32px;
-  font-weight: 700;
+  font-weight: 600;
+  text-wrap: balance;
   line-height: 1.2;
   color: var(--color-text);
 }
@@ -166,8 +167,17 @@ html { scroll-padding-top: 72px; }
   line-height: 1.6;
   color: var(--color-text);
 }
-.pdh-home-lead code { font-size: 0.9em; }
-@media (max-width: 599.98px) { .pdh-home-title { font-size: 26px; } }
+.pdh-home-lead code { font-size: 1em; }
+.pdh-home .pdh-first { padding-inline: 0; margin-block-start: 12px; }
+.pdh-home a:not(.sh-key) { color: var(--sh-ink); }
+.col-content :is(.tsd-index-heading, .tsd-accordion-summary, .tsd-index-link) {
+  color: var(--sh-ink);
+  font-size: max(15px, 1em);
+}
+.tsd-index-link .tsd-kind-icon { display: none; }
+@media (min-width: 1100px) { .pdh-home-title { font-size: 36px; } }
+@media (min-width: 1440px) { .pdh-home-title { font-size: 40px; } }
+@media (max-width: 599.98px) { .pdh-home-title { font-size: 28px; } }
 
 /* ═══ Search dialog popover ═══ */
 dialog#tsd-search[open] {
@@ -176,8 +186,28 @@ dialog#tsd-search[open] {
   border: 1px solid var(--color-text-aside) !important;
   background: var(--color-background-secondary) !important;
   padding: 0 !important;
-  overflow: hidden !important;
+  inset: 72px 16px auto !important;
+  width: auto !important;
+  max-width: 1200px !important;
+  max-height: calc(100dvh - 88px) !important;
+  margin: 0 auto !important;
+  overflow: hidden auto !important;
+  box-sizing: border-box;
 }
+.pdh-search-close {
+  align-self: end;
+  margin: 8px 16px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--sh-edge);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--sh-ink);
+  font: 600 15px/1.4 var(--sh-sans);
+  cursor: pointer;
+}
+#tsd-search :focus-visible { outline: 2px solid var(--sh-accent) !important; outline-offset: -2px; }
 #tsd-search-input {
   width: 100% !important;
   padding: 12px 16px !important;
@@ -185,7 +215,7 @@ dialog#tsd-search[open] {
   border-bottom: 1px solid var(--color-text-aside) !important;
   background: var(--color-background) !important;
   color: var(--color-text) !important;
-  font-size: 14px !important;
+  font-size: 15px !important;
   font-family: 'Inter', system-ui, sans-serif !important;
   outline: none !important;
   box-sizing: border-box !important;
@@ -203,7 +233,7 @@ dialog#tsd-search[open] {
   border-radius: 4px !important;
   color: var(--color-text) !important;
   text-decoration: none !important;
-  font-size: 13px !important;
+  font-size: 15px !important;
 }
 #tsd-search-results a:hover,
 #tsd-search-results li.current a {
@@ -211,87 +241,10 @@ dialog#tsd-search[open] {
 }
 #tsd-search-status {
   padding: 12px 16px !important;
-  font-size: 12px !important;
+  font-size: 15px !important;
   color: var(--color-text-aside) !important;
 }
 
-/* ═══ Footer ═══ */
-.paracosm-docs-footer {
-  padding: 20px 24px;
-  border-top: 1px solid #302a22;
-  background: var(--color-background-secondary);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 15px;
-  color: var(--color-text-aside);
-  font-family: 'Inter', system-ui, sans-serif;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-/* Every link and the analytics choices key is a 44 px target in 15 px type. */
-.paracosm-docs-footer a,
-.paracosm-docs-footer button {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0;
-  background: none;
-  border: 0;
-  font: inherit;
-  color: var(--color-text-aside);
-  text-decoration: none;
-  cursor: pointer;
-  transition: color 0.2s;
-}
-.paracosm-docs-footer .ft-support a {
-  color: var(--sh-ink);
-  text-decoration: underline;
-}
-.paracosm-docs-footer .tsd-generator { font-size: 15px; margin: 0; }
-.paracosm-docs-footer button[hidden] {
-  display: none;
-}
-.paracosm-docs-footer a:hover,
-.paracosm-docs-footer button:hover {
-  color: var(--color-link);
-}
-.paracosm-docs-footer .pdf-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 16px;
-}
-/* On a phone the foot stacks, and its links stand in two columns, as the
-   landing page's foot lays out its links at the same widths; nothing is
-   wider than the page. */
-@media (max-width: 599px) {
-  .paracosm-docs-footer {
-    display: grid;
-    justify-content: stretch;
-    align-items: start;
-    padding: 24px 16px;
-    gap: 16px;
-  }
-  .paracosm-docs-footer .pdf-links {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0 16px;
-  }
-}
-/* Footer brand split renders the same JS-injected
-   "PARA<span style='color:#e8b44a'>COSM</span>" pattern as the header.
-   Same fix: token-driven color so light mode meets AA. */
-.paracosm-docs-footer span span span {
-  color: var(--color-link) !important;
-}
-/* TypeDoc's footer "Generated using TypeDoc" link uses the link color
-   (--amber #6b4700 in light) against body text (#1a1208) → 2.67:1
-   contrast between link and surrounding text fails axe's
-   link-in-text-block 3:1. Underline restores distinguishability
-   without requiring a second token swap. */
-footer .tsd-generator a[href*="typedoc"] {
-  text-decoration: underline;
-}
 /* TypeDoc's accordion summaries nest <a> elements inside <summary>,
    tripping axe nested-interactive. We can't fix that from CSS alone,
    so the docs HTML wrapper injects a small script that moves each

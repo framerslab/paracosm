@@ -108,6 +108,9 @@ export interface SiteAnalyticsPage {
   signal: boolean;
   /** Appended to the bar's asset addresses so a release's browsers fetch its own copy. */
   assetVersion: string;
+  /** Its allowlisted public address. Error counts use a synthetic address. */
+  path: string;
+  missingKind?: 'page' | 'docs';
 }
 
 /**
@@ -127,12 +130,15 @@ export function withSiteAnalytics(html: string, page: SiteAnalyticsPage): string
     ga: page.ids.ga,
     clarity: page.ids.clarity,
     signal: page.signal,
+    path: page.path,
+    missingKind: page.missingKind,
   }).replace(/</g, '\\u003c');
   const version = encodeURIComponent(page.assetVersion);
   const tags = [
     `<script type="application/json" id="${CONSENT_CONFIG_ID}">${config}</script>`,
     `<link rel="stylesheet" href="/brand/consent/consent.css?v=${version}">`,
     `<script defer src="/brand/consent/consent.js?v=${version}"></script>`,
+    ...(page.missingKind ? ['<script type="module" src="/assets/site-events.js"></script>'] : []),
   ];
   const tagged = `${html.slice(0, headEnd)}${tags.join('\n')}\n${html.slice(headEnd)}`;
   return tagged.replace(/<body(?=[\s>])/, '<body data-clarity-mask="True"');
@@ -163,6 +169,7 @@ const DOCS_PAGE = /^\/docs\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*\.html$/;
 export function countedPage(pathname: string, isDocsPage: (path: string) => boolean = () => false): string | null {
   if (pathname === '/' || pathname === '/index.html') return '/';
   if (pathname === '/sim' || pathname.startsWith('/sim/')) return '/sim';
+  if (pathname === '/about' || pathname === '/faq' || pathname === '/contact') return pathname;
   if (DOCS_PAGE.test(pathname) && !pathname.split('/').includes('..') && isDocsPage(pathname)) return pathname;
   return null;
 }
@@ -220,7 +227,7 @@ export function countedEvent(body: string, isDocsPage?: (path: string) => boolea
   const url = parsedCountUrl(u);
   if (!url || url.origin !== `https://${PLAUSIBLE_DOMAIN}`) return null;
   const page = countedPageOf(event.name);
-  if (countedPage(url.pathname) !== page) return 'unlisted';
+  if (page === '/404' ? u !== page : countedPage(url.pathname) !== page) return 'unlisted';
   return { name: event.name, url: `https://${PLAUSIBLE_DOMAIN}${page}`, domain: PLAUSIBLE_DOMAIN, props: event.fields };
 }
 

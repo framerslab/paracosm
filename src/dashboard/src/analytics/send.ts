@@ -1,4 +1,4 @@
-import { checkedFirstScreenEvent, type FirstScreenEventName } from '../../../analytics/first-screen-events.js';
+import { checkedFirstScreenEvent, countedPageOf, type FirstScreenEventName } from '../../../analytics/first-screen-events.js';
 
 type Purpose = 'count' | 'measure' | 'record';
 
@@ -14,6 +14,8 @@ interface Delivery {
   count: boolean;
   record: boolean;
   dashboard?: boolean;
+  countPath?: '/' | '/sim' | '/404';
+  measure?: boolean;
 }
 
 function allows(page: AnalyticsPage, purpose: Purpose): boolean {
@@ -39,14 +41,14 @@ export function deliverEvent(event: Delivery, w?: Window): void {
         keepalive: true,
         credentials: 'omit',
         referrerPolicy: 'no-referrer',
-        body: JSON.stringify({ n: name, u: '/sim', p: fields }),
+        body: JSON.stringify({ n: name, u: event.countPath ?? '/sim', p: fields }),
       }).catch(() => {});
     } catch {
       // The site count is optional.
     }
   }
 
-  if (allows(page, 'measure')) {
+  if (event.measure !== false && allows(page, 'measure')) {
     try {
       const params = event.dashboard || count ? {
         ...fields,
@@ -84,5 +86,5 @@ function forgePageContext(page: Window, fields: Record<string, string>): Record<
 /** Validates and sends a first-screen event for each allowed purpose. */
 export function sendEvent(name: FirstScreenEventName, fields: Readonly<Record<string, string>>, w?: Window): void {
   const checked = checkedFirstScreenEvent(name, fields);
-  if (checked) deliverEvent({ ...checked, dashboard: true }, w);
+  if (checked) deliverEvent({ ...checked, dashboard: countedPageOf(checked.name) === '/sim', countPath: countedPageOf(checked.name) }, w);
 }

@@ -93,6 +93,8 @@ Over HTTP, `POST /api/quickstart/simulate-intervention` on a `paracosm dashboard
 
 ---
 
+The hosted home, dashboard, About, FAQ, Contact and API reference count visits subject to the site's [analytics choices](https://paracosm.agentos.sh/#privacy). A missing page counts only whether the error occurred in the reference or elsewhere. The email unsubscribe page has links to Privacy, Terms and the team address and sends no telemetry.
+
 ## Forking Paths
 
 > "In all fictions, each time a man meets diverse alternatives, he chooses one and eliminates the others. In the work of Ts'ui Pên, he chooses, simultaneously, all of them."

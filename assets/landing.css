@@ -2717,86 +2717,14 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
    Under 768 px each heading starts its group's first row; from 768 px two
    groups stand side by side, and from 1,280 px all groups stand under their headings.
    From 768 px the AgentOS credit and the copyright line share the bottom row. */
-footer { --ft-row: 28px; padding: 20px var(--lp-pad); }
-@media (pointer: coarse) { footer { --ft-row: 44px; } }
-@media (min-width: 768px) { footer { padding: 24px var(--lp-pad) 20px; } }
-/* The old light look gave the foot a darker ground; the foot reads on the page's own. */
-.light footer { background: var(--lp-ground); border-top-color: var(--lp-rule); }
-.ft-inner { max-width: var(--lp-column); margin: 0 auto; display: grid; gap: 10px; justify-content: stretch; }
-.ft-links { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; font-size: inherit; }
-@media (min-width: 768px) {
-  .ft-inner { grid-template-columns: minmax(0, 1fr) auto; gap: 12px 24px; align-items: end; }
-  .ft-links { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 24px; }
-}
-/* Each column is as wide as its longest run of links needs. */
-@media (min-width: 1280px) {
-  .ft-links {
-    grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)) minmax(256px, 1.25fr);
-    gap: 0 12px;
-  }
-}
-.ft-group { display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; min-width: 0; }
-.ft-name { margin: 0; font: 600 var(--lp-read)/1.4 var(--sans); color: var(--lp-ink); }
-/* Under 1,280 px the runs flow in the heading's row; from 1,280 px under it. */
-.ft-list { display: contents; }
-.ft-list > li { display: flex; flex-wrap: wrap; column-gap: 16px; min-width: 0; }
-/* Keep Analytics choices beside the policy links. At large text sizes the
-   labels can use more than one line within their own targets. */
-.ft-list > .ft-legal-row { flex-wrap: nowrap; }
-.ft-legal-row > :is(a, button) { overflow-wrap: anywhere; }
-@media (min-width: 1280px) {
-  .ft-group { display: block; }
-  .ft-list { display: flex; flex-wrap: wrap; column-gap: 16px; }
-}
-.ft-group a, .ft-group button {
-  display: flex;
-  align-items: center;
-  min-height: var(--ft-row);
-  min-width: var(--ft-row);
-  padding: 0;
-  background: none;
-  border: 0;
-  font: 400 var(--lp-small)/1.35 var(--sans);
-  color: var(--lp-ink);
-  text-align: left;
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-.ft-group button[hidden] { display: none; }
-/* The consent sheet loads after this one and sizes its control at max(14px, 1em);
-   in the foot it reads at the links' 15 px. */
-.ft-group button[data-consent-open] { font-size: var(--lp-small); line-height: 1.35; }
-.ft-group a:hover, .ft-group button:hover { color: var(--lp-ink); text-decoration-thickness: 2px; }
-/* Frame.dev's social keys: one row of marks in the text's colour, each a 44 px target. */
-.ft-social { display: flex; flex: 0 0 100%; gap: 8px; margin-top: 4px; }
-.ft-group .ft-social a { justify-content: center; width: 44px; height: 44px; min-width: 44px; min-height: 44px; border-radius: 6px; text-decoration: none; }
-.ft-group .ft-social a:hover { background: color-mix(in srgb, var(--lp-ink) 12%, transparent); }
-.ft-mark { display: block; width: 20px; height: 20px; }
-.ft-agent { color: var(--lp-ink); }
-.ft-agent p { margin: 0; font: 400 var(--lp-read)/1.55 var(--sans); }
-.ft-agent > a {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--ft-row);
-  font: 400 var(--lp-small)/1.35 var(--sans);
-}
-.ft-agent .ft-name a { display: inline-flex; align-items: center; min-height: var(--ft-row); }
-.ft-agent a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
-.ft-copy { font: 400 var(--lp-small)/1.4 var(--mono); color: var(--lp-quiet); }
-@media (min-width: 768px) {
-  .ft-copy { justify-self: end; text-align: right; white-space: nowrap; }
-}
-.ft-word { font-weight: 600; letter-spacing: 0.08em; }
-.ft-cosm { color: inherit; }
-
 /* ---------------------------------------- the About, FAQ and Contact pages */
 /* src/server/site-pages.ts writes them in this page's sections, type and
    tokens: body text at 18 px in the ink, other words at 15 px in the quiet
    tone, the section headings and the cards of the page above. */
 .sp-head { border-top: 0; }
-.sp-title { font: 600 var(--lp-claim)/1.25 var(--sans); color: var(--lp-ink); letter-spacing: 0; text-align: left; }
+.sp-body { background: var(--lp-ground); }
+.sp-title { font: 600 max(28px, var(--lp-claim))/1.25 var(--sans); color: var(--lp-ink); letter-spacing: 0; text-align: left; text-wrap: balance; }
+.sp-main .lp-h2::before { content: none; }
 .sp-text { display: grid; gap: 16px; margin-top: 16px; }
 .sp-text p, .sp-list li, .sp-next, .sp-card p { max-width: 72ch; font: var(--lp-type-body); color: var(--lp-ink); }
 .lp-sec .sp-list { display: grid; gap: 12px; margin-top: 16px; padding-left: 1.2em; }
@@ -2807,3 +2735,21 @@ footer { --ft-row: 28px; padding: 20px var(--lp-pad); }
 .sp-q { scroll-margin-top: 72px; }
 .sp-answer { padding-top: 8px; }
 .sp-card { gap: 12px; }
+
+.sp-main .sp-action {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  min-height: 44px;
+  padding: 8px 16px;
+  background: var(--lp-rust);
+  color: var(--lp-key-label);
+  border: 1px solid var(--lp-rust);
+  border-radius: 4px;
+  font: 600 var(--lp-small)/1.4 var(--sans);
+  text-decoration: none;
+  cursor: pointer;
+}
+.sp-main .sp-action:hover { text-decoration: underline; }
+.sp-main .sp-action:active { transform: translateY(1px); }
+.sp-actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px 16px; }

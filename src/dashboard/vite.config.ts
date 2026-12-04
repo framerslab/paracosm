@@ -75,5 +75,14 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    rolldownOptions: {
+      input: {
+        index: fileURLToPath(new URL('./index.html', import.meta.url)),
+        'site-events': fileURLToPath(new URL('./src/analytics/site-events.ts', import.meta.url)),
+      },
+      output: {
+        entryFileNames: chunk => chunk.name === 'site-events' ? 'assets/site-events.js' : 'assets/[name]-[hash].js',
+      },
+    },
   },
 });
