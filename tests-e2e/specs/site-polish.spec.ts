@@ -106,8 +106,8 @@ test.describe('Copy on the API docs', () => {
       await block.scrollIntoViewIfNeeded();
       const copy = block.locator('> button');
       await expect(copy).toHaveCSS('opacity', '0');
-      const box = (await block.boundingBox())!;
-      await page.touchscreen.tap(box.x + 12, box.y + box.height - 8);
+      // The first code sample can be taller than the viewport.
+      await block.tap();
       await expect(copy, 'a tap on the block shows Copy').toHaveCSS('opacity', '1');
       await expect(copy).toHaveCSS('pointer-events', 'auto');
     } finally {
