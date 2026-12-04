@@ -302,6 +302,11 @@ html.light .sh-moon { display: block; }
   .sh-row { --sh-pad: 2px; }
 }
 /* Give every navigation control a 44 px target on the narrowest rows. */
+@media (max-width: 359.98px) {
+  .sh-row { --sh-pad: 1px; }
+  .sh-bar .sh-key { letter-spacing: -1px; }
+  .sh-key[data-tab="reports"] { margin-inline-start: 2px; }
+}
 @media (max-width: 367.98px) {
   .sh-home { display: none; }
 }

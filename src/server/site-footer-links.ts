@@ -34,7 +34,7 @@ export const footerAboutHtml = `<div class="ft-group">
 /** The runtime credit and links to AgentOS. */
 export const footerAgentOsHtml = `<div class="ft-agent">
       <h2 class="ft-name" data-text="heading">Built on <a href="${AGENTOS_HREF}">AgentOS</a></h2>
-      <p data-text="body">Paracosm calls language models through AgentOS.</p>
+      <p data-text="body">AgentOS handles Paracosm’s model calls.</p>
       <a href="https://github.com/framerslab/agentos">AgentOS on GitHub</a>
     </div>`;
 

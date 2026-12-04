@@ -212,7 +212,7 @@ test('the foot of the landing page and of the three pages links About, FAQ and C
       assert.ok(foot.includes(`href="${href}"`), `${path}'s foot must link ${href}`);
     }
     const groups = [...foot.matchAll(/<h2 class="ft-name"[^>]*>([^<]+)<\/h2>/g)].map((m) => m[1]);
-    assert.deepEqual(groups, ['Product', 'Developers', 'Frame.dev', 'Legal']);
+    assert.deepEqual(groups, ['Product', 'Developers', 'About', 'Frame.dev', 'Legal']);
   }
 });
 

@@ -2722,10 +2722,10 @@ footer { --ft-row: 28px; padding: 20px var(--lp-pad); }
 @media (min-width: 768px) { footer { padding: 24px var(--lp-pad) 20px; } }
 /* The old light look gave the foot a darker ground; the foot reads on the page's own. */
 .light footer { background: var(--lp-ground); border-top-color: var(--lp-rule); }
-.ft-inner { max-width: var(--lp-column); margin: 0 auto; display: grid; gap: 12px; justify-content: stretch; }
+.ft-inner { max-width: var(--lp-column); margin: 0 auto; display: grid; gap: 10px; justify-content: stretch; }
 .ft-links { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; font-size: inherit; }
 @media (min-width: 768px) {
-  .ft-inner { grid-template-columns: minmax(0, 1fr) auto; gap: 16px 24px; align-items: end; }
+  .ft-inner { grid-template-columns: minmax(0, 1fr) auto; gap: 12px 24px; align-items: end; }
   .ft-links { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 24px; }
 }
 /* Each column is as wide as its longest run of links needs. */
@@ -2768,7 +2768,7 @@ footer { --ft-row: 28px; padding: 20px var(--lp-pad); }
 .ft-group .ft-social a:hover { background: color-mix(in srgb, var(--lp-ink) 12%, transparent); }
 .ft-mark { display: block; width: 20px; height: 20px; }
 .ft-agent { color: var(--lp-ink); }
-.ft-agent p { margin: 4px 0; font: 400 var(--lp-read)/1.55 var(--sans); }
+.ft-agent p { margin: 0; font: 400 var(--lp-read)/1.55 var(--sans); }
 .ft-agent > a { display: inline-flex; align-items: center; min-height: var(--ft-row); }
 .ft-agent .ft-name a { display: inline-flex; align-items: center; min-height: var(--ft-row); }
 .ft-agent a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
