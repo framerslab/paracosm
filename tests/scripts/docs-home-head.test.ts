@@ -47,6 +47,13 @@ test('each module page the sitemap lists gets its own title, description and can
   assert.equal(descriptions.size, modulePages.length, 'no two module pages share a description');
 });
 
+test('rewriting TypeDoc output twice leaves each page with one set of metadata', () => {
+  for (const page of ['index.html', 'modules.html', 'modules/paracosm.html']) {
+    const output = rewriteDocsPage(typedocPage('paracosm', 'paracosm'), page);
+    assert.equal(rewriteDocsPage(output, page), output);
+  }
+});
+
 test('a page without the markup TypeDoc writes stops the docs build', () => {
   assert.throws(() => rewriteDocsPage('<html><head></head></html>', 'modules.html'), /modules\.html: no <title>/);
   assert.throws(() => rewriteDocsPage('<title>x</title>', 'index.html'), /index\.html: no description/);

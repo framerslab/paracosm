@@ -100,6 +100,20 @@ test('every page the sitemap lists has one title, one description and one canoni
   }
 });
 
+test('counts mixed-case metadata as duplicates in a served page', async ({ request }) => {
+  const response = await request.get(`${BASE}/sim`);
+  expect(response.status()).toBe(200);
+  const html = (await response.text()).replace(
+    /<\/head>/i,
+    "<TITLE>Duplicate title</TITLE><META NAME='DESCRIPTION' CONTENT='Duplicate description'>" +
+    "<LINK REL='CANONICAL' HREF='https://paracosm.agentos.sh/sim'></head>",
+  );
+  const head = await headOf(html);
+  expect(head.titles).toHaveLength(2);
+  expect(head.descriptions).toHaveLength(2);
+  expect(head.canonicals).toHaveLength(2);
+});
+
 test('/docs opens the docs home, whose h1 and lead a visitor sees', async ({ page, request }) => {
   const redirect = await request.get(`${BASE}/docs`, { maxRedirects: 0 });
   expect(redirect.status()).toBe(301);
