@@ -1474,6 +1474,92 @@ test('measurement stops while an admin token is held and comes back once it is c
   }
 });
 
+test('a token this tab saved and another tab clears lets this tab measure again without a reload', async ({ browser }) => {
+  const { context, page } = await open(browser, 'operator-token-cleared-elsewhere');
+  try {
+    const posthog = await withPostHogSdk(context);
+    const pageviews = () => posthog.filter(sent => sent.event === '$pageview' && sent.properties.$current_url === BASE + '/sim').length;
+    const gaOff = () => page.evaluate(id => (window as unknown as Record<string, unknown>)['ga-disable-' + id], GA_ID);
+    await page.goto('/sim');
+    await bar(page).getByRole('button', { name: 'Accept all' }).click();
+    await expect.poll(pageviews).toBe(1);
+    expect(await gaOff()).toBe(false);
+
+    // This tab saves the token as src/dashboard/src/admin-token.ts does:
+    // stored, then announced with detail true.
+    await page.evaluate(() => {
+      localStorage.setItem('paracosm:adminToken', 'e2e-admin-token');
+      window.dispatchEvent(new CustomEvent('paracosm:admin-token-changed', { detail: true }));
+    });
+    expect(await gaOff()).toBe(true);
+
+    // Another tab clears it. This tab announces nothing itself; the
+    // dashboard's admin-token module reads that no token is left.
+    const other = await context.newPage();
+    await other.goto('/');
+    await other.evaluate(() => localStorage.removeItem('paracosm:adminToken'));
+    await expect.poll(gaOff).toBe(false);
+    const before = pageviews();
+    await page.evaluate(path => history.pushState(null, '', path), '/sim/cleared-elsewhere');
+    await expect.poll(pageviews).toBeGreaterThan(before);
+  } finally {
+    await context.close();
+  }
+});
+
+test('a run the server replays after a first connection closed before its replay ended is not counted; the next run, live, is', async ({ browser }) => {
+  const { context, page } = await open(browser, 'replay-after-dropped-connection');
+  try {
+    const scenario = await (await context.request.get('/scenario')).json();
+    // The answer is given on another page first, so the tab below counts from its first frame.
+    await page.goto('/');
+    await bar(page).getByRole('button', { name: 'Accept all' }).click();
+    await page.close();
+
+    const sse = (frames: Array<[string, unknown]>) => frames
+      .map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join('');
+    const turn = (tokens: number, cost: number) => ['sim', {
+      type: 'turn_done', leader: 'Fixture leader', turn: 1,
+      data: { title: 'one', _cost: { totalTokens: tokens, totalCostUSD: cost, llmCalls: 1 } },
+    }] as [string, unknown];
+    // A run that began before the tab opened, and one that opens after it caught up.
+    const earlier: Array<[string, unknown]> = [
+      ['active_scenario', { id: scenario.id, runKey: 'fixture-earlier' }], turn(500, 0.005), ['complete', {}],
+    ];
+    const later: Array<[string, unknown]> = [
+      ['active_scenario', { id: scenario.id, runKey: 'fixture-later' }], turn(900, 0.009), ['complete', {}],
+    ];
+    // The first stream closes after connected, before any replay. The next
+    // replays the earlier run, ends its replay, then the later run comes
+    // live. After that the server holds the later run alone.
+    const bodies = [
+      sse([['connected', {}]]),
+      sse([['connected', {}], ...earlier, ['replay_done', {}], ...later]),
+    ];
+    const tab = await context.newPage();
+    const counts: Request[] = [];
+    tab.on('request', request => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/event' && request.url().startsWith(BASE)) counts.push(request);
+    });
+    await tab.route('**/events', route => route.fulfill({
+      contentType: 'text/event-stream',
+      body: bodies.shift() ?? sse([['connected', {}], ...later, ['replay_done', {}]]),
+    }));
+    await tab.goto('/sim');
+    const ends = () => namedPosts({ vendor: [], counts, fonts: [] }, 0)
+      .filter(event => event.n === 'simulation_finished' || event.n === 'simulation_failed');
+    await expect.poll(ends).toContainEqual(
+      { n: 'simulation_finished', u: '/sim', p: { count: 1, duration_ms: expect.any(Number), cost_usd: 0.009, tokens: 900 } },
+    );
+    await tab.waitForTimeout(SETTLE_MS);
+    expect(ends()).toEqual([
+      { n: 'simulation_finished', u: '/sim', p: { count: 1, duration_ms: expect.any(Number), cost_usd: 0.009, tokens: 900 } },
+    ]);
+  } finally {
+    await context.close();
+  }
+});
+
 test('forking a saved scenario counts the launch without its input', async ({ browser }) => {
   const { context, page, watch } = await open(browser, 'fork-metrics');
   try {
