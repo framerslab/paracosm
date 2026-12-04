@@ -99,8 +99,10 @@ function forkTurnPicker(page: Page) {
 
 /** Selects the fork point in Reports Details, which owns the fork dialog. */
 async function chooseForkTurn(page: Page, turn: number) {
-  await forkTurnPicker(page).selectOption(String(turn));
-  return page.getByRole('button', { name: `Fork at Year ${turn}`, exact: true });
+  const picker = forkTurnPicker(page);
+  await picker.selectOption(String(turn));
+  await expect(picker).toHaveValue(String(turn));
+  return page.getByRole('button', { name: new RegExp(`^Fork at year ${turn}$`, 'i') });
 }
 
 /** Captures the dialog at the two report widths in both dashboard looks. */
