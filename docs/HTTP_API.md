@@ -473,7 +473,9 @@ A simulation metric:
 { "n": "simulation_finished", "u": "/sim", "p": { "count": 1, "duration_ms": 1200, "cost_usd": 0.012, "tokens": 1200 } }
 ```
 
-The numeric event names are `simulation_started`, `simulation_finished`, `simulation_failed`, `simulation_forked`, `simulation_saved`, `simulation_replayed`, `scenario_compiled`, `daily_limit_reached` and `keys_added`. Each event has `count: 1` and a nonnegative integer `duration_ms`. Reported usage can add a nonnegative `cost_usd` and an integer `tokens`. Other properties and events attributed to another page are dropped.
+The numeric event names are `simulation_started`, `simulation_finished`, `simulation_failed`, `simulation_forked`, `simulation_saved`, `simulation_replayed`, `scenario_compiled`, `daily_limit_reached` and `keys_added`. Each event has `count: 1` and a nonnegative integer `duration_ms` of at most 86,400,000 (a day). Reported usage can add a nonnegative `cost_usd` of at most 1,000 and a nonnegative integer `tokens` of at most 1,000,000,000. An event past any of these, other properties and events attributed to another page are dropped whole.
+
+The page that saw a run open sends its end once: `simulation_finished`, or `simulation_failed` when the run was cut or one of its leaders failed, with the whole run's spend. A pair or a batch whose leader fails ends with its other leaders, so the event goes at that end; a fork ends with its one leader's error. A page that loads, or a tab that opens, after the run began finds the run in the server's replay and sends nothing for it.
 
 **What the server forwards**
 

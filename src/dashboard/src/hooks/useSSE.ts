@@ -713,9 +713,21 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
     const seenEventKeys = seenEventKeysRef.current;
     type Usage = { totalCostUSD?: number; totalTokens?: number };
     const usage = new Map<string, Usage>();
+    // The run whose metrics this page sends. A page counts a run it saw
+    // open: its active_scenario came live, after the first connection's
+    // replay_done, or on a later connection of a page that was already
+    // watching, or it is the run this page launched. A run the server
+    // replays to a page that loads or opens a tab after it began was
+    // counted by the page that watched it.
     let observedRun: string | null = null;
     let startedAt = Date.now();
     let terminalSent = false;
+    // Whether this connection's replay of the server's buffer has ended.
+    let live = false;
+    // A pair or a batch reports each leader's error with sim_error and goes
+    // on to its complete frame; a fork, which has one leader, ends with it.
+    let observedFork = false;
+    let leaderFailed = false;
 
     const totals = (): Usage => {
       const total: Usage = {};
@@ -783,6 +795,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
       es.addEventListener('connected', (e: MessageEvent) => {
         attempt = 0;
         connectCount += 1;
+        live = false;
         try {
           const data = JSON.parse(e.data) as { visitorId?: unknown; runKey?: unknown; provenance?: unknown } | null;
           streamVisitorIdRef.current = typeof data?.visitorId === 'string' ? data.visitorId : null;
@@ -843,6 +856,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
           setState(prev => ({ ...prev, status: 'connected', replayDone: true }));
           return;
         }
+        live = true;
         const mark = bound && (runKeyRef.current === null || bound.runKey === runKeyRef.current) ? bound.provenance : null;
         const provenance = !skipped() && !shownFromFileRef.current ? mark : null;
         setState(prev => ({ ...prev, replayDone: true, provenance: provenance ?? prev.provenance }));
@@ -908,9 +922,12 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
         const previousRunKey = runKeyRef.current;
         const newRun = runKey !== null && runKey !== previousRunKey;
         if (!replaySessionId && newRun) {
-          observedRun = runKey;
+          const sawOpen = live || connectCount > 1 || runKey === ownRunKeyRef.current;
+          observedRun = sawOpen ? runKey : null;
           startedAt = runFacts?.startedAt ?? Date.now();
           terminalSent = false;
+          observedFork = fork;
+          leaderFailed = false;
           usage.clear();
         }
         const isOwnRun = runKey !== null && runKey === ownRunKeyRef.current;
@@ -1169,7 +1186,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
             };
           }
         } catch { /* payload optional */ }
-        if (!replaySessionId) terminal(wasAborted);
+        if (!replaySessionId) terminal(wasAborted || leaderFailed);
         const finishRunKey = runKeyRef.current;
         setState(prev => {
           const reason = prev.finishRunKey === finishRunKey ? prev.abortReason : null;
@@ -1195,7 +1212,12 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
         try {
           const data = JSON.parse(e.data);
           const msg = String(data.error || 'Unknown simulation error');
-          if (!replaySessionId) terminal(true);
+          if (!replaySessionId) {
+            // The run's end, with its whole spend, is its complete frame,
+            // unless it is a fork, whose one leader's error ends it.
+            if (observedFork) terminal(true);
+            else leaderFailed = true;
+          }
           console.error('[SSE] Simulation error:', msg);
           setState(prev => ({ ...prev, errors: [...prev.errors, msg] }));
         } catch {}

@@ -36,6 +36,12 @@
  * reopens the choices. Turning recordings off ends Clarity on the page
  * without reloading it (withdrawRecord).
  *
+ * Nothing but the count runs for an operator: while an admin token is held
+ * (paracosm:adminToken, or the dashboard's paracosm:admin-token-changed
+ * event) or the address carries a token or load parameter, measure and
+ * record stop. When the token is cleared, in this tab or another, the
+ * visitor's answer runs again: measure at once, record from the next page.
+ *
  * window.paracosmConsent.allows(purpose), read-only, tells the dashboard
  * whether measure or record runs on the page now, so its own events go to
  * Google Analytics and Clarity only under their purposes' yes
@@ -352,7 +358,11 @@
       before_send: function (event) {
         if (!active.measure || !effective().measure) return null;
         var props = event.properties;
+        // token is the project key: the SDK drops an event whose before_send
+        // removed it, since ingest refuses one without it (posthog-js,
+        // packages/browser/src/posthog-core.ts, _runBeforeSend).
         var safe = {
+          token: props.token,
           distinct_id: props.distinct_id,
           $process_person_profile: false,
           $geoip_disable: true,
@@ -535,9 +545,18 @@
     if (loaded.record) withdrawRecord();
   }
 
+  // While an admin token is held the optional vendors stop. Once it is
+  // cleared, the answer the visitor gave runs again where the page allows
+  // it: measurement at once; recordings, which end for the rest of a page
+  // (withdrawRecord), from the next page.
+  function followAdminToken() {
+    if (!thirdPartiesAllowed()) blockOptionalVendors();
+    else if (ready) apply();
+  }
+
   window.addEventListener('paracosm:admin-token-changed', function (event) {
     operator = event.detail === true;
-    if (!thirdPartiesAllowed()) blockOptionalVendors();
+    followAdminToken();
   });
 
   var currentPath = location.pathname;
@@ -781,8 +800,8 @@
   // Another tab of this browser saved an answer: this page follows it at
   // once, stopping what it turned off and loading what it turned on.
   window.addEventListener('storage', function (event) {
-    if (event.key === 'paracosm:adminToken' && event.newValue) {
-      blockOptionalVendors();
+    if (event.key === 'paracosm:adminToken') {
+      followAdminToken();
       return;
     }
     if (!ready || (event.key !== STORE_KEY && event.key !== IGNORE_KEY && event.key !== null)) return;

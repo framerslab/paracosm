@@ -74,6 +74,14 @@ export interface RunEventMetrics {
   tokens?: number;
 }
 
+/**
+ * The largest value each metric of a run event takes: a day, 1,000 USD and a
+ * billion tokens, past any one run the demo or a visitor's own keys can make.
+ * The count route is public, so an event past them is not a run's, and is
+ * dropped whole.
+ */
+export const RUN_EVENT_LIMITS = { duration_ms: 86_400_000, cost_usd: 1_000, tokens: 1_000_000_000 } as const;
+
 /** Validates the public count contract and copies only the allowed fields. */
 export function checkedRunEvent(name: unknown, fields: unknown): {
   name: RunEventName;
@@ -88,7 +96,8 @@ export function checkedRunEvent(name: unknown, fields: unknown): {
     if (key !== 'count' && key !== 'duration_ms' && key !== 'cost_usd' && key !== 'tokens') return null;
     const value: unknown = Object.getOwnPropertyDescriptor(fields, key)?.value;
     if (typeof value !== 'number' || !Number.isFinite(value) || value < 0
-      || (key !== 'cost_usd' && !Number.isSafeInteger(value))) return null;
+      || (key !== 'cost_usd' && !Number.isSafeInteger(value))
+      || (key !== 'count' && value > RUN_EVENT_LIMITS[key])) return null;
     metrics[key] = value;
   }
   if (metrics.count !== 1 || metrics.duration_ms === undefined) return null;
