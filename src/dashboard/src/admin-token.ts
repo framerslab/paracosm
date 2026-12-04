@@ -59,6 +59,15 @@ function announce(): void {
   window.dispatchEvent(new CustomEvent(CHANGED_EVENT, { detail: adminTokenState() !== 'none' }));
 }
 
+// Another tab saved or cleared the token: this page announces what it holds
+// now, so the consent bar (assets/consent/consent.js) follows without a
+// reload. A token held in memory here still counts, whatever storage says.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event: StorageEvent) => {
+    if (event.key === null || event.key === ADMIN_TOKEN_STORAGE_KEY) announce();
+  });
+}
+
 function readStored(): string {
   try {
     return window.localStorage.getItem(ADMIN_TOKEN_STORAGE_KEY) ?? '';
@@ -151,14 +160,6 @@ export function dropUnsendableAdminToken(token: string): string | null {
  * another tab of this browser. Returns the function that stops it.
  */
 export function subscribeAdminToken(callback: () => void): () => void {
-  const onChange = () => callback();
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key === ADMIN_TOKEN_STORAGE_KEY) callback();
-  };
-  window.addEventListener(CHANGED_EVENT, onChange);
-  window.addEventListener('storage', onStorage);
-  return () => {
-    window.removeEventListener(CHANGED_EVENT, onChange);
-    window.removeEventListener('storage', onStorage);
-  };
+  window.addEventListener(CHANGED_EVENT, callback);
+  return () => window.removeEventListener(CHANGED_EVENT, callback);
 }

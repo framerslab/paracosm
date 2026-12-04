@@ -715,15 +715,15 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
     const usage = new Map<string, Usage>();
     // The run whose metrics this page sends. A page counts a run it saw
     // open: its active_scenario came live, after the first connection's
-    // replay_done, or on a later connection of a page that was already
-    // watching, or it is the run this page launched. A run the server
-    // replays to a page that loads or opens a tab after it began was
-    // counted by the page that watched it.
+    // replay_done or on a reconnect after that point, or the page launched
+    // the run. The page that watched a historical run already counted it.
     let observedRun: string | null = null;
     let startedAt = Date.now();
     let terminalSent = false;
-    // Whether this connection's replay of the server's buffer has ended.
-    let live = false;
+    // Whether any connection of this page has finished its replay. A first
+    // connection that closed before its replay ended never caught up, so the
+    // runs the next connection replays began before the page was watching.
+    let caughtUp = false;
     // A pair or a batch reports each leader's error with sim_error and goes
     // on to its complete frame; a fork, which has one leader, ends with it.
     let observedFork = false;
@@ -795,7 +795,6 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
       es.addEventListener('connected', (e: MessageEvent) => {
         attempt = 0;
         connectCount += 1;
-        live = false;
         try {
           const data = JSON.parse(e.data) as { visitorId?: unknown; runKey?: unknown; provenance?: unknown } | null;
           streamVisitorIdRef.current = typeof data?.visitorId === 'string' ? data.visitorId : null;
@@ -856,7 +855,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
           setState(prev => ({ ...prev, status: 'connected', replayDone: true }));
           return;
         }
-        live = true;
+        caughtUp = true;
         const mark = bound && (runKeyRef.current === null || bound.runKey === runKeyRef.current) ? bound.provenance : null;
         const provenance = !skipped() && !shownFromFileRef.current ? mark : null;
         setState(prev => ({ ...prev, replayDone: true, provenance: provenance ?? prev.provenance }));
@@ -922,7 +921,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
         const previousRunKey = runKeyRef.current;
         const newRun = runKey !== null && runKey !== previousRunKey;
         if (!replaySessionId && newRun) {
-          const sawOpen = live || connectCount > 1 || runKey === ownRunKeyRef.current;
+          const sawOpen = caughtUp || runKey === ownRunKeyRef.current;
           observedRun = sawOpen ? runKey : null;
           startedAt = runFacts?.startedAt ?? Date.now();
           terminalSent = false;
