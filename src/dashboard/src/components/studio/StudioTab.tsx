@@ -38,7 +38,7 @@ interface LoadedState {
 
 /** The Studio tab's entry point and dashboard file picker. */
 export interface StudioTabProps {
-  beginFile: () => () => boolean;
+  beginFile: (opener?: HTMLButtonElement) => () => boolean;
   openRun: (file: File) => Promise<string | void>;
   runLive: boolean;
   openingRun: boolean;

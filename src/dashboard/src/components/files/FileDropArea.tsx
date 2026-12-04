@@ -9,7 +9,7 @@ type FileStatus =
 interface FileDropAreaProps {
   instruction: string;
   fileKinds: ReadonlyArray<{ name: string; destination: string }>;
-  onPick?: () => () => boolean;
+  onPick?: (opener?: HTMLButtonElement) => () => boolean;
   onOpen: (value: unknown, file: File) => string | void | Promise<string | void>;
   message?: string;
   note?: string;
@@ -18,15 +18,16 @@ interface FileDropAreaProps {
 /** A single picker and drop target for JSON files, with status and refusal feedback. */
 export function FileDropArea({ instruction, fileKinds, onPick, onOpen, message, note }: FileDropAreaProps): JSX.Element {
   const input = React.useRef<HTMLInputElement>(null);
+  const chooseButton = React.useRef<HTMLButtonElement>(null);
   const busy = React.useRef(false);
   const [status, setStatus] = React.useState<FileStatus>();
   const [dragging, setDragging] = React.useState(false);
   const reading = status?.kind === 'reading';
   const refused = status?.kind === 'refused';
 
-  async function open(file: File) {
+  async function open(file: File, opener?: HTMLButtonElement) {
     if (busy.current) return;
-    const isCurrent = onPick?.();
+    const isCurrent = onPick?.(opener);
     busy.current = true;
     setStatus({ kind: 'reading', filename: file.name });
     try {
@@ -84,7 +85,7 @@ export function FileDropArea({ instruction, fileKinds, onPick, onOpen, message, 
           {!status && message}
         </div>
         {reading && <p className={styles.steps}>Read · Check · Open</p>}
-        <button type="button" className={styles.choose} disabled={reading} onClick={() => input.current?.click()}>
+        <button ref={chooseButton} type="button" className={styles.choose} disabled={reading} onClick={() => input.current?.click()}>
           {refused ? 'Choose another file' : 'Choose a file'}
         </button>
         {note && <p className={styles.steps}>{note}</p>}
@@ -96,7 +97,7 @@ export function FileDropArea({ instruction, fileKinds, onPick, onOpen, message, 
           onChange={(event) => {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = '';
-            if (file) void open(file);
+            if (file) void open(file, chooseButton.current ?? undefined);
           }}
         />
       </div>

@@ -1,10 +1,10 @@
 // Migrated from inline `style={{}}`.
 
 .backdrop {
-  position: absolute;
+  position: fixed;
   inset: 0;
   background: transparent;
-  z-index: 40;
+  z-index: var(--z-modal);
 }
 
 .drawer {
@@ -20,7 +20,7 @@
   font-family: var(--mono);
   font-size: 15px;
   color: var(--text-2);
-  z-index: 41;
+  z-index: var(--z-modal-top);
   outline: none;
 }
 
@@ -126,10 +126,8 @@
 }
 
 @media (max-height: 500px) {
-  .backdrop,
-  .drawer { position: fixed; }
-
   .drawer {
+    position: fixed;
     max-height: calc(100dvh - 64px);
     overflow-y: auto;
   }

@@ -566,6 +566,7 @@ function AppContent() {
   // selection clears the queue before it reads or opens the new file.
   const queuedStudioRun = useRef<File | null>(null);
   const localFileSelection = useRef(0);
+  const studioFileOpener = useRef<HTMLButtonElement | undefined>(undefined);
   const loadPreview: UseLoadPreviewApi = useLoadPreview({
     pickFile: async () => {
       const file = await persistence.pickFile();
@@ -600,7 +601,8 @@ function AppContent() {
       toast('error', 'Load Failed', reason);
     },
   });
-  function beginLocalFile() {
+  function beginLocalFile(opener?: HTMLButtonElement) {
+    studioFileOpener.current = opener;
     const selection = ++localFileSelection.current;
     queuedStudioRun.current = null;
     loadPreview.cancel();
@@ -1761,6 +1763,9 @@ function AppContent() {
           {loadPreview.metadata && (
             <LoadPreviewModal
               metadata={loadPreview.metadata}
+              opener={loadPreview.state.kind === 'preview' && loadPreview.state.source === 'studio'
+                ? studioFileOpener.current
+                : undefined}
               showOverwriteWarning={sse.events.length > 0 && !replaySessionId}
               currentEventCount={sse.events.length}
               onConfirm={loadPreview.confirm}

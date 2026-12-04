@@ -11,7 +11,7 @@ interface KeyLegendProps {
   /** The hints, most useful first: a narrow row keeps the first ones. */
   hints: readonly KeyHint[];
   /** Opens the list of every key: the help overlay's Keyboard section. */
-  onShowAll: () => void;
+  onShowAll: (opener: HTMLButtonElement) => void;
 }
 
 /** The words on the key that opens the full list. */
@@ -78,7 +78,7 @@ export function KeyLegend({ hints, onShowAll }: KeyLegendProps) {
         {some && (
           <button
             type="button"
-            onClick={onShowAll}
+            onClick={event => onShowAll(event.currentTarget)}
             aria-label={`${ALL_KEYS}: the ${hints.length} keyboard keys, in the help overlay`}
             title="Every keyboard key, in the help overlay"
             className={styles.allKeys}

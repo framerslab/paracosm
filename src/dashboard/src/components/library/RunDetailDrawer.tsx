@@ -78,16 +78,14 @@ export function RunDetailDrawer(props: RunDetailDrawerProps): JSX.Element {
     }
   }, [status, runId, onRunMissing]);
 
-  React.useEffect(() => {
-    if (open) {
-      lastFocusedRef.current = document.activeElement as HTMLElement | null;
-      requestAnimationFrame(() => {
-        const target = drawerRef.current?.querySelector<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
-        target?.focus();
-      });
-    } else {
-      lastFocusedRef.current?.focus();
-    }
+  React.useLayoutEffect(() => {
+    if (!open) return;
+    lastFocusedRef.current = document.activeElement as HTMLElement | null;
+    const close = drawerRef.current?.querySelector('button');
+    close?.focus({ preventScroll: true });
+    return () => {
+      lastFocusedRef.current?.focus({ preventScroll: true });
+    };
   }, [open]);
 
   React.useEffect(() => {

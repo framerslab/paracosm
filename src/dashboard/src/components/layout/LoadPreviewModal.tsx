@@ -15,6 +15,7 @@ import styles from './LoadPreviewModal.module.scss';
 
 interface LoadPreviewModalProps {
   metadata: PreviewMetadata;
+  opener?: HTMLElement;
   /**
    * When true, the confirm button label warns the user that loading
    * will replace the current simulation. Hidden when the live state is
@@ -42,12 +43,13 @@ function formatStartedAt(iso: string | null): string {
 
 export function LoadPreviewModal({
   metadata,
+  opener,
   showOverwriteWarning,
   currentEventCount,
   onConfirm,
   onCancel,
 }: LoadPreviewModalProps) {
-  const dialogRef = useFocusTrap<HTMLDivElement>(true);
+  const dialogRef = useFocusTrap<HTMLDivElement>(true, opener);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

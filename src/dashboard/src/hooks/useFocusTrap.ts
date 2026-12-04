@@ -13,14 +13,15 @@ import { useEffect, useRef } from 'react';
  *
  * @param active Whether the trap is currently engaged. Toggle with the
  *   dialog's open state.
+ * @param opener Explicit return target when opening the dialog moves focus
+ *   before the trap can record it.
  */
-export function useFocusTrap<T extends HTMLElement>(active: boolean) {
+export function useFocusTrap<T extends HTMLElement>(active: boolean, opener?: HTMLElement) {
   const containerRef = useRef<T | null>(null);
-  const previouslyFocusedRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!active) return;
-    previouslyFocusedRef.current = document.activeElement as HTMLElement | null;
+    const previouslyFocused = opener ?? document.activeElement;
     const container = containerRef.current;
     if (!container) return;
 
@@ -60,12 +61,11 @@ export function useFocusTrap<T extends HTMLElement>(active: boolean) {
     container.addEventListener('keydown', onKey);
     return () => {
       container.removeEventListener('keydown', onKey);
-      const prev = previouslyFocusedRef.current;
-      if (prev && typeof prev.focus === 'function') {
-        prev.focus();
+      if (previouslyFocused instanceof HTMLElement && previouslyFocused.isConnected) {
+        previouslyFocused.focus();
       }
     };
-  }, [active]);
+  }, [active, opener]);
 
   return containerRef;
 }

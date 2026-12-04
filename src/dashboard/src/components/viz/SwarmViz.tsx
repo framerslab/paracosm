@@ -287,6 +287,10 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
 
   const [helpOpen, setHelpOpen] = useState(false);
   const helpOpener = useRef<HTMLElement | null>(null);
+  const showHelp = (opener: HTMLElement) => {
+    helpOpener.current = opener;
+    setHelpOpen(true);
+  };
   const scenario = useScenarioContext();
   const scenarioLabels = useScenarioLabels();
   const [hoveredA, setHoveredA] = useState<string | null>(null);
@@ -1162,10 +1166,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
   const helpKey = (
     <button
       type="button"
-      onClick={event => {
-        helpOpener.current = event.currentTarget;
-        setHelpOpen(true);
-      }}
+      onClick={event => showHelp(event.currentTarget)}
       aria-label="Open help overlay (shortcut: ?)"
       title="What do these colors / symbols / modes mean? (press ?)"
       className={styles.helpBtn}
@@ -1685,7 +1686,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
           onSpeedChange={setSpeed}
           latest={narrow ? undefined : latestKey}
         />
-        <KeyLegend hints={legendHints} onShowAll={() => setHelpOpen(true)} />
+        <KeyLegend hints={legendHints} onShowAll={showHelp} />
         {/* Off-screen aria-live region announces turn deltas to
             screen readers without visual change. Only updates when
             the turn index changes. */}
