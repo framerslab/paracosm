@@ -56,20 +56,13 @@ export function CohortVerdictDetails({ v }: { v: Record<string, unknown> }) {
     ? (v.rankings as unknown[]).filter(isValidRankingEntry)
     : [];
   const reasoning = String(v.reasoning || '');
-  // Schema requires `rankings` to carry ≥ 2 entries, but a malformed
-  // verdict payload could still arrive empty; the floor of 1 keeps the
-  // kicker from rendering "Cohort of 0" which would never match the
-  // banner's actor count and looks like a bug to the user.
-  const actorCount = Math.max(
-    1,
-    Array.isArray(v.actors) ? (v.actors as unknown[]).length : rankings.length,
-  );
+  const actorCount = Array.isArray(v.actors) ? v.actors.length : rankings.length;
 
   return (
     <div className={styles.cohortDetails}>
       <header className={styles.cohortHeader}>
-        <div className={styles.cohortKicker}>★ Cohort of {actorCount} · Verdict</div>
         <AiWritten as="h2" className={styles.cohortHeadline} authored={Boolean(headline)}>{headline}</AiWritten>
+        {actorCount > 0 && <p className={styles.cohortCount}>Cohort of {actorCount}</p>}
         {summary && <AiWritten as="p" className={styles.cohortSummary} authored>{summary}</AiWritten>}
         {keyDivergence && (
           <p className={styles.cohortDivergence}>

@@ -18,25 +18,6 @@
   min-width: 0;
 }
 
-.mark {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-family: var(--mono);
-  font-size: var(--font-read);
-  line-height: 1.4;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-1);
-}
-
-.triangle {
-  flex: none;
-  width: 12px;
-  height: 12px;
-}
-
 .heading {
   font-family: var(--sans);
   font-size: var(--font-display);
