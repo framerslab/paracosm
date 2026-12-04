@@ -266,7 +266,8 @@ for (const viewport of [{ width: 320, height: 844 }, ...VIEWPORTS]) {
           await ready(page);
           await expect(page.locator('h1')).toHaveCount(1);
           expect(await page.evaluate(() => document.documentElement.classList.contains('light'))).toBe(look === 'light');
-          const header = page.locator('.sh-bar');
+          const header = page.getByRole('banner');
+          await expect(header.getByRole('navigation', { name: 'Site', exact: true })).toHaveCount(1);
           expect(await rowNames(page)).toEqual(['Run', 'Watch', 'Reports', 'More']);
           await expect(header.locator('.sh-look')).toBeVisible();
           await page.keyboard.press('Tab');
