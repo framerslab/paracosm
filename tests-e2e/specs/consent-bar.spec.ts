@@ -1245,9 +1245,9 @@ for (const width of [390, 1440]) {
             // Let delayed tags ask for their hosts before checking absences.
             await page.waitForTimeout(SETTLE_MS);
             const hosts = watch.vendor.map(value => new URL(value).hostname);
-            expect(hosts.some(host => host.endsWith('posthog.com'))).toBe(purpose === 'measure');
-            expect(hosts.some(host => host.endsWith('googletagmanager.com'))).toBe(purpose === 'measure');
-            expect(hosts.some(host => host.endsWith('clarity.ms'))).toBe(purpose === 'record');
+            expect(hosts.some(host => /(^|\.)posthog\.com$/.test(host))).toBe(purpose === 'measure');
+            expect(hosts.some(host => /(^|\.)googletagmanager\.com$/.test(host))).toBe(purpose === 'measure');
+            expect(hosts.some(host => /(^|\.)clarity\.ms$/.test(host))).toBe(purpose === 'record');
             expect(hosts.some(host => /(^|\.)(plausible\.io|analytics\.manic\.agency)$/.test(host))).toBe(false);
             expect(pageviews(watch)).toHaveLength(purpose === 'count' ? 1 : 0);
           } finally {

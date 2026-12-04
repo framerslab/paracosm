@@ -37,6 +37,7 @@ async function open(browser: Browser, host: string = SERVERS.demo, options: Brow
     route => route.fulfill({ contentType: 'text/javascript', body: '' }));
   const requests: Event[] = [];
   const posts: Request[] = [];
+  const runMetrics: Array<{ n: string; u: string; p: Record<string, number> }> = [];
   const vendor: string[] = [];
   const isFirstScreenEvent = (name: string) => !/^(pageview$|lp_|simulation_|scenario_compiled$|daily_limit_reached$|keys_added$)/.test(name);
   const page = await context.newPage();
@@ -48,6 +49,7 @@ async function open(browser: Browser, host: string = SERVERS.demo, options: Brow
     const payload = request.postDataJSON();
     // The landing page's own events (lp_*) are tests-e2e/specs/landing-first-screen.spec.ts's.
     if (isFirstScreenEvent(payload.n)) requests.push(payload);
+    else if (/^(simulation_|scenario_compiled$|daily_limit_reached$|keys_added$)/.test(payload.n)) runMetrics.push(payload);
   });
   const assertEvents = async (expected: Event[]) => {
     await expect.poll(() => requests.slice()).toEqual(expected);
@@ -66,7 +68,12 @@ async function open(browser: Browser, host: string = SERVERS.demo, options: Brow
     }))));
     expect(requests).toEqual(expected);
   };
-  return { context, page, requests, posts, vendor, assertEvents };
+  const assertMetric = async (name: string) => {
+    await expect.poll(() => runMetrics.filter(event => event.n === name)).toEqual([
+      { n: name, u: '/sim', p: { count: 1, duration_ms: expect.any(Number) } },
+    ]);
+  };
+  return { context, page, requests, posts, vendor, assertEvents, assertMetric };
 }
 
 const band = (page: Page) => page.getByTestId('start-band');
@@ -135,7 +142,7 @@ test('a visible Run panel waits for consent startup, then records just once', as
 });
 
 test('a hidden Run panel sends no view while the allowance is pending or after it settles', async ({ browser }) => {
-  const { context, page, assertEvents } = await open(browser);
+  const { context, page, assertEvents, assertMetric } = await open(browser);
   const count = gate();
   try {
     await page.route('**/rate-limit', async route => {
@@ -161,6 +168,7 @@ test('a hidden Run panel sends no view while the allowance is pending or after i
     await openTab(page, 'sim');
     await openTab(page, 'quickstart');
     await assertEvents([...expected, tab('sim'), ...visibleLimit]);
+    await assertMetric('daily_limit_reached');
   } finally {
     count.release();
     await context.close();
@@ -249,7 +257,7 @@ for (const size of [24, 300]) {
 }
 
 test('a written scenario whose leaders the provider refuses on the visitor key points to Settings, not an error code', async ({ browser }) => {
-  const { context, page } = await open(browser);
+  const { context, page, assertMetric } = await open(browser);
   try {
     await saveKey(page);
     const scenario = marsScenario;
@@ -263,6 +271,7 @@ test('a written scenario whose leaders the provider refuses on the visitor key p
     const part = page.getByTestId('write-your-own');
     await part.locator('[data-quickstart-seed]').fill('A harbour town loses its ferry for a season and two councils decide how to ration fuel. '.repeat(4));
     await part.getByRole('button', { name: 'Compile', exact: true }).click();
+    await assertMetric('scenario_compiled');
     await part.getByRole('button', { name: 'Load it' }).click();
     await expect(startKey(page)).toBeEnabled();
     await startKey(page).click();
@@ -326,7 +335,7 @@ const refusedSetups = [
 
 for (const refusal of refusedSetups) {
   test(`a launch with ${refusal.label} counts a single failure`, async ({ browser }) => {
-    const { context, page, assertEvents } = await open(browser);
+    const { context, page, assertEvents, assertMetric } = await open(browser);
     try {
       if (refusal.own) await saveKey(page);
       await page.route('**/setup', route => refusal.status === null
@@ -339,6 +348,7 @@ for (const refusal of refusedSetups) {
       const expected = [view('direct'), ...start(key), failed(refusal.reason)];
       if (refusal.reason === 'no_run_left') expected.push(event('qs_no_run_left_view'));
       await assertEvents(expected);
+      await assertMetric('simulation_failed');
       if (refusal.status === 500) {
         await expect(startKey(page)).toBeEnabled();
         await startKey(page).click();
@@ -349,6 +359,19 @@ for (const refusal of refusedSetups) {
     }
   });
 }
+
+test('adding a key in Settings counts the action without the submitted value', async ({ browser }) => {
+  const { context, page, assertMetric } = await open(browser);
+  try {
+    await page.goto('/sim?tab=settings');
+    const key = page.locator('#key-openai');
+    await key.fill('sk-e2e-key-value');
+    await key.press('Tab');
+    await assertMetric('keys_added');
+  } finally {
+    await context.close();
+  }
+});
 
 async function saveKey(page: Page) {
   await page.addInitScript(() => sessionStorage.setItem('paracosm:keyOverrides', '{"openai":"sk-test"}'));
@@ -521,6 +544,8 @@ for (const look of ['light', 'dark'] as const) {
         const privacy = page.locator('#privacy');
         await expect(privacy.getByRole('heading', { name: 'Privacy', exact: true })).toBeVisible();
         const paragraphs = privacy.locator('p');
+        await expect(paragraphs.first()).toContainText('up to four tools');
+        await expect(privacy.getByRole('link', { name: 'PostHog is our processor' })).toBeVisible();
         for (const [lead, text] of [
           ['Viewing the Run screen', /opening a leader’s full prompt.*Plausible counts.*Google Analytics 4 measures.*Microsoft Clarity marks/],
           ['Opening How it works', /switching between the two leaders.*choosing a section.*Plausible.*Google Analytics 4/],
