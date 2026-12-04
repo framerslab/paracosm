@@ -415,9 +415,9 @@ Always reachable (not gated by `paracosmRoutesEnabled`). Lets a public-demo clie
 
 ## `POST /api/event`
 
-Served on the hosted demo alone (`PARACOSM_HOSTED_DEMO=true`); elsewhere the path answers `404`. It takes two kinds of body. The consent bar's script (`assets/consent/consent.js`) sends one page view per path, and the dashboard at `/sim` sends one named event when a visitor uses the Run screen or moves between its sections. The server forwards each to the shared Plausible instance with the visitor's `User-Agent` and address, as Plausible's [events API](https://plausible.io/docs/events-api) asks. The address is the connection's, or the `PARACOSM_CLIENT_IP_HEADER` header's value as the rate limits read it. The count limit below keys on it as the other per-client limits do (an IPv6 address by its /64), holds it in memory only, and drops it when its minute ends.
+Served on the hosted demo alone (`PARACOSM_HOSTED_DEMO=true`); elsewhere the path answers `404`. It takes page views and named events. The consent bar's script (`assets/consent/consent.js`) sends one page view per path, and the dashboard at `/sim` sends one named event when a visitor uses the Run screen or moves between its sections. The server forwards each to the shared Plausible instance with the visitor's `User-Agent` and address, as Plausible's [events API](https://plausible.io/docs/events-api) asks. The address is the connection's, or the `PARACOSM_CLIENT_IP_HEADER` header's value as the rate limits read it. The count limit below keys on it as the other per-client limits do (an IPv6 address by its /64), holds it in memory only, and drops it when its minute ends.
 
-**When a browser sends it.** Both kinds go while the visitor's count purpose is on. The count is on before the visitor answers the consent bar, and stops on Reject all, on the count's own switch, or when the browser sends Global Privacy Control or Do Not Track. The dashboard reads the consent bar's current answer at each action and keeps no queue, so an action made while the count is off is never sent later. A page with no consent bar, which is every self-hosted server, sends neither kind. The same named events reach Google Analytics 4 only after a yes to measure, and Microsoft Clarity, by name alone and only for the events the table marks, after a yes to record. Those two go from the browser to their vendor and never through this route.
+**When a browser sends it.** Both kinds go while the visitor's count purpose is on. The count is on before the visitor answers the consent bar, and stops on Reject all, on the count's own switch, or when the browser sends Global Privacy Control or Do Not Track. The dashboard reads the consent bar's current answer at each action and keeps no queue, so an action made while the count is off is never sent later. A page with no consent bar, which is every self-hosted server, sends neither kind. Google Analytics 4 and PostHog receive run metrics after a yes to measure. Microsoft Clarity marks events by name and adds numeric metrics as recording tags after a yes to record. These tools receive events from the browser.
 
 **Request body** (any content type; at most 4,096 bytes)
 
@@ -429,7 +429,7 @@ A page view:
 
 `u` is the page's path. The server forwards one of the site's public pages in its place, on the counted domain: `/` (for `/` and `/index.html`), `/sim` (for `/sim` and any path under it, whose rest is never sent), or a built API docs page under its own path. A query string or fragment never leaves the server. No referrer is sent: the server ignores any other field of a page view's body.
 
-A named event:
+A named event with listed string fields:
 
 ```json
 { "n": "qs_pair_switch", "u": "/sim", "p": { "to": "2" } }
@@ -466,6 +466,14 @@ The prompt event records one open. `left` is the first written card and `right` 
 `mk_tab` records one choice of the other tab on the Run screen. A press of the tab already chosen, a tab the address opens, a tab the page restores and a press while a run starts send none. `mk_start` goes out with each `qs_start`, once a press: `tab` is the Run tab Start was pressed on, and `key` is who pays for the run, the host's keys (`host`), the visitor's own key (`own`) or the keys of the server the dashboard runs on (`server`).
 
 `qs_view` and `qs_no_run_left_view` count the Simulation tab's first screen when it shows. A page opened on Digital twin sends them once Simulation is chosen, and a return to Simulation along the row sends no second one, nor does the first screen a failed compile brings back; leaving Run for another section and coming back counts a new view, `from_tab`.
+
+A simulation metric:
+
+```json
+{ "n": "simulation_finished", "u": "/sim", "p": { "count": 1, "duration_ms": 1200, "cost_usd": 0.012, "tokens": 1200 } }
+```
+
+The numeric event names are `simulation_started`, `simulation_finished`, `simulation_failed`, `simulation_forked`, `simulation_saved`, `simulation_replayed`, `scenario_compiled`, `daily_limit_reached` and `keys_added`. Each event has `count: 1` and a nonnegative integer `duration_ms`. Reported usage can add a nonnegative `cost_usd` and an integer `tokens`. Other properties and events attributed to another page are dropped.
 
 **What the server forwards**
 

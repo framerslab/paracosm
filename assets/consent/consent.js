@@ -77,15 +77,20 @@
 
   var VENDOR_NAMES = [];
   var measureVendors = [GA_ID && 'Google Analytics', POSTHOG_KEY && 'PostHog'].filter(Boolean).join(' and ');
-  if (measureVendors) VENDOR_NAMES.push(measureVendors);
+  if (GA_ID) VENDOR_NAMES.push('Google Analytics');
+  if (POSTHOG_KEY) VENDOR_NAMES.push('PostHog');
   if (RUNS.record) VENDOR_NAMES.push('Microsoft Clarity');
+
+  var vendorList = VENDOR_NAMES.length > 1
+    ? VENDOR_NAMES.slice(0, -1).join(', ') + ' and ' + VENDOR_NAMES[VENDOR_NAMES.length - 1]
+    : VENDOR_NAMES[0];
 
   /** Every word the bar shows, and nothing else: their hash is kept with the answer. */
   var WORDS = {
     region: 'Analytics choices',
     choices: 'Choose what runs',
     lead: 'Plausible counts visits to Paracosm without cookies.' +
-      (VENDOR_NAMES.length ? ' ' + VENDOR_NAMES.join(VENDOR_NAMES.length > 1 ? ', and ' : '') + (VENDOR_NAMES.length > 1 ? ' run' : ' runs') + ' only if you turn ' + (VENDOR_NAMES.length > 1 ? 'them' : 'it') + ' on.' : '') +
+      (VENDOR_NAMES.length ? ' ' + vendorList + (VENDOR_NAMES.length > 1 ? ' run' : ' runs') + ' only if you turn ' + (VENDOR_NAMES.length > 1 ? 'them' : 'it') + ' on.' : '') +
       ' Change your answer at any time under Analytics choices at the bottom of the page.',
     privacy: 'How each tool works',
     reject: 'Reject all',
@@ -308,9 +313,15 @@
 
   var posthogClient = null;
   var posthogLoading = false;
+  var pendingMeasures = [];
 
   function capturePostHog(name, fields) {
-    if (!posthogClient || !active.measure || !effective().measure) return;
+    if (!POSTHOG_KEY || !active.measure || !effective().measure) return;
+    if (!posthogClient) {
+      // One page view will be sent on load for the page then visible.
+      if (name !== '$pageview' && pendingMeasures.length < 32) pendingMeasures.push([name, fields]);
+      return;
+    }
     try {
       posthogClient.capture(name, fields);
     } catch (error) { /* measurement is optional */ }
@@ -329,6 +340,10 @@
       autocapture: false,
       capture_pageview: false,
       capture_pageleave: false,
+      capture_exceptions: false,
+      capture_heatmaps: false,
+      capture_dead_clicks: false,
+      capture_performance: false,
       disable_session_recording: true,
       disable_surveys: true,
       disable_external_dependency_loading: true,
@@ -352,6 +367,8 @@
       loaded: function (client) {
         posthogClient = client;
         capturePostHog('$pageview', {});
+        var pending = pendingMeasures.splice(0);
+        pending.forEach(function (params) { capturePostHog(params[0], params[1]); });
       },
     }, 'posthog']];
     window.posthog = queue;
@@ -389,10 +406,11 @@
 
   function withdrawMeasure() {
     active.measure = false;
+    pendingMeasures.length = 0;
     // The same flag set: the tag already on this page sends no more hits.
     if (GA_ID) window['ga-disable-' + GA_ID] = true;
     if (loaded.measure) gtag('consent', 'update', { analytics_storage: 'denied' });
-    clearCookies(/^(_ga($|_)|_gid$|_gat)/);
+    clearCookies(/^(_ga($|_)|_gid$|_gat|ph_)/);
   }
 
   function clarity() {

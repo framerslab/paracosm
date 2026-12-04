@@ -601,6 +601,7 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
       setStatus(transportError);
       return;
     }
+    const started = performance.now();
     setLaunching(true);
     setStatus('Starting...');
     try {
@@ -642,11 +643,14 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
       });
       const data = await res.json();
       if (res.status === 429) {
+        sendRunEvent('daily_limit_reached', performance.now() - started);
+        sendRunEvent('simulation_failed', performance.now() - started);
         setStatus(`Rate limited: ${data.error || 'too many simulations'}`);
         setLaunching(false);
         return;
       }
       if (data.redirect) {
+        sendRunEvent('simulation_started', performance.now() - started);
         // The server took the run: it replaces the Digital Twin views.
         runStart(typeof data.runKey === 'string' ? data.runKey : undefined, hasSessionLlmKey);
         setStatus('Running...');
@@ -655,10 +659,12 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
         const resolvedTab = getDashboardTabFromHref(targetHref);
         navigateTab(resolvedTab === 'about' ? 'sim' : resolvedTab as Exclude<typeof resolvedTab, 'about'>);
       } else {
+        sendRunEvent('simulation_failed', performance.now() - started);
         setStatus(`Error: ${data.error || 'unknown'}`);
         setLaunching(false);
       }
     } catch (err) {
+      sendRunEvent('simulation_failed', performance.now() - started);
       setStatus(`Failed: ${err}`);
       setLaunching(false);
     }
