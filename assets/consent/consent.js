@@ -61,6 +61,7 @@
   window.__paracosmConsent = exposed;
 
   var publicPath = config.path;
+  var simDocument = publicPath === '/sim';
   var missing = config.missingKind === 'page' || config.missingKind === 'docs';
   var GA_ID = typeof config.ga === 'string' && /^G-[A-Z0-9]{6,16}$/.test(config.ga) ? config.ga : '';
   var CLARITY_ID = typeof config.clarity === 'string' && /^[a-z0-9]{6,16}$/.test(config.clarity) ? config.clarity : '';
@@ -291,7 +292,8 @@
 
   function canRecord(url) {
     if (missing) return false;
-    if (publicPath !== '/sim') return true;
+    if (!simDocument && url.pathname !== '/sim' && !url.pathname.startsWith('/sim/')) return true;
+    if (url.pathname === '/') return true;
     return url.pathname === '/sim' && !url.searchParams.has('find') && !url.searchParams.has('person');
   }
 
@@ -418,12 +420,12 @@
   }
 
   var ready = false;
-  var counted = false;
+  var countedPath = null;
 
-  /** Counts a normal document once under the public address its server supplied. */
+  /** Counts the current public address once, without its state or referring address. */
   function count() {
-    if (missing || counted || !publicPath || !ready || !effective().count) return;
-    counted = true;
+    if (missing || !publicPath || publicPath === countedPath || !ready || !effective().count) return;
+    countedPath = publicPath;
     try {
       window.fetch('/api/event', {
         method: 'POST',
@@ -445,19 +447,33 @@
     window.dispatchEvent(new Event('paracosm:consent-applied'));
   }
 
-  // A recording tag reads the browser address directly. Stop it before
-  // changing to a private simulation address and before it handles popstate.
-  if (publicPath === '/sim') {
+  function onRoute() {
+    if (active.record && !canRecord(new URL(location.href))) withdrawRecord();
+    var pathname = location.pathname;
+    var canonical = pathname === '/' ? '/'
+      : pathname === '/sim' || pathname.startsWith('/sim/') ? '/sim' : null;
+    if (!canonical || canonical === publicPath) return;
+    publicPath = canonical;
+    count();
+    if (active.measure) {
+      gtag('set', measureContext());
+      measurePage();
+    }
+  }
+
+  // A recording tag reads the address directly. Stop it before pushState or
+  // replaceState installs private simulation state, and before its popstate listener.
+  if (simDocument || publicPath === '/') {
     ['pushState', 'replaceState'].forEach(function (method) {
       var original = history[method];
       history[method] = function (state, unused, url) {
         if (active.record && url != null && !canRecord(new URL(url, location.href))) withdrawRecord();
-        return original.apply(this, arguments);
+        var result = original.apply(this, arguments);
+        onRoute();
+        return result;
       };
     });
-    window.addEventListener('popstate', function () {
-      if (active.record && !canRecord(new URL(location.href))) withdrawRecord();
-    }, { capture: true });
+    window.addEventListener('popstate', onRoute, { capture: true });
   }
 
   // ------------------------------------------------------------------ bar

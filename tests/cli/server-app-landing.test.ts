@@ -300,10 +300,10 @@ function headOf(page: string): string {
 }
 
 /** The consent bar's configuration in a page's head, parsed. */
-function consentConfigOf(page: string): { domain: string; ga: string; clarity: string; signal: boolean } {
+function consentConfigOf(page: string): { domain: string; ga: string; clarity: string; signal: boolean; path: string } {
   const match = headOf(page).match(/<script type="application\/json" id="paracosm-consent-config">([^<]*)<\/script>/);
   assert.ok(match, 'the head must carry the consent bar configuration');
-  return JSON.parse(match[1]) as { domain: string; ga: string; clarity: string; signal: boolean };
+  return JSON.parse(match[1]) as ReturnType<typeof consentConfigOf>;
 }
 
 let hostedDemo: Promise<{ site: string; close: () => Promise<void> }> | undefined;
@@ -364,23 +364,23 @@ test('a copy of Paracosm run from the package or a clone loads no analytics and 
 
 test("the hosted demo's landing page, API docs and dashboard carry the consent bar and no vendor tag", async (t) => {
   const site = await hostedSite();
-  const pages: Array<[string, string]> = [
-    ['the landing page', await (await fetch(`${site}/`)).text()],
-    ['an API docs page', await withDocsPage(async (path) => (await fetch(`${site}${path}`)).text())],
+  const pages: Array<[string, string, string]> = [
+    ['the landing page', await (await fetch(`${site}/`)).text(), '/'],
+    await withDocsPage<[string, string, string]>(async path => ['an API docs page', await (await fetch(`${site}${path}`)).text(), path]),
   ];
   const sim = await fetch(`${site}/sim`);
   if (sim.status === 503) {
     t.diagnostic('the dashboard is not built in this checkout (CI builds it before the tests)');
   } else {
     assert.equal(sim.status, 200);
-    pages.push(['the dashboard page', await sim.text()]);
+    pages.push(['the dashboard page', await sim.text(), '/sim']);
   }
 
-  for (const [name, page] of pages) {
+  for (const [name, page, path] of pages) {
     assert.deepEqual(analyticsIn(page), [], `${name} must load no tool before the visitor's answer`);
     assert.match(headOf(page), CONSENT_SCRIPT, `${name} must load the consent bar's script`);
     assert.ok(headOf(page).includes('<link rel="stylesheet" href="/brand/consent/consent.css?v='), `${name} must load the consent bar's stylesheet`);
-    assert.deepEqual(consentConfigOf(page), { domain: 'paracosm.agentos.sh', ga: 'G-UNIT0TEST0', clarity: 'unitconsent', signal: false }, name);
+    assert.deepEqual(consentConfigOf(page), { domain: 'paracosm.agentos.sh', ga: 'G-UNIT0TEST0', clarity: 'unitconsent', signal: false, path }, name);
     assert.match(page, /<body[^>]*\sdata-clarity-mask="True"/, `${name}: Clarity must mask the text and images of the whole page`);
     assert.equal(page.split('id="paracosm-consent-config"').length - 1, 1, `${name} must carry the bar once`);
   }
@@ -552,7 +552,7 @@ test("no page asks Google's font service for anything: the landing page, the API
   ];
   const sim = await fetch(`${site}/sim`);
   if (sim.status === 503) t.diagnostic('the dashboard is not built in this checkout (CI builds it before the tests)');
-  else pages.push(['the dashboard page', await sim.text()]);
+  else pages.push(['the dashboard page', await sim.text(), '/sim']);
   for (const [name, page] of pages) {
     assert.doesNotMatch(page, /fonts\.googleapis\.com|fonts\.gstatic\.com/, `${name} must not name Google's font hosts`);
     assert.ok(page.includes('/brand/fonts/fonts.css'), `${name} must load the site's own fonts`);
