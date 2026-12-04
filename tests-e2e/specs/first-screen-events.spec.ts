@@ -608,7 +608,8 @@ const MEASURED_WIDTHS: readonly number[] = [320, 390, 600, 768, 1100, 1440];
 const DISCLOSURE_WORDS = [
   'Privacy', 'Updated', 'use up to four tools', 'Count visits: Plausible Analytics', 'Measure use: Google Analytics 4',
   'Record sessions: Microsoft Clarity', 'Viewing the Run screen', 'Opening How it works',
-  'If your browser sends a privacy signal', 'Strictly necessary', 'paracosm_scenario', 'paracosm_visitor', '_clck',
+  'If your browser sends a privacy signal', 'none of the four tools', 'Strictly necessary',
+  'paracosm_scenario', 'paracosm_visitor', '_clck',
   'To run a simulation', 'Our server saves finished runs', 'Anyone with a replay link', 'We keep your saved replay',
   'This browser keeps a separate history', 'To apply its usage limits', 'If you add API keys',
   'Paracosm is for a general audience', 'A copy of Paracosm you install', '/sim', 'data policy', "Clarity's terms",
