@@ -53,7 +53,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openTab } from '../support/frame.js';
+import { openTab, waitForRunConnection } from '../support/frame.js';
+import { marsScenario } from '../../src/engine/scenarios/index.js';
+import { SimulationKernel } from '../../src/engine/core/kernel.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The hosted-demo server with analytics runs locally, on a port of its own.');
 
@@ -1357,3 +1359,51 @@ for (const width of [390, 1440]) {
     });
   }
 }
+
+test('forking a saved scenario counts the launch without its input', async ({ browser }) => {
+  const { context, page, watch } = await open(browser, 'fork-metrics');
+  try {
+    const { id, labels, setup } = marsScenario;
+    const leader = 'Aria Chen';
+    const startedAt = '2026-11-02T00:00:00.000Z';
+    const turns = [1, 2];
+    const kernel = new SimulationKernel(11, leader, [], { startTime: setup.defaultStartTime, scenario: marsScenario });
+    const snapshots = turns.map(turn => {
+      kernel.advanceTurn(turn, setup.defaultStartTime + turn, marsScenario.hooks?.progressionHook);
+      return kernel.toSnapshot(id);
+    });
+    const run = {
+      schemaVersion: 3,
+      startedAt,
+      completedAt: startedAt,
+      events: turns.flatMap(turn => ['turn_start', 'turn_done'].map(type => ({
+        type, leader, data: { turn, time: turn, title: 'private-marker' },
+      }))),
+      results: [{
+        leader, summary: {}, fingerprint: null,
+        artifact: {
+          metadata: { runId: 'private-marker', scenario: { id, name: labels.name }, mode: 'turn-loop', startedAt, seed: 11 },
+          scenarioExtensions: { kernelSnapshotsPerTurn: snapshots },
+        },
+      }],
+      verdict: null,
+    };
+    const fileUrl = BASE + '/fixture-fork.json';
+    await page.route(fileUrl, async route => {
+      await waitForRunConnection(page);
+      await route.fulfill({ json: run });
+    });
+    await page.route('**/setup', route => route.fulfill({ json: { redirect: '/sim', runKey: 'fixture-fork' } }));
+    await page.goto(`/sim?load=${encodeURIComponent(fileUrl)}&autoload=1&tab=reports`);
+    await bar(page).getByRole('button', { name: 'Accept all' }).click();
+    const forkName = /^Fork at .* 1$/;
+    await page.getByRole('button', { name: forkName }).first().click();
+    await page.getByRole('dialog', { name: forkName }).getByRole('button', { name: 'Fork', exact: true }).click();
+    await expect.poll(() => namedPosts(watch, 0).filter(event => event.n === 'simulation_forked')).toEqual([
+      { n: 'simulation_forked', u: '/sim', p: { count: 1, duration_ms: expect.any(Number) } },
+    ]);
+    expect(JSON.stringify(namedPosts(watch, 0))).not.toContain('private-marker');
+  } finally {
+    await context.close();
+  }
+});
