@@ -25,7 +25,7 @@ export function ReportRunPicker({ replay, scenarioId }: { replay?: string | null
       trigger.current?.focus();
       event.stopPropagation();
     }}>
-      <summary ref={trigger} role="button">Run</summary>
+      <summary ref={trigger} role="button" aria-label="Run">Run</summary>
       <div className={styles.savedRunOptions}>
         {groups.size > 1 && (
           <label>Scenario
