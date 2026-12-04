@@ -147,6 +147,28 @@ html { scroll-padding-top: 72px; }
 .pdh-search:focus-visible { outline: 2px solid var(--color-link); outline-offset: 2px; }
 @media (max-width: 599.98px) { .pdh-first { padding: 6px 16px; } }
 
+/* ═══ The docs home's heading and lead (scripts/docs-home-head.mjs writes them on modules.html) ═══ */
+.pdh-home {
+  max-width: 72ch;
+  margin: 8px 0 32px;
+  font-family: 'Inter', system-ui, sans-serif;
+}
+.pdh-home-title {
+  margin: 0 0 12px;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--color-text);
+}
+.pdh-home-lead {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.6;
+  color: var(--color-text);
+}
+.pdh-home-lead code { font-size: 0.9em; }
+@media (max-width: 599.98px) { .pdh-home-title { font-size: 26px; } }
+
 /* ═══ Search dialog popover ═══ */
 dialog#tsd-search[open] {
   display: flex !important;

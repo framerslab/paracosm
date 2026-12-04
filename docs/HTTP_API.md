@@ -2,7 +2,7 @@
 
 The dashboard server (`paracosm dashboard`) exposes a versioned HTTP surface under `/api/v1/*`. The same routes power the React dashboard and any external client. This page documents every endpoint, its request shape, response shape, and status codes.
 
-Source of truth: [`src/server/routes/platform-api.ts`](../src/server/routes/platform-api.ts), [`src/server/routes/public-demo.ts`](../src/server/routes/public-demo.ts), [`src/server/routes/bundle.ts`](../src/server/routes/bundle.ts), and [`src/server/routes/library-import.ts`](../src/server/routes/library-import.ts); `POST /scenario/store`, a dashboard route outside `/api/v1`, is in [`src/server/server-app.ts`](../src/server/server-app.ts).
+Source of truth: [`src/server/routes/platform-api.ts`](../src/server/routes/platform-api.ts), [`src/server/routes/public-demo.ts`](../src/server/routes/public-demo.ts), [`src/server/routes/bundle.ts`](../src/server/routes/bundle.ts), [`src/server/routes/library-import.ts`](../src/server/routes/library-import.ts) and [`src/server/routes/quickstart.ts`](../src/server/routes/quickstart.ts) for `/api/quickstart/*`. The dashboard route `POST /scenario/store` is in [`src/server/server-app.ts`](../src/server/server-app.ts).
 
 For the SDK (`WorldModel.simulate()`, `WorldModel.batch()`, `WorldModel.intervene()`, etc.) see the [Cookbook](./COOKBOOK.md). This page is the wire-level reference for the HTTP surface only.
 
@@ -94,6 +94,7 @@ A local server and `platform_api` mode answer every caller that reaches the rout
 | POST   | `/compile` | Compile a scenario JSON into the shared catalog under an id that names nothing yet |
 | POST   | `/api/quickstart/compile-from-seed` | Start or resume compilation from a brief |
 | POST   | `/api/quickstart/compile-from-seed/status` | Read a job's status and result |
+| POST   | `/api/quickstart/simulate-intervention` | Run a subject under an intervention and return its `RunArtifact` |
 | GET    | `/rate-limit` | The day's run allowance and, on the hosted demo, the compile allowance and host model settings |
 | GET    | `/admin-config` | What the dashboard may show: server mode, run caps and bounds, batch concurrency, key presence, the key idle time |
 | GET    | `/leader-prompt` | The exact opening inputs and a sample turn for a written leader in the selected scenario |
@@ -771,6 +772,62 @@ daily limit of 20. At most four brief compiles can wait at once. A new job
 above that cap answers **503** with `capacity`, `retryAfter` and a
 `Retry-After` header. The dashboard polls every two seconds for up to five
 minutes and can resume the same job within its ten-minute window.
+
+---
+
+## `POST /api/quickstart/simulate-intervention`
+
+Run a digital twin with one subject, one intervention and one leader. The endpoint streams turns to the dashboard like `/setup` and returns the `RunArtifact` when the run ends. For the TypeScript equivalent, see [`DigitalTwin.intervene()`](../README.md#digital-twins-subjects-and-interventions).
+
+**Request body**
+
+```json
+{
+  "subject": {
+    "id": "persona-dana",
+    "name": "Dana Okafor",
+    "profile": { "age": 31, "job": "shift nurse", "device": "phone" },
+    "signals": [{ "label": "sessions a week", "value": 4 }],
+    "markers": [{ "id": "new-to-tool", "value": true }]
+  },
+  "intervention": {
+    "id": "three-step-setup",
+    "name": "Three-step setup",
+    "description": "First use asks three questions in place of twelve and offers a worked example.",
+    "duration": { "value": 7, "unit": "days" },
+    "adherenceProfile": { "expected": 0.9, "risks": ["skips the worked example"] }
+  },
+  "options": { "maxTurns": 2, "seed": 11, "costPreset": "economy" }
+}
+```
+
+- `subject` (required): `id` (1 to 80 characters), `name` (1 to 120), optional `profile` (an object of at most 8,000 characters of JSON), optional `signals` (at most 40 of `{label, value, unit?, recordedAt?}`) and optional `markers` (at most 40 of `{id, category?, value}`).
+- `intervention` (required): `id` (1 to 80 characters), `name` (1 to 120), `description` (1 to 600), optional `duration` (`{value, unit}`) and optional `adherenceProfile` (`{expected` from 0 to 1, `risks?}`).
+- The route keeps only these fields. Any other field is dropped before the run, including a subject's `personality` and `conditions` and an intervention's `category`, `mechanism` and `targetBehaviors`. `DigitalTwin.intervene()` in TypeScript accepts those fields.
+- `leader` (optional): `name`, `archetype`, the six HEXACO scores from 0 to 1 in `hexaco`, and optional `unit`, `instructions` and `description` ([Leader orders](#leader-orders-on-simulation-requests)). Absent, the run is led by a cautious, methodical evaluator.
+- `scenarioId` (optional, 3 to 80 characters): a scenario on this server. Absent, the run is in the Digital Twin's world, compiled from `scenarios/t2d-glp1-protocol.json` ([Base URL and gating](#base-url-and-gating) says who pays for that compile).
+- `runKey` (optional, 8 to 64 of `A-Z`, `a-z`, `0-9`, `_`, `-`): the key the run opens with, so a page can tell its own run on the stream. Absent, the server makes one.
+- `options` (optional): `maxTurns` from 1 to 6 (default 2), `seed` (an integer, default 11) and `costPreset` (`economy` or `quality`, default `economy`). A host-paid run on the hosted demo takes the demo's turn cap, models and the `economy` preset whatever `options` names.
+- `apiKey` and `anthropicKey` (optional): the caller's own provider keys, routed as [Base URL and gating](#base-url-and-gating) says.
+
+**200 response**
+
+```json
+{ "artifact": { "metadata": { "mode": "turn-loop" } }, "durationMs": 48211, "runKey": "a1b2c3d4", "visitorId": "..." }
+```
+
+`artifact` is the run's whole `RunArtifact`, with `subject` and `intervention` recorded and `scenarioExtensions.outputPath` left out. The route writes no output file. The run is the arm with the intervention. Its control arm, the same subject, leader and seed with no intervention, runs from TypeScript with `twin.simulate()`. The run keeps no turn snapshots, so `forkFromArtifact()` and `replay()` refuse its artifact; run the twin from TypeScript with `captureSnapshots: true` to fork or replay it.
+
+**Status codes**
+
+- `400 Invalid simulate-intervention payload`: the body failed the schema; `issues` lists up to 5 issues as `path: message`
+- `403`: a request from a page on another site ([Base URL and gating](#base-url-and-gating)), or provider keys sent where the server refuses them
+- `404 Scenario '<id>' not found.`: `scenarioId` names no scenario on this server
+- `409 That run key has already opened a run.`: `runKey` names a run this server has had
+- `429 Rate limit exceeded. Maximum <n> simulations per day.`: on the hosted demo, a host-paid run past the address's runs for the day, with `limit`, `remaining`, `resetAt` and a `Retry-After` header. Runs on the caller's key are outside the daily allowance
+- `500 Intervention run failed: <message>`: the run failed
+- `502 Failed to prepare digital-twin scenario.`: compiling the Digital Twin's world failed
+- `503`: the host holds no OpenAI key and the request brings no key of its own, the Digital Twin's world is not available, or the server is running as many runs as it holds (with a `Retry-After` header)
 
 ---
 
