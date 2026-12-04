@@ -254,13 +254,15 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
   const [nearest, setNearest] = useState<CellSnapshot[]>([]);
   const nearbyRef = useRef<HTMLDivElement>(null);
   const ringOpener = useRef<HTMLButtonElement | null>(null);
-  const closePerson = useCallback(() => {
+  const closePerson = useCallback((restoreOpener = true) => {
     setPopover(null);
     setNearest([]);
-    // A person a later snapshot removed has no key left: focus goes to the people's Tab stop.
     const opener = ringOpener.current;
-    (opener && !opener.isConnected ? peopleRef.current?.querySelector<HTMLButtonElement>(RING_KEY) : opener)?.focus({ preventScroll: true });
     ringOpener.current = null;
+    if (!restoreOpener) return;
+    // A person a later snapshot removed has no key left: focus goes to the people's Tab stop.
+    const target = opener && !opener.isConnected ? peopleRef.current?.querySelector<HTMLButtonElement>(RING_KEY) : opener;
+    target?.focus({ preventScroll: true });
   }, []);
   const rosterKey = useRef<HTMLButtonElement | null>(null);
   const [rosterOpen, setRosterOpen] = useState(false);

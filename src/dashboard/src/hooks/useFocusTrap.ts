@@ -1,13 +1,8 @@
 import { useEffect, useRef } from 'react';
 
 /** What a press can leave focused that the person meant to use. */
-const CONTROL = 'input, textarea, select, button, a[href], [contenteditable=""], [contenteditable="true"]';
+const CONTROL = 'input, textarea, select, button, a[href], [contenteditable=""], [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
 
-/**
- * Returns focus to an overlay's opener when it closes. A press outside the
- * overlay that put focus on another control (a field, a button, a link)
- * keeps it there: the person is using that control now.
- */
 /**
  * Whether a press on `target` lands on a control that takes focus itself. An
  * outside-press handler leaves such a press alone, so the control gets focus,
@@ -15,9 +10,14 @@ const CONTROL = 'input, textarea, select, button, a[href], [contenteditable=""],
  * and the closing overlay hands it back to its opener.
  */
 export function pressReachesControl(target: EventTarget | null): boolean {
-  return target instanceof Element && !!target.closest(`${CONTROL}, label, [tabindex]:not([tabindex="-1"])`);
+  return target instanceof Element && !!target.closest(`${CONTROL}, label`);
 }
 
+/**
+ * Returns focus to an overlay's opener when it closes. A press outside the
+ * overlay that put focus on another control (a field, a button, a link)
+ * keeps it there: the person is using that control now.
+ */
 export function returnFocus(opener: Element | null | undefined, overlay?: Element | null, focus?: FocusOptions): void {
   const now = document.activeElement;
   if (now instanceof HTMLElement && now !== document.body && !overlay?.contains(now) && now.matches(CONTROL)) return;

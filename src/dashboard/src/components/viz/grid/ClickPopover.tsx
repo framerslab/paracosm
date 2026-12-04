@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties } from 'react';
 import type { CellSnapshot, TurnSnapshot } from '../viz-types.js';
 import { HexacoRadar } from '../HexacoRadar.js';
+import { pressReachesControl } from '../../../hooks/useFocusTrap.js';
 import { useMediaQuery, PHONE_QUERY } from './useMediaQuery.js';
 import styles from './ClickPopover.module.scss';
 
@@ -24,7 +25,7 @@ interface ClickPopoverProps {
   sideColor: string;
   hexacoById?: Map<string, HexacoShape>;
   snapshots?: TurnSnapshot[];
-  onClose: () => void;
+  onClose: (restoreOpener?: boolean) => void;
   onOpenChat?: (name: string) => void;
 }
 
@@ -94,8 +95,9 @@ export function ClickPopover(props: ClickPopoverProps) {
     const outside = (event: MouseEvent) => {
       const target = event.target;
       if (!(target instanceof Node) || panelRef.current?.contains(target)) return;
-      event.preventDefault();
-      onClose();
+      const restoreOpener = !pressReachesControl(target);
+      if (restoreOpener) event.preventDefault();
+      onClose(restoreOpener);
     };
     document.addEventListener('keydown', onKey);
     document.addEventListener('mousedown', outside);
@@ -173,7 +175,7 @@ export function ClickPopover(props: ClickPopoverProps) {
 
   return (
     <>
-      <div onClick={onClose} className={styles.backdrop} />
+      <div onClick={() => onClose()} className={styles.backdrop} />
       <div
         ref={panelRef}
         role="dialog"
@@ -194,7 +196,7 @@ export function ClickPopover(props: ClickPopoverProps) {
           <button
             ref={closeRef}
             type="button"
-            onClick={onClose}
+            onClick={() => onClose()}
             aria-label="Close drilldown"
             className={styles.closeBtn}
           >
