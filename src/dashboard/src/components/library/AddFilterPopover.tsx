@@ -15,15 +15,14 @@ export function AddFilterPopover(props: AddFilterPopoverProps): JSX.Element {
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef<HTMLDivElement | null>(null);
 
-  const dialogRef = useFocusTrap<HTMLDivElement>(open);
+  // Not modal: it takes focus and gives it back, and Tab moves on to the library.
+  const dialogRef = useFocusTrap<HTMLDivElement>(open, null, { holdTab: false });
 
   React.useEffect(() => {
     if (!open) return;
+    // A press outside closes it and reaches what was pressed.
     function handler(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        e.preventDefault();
-        setOpen(false);
-      }
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     }
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);

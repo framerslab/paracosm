@@ -38,6 +38,7 @@ import { useScenarioContext, useScenarioReady } from '../../../App';
 import { effectiveBatch, readLaunchSettings, safeLocalStorage } from './effectiveLaunch';
 import { useServerFacts } from './useServerFacts';
 import { useRunTurns } from './runTurns';
+import { returnFocus } from '../../../hooks/useFocusTrap';
 import {
   CLOSE,
   DRAWING_ALT,
@@ -238,18 +239,20 @@ export function HowItWorksCard({ open, onClose, anchor }: HowItWorksCardProps) {
     return () => document.removeEventListener('keydown', onKey);
   }, [open, closeToKey]);
 
-  // As a panel, a press outside it closes it. The press is left alone, so it reaches the page.
+  // As a panel, a press outside it closes it. The press is left alone, so it reaches the page:
+  // focus stays on a control it pressed, and otherwise returns to the header's key.
   useEffect(() => {
     if (!open || sheet) return undefined;
     const onPress = (e: MouseEvent) => {
       const target = e.target as Node | null;
       if (!target) return;
       if (cardRef.current?.contains(target) || anchor.current?.contains(target)) return;
-      closeToKey();
+      onClose();
+      returnFocus(anchor.current, cardRef.current, { preventScroll: true });
     };
     document.addEventListener('click', onPress, true);
     return () => document.removeEventListener('click', onPress, true);
-  }, [open, sheet, closeToKey, anchor]);
+  }, [open, sheet, onClose, anchor]);
 
   if (!open && !present) return null;
   if (typeof document === 'undefined') return null;

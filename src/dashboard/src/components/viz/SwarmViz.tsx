@@ -557,6 +557,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
+  const summaryOpener = useRef<HTMLElement | null>(null);
   // Overflow reveal: collapses palette / STATS / Export / Settings
   // behind a single "⋯" toggle so the top strip defaults to
   // {mode pills + more + help}. Expanded state is not persisted —
@@ -1378,7 +1379,10 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
               </button>
               <button
                 type="button"
-                onClick={() => setSummaryOpen(true)}
+                onClick={event => {
+                  summaryOpener.current = event.currentTarget;
+                  setSummaryOpen(true);
+                }}
                 aria-label="Open run summary"
                 title="Run summary (cumulative totals)"
                 className={styles.toolBtn}
@@ -1711,6 +1715,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
         />
         <RunSummaryDrawer
           open={summaryOpen}
+          opener={summaryOpener.current}
           onClose={() => setSummaryOpen(false)}
           snapsA={snapsA}
           snapsB={snapsB}

@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import type { LeaderPromptAnswer } from '../../../../../api/leader-prompt.js';
 import { useMediaQuery } from '../../viz/grid/useMediaQuery';
 import type { Payer } from './effectiveLaunch';
@@ -134,6 +134,14 @@ export function FullPromptDialog({ selection, payer, inRun, state, opener, onlin
     };
   }, [opener, place]);
 
+  /** A press on the backdrop targets the dialog itself, outside its box. */
+  const onBackdrop = (event: ReactMouseEvent<HTMLDialogElement>) => {
+    if (event.target !== event.currentTarget) return false;
+    const box = event.currentTarget.getBoundingClientRect();
+    return event.clientX < box.left || event.clientX >= box.right || event.clientY < box.top || event.clientY >= box.bottom;
+  };
+  const pressedBackdrop = useRef(false);
+
   const wrapFocus = (event: KeyboardEvent<HTMLDialogElement>) => {
     if (event.key !== 'Tab') return;
     const stops = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], [tabindex="0"]')]
@@ -168,12 +176,15 @@ export function FullPromptDialog({ selection, payer, inRun, state, opener, onlin
   };
 
   return (
-    <dialog ref={dialog} className={styles.dialog} data-clarity-mask="True" aria-labelledby={id + '-title'} onKeyDown={wrapFocus} onClick={event => {
-      if (event.target !== event.currentTarget) return;
-      const box = event.currentTarget.getBoundingClientRect();
-      if (event.clientX < box.left || event.clientX >= box.right ||
-          event.clientY < box.top || event.clientY >= box.bottom) onClose();
-    }} onCancel={event => {
+    <dialog ref={dialog} className={styles.dialog} data-clarity-mask="True" aria-labelledby={id + '-title'} onKeyDown={wrapFocus}
+      onMouseDown={event => { pressedBackdrop.current = onBackdrop(event); }}
+      onClick={event => {
+        // Both the press and the release land on the backdrop: a selection of the prompt's words
+        // released outside the box sends its click to the dialog, and that keeps it open.
+        const started = pressedBackdrop.current;
+        pressedBackdrop.current = false;
+        if (started && onBackdrop(event)) onClose();
+      }} onCancel={event => {
       event.preventDefault();
       onClose();
     }}>

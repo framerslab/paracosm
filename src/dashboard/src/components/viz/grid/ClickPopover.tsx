@@ -11,6 +11,8 @@ export interface ClickPopoverPayload {
   /** Anchor coordinates in overlay-canvas pixel space. */
   x: number;
   y: number;
+  /** Moves focus to the Close key on opening, for a drilldown opened from a list that closes. */
+  focus?: boolean;
 }
 
 interface ClickPopoverProps {
@@ -65,6 +67,11 @@ export function ClickPopover(props: ClickPopoverProps) {
   } = props;
   const headerRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (payload?.focus) closeRef.current?.focus({ preventScroll: true });
+  }, [payload]);
 
   // In the Viz panel a drilldown can open from a spotlight below the grid,
   // with the grid scrolled above the view at any screen height: the header,
@@ -185,6 +192,7 @@ export function ClickPopover(props: ClickPopoverProps) {
             </div>
           </div>
           <button
+            ref={closeRef}
             type="button"
             onClick={onClose}
             aria-label="Close drilldown"

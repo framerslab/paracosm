@@ -23,13 +23,12 @@ export interface ActorDrillInModalProps {
   state: GameState;
   onClose: () => void;
   /**
-   * Render mode. `'modal'` (default) is the overlay-style dialog
-   * with focus trap and click-outside-to-close — the right shape
-   * for pair runs where the user expects a temporary lightbox.
-   * `'dock'` is a fixed right-side panel that stays open while the
-   * user clicks around the SIM tab — the right shape for 5+ actor
-   * runs where the user wants to compare drill-ins quickly without
-   * a remount each time. SimView picks based on actor count.
+   * Render mode. `'modal'` (default) is the overlay dialog with a
+   * backdrop and a focus trap, for pair runs. `'dock'` is a fixed
+   * right-side panel with no backdrop and no focus trap, for 5+ actor
+   * runs: Tab continues through the page. Both close by Escape, a
+   * press outside them and their Close key, and return focus to the
+   * row that opened them. SimView picks based on actor count.
    */
   mode?: 'modal' | 'dock';
 }

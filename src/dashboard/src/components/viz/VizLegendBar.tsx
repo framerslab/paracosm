@@ -45,7 +45,7 @@ export function VizLegendBar({ departments }: VizLegendBarProps) {
   const popoverRef = useFocusTrap<HTMLDivElement>(open);
   const wrapRef = useRef<HTMLDivElement | null>(null);
 
-  // Esc closes the popover. Outside-click closes too.
+  // Esc closes the popover. A press outside closes it too and reaches what was pressed.
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -54,7 +54,6 @@ export function VizLegendBar({ departments }: VizLegendBarProps) {
     const onClick = (e: MouseEvent) => {
       const target = e.target as Node | null;
       if (target && wrapRef.current && !wrapRef.current.contains(target)) {
-        e.preventDefault();
         setOpen(false);
       }
     };
