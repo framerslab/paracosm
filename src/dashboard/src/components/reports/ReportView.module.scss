@@ -45,235 +45,259 @@
 .layout {
   display: flex;
   flex: 1;
+  gap: 12px;
+  width: min(100%, 1600px);
   min-height: 0;
   min-width: 0;
+  box-sizing: border-box;
+  margin-inline: auto;
+  padding-inline: 16px;
 }
 
 .scroll {
   flex: 1;
-  // Without min-width: 0 the flex child refuses to shrink below its
-  // intrinsic content width, which on narrow viewports pushes the
-  // side-rail off-screen AND collapses <details> markers into
-  // one-char-per-line vertical text. Explicit zero fixes both.
   min-width: 0;
   overflow-y: auto;
-  padding: 24px 32px;
-  background: var(--bg-deep);
-}
-
-.tldr {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px 14px;
-  margin-bottom: 12px;
-  background: linear-gradient(135deg, rgba(232, 180, 74, 0.08), rgba(224, 101, 48, 0.04));
-  border: 1px solid rgba(232, 180, 74, 0.35);
-  border-radius: 6px;
-}
-
-.tldrTopRow {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.tldrTag {
-  font-size: var(--font-2xs);
-  font-family: var(--mono);
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--amber);
-}
-
-.tldrHeadline {
-  font-size: var(--font-lg);
-  font-family: var(--sans);
-  font-weight: 800;
+  padding-block: 16px 24px;
+  scroll-padding-block-start: 64px;
+  overflow-wrap: anywhere;
   color: var(--text-1);
+  background: var(--bg-deep);
+
+  @media (width >= 1024px) { scroll-padding-block-start: 16px; }
 }
 
-.tldrSub {
-  font-size: var(--font-sm);
-  color: var(--text-2);
-  flex: 1;
-  min-width: 200px;
+.reportHead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin-bottom: 16px;
+
+  h1, p { margin: 0; }
+  h1 { font-size: var(--font-3xl); font-weight: 600; }
 }
 
-.tldrStats {
+.outcome {
+  font-size: var(--font-read-body);
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+.runLine { font-size: var(--font-read); color: var(--text-3); }
+
+.runPicker {
   display: flex;
+  align-items: start;
+  gap: 8px;
   flex-wrap: wrap;
-  gap: 12px;
-  font-size: var(--font-xs);
-  font-family: var(--mono);
-  color: var(--text-2);
 }
 
-.tldrStatLabel {
-  color: var(--text-3);
-  margin-right: 4px;
+// Rows of keys stay one row at every width: a key's words wrap inside it.
+.reportActions, .forkControls {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+  flex-wrap: nowrap;
+  min-width: 0;
+
+  > * { min-width: 0; }
 }
 
-.tldrStatValue {
-  // --tone-color set inline (var(--green) | var(--rust) | var(--text-1)).
-  color: var(--tone-color, var(--text-1));
-  font-weight: 700;
+// The menus' panels open over the report, as wide as the row of keys.
+.reportActions { position: relative; }
+
+.reportActions button, .downloads summary, .savedRunPicker summary, .savedRunPicker select,
+.runPicker select, .turnPicker select, .forkControls select {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--edge-control);
+  background: var(--bg-panel);
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--font-read);
+  text-align: start;
+  cursor: pointer;
 }
 
-.headerRow {
+.downloads {
+  flex: 0 1 260px;
+
+  @media (width < 600px) { flex: 1 1 auto; }
+}
+
+.savedRunPicker { flex: 0 0 auto; }
+
+.downloads, .savedRunPicker {
+  summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    list-style: none;
+    &::after { content: '▾'; }
+    &::-webkit-details-marker { display: none; }
+  }
+}
+
+.popPanel {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(100% + 4px);
+  z-index: 3;
+  display: grid;
+  gap: 4px;
+  box-sizing: border-box;
+  max-block-size: min(360px, 60dvh);
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 8px;
+  background: var(--bg-panel);
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+  font-size: var(--font-read);
+
+  > label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    min-width: 0;
+  }
+
+  select { min-width: 0; flex: 1; }
+  p { margin: 0; }
+}
+
+// The panel's name and its Close key share the panel's first row.
+.popHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 16px;
+  gap: 8px;
+  min-width: 0;
+  font-weight: 600;
 }
 
-.headerTitle {
-  font-size: var(--font-2xl);
-  color: var(--amber);
-  font-family: var(--mono);
-  margin: 0;
+.savedRunOptions {
+  display: grid;
+  min-width: 0;
+
+  a {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 44px;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 8px 12px;
+    color: var(--text-1);
+    text-decoration: none;
+
+    & + a { border-block-start: 1px solid var(--border); }
+    &:hover { text-decoration: underline; }
+    &[aria-current] { font-weight: 600; }
+  }
 }
 
-.jumpBtn {
-  background: linear-gradient(135deg, var(--amber), #c8952e);
-  color: var(--bg-deep);
-  border: none;
-  padding: 8px 18px;
-  border-radius: 6px;
-  font-size: var(--font-sm);
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  cursor: pointer;
-  font-family: var(--mono);
-  box-shadow: 0 2px 10px rgba(232, 180, 74, 0.25);
-}
-
-// Actor-pair picker for 3+ actor runs. Sits between the header row
-// and the strip section, gives the user two dropdowns + a hint about
-// the cohort view at the bottom. Mirrors the JetBrains-Mono / amber
-// look the rest of the report uses; the disabled <option> keeps the
-// user from selecting the same actor on both sides.
-.actorPairPicker {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  border: 1px solid rgba(232, 180, 74, 0.4);
-  background: rgba(232, 180, 74, 0.06);
-  padding: 10px 14px;
-  border-radius: 6px;
-  margin-bottom: 16px;
-  font-size: var(--font-sm);
-  line-height: 1.5;
-  color: var(--text-1);
-}
-
-.actorPairPickerLabel {
-  font-family: var(--mono);
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--amber);
-}
-
-// Toggle: amber-tinted checkbox + label, replaces the always-on picker
-// when cohort runs are shown so the default view leads with all actors.
-.actorPairPickerToggle {
+.runPicker label, .turnPicker, .forkControls label {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  cursor: pointer;
-  user-select: none;
+  min-width: 0;
+  font-size: var(--font-read);
+}
 
-  input[type="checkbox"] {
-    appearance: none;
-    width: 16px;
-    height: 16px;
-    border: 1.5px solid var(--amber);
-    border-radius: 3px;
-    background: var(--bg-deep);
-    cursor: pointer;
-    position: relative;
-    transition: background 0.15s ease;
+.runPicker select { min-width: 0; max-width: 100%; }
+.turnPicker { margin-bottom: 12px; }
 
-    &:checked {
-      background: var(--amber);
-    }
+.rail, .contents {
+  a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    box-sizing: border-box;
+    padding-inline: 12px;
+    color: var(--text-1);
+    font-size: var(--font-read);
+    text-decoration: none;
 
-    &:checked::after {
-      content: '';
-      position: absolute;
-      left: 4px;
-      top: 1px;
-      width: 5px;
-      height: 9px;
-      border: solid var(--bg-deep);
-      border-width: 0 2px 2px 0;
-      transform: rotate(45deg);
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--amber);
-      outline-offset: 2px;
+    &:hover { text-decoration: underline; }
+    &[aria-current='location'] {
+      box-shadow: inset 0 -2px var(--amber);
+      font-weight: 600;
     }
   }
 }
 
-.actorPairPickerToggleText {
-  font-family: var(--mono);
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--amber);
-  font-size: var(--font-xs);
+.rail {
+  flex: 0 0 160px;
+  min-width: 0;
+  overflow-y: auto;
+  margin-top: 16px;
+  align-self: flex-start;
+  box-sizing: border-box;
+  max-height: calc(100% - 16px);
+  border-inline-start: 1px solid var(--edge-control);
 }
 
-.actorPairPickerSelect {
-  font-family: var(--mono);
-  font-size: var(--font-sm);
-  padding: 4px 8px;
+.contents {
+  position: sticky;
+  top: -16px;
+  z-index: 2;
   background: var(--bg-deep);
-  color: var(--text-1);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  min-width: 160px;
+  border-block: 1px solid var(--edge-control);
+  a { flex: 0 0 auto; }
+}
 
-  // Phone: 160px min-width forces the two selects + "vs" to wrap onto
-  // 3 rows on a 360px viewport. Dropping the floor + flex-grow lets
-  // them share the row width and clears the WCAG 2.5.5 44px tap
-  // target via the larger padding. 16px font-size hits the iOS-Safari
-  // no-auto-zoom threshold so the layout doesn't break when the user
-  // opens the dropdown.
-  @media (max-width: 480px) {
-    min-width: 0;
-    flex: 1 1 0;
-    padding: 10px 8px;
-    font-size: 16px;
+.reportSection {
+  min-width: 0;
+
+  // A section's own lines, such as "This run forged no tools.", read at the
+  // body size: the page's phone base is smaller.
+  > p { font-size: var(--font-read-body); }
+  border-top: 1px solid var(--border);
+  margin-top: 16px;
+  padding-block: 12px;
+
+  > h2, > h3 {
+    margin: 0 0 10px;
+    font-size: var(--font-read-body);
+    color: var(--text-1);
   }
 }
 
-.actorPairPickerVs {
-  font-family: var(--mono);
-  color: var(--text-3);
-  font-size: var(--font-xs);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+.endSections {
+  display: grid;
+  gap: 12px;
+
+  @media (width >= 1100px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @media (width >= 1440px) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
-.actorPairPickerHint {
-  font-size: var(--font-xs);
-  color: var(--text-2);
-  flex-basis: 100%;
+.runDetails {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 12px;
+  font-size: var(--font-read);
+  dd { margin: 0; }
+  dt { color: var(--text-3); }
+}
 
-  // On wide viewports the hint can sit on the same line as the picker
-  // when there's room; it falls to its own row only when the
-  // dropdowns wrap. flex-basis:100% gives the rest of the row to the
-  // picker controls and the hint flows below them naturally.
+.actorPairPicker {
+  margin-bottom: 12px;
+  font-size: var(--font-read);
+
+  summary {
+    min-height: 44px;
+    align-content: center;
+    cursor: pointer;
+    color: var(--text-1);
+  }
 }
 
 .jumpInlineBtn {
@@ -297,6 +321,7 @@
 .costBar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
   margin-bottom: 16px;
   padding: 10px 14px;
@@ -456,22 +481,6 @@
     --n-actor-cell-min: 240px;
   }
 }
-
-.summarySection { margin-top: 24px; }
-
-.summaryLabel {
-  font-size: var(--font-sm);
-  font-family: var(--mono);
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--amber);
-  margin-bottom: 8px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--border);
-}
-
-.summaryVerdictWrap { margin-top: 16px; }
 
 .aboutDetails {
   margin-top: 16px;

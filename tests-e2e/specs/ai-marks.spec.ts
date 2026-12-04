@@ -77,7 +77,7 @@ for (const width of [320, 390, 640, 800]) {
           && rect.left >= 0 && rect.right <= document.documentElement.clientWidth,
         );
       }), 'the whole headline wraps inside the verdict and viewport').toBe(true);
-      await openTab(page, 'reports');
+      await openTab(page, 'settings');
       const banner = page.getByRole('status', { name: 'Simulation verdict' });
       const line = banner.locator('p');
       await expect(line).toHaveText(`The verdict is in: ${leader} wins. See it on Watch.`);
@@ -124,7 +124,7 @@ test('a long winner name leaves every word of the verdict headline and its retur
     return words;
   };
   expect(await title.evaluate(brokenWords), 'no word of the headline breaks across lines').toEqual([]);
-  await openTab(page, 'reports');
+  await openTab(page, 'settings');
   const banner = page.getByRole('status', { name: 'Simulation verdict' });
   const line = banner.locator('p');
   await expect(line).toHaveText(`The verdict is in: ${leader} wins. See it on Watch.`);

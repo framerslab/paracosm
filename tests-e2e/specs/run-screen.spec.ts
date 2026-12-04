@@ -951,8 +951,8 @@ async function expectReleaseLayout(page: Page, width: number) {
     if (overflow) {
       await row.evaluate(node => { node.scrollLeft = 0; });
       const scroller = row.locator('..');
-      const previous = scroller.getByRole('button', { name: /^Show previous/ });
-      const next = scroller.getByRole('button', { name: /^Show next/ });
+      const previous = scroller.getByRole('button', { name: /^(Show previous|Previous sections)/ });
+      const next = scroller.getByRole('button', { name: /^(Show next|Next sections)/ });
       await expect(previous).toBeDisabled();
       await expect(next).toBeEnabled();
       if (name === 'Leader statistics') await expect.soft(row).toHaveAttribute('tabindex', '0');
@@ -1474,23 +1474,17 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
 
       await verdict.getByRole('button', { name: 'See the full report', exact: true }).click();
       await expect(page).toHaveURL(/[?&]tab=reports\b/);
-      const banner = page.getByRole('status', { name: 'Simulation verdict' });
-      await expect(banner.locator('p')).toHaveText('The verdict is in: Aria Chen wins. See it on Watch.');
       const report = page.getByRole('region', { name: 'Turn-by-turn report' });
+      await expect(report.getByText('Aria Chen wins.', { exact: true })).toHaveCount(1);
       await expect(report.locator('#turn-6')).toBeAttached();
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
-      // Reports tails the finished run when it mounts. Wait for that scroll
-      // to reach the end before returning to the top for the picture.
-      await expect.poll(() => report.evaluate(node =>
-        node.scrollHeight - node.clientHeight - node.scrollTop
-      ), { message: 'Reports finishes scrolling to the last turn' }).toBeLessThanOrEqual(1);
-      await report.evaluate(node => node.scrollTo({ top: 0, behavior: 'instant' }));
-      await expect.poll(() => page.getByRole('navigation', { name: 'Report sections' })
-        .getByRole('link', { name: 'Strip', exact: true })
-        .evaluate(link => link.style.color)).toBe('var(--amber)');
+      await expect.poll(() => report.evaluate(node => node.scrollTop)).toBe(0);
+      await expect(report.getByRole('heading', { name: 'Mars Genesis', exact: true })).toBeVisible();
+      await expect(page.getByRole('navigation', { name: 'Report sections' })
+        .getByRole('link', { name: 'Verdict', exact: true })).toHaveAttribute('aria-current', 'location');
       await captureVerdict(page, 'reports-return-dark');
       expect(await report.evaluate(node => node.scrollTop), 'Reports capture starts at the top').toBe(0);
-      await banner.getByRole('button', { name: 'See it on Watch', exact: true }).click();
+      await report.getByRole('button', { name: 'See it on Watch', exact: true }).click();
       await expect(page).toHaveURL(/[?&]tab=sim\b/);
       await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
       await expect(outcome(page)).toBeFocused();
@@ -1598,8 +1592,8 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
       await expect(verdict.getByText(/ wins\.$/)).toHaveCount(0);
       await captureVerdict(page, `${phase}-${look}`);
       await openTab(page, 'reports');
-      const banner = page.getByRole('status', { name: 'Simulation verdict' });
-      await expect(banner.locator('p')).toHaveText('No verdict came back for this run. See it on Watch.');
+      const report = page.getByRole('region', { name: 'Turn-by-turn report' });
+      await expect(report.getByText('No verdict came back for this run.', { exact: true })).toBeVisible();
       await expect(page.getByText('Verdict LLM call failed', { exact: false })).toHaveCount(0);
     } finally {
       await page.request.post('/clear');
@@ -2298,7 +2292,7 @@ for (const [index, look] of looks.entries()) {
       const verdict = verdictRegion(page);
       const reason = verdict.getByRole('button', { name: 'How the judge reasoned' });
       const report = verdict.getByRole('button', { name: 'See the full report' });
-      const banner = page.getByRole('status', { name: 'Simulation verdict' });
+      const reportHead = page.getByRole('region', { name: 'Turn-by-turn report' }).locator('header').first();
       const measure = async (state: string, root = page.locator('body')) => {
         for (const width of widths) {
           await page.setViewportSize({ width, height: pictureHeight(width) });
@@ -2349,10 +2343,10 @@ for (const [index, look] of looks.entries()) {
 
       await report.press('Enter');
       await expect(page).toHaveURL(/[?&]tab=reports\b/);
-      await expect(banner).toBeVisible();
-      const returnKey = banner.getByRole('button', { name: 'See it on Watch', exact: true });
+      await expect(reportHead).toBeVisible();
+      const returnKey = reportHead.getByRole('button', { name: 'See it on Watch', exact: true });
       await expect.soft(returnKey).toHaveCSS('font-size', `${FIGURES.otherPx}px`);
-      await measure('Reports', banner);
+      await measure('Reports', returnKey);
       await returnKey.press('Enter');
       await expect(page.locator('#watch-verdict-outcome')).toBeFocused();
       await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
