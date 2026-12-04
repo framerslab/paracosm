@@ -58,10 +58,6 @@ const pixels = execFileSync('ffmpeg', [
 ]);
 const clockOffset = recordingOffset(pixels, record.syncMs);
 log(`video clock offset: ${clockOffset.toFixed(3)}s`);
-const [{ bundle }, { renderMedia, renderStill, selectComposition }] = await Promise.all([
-  import('@remotion/bundler'),
-  import('@remotion/renderer'),
-]);
 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(path.join(OUT, 'stills'), { recursive: true });
@@ -86,13 +82,21 @@ function cutComponent(component) {
       + `trim=end_frame=${open + piece.frames + hold},setpts=PTS-STARTPTS[p${i}]`;
   });
   const joined = `${pieces.map((_, i) => `[p${i}]`).join('')}concat=n=${pieces.length}:v=1:a=0[body]`;
+  const output = path.join(PUBLIC, `demo/${component.id}.mp4`);
   ffmpeg([
     '-ss', (start + clockOffset).toFixed(3), '-t', (pieces.at(-1).srcEnd - start + 0.1).toFixed(3), '-i', raw,
     '-filter_complex', `${chains.join(';')};${joined}`,
     '-map', '[body]', '-r', String(FPS),
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '14', '-pix_fmt', 'yuv420p', '-an',
-    path.join(PUBLIC, `demo/${component.id}.mp4`),
+    output,
   ]);
+  const frames = Number(execFileSync('ffprobe', [
+    '-v', 'error', '-select_streams', 'v:0', '-count_frames',
+    '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', output,
+  ]).toString().trim());
+  if (frames !== component.frames) {
+    throw new Error(`${component.id}: encoded ${frames} frames, expected ${component.frames}`);
+  }
 }
 
 /** Writes the final file: H.264, no audio, moov first, re-encoded harder until it is under its limit. */
@@ -151,6 +155,10 @@ for (const component of plans.full.components) {
 }
 
 log(`bundling the compositions (mode ${record.mode ?? 'unknown'})`);
+const [{ bundle }, { renderMedia, renderStill, selectComposition }] = await Promise.all([
+  import('@remotion/bundler'),
+  import('@remotion/renderer'),
+]);
 const serveUrl = await bundle({
   entryPoint: path.join(__dirname, 'src', 'index.tsx'),
   publicDir: PUBLIC,

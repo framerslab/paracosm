@@ -11,6 +11,7 @@ import {
   staticFile,
   useCurrentFrame,
 } from 'remotion';
+import { speedMark } from './speed-mark.mjs';
 
 /**
  * One cut of the end-to-end demo: a title card, the edited recording with a
@@ -33,6 +34,7 @@ const T = {
   sans: "'Inter', system-ui, -apple-system, sans-serif",
 } as const;
 
+/** Height in pixels of the recording above the caption band. */
 export const VIDEO_HEIGHT = 620;
 /** Captions are at least 28 px at 1280 by 720; this cut sets them at 30. */
 const CAPTION_PX = 30;
@@ -47,7 +49,13 @@ type Component = {
   focus: { x: number; y: number; zoom: number };
   pieces: { frames: number; speed: number }[];
 };
+/** A caption interval in frames from the start of the entire cut. */
 export type Cue = { start: number; end: number; text: string };
+/**
+ * Timeline for the title, recording and end card.
+ * The components start relative to the recording body, after the title.
+ * The cues start and end relative to the entire cut, including the title.
+ */
 export type DemoCutProps = {
   titleFrames: number;
   bodyFrames: number;
@@ -56,6 +64,7 @@ export type DemoCutProps = {
   cues: Cue[];
 };
 
+/** Placeholder timeline used when registering the composition. */
 export const DEMO_DEFAULTS: DemoCutProps = { titleFrames: 60, bodyFrames: 30, endFrames: 90, components: [], cues: [] };
 
 function useSiteFonts() {
@@ -79,6 +88,7 @@ function useSiteFonts() {
   return ready;
 }
 
+/** Renders the recorded components with their captions and optional cards. */
 export const DemoCut: React.FC<DemoCutProps> = ({ titleFrames, bodyFrames, endFrames, components, cues }) => {
   const fontsReady = useSiteFonts();
   return (
@@ -128,6 +138,7 @@ const Band: React.FC<{ components: Component[]; cues: Cue[]; titleFrames: number
       end += piece.frames;
     }
   }
+  const mark = speedMark(speed);
   const line = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     const el = line.current;
@@ -162,15 +173,15 @@ const Band: React.FC<{ components: Component[]; cues: Cue[]; titleFrames: number
         {cue?.text ?? ''}
       </p>
       <div style={{ width: 90, flexShrink: 0, textAlign: 'right' }}>
-      {speed > 1 ? (
+      {mark ? (
         <span
-          aria-label={`${Number(speed.toFixed(1))} times speed`}
+          aria-label={mark === '>1' ? 'Slightly sped up' : `${mark} times speed`}
           style={{
             fontFamily: T.mono, fontSize: 22, fontWeight: 700, color: T.amber,
             border: `1.5px solid ${T.amber}`, borderRadius: 6, padding: '3px 12px', letterSpacing: '0.02em',
           }}
         >
-          {Number(speed.toFixed(1))}x
+          {mark}x
         </span>
       ) : null}
       </div>

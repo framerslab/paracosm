@@ -13,7 +13,7 @@
  */
 
 import { chromium } from 'playwright';
-import { openDemoReplay } from './demo-controls.mjs';
+import { openDemoReplay, waitForRunCompletion } from './demo-controls.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdirSync, renameSync, writeFileSync, existsSync, rmSync } from 'node:fs';
@@ -30,6 +30,9 @@ const OUT = path.resolve(arg('out', path.join(__dirname, 'output', 'demo')));
 const VIEW = { width: 1280, height: 620 };
 /** The longest a live run is watched before the recorder moves on. */
 const RUN_CAP_MS = Number(process.env.DEMO_RUN_CAP_MS || 9 * 60_000);
+if (!Number.isFinite(RUN_CAP_MS) || RUN_CAP_MS < 0) {
+  throw new Error('DEMO_RUN_CAP_MS must be a finite, nonnegative number');
+}
 
 /** The what-if typed into the landing page. Over 200 characters, the size the demo compiles. */
 const DRAFT = 'What if a port city of 400,000 closes its harbour for a week after a chemical spill? '
@@ -302,8 +305,7 @@ await step('open-replay', 'cut', async () => {
 const watchAt = now();
 await step('watch-live', 'wait', async () => {
   if (shown.mode !== 'live') return false;
-  const done = page.getByRole('status', { name: /^Simulation status: (Complete|Interrupted)\b/ });
-  await done.first().waitFor({ state: 'visible', timeout: RUN_CAP_MS });
+  await waitForRunCompletion(page, RUN_CAP_MS);
   await hold(250);
 });
 
@@ -352,11 +354,11 @@ if (!segments.at(-1).ok && shown.mode === 'live') {
   // Some runs do not return a forkable snapshot. Record Watch again on the
   // saved run so its turns, report and fork all come from the same run.
   log('no enabled Fork control on the new run; opening the saved replay');
-  for (const span of segments.filter(({ id }) => ['watch-live', 'watch', 'grid'].includes(id))) {
-    span.kind = 'cut';
-    span.ok = false;
-  }
   if (await step('open-forkable-replay', 'cut', loadReplay)) {
+    for (const span of segments.filter(({ id }) => ['watch-live', 'watch', 'grid'].includes(id))) {
+      span.kind = 'cut';
+      span.ok = false;
+    }
     await recordWatch();
     await step('open-replay-reports', 'cut', openReports);
   }

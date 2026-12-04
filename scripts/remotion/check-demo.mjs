@@ -13,6 +13,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CAPTION_MAX, COMPONENTS, CUT_COMPONENTS, FADE_FRAMES, FPS, GIF_FPS, GIF_WIDTH, HEIGHT, LENGTHS, LIMITS, WIDTH } from './demo-plan.mjs';
+import { speedMark } from './src/speed-mark.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const i = process.argv.indexOf('--dist');
@@ -131,6 +132,12 @@ function checkTimeline(cut, entry) {
         || (piece.speed !== 1 && source.kind !== 'wait')) {
         fail(`${cut}: ${piece.id} must play recorded actions at normal speed`);
       }
+      const next = component.pieces[n + 1];
+      const nextSource = next && record.segments.find(({ id, ok }) => ok && id === next.id);
+      const end = nextSource?.start ?? source?.end;
+      if (piece.srcStart !== source?.start / 1000 || piece.srcEnd !== end / 1000) {
+        fail(`${cut}: ${piece.id} does not match its recorded boundaries`);
+      }
       if (n && !sameFrame(component.pieces[n - 1].srcEnd, piece.srcStart)) {
         fail(`${cut}: jump in the source recording inside ${chapter.text}`);
       }
@@ -165,7 +172,7 @@ for (const cut of ['full', 'hero']) {
   if (long.length) fail(`${cut}: caption over ${CAPTION_MAX} characters: ${long.map((c) => c.text).join(' | ')}`);
   if (/[\u2014\u00a7]/.test(cues.map((c) => c.text).join(''))) fail(`${cut}: caption contains banned punctuation`);
   checkTrack(cut, entry.chapters, entry.chapterCues, seconds);
-  const sped = entry.pieces.filter((p) => p.speed > 1).map((p) => `${p.id} ${Number(p.speed.toFixed(1))}x`);
+  const sped = entry.pieces.filter((p) => p.speed > 1).map((p) => `${p.id} ${speedMark(p.speed)}x`);
   console.log(`     ${cut} speed marks: ${sped.join(', ') || 'none'}`);
 }
 

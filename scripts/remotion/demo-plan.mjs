@@ -80,22 +80,26 @@ function planComponent(record, spec, from) {
   });
   const realFrames = captured.filter(({ kind }) => kind !== 'wait')
     .reduce((total, { seconds }) => total + Math.max(1, Math.round(seconds * FPS)), 0);
-  const waitRoom = spec.frames - OPEN_FRAMES - MIN_HOLD - realFrames;
-  const targetWait = Math.min(waitRoom, Math.max(30, spec.frames - OPEN_FRAMES - 75 - realFrames));
+  // Use spare cut time before sacrificing a live wait or the closing hold.
+  const minimumWait = captured.some(({ kind }) => kind === 'wait') ? 1 : 0;
+  const frames = Math.min(LENGTHS.maxComponent * FPS,
+    Math.max(spec.frames, OPEN_FRAMES + realFrames + minimumWait + MIN_HOLD));
+  const waitRoom = frames - OPEN_FRAMES - MIN_HOLD - realFrames;
+  const targetWait = Math.min(waitRoom, Math.max(30, frames - OPEN_FRAMES - 75 - realFrames));
   const pieces = captured.map(({ seconds, ...span }) => {
     const sourceFrames = Math.max(1, Math.round(seconds * FPS));
     const frames = span.kind === 'wait' ? Math.min(sourceFrames, targetWait) : sourceFrames;
     if (frames < 1) throw new Error(`${spec.id}: the action leaves no time for ${span.id}`);
     return { ...span, frames, speed: frames === sourceFrames ? 1 : seconds * FPS / frames };
   });
-  const holdFrames = spec.frames - OPEN_FRAMES - pieces.reduce((total, piece) => total + piece.frames, 0);
+  const holdFrames = frames - OPEN_FRAMES - pieces.reduce((total, piece) => total + piece.frames, 0);
   if (holdFrames < MIN_HOLD || holdFrames > MAX_HOLD) {
     throw new Error(`${spec.id}: the recorded action leaves ${(holdFrames / FPS).toFixed(2)}s for the closing hold`);
   }
   const caption = spec.id === 'write' && record.compileRefused
     ? 'Compile turns an editable brief into a scenario you can inspect before running.'
     : (record.mode === 'replay' && spec.replayCaption) || spec.caption;
-  return { ...spec, from, caption, openFrames: OPEN_FRAMES, holdFrames, pieces };
+  return { ...spec, frames, from, caption, openFrames: OPEN_FRAMES, holdFrames, pieces };
 }
 
 /** Builds the render timeline. Chapter and caption ownership changes halfway through a dissolve. */
