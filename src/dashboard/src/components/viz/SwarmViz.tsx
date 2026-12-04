@@ -286,6 +286,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
   }, [navigateTab]);
 
   const [helpOpen, setHelpOpen] = useState(false);
+  const helpOpener = useRef<HTMLElement | null>(null);
   const scenario = useScenarioContext();
   const scenarioLabels = useScenarioLabels();
   const [hoveredA, setHoveredA] = useState<string | null>(null);
@@ -794,7 +795,11 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
       else if (e.key === 'ArrowRight') { e.preventDefault(); handleStepForward(); }
       else if (e.key === 'End' && playhead) { e.preventDefault(); playhead.latest(); }
       else if (e.key === ' ' || e.key === 'Spacebar') { e.preventDefault(); handlePlayPause(); }
-      else if (e.key === '?' || (e.shiftKey && e.key === '/')) { e.preventDefault(); setHelpOpen(h => !h); }
+      else if (helpKey) {
+        e.preventDefault();
+        if (!helpOpen) helpOpener.current = target instanceof HTMLElement ? target : null;
+        setHelpOpen(!helpOpen);
+      }
       else if (e.key === 'Escape' && helpOpen) { e.preventDefault(); setHelpOpen(false); }
       else if (e.key === '1') { e.preventDefault(); setGridMode('living'); }
       else if (e.key === '2') { e.preventDefault(); setGridMode('mood'); }
@@ -1157,7 +1162,10 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
   const helpKey = (
     <button
       type="button"
-      onClick={() => setHelpOpen(true)}
+      onClick={event => {
+        helpOpener.current = event.currentTarget;
+        setHelpOpen(true);
+      }}
       aria-label="Open help overlay (shortcut: ?)"
       title="What do these colors / symbols / modes mean? (press ?)"
       className={styles.helpBtn}
@@ -1693,7 +1701,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
         </>}
         </div>
         {hasSnapshots && <>
-        <GridHelpOverlay open={helpOpen} onClose={() => setHelpOpen(false)} />
+        <GridHelpOverlay open={helpOpen} opener={helpOpener.current} onClose={() => setHelpOpen(false)} />
         <GridSettingsDrawer
           open={settingsOpen}
           settings={gridSettings}

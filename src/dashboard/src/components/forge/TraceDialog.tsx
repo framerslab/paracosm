@@ -320,7 +320,11 @@ export function TraceDialog({
   return (
     <div
       className={styles.backdrop}
-      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      onMouseDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        e.preventDefault();
+        onClose();
+      }}
     >
       <div
         ref={dialogRef}

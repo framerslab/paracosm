@@ -269,7 +269,7 @@ export function HowItWorksCard({ open, onClose, anchor }: HowItWorksCardProps) {
     if (!first || !last || !card) return;
     const active = document.activeElement;
     if (e.shiftKey) {
-      if (active === first || !card.contains(active)) {
+      if (active === titleRef.current || active === first || !card.contains(active)) {
         e.preventDefault();
         last.focus();
       }

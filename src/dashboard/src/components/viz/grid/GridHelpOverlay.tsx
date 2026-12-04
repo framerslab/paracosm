@@ -5,6 +5,7 @@ import styles from './GridHelpOverlay.module.scss';
 
 interface GridHelpOverlayProps {
   open: boolean;
+  opener: HTMLElement | null;
   onClose: () => void;
 }
 
@@ -18,19 +19,18 @@ interface GridHelpOverlayProps {
  * leave the panel behind it alone; as it closes, focus goes back to the key
  * that opened it.
  */
-export function GridHelpOverlay({ open, onClose }: GridHelpOverlayProps) {
+export function GridHelpOverlay({ open, opener, onClose }: GridHelpOverlayProps) {
   const phone = useMediaQuery(PHONE_QUERY);
   const labels = useScenarioLabels();
   const closeRef = useRef<HTMLButtonElement>(null);
 
   useLayoutEffect(() => {
     if (!open) return;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closeRef.current?.focus({ preventScroll: true });
     return () => {
-      if (opener && opener.isConnected) opener.focus({ preventScroll: true });
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
-  }, [open]);
+  }, [open, opener]);
 
   if (!open) return null;
 
@@ -42,6 +42,7 @@ export function GridHelpOverlay({ open, onClose }: GridHelpOverlayProps) {
       aria-modal="true"
       aria-label="Grid viz help"
       data-viz-help=""
+      onMouseDown={event => { if (event.target === event.currentTarget) event.preventDefault(); }}
       onClick={onClose}
       // The Close key is the overlay's one key, so Tab keeps focus on it.
       onKeyDown={e => {
