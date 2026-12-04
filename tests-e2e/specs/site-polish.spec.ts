@@ -159,8 +159,8 @@ test.describe('the one header', () => {
           await bar.locator('.sh-more').click();
           const menu = bar.getByRole('menu', { name: 'Sections' });
           await expect(menu).toBeVisible();
-          expect((await menu.locator('.sh-item-name').allTextContents()).slice(0, 4))
-            .toEqual(['About', 'Features', 'FAQ', 'How it works']);
+          expect((await menu.locator('.sh-item-name').allTextContents()).slice(0, 5))
+            .toEqual(['AgentOS', 'About', 'Features', 'FAQ', 'How it works']);
           expect(errors).toEqual([]);
         } finally {
           await context.close();

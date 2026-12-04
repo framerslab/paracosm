@@ -43,6 +43,12 @@ for (const [name, path] of PAGES) {
           await page.waitForTimeout(1_000);
           mkdirSync(OUT, { recursive: true });
           await page.screenshot({ path: `${OUT}/${PHASE}-${name}-${width}-${look}.png`, clip: { x: 0, y: 0, width, height: width < 600 ? 240 : 180 } });
+          if (path === '/' || path === '/sim') {
+            await page.getByRole('contentinfo').screenshot({
+              path: `${OUT}/${PHASE}-${name}-foot-${width}-${look}.png`,
+              animations: 'disabled',
+            });
+          }
         } finally {
           await context.close();
         }

@@ -11,8 +11,8 @@
  * the same behaviour everywhere. Its stylesheet is assets/site-header.css,
  * served at /brand/site-header.css and bundled into the dashboard.
  *
- * The row keeps the same keys across desktop and phone widths. More names
- * the current page or tab when it holds it. Enlarged text can move tabs into
+ * The row keeps its navigation keys across desktop and phone widths. More
+ * marks the current page or tab when it holds it. Enlarged text can move tabs into
  * the menu or scroll the keys on one line.
  *
  * This file is plain JavaScript with no import, so a page can load it as a
@@ -37,6 +37,10 @@ export const HEADER_WORDS = Object.freeze({
 
 /** The repository, which the GitHub key opens. */
 export const GITHUB_HREF = 'https://github.com/framerslab/paracosm';
+
+/** The AgentOS site and blog shared by the header and footer. */
+export const AGENTOS_HREF = 'https://agentos.sh';
+export const BLOG_HREF = AGENTOS_HREF + '/blog';
 
 /**
  * The first links in More: About and FAQ open the
@@ -156,13 +160,10 @@ function lookSvgs() {
     '<path d="M21 13.2A9.1 9.1 0 0 1 10.8 3a9.1 9.1 0 1 0 10.2 10.2Z"/></svg>';
 }
 
-/** The label More shows when it holds the current site page or dashboard tab. */
-function moreLabelOf(page, current) {
-  if (page === 'docs') return PACKAGE_LINKS[0].label;
-  if (page === 'contact') return CONTACT.label;
-  const own = SECTION_KEYS.find((section) => section.id === page);
-  if (own) return own.label;
-  return page === 'sim' && MENU_TABS.includes(current) ? TAB_NAMES[current] : HEADER_WORDS.more;
+/** Whether More holds the current site page or dashboard tab. */
+function moreIsCurrent(page, current) {
+  return page === 'docs' || page === 'contact' || SECTION_KEYS.some(section => section.id === page)
+    || (page === 'sim' && MENU_TABS.includes(current));
 }
 
 /**
@@ -198,23 +199,22 @@ export function siteSkipHtml(target) {
 export function siteHeaderHtml(options) {
   const page = options.page;
   const current = page === 'sim' ? (options.current || 'quickstart') : null;
-  const moreLabel = moreLabelOf(page, current);
-  const moreOpen = moreLabel !== HEADER_WORDS.more;
+  const blog = `<a class="sh-key" href="${BLOG_HREF}"><span class="sh-label">Blog</span></a>`;
   const keys = ROW_TABS.map((tab) => {
     const extra = page === 'landing' && tab === 'quickstart' ? ' data-lp-demo="header"' : '';
     const here = current === tab ? ' aria-current="page"' : '';
     return `<a class="sh-key" data-tab="${tab}" data-fold-key="${tab}" href="${tabHref(tab)}"${here}${extra}><span class="sh-label">${esc(TAB_NAMES[tab])}</span></a>`;
   }).join('');
   const more = `<button type="button" class="sh-key sh-more" aria-haspopup="menu" aria-expanded="false" aria-controls="sh-menu"` +
-    (moreOpen ? ` aria-current="page" aria-label="${esc(moreLabel.toUpperCase())}" data-compact-label` : '') +
-    `><span class="sh-label" data-more-label>${esc(moreLabel)}</span><span class="sh-caret" aria-hidden="true"></span></button>`;
+    (moreIsCurrent(page, current) ? ' aria-current="page"' : '') +
+    ` aria-label="${esc(HEADER_WORDS.more)}"><span class="sh-label" data-more-label>${esc(HEADER_WORDS.more)}</span><span class="sh-caret" aria-hidden="true"></span></button>`;
   return `<header class="sh-bar" role="banner" data-page="${page}"${current ? ` data-current="${current}"` : ''} data-fold="0">` +
     `<div class="sh-row" data-row="Header">` +
     `<a class="sh-home" href="/" aria-label="${esc(HEADER_WORDS.home)}">${markSvg()}` +
     `<span class="sh-wordmark" translate="no" aria-hidden="true">PARA<span class="sh-cosm" data-read-exception="wordmark">COSM</span></span></a>` +
     `<nav class="sh-nav" aria-label="${esc(HEADER_WORDS.sections)}">` +
     `<button type="button" class="sh-arrow sh-prev" aria-label="${esc(HEADER_WORDS.previous)}" hidden><span aria-hidden="true">‹</span></button>` +
-    `<div class="sh-keys" data-fade-start data-fade-end>${keys}${more}</div>` +
+    `<div class="sh-keys" data-fade-start data-fade-end>${keys}${blog}${more}</div>` +
     `<button type="button" class="sh-arrow sh-next" aria-label="${esc(HEADER_WORDS.next)}" hidden><span aria-hidden="true">›</span></button>` +
     `</nav>` +
     `<span class="sh-slot" data-slot="actions"></span>` +
@@ -249,7 +249,7 @@ export function mountSiteHeader(bar, hooks) {
   const nav = bar.querySelector('.sh-nav');
   const keysRow = bar.querySelector('.sh-keys');
   const more = bar.querySelector('.sh-more');
-  const moreText = more.querySelector('[data-more-label]');
+  const home = bar.querySelector('.sh-home');
   const menu = bar.querySelector('.sh-menu');
   const look = bar.querySelector('.sh-look');
   const note = bar.querySelector('.sh-look-note');
@@ -272,18 +272,10 @@ export function mountSiteHeader(bar, hooks) {
 
   // ------------------------------------------------------------ the fold
 
-  function setMoreLabel(compactText) {
-    const label = page === 'sim' && ROW_TABS.includes(current) && !shown(key(current))
-      ? TAB_NAMES[current] : moreLabelOf(page, current);
-    if (moreText.textContent !== label) moreText.textContent = label;
-    more.toggleAttribute('data-compact-label', compactText && label !== HEADER_WORDS.more);
-    if (label === HEADER_WORDS.more) {
-      more.removeAttribute('aria-current');
-      more.removeAttribute('aria-label');
-    } else {
-      more.setAttribute('aria-current', 'page');
-      more.setAttribute('aria-label', label.toUpperCase());
-    }
+  function setMoreCurrent() {
+    const standsForTab = page === 'sim' && ROW_TABS.includes(current) && !shown(key(current));
+    if (standsForTab || moreIsCurrent(page, current)) more.setAttribute('aria-current', 'page');
+    else more.removeAttribute('aria-current');
   }
 
   /**
@@ -310,17 +302,15 @@ export function mountSiteHeader(bar, hooks) {
     frame = 0;
     const before = fold;
     delete bar.dataset.scroll;
-    // At enlarged sizes the label takes its full width before the row folds.
-    const compactText = parseFloat(win.getComputedStyle(moreText).fontSize) <= 15;
     for (fold = 0; fold <= MAX_FOLD; fold++) {
       bar.dataset.fold = String(fold);
-      setMoreLabel(compactText);
       if (fits()) break;
     }
     if (fold > MAX_FOLD) {
       fold = MAX_FOLD;
       bar.dataset.scroll = '';
     }
+    setMoreCurrent();
     updateArrows();
     bar.dataset.measured = '';
     if (open && fold !== before) close(focusInMenu());
@@ -391,6 +381,7 @@ export function mountSiteHeader(bar, hooks) {
 
   function build() {
     menu.textContent = '';
+    menu.append(item('a', { href: AGENTOS_HREF }, 'AgentOS', 'An open-source TypeScript framework for AI agents.'));
     for (const section of SECTION_KEYS) {
       menu.append(item('a', {
         href: sectionHref(page, section), 'data-section': section.id,
@@ -425,6 +416,7 @@ export function mountSiteHeader(bar, hooks) {
         ? { href: link.href, target: '_blank', rel: 'noopener noreferrer' }
         : { href: link.href, 'aria-current': here }, link.label, link.description));
     }
+    if (!shown(home)) menu.append(item('a', { href: '/' }, 'Paracosm home'));
     const runActions = slot.querySelector('#run-actions-key');
     if (runActions && !shown(runActions)) {
       menu.append(item('button', { type: 'button', 'data-run-actions': '', 'aria-haspopup': 'menu' }, 'Run actions'));
@@ -661,7 +653,6 @@ export function mountSiteHeader(bar, hooks) {
 
   const sizes = new win.ResizeObserver(schedule);
   sizes.observe(row);
-  sizes.observe(moreText);
   for (const child of row.children) sizes.observe(child);
   for (const child of keysRow.children) sizes.observe(child);
   cleanups.push(() => sizes.disconnect());

@@ -267,7 +267,7 @@ for (const viewport of VIEWPORTS) {
         await expect(band.getByText(CLOSING.teachers, { exact: true })).toBeVisible();
 
         // The foot: four groups.
-        expect(await page.locator('footer .ft-group h2').allTextContents()).toEqual(['Product', 'Developers', 'Frame.dev', 'Legal']);
+        expect(await page.locator('footer .ft-group h2').allTextContents()).toEqual(['Product', 'Developers', 'About', 'Frame.dev', 'Legal']);
         await expect(page.locator('footer .ft-copy')).toHaveText('PARACOSM · Apache-2.0 · Frame.dev');
 
         expect(errors).toEqual([]);

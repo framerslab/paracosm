@@ -222,6 +222,11 @@ dialog#tsd-search[open] {
   cursor: pointer;
   transition: color 0.2s;
 }
+.paracosm-docs-footer .ft-support a {
+  color: var(--sh-ink);
+  text-decoration: underline;
+}
+.paracosm-docs-footer .tsd-generator { font-size: 15px; margin: 0; }
 .paracosm-docs-footer button[hidden] {
   display: none;
 }

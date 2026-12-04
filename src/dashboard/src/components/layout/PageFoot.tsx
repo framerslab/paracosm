@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { footerSupportHtml } from '../../../../server/site-footer-links.js';
 import { hasConsentBar, useConsentControl } from './useConsentControl';
 import { useRowFit } from './useRowFit';
 import { OneRowScroller } from '../shared/OneRowScroller';
@@ -118,6 +119,7 @@ export function PageFoot() {
 
   return (
     <footer className={styles.foot} role="contentinfo" data-testid="page-foot">
+      <div dangerouslySetInnerHTML={{ __html: footerSupportHtml }} />
       <div className={styles.parts}>
         <nav ref={nav} className={styles.nav} aria-label={SITE_LINKS} data-row="site links" data-row-fold={fold}>
           {fold === 2 ? (

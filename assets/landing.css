@@ -2715,8 +2715,8 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
    no link stands alone on a row. A row is 28 px on a fine pointer and a 44 px
    target under a coarse one; the social keys are 44 px targets everywhere.
    Under 768 px each heading starts its group's first row; from 768 px two
-   groups stand side by side, and from 1,280 px all four under their headings.
-   From 768 px the tagline and the copyright line share the bottom row. */
+   groups stand side by side, and from 1,280 px all groups stand under their headings.
+   From 768 px the AgentOS credit and the copyright line share the bottom row. */
 footer { --ft-row: 28px; padding: 20px var(--lp-pad); }
 @media (pointer: coarse) { footer { --ft-row: 44px; } }
 @media (min-width: 768px) { footer { padding: 24px var(--lp-pad) 20px; } }
@@ -2730,7 +2730,7 @@ footer { --ft-row: 28px; padding: 20px var(--lp-pad); }
 }
 /* Each column is as wide as its longest run of links needs. */
 @media (min-width: 1280px) {
-  .ft-links { grid-template-columns: minmax(0, 36fr) minmax(0, 22fr) minmax(0, 28fr) minmax(0, 27fr); gap: 0 24px; }
+  .ft-links { grid-template-columns: minmax(0, 31fr) minmax(0, 23fr) minmax(0, 23fr) minmax(0, 23fr) minmax(0, 17fr); gap: 0 24px; }
 }
 .ft-group { display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; min-width: 0; }
 .ft-name { margin: 0; font: 600 var(--lp-read)/1.4 var(--sans); color: var(--lp-ink); }
@@ -2767,10 +2767,13 @@ footer { --ft-row: 28px; padding: 20px var(--lp-pad); }
 .ft-group .ft-social a { justify-content: center; width: 44px; height: 44px; min-width: 44px; min-height: 44px; border-radius: 6px; text-decoration: none; }
 .ft-group .ft-social a:hover { background: color-mix(in srgb, var(--lp-ink) 12%, transparent); }
 .ft-mark { display: block; width: 20px; height: 20px; }
-.ft-tagline { max-width: 64ch; font: 400 var(--lp-read)/1.55 var(--sans); color: var(--lp-ink); text-align: left; }
+.ft-agent { color: var(--lp-ink); }
+.ft-agent p { margin: 4px 0; font: 400 var(--lp-read)/1.55 var(--sans); }
+.ft-agent > a { display: inline-flex; align-items: center; min-height: var(--ft-row); }
+.ft-agent .ft-name a { display: inline-flex; align-items: center; min-height: var(--ft-row); }
+.ft-agent a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .ft-copy { font: 400 var(--lp-small)/1.4 var(--mono); color: var(--lp-quiet); }
 @media (min-width: 768px) {
-  .ft-tagline { max-width: 72ch; }
   .ft-copy { justify-self: end; text-align: right; white-space: nowrap; }
 }
 .ft-word { font-weight: 600; letter-spacing: 0.08em; }

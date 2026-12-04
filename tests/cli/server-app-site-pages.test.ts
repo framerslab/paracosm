@@ -26,21 +26,18 @@ const PAGES = [
   {
     path: '/about',
     page: 'about',
-    more: 'ABOUT',
     title: 'About Paracosm: what-if simulation, built by Frame.dev',
     h1: 'About Paracosm',
   },
   {
     path: '/faq',
     page: 'faq',
-    more: 'FAQ',
     title: 'Paracosm FAQ: cost, API keys, data, license and how a run works',
     h1: 'Questions people ask',
   },
   {
     path: '/contact',
     page: 'contact',
-    more: 'CONTACT',
     title: 'Contact the Paracosm team: team@frame.dev',
     h1: 'Contact',
   },
@@ -161,7 +158,7 @@ function faqPageQuestions(): Group[] {
   return groups;
 }
 
-for (const { path, page: name, more, title, h1 } of PAGES) {
+for (const { path, page: name, title, h1 } of PAGES) {
   test(`${path} answers 200 with its own title, description and canonical link`, () => {
     const answer = served.get(path)!;
     assert.equal(answer.status, 200, `${path} must answer 200`);
@@ -191,8 +188,8 @@ for (const { path, page: name, more, title, h1 } of PAGES) {
     const header = between(html, '<header class="sh-bar"', '</header>');
     const row = between(header, '<div class="sh-keys"', '</div>');
     const labels = [...row.matchAll(/<span class="sh-label"[^>]*>([^<]*)<\/span>/g)].map((m) => m[1]);
-    assert.deepEqual(labels, ['Run', 'Watch', 'Reports', more === 'FAQ' ? 'FAQ' : more[0] + more.slice(1).toLowerCase()]);
-    assert.match(row, new RegExp(`<button type="button" class="sh-key sh-more"[^>]* aria-current="page" aria-label="${more}"`));
+    assert.deepEqual(labels, ['Run', 'Watch', 'Reports', 'Blog', 'More']);
+    assert.match(row, new RegExp(`<button type="button" class="sh-key sh-more"[^>]* aria-current="page" aria-label="More"`));
     assert.doesNotMatch(header, /class="sh-(status|how)"/);
     assert.match(header, /class="sh-github"[\s\S]*?<button type="button" class="sh-look"/);
     assert.match(html, /<a class="sh-skip" href="#[^"]+">Skip to the page<\/a>/);
@@ -224,8 +221,10 @@ function footLinks(path: string): Record<string, string[]> {
   const foot = between(page(path), '<footer role="contentinfo">', '</footer>');
   const groups: Record<string, string[]> = {};
   for (const group of foot.split('<div class="ft-group">').slice(1)) {
-    const name = group.match(/<h2 class="ft-name"[^>]*>([^<]+)<\/h2>/)?.[1] ?? '';
-    groups[name] = [...group.matchAll(/<(a|button)\b([^>]*)>([\s\S]*?)<\/\1>/g)]
+    const groupEnd = group.indexOf('</nav>');
+    const markup = groupEnd === -1 ? group : group.slice(0, groupEnd);
+    const name = markup.match(/<h2 class="ft-name"[^>]*>([^<]+)<\/h2>/)?.[1] ?? '';
+    groups[name] = [...markup.matchAll(/<(a|button)\b([^>]*)>([\s\S]*?)<\/\1>/g)]
       .map((link) => link[2].match(/aria-label="([^"]+)"/)?.[1] ?? link[3].trim());
   }
   return groups;
@@ -243,9 +242,10 @@ test('the foot keeps every link it carries, and Frame.dev\'s group ends with one
   for (const path of ['/', '/about', '/faq', '/contact']) {
     const links = footLinks(path);
     assert.deepEqual(links, {
-      Product: ['Demo', 'How it works', 'World models', 'About', 'Features', 'FAQ', 'Compared with agent frameworks'],
+      Product: ['Demo', 'How it works', 'World models', 'Features', 'Compare agent frameworks'],
       Developers: ['API reference', 'HTTP API', 'Cookbook', 'GitHub', 'npm'],
-      'Frame.dev': ['Frame.dev', 'AgentOS', 'Wilds.ai', 'Blog', 'Contact', 'team@frame.dev', ...SOCIALS.map(s => s.name)],
+      About: ['About', 'FAQ', 'Contact', 'team@frame.dev'],
+      'Frame.dev': ['Frame.dev', 'Wilds.ai', 'Blog', ...SOCIALS.map(s => s.name)],
       Legal: ['Privacy', 'Terms', 'Analytics choices'],
     }, `${path}: the links of each group of the foot`);
     const foot = between(page(path), '<footer role="contentinfo">', '</footer>');

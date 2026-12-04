@@ -472,13 +472,13 @@ const switchLook = (page: Page, look?: Look) => banner(page).getByRole('button',
   name: look ? `Switch to the ${look} look` : /^Switch to the (light|dark) look$/,
 });
 const demo = SERVERS.demo + '/sim';
-const ROW_KEYS = ['Run', 'Watch', 'Reports', 'More'];
-const MENU_KEYS = ['About', 'Features', 'FAQ', 'How it works', 'Studio', 'Visualization', 'Chat',
+const ROW_KEYS = ['Run', 'Watch', 'Reports', 'Blog', 'More'];
+const MENU_KEYS = ['AgentOS', 'About', 'Features', 'FAQ', 'How it works', 'Studio', 'Visualization', 'Chat',
   'Library', 'Settings', 'Contact', 'Docs', 'npm'];
 
-async function expectHeader(page: Page, current = 'More'): Promise<void> {
+async function expectHeader(page: Page): Promise<void> {
   const row = banner(page).locator('.sh-row');
-  await expect(row.locator('.sh-keys .sh-label')).toHaveText([...ROW_KEYS.slice(0, 3), current]);
+  await expect(row.locator('.sh-keys .sh-label')).toHaveText(ROW_KEYS);
   await expect(row.locator('.sh-github + .sh-look')).toBeVisible();
   await expect(banner(page).locator('.sh-status, .sh-how')).toHaveCount(0);
 }
@@ -533,7 +533,8 @@ test('feature 1: one row from 320 px', async ({ page }) => {
       await test.step(`${width} px, ${look}`, async () => {
         await page.setViewportSize({ width, height: 844 });
         await expectHeader(page);
-        await expect(home(page).locator('svg.sh-mark')).toBeVisible();
+        if (width >= 390) await expect(home(page).locator('svg.sh-mark')).toBeVisible();
+        else await expect(banner(page).locator('.sh-home')).toBeHidden();
         if (width < 600) await expect(home(page).getByText('PARA')).toBeHidden();
         else await expect(home(page).getByText('PARA')).toBeVisible();
         const row = banner(page).locator('[data-row="Header"]');
@@ -728,7 +729,7 @@ test('feature 2: MORE lists each section, page and link once, never one the row 
   await more(page).click();
   await menuItem(page, 'Settings').click();
   await expect(page).toHaveURL(/[?&]tab=settings/);
-  await expect(more(page)).toHaveAccessibleName('SETTINGS');
+  await expect(more(page)).toHaveAccessibleName('More');
   await expect(more(page)).toHaveAttribute('aria-current', 'page');
 
   await routeScenario(page, scenario => ({
@@ -749,15 +750,17 @@ test('feature 2: RUN, by keyboard, saved links and old addresses', async ({ page
   await expect(sectionLink(page, 'Run')).toHaveAttribute('aria-current', 'page');
   await sectionLink(page, 'Reports').focus();
   await page.keyboard.press('Tab');
+  await expect(sectionLink(page, 'Blog')).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(more(page)).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(menuItem(page, 'About')).toBeFocused();
+  await expect(menuItem(page, 'AgentOS')).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(menuItem(page, 'Features')).toBeFocused();
+  await expect(menuItem(page, 'About')).toBeFocused();
   await page.keyboard.press('End');
   await expect(menuItem(page, 'npm')).toBeFocused();
   await page.keyboard.press('Home');
-  await expect(menuItem(page, 'About')).toBeFocused();
+  await expect(menuItem(page, 'AgentOS')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(sectionMenu(page)).toBeHidden();
   await expect(more(page)).toBeFocused();
@@ -765,7 +768,8 @@ test('feature 2: RUN, by keyboard, saved links and old addresses', async ({ page
   for (const [suffix, name] of [['?tab=library', 'Library'], ['?tab=branches', 'Studio'], ['?tab=log', 'Settings'], ['#sim', 'Watch']]) {
     await page.goto(SIM + suffix);
     await expect(page.getByRole('main', { name })).toBeVisible();
-    if (name !== 'Watch') await expect(more(page)).toHaveAccessibleName(name!.toUpperCase());
+    await expect(more(page)).toHaveAccessibleName('More');
+    if (name !== 'Watch') await expect(more(page)).toHaveAttribute('aria-current', 'page');
   }
   await page.goto(SIM + '?tab=branches');
   await expect(page.getByRole('tab', { name: 'Branches' })).toHaveAttribute('aria-selected', 'true');
@@ -774,7 +778,8 @@ test('feature 2: RUN, by keyboard, saved links and old addresses', async ({ page
   await page.goto(SIM + '?tab=about');
   await expect(page).toHaveURL(SERVERS.dashboard + '/about');
   await page.goto(SERVERS.replay + '/sim?tab=viz&replay=missing');
-  await expect(more(page)).toHaveAccessibleName('VISUALIZATION');
+  await expect(more(page)).toHaveAccessibleName('More');
+  await expect(more(page)).toHaveAttribute('aria-current', 'page');
 
   await page.setViewportSize({ width: 700, height: 844 });
   await page.goto(SIM);
@@ -1126,7 +1131,7 @@ test('sweep: the frame at 320, 390 and 1,440 px in both looks', async ({ page })
       for (const [tab, name] of tabs) {
         await test.step(`${name}, ${width} px, ${look}`, async () => {
           await page.goto(`${demo}?tab=${tab}`);
-          await expectHeader(page, tab === 'library' ? 'Library' : 'More');
+          await expectHeader(page);
           await expect(page.getByRole('main', { name, exact: true })).toBeVisible();
           expect(await lookOf(page)).toEqual(EXPECTED_LOOK[look]);
           expect.soft(await rowsOnOneRow(page)).toEqual([]);

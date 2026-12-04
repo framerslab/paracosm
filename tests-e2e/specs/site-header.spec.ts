@@ -10,13 +10,13 @@ const LOOKS = ['dark', 'light'] as const;
 type Look = typeof LOOKS[number];
 
 const PAGES = [
-  { name: 'the landing page', path: '/', bar: '.sh-bar', more: 'More' },
-  { name: 'the dashboard', path: '/sim', bar: '#root .sh-bar', more: 'More' },
-  { name: 'the API docs', path: '/docs', bar: '.sh-bar', more: 'Docs' },
-  { name: 'About', path: '/about', bar: '.sh-bar', more: 'About' },
-  { name: 'FAQ', path: '/faq', bar: '.sh-bar', more: 'FAQ' },
-  { name: 'Contact', path: '/contact', bar: '.sh-bar', more: 'Contact' },
-  { name: 'an API docs article', path: '/docs/index.html', bar: '.sh-bar', more: 'Docs' },
+  { name: 'the landing page', path: '/', bar: '.sh-bar', inMore: false },
+  { name: 'the dashboard', path: '/sim', bar: '#root .sh-bar', inMore: false },
+  { name: 'the API docs', path: '/docs', bar: '.sh-bar', inMore: true },
+  { name: 'About', path: '/about', bar: '.sh-bar', inMore: true },
+  { name: 'FAQ', path: '/faq', bar: '.sh-bar', inMore: true },
+  { name: 'Contact', path: '/contact', bar: '.sh-bar', inMore: true },
+  { name: 'an API docs article', path: '/docs/index.html', bar: '.sh-bar', inMore: true },
 ] as const;
 type Site = typeof PAGES[number];
 
@@ -33,9 +33,10 @@ const NPM = 'https://www.npmjs.com/package/paracosm';
  */
 const IN_THE_HEADER = [
   '/', '/sim', '/sim?tab=sim', '/sim?tab=reports', '/sim?tab=studio', '/sim?tab=viz', '/sim?tab=chat',
-  '/sim?tab=library', '/sim?tab=settings', '/about', '/faq', '/contact', '/docs', GITHUB, NPM,
+  '/sim?tab=library', '/sim?tab=settings', '/about', '/faq', '/contact', '/docs',
+  'https://agentos.sh', 'https://agentos.sh/blog', GITHUB, NPM,
 ];
-const IN_THE_DOCS_FOOT = ['https://agentos.sh/en', 'https://wilds.ai/discord'];
+const IN_THE_DOCS_FOOT = ['https://agentos.sh', 'https://wilds.ai/discord'];
 
 /** A link as the header names its target: a dashboard tab by its tab, a docs page as /docs. */
 function normal(href: string, base: string): string {
@@ -222,13 +223,12 @@ for (const look of LOOKS) {
               }
             }
             const site = PAGES[index];
-            expect(row.keys.map(key => key.label), name).toEqual(['Run', 'Watch', 'Reports', site.more]);
+            expect(row.keys.map(key => key.label), name).toEqual(['Run', 'Watch', 'Reports', 'Blog', 'More']);
             expect(row.controlsInOrder, name).toEqual([
-              'Paracosm, home', 'Run', 'Watch', 'Reports',
-              site.more === 'More' ? 'More' : site.more.toUpperCase(),
+              ...(width >= 390 ? ['Paracosm, home'] : []), 'Run', 'Watch', 'Reports', 'Blog', 'More',
               'Paracosm on GitHub', `Switch to the ${look === 'dark' ? 'light' : 'dark'} look`,
             ]);
-            expect(row.current, name).toEqual(site.path === '/sim' ? ['quickstart'] : site.more === 'More' ? [] : ['more']);
+            expect(row.current, name).toEqual(site.path === '/sim' ? ['quickstart'] : site.inMore ? ['more'] : []);
             sameBox('the mark', landing.mark, row.mark);
             sameBox('the logotype', landing.wordmark, row.wordmark);
             sameBox('the look switch', landing.look, row.look);
@@ -244,7 +244,7 @@ for (const look of LOOKS) {
 
 test('every link the three headers carried stays reachable, and MORE holds one menu on every page', async ({ browser }) => {
   test.setTimeout(180_000);
-  const expected = ['About', 'Features', 'FAQ', 'How it works', 'Studio', 'Visualization', 'Chat',
+  const expected = ['AgentOS', 'About', 'Features', 'FAQ', 'How it works', 'Studio', 'Visualization', 'Chat',
     'Library', 'Settings', 'Contact', 'Docs', 'npm'];
   for (const site of PAGES) {
     const { page, errors, context } = await open(browser, 'dark', site, 1440);
@@ -293,7 +293,7 @@ test('every link the three headers carried stays reachable, and MORE holds one m
         await settle(page);
         await more.click();
         await expect(menu).toBeVisible();
-        await expect(menu.locator('.sh-item-name')).toHaveText(expected);
+        await expect(menu.locator('.sh-item-name')).toHaveText(width === 320 ? [...expected, 'Paracosm home'] : expected);
         expect(await menu.evaluate(el => el.scrollWidth - el.clientWidth), `${site.name}: no sideways scroll at ${width} px`).toBeLessThanOrEqual(0);
         await page.keyboard.press('Escape');
       }
@@ -437,8 +437,8 @@ for (const width of [1440, 390] as const) {
       const { page, errors, context } = await open(browser, 'light', site, width);
       try {
         const bar = page.locator(site.bar);
-        const order = ['Skip to the page', 'Paracosm, home', 'Run', 'Watch', 'Reports',
-          site.more === 'More' ? 'More' : site.more.toUpperCase(), 'Paracosm on GitHub', 'Switch to the dark look'];
+        const order = ['Skip to the page', 'Paracosm, home', 'Run', 'Watch', 'Reports', 'Blog',
+          'More', 'Paracosm on GitHub', 'Switch to the dark look'];
         // Start the tab order at the top of the page.
         await page.evaluate(() => {
           const start = document.createElement('span');
