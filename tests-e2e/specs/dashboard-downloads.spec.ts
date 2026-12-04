@@ -25,6 +25,12 @@ async function loadSavedRun(page: Page) {
   await page.goto('/sim?tab=sim');
   await waitForRunConnection(page);
   await openTab(page, 'studio');
+  const preview = await showSavedRunPreview(page);
+  await preview.getByRole('button', { name: /^(Load|Load anyway|Replace current simulation)$/ }).click();
+  await expect(preview).toBeHidden();
+}
+
+async function showSavedRunPreview(page: Page) {
   const [chooser] = await Promise.all([
     page.waitForEvent('filechooser'),
     page.getByRole('button', { name: 'Choose a file', exact: true }).click(),
@@ -34,9 +40,7 @@ async function loadSavedRun(page: Page) {
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(savedRun)),
   });
-  const preview = page.getByRole('dialog', { name: 'Load simulation' });
-  await preview.getByRole('button', { name: /^(Load|Load anyway|Replace current simulation)$/ }).click();
-  await expect(preview).toBeHidden();
+  return page.getByRole('dialog', { name: 'Load simulation' });
 }
 
 /** Observe the native anchor click while allowing the browser to download the file. */
@@ -143,3 +147,37 @@ test('Toolbox shows its error when the browser cannot create the download URL', 
   await toolbox.getByRole('button', { name: 'Export JSON', exact: true }).click();
   await expect(toolbox.getByText('Could not export. Try again.', { exact: true }).filter({ visible: true })).toBeVisible();
 });
+
+
+for (const width of [390, 1440]) {
+  for (const look of ['light', 'dark'] as const) {
+    test(`the saved run preview and References return focus at ${width}px in ${look}`, async ({ page, context }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await context.addInitScript(theme => localStorage.setItem('paracosm-theme', theme), look);
+      await page.goto('/sim?tab=sim');
+      await waitForRunConnection(page);
+      await openTab(page, 'studio');
+      const picker = page.getByRole('button', { name: 'Choose a file', exact: true });
+      async function dismiss(dialog: Locator, way: string, close: string) {
+        await expect(dialog).toBeVisible();
+        if (way === 'Escape') await page.keyboard.press('Escape');
+        if (way === 'outside') await page.mouse.click(3, 3);
+        if (way === 'close') await dialog.getByRole('button', { name: close, exact: true }).click();
+        await expect(dialog).toBeHidden();
+      }
+      for (const way of ['Escape', 'outside', 'close']) {
+        await dismiss(await showSavedRunPreview(page), way, 'Close load preview');
+        await expect(picker).toBeFocused();
+      }
+      const preview = await showSavedRunPreview(page);
+      await preview.getByRole('button', { name: /^(Load|Load anyway|Replace current simulation)$/ }).click();
+      const references = page.getByRole('button', { name: 'Open References list (1 sources)' });
+      for (const way of ['Escape', 'outside', 'close']) {
+        await references.click();
+        await dismiss(page.getByRole('dialog', { name: 'References · 1' }), way, 'Close');
+        await expect(references).toBeFocused();
+      }
+    });
+  }
+}

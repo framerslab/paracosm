@@ -190,6 +190,14 @@ for (const width of [390, 1440]) {
         }
       });
 
+      test('the recorded run cost breakdown dismisses three ways', async ({ page }) => {
+        test.skip(!!phase);
+        const [first] = await replays(page);
+        await page.goto(first.replace('tab=sim', 'tab=reports'));
+        await dismissEachWay(page, page.getByRole('button', { name: /Per-stage breakdown/ }),
+          page.getByRole('dialog', { name: 'Cost breakdown' }), 'Close cost breakdown');
+      });
+
       test('toolbox and actor picker dismiss three ways and return focus', async ({ page }) => {
         test.skip(!!phase);
         const response = await page.request.get(SERVERS.replay + '/sessions');

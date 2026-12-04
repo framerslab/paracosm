@@ -401,9 +401,18 @@ test.describe('Scenario per visitor @scenario', () => {
 
   test('custom events must name a year the fork will play', async ({ page, baseURL }) => {
     await openForkableMarsRun(page, baseURL);
-    await page.getByRole('button', { name: 'Fork at Year 3' }).click();
-
+    const key = page.getByRole('button', { name: 'Fork at Year 3' });
     const dialog = page.getByRole('dialog', { name: 'Fork at Year 3' });
+    for (const way of ['Escape', 'outside', 'close']) {
+      await key.click();
+      await expect(dialog).toBeVisible();
+      if (way === 'Escape') await page.keyboard.press('Escape');
+      if (way === 'outside') await page.mouse.click(3, 3);
+      if (way === 'close') await dialog.getByRole('button', { name: 'Close fork modal' }).click();
+      await expect(dialog).toBeHidden();
+      await expect(key).toBeFocused();
+    }
+    await key.click();
     await dialog.getByText('Advanced: custom events', { exact: true }).click();
     const events = dialog.getByRole('textbox');
     const fork = dialog.getByRole('button', { name: 'Fork', exact: true });

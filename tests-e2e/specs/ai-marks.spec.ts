@@ -726,6 +726,15 @@ for (const count of [24, 300]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
     await profile.getByRole('button', { name: 'Close drill-in' }).click();
     await expect(profile).toHaveCount(0);
+    await expect(row).toBeFocused();
+    for (const way of ['Escape', 'outside']) {
+      await row.press('Enter');
+      await expect(profile).toBeVisible();
+      if (way === 'Escape') await page.keyboard.press('Escape');
+      else await page.mouse.click(3, 3);
+      await expect(profile).toHaveCount(0);
+      await expect(row).toBeFocused();
+    }
   });
 }
 
@@ -873,8 +882,18 @@ test('Studio and pinned comparison mark each stored decision', async ({ page }) 
   await expect(pinnedRuns.getByText('Run artifact missing or invalid', { exact: true })).toHaveCount(0);
   await expect(pinnedRuns.getByText('loading…', { exact: true })).toHaveCount(0);
   await expect(page.locator(meta)).toHaveCount(1);
+  const compare = page.getByRole('button', { name: 'Compare bundle', exact: true });
   await page.getByRole('button', { name: 'Close compare' }).click();
   await expect(page.locator(meta)).toHaveCount(0);
+  await expect(compare).toBeFocused();
+  for (const way of ['Escape', 'outside']) {
+    await compare.click();
+    await expect(grid).toBeVisible();
+    if (way === 'Escape') await page.keyboard.press('Escape');
+    else await page.mouse.click(3, 3);
+    await expect(grid).toHaveCount(0);
+    await expect(compare).toBeFocused();
+  }
 });
 
 test('Viz marks the model decision in the current turn narrative', async ({ page }) => {
