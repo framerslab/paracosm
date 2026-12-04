@@ -2,6 +2,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { SERVERS } from '../support/frame.js';
 import { pressStart } from '../support/start-run.js';
+import { FOOT_SOCIALS } from '../support/site-foot.js';
 
 const SITE = SERVERS.dashboard;
 const WIDTHS = [320, 360, 390, 430, 480, 768, 1440] as const;
@@ -120,6 +121,61 @@ async function rowOf(page: Page, site: Site): Promise<Row> {
     };
   });
 }
+
+test('the header and footer link to Paracosm, Frame.dev and AgentOS on every page', async ({ browser }) => {
+  test.setTimeout(240_000);
+  for (const look of LOOKS) {
+    for (const site of PAGES) {
+      const { page, context } = await open(browser, look, site, 1440);
+      try {
+        for (const width of [390, 1440]) {
+          await test.step(`${site.name}, ${width} px, ${look}`, async () => {
+            await page.setViewportSize({ width, height: 844 });
+            await settle(page);
+            const bar = page.locator(site.bar);
+            const row = await rowOf(page, site);
+            expect(row.controlsInOrder).toEqual([
+              'Paracosm, home', 'Run', 'Watch', 'Reports', 'Blog', 'More',
+              'Paracosm on GitHub', `Switch to the ${look === 'dark' ? 'light' : 'dark'} look`,
+            ]);
+            const blog = bar.locator('.sh-row').getByRole('link', { name: 'Blog', exact: true });
+            await expect(blog).toHaveAttribute('href', 'https://agentos.sh/blog');
+            expect(await blog.getAttribute('target')).toBeNull();
+
+            await bar.getByRole('button', { name: 'More', exact: true }).click();
+            const agent = bar.getByRole('menuitem').first();
+            await expect(agent.locator('.sh-item-name')).toHaveText('AgentOS');
+            await expect(agent).toHaveAttribute('href', 'https://agentos.sh');
+            await expect(agent.locator('.sh-item-line')).not.toBeEmpty();
+            await page.keyboard.press('Escape');
+
+            const foot = page.getByRole('contentinfo');
+            await expect(foot).toHaveCount(1);
+            const about = foot.getByRole('heading', { name: 'About', exact: true }).locator('..');
+            for (const [name, href] of [
+              ['About', '/about'], ['FAQ', '/faq'], ['Contact', '/contact'], ['team@frame.dev', 'mailto:team@frame.dev'],
+            ]) {
+              await expect(about.getByRole('link', { name, exact: true })).toHaveAttribute('href', href);
+            }
+            const builtOn = foot.getByRole('heading', { name: 'Built on AgentOS', exact: true }).locator('..');
+            await expect(builtOn.getByRole('link', { name: 'AgentOS', exact: true })).toHaveAttribute('href', 'https://agentos.sh');
+            await expect(builtOn.getByRole('link', { name: 'AgentOS on GitHub', exact: true }))
+              .toHaveAttribute('href', 'https://github.com/framerslab/agentos');
+            await expect(builtOn.locator('p')).toContainText('Paracosm');
+            await expect(foot.getByRole('link', { name: 'Blog', exact: true })).toHaveAttribute('href', 'https://agentos.sh/blog');
+            const socials = foot.getByRole('list', { name: 'Frame.dev on social media' });
+            await expect(socials.getByRole('link')).toHaveCount(FOOT_SOCIALS.length);
+            for (const { name, href } of FOOT_SOCIALS) {
+              await expect(socials.getByRole('link', { name, exact: true })).toHaveAttribute('href', href);
+            }
+          });
+        }
+      } finally {
+        await context.close();
+      }
+    }
+  }
+});
 
 function sameBox(what: string, a: Box | null, b: Box | null): void {
   expect(!!a, `${what}: shown on both pages`).toBe(!!b);
