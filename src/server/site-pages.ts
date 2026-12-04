@@ -436,6 +436,7 @@ ${siteFooterHtml(page)}
 </html>`;
 }
 
+/** The shared frame and home action for a missing HTML document. */
 export function missingPageHtml(version: string): string {
   return standalonePage('not-found', 'This page is not here', `<div class="sp-actions">
 <p data-text="body">Check the address or start again from the home page.</p>
@@ -443,6 +444,7 @@ export function missingPageHtml(version: string): string {
 </div>`, version);
 }
 
+/** The self-contained frame around a state of the native unsubscribe form. */
 export function unsubscribePageHtml(title: string, body: string): string {
   return standalonePage('unsubscribe', title, body, '');
 }
