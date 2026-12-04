@@ -1971,6 +1971,55 @@ test('the living colonies keep their own frames through replay and Visualization
   }
 });
 
+test('a person who leaves the colony does not take the nearby list focus with them', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const context = await browser.newContext({ baseURL: host, viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  try {
+    const page = await context.newPage();
+    await page.goto('/sim?tab=sim');
+    await waitForRunConnection(page);
+    const reject = page.getByRole('button', { name: 'Reject all', exact: true });
+    if (await reject.isVisible()) await reject.click();
+    // One person of the second colony is in the turn 1 snapshot and gone from the later ones.
+    const leaving = 'dietrich-voss-crew-300';
+    const recording = watchPairReplay(3, false, 400);
+    type Snapshot = { type?: string; leader?: string; data?: { turn?: number; agents?: Array<{ agentId: string }> } };
+    for (const event of recording.events as unknown as Snapshot[]) {
+      if (event.type === 'systems_snapshot' && event.leader === 'Dietrich Voss' && (event.data?.turn ?? 0) >= 2 && event.data?.agents) {
+        event.data.agents = event.data.agents.filter(agent => agent.agentId !== leaving);
+      }
+    }
+    await loadPairRecording(page, recording);
+    const watch = page.locator('#tabpanel-sim');
+    const line = watch.getByRole('slider', { name: 'Run line' });
+    const b = watch.getByTestId('watch-grid-panel').nth(1);
+    const colony = (turn: number) => b.getByRole('img', { name: new RegExp(`colony at turn ${turn}:`) });
+    await line.press('Home');
+    await expect(colony(1)).toBeVisible();
+    const person = b.locator(`[data-person="${leaving}"]`);
+    await expect(person).toHaveCount(1);
+    // Pressing the name opens the people near it, then one of them.
+    await person.dispatchEvent('click', { detail: 1 });
+    const nearby = b.getByRole('group', { name: /people near here$/ });
+    await expect(nearby).toBeVisible();
+    await nearby.getByRole('button').first().click();
+    await expect(page.getByRole('dialog', { name: / drilldown$/ })).toBeVisible();
+    await line.press('ArrowRight');
+    await expect(colony(2)).toBeVisible();
+    await expect(person).toHaveCount(0);
+    // A press on the field opens the people near it; Escape returns focus to the colony's people.
+    const field = colony(2);
+    const box = (await field.boundingBox())!;
+    await field.dispatchEvent('click', { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2, detail: 1 });
+    await expect(nearby).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(nearby).toBeHidden();
+    await expect(b.locator('[data-person]:focus')).toHaveCount(1);
+  } finally {
+    await context.close();
+  }
+});
+
 test('one colony retries its missing roster and keeps the other colony readable', async ({ browser }, info) => {
   test.setTimeout(120_000);
   let visitor = 460 + 4 * info.retry;

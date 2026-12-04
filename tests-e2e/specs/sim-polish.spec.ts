@@ -255,6 +255,97 @@ for (const width of [390, 1440]) {
         await dismissEachWay(page, row, page.getByRole('dialog', { name: /forged tool \d+$/ }), 'Close the trace');
       });
 
+      test('a text selection released outside the full prompt keeps it open', async ({ page }) => {
+        test.skip(!!phase || look === 'dark');
+        await page.goto(SERVERS.dashboard + '/sim');
+        const prompt = page.getByRole('button', { name: 'See the full prompt', exact: true }).first();
+        await prompt.click();
+        const dialog = page.getByRole('dialog', { name: /full prompt$/ });
+        await expect(dialog).toBeVisible();
+        // The press starts on the prompt's words and the release lands on the backdrop.
+        const words = (await dialog.locator('p[data-text="body"]').first().boundingBox())!;
+        await page.mouse.move(words.x + 4, words.y + words.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(3, 3, { steps: 5 });
+        await page.mouse.up();
+        await expect(dialog).toBeVisible();
+        await page.mouse.click(3, 3);
+        await expect(dialog).toBeHidden();
+        await expect(prompt).toBeFocused();
+      });
+
+      test('a field pressed outside How it works keeps the focus', async ({ page }) => {
+        test.skip(!!phase || width !== 1440 || look === 'dark');
+        await page.goto(SERVERS.dashboard + '/sim');
+        const field = page.getByRole('textbox', { name: 'Brief', exact: true });
+        await expect(field).toBeVisible();
+        await field.fill('');
+        await page.getByRole('navigation', { name: 'Sections' }).getByRole('button')
+          .filter({ has: page.locator('[data-more-label]') }).click();
+        await page.getByRole('menu', { name: 'Sections', exact: true })
+          .getByRole('menuitem', { name: 'How it works', exact: true }).click();
+        const card = page.getByTestId('how-it-works-card');
+        await expect(card).toBeVisible();
+        await field.click({ position: { x: 12, y: 12 } });
+        await expect(card).toBeHidden();
+        await expect(field).toBeFocused();
+        await page.keyboard.type('Ferry');
+        await expect(field).toHaveValue('Ferry');
+      });
+
+      test('the filter popover lets Tab move on to the library', async ({ page }) => {
+        test.skip(!!phase || look === 'dark');
+        await page.goto(library + '/sim?tab=library');
+        await page.getByRole('button', { name: '+ Filter', exact: true }).click();
+        const popover = page.getByRole('dialog', { name: 'Add filter' });
+        await expect(popover).toBeVisible();
+        // Not modal: Tab from its last option leaves it instead of wrapping to Close.
+        await popover.getByRole('button').last().focus();
+        await page.keyboard.press('Tab');
+        await expect(popover.getByRole('button', { name: 'Close', exact: true })).not.toBeFocused();
+        expect(await popover.evaluate(node => node.contains(document.activeElement))).toBe(false);
+      });
+
+      test('viz overlays keep focus right after a press elsewhere', async ({ page }) => {
+        test.skip(!!phase || look === 'dark');
+        test.setTimeout(100_000);
+        const [first] = await replays(page);
+        await page.goto(first.replace('tab=sim', 'tab=viz'));
+        if (width === 1440) {
+          await page.getByRole('button', { name: 'Show full legend' }).click();
+          const legend = page.getByRole('dialog', { name: 'What you’re looking at' });
+          await expect(legend).toBeVisible();
+          const search = page.getByRole('textbox', { name: /by name, department, role, or mood$/ }).first();
+          await search.click();
+          await expect(legend).toBeHidden();
+          await expect(search).toBeFocused();
+        }
+
+        // A browser that does not focus a button on a mouse press leaves focus where it was.
+        await page.getByRole('button', { name: /^Show (advanced|more) tools/ }).click();
+        const stats = page.getByRole('button', { name: 'Open run summary' });
+        const summary = page.getByRole('dialog', { name: 'Run summary' });
+        await stats.dispatchEvent('click');
+        await expect(summary).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(summary).toBeHidden();
+        await expect(stats).toBeFocused();
+
+        // A roster row opens the drilldown: the roster gives way and the drilldown takes the focus.
+        const rosterKey = page.getByRole('button', { name: 'Open roster' }).first();
+        await rosterKey.click();
+        const roster = page.getByRole('dialog', { name: / roster$/ });
+        await expect(roster).toBeVisible();
+        await roster.locator('button[title*=" · "]').first().press('Enter');
+        const drilldown = page.getByRole('dialog', { name: / drilldown$/ });
+        await expect(drilldown).toBeVisible();
+        await expect(roster).toBeHidden();
+        await expect(drilldown.getByRole('button', { name: 'Close drilldown' })).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(drilldown).toBeHidden();
+        await expect(rosterKey).toBeFocused();
+      });
+
       test('capture Brief, scenario and replay', async ({ page }) => {
         test.skip(!phase);
         const output = 'test-pictures/sim-polish';
