@@ -167,7 +167,7 @@ html.light {
   .sh-bar .sh-mark * { animation: none !important; }
 }
 
-/* Run, Watch, Reports, Blog and More take the row's free
+/* Run, Watch, Reports and More take the row's free
    width, so what follows it stands at the right. From 600 px, where the
    logotype stands beside the mark, the group starts one step of the spacing
    scale further from it (16 px for the row's 8 px). */
@@ -278,18 +278,14 @@ html.light .sh-moon { display: block; }
   .sh-github-word { display: none; }
 }
 
-/* Give the labels the space between the fixed-size controls. */
+/* Keep the frame's side padding and each 44 px target on one row. */
 @media (max-width: 599.98px) {
-  .sh-row { gap: 0; }
+  .sh-row, .sh-keys { gap: 4px; }
   .sh-nav { flex: 1 1 auto; min-width: 0; }
-  .sh-keys { min-width: 0; gap: 0; }
+  .sh-keys { min-width: 0; }
   .sh-key { padding-inline: 0; }
   .sh-bar .sh-key { letter-spacing: 0; }
   .sh-more .sh-caret { display: none; }
-}
-@media (min-width: 360px) and (max-width: 599.98px) {
-  .sh-row:not(:has(#run-actions-key)),
-  .sh-row:not(:has(#run-actions-key)) .sh-keys { gap: 4px; }
 }
 @media (max-width: 479.98px) {
   .sh-bar .sh-key {
@@ -298,16 +294,12 @@ html.light .sh-moon { display: block; }
     text-transform: none;
   }
 }
-@media (max-width: 419.98px) {
-  .sh-row { --sh-pad: 2px; }
-}
-/* Give every navigation control a 44 px target on the narrowest rows. */
 @media (max-width: 359.98px) {
-  .sh-row { --sh-pad: 1px; }
+  .sh-row, .sh-keys { gap: 3px; }
   .sh-bar .sh-key { letter-spacing: -1px; }
-  .sh-key[data-tab="reports"] { margin-inline-start: 2px; }
 }
-@media (max-width: 367.98px) {
+/* More keeps Home reachable when the mark and keys cannot share the row. */
+@media (max-width: 379.98px) {
   .sh-home { display: none; }
 }
 @media (min-width: 380px) and (max-width: 439.98px) {

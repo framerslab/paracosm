@@ -199,7 +199,6 @@ export function siteSkipHtml(target) {
 export function siteHeaderHtml(options) {
   const page = options.page;
   const current = page === 'sim' ? (options.current || 'quickstart') : null;
-  const blog = `<a class="sh-key" href="${BLOG_HREF}"><span class="sh-label">Blog</span></a>`;
   const keys = ROW_TABS.map((tab) => {
     const extra = page === 'landing' && tab === 'quickstart' ? ' data-lp-demo="header"' : '';
     const here = current === tab ? ' aria-current="page"' : '';
@@ -214,7 +213,7 @@ export function siteHeaderHtml(options) {
     `<span class="sh-wordmark" translate="no" aria-hidden="true">PARA<span class="sh-cosm" data-read-exception="wordmark">COSM</span></span></a>` +
     `<nav class="sh-nav" aria-label="${esc(HEADER_WORDS.sections)}">` +
     `<button type="button" class="sh-arrow sh-prev" aria-label="${esc(HEADER_WORDS.previous)}" hidden><span aria-hidden="true">‹</span></button>` +
-    `<div class="sh-keys" data-fade-start data-fade-end>${keys}${blog}${more}</div>` +
+    `<div class="sh-keys" data-fade-start data-fade-end>${keys}${more}</div>` +
     `<button type="button" class="sh-arrow sh-next" aria-label="${esc(HEADER_WORDS.next)}" hidden><span aria-hidden="true">›</span></button>` +
     `</nav>` +
     `<span class="sh-slot" data-slot="actions"></span>` +

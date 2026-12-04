@@ -2730,13 +2730,20 @@ footer { --ft-row: 28px; padding: 20px var(--lp-pad); }
 }
 /* Each column is as wide as its longest run of links needs. */
 @media (min-width: 1280px) {
-  .ft-links { grid-template-columns: minmax(0, 31fr) minmax(0, 23fr) minmax(0, 23fr) minmax(0, 23fr) minmax(0, 17fr); gap: 0 24px; }
+  .ft-links {
+    grid-template-columns: minmax(0, 1.3fr) repeat(3, minmax(0, 1fr)) minmax(250px, 1.25fr);
+    gap: 0 16px;
+  }
 }
 .ft-group { display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; min-width: 0; }
 .ft-name { margin: 0; font: 600 var(--lp-read)/1.4 var(--sans); color: var(--lp-ink); }
 /* Under 1,280 px the runs flow in the heading's row; from 1,280 px under it. */
 .ft-list { display: contents; }
 .ft-list > li { display: flex; flex-wrap: wrap; column-gap: 16px; min-width: 0; }
+/* Keep Analytics choices beside the policy links. At large text sizes the
+   labels can use more than one line within their own targets. */
+.ft-list > .ft-legal-row { flex-wrap: nowrap; }
+.ft-legal-row > :is(a, button) { overflow-wrap: anywhere; }
 @media (min-width: 1280px) {
   .ft-group { display: block; }
   .ft-list { display: flex; flex-wrap: wrap; column-gap: 16px; }
@@ -2769,7 +2776,12 @@ footer { --ft-row: 28px; padding: 20px var(--lp-pad); }
 .ft-mark { display: block; width: 20px; height: 20px; }
 .ft-agent { color: var(--lp-ink); }
 .ft-agent p { margin: 0; font: 400 var(--lp-read)/1.55 var(--sans); }
-.ft-agent > a { display: inline-flex; align-items: center; min-height: var(--ft-row); }
+.ft-agent > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ft-row);
+  font: 400 var(--lp-small)/1.35 var(--sans);
+}
 .ft-agent .ft-name a { display: inline-flex; align-items: center; min-height: var(--ft-row); }
 .ft-agent a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .ft-copy { font: 400 var(--lp-small)/1.4 var(--mono); color: var(--lp-quiet); }

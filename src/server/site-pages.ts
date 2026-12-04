@@ -105,7 +105,7 @@ export function siteFooterHtml(page: 'landing' | SitePage): string {
       <div class="ft-group">
         <h2 class="ft-name" data-text="heading">Legal</h2>
         <ul class="ft-list" role="list">
-          <li><a href="#privacy">Privacy</a><a href="#terms">Terms</a><button type="button" data-consent-open hidden>Analytics choices</button></li>
+          <li class="ft-legal-row"><a href="#privacy">Privacy</a><a href="#terms">Terms</a><button type="button" data-consent-open hidden>Analytics choices</button></li>
         </ul>
       </div>
     </nav>
