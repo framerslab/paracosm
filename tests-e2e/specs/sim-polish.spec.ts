@@ -67,6 +67,37 @@ async function replays(page: Page) {
   return sessions.map(session => viz + '/sim?tab=sim&replay=' + encodeURIComponent(session.id));
 }
 
+async function expectHeadingsWithoutLabels(page: Page, tab: string) {
+  const main = page.getByRole('main', { name: tab, exact: true });
+  await expect(main).toBeVisible();
+  const labels = await main.evaluate(root => {
+    const section = 'main, section, article, [role="region"], [role="tabpanel"]';
+    return Array.from(root.querySelectorAll<HTMLElement>('h1, h2, h3')).flatMap(heading => {
+      if (!heading.checkVisibility({ visibilityProperty: true })) return [];
+      // A heading can be nested in several layout wrappers. Look for the
+      // preceding visible sibling without crossing into another section.
+      for (let node: Element = heading; !node.matches(section); node = node.parentElement!) {
+        let previous = node.previousElementSibling;
+        while (previous && !previous.checkVisibility({ visibilityProperty: true })) {
+          previous = previous.previousElementSibling;
+        }
+        if (!previous) continue;
+        if (!(previous instanceof HTMLElement) || previous.matches(
+          `${section}, h1, h2, h3, label, th, button, nav, [role="status"], [role="tablist"]`,
+        )) break;
+        const text = previous.innerText.trim();
+        if (!text) continue;
+        const uppercase = [previous, ...previous.querySelectorAll<HTMLElement>('*')].some(label =>
+          label.innerText?.trim() === text && getComputedStyle(label).textTransform === 'uppercase');
+        if (uppercase || text.startsWith('▸')) return [{ label: text, heading: heading.innerText.trim() }];
+        break;
+      }
+      return [];
+    });
+  });
+  expect(labels, `labels before headings on ${tab}`).toEqual([]);
+}
+
 for (const width of [390, 1440]) {
   for (const look of ['light', 'dark'] as const) {
     test.describe(`${width}px in ${look}`, () => {
@@ -74,6 +105,40 @@ for (const width of [390, 1440]) {
         await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await context.addInitScript(theme => localStorage.setItem('paracosm-theme', theme), look);
+      });
+
+      test('each dashboard tab opens its sections with headings', async ({ page }) => {
+        test.skip(!!phase);
+        test.setTimeout(90_000);
+
+        await page.goto(SERVERS.dashboard + '/sim');
+        await expect(page.getByRole('heading', { level: 1, name: 'Mars Genesis', exact: true })).toBeVisible();
+        await expectHeadingsWithoutLabels(page, 'Run');
+
+        for (const [tab, name] of [
+          ['settings', 'Settings'], ['studio', 'Studio'], ['chat', 'Chat'], ['library', 'Library'],
+        ]) {
+          await test.step(name, async () => {
+            await page.goto(SERVERS.dashboard + '/sim?tab=' + tab);
+            await expectHeadingsWithoutLabels(page, name);
+          });
+        }
+
+        const [watch] = await replays(page);
+        await page.goto(watch);
+        await expect(page.getByRole('status').filter({ hasText: /^Watching a saved run/ })).toBeVisible();
+        await expectHeadingsWithoutLabels(page, 'Watch');
+
+        await page.goto(watch.replace('tab=sim', 'tab=viz'));
+        await expect(page.getByTestId(/^living-colony-grid-/).first()).toBeVisible();
+        await expectHeadingsWithoutLabels(page, 'Visualization');
+
+        const response = await page.request.get(SERVERS.replay + '/sessions');
+        expect(response.ok()).toBe(true);
+        const { sessions } = await response.json() as { sessions: { id: string }[] };
+        await page.goto(SERVERS.replay + '/sim?tab=reports&replay=' + encodeURIComponent(sessions[0].id));
+        await expect(page.locator('#turn-2')).toBeAttached();
+        await expectHeadingsWithoutLabels(page, 'Reports');
       });
 
       test('Brief rules follow the writing lines and stay faint', async ({ page }) => {
@@ -370,6 +435,9 @@ for (const width of [390, 1440]) {
         const output = 'test-pictures/sim-polish';
         await mkdir(output, { recursive: true });
         await page.goto(SERVERS.dashboard + '/sim');
+        const heading = page.getByRole('heading', { level: 1, name: 'Mars Genesis', exact: true });
+        await expect(heading).toBeVisible();
+        await page.screenshot({ path: `${output}/${phase}-${width}-${look}-run.png` });
         const field = page.getByRole('textbox', { name: 'Brief', exact: true });
         await field.scrollIntoViewIfNeeded();
         await page.screenshot({ path: `${output}/${phase}-${width}-${look}-brief.png` });

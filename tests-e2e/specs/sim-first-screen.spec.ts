@@ -106,7 +106,7 @@
  *
  * The scenario dropdown, Write your own scenario, the notes and the foot
  * (features 12 and 13):
- * - At the top of Run, under the scenario mark, one dropdown holds the
+ * - At the top of Run, one dropdown holds the
  *   scenario's name, the page's h1: the phone's own select under 600 px and
  *   a list under the control from 600 px that fills its width and scrolls
  *   only up and down. It lists the server's scenarios, the bundled ones
@@ -320,11 +320,6 @@ screenTest('feature 3: one h1, the paragraph and the figures on a free run', asy
         expect(sentences.lineHeight / sentences.size).toBeGreaterThanOrEqual(1.5);
         expect(await root.getByTestId('scenario-figures').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBe(15);
         expect(await page.getByRole('heading', { level: 1 }).evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(28);
-        const mark = root.getByTestId('scenario-mark');
-        await expect(mark).toHaveText('SCENARIO');
-        const markStyle = await mark.evaluate((el) => ({ size: parseFloat(getComputedStyle(el).fontSize), face: getComputedStyle(el).fontFamily }));
-        expect(markStyle.size).toBe(15);
-        expect(markStyle.face).toContain('JetBrains Mono');
 
         await picture(page, `scenario-line-${size.width}-${look}`);
       });
@@ -602,7 +597,7 @@ screenTest('feature 3: what a screen reader reads', async ({ page }) => {
       expect(heading, read).toBeGreaterThanOrEqual(0);
       expect(sentences, read).toBeGreaterThan(heading);
       expect(figures, read).toBeGreaterThan(sentences);
-      // The mark is hidden, so the heading reads once; the figures read as a sentence, not as dots.
+      // The figures read as a sentence without the visual separators.
       expect(read).not.toContain('SCENARIO');
       expect(read).not.toContain('·');
     });
@@ -4087,12 +4082,11 @@ screenTest('feature 12: a scenario dropdown at the top of Run, with the scenario
         const root = await openReadyAt(page, '/sim', size, look);
         const { part, control, select, key, list, option, prompt, promptText, readAll } = pickerParts(root);
 
-        // At the top of Run: right under the scenario mark, holding the page's one h1, above everything else on the screen.
+        // The scenario dropdown holds the page's one h1 at the top of Run.
         await expect(part).toBeVisible();
         await expect(part.getByRole('heading', { level: 1, name: 'Mars Genesis', exact: true })).toBeVisible();
         await expect(page.locator('h1')).toHaveCount(1);
-        const [screen, picker, mark] = await Promise.all([box(root), box(part), box(root.getByTestId('scenario-mark'))]);
-        expect(picker.y).toBeGreaterThanOrEqual(mark.y + mark.height - 1);
+        const [screen, picker] = await Promise.all([box(root), box(part)]);
         expect(picker.y - screen.y, 'the dropdown stands at the top of Run').toBeLessThan(120);
         for (const below of ['shared-colony', 'leaders', 'write-your-own']) {
           expect((await box(root.getByTestId(below))).y, `the dropdown stands above ${below}`).toBeGreaterThan(picker.y);
