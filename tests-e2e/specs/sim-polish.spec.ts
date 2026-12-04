@@ -7,10 +7,11 @@ const viz = 'http://127.0.0.1:3466';
 const phase = process.env.SIM_POLISH_CAPTURE;
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'Uses the dashboard and saved run fixtures.');
 
-async function dismissEachWay(page: Page, opener: Locator, dialog: Locator, closeName: string | RegExp) {
+async function dismissEachWay(page: Page, opener: Locator, dialog: Locator, closeName: string | RegExp, keyboardOpen = false) {
   for (const way of ['Escape', 'outside', 'close']) {
     await test.step(`dismiss ${closeName} with ${way}`, async () => {
-      await opener.click();
+      if (keyboardOpen && way === 'Escape') await opener.press('Enter');
+      else await opener.click();
       await expect(dialog).toBeVisible();
       const close = dialog.getByRole('button', { name: closeName, exact: typeof closeName === 'string' });
       await expect(close).toBeVisible();
@@ -139,8 +140,10 @@ for (const width of [390, 1440]) {
         await page.goto(library + '/sim?tab=library');
         const filter = page.getByRole('button', { name: '+ Filter', exact: true });
         await dismissEachWay(page, filter, page.getByRole('dialog', { name: 'Add filter' }), 'Close');
-        const run = page.getByRole('button', { name: 'Open', exact: true }).first();
-        await dismissEachWay(page, run, page.getByRole('dialog', { name: 'Run detail' }), 'Close detail');
+        const runId = await page.locator('[data-run-id]').first().getAttribute('data-run-id');
+        expect(runId).toBeTruthy();
+        const run = page.locator(`[data-run-id="${runId}"]`).getByRole('button', { name: 'Open', exact: true });
+        await dismissEachWay(page, run, page.getByRole('dialog', { name: 'Run detail' }), 'Close detail', true);
       });
 
       test('Viz overlays dismiss three ways and return focus', async ({ page }) => {
@@ -161,8 +164,16 @@ for (const width of [390, 1440]) {
         ] as const) {
           await dismissEachWay(page, page.getByRole('button', { name: key }), page.getByRole('dialog', { name: title }), close);
         }
-        await dismissEachWay(page, page.getByRole('button', { name: 'Open roster' }).first(),
-          page.getByRole('dialog', { name: / roster$/ }), 'Close roster');
+        const roster = page.getByRole('dialog', { name: / roster$/ });
+        const rosterKey = page.getByRole('button', { name: 'Open roster' }).first();
+        await dismissEachWay(page, rosterKey, roster, 'Close roster');
+        if (width === 390) {
+          await rosterKey.click();
+          await expect(roster.getByRole('button', { name: 'Close roster' })).toBeInViewport({ ratio: 1 });
+          await roster.getByRole('button', { name: 'Close roster' }).click({ timeout: 5_000 });
+          await expect(roster).toBeHidden();
+          await expect(rosterKey).toBeFocused();
+        }
       });
 
       test('scenario details and load confirmation dismiss three ways', async ({ page }) => {
