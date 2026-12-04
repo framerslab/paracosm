@@ -281,12 +281,13 @@ test.describe('the report at 1,440 px', () => {
     const target = sessions.find(row => row.scenarioName === 'Mars Genesis · 24 leaders');
     expect(target).toBeDefined();
     const report = await openReport(page, COHORTS, 'Mars Genesis · 3 leaders');
-    await expect(report.getByText(/^3 leaders /)).toBeVisible();
+    await expect(report.getByText('3 leaders 1 turn.', { exact: true })).toBeVisible();
     const head = report.locator('header').first();
     await head.getByRole('button', { name: 'Run', exact: true }).click();
     await head.locator(`a[href*="replay=${encodeURIComponent(target!.id)}"]`).click();
     await expect(page).toHaveURL(new RegExp(`[?&]replay=${encodeURIComponent(target!.id)}`));
-    await expect(page.getByRole('region', { name: 'Turn-by-turn report' }).getByText(/^24 leaders /)).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByRole('region', { name: 'Turn-by-turn report' }).getByText('24 leaders 1 turn.', { exact: true }))
+      .toBeVisible({ timeout: 60_000 });
   });
 
   test('a cohort verdict ranks the leaders it judged, and the charts draw the whole cohort', async ({ page }) => {
