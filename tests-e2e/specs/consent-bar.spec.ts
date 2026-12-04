@@ -1215,3 +1215,40 @@ test.describe('the consent bar on the hosted demo', () => {
     }
   });
 });
+
+for (const purpose of ['count', 'measure', 'reject', 'gpc', 'dnt'] as const) {
+  test(`small pages keep error and mail addresses out of analytics with ${purpose}`, async ({ browser }) => {
+    const extraHTTPHeaders: Record<string, string> = purpose === 'gpc' ? { 'Sec-GPC': '1' } : purpose === 'dnt' ? { DNT: '1' } : {};
+    const { page, context, watch, agent } = await open(browser, `small-pages-${purpose}`, { extraHTTPHeaders });
+    try {
+      const missing = '/no-such-folio?find=private-person';
+      await page.goto('/about');
+      if (purpose === 'count' || purpose === 'measure') {
+        await keys(page)[1].click();
+        await choosePurposes(page, [purpose]);
+      }
+      if (purpose === 'reject') await keys(page)[0].click();
+      if (purpose === 'count') {
+        await expect.poll(async () => (await forwarded(agent)).map(event => event.body.name)).toEqual(['pageview']);
+      }
+      watch.vendor.length = 0;
+      await page.goto(missing);
+      await page.goto('/docs/no-such-module.html');
+      await page.goto('/unsubscribe?t=private-test-token');
+      await expect(page.locator('#paracosm-consent-config')).toHaveCount(0);
+      const expected = purpose === 'count' ? [
+        { name: 'pageview', url: 'https://paracosm.agentos.sh/about', domain: 'paracosm.agentos.sh' },
+        { name: 'page_404', url: 'https://paracosm.agentos.sh/404', domain: 'paracosm.agentos.sh', props: { kind: 'page' } },
+        { name: 'page_404', url: 'https://paracosm.agentos.sh/404', domain: 'paracosm.agentos.sh', props: { kind: 'docs' } },
+      ] : [];
+      await expect.poll(async () => (await forwarded(agent)).map(event => event.body)).toEqual(expected);
+      expect(watch.vendor).toEqual([]);
+      for (const request of watch.counts) {
+        expect(request.postData()).not.toMatch(/private-person|private-test-token|no-such-(folio|module)/);
+        expect(request.headers()).not.toHaveProperty('referer');
+      }
+    } finally {
+      await context.close();
+    }
+  });
+}

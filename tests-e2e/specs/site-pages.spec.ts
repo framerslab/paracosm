@@ -238,3 +238,73 @@ test('each page answers with its own title and canonical link', async ({ request
     expect(html).toContain(`<link rel="canonical" href="https://paracosm.agentos.sh${path}">`);
   }
 });
+
+for (const viewport of [{ width: 320, height: 844 }, ...VIEWPORTS]) {
+  for (const look of LOOKS) {
+    test(`the shared page frame works on a missing page and a mail link at ${viewport.width} px in the ${look} look`, async ({ browser }) => {
+      const { page, close } = await open(browser, look, { viewport, colorScheme: look, hasTouch: viewport.width < 600 });
+      try {
+        const missing = '/no-such-small-page';
+        const badMail = '/unsubscribe?t=aaaa';
+        for (const [path, status, current] of [
+          [missing, 404, null], [badMail, 404, null],
+          ['/about', 200, '/about'], ['/faq', 200, '/faq'], ['/contact', 200, '/contact'], ['/docs', 200, '/docs'],
+        ] as const) {
+          const response = await page.goto(path);
+          expect(response?.status()).toBe(status);
+          await expect(page.locator('.sh-bar')).toHaveCount(1);
+          await expect(page.getByRole('contentinfo')).toHaveCount(1);
+          await ready(page);
+          await expect(page.locator('h1')).toHaveCount(1);
+          expect(await page.evaluate(() => document.documentElement.classList.contains('light'))).toBe(look === 'light');
+          const header = page.locator('.sh-bar');
+          expect(await rowNames(page)).toEqual(['Run', 'Watch', 'Reports', 'More']);
+          await expect(header.locator('.sh-look')).toBeVisible();
+          await page.keyboard.press('Tab');
+          const skip = page.getByRole('link', { name: 'Skip to the page' });
+          await expect(skip).toBeFocused();
+          await page.keyboard.press('Enter');
+          expect(await skip.evaluate(el => '#' + document.activeElement?.id === el.getAttribute('href'))).toBe(true);
+
+          const more = header.getByRole('button', { name: 'More', exact: true });
+          await more.click();
+          const menu = page.getByRole('menu', { name: 'Sections', exact: true });
+          await expect(menu.locator('[aria-current="page"]')).toHaveCount(current ? 1 : 0);
+          if (current) await expect(menu.locator('[aria-current="page"]')).toHaveAttribute('href', current);
+          expect(await menu.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+          await page.keyboard.press('Escape');
+          await expect(more).toBeFocused();
+          expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+
+          const foot = page.getByRole('navigation', { name: 'Footer', exact: true });
+          await expect(foot.getByRole('link', { name: 'Privacy', exact: true })).toHaveAttribute('href', '/#privacy');
+          await expect(foot.getByRole('link', { name: 'Terms', exact: true })).toHaveAttribute('href', '/#terms');
+          expect(failures(await measureText(page, page.getByRole('contentinfo'))).map(saidOf)).toEqual([]);
+          if (path === badMail) {
+            await expect(foot.getByRole('link')).toHaveCount(3);
+            await expect(foot.getByRole('link', { name: 'team@frame.dev' })).toHaveAttribute('href', 'mailto:team@frame.dev');
+          }
+          if (path === missing) {
+            await expect(page.getByRole('link', { name: 'Go to the home page', exact: true })).toHaveAttribute('href', '/');
+          }
+        }
+      } finally {
+        await close();
+      }
+    });
+  }
+}
+
+test('the missing and unsubscribe pages keep navigation and legal links when scripts are disabled', async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: BASE, javaScriptEnabled: false });
+  try {
+    const page = await context.newPage();
+    for (const path of ['/no-such-small-page', '/unsubscribe?t=aaaa']) {
+      await page.goto(path);
+      await expect(page.getByRole('banner').getByRole('link', { name: 'Run', exact: true })).toHaveAttribute('href', '/sim');
+      await expect(page.getByRole('navigation', { name: 'Footer', exact: true }).getByRole('link', { name: 'Privacy', exact: true })).toHaveAttribute('href', '/#privacy');
+    }
+  } finally {
+    await context.close();
+  }
+});
