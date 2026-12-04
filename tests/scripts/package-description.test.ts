@@ -30,14 +30,11 @@ test("the package description is the summary sentence, whole within npm's 255 ch
   assert.match(description, /[.!?]$/, 'the description ends on a whole sentence');
 });
 
-test('the README opens with the tagline, then the summary sentence, then the digital twin section', () => {
+test('the README opens with the package description and leads with digital twins', () => {
   const readme = readFileSync(resolve(root, 'README.md'), 'utf8');
-  assert.match(readme, /<em>The open-source digital twin API\. Describe a person, a team or a world, change one thing, and run both futures from the same start\.<\/em>/);
-  const summaryAt = readme.indexOf(`\n${SUMMARY} `);
+  assert.equal(readme.match(/<em>([^<]*)<\/em>/)?.[1], SUMMARY);
   const twinAt = readme.indexOf('\n## Digital twins: subjects and interventions\n');
-  const firstSectionAt = readme.indexOf('\n## ');
-  assert.notEqual(summaryAt, -1, 'the README opens its first paragraph with the summary sentence');
-  assert.ok(summaryAt < firstSectionAt, 'the summary sentence comes before the first section');
-  assert.equal(twinAt, firstSectionAt, 'the digital twin section is the first section');
+  assert.ok(twinAt > readme.indexOf('assets/blog/readme/paracosm-hero.gif'));
+  assert.equal(twinAt, readme.indexOf('\n## '), 'the digital twin section is the first section');
   assert.match(readme, /docs\/HTTP_API\.md#post-apiquickstartsimulate-intervention/, 'the twin section links the twin endpoint');
 });

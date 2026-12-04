@@ -12,7 +12,7 @@
  * - /docs answers a permanent redirect to the docs home, which shows one h1
  *   and the lead under it at 390 and 1,440 px, and whose share tags carry its
  *   title and description;
- * - /sim's share card carries its title and description, a large-image
+ * - /sim's share card names leader comparison and digital twins, has a large-image
  *   Twitter card and an og:image the server answers as a PNG;
  * - llms.txt and llms-full.txt carry the package description, word for word,
  *   as their summary line.
@@ -125,12 +125,16 @@ test('/docs opens the docs home, whose h1 and lead a visitor sees', async ({ pag
   }
 });
 
-test("/sim's share card carries its title, its description and the site's picture", async ({ request }) => {
+test("/sim's share card names leader comparisons and digital twins", async ({ request }) => {
   const head = await servedHead(request, '/sim');
-  expect(head.meta('og:title')).toEqual(head.titles);
-  expect(head.meta('og:description')).toEqual(head.descriptions);
-  expect(head.meta('twitter:title')).toEqual(head.titles);
-  expect(head.meta('twitter:description')).toEqual(head.descriptions);
+  const titles = head.meta('og:title');
+  const descriptions = head.meta('og:description');
+  expect(titles).toEqual(['Compare leaders or run a digital twin | Paracosm']);
+  expect(descriptions).toEqual([
+    'Compare how different leaders handle the same scenario, turn by turn, or run a digital twin of a person through a change.',
+  ]);
+  expect(head.meta('twitter:title')).toEqual(titles);
+  expect(head.meta('twitter:description')).toEqual(descriptions);
   expect(head.meta('twitter:card')).toEqual(['summary_large_image']);
   const images = head.meta('og:image');
   expect(images).toHaveLength(1);
