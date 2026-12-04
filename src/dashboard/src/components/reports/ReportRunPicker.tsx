@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useSessions } from '../../hooks/useSessions';
+import { useReportDisclosure } from './useReportDisclosure';
 import styles from './ReportView.module.scss';
 
 const runDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -8,8 +9,7 @@ const runDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeSt
 export function ReportRunPicker({ replay, scenarioId }: { replay?: string | null; scenarioId: string }) {
   const { sessions } = useSessions();
   const [scenario, setScenario] = useState(scenarioId);
-  const disclosure = useRef<HTMLDetailsElement>(null);
-  const trigger = useRef<HTMLElement>(null);
+  const { disclosure, trigger, close, onKeyDown } = useReportDisclosure();
   const groups = new Map<string, string>();
   for (const run of sessions) {
     groups.set(run.scenarioId ?? scenarioId, run.scenarioName ?? run.scenarioId ?? 'Saved runs');
@@ -19,14 +19,13 @@ export function ReportRunPicker({ replay, scenarioId }: { replay?: string | null
   const runs = sessions.filter(run => (run.scenarioId ?? scenarioId) === pickedScenario);
 
   return (
-    <details ref={disclosure} className={styles.savedRunPicker} onKeyDown={event => {
-      if (event.key !== 'Escape' || !disclosure.current?.open) return;
-      disclosure.current.open = false;
-      trigger.current?.focus();
-      event.stopPropagation();
-    }}>
+    <details ref={disclosure} className={styles.savedRunPicker} onKeyDown={onKeyDown}>
       <summary ref={trigger} role="button" aria-label="Run">Run</summary>
-      <div className={styles.savedRunOptions}>
+      <div className={styles.popPanel}>
+        <div className={styles.popHead}>
+          <span>Saved runs</span>
+          <button type="button" onClick={close}>Close</button>
+        </div>
         {groups.size > 1 && (
           <label>Scenario
             <select value={pickedScenario} onChange={event => setScenario(event.target.value)}>
@@ -34,7 +33,7 @@ export function ReportRunPicker({ replay, scenarioId }: { replay?: string | null
             </select>
           </label>
         )}
-        <nav aria-label="Saved runs">
+        <nav aria-label="Saved runs" className={styles.savedRunOptions}>
           {runs.map(run => {
             const title = run.title || [run.leaderA, run.leaderB].filter(Boolean).join(' and ') ||
               run.scenarioName || 'Saved run';

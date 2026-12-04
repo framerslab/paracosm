@@ -85,12 +85,26 @@
 
 .runLine { font-size: var(--font-read); color: var(--text-3); }
 
-.reportActions, .runPicker, .forkControls {
+.runPicker {
   display: flex;
   align-items: start;
   gap: 8px;
   flex-wrap: wrap;
 }
+
+// Rows of keys stay one row at every width: a key's words wrap inside it.
+.reportActions, .forkControls {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+  flex-wrap: nowrap;
+  min-width: 0;
+
+  > * { min-width: 0; }
+}
+
+// The menus' panels open over the report, as wide as the row of keys.
+.reportActions { position: relative; }
 
 .reportActions button, .downloads summary, .savedRunPicker summary, .savedRunPicker select,
 .runPicker select, .turnPicker select, .forkControls select {
@@ -103,14 +117,17 @@
   color: var(--text-1);
   font: inherit;
   font-size: var(--font-read);
+  text-align: start;
   cursor: pointer;
 }
 
 .downloads {
-  width: min(100%, 260px);
+  flex: 0 1 260px;
 
-  @media (width < 600px) { width: 100%; }
+  @media (width < 600px) { flex: 1 1 auto; }
 }
+
+.savedRunPicker { flex: 0 0 auto; }
 
 .downloads, .savedRunPicker {
   summary {
@@ -124,37 +141,60 @@
   }
 }
 
-.savedRunPicker {
-  width: min(100%, 420px);
-  max-inline-size: 100%;
-
-  @media (width < 600px) { width: 100%; }
-}
-
-.savedRunOptions {
-  max-block-size: min(320px, 40dvh);
+.popPanel {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(100% + 4px);
+  z-index: 3;
+  display: grid;
+  gap: 4px;
+  box-sizing: border-box;
+  max-block-size: min(360px, 60dvh);
+  overflow-x: hidden;
   overflow-y: auto;
-  margin-block-start: 4px;
+  padding: 8px;
   background: var(--bg-panel);
   border: 1px solid var(--edge-control);
   border-radius: var(--radius-md);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
   font-size: var(--font-read);
 
-  label, a {
+  > label {
     display: flex;
+    align-items: center;
+    gap: 8px;
     min-height: 44px;
     min-width: 0;
-    padding: 8px 12px;
-    gap: 8px;
   }
 
-  label { align-items: center; }
   select { min-width: 0; flex: 1; }
+  p { margin: 0; }
+}
+
+// The panel's name and its Close key share the panel's first row.
+.popHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.savedRunOptions {
+  display: grid;
+  min-width: 0;
 
   a {
+    display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
+    gap: 8px;
+    min-height: 44px;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 8px 12px;
     color: var(--text-1);
     text-decoration: none;
 
@@ -162,13 +202,6 @@
     &:hover { text-decoration: underline; }
     &[aria-current] { font-weight: 600; }
   }
-}
-
-.downloadItems {
-  display: grid;
-  gap: 4px;
-  margin-top: 4px;
-  button { text-align: start; }
 }
 
 .runPicker label, .turnPicker, .forkControls label {

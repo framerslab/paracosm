@@ -8,8 +8,10 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 
-  @media (width >= 600px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  @media (width >= 1100px) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  // A chart is 288 px wide or more at every width, so its 17-unit labels
+  // draw at 15 px or more: two a row from 700 px, three from 1,180 px.
+  @media (width >= 700px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @media (width >= 1180px) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 .card {
@@ -27,10 +29,11 @@
     width: 100%;
     max-height: 220px;
     color: var(--text-1);
-    font-size: 14px;
+    font-size: 17px;
     fill: currentColor;
 
     circle, rect { fill: var(--bg-deep); stroke: currentColor; }
+    .band { fill: currentColor; fill-opacity: 0.16; stroke: none; }
   }
 }
 

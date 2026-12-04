@@ -30,9 +30,10 @@ import {
 } from './reportSections';
 import { CohortVerdict } from './CohortVerdict';
 import { RunStrip } from './RunStrip';
-import { MetricSparklines, ReportFinalFigures } from './MetricSparklines';
+import { MetricSparklines, ReportFinalFigures, finalFigureLines } from './MetricSparklines';
 import { ReportSideNav } from './ReportSideNav';
-import { ReportDownloads } from './ReportDownloads';
+import { ReportDownloads, type ReportData } from './ReportDownloads';
+import { OUTCOME_WORDS } from '../forge/forgeWords';
 import { ReportRunPicker } from './ReportRunPicker';
 import { isPairVerdict, pairOutcome } from '../sim/PairVerdict';
 import { WatchGridPanels } from '../sim/WatchGridPanels';
@@ -514,9 +515,16 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   const forkTurn = selectedTurn !== null && forkableTurns.includes(selectedTurn) ? selectedTurn : forkableTurns[0];
   const scenarioName = runFacts?.name ?? pageScenario.labels.name;
   const leaders = state.actorIds.length;
+  // A cohort verdict ranks the leaders that finished: an actor that stopped
+  // or met a provider error is left out of its list.
+  const rankedActors = verdict?.actors;
+  const rankings = verdict?.rankings;
+  const ranked = Array.isArray(rankedActors) ? rankedActors.length
+    : Array.isArray(rankings) ? rankings.length : leaders;
   const runLine = [
     leaders > 2 ? `${leaders} leaders` : state.actorIds.map(id => state.actors[id]?.leader?.name ?? id).join(' and '),
-    state.isRunning ? `Turn ${state.turn} of ${state.maxTurns} so far.` : `${finalTurn ?? state.turn} turns.`,
+    state.isRunning ? `Turn ${state.turn} of ${state.maxTurns} so far.`
+      : `${finalTurn ?? state.turn} ${(finalTurn ?? state.turn) === 1 ? 'turn' : 'turns'}.`,
     runFacts?.payer === 'host' ? 'A free run.' : runFacts?.payer === 'own' ? 'On your own API key.' :
       runFacts?.payer === 'server' ? 'On this server’s API keys.' : '',
     runFacts?.startedAt === undefined ? '' : new Intl.DateTimeFormat('en-GB', {
@@ -526,9 +534,19 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   const outcome = state.isRunning ? '' : isPairVerdict(verdict) && verdict && !verdict.skipped
     ? pairOutcome(verdict, [nameA, nameB])
     : verdict?.mode === 'cohort' && typeof verdict.winner === 'string' && !verdict.skipped
-      ? `${verdict.winner} ranks first of ${leaders}.`
+      ? `${verdict.winner} ranks first of ${ranked}.`
       : leaders > 50 ? `${leaders} leaders, compared by their figures.` : 'No verdict came back for this run.';
   const contents = <ReportSideNav scrollRoot={scrollRef} desktop={desktop} />;
+  // The download reads these whole: the page shows the tools a window at a
+  // time, the sources in a fold and the end table a page at a time.
+  const reportData = (): ReportData => ({
+    tools: toolRegistry.list.map(tool => [
+      `${tool.n}. ${tool.name}, ${tool.actorName}, ${tool.firstForgedDepartment}, turn ${tool.firstForgedTurn}.`,
+      tool.description, `${OUTCOME_WORDS[tool.outcome === 'passed' ? 'passed' : 'didNotPass']}.`,
+    ].filter(Boolean).join(' ')),
+    sources: citationRegistry.list.map(source => `[${source.n}] ${source.text}${source.url ? `, ${source.url}` : ''}`),
+    figures: finalFigureLines(cohortMetricSeries, state.actorIds),
+  });
 
   return (
     <div className={`reports-layout ${styles.layout}`}>
@@ -548,11 +566,13 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
         <h1>{scenarioName}</h1>
         {outcome && <p className={styles.outcome}>{outcome}</p>}
         <p className={styles.runLine}>{runLine}</p>
+        {/* One row of keys; each menu opens its panel over the report under the row. */}
         <div className={styles.reportActions}>
-          <ReportDownloads report={scrollRef} title={scenarioName} onSave={onSave} verdict={verdict} provenance={provenance} />
+          <ReportDownloads report={scrollRef} title={scenarioName} onSave={onSave} verdict={verdict}
+            provenance={provenance} data={reportData} />
+          <ReportRunPicker replay={replay} scenarioId={runFacts?.scenarioId ?? pageScenario.id} />
           {onWatch && <button type="button" onClick={onWatch}>See it on Watch</button>}
         </div>
-        <ReportRunPicker replay={replay} scenarioId={runFacts?.scenarioId ?? pageScenario.id} />
       </header>
       {!desktop && contents}
 
@@ -625,7 +645,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
             className={[styles.turnSection, diverged ? styles.diverged : ''].filter(Boolean).join(' ')}
           >
             <div className={styles.turnHeader}>
-              <span className={styles.turnTitle}>
+              <span className={styles.turnTitle} data-report-heading>
                 Turn {turnNum} &mdash; Y{time}
                 {eventCount > 1 && (
                   <span className={styles.turnEventCount}>{eventCount} events</span>
@@ -687,7 +707,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
             className={[styles.turnSection, diverged ? styles.diverged : ''].filter(Boolean).join(' ')}
           >
             <div className={styles.turnHeader}>
-              <span className={styles.turnTitle}>
+              <span className={styles.turnTitle} data-report-heading>
                 Turn {turnNum} &mdash; Y{time}
                 {maxEventCount > 1 && (
                   <span className={styles.turnEventCount}>{maxEventCount} events</span>
@@ -751,11 +771,6 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
         );
       })}
 
-      {/* Forged Toolbox + References — collapsed by default in the Reports
-          tab so the turn-by-turn report is the focus on open. The user's
-          expand choice is persisted to localStorage so subsequent visits
-          restore their preferred view. The toolbox's rows are the forge
-          view's list, the one its dialog shows. */}
       </section>
       <section id="leaders" className={styles.reportSection}>
         <h2 tabIndex={-1}>Leaders</h2>
@@ -782,12 +797,14 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
         </details>
       )}
 
-      <h3>Colonies at the end</h3>
+      {/* A run that plays shows its newest turn, which is not its end. */}
+      <h3>{state.isRunning ? `Colonies at turn ${finalTurn ?? state.turn}` : 'Colonies at the end'}</h3>
       <WatchGridPanels state={aId && bId ? { ...state, actorIds: [aId, bId] } : state}
-        turn={finalTurn} paused final layout="report" />
+        turn={finalTurn} paused final={!state.isRunning} layout="report" />
 
       <section id="sparklines">
-        <MetricSparklines metrics={metricSeries} leaderAName={nameA} leaderBName={nameB} />
+        <MetricSparklines metrics={metricSeries} leaderAName={nameA} leaderBName={nameB}
+          cohort={isNActor ? cohortMetricSeries : undefined} />
       </section>
       <ReportFinalFigures metrics={cohortMetricSeries} actorIds={state.actorIds} />
 
@@ -795,10 +812,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
           least one turn of drift data, so the user can visually inspect
           how each commander's HEXACO evolved across the run. Data comes
           from drift SSE events emitted after every turn. */}
-      {/* Trajectory cards: pair-mode by default. When the cohort toggle
-          is off (default for cohort runs) every actor's drift arc gets a
-          dedicated card so the user can compare HEXACO evolution across
-          the full swarm. */}
+      {/* Trajectory cards for the two followed leaders. */}
       <section id="trajectory">
         {hasTrajectories && (
           <div className={`responsive-grid-2 ${styles.trajectoryGrid}`}>
@@ -818,11 +832,15 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
 
       </section>
       <div className={styles.endSections}>
+      {/* Tools and Sources fold closed until the reader opens them; the open
+          state is kept for the next visit. The toolbox's rows are the forge
+          view's list, the one its dialog shows. */}
       <section id="toolbox" className={styles.reportSection}>
         <h2 tabIndex={-1}>Tools</h2>
         {toolRegistry.list.length === 0 && <p>This run forged no tools.</p>}
         {toolRegistry.list.length > 0 && (
           <details
+            data-report-data="tools"
             open={toolsOpen}
             onToggle={(e) => {
               const open = e.currentTarget.open;
@@ -842,13 +860,15 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
         <h2 tabIndex={-1}>Sources</h2>
         {citationRegistry.list.length === 0 && <p>The reports cite no sources.</p>}
         {citationRegistry.list.length > 0 && (
-          <ReferencesSection
-            registry={citationRegistry}
-            title="References"
-            collapsible
-            defaultOpen={refsOpen}
-            onToggle={setRefsOpen}
-          />
+          <div data-report-data="sources">
+            <ReferencesSection
+              registry={citationRegistry}
+              title="References"
+              collapsible
+              defaultOpen={refsOpen}
+              onToggle={setRefsOpen}
+            />
+          </div>
         )}
       </section>
 

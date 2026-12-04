@@ -6,6 +6,8 @@ import styles from './MetricSparklines.module.scss';
 
 const decimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 const percent = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 });
+/** An axis label short enough to stand left of the chart whole, "1.2K" for 1,234. */
+const axis = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
 
 function formatValue(metric: MetricSeries, value: number): string {
   if (metric.id === 'morale') return percent.format(value);
@@ -13,13 +15,43 @@ function formatValue(metric: MetricSeries, value: number): string {
   return `${decimal.format(value)}${unit ? '\u00a0' + unit : ''}`;
 }
 
-function MetricChart({ metric, names }: { metric: MetricSeries; names: readonly [string, string] }) {
-  const all = [...metric.a, ...metric.b];
-  const firstTurn = Math.min(...all.map(point => point.turn));
-  const lastTurn = Math.max(...all.map(point => point.turn));
-  const low = Math.min(...all.map(point => point.value));
-  const high = Math.max(...all.map(point => point.value));
-  const chart = { left: 52, right: 306, top: 16, bottom: 150 };
+/** A value at a share of a sorted list, read between its two nearest items. */
+function quantile(sorted: number[], share: number): number {
+  const at = (sorted.length - 1) * share;
+  const below = Math.floor(at);
+  const above = Math.min(sorted.length - 1, below + 1);
+  return sorted[below] + (sorted[above] - sorted[below]) * (at - below);
+}
+
+/** Every leader's figure at each turn: its median and its middle half. */
+export function cohortBand(cohort: MetricSeries | undefined): Array<{ turn: number; low: number; median: number; high: number }> {
+  const byTurn = new Map<number, number[]>();
+  for (const leader of cohort?.series ?? []) {
+    for (const point of leader.points) {
+      const values = byTurn.get(point.turn);
+      if (values) values.push(point.value);
+      else byTurn.set(point.turn, [point.value]);
+    }
+  }
+  return Array.from(byTurn, ([turn, values]) => {
+    values.sort((x, y) => x - y);
+    return { turn, low: quantile(values, 0.25), median: quantile(values, 0.5), high: quantile(values, 0.75) };
+  }).sort((x, y) => x.turn - y.turn);
+}
+
+function MetricChart({ metric, names, cohort }: { metric: MetricSeries; names: readonly [string, string]; cohort?: MetricSeries }) {
+  const band = (cohort?.series?.length ?? 0) > 2 ? cohortBand(cohort) : [];
+  const all = [...metric.a, ...metric.b, ...band.flatMap(point => [
+    { turn: point.turn, value: point.low }, { turn: point.turn, value: point.high },
+  ])];
+  let firstTurn = Infinity, lastTurn = -Infinity, low = Infinity, high = -Infinity;
+  for (const point of all) {
+    firstTurn = Math.min(firstTurn, point.turn);
+    lastTurn = Math.max(lastTurn, point.turn);
+    low = Math.min(low, point.value);
+    high = Math.max(high, point.value);
+  }
+  const chart = { left: 60, right: 306, top: 16, bottom: 150 };
   const x = (turn: number) => chart.left + (chart.right - chart.left) * (turn - firstTurn) / Math.max(1, lastTurn - firstTurn);
   const y = (value: number) => chart.bottom - (chart.bottom - chart.top) * (value - low) / (high - low || 1);
   const ticks = [...new Set([firstTurn, Math.round((firstTurn + lastTurn) / 2), lastTurn])];
@@ -33,11 +65,20 @@ function MetricChart({ metric, names }: { metric: MetricSeries; names: readonly 
         <path d={`M${chart.left} ${chart.top}V${chart.bottom}H${chart.right}`} fill="none" stroke="currentColor" />
         {values.map(value => (
           <text key={value} x={chart.left - 6} y={y(value)} textAnchor="end" dominantBaseline="central">
-            {metric.id === 'morale' ? percent.format(value) : decimal.format(value)}
+            {metric.id === 'morale' ? percent.format(value) : axis.format(value)}
           </text>
         ))}
         {ticks.map(turn => <text key={turn} x={x(turn)} y={168} textAnchor="middle">{turn}</text>)}
         <text x={180} y={188} textAnchor="middle">Turn</text>
+        {band.length > 0 && (
+          <g data-cohort-band>
+            <polygon points={[...band.map(point => `${x(point.turn)},${y(point.high)}`),
+              ...[...band].reverse().map(point => `${x(point.turn)},${y(point.low)}`)].join(' ')}
+              className={styles.band} />
+            <polyline points={band.map(point => `${x(point.turn)},${y(point.median)}`).join(' ')}
+              stroke="currentColor" strokeWidth="2" strokeDasharray="1 5" strokeLinecap="round" fill="none" />
+          </g>
+        )}
         {lines.map((points, index) => (
           <g key={names[index]}>
             <polyline points={points.map(point => `${x(point.turn)},${y(point.value)}`).join(' ')}
@@ -56,16 +97,29 @@ function MetricChart({ metric, names }: { metric: MetricSeries; names: readonly 
             <span>{names[index]} {formatValue(metric, last.value)}</span>
           </li>;
         })}
+        {band.length > 0 && (() => {
+          const last = band[band.length - 1];
+          return <>
+            <li><span aria-hidden="true">┈</span>
+              <span>Median of {cohort?.series?.length} leaders {formatValue(metric, last.median)}</span></li>
+            <li><span aria-hidden="true">▒</span>
+              <span>Middle half {formatValue(metric, last.low)} to {formatValue(metric, last.high)}</span></li>
+          </>;
+        })()}
       </ul>
     </figure>
   );
 }
 
-/** Compares followed leaders on the run's recorded figures. */
-export function MetricSparklines({ metrics, leaderAName, leaderBName }: {
+/**
+ * Compares followed leaders on the run's recorded figures. From 3 leaders up
+ * each chart also draws the whole cohort: its median and its middle half.
+ */
+export function MetricSparklines({ metrics, leaderAName, leaderBName, cohort }: {
   metrics: MetricSeries[];
   leaderAName: string;
   leaderBName: string;
+  cohort?: MetricSeries[] | null;
 }) {
   const phone = useMediaQuery('(width < 600px)');
   const [selected, setSelected] = useState<MetricSeries['id']>('population');
@@ -83,11 +137,24 @@ export function MetricSparklines({ metrics, leaderAName, leaderBName }: {
       </OneRowScroller>}
       <div className={styles.grid}>
         {(phone ? [active] : populated).map(metric => (
-          <MetricChart key={metric.id} metric={metric} names={[leaderAName, leaderBName]} />
+          <MetricChart key={metric.id} metric={metric} names={[leaderAName, leaderBName]}
+            cohort={cohort?.find(series => series.id === metric.id)} />
         ))}
       </div>
     </div>
   );
+}
+
+/** Every leader's figures at the end as lines of a download, whatever page or search the table shows. */
+export function finalFigureLines(metrics: MetricSeries[], actorIds: string[]): string[] {
+  return (metrics[0]?.series ?? []).map(row => {
+    const place = actorIds.indexOf(row.actorId);
+    const figures = metrics.map(metric => {
+      const last = metric.series?.[place]?.points.at(-1);
+      return `${metric.label} ${last ? formatValue(metric, last.value) : 'not recorded'}`;
+    });
+    return `${place + 1} ${row.name}: ${figures.join(', ')}.`;
+  });
 }
 
 /** The run's recorded final figures, in launch order. */
@@ -105,7 +172,7 @@ export function ReportFinalFigures({ metrics, actorIds }: { metrics: MetricSerie
   if (allRows.length === 0) return null;
 
   return (
-    <section className={styles.endFigures}>
+    <section className={styles.endFigures} data-report-data="figures">
       <h3>At the end</h3>
       <div className={styles.tableControls}>
         {allRows.length > 2 && <label>Search leaders

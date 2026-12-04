@@ -102,8 +102,9 @@ export function makeRunReportHtml(artifact: RunArtifact, verdict?: Record<string
 /** Serialize a report from its reader-facing passages. */
 export function makeReportHtml(report: { title: string; passages: Passage[]; provenance: RunProvenance }): string {
   const title = escapeHtml(report.title);
+  // A passage holds a heading, a text or both; an empty one draws no tag.
   const sections = report.passages.map(({ heading, text, authored }) =>
-    `<section><h2>${escapeHtml(heading)}</h2><p${authored ? ' data-ai-generated="true"' : ''}>${escapeHtml(text)}</p></section>`,
+    `<section>${heading ? `<h2>${escapeHtml(heading)}</h2>` : ''}${text ? `<p${authored ? ' data-ai-generated="true"' : ''}>${escapeHtml(text)}</p>` : ''}</section>`,
   );
   const embedded = JSON.stringify({ provenance: report.provenance }).replaceAll('<', '\\u003c');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title><meta name="ai-generated-content" content="partial"><script type="application/json" id="paracosm-provenance">${embedded}</script></head><body><main><h1>${title}</h1>${hasAiPassage(report.passages) ? `<p>${reportNotice}</p>` : ''}${sections.join('')}</main></body></html>`;
@@ -192,10 +193,13 @@ export async function makeReportPdf(report: { title: string; passages: Passage[]
   };
   await write(report.title);
   if (hasAiPassage(report.passages)) await write(reportNotice);
+  // A blank line stands before each heading; a passage of text alone follows on.
   for (const { heading, text } of report.passages) {
-    await draw('');
-    await write(heading);
-    await write(text);
+    if (heading) {
+      await draw('');
+      await write(heading);
+    }
+    if (text) await write(text);
   }
   return new Uint8Array(await doc.save());
 }
