@@ -26,21 +26,18 @@ const PAGES = [
   {
     path: '/about',
     page: 'about',
-    more: 'ABOUT',
     title: 'About Paracosm: what-if simulation, built by Frame.dev',
     h1: 'About Paracosm',
   },
   {
     path: '/faq',
     page: 'faq',
-    more: 'FAQ',
     title: 'Paracosm FAQ: cost, API keys, data, license and how a run works',
     h1: 'Questions people ask',
   },
   {
     path: '/contact',
     page: 'contact',
-    more: 'CONTACT',
     title: 'Contact the Paracosm team: team@frame.dev',
     h1: 'Contact',
   },
@@ -161,7 +158,7 @@ function faqPageQuestions(): Group[] {
   return groups;
 }
 
-for (const { path, page: name, more, title, h1 } of PAGES) {
+for (const { path, page: name, title, h1 } of PAGES) {
   test(`${path} answers 200 with its own title, description and canonical link`, () => {
     const answer = served.get(path)!;
     assert.equal(answer.status, 200, `${path} must answer 200`);
@@ -191,8 +188,10 @@ for (const { path, page: name, more, title, h1 } of PAGES) {
     const header = between(html, '<header class="sh-bar"', '</header>');
     const row = between(header, '<div class="sh-keys"', '</div>');
     const labels = [...row.matchAll(/<span class="sh-label"[^>]*>([^<]*)<\/span>/g)].map((m) => m[1]);
-    assert.deepEqual(labels, ['Run', 'Watch', 'Reports', more === 'FAQ' ? 'FAQ' : more[0] + more.slice(1).toLowerCase()]);
-    assert.match(row, new RegExp(`<button type="button" class="sh-key sh-more"[^>]* aria-current="page" aria-label="${more}"`));
+    // More reads More on every page; here it holds the open page, so it carries the page's mark.
+    assert.deepEqual(labels, ['Run', 'Watch', 'Reports', 'More']);
+    assert.match(row, /<button type="button" class="sh-key sh-more"[^>]* aria-current="page"[^>]*><span class="sh-label" data-more-label>More<\/span>/);
+    assert.doesNotMatch(row, /<button type="button" class="sh-key sh-more"[^>]* aria-label=/);
     assert.doesNotMatch(header, /class="sh-(status|how)"/);
     assert.match(header, /class="sh-github"[\s\S]*?<button type="button" class="sh-look"/);
     assert.match(html, /<a class="sh-skip" href="#[^"]+">Skip to the page<\/a>/);
