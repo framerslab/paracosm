@@ -154,8 +154,7 @@ test.describe('the one header', () => {
           const rowLabels = await bar.locator('.sh-keys > .sh-key').evaluateAll(keys => keys
             .filter(key => key.getClientRects().length > 0)
             .map(key => (key.querySelector('.sh-label')?.textContent ?? '').trim()));
-          expect(rowLabels.slice(0, 3)).toEqual(['Run', 'Watch', 'Reports']);
-          expect(rowLabels).toHaveLength(4);
+          expect(rowLabels).toEqual(['Run', 'Watch', 'Reports', 'More']);
           await bar.locator('.sh-more').click();
           const menu = bar.getByRole('menu', { name: 'Sections' });
           await expect(menu).toBeVisible();
@@ -272,7 +271,7 @@ test.describe('the dashboard with a run open', () => {
         for (const width of [320, 390, 1440]) await statusLine(width);
         await expect(page.getByRole('status', { name: /^Simulation status: / })).toHaveAttribute('aria-label', /\. .+/);
 
-        for (const width of [390, 1440]) {
+        for (const width of [320, 390, 768, 1440]) {
           await page.setViewportSize({ width, height: 844 });
           await settle(page);
           await settle(page);

@@ -34,7 +34,7 @@ const NPM = 'https://www.npmjs.com/package/paracosm';
 const IN_THE_HEADER = [
   '/', '/sim', '/sim?tab=sim', '/sim?tab=reports', '/sim?tab=studio', '/sim?tab=viz', '/sim?tab=chat',
   '/sim?tab=library', '/sim?tab=settings', '/about', '/faq', '/contact', '/docs',
-  'https://agentos.sh', 'https://agentos.sh/blog', GITHUB, NPM,
+  'https://agentos.sh', GITHUB, NPM,
 ];
 const IN_THE_DOCS_FOOT = ['https://agentos.sh', 'https://wilds.ai/discord'];
 
@@ -129,25 +129,24 @@ test('the header and footer link to Paracosm, Frame.dev and AgentOS on every pag
     for (const site of PAGES) {
       const { page, context } = await open(browser, look, site, 1440);
       try {
-        for (const width of [390, 1440]) {
+        for (const width of [320, 390, 768, 1440]) {
           await test.step(`${site.name}, ${width} px, ${look}`, async () => {
             await page.setViewportSize({ width, height: 844 });
             await settle(page);
             const bar = page.locator(site.bar);
             const row = await rowOf(page, site);
             expect(row.controlsInOrder).toEqual([
-              'Paracosm, home', 'Run', 'Watch', 'Reports', 'Blog', 'More',
+              ...(width > 320 ? ['Paracosm, home'] : []), 'Run', 'Watch', 'Reports', 'More',
               'Paracosm on GitHub', `Switch to the ${look === 'dark' ? 'light' : 'dark'} look`,
             ]);
-            const blog = bar.locator('.sh-row').getByRole('link', { name: 'Blog', exact: true });
-            await expect(blog).toHaveAttribute('href', 'https://agentos.sh/blog');
-            expect(await blog.getAttribute('target')).toBeNull();
-
             await bar.getByRole('button', { name: 'More', exact: true }).click();
             const agent = bar.getByRole('menuitem').first();
             await expect(agent.locator('.sh-item-name')).toHaveText('AgentOS');
             await expect(agent).toHaveAttribute('href', 'https://agentos.sh');
             await expect(agent.locator('.sh-item-line')).not.toBeEmpty();
+            if (width === 320) {
+              await expect(bar.getByRole('menuitem', { name: 'Paracosm home' })).toHaveAttribute('href', '/');
+            }
             await page.keyboard.press('Escape');
 
             const foot = page.getByRole('contentinfo');
@@ -160,8 +159,9 @@ test('the header and footer link to Paracosm, Frame.dev and AgentOS on every pag
             }
             const builtOn = foot.getByRole('heading', { name: 'Built on AgentOS', exact: true }).locator('..');
             await expect(builtOn.getByRole('link', { name: 'AgentOS', exact: true })).toHaveAttribute('href', 'https://agentos.sh');
-            await expect(builtOn.getByRole('link', { name: 'AgentOS on GitHub', exact: true }))
-              .toHaveAttribute('href', 'https://github.com/framerslab/agentos');
+            const source = builtOn.getByRole('link', { name: 'AgentOS on GitHub', exact: true });
+            await expect(source).toHaveAttribute('href', 'https://github.com/framerslab/agentos');
+            expect(await source.evaluate(link => parseFloat(getComputedStyle(link).fontSize))).toBeGreaterThanOrEqual(15);
             await expect(builtOn.locator('p')).toContainText('Paracosm');
             await expect(foot.getByRole('link', { name: 'Blog', exact: true })).toHaveAttribute('href', 'https://agentos.sh/blog');
             const socials = foot.getByRole('list', { name: 'Frame.dev on social media' });
@@ -223,9 +223,9 @@ for (const look of LOOKS) {
               }
             }
             const site = PAGES[index];
-            expect(row.keys.map(key => key.label), name).toEqual(['Run', 'Watch', 'Reports', 'Blog', 'More']);
+            expect(row.keys.map(key => key.label), name).toEqual(['Run', 'Watch', 'Reports', 'More']);
             expect(row.controlsInOrder, name).toEqual([
-              ...(width >= 390 ? ['Paracosm, home'] : []), 'Run', 'Watch', 'Reports', 'Blog', 'More',
+              ...(width >= 390 ? ['Paracosm, home'] : []), 'Run', 'Watch', 'Reports', 'More',
               'Paracosm on GitHub', `Switch to the ${look === 'dark' ? 'light' : 'dark'} look`,
             ]);
             expect(row.current, name).toEqual(site.path === '/sim' ? ['quickstart'] : site.inMore ? ['more'] : []);
@@ -437,7 +437,7 @@ for (const width of [1440, 390] as const) {
       const { page, errors, context } = await open(browser, 'light', site, width);
       try {
         const bar = page.locator(site.bar);
-        const order = ['Skip to the page', 'Paracosm, home', 'Run', 'Watch', 'Reports', 'Blog',
+        const order = ['Skip to the page', 'Paracosm, home', 'Run', 'Watch', 'Reports',
           'More', 'Paracosm on GitHub', 'Switch to the dark look'];
         // Start the tab order at the top of the page.
         await page.evaluate(() => {

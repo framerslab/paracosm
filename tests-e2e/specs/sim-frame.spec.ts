@@ -472,7 +472,7 @@ const switchLook = (page: Page, look?: Look) => banner(page).getByRole('button',
   name: look ? `Switch to the ${look} look` : /^Switch to the (light|dark) look$/,
 });
 const demo = SERVERS.demo + '/sim';
-const ROW_KEYS = ['Run', 'Watch', 'Reports', 'Blog', 'More'];
+const ROW_KEYS = ['Run', 'Watch', 'Reports', 'More'];
 const MENU_KEYS = ['AgentOS', 'About', 'Features', 'FAQ', 'How it works', 'Studio', 'Visualization', 'Chat',
   'Library', 'Settings', 'Contact', 'Docs', 'npm'];
 
@@ -565,8 +565,15 @@ test('feature 1: names, sizes and the live tokens', async ({ page }) => {
     expect(await axeFindings(page, '[role="banner"]')).toEqual([]);
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 844 });
-      const [brand, key, toggle] = await Promise.all([home(page).boundingBox(), more(page).boundingBox(), switchLook(page).boundingBox()]);
-      expect(brand).toMatchObject({ width: 44, height: 44 });
+      if (width === 320) {
+        await expect(home(page)).toBeHidden();
+        await more(page).click();
+        await expect(menuItem(page, 'Paracosm home')).toHaveAttribute('href', '/');
+        await page.keyboard.press('Escape');
+      } else {
+        expect(await home(page).boundingBox()).toMatchObject({ width: 44, height: 44 });
+      }
+      const [key, toggle] = await Promise.all([more(page).boundingBox(), switchLook(page).boundingBox()]);
       expect(key!.height).toBe(44);
       expect(toggle).toMatchObject({ width: 44, height: 44 });
     }
@@ -750,8 +757,6 @@ test('feature 2: RUN, by keyboard, saved links and old addresses', async ({ page
   await expect(sectionLink(page, 'Run')).toHaveAttribute('aria-current', 'page');
   await sectionLink(page, 'Reports').focus();
   await page.keyboard.press('Tab');
-  await expect(sectionLink(page, 'Blog')).toBeFocused();
-  await page.keyboard.press('Tab');
   await expect(more(page)).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(menuItem(page, 'AgentOS')).toBeFocused();
@@ -894,7 +899,6 @@ test('reduced motion: MORE and the row move at once', async ({ page }) => {
   expect(await menu.evaluate(element => element.getAnimations().length)).toBe(0);
   await page.keyboard.press('Escape');
   await expect(more(page)).toBeFocused();
-  await home(page).focus();
   await scaleText(page, 4);
   const next = sections(page).getByRole('button', { name: 'Next sections' });
   await expect(next).toBeEnabled();
@@ -1221,7 +1225,8 @@ test('pictures', async ({ browser }, info) => {
 
           const foot = page.getByRole('contentinfo');
           await foot.scrollIntoViewIfNeeded();
-          await expect(foot).toBeInViewport({ ratio: 1 });
+          // The scroll position can round a fractional CSS pixel at the foot's edge.
+          await expect(foot).toBeInViewport({ ratio: 0.99 });
           await expect(foot.getByRole('button', { name: 'Analytics choices', exact: true })).toBeInViewport({ ratio: 1 });
           await capture('foot');
 

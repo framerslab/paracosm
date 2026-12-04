@@ -84,7 +84,7 @@ for (const viewport of VIEWPORTS) {
         for (const target of PAGES) {
           const bar = page.locator('.sh-bar');
           const more = bar.locator('.sh-more');
-          expect(await rowNames(page)).toEqual(['Run', 'Watch', 'Reports', 'Blog', 'More']);
+          expect(await rowNames(page)).toEqual(['Run', 'Watch', 'Reports', 'More']);
           await expect(bar.locator('.sh-github + .sh-look')).toBeVisible();
           await expect(bar.locator('.sh-status, .sh-how')).toHaveCount(0);
           await more.click();
@@ -101,7 +101,7 @@ for (const viewport of VIEWPORTS) {
           await expect(page.locator('h1')).toHaveText(target.h1);
           await expect(page.locator('h1')).toHaveCount(1);
 
-          expect(await rowNames(page)).toEqual(['Run', 'Watch', 'Reports', 'Blog', 'More']);
+          expect(await rowNames(page)).toEqual(['Run', 'Watch', 'Reports', 'More']);
           await expect(more).toHaveAttribute('aria-current', 'page');
           await expect(more).toHaveAccessibleName('More');
           await more.click();

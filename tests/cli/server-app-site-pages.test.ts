@@ -188,7 +188,7 @@ for (const { path, page: name, title, h1 } of PAGES) {
     const header = between(html, '<header class="sh-bar"', '</header>');
     const row = between(header, '<div class="sh-keys"', '</div>');
     const labels = [...row.matchAll(/<span class="sh-label"[^>]*>([^<]*)<\/span>/g)].map((m) => m[1]);
-    assert.deepEqual(labels, ['Run', 'Watch', 'Reports', 'Blog', 'More']);
+    assert.deepEqual(labels, ['Run', 'Watch', 'Reports', 'More']);
     assert.match(row, new RegExp(`<button type="button" class="sh-key sh-more"[^>]* aria-current="page" aria-label="More"`));
     assert.doesNotMatch(header, /class="sh-(status|how)"/);
     assert.match(header, /class="sh-github"[\s\S]*?<button type="button" class="sh-look"/);

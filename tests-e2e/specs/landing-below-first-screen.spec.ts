@@ -799,13 +799,21 @@ test('the foot\u2019s Analytics choices reads at 15 px or more and 7:1 or more i
   }
 });
 
-for (const viewport of VIEWPORTS) {
+for (const viewport of [{ width: 320, height: 844 }, ...VIEWPORTS, { width: 768, height: 900 }]) {
   for (const look of LOOKS) {
     test(`the foot is compact and carries Frame.dev's social keys at ${viewport.width} px in the ${look} look`, async ({ browser }) => {
       // The hosted demo's page, whose foot also shows Analytics choices.
       const { page, errors, close } = await open(browser, look, { base: HOSTED, viewport, reducedMotion: 'reduce', route: VENDOR_HOSTS });
       try {
         await expect(page.getByRole('contentinfo').getByRole('button', { name: 'Analytics choices', exact: true })).toBeVisible();
+        const legal = page.getByRole('heading', { name: 'Legal', exact: true }).locator('..');
+        const boxes = await legal.locator('a:visible, button:visible').evaluateAll(controls =>
+          controls.map(control => {
+            const box = control.getBoundingClientRect();
+            return { name: control.textContent?.trim(), top: box.top };
+          }));
+        expect(boxes.map(box => box.name)).toEqual(['Privacy', 'Terms', 'Analytics choices']);
+        expect(Math.max(...boxes.map(box => box.top)) - Math.min(...boxes.map(box => box.top))).toBeLessThanOrEqual(1);
         await expectCompactFoot(page, viewport.width, `the landing page in the ${look} look`);
         if (viewport.width >= 768) await expectFootTargets(page, 'fine', `the landing page at ${viewport.width} px in the ${look} look`);
         expect(errors).toEqual([]);
