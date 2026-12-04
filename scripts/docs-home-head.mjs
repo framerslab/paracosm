@@ -9,10 +9,8 @@
  * theme hides. The README page (docs/api/index.html) shares the docs home's
  * words, so its canonical link names the docs home.
  *
- * It stops with an error when a page lacks the markup it rewrites, or when it
- * is asked for a page it holds no words for, so a TypeDoc upgrade that changes
- * the page or a new entry point fails the docs build instead of shipping
- * TypeDoc's words.
+ * The step fails when a configured page is missing or its markup changes.
+ * The served-page test checks metadata for each URL listed in the sitemap.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -86,6 +84,8 @@ export const DOCS_PAGES = {
 };
 
 const TITLE = /<title>[^<]*<\/title>/;
+const GENERATED_HEAD = /<!-- paracosm:docs-head -->[\s\S]*?<!-- \/paracosm:docs-head -->/;
+const HOME_HEADER = /<header class="pdh-home">[\s\S]*?<\/header>/;
 const DESCRIPTION = /<meta name="description" content="[^"]*"\s*\/?>/;
 // TypeDoc's page title (partials/header.tsx): the breadcrumb, then the h1, closing the block.
 const PAGE_TITLE_HEADING = /(<div class="tsd-page-title">[\s\S]*?)<h1\b[^>]*>[^<]*<\/h1>(<\/div>)/;
@@ -110,6 +110,7 @@ export function rewriteDocsPage(html, page) {
   const title = attribute(words.title);
   const description = attribute(words.description);
   const head = [
+    '<!-- paracosm:docs-head -->',
     `<meta name="description" content="${description}"/>`,
     `<link rel="canonical" href="${canonical}"/>`,
     `<meta property="og:title" content="${title}"/>`,
@@ -122,22 +123,30 @@ export function rewriteDocsPage(html, page) {
     `<meta name="twitter:title" content="${title}"/>`,
     `<meta name="twitter:description" content="${description}"/>`,
     `<meta name="twitter:image" content="${SOCIAL_IMAGE}"/>`,
+    '<!-- /paracosm:docs-head -->',
   ].join('');
-  let out = html.replace(TITLE, `<title>${text(words.title)}</title>`).replace(DESCRIPTION, head);
+  const headToReplace = GENERATED_HEAD.test(html) ? GENERATED_HEAD : DESCRIPTION;
+  let out = html.replace(TITLE, `<title>${text(words.title)}</title>`).replace(headToReplace, head);
   if (words.heading) {
-    if (!PAGE_TITLE_HEADING.test(out)) throw new Error(`${page}: no page title h1 to replace`);
-    // The hidden block keeps its breadcrumb and loses its h1, so the page has one h1, the one a visitor sees.
-    out = out.replace(PAGE_TITLE_HEADING, (_whole, opening, closing) => (
-      `${opening}${closing}\n<header class="pdh-home"><h1 class="pdh-home-title">${text(words.heading)}</h1><p class="pdh-home-lead">${words.lead}</p></header>`
-    ));
+    const header = `<header class="pdh-home"><h1 class="pdh-home-title">${text(words.heading)}</h1><p class="pdh-home-lead">${words.lead}</p></header>`;
+    if (HOME_HEADER.test(out)) {
+      out = out.replace(HOME_HEADER, header);
+    } else {
+      if (!PAGE_TITLE_HEADING.test(out)) throw new Error(`${page}: no page title h1 to replace`);
+      // Keep the breadcrumb in TypeDoc's block and show one h1 in the new header.
+      out = out.replace(PAGE_TITLE_HEADING, (_whole, opening, closing) => (
+        `${opening}${closing}\n${header}`
+      ));
+    }
   }
   return out;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-  for (const page of Object.keys(DOCS_PAGES)) {
+  const pages = Object.keys(DOCS_PAGES).map(page => {
     const file = join(root, 'docs', 'api', page);
-    writeFileSync(file, rewriteDocsPage(readFileSync(file, 'utf8'), `${page}`));
-  }
+    return { file, html: rewriteDocsPage(readFileSync(file, 'utf8'), page) };
+  });
+  for (const { file, html } of pages) writeFileSync(file, html);
 }

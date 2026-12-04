@@ -21,7 +21,7 @@
  * unfurls into, drawn from the tags the server serves, at 2x, into
  * test-pictures/share-cards/ for the pull request.
  */
-import { test, expect, type APIRequestContext } from '@playwright/test';
+import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
 import { mkdirSync, readFileSync } from 'node:fs';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The pages are read from the local server this suite starts.');
@@ -43,20 +43,28 @@ interface Head {
   meta: (key: string) => string[];
 }
 
-/** The page's head: everything before `</head>`, so an SVG's `<title>` in the body is not counted. */
-function headOf(html: string): Head {
-  const end = html.indexOf('</head>');
-  const head = end === -1 ? html : html.slice(0, end);
-  const tags = (pattern: RegExp) => [...head.matchAll(pattern)].map(match => match[0]);
-  const attr = (tag: string, name: string) => tag.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1] ?? '';
-  const metaTags = tags(/<meta\b[^>]*>/g);
+/** Parses the server's HTML without running the page's JavaScript. */
+async function headOf(html: string, page: Page): Promise<Head> {
+  const { titles, descriptions, canonicals, metaTags } = await page.evaluate(markup => {
+    const { head } = new DOMParser().parseFromString(markup, 'text/html');
+    const attributes = (selector: string, name: string) =>
+      Array.from(head.querySelectorAll(selector), tag => tag.getAttribute(name)?.trim() ?? '');
+    return {
+      titles: Array.from(head.querySelectorAll('title'), tag => tag.textContent?.trim() ?? ''),
+      descriptions: attributes('meta[name="description" i]', 'content'),
+      canonicals: attributes('link[rel~="canonical" i]', 'href'),
+      metaTags: Array.from(head.querySelectorAll('meta'), tag => ({
+        name: tag.getAttribute('name'),
+        property: tag.getAttribute('property'),
+        content: tag.getAttribute('content')?.trim() ?? '',
+      })),
+    };
+  }, html);
   return {
-    titles: [...head.matchAll(/<title\b[^>]*>([\s\S]*?)<\/title>/g)].map(match => match[1].trim()),
-    descriptions: metaTags.filter(tag => attr(tag, 'name') === 'description').map(tag => attr(tag, 'content')),
-    canonicals: tags(/<link\b[^>]*>/g).filter(tag => attr(tag, 'rel') === 'canonical').map(tag => attr(tag, 'href')),
-    meta: (key: string) => metaTags
-      .filter(tag => attr(tag, 'property') === key || attr(tag, 'name') === key)
-      .map(tag => attr(tag, 'content')),
+    titles,
+    descriptions,
+    canonicals,
+    meta: key => metaTags.filter(tag => tag.property === key || tag.name === key).map(tag => tag.content),
   };
 }
 
@@ -69,18 +77,18 @@ async function sitemapAddresses(request: APIRequestContext): Promise<string[]> {
   return locs;
 }
 
-async function servedHead(request: APIRequestContext, path: string): Promise<Head> {
+async function servedHead(request: APIRequestContext, page: Page, path: string): Promise<Head> {
   const res = await request.get(`${BASE}${path}`, { maxRedirects: 0 });
   expect(res.status(), `${path} answers 200 at its own address`).toBe(200);
-  return headOf(await res.text());
+  return headOf(await res.text(), page);
 }
 
-test('every page the sitemap lists has one title, one description and one canonical link, none shared', async ({ request }) => {
+test('every page the sitemap lists has one title, one description and one canonical link, none shared', async ({ request, page }) => {
   const seen = { title: new Map<string, string>(), description: new Map<string, string>(), canonical: new Map<string, string>() };
   for (const loc of await sitemapAddresses(request)) {
     expect(loc.startsWith(`${ORIGIN}/`), `${loc} is on ${ORIGIN}`).toBe(true);
     const path = new URL(loc).pathname;
-    const head = await servedHead(request, path);
+    const head = await servedHead(request, page, path);
 
     expect(head.titles, `${path}: one <title>`).toHaveLength(1);
     expect(head.descriptions, `${path}: one description`).toHaveLength(1);
@@ -100,7 +108,7 @@ test('every page the sitemap lists has one title, one description and one canoni
   }
 });
 
-test('counts mixed-case metadata as duplicates in a served page', async ({ request }) => {
+test('counts mixed-case metadata as duplicates in a served page', async ({ request, page }) => {
   const response = await request.get(`${BASE}/sim`);
   expect(response.status()).toBe(200);
   const html = (await response.text()).replace(
@@ -108,7 +116,7 @@ test('counts mixed-case metadata as duplicates in a served page', async ({ reque
     "<TITLE>Duplicate title</TITLE><META NAME='DESCRIPTION' CONTENT='Duplicate description'>" +
     "<LINK REL='CANONICAL' HREF='https://paracosm.agentos.sh/sim'></head>",
   );
-  const head = await headOf(html);
+  const head = await headOf(html, page);
   expect(head.titles).toHaveLength(2);
   expect(head.descriptions).toHaveLength(2);
   expect(head.canonicals).toHaveLength(2);
@@ -119,7 +127,7 @@ test('/docs opens the docs home, whose h1 and lead a visitor sees', async ({ pag
   expect(redirect.status()).toBe(301);
   expect(redirect.headers().location).toBe(DOCS_HOME);
 
-  const head = await servedHead(request, DOCS_HOME);
+  const head = await servedHead(request, page, DOCS_HOME);
   expect(head.meta('og:title')).toEqual(head.titles);
   expect(head.meta('og:description')).toEqual(head.descriptions);
   expect(head.meta('og:url')).toEqual([`${ORIGIN}${DOCS_HOME}`]);
@@ -139,8 +147,8 @@ test('/docs opens the docs home, whose h1 and lead a visitor sees', async ({ pag
   }
 });
 
-test("/sim's share card names leader comparisons and digital twins", async ({ request }) => {
-  const head = await servedHead(request, '/sim');
+test("/sim's share card names leader comparisons and digital twins", async ({ request, page }) => {
+  const head = await servedHead(request, page, '/sim');
   const titles = head.meta('og:title');
   const descriptions = head.meta('og:description');
   expect(titles).toEqual(['Compare leaders or run a digital twin | Paracosm']);
@@ -172,7 +180,7 @@ test('captures the share cards of /sim and the docs home', async ({ browser, req
   const context = await browser.newContext({ deviceScaleFactor: 2, viewport: { width: 560, height: 520 } });
   const page = await context.newPage();
   for (const { name, path } of [{ name: 'sim', path: '/sim' }, { name: 'docs-home', path: DOCS_HOME }]) {
-    const head = await servedHead(request, path);
+    const head = await servedHead(request, page, path);
     const [image] = head.meta('og:image');
     const [title] = head.meta('og:title');
     const [description] = head.meta('og:description');
