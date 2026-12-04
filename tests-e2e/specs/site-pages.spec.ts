@@ -91,7 +91,7 @@ for (const viewport of VIEWPORTS) {
           const menu = page.locator('#sh-menu');
           await expect(menu).toBeVisible();
           const names = await menuNames(page);
-          expect(names.slice(0, 4)).toEqual(['About', 'Features', 'FAQ', 'How it works']);
+          expect(names.slice(0, 5)).toEqual(['AgentOS', 'About', 'Features', 'FAQ', 'How it works']);
           expect(names.filter(name => ['About', 'FAQ', 'Contact'].includes(name))).toEqual(['About', 'FAQ', 'Contact']);
           expect(await menu.evaluate(el => el.scrollWidth - el.clientWidth), 'the menu does not scroll sideways').toBeLessThanOrEqual(0);
           await menu.locator(`a.sh-item[href="${target.path}"]`).click();

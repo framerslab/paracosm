@@ -35,6 +35,9 @@ export declare const HEADER_WORDS: Readonly<{
 }>;
 /** The repository, which the GitHub key opens. */
 export declare const GITHUB_HREF: string;
+/** The AgentOS website and blog links used in the header and footer. */
+export declare const AGENTOS_HREF: string;
+export declare const BLOG_HREF: string;
 /** A link in More: a page of the site, or a section of the landing page. */
 export interface SiteHeaderSection {
   /** The key's name in the markup (`data-section`). */

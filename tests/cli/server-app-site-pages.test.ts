@@ -214,7 +214,7 @@ test('the foot of the landing page and of the three pages links About, FAQ and C
       assert.ok(foot.includes(`href="${href}"`), `${path}'s foot must link ${href}`);
     }
     const groups = [...foot.matchAll(/<h2 class="ft-name"[^>]*>([^<]+)<\/h2>/g)].map((m) => m[1]);
-    assert.deepEqual(groups, ['Product', 'Developers', 'Frame.dev', 'Legal']);
+    assert.deepEqual(groups, ['Product', 'Developers', 'About', 'Frame.dev', 'Legal']);
   }
 });
 
@@ -223,8 +223,10 @@ function footLinks(path: string): Record<string, string[]> {
   const foot = between(page(path), '<footer role="contentinfo">', '</footer>');
   const groups: Record<string, string[]> = {};
   for (const group of foot.split('<div class="ft-group">').slice(1)) {
-    const name = group.match(/<h2 class="ft-name"[^>]*>([^<]+)<\/h2>/)?.[1] ?? '';
-    groups[name] = [...group.matchAll(/<(a|button)\b([^>]*)>([\s\S]*?)<\/\1>/g)]
+    const groupEnd = group.indexOf('</nav>');
+    const markup = groupEnd === -1 ? group : group.slice(0, groupEnd);
+    const name = markup.match(/<h2 class="ft-name"[^>]*>([^<]+)<\/h2>/)?.[1] ?? '';
+    groups[name] = [...markup.matchAll(/<(a|button)\b([^>]*)>([\s\S]*?)<\/\1>/g)]
       .map((link) => link[2].match(/aria-label="([^"]+)"/)?.[1] ?? link[3].trim());
   }
   return groups;
@@ -242,9 +244,10 @@ test('the foot keeps every link it carries, and Frame.dev\'s group ends with one
   for (const path of ['/', '/about', '/faq', '/contact']) {
     const links = footLinks(path);
     assert.deepEqual(links, {
-      Product: ['Demo', 'How it works', 'World models', 'About', 'Features', 'FAQ', 'Compared with agent frameworks'],
+      Product: ['Demo', 'How it works', 'World models', 'Features', 'Compare agent frameworks'],
       Developers: ['API reference', 'HTTP API', 'Cookbook', 'GitHub', 'npm'],
-      'Frame.dev': ['Frame.dev', 'AgentOS', 'Wilds.ai', 'Blog', 'Contact', 'team@frame.dev', ...SOCIALS.map(s => s.name)],
+      About: ['About', 'FAQ', 'Contact', 'team@frame.dev'],
+      'Frame.dev': ['Frame.dev', 'Wilds.ai', 'Blog', ...SOCIALS.map(s => s.name)],
       Legal: ['Privacy', 'Terms', 'Analytics choices'],
     }, `${path}: the links of each group of the foot`);
     const foot = between(page(path), '<footer role="contentinfo">', '</footer>');

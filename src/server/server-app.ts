@@ -96,6 +96,7 @@ import { handleUnsubscribeRoute } from './routes/unsubscribe.js';
 import { mailDbPath } from './stores/mail-suppression.js';
 import { handlePublicDemoRoute } from './routes/public-demo.js';
 import { siteHeaderHtml, siteLookScript, siteSkipHtml } from '../../assets/site-header.js';
+import { footerSupportHtml } from './site-footer-links.js';
 import { SITE_PAGE_PATHS, siteFooterHtml, sitePageAt, sitePageHtml } from './site-pages.js';
 import { handlePlatformApiRoute } from './routes/platform-api.js';
 import { validateForkSetupPreconditions } from './fork-preconditions.js';
@@ -5504,20 +5505,23 @@ if (bar) mountSiteHeader(bar);
   }
 })();
 </script>`);
-            // Inject footer before </body>
+            // Keep the generator credit inside the shared page footer.
+            let docsCredit = '';
+            html = html.replace(/<footer\b[^>]*>([\s\S]*?)<\/footer>/i, (_match, content: string) => {
+              docsCredit = content;
+              return '';
+            });
             html = html.replace('</body>',
-              `<div class="paracosm-docs-footer">
+              () => `<footer class="paracosm-docs-footer" role="contentinfo">
+  ${footerSupportHtml}
   <div class="pdf-links">
-    <a href="https://agentos.sh/en">agentos.sh</a>
-    <a href="https://wilds.ai/discord">Discord</a>
     <a href="https://github.com/framerslab/paracosm">GitHub</a>
     <a href="https://www.npmjs.com/package/paracosm">npm</a>
-    <a href="https://frame.dev">Frame.dev</a>
-    <a href="https://frame.dev">Frame</a>
     <a href="/#privacy">Privacy</a>${siteAnalytics ? '\n    <button type="button" class="pdf-consent" data-consent-open hidden>Analytics choices</button>' : ''}
   </div>
   <span><span style="font-family:'JetBrains Mono','SF Mono',Menlo,monospace;font-weight:700;letter-spacing:.08em">PARA<span style="color:#e8b44a">COSM</span></span> &middot; Apache-2.0 &middot; <a href="https://frame.dev">Frame.dev</a></span>
-</div></body>`);
+  ${docsCredit}
+</footer></body>`);
             res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-cache' });
             res.end(siteAnalytics ? withSiteAnalytics(html, analyticsPage(req)) : html);
             return;

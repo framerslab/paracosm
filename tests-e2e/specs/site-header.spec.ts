@@ -2,6 +2,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { SERVERS } from '../support/frame.js';
 import { pressStart } from '../support/start-run.js';
+import { FOOT_SOCIALS } from '../support/site-foot.js';
 
 const SITE = SERVERS.dashboard;
 const WIDTHS = [320, 360, 390, 430, 480, 768, 1440] as const;
@@ -33,9 +34,10 @@ const NPM = 'https://www.npmjs.com/package/paracosm';
  */
 const IN_THE_HEADER = [
   '/', '/sim', '/sim?tab=sim', '/sim?tab=reports', '/sim?tab=studio', '/sim?tab=viz', '/sim?tab=chat',
-  '/sim?tab=library', '/sim?tab=settings', '/about', '/faq', '/contact', '/docs', GITHUB, NPM,
+  '/sim?tab=library', '/sim?tab=settings', '/about', '/faq', '/contact', '/docs',
+  'https://agentos.sh', GITHUB, NPM,
 ];
-const IN_THE_DOCS_FOOT = ['https://agentos.sh/en', 'https://wilds.ai/discord'];
+const IN_THE_DOCS_FOOT = ['https://agentos.sh', 'https://wilds.ai/discord'];
 
 /** A link as the header names its target: a dashboard tab by its tab, a docs page as /docs. */
 function normal(href: string, base: string): string {
@@ -122,6 +124,61 @@ async function rowOf(page: Page, site: Site): Promise<Row> {
   });
 }
 
+test('the header and footer link to Paracosm, Frame.dev and AgentOS on every page', async ({ browser }) => {
+  test.setTimeout(240_000);
+  for (const look of LOOKS) {
+    for (const site of PAGES) {
+      const { page, context } = await open(browser, look, site, 1440);
+      try {
+        for (const width of [320, 390, 768, 1440]) {
+          await test.step(`${site.name}, ${width} px, ${look}`, async () => {
+            await page.setViewportSize({ width, height: 844 });
+            await settle(page);
+            const bar = page.locator(site.bar);
+            const row = await rowOf(page, site);
+            expect(row.controlsInOrder).toEqual([
+              ...(width > 320 ? ['Paracosm, home'] : []), 'Run', 'Watch', 'Reports', 'More',
+              'Paracosm on GitHub', `Switch to the ${look === 'dark' ? 'light' : 'dark'} look`,
+            ]);
+            await bar.getByRole('button', { name: 'More', exact: true }).click();
+            const agent = bar.getByRole('menuitem').first();
+            await expect(agent.locator('.sh-item-name')).toHaveText('AgentOS');
+            await expect(agent).toHaveAttribute('href', 'https://agentos.sh');
+            await expect(agent.locator('.sh-item-line')).not.toBeEmpty();
+            if (width === 320) {
+              await expect(bar.getByRole('menuitem', { name: 'Paracosm home' })).toHaveAttribute('href', '/');
+            }
+            await page.keyboard.press('Escape');
+
+            const foot = page.getByRole('contentinfo');
+            await expect(foot).toHaveCount(1);
+            const about = foot.getByRole('heading', { name: 'About', exact: true }).locator('..');
+            for (const [name, href] of [
+              ['About', '/about'], ['FAQ', '/faq'], ['Contact', '/contact'], ['team@frame.dev', 'mailto:team@frame.dev'],
+            ]) {
+              await expect(about.getByRole('link', { name, exact: true })).toHaveAttribute('href', href);
+            }
+            const builtOn = foot.getByRole('heading', { name: 'Built on AgentOS', exact: true }).locator('..');
+            await expect(builtOn.getByRole('link', { name: 'AgentOS', exact: true })).toHaveAttribute('href', 'https://agentos.sh');
+            const source = builtOn.getByRole('link', { name: 'AgentOS on GitHub', exact: true });
+            await expect(source).toHaveAttribute('href', 'https://github.com/framerslab/agentos');
+            expect(await source.evaluate(link => parseFloat(getComputedStyle(link).fontSize))).toBeGreaterThanOrEqual(15);
+            await expect(builtOn.locator('p')).toContainText('Paracosm');
+            await expect(foot.getByRole('link', { name: 'Blog', exact: true })).toHaveAttribute('href', 'https://agentos.sh/blog');
+            const socials = foot.getByRole('list', { name: 'Frame.dev on social media' });
+            await expect(socials.getByRole('link')).toHaveCount(FOOT_SOCIALS.length);
+            for (const { name, href } of FOOT_SOCIALS) {
+              await expect(socials.getByRole('link', { name, exact: true })).toHaveAttribute('href', href);
+            }
+          });
+        }
+      } finally {
+        await context.close();
+      }
+    }
+  }
+});
+
 function sameBox(what: string, a: Box | null, b: Box | null): void {
   expect(!!a, `${what}: shown on both pages`).toBe(!!b);
   if (!a || !b) return;
@@ -169,7 +226,7 @@ for (const look of LOOKS) {
             const site = PAGES[index];
             expect(row.keys.map(key => key.label), name).toEqual(['Run', 'Watch', 'Reports', 'More']);
             expect(row.controlsInOrder, name).toEqual([
-              'Paracosm, home', 'Run', 'Watch', 'Reports', 'More',
+              ...(width >= 390 ? ['Paracosm, home'] : []), 'Run', 'Watch', 'Reports', 'More',
               'Paracosm on GitHub', `Switch to the ${look === 'dark' ? 'light' : 'dark'} look`,
             ]);
             expect(row.current, name).toEqual(site.path === '/sim' ? ['quickstart'] : site.inMore ? ['more'] : []);
@@ -285,7 +342,7 @@ for (const look of LOOKS) {
 
 test('every link the three headers carried stays reachable, and MORE holds one menu on every page', async ({ browser }) => {
   test.setTimeout(180_000);
-  const expected = ['About', 'Features', 'FAQ', 'How it works', 'Studio', 'Visualization', 'Chat',
+  const expected = ['AgentOS', 'About', 'Features', 'FAQ', 'How it works', 'Studio', 'Visualization', 'Chat',
     'Library', 'Settings', 'Contact', 'Docs', 'npm'];
   for (const site of PAGES) {
     const { page, errors, context } = await open(browser, 'dark', site, 1440);
@@ -334,7 +391,7 @@ test('every link the three headers carried stays reachable, and MORE holds one m
         await settle(page);
         await more.click();
         await expect(menu).toBeVisible();
-        await expect(menu.locator('.sh-item-name')).toHaveText(expected);
+        await expect(menu.locator('.sh-item-name')).toHaveText(width === 320 ? [...expected, 'Paracosm home'] : expected);
         expect(await menu.evaluate(el => el.scrollWidth - el.clientWidth), `${site.name}: no sideways scroll at ${width} px`).toBeLessThanOrEqual(0);
         await page.keyboard.press('Escape');
       }

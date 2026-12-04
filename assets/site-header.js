@@ -40,6 +40,10 @@ export const HEADER_WORDS = Object.freeze({
 /** The repository, which the GitHub key opens. */
 export const GITHUB_HREF = 'https://github.com/framerslab/paracosm';
 
+/** The AgentOS site and blog shared by the header and footer. */
+export const AGENTOS_HREF = 'https://agentos.sh';
+export const BLOG_HREF = AGENTOS_HREF + '/blog';
+
 /**
  * The first links in More: About and FAQ open the
  * site's About and FAQ pages, and Features opens its section of the landing
@@ -251,6 +255,7 @@ export function mountSiteHeader(bar, hooks) {
   const nav = bar.querySelector('.sh-nav');
   const keysRow = bar.querySelector('.sh-keys');
   const more = bar.querySelector('.sh-more');
+  const home = bar.querySelector('.sh-home');
   const menu = bar.querySelector('.sh-menu');
   const look = bar.querySelector('.sh-look');
   const note = bar.querySelector('.sh-look-note');
@@ -387,6 +392,7 @@ export function mountSiteHeader(bar, hooks) {
 
   function build() {
     menu.textContent = '';
+    menu.append(item('a', { href: AGENTOS_HREF }, 'AgentOS', 'An open-source TypeScript framework for AI agents.'));
     for (const section of SECTION_KEYS) {
       menu.append(item('a', {
         href: sectionHref(page, section), 'data-section': section.id,
@@ -421,6 +427,7 @@ export function mountSiteHeader(bar, hooks) {
         ? { href: link.href, target: '_blank', rel: 'noopener noreferrer' }
         : { href: link.href, 'aria-current': here }, link.label, link.description));
     }
+    if (!shown(home)) menu.append(item('a', { href: '/' }, 'Paracosm home'));
     const runActions = slot.querySelector('#run-actions-key');
     if (runActions && !shown(runActions)) {
       menu.append(item('button', { type: 'button', 'data-run-actions': '', 'aria-haspopup': 'menu' }, 'Run actions'));
