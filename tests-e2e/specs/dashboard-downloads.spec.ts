@@ -167,8 +167,10 @@ for (const width of [390, 1440]) {
         await expect(dialog).toBeHidden();
       }
       for (const way of ['Escape', 'outside', 'close']) {
-        await dismiss(await showSavedRunPreview(page), way, 'Close load preview');
-        await expect(picker).toBeFocused();
+        await test.step(`dismiss the file preview with ${way}`, async () => {
+          await dismiss(await showSavedRunPreview(page), way, 'Close load preview');
+          await expect(picker).toBeFocused();
+        });
       }
       const preview = await showSavedRunPreview(page);
       await preview.getByRole('button', { name: /^(Load|Load anyway|Replace current simulation)$/ }).click();

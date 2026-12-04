@@ -9,15 +9,17 @@ test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'Uses the dashboard and saved run
 
 async function dismissEachWay(page: Page, opener: Locator, dialog: Locator, closeName: string | RegExp) {
   for (const way of ['Escape', 'outside', 'close']) {
-    await opener.click();
-    await expect(dialog).toBeVisible();
-    const close = dialog.getByRole('button', { name: closeName, exact: typeof closeName === 'string' });
-    await expect(close).toBeVisible();
-    if (way === 'Escape') await page.keyboard.press('Escape');
-    if (way === 'outside') await page.mouse.click(3, 3);
-    if (way === 'close') await close.click();
-    await expect(dialog).toBeHidden();
-    await expect(opener).toBeFocused();
+    await test.step(`dismiss ${closeName} with ${way}`, async () => {
+      await opener.click();
+      await expect(dialog).toBeVisible();
+      const close = dialog.getByRole('button', { name: closeName, exact: typeof closeName === 'string' });
+      await expect(close).toBeVisible();
+      if (way === 'Escape') await page.keyboard.press('Escape');
+      if (way === 'outside') await page.mouse.click(3, 3);
+      if (way === 'close') await close.click();
+      await expect(dialog).toBeHidden();
+      await expect(opener).toBeFocused();
+    });
   }
 }
 
@@ -168,12 +170,13 @@ for (const width of [390, 1440]) {
         await routeScenario(page, scenario => {
           delete scenario.labels.tagline;
           delete scenario.labels.summary;
+          return scenario;
         });
         await page.route('**/scenarios', async route => {
           const response = await route.fetch();
-          const { scenarios } = await response.json();
-          await route.fulfill({ response, json: { scenarios: scenarios.map((scenario: { name: string }) =>
-            scenario.name === 'Mars Genesis' ? { ...scenario, source: 'compiled', seedText: null, summary: undefined } : scenario) } });
+          const body = await response.json();
+          await route.fulfill({ response, json: { ...body, scenarios: body.scenarios.map((scenario: { id: string }) =>
+            scenario.id === 'mars-genesis' ? { ...scenario, source: 'compiled', seedText: null, summary: undefined } : scenario) } });
         });
         await page.goto(SERVERS.dashboard + '/sim');
         const details = page.getByTestId('scenario-details');
@@ -195,8 +198,24 @@ for (const width of [390, 1440]) {
 
       test('the recorded run cost breakdown dismisses three ways', async ({ page }) => {
         test.skip(!!phase);
-        const [first] = await replays(page);
-        await page.goto(first.replace('tab=sim', 'tab=reports'));
+        // The hosted replay fixture includes a recorded visitor-funded run.
+        const origin = 'http://127.0.0.1:3473';
+        const response = await page.request.get(origin + '/sessions');
+        expect(response.ok()).toBe(true);
+        const { sessions } = await response.json() as { sessions: { id: string }[] };
+        let recordedRun: string | undefined;
+        for (const { id } of sessions) {
+          const replay = await page.request.get(origin + '/sessions/' + encodeURIComponent(id) + '/replay');
+          expect(replay.ok()).toBe(true);
+          const opening = (await replay.text()).split('\n\n').find(frame => /^event: active_scenario$/m.test(frame));
+          const data = opening && /^data: (.+)$/m.exec(opening)?.[1];
+          if (data && JSON.parse(data).payer === 'own') {
+            recordedRun = id;
+            break;
+          }
+        }
+        expect(recordedRun, 'the replay fixture contains a run with recorded usage').toBeDefined();
+        await page.goto(origin + '/sim?tab=reports&replay=' + encodeURIComponent(recordedRun!));
         await dismissEachWay(page, page.getByRole('button', { name: /Per-stage breakdown/ }),
           page.getByRole('dialog', { name: 'Cost breakdown' }), 'Close cost breakdown');
       });

@@ -822,6 +822,7 @@ for (const look of LOOKS) {
             await expect.soft(helpDialog(page).getByText('Keyboard', { exact: true }), `${where}: the help overlay lists the keyboard keys`).toBeVisible();
             await page.getByRole('button', { name: 'Close help', exact: true }).click();
             await expect(helpDialog(page)).toHaveCount(0);
+            await expect(all, `${where}: Close returns focus to All keys after a click`).toBeFocused();
 
             // From the keyboard: focus moves into the help overlay, so the
             // arrow keys leave the turn behind it alone, and Escape closes it
