@@ -2731,8 +2731,8 @@ footer { --ft-row: 28px; padding: 20px var(--lp-pad); }
 /* Each column is as wide as its longest run of links needs. */
 @media (min-width: 1280px) {
   .ft-links {
-    grid-template-columns: minmax(0, 1.3fr) repeat(3, minmax(0, 1fr)) minmax(250px, 1.25fr);
-    gap: 0 16px;
+    grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)) minmax(256px, 1.25fr);
+    gap: 0 12px;
   }
 }
 .ft-group { display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; min-width: 0; }
