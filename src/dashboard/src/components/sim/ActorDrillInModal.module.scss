@@ -21,10 +21,7 @@
   overflow: hidden;
 }
 
-// Docked variant: fixed right rail that stays open while the user
-// clicks around the SIM tab. No overlay, no click-outside-to-close.
-// On narrow viewports falls back to a bottom sheet so the dashboard
-// content stays usable on tablet.
+// The dock shares the modal body. On narrow viewports it becomes a bottom sheet.
 .dockOverlay {
   position: fixed;
   top: 0;

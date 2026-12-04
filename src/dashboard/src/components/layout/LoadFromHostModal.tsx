@@ -53,6 +53,7 @@ export function LoadFromHostModal({ host, onLoad, onCancel }: LoadFromHostModalP
       >
         <div className={styles.header}>
           <h2 id="load-from-host-title" className={styles.title}>Load a run from another site?</h2>
+          <button type="button" onClick={onCancel} className={styles.closeButton} aria-label="Close load confirmation">×</button>
         </div>
         <div id="load-from-host-body" className={styles.fileInfo}>
           <p>
@@ -62,7 +63,7 @@ export function LoadFromHostModal({ host, onLoad, onCancel }: LoadFromHostModalP
           <p>Load it only if you trust where the link came from.</p>
         </div>
         <div className={styles.actions}>
-          <button type="button" onClick={onCancel} className={styles.button} autoFocus>
+          <button type="button" onClick={onCancel} className={styles.button}>
             Cancel
           </button>
           <button type="button" onClick={onLoad} className={[styles.button, styles.primary].join(' ')}>

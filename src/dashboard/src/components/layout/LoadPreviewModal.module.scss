@@ -49,6 +49,9 @@
 }
 
 .closeButton {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  flex-shrink: 0;
   background: none;
   border: none;
   color: var(--text-3);

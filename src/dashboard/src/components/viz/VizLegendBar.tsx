@@ -13,7 +13,7 @@
  */
 import * as React from 'react';
 import { useState, useEffect, useRef } from 'react';
-import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { pressReachesControl, useFocusTrap } from '../../hooks/useFocusTrap';
 import styles from './VizLegendBar.module.scss';
 
 void React;
@@ -45,7 +45,7 @@ export function VizLegendBar({ departments }: VizLegendBarProps) {
   const popoverRef = useFocusTrap<HTMLDivElement>(open);
   const wrapRef = useRef<HTMLDivElement | null>(null);
 
-  // Esc closes the popover. Outside-click closes too.
+  // Esc closes the popover. A press outside closes it too.
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -54,6 +54,9 @@ export function VizLegendBar({ departments }: VizLegendBarProps) {
     const onClick = (e: MouseEvent) => {
       const target = e.target as Node | null;
       if (target && wrapRef.current && !wrapRef.current.contains(target)) {
+        // A press on a control reaches it; any other press keeps focus off the
+        // page so it returns to the legend's key.
+        if (!pressReachesControl(target)) e.preventDefault();
         setOpen(false);
       }
     };
@@ -93,9 +96,19 @@ export function VizLegendBar({ departments }: VizLegendBarProps) {
           tabIndex={-1}
           ref={popoverRef}
         >
-          <h3 id="viz-legend-heading" className={styles.popHeading}>
-            What you&rsquo;re looking at
-          </h3>
+          <div className={styles.popHeader}>
+            <h3 id="viz-legend-heading" className={styles.popHeading}>
+              What you&rsquo;re looking at
+            </h3>
+            <button
+              type="button"
+              className={styles.closeBtn}
+              onClick={() => setOpen(false)}
+              aria-label="Close legend"
+            >
+              Close (Esc)
+            </button>
+          </div>
           <section>
             <h4>Marks on the grid</h4>
             <ul className={styles.markList}>
@@ -139,14 +152,6 @@ export function VizLegendBar({ departments }: VizLegendBarProps) {
               </li>
             </ul>
           </section>
-          <button
-            type="button"
-            className={styles.closeBtn}
-            onClick={() => setOpen(false)}
-            aria-label="Close legend"
-          >
-            Close (Esc)
-          </button>
         </div>
       )}
     </div>

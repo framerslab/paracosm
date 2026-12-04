@@ -113,3 +113,41 @@
 .notFoundLabel {
   color: var(--rust);
 }
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+
+.activeBanner {
+  flex-wrap: wrap;
+}
+
+.bannerKey, .chip {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  padding-inline: 10px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-xl);
+  background: var(--bg-card);
+  color: var(--text-1);
+  font: 600 var(--font-read)/1.4 var(--sans);
+  cursor: pointer;
+
+  &:hover { background: var(--bg-input); }
+  &:focus-visible { outline: 2px solid var(--text-1); outline-offset: 2px; }
+}
+
+.bannerKey {
+  font-size: var(--font-read-body);
+}
+
+.chipRow {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 4px var(--frame-side-padding, 16px);
+}

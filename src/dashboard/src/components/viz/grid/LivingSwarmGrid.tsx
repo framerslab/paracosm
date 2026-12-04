@@ -157,6 +157,8 @@ const PLAYING_TILE_STRENGTH = { light: 0.22, dark: 0.65 } as const;
 const RESTING_TILE_STRENGTH = 1 / 0.9;
 /** How far a name may stand from its ring before a line joins the two. */
 const NAME_LINE_FROM = 18;
+/** The people's one Tab stop over the field. */
+const RING_KEY = '[data-person][tabindex="0"]';
 
 /**
  * The readings ECOLOGY tints its quadrants by, as the canvas's accessible
@@ -252,12 +254,17 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
   const [nearest, setNearest] = useState<CellSnapshot[]>([]);
   const nearbyRef = useRef<HTMLDivElement>(null);
   const ringOpener = useRef<HTMLButtonElement | null>(null);
-  const closePerson = useCallback(() => {
+  const closePerson = useCallback((restoreOpener = true) => {
     setPopover(null);
     setNearest([]);
-    ringOpener.current?.focus({ preventScroll: true });
+    const opener = ringOpener.current;
     ringOpener.current = null;
+    if (!restoreOpener) return;
+    // A person a later snapshot removed has no key left: focus goes to the people's Tab stop.
+    const target = opener && !opener.isConnected ? peopleRef.current?.querySelector<HTMLButtonElement>(RING_KEY) : opener;
+    target?.focus({ preventScroll: true });
   }, []);
+  const rosterKey = useRef<HTMLButtonElement | null>(null);
   const [rosterOpen, setRosterOpen] = useState(false);
   // Conway tile hover: populated when the cursor is over a live GoL
   // cell or a birth/death marker but NOT over a colonist glyph. Drives
@@ -1039,7 +1046,8 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         : [];
     });
     if (candidates.length <= (watchPhone ? 40 : 160)) return false;
-    ringOpener.current = peopleRef.current?.querySelector('[data-person][tabindex="0"]') ?? null;
+    // A pressed name stays the opener while it is on the page; otherwise the people's Tab stop is.
+    if (!ringOpener.current?.isConnected) ringOpener.current = peopleRef.current?.querySelector<HTMLButtonElement>(RING_KEY) ?? null;
     setPopover(null);
     setHovered(null);
     setHoveredTile(null);
@@ -1304,8 +1312,8 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
                   translate="no"
                   style={{ '--name-left': `${at.left}px`, '--name-top': `${at.top}px` } as CSSProperties}
                   onClick={event => {
+                    ringOpener.current = event.currentTarget;
                     if (event.detail > 0 && openNearest(pos.x, pos.y)) return;
-                    if (maxAlwaysOnNames !== undefined) ringOpener.current = event.currentTarget;
                     setPopover({ cell, x: pos.x, y: pos.y });
                     setHoveredTile(null);
                   }}
@@ -1326,6 +1334,8 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         {!domNames && (
           <button
             type="button"
+            ref={rosterKey}
+            data-roster-key=""
             onClick={() => setRosterOpen(v => !v)}
             aria-label={rosterOpen ? 'Close roster' : 'Open roster'}
             title={rosterOpen ? 'Close roster' : 'Open roster'}
@@ -1377,7 +1387,12 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
           }}
           onSelect={c => {
             const pos = positions.get(c.agentId);
-            if (pos) setPopover({ cell: c, x: pos.x, y: pos.y });
+            if (!pos) return;
+            // The drilldown takes over from the roster: the roster closes, the drilldown takes focus,
+            // and closing it returns focus to the roster key.
+            ringOpener.current = rosterKey.current;
+            setRosterOpen(false);
+            setPopover({ cell: c, x: pos.x, y: pos.y, focus: true });
           }}
           onClose={() => setRosterOpen(false)}
         />}

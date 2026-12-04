@@ -69,3 +69,15 @@
     }
   }
 }
+
+.close {
+  align-self: flex-end;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-1);
+  font: 600 var(--font-read)/1.4 var(--sans);
+  cursor: pointer;
+}

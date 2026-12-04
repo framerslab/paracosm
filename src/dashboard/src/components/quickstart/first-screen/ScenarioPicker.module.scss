@@ -359,50 +359,22 @@ button.prompt {
   @include quiet-tone;
 }
 
-// The reader: the prompt's full text over the page. A sheet the phone's
-// width under 600 px, a panel up to 720 px wide from 600 px; its text
-// scrolls up and down inside it, the name and the keys staying in view.
+// Expanded scenario text follows the page's scroll and reading measure.
 .reader {
-  position: fixed;
-  inset: 0;
-  box-sizing: border-box;
-  width: 100%;
-  max-width: none;
-  height: 100dvh;
-  max-height: none;
-  margin: auto;
-  padding: 0;
-  overflow: hidden;
-  border: 0;
-  background: var(--bg-panel);
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  min-width: 0;
+  padding-block: 12px;
   color: var(--text-1);
-  font: 400 var(--font-read-body)/1.55 var(--sans);
-
-  &[open] {
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-
-  &::backdrop {
-    background: color-mix(in srgb, var(--bg-input) 35%, transparent);
-  }
-
-  @media (min-width: 600px) {
-    width: clamp(560px, calc(100% - 40px), 720px);
-    height: auto;
-    max-height: 90dvh;
-    border: 1px solid var(--edge-control);
-    border-radius: var(--radius-lg);
-  }
 }
 
 .readerHead {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   min-width: 0;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--edge-control);
 }
 
 .readerTitle {
@@ -446,17 +418,6 @@ button.prompt {
     outline: 2px solid var(--amber);
     outline-offset: 2px;
   }
-}
-
-.readerBody {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-height: 0;
-  padding: 16px;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 
 .readerSource {

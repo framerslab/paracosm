@@ -152,6 +152,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   const layout = layoutState;
 
   const [drillInActor, setDrillInActor] = useState<string | null>(null);
+  const closeDrillIn = useCallback(() => setDrillInActor(null), []);
   const drillInIndex = drillInActor ? state.actorIds.indexOf(drillInActor) : 0;
 
   const firstId = state.actorIds[0];
@@ -555,15 +556,15 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
       <RerunPanel enabled={state.isComplete && !state.isRunning && !(atEnd && verdict)} />
 
       {/* Drill-in surface for constellation / actor-table clicks. For
-          5+ actor runs the dock keeps the report open while the user
-          clicks around the SIM tab; for smaller runs the modal-style
-          overlay matches the existing UX. Renders nothing when
-          actorName is null. */}
+          5+ actor runs a dock beside the page with no focus trap; for
+          smaller runs a modal overlay. Both close by Escape, a press
+          outside and their Close key. Renders nothing when actorName
+          is null. */}
       <ActorDrillInModal
         actorName={drillInActor}
         actorIndex={drillInIndex >= 0 ? drillInIndex : 0}
         state={state}
-        onClose={() => setDrillInActor(null)}
+        onClose={closeDrillIn}
         mode={state.actorIds.length >= 5 ? 'dock' : 'modal'}
       />
     </div>

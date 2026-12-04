@@ -72,11 +72,10 @@
   textarea {
     resize: vertical;
     min-block-size: 8lh;
-  }
-
-  textarea:placeholder-shown {
-    background-image: repeating-linear-gradient(transparent 0 calc(1lh - var(--brief-rule)),
-      color-mix(in srgb, var(--edge-control) 24%, transparent) calc(1lh - var(--brief-rule)) 1lh);
+    // Each tile ends at the bottom of a writing line, after its glyphs.
+    background-image: linear-gradient(to bottom, transparent calc(100% - 1px),
+      color-mix(in srgb, var(--text-1) 3%, transparent) 0);
+    background-size: 100% 1lh;
     background-origin: content-box;
     background-attachment: local;
   }

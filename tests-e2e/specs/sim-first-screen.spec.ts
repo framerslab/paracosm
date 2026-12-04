@@ -1203,6 +1203,16 @@ screenTest('feature 14: one colony field, the key people, no ticks', async ({ pa
         await expect(popover).toContainText(people[0].department);
         await page.keyboard.press('Escape');
         await expect(popover).toHaveCount(0);
+        await expect(person).toBeFocused();
+        await person.press('Enter');
+        await expect(popover).toBeVisible();
+        await page.mouse.click(3, 3);
+        await expect(popover).toHaveCount(0);
+        await expect(person).toBeFocused();
+        await person.press('Enter');
+        await popover.getByRole('button', { name: 'Close drilldown' }).click();
+        await expect(popover).toHaveCount(0);
+        await expect(person).toBeFocused();
 
         // The panel is one stop: the arrow keys move between the people.
         await expect(colony.locator('[data-person][tabindex="0"]')).toHaveCount(1);
@@ -3593,13 +3603,9 @@ screenTest('feature 11: the card', async ({ page }) => {
         // The six lines are body text at 18 px, and Close a key a thumb can press.
         for (const line of await card.getByTestId('how-line').all()) expect((await styleOf(line)).size).toBe(18);
         const [cardBox, closeBox] = await Promise.all([box(card), box(howClose(page))]);
-        if (size === PHONE) {
-          expect(closeBox.height).toBeGreaterThanOrEqual(48);
-          expect(closeBox.width, 'Close goes across the sheet').toBeGreaterThanOrEqual(cardBox.width - 48);
-        } else {
-          expect(closeBox.height).toBeGreaterThanOrEqual(44);
-          expect(closeBox.width).toBeGreaterThanOrEqual(96);
-        }
+        expect(closeBox.height).toBeGreaterThanOrEqual(44);
+        expect(closeBox.x + closeBox.width / 2).toBeGreaterThan(cardBox.x + cardBox.width / 2);
+        expect(closeBox.y).toBeLessThanOrEqual(cardBox.y + 24);
         expect(await measureReadability(page, HOW_CARD)).toEqual([]);
         expect(await axeFindings(page, HOW_CARD)).toEqual([]);
         await picture(page, `how-it-works-${size.width}-${look}`);
@@ -3614,6 +3620,7 @@ screenTest('feature 11: the card', async ({ page }) => {
         }
         await expect(howCard(page)).toHaveCount(0);
         if (await page.getByRole('menu', { name: 'Sections' }).isVisible()) await page.keyboard.press('Escape');
+        await expect(key).toBeFocused();
       });
     }
   }
@@ -4166,16 +4173,17 @@ screenTest('feature 12: a scenario dropdown at the top of Run, with the scenario
         await expectNoSidewaysScroll(page, root);
         await picture(page, `run-scenario-dropdown-${size.width}-${look}`);
 
-        // Read the whole scenario opens the prompt's full text, and Escape gives the key its focus back.
+        // Read the whole scenario expands the prompt inside its picker.
         await readAll.click();
-        const reader = page.getByRole('dialog', { name: 'Mars Genesis', exact: true });
+        const reader = root.getByTestId('scenario-picker').getByTestId('scenario-reader');
+        await expect(page.getByRole('dialog')).toHaveCount(0);
         await expect(reader).toBeVisible();
         await expect(reader.getByTestId('scenario-reader-source')).toHaveText(FROM_FILE);
         await expect(reader.getByTestId('scenario-reader-text')).toHaveText(MARS_WORDS.tagline);
         expect((await styleOf(reader.getByTestId('scenario-reader-text'))).size).toBe(18);
-        expect((await box(reader.getByRole('button', { name: 'Close', exact: true }))).height).toBeGreaterThanOrEqual(44);
+        expect((await box(reader.getByRole('button', { name: 'Show less', exact: true }))).height).toBeGreaterThanOrEqual(44);
         await picture(page, `run-scenario-reader-${size.width}-${look}`);
-        await page.keyboard.press('Escape');
+        await reader.getByRole('button', { name: 'Show less', exact: true }).click();
         await expect(reader).toBeHidden();
         await expect(readAll).toBeFocused();
       });
@@ -4386,10 +4394,11 @@ screenTest('feature 12: the prompt is a compiled scenario’s brief, Yours follo
     // A scenario with the brief it was compiled from shows that brief, and the reader says so.
     await expect(promptText).toHaveText(DRAFT);
     await readAll.click();
-    const reader = page.getByRole('dialog', { name: 'Mars Genesis', exact: true });
+    const reader = root.getByTestId('scenario-picker').getByTestId('scenario-reader');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(reader.getByTestId('scenario-reader-source')).toHaveText(FROM_BRIEF);
     await expect(reader.getByTestId('scenario-reader-text')).toHaveText(DRAFT);
-    await page.keyboard.press('Escape');
+    await reader.getByRole('button', { name: 'Show less', exact: true }).click();
     await expect(reader).toBeHidden();
 
     // The bundled scenarios first, in their order, then the visitor's own under Yours, in theirs.

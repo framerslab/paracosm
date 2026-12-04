@@ -286,6 +286,11 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
   }, [navigateTab]);
 
   const [helpOpen, setHelpOpen] = useState(false);
+  const helpOpener = useRef<HTMLElement | null>(null);
+  const showHelp = (opener: HTMLElement) => {
+    helpOpener.current = opener;
+    setHelpOpen(true);
+  };
   const scenario = useScenarioContext();
   const scenarioLabels = useScenarioLabels();
   const [hoveredA, setHoveredA] = useState<string | null>(null);
@@ -552,6 +557,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
+  const summaryOpener = useRef<HTMLElement | null>(null);
   // Overflow reveal: collapses palette / STATS / Export / Settings
   // behind a single "⋯" toggle so the top strip defaults to
   // {mode pills + more + help}. Expanded state is not persisted —
@@ -794,7 +800,11 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
       else if (e.key === 'ArrowRight') { e.preventDefault(); handleStepForward(); }
       else if (e.key === 'End' && playhead) { e.preventDefault(); playhead.latest(); }
       else if (e.key === ' ' || e.key === 'Spacebar') { e.preventDefault(); handlePlayPause(); }
-      else if (e.key === '?' || (e.shiftKey && e.key === '/')) { e.preventDefault(); setHelpOpen(h => !h); }
+      else if (helpKey) {
+        e.preventDefault();
+        if (!helpOpen) helpOpener.current = target instanceof HTMLElement ? target : null;
+        setHelpOpen(!helpOpen);
+      }
       else if (e.key === 'Escape' && helpOpen) { e.preventDefault(); setHelpOpen(false); }
       else if (e.key === '1') { e.preventDefault(); setGridMode('living'); }
       else if (e.key === '2') { e.preventDefault(); setGridMode('mood'); }
@@ -1157,7 +1167,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
   const helpKey = (
     <button
       type="button"
-      onClick={() => setHelpOpen(true)}
+      onClick={event => showHelp(event.currentTarget)}
       aria-label="Open help overlay (shortcut: ?)"
       title="What do these colors / symbols / modes mean? (press ?)"
       className={styles.helpBtn}
@@ -1369,7 +1379,10 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
               </button>
               <button
                 type="button"
-                onClick={() => setSummaryOpen(true)}
+                onClick={event => {
+                  summaryOpener.current = event.currentTarget;
+                  setSummaryOpen(true);
+                }}
                 aria-label="Open run summary"
                 title="Run summary (cumulative totals)"
                 className={styles.toolBtn}
@@ -1677,7 +1690,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
           onSpeedChange={setSpeed}
           latest={narrow ? undefined : latestKey}
         />
-        <KeyLegend hints={legendHints} onShowAll={() => setHelpOpen(true)} />
+        <KeyLegend hints={legendHints} onShowAll={showHelp} />
         {/* Off-screen aria-live region announces turn deltas to
             screen readers without visual change. Only updates when
             the turn index changes. */}
@@ -1693,7 +1706,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
         </>}
         </div>
         {hasSnapshots && <>
-        <GridHelpOverlay open={helpOpen} onClose={() => setHelpOpen(false)} />
+        <GridHelpOverlay open={helpOpen} opener={helpOpener.current} onClose={() => setHelpOpen(false)} />
         <GridSettingsDrawer
           open={settingsOpen}
           settings={gridSettings}
@@ -1702,6 +1715,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
         />
         <RunSummaryDrawer
           open={summaryOpen}
+          opener={summaryOpener.current}
           onClose={() => setSummaryOpen(false)}
           snapsA={snapsA}
           snapsB={snapsB}

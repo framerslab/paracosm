@@ -1,5 +1,29 @@
 import { useEffect, useRef } from 'react';
 
+/** What a press can leave focused that the person meant to use. */
+const CONTROL = 'input, textarea, select, button, a[href], [contenteditable=""], [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Whether a press on `target` lands on a control that takes focus itself. An
+ * outside-press handler leaves such a press alone, so the control gets focus,
+ * and cancels any other press's default, so focus is not dropped on the page
+ * and the closing overlay hands it back to its opener.
+ */
+export function pressReachesControl(target: EventTarget | null): boolean {
+  return target instanceof Element && !!target.closest(`${CONTROL}, label`);
+}
+
+/**
+ * Returns focus to an overlay's opener when it closes. A press outside the
+ * overlay that put focus on another control (a field, a button, a link)
+ * keeps it there: the person is using that control now.
+ */
+export function returnFocus(opener: Element | null | undefined, overlay?: Element | null, focus?: FocusOptions): void {
+  const now = document.activeElement;
+  if (now instanceof HTMLElement && now !== document.body && !overlay?.contains(now) && now.matches(CONTROL)) return;
+  if (opener instanceof HTMLElement && opener.isConnected) opener.focus(focus);
+}
+
 /**
  * Traps keyboard focus inside a dialog while it is open. On activation
  * the first focusable descendant receives focus (or the container
@@ -13,14 +37,23 @@ import { useEffect, useRef } from 'react';
  *
  * @param active Whether the trap is currently engaged. Toggle with the
  *   dialog's open state.
+ * @param opener Explicit return target when opening the dialog moves focus
+ *   before the trap can record it, or when the press that opened it did not
+ *   focus the opener.
+ * @param options `holdTab: false` for a non-modal popover: it takes focus on
+ *   opening and returns it on closing, and Tab moves on past it.
  */
-export function useFocusTrap<T extends HTMLElement>(active: boolean) {
+export function useFocusTrap<T extends HTMLElement>(
+  active: boolean,
+  opener?: HTMLElement | null,
+  options: { holdTab?: boolean } = {},
+) {
+  const holdTab = options.holdTab ?? true;
   const containerRef = useRef<T | null>(null);
-  const previouslyFocusedRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!active) return;
-    previouslyFocusedRef.current = document.activeElement as HTMLElement | null;
+    const previouslyFocused = opener ?? document.activeElement;
     const container = containerRef.current;
     if (!container) return;
 
@@ -57,15 +90,12 @@ export function useFocusTrap<T extends HTMLElement>(active: boolean) {
       }
     };
 
-    container.addEventListener('keydown', onKey);
+    if (holdTab) container.addEventListener('keydown', onKey);
     return () => {
       container.removeEventListener('keydown', onKey);
-      const prev = previouslyFocusedRef.current;
-      if (prev && typeof prev.focus === 'function') {
-        prev.focus();
-      }
+      returnFocus(previouslyFocused, container);
     };
-  }, [active]);
+  }, [active, opener, holdTab]);
 
   return containerRef;
 }

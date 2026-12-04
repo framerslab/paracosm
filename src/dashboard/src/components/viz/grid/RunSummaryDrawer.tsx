@@ -1,11 +1,14 @@
 import { useEffect, useMemo, type CSSProperties } from 'react';
 import type { TurnSnapshot } from '../viz-types.js';
 import { useScenarioLabels } from '../../../hooks/useScenarioLabels.js';
+import { useFocusTrap } from '../../../hooks/useFocusTrap';
 import styles from './RunSummaryDrawer.module.scss';
 
 interface RunSummaryDrawerProps {
   open: boolean;
   onClose: () => void;
+  /** The key that opened it, where focus returns: a mouse press does not focus a button in every browser. */
+  opener?: HTMLElement | null;
   snapsA: TurnSnapshot[];
   snapsB: TurnSnapshot[];
   actorNameA: string;
@@ -71,7 +74,8 @@ function computeSide(snaps: TurnSnapshot[]): SideStats | null {
  * scenario finishes for quick comparison. Dismiss via Esc / backdrop.
  */
 export function RunSummaryDrawer(props: RunSummaryDrawerProps) {
-  const { open, onClose } = props;
+  const { open, onClose, opener } = props;
+  const dialogRef = useFocusTrap<HTMLDivElement>(open, opener);
   const labels = useScenarioLabels();
   useEffect(() => {
     if (!open) return;
@@ -140,7 +144,7 @@ export function RunSummaryDrawer(props: RunSummaryDrawerProps) {
       onClick={onClose}
       className={styles.backdrop}
     >
-      <div onClick={e => e.stopPropagation()} className={styles.dialog}>
+      <div ref={dialogRef} tabIndex={-1} onClick={e => e.stopPropagation()} className={styles.dialog}>
         <div className={styles.header}>
           <h2 className={styles.title}>
             Run Summary · {props.snapsA.length || props.snapsB.length} turns

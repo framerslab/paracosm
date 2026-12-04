@@ -1,0 +1,387 @@
+import { mkdir } from 'node:fs/promises';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { SERVERS, lookOf, routeScenario } from '../support/frame.js';
+
+const library = 'http://127.0.0.1:3460';
+const viz = 'http://127.0.0.1:3466';
+const phase = process.env.SIM_POLISH_CAPTURE;
+test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'Uses the dashboard and saved run fixtures.');
+
+async function dismissEachWay(page: Page, opener: Locator, dialog: Locator, closeName: string | RegExp, keyboardOpen = false) {
+  for (const way of ['Escape', 'outside', 'close']) {
+    await test.step(`dismiss ${closeName} with ${way}`, async () => {
+      if (keyboardOpen && way === 'Escape') await opener.press('Enter');
+      else await opener.click();
+      await expect(dialog).toBeVisible();
+      const close = dialog.getByRole('button', { name: closeName, exact: typeof closeName === 'string' });
+      await expect(close).toBeVisible();
+      if (way === 'Escape') await page.keyboard.press('Escape');
+      if (way === 'outside') await page.mouse.click(3, 3);
+      if (way === 'close') await close.click();
+      await expect(dialog).toBeHidden();
+      await expect(opener).toBeFocused();
+    });
+  }
+}
+
+async function measureRule(field: Locator) {
+  return field.evaluate(element => {
+    const css = getComputedStyle(element);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+    const paint = (color: string) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+    };
+    const luminance = () => {
+      const channels = ctx.getImageData(0, 0, 1, 1).data;
+      return [0.2126, 0.7152, 0.0722].reduce((sum, weight, index) => {
+        const value = channels[index] / 255;
+        return sum + weight * (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+      }, 0);
+    };
+    const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    const colors = css.backgroundImage.match(/(?:rgba?|color)\([^)]*\)/g);
+    paint(css.backgroundColor);
+    const ground = luminance();
+    if (colors) paint(colors[colors.length - 1]);
+    const rule = ratio(ground, luminance());
+    paint(css.backgroundColor);
+    paint(css.color);
+    return {
+      rule,
+      text: ratio(ground, luminance()),
+      line: parseFloat(css.lineHeight),
+      period: parseFloat(css.backgroundSize.split(' ')[1]),
+      origin: css.backgroundOrigin,
+    };
+  });
+}
+
+async function replays(page: Page) {
+  const response = await page.request.get(viz + '/sessions');
+  expect(response.ok()).toBe(true);
+  const { sessions } = await response.json() as { sessions: { id: string }[] };
+  expect(sessions.length).toBeGreaterThan(1);
+  return sessions.map(session => viz + '/sim?tab=sim&replay=' + encodeURIComponent(session.id));
+}
+
+for (const width of [390, 1440]) {
+  for (const look of ['light', 'dark'] as const) {
+    test.describe(`${width}px in ${look}`, () => {
+      test.beforeEach(async ({ page, context }) => {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await context.addInitScript(theme => localStorage.setItem('paracosm-theme', theme), look);
+      });
+
+      test('Brief rules follow the writing lines and stay faint', async ({ page }) => {
+        test.skip(!!phase);
+        await page.goto(SERVERS.dashboard + '/sim');
+        const field = page.getByRole('textbox', { name: 'Brief', exact: true });
+        await expect(field).toBeVisible();
+        expect((await lookOf(page)).light).toBe(look === 'light');
+        for (const value of ['', 'The ferry stops.\nThe council meets.']) {
+          await field.fill(value);
+          const ink = await measureRule(field);
+          expect(ink.origin).toBe('content-box');
+          expect(ink.period).toBeCloseTo(ink.line, 1);
+          expect(ink.rule).toBeGreaterThan(1);
+          expect(ink.rule).toBeLessThan(1.16);
+          expect(ink.text).toBeGreaterThanOrEqual(12);
+        }
+      });
+
+      test('replay details minimize, reopen and close for just one replay', async ({ page }) => {
+        test.skip(!!phase);
+        const [first, second] = await replays(page);
+        await page.goto(first);
+        const banner = page.getByRole('status').filter({ hasText: /^Watching a saved run/ });
+        const chip = page.getByRole('button', { name: 'Show replay banner' });
+        const leave = page.getByRole('button', { name: 'Leave the replay', exact: true });
+        await expect(banner).toBeVisible();
+        await page.getByRole('button', { name: 'Minimize replay banner' }).click();
+        await expect(banner).toBeHidden();
+        await expect(chip).toBeFocused();
+        await expect(leave).toBeVisible();
+        await chip.click();
+        await expect(banner).toBeVisible();
+        await page.getByRole('button', { name: 'Close replay banner' }).press('Enter');
+        await expect(banner).toBeHidden();
+        await expect(chip).toBeHidden();
+        await expect(leave).toBeFocused();
+        await expect(page).toHaveURL(first);
+        const replayRequested = page.waitForResponse(response => response.url().endsWith('/replay') && response.ok());
+        await page.reload();
+        await replayRequested;
+        await expect(banner).toBeHidden();
+        await leave.click();
+        await expect(page).toHaveURL(url => !url.searchParams.has('replay'));
+        await page.goto(second);
+        await expect(banner).toBeVisible();
+      });
+
+      test('Run overlays dismiss three ways and return focus', async ({ page }) => {
+        test.skip(!!phase);
+        await page.goto(SERVERS.dashboard + '/sim');
+        const prompt = page.getByRole('button', { name: 'See the full prompt', exact: true }).first();
+        await dismissEachWay(page, prompt, page.getByRole('dialog', { name: /full prompt$/ }), 'Close');
+        await prompt.focus();
+        const shortcuts = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+        for (const way of ['Escape', 'outside', 'close']) {
+          await page.keyboard.press('?');
+          await expect(shortcuts).toBeVisible();
+          if (way === 'Escape') await page.keyboard.press('Escape');
+          if (way === 'outside') await page.mouse.click(3, 3);
+          if (way === 'close') await shortcuts.getByRole('button', { name: 'Close shortcuts' }).click();
+          await expect(shortcuts).toBeHidden();
+          await expect(prompt).toBeFocused();
+        }
+      });
+
+      test('Library overlays dismiss three ways and return focus', async ({ page }) => {
+        test.skip(!!phase);
+        await page.goto(library + '/sim?tab=library');
+        const filter = page.getByRole('button', { name: '+ Filter', exact: true });
+        await dismissEachWay(page, filter, page.getByRole('dialog', { name: 'Add filter' }), 'Close');
+        const runId = await page.locator('[data-run-id]').first().getAttribute('data-run-id');
+        expect(runId).toBeTruthy();
+        const run = page.locator(`[data-run-id="${runId}"]`).getByRole('button', { name: 'Open', exact: true });
+        await dismissEachWay(page, run, page.getByRole('dialog', { name: 'Run detail' }), 'Close detail', true);
+      });
+
+      test('Viz overlays dismiss three ways and return focus', async ({ page }) => {
+        test.skip(!!phase);
+        test.setTimeout(100_000);
+        const [first] = await replays(page);
+        await page.goto(first.replace('tab=sim', 'tab=viz'));
+        if (width === 1440) {
+          const legend = page.getByRole('button', { name: 'Show full legend' });
+          await dismissEachWay(page, legend, page.getByRole('dialog', { name: 'What you’re looking at' }), 'Close legend');
+        }
+        // On a phone the Help dialog presents the legend.
+        await page.getByRole('button', { name: /^Show (advanced|more) tools/ }).click();
+        for (const [key, title, close] of [
+          [/^Open help overlay/, 'Grid viz help', 'Close help'],
+          ['Open grid settings', 'Grid viz settings', 'Close settings'],
+          ['Open run summary', 'Run summary', 'Close run summary'],
+        ] as const) {
+          await dismissEachWay(page, page.getByRole('button', { name: key }), page.getByRole('dialog', { name: title }), close);
+        }
+        const roster = page.getByRole('dialog', { name: / roster$/ });
+        const rosterKey = page.getByRole('button', { name: 'Open roster' }).first();
+        await dismissEachWay(page, rosterKey, roster, 'Close roster');
+        if (width === 390) {
+          await rosterKey.click();
+          await expect(roster.getByRole('button', { name: 'Close roster' })).toBeInViewport({ ratio: 1 });
+          await roster.getByRole('button', { name: 'Close roster' }).click({ timeout: 5_000 });
+          await expect(roster).toBeHidden();
+          await expect(rosterKey).toBeFocused();
+        }
+      });
+
+      test('scenario details and load confirmation dismiss three ways', async ({ page }) => {
+        test.skip(!!phase);
+        await routeScenario(page, scenario => {
+          delete scenario.labels.tagline;
+          delete scenario.labels.summary;
+          return scenario;
+        });
+        await page.route('**/scenarios', async route => {
+          const response = await route.fetch();
+          const body = await response.json();
+          await route.fulfill({ response, json: { ...body, scenarios: body.scenarios.map((scenario: { id: string }) =>
+            scenario.id === 'mars-genesis' ? { ...scenario, source: 'compiled', seedText: null, summary: undefined } : scenario) } });
+        });
+        await page.goto(SERVERS.dashboard + '/sim');
+        const details = page.getByTestId('scenario-details');
+        await dismissEachWay(page, details, page.getByRole('dialog', { name: 'Scenario detail: Mars Genesis' }),
+          'Close scenario detail');
+
+        // A direct load link has no opener in the document.
+        const confirmation = page.getByRole('dialog', { name: 'Load a run from another site?' });
+        const link = SERVERS.dashboard + '/sim?load=' + encodeURIComponent('https://runs.example.test/recording.json');
+        for (const way of ['Escape', 'outside', 'close']) {
+          await page.goto(link);
+          await expect(confirmation).toBeVisible();
+          if (way === 'Escape') await page.keyboard.press('Escape');
+          if (way === 'outside') await page.mouse.click(3, 3);
+          if (way === 'close') await confirmation.getByRole('button', { name: 'Close load confirmation' }).click();
+          await expect(confirmation).toBeHidden();
+        }
+      });
+
+      test('the recorded run cost breakdown dismisses three ways', async ({ page }) => {
+        test.skip(!!phase);
+        // The hosted replay fixture includes a recorded visitor-funded run.
+        const origin = 'http://127.0.0.1:3473';
+        const response = await page.request.get(origin + '/sessions');
+        expect(response.ok()).toBe(true);
+        const { sessions } = await response.json() as { sessions: { id: string }[] };
+        let recordedRun: string | undefined;
+        for (const { id } of sessions) {
+          const replay = await page.request.get(origin + '/sessions/' + encodeURIComponent(id) + '/replay');
+          expect(replay.ok()).toBe(true);
+          const opening = (await replay.text()).split('\n\n').find(frame => /^event: active_scenario$/m.test(frame));
+          const data = opening && /^data: (.+)$/m.exec(opening)?.[1];
+          if (data && JSON.parse(data).payer === 'own') {
+            recordedRun = id;
+            break;
+          }
+        }
+        expect(recordedRun, 'the replay fixture contains a run with recorded usage').toBeDefined();
+        await page.goto(origin + '/sim?tab=reports&replay=' + encodeURIComponent(recordedRun!));
+        await dismissEachWay(page, page.getByRole('button', { name: /Per-stage breakdown/ }),
+          page.getByRole('dialog', { name: 'Cost breakdown' }), 'Close cost breakdown');
+      });
+
+      test('toolbox and actor picker dismiss three ways and return focus', async ({ page }) => {
+        test.skip(!!phase);
+        const response = await page.request.get(SERVERS.replay + '/sessions');
+        expect(response.ok()).toBe(true);
+        const { sessions } = await response.json() as { sessions: { id: string }[] };
+        await page.goto(SERVERS.replay + '/sim?tab=sim&replay=' + encodeURIComponent(sessions[0].id));
+        const key = page.getByRole('button', { name: /^Open Forged Toolbox/ });
+        const toolbox = page.getByRole('dialog', { name: /^Forged toolbox, \d+ tools?$/ });
+        await dismissEachWay(page, key, toolbox, 'Close the toolbox');
+        await key.click();
+        await dismissEachWay(page, toolbox.getByRole('button', { name: /^Actors: / }),
+          page.getByRole('dialog', { name: 'Choose actors' }), 'Close');
+        await expect(toolbox).toBeVisible();
+        const openGroups = toolbox.getByRole('button', { name: 'Open all groups', exact: true });
+        if (await openGroups.isVisible() && await openGroups.isEnabled()) await openGroups.click();
+        const row = toolbox.locator('[data-tool-row]').first().getByRole('button');
+        await dismissEachWay(page, row, page.getByRole('dialog', { name: /forged tool \d+$/ }), 'Close the trace');
+      });
+
+      test('a text selection released outside the full prompt keeps it open', async ({ page }) => {
+        test.skip(!!phase || look === 'dark');
+        await page.goto(SERVERS.dashboard + '/sim');
+        const prompt = page.getByRole('button', { name: 'See the full prompt', exact: true }).first();
+        await prompt.click();
+        const dialog = page.getByRole('dialog', { name: /full prompt$/ });
+        await expect(dialog).toBeVisible();
+        // The press starts on the prompt's words and the release lands on the backdrop.
+        const words = (await dialog.locator('p[data-text="body"]').first().boundingBox())!;
+        await page.mouse.move(words.x + 4, words.y + words.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(3, 3, { steps: 5 });
+        await page.mouse.up();
+        await expect(dialog).toBeVisible();
+        await page.mouse.click(3, 3);
+        await expect(dialog).toBeHidden();
+        await expect(prompt).toBeFocused();
+      });
+
+      test('controls pressed outside How it works keep the focus', async ({ page }) => {
+        test.skip(!!phase || width !== 1440 || look === 'dark');
+        await page.goto(library + '/sim?tab=library&view=table');
+        const field = page.getByRole('textbox', { name: 'Search runs' });
+        const table = page.getByRole('region', { name: 'Runs table' });
+        await expect(table).toBeVisible();
+        const more = page.getByRole('navigation', { name: 'Sections' }).getByRole('button')
+          .filter({ has: page.locator('[data-more-label]') });
+        const menuItem = page.getByRole('menu', { name: 'Sections', exact: true })
+          .getByRole('menuitem', { name: 'How it works', exact: true });
+        const card = page.getByTestId('how-it-works-card');
+
+        // Both targets extend left of the card. Press there, including on a
+        // table header whose focusable ancestor is the scrolling region.
+        for (const [target, focus] of [[table.getByRole('columnheader', { name: 'Scenario' }), table], [field, field]]) {
+          await more.click();
+          await menuItem.click();
+          await expect(card).toBeVisible();
+          await target.click({ position: { x: 12, y: 8 } });
+          await expect(card).toBeHidden();
+          await expect(focus).toBeFocused();
+        }
+        await page.keyboard.type('Mars');
+        await expect(field).toHaveValue('Mars');
+      });
+
+      test('the filter popover lets Tab move on to the library', async ({ page }) => {
+        test.skip(!!phase || look === 'dark');
+        await page.goto(library + '/sim?tab=library');
+        await page.getByRole('button', { name: '+ Filter', exact: true }).click();
+        const popover = page.getByRole('dialog', { name: 'Add filter' });
+        await expect(popover).toBeVisible();
+        // Not modal: Tab from its last option leaves it instead of wrapping to Close.
+        await popover.getByRole('button').last().focus();
+        await page.keyboard.press('Tab');
+        await expect(popover.getByRole('button', { name: 'Close', exact: true })).not.toBeFocused();
+        expect(await popover.evaluate(node => node.contains(document.activeElement))).toBe(false);
+      });
+
+      test('viz overlays keep focus right after a press elsewhere', async ({ page }) => {
+        test.skip(!!phase || look === 'dark');
+        test.setTimeout(100_000);
+        const [first] = await replays(page);
+        await page.goto(first.replace('tab=sim', 'tab=viz'));
+        if (width === 1440) {
+          await page.getByRole('button', { name: 'Show full legend' }).click();
+          const legend = page.getByRole('dialog', { name: 'What you’re looking at' });
+          await expect(legend).toBeVisible();
+          const search = page.getByRole('textbox', { name: /by name, department, role, or mood$/ }).first();
+          await search.click();
+          await expect(legend).toBeHidden();
+          await expect(search).toBeFocused();
+        }
+
+        // A browser that does not focus a button on a mouse press leaves focus where it was.
+        await page.getByRole('button', { name: /^Show (advanced|more) tools/ }).click();
+        const stats = page.getByRole('button', { name: 'Open run summary' });
+        const summary = page.getByRole('dialog', { name: 'Run summary' });
+        await stats.dispatchEvent('click');
+        await expect(summary).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(summary).toBeHidden();
+        await expect(stats).toBeFocused();
+
+        // A roster row opens the drilldown: the roster gives way and the drilldown takes the focus.
+        const rosterKey = page.getByRole('button', { name: 'Open roster' }).first();
+        await rosterKey.click();
+        const roster = page.getByRole('dialog', { name: / roster$/ });
+        await expect(roster).toBeVisible();
+        await roster.locator('button[title*=" · "]').first().press('Enter');
+        const drilldown = page.getByRole('dialog', { name: / drilldown$/ });
+        await expect(drilldown).toBeVisible();
+        await expect(roster).toBeHidden();
+        await expect(drilldown.getByRole('button', { name: 'Close drilldown' })).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(drilldown).toBeHidden();
+        await expect(rosterKey).toBeFocused();
+
+        if (width === 1440) {
+          await rosterKey.click();
+          await roster.locator('button[title*=" · "]').first().press('Enter');
+          await expect(drilldown).toBeVisible();
+          const search = page.getByRole('textbox', { name: /by name, department, role, or mood$/ }).first();
+          await search.click();
+          await expect(drilldown).toBeHidden();
+          await expect(search).toBeFocused();
+          await page.keyboard.type('Aria');
+          await expect(search).toHaveValue('Aria');
+        }
+      });
+
+      test('capture Brief, scenario and replay', async ({ page }) => {
+        test.skip(!phase);
+        const output = 'test-pictures/sim-polish';
+        await mkdir(output, { recursive: true });
+        await page.goto(SERVERS.dashboard + '/sim');
+        const field = page.getByRole('textbox', { name: 'Brief', exact: true });
+        await field.scrollIntoViewIfNeeded();
+        await page.screenshot({ path: `${output}/${phase}-${width}-${look}-brief.png` });
+        await page.getByTestId('scenario-read-all').click();
+        await expect(page.getByTestId('scenario-reader')).toBeVisible();
+        await page.getByTestId('scenario-reader').scrollIntoViewIfNeeded();
+        await page.screenshot({ path: `${output}/${phase}-${width}-${look}-scenario.png` });
+        const [first] = await replays(page);
+        await page.goto(first);
+        await expect(page.getByRole('status').filter({ hasText: /^Watching a saved run/ })).toBeVisible();
+        await page.screenshot({ path: `${output}/${phase}-${width}-${look}-replay.png` });
+      });
+    });
+  }
+}

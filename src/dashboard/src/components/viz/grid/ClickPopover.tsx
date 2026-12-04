@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties } from 'react';
 import type { CellSnapshot, TurnSnapshot } from '../viz-types.js';
 import { HexacoRadar } from '../HexacoRadar.js';
+import { pressReachesControl } from '../../../hooks/useFocusTrap.js';
 import { useMediaQuery, PHONE_QUERY } from './useMediaQuery.js';
 import styles from './ClickPopover.module.scss';
 
@@ -11,6 +12,8 @@ export interface ClickPopoverPayload {
   /** Anchor coordinates in overlay-canvas pixel space. */
   x: number;
   y: number;
+  /** Moves focus to the Close key on opening, for a drilldown opened from a list that closes. */
+  focus?: boolean;
 }
 
 interface ClickPopoverProps {
@@ -22,7 +25,7 @@ interface ClickPopoverProps {
   sideColor: string;
   hexacoById?: Map<string, HexacoShape>;
   snapshots?: TurnSnapshot[];
-  onClose: () => void;
+  onClose: (restoreOpener?: boolean) => void;
   onOpenChat?: (name: string) => void;
 }
 
@@ -64,6 +67,12 @@ export function ClickPopover(props: ClickPopoverProps) {
     onOpenChat,
   } = props;
   const headerRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (payload?.focus) closeRef.current?.focus({ preventScroll: true });
+  }, [payload]);
 
   // In the Viz panel a drilldown can open from a spotlight below the grid,
   // with the grid scrolled above the view at any screen height: the header,
@@ -83,8 +92,19 @@ export function ClickPopover(props: ClickPopoverProps) {
         onClose();
       }
     };
+    const outside = (event: MouseEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node) || panelRef.current?.contains(target)) return;
+      const restoreOpener = !pressReachesControl(target);
+      if (restoreOpener) event.preventDefault();
+      onClose(restoreOpener);
+    };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    document.addEventListener('mousedown', outside);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', outside);
+    };
   }, [payload, onClose]);
 
   const hexaco = useMemo(() => {
@@ -155,8 +175,9 @@ export function ClickPopover(props: ClickPopoverProps) {
 
   return (
     <>
-      <div onClick={onClose} className={styles.backdrop} />
+      <div onClick={() => onClose()} className={styles.backdrop} />
       <div
+        ref={panelRef}
         role="dialog"
         aria-label={`${cell.name} drilldown`}
         className={styles.popover}
@@ -173,8 +194,9 @@ export function ClickPopover(props: ClickPopoverProps) {
             </div>
           </div>
           <button
+            ref={closeRef}
             type="button"
-            onClick={onClose}
+            onClick={() => onClose()}
             aria-label="Close drilldown"
             className={styles.closeBtn}
           >

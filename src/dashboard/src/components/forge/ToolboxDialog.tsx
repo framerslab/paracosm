@@ -127,7 +127,11 @@ export function ToolboxDialog({ covered, onClose }: ToolboxDialogProps) {
   return (
     <div
       className={keys.backdrop}
-      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      onMouseDown={(e) => {
+        if (e.target !== e.currentTarget || e.currentTarget.querySelector('[data-actor-picker]')) return;
+        e.preventDefault();
+        onClose();
+      }}
     >
       <div
         ref={dialogRef}

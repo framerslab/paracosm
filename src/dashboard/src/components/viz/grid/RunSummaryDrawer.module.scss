@@ -42,6 +42,9 @@
 }
 
 .closeBtn {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  flex-shrink: 0;
   width: 26px;
   height: 26px;
   background: transparent;

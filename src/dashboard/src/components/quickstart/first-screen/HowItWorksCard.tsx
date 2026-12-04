@@ -38,6 +38,7 @@ import { useScenarioContext, useScenarioReady } from '../../../App';
 import { effectiveBatch, readLaunchSettings, safeLocalStorage } from './effectiveLaunch';
 import { useServerFacts } from './useServerFacts';
 import { useRunTurns } from './runTurns';
+import { returnFocus } from '../../../hooks/useFocusTrap';
 import {
   CLOSE,
   DRAWING_ALT,
@@ -238,7 +239,8 @@ export function HowItWorksCard({ open, onClose, anchor }: HowItWorksCardProps) {
     return () => document.removeEventListener('keydown', onKey);
   }, [open, closeToKey]);
 
-  // As a panel, a press outside it closes it. The press is left alone, so it reaches the page.
+  // As a panel, a press outside it closes it. The press is left alone, so it reaches the page:
+  // focus stays on a control it pressed, and otherwise returns to the header's key.
   useEffect(() => {
     if (!open || sheet) return undefined;
     const onPress = (e: MouseEvent) => {
@@ -246,6 +248,7 @@ export function HowItWorksCard({ open, onClose, anchor }: HowItWorksCardProps) {
       if (!target) return;
       if (cardRef.current?.contains(target) || anchor.current?.contains(target)) return;
       onClose();
+      returnFocus(anchor.current, cardRef.current, { preventScroll: true });
     };
     document.addEventListener('click', onPress, true);
     return () => document.removeEventListener('click', onPress, true);
@@ -263,13 +266,13 @@ export function HowItWorksCard({ open, onClose, anchor }: HowItWorksCardProps) {
   /** As a sheet, Tab and Shift+Tab stay inside it. */
   const holdFocus = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'Tab') return;
-    const first = bodyRef.current;
-    const last = closeRef.current;
+    const first = closeRef.current;
+    const last = bodyRef.current;
     const card = cardRef.current;
     if (!first || !last || !card) return;
     const active = document.activeElement;
     if (e.shiftKey) {
-      if (active === first || !card.contains(active)) {
+      if (active === titleRef.current || active === first || !card.contains(active)) {
         e.preventDefault();
         last.focus();
       }
@@ -301,9 +304,14 @@ export function HowItWorksCard({ open, onClose, anchor }: HowItWorksCardProps) {
         style={{ '--card-top': `${place.top}px`, '--sheet-bottom': `${place.bottom}px` } as CSSProperties}
         onKeyDown={modal ? holdFocus : undefined}
       >
+        <header className={styles.head}>
+          <h2 id={titleId} ref={titleRef} tabIndex={-1} className={styles.title} data-text="heading">{HOW_IT_WORKS}</h2>
+          <button ref={closeRef} type="button" className={styles.close} onClick={closeToKey} data-testid="how-it-works-close">
+            {CLOSE}
+          </button>
+        </header>
         {/* The words scroll inside the card's own height; a keyboard reaches them to scroll. */}
         <div ref={bodyRef} className={styles.body} role="group" aria-labelledby={titleId} tabIndex={0} data-testid="how-it-works-body">
-          <h2 id={titleId} ref={titleRef} tabIndex={-1} className={styles.title} data-text="heading">{HOW_IT_WORKS}</h2>
           <ol className={styles.lines}>
             {lines.map((line, i) => {
               const drawing = DRAWINGS[i];
@@ -317,11 +325,6 @@ export function HowItWorksCard({ open, onClose, anchor }: HowItWorksCardProps) {
               );
             })}
           </ol>
-        </div>
-        <div className={styles.foot}>
-          <button ref={closeRef} type="button" className={styles.close} onClick={closeToKey} data-testid="how-it-works-close">
-            {CLOSE}
-          </button>
         </div>
       </div>
     </>,
