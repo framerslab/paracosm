@@ -853,7 +853,7 @@ test.describe('the consent bar on the hosted demo', () => {
   test('the Analytics choices control is on the dashboard page when its script does not load, with text of 14 px or more and a 44 px target on a phone', async ({ browser }) => {
     const { context, page } = await open(browser, 'shell-control', { viewport: { width: 390, height: 844 } });
     try {
-      for (const pathname of PAGES) {
+      for (const pathname of [...PAGES, '/about', '/faq', '/contact']) {
         await page.goto(pathname);
         const control = page.getByRole('button', { name: 'Analytics choices', exact: true });
         await expect(control, pathname).toBeVisible();
@@ -1257,21 +1257,23 @@ test.describe('the consent bar on the hosted demo', () => {
   });
 });
 
-for (const purpose of ['count', 'measure', 'reject', 'gpc', 'dnt'] as const) {
+for (const purpose of ['count', 'measure', 'record', 'reject', 'gpc', 'dnt'] as const) {
   test(`small pages keep error and mail addresses out of analytics with ${purpose}`, async ({ browser }) => {
     const extraHTTPHeaders: Record<string, string> = purpose === 'gpc' ? { 'Sec-GPC': '1' } : purpose === 'dnt' ? { DNT: '1' } : {};
     const { page, context, watch, agent } = await open(browser, `small-pages-${purpose}`, { extraHTTPHeaders });
     try {
-      if (purpose === 'measure' || purpose === 'reject') {
+      if (purpose === 'measure' || purpose === 'record' || purpose === 'reject') {
         await context.addInitScript(() => {
           if (!localStorage.getItem('analytics_consent_purposes')) localStorage.setItem('plausible_ignore', 'true');
         });
       }
       const missing = '/no-such-folio?find=private-person';
       await page.goto('/about');
-      if (purpose === 'count' || purpose === 'measure') {
+      if (purpose === 'count' || purpose === 'measure' || purpose === 'record') {
         const vendor = purpose === 'measure' ? page.waitForRequest(request =>
-          request.url().startsWith('https://us-assets.i.posthog.com/static/array.js')) : undefined;
+          request.url().startsWith('https://us-assets.i.posthog.com/static/array.js'))
+          : purpose === 'record' ? page.waitForRequest(request => request.url().startsWith('https://www.clarity.ms/tag/'))
+          : undefined;
         await keys(page)[1].click();
         await choosePurposes(page, [purpose]);
         if (vendor) await vendor;

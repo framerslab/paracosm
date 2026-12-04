@@ -284,7 +284,7 @@ for (const viewport of [{ width: 320, height: 844 }, ...VIEWPORTS]) {
           expect(await menu.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
           await page.keyboard.press('Escape');
           await expect(more).toBeFocused();
-          expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+          expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), new URL(path, BASE).pathname).toBeLessThanOrEqual(1);
 
           const foot = page.getByRole('navigation', { name: 'Footer', exact: true });
           await expect(foot.getByRole('link', { name: 'Privacy', exact: true })).toHaveAttribute('href', '/#privacy');
@@ -329,5 +329,19 @@ test('the missing and unsubscribe pages keep navigation and legal links when scr
     }
   } finally {
     await context.close();
+  }
+});
+
+test('missing resources use a plain response and missing documents carry the frame', async ({ request }) => {
+  for (const path of ['/no-such-small-page', '/docs/no-such-page.html']) {
+    const asset = await request.get(BASE + path, { headers: { Accept: '*/*' } });
+    expect(asset.status()).toBe(404);
+    expect(asset.headers()['content-type']).toMatch(/^text\/plain/);
+    expect(await asset.text()).toBe('Not found');
+
+    const document = await request.get(BASE + path, { headers: { Accept: 'text/html' } });
+    expect(document.status()).toBe(404);
+    expect(document.headers()['content-type']).toMatch(/^text\/html/);
+    expect(await document.text()).toContain('Go to the home page');
   }
 });
