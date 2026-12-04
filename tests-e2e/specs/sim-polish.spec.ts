@@ -146,8 +146,11 @@ for (const width of [390, 1440]) {
         test.setTimeout(100_000);
         const [first] = await replays(page);
         await page.goto(first.replace('tab=sim', 'tab=viz'));
-        const legend = page.getByRole('button', { name: 'Show full legend' });
-        await dismissEachWay(page, legend, page.getByRole('dialog', { name: 'What you’re looking at' }), 'Close legend');
+        if (width === 1440) {
+          const legend = page.getByRole('button', { name: 'Show full legend' });
+          await dismissEachWay(page, legend, page.getByRole('dialog', { name: 'What you’re looking at' }), 'Close legend');
+        }
+        // On a phone the Help dialog presents the legend.
         await page.getByRole('button', { name: /^Show (advanced|more) tools/ }).click();
         for (const [key, title, close] of [
           [/^Open help overlay/, 'Grid viz help', 'Close help'],

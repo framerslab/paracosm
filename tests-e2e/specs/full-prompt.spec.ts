@@ -669,7 +669,7 @@ for (const look of ['light', 'dark'] as const) {
       const size = (await panel.boundingBox())!;
       const nav = panel.getByRole('navigation');
       if (width < 600) {
-        expect(size).toMatchObject({ x: 0, y: 0, width, height: 844 });
+        expect(size).toMatchObject({ x: 0, y: 8, width, height: 828 });
         for (const heading of await panel.getByRole('heading', { level: 3 }).all()) await expectTarget(heading.getByRole('button'), 44, 48);
       } else {
         expect(size.height).toBeLessThanOrEqual(844 * 0.9 + 1);
