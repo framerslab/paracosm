@@ -58,8 +58,11 @@
     "assets/diagrams/",
     "assets/demo/e2e-atlas-8-poster.jpg",
     "assets/demo/e2e-2026-12-03-poster.jpg",
+    "assets/demo/calm-2026-12-03-poster.jpg",
     "assets/demo/e2e-2026-12-03.vtt",
+    "assets/demo/calm-2026-12-03.vtt",
     "assets/demo/e2e-2026-12-03-chapters.vtt",
+    "assets/demo/calm-2026-12-03-chapters.vtt",
     "README.md",
     "LICENSE"
   ],
@@ -96,7 +99,7 @@
     "leader:b": "npx tsx src/cli/run-b.ts"
   },
   "dependencies": {
-    "@framers/agentos": "^0.21.5",
+    "@framers/agentos": "^0.21.6",
     "@framers/agentos-ext-web-search": "1.5.1",
     "@framers/sql-storage-adapter": "^0.9.7",
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",

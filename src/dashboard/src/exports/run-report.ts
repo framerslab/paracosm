@@ -14,7 +14,8 @@ export const exportProvenance = (existing?: RunProvenance | null, verdict?: Reco
 /** The report's one AI line under its title, written only when a passage is model-written. */
 const reportNotice = 'Written by AI models in a Paracosm simulation.';
 
-interface Passage {
+/** A passage and its recorded authorship. */
+export interface Passage {
   heading: string;
   text: string;
   authored: boolean;
@@ -95,23 +96,22 @@ function escapeHtml(value: string): string {
 }
 
 export function makeRunReportHtml(artifact: RunArtifact, verdict?: Record<string, unknown> | null): string {
-  const report = projectReport(artifact, verdict);
+  return makeReportHtml(projectReport(artifact, verdict));
+}
+
+/** Serialize a report from its reader-facing passages. */
+export function makeReportHtml(report: { title: string; passages: Passage[]; provenance: RunProvenance }): string {
   const title = escapeHtml(report.title);
+  // A passage holds a heading, a text or both; an empty one draws no tag.
   const sections = report.passages.map(({ heading, text, authored }) =>
-    `<section><h2>${escapeHtml(heading)}</h2><p${authored ? ' data-ai-generated="true"' : ''}>${escapeHtml(text)}</p></section>`,
+    `<section>${heading ? `<h2>${escapeHtml(heading)}</h2>` : ''}${text ? `<p${authored ? ' data-ai-generated="true"' : ''}>${escapeHtml(text)}</p>` : ''}</section>`,
   );
   const embedded = JSON.stringify({ provenance: report.provenance }).replaceAll('<', '\\u003c');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title><meta name="ai-generated-content" content="partial"><script type="application/json" id="paracosm-provenance">${embedded}</script></head><body><main><h1>${title}</h1>${hasAiPassage(report.passages) ? `<p>${reportNotice}</p>` : ''}${sections.join('')}</main></body></html>`;
 }
 
 export async function makeRunReportPdf(artifact: RunArtifact, verdict?: Record<string, unknown> | null): Promise<Uint8Array<ArrayBuffer>> {
-  const { PDFDocument, PDFName, StandardFonts } = await import('pdf-lib');
-  const doc = await PDFDocument.create();
-  const font = await doc.embedFont(StandardFonts.Helvetica);
   const report = projectReport(artifact, verdict);
-  const encoder = new TextEncoder();
-  const xml = doc.context.stream(encoder.encode(makeProvenanceXmp(report.provenance)), { Type: 'Metadata', Subtype: 'XML' });
-  doc.catalog.set(PDFName.of('Metadata'), doc.context.register(xml));
   const attachment = {
     metadata: artifact.metadata,
     provenance: report.provenance,
@@ -132,6 +132,19 @@ export async function makeRunReportPdf(artifact: RunArtifact, verdict?: Record<s
         detail: { recommendedActions: detail?.recommendedActions, risks: detail?.risks } };
     }),
   };
+  return makeReportPdf(report, attachment);
+}
+
+/** Render printable passages with a provenance attachment. */
+export async function makeReportPdf(report: { title: string; passages: Passage[]; provenance: RunProvenance }, attachment: unknown = {
+  provenance: report.provenance, passages: report.passages,
+}): Promise<Uint8Array<ArrayBuffer>> {
+  const { PDFDocument, PDFName, StandardFonts } = await import('pdf-lib');
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const encoder = new TextEncoder();
+  const xml = doc.context.stream(encoder.encode(makeProvenanceXmp(report.provenance)), { Type: 'Metadata', Subtype: 'XML' });
+  doc.catalog.set(PDFName.of('Metadata'), doc.context.register(xml));
   await doc.attach(encoder.encode(JSON.stringify(attachment)), 'run.json', { mimeType: 'application/json' });
 
   const size = 12;
@@ -180,10 +193,13 @@ export async function makeRunReportPdf(artifact: RunArtifact, verdict?: Record<s
   };
   await write(report.title);
   if (hasAiPassage(report.passages)) await write(reportNotice);
+  // A blank line stands before each heading; a passage of text alone follows on.
   for (const { heading, text } of report.passages) {
-    await draw('');
-    await write(heading);
-    await write(text);
+    if (heading) {
+      await draw('');
+      await write(heading);
+    }
+    if (text) await write(text);
   }
   return new Uint8Array(await doc.save());
 }

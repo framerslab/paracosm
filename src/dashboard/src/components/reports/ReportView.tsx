@@ -1,5 +1,7 @@
 import { AiWritten, isAiWritten, isAiWrittenPassage } from '../shared/AiWritten';
 import { useMemo, useEffect, useId, useRef, useState, useCallback, type CSSProperties, type ReactNode } from 'react';
+import type { RunProvenance } from '../../../../engine/schema/index.js';
+import type { RunFacts } from '../../hooks/useSSE';
 import type { GameState } from '../../hooks/useGameState';
 import { useCitationContext } from '../../hooks/useCitationRegistry';
 import { useToolContext } from '../../hooks/useToolRegistry';
@@ -26,11 +28,16 @@ import {
   REPORT_FOCUS_LABELS,
   type EventReportSection,
 } from './reportSections';
-import { HeroScoreboard } from './HeroScoreboard';
 import { CohortVerdict } from './CohortVerdict';
 import { RunStrip } from './RunStrip';
-import { MetricSparklines } from './MetricSparklines';
-import { ReportSideNav, type SideNavItem } from './ReportSideNav';
+import { MetricSparklines, ReportFinalFigures, finalFigureLines } from './MetricSparklines';
+import { ReportSideNav } from './ReportSideNav';
+import { ReportDownloads, type ReportData } from './ReportDownloads';
+import { OUTCOME_WORDS } from '../forge/forgeWords';
+import { ReportRunPicker } from './ReportRunPicker';
+import { isPairVerdict, pairOutcome } from '../sim/PairVerdict';
+import { WatchGridPanels } from '../sim/WatchGridPanels';
+import { useMediaQuery } from '../viz/grid/useMediaQuery';
 import { collectMetricSeries, collectMetricSeriesCohort, collectRunStripData } from './reports-shared';
 import { getActorColorVar } from '../../hooks/useGameState';
 import { EmptyTab } from '../layout/EmptyTab';
@@ -64,6 +71,11 @@ interface ReportViewProps {
    *  about one run never shows on the next, the same saved file loaded
    *  again included. */
   shownRun?: string;
+  runFacts?: RunFacts | null;
+  replay?: string | null;
+  onSave: () => void;
+  provenance?: RunProvenance | null;
+  onWatch?: () => void;
   reportSections: Array<'crisis' | 'departments' | 'decision' | 'outcome' | 'quotes' | 'causality'>;
 }
 
@@ -205,28 +217,41 @@ function buildSideTurnMap(
   return map;
 }
 
-function toneColor(tone: 'pos' | 'neg' | 'neutral' | undefined): string {
-  if (tone === 'pos') return 'var(--green)';
-  if (tone === 'neg') return 'var(--rust)';
-  return 'var(--text-1)';
-}
-
-export function ReportView({ state, verdict, shownRun, reportSections }: ReportViewProps) {
+export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave, onWatch, provenance, reportSections }: ReportViewProps) {
+  const desktop = useMediaQuery('(width >= 1024px)');
+  const [selectedTurn, setSelectedTurn] = useState<number | null>(null);
   const focusedTurn = useRef<string | null>(null);
   // Tail-to-bottom: auto-scroll on new turns only when the user is
   // already near the bottom. Releases as soon as they scroll up to
   // read an earlier turn, or when the address opens one.
-  const pinnedRef = useRef(true);
+  const pinnedRef = useRef(false);
   useEffect(() => {
     const hash = window.location.hash.slice(1);
     if (!/^turn-\d+$/.test(hash) || focusedTurn.current === hash) return;
     const section = document.getElementById(hash);
     if (!section) return;
     focusedTurn.current = hash;
+    setSelectedTurn(Number(hash.slice(5)));
     pinnedRef.current = false;
     section.focus();
     section.scrollIntoView({ block: 'start' });
   }, [state]);
+  // Back and Forward between turns the picker chose move the picker and
+  // the reader with the address.
+  useEffect(() => {
+    const onHistory = () => {
+      const hash = window.location.hash.slice(1);
+      if (!/^turn-\d+$/.test(hash)) return;
+      focusedTurn.current = hash;
+      setSelectedTurn(Number(hash.slice(5)));
+      pinnedRef.current = false;
+      const section = document.getElementById(hash);
+      section?.focus({ preventScroll: true });
+      section?.scrollIntoView({ block: 'start' });
+    };
+    window.addEventListener('popstate', onHistory);
+    return () => window.removeEventListener('popstate', onHistory);
+  }, []);
   const citationRegistry = useCitationContext();
   const toolRegistry = useToolContext();
   // User's expand/collapse preference for References + Toolbox in this tab,
@@ -361,22 +386,6 @@ export function ReportView({ state, verdict, shownRun, reportSections }: ReportV
   const bId = pickedBId ?? defaultBId;
   const isNActor = state.actorIds.length > 2;
 
-  // Pair-focus toggle. Default OFF for cohort runs (3+ actors) so the
-  // user lands on the all-actor turn-by-turn view first instead of a
-  // pair-focused strip/sparkline/trajectory block that hides 6 of the
-  // 8 actors in their swarm. Pair-mode sections are visually present
-  // even when toggle is OFF — they collapse into a "focus pair" CTA
-  // panel that explains why the strip/sparklines are hidden and offers
-  // a one-click reveal. For 2-actor pair runs the toggle isn't shown
-  // and the legacy pair view renders unchanged.
-  const [isPairFocus, setIsPairFocus] = useState<boolean>(!isNActor);
-  // Keep the toggle in sync if the run swaps from a pair to a cohort
-  // (or vice versa) mid-session — without this, switching scenarios
-  // can leave the toggle stuck in the wrong default state.
-  useEffect(() => {
-    setIsPairFocus(!isNActor);
-  }, [isNActor]);
-
   // Per-actor turn map. One entry per actor, keyed by actor id. The
   // pair-mode `turns` derivation below picks two of these for the
   // strip/sparklines/trajectory; the N-actor turn-by-turn view
@@ -462,33 +471,13 @@ export function ReportView({ state, verdict, shownRun, reportSections }: ReportV
   // Strip + sparklines respect the picker so swapping actors rotates
   // every panel that mentions A/B in lockstep.
   const stripCells = useMemo(() => collectRunStripData(turns), [turns]);
-  // Pair-mode metric series (A vs B). Used when isPairFocus is on for
-  // cohort runs and for all 2-actor pair runs.
+  // The chart follows the selected pair.
   const metricSeries = useMemo(() => collectMetricSeries(state, aId, bId), [state, aId, bId]);
-  // Cohort-mode metric series (one polyline per actor). Used when the
-  // pair-focus toggle is off for cohort runs so the sparklines render
-  // all N actors at once instead of just the picked pair.
+  // The final table keeps every leader, independent of the followed pair.
   const cohortMetricSeries = useMemo(
-    () => (isNActor ? collectMetricSeriesCohort(state, getActorColorVar) : null),
-    [isNActor, state],
+    () => collectMetricSeriesCohort(state, getActorColorVar),
+    [state],
   );
-  const sideNavItems = useMemo<SideNavItem[]>(() => {
-    // Order now matches the new section layout: turn-by-turn content
-    // at the top (Strip → Metrics → Trajectory → individual turns →
-    // Toolbox), then the Run Summary / Verdict block, then References.
-    // Hero scoreboard + verdict are nested under the single
-    // `#summary` section so the sidenav jumps straight there.
-    const items: SideNavItem[] = [];
-    if (stripCells.length > 0) items.push({ id: 'strip', label: 'Strip' });
-    if (metricSeries.some(m => m.a.length > 0 || m.b.length > 0)) items.push({ id: 'sparklines', label: 'Metrics' });
-    if (hasTrajectories) items.push({ id: 'trajectory', label: 'Trajectory' });
-    for (const [turnNum] of turns) items.push({ id: `turn-${turnNum}`, label: `Turn ${turnNum}` });
-    if (toolRegistry.list.length > 0) items.push({ id: 'toolbox', label: 'Toolbox' });
-    items.push({ id: 'summary', label: verdict ? 'Verdict' : 'Summary' });
-    if (citationRegistry.list.length > 0) items.push({ id: 'references', label: 'References' });
-    return items;
-  }, [verdict, stripCells.length, metricSeries, hasTrajectories, turns, toolRegistry.list.length, citationRegistry.list.length]);
-
   // All hooks must be declared before any conditional return, otherwise
   // React throws #310 ("rendered more hooks than during the previous
   // render") when the empty-state early-return branch stops taking.
@@ -499,11 +488,11 @@ export function ReportView({ state, verdict, shownRun, reportSections }: ReportV
     pinnedRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
   };
   useEffect(() => {
-    if (!pinnedRef.current) return;
+    if (!state.isRunning || !pinnedRef.current) return;
     if (scrollRef.current && turns.length > 0) {
       scrollRef.current.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
     }
-  }, [turns.length]);
+  }, [state.isRunning, turns.length]);
 
   if (!(sideA?.events.length ?? 0) && !(sideB?.events.length ?? 0)) {
     // Differentiate "never ran" from "currently running, no events
@@ -525,6 +514,56 @@ export function ReportView({ state, verdict, shownRun, reportSections }: ReportV
     return <EmptyTab kind="reports" />;
   }
 
+  const allTurns = (isNActor ? nActorTurnList : turns).map(([turn]) => turn);
+  const currentTurn = selectedTurn ?? allTurns.at(-1);
+  const jumpToTurn = (turn: number) => {
+    setSelectedTurn(turn);
+    pinnedRef.current = false;
+    const url = new URL(window.location.href);
+    url.hash = `turn-${turn}`;
+    window.history.pushState(window.history.state, '', url);
+    const target = document.getElementById(`turn-${turn}`);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: 'start' });
+  };
+  const finalTurn = allTurns.at(-1);
+  const forkableTurns = allTurns.filter(showsForkControl);
+  const forkTurn = selectedTurn !== null && forkableTurns.includes(selectedTurn) ? selectedTurn : forkableTurns[0];
+  const scenarioName = runFacts?.name ?? pageScenario.labels.name;
+  const leaders = state.actorIds.length;
+  // A cohort verdict ranks the leaders that finished: an actor that stopped
+  // or met a provider error is left out of its list.
+  const rankedActors = verdict?.actors;
+  const rankings = verdict?.rankings;
+  const ranked = Array.isArray(rankedActors) ? rankedActors.length
+    : Array.isArray(rankings) ? rankings.length : leaders;
+  const runLine = [
+    leaders > 2 ? `${leaders} leaders` : state.actorIds.map(id => state.actors[id]?.leader?.name ?? id).join(' and '),
+    state.isRunning ? `Turn ${state.turn} of ${state.maxTurns} so far.`
+      : `${finalTurn ?? state.turn} ${(finalTurn ?? state.turn) === 1 ? 'turn' : 'turns'}.`,
+    runFacts?.payer === 'host' ? 'A free run.' : runFacts?.payer === 'own' ? 'On your own API key.' :
+      runFacts?.payer === 'server' ? 'On this server’s API keys.' : '',
+    runFacts?.startedAt === undefined ? '' : new Intl.DateTimeFormat('en-GB', {
+      day: 'numeric', month: 'short', year: 'numeric',
+    }).format(runFacts.startedAt),
+  ].filter(Boolean).join(' ');
+  const outcome = state.isRunning ? '' : isPairVerdict(verdict) && verdict && !verdict.skipped
+    ? pairOutcome(verdict, [nameA, nameB])
+    : verdict?.mode === 'cohort' && typeof verdict.winner === 'string' && !verdict.skipped
+      ? `${verdict.winner} ranks first of ${ranked}.`
+      : leaders > 50 ? `${leaders} leaders, compared by their figures.` : 'No verdict came back for this run.';
+  const contents = <ReportSideNav scrollRoot={scrollRef} desktop={desktop} />;
+  // The download reads these whole: the page shows the tools a window at a
+  // time, the sources in a fold and the end table a page at a time.
+  const reportData = (): ReportData => ({
+    tools: toolRegistry.list.map(tool => [
+      `${tool.n}. ${tool.name}, ${tool.actorName}, ${tool.firstForgedDepartment}, turn ${tool.firstForgedTurn}.`,
+      tool.description, `${OUTCOME_WORDS[tool.outcome === 'passed' ? 'passed' : 'didNotPass']}.`,
+    ].filter(Boolean).join(' ')),
+    sources: citationRegistry.list.map(source => `[${source.n}] ${source.text}${source.url ? `, ${source.url}` : ''}`),
+    figures: finalFigureLines(cohortMetricSeries, state.actorIds),
+  });
+
   return (
     <div className={`reports-layout ${styles.layout}`}>
       <div
@@ -539,236 +578,44 @@ export function ReportView({ state, verdict, shownRun, reportSections }: ReportV
           This run is in {parentScenario?.name ?? parentScenario?.id}, and a fork runs in its parent&apos;s scenario. Switch to {parentScenario?.name ?? parentScenario?.id} to fork it.
         </p>
       )}
-      {/* Key Insight tile — the TL;DR card at the very top so users
-          who aren't going to scroll the full report still see the
-          verdict headline + the three most important stat deltas.
-          Computed from the same verdict payload the Summary section
-          below consumes; renders null when no verdict is available
-          yet (still-running runs skip the block). */}
-      {(() => {
-        const v = verdict as { winnerName?: string; winner?: 'A' | 'B' | 'tie'; headline?: string; summary?: string } | null;
-        const winnerName = v?.winnerName || '';
-        const headline = v?.headline || v?.summary || '';
-        if (!verdict && turns.length === 0) return null;
-        const turnCount = turns.length;
-        const lastTurn = turns[turns.length - 1];
-        const firstTurn = turns[0];
-        const pick = (systems: Record<string, unknown> | undefined, key: string): number => {
-          const v = systems?.[key];
-          return typeof v === 'number' ? v : 0;
-        };
-        const finalPopA = pick(lastTurn?.[1]?.a?.metrics, 'population');
-        const finalPopB = pick(lastTurn?.[1]?.b?.metrics, 'population');
-        const finalMoraleA = pick(lastTurn?.[1]?.a?.metrics, 'morale');
-        const finalMoraleB = pick(lastTurn?.[1]?.b?.metrics, 'morale');
-        const initialPopA = pick(firstTurn?.[1]?.a?.metrics, 'population') || finalPopA;
-        const initialPopB = pick(firstTurn?.[1]?.b?.metrics, 'population') || finalPopB;
-        const totalToolsA = sideA?.events.filter(e => e.type === 'forge_attempt' && e.data?.approved === true).length ?? 0;
-        const totalToolsB = sideB?.events.filter(e => e.type === 'forge_attempt' && e.data?.approved === true).length ?? 0;
-        const stats: Array<{ label: string; value: string; tone?: 'pos' | 'neg' | 'neutral' }> = [
-          { label: 'Turns', value: String(turnCount) },
-          {
-            label: 'Final pop',
-            value: `A ${finalPopA}${finalPopA < initialPopA ? ` (↓${initialPopA - finalPopA})` : ''} · B ${finalPopB}${finalPopB < initialPopB ? ` (↓${initialPopB - finalPopB})` : ''}`,
-            tone: finalPopA + finalPopB < initialPopA + initialPopB ? 'neg' : 'neutral',
-          },
-          {
-            label: 'Final morale',
-            value: `A ${Math.round(finalMoraleA * 100)}% · B ${Math.round(finalMoraleB * 100)}%`,
-            tone: Math.min(finalMoraleA, finalMoraleB) < 0.3 ? 'neg' : Math.min(finalMoraleA, finalMoraleB) >= 0.6 ? 'pos' : 'neutral',
-          },
-          { label: 'Tools forged', value: `A ${totalToolsA} · B ${totalToolsB}` },
-        ];
-        return (
-          <div className={styles.tldr}>
-            <div className={styles.tldrTopRow}>
-              <span className={styles.tldrTag}>TL;DR</span>
-              {winnerName ? (
-                <span className={styles.tldrHeadline}>{winnerName} wins</span>
-              ) : turnCount > 0 ? (
-                <span className={styles.tldrHeadline}>
-                  Run {turnCount} turn{turnCount === 1 ? '' : 's'} — verdict pending
-                </span>
-              ) : null}
-              {headline && <AiWritten className={styles.tldrSub} authored>{headline}</AiWritten>}
-            </div>
-            <div className={styles.tldrStats}>
-              {stats.map(s => (
-                <span key={s.label}>
-                  <span className={styles.tldrStatLabel}>{s.label}:</span>
-                  <span
-                    className={styles.tldrStatValue}
-                    style={{ '--tone-color': toneColor(s.tone) } as CSSProperties}
-                  >
-                    {s.value}
-                  </span>
-                </span>
-              ))}
-            </div>
-          </div>
-        );
-      })()}
+      <header className={styles.reportHead} data-report-head>
+        <h1 data-report-skip>{scenarioName}</h1>
+        {outcome && <p className={styles.outcome}>{outcome}</p>}
+        <p className={styles.runLine}>{runLine}</p>
+        {/* One row of keys; each menu opens its panel over the report under the row. */}
+        <div className={styles.reportActions} data-report-skip>
+          <ReportDownloads report={scrollRef} title={scenarioName} onSave={onSave} verdict={verdict}
+            provenance={provenance} data={reportData} />
+          <ReportRunPicker replay={replay} scenarioId={runFacts?.scenarioId ?? pageScenario.id} />
+          {onWatch && <button type="button" onClick={onWatch}>See it on Watch</button>}
+        </div>
+      </header>
+      {!desktop && contents}
 
-      {/* Header row: title on the left, jump-to-summary CTA on the
-          right. User asked for the verdict / winner results at the
-          bottom (just above References) with a scroll-to anchor up
-          top so they can jump there without reading the whole
-          turn-by-turn report first. */}
-      <div className={styles.headerRow}>
-        <h2 className={styles.headerTitle}>Turn-by-Turn Report</h2>
-        <button
-          type="button"
-          onClick={() => {
-            const el = document.getElementById('summary');
-            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          }}
-          className={styles.jumpBtn}
-        >
-          {verdict ? '↓ See verdict + full summary' : '↓ Jump to summary'}
-        </button>
-      </div>
+      <section id="summary" className={styles.reportSection}>
+        <h2 tabIndex={-1}>Verdict</h2>
+        {leaders > 50 && verdict?.skipped === true && verdict.reason === 'cohort_too_large' &&
+          <p className={styles.runLine}>No ranking: the judge ranks up to 50 leaders.</p>}
+        {verdict && !verdict.skipped &&
+          <VerdictPanel verdict={verdict} shownRun={shownRun} pairTone showOutcome={false} />}
+        <CohortVerdict state={state} />
+      </section>
 
-      {/* Pair-focus picker for 3+ actor runs. The strip, sparklines,
-          and trajectory cards below are pair-shaped (A-vs-B framing)
-          so they always render exactly two actors; this picker rotates
-          which two. The turn-by-turn section further down renders ALL
-          N actors via the horizontally-scrolling track — the picker
-          does NOT scope it. */}
-      {isNActor && (
-        <div className={styles.actorPairPicker} role="region" aria-label="Pair focus toggle">
-          <label className={styles.actorPairPickerToggle}>
-            <input
-              type="checkbox"
-              checked={isPairFocus}
-              onChange={(e) => setIsPairFocus(e.target.checked)}
-              aria-label="Toggle pair-focus view for strip, sparklines, and trajectory"
-            />
-            <span className={styles.actorPairPickerToggleText}>Focus pair</span>
+      <section id="turns" className={styles.reportSection}>
+        <h2 tabIndex={-1}>Turns</h2>
+        {allTurns.length > 0 && (
+          <label className={styles.turnPicker}>
+            Turn
+            <select value={currentTurn} onChange={event => jumpToTurn(Number(event.target.value))}>
+              {allTurns.map(turn => <option key={turn} value={turn}>{turn}</option>)}
+            </select>
           </label>
-          {isPairFocus ? (
-            <>
-              <select
-                aria-label="Left side actor"
-                className={styles.actorPairPickerSelect}
-                value={aId ?? ''}
-                onChange={(e) => setPickedAId(e.target.value || null)}
-              >
-                {state.actorIds.map(id => (
-                  <option key={id} value={id} disabled={id === bId}>
-                    {state.actors[id]?.leader?.name ?? id}
-                  </option>
-                ))}
-              </select>
-              <span className={styles.actorPairPickerVs}>vs</span>
-              <select
-                aria-label="Right side actor"
-                className={styles.actorPairPickerSelect}
-                value={bId ?? ''}
-                onChange={(e) => setPickedBId(e.target.value || null)}
-              >
-                {state.actorIds.map(id => (
-                  <option key={id} value={id} disabled={id === aId}>
-                    {state.actors[id]?.leader?.name ?? id}
-                  </option>
-                ))}
-              </select>
-              <span className={styles.actorPairPickerHint}>
-                strip + metrics + trajectory show this pair only · turn-by-turn below shows all {state.actorIds.length} actors
-              </span>
-            </>
-          ) : (
-            <span className={styles.actorPairPickerHint}>
-              Showing all {state.actorIds.length} actors. Toggle on to focus on a 2-actor head-to-head view in the strip, sparklines, and trajectory cards.
-            </span>
-          )}
-        </div>
-      )}
-
-      {(!isNActor || isPairFocus) && (
-        <section id="strip">
-          <RunStrip turns={stripCells} leaderAName={nameA} leaderBName={nameB} />
-        </section>
-      )}
-
-      {/* One sparklines section, two shapes. Pair runs + cohort runs
-          with the focus-pair toggle ON render the A-vs-B overlay; cohort
-          runs with the toggle OFF render the N-polyline cohort variant.
-          Consolidated into a single <section id> so the in-page anchor
-          + accessibility tree stay valid (duplicate IDs are invalid
-          HTML and break "skip to sparklines" jump links). */}
-      <section id="sparklines">
-        {(!isNActor || isPairFocus) ? (
-          <MetricSparklines metrics={metricSeries} leaderAName={nameA} leaderBName={nameB} />
-        ) : (
-          cohortMetricSeries && (
-            <MetricSparklines metrics={cohortMetricSeries} leaderAName="" leaderBName="" />
-          )
         )}
-      </section>
-
-      {/* Commander personality arcs. Shown once per side once there's at
-          least one turn of drift data, so the user can visually inspect
-          how each commander's HEXACO evolved across the run. Data comes
-          from drift SSE events emitted after every turn. */}
-      {/* Trajectory cards: pair-mode by default. When the cohort toggle
-          is off (default for cohort runs) every actor's drift arc gets a
-          dedicated card so the user can compare HEXACO evolution across
-          the full swarm. */}
-      <section id="trajectory">
-        {hasTrajectories && isPairFocus && (
-          <div className={`responsive-grid-2 ${styles.trajectoryGrid}`}>
-            <CommanderTrajectoryCard
-              events={sideA?.events ?? []}
-              actorName={nameA}
-              baselineHexaco={sideA?.leader?.hexaco}
-            />
-            <CommanderTrajectoryCard
-              events={sideB?.events ?? []}
-              actorName={nameB}
-              baselineHexaco={sideB?.leader?.hexaco}
-            />
-          </div>
+        {stripCells.length > 0 && (
+          <section id="strip">
+            <RunStrip turns={stripCells} leaderAName={nameA} leaderBName={nameB} onJumpToTurn={jumpToTurn} />
+          </section>
         )}
-        {hasTrajectories && !isPairFocus && (
-          <div className={`responsive-grid-2 ${styles.trajectoryGrid}`}>
-            {state.actorIds.map(id => {
-              const side = state.actors[id];
-              if (!side?.events.length) return null;
-              return (
-                <CommanderTrajectoryCard
-                  key={id}
-                  events={side.events}
-                  actorName={side.leader?.name || id}
-                  baselineHexaco={side.leader?.hexaco}
-                />
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* Cost breakdown trigger. Moved out of the StatsBar header when
-          the row got too dense; Reports is the right home since users
-          land here to dig into the run. Hidden on cached runs that
-          never reported any LLM calls. */}
-      {state.cost && state.cost.llmCalls > 0 && (
-        <div className={styles.costBar}>
-          <span className={styles.costLabel}>Run cost</span>
-          <span className={styles.costAmount}>
-            ${state.cost.totalCostUSD < 0.01 ? state.cost.totalCostUSD.toFixed(4) : state.cost.totalCostUSD.toFixed(2)}
-          </span>
-          <span className={styles.costMeta}>
-            · {state.cost.llmCalls} LLM calls · {(state.cost.totalTokens / 1000).toFixed(1)}k tokens
-          </span>
-          <button
-            type="button"
-            onClick={() => setCostOpen(true)}
-            className={styles.costBtn}
-          >
-            Per-stage breakdown ›
-          </button>
-        </div>
-      )}
       {costOpen && state.cost && state.cost.llmCalls > 0 && (
         <CostBreakdownModal
           combined={state.cost}
@@ -785,9 +632,6 @@ export function ReportView({ state, verdict, shownRun, reportSections }: ReportV
         />
       )}
 
-      {forkLimitsMessage && (isNActor ? nActorTurnList : turns).some(([turnNum]) => showsForkControl(turnNum)) && (
-        <p id={forkLimitsMessageId} role="status" className={styles.forkNotice}>{forkLimitsMessage}</p>
-      )}
       {/* Turn-by-turn: split rendering between pair-mode (N=2) and the
           N-actor horizontally-scrolling view (N>=3). Pair mode keeps
           the rich DiffBadge + TurnSharedFooter layout the dashboard has
@@ -817,7 +661,7 @@ export function ReportView({ state, verdict, shownRun, reportSections }: ReportV
             className={[styles.turnSection, diverged ? styles.diverged : ''].filter(Boolean).join(' ')}
           >
             <div className={styles.turnHeader}>
-              <span className={styles.turnTitle}>
+              <span className={styles.turnTitle} data-report-heading>
                 Turn {turnNum} &mdash; Y{time}
                 {eventCount > 1 && (
                   <span className={styles.turnEventCount}>{eventCount} events</span>
@@ -827,7 +671,6 @@ export function ReportView({ state, verdict, shownRun, reportSections }: ReportV
                 <span className={[styles.divergenceFlag, diverged ? styles.diverged : ''].filter(Boolean).join(' ')}>
                   {diverged ? 'DIVERGENT' : 'SHARED'}
                 </span>
-                {renderForkButton(turnNum)}
               </div>
             </div>
 
@@ -880,7 +723,7 @@ export function ReportView({ state, verdict, shownRun, reportSections }: ReportV
             className={[styles.turnSection, diverged ? styles.diverged : ''].filter(Boolean).join(' ')}
           >
             <div className={styles.turnHeader}>
-              <span className={styles.turnTitle}>
+              <span className={styles.turnTitle} data-report-heading>
                 Turn {turnNum} &mdash; Y{time}
                 {maxEventCount > 1 && (
                   <span className={styles.turnEventCount}>{maxEventCount} events</span>
@@ -890,7 +733,6 @@ export function ReportView({ state, verdict, shownRun, reportSections }: ReportV
                 <span className={[styles.divergenceFlag, diverged ? styles.diverged : ''].filter(Boolean).join(' ')}>
                   {diverged ? 'DIVERGENT' : 'SHARED'}
                 </span>
-                {renderForkButton(turnNum)}
               </div>
             </div>
 
@@ -945,14 +787,76 @@ export function ReportView({ state, verdict, shownRun, reportSections }: ReportV
         );
       })}
 
-      {/* Forged Toolbox + References — collapsed by default in the Reports
-          tab so the turn-by-turn report is the focus on open. The user's
-          expand choice is persisted to localStorage so subsequent visits
-          restore their preferred view. The toolbox's rows are the forge
+      </section>
+      <section id="leaders" className={styles.reportSection}>
+        <h2 tabIndex={-1}>Leaders</h2>
+      {isNActor && (
+        <details className={styles.actorPairPicker}>
+          <summary>Choose leaders</summary>
+          <p className={styles.runLine}>Following: {nameA} and {nameB}</p>
+          <div className={styles.runPicker}>
+            <label>First leader
+              <select value={aId ?? ''} onChange={event => setPickedAId(event.target.value)}>
+                {state.actorIds.map((id, place) => <option key={id} value={id} disabled={id === bId}>
+                  {place + 1} {state.actors[id]?.leader?.name ?? id}
+                </option>)}
+              </select>
+            </label>
+            <label>Second leader
+              <select value={bId ?? ''} onChange={event => setPickedBId(event.target.value)}>
+                {state.actorIds.map((id, place) => <option key={id} value={id} disabled={id === aId}>
+                  {place + 1} {state.actors[id]?.leader?.name ?? id}
+                </option>)}
+              </select>
+            </label>
+          </div>
+        </details>
+      )}
+
+      {/* A run that plays shows its newest turn, which is not its end. */}
+      <h3>{state.isRunning ? `Colonies at turn ${finalTurn ?? state.turn}` : 'Colonies at the end'}</h3>
+      <WatchGridPanels state={aId && bId ? { ...state, actorIds: [aId, bId] } : state}
+        turn={finalTurn} paused final={!state.isRunning} layout="report" />
+
+      <section id="sparklines">
+        <MetricSparklines metrics={metricSeries} leaderAName={nameA} leaderBName={nameB}
+          cohort={isNActor ? cohortMetricSeries : undefined} />
+      </section>
+      <ReportFinalFigures metrics={cohortMetricSeries} actorIds={state.actorIds} />
+
+      {/* Commander personality arcs. Shown once per side once there's at
+          least one turn of drift data, so the user can visually inspect
+          how each commander's HEXACO evolved across the run. Data comes
+          from drift SSE events emitted after every turn. */}
+      {/* Trajectory cards for the two followed leaders. */}
+      <section id="trajectory">
+        {hasTrajectories && (
+          <div className={`responsive-grid-2 ${styles.trajectoryGrid}`}>
+            <CommanderTrajectoryCard
+              events={sideA?.events ?? []}
+              actorName={nameA}
+              baselineHexaco={sideA?.leader?.hexaco}
+            />
+            <CommanderTrajectoryCard
+              events={sideB?.events ?? []}
+              actorName={nameB}
+              baselineHexaco={sideB?.leader?.hexaco}
+            />
+          </div>
+        )}
+      </section>
+
+      </section>
+      <div className={styles.endSections}>
+      {/* Tools and Sources fold closed until the reader opens them; the open
+          state is kept for the next visit. The toolbox's rows are the forge
           view's list, the one its dialog shows. */}
-      <section id="toolbox">
+      <section id="toolbox" className={styles.reportSection}>
+        <h2 tabIndex={-1}>Tools</h2>
+        {toolRegistry.list.length === 0 && <p>This run forged no tools.</p>}
         {toolRegistry.list.length > 0 && (
           <details
+            data-report-data="tools"
             open={toolsOpen}
             onToggle={(e) => {
               const open = e.currentTarget.open;
@@ -968,45 +872,62 @@ export function ReportView({ state, verdict, shownRun, reportSections }: ReportV
         )}
       </section>
 
-      {/* Full run summary lives at the bottom of the report so users
-          can scroll down at their own pace after reading the
-          turn-by-turn breakdown. The top-of-page CTA jumps here via
-          the `#summary` anchor. Hosts both the hero scoreboard
-          (winner + key deltas) and the full verdict panel (LLM
-          judgement reasoning). */}
-      <section id="summary" className={styles.summarySection}>
-        <div className={styles.summaryLabel}>Run Summary · Verdict · Winner</div>
-        <HeroScoreboard
-          verdict={verdict}
-          leaderAName={nameA}
-          leaderBName={nameB}
-        />
-        {/* Cohort-aware verdict for 3+ actor runs. The HeroScoreboard
-            above is the A-vs-B story; CohortVerdict adds quartile
-            rankings, the pareto front across morale × population ×
-            deaths × tools, and per-actor delta-from-median. Renders
-            nothing for ≤2 actor runs (the scoreboard is the right
-            shape there). */}
-        <CohortVerdict state={state} />
-        {verdict && (
-          <div className={styles.summaryVerdictWrap}>
-            <VerdictPanel verdict={verdict} shownRun={shownRun} />
+      <section id="references" className={styles.reportSection}>
+        <h2 tabIndex={-1}>Sources</h2>
+        {citationRegistry.list.length === 0 && <p>The reports cite no sources.</p>}
+        {citationRegistry.list.length > 0 && (
+          <div data-report-data="sources">
+            <ReferencesSection
+              registry={citationRegistry}
+              title="References"
+              collapsible
+              defaultOpen={refsOpen}
+              onToggle={setRefsOpen}
+            />
           </div>
         )}
       </section>
 
-      <section id="references">
-        {citationRegistry.list.length > 0 && (
-          <ReferencesSection
-            registry={citationRegistry}
-            title="References"
-            collapsible
-            defaultOpen={refsOpen}
-            onToggle={setRefsOpen}
-          />
+      <section id="report-details" className={styles.reportSection}>
+        <h2 tabIndex={-1}>Details</h2>
+        <dl className={styles.runDetails}>
+          <dt>Scenario</dt><dd>{scenarioName}</dd>
+          {runFacts?.seed !== undefined && <><dt>Seed</dt><dd>{runFacts.seed}</dd></>}
+          <dt>Turns</dt><dd>{finalTurn ?? state.turn}</dd>
+          {typeof verdict?.verdictModel === 'string' && <><dt>Judged by</dt><dd>{verdict.verdictModel}</dd></>}
+        </dl>
+      {state.cost && state.cost.llmCalls > 0 && (
+        <div className={styles.costBar}>
+          <span className={styles.costLabel}>Run cost</span>
+          <span className={styles.costAmount}>
+            ${state.cost.totalCostUSD < 0.01 ? state.cost.totalCostUSD.toFixed(4) : state.cost.totalCostUSD.toFixed(2)}
+          </span>
+          <span className={styles.costMeta}>
+            · {state.cost.llmCalls} LLM calls · {(state.cost.totalTokens / 1000).toFixed(1)}k tokens
+          </span>
+          <button
+            type="button"
+            onClick={() => setCostOpen(true)}
+            className={styles.costBtn}
+          >
+            Per-stage breakdown ›
+          </button>
+        </div>
+      )}
+      {forkLimitsMessage && (isNActor ? nActorTurnList : turns).some(([turnNum]) => showsForkControl(turnNum)) && (
+        <p id={forkLimitsMessageId} role="status" className={styles.forkNotice}>{forkLimitsMessage}</p>
+      )}
+        {forkTurn !== undefined && (
+          <div className={styles.forkControls}>
+            <label>
+              Fork from a turn
+              <select value={forkTurn} onChange={event => setSelectedTurn(Number(event.target.value))}>
+                {forkableTurns.map(turn => <option key={turn} value={turn}>{turn}</option>)}
+              </select>
+            </label>
+            {renderForkButton(forkTurn)}
+          </div>
         )}
-      </section>
-
       <details className={styles.aboutDetails}>
         <summary className={styles.aboutSummary}>What's in this report?</summary>
         <div className={styles.aboutBody}>
@@ -1032,8 +953,10 @@ export function ReportView({ state, verdict, shownRun, reportSections }: ReportV
           </div>
         </div>
       </details>
+      </section>
       </div>
-      <ReportSideNav items={sideNavItems} scrollRoot={scrollRef.current} />
+      </div>
+      {desktop && contents}
       {forkModalAtTurn !== null && parentArtifact && (
         <ForkModal
           parentArtifact={parentArtifact}

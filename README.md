@@ -25,7 +25,7 @@
 </p>
 
 <p align="center">
-  <img src="https://paracosm.agentos.sh/demo/e2e-2026-12-03-hero.gif" alt="Paracosm takes a what-if, shows two colonies turn by turn, compares leaders and opens a fork from a past turn" width="720" />
+  <img src="https://paracosm.agentos.sh/demo/calm-2026-12-03-hero.gif" alt="Paracosm shows two colonies turn by turn and compares their leaders in the final report" width="720" />
 </p>
 
 <p align="center">
@@ -33,9 +33,9 @@
 </p>
 
 <p align="center">
-  <a href="https://paracosm.agentos.sh/demo/e2e-2026-12-03.mp4">▶ 48-second demo</a>
+  <a href="https://paracosm.agentos.sh/demo/calm-2026-12-03.mp4">▶ 59-second demo</a>
   &nbsp;·&nbsp;
-  <a href="https://paracosm.agentos.sh/demo/e2e-2026-12-03-hero.mp4">▶ 21-second hero loop</a>
+  <a href="https://paracosm.agentos.sh/demo/calm-2026-12-03-hero.mp4">▶ 22-second hero loop</a>
   &nbsp;·&nbsp;
   <a href="https://paracosm.agentos.sh/demo/digital-twin-maria-2-hero.mp4">▶ Digital twin</a>
 </p>
@@ -396,6 +396,9 @@ paracosm.agentos.sh/sim?load=https://gist.githubusercontent.com/<user>/<id>/raw/
 # Linked from a bug report — opens the reports tab with preview shown
 paracosm.agentos.sh/sim?load=https://example.com/runs/diverged-run.json&tab=reports
 ```
+
+Reports opens at the recorded outcome. Use the contents to jump to Turns, Leaders, Tools, Sources or Details. The Run control opens another saved recording, and turn links keep their position in the URL. Leaders compares recorded colonies and final figures. Download the report offers HTML, PDF and a replayable JSON record.
+
 
 The `?load=` and `?autoload=` params are stripped after the fetch resolves, so refreshing the page won't re-download. `?tab=` is kept so the URL survives copy/paste. Cross-origin fetches require the host to send permissive CORS headers (`Access-Control-Allow-Origin: *` on Gists, S3 with the right bucket policy, etc.).
 

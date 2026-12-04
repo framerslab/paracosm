@@ -18,6 +18,9 @@
  * The first three leaders are Mars Genesis's two written leaders and a
  * preset one; a larger run adds numbered ones.
  *
+ * Two more runs, of 4 leaders with a verdict that ranks 3 and of 3 leaders
+ * still playing, are described where they are saved below.
+ *
  * Each run is saved under its label as the scenario name, so a test finds
  * its id in the server's own GET /sessions; /sim?replay=<id> plays it
  * through the server's own /sessions/:id/replay. The run history is empty.
@@ -81,6 +84,60 @@ for (const n of SIZES) {
   await sessionStore.saveSession(events, {
     scenarioId: marsScenario.id,
     scenarioName: labelOf(n),
+    leaderA: NAMED[0].name,
+    leaderB: NAMED[1].name,
+  });
+}
+
+/** The frames of a run of `n` leaders up to the end of every leader's first turn. */
+function firstTurnFrames(n: number, runKey: string, maxTurns: number): string[] {
+  const leaders = leadersOf(n);
+  const frames: string[] = [
+    frame('active_scenario', { id: marsScenario.id, name: marsScenario.labels.name, runKey, forkedFrom: null }),
+    frame('status', { phase: 'starting', maxTurns, customEvents: [] }),
+    frame('status', { phase: 'parallel', actors: leaders }),
+  ];
+  for (const leader of leaders) {
+    const kernel = new SimulationKernel(SEED, leader.name, KEY_PEOPLE, { startTime: START, initialPopulation: POPULATION, scenario: marsScenario });
+    frames.push(...quietTurnFrames(leader.name, advanceKernelTurn(kernel, 1, START, marsScenario)));
+  }
+  return frames;
+}
+
+/**
+ * Two more stored runs, which the Reports spec opens:
+ *
+ * - "Mars Genesis · 4 leaders, 3 ranked": four leaders and a cohort verdict
+ *   that ranks the first three, as the runner ranks only the leaders that
+ *   finished when one stops or meets a provider error;
+ * - "Mars Genesis · 3 leaders, playing": three leaders at the end of turn 1
+ *   of 2, with no end frame, so the page holds it as a run that plays.
+ */
+const ranked = leadersOf(3);
+const rankedRun = [
+  ...firstTurnFrames(4, 'a-cohort-replay-run-three-ranked', 1),
+  frame('cohort_verdict', {
+    winner: ranked[0].name,
+    winnerIndex: 0,
+    headline: 'The steadiest reserve led the cohort.',
+    summary: 'Three of the four leaders finished and were ranked.',
+    keyDivergence: 'How much water each colony kept.',
+    rankings: ranked.map((leader, index) => ({
+      actorName: leader.name, actorIndex: index, rank: index + 1,
+      scores: { survival: 8 - index, prosperity: 7 - index, morale: 6, innovation: 5 },
+      rationale: 'Recorded reserve at the last turn.',
+    })),
+    reasoning: '',
+    verdictModel: 'test-verdict',
+    actors: ranked.map((leader, index) => ({ ...leader, index })),
+  }),
+  frame('complete', { timestamp: '2026-11-20T10:05:00.000Z' }),
+];
+const playingRun = firstTurnFrames(3, 'a-cohort-replay-run-playing', 2);
+for (const [label, frames] of [['Mars Genesis · 4 leaders, 3 ranked', rankedRun], ['Mars Genesis · 3 leaders, playing', playingRun]] as const) {
+  await sessionStore.saveSession(frames.map((sse, i) => ({ ts: startTs + i * 250, sse })), {
+    scenarioId: marsScenario.id,
+    scenarioName: label,
     leaderA: NAMED[0].name,
     leaderB: NAMED[1].name,
   });

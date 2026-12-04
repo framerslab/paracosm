@@ -1435,7 +1435,7 @@ function AppContent() {
             <ShareLinkNote shared={shareLink.shared} onClose={shareLink.clear} />
           )}
           {/* The banner and finish notices share the launch gate. */}
-          {(pairReturn ? activeTab !== 'sim' : userTriggeredRun && !(activeTab === 'sim' && pairWatch)) && (
+          {activeTab !== 'reports' && (pairReturn ? activeTab !== 'sim' : userTriggeredRun && !(activeTab === 'sim' && pairWatch)) && (
             <VerdictBanner
               verdict={shownRunVerdict}
               onSeeOnWatch={pairReturn ? seePairVerdict : undefined}
@@ -1619,9 +1619,11 @@ function AppContent() {
                   tabIndex={-1}
                   className={styles.tabPanel}
                 >
-                  <ReportView state={showPairUsage ? gameState : {
+                  <ReportView key={shownRun} state={showPairUsage || sse.runFacts?.payer === 'server' ? gameState : {
                     ...gameState, cost: { totalTokens: 0, totalCostUSD: 0, llmCalls: 0 }, costByActor: {},
-                  }} verdict={sse.verdict} shownRun={shownRun} reportSections={scenario.ui.reportSections} />
+                  }} verdict={ownVerdict ?? sse.verdict} shownRun={shownRun} runFacts={sse.runFacts}
+                    replay={replaySessionId} onSave={handleSave} onWatch={pairReturn ? seePairVerdict : undefined}
+                    provenance={sse.provenance} reportSections={scenario.ui.reportSections} />
                 </section>
               )}
 

@@ -189,3 +189,12 @@
   align-items: center;
   gap: var(--frame-gap);
 }
+
+.pair[data-layout='report'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+
+  .panelHead { overflow-wrap: anywhere; }
+  @media (width < 600px) {
+    --watch-colony-height: 160px;
+  }
+}

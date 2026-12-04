@@ -476,9 +476,9 @@ const ROW_KEYS = ['Run', 'Watch', 'Reports', 'More'];
 const MENU_KEYS = ['About', 'Features', 'FAQ', 'How it works', 'Studio', 'Visualization', 'Chat',
   'Library', 'Settings', 'Contact', 'Docs', 'npm'];
 
-async function expectHeader(page: Page, current = 'More'): Promise<void> {
+async function expectHeader(page: Page): Promise<void> {
   const row = banner(page).locator('.sh-row');
-  await expect(row.locator('.sh-keys .sh-label')).toHaveText([...ROW_KEYS.slice(0, 3), current]);
+  await expect(row.locator('.sh-keys .sh-label')).toHaveText(ROW_KEYS);
   await expect(row.locator('.sh-github + .sh-look')).toBeVisible();
   await expect(banner(page).locator('.sh-status, .sh-how')).toHaveCount(0);
 }
@@ -626,11 +626,13 @@ test('feature 1: large text in the header', async ({ page }) => {
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto(`${SIM}?tab=library`);
-    await expect(more(page)).toHaveAccessibleName(/^Library$/i);
+    await expect(more(page)).toHaveAccessibleName('More');
+    await expect(more(page)).toHaveAttribute('aria-current', 'page');
     await expect(switchLook(page)).toBeVisible();
     const next = (await lookOf(page)).light ? 'dark' : 'light';
     await scaleText(page, 2);
-    await expect(more(page)).toHaveAccessibleName(/^Library$/i);
+    await expect(more(page)).toHaveAccessibleName('More');
+    await expect(more(page)).toHaveAttribute('aria-current', 'page');
     await expect.poll(() => spacingFaults(banner(page))).toEqual({ cut: [], overlaps: [] });
     await expect.poll(() => banner(page).evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     if (await switchLook(page, next).isVisible()) {
@@ -728,7 +730,7 @@ test('feature 2: MORE lists each section, page and link once, never one the row 
   await more(page).click();
   await menuItem(page, 'Settings').click();
   await expect(page).toHaveURL(/[?&]tab=settings/);
-  await expect(more(page)).toHaveAccessibleName('SETTINGS');
+  await expect(more(page)).toHaveAccessibleName('More');
   await expect(more(page)).toHaveAttribute('aria-current', 'page');
 
   await routeScenario(page, scenario => ({
@@ -765,7 +767,8 @@ test('feature 2: RUN, by keyboard, saved links and old addresses', async ({ page
   for (const [suffix, name] of [['?tab=library', 'Library'], ['?tab=branches', 'Studio'], ['?tab=log', 'Settings'], ['#sim', 'Watch']]) {
     await page.goto(SIM + suffix);
     await expect(page.getByRole('main', { name })).toBeVisible();
-    if (name !== 'Watch') await expect(more(page)).toHaveAccessibleName(name!.toUpperCase());
+    await expect(more(page)).toHaveAccessibleName('More');
+    if (name !== 'Watch') await expect(more(page)).toHaveAttribute('aria-current', 'page');
   }
   await page.goto(SIM + '?tab=branches');
   await expect(page.getByRole('tab', { name: 'Branches' })).toHaveAttribute('aria-selected', 'true');
@@ -774,7 +777,8 @@ test('feature 2: RUN, by keyboard, saved links and old addresses', async ({ page
   await page.goto(SIM + '?tab=about');
   await expect(page).toHaveURL(SERVERS.dashboard + '/about');
   await page.goto(SERVERS.replay + '/sim?tab=viz&replay=missing');
-  await expect(more(page)).toHaveAccessibleName('VISUALIZATION');
+  await expect(more(page)).toHaveAccessibleName('More');
+  await expect(more(page)).toHaveAttribute('aria-current', 'page');
 
   await page.setViewportSize({ width: 700, height: 844 });
   await page.goto(SIM);
@@ -1126,7 +1130,7 @@ test('sweep: the frame at 320, 390 and 1,440 px in both looks', async ({ page })
       for (const [tab, name] of tabs) {
         await test.step(`${name}, ${width} px, ${look}`, async () => {
           await page.goto(`${demo}?tab=${tab}`);
-          await expectHeader(page, tab === 'library' ? 'Library' : 'More');
+          await expectHeader(page);
           await expect(page.getByRole('main', { name, exact: true })).toBeVisible();
           expect(await lookOf(page)).toEqual(EXPECTED_LOOK[look]);
           expect.soft(await rowsOnOneRow(page)).toEqual([]);
