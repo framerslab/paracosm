@@ -36,6 +36,7 @@ interface VerdictCardProps {
   /** Names the run the page shows; see {@link useVerdictExport}. */
   shownRun?: string;
   pairTone?: boolean;
+  showOutcome?: boolean;
 }
 
 function ScoreBar({ label, a, b, pairTone }: { label: string; a: number; b: number; pairTone?: boolean }) {
@@ -264,19 +265,19 @@ function useVerdictExport(v: VerdictData, shownRun?: string): { copied: boolean;
  * screen reader announces them when they arrive. A copy that works puts
  * {@link VERDICT_COPIED} there for a screen reader alone.
  */
-export function VerdictDetails({ v, onExport, copied, notCopied, pairTone }: { v: VerdictData; onExport?: () => void; copied?: boolean; notCopied?: boolean; pairTone?: boolean }) {
+export function VerdictDetails({ v, onExport, copied, notCopied, pairTone, showOutcome = true }: { v: VerdictData; onExport?: () => void; copied?: boolean; notCopied?: boolean; pairTone?: boolean; showOutcome?: boolean }) {
   const winColor = pairTone ? 'var(--text-1)' : winColorFor(v.winner);
   return (
     <>
       <div className={styles.headerRow}>
         <div className={styles.headerLeft}>
-          <div className={styles.headerKicker}>SIMULATION VERDICT</div>
-          <div
+          {showOutcome && <div className={styles.headerKicker}>SIMULATION VERDICT</div>}
+          {showOutcome && <div
             className={styles.headerWinner}
             style={{ '--win-color': winColor } as CSSProperties}
           >
             {v.winner === 'tie' ? 'TIE' : `${v.winnerName} WINS`}
-          </div>
+          </div>}
           <AiWritten as="div" className={styles.headerHeadline} authored={Boolean(v.headline)}>{v.headline}</AiWritten>
         </div>
         {onExport && (
@@ -357,7 +358,7 @@ export function VerdictDetails({ v, onExport, copied, notCopied, pairTone }: { v
  * showed no verdict in the SIM body even when `cohort_verdict` had
  * landed cleanly.
  */
-export function VerdictPanel({ verdict: raw, shownRun, pairTone = false }: VerdictCardProps) {
+export function VerdictPanel({ verdict: raw, shownRun, pairTone = false, showOutcome = true }: VerdictCardProps) {
   const v = raw as unknown as VerdictData & { mode?: string; rankings?: unknown; winnerIndex?: number };
   const { copied, notCopied, exportVerdict } = useVerdictExport(v, shownRun);
   // Collapsible: clicking the close button shrinks the panel to a
@@ -412,7 +413,7 @@ export function VerdictPanel({ verdict: raw, shownRun, pairTone = false }: Verdi
       </button>
       {mode === 'cohort'
         ? <CohortVerdictDetails v={v as unknown as Record<string, unknown>} />
-        : <VerdictDetails v={v} onExport={exportVerdict} copied={copied} notCopied={notCopied} pairTone={pairTone} />}
+        : <VerdictDetails v={v} onExport={exportVerdict} copied={copied} notCopied={notCopied} pairTone={pairTone} showOutcome={showOutcome} />}
     </div>
   );
 }

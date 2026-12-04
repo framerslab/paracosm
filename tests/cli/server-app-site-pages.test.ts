@@ -188,8 +188,10 @@ for (const { path, page: name, title, h1 } of PAGES) {
     const header = between(html, '<header class="sh-bar"', '</header>');
     const row = between(header, '<div class="sh-keys"', '</div>');
     const labels = [...row.matchAll(/<span class="sh-label"[^>]*>([^<]*)<\/span>/g)].map((m) => m[1]);
+    // More reads More on every page; here it holds the open page, so it carries the page's mark.
     assert.deepEqual(labels, ['Run', 'Watch', 'Reports', 'More']);
-    assert.match(row, new RegExp(`<button type="button" class="sh-key sh-more"[^>]* aria-current="page" aria-label="More"`));
+    assert.match(row, /<button type="button" class="sh-key sh-more"[^>]* aria-current="page"[^>]*><span class="sh-label" data-more-label>More<\/span>/);
+    assert.doesNotMatch(row, /<button type="button" class="sh-key sh-more"[^>]* aria-label=/);
     assert.doesNotMatch(header, /class="sh-(status|how)"/);
     assert.match(header, /class="sh-github"[\s\S]*?<button type="button" class="sh-look"/);
     assert.match(html, /<a class="sh-skip" href="#[^"]+">Skip to the page<\/a>/);

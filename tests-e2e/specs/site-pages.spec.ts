@@ -101,6 +101,7 @@ for (const viewport of VIEWPORTS) {
           await expect(page.locator('h1')).toHaveText(target.h1);
           await expect(page.locator('h1')).toHaveCount(1);
 
+          // More reads More on the page it holds, marked as the page.
           expect(await rowNames(page)).toEqual(['Run', 'Watch', 'Reports', 'More']);
           await expect(more).toHaveAttribute('aria-current', 'page');
           await expect(more).toHaveAccessibleName('More');

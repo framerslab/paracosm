@@ -5195,7 +5195,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         return;
       }
       // An npm installation keeps the poster and tracks locally and plays the hosted cut.
-      if (serverMode !== 'hosted_demo' && demoRequestPath === '/demo/e2e-2026-12-03.mp4') {
+      if (serverMode !== 'hosted_demo'
+        && (demoRequestPath === '/demo/e2e-2026-12-03.mp4' || demoRequestPath === '/demo/calm-2026-12-03.mp4')) {
         res.writeHead(302, { Location: `https://paracosm.agentos.sh${demoRequestPath}` });
         res.end();
         return;

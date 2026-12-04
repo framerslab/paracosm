@@ -3214,7 +3214,7 @@ for (const reload of [false, true]) {
       // The fork ends with no verdict of its own, and the pair's verdict stays in Reports.
       await openTab(forkPage, 'reports');
       const report = forkPage.getByRole('region', { name: 'Turn-by-turn report' });
-      await expect(report.getByText('Priya Kapoor wins', { exact: true }).first()).toBeVisible();
+      await expect(report.getByText('Priya Kapoor wins.', { exact: true })).toHaveCount(1);
       await expect(report.getByText('verdict pending', { exact: false })).toHaveCount(0);
     } finally {
       await page.request.post(`${SERVER}/clear`).catch(() => undefined);
@@ -3228,7 +3228,7 @@ screenTest('a dismissed banner returns for a new run with the same winner and he
     await openReadyAt(page, '/sim', WIDE, 'dark', 'Atlas Lab');
     const firstKey = await launchFromSettings(page);
     await expectAtlasVerdictAndNotices(page);
-    await openTab(page, 'reports');
+    await openTab(page, 'settings');
     const banner = page.getByRole('status', { name: 'Simulation verdict' });
     await banner.getByRole('button', { name: 'Dismiss verdict banner' }).click();
     await expect(banner).toHaveCount(0);
@@ -3236,7 +3236,7 @@ screenTest('a dismissed banner returns for a new run with the same winner and he
     await secondAddress(context, info, 25);
     const nextKey = await launchFromSettings(page);
     expect(nextKey).not.toBe(firstKey);
-    await openTab(page, 'reports');
+    await openTab(page, 'settings');
     await expect(banner.locator('p')).toHaveText('The verdict is in: Priya Kapoor wins. See it on Watch.');
     await expect(banner.getByRole('button', { name: 'See it on Watch', exact: true })).toBeVisible();
   } finally {

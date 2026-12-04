@@ -9,6 +9,7 @@ const WIDTHS = [320, 360, 390, 430, 480, 768, 1440] as const;
 const LOOKS = ['dark', 'light'] as const;
 type Look = typeof LOOKS[number];
 
+/** The site's pages; `inMore` is true where More's menu holds the page open, which marks More as the page. */
 const PAGES = [
   { name: 'the landing page', path: '/', bar: '.sh-bar', inMore: false },
   { name: 'the dashboard', path: '/sim', bar: '#root .sh-bar', inMore: false },
@@ -238,6 +239,103 @@ for (const look of LOOKS) {
       for (const { errors } of opened) expect(errors, 'no page error').toEqual([]);
     } finally {
       for (const { context } of opened) await context.close();
+    }
+  });
+}
+
+/**
+ * Every page type, and the dashboard on each of its tabs. `row` names the key
+ * that stands in the row for the page; `menu` names the item of More's menu
+ * that holds it, so More is marked as the page.
+ */
+type Stop = { name: string; path: string; tab?: string; row?: string; menu?: string };
+const EVERY_PAGE: readonly Stop[] = [
+  { name: 'Run', path: '/sim', tab: 'quickstart', row: 'quickstart' },
+  { name: 'Watch', path: '/sim?tab=sim', tab: 'sim', row: 'sim' },
+  { name: 'Reports', path: '/sim?tab=reports', tab: 'reports', row: 'reports' },
+  { name: 'Settings', path: '/sim?tab=settings', tab: 'settings', menu: 'Settings' },
+  { name: 'Studio', path: '/sim?tab=studio', tab: 'studio', menu: 'Studio' },
+  { name: 'Visualization', path: '/sim?tab=viz', tab: 'viz', menu: 'Visualization' },
+  { name: 'Chat', path: '/sim?tab=chat', tab: 'chat', menu: 'Chat' },
+  { name: 'Library', path: '/sim?tab=library', tab: 'library', menu: 'Library' },
+  { name: 'the landing page', path: '/' },
+  { name: 'About', path: '/about', menu: 'About' },
+  { name: 'FAQ', path: '/faq', menu: 'FAQ' },
+  { name: 'Contact', path: '/contact', menu: 'Contact' },
+  { name: 'the API docs', path: '/docs', menu: 'Docs' },
+  { name: 'an API docs article', path: '/docs/index.html', menu: 'Docs' },
+];
+
+type Header = {
+  controls: { name: string; left: number; width: number }[];
+  labels: string[];
+  current: string[];
+};
+
+/** Each control the row shows, in order, by its accessible name, with its left edge and width. */
+async function headerOf(page: Page, bar: string): Promise<Header> {
+  return page.locator(bar).evaluate((el) => {
+    const shown = (node: Element) => node.getClientRects().length > 0;
+    const row = el.querySelector('.sh-row')!;
+    return {
+      controls: Array.from(row.querySelectorAll('a, button')).filter(shown).map((control) => {
+        const box = control.getBoundingClientRect();
+        return { name: (control.getAttribute('aria-label') || control.textContent || '').trim(), left: box.left, width: box.width };
+      }),
+      labels: Array.from(row.querySelectorAll('.sh-keys > .sh-key')).filter(shown)
+        .map(key => (key.querySelector('.sh-label')?.textContent ?? '').trim()),
+      current: Array.from(row.querySelectorAll('[aria-current]'))
+        .map(key => key.classList.contains('sh-more') ? 'more' : key.getAttribute('data-tab') ?? '?'),
+    };
+  });
+}
+
+for (const look of LOOKS) {
+  test(`every page and every dashboard tab show the Run page's row at 390 and 1,440 px, with More reading More, ${look}`, async ({ browser }) => {
+    test.setTimeout(240_000);
+    for (const width of [390, 1440] as const) {
+      await test.step(`${width} px`, async () => {
+        const context = await browser.newContext({ viewport: { width, height: 844 }, colorScheme: look, reducedMotion: 'reduce' });
+        await context.addInitScript((chosen) => {
+          try { localStorage.setItem('paracosm-theme', chosen); } catch { /* a page without storage keeps the default */ }
+        }, look);
+        try {
+          const page = await context.newPage();
+          let run: Header | null = null;
+          for (const stop of EVERY_PAGE) {
+            const name = `${stop.name} at ${width} px, ${look}`;
+            const bar = stop.path.startsWith('/sim') ? '#root .sh-bar' : '.sh-bar';
+            await page.goto(SITE + stop.path);
+            await expect(page.locator(bar + (stop.tab ? `[data-current="${stop.tab}"]` : '') + '[data-measured]'), name).toHaveCount(1, { timeout: 20_000 });
+            await page.evaluate(() => document.fonts.ready.then(() => undefined));
+            await settle(page);
+            const header = await headerOf(page, bar);
+            // Run comes first: its row is the one every other page is held to.
+            if (!run) run = header;
+            const reference: Header = run;
+            expect(header.labels, `${name}: the row's keys`).toEqual(['Run', 'Watch', 'Reports', 'More']);
+            expect(header.controls.map(control => control.name), `${name}: the row's controls in order`)
+              .toEqual(reference.controls.map(control => control.name));
+            for (const [index, control] of header.controls.entries()) {
+              expect(Math.abs(control.left - reference.controls[index].left), `${name}: ${control.name} starts where it does on Run`).toBeLessThanOrEqual(1);
+              expect(Math.abs(control.width - reference.controls[index].width), `${name}: ${control.name} is as wide as on Run`).toBeLessThanOrEqual(1);
+            }
+            expect(header.current, `${name}: the key marked as the page`).toEqual(stop.row ? [stop.row] : stop.menu ? ['more'] : []);
+            const more = page.locator(bar + ' .sh-more');
+            await expect(more, name).toHaveAccessibleName('More');
+            await more.click();
+            const menu = page.locator(bar).getByRole('menu', { name: 'Sections' });
+            await expect(menu, name).toBeVisible();
+            const marked = menu.locator('[role="menuitem"][aria-current="page"] .sh-item-name');
+            if (stop.menu) await expect(marked, `${name}: More's menu marks the page`).toHaveText([stop.menu]);
+            else await expect(marked, `${name}: More's menu marks nothing`).toHaveCount(0);
+            await page.keyboard.press('Escape');
+            await expect(menu, name).toBeHidden();
+          }
+        } finally {
+          await context.close();
+        }
+      });
     }
   });
 }

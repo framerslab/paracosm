@@ -59,7 +59,7 @@ function hexacoOf(leader: LeaderInfo | null | undefined) {
 
 export function WatchGridPanels({
   state, place = 0, onSelectPlace, turn, paused, startingColony, final,
-  onLeader, onRetry, heading, decisions,
+  onLeader, onRetry, heading, decisions, layout,
 }: {
   state: GameState;
   place?: number;
@@ -72,6 +72,7 @@ export function WatchGridPanels({
   onRetry?: () => void;
   heading?: ReactNode;
   decisions?: readonly ReactNode[];
+  layout?: 'report';
 }) {
   const scenario = useScenarioContext();
   const navigate = useDashboardNavigation();
@@ -118,7 +119,7 @@ export function WatchGridPanels({
   };
 
   return (
-    <div className={styles.pair} data-watch-place={place + 1} data-final={final} data-testid="watch-grid">
+    <div className={styles.pair} data-watch-place={layout === 'report' ? undefined : place + 1} data-layout={layout} data-final={final} data-testid="watch-grid">
       {onSelectPlace && <OneRowScroller label="leaders" role="tablist" ariaLabel="Shown colony" className={styles.placeSwitch} rowClassName={styles.placeRow}>
         {actorIds.map((id, index) => {
           const leader = state.actors[id]?.leader;
@@ -201,10 +202,10 @@ export function WatchGridPanels({
             </p>
               : <p data-type-role="quiet">The colony shows when turn 1 arrives.</p>)}
             {decisions?.[index]}
-            <OneRowScroller label="colony actions" rowClassName={styles.panelActions}>
+            {layout !== 'report' && <OneRowScroller label="colony actions" rowClassName={styles.panelActions}>
               {failed && onRetry && <button type="button" onClick={onRetry}>Try again</button>}
               <a href={href} onClick={event => chooseViz(event, index)}>See this colony in Viz</a>
-            </OneRowScroller>
+            </OneRowScroller>}
           </div>
         );
       })}

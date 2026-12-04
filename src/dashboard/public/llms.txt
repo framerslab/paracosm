@@ -1,6 +1,6 @@
 # Paracosm
 
-> Agent swarm simulation for structured world modeling with LLMs. Run one scenario from the same start and compare timelines that differ in one thing (a HEXACO leader or an event at a past turn), each with an LLM event director writing its unscripted crises.
+> Paracosm is an open-source (Apache-2.0) digital twin API from Frame.dev, built on AgentOS. It runs a person, a team or a world through a what-if with and without the change from the same start, and forks and replays runs saved with snapshots.
 
 Paracosm is built by [Framers Lab, Inc.](https://frame.dev) on top of [AgentOS](https://agentos.sh). Run a scenario as timelines from the same seed, roster and dice, and compare outcomes after changing who leads or an event at a past turn. An LLM event director writes each timeline’s unscripted crises from what happens in it.
 
@@ -10,7 +10,7 @@ Paracosm is built by [Framers Lab, Inc.](https://frame.dev) on top of [AgentOS](
 - About: https://paracosm.agentos.sh/about
 - FAQ: https://paracosm.agentos.sh/faq
 - Contact (team@frame.dev): https://paracosm.agentos.sh/contact
-- [Captioned demo (48 seconds)](https://paracosm.agentos.sh/demo/e2e-2026-12-03.mp4)
+- [Captioned demo (59 seconds)](https://paracosm.agentos.sh/demo/calm-2026-12-03.mp4)
 - API Reference: https://paracosm.agentos.sh/docs
 - HTTP API reference: https://github.com/framerslab/paracosm/blob/master/docs/HTTP_API.md
 - Cookbook: https://github.com/framerslab/paracosm/blob/master/docs/COOKBOOK.md

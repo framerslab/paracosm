@@ -11,9 +11,11 @@
  * the same behaviour everywhere. Its stylesheet is assets/site-header.css,
  * served at /brand/site-header.css and bundled into the dashboard.
  *
- * The row keeps its navigation keys across desktop and phone widths. More
- * marks the current page or tab when it holds it. Enlarged text can move tabs into
- * the menu or scroll the keys on one line.
+ * The row keeps the same keys across desktop and phone widths. More reads
+ * More on every page, so each key keeps its width and place; where its menu
+ * holds the current page or tab, More carries the page's mark and the menu
+ * marks the page. Enlarged text can move tabs into the menu or scroll the
+ * keys on one line.
  *
  * This file is plain JavaScript with no import, so a page can load it as a
  * module with no build step. Its types are in site-header.d.ts.
@@ -160,10 +162,15 @@ function lookSvgs() {
     '<path d="M21 13.2A9.1 9.1 0 0 1 10.8 3a9.1 9.1 0 1 0 10.2 10.2Z"/></svg>';
 }
 
-/** Whether More holds the current site page or dashboard tab. */
-function moreIsCurrent(page, current) {
-  return page === 'docs' || page === 'contact' || SECTION_KEYS.some(section => section.id === page)
-    || (page === 'sim' && MENU_TABS.includes(current));
+/**
+ * Whether More's menu always holds the current site page or dashboard tab:
+ * the docs, the About, FAQ and Contact pages, and the dashboard tabs listed
+ * in More. More is then marked as the page.
+ */
+function moreHolds(page, current) {
+  if (page === 'docs' || page === 'contact') return true;
+  if (SECTION_KEYS.some((section) => section.id === page)) return true;
+  return page === 'sim' && MENU_TABS.includes(current);
 }
 
 /**
@@ -205,8 +212,8 @@ export function siteHeaderHtml(options) {
     return `<a class="sh-key" data-tab="${tab}" data-fold-key="${tab}" href="${tabHref(tab)}"${here}${extra}><span class="sh-label">${esc(TAB_NAMES[tab])}</span></a>`;
   }).join('');
   const more = `<button type="button" class="sh-key sh-more" aria-haspopup="menu" aria-expanded="false" aria-controls="sh-menu"` +
-    (moreIsCurrent(page, current) ? ' aria-current="page"' : '') +
-    ` aria-label="${esc(HEADER_WORDS.more)}"><span class="sh-label" data-more-label>${esc(HEADER_WORDS.more)}</span><span class="sh-caret" aria-hidden="true"></span></button>`;
+    (moreHolds(page, current) ? ' aria-current="page"' : '') +
+    `><span class="sh-label" data-more-label>${esc(HEADER_WORDS.more)}</span><span class="sh-caret" aria-hidden="true"></span></button>`;
   return `<header class="sh-bar" role="banner" data-page="${page}"${current ? ` data-current="${current}"` : ''} data-fold="0">` +
     `<div class="sh-row" data-row="Header">` +
     `<a class="sh-home" href="/" aria-label="${esc(HEADER_WORDS.home)}">${markSvg()}` +
@@ -271,9 +278,14 @@ export function mountSiteHeader(bar, hooks) {
 
   // ------------------------------------------------------------ the fold
 
-  function setMoreCurrent() {
-    const standsForTab = page === 'sim' && ROW_TABS.includes(current) && !shown(key(current));
-    if (standsForTab || moreIsCurrent(page, current)) more.setAttribute('aria-current', 'page');
+  /**
+   * Marks More as the page where its menu holds the current page or tab:
+   * one the row has no key for, or Watch or Reports once the row has folded
+   * its key into the menu. The menu's item for the page carries the same mark.
+   */
+  function markMore() {
+    const folded = page === 'sim' && ROW_TABS.includes(current) && !shown(key(current));
+    if (folded || moreHolds(page, current)) more.setAttribute('aria-current', 'page');
     else more.removeAttribute('aria-current');
   }
 
@@ -309,7 +321,7 @@ export function mountSiteHeader(bar, hooks) {
       fold = MAX_FOLD;
       bar.dataset.scroll = '';
     }
-    setMoreCurrent();
+    markMore();
     updateArrows();
     bar.dataset.measured = '';
     if (open && fold !== before) close(focusInMenu());
