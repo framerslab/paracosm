@@ -25,7 +25,7 @@
 </p>
 
 <p align="center">
-  <img src="https://paracosm.agentos.sh/demo/e2e-2026-12-03-hero.gif" alt="Paracosm takes a what-if, shows two colonies turn by turn, compares leaders and opens a fork from a past turn" width="720" />
+  <img src="https://paracosm.agentos.sh/demo/calm-2026-12-03-hero.gif" alt="Paracosm shows two colonies turn by turn and compares their leaders in the final report" width="720" />
 </p>
 
 <p align="center">
@@ -33,9 +33,9 @@
 </p>
 
 <p align="center">
-  <a href="https://paracosm.agentos.sh/demo/e2e-2026-12-03.mp4">▶ 48-second demo</a>
+  <a href="https://paracosm.agentos.sh/demo/calm-2026-12-03.mp4">▶ 59-second demo</a>
   &nbsp;·&nbsp;
-  <a href="https://paracosm.agentos.sh/demo/e2e-2026-12-03-hero.mp4">▶ 21-second hero loop</a>
+  <a href="https://paracosm.agentos.sh/demo/calm-2026-12-03-hero.mp4">▶ 22-second hero loop</a>
   &nbsp;·&nbsp;
   <a href="https://paracosm.agentos.sh/demo/digital-twin-maria-2-hero.mp4">▶ Digital twin</a>
 </p>

@@ -81,6 +81,13 @@ jobs:
       - name: Run tests
         run: npm test
 
+      - name: Install FFmpeg for the demo pipeline tests
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -q
+            sudo apt-get install -y -q ffmpeg
+          fi
+
       - name: Check the demo edit plan
         run: node --test scripts/remotion/demo-plan.test.mjs
 

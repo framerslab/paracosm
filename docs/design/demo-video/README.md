@@ -11,7 +11,7 @@ The run uploads one artifact, `demo-video`:
 | File | What it is |
 |---|---|
 | `paracosm-demo-full.mp4` | The full demo, at most 60 seconds and 12 MB |
-| `paracosm-demo-hero.mp4` | The hero loop, at most 30 seconds and 6 MB |
+| `paracosm-demo-hero.mp4` | The hero loop, at most 25 seconds and 6 MB |
 | `paracosm-demo-hero.gif` | The hero loop at 720 px wide and 12 frames per second, at most 8 MB |
 | `clips/` | One captioned H.264 clip per full-cut component, at most 4 MB each |
 | `paracosm-demo-<cut>.vtt` | The cut's captions as WebVTT, the same lines burned into the video |
@@ -25,18 +25,13 @@ Both cuts are H.264 at 1280 by 720 with no audio track.
 
 ## What it shows, in order
 
-1. **What-if**. Enter a what-if on the landing page.
-2. **Write your own**. Continue with the editable brief on Run.
-3. **Compile**. Compile the brief and read the resulting scenario.
-4. **Run**. Choose Mars Genesis, review its preset leaders and start.
-5. **Watch**. Step through turns and compare the colonies.
-6. **Reports**. Read the verdict and compare leaders.
-7. **Fork**. Open the fork controls for a past turn.
-8. **Replay**. Save the run file or step through the saved run.
+1. **Write your own what-if**. Open a brief and compile it into a scenario.
+2. **Run with its leaders**. Read the Mars Genesis leader profiles before starting the simulation.
+3. **Watch the run play**. Step through decisions and see the colonies at the selected turn.
+4. **Reports and the verdict**. Compare the leaders and read the explanation of the outcome.
+5. **Fork and replay**. Revisit a turn and choose a different leader for a fork.
 
-If the compiler stops after showing progress, the edit keeps that progress and the recorder continues with a ready scenario. When a new run is unavailable, the recorder continues with the team's saved run from the landing page. The caption for Watch names the saved run.
-
-The hero loop keeps What-if, Run, Watch, Reports and Fork. The title and end cards together take four seconds per cut.
+When a new run is unavailable, the recorder opens the saved Mars run. The hero loop pairs Watch and Reports. The full cut has a two-second title and a three-second end card.
 
 ## How it is made
 
@@ -48,11 +43,11 @@ The hero loop keeps What-if, Run, Watch, Reports and Fork. The title and end car
 | Cut, render, encode, captions, chapters, posters, stills, GIF and slide clips | `scripts/remotion/render-demo.mjs` |
 | Check the cuts, GIF, clips, captions and chapters | `scripts/remotion/check-demo.mjs` |
 
-The recording fills the top 620 px of the frame and the captions sit in a 100 px band below it, so a caption never covers the control in use. Each component has one caption line in Inter at 30 px, #f5f0e4 on #0a0806 (the site's dark tokens, 17.6:1). Each component name appears in the band and in the chapter track. A sped-up span carries its playback speed in the band. Page loads and dismissed overlays are cut.
+The recording fills the top 620 px of the frame. The caption band uses the site's dark tokens and holds one caption and chapter label per component. Each screen opens wide on a 1.5-second still, then the viewer follows the controls at normal speed. A speed mark appears during accelerated compile or turn waits. A slow push-in holds on the result before the next screen dissolves in over 0.4 seconds.
 
 ## The current cut
 
-[Full demo](https://paracosm.agentos.sh/demo/e2e-2026-12-03.mp4) (48 seconds) and [hero loop](https://paracosm.agentos.sh/demo/e2e-2026-12-03-hero.mp4) (21 seconds). Both have captions and chapters. Open the full player from **Use it today** on the landing page.
+[Full demo](https://paracosm.agentos.sh/demo/calm-2026-12-03.mp4) (59 seconds) and [hero loop](https://paracosm.agentos.sh/demo/calm-2026-12-03-hero.mp4) (about 22 seconds). Both have captions and chapters. Open the full player from **Use it today** on the landing page.
 
 ## The first cut
 

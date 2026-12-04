@@ -615,7 +615,7 @@ test('on a phone one key names the open example and opens a one-column list of a
 
 test('the captioned demo opens on request and returns focus after closing', async ({ browser }) => {
   const { page, close } = await open(browser, 'light', { viewport: { width: 390, height: 844 } });
-  const openDemo = page.getByRole('button', { name: 'Watch the 48-second demo', exact: true });
+  const openDemo = page.getByRole('button', { name: 'Watch the 59-second demo', exact: true });
   const dialog = page.getByRole('dialog', { name: 'Paracosm demo', exact: true });
   const video = dialog.locator('video');
   try {
@@ -624,16 +624,16 @@ test('the captioned demo opens on request and returns focus after closing', asyn
     await openDemo.click();
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Close demo', exact: true })).toBeFocused();
-    await expect(video).toHaveAttribute('src', '/demo/e2e-2026-12-03.mp4');
-    await expect(video).toHaveAttribute('poster', '/demo/e2e-2026-12-03-poster.jpg');
+    await expect(video).toHaveAttribute('src', '/demo/calm-2026-12-03.mp4');
+    await expect(video).toHaveAttribute('poster', '/demo/calm-2026-12-03-poster.jpg');
     await expect(video).toHaveAttribute('preload', 'none');
     await expect(video).toHaveJSProperty('controls', true);
     await expect(video).toHaveJSProperty('autoplay', false);
     await expect(video).toHaveJSProperty('paused', true);
     const captions = video.locator('track[kind="captions"]');
-    await expect(captions).toHaveAttribute('src', '/demo/e2e-2026-12-03.vtt');
+    await expect(captions).toHaveAttribute('src', '/demo/calm-2026-12-03.vtt');
     await expect(captions).toHaveJSProperty('default', false);
-    await expect(video.locator('track[kind="chapters"]')).toHaveAttribute('src', '/demo/e2e-2026-12-03-chapters.vtt');
+    await expect(video.locator('track[kind="chapters"]')).toHaveAttribute('src', '/demo/calm-2026-12-03-chapters.vtt');
     const bounds = await dialog.evaluate(el => ({
       width: el.getBoundingClientRect().width,
       overflow: el.scrollWidth - el.clientWidth,
@@ -656,12 +656,12 @@ test('the demo key opens the video directly when native dialogs are unavailable'
   const { page, close } = await open(browser, 'light', {
     init: () => Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { value: undefined }),
   });
-  const video = '/demo/e2e-2026-12-03.mp4';
+  const video = '/demo/calm-2026-12-03.mp4';
   try {
     await page.route(`**${video}`, route => route.fulfill({ status: 204 }));
     const [request] = await Promise.all([
       page.waitForRequest(request => new URL(request.url()).pathname === video),
-      page.getByRole('button', { name: 'Watch the 48-second demo', exact: true }).click(),
+      page.getByRole('button', { name: 'Watch the 59-second demo', exact: true }).click(),
     ]);
     expect(request.isNavigationRequest()).toBe(true);
   } finally {
@@ -676,7 +676,7 @@ test('every row of keys below the first screen is one row holding more than one 
       await page.locator('details#compare').evaluate((fold: HTMLDetailsElement) => { fold.open = true; });
       // From 768 px the three references stand as a short list in their column, and the examples' tabs take one row.
       // The "In your browser" row (its key and its npm link) is one row at every width.
-      await expect(page.locator('.lp-way-row').getByRole('button', { name: 'Watch the 48-second demo', exact: true })).toBeVisible();
+      await expect(page.locator('.lp-way-row').getByRole('button', { name: 'Watch the 59-second demo', exact: true })).toBeVisible();
       const rows = [...(width < 768 ? ['.lp-refs', '.lp-tabkey-row', '.lp-compare-keys'] : ['.lp-tabs']), '.lp-way-row'];
       for (const selector of rows) {
         const row = page.locator(selector).first();
