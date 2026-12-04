@@ -109,6 +109,9 @@ for (const viewport of sizes) {
         await expect(contents.getByRole('link')).toHaveText(['Verdict', 'Turns', 'Leaders', 'Tools', 'Sources', 'Details']);
         await expect(report.getByRole('heading', { name: 'Colonies at the end', exact: true })).toBeAttached();
         await expect(report.getByRole('heading', { name: 'Details', exact: true })).toBeAttached();
+        // A section's own line reads at the body size, never the phone base's 11 px.
+        expect(await report.locator('#references > p').first().evaluate(node => parseFloat(getComputedStyle(node).fontSize)))
+          .toBeGreaterThanOrEqual(15);
       });
     });
   }
@@ -128,7 +131,8 @@ async function openReport(page: Page, server: string, label?: string) {
   const reject = page.getByRole('button', { name: 'Reject all', exact: true });
   if (await reject.isVisible()) await reject.click();
   const report = page.getByRole('region', { name: 'Turn-by-turn report' });
-  await expect(report.locator('#turn-1')).toBeAttached();
+  // A run of 300 leaders takes a while to play in.
+  await expect(report.locator('#turn-1')).toBeAttached({ timeout: 60_000 });
   return report;
 }
 
@@ -147,6 +151,10 @@ test.describe('the report at 1,440 px', () => {
       head.getByRole('button', { name: 'HTML, the whole run' }).click(),
     ]);
     const html = await readFile((await htmlFile.path())!, 'utf8');
+    // The head's outcome and run line, under the file's own title.
+    expect(html).toContain('<p>No verdict came back for this run.</p>');
+    expect(html).toMatch(/<p>Aria Chen and Dietrich Voss 2 turns\./);
+    expect(html).not.toContain('<h2>Mars Genesis</h2>');
     for (const heading of ['Verdict', 'Turns', 'Leaders', 'Tools', 'Sources', 'Details']) {
       expect(html, `the ${heading} section`).toContain(`<h2>${heading}</h2>`);
     }
@@ -219,6 +227,52 @@ test.describe('the report at 1,440 px', () => {
       await expect(item).toBeHidden();
       await expect(key).toBeFocused();
     }
+    // Opened from the keyboard, one menu closes the other.
+    await download.focus();
+    await page.keyboard.press('Enter');
+    await expect(menus[0][1]).toBeVisible();
+    await picker.focus();
+    await page.keyboard.press('Enter');
+    await expect(menus[1][1]).toBeVisible();
+    await expect(menus[0][1]).toBeHidden();
+  });
+
+  test('Back and Forward move the turn picker with the address', async ({ page }) => {
+    const report = await openReport(page, SERVERS.replay);
+    await expect(report.locator('#turn-2')).toBeAttached();
+    const turn = report.locator('#turns select').first();
+    await turn.selectOption('1');
+    await expect(page).toHaveURL(/#turn-1$/);
+    await turn.selectOption('2');
+    await expect(page).toHaveURL(/#turn-2$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/#turn-1$/);
+    await expect(turn).toHaveValue('1');
+    await expect(report.locator('#turn-1')).toBeFocused();
+    await page.goForward();
+    await expect(turn).toHaveValue('2');
+  });
+
+  test('the end table opens a typed page, keeps it in the address and clamps one past its end', async ({ page }) => {
+    test.setTimeout(180_000);
+    const report = await openReport(page, COHORTS, 'Mars Genesis · 300 leaders');
+    const table = report.getByRole('table', { name: 'Final leader figures' });
+    await expect(table).toBeVisible({ timeout: 60_000 });
+    const pager = report.getByRole('form', { name: 'Pages of the end table' });
+    await expect(pager.getByText('Page 1 of 12', { exact: true })).toBeVisible();
+    const field = pager.getByRole('spinbutton', { name: 'Page' });
+    await field.fill('7');
+    await field.press('Enter');
+    await expect(pager.getByText('Page 7 of 12', { exact: true })).toBeVisible();
+    await expect(table.locator('tbody tr').first().locator('td').first()).toHaveText('151');
+    await expect(page).toHaveURL(/[?&]leaders-page=7\b/);
+    await page.reload();
+    await expect(report.getByRole('form', { name: 'Pages of the end table' }).getByText('Page 7 of 12', { exact: true }))
+      .toBeVisible({ timeout: 60_000 });
+    await field.fill('40');
+    await pager.getByRole('button', { name: 'Go', exact: true }).click();
+    await expect(pager.getByText('Page 12 of 12', { exact: true })).toBeVisible();
+    await expect(report.getByText('There is no page 40. This is page 12.', { exact: true })).toBeVisible();
   });
 
   test('Run opens the saved run a reader picks', async ({ page }) => {
