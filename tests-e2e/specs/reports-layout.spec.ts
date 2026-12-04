@@ -1,4 +1,5 @@
-import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { test, expect, type Page } from '@playwright/test';
 import { lookOf, SERVERS } from '../support/frame.js';
 
 const before = process.env.REPORTS_CAPTURE === 'before';
@@ -112,3 +113,140 @@ for (const viewport of sizes) {
     });
   }
 }
+
+/** The server of stored runs of 3 or more leaders (tests-e2e/support/cohort-replay-server.ts). */
+const COHORTS = 'http://127.0.0.1:3471';
+
+/** Opens a stored run's report from the server that holds it, by its label or as its one run. */
+async function openReport(page: Page, server: string, label?: string) {
+  const listed = await page.request.get(`${server}/sessions`);
+  expect(listed.ok()).toBe(true);
+  const { sessions } = await listed.json() as { sessions: Array<{ id: string; scenarioName?: string }> };
+  const run = label ? sessions.find(row => row.scenarioName === label) : sessions[0];
+  expect(run, label ?? 'the stored run').toBeDefined();
+  await page.goto(`${server}/sim?tab=reports&replay=${encodeURIComponent(run!.id)}`);
+  const reject = page.getByRole('button', { name: 'Reject all', exact: true });
+  if (await reject.isVisible()) await reject.click();
+  const report = page.getByRole('region', { name: 'Turn-by-turn report' });
+  await expect(report.locator('#turn-1')).toBeAttached();
+  return report;
+}
+
+test.describe('the report at 1,440 px', () => {
+  test.use({ viewport: { width: 1440, height: 900 }, colorScheme: 'light' });
+  // The capture job runs this spec on the base too, which has none of what these check.
+  test.skip(before, 'the base build has none of these parts');
+
+  test('the downloads hold every section, name, tool and source the report shows, with its marks', async ({ page }) => {
+    const report = await openReport(page, SERVERS.replay);
+    await expect(report.locator('#turn-2')).toBeAttached();
+    const head = report.locator('header').first();
+    await head.getByRole('button', { name: 'Download the report' }).click();
+    const [htmlFile] = await Promise.all([
+      page.waitForEvent('download'),
+      head.getByRole('button', { name: 'HTML, the whole run' }).click(),
+    ]);
+    const html = await readFile((await htmlFile.path())!, 'utf8');
+    for (const heading of ['Verdict', 'Turns', 'Leaders', 'Tools', 'Sources', 'Details']) {
+      expect(html, `the ${heading} section`).toContain(`<h2>${heading}</h2>`);
+    }
+    // Each turn under its own heading, each leader's decisions under the leader's name.
+    expect(html).toMatch(/<h2>Turn 1 \u2014 Y\d+/);
+    expect(html).toMatch(/<h2>Turn 2 \u2014 Y\d+/);
+    expect(html).toMatch(/<h2>Aria Chen[ <]/);
+    expect(html).toMatch(/<h2>Dietrich Voss[ <]/);
+    // Every tool of the run, though the page draws its list a window at a time
+    // inside a closed fold: the last of the list among them, with its leader.
+    for (const tool of ['mars_landing_site_score', 'perchlorate_water_response_score', 'crew_morale_index', 'rover_route_planner']) {
+      expect(html, tool).toContain(tool);
+    }
+    expect(html).toMatch(/rover_route_planner, Dietrich Voss, governance, turn 2\./);
+    expect(html).toContain('The reports cite no sources.');
+    // A model-written passage keeps its mark, and the file says so once under its title.
+    expect(html).toContain('<p data-ai-generated="true">Build on the plains.</p>');
+    expect(html.split('Written by AI models in a Paracosm simulation.')).toHaveLength(2);
+
+    const [pdfFile] = await Promise.all([
+      page.waitForEvent('download'),
+      head.getByRole('button', { name: 'PDF, for printing' }).click(),
+    ]);
+    const pdf = await readFile((await pdfFile.path())!);
+    expect(pdf.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+  });
+
+  test('the contents mark Tools and Sources when a reader goes to them, though they share a row', async ({ page }) => {
+    const report = await openReport(page, SERVERS.replay);
+    await expect(report.locator('#turn-2')).toBeAttached();
+    const rail = page.getByRole('navigation', { name: 'Report sections', exact: true });
+    for (const name of ['Sources', 'Tools', 'Details']) {
+      await report.evaluate(node => node.scrollTo({ top: 0, behavior: 'instant' }));
+      await expect(rail.getByRole('link', { name: 'Verdict', exact: true })).toHaveAttribute('aria-current', 'location');
+      await rail.getByRole('link', { name, exact: true }).click();
+      // The jump scrolls the report; its scroll events have run once two frames have drawn.
+      await expect.poll(() => report.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await expect(rail.getByRole('link', { name, exact: true })).toHaveAttribute('aria-current', 'location');
+      await expect(rail.locator('[aria-current="location"]')).toHaveCount(1);
+    }
+  });
+
+  test('the saved-run and download menus share a row and close by Escape, a press outside and Close', async ({ page }) => {
+    const report = await openReport(page, SERVERS.replay);
+    const head = report.locator('header').first();
+    const download = head.getByRole('button', { name: 'Download the report' });
+    const picker = head.getByRole('button', { name: 'Run', exact: true });
+    await expect(picker).toBeVisible();
+    const [downloadBox, pickerBox] = [(await download.boundingBox())!, (await picker.boundingBox())!];
+    expect(Math.abs(downloadBox.y - pickerBox.y), 'Download the report and Run share a row').toBeLessThan(2);
+    const menus = [
+      [download, head.getByRole('button', { name: 'HTML, the whole run' })],
+      [picker, head.getByRole('link', { name: /Aria Chen and Dietrich Voss/ })],
+    ] as const;
+    const outside = report.getByRole('heading', { name: 'Mars Genesis', exact: true });
+    for (const [key, item] of menus) {
+      await key.click();
+      await expect(item).toBeVisible();
+      await outside.click();
+      await expect(item).toBeHidden();
+      await key.click();
+      await expect(item).toBeVisible();
+      await head.getByRole('button', { name: 'Close', exact: true }).click();
+      await expect(item).toBeHidden();
+      await expect(key).toBeFocused();
+      await key.click();
+      await expect(item).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(item).toBeHidden();
+      await expect(key).toBeFocused();
+    }
+  });
+
+  test('Run opens the saved run a reader picks', async ({ page }) => {
+    const listed = await page.request.get(`${COHORTS}/sessions`);
+    const { sessions } = await listed.json() as { sessions: Array<{ id: string; scenarioName?: string }> };
+    const target = sessions.find(row => row.scenarioName === 'Mars Genesis · 24 leaders');
+    expect(target).toBeDefined();
+    const report = await openReport(page, COHORTS, 'Mars Genesis · 3 leaders');
+    await expect(report.getByText(/^3 leaders /)).toBeVisible();
+    const head = report.locator('header').first();
+    await head.getByRole('button', { name: 'Run', exact: true }).click();
+    await head.locator(`a[href*="replay=${encodeURIComponent(target!.id)}"]`).click();
+    await expect(page).toHaveURL(new RegExp(`[?&]replay=${encodeURIComponent(target!.id)}`));
+    await expect(page.getByRole('region', { name: 'Turn-by-turn report' }).getByText(/^24 leaders /)).toBeVisible({ timeout: 60_000 });
+  });
+
+  test('a cohort verdict ranks the leaders it judged, and the charts draw the whole cohort', async ({ page }) => {
+    const report = await openReport(page, COHORTS, 'Mars Genesis · 4 leaders, 3 ranked');
+    await expect(report.getByText('Aria Chen ranks first of 3.', { exact: true })).toBeVisible();
+    await expect(report.locator('#sparklines').getByText('Median of 4 leaders', { exact: false }).first()).toBeAttached();
+    await expect(report.locator('#sparklines [data-cohort-band]').first()).toBeAttached();
+  });
+
+  test('a run that plays shows its newest colonies, never as the end', async ({ page }) => {
+    const report = await openReport(page, COHORTS, 'Mars Genesis · 3 leaders, playing');
+    await expect(report.getByText('Turn 1 of 2 so far.', { exact: false })).toBeVisible();
+    await expect(report.getByRole('heading', { name: 'Colonies at turn 1', exact: true })).toBeAttached();
+    await expect(report.getByRole('heading', { name: 'Colonies at the end', exact: true })).toHaveCount(0);
+    await expect(report.locator('#leaders [data-testid="watch-grid"]')).toHaveAttribute('data-final', 'false');
+  });
+});
