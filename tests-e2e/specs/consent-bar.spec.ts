@@ -1258,3 +1258,66 @@ for (const width of [390, 1440]) {
     }
   }
 }
+
+for (const width of [390, 1440]) {
+  for (const look of ['dark', 'light'] as const) {
+    test(`a finished simulation reports only its metrics at ${width}px in ${look}`, async ({ browser }) => {
+      const { context, page, watch } = await open(browser, 'run-metrics', {
+        viewport: { width, height: width === 390 ? 844 : 900 },
+        colorScheme: look,
+      });
+      try {
+        await context.addInitScript(theme => localStorage.setItem('paracosm-theme', theme), look);
+        await observeVendorCalls(context);
+        const scenario = await (await context.request.get('/scenario')).json();
+        let launched = false;
+        await page.route('**/rate-limit', route => route.fulfill({
+          json: { allowed: true, remaining: 1, limit: 1, resetAt: Date.now() + 60000 },
+        }));
+        await page.route('**/setup', route => {
+          launched = true;
+          return route.fulfill({ json: { redirect: '/sim', runKey: 'fixture-run' } });
+        });
+        await page.route('**/events', route => {
+          if (!launched) return route.continue();
+          const frames = [
+            ['connected', {}],
+            ['active_scenario', { id: scenario.id, runKey: 'fixture-run' }],
+            ['sim', {
+              type: 'turn_end', leader: 'Fixture leader', turn: 1,
+              data: { title: 'private-marker', _cost: { totalTokens: 1200, totalCostUSD: 0.012, llmCalls: 2 } },
+            }],
+            ['complete', {}],
+            ['sim_saved', { status: 'saved', id: 'private-marker' }],
+          ];
+          return route.fulfill({
+            contentType: 'text/event-stream',
+            body: frames.map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join(''),
+          });
+        });
+        await page.goto('/sim');
+        await bar(page).getByRole('button', { name: 'Accept all' }).click();
+        await page.getByTestId('start-key').click();
+        const metrics = {
+          count: 1, duration_ms: expect.any(Number), cost_usd: 0.012, tokens: 1200,
+        };
+        await expect.poll(() => namedPosts(watch, 0).find(event => event.n === 'simulation_finished')).toEqual({
+          n: 'simulation_finished', u: '/sim', p: metrics,
+        });
+        const posts = namedPosts(watch, 0);
+        expect(posts.filter(event => event.n === 'simulation_started')).toEqual([
+          { n: 'simulation_started', u: '/sim', p: { count: 1, duration_ms: expect.any(Number) } },
+        ]);
+        expect(posts.filter(event => event.n === 'simulation_saved')).toEqual([
+          { n: 'simulation_saved', u: '/sim', p: metrics },
+        ]);
+        const calls = await vendorCalls(page);
+        expect(calls.measure).toContainEqual(['event', 'simulation_finished', { ...gaContext, ...metrics }]);
+        expect(calls.record).toContainEqual(['event', 'simulation_finished']);
+        expect(JSON.stringify(posts)).not.toContain('private-marker');
+      } finally {
+        await context.close();
+      }
+    });
+  }
+}
