@@ -228,7 +228,8 @@ export function ReportFinalFigures({ metrics, actorIds }: { metrics: MetricSerie
         })}</tbody>
       </table>
       {rows.length === 0 && <p>No leader matches.</p>}
-      {pages > 1 && <form onSubmit={jump} aria-label="Pages of the end table">
+      {/* The form clamps a page past either end itself, so the browser's own check stays off. */}
+      {pages > 1 && <form onSubmit={jump} noValidate aria-label="Pages of the end table">
         <OneRowScroller label="page keys" rowClassName={styles.pagerRow}>
           <button type="button" disabled={shown === 1} onClick={() => { setNote(''); goTo(shown - 1); }}>Previous page</button>
           <label>Page
