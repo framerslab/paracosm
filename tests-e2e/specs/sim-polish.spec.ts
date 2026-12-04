@@ -274,34 +274,30 @@ for (const width of [390, 1440]) {
         await expect(prompt).toBeFocused();
       });
 
-      test('a field pressed outside How it works keeps the focus', async ({ page }) => {
+      test('controls pressed outside How it works keep the focus', async ({ page }) => {
         test.skip(!!phase || width !== 1440 || look === 'dark');
-        await page.goto(SERVERS.dashboard + '/sim');
-        const field = page.getByRole('textbox', { name: 'Brief', exact: true });
-        await expect(field).toBeVisible();
-        await field.fill('');
-        await page.getByRole('navigation', { name: 'Sections' }).getByRole('button')
-          .filter({ has: page.locator('[data-more-label]') }).click();
-        await page.getByRole('menu', { name: 'Sections', exact: true })
-          .getByRole('menuitem', { name: 'How it works', exact: true }).click();
+        await page.goto(library + '/sim?tab=library&view=table');
+        const field = page.getByRole('textbox', { name: 'Search runs' });
+        const table = page.getByRole('region', { name: 'Runs table' });
+        await expect(table).toBeVisible();
+        const more = page.getByRole('navigation', { name: 'Sections' }).getByRole('button')
+          .filter({ has: page.locator('[data-more-label]') });
+        const menuItem = page.getByRole('menu', { name: 'Sections', exact: true })
+          .getByRole('menuitem', { name: 'How it works', exact: true });
         const card = page.getByTestId('how-it-works-card');
-        await expect(card).toBeVisible();
-        // Press a part of the field the card does not cover, as a person would.
-        const point = await field.evaluate(node => {
-          const box = node.getBoundingClientRect();
-          for (let y = box.bottom - 8; y > box.top; y -= 8) {
-            for (let x = box.left + 8; x < box.right; x += 16) {
-              if (document.elementFromPoint(x, y) === node) return { x, y };
-            }
-          }
-          return null;
-        });
-        expect(point, 'some of the Brief field shows beside the card').not.toBeNull();
-        await page.mouse.click(point!.x, point!.y);
-        await expect(card).toBeHidden();
-        await expect(field).toBeFocused();
-        await page.keyboard.type('Ferry');
-        await expect(field).toHaveValue('Ferry');
+
+        // Both targets extend left of the card. Press there, including on a
+        // table header whose focusable ancestor is the scrolling region.
+        for (const [target, focus] of [[table.getByRole('columnheader', { name: 'Scenario' }), table], [field, field]]) {
+          await more.click();
+          await menuItem.click();
+          await expect(card).toBeVisible();
+          await target.click({ position: { x: 12, y: 8 } });
+          await expect(card).toBeHidden();
+          await expect(focus).toBeFocused();
+        }
+        await page.keyboard.type('Mars');
+        await expect(field).toHaveValue('Mars');
       });
 
       test('the filter popover lets Tab move on to the library', async ({ page }) => {
@@ -355,6 +351,18 @@ for (const width of [390, 1440]) {
         await page.keyboard.press('Escape');
         await expect(drilldown).toBeHidden();
         await expect(rosterKey).toBeFocused();
+
+        if (width === 1440) {
+          await rosterKey.click();
+          await roster.locator('button[title*=" · "]').first().press('Enter');
+          await expect(drilldown).toBeVisible();
+          const search = page.getByRole('textbox', { name: /by name, department, role, or mood$/ }).first();
+          await search.click();
+          await expect(drilldown).toBeHidden();
+          await expect(search).toBeFocused();
+          await page.keyboard.type('Aria');
+          await expect(search).toHaveValue('Aria');
+        }
       });
 
       test('capture Brief, scenario and replay', async ({ page }) => {
