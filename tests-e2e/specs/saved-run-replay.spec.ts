@@ -14,7 +14,7 @@
  *   looks, and its keys stand on one row.
  */
 import { test, expect, type Browser, type Page } from '@playwright/test';
-import { openDemoReplay, runReplayLink } from '../../scripts/remotion/demo-controls.mjs';
+import { openDemoReplay, runReplayLink, waitForRunCompletion } from '../../scripts/remotion/demo-controls.mjs';
 import { openTab } from '../support/frame.js';
 import { failures, measureText, saidOf, settle } from '../support/readability.js';
 
@@ -76,6 +76,31 @@ test('the demo can open the saved Mars replay directly from Reports', async ({ p
   await openDemoReplay(page, `${SERVER}/sim?replay=${encodeURIComponent(id)}&tab=sim`);
   await expect(page.getByRole('status').filter({ hasText: /^Watching a saved run/i })).toBeVisible();
   expect(new URL(page.url()).searchParams.get('replay')).toBe(id);
+});
+
+test('a zero recording cap lets the demo continue to the saved Mars replay', async ({ page }) => {
+  test.setTimeout(15_000);
+  const id = await savedRunId(page);
+  await page.goto('/sim');
+  const reject = page.getByRole('button', { name: 'Reject all', exact: true });
+  if (await reject.isVisible()) await reject.click();
+  await expect(runReplayLink(page)).toBeVisible();
+  await waitForRunCompletion(page, 0);
+  await openDemoReplay(page);
+  await page.waitForURL(url => url.searchParams.get('replay') === id);
+});
+
+test('the demo can find the saved Mars replay from populated Reports without a direct link', async ({ page }) => {
+  const id = await savedRunId(page);
+  await page.goto(`/sim?replay=${encodeURIComponent(id)}&tab=sim`);
+  await expect(page.getByRole('slider', { name: 'Run line' })).toBeVisible();
+  await openTab(page, 'reports');
+  await expect(page.getByRole('navigation', { name: 'Report sections' })).toBeVisible();
+  await expect(runReplayLink(page)).toHaveCount(0);
+
+  await openDemoReplay(page);
+  await page.waitForURL(url => url.searchParams.get('replay') === id && url.searchParams.get('tab') === 'sim');
+  await expect(page.getByRole('slider', { name: 'Run line' })).toBeVisible();
 });
 
 for (const look of LOOKS) {

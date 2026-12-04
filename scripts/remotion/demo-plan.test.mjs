@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 import { FPS, chaptersVtt, planCut, recordingOffset } from './demo-plan.mjs';
 
 const mars = JSON.parse(readFileSync(new URL('../../scenarios/mars.json', import.meta.url), 'utf8'));
@@ -15,7 +16,7 @@ test('the entry point can start without a duplicate module binding', () => {
   assert.equal(result.status, 0, result.stderr);
 });
 
-function calmMarsRecording() {
+function calmMarsRecording(durations = {}) {
   let at = 1000;
   const spans = [
     ['write', 2400], ['compile', 96000, 'wait'], ['read', 1900],
@@ -25,7 +26,7 @@ function calmMarsRecording() {
   ];
   const segments = spans.map(([id, duration, kind = 'show']) => {
     const start = at;
-    at += duration;
+    at += durations[id] ?? duration;
     return { id, kind, ok: true, start, end: at };
   });
   return { mode: 'live', scenario: mars.labels.name, whatIf: mars.labels.tagline, segments };
@@ -122,4 +123,93 @@ test('the render command preserves the recording when output contains input', (t
     assert.equal(readFileSync(segments, 'utf8'), record);
     assert.equal(readFileSync(raw, 'utf8'), 'source footage');
   }
+});
+
+test('an over-budget Mars Watch keeps a live wait and a closing hold in both cuts', () => {
+  const record = calmMarsRecording({ watch: 4600, grid: 3050 });
+  for (const cut of ['full', 'hero']) {
+    const plan = planCut(record, cut);
+    const watch = plan.components.find(({ id }) => id === 'watch');
+    assert.ok(watch.holdFrames >= 2 * FPS);
+    assert.ok(watch.pieces[0].frames >= 1);
+    assert.deepEqual(watch.pieces.slice(1).map(({ frames, speed }) => [frames, speed]), [[138, 1], [92, 1]]);
+    assert.ok(plan.totalFrames <= (cut === 'full' ? 60 : 25) * FPS);
+  }
+});
+
+test('a slow Mars Fork keeps the controls at normal speed and holds on the selected leader', () => {
+  const plan = planCut(calmMarsRecording({ replay: 2300, fork: 5600 }), 'full');
+  const fork = plan.components.at(-1);
+  assert.deepEqual(fork.pieces.map(({ frames, speed }) => [frames, speed]), [[69, 1], [168, 1]]);
+  assert.ok(fork.holdFrames >= 2 * FPS);
+  assert.ok(plan.totalFrames <= 60 * FPS);
+});
+
+function runDemoChecker(t, record, edit = () => {}) {
+  const dist = mkdtempSync(path.join(tmpdir(), 'paracosm-demo-spans-'));
+  t.after(() => rmSync(dist, { recursive: true, force: true }));
+  const cuts = Object.fromEntries(['full', 'hero'].map((cut) => {
+    const plan = planCut(record, cut);
+    const seconds = (cues) => cues.map(({ start, end, text }) => ({ start: start / FPS, end: end / FPS, text }));
+    edit(plan);
+    return [cut, {
+      components: plan.components,
+      pieces: plan.components.flatMap(({ pieces }) => pieces),
+      cues: seconds(plan.cues), chapterCues: seconds(plan.chapters),
+      titleSeconds: plan.titleFrames / FPS, endSeconds: plan.endFrames / FPS, seconds: plan.totalFrames / FPS,
+    }];
+  }));
+  writeFileSync(path.join(dist, 'segments.json'), JSON.stringify({ ...record, forkLeaderSelected: true }));
+  writeFileSync(path.join(dist, 'manifest.json'), JSON.stringify({ mode: record.mode, problems: [], cuts }));
+  const checker = fileURLToPath(new URL('./check-demo.mjs', import.meta.url));
+  return spawnSync(process.execPath, [checker, '--dist', dist], { encoding: 'utf8' });
+}
+
+test('the media checker rejects shifted Mars Watch footage but accepts recorder gaps', (t) => {
+  const record = calmMarsRecording();
+  record.segments.find(({ id }) => id === 'watch').end -= 40;
+  assert.doesNotMatch(runDemoChecker(t, record).stdout, /recorded boundaries/);
+  const shifted = runDemoChecker(t, record, (plan) => {
+    for (const piece of plan.components.find(({ id }) => id === 'watch').pieces) {
+      piece.srcStart += 0.2;
+      piece.srcEnd += 0.2;
+    }
+  });
+  assert.equal(shifted.status, 1);
+  assert.match(shifted.stdout, /hero: watch does not match its recorded boundaries/);
+});
+
+test('the media checker reports a slight speedup on the Mars compile wait', (t) => {
+  const result = runDemoChecker(t, calmMarsRecording({ compile: 2870 }));
+  assert.match(result.stdout, /full speed marks: compile 1\.\d+x/);
+});
+
+test('the renderer rejects a component with fewer encoded frames than planned', (t) => {
+  const input = mkdtempSync(path.join(tmpdir(), 'paracosm-demo-short-'));
+  t.after(() => rmSync(input, { recursive: true, force: true }));
+  const raw = path.join(input, 'raw.webm');
+  // A clock marker and the start of a compile whose final frames never arrive.
+  const encode = spawnSync('ffmpeg', [
+    '-v', 'error', '-f', 'lavfi', '-i', 'color=magenta:size=32x32:rate=30:duration=10',
+    '-c:v', 'libvpx-vp9', raw,
+  ], { encoding: 'utf8', timeout: 30_000 });
+  assert.equal(encode.status, 0, encode.stderr || encode.error?.message);
+  writeFileSync(path.join(input, 'segments.json'), JSON.stringify({ ...calmMarsRecording({ compile: 5000, read: 1900 }), syncMs: 0 }));
+  const renderer = fileURLToPath(new URL('./render-demo.mjs', import.meta.url));
+  const result = spawnSync(process.execPath, [renderer, '--in', input], { encoding: 'utf8', timeout: 30_000 });
+  assert.equal(result.status, 1, result.stderr || result.error?.message);
+  assert.match(result.stderr, /write: encoded \d+ frames, expected 334/);
+});
+
+test('the demo composition documents its exported props and frame origins', () => {
+  const file = new URL('./src/DemoCut.tsx', import.meta.url);
+  const source = ts.createSourceFile(file.pathname, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+  const exported = source.statements.filter((node) =>
+    node.modifiers?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword));
+  const props = exported.find((node) => node.name?.text === 'DemoCutProps');
+  for (const node of exported) {
+    assert.ok(ts.getJSDocCommentsAndTags(node).length, node.getText(source).split('\n')[0]);
+  }
+  assert.match(props.getFullText(source), /components.*recording body/);
+  assert.match(props.getFullText(source), /cues.*entire cut/);
 });
