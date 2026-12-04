@@ -1,16 +1,19 @@
-import { checkedFirstScreenEvent, countedPageOf, type FirstScreenEventName } from '../../../analytics/first-screen-events.js';
+import { checkedFirstScreenEvent, checkedRunEvent, countedPageOf, type FirstScreenEventName, type RunEventName } from '../../../analytics/first-screen-events.js';
 
 type Purpose = 'count' | 'measure' | 'record';
 
 interface AnalyticsPage extends Window {
-  paracosmConsent?: { allows?: (purpose: Purpose) => unknown };
+  paracosmConsent?: {
+    allows?: (purpose: Purpose) => unknown;
+    capturePostHog?: (name: string, fields: Record<string, string | number>) => void;
+  };
   gtag?: (...args: unknown[]) => void;
   clarity?: (...args: unknown[]) => void;
 }
 
 interface Delivery {
   name: string;
-  fields: Record<string, string>;
+  fields: Record<string, string | number>;
   count: boolean;
   record: boolean;
   dashboard?: boolean;
@@ -60,10 +63,20 @@ export function deliverEvent(event: Delivery, w?: Window): void {
     } catch {
       // A vendor failure leaves the action and other destinations working.
     }
+    try {
+      page.paracosmConsent?.capturePostHog?.(name, fields);
+    } catch {
+      // Measurement is optional.
+    }
   }
 
   if (record && allows(page, 'record')) {
     try {
+      // Clarity's custom events take only a name. Numeric tags are scoped
+      // to the recording and leave the event name available for filtering.
+      for (const [field, value] of Object.entries(fields)) {
+        if (typeof value === 'number') page.clarity?.('set', name + '_' + field, String(value));
+      }
       page.clarity?.('event', name);
     } catch {
       // Recording is optional.
@@ -71,7 +84,7 @@ export function deliverEvent(event: Delivery, w?: Window): void {
   }
 }
 
-function forgePageContext(page: Window, fields: Record<string, string>): Record<string, string> {
+function forgePageContext(page: Window, fields: Record<string, string | number>): Record<string, string | number> {
   try {
     const { origin, pathname } = page.location;
     if (typeof origin === 'string' && typeof pathname === 'string') {
@@ -90,4 +103,19 @@ function forgePageContext(page: Window, fields: Record<string, string>): Record<
 export function sendEvent(name: FirstScreenEventName, fields: Readonly<Record<string, string>>, w?: Window): void {
   const checked = checkedFirstScreenEvent(name, fields);
   if (checked) deliverEvent({ ...checked, dashboard: countedPageOf(checked.name) === '/sim', countPath: countedPageOf(checked.name) }, w);
+}
+
+/** Sends a run action using only elapsed milliseconds and reported usage totals. */
+export function sendRunEvent(
+  name: RunEventName,
+  durationMs: number,
+  usage?: { totalCostUSD?: number; totalTokens?: number },
+): void {
+  const checked = checkedRunEvent(name, {
+    count: 1,
+    duration_ms: Math.max(0, Math.round(durationMs)),
+    ...(usage?.totalCostUSD !== undefined && { cost_usd: usage.totalCostUSD }),
+    ...(usage?.totalTokens !== undefined && { tokens: usage.totalTokens }),
+  });
+  if (checked) deliverEvent({ ...checked, dashboard: true });
 }

@@ -48,12 +48,14 @@
  * It also writes pictures of the bar at 390 and 1440 px in both looks into
  * test-results/consent-bar-captures, which CI uploads.
  */
-import { test, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Page, type Request } from '@playwright/test';
+import { test, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Page, type Request, type Route } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openTab } from '../support/frame.js';
+import { openTab, waitForRunConnection } from '../support/frame.js';
+import { marsScenario } from '../../src/engine/scenarios/index.js';
+import { SimulationKernel } from '../../src/engine/core/kernel.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The hosted-demo server with analytics runs locally, on a port of its own.');
 
@@ -184,6 +186,45 @@ async function withLateClarityTag(context: BrowserContext): Promise<() => void> 
 /** The uploads Clarity's tag sent, of every request seen so far. */
 function uploads(watch: Watch): string[] {
   return watch.vendor.filter(url => url.startsWith('https://www.clarity.ms/collect'));
+}
+
+/** The project key tests-e2e/support/consent-server.ts gives the server. */
+const POSTHOG_KEY = 'phc_fixture000000000000000000000000000000000000000';
+
+/**
+ * PostHog's browser SDK as a capture runs in posthog-js 1.457
+ * (packages/browser/src/posthog-core.ts, capture and _runBeforeSend): the
+ * event's properties take the project key as `token`, the page's
+ * before_send runs, an event whose before_send removed `token` is dropped
+ * (ingest refuses an event without its project key), and the rest goes out
+ * as one POST to the project's host at /e/.
+ */
+const POSTHOG_SDK = `(function () {
+  var init = window.posthog._i[0];
+  var token = init[0], options = init[1];
+  options.loaded({
+    capture: function (name, properties) {
+      var event = { event: name, properties: Object.assign({}, properties, { token: token, distinct_id: 'fixture-visitor', $current_url: location.href }) };
+      if (typeof options.before_send === 'function') event = options.before_send(event);
+      if (!event || !event.properties || event.properties.token == null) return;
+      fetch(options.api_host + '/e/', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(event) }).catch(function () {});
+    },
+  });
+})();`;
+
+/**
+ * Answers PostHog's SDK with POSTHOG_SDK in this context and returns the
+ * events the context's pages send to PostHog's ingest host, as they leave.
+ * open()'s route answers the host itself, so nothing reaches PostHog.
+ */
+async function withPostHogSdk(context: BrowserContext): Promise<Array<{ event: string; properties: Record<string, unknown> }>> {
+  await context.route('https://us-assets.i.posthog.com/static/array.js', route => route.fulfill({ contentType: 'text/javascript', body: POSTHOG_SDK }));
+  const sent: Array<{ event: string; properties: Record<string, unknown> }> = [];
+  context.on('request', request => {
+    const url = new URL(request.url());
+    if (request.method() === 'POST' && url.hostname === 'us.i.posthog.com' && url.pathname === '/e/') sent.push(request.postDataJSON());
+  });
+  return sent;
 }
 
 /** The contrast of two CSS colours, each as rgb() or rgba() with full alpha. */
@@ -526,7 +567,7 @@ test.describe('the consent bar on the hosted demo', () => {
       await page.goto('/sim');
       await Promise.all([googleAgain, clarityAgain, count]);
       await expect(bar(page)).toBeHidden();
-      expect(watch.vendor.some(url => /(^|\.)(posthog\.com|plausible\.io|analytics\.manic\.agency)$/.test(new URL(url).hostname))).toBe(false);
+      expect(watch.vendor.some(url => /(^|\.)(plausible\.io|analytics\.manic\.agency)$/.test(new URL(url).hostname))).toBe(false);
       expect(watch.fonts, 'no request to Google\'s font service after the yes').toEqual([]);
     } finally {
       await context.close();
@@ -1229,8 +1270,11 @@ for (const purpose of ['count', 'measure', 'reject', 'gpc', 'dnt'] as const) {
       const missing = '/no-such-folio?find=private-person';
       await page.goto('/about');
       if (purpose === 'count' || purpose === 'measure') {
+        const vendor = purpose === 'measure' ? page.waitForRequest(request =>
+          request.url().startsWith('https://us-assets.i.posthog.com/static/array.js')) : undefined;
         await keys(page)[1].click();
         await choosePurposes(page, [purpose]);
+        if (vendor) await vendor;
       }
       if (purpose === 'reject') await keys(page)[0].click();
       if (purpose === 'count') {
@@ -1265,6 +1309,7 @@ for (const purpose of ['count', 'measure', 'reject', 'gpc', 'dnt'] as const) {
 test('a private simulation address has one canonical count and measure context', async ({ browser }) => {
   const { page, context, watch, agent } = await open(browser, 'private-sim-path');
   try {
+    const posthog = await withPostHogSdk(context);
     const path = '/sim/movie?tab=viz&find=private-finder&person=private-person';
     await page.goto(path);
     const tag = page.waitForRequest(request => request.url().startsWith('https://www.googletagmanager.com/gtag/js'));
@@ -1278,8 +1323,361 @@ test('a private simulation address has one canonical count and measure context',
     });
     expect(contextRows).toHaveLength(2);
     for (const row of contextRows) expect(row[2]).toMatchObject({ page_location: BASE + '/sim', page_referrer: '' });
+    await expect.poll(() => posthog.filter(event => event.event === '$pageview').map(event => event.properties.$current_url))
+      .toEqual([BASE + '/sim']);
     expect(watch.vendor.some(url => url.includes('clarity.ms'))).toBe(false);
     expect(JSON.stringify(watch.counts.map(request => request.postData()))).not.toMatch(/private-finder|private-person|movie/);
+  } finally {
+    await context.close();
+  }
+});
+
+for (const width of [390, 1440]) {
+  for (const look of ['dark', 'light'] as const) {
+    for (const pathname of ['/', '/sim']) {
+      for (const purpose of ['count', 'measure', 'record', 'reject'] as const) {
+        test(`${pathname}: ${purpose} at ${width}px in ${look}`, async ({ browser }) => {
+          const { context, page, watch } = await open(browser, purpose, {
+            viewport: { width, height: width === 390 ? 844 : 900 },
+            colorScheme: look,
+          });
+          try {
+            await context.addInitScript(theme => {
+              localStorage.setItem('paracosm-theme', theme);
+              // Start with the cookieless count opted out so a choice can
+              // be checked without counting the fresh page first.
+              localStorage.setItem('plausible_ignore', 'true');
+            }, look);
+            await page.goto(pathname);
+            await expect(bar(page)).toBeVisible();
+            expect(watch.vendor).toEqual([]);
+            expect(pageviews(watch)).toEqual([]);
+            if (purpose === 'reject') {
+              await bar(page).getByRole('button', { name: 'Reject all' }).click();
+            } else {
+              await bar(page).getByRole('button', { name: 'Choose' }).click();
+              await choosePurposes(page, [purpose]);
+            }
+            // Let delayed tags ask for their hosts before checking absences.
+            await page.waitForTimeout(SETTLE_MS);
+            const hosts = watch.vendor.map(value => new URL(value).hostname);
+            expect(hosts.some(host => /(^|\.)posthog\.com$/.test(host))).toBe(purpose === 'measure');
+            expect(hosts.some(host => /(^|\.)googletagmanager\.com$/.test(host))).toBe(purpose === 'measure');
+            expect(hosts.some(host => /(^|\.)clarity\.ms$/.test(host))).toBe(purpose === 'record');
+            expect(hosts.some(host => /(^|\.)(plausible\.io|analytics\.manic\.agency)$/.test(host))).toBe(false);
+            expect(pageviews(watch)).toHaveLength(purpose === 'count' ? 1 : 0);
+          } finally {
+            await context.close();
+          }
+        });
+      }
+    }
+  }
+}
+
+for (const width of [390, 1440]) {
+  for (const look of ['dark', 'light'] as const) {
+    test(`a finished simulation reports only its metrics at ${width}px in ${look}`, async ({ browser }) => {
+      const { context, page, watch } = await open(browser, 'run-metrics', {
+        viewport: { width, height: width === 390 ? 844 : 900 },
+        colorScheme: look,
+      });
+      try {
+        await context.addInitScript(theme => localStorage.setItem('paracosm-theme', theme), look);
+        await observeVendorCalls(context);
+        const posthog = await withPostHogSdk(context);
+        const scenario = await (await context.request.get('/scenario')).json();
+        const usageFrame = {
+          type: 'turn_done', leader: 'Fixture leader', turn: 1,
+          data: { title: 'private-marker', _cost: { totalTokens: 1200, totalCostUSD: 0.012, llmCalls: 2 } },
+        };
+        const sse = (frames: Array<[string, unknown]>) => frames
+          .map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join('');
+        let launched = false;
+        await page.route('**/rate-limit', route => route.fulfill({
+          json: { allowed: true, remaining: 1, limit: 1, resetAt: Date.now() + 60000 },
+        }));
+        await page.route('**/setup', route => {
+          launched = true;
+          return route.fulfill({ json: { redirect: '/sim', runKey: 'fixture-run' } });
+        });
+        const run: Array<[string, unknown]> = [
+          ['active_scenario', { id: scenario.id, runKey: 'fixture-run' }],
+          ['sim', usageFrame],
+          ['complete', {}],
+          ['sim_saved', { status: 'saved', id: 'private-marker' }],
+        ];
+        // The server answers a stream with what it holds of the visitor's
+        // run, then replay_done, then the run's frames as they happen
+        // (src/server/server-app.ts, GET /events). A stream is served its
+        // first body once; a stream opened again after that one closed gets
+        // the replay of the finished run the server then holds. The
+        // launch's frames come live, after the replay of a server that held
+        // nothing.
+        const held = (frames: Array<[string, unknown]>, first: string | null) => {
+          let next = first;
+          return (route: Route) => {
+            const body = next ?? sse([['connected', {}], ...frames, ['replay_done', {}]]);
+            next = null;
+            return route.fulfill({ contentType: 'text/event-stream', body });
+          };
+        };
+        const launchStream = held(run, sse([['connected', {}], ['replay_done', {}], ...run]));
+        await page.route('**/events', route => (launched ? launchStream(route) : route.continue()));
+        await page.route('**/sessions/private-replay', route => route.fulfill({ json: { meta: {} } }));
+        await page.route('**/sessions/private-replay/replay**', route => route.fulfill({
+          contentType: 'text/event-stream',
+          body: sse([['sim', usageFrame], ['complete', {}], ['replay_done', {}]]),
+        }));
+        await page.goto('/sim');
+        await bar(page).getByRole('button', { name: 'Accept all' }).click();
+        await expect.poll(() => posthog.filter(sent => sent.event === '$pageview')).toHaveLength(1);
+        await page.getByTestId('start-key').click();
+        const metrics = {
+          count: 1, duration_ms: expect.any(Number), cost_usd: 0.012, tokens: 1200,
+        };
+        await expect.poll(() => namedPosts(watch, 0).find(event => event.n === 'simulation_finished')).toEqual({
+          n: 'simulation_finished', u: '/sim', p: metrics,
+        });
+        await expect.poll(() => namedPosts(watch, 0).find(event => event.n === 'simulation_saved')).toEqual({
+          n: 'simulation_saved', u: '/sim', p: metrics,
+        });
+        const posts = namedPosts(watch, 0);
+        expect(posts.filter(event => event.n === 'simulation_started')).toEqual([
+          { n: 'simulation_started', u: '/sim', p: { count: 1, duration_ms: expect.any(Number) } },
+        ]);
+        expect(posts.filter(event => event.n === 'simulation_saved')).toEqual([
+          { n: 'simulation_saved', u: '/sim', p: metrics },
+        ]);
+        const calls = await vendorCalls(page);
+        expect(calls.measure).toContainEqual(['event', 'simulation_finished', { ...gaContext, ...metrics }]);
+        expect(calls.record).toContainEqual(['event', 'simulation_finished']);
+        // What leaves the page for PostHog: the event, the project key
+        // ingest needs, and the run's metrics alone.
+        await expect.poll(() => posthog.filter(sent => sent.event === 'simulation_finished')).toEqual([{
+          event: 'simulation_finished', properties: {
+            ...metrics, token: POSTHOG_KEY, distinct_id: 'fixture-visitor',
+            $current_url: BASE + '/sim', $process_person_profile: false, $geoip_disable: true,
+          },
+        }]);
+        expect(JSON.stringify(posts)).not.toContain('private-marker');
+
+        await page.goto('/sim?tab=sim&replay=private-replay');
+        await expect.poll(() => namedPosts(watch, 0).filter(event => event.n === 'simulation_replayed')).toEqual([
+          { n: 'simulation_replayed', u: '/sim', p: metrics },
+        ]);
+        expect(JSON.stringify(namedPosts(watch, 0))).not.toContain('private-replay');
+
+        // A new tab finds the finished run in the server's replay, which
+        // the page that watched it has counted already. The run after it,
+        // whose frames come live, loses one of its two leaders to an error
+        // and ends with complete: it is counted once, as failed, with the
+        // spend of the whole run.
+        const second: Array<[string, unknown]> = [
+          ['active_scenario', { id: scenario.id, runKey: 'fixture-run-2' }],
+          ['sim', { type: 'turn_done', leader: 'Second leader', turn: 1, data: { title: 'one', _cost: { totalTokens: 400, totalCostUSD: 0.004, llmCalls: 1 } } }],
+          ['sim_error', { leader: 'Third leader', error: 'Fixture leader error' }],
+          ['sim', { type: 'turn_done', leader: 'Second leader', turn: 2, data: { title: 'two', _cost: { totalTokens: 900, totalCostUSD: 0.009, llmCalls: 2 } } }],
+          ['complete', {}],
+        ];
+        await page.close();
+        const tab = await context.newPage();
+        tab.on('request', request => {
+          if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/event' && request.url().startsWith(BASE)) watch.counts.push(request);
+        });
+        await tab.route('**/events', held(second, sse([['connected', {}], ...run, ['replay_done', {}], ...second])));
+        await tab.goto('/sim');
+        await expect.poll(() => namedPosts(watch, 0).filter(event => event.n === 'simulation_failed')).toEqual([
+          { n: 'simulation_failed', u: '/sim', p: { count: 1, duration_ms: expect.any(Number), cost_usd: 0.009, tokens: 900 } },
+        ]);
+        expect(namedPosts(watch, 0).filter(event => event.n === 'simulation_finished')).toEqual([
+          { n: 'simulation_finished', u: '/sim', p: metrics },
+        ]);
+        expect(namedPosts(watch, 0).filter(event => event.n === 'simulation_saved')).toEqual([
+          { n: 'simulation_saved', u: '/sim', p: metrics },
+        ]);
+        expect(posthog.filter(sent => sent.event === 'simulation_finished')).toHaveLength(1);
+      } finally {
+        await context.close();
+      }
+    });
+  }
+}
+
+test('measurement stops while an admin token is held and comes back once it is cleared, in this tab or another', async ({ browser }) => {
+  const { context, page } = await open(browser, 'operator-token');
+  try {
+    const posthog = await withPostHogSdk(context);
+    // The page views of the /sim tab; the other tab below is the landing page.
+    const pageviews = () => posthog.filter(sent => sent.event === '$pageview' && sent.properties.$current_url === BASE + '/sim').length;
+    const gaOff = () => page.evaluate(id => (window as unknown as Record<string, unknown>)['ga-disable-' + id], GA_ID);
+    // As src/dashboard/src/admin-token.ts saves or clears the token and announces it.
+    const announce = (held: boolean) => page.evaluate(on => {
+      if (on) localStorage.setItem('paracosm:adminToken', 'e2e-admin-token');
+      else localStorage.removeItem('paracosm:adminToken');
+      window.dispatchEvent(new CustomEvent('paracosm:admin-token-changed', { detail: on }));
+    }, held);
+    const move = (to: string) => page.evaluate(path => history.pushState(null, '', path), to);
+    await page.goto('/sim');
+    await bar(page).getByRole('button', { name: 'Accept all' }).click();
+    await expect.poll(pageviews).toBe(1);
+    expect(await gaOff()).toBe(false);
+
+    await announce(true);
+    expect(await gaOff()).toBe(true);
+    await move('/sim/held');
+    await page.waitForTimeout(SETTLE_MS);
+    expect(pageviews()).toBe(1);
+
+    await announce(false);
+    expect(await gaOff()).toBe(false);
+    await move('/sim/cleared');
+    await expect.poll(pageviews).toBeGreaterThan(1);
+
+    // Another tab of the browser saves the token, then clears it.
+    const other = await context.newPage();
+    await other.goto('/');
+    await other.evaluate(() => localStorage.setItem('paracosm:adminToken', 'e2e-admin-token'));
+    await expect.poll(gaOff).toBe(true);
+    await other.evaluate(() => localStorage.removeItem('paracosm:adminToken'));
+    await expect.poll(gaOff).toBe(false);
+    const before = pageviews();
+    await move('/sim/other-tab');
+    await expect.poll(pageviews).toBeGreaterThan(before);
+  } finally {
+    await context.close();
+  }
+});
+
+test('a token this tab saved and another tab clears lets this tab measure again without a reload', async ({ browser }) => {
+  const { context, page } = await open(browser, 'operator-token-cleared-elsewhere');
+  try {
+    const posthog = await withPostHogSdk(context);
+    const pageviews = () => posthog.filter(sent => sent.event === '$pageview' && sent.properties.$current_url === BASE + '/sim').length;
+    const gaOff = () => page.evaluate(id => (window as unknown as Record<string, unknown>)['ga-disable-' + id], GA_ID);
+    await page.goto('/sim');
+    await bar(page).getByRole('button', { name: 'Accept all' }).click();
+    await expect.poll(pageviews).toBe(1);
+    expect(await gaOff()).toBe(false);
+
+    // This tab saves the token as src/dashboard/src/admin-token.ts does:
+    // stored, then announced with detail true.
+    await page.evaluate(() => {
+      localStorage.setItem('paracosm:adminToken', 'e2e-admin-token');
+      window.dispatchEvent(new CustomEvent('paracosm:admin-token-changed', { detail: true }));
+    });
+    expect(await gaOff()).toBe(true);
+
+    // Another tab clears it. This tab announces nothing itself; the
+    // dashboard's admin-token module reads that no token is left.
+    const other = await context.newPage();
+    await other.goto('/');
+    await other.evaluate(() => localStorage.removeItem('paracosm:adminToken'));
+    await expect.poll(gaOff).toBe(false);
+    const before = pageviews();
+    await page.evaluate(path => history.pushState(null, '', path), '/sim/cleared-elsewhere');
+    await expect.poll(pageviews).toBeGreaterThan(before);
+  } finally {
+    await context.close();
+  }
+});
+
+test('a run the server replays after a first connection closed before its replay ended is not counted; the next run, live, is', async ({ browser }) => {
+  const { context, page } = await open(browser, 'replay-after-dropped-connection');
+  try {
+    const scenario = await (await context.request.get('/scenario')).json();
+    // The answer is given on another page first, so the tab below counts from its first frame.
+    await page.goto('/');
+    await bar(page).getByRole('button', { name: 'Accept all' }).click();
+    await page.close();
+
+    const sse = (frames: Array<[string, unknown]>) => frames
+      .map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join('');
+    const turn = (tokens: number, cost: number) => ['sim', {
+      type: 'turn_done', leader: 'Fixture leader', turn: 1,
+      data: { title: 'one', _cost: { totalTokens: tokens, totalCostUSD: cost, llmCalls: 1 } },
+    }] as [string, unknown];
+    // A run that began before the tab opened, and one that opens after it caught up.
+    const earlier: Array<[string, unknown]> = [
+      ['active_scenario', { id: scenario.id, runKey: 'fixture-earlier' }], turn(500, 0.005), ['complete', {}],
+    ];
+    const later: Array<[string, unknown]> = [
+      ['active_scenario', { id: scenario.id, runKey: 'fixture-later' }], turn(900, 0.009), ['complete', {}],
+    ];
+    // The first stream closes after connected, before any replay. The next
+    // replays the earlier run, ends its replay, then the later run comes
+    // live. After that the server holds the later run alone.
+    const bodies = [
+      sse([['connected', {}]]),
+      sse([['connected', {}], ...earlier, ['replay_done', {}], ...later]),
+    ];
+    const tab = await context.newPage();
+    const counts: Request[] = [];
+    tab.on('request', request => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/event' && request.url().startsWith(BASE)) counts.push(request);
+    });
+    await tab.route('**/events', route => route.fulfill({
+      contentType: 'text/event-stream',
+      body: bodies.shift() ?? sse([['connected', {}], ...later, ['replay_done', {}]]),
+    }));
+    await tab.goto('/sim');
+    const ends = () => namedPosts({ vendor: [], counts, fonts: [] }, 0)
+      .filter(event => event.n === 'simulation_finished' || event.n === 'simulation_failed');
+    await expect.poll(ends).toContainEqual(
+      { n: 'simulation_finished', u: '/sim', p: { count: 1, duration_ms: expect.any(Number), cost_usd: 0.009, tokens: 900 } },
+    );
+    await tab.waitForTimeout(SETTLE_MS);
+    expect(ends()).toEqual([
+      { n: 'simulation_finished', u: '/sim', p: { count: 1, duration_ms: expect.any(Number), cost_usd: 0.009, tokens: 900 } },
+    ]);
+  } finally {
+    await context.close();
+  }
+});
+
+test('forking a saved scenario counts the launch without its input', async ({ browser }) => {
+  const { context, page, watch } = await open(browser, 'fork-metrics');
+  try {
+    const { id, labels, setup } = marsScenario;
+    const leader = 'Aria Chen';
+    const startedAt = '2026-11-02T00:00:00.000Z';
+    const turns = [1, 2];
+    const kernel = new SimulationKernel(11, leader, [], { startTime: setup.defaultStartTime, scenario: marsScenario });
+    const snapshots = turns.map(turn => {
+      kernel.advanceTurn(turn, setup.defaultStartTime + turn, marsScenario.hooks?.progressionHook);
+      return kernel.toSnapshot(id);
+    });
+    const run = {
+      schemaVersion: 3,
+      startedAt,
+      completedAt: startedAt,
+      events: turns.flatMap(turn => ['turn_start', 'turn_done'].map(type => ({
+        type, leader, data: { turn, time: turn, title: 'private-marker' },
+      }))),
+      results: [{
+        leader, summary: {}, fingerprint: null,
+        artifact: {
+          metadata: { runId: 'private-marker', scenario: { id, name: labels.name }, mode: 'turn-loop', startedAt, seed: 11 },
+          scenarioExtensions: { kernelSnapshotsPerTurn: snapshots },
+        },
+      }],
+      verdict: null,
+    };
+    const fileUrl = BASE + '/fixture-fork.json';
+    await page.route(fileUrl, async route => {
+      await waitForRunConnection(page);
+      await route.fulfill({ json: run });
+    });
+    await page.route('**/setup', route => route.fulfill({ json: { redirect: '/sim', runKey: 'fixture-fork' } }));
+    await page.goto(`/sim?load=${encodeURIComponent(fileUrl)}&autoload=1&tab=reports`);
+    await bar(page).getByRole('button', { name: 'Accept all' }).click();
+    const forkName = /^Fork at .* 1$/;
+    await page.getByRole('button', { name: forkName }).first().click();
+    await page.getByRole('dialog', { name: forkName }).getByRole('button', { name: 'Fork', exact: true }).click();
+    await expect.poll(() => namedPosts(watch, 0).filter(event => event.n === 'simulation_forked')).toEqual([
+      { n: 'simulation_forked', u: '/sim', p: { count: 1, duration_ms: expect.any(Number) } },
+    ]);
+    expect(JSON.stringify(namedPosts(watch, 0))).not.toContain('private-marker');
   } finally {
     await context.close();
   }

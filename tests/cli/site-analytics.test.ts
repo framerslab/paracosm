@@ -276,6 +276,34 @@ test('POST /api/event rejects names, envelopes, paths and fields outside the nam
   assert.deepEqual(received, []);
 });
 
+test('POST /api/event forwards a run\'s metrics up to a real run\'s bounds and drops a run event past them', async () => {
+  received.length = 0;
+  const from = { 'X-Forwarded-For': '203.0.113.41' };
+  const finished = { count: 1, duration_ms: 95_000, cost_usd: 0.012, tokens: 1200 };
+  const largest = { count: 1, duration_ms: 86_400_000, cost_usd: 1000, tokens: 1_000_000_000 };
+  for (const p of [finished, largest, { count: 1, duration_ms: 0 }]) {
+    assert.equal((await post(site, JSON.stringify({ n: 'simulation_finished', u: '/sim', p }), from)).status, 202, JSON.stringify(p));
+  }
+  assert.deepEqual(received.map(entry => entry.body.props), [finished, largest, { count: 1, duration_ms: 0 }]);
+  const refused = [
+    { ...finished, cost_usd: 1e300 },
+    { ...finished, cost_usd: 1000.01 },
+    { ...finished, tokens: 1_000_000_001 },
+    { ...finished, duration_ms: 86_400_001 },
+    { ...finished, duration_ms: -1 },
+    { ...finished, duration_ms: 1.5 },
+    { ...finished, tokens: 12.5 },
+    { ...finished, count: 2 },
+    { count: 1, cost_usd: 0.012 },
+    { ...finished, leader: 1 },
+  ];
+  for (const p of refused) {
+    assert.equal((await post(site, JSON.stringify({ n: 'simulation_finished', u: '/sim', p }), from)).status, 400, JSON.stringify(p));
+  }
+  assert.equal((await post(site, JSON.stringify({ n: 'simulation_unknown', u: '/sim', p: finished }), from)).status, 400);
+  assert.equal(received.length, 3);
+});
+
 test('named events share the count route privacy, page and request limits', async () => {
   received.length = 0;
   const body = JSON.stringify(pairEvent);

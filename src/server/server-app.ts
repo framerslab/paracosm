@@ -2447,6 +2447,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     signal: sendsPrivacySignal(req),
     path,
     missingKind,
+    posthog: env.PARACOSM_POSTHOG_KEY?.trim(),
     assetVersion: PARACOSM_VERSION,
   });
 

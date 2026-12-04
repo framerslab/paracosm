@@ -88,6 +88,7 @@ const server = createMarsServer({
     PARACOSM_OUTPUT_DIR: runsDir,
     PARACOSM_HOSTED_DEMO: 'true',
     PARACOSM_DISABLE_RUN_HISTORY: '1',
+    PARACOSM_POSTHOG_KEY: 'phc_fixture000000000000000000000000000000000000000',
   },
   maxSimsPerDay: 0,
   runHistoryStore: createNoopRunHistoryStore(),

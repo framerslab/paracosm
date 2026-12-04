@@ -8,7 +8,7 @@
  *   server's `POST /api/event`, which forwards each as the public page it
  *   names, with nothing of the referring page, to the shared Plausible
  *   instance. Approved dashboard events use the same route.
- * - `measure`: Google Analytics 4, off until the visitor turns it on.
+ * - `measure`: Google Analytics 4 and PostHog, off until the visitor turns it on.
  * - `record`: Microsoft Clarity, off until the visitor turns it on.
  *
  * The server puts no vendor tag in a page. It adds the bar's configuration,
@@ -36,7 +36,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import type { IncomingMessage } from 'node:http';
 import { isIP } from 'node:net';
 import { resolve } from 'node:path';
-import { checkedFirstScreenEvent, countedPageOf, type FirstScreenEventName } from '../analytics/first-screen-events.js';
+import { checkedFirstScreenEvent, checkedRunEvent, countedPageOf, type FirstScreenEventName, type RunEventName } from '../analytics/first-screen-events.js';
 import { IpRateLimiter, type ClientIpHeader } from './rate-limiter.js';
 
 /** The site the hosted demo counts under on the shared Plausible instance, analytics.manic.agency. */
@@ -106,6 +106,8 @@ export interface SiteAnalyticsPage {
   ids: SiteAnalyticsIds;
   /** The request sent `Sec-GPC: 1` or `DNT: 1`: the bar shows nothing and runs no purpose. */
   signal: boolean;
+  /** The browser project key from the server environment. */
+  posthog?: string;
   /** Appended to the bar's asset addresses so a release's browsers fetch its own copy. */
   assetVersion: string;
   /** Its allowlisted public address. Error counts use a synthetic address. */
@@ -129,6 +131,7 @@ export function withSiteAnalytics(html: string, page: SiteAnalyticsPage): string
     domain: PLAUSIBLE_DOMAIN,
     ga: page.ids.ga,
     clarity: page.ids.clarity,
+    ...(page.posthog && /^phc_[A-Za-z0-9]{20,100}$/.test(page.posthog) && { posthog: page.posthog }),
     signal: page.signal,
     path: page.path,
     missingKind: page.missingKind,
@@ -153,7 +156,7 @@ interface CountEventPage {
 /** An event in the format accepted by the Plausible events API. */
 export type CountEvent = CountEventPage & (
   | { name: 'pageview' }
-  | { name: FirstScreenEventName; props: Record<string, string> }
+  | { name: FirstScreenEventName | RunEventName; props: Record<string, string | number> }
 );
 
 const MAX_PATH_LENGTH = 512;
@@ -220,7 +223,7 @@ export function countedEvent(body: string, isDocsPage?: (path: string) => boolea
 
   const keys = Object.keys(parsed);
   if (keys.length !== 3 || !keys.includes('n') || !keys.includes('u') || !keys.includes('p')) return null;
-  const event = checkedFirstScreenEvent(parsed.n, parsed.p);
+  const event = checkedFirstScreenEvent(parsed.n, parsed.p) ?? checkedRunEvent(parsed.n, parsed.p);
   if (!event?.count) return null;
   const { u } = parsed;
   if (typeof u !== 'string' || /[\\\s]|%(?![0-9a-f]{2})/i.test(u)) return null;
