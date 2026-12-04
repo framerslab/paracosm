@@ -814,6 +814,14 @@ for (const viewport of [{ width: 320, height: 844 }, ...VIEWPORTS, { width: 768,
           }));
         expect(boxes.map(box => box.name)).toEqual(['Privacy', 'Terms', 'Analytics choices']);
         expect(Math.max(...boxes.map(box => box.top)) - Math.min(...boxes.map(box => box.top))).toBeLessThanOrEqual(1);
+        if (viewport.width === 1440) {
+          const product = page.getByRole('heading', { name: 'Product', exact: true }).locator('..');
+          const links = product.getByRole('link');
+          await expect(links).toHaveText(['Demo', 'How it works', 'World models', 'Features', 'Compare agent frameworks']);
+          const features = await links.nth(3).boundingBox();
+          const compare = await links.nth(4).boundingBox();
+          expect(Math.abs(features!.y - compare!.y), 'the two Product links share the second row').toBeLessThanOrEqual(1);
+        }
         await expectCompactFoot(page, viewport.width, `the landing page in the ${look} look`);
         if (viewport.width >= 768) await expectFootTargets(page, 'fine', `the landing page at ${viewport.width} px in the ${look} look`);
         expect(errors).toEqual([]);
