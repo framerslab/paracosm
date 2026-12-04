@@ -286,7 +286,18 @@ for (const width of [390, 1440]) {
           .getByRole('menuitem', { name: 'How it works', exact: true }).click();
         const card = page.getByTestId('how-it-works-card');
         await expect(card).toBeVisible();
-        await field.click({ position: { x: 12, y: 12 } });
+        // Press a part of the field the card does not cover, as a person would.
+        const point = await field.evaluate(node => {
+          const box = node.getBoundingClientRect();
+          for (let y = box.bottom - 8; y > box.top; y -= 8) {
+            for (let x = box.left + 8; x < box.right; x += 16) {
+              if (document.elementFromPoint(x, y) === node) return { x, y };
+            }
+          }
+          return null;
+        });
+        expect(point, 'some of the Brief field shows beside the card').not.toBeNull();
+        await page.mouse.click(point!.x, point!.y);
         await expect(card).toBeHidden();
         await expect(field).toBeFocused();
         await page.keyboard.type('Ferry');
