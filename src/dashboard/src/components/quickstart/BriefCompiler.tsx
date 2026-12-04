@@ -1,5 +1,5 @@
 import { memo, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { sendEvent } from '../../analytics/send';
+import { sendEvent, sendRunEvent } from '../../analytics/send';
 import { readTabKeyOverrides } from '../../hooks/useLastLaunchConfig';
 import { OneRowScroller } from '../shared/OneRowScroller';
 import { sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
@@ -272,6 +272,7 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, s
       job.current = null;
       setResult(compiled);
       sendEvent('mk_compiled', { result: 'done' });
+      sendRunEvent('scenario_compiled', Date.now() - (resume?.at ?? now));
     } catch (error) {
       if (controller.signal.aborted) return;
       if (error instanceof CompileRequestError) {

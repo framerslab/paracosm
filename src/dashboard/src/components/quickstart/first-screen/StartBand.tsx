@@ -39,7 +39,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { sizeBucket } from '../../../../../analytics/first-screen-events.js';
-import { sendEvent } from '../../../analytics/send';
+import { sendEvent, sendRunEvent } from '../../../analytics/send';
 import { VISITOR_KEY_TRANSPORT_REFUSAL } from '../../../../../engine/provider/credentials.js';
 import { useScenarioContext, useScenarioLoad, useScenarioReady } from '../../../App';
 import { createSettingsKeyHref } from '../../../tab-routing';
@@ -495,6 +495,7 @@ function useRunImpressions(entry: RunEntry | null, state: BandState, shown: bool
       if (state === 'limit' && !counted.current.limitShown) {
         counted.current.limitShown = true;
         sendEvent('qs_no_run_left_view', {});
+        sendRunEvent('daily_limit_reached', 0);
       }
     };
     window.addEventListener('paracosm:consent-ready', observe);
@@ -554,6 +555,7 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
   const press = async () => {
     if (pressed.current || state !== 'ready' || !launch) return;
     pressed.current = true;
+    const started = performance.now();
     const bucket = sizeBucket(launch.size);
     if (bucket !== null) sendEvent('qs_start', { picked: 'no', key: who, size: bucket });
     // The press, by the Run tab it was made on and the payer the notice above the key names.
@@ -573,6 +575,7 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
         if (fresh.status === 'ready') dayResetAt = fresh.answer?.resetAt;
         if (fresh.status === 'ready' && fresh.answer?.remaining === 0) {
           sendEvent('run_failed', { reason: 'no_run_left' });
+          sendRunEvent('simulation_failed', performance.now() - started);
           setStage(null);
           onBusy?.(false);
           return;
@@ -599,6 +602,7 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
           if (outcome.accepted) return;
           outcome.accepted = true;
           if (who !== 'server') sendEvent('run_started', { key: who });
+          sendRunEvent('simulation_started', performance.now() - started);
         },
       });
     } catch {
@@ -608,6 +612,7 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
       const { kind } = classifyLaunchFailure({ ...outcome.failure, online: navigator.onLine });
       const reason = launchFailureReason(outcome.failure, kind, who);
       sendEvent('run_failed', { reason });
+      sendRunEvent('simulation_failed', performance.now() - started);
       if (kind === 'limit' && who === 'host') {
         // The day's limit was met since the count was read: say it as the limit, with the reset time read again.
         // The refusal names when the day's count resets; a server that leaves it out leaves the count read before the press.

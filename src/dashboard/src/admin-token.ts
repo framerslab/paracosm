@@ -56,7 +56,7 @@ let held = '';
 
 function announce(): void {
   if (typeof window === 'undefined') return;
-  window.dispatchEvent(new Event(CHANGED_EVENT));
+  window.dispatchEvent(new CustomEvent(CHANGED_EVENT, { detail: adminTokenState() !== 'none' }));
 }
 
 function readStored(): string {

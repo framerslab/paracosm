@@ -1,3 +1,4 @@
+import { sendRunEvent } from '../../analytics/send';
 import { AiWritten, isAiWritten, isAiWrittenPassage } from '../shared/AiWritten';
 import { useMemo, useEffect, useId, useRef, useState, useCallback, type CSSProperties, type ReactNode } from 'react';
 import type { GameState } from '../../hooks/useGameState';
@@ -288,6 +289,7 @@ export function ReportView({ state, verdict, shownRun, reportSections }: ReportV
   const handleForkConfirm = useCallback(
     async (payload: ForkConfirmPayload) => {
       setForkModalAtTurn(null);
+      const started = performance.now();
       const localId = `branch-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       branchesDispatch({
         type: 'BRANCH_OPTIMISTIC',
@@ -324,6 +326,7 @@ export function ReportView({ state, verdict, shownRun, reportSections }: ReportV
           return;
         }
         const launched = (await res.json().catch(() => ({}))) as { visitorId?: string; runKey?: string };
+        sendRunEvent('simulation_forked', performance.now() - started);
         // The fork opens under its own key, including when launched from playback.
         runStart(typeof launched.runKey === 'string' ? launched.runKey : undefined);
         emitLaunched(window, launched.visitorId);

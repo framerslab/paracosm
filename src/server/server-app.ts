@@ -2444,6 +2444,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       ? parseSiteAnalyticsIds(options.siteAnalyticsIds)
       : readSiteAnalyticsIds(resolve(__dirname, '../dashboard/dist')),
     signal: sendsPrivacySignal(req),
+    posthog: env.PARACOSM_POSTHOG_KEY?.trim(),
     assetVersion: PARACOSM_VERSION,
   });
 

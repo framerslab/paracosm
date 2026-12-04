@@ -38,6 +38,7 @@ async function open(browser: Browser, host: string = SERVERS.demo, options: Brow
   const requests: Event[] = [];
   const posts: Request[] = [];
   const vendor: string[] = [];
+  const isFirstScreenEvent = (name: string) => !/^(pageview$|lp_|simulation_|scenario_compiled$|daily_limit_reached$|keys_added$)/.test(name);
   const page = await context.newPage();
   page.on('request', request => {
     const url = new URL(request.url());
@@ -46,7 +47,7 @@ async function open(browser: Browser, host: string = SERVERS.demo, options: Brow
     posts.push(request);
     const payload = request.postDataJSON();
     // The landing page's own events (lp_*) are tests-e2e/specs/landing-first-screen.spec.ts's.
-    if (payload.n !== 'pageview' && !String(payload.n).startsWith('lp_')) requests.push(payload);
+    if (isFirstScreenEvent(payload.n)) requests.push(payload);
   });
   const assertEvents = async (expected: Event[]) => {
     await expect.poll(() => requests.slice()).toEqual(expected);
@@ -59,7 +60,7 @@ async function open(browser: Browser, host: string = SERVERS.demo, options: Brow
         userAgent: string;
         body: { name: string; url: string; domain: string; props: Record<string, string> };
       }>;
-      return sortRows(records.filter(row => row.userAgent === agent && row.body.name !== 'pageview' && !row.body.name.startsWith('lp_')).map(row => row.body));
+      return sortRows(records.filter(row => row.userAgent === agent && isFirstScreenEvent(row.body.name)).map(row => row.body));
     }).toEqual(sortRows(expected.map(({ n, p }) => ({
       name: n, url: publicRunURL, domain: 'paracosm.agentos.sh', props: p,
     }))));
