@@ -285,12 +285,6 @@ html.light .sh-moon { display: block; }
   .sh-keys { min-width: 0; gap: 0; }
   .sh-key { padding-inline: 0; }
   .sh-bar .sh-key { letter-spacing: 0; }
-  .sh-more[data-compact-label] { flex-shrink: 1; }
-  .sh-more[data-compact-label] .sh-label {
-    line-height: 1.25;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
   .sh-more .sh-caret { display: none; }
 }
 @media (min-width: 360px) and (max-width: 599.98px) {

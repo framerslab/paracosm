@@ -11,9 +11,11 @@
  * the same behaviour everywhere. Its stylesheet is assets/site-header.css,
  * served at /brand/site-header.css and bundled into the dashboard.
  *
- * The row keeps the same keys across desktop and phone widths. More names
- * the current page or tab when it holds it. Enlarged text can move tabs into
- * the menu or scroll the keys on one line.
+ * The row keeps the same keys across desktop and phone widths. More reads
+ * More on every page, so each key keeps its width and place; where its menu
+ * holds the current page or tab, More carries the page's mark and the menu
+ * marks the page. Enlarged text can move tabs into the menu or scroll the
+ * keys on one line.
  *
  * This file is plain JavaScript with no import, so a page can load it as a
  * module with no build step. Its types are in site-header.d.ts.
@@ -156,13 +158,15 @@ function lookSvgs() {
     '<path d="M21 13.2A9.1 9.1 0 0 1 10.8 3a9.1 9.1 0 1 0 10.2 10.2Z"/></svg>';
 }
 
-/** The label More shows when it holds the current site page or dashboard tab. */
-function moreLabelOf(page, current) {
-  if (page === 'docs') return PACKAGE_LINKS[0].label;
-  if (page === 'contact') return CONTACT.label;
-  const own = SECTION_KEYS.find((section) => section.id === page);
-  if (own) return own.label;
-  return page === 'sim' && MENU_TABS.includes(current) ? TAB_NAMES[current] : HEADER_WORDS.more;
+/**
+ * Whether More's menu always holds the current site page or dashboard tab:
+ * the docs, the About, FAQ and Contact pages, and the dashboard tabs listed
+ * in More. More is then marked as the page.
+ */
+function moreHolds(page, current) {
+  if (page === 'docs' || page === 'contact') return true;
+  if (SECTION_KEYS.some((section) => section.id === page)) return true;
+  return page === 'sim' && MENU_TABS.includes(current);
 }
 
 /**
@@ -198,16 +202,14 @@ export function siteSkipHtml(target) {
 export function siteHeaderHtml(options) {
   const page = options.page;
   const current = page === 'sim' ? (options.current || 'quickstart') : null;
-  const moreLabel = moreLabelOf(page, current);
-  const moreOpen = moreLabel !== HEADER_WORDS.more;
   const keys = ROW_TABS.map((tab) => {
     const extra = page === 'landing' && tab === 'quickstart' ? ' data-lp-demo="header"' : '';
     const here = current === tab ? ' aria-current="page"' : '';
     return `<a class="sh-key" data-tab="${tab}" data-fold-key="${tab}" href="${tabHref(tab)}"${here}${extra}><span class="sh-label">${esc(TAB_NAMES[tab])}</span></a>`;
   }).join('');
   const more = `<button type="button" class="sh-key sh-more" aria-haspopup="menu" aria-expanded="false" aria-controls="sh-menu"` +
-    (moreOpen ? ` aria-current="page" aria-label="${esc(moreLabel.toUpperCase())}" data-compact-label` : '') +
-    `><span class="sh-label" data-more-label>${esc(moreLabel)}</span><span class="sh-caret" aria-hidden="true"></span></button>`;
+    (moreHolds(page, current) ? ' aria-current="page"' : '') +
+    `><span class="sh-label" data-more-label>${esc(HEADER_WORDS.more)}</span><span class="sh-caret" aria-hidden="true"></span></button>`;
   return `<header class="sh-bar" role="banner" data-page="${page}"${current ? ` data-current="${current}"` : ''} data-fold="0">` +
     `<div class="sh-row" data-row="Header">` +
     `<a class="sh-home" href="/" aria-label="${esc(HEADER_WORDS.home)}">${markSvg()}` +
@@ -249,7 +251,6 @@ export function mountSiteHeader(bar, hooks) {
   const nav = bar.querySelector('.sh-nav');
   const keysRow = bar.querySelector('.sh-keys');
   const more = bar.querySelector('.sh-more');
-  const moreText = more.querySelector('[data-more-label]');
   const menu = bar.querySelector('.sh-menu');
   const look = bar.querySelector('.sh-look');
   const note = bar.querySelector('.sh-look-note');
@@ -272,18 +273,15 @@ export function mountSiteHeader(bar, hooks) {
 
   // ------------------------------------------------------------ the fold
 
-  function setMoreLabel(compactText) {
-    const label = page === 'sim' && ROW_TABS.includes(current) && !shown(key(current))
-      ? TAB_NAMES[current] : moreLabelOf(page, current);
-    if (moreText.textContent !== label) moreText.textContent = label;
-    more.toggleAttribute('data-compact-label', compactText && label !== HEADER_WORDS.more);
-    if (label === HEADER_WORDS.more) {
-      more.removeAttribute('aria-current');
-      more.removeAttribute('aria-label');
-    } else {
-      more.setAttribute('aria-current', 'page');
-      more.setAttribute('aria-label', label.toUpperCase());
-    }
+  /**
+   * Marks More as the page where its menu holds the current page or tab:
+   * one the row has no key for, or Watch or Reports once the row has folded
+   * its key into the menu. The menu's item for the page carries the same mark.
+   */
+  function markMore() {
+    const folded = page === 'sim' && ROW_TABS.includes(current) && !shown(key(current));
+    if (folded || moreHolds(page, current)) more.setAttribute('aria-current', 'page');
+    else more.removeAttribute('aria-current');
   }
 
   /**
@@ -310,17 +308,15 @@ export function mountSiteHeader(bar, hooks) {
     frame = 0;
     const before = fold;
     delete bar.dataset.scroll;
-    // At enlarged sizes the label takes its full width before the row folds.
-    const compactText = parseFloat(win.getComputedStyle(moreText).fontSize) <= 15;
     for (fold = 0; fold <= MAX_FOLD; fold++) {
       bar.dataset.fold = String(fold);
-      setMoreLabel(compactText);
       if (fits()) break;
     }
     if (fold > MAX_FOLD) {
       fold = MAX_FOLD;
       bar.dataset.scroll = '';
     }
+    markMore();
     updateArrows();
     bar.dataset.measured = '';
     if (open && fold !== before) close(focusInMenu());
@@ -661,7 +657,6 @@ export function mountSiteHeader(bar, hooks) {
 
   const sizes = new win.ResizeObserver(schedule);
   sizes.observe(row);
-  sizes.observe(moreText);
   for (const child of row.children) sizes.observe(child);
   for (const child of keysRow.children) sizes.observe(child);
   cleanups.push(() => sizes.disconnect());
