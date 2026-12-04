@@ -437,7 +437,7 @@ footer:has(> .ft-inner) {
   border-top: 1px solid var(--sh-rule);
   font-family: var(--sh-sans);
 }
-footer.paracosm-docs-footer:has(> .ft-inner) { --ft-row: 44px; }
+.paracosm-docs-footer:has(> .ft-inner) { --ft-row: 44px; }
 @media (min-width: 600px) { footer:has(> .ft-inner) { --ft-pad: 24px; } }
 .ft-inner :is(p, h2, ul) { margin: 0; }
 .ft-inner ul { padding: 0; list-style: none; }
@@ -472,7 +472,7 @@ footer.paracosm-docs-footer:has(> .ft-inner) { --ft-row: 44px; }
   .ft-inner .ft-group { display: block; }
   .ft-inner .ft-list { display: flex; flex-wrap: wrap; column-gap: 16px; }
 }
-.ft-inner .ft-group a, .ft-group button {
+.ft-inner .ft-group :is(a, button) {
   display: flex;
   align-items: center;
   min-height: var(--ft-row);
@@ -492,9 +492,9 @@ footer.paracosm-docs-footer:has(> .ft-inner) { --ft-row: 44px; }
 /* The consent sheet loads after this one and sizes its control at max(14px, 1em);
    in the foot it reads at the links' 15 px. */
 .ft-inner .ft-group button[data-consent-open] { font-size: var(--ft-small); line-height: 1.35; }
-.ft-inner .ft-group a:hover, .ft-group button:hover { color: var(--sh-ink); text-decoration-thickness: 2px; }
+.ft-inner .ft-group :is(a, button):hover { color: var(--sh-ink); text-decoration-thickness: 2px; }
 /* Frame.dev's social keys: one row of marks in the text's colour, each a 44 px target. */
-.ft-inner .ft-social { display: flex; flex: 0 0 100%; gap: 8px; margin-top: 4px; }
+.ft-inner .ft-social { display: flex; flex: 0 0 100%; gap: 8px; }
 .ft-inner .ft-group .ft-social a { justify-content: center; width: 44px; height: 44px; min-width: 44px; min-height: 44px; border-radius: 6px; text-decoration: none; }
 .ft-inner .ft-group .ft-social a:hover { background: color-mix(in srgb, var(--sh-ink) 12%, transparent); }
 .ft-inner .ft-mark { display: block; width: 20px; height: 20px; }
@@ -531,6 +531,7 @@ footer.paracosm-docs-footer:has(> .ft-inner) { --ft-row: 44px; }
   text-underline-offset: 3px;
 }
 .ft-credit { font: 400 var(--ft-small)/1.4 var(--sh-sans); }
+.ft-credit .tsd-generator { font: inherit; color: inherit; }
 
 /* Keep phone targets full size in the shared frame, even with a mouse. */
 @media (max-width: 599.98px) {

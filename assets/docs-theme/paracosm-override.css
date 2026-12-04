@@ -167,14 +167,14 @@ html { scroll-padding-top: 72px; }
   line-height: 1.6;
   color: var(--color-text);
 }
-.pdh-home-lead code { font-size: 1em; }
+.pdh-home-lead code { background: transparent; color: inherit; font-size: 1em; padding: 0; }
 .pdh-home .pdh-first { padding-inline: 0; margin-block-start: 12px; }
-.pdh-home a:not(.sh-key) { color: var(--sh-ink); }
+.col-content:has(.pdh-home) a { color: var(--sh-ink); }
 .col-content :is(.tsd-index-heading, .tsd-accordion-summary, .tsd-index-link) {
   color: var(--sh-ink);
   font-size: max(15px, 1em);
 }
-.tsd-index-link .tsd-kind-icon { display: none; }
+.col-content:has(.pdh-home) .tsd-kind-icon { display: none !important; }
 @media (min-width: 1100px) { .pdh-home-title { font-size: 36px; } }
 @media (min-width: 1440px) { .pdh-home-title { font-size: 40px; } }
 @media (max-width: 599.98px) { .pdh-home-title { font-size: 28px; } }

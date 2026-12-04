@@ -75,6 +75,9 @@ function forgePageContext(page: Window, fields: Record<string, string>): Record<
   try {
     const { origin, pathname } = page.location;
     if (typeof origin === 'string' && typeof pathname === 'string') {
+      if (pathname === '/sim' || pathname.startsWith('/sim/')) {
+        return { ...fields, page_location: origin + '/sim', page_referrer: '' };
+      }
       return { ...fields, page_location: origin + pathname };
     }
   } catch {

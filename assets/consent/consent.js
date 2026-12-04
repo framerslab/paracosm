@@ -684,7 +684,10 @@
   document.addEventListener('click', function (event) {
     var target = event.target;
     var control = target && target.closest ? target.closest('[data-consent-open]') : null;
-    if (!control || !ready) return;
+    if (!control || !ready) {
+      if (signalNode && !signalNode.hidden && !signalNode.contains(target)) closeSignal();
+      return;
+    }
     event.preventDefault();
     if (signal) {
       if (signalNode && !signalNode.hidden && opener === control) closeSignal();

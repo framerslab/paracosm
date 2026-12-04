@@ -2752,4 +2752,6 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
 }
 .sp-main .sp-action:hover { text-decoration: underline; }
 .sp-main .sp-action:active { transform: translateY(1px); }
-.sp-actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px 16px; }
+.sp-actions { display: flex; align-items: baseline; gap: 12px 16px; }
+.sp-actions p { min-width: 0; }
+.sp-actions :is(form, a) { flex-shrink: 0; }

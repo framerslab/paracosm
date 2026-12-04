@@ -416,9 +416,9 @@ Always reachable (not gated by `paracosmRoutesEnabled`). Lets a public-demo clie
 
 ## `POST /api/event`
 
-Served on the hosted demo alone (`PARACOSM_HOSTED_DEMO=true`); elsewhere the path answers `404`. It takes two kinds of body. The consent bar's script (`assets/consent/consent.js`) sends one page view per path, and the dashboard at `/sim` sends one named event when a visitor uses the Run screen or moves between its sections. The server forwards each to the shared Plausible instance with the visitor's `User-Agent` and address, as Plausible's [events API](https://plausible.io/docs/events-api) asks. The address is the connection's, or the `PARACOSM_CLIENT_IP_HEADER` header's value as the rate limits read it. The count limit below keys on it as the other per-client limits do (an IPv6 address by its /64), holds it in memory only, and drops it when its minute ends.
+Served on the hosted demo alone (`PARACOSM_HOSTED_DEMO=true`); elsewhere the path answers `404`. It takes page views and named events. The consent bar's script sends one page view per public path. The landing page and dashboard send named interaction events, and a displayed missing page sends one named count. The server forwards each to the shared Plausible instance with the visitor's `User-Agent` and address, as Plausible's [events API](https://plausible.io/docs/events-api) asks. The address is the connection's, or the `PARACOSM_CLIENT_IP_HEADER` header's value as the rate limits read it. The count limit below keys on it as the other per-client limits do (an IPv6 address by its /64), holds it in memory only, and drops it when its minute ends.
 
-**When a browser sends it.** Both kinds go while the visitor's count purpose is on. The count is on before the visitor answers the consent bar, and stops on Reject all, on the count's own switch, or when the browser sends Global Privacy Control or Do Not Track. The dashboard reads the consent bar's current answer at each action and keeps no queue, so an action made while the count is off is never sent later. A page with no consent bar, which is every self-hosted server, sends neither kind. The same named events reach Google Analytics 4 only after a yes to measure, and Microsoft Clarity, by name alone and only for the events the table marks, after a yes to record. Those two go from the browser to their vendor and never through this route.
+**When a browser sends it.** Both kinds go while the visitor's count purpose is on. The count is on before the visitor answers the consent bar, and stops on Reject all, on the count's own switch, or when the browser sends Global Privacy Control or Do Not Track. The dashboard reads the consent bar's current answer at each action and keeps no queue, so an action made while the count is off is never sent later. A page with no consent bar, which is every self-hosted server, sends neither kind. Interaction events reach Google Analytics 4 after a yes to measure, and Microsoft Clarity after a yes to record for the events the table marks. The missing-page event goes to the count receiver alone. Those two go from the browser to their vendor and never through this route.
 
 **Request body** (any content type; at most 4,096 bytes)
 
@@ -428,7 +428,7 @@ A page view:
 { "n": "pageview", "u": "/sim" }
 ```
 
-`u` is the page's path. The server forwards one of the site's public pages in its place, on the counted domain: `/` (for `/` and `/index.html`), `/sim` (for `/sim` and any path under it, whose rest is never sent), or a built API docs page under its own path. A query string or fragment never leaves the server. No referrer is sent: the server ignores any other field of a page view's body.
+`u` is the page's path. The server forwards one of the site's public pages in its place, on the counted domain: `/` (for `/` and `/index.html`), `/sim` (for `/sim` and any path under it, whose rest is never sent), one of `/about`, `/faq` and `/contact`, or a built API docs page under its own path. Queries and fragments stay out of the count. No referrer is sent: the server ignores any other field of a page view's body.
 
 A named event:
 
@@ -436,7 +436,7 @@ A named event:
 { "n": "qs_pair_switch", "u": "/sim", "p": { "to": "2" } }
 ```
 
-The body holds exactly `n`, `u` and `p`. `n` is one of the nineteen names below. `u` is the page the event belongs to: the landing page's own events (the six `lp_` names) are sent from `/`, every other one from the dashboard's path, `/sim` or a path under it. `p` holds exactly that event's fields, each a string from the field's list, and `{}` for an event with no fields. The server copies those values and nothing else. Another name, a missing, extra or inherited field, a value off its list, free text, a number, an array or `null` in place of a value, a key other than `n`, `u` and `p`, or a malformed path answers `400`, and nothing is forwarded. An event sent from a page other than its own answers `204`.
+The body holds exactly `n`, `u` and `p`. `n` names an event in the table. `u` is the page the event belongs to. Landing events use `/`, dashboard events use `/sim` and missing-page events use the fixed value `/404`. `p` holds exactly that event's fields, each a string from the field's list, and `{}` for an event with no fields. The server copies those values and nothing else. Another name, a missing, extra or inherited field, a value off its list, free text, a number, an array or `null` in place of a value, a key other than `n`, `u` and `p`, or a malformed path answers `400`, and nothing is forwarded. An event sent from a page other than its own answers `204`.
 
 | Event | Sent when | Fields and their values | Clarity |
 |-------|-----------|-------------------------|---------|
@@ -458,6 +458,7 @@ The body holds exactly `n`, `u` and `p`. `n` is one of the nineteen names below.
 | `lp_look` | The landing page's look switch | `to`: `light`, `dark` | No |
 | `lp_github_open` | The repository opens from the landing page: the header's GitHub key, Star on GitHub on the first screen, or the trust line's link | `from`: `header`, `hero`, `trust` | Yes |
 | `lp_social_open` | One of Frame.dev's social keys in the landing page's foot takes a press | `network`: `x`, `linkedin`, `github`, `discord` | Yes |
+| `page_404` | A missing page is displayed while counting is enabled | `kind`: `page`, `docs` | No |
 | `github_open` | The header's GitHub key takes a press in the dashboard | `from`: `header` | No |
 
 The prompt event records one open. `left` is the first written card and `right` the second, including on the narrow switch. Closing, retrying and moving between parts send no additional event.

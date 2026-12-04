@@ -392,16 +392,16 @@ function linkedFrameAssets(version: string): string {
 /** The token page makes no asset requests. All inputs here are shipped files. */
 function inlineMailFrame(): string {
   const asset = (name: string) => readFileSync(new URL(`../../assets/${name}`, import.meta.url));
-  const embedded = new Map<string, string>();
-  const fonts = asset('fonts/fonts.css').toString().replace(/url\('\/brand\/fonts\/([a-z0-9-]+\.woff2)'\)/g, (_whole, name: string) => {
-    if (!embedded.has(name)) embedded.set(name, asset(`fonts/${name}`).toString('base64'));
-    return `url('data:font/woff2;base64,${embedded.get(name)}')`;
-  });
+  const fonts = asset('fonts/fonts.css').toString().replace(
+    /url\('\/brand\/fonts\/([a-z0-9-]+\.woff2)'\) format\('woff2-variations'\), url\('\/brand\/fonts\/\1'\) format\('woff2'\)/g,
+    (_whole, name: string) => `url('data:font/woff2;base64,${asset(`fonts/${name}`).toString('base64')}') format('woff2')`,
+  );
+  const headerModule = asset('site-header.js').toString().replace(/<\/script/gi, '<\\/script');
   return `<link rel="icon" href="data:,">
 <style>${fonts}
 ${asset('landing.css')}
 ${asset('site-header.css')}</style>
-<script type="module">${asset('site-header.js')}
+<script type="module">${headerModule}
 ${mount}</script>`;
 }
 
