@@ -606,7 +606,7 @@ const WALKED_WIDTHS: readonly number[] = [320, 390, 1440];
 const MEASURED_WIDTHS: readonly number[] = [320, 390, 600, 768, 1100, 1440];
 /** Words from each text node of the section: a measure that misses one of them fails. */
 const DISCLOSURE_WORDS = [
-  'Privacy', 'Updated', 'use up to three tools', 'Count visits: Plausible Analytics', 'Measure use: Google Analytics 4',
+  'Privacy', 'Updated', 'use up to four tools', 'Count visits: Plausible Analytics', 'Measure use: Google Analytics 4',
   'Record sessions: Microsoft Clarity', 'Viewing the Run screen', 'Opening How it works',
   'If your browser sends a privacy signal', 'Strictly necessary', 'paracosm_scenario', 'paracosm_visitor', '_clck',
   'To run a simulation', 'Our server saves finished runs', 'Anyone with a replay link', 'We keep your saved replay',
@@ -616,7 +616,7 @@ const DISCLOSURE_WORDS = [
 ] as const;
 /** The paragraphs held to the body text's figures. */
 const BODY_LEADS = [
-  'use up to three tools', 'Viewing the Run screen', 'Opening How it works', 'To run a simulation',
+  'use up to four tools', 'Viewing the Run screen', 'Opening How it works', 'To run a simulation',
   'Our server saves finished runs', 'Anyone with a replay link', 'We keep your saved replay',
   'This browser keeps a separate history',
 ] as const;
