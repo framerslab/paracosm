@@ -2455,7 +2455,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     const destination = req.headers['sec-fetch-dest'];
     const accept = req.headers.accept;
     const document = destination === 'document' || destination === 'iframe'
-      || (!destination && (!accept || accept.includes('text/html') || accept === '*/*'));
+      || (!destination && accept?.toLowerCase().includes('text/html'));
+    res.setHeader('Vary', 'Accept, Sec-Fetch-Dest');
     if ((req.method !== 'GET' && req.method !== 'HEAD') || !document) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Not found');

@@ -151,6 +151,7 @@ html { scroll-padding-top: 72px; }
 .pdh-home {
   max-width: 72ch;
   margin: 8px 0 32px;
+  overflow-wrap: anywhere;
   font-family: 'Inter', system-ui, sans-serif;
 }
 .pdh-home-title {

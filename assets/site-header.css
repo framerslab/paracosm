@@ -492,6 +492,9 @@ footer:has(> .ft-inner) {
 /* The consent sheet loads after this one and sizes its control at max(14px, 1em);
    in the foot it reads at the links' 15 px. */
 .ft-inner .ft-group button[data-consent-open] { font-size: var(--ft-small); line-height: 1.35; }
+@media (max-width: 640px) {
+  .ft-inner .ft-group button[data-consent-open] { min-width: 44px; min-height: 44px; }
+}
 .ft-inner .ft-group :is(a, button):hover { color: var(--sh-ink); text-decoration-thickness: 2px; }
 /* Frame.dev's social keys: one row of marks in the text's colour, each a 44 px target. */
 .ft-inner .ft-social { display: flex; flex: 0 0 100%; gap: 8px; }
