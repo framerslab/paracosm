@@ -526,7 +526,7 @@ test.describe('the consent bar on the hosted demo', () => {
       await page.goto('/sim');
       await Promise.all([googleAgain, clarityAgain, count]);
       await expect(bar(page)).toBeHidden();
-      expect(watch.vendor.some(url => /(^|\.)(posthog\.com|plausible\.io|analytics\.manic\.agency)$/.test(new URL(url).hostname))).toBe(false);
+      expect(watch.vendor.some(url => /(^|\.)(plausible\.io|analytics\.manic\.agency)$/.test(new URL(url).hostname))).toBe(false);
       expect(watch.fonts, 'no request to Google\'s font service after the yes').toEqual([]);
     } finally {
       await context.close();
@@ -1215,3 +1215,46 @@ test.describe('the consent bar on the hosted demo', () => {
     }
   });
 });
+
+for (const width of [390, 1440]) {
+  for (const look of ['dark', 'light'] as const) {
+    for (const pathname of ['/', '/sim']) {
+      for (const purpose of ['count', 'measure', 'record', 'reject'] as const) {
+        test(`${pathname}: ${purpose} at ${width}px in ${look}`, async ({ browser }) => {
+          const { context, page, watch } = await open(browser, purpose, {
+            viewport: { width, height: width === 390 ? 844 : 900 },
+            colorScheme: look,
+          });
+          try {
+            await context.addInitScript(theme => {
+              localStorage.setItem('paracosm-theme', theme);
+              // Start with the cookieless count opted out so a choice can
+              // be checked without counting the fresh page first.
+              localStorage.setItem('plausible_ignore', 'true');
+            }, look);
+            await page.goto(pathname);
+            await expect(bar(page)).toBeVisible();
+            expect(watch.vendor).toEqual([]);
+            expect(pageviews(watch)).toEqual([]);
+            if (purpose === 'reject') {
+              await bar(page).getByRole('button', { name: 'Reject all' }).click();
+            } else {
+              await bar(page).getByRole('button', { name: 'Choose' }).click();
+              await choosePurposes(page, [purpose]);
+            }
+            // Let delayed tags ask for their hosts before checking absences.
+            await page.waitForTimeout(SETTLE_MS);
+            const hosts = watch.vendor.map(value => new URL(value).hostname);
+            expect(hosts.some(host => host.endsWith('posthog.com'))).toBe(purpose === 'measure');
+            expect(hosts.some(host => host.endsWith('googletagmanager.com'))).toBe(purpose === 'measure');
+            expect(hosts.some(host => host.endsWith('clarity.ms'))).toBe(purpose === 'record');
+            expect(hosts.some(host => /(^|\.)(plausible\.io|analytics\.manic\.agency)$/.test(host))).toBe(false);
+            expect(pageviews(watch)).toHaveLength(purpose === 'count' ? 1 : 0);
+          } finally {
+            await context.close();
+          }
+        });
+      }
+    }
+  }
+}
