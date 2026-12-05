@@ -793,6 +793,35 @@ test('a MORE link that opens a new tab leaves focus on MORE', async ({ browser }
   }
 });
 
+test('a press of GitHub in the row or in More\'s Code group sends one GitHub event from the header', async ({ browser }) => {
+  for (const site of [PAGES[0], PAGES[1]]) {
+    const { page, errors, context } = await open(browser, 'dark', site, 1440);
+    try {
+      await context.route('https://github.com/**', route => route.fulfill({ status: 200, contentType: 'text/html', body: '' }));
+      await page.evaluate(() => {
+        const seen: unknown[] = [];
+        (window as unknown as { githubEvents: unknown[] }).githubEvents = seen;
+        document.addEventListener('paracosm:github', event => seen.push((event as CustomEvent).detail));
+      });
+      const events = () => page.evaluate(() => (window as unknown as { githubEvents: unknown[] }).githubEvents);
+      const bar = page.locator(site.bar);
+      let opened = context.waitForEvent('page');
+      await bar.locator('.sh-row').getByRole('link', { name: 'Paracosm on GitHub', exact: true }).click();
+      await (await opened).close();
+      expect(await events(), `${site.name}: the row's GitHub mark`).toEqual([{ from: 'header' }]);
+      await bar.locator('.sh-more').click();
+      opened = context.waitForEvent('page');
+      await bar.getByRole('menu', { name: 'Sections' }).getByRole('group', { name: 'Code', exact: true })
+        .getByRole('menuitem', { name: /^GitHub/ }).click();
+      await (await opened).close();
+      expect(await events(), `${site.name}: GitHub in More's Code group`).toEqual([{ from: 'header' }, { from: 'header' }]);
+      expect(errors, 'no page error').toEqual([]);
+    } finally {
+      await context.close();
+    }
+  }
+});
+
 test('a modified click on the How it works link closes MORE and returns focus to it', async ({ browser }) => {
   // Review of #384: on the landing page and the docs a Cmd, Ctrl, Shift or Alt
   // click on the folded How it works link closed the menu and left focus on no

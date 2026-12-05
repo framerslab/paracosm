@@ -792,6 +792,15 @@ test('feature 2: More lists each key the row does not show and its four groups, 
   await expect(sectionLink(page, 'Chat')).toHaveCount(0);
   await more(page).click();
   await expect(menuItem(page, 'Chat')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  // While Chat is the open tab its key stays in the row, marked as the page, and More is not marked.
+  const served = page.waitForResponse(response => response.url().endsWith('/scenario'));
+  await page.goto(SIM + '?tab=chat');
+  await served;
+  await expect(banner(page)).toHaveAttribute('data-current', 'chat');
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(sectionLink(page, 'Chat')).toHaveAttribute('aria-current', 'page');
+  await expect(more(page)).not.toHaveAttribute('aria-current', 'page');
 });
 
 test('feature 2: RUN, by keyboard, saved links and old addresses', async ({ page }) => {
