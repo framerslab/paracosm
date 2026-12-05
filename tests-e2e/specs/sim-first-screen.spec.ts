@@ -2050,6 +2050,32 @@ screenTest('feature 10: Start on a free run', async ({ page }) => {
   });
 });
 
+screenTest('the hosted Start notice reports a pending count and unlimited free runs', async ({ page }) => {
+  const answer = gate();
+  await page.route('**/rate-limit', async route => {
+    await answer.opened;
+    await route.fulfill({ json: { unlimited: true } });
+  });
+
+  try {
+    const root = await openReadyAt(page, '/sim', PHONE, 'dark');
+    const { bar, barLines, key, notice } = startParts(root);
+    const count = notice.getByTestId('notice-count');
+    await expect(bar).toHaveAttribute('data-stuck', 'true');
+    await expect(key).toBeDisabled();
+    await expect(count).toHaveText("Checking today's free-run count.");
+    await expect(barLines.locator('p')).toHaveText(["Checking today's free-run count."]);
+
+    answer.open();
+    await expect(key).toBeEnabled();
+    await expect(count).toHaveText('You have unlimited free runs.');
+    await expect(barLines.locator('p')).toHaveText(['You have unlimited free runs.']);
+    await expect(notice.getByTestId('notice-after')).toHaveCount(0);
+  } finally {
+    answer.open();
+  }
+});
+
 screenTest('feature 10: one press, three stages, then Watch', async ({ page, context }, info) => {
   test.setTimeout(180_000);
   const written = writtenOf(await serverScenario(page));
@@ -4230,6 +4256,7 @@ screenTest('feature 12: choosing a scenario in the dropdown puts it on screen, s
   test.setTimeout(240_000);
   const setups = countSetups(page);
   const BRIEF = 'A harbour town loses its ferry for a season.';
+  const EDITED_BRIEF = 'The harbour town restores its ferry and revises the winter timetable.';
   const seed = (root: Locator) => root.getByTestId('write-your-own').locator('[data-quickstart-seed]');
   const undo = (root: Locator) => root.getByTestId('write-your-own').getByRole('button', { name: 'Undo', exact: true });
 
@@ -4259,6 +4286,7 @@ screenTest('feature 12: choosing a scenario in the dropdown puts it on screen, s
     await page.keyboard.press('Enter');
     await expect(list).toHaveCount(0);
     await expect(state.getByRole('status')).toHaveText('Loading Lunar Outpost…');
+    await seed(root).fill(EDITED_BRIEF);
     const reloaded = page.waitForEvent('load');
     held.open();
     try {
@@ -4279,7 +4307,7 @@ screenTest('feature 12: choosing a scenario in the dropdown puts it on screen, s
     await expect(root.getByTestId('loaded-scenario')).toHaveText(loadedShown('Lunar Outpost'));
     await expect(root.getByTestId('write-your-own').getByRole('status').filter({ hasText: replacedBy('Lunar Outpost') })).toBeVisible();
     await undo(root).click();
-    await expect(seed(root)).toHaveValue(BRIEF);
+    await expect(seed(root)).toHaveValue(EDITED_BRIEF);
     await expect(undo(root)).toHaveCount(0);
     await expect(part).toHaveAttribute('data-choices', 'many');
     await key.click();
@@ -4622,9 +4650,14 @@ const selectionOf = (field: Locator): Promise<[number, number, number]> =>
 screenTest('Make or choose a scenario: two ready scenarios chosen in turn each fill the brief with their own words and name it, and Start runs them', async ({ page }) => {
   test.setTimeout(240_000);
   const setups = countSetups(page);
+  const catalog = gate();
+  await page.route('**/scenarios', async route => {
+    await catalog.opened;
+    await route.continue();
+  });
   const root = await openReadyAt(page, '/sim', WIDE, 'dark');
   const { loaded, field, tab, ready, chooseAnother } = briefParts(root);
-  const { option, list } = pickerParts(root);
+  const { part: picker, option, list } = pickerParts(root);
 
   // On load the brief holds Mars Genesis's own words, which are no draft: Start stays active.
   await expect(field).toHaveValue(MARS_WORDS.tagline);
@@ -4633,12 +4666,23 @@ screenTest('Make or choose a scenario: two ready scenarios chosen in turn each f
   await expect(root.getByTestId('start-held')).toHaveCount(0);
   await expect(activeStart(root)).toHaveAccessibleName(START_FREE);
 
+  await tab('Ready').click();
+  try {
+    await expect(picker).toHaveAttribute('data-choices', 'loading');
+    await expect(chooseAnother).toBeDisabled();
+  } finally {
+    catalog.open();
+  }
+  await expect(picker).toHaveAttribute('data-choices', 'many');
+  await page.unroute('**/scenarios');
+
   let current = 'Mars Genesis';
   for (const [name, words] of [['Lunar Outpost', LUNAR_WORDS], ['Mars Genesis', MARS_WORDS]] as const) {
     await test.step(`the Ready tab chooses ${name}`, async () => {
       // The Ready tab names the scenario Start runs, and its key opens the list at the top of the page.
       await tab('Ready').click();
       await expect(ready).toHaveText(readyLoaded(current));
+      await expect(picker).toHaveAttribute('data-choices', 'many');
       await chooseAnother.click();
       await expect(list).toBeVisible();
       const reloaded = page.waitForEvent('load');
@@ -4757,6 +4801,10 @@ screenTest('Make or choose a scenario: the examples wrap onto rows, a chosen one
         for (let i = 0; i < QUICKSTART_TEMPLATES.length; i += 1) {
           await expect(keys.nth(i)).toHaveAttribute('aria-pressed', i === 3 ? 'true' : 'false');
         }
+        await field.fill(DRAFT);
+        await expect(keys.nth(3)).toHaveAttribute('aria-pressed', 'false');
+        await keys.nth(3).click();
+        await expect(keys.nth(3)).toHaveAttribute('aria-pressed', 'true');
         // Clear the brief, confirmed: the scenario's words come back and no example is marked.
         page.once('dialog', (dialog) => { void dialog.accept(); });
         await part.getByRole('button', { name: 'Clear the brief', exact: true }).click();
