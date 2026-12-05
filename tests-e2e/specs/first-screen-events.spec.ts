@@ -539,15 +539,16 @@ for (const look of ['light', 'dark'] as const) {
         await context.addInitScript(theme => localStorage.setItem('paracosm-theme', theme), look);
         await page.goto('/sim');
         await consent(page).getByRole('button', { name: 'Reject all', exact: true }).click();
-        const foot = page.getByRole('contentinfo').getByRole('navigation', { name: 'Site links' });
+        const foot = page.getByRole('contentinfo').getByRole('navigation', { name: 'Footer', exact: true });
         await foot.getByRole('link', { name: 'Privacy', exact: true }).click();
-        await expect(page).toHaveURL(url => url.pathname === '/' && url.hash === '#privacy');
+        // The foot's Privacy link opens the Privacy page, a page of its own in the frame of the small pages.
+        await expect(page).toHaveURL(url => url.pathname === '/privacy' && url.hash === '');
         expect((await lookOf(page)).light).toBe(look === 'light');
         await expect(consent(page)).toBeHidden();
 
-        const privacy = page.locator('#privacy');
-        await expect(privacy.getByRole('heading', { name: 'Privacy', exact: true })).toBeVisible();
-        const paragraphs = privacy.locator('p');
+        const privacy = page.locator('main');
+        await expect(privacy.getByRole('heading', { level: 1, name: 'Privacy', exact: true })).toBeVisible();
+        const paragraphs = privacy.locator('.sp-text p');
         await expect(paragraphs.first()).toContainText('up to four tools');
         await expect(privacy.getByRole('link', { name: 'PostHog is our processor' })).toBeVisible();
         for (const [lead, text] of [
@@ -573,9 +574,9 @@ for (const look of ['light', 'dark'] as const) {
         await expect(date.locator('..')).toContainText('Updated');
 
         await page.evaluate(() => document.fonts.ready.then(() => undefined));
-        await expect.poll(() => privacy.locator('.rv').evaluateAll(parts => (
-          parts.length > 0 && parts.every(part => getComputedStyle(part).opacity === '1')
-        ))).toBe(true);
+        // The page shows whole at once: nothing of it waits for a scroll to be revealed.
+        await expect(privacy.locator('.rv')).toHaveCount(0);
+        await expect(privacy.locator('details')).toHaveCount(0);
         await expect(paragraphs.first()).toBeVisible();
         await expect(paragraphs.last()).toBeVisible();
 
@@ -602,8 +603,8 @@ for (const look of ['light', 'dark'] as const) {
   }
 }
 
-// The privacy section as a visitor reads it, at every width the site
-// designs for, and the review material the pull request publishes.
+// The Privacy page as a visitor reads it, at every width the site designs
+// for, and the review material the pull request publishes.
 
 const PRIVACY_WIDTHS = [320, 360, 390, 430, 480, 600, 768, 1100, 1440] as const;
 const WALKED_WIDTHS: readonly number[] = [320, 390, 1440];
@@ -612,7 +613,7 @@ const MEASURED_WIDTHS: readonly number[] = [320, 390, 600, 768, 1100, 1440];
 const DISCLOSURE_WORDS = [
   'Privacy', 'Updated', 'use up to four tools', 'Count visits: Plausible Analytics', 'Measure use: Google Analytics 4',
   'Record sessions: Microsoft Clarity', 'Viewing the Run screen', 'Opening How it works',
-  'The count also covers About, FAQ and Contact', 'The email unsubscribe page uses no analytics',
+  'The count also covers About, FAQ, Contact, Privacy and Terms', 'The email unsubscribe page uses no analytics',
   'If your browser sends a privacy signal', 'none of the four tools', 'Strictly necessary',
   'paracosm_scenario', 'paracosm_visitor', '_clck',
   'To run a simulation', 'Our server saves finished runs', 'Anyone with a replay link', 'We keep your saved replay',
@@ -623,7 +624,7 @@ const DISCLOSURE_WORDS = [
 /** The paragraphs held to the body text's figures. */
 const BODY_LEADS = [
   'use up to four tools', 'Viewing the Run screen', 'Opening How it works', 'To run a simulation',
-  'The count also covers About, FAQ and Contact',
+  'The count also covers About, FAQ, Contact, Privacy and Terms',
   'Our server saves finished runs', 'Anyone with a replay link', 'We keep your saved replay',
   'This browser keeps a separate history',
 ] as const;
@@ -632,13 +633,18 @@ const NAMED_EVENTS: readonly FirstScreenEventName[] = [
   'qs_no_run_left_view', 'qs_no_run_left_action', 'qs_pair_switch', 'qs_prompt_open', 'tab_change',
   'mk_tab', 'mk_start', 'github_open',
 ];
-/** WCAG 1.4.12's text spacing, as the W3C's bookmarklet sets it, on the privacy section. */
+/** WCAG 1.4.12's text spacing, as the W3C's bookmarklet sets it, on the Privacy page's text. */
 const PRIVACY_TEXT_SPACING = [
-  '#privacy, #privacy * { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; }',
-  '#privacy p { margin-bottom: 2em !important; }',
+  'main, main * { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; }',
+  'main p { margin-bottom: 2em !important; }',
 ].join('\n');
 
-/** Opens the landing page's privacy section on the hosted server in one look, the bar answered. */
+/**
+ * Opens the Privacy page on the hosted server in one look, the bar answered:
+ * from the dashboard's foot at the walked widths, and at its own address at
+ * the others. `privacy` is the page's main content: its heading, its date and
+ * every disclosure.
+ */
 async function openPrivacy(browser: Browser, width: number, look: 'light' | 'dark', options: BrowserContextOptions = {}) {
   const opened = await open(browser, SERVERS.demo, { viewport: { width, height: 844 }, ...options });
   await opened.context.addInitScript(theme => localStorage.setItem('paracosm-theme', theme), look);
@@ -646,26 +652,24 @@ async function openPrivacy(browser: Browser, width: number, look: 'light' | 'dar
   if (WALKED_WIDTHS.includes(width)) {
     await page.goto('/sim');
     await consent(page).getByRole('button', { name: 'Reject all', exact: true }).click();
-    const foot = page.getByRole('contentinfo').getByRole('navigation', { name: 'Site links' });
+    const foot = page.getByRole('contentinfo').getByRole('navigation', { name: 'Footer', exact: true });
     await foot.getByRole('link', { name: 'Privacy', exact: true }).click();
   } else {
-    await page.goto('/#privacy');
+    await page.goto('/privacy');
     await consent(page).getByRole('button', { name: 'Reject all', exact: true }).click();
   }
-  await expect(page).toHaveURL(url => url.pathname === '/' && url.hash === '#privacy');
+  await expect(page).toHaveURL(url => url.pathname === '/privacy' && url.hash === '');
   await expect(consent(page)).toBeHidden();
   expect((await lookOf(page)).light).toBe(look === 'light');
-  const privacy = page.locator('#privacy');
-  await expect(privacy.getByRole('heading', { name: 'Privacy', exact: true })).toBeVisible();
+  const privacy = page.locator('main');
+  await expect(privacy.getByRole('heading', { level: 1, name: 'Privacy', exact: true })).toBeVisible();
   return { ...opened, privacy };
 }
 
-/** Waits for the local fonts and for every scroll-revealed part of the section to show in full. */
+/** Waits for the local fonts. The page shows whole at once: none of it waits for a scroll to be revealed. */
 async function revealed(page: Page, privacy: Locator): Promise<void> {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  await expect.poll(() => privacy.locator('.rv').evaluateAll(parts => (
-    parts.length > 0 && parts.every(part => getComputedStyle(part).opacity === '1')
-  ))).toBe(true);
+  await expect(privacy.locator('.rv')).toHaveCount(0);
   await settle(privacy);
 }
 
@@ -780,7 +784,7 @@ async function expectFocusRing(page: Page, privacy: Locator, where: string): Pro
     };
     const cs = getComputedStyle(el);
     const colour = rgb(cs.outlineColor);
-    const ground = rgb(getComputedStyle(el.closest('#privacy') ?? document.body).backgroundColor);
+    const ground = rgb(getComputedStyle(el.closest('.lp-sec') ?? document.body).backgroundColor);
     const [hi, lo] = [luminance(colour), luminance(ground)].sort((a, b) => b - a);
     return {
       focusVisible: el.matches(':focus-visible'),
@@ -799,7 +803,7 @@ async function expectFocusRing(page: Page, privacy: Locator, where: string): Pro
 
 for (const look of ['light', 'dark'] as const) {
   for (const width of PRIVACY_WIDTHS) {
-    test(`the privacy section reads whole in ${look} at ${width} px`, async ({ browser }) => {
+    test(`the Privacy page reads whole in ${look} at ${width} px`, async ({ browser }) => {
       test.setTimeout(120_000);
       const where = `${width} px, ${look}`;
       const { context, page, privacy } = await openPrivacy(browser, width, look);
@@ -810,7 +814,8 @@ for (const look of ['light', 'dark'] as const) {
         if (MEASURED_WIDTHS.includes(width)) {
           await expectMeasured(page, privacy, where);
           for (const row of await lineHeights(privacy)) {
-            const least = row.role === 'body' ? 1.55 : 1.4;
+            // Body text at 1.55 or more and labels at 1.4 or more; the headings keep the small pages' own lines (1.25 for the page's title, 1.3 for a section's).
+            const least = row.role === 'body' ? 1.55 : row.role === 'heading' ? 1.25 : 1.4;
             expect.soft(row.ratio + 0.001, `${where}: "${row.text}" (${row.role}) line height`).toBeGreaterThanOrEqual(least);
           }
         }
@@ -842,7 +847,7 @@ for (const look of ['light', 'dark'] as const) {
     });
   }
 
-  test(`the privacy section at 320 px in ${look} keeps every word at 200% text with WCAG text spacing`, async ({ browser }) => {
+  test(`the Privacy page at 320 px in ${look} keeps every word at 200% text with WCAG text spacing`, async ({ browser }) => {
     test.setTimeout(120_000);
     const where = `320 px, ${look}, 200% text and text spacing`;
     const { context, page, privacy } = await openPrivacy(browser, 320, look);
@@ -858,7 +863,7 @@ for (const look of ['light', 'dark'] as const) {
       });
       await page.addStyleTag({ content: PRIVACY_TEXT_SPACING });
       await settle(privacy);
-      expect(await privacy.locator('p').first().evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBe(36);
+      expect(await privacy.locator('.sp-text p').first().evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBe(36);
       await expectLaidOut(page, privacy, where);
     } finally {
       await context.close();
@@ -866,15 +871,16 @@ for (const look of ['light', 'dark'] as const) {
   });
 }
 
-test('the privacy section shows at once and reads whole under reduced motion', async ({ browser }) => {
+test('the Privacy page shows at once and reads whole under reduced motion', async ({ browser }) => {
   test.setTimeout(120_000);
   const where = '320 px, dark, reduced motion';
   const { context, page, privacy } = await openPrivacy(browser, 320, 'dark', { reducedMotion: 'reduce' });
   try {
-    // No scroll and no wait reveals it: every part is already shown in full.
-    expect(await privacy.locator('.rv').evaluateAll(parts => (
+    // No scroll and no wait reveals it: every paragraph is already shown in full, and nothing on the page animates.
+    expect(await privacy.locator('p, li, h1, h2').evaluateAll(parts => (
       parts.length > 0 && parts.every(part => getComputedStyle(part).opacity === '1')
-    )), `${where}: the section needs no reveal`).toBe(true);
+    )), `${where}: the page needs no reveal`).toBe(true);
+    expect(await privacy.evaluate(el => el.getAnimations({ subtree: true }).length), `${where}: nothing on the page animates`).toBe(0);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await expectLaidOut(page, privacy, where);
     await expectMeasured(page, privacy, where);

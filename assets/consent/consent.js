@@ -712,7 +712,8 @@
     var lead = element('p', 'pcc-lead', WORDS.lead);
     lead.appendChild(document.createTextNode(' '));
     var privacy = element('a', 'pcc-link', WORDS.privacy);
-    privacy.href = '/#privacy';
+    // The Privacy page's part on the four tools and the choices.
+    privacy.href = '/privacy#analytics';
     lead.appendChild(privacy);
     words.appendChild(lead);
     noteNode = element('p', 'pcc-note', WORDS.notSaved);

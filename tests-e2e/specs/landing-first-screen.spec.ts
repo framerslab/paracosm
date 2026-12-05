@@ -10,7 +10,9 @@
  *   line names the licence, AgentOS and the running package's version;
  * - the install line aligns with the Run key and reveals its fixed-size Copy
  *   control on hover or focus, or by default on touch;
- * - Privacy and Terms are folded until opened, including by their links;
+ * - Privacy and Terms are pages of their own: the page holds neither, its
+ *   legal links and the consent bar's link open the pages, and a link to
+ *   either old fragment opens its page;
  * - the nameplate carries the header mark and shares its motion setting;
  * - the replay of the saved run stands inside the first screen, plays by
  *   itself, pauses, and its run line, Previous turn and Next turn step it
@@ -471,54 +473,41 @@ for (const viewport of VIEWPORTS) {
       }
     });
 
-    test(`Privacy and Terms open only when requested at ${viewport.width} px in ${look}`, async ({ browser }) => {
+    test(`Privacy and Terms open as pages of their own at ${viewport.width} px in ${look}`, async ({ browser }) => {
       const { page, close } = await open(browser, look, { base: HOSTED, viewport, reducedMotion: 'reduce' });
       try {
         await page.evaluate(() => document.fonts.ready);
-        const privacy = page.locator('#privacy details');
-        const terms = page.locator('#terms details');
-        const privacyText = privacy.locator('p').first();
-        if (viewport.width === 1440) {
-          const note = privacy.locator('.lp-legal-note');
-          const lines = await note.evaluate(el =>
-            el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight),
-          );
-          expect(lines, 'the desktop Privacy summary fits on one line').toBeCloseTo(1);
-        }
-        await expect(privacy).toHaveJSProperty('open', false);
-        await expect(terms).toHaveJSProperty('open', false);
-        await expect(privacyText).toBeHidden();
-        await expect(terms.locator('p').first()).toBeHidden();
-        const pageHeight = () => page.evaluate(() => document.documentElement.scrollHeight);
-        const closedHeight = await pageHeight();
+        // The page holds neither text: no element with either id, and no fold to open.
+        await expect(page.locator('#privacy, #terms')).toHaveCount(0);
+        await expect(page.locator('main details summary').filter({ hasText: /^(Privacy|Terms)\b/ })).toHaveCount(0);
 
+        // The consent bar's link opens the Privacy page at the part on the four tools.
         const bar = page.getByRole('region', { name: 'Analytics choices' });
         await bar.getByRole('link', { name: 'How each tool works' }).click();
-        await expect(page).toHaveURL(/\/#privacy$/);
-        await expect(privacy).toHaveJSProperty('open', true);
-        await expect(privacyText).toBeInViewport();
-        const textHeight = await privacy.evaluate(el => {
-          const first = el.querySelector('p')!.getBoundingClientRect();
-          const last = Array.from(el.querySelectorAll('p')).at(-1)!.getBoundingClientRect();
-          return last.bottom - first.top;
-        });
-        expect(closedHeight).toBeLessThanOrEqual(await pageHeight() - Math.floor(textHeight));
+        await expect(page).toHaveURL(HOSTED + '/privacy#analytics');
+        await expect(page.locator('h1')).toHaveText('Privacy');
+        await expect(page.getByRole('heading', { level: 2, name: 'Analytics and your choices', exact: true })).toBeInViewport();
+        await expect(page.locator('main p').filter({ hasText: 'use up to four tools' })).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.classList.contains('light')), `the ${look} look holds on the Privacy page`).toBe(look === 'light');
 
+        // A reload keeps the page and its part.
         await page.reload();
-        await expect(privacy).toHaveJSProperty('open', true);
-        await expect(privacyText).toBeInViewport();
-        await bar.getByRole('button', { name: 'Reject all' }).click();
-        await privacy.locator('summary').click();
-        await expect(privacy).toHaveJSProperty('open', false);
+        await expect(page).toHaveURL(HOSTED + '/privacy#analytics');
+        await expect(page.getByRole('heading', { level: 2, name: 'Analytics and your choices', exact: true })).toBeInViewport();
+
+        // The landing page's foot links both pages.
+        await page.goto('/');
+        await page.getByRole('region', { name: 'Analytics choices' }).getByRole('button', { name: 'Reject all' }).click();
         const footer = page.getByRole('navigation', { name: 'Footer' });
-        await footer.getByRole('link', { name: 'Privacy', exact: true }).click();
-        await expect(privacy).toHaveJSProperty('open', true);
+        await expect(footer.getByRole('link', { name: 'Privacy', exact: true })).toHaveAttribute('href', '/privacy');
+        await expect(footer.getByRole('link', { name: 'Terms', exact: true })).toHaveAttribute('href', '/terms');
         await footer.getByRole('link', { name: 'Terms', exact: true }).click();
-        await expect(page).toHaveURL(/\/#terms$/);
-        await expect(terms).toHaveJSProperty('open', true);
-        await page.reload();
-        await expect(terms).toHaveJSProperty('open', true);
-        await expect(terms.locator('p').first()).toBeInViewport();
+        await expect(page).toHaveURL(HOSTED + '/terms');
+        await expect(page.locator('h1')).toHaveText('Terms');
+        await expect(page.locator('main p').first()).toBeInViewport();
+        await page.getByRole('navigation', { name: 'Footer' }).getByRole('link', { name: 'Privacy', exact: true }).click();
+        await expect(page).toHaveURL(HOSTED + '/privacy');
+        await expect(page.locator('h1')).toHaveText('Privacy');
       } finally {
         await close();
       }
@@ -567,23 +556,22 @@ for (const viewport of VIEWPORTS) {
 
 // The header is the one header of every page; tests-e2e/specs/site-header.spec.ts
 // holds its keys to the dashboard's and the docs'.
-test('a phone reload lands at the Privacy link after scrolling away', async ({ browser }) => {
+test('a link to the landing page’s old Privacy or Terms fragment opens the page on a phone', async ({ browser }) => {
   const { page, close } = await open(browser, 'light', {
     base: HOSTED, viewport: { width: 390, height: 844 }, reducedMotion: 'reduce',
   });
   try {
-    const privacy = page.locator('#privacy details');
-    const text = privacy.locator('p').first();
-    await page.getByRole('region', { name: 'Analytics choices' })
-      .getByRole('link', { name: 'How each tool works' }).click();
-    await expect(page).toHaveURL(/\/#privacy$/);
-    await expect(text).toBeInViewport();
-
-    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-    await expect(text).not.toBeInViewport();
-    await page.reload();
-    await expect(privacy).toHaveJSProperty('open', true);
-    await expect(text).toBeInViewport();
+    for (const [fragment, path, h1] of [['#privacy', '/privacy', 'Privacy'], ['#terms', '/terms', 'Terms']] as const) {
+      // The landing page leaves for the page as soon as its head runs, so the visit is read from its commit.
+      await page.goto('/' + fragment, { waitUntil: 'commit' });
+      await expect(page).toHaveURL(HOSTED + path);
+      await expect(page.locator('h1')).toHaveText(h1);
+      await expect(page.locator('h1')).toBeInViewport();
+      // A reload stays on the page.
+      await page.reload();
+      await expect(page).toHaveURL(HOSTED + path);
+      await expect(page.locator('h1')).toBeInViewport();
+    }
   } finally {
     await close();
   }

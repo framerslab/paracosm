@@ -1,16 +1,21 @@
 /**
- * The site's About, FAQ and Contact pages, served by the real server.
+ * The site's About, FAQ, Contact, Privacy and Terms pages, served by the real
+ * server.
  *
  * Each answers 200 at its own address with its own title, description and
- * canonical link, under the one header of every page (assets/site-header.js)
+ * canonical link, under the one header of every page (assets/site-header.js),
  * with the open page marked once, by its key in the row (About, FAQ) or by
- * More, whose menu holds Contact, and over the landing page's foot. The foot
- * is one source for the landing page and the three pages, and links all
- * three. The FAQ page holds every question and answer of the landing page's
- * "Questions people ask", each question a heading, plus the questions a
- * visitor or an investor asks first. The Contact page gives team@frame.dev as
- * a mailto link, the GitHub issues and the repository, with no form. The
- * sitemap lists the three pages. The landing page keeps its own sections.
+ * More, whose menu holds Contact, and over the one foot.
+ * The foot is one source (src/server/site-footer-links.ts) for the landing
+ * page and the five pages: one list of links, the same on each, then one
+ * line naming Paracosm, its licence, Frame.dev and AgentOS beside Frame.dev's
+ * social keys. The FAQ page holds every question and answer of the landing
+ * page's "Questions people ask", each question a heading, plus the questions
+ * a visitor or an investor asks first. The Contact page gives team@frame.dev
+ * as a mailto link, the GitHub issues and the repository, with no form. The
+ * Privacy and Terms pages each open with one h1 and the day their text last
+ * changed, from the legal record, which the sitemap's entries match; the
+ * landing page holds neither text. The sitemap lists the five pages.
  */
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,9 +24,13 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createMarsServer } from '../../src/server/server-app.js';
+import { LEGAL_UPDATED, OPERATOR, legalDateWords } from '../../src/server/legal-pages.js';
+import { FOOT_LINE, FOOT_LINKS } from '../../src/server/site-footer-links.js';
 
 const root = resolve(import.meta.dirname, '..', '..');
 const ORIGIN = 'https://paracosm.agentos.sh';
+/** The opening tag of the one foot, as the server writes it into its own pages. */
+const FOOT_OPEN = '<footer class="ft" role="contentinfo">';
 
 const PAGES = [
   {
@@ -42,7 +51,26 @@ const PAGES = [
     title: 'Contact the Paracosm team: team@frame.dev',
     h1: 'Contact',
   },
+  {
+    path: '/privacy',
+    page: 'privacy',
+    title: 'Paracosm privacy: analytics, cookies, saved runs and keys',
+    h1: 'Privacy',
+  },
+  {
+    path: '/terms',
+    page: 'terms',
+    title: 'Paracosm terms: the site, the hosted demo and your API keys',
+    h1: 'Terms',
+  },
 ] as const;
+
+/** The pages the row has a key for, which carries the page's mark. */
+const IN_ROW: readonly string[] = ['about', 'faq'];
+/** The page More's menu holds at every width, so More is marked as the page there. */
+const IN_MORE: readonly string[] = ['contact'];
+/** Every page the server writes whole with the one foot, beside the API docs. */
+const FOOT_PATHS = ['/', '/about', '/faq', '/contact', '/privacy', '/terms'] as const;
 
 /** The questions the FAQ page asks besides the landing page's, in their group "The project". */
 const PROJECT_QUESTIONS = [
@@ -71,7 +99,7 @@ before(async () => {
     rmSync(appDir, { recursive: true, force: true });
   };
   site = `http://127.0.0.1:${port}`;
-  for (const path of ['/', '/about', '/faq', '/contact', '/about/', '/contact/?from=mail']) {
+  for (const path of [...FOOT_PATHS, '/about/', '/contact/?from=mail', '/privacy/', '/terms/?from=mail']) {
     const res = await fetch(`${site}${path}`, { redirect: 'manual' });
     served.set(path, {
       status: res.status,
@@ -183,7 +211,7 @@ for (const { path, page: name, title, h1 } of PAGES) {
     assert.deepEqual(h1s, [h1]);
   });
 
-  test(`${path} is under the one header, with the open page marked once, and over the landing page's foot`, () => {
+  test(`${path} is under the one header, with the open page marked by its key or by More, and over the one foot`, () => {
     const html = page(path);
     assert.match(html, new RegExp(`<header class="sh-bar" role="banner" data-page="${name}"`));
     const header = between(html, '<header class="sh-bar"', '</header>');
@@ -193,12 +221,17 @@ for (const { path, page: name, title, h1 } of PAGES) {
     assert.deepEqual(labels, ['Run', 'Watch', 'Reports', 'Studio', 'Visualization', 'Chat', 'Library', 'Docs', 'FAQ', 'About', 'More']);
     assert.doesNotMatch(row, /<button type="button" class="sh-key sh-more"[^>]* aria-label=/);
     // The open page is marked once: About and FAQ by their keys in the row,
-    // Contact, which the row has no key for, by More.
-    assert.equal(row.match(/aria-current="page"/g)?.length, 1, `${path} marks one key`);
-    if (name === 'contact') {
+    // Contact, which the row has no key for, by More. Privacy and Terms are
+    // reached from the foot of every page: no key of the row is marked.
+    if (IN_ROW.includes(name)) {
+      assert.equal(row.match(/aria-current="page"/g)?.length, 1, `${path} marks one key`);
+      assert.match(row, new RegExp(`<a class="sh-key" data-fold-key="${name}" data-section="${name}" href="${path}" aria-current="page">`));
+    } else if (IN_MORE.includes(name)) {
+      assert.equal(row.match(/aria-current="page"/g)?.length, 1, `${path} marks one key`);
       assert.match(row, /<button type="button" class="sh-key sh-more"[^>]* aria-current="page"[^>]*><span class="sh-label" data-more-label>More<\/span>/);
     } else {
-      assert.match(row, new RegExp(`<a class="sh-key" data-fold-key="${name}" data-section="${name}" href="${path}" aria-current="page">`));
+      assert.match(row, /<button type="button" class="sh-key sh-more"[^>]*><span class="sh-label" data-more-label>More<\/span>/);
+      assert.doesNotMatch(row, /aria-current=/);
     }
     assert.doesNotMatch(header, /class="sh-(status|how)"/);
     assert.match(header, /class="sh-github"[\s\S]*?<button type="button" class="sh-look"/);
@@ -208,36 +241,19 @@ for (const { path, page: name, title, h1 } of PAGES) {
     assert.match(html, /<link rel="stylesheet" href="\/brand\/landing\.css\?v=[^"]+">/);
     assert.match(html, /<link rel="stylesheet" href="\/brand\/site-header\.css\?v=[^"]+">/);
     assert.match(html, /import \{ mountSiteHeader \} from '\/brand\/site-header\.js\?v=[^']+';/);
-    // The landing page's foot, word for word, with its in-page links led to the landing page.
-    const landingFoot = between(page('/'), '<footer role="contentinfo">', '</footer>');
-    const foot = between(html, '<footer role="contentinfo">', '</footer>');
-    assert.equal(foot, landingFoot.replace(/href="#/g, 'href="/#'));
+    // The landing page's foot, mark for mark: it has no link that depends on the page it stands on.
+    const landingFoot = between(page('/'), FOOT_OPEN, '</footer>');
+    const foot = between(html, FOOT_OPEN, '</footer>');
+    assert.equal(foot, landingFoot);
+    assert.equal(html.split('<footer').length - 1, 1, `${path} has one foot`);
   });
 }
 
-test('the foot of the landing page and of the three pages links About, FAQ and Contact, and the team address', () => {
-  for (const path of ['/', '/about', '/faq', '/contact']) {
-    const foot = between(page(path), '<footer role="contentinfo">', '</footer>');
-    for (const href of ['/about', '/faq', '/contact', 'mailto:team@frame.dev']) {
-      assert.ok(foot.includes(`href="${href}"`), `${path}'s foot must link ${href}`);
-    }
-    const groups = [...foot.matchAll(/<h2 class="ft-name"[^>]*>([^<]+)<\/h2>/g)].map((m) => m[1]);
-    assert.deepEqual(groups, ['Product', 'Developers', 'About', 'Frame.dev', 'Legal']);
-  }
-});
-
-/** The links of each group of a page's foot, by their words or, for a key with no words, its name. */
-function footLinks(path: string): Record<string, string[]> {
-  const foot = between(page(path), '<footer role="contentinfo">', '</footer>');
-  const groups: Record<string, string[]> = {};
-  for (const group of foot.split('<div class="ft-group">').slice(1)) {
-    const groupEnd = group.indexOf('</nav>');
-    const markup = groupEnd === -1 ? group : group.slice(0, groupEnd);
-    const name = markup.match(/<h2 class="ft-name"[^>]*>([^<]+)<\/h2>/)?.[1] ?? '';
-    groups[name] = [...markup.matchAll(/<(a|button)\b([^>]*)>([\s\S]*?)<\/\1>/g)]
-      .map((link) => link[2].match(/aria-label="([^"]+)"/)?.[1] ?? link[3].trim());
-  }
-  return groups;
+/** The links of a page's foot's list, by their words, with each link's attributes. */
+function footList(path: string): Array<{ words: string; attributes: string }> {
+  const foot = between(page(path), FOOT_OPEN, '</footer>');
+  const list = between(foot, '<nav class="ft-links" aria-label="Footer">', '</nav>');
+  return [...list.matchAll(/<(a|button)\b([^>]*)>([\s\S]*?)<\/\1>/g)].map((link) => ({ words: link[3].trim(), attributes: link[2] }));
 }
 
 /** Frame.dev's social keys: the accounts frame.dev's own footers link, in the foot's order. */
@@ -248,18 +264,50 @@ const SOCIALS = [
   { network: 'discord', name: 'Frame.dev on Discord', href: 'https://wilds.ai/discord' },
 ];
 
-test('the foot keeps every link it carries, and Frame.dev\'s group ends with one row of its social keys in place of the Discord link', () => {
-  for (const path of ['/', '/about', '/faq', '/contact']) {
-    const links = footLinks(path);
-    assert.deepEqual(links, {
-      Product: ['Demo', 'How it works', 'World models', 'Features', 'Compare agent frameworks'],
-      Developers: ['API reference', 'HTTP API', 'Cookbook', 'GitHub', 'npm'],
-      About: ['About', 'FAQ', 'Contact', 'team@frame.dev'],
-      'Frame.dev': ['Frame.dev', 'Wilds.ai', 'Blog', ...SOCIALS.map(s => s.name)],
-      Legal: ['Privacy', 'Terms', 'Analytics choices'],
-    }, `${path}: the links of each group of the foot`);
-    const foot = between(page(path), '<footer role="contentinfo">', '</footer>');
-    assert.doesNotMatch(foot, />Discord<\/a>/, `${path}: the Discord text link gives way to its key`);
+test('the foot is one short list of links, the same on the landing page and the five pages, with every legal link a page', () => {
+  assert.deepEqual(FOOT_LINKS.map((link) => `${link.label} ${link.href}`), [
+    'Demo /sim',
+    'Docs /docs',
+    'GitHub https://github.com/framerslab/paracosm',
+    'npm https://www.npmjs.com/package/paracosm',
+    'About /about',
+    'FAQ /faq',
+    'Contact /contact',
+    'Privacy /privacy',
+    'Terms /terms',
+  ]);
+  for (const path of FOOT_PATHS) {
+    const list = footList(path);
+    // The links in order, then the Analytics choices control, hidden until the consent script shows it.
+    assert.deepEqual(list.map((link) => link.words), [...FOOT_LINKS.map((link) => link.label), 'Analytics choices'], `${path}: the foot's list`);
+    for (const [index, { label, href, external }] of FOOT_LINKS.entries()) {
+      const { attributes } = list[index];
+      assert.ok(attributes.includes(`href="${href}"`), `${path}: ${label} leads to ${href}`);
+      assert.equal(/target="_blank" rel="noopener noreferrer"/.test(attributes), external, `${path}: ${label} opens ${external ? 'in a new tab' : 'in this tab'}`);
+    }
+    assert.match(list[list.length - 1].attributes, /^ type="button" data-consent-open hidden$/, `${path}: the Analytics choices control`);
+
+    const foot = between(page(path), FOOT_OPEN, '</footer>');
+    // What left the foot: its group headings, in-page anchors, the team's address, HTTP API, Cookbook, Wilds.ai and Blog.
+    assert.doesNotMatch(foot, /<h[1-6]\b/, `${path}: the foot has no headings`);
+    assert.doesNotMatch(foot, /href="\/?#/, `${path}: the foot has no in-page anchor`);
+    assert.doesNotMatch(foot, /mailto:/, `${path}: the foot has no email address`);
+    for (const gone of ['HTTP_API.md', 'COOKBOOK.md', 'https://wilds.ai"', 'agentos.sh/blog']) {
+      assert.ok(!foot.includes(gone), `${path}: the foot no longer links ${gone}`);
+    }
+    // One line names Paracosm, its licence, Frame.dev and AgentOS, the last two as links.
+    const line = between(foot, '<p class="ft-copy">', '</p>');
+    assert.equal(wordsOf(line), FOOT_LINE, `${path}: the closing line`);
+    assert.equal(FOOT_LINE, 'Paracosm · Apache-2.0 · Frame.dev · Built on AgentOS');
+    assert.match(line, /<a href="https:\/\/frame\.dev"[^>]*>Frame\.dev<\/a>/, `${path}: Frame.dev is a link`);
+    assert.match(line, /<a href="https:\/\/agentos\.sh"[^>]*>AgentOS<\/a>/, `${path}: AgentOS is a link`);
+  }
+});
+
+test("the foot ends with one row of Frame.dev's four social keys", () => {
+  for (const path of FOOT_PATHS) {
+    const foot = between(page(path), FOOT_OPEN, '</footer>');
+    assert.doesNotMatch(foot, />Discord<\/a>/, `${path}: Discord is its key alone`);
     const social = between(foot, '<ul class="ft-social" aria-label="Frame.dev on social media">', '</ul>');
     const keys = [...social.matchAll(/<a ([^>]*)>([\s\S]*?)<\/a>/g)];
     assert.equal(keys.length, SOCIALS.length, `${path}: four social keys`);
@@ -284,6 +332,74 @@ test('a page\'s address with a trailing slash and a query answers a redirect to 
   const answer = served.get('/contact/?from=mail')!;
   assert.equal(answer.status, 301);
   assert.equal(answer.location, '/contact');
+});
+
+test('/privacy/ and /terms/ answer a permanent redirect to the pages', () => {
+  assert.equal(served.get('/privacy/')!.status, 301);
+  assert.equal(served.get('/privacy/')!.location, '/privacy');
+  assert.equal(served.get('/terms/?from=mail')!.status, 301);
+  assert.equal(served.get('/terms/?from=mail')!.location, '/terms');
+});
+
+test('the Privacy and Terms pages may be indexed, carry Open Graph tags and print the day of the legal record', () => {
+  for (const name of ['privacy', 'terms'] as const) {
+    const html = page(`/${name}`);
+    assert.match(html, /<meta name="robots" content="index, follow[^"]*">/, `/${name} may be indexed`);
+    assert.doesNotMatch(html, /noindex/i, `/${name} carries no noindex`);
+    for (const tag of ['og:title', 'og:description', 'og:image', 'og:url', 'og:type']) {
+      assert.match(html, new RegExp(`<meta property="${tag}" content="[^"]+">`), `/${name} carries ${tag}`);
+    }
+    assert.match(html, /<meta name="twitter:card" content="summary_large_image">/);
+    const main = between(html, '<main', '</main>');
+    const dates = [...main.matchAll(/<time datetime="(\d{4}-\d{2}-\d{2})">([^<]+)<\/time>/g)];
+    assert.equal(dates.length, 1, `/${name} prints one date`);
+    assert.equal(dates[0][1], LEGAL_UPDATED[name], `/${name}'s date is the legal record's`);
+    assert.equal(dates[0][2], legalDateWords(LEGAL_UPDATED[name]));
+    assert.match(main, /<p class="sp-updated" data-text="other">Updated <time /, `/${name} says when its text last changed`);
+    assert.ok(LEGAL_UPDATED[name] <= new Date().toISOString().slice(0, 10), `/${name}'s date is not in the future`);
+    // Its clauses stand under section headings a link can name, and none is folded away.
+    const headings = [...main.matchAll(/<h2 class="lp-h2" id="([a-z]+)" data-text="heading">([^<]+)<\/h2>/g)];
+    assert.ok(headings.length >= 8, `/${name} has its clauses under section headings`);
+    assert.equal(new Set(headings.map((h) => h[1])).size, headings.length, `/${name}'s heading ids are its own`);
+    assert.ok(!main.includes('<details'), `/${name} folds nothing away`);
+  }
+});
+
+test('the Terms page states who runs the site, the code\'s license, the demo\'s limits, a visitor\'s own key, age, fair use, no warranty, liability, the law and how terms change', () => {
+  const main = between(page('/terms'), '<main', '</main>');
+  const words = wordsOf(main);
+  assert.equal(OPERATOR.name, 'Framers Lab, Inc.');
+  assert.ok(words.includes(`${OPERATOR.name}, ${OPERATOR.address}.`), 'who runs the site, with its address');
+  assert.ok(words.includes('1301 N Broadway STE 78768, Los Angeles, CA 90012'), 'the address');
+  assert.match(words, /agreement between you and Framers Lab, Inc\./);
+  assert.match(words, /Apache License 2\.0.*That license governs the code/);
+  assert.match(words, /capped in turns, population, departments and leaders, and each IP address has a daily run limit/);
+  assert.ok(words.includes("If you add your own API key, you confirm it is yours and that your provider's terms let you use it here."), 'the own-key sentence');
+  assert.match(words, /Our server holds it in memory while in use and for up to \d+ minutes afterward, then drops it/);
+  assert.ok(words.includes("Under 18? You need a parent's or guardian's permission to use this. Not for children under 13."), 'the age rule');
+  assert.match(words, /Do not use the site or the demo to break the law/);
+  assert.match(words, /Do not try to get around the demo's limits/);
+  assert.match(words, /Do not scrape the site or call the demo in a way that burdens it/);
+  assert.match(words, /Generated text can be wrong, incomplete or out of date/);
+  assert.match(words, /Nothing a run produces is legal, medical, financial or other professional advice/);
+  assert.match(words, /without warranties of any kind/);
+  assert.match(words, /is not liable for indirect, incidental or consequential losses/);
+  assert.match(words, /governed by the laws of the State of Delaware/);
+  assert.match(words, /When these terms change, this page shows the new text and the date under its title changes/);
+  assert.ok(main.includes('<a href="/contact">Contact</a>'), 'contact is by the address on the Contact page');
+  assert.ok(main.includes('href="https://github.com/framerslab/paracosm/blob/master/LICENSE"'), 'the license file');
+  // The terms name nothing Paracosm does not have: no account, plan, price or payment of its own.
+  assert.match(words, /in a browser without an account/);
+  for (const absent of [/\bsubscription/i, /\brefund/i, /\bpassword/i, /\bsign in\b/i, /\$\d/]) {
+    assert.doesNotMatch(words, absent, `the terms state no ${absent}`);
+  }
+  // The license the terms name is the repository's, and the company its copyright line's.
+  const license = readFileSync(join(root, 'LICENSE'), 'utf-8');
+  assert.match(license, /Apache License\s+Version 2\.0/);
+  assert.match(license, /Copyright \d{4} Framers Lab, Inc\./);
+  // The key's idle minutes are the server's own figure, the one the Privacy page prints.
+  const idle = words.match(/for up to (\d+) minutes afterward, then drops it/)?.[1];
+  assert.ok(wordsOf(between(page('/privacy'), '<main', '</main>')).includes(`for up to ${idle} minutes afterward, then drops them`), 'the minutes match the Privacy page\'s');
 });
 
 test('the About page says what Paracosm is, who builds it, its license and how to try it, from the README and the landing page', () => {
@@ -355,14 +471,15 @@ test('the FAQ page\'s answers about keys, data, license and the team say what th
   assert.match(answer('What data does Paracosm keep?'), /UTC midnight/);
   assert.match(answer('How do I report a bug or contribute?'), /git commit -s/);
   assert.match(answer('How do I reach the team?'), /team@frame\.dev/);
-  // The figures the answers repeat are the ones the landing page's Privacy section and CONTRIBUTING.md hold.
-  const landing = page('/');
-  assert.ok(landing.includes('We keep your saved replay until ten newer runs are saved for your browser. The demo has room for 50 unpinned replays in total'));
+  // The figures the answers repeat are the ones the Privacy page and CONTRIBUTING.md hold.
+  const privacy = page('/privacy');
+  assert.ok(privacy.includes('We keep your saved replay until ten newer runs are saved for your browser. The demo has room for 50 unpinned replays in total'));
   assert.ok(readFileSync(join(root, 'CONTRIBUTING.md'), 'utf-8').includes('git commit -s'));
   // The key's idle minutes are the server's own figure, filled in.
   const idle = answer('What data does Paracosm keep?').match(/for up to (\d+) minutes/)?.[1];
   assert.ok(idle, 'the answer gives the minutes the server holds a key');
-  assert.ok(landing.includes(`for up to ${idle} minutes afterward`), 'the minutes match the Privacy section\'s');
+  assert.ok(privacy.includes(`for up to ${idle} minutes afterward`), 'the minutes match the Privacy page\'s');
+  assert.ok(between(page('/faq'), '<main', '</main>').includes('<a href="/privacy">Privacy</a>'), 'the answer links the Privacy page');
 });
 
 test('the Contact page gives team@frame.dev as a mailto link and as text, the GitHub issues and the repository, and no form', () => {
@@ -383,11 +500,39 @@ test('the landing page keeps its own sections, and its header\'s About in MORE i
   assert.equal(served.get('/')!.status, 200);
 });
 
-test('the sitemap lists the About, FAQ and Contact pages, each with a date', () => {
+test('the landing page holds no Privacy or Terms section, and sends its old fragments to the pages', () => {
+  const html = page('/');
+  assert.doesNotMatch(html, /\sid="(privacy|terms)"/, 'no element of the landing page has the id privacy or terms');
+  assert.doesNotMatch(html, /href="\/?#(privacy|terms)"/, 'no link names the old fragments');
+  assert.ok(!html.includes('Count visits: Plausible Analytics'), 'the Privacy text is on its own page');
+  assert.ok(!html.includes("Under 18? You need a parent's or guardian's permission"), 'the Terms text is on its own page');
+  // The redirect runs in the head, before the page draws, and leaves no history entry for the fragment.
+  const head = html.slice(0, html.indexOf('</head>'));
+  assert.match(head, /'#privacy': '\/privacy', '#terms': '\/terms'/);
+  assert.match(head, /window\.location\.replace\(page\)/);
+  assert.match(head, /addEventListener\('hashchange'/);
+});
+
+test('the sitemap lists the About, FAQ, Contact, Privacy and Terms pages, each with a date, and the legal pages with the legal record\'s', () => {
   const xml = readFileSync(join(root, 'src', 'dashboard', 'public', 'sitemap.xml'), 'utf-8');
-  for (const path of ['/about', '/faq', '/contact']) {
+  for (const path of ['/about', '/faq', '/contact', '/privacy', '/terms']) {
     const entry = xml.match(new RegExp(`<url>\\s*<loc>${ORIGIN}${path}</loc>[\\s\\S]*?</url>`))?.[0];
     assert.ok(entry, `the sitemap lists ${ORIGIN}${path}`);
     assert.match(entry, /<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/);
   }
+  for (const name of ['privacy', 'terms'] as const) {
+    const entry = xml.match(new RegExp(`<url>\\s*<loc>${ORIGIN}/${name}</loc>[\\s\\S]*?</url>`))![0];
+    assert.equal(entry.match(/<lastmod>([^<]+)<\/lastmod>/)![1], LEGAL_UPDATED[name], `/${name}'s <lastmod> is the day its text last changed`);
+  }
+});
+
+test('the Terms and FAQ pages say a Digital Twin run on your own key is not held to the daily run limit', () => {
+  // The Digital Twin card sends the tab's own keys with its run, and the route
+  // holds only a run on the host's keys to the day's limit (src/server/routes/quickstart.ts).
+  for (const path of ['/terms', '/faq'] as const) {
+    const words = wordsOf(page(path));
+    assert.doesNotMatch(words, /Digital Twin run takes no key/, `${path}: a Digital Twin run can use your own key`);
+    assert.doesNotMatch(words, /always counts/, `${path}: a Digital Twin run on your own key does not count toward the daily limit`);
+  }
+  assert.match(wordsOf(page('/terms')), /A Digital Twin run on the host.s keys counts toward the daily limit, and one on your own key does not\./);
 });

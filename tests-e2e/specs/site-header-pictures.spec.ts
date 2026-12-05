@@ -226,7 +226,7 @@ for (const width of [390, 1440]) {
 
 for (const width of [390, 1440]) {
   for (const look of ['light', 'dark'] as const) {
-    test(`the six small pages at ${width} px, ${look}`, async ({ browser }) => {
+    test(`the small pages at ${width} px, ${look}`, async ({ browser }) => {
       const context = await browser.newContext({
         viewport: { width, height: width === 390 ? 844 : 900 },
         colorScheme: look,
@@ -239,6 +239,8 @@ for (const width of [390, 1440]) {
         for (const [name, path] of [
           ['about', '/about'], ['faq', '/faq'], ['contact', '/contact'], ['docs', '/docs'],
           ['not-found', '/no-such-small-page'], ['unsubscribe', '/unsubscribe?t=aaaa'],
+          // The Privacy and Terms pages exist on the head alone: the base answers 404 at both addresses.
+          ...(PHASE === 'after' ? [['privacy', '/privacy'], ['terms', '/terms']] : []),
         ]) {
           const response = await page.goto(SITE + path);
           expect(response?.status()).toBe(name === 'not-found' || name === 'unsubscribe' ? 404 : 200);

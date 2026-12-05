@@ -2,15 +2,19 @@
 <!--
   Written by hand: no build step generates this file (Vite copies it from
   src/dashboard/public). Each <lastmod> is the date of the change that last
-  touched the entry: 2026-10-11 for the first ones, 2026-11-30 for the
-  About, FAQ and Contact pages; when a page changes, set its <lastmod> to
-  that day. scripts/check-sitemap.mjs, run in CI after the
-  API docs build, requires one on every URL.
+  touched the entry: 2026-11-30 for the About, FAQ and Contact pages,
+  2026-12-05 for the home page, whose Privacy and Terms sections became
+  the Privacy and Terms pages that day; when a page changes, set its
+  <lastmod> to that day. The Privacy and Terms entries carry the dates of
+  the legal record (src/server/legal-pages.ts, LEGAL_UPDATED), which
+  tests/cli/server-app-site-pages.test.ts holds them to.
+  scripts/check-sitemap.mjs, run in CI after the API docs build, requires
+  a <lastmod> on every URL.
 -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://paracosm.agentos.sh/</loc>
-    <lastmod>2026-10-11</lastmod>
+    <lastmod>2026-12-05</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
@@ -31,6 +35,18 @@
     <lastmod>2026-11-30</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://paracosm.agentos.sh/privacy</loc>
+    <lastmod>2026-12-05</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
+    <loc>https://paracosm.agentos.sh/terms</loc>
+    <lastmod>2026-12-05</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://paracosm.agentos.sh/sim</loc>

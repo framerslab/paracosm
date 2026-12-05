@@ -12,7 +12,7 @@
  * script and no vendor tag, so no tool loads before the visitor's yes to
  * its purpose (tests-e2e/specs/consent-bar.spec.ts drives the bar in a
  * browser); a copy run from the package or a clone carries none of it.
- * The landing page's privacy section names each purpose and its tool, and
+ * The Privacy page at /privacy names each purpose and its tool, and
  * /docs answers a permanent redirect to the API reference.
  */
 import test, { after, before } from 'node:test';
@@ -48,6 +48,8 @@ function promisesIn(text: string): string[] {
 const LANDING_DESCRIPTION = "Paracosm runs digital twins of people, teams and worlds with AI agents. Change one thing and run each future from the same start. Fork and replay runs. Open source.";
 
 let html = '';
+/** The Privacy page at /privacy, which holds the disclosures the landing page's Privacy section held. */
+let privacyPage = '';
 let localSite = '';
 let closeServer: () => Promise<void> = async () => {};
 
@@ -69,9 +71,19 @@ before(async () => {
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-type') ?? '', /^text\/html/);
   html = await res.text();
+  const privacyRes = await fetch(`${localSite}/privacy`);
+  assert.equal(privacyRes.status, 200);
+  privacyPage = await privacyRes.text();
 });
 
 after(() => closeServer());
+
+/** The Privacy page's main content: its heading, its date and every disclosure. */
+function privacyText(): string {
+  const start = privacyPage.indexOf('<main');
+  assert.notEqual(start, -1, 'the Privacy page has no <main>');
+  return privacyPage.slice(start, privacyPage.indexOf('</main>', start));
+}
 
 /** The markup of the landing page section with the given id, up to its closing tag. */
 function section(id: string): string {
@@ -113,7 +125,7 @@ function wordsOf(markup: string): string {
   return words;
 }
 
-test('the footer and the get-started section link the API reference, the HTTP API reference and the Cookbook; the header’s Docs key opens the API reference', () => {
+test('the get-started section links the API reference, the HTTP API reference and the Cookbook; the footer and the header’s Docs key open the API reference', () => {
   const httpApi = 'href="https://github.com/framerslab/paracosm/blob/master/docs/HTTP_API.md"';
   const cookbook = 'href="https://github.com/framerslab/paracosm/blob/master/docs/COOKBOOK.md"';
   // The header is the one header of every page: Run opens the demo and the
@@ -124,24 +136,24 @@ test('the footer and the get-started section link the API reference, the HTTP AP
   assert.match(header, /<a class="sh-key" data-fold-key="docs" href="\/docs"><span class="sh-label">Docs<\/span><\/a>/);
   assert.match(header, /<button type="button" class="sh-key sh-more" aria-haspopup="menu"/);
   assert.deepEqual(ROW_LINKS.find((link) => link.id === 'docs'), { id: 'docs', label: 'Docs', href: '/docs', description: 'The API reference and guides.' });
-  const places: Record<string, string> = {
-    'the footer': between('<nav class="ft-links"', '</nav>'),
-    'the get-started section': section('get-started'),
-  };
-
-  for (const [place, markup] of Object.entries(places)) {
-    assert.ok(markup.includes('href="/docs"'), `${place} must link the API reference`);
-    assert.ok(markup.includes(httpApi), `${place} must link docs/HTTP_API.md`);
-    assert.ok(markup.includes(cookbook), `${place} must link docs/COOKBOOK.md`);
-  }
+  const getStarted = section('get-started');
+  assert.ok(getStarted.includes('href="/docs"'), 'the get-started section must link the API reference');
+  assert.ok(getStarted.includes(httpApi), 'the get-started section must link docs/HTTP_API.md');
+  assert.ok(getStarted.includes(cookbook), 'the get-started section must link docs/COOKBOOK.md');
+  // The short foot links the API reference alone, as Docs.
+  const footer = between('<nav class="ft-links"', '</nav>');
+  assert.ok(footer.includes('<a href="/docs">Docs</a>'), 'the footer must link the API reference');
+  assert.ok(!footer.includes(httpApi) && !footer.includes(cookbook), 'the footer leaves the HTTP API reference and the Cookbook to the get-started section');
 });
 
 test('every in-page link on the landing page lands on an element that exists', () => {
   const ids = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]));
   const targets = [...new Set([...html.matchAll(/\shref="#([^"]+)"/g)].map((match) => match[1]))];
 
-  assert.ok(targets.length > 0, 'expected in-page links on the landing page');
+  // The served markup may hold none: the foot's links are pages, and the header's menu, which the browser builds, links the sections.
   assert.deepEqual(targets.filter((target) => !ids.has(target)), []);
+  // The sections the header's menu opens are on the page.
+  for (const id of ['features', 'how-it-works']) assert.ok(ids.has(id), `the landing page has #${id}`);
 });
 
 test('links from the landing page into this repository point at files that exist', () => {
@@ -403,25 +415,32 @@ test('the consent bar script and stylesheet are served from /brand/consent/', as
   }
 });
 
-test("the landing page's privacy section names each purpose, its tool and its role, the signal and the footer control", () => {
-  const privacy = section('privacy');
+test('the Privacy page names each purpose, its tool and its role, the signal and the footer control', () => {
+  const privacy = privacyText();
 
   for (const words of ['Count visits: Plausible Analytics', 'Measure use: Google Analytics 4', 'Record sessions: Microsoft Clarity']) {
-    assert.ok(privacy.includes(words), `the privacy section must name ${words}`);
+    assert.ok(privacy.includes(words), `the Privacy page must name ${words}`);
   }
-  assert.match(privacy, /Reject all, Choose and Accept all/, 'the privacy section must name the bar\'s three keys');
-  assert.match(privacy, /Google is our processor/, 'the privacy section must name Google as a processor');
-  assert.match(privacy, /independent controller/, 'the privacy section must name Microsoft as an independent controller');
-  assert.match(privacy, /uses no cookies/, 'the privacy section must say Plausible is cookieless');
-  assert.match(privacy, /Global Privacy Control or Do Not Track/, 'the privacy section must name the privacy signal');
-  assert.match(privacy, /Analytics choices/, 'the privacy section must name the footer control');
-  const footer = between('<nav class="ft-links"', '</nav>');
-  assert.ok(footer.includes('href="#privacy"'), 'the footer must link the privacy section');
-  assert.ok(footer.includes('<button type="button" data-consent-open hidden>Analytics choices</button>'), 'the footer must hold the Analytics choices control');
+  assert.match(privacy, /Reject all, Choose and Accept all/, 'the Privacy page must name the bar\'s three keys');
+  assert.match(privacy, /Google is our processor/, 'the Privacy page must name Google as a processor');
+  assert.match(privacy, /independent controller/, 'the Privacy page must name Microsoft as an independent controller');
+  assert.match(privacy, /uses no cookies/, 'the Privacy page must say Plausible is cookieless');
+  assert.match(privacy, /Global Privacy Control or Do Not Track/, 'the Privacy page must name the privacy signal');
+  assert.match(privacy, /Analytics choices/, 'the Privacy page must name the footer control');
+  // The landing page's footer, and the Privacy page's own, link the page and hold the control.
+  for (const [name, page] of [['the landing page', html], ['the Privacy page', privacyPage]] as const) {
+    const start = page.indexOf('<nav class="ft-links"');
+    assert.notEqual(start, -1, `${name} has a footer`);
+    const footer = page.slice(start, page.indexOf('</nav>', start));
+    assert.ok(footer.includes('<a href="/privacy">Privacy</a>'), `${name}'s footer must link the Privacy page`);
+    assert.ok(footer.includes('<a href="/terms">Terms</a>'), `${name}'s footer must link the Terms page`);
+    assert.ok(footer.includes('<button type="button" data-consent-open hidden>Analytics choices</button>'), `${name}'s footer must hold the Analytics choices control`);
+  }
+  assert.doesNotMatch(html, /\sid="privacy"/, 'the landing page holds no privacy section');
 });
 
-test('the served privacy section explains who receives the first-screen events', () => {
-  const privacy = section('privacy');
+test('the served Privacy page explains who receives the first-screen events', () => {
+  const privacy = privacyText();
   const paragraphs = [...privacy.matchAll(/<p\b[^>]*>(.*?)<\/p>/gs)].map(match => wordsOf(match[1]));
   const launches = paragraphs.find(text => text.includes('Viewing the Run screen')) ?? '';
   for (const action of ['pressing Start', 'opening a leader’s full prompt', 'a run opening or failing to start', 'seeing the daily limit', 'choosing a replay or Settings']) {
@@ -439,8 +458,8 @@ test('the served privacy section explains who receives the first-screen events',
   assert.match(privacy, /Global Privacy Control or Do Not Track.*count included/);
 });
 
-test('the served privacy section explains which saved run data can be seen and when it expires', () => {
-  const privacy = section('privacy');
+test('the served Privacy page explains which saved run data can be seen and when it expires', () => {
+  const privacy = privacyText();
   assert.match(privacy, /send its prompts to OpenAI or Anthropic.*includes any orders you write for a leader/);
   assert.match(privacy, /in a Digital Twin run, the subject and the change/);
   assert.match(privacy, /Digital Twin run is not saved for replay/);
@@ -456,8 +475,8 @@ test('the served privacy section explains which saved run data can be seen and w
   assert.doesNotMatch(privacy, /shows on no one else's/);
 });
 
-test('the served privacy section carries one release date and keeps the standing disclosures', () => {
-  const privacy = section('privacy');
+test('the served Privacy page carries one release date and keeps the standing disclosures', () => {
+  const privacy = privacyText();
   const dates = [...privacy.matchAll(/<time\b[^>]*datetime="(\d{4}-\d{2}-\d{2})"[^>]*>([^<]+)<\/time>/g)];
   assert.equal(dates.length, 1);
   const [, iso, words] = dates[0];
@@ -526,8 +545,8 @@ test("the dashboard page's one static h1 sits inside #root, which React clears w
 });
 
 
-test('the privacy section names the address record and when it ends', () => {
-  const privacy = section('privacy');
+test('the Privacy page names the address record and when it ends', () => {
+  const privacy = privacyText();
   assert.match(privacy, /[Tt]o apply (?:its|the) usage limits/);
   assert.match(privacy, /server keeps your IP address with a count of your requests/);
   for (const kind of ['runs', 'Digital Twin runs', 'compiles', 'chat messages', 'run imports', 'Quickstart requests', 'generating leaders', 'grounding a scenario', 'reading a page']) {
@@ -574,8 +593,8 @@ test("no page asks Google's font service for anything: the landing page, the API
   }
 });
 
-test('the privacy section says what the server keeps of a page view and for how long', () => {
-  const privacy = section('privacy');
+test('the Privacy page says what the server keeps of a page view and for how long', () => {
+  const privacy = privacyText();
   assert.match(privacy, /one of this site.s pages/, 'names what the page address is cut to');
   assert.match(privacy, /no referrer/, 'says no referrer is sent');
   assert.doesNotMatch(privacy, /referring site.s domain/, 'sends nothing of the referrer');

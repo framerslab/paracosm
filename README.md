@@ -5,7 +5,7 @@
 <h1 align="center">PARACOSM</h1>
 
 <p align="center">
-  <em>Paracosm is an open-source (Apache-2.0) digital twin API from Frame.dev, built on AgentOS. It runs a person, a team or a world through a what-if with and without the change from the same start, and forks and replays runs saved with snapshots.</em>
+  <em>Digital twin API in TypeScript. Run what-ifs for people, teams and worlds with AI agents, then fork and compare the futures.</em>
 </p>
 
 <p align="center">
@@ -622,7 +622,7 @@ Paracosm uses [AgentOS](https://agentos.sh/en) for agent orchestration, LLM disp
 |---|---|---|
 | Where | [paracosm.agentos.sh/sim](https://paracosm.agentos.sh/sim), in the browser, without an account. | Your machine or server: `npm install paracosm` for the SDK and the CLI, `paracosm dashboard` for the same dashboard at `http://localhost:3456`. To reach it by another name (a LAN name, a server behind a proxy), list the name in `PARACOSM_ALLOWED_HOSTS`, and from another machine also set `HOST=0.0.0.0`. |
 | Model keys | The host's keys, or your own OpenAI or Anthropic key entered in Settings. | Your own keys, from the environment or a `.env` file. |
-| Limits | Runs on the host's keys are capped in turns, population, departments and leaders (two), and each IP address has a daily run limit, which a Digital Twin run also counts against. Quickstart compiles count against a daily compile limit, and its grounding, actor and URL requests against a daily limit of their own. Your own key lifts the run caps and the run limit for a run you start (a Digital Twin run takes no key, so it always counts); live search there runs only on search keys you bring. | No hosted quotas: the SDK and `paracosm run` cap no turns, population, departments or daily runs. The API has its own bounds: `runMany()` and `WorldModel.quickstart()` take 2 to 6 actors and throw outside that range (more run through `wm.batch`, whose runs keep no snapshots and cannot be forked), `run()` runs two and returns the first, and a dashboard run takes 2 to 300 actors (a fork takes 1). The dashboard server limits runs on its own keys to `RATE_LIMIT` per IP address per day (1 when unset); `RATE_LIMIT=0` turns the limit off. |
+| Limits | Runs on the host's keys are capped in turns, population, departments and leaders (two), and each IP address has a daily run limit, which a Digital Twin run on the host's keys also counts against. Quickstart compiles count against a daily compile limit, and its grounding, actor and URL requests against a daily limit of their own. Your own key lifts the run caps and the run limit for a run you start, a Digital Twin run included; live search there runs only on search keys you bring. | No hosted quotas: the SDK and `paracosm run` cap no turns, population, departments or daily runs. The API has its own bounds: `runMany()` and `WorldModel.quickstart()` take 2 to 6 actors and throw outside that range (more run through `wm.batch`, whose runs keep no snapshots and cannot be forked), `run()` runs two and returns the first, and a dashboard run takes 2 to 300 actors (a fork takes 1). The dashboard server limits runs on its own keys to `RATE_LIMIT` per IP address per day (1 when unset); `RATE_LIMIT=0` turns the limit off. |
 | Cost | Free to try. | Free. You pay your model provider for the runs you make. |
 | Support | Community via Discord and GitHub. | Community via Discord and GitHub. |
 
@@ -630,7 +630,7 @@ Commercial, partnership and sponsorship inquiries go to [team@frame.dev](mailto:
 
 ---
 
-The hosted home, dashboard, About, FAQ, Contact and API reference count visits subject to the site's [analytics choices](https://paracosm.agentos.sh/#privacy). A missing page counts only whether the error occurred in the reference or elsewhere. The email unsubscribe page has links to Privacy, Terms and the team address and sends no telemetry.
+The hosted home, dashboard, About, FAQ, Contact, Privacy, Terms and API reference count visits subject to the site's [analytics choices](https://paracosm.agentos.sh/privacy#analytics). A missing page counts only whether the error occurred in the reference or elsewhere. The email unsubscribe page carries the site's foot without Analytics choices and sends no telemetry.
 
 ## Links
 
@@ -641,6 +641,8 @@ The hosted home, dashboard, About, FAQ, Contact and API reference count visits s
 | About          | [paracosm.agentos.sh/about](https://paracosm.agentos.sh/about): what Paracosm is, who builds it, how to try it |
 | FAQ            | [paracosm.agentos.sh/faq](https://paracosm.agentos.sh/faq): cost, API keys, data, license and how a run works |
 | Contact        | [paracosm.agentos.sh/contact](https://paracosm.agentos.sh/contact): team@frame.dev, issues and contributions |
+| Privacy        | [paracosm.agentos.sh/privacy](https://paracosm.agentos.sh/privacy): what the site and the hosted demo count and keep |
+| Terms          | [paracosm.agentos.sh/terms](https://paracosm.agentos.sh/terms): the terms for the site and the hosted demo |
 | API docs       | [paracosm.agentos.sh/docs](https://paracosm.agentos.sh/docs) |
 | HTTP API       | [docs/HTTP_API.md](https://github.com/framerslab/paracosm/blob/master/docs/HTTP_API.md) |
 | Cookbook       | [docs/COOKBOOK.md](https://github.com/framerslab/paracosm/blob/master/docs/COOKBOOK.md) |

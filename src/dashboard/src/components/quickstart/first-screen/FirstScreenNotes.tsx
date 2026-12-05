@@ -3,7 +3,7 @@
  * the leaders are fictional, under the leaders' heading row, where leaders
  * are picked; and the leaders are AI and can be wrong, as one line directly
  * above Start's notice. Each is a sentence at the body size in the ink. The
- * age terms sit in the landing page's Terms section, never on the app's screens.
+ * age terms sit on the Terms page (/terms), never on the app's screens.
  *
  * @module paracosm/dashboard/quickstart/first-screen/FirstScreenNotes
  */

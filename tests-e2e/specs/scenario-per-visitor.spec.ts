@@ -598,8 +598,9 @@ test.describe('Scenario per visitor @scenario', () => {
     await expect(page.locator('#turn-1')).toBeVisible();
   });
 
-  test('the privacy section names the cookie that holds the pick', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.locator('#privacy')).toContainText('paracosm_scenario');
+  test('the Privacy page names the cookie that holds the pick', async ({ page }) => {
+    await page.goto('/privacy');
+    await expect(page.locator('h1')).toHaveText('Privacy');
+    await expect(page.locator('main')).toContainText('paracosm_scenario');
   });
 });

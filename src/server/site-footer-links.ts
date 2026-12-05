@@ -1,4 +1,11 @@
-import { AGENTOS_HREF, BLOG_HREF } from '../../assets/site-header.js';
+/**
+ * The one foot of every page: the landing page, the About, FAQ, Contact,
+ * Privacy and Terms pages, the API docs, the dashboard, a missing page and
+ * the email unsubscribe page all write it from here, so its links are the
+ * same list everywhere. This module holds only strings, so the dashboard's
+ * build reads it as the server does.
+ */
+import { AGENTOS_HREF, GITHUB_HREF } from '../../assets/site-header.js';
 
 /**
  * Frame.dev's accounts, which frame.dev's own footers link, each with the
@@ -22,29 +29,68 @@ export const footerSocialsHtml = `<ul class="ft-social" aria-label="Frame.dev on
   `<svg class="ft-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">` +
   `<path fill="currentColor" d="${mark}"/></svg></a></li>`).join('')}</ul>`;
 
-/** The About group used on each page. */
-export const footerAboutHtml = `<div class="ft-group">
-        <h2 class="ft-name" data-text="heading">About</h2>
-        <ul class="ft-list" role="list">
-          <li><a href="/about">About</a><a href="/faq">FAQ</a></li>
-          <li><a href="/contact">Contact</a><a href="mailto:team@frame.dev">team@frame.dev</a></li>
-        </ul>
-      </div>`;
+/** A link of the foot. One that leaves the site opens in a new tab. */
+export interface FootLink { readonly label: string; readonly href: string; readonly external: boolean }
 
-/** The runtime credit and links to AgentOS. */
-export const footerAgentOsHtml = `<div class="ft-agent">
-      <h2 class="ft-name" data-text="heading">Built on <a href="${AGENTOS_HREF}">AgentOS</a></h2>
-      <p data-text="body">AgentOS handles Paracosm’s model calls.</p>
-      <a href="https://github.com/framerslab/agentos">AgentOS on GitHub</a>
-    </div>`;
+/** The foot's links, in order: one line from 900 px, two columns under it. */
+export const FOOT_LINKS: readonly FootLink[] = Object.freeze([
+  Object.freeze({ label: 'Demo', href: '/sim', external: false }),
+  Object.freeze({ label: 'Docs', href: '/docs', external: false }),
+  Object.freeze({ label: 'GitHub', href: GITHUB_HREF, external: true }),
+  Object.freeze({ label: 'npm', href: 'https://www.npmjs.com/package/paracosm', external: true }),
+  Object.freeze({ label: 'About', href: '/about', external: false }),
+  Object.freeze({ label: 'FAQ', href: '/faq', external: false }),
+  Object.freeze({ label: 'Contact', href: '/contact', external: false }),
+  Object.freeze({ label: 'Privacy', href: '/privacy', external: false }),
+  Object.freeze({ label: 'Terms', href: '/terms', external: false }),
+]);
 
-/** The shared About, AgentOS and Frame.dev groups for the dashboard and API docs. */
-export const footerSupportHtml = `<div class="ft-support">
-      ${footerAboutHtml}
-      ${footerAgentOsHtml}
-      <div class="ft-group">
-        <h2 class="ft-name" data-text="heading">Frame.dev</h2>
-        <a href="${BLOG_HREF}">Blog</a>
-        ${footerSocialsHtml}
-      </div>
-    </div>`;
+/** The name of the foot's navigation. */
+export const FOOT_NAME = 'Footer';
+/** The control that opens the consent choices again, the last item of the links. */
+export const FOOT_CHOICES = 'Analytics choices';
+/** The foot's closing line as plain words. Frame.dev and AgentOS are links in the markup. */
+export const FOOT_LINE = 'Paracosm · Apache-2.0 · Frame.dev · Built on AgentOS';
+
+const newTab = ' target="_blank" rel="noopener noreferrer"';
+
+/**
+ * What a page's foot holds besides its links:
+ * - `choices`: `control` writes the Analytics choices key, hidden until the
+ *   consent script shows it (assets/consent/consent.js); `slot` leaves an
+ *   empty item the dashboard moves its own control into; `none` writes
+ *   neither, for a page that runs no analytics.
+ * - `credit`: markup under the closing line, the API docs' generator credit.
+ */
+export interface FootOptions { choices?: 'control' | 'slot' | 'none'; credit?: string }
+
+/**
+ * The inside of the foot: the links, then one line naming Paracosm, its
+ * licence, Frame.dev and AgentOS beside Frame.dev's four social keys. Its
+ * styles are assets/site-header.css ("the foot"), which every page reads.
+ */
+export function siteFootInnerHtml(options: FootOptions = {}): string {
+  const choices = options.choices ?? 'control';
+  const links = FOOT_LINKS.map(({ label, href, external }) =>
+    `<li><a href="${href}"${external ? newTab : ''}>${label}</a></li>`).join('');
+  const last = choices === 'control'
+    ? `<li><button type="button" data-consent-open hidden>${FOOT_CHOICES}</button></li>`
+    : choices === 'slot' ? '<li class="ft-choices" data-foot-choices></li>' : '';
+  return `<div class="ft-inner">
+    <nav class="ft-links" aria-label="${FOOT_NAME}">
+      <ul class="ft-list" role="list">${links}${last}</ul>
+    </nav>
+    <div class="ft-base">
+      <p class="ft-copy"><span translate="no">Paracosm</span> · Apache-2.0 · <a href="https://frame.dev"${newTab}>Frame.dev</a> · Built on <a href="${AGENTOS_HREF}"${newTab}>AgentOS</a></p>
+      ${footerSocialsHtml}
+    </div>
+    ${options.credit ? `<div class="ft-credit">${options.credit}</div>` : ''}
+  </div>`;
+}
+
+/** The whole foot of a page the server writes. `className` adds a page's own class to it. */
+export function siteFootHtml(options: FootOptions & { className?: string } = {}): string {
+  return `<footer class="ft${options.className ? ` ${options.className}` : ''}" role="contentinfo">
+  ${siteFootInnerHtml(options)}
+</footer>`;
+}

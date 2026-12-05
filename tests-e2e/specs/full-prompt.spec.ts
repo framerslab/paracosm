@@ -403,9 +403,14 @@ for (const width of [390, 1440]) {
             path: `test-pictures/sim-first-screen/full-prompt/${file}`,
             animations: 'disabled',
           });
-          // Moving the builder above Start changes the Run page behind these
+          // The disclosure stands on the Privacy page, in the frame of the small
+          // pages, since its text left the landing page. The pictures of that
+          // page are tests-e2e/specs/site-pages.spec.ts's; the published
+          // privacy-*.png beside the prompt's pictures show the section it
+          // replaced, so this capture is held to its size alone.
+          // Moving the builder above Start changes the Run page behind the other
           // captures. CI draws their replacements with the first builder matrix.
-          if (surface !== 'privacy' && process.env.REFRESH_BUILDER_PROMPT_PICTURES === '1') {
+          if (surface === 'privacy' || process.env.REFRESH_BUILDER_PROMPT_PICTURES === '1') {
             expect([actual.readUInt32BE(16), actual.readUInt32BE(20)], file)
               .toEqual([width * scale, viewport.height * scale]);
             return;
@@ -470,12 +475,12 @@ for (const width of [390, 1440]) {
         await expect(dialog(page).getByRole('status')).toHaveText('Prompt loaded');
         await snap('dialog');
         await close(page).click();
-        await page.goto(SERVERS.demo + '/#privacy');
+        await page.goto(SERVERS.demo + '/privacy');
         await page.evaluate(() => document.fonts.ready.then(() => undefined));
-        // Open via the privacy link's destination and center the disclosure
-        // after the page's own layout and fonts have loaded.
+        // Open the Privacy page, the privacy link's destination, and center the
+        // disclosure after the page's own layout and fonts have loaded.
         await page.addStyleTag({ content: 'html { scroll-behavior: auto; overflow-anchor: none; }' });
-        const paragraph = page.locator('#privacy p').filter({ hasText: 'opening a leader’s full prompt' });
+        const paragraph = page.locator('main p').filter({ hasText: 'opening a leader’s full prompt' });
         await expect(paragraph).toBeVisible();
         await expect.poll(async () => {
           await paragraph.evaluate(el => {
@@ -501,10 +506,11 @@ for (const width of [390, 1440]) {
 
 const panelRoot = 'dialog[open][aria-labelledby]';
 const keyRoot = '[data-testid="leaders"] button[aria-haspopup="dialog"]';
+/** The Privacy page's date line and its two paragraphs on a leader's full prompt. */
 const privacyRoots = [
-  '#privacy .privacy-updated',
-  '#privacy p:has-text("opening a leader’s full prompt")',
-  '#privacy p:has-text("It counts full prompt reads separately")',
+  'main .sp-updated',
+  'main p:has-text("opening a leader’s full prompt")',
+  'main p:has-text("It counts full prompt reads separately")',
 ];
 
 async function measurePromptWords(page: Page, root: string, minLine: number) {
@@ -714,7 +720,7 @@ for (const look of ['light', 'dark'] as const) {
       for (let index = 0; index < await page.locator(keyRoot).count(); index++) {
         expect.soft(await measureReadability(page, `${keyRoot} >> nth=${index}`)).toEqual([]);
       }
-      await page.goto(SERVERS.demo + '/#privacy');
+      await page.goto(SERVERS.demo + '/privacy');
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       expect((await lookOf(page)).light).toBe(look === 'light');
       for (const root of privacyRoots) {
