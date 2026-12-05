@@ -439,6 +439,10 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
             <h3 id={`${id}-examples`} className={styles.subheading} data-text="heading">Examples</h3>
             <div className={styles.exampleList} role="group" aria-labelledby={`${id}-examples`} data-testid="brief-examples">
               {QUICKSTART_TEMPLATES.map((each, index) => <button type="button" key={each.id} data-brief-example disabled={held}
+                onFocus={event => {
+                  // Keyboard focus can land on an example behind the sticky Start bar.
+                  if (event.currentTarget.matches(':focus-visible')) event.currentTarget.scrollIntoView({ block: 'center' });
+                }}
                 aria-pressed={own && (example === each.id || brief === each.seedText)} onClick={() => {
                   keep('Replaced your brief with the example.');
                   replace({ brief: each.seedText });
