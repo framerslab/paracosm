@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { axeFindings, measureReadability, rowsOnOneRow } from '../support/first-screen-measure.js';
 import { ENTRY_SCRIPT, SERVERS, holdScript, lookOf, openTab, routeScenario, scaleText, sectionMenuItem as menuItem } from '../support/frame.js';
 import { FIGURES, measureText, spacingFaults } from '../support/readability.js';
+import { FOOT_LINKS, expectShortFoot } from '../support/site-foot.js';
 
 const LOOKS = ['light', 'dark'] as const;
 type Look = typeof LOOKS[number];
@@ -334,14 +335,9 @@ test('the run actions leave the idle page and stay in Settings', async ({ page }
 test('feature 13: the foot ends every tab', async ({ page, context }) => {
   test.setTimeout(120_000);
   const foot = page.getByRole('contentinfo');
-  const nav = foot.getByRole('navigation', { name: 'Site links' });
+  // The one short foot of every page of the site, with the same links in the same order.
+  const nav = foot.getByRole('navigation', { name: 'Footer', exact: true });
   const pages = ['quickstart', 'sim', 'reports', 'studio', 'viz', 'library', 'settings'] as const;
-  const links = [
-    ['Docs', '/docs'],
-    ['GitHub', 'https://github.com/framerslab/paracosm'],
-    ['npm', 'https://www.npmjs.com/package/paracosm'],
-    ['Privacy', '/#privacy'],
-  ] as const;
   for (const look of LOOKS) {
     await page.emulateMedia({ colorScheme: look });
     for (const width of [390, 1440]) {
@@ -352,45 +348,40 @@ test('feature 13: the foot ends every tab', async ({ page, context }) => {
         await expect(foot).toHaveCount(1);
         await expect(page.getByRole('main').getByRole('contentinfo')).toHaveCount(0);
         await expect(foot).not.toContainText('Under 18?');
-        await expect(foot).toContainText('Paracosm · Apache-2.0 · Frame.dev');
+        await expect(foot).toContainText('Paracosm · Apache-2.0 · Frame.dev · Built on AgentOS');
         const before = (await foot.boundingBox())!.y;
         await foot.scrollIntoViewIfNeeded();
         expect((await foot.boundingBox())!.y).toBeLessThan(before);
-        for (const [name, href] of links) {
-          const link = nav.getByRole('link', { name, exact: true });
+        for (const { label, href, external } of FOOT_LINKS) {
+          const link = nav.getByRole('link', { name: label, exact: true });
           await expect(link).toHaveAttribute('href', href);
           expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-          if (name === 'GitHub' || name === 'npm') await expect(link).toHaveAttribute('target', '_blank');
+          if (external) await expect(link).toHaveAttribute('target', '_blank');
         }
-        await expect(nav.getByRole('link', { name: 'Terms', exact: true })).toHaveCount(0);
         await expect(foot.locator('img, canvas')).toHaveCount(0);
         await expect(runStatus(page)).toHaveCount(0);
         expect(await measureReadability(page, '[role="contentinfo"]')).toEqual([]);
       }
       await context.setOffline(true);
-      await expect(nav.getByRole('link')).toHaveText(links.map(([label]) => label));
+      await expect(nav.getByRole('link')).toHaveText(FOOT_LINKS.map(link => link.label));
       await context.setOffline(false);
     }
     await page.goto(SIM);
+    await expect(foot).toHaveCount(1);
+    // Two columns under 900 px and one line from it, with the closing line and the social keys under the links.
     for (const width of [320, 360, 390, 430, 480, 600, 768, 1100, 1440]) {
       await page.setViewportSize({ width, height: 844 });
-      await expect(nav.getByRole('link')).toHaveCount(4);
-      const boxes = await Promise.all((await nav.getByRole('link').all()).map(async link => (await link.boundingBox())!));
-      expect(boxes.every(box => Math.abs(box.y - boxes[0].y) <= 1)).toBe(true);
-      if (width === 320) expect(boxes[1].x - boxes[0].x - boxes[0].width).toBeGreaterThanOrEqual(8);
-      if (width >= 600) {
-        const licence = (await foot.getByTestId('foot-licence').boundingBox())!;
-        const last = boxes[boxes.length - 1];
-        expect(licence.x).toBeGreaterThan(last.x + last.width);
-      }
-      expect(await foot.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      await expectShortFoot(page, width, `the dashboard at ${width} px, ${look}`);
     }
+    // With text at twice its size on a phone the links take one column, and no word is cut or stands over another.
     await page.setViewportSize({ width: 320, height: 844 });
     await scaleText(page, 2);
-    const more = nav.getByRole('button', { name: 'More links' });
-    await expect(nav.getByRole('link', { name: 'Privacy' })).toBeVisible();
-    await more.click();
-    await expect(nav.getByRole('menuitem')).toHaveText(['Docs', 'GitHub', 'npm']);
+    const boxes = await Promise.all((await nav.getByRole('link').all()).map(async link => (await link.boundingBox())!));
+    expect(boxes).toHaveLength(FOOT_LINKS.length);
+    expect(boxes.every(box => Math.abs(box.x - boxes[0].x) <= 1), 'the links share one left edge at twice the text size').toBe(true);
+    expect(boxes.every((box, index) => index === 0 || box.y >= boxes[index - 1].y + boxes[index - 1].height - 1), 'each link stands under the one before it').toBe(true);
+    expect(await spacingFaults(foot)).toEqual({ cut: [], overlaps: [] });
+    expect(await foot.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   }
 });
 
@@ -1348,48 +1339,6 @@ test('feature 2: a tab whose stylesheet did not load, and Try again', async ({ p
   // Studio shows with every stylesheet it asked for loaded, not unstyled.
   await expect.poll(() => page.evaluate(urls => urls.every(url => Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'))
     .some(link => link.href === url && link.sheet !== null)), refused)).toBe(true);
-});
-
-test('feature 13: a More links item that opens a new tab leaves focus on More links', async ({ page, context }) => {
-  await context.route(/^https:\/\/(github\.com|www\.npmjs\.com)\//, route => route.fulfill({ status: 200, contentType: 'text/html', body: '' }));
-  await page.setViewportSize({ width: 320, height: 844 });
-  await page.goto(SIM);
-  const nav = page.getByRole('contentinfo').getByRole('navigation', { name: 'Site links' });
-  await expect(nav).toBeVisible();
-  await scaleText(page, 2);
-  const key = nav.getByRole('button', { name: 'More links' });
-  await key.focus();
-  await page.keyboard.press('Enter');
-  const github = nav.getByRole('menuitem', { name: 'GitHub', exact: true });
-  await github.focus();
-  const opened = context.waitForEvent('page');
-  await page.keyboard.press('Enter');
-  await (await opened).close();
-  await expect(nav.getByRole('menu')).toHaveCount(0);
-  await expect(key).toBeFocused();
-});
-
-test('feature 13: an open More links menu stays open when the row folds further', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 844 });
-  await page.goto(SIM);
-  const nav = page.getByRole('contentinfo').getByRole('navigation', { name: 'Site links' });
-  await expect(nav).toHaveAttribute('data-row-fold', '0');
-  const foldAt = async (target: string, from: number): Promise<number> => {
-    for (let factor = from; factor <= 4; factor = Math.round((factor + 0.05) * 100) / 100) {
-      await setTextScale(page, factor);
-      // The row measures its fit on the next frames.
-      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      if (await nav.getAttribute('data-row-fold') === target) return factor;
-    }
-    throw new Error('The foot never folded to ' + target);
-  };
-  const one = await foldAt('1', 1.05);
-  await nav.getByRole('button', { name: 'More links' }).focus();
-  await page.keyboard.press('Enter');
-  await expect(nav.getByRole('menuitem').first()).toBeFocused();
-  await foldAt('2', one + 0.05);
-  await expect(nav.getByRole('menu')).toBeVisible();
-  await expect(nav.getByRole('menuitem').first()).toBeFocused();
 });
 
 test('the run actions menu moves by its arrow keys', async ({ page }) => {

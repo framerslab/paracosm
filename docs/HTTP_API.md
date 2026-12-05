@@ -493,7 +493,7 @@ A named event goes with its copied fields as `props` under its assigned public a
 { "name": "qs_pair_switch", "url": "https://paracosm.agentos.sh/sim", "domain": "paracosm.agentos.sh", "props": { "to": "2" } }
 ```
 
-Page views cover the home page, dashboard, About, FAQ, Contact and built API reference pages. Each displayed missing page sends a count-only `page_404` event once while counting is enabled. Its synthetic address is `/404` and its only field is `kind`, either `page` or `docs`. The unsubscribe page sends no telemetry and has a short footer with Privacy, Terms and the team address.
+Page views cover the home page, dashboard, About, FAQ, Contact, Privacy, Terms and built API reference pages. Each displayed missing page sends a count-only `page_404` event once while counting is enabled. Its synthetic address is `/404` and its only field is `kind`, either `page` or `docs`. The unsubscribe page sends no telemetry and carries the site's foot without Analytics choices.
 
 The count uses only the assigned public path. The rest of the path, queries, fragments, referrers and cookies stay out of the count. The request to the instance carries the visitor's `User-Agent` and an `X-Forwarded-For` header with the address.
 
@@ -577,7 +577,7 @@ Reports what the dashboard may show: whether the server takes admin writes (`adm
 - `demoCaps` holds a run on the host's keys to its turns, population, active departments and, on the hosted demo, two leaders (`maxActors`).
 - `run` gives the bounds of a run's leader count and turns. The size control on Run offers 2 to 300 leaders on the visitor's own key.
 - `batch.maxConcurrency` is how many leaders of a run of more than two the server runs at once by default. On the hosted demo `PARACOSM_BATCH_CONCURRENCY` (a whole number above 0) sets it for the site, for runs on the default economics profile. Another profile runs at its own concurrency, and `economics.batchConcurrency` on `POST /setup` sets it for one run. How it works names the figure a launch from Run takes.
-- `visitorKeyIdleMinutes` is the server's idle limit for the keys a finished run or a visitor-key chat agent holds. Settings and the privacy paragraph at `/#privacy` print it. **Forget my keys** in Settings clears this tab's keys at once and asks the server to drop them with [`POST /forget-keys`](#post-forget-keys).
+- `visitorKeyIdleMinutes` is the server's idle limit for the keys a finished run or a visitor-key chat agent holds. Settings and the Privacy page (`/privacy#keys`) print it. **Forget my keys** in Settings clears this tab's keys at once and asks the server to drop them with [`POST /forget-keys`](#post-forget-keys).
 - A local or platform answer leaves out `demoCaps.maxActors`, `run` and `batch`.
 
 The answer carries `Cache-Control: no-store` and `Vary: Cookie`.

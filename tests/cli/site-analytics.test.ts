@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createMarsServer } from '../../src/server/server-app.js';
 import { CountEventLimit, countedEvent, parseSiteAnalyticsIds, readSiteAnalyticsIds } from '../../src/server/site-analytics.js';
+import { SITE_PAGE_PATHS } from '../../src/server/site-pages.js';
 
 test('only an id of its vendor\'s shape reaches the bar', () => {
   assert.deepEqual(parseSiteAnalyticsIds({ ga: 'G-AB12CD34EF', clarity: 'abc123xyz' }), { ga: 'G-AB12CD34EF', clarity: 'abc123xyz' });
@@ -55,6 +56,15 @@ test('a page view names one of the site\'s public pages, never the rest of a pat
   };
   assert.equal(url('/'), 'https://paracosm.agentos.sh/');
   assert.equal(url('/index.html'), 'https://paracosm.agentos.sh/');
+  // The About, FAQ, Contact, Privacy and Terms pages count under their own paths, without a query.
+  for (const page of ['/about', '/faq', '/contact', '/privacy', '/terms']) {
+    assert.equal(url(page), `https://paracosm.agentos.sh${page}`);
+    assert.equal(url(`${page}?from=mail#top`), `https://paracosm.agentos.sh${page}`);
+  }
+  // Every small page the server serves counts under its own path, from the one list of their paths.
+  for (const page of Object.values(SITE_PAGE_PATHS)) {
+    assert.equal(url(page), `https://paracosm.agentos.sh${page}`, `${page} must count under its own path`);
+  }
   assert.equal(url('/sim/index.html'), 'https://paracosm.agentos.sh/sim');
   // The dashboard answers any path under /sim; the rest of it is never sent.
   assert.equal(url('/sim/run-key-example'), 'https://paracosm.agentos.sh/sim');

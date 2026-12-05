@@ -191,18 +191,25 @@ test('Settings, Terms, Privacy, the start path, footer and share help show the a
   await expect(lines.getByRole('link')).toHaveAttribute('href', '/#get-started');
 
   await page.goto(`${RUN_SERVER}/sim`);
-  // The age terms live in the landing's Terms section alone, never on the app's screens.
+  // The age terms live on the Terms page alone, never on the app's screens.
   await expect(page.getByTestId('note-adults')).toHaveCount(0);
   await expect(page.getByTestId('foot-adults')).toHaveCount(0);
   await expect(page.getByText(AGE, { exact: true })).toHaveCount(0);
 
   await page.goto(`${RUN_SERVER}/#about`);
   await expect(page.locator('#about').getByText(TEACHERS, { exact: true })).toBeAttached();
-  await expect(page.locator('#terms').getByText(TERMS, { exact: true })).toBeAttached();
-  await expect(page.locator('#terms').getByText(AGE, { exact: true })).toBeAttached();
   await expect(page.locator('#about')).not.toContainText("guardian's permission");
-  await expect(page.locator('#privacy').getByText(PRIVACY, { exact: true })).toBeAttached();
-  await expect(page.locator('#privacy').getByText(CHILDREN, { exact: true })).toBeAttached();
+  // The landing page holds neither legal text: each is a page of its own.
+  await expect(page.locator('#terms, #privacy')).toHaveCount(0);
+  await expect(page.getByText(AGE, { exact: true })).toHaveCount(0);
+  await page.goto(`${RUN_SERVER}/terms`);
+  await expect(page.locator('h1')).toHaveText('Terms');
+  await expect(page.locator('main').getByText(TERMS, { exact: true })).toBeVisible();
+  await expect(page.locator('main').getByText(AGE, { exact: true })).toBeVisible();
+  await page.goto(`${RUN_SERVER}/privacy`);
+  await expect(page.locator('h1')).toHaveText('Privacy');
+  await expect(page.locator('main').getByText(PRIVACY, { exact: true })).toBeVisible();
+  await expect(page.locator('main').getByText(CHILDREN, { exact: true })).toBeVisible();
 
   const chats: string[] = [];
   page.on('request', request => {

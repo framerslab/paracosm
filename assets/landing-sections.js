@@ -457,24 +457,6 @@
     });
   });
 
-  var demoKey = doc.getElementById('lp-demo-open');
-  var demo = doc.getElementById('lp-demo-dialog');
-  if (demoKey && demo) {
-    var player = demo.querySelector('template').content;
-    var video = player.querySelector('video');
-    demoKey.addEventListener('click', function () {
-      if (typeof demo.showModal === 'function') {
-        // The inactive contents take no part in page loading or focus.
-        if (player.firstChild) demo.appendChild(player);
-        demo.showModal();
-      } else if (video) window.location.assign(video.getAttribute('src'));
-    });
-    demo.addEventListener('close', function () {
-      if (video) video.pause();
-      demoKey.focus({ preventScroll: true });
-    });
-  }
-
   // --------------------------------------------------------- system diagram
 
   all(doc, '.lp-diagram-fold').forEach(function (fold) {

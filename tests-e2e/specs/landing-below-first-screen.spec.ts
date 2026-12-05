@@ -5,7 +5,8 @@
  * - the sections stand in their order with the words their feature list
  *   gives them: Start from a scenario, What you can test with it, Use it
  *   today, How it works, in full, Questions people ask, and the closing band
- *   with who builds Paracosm, before Privacy and Terms;
+ *   with who builds Paracosm, the page's last section: Privacy and Terms are
+ *   pages of their own;
  * - Start from a scenario is one column at 320, 390 and 1,440 px in both
  *   looks: Bring your own what-if first, its field and its Run this what-if
  *   key on one row, then the seven scenarios spanning the column; the key
@@ -40,10 +41,14 @@
  *   link and structured data that parses;
  * - the closing band's key and Run this what-if send their fixed events as
  *   the landing page's, and the what-if's text is never in one;
- * - the foot stands 520 px tall or less at 390 px and 260 px or less at
- *   1,440 px, each group's links on shared rows, with Frame.dev's social
- *   keys in its Frame.dev group, and a press of each key sends one fixed
- *   event, lp_social_open with its network, as the landing page's;
+ * - the demo video stands in the page, in the "In your browser" way at its
+ *   column's width: its poster shows without a press, one press on play
+ *   advances it in place, and no dialog is in the page;
+ * - the foot is the one short foot of every page: one line of links at 1,440
+ *   px and two columns at 390 px, 160 px tall or less at 1,440 px and 440 px
+ *   or less at 390 px, with Frame.dev's social keys, and a press of each key
+ *   sends one fixed event, lp_social_open with its network, as the landing
+ *   page's;
  * - no page error.
  */
 import { test, expect, type Browser, type BrowserContextOptions, type Locator, type Page } from '@playwright/test';
@@ -51,8 +56,8 @@ import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { failures, measureText, saidOf } from '../support/readability.js';
-import { MASTER_CODE, MASTER_CODE_CAPTIONS, MASTER_HEADINGS, MASTER_LINKS } from '../support/landing-master-ledger.js';
-import { FOOT_SOCIALS, expectCompactFoot, expectFootTargets } from '../support/site-foot.js';
+import { BLOG_IN_MORE, MASTER_CODE, MASTER_CODE_CAPTIONS, MASTER_HEADINGS, MASTER_LINKS, MOVED_LINKS } from '../support/landing-master-ledger.js';
+import { FOOT_LINE, FOOT_LINKS, FOOT_SOCIALS, expectShortFoot } from '../support/site-foot.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The landing page is read from the local servers this suite starts.');
 
@@ -208,7 +213,8 @@ for (const viewport of VIEWPORTS) {
       try {
         // The sections stand in their order, each an h2 with its lead.
         const order = await page.locator('main > section').evaluateAll(sections => sections.map(s => s.id || s.className));
-        const expectedOrder = ['top', ...SECTIONS.map(s => s.id), 'banner', 'privacy', 'terms'];
+        // The closing band is the page's last section: Privacy and Terms are pages of their own.
+        const expectedOrder = ['top', ...SECTIONS.map(s => s.id), 'banner'];
         expect(order, 'the sections in page order').toEqual(expectedOrder);
         for (const { id, heading, lead } of SECTIONS) {
           await expect(section(page, id).locator('h2').first(), `#${id}'s heading`).toHaveText(heading);
@@ -252,7 +258,7 @@ for (const viewport of VIEWPORTS) {
         expect(await faq.locator('details').count()).toBe(20);
         expect(await faq.locator('details[open] .lp-fold-title').allTextContents()).toEqual(['Is Paracosm free?']);
 
-        // The closing band, before Privacy: its words, its one filled key and the install field, then who builds it.
+        // The closing band: its words, its one filled key and the install field, then who builds it.
         const band = page.locator('section.banner');
         await expect(band.locator('h2').first()).toHaveText(CLOSING.heading);
         await expect(band.getByText(CLOSING.paragraph, { exact: true })).toBeVisible();
@@ -266,9 +272,10 @@ for (const viewport of VIEWPORTS) {
         await expect(band.getByText(CLOSING.builder, { exact: true })).toBeVisible();
         await expect(band.getByText(CLOSING.teachers, { exact: true })).toBeVisible();
 
-        // The foot: four groups.
-        expect(await page.locator('footer .ft-group h2').allTextContents()).toEqual(['Product', 'Developers', 'About', 'Frame.dev', 'Legal']);
-        await expect(page.locator('footer .ft-copy')).toHaveText('PARACOSM · Apache-2.0 · Frame.dev');
+        // The foot: one list of links and one closing line, with no group headings.
+        await expect(page.locator('footer').getByRole('navigation', { name: 'Footer', exact: true }).getByRole('link')).toHaveText(FOOT_LINKS.map(link => link.label));
+        await expect(page.locator('footer h2, footer h3')).toHaveCount(0);
+        await expect(page.locator('footer .ft-copy')).toHaveText(FOOT_LINE);
 
         expect(errors).toEqual([]);
       } finally {
@@ -284,8 +291,11 @@ for (const viewport of VIEWPORTS) {
         for (const part of parts) {
           const measured = await measureText(page, part);
           expect(measured.length, 'the part has words to measure').toBeGreaterThan(0);
-          expect(measured.some(m => m.role === 'body'), 'the part marks its body text').toBe(true);
-          expect(measured.some(m => m.role === 'heading'), 'the part marks its headings').toBe(true);
+          // The foot's words are links and labels, held at 15 px: it marks no body text and no heading.
+          if (await part.evaluate(el => el.tagName !== 'FOOTER')) {
+            expect(measured.some(m => m.role === 'body'), 'the part marks its body text').toBe(true);
+            expect(measured.some(m => m.role === 'heading'), 'the part marks its headings').toBe(true);
+          }
           // The filled key's label is the page's named exception, as on the first screen.
           const under = failures(measured).filter(word => !/lp-key/.test(word.selector));
           expect(under.map(saidOf), `words under their floors at ${viewport.width} px, ${look}`).toEqual([]);
@@ -522,6 +532,16 @@ test('every link, code sample, caption and fact heading of master’s sections i
       const now = RENAMED[heading] ?? heading;
       expect(text.includes(words(now)), `master's heading "${heading}" stands on the page as "${now}"`).toBe(true);
     }
+    // The blog is in the header's More menu, which holds its links once opened.
+    await page.locator('.sh-bar .sh-more').click();
+    await expect(page.locator(`#sh-menu a[href="${BLOG_IN_MORE}"]`), 'the blog is in More').toHaveCount(1);
+    await page.keyboard.press('Escape');
+    // The links that left with the Privacy text and the old foot are served by the pages that hold them now.
+    for (const { href, on } of MOVED_LINKS) {
+      const moved = await page.request.get(BASE + on);
+      expect(moved.status(), `${on} answers`).toBe(200);
+      expect(await moved.text(), `${on} serves ${href}`).toContain(`href="${href}"`);
+    }
     expect(errors).toEqual([]);
   } finally {
     await close();
@@ -613,59 +633,130 @@ test('on a phone one key names the open example and opens a one-column list of a
   }
 });
 
-test('the captioned demo opens on request and returns focus after closing', async ({ browser }) => {
-  const { page, close } = await open(browser, 'light', { viewport: { width: 390, height: 844 } });
-  const openDemo = page.getByRole('button', { name: 'Watch the 59-second demo', exact: true });
-  const dialog = page.getByRole('dialog', { name: 'Paracosm demo', exact: true });
-  const video = dialog.locator('video');
-  try {
-    await expect(dialog).toBeHidden();
-    await expect(page.locator('#lp-demo-dialog video')).toHaveCount(0);
-    await openDemo.click();
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole('button', { name: 'Close demo', exact: true })).toBeFocused();
-    await expect(video).toHaveAttribute('src', '/demo/calm-2026-12-03.mp4');
-    await expect(video).toHaveAttribute('poster', '/demo/calm-2026-12-03-poster.jpg');
-    await expect(video).toHaveAttribute('preload', 'none');
-    await expect(video).toHaveJSProperty('controls', true);
-    await expect(video).toHaveJSProperty('autoplay', false);
-    await expect(video).toHaveJSProperty('paused', true);
-    const captions = video.locator('track[kind="captions"]');
-    await expect(captions).toHaveAttribute('src', '/demo/calm-2026-12-03.vtt');
-    await expect(captions).toHaveJSProperty('default', false);
-    await expect(video.locator('track[kind="chapters"]')).toHaveAttribute('src', '/demo/calm-2026-12-03-chapters.vtt');
-    const bounds = await dialog.evaluate(el => ({
-      width: el.getBoundingClientRect().width,
-      overflow: el.scrollWidth - el.clientWidth,
-    }));
-    expect(bounds).toEqual({ width: 390, overflow: 0 });
-    await dialog.getByRole('button', { name: 'Close demo', exact: true }).click();
-    await expect(dialog).toBeHidden();
-    await expect(openDemo).toBeFocused();
-    await openDemo.click();
-    await expect(dialog).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(dialog).toBeHidden();
-    await expect(openDemo).toBeFocused();
-  } finally {
-    await close();
-  }
-});
+/** The demo's files, as the page names them. */
+const DEMO = {
+  video: '/demo/calm-2026-12-03.mp4',
+  poster: '/demo/calm-2026-12-03-poster.jpg',
+  captions: '/demo/calm-2026-12-03.vtt',
+  chapters: '/demo/calm-2026-12-03-chapters.vtt',
+} as const;
+/**
+ * A three-second VP8 clip the test browser can decode. Playwright's Chromium
+ * build has no H.264 decoder, so where the browser cannot play the demo's own
+ * file the play check serves this clip at the video's address; the demo's own
+ * file is read from the server by request in the test after it. Made with:
+ * ffmpeg -f lavfi -i testsrc2=duration=3:size=320x180:rate=10 -c:v libvpx -b:v 40k -g 10 -an demo-stand-in.webm
+ */
+const STAND_IN = readFileSync(path.join(ROOT, 'tests-e2e/fixtures/demo-stand-in.webm'));
 
-test('the demo key opens the video directly when native dialogs are unavailable', async ({ browser }) => {
-  const { page, close } = await open(browser, 'light', {
-    init: () => Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { value: undefined }),
+for (const viewport of VIEWPORTS) {
+  test(`the demo video stands in the page with its poster and plays in place on one press at ${viewport.width} px`, async ({ browser }) => {
+    const context = await browser.newContext({ baseURL: BASE, viewport, reducedMotion: 'reduce' });
+    try {
+      const page = await context.newPage();
+      const errors: string[] = [];
+      page.on('pageerror', error => errors.push(error.message));
+      const posterAnswers: number[] = [];
+      page.on('response', (response) => {
+        if (new URL(response.url()).pathname === DEMO.poster) posterAnswers.push(response.status());
+      });
+      // The browser's own H.264 support decides which bytes the play check reads.
+      await page.goto('/about');
+      const playsMp4 = await page.evaluate(() => document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"') !== '');
+      if (!playsMp4) await context.route(`**${DEMO.video}`, route => route.fulfill({ status: 200, contentType: 'video/webm', body: STAND_IN }));
+
+      await page.goto('/');
+      await page.evaluate(() => document.fonts.ready);
+      const way = section(page, 'get-started').locator('.lp-way').first();
+      await expect(way.locator('h3')).toHaveText('In your browser');
+      const video = way.locator('video');
+
+      // Without any press: the video is in the page, in the first way, with its poster, its controls and its tracks.
+      await expect(page.locator('video')).toHaveCount(1);
+      await expect(video).toBeVisible();
+      await expect(video).toHaveAttribute('src', DEMO.video);
+      await expect(video).toHaveAttribute('poster', DEMO.poster);
+      await expect(video).toHaveAttribute('preload', 'metadata');
+      await expect(video).toHaveAttribute('width', '1280');
+      await expect(video).toHaveAttribute('height', '720');
+      await expect(video).toHaveJSProperty('controls', true);
+      await expect(video).toHaveJSProperty('playsInline', true);
+      await expect(video).toHaveJSProperty('autoplay', false);
+      await expect(video).toHaveJSProperty('paused', true);
+      expect(await video.evaluate((el: HTMLVideoElement) => el.currentTime), 'the video rests at its start').toBe(0);
+      const captions = video.locator('track[kind="captions"]');
+      await expect(captions).toHaveAttribute('src', DEMO.captions);
+      await expect(captions).toHaveAttribute('srclang', 'en');
+      await expect(captions).toHaveJSProperty('default', false);
+      await expect(video.locator('track[kind="chapters"]')).toHaveAttribute('src', DEMO.chapters);
+
+      // No key opens it and no dialog holds it.
+      await expect(page.getByRole('button', { name: /^Watch the .+ demo$/ })).toHaveCount(0);
+      await expect(page.locator('dialog, template, #lp-demo-dialog, #lp-demo-open')).toHaveCount(0);
+
+      // It stands at its column's full width, 16 by 9, inside the window, with nothing moved by its loading.
+      await video.scrollIntoViewIfNeeded();
+      const [box, column] = await Promise.all([video.boundingBox(), way.boundingBox()]);
+      expect(Math.abs(box!.width - column!.width), `the video is as wide as its column at ${viewport.width} px`).toBeLessThanOrEqual(1);
+      expect(Math.abs(box!.width / box!.height - 16 / 9), 'the video keeps 16 by 9').toBeLessThan(0.02);
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
+
+      // Its poster shows before play: the picture the attribute names is served and decodes, and nothing has played.
+      await expect.poll(() => posterAnswers.some(status => status === 200), { message: 'the page asked for the poster and got it' }).toBe(true);
+      const poster = await video.evaluate(async (el: HTMLVideoElement) => {
+        const picture = new Image();
+        picture.src = el.poster;
+        await picture.decode();
+        return { width: picture.naturalWidth, height: picture.naturalHeight, shown: el.poster !== '' && el.paused && el.currentTime === 0 && el.played.length === 0 };
+      });
+      expect(poster.width, 'the poster is a picture').toBeGreaterThan(0);
+      expect(Math.abs(poster.width / poster.height - 16 / 9), 'the poster fills the video\'s box').toBeLessThan(0.02);
+      expect(poster.shown, 'the poster stands in the box before play').toBe(true);
+      // preload="metadata" gives it its length before any press.
+      await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.readyState >= 1 && Number.isFinite(el.duration) && el.duration > 0), {
+        message: 'the video knows its length before any press', timeout: 15_000,
+      }).toBe(true);
+      const boxBefore = (await video.boundingBox())!;
+
+      // One press on play: it plays where it stands.
+      await video.click();
+      await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.currentTime), { message: 'one press advances the video', timeout: 15_000 }).toBeGreaterThan(0.2);
+      expect(await video.evaluate((el: HTMLVideoElement) => el.error?.code ?? 0), 'the video plays without an error').toBe(0);
+      expect(await video.evaluate((el: HTMLVideoElement) => el.played.length), 'the press played it').toBeGreaterThan(0);
+      await expect(page.locator('dialog')).toHaveCount(0);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      expect(await page.evaluate(() => document.fullscreenElement === null && document.pictureInPictureElement === null), 'it plays in the page, not in fullscreen or a floating window').toBe(true);
+      await expect(page).toHaveURL(BASE + '/');
+      const boxAfter = (await video.boundingBox())!;
+      expect({ width: boxAfter.width, height: boxAfter.height }, 'playing moves nothing').toEqual({ width: boxBefore.width, height: boxBefore.height });
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+    }
   });
-  const video = '/demo/calm-2026-12-03.mp4';
-  try {
-    await page.route(`**${video}`, route => route.fulfill({ status: 204 }));
-    const [request] = await Promise.all([
-      page.waitForRequest(request => new URL(request.url()).pathname === video),
-      page.getByRole('button', { name: 'Watch the 59-second demo', exact: true }).click(),
-    ]);
-    expect(request.isNavigationRequest()).toBe(true);
-  } finally {
-    await close();
+}
+
+test('the server sends the demo video in ranges, its poster and its two text tracks', async ({ request }) => {
+  const part = await request.get(BASE + DEMO.video, { headers: { Range: 'bytes=0-1023' } });
+  expect(part.status(), 'a range of the demo video answers 206').toBe(206);
+  expect(part.headers()['content-type']).toBe('video/mp4');
+  expect(part.headers()['accept-ranges']).toBe('bytes');
+  const range = part.headers()['content-range'] ?? '';
+  expect(range, 'the answer names the range and the whole length').toMatch(/^bytes 0-1023\/\d+$/);
+  expect(Number(range.split('/')[1]), 'the video has a length').toBeGreaterThan(100_000);
+  const first = await part.body();
+  expect(first.length).toBe(1024);
+  // An MP4 names its type in its first box, and the metadata comes before the pictures (faststart), so preload="metadata" reads only the start.
+  expect(first.toString('latin1', 4, 8), 'the file is an MP4').toBe('ftyp');
+  const poster = await request.get(BASE + DEMO.poster);
+  expect(poster.status()).toBe(200);
+  expect(poster.headers()['content-type']).toBe('image/jpeg');
+  for (const track of [DEMO.captions, DEMO.chapters]) {
+    const res = await request.get(BASE + track);
+    expect(res.status(), `${track} is served`).toBe(200);
+    expect(res.headers()['content-type']).toMatch(/^text\/vtt/);
+    expect(await res.text()).toMatch(/^WEBVTT/);
   }
 });
 
@@ -675,8 +766,10 @@ test('every row of keys below the first screen is one row holding more than one 
     try {
       await page.locator('details#compare').evaluate((fold: HTMLDetailsElement) => { fold.open = true; });
       // From 768 px the three references stand as a short list in their column, and the examples' tabs take one row.
-      // The "In your browser" row (its key and its npm link) is one row at every width.
-      await expect(page.locator('.lp-way-row').getByRole('button', { name: 'Watch the 59-second demo', exact: true })).toBeVisible();
+      // The "In your browser" row (its key and its npm link) is one row at every width; the demo video stands above it, in the page.
+      await expect(page.locator('.lp-way-row').getByRole('link', { name: 'Open the live demo', exact: true })).toBeVisible();
+      await expect(page.locator('.lp-way-row').getByRole('link', { name: 'View on npm', exact: true })).toBeVisible();
+      await expect(page.locator('.lp-way-row button')).toHaveCount(0);
       const rows = [...(width < 768 ? ['.lp-refs', '.lp-tabkey-row', '.lp-compare-keys'] : ['.lp-tabs']), '.lp-way-row'];
       for (const selector of rows) {
         const row = page.locator(selector).first();
@@ -801,29 +894,16 @@ test('the foot\u2019s Analytics choices reads at 15 px or more and 7:1 or more i
 
 for (const viewport of [{ width: 320, height: 844 }, ...VIEWPORTS, { width: 768, height: 900 }]) {
   for (const look of LOOKS) {
-    test(`the foot is compact and carries Frame.dev's social keys at ${viewport.width} px in the ${look} look`, async ({ browser }) => {
+    test(`the foot is the one short foot, with Analytics choices and Frame.dev's social keys, at ${viewport.width} px in the ${look} look`, async ({ browser }) => {
       // The hosted demo's page, whose foot also shows Analytics choices.
       const { page, errors, close } = await open(browser, look, { base: HOSTED, viewport, reducedMotion: 'reduce', route: VENDOR_HOSTS });
       try {
         await expect(page.getByRole('contentinfo').getByRole('button', { name: 'Analytics choices', exact: true })).toBeVisible();
-        const legal = page.getByRole('heading', { name: 'Legal', exact: true }).locator('..');
-        const boxes = await legal.locator('a:visible, button:visible').evaluateAll(controls =>
-          controls.map(control => {
-            const box = control.getBoundingClientRect();
-            return { name: control.textContent?.trim(), top: box.top };
-          }));
-        expect(boxes.map(box => box.name)).toEqual(['Privacy', 'Terms', 'Analytics choices']);
-        expect(Math.max(...boxes.map(box => box.top)) - Math.min(...boxes.map(box => box.top))).toBeLessThanOrEqual(1);
-        if (viewport.width === 1440) {
-          const product = page.getByRole('heading', { name: 'Product', exact: true }).locator('..');
-          const links = product.getByRole('link');
-          await expect(links).toHaveText(['Demo', 'How it works', 'World models', 'Features', 'Compare agent frameworks']);
-          const features = await links.nth(3).boundingBox();
-          const compare = await links.nth(4).boundingBox();
-          expect(Math.abs(features!.y - compare!.y), 'the two Product links share the second row').toBeLessThanOrEqual(1);
-        }
-        await expectCompactFoot(page, viewport.width, `the landing page in the ${look} look`);
-        if (viewport.width >= 768) await expectFootTargets(page, 'fine', `the landing page at ${viewport.width} px in the ${look} look`);
+        await expectShortFoot(page, viewport.width, `the landing page in the ${look} look`, { choices: true });
+        // Privacy, Terms and Analytics choices end the list, in that order, and the legal links are pages.
+        const last = await page.getByRole('contentinfo').getByRole('navigation', { name: 'Footer', exact: true }).locator('a:visible, button:visible')
+          .evaluateAll(controls => controls.slice(-3).map(control => `${control.textContent?.trim()} ${control.getAttribute('href') ?? ''}`.trim()));
+        expect(last).toEqual(['Privacy /privacy', 'Terms /terms', 'Analytics choices']);
         expect(errors).toEqual([]);
       } finally {
         await close();
@@ -883,7 +963,7 @@ test('under reduced motion nothing below the first screen moves', async ({ brows
     await section(page, 'use-cases').locator('summary').nth(3).click();
     const moving = await page.evaluate(() => document.getAnimations()
       .map(animation => (animation.effect as KeyframeEffect | null)?.target as Element | null)
-      // The rebuilt sections, the closing band and the foot; Privacy and Terms keep their own reveal.
+      // The rebuilt sections, the closing band and the foot.
       .filter((target): target is Element => !!target && !!target.closest('.lp-sec, .banner, footer'))
       .map(target => target.className || target.tagName));
     expect(moving, 'animations running below the first screen').toEqual([]);
