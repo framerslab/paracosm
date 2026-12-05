@@ -118,3 +118,53 @@ test('a run that names its scenario has to be judged, the page\'s own run and an
   assert.equal(opensRunToJudge('{ not json', null), false);
   assert.equal(opensRunToJudge(undefined, null), false);
 });
+
+/** A clock the hold's time limit runs on: `fire()` runs the scheduled release. */
+function fakeClock() {
+  const timers = new Map<number, { run: () => void; ms: number }>();
+  let next = 1;
+  return {
+    schedule: (run: () => void, ms: number) => {
+      const id = next++;
+      timers.set(id, { run, ms });
+      return id;
+    },
+    cancel: (id: unknown) => { timers.delete(id as number); },
+    pending: () => [...timers.values()].map(timer => timer.ms),
+    fire: () => {
+      const due = [...timers.values()];
+      timers.clear();
+      for (const timer of due) timer.run();
+    },
+  };
+}
+
+test('frames that wait longer than the time limit run, so a scenario that never answers does not keep the run off the page', () => {
+  const clock = fakeClock();
+  const hold = createFeedHold({ limitMs: 8_000, schedule: clock.schedule, cancel: clock.cancel });
+  const seen: string[] = [];
+  hold.start();
+  assert.deepEqual(clock.pending(), [8_000], 'the limit starts with the hold');
+  hold.take(frame(seen, 'active_scenario'));
+  hold.take(frame(seen, 'replay_done'));
+  assert.deepEqual(seen, []);
+
+  clock.fire();
+  assert.deepEqual(seen, ['active_scenario', 'replay_done']);
+  assert.equal(hold.holding, false);
+  hold.take(frame(seen, 'sim'));
+  assert.equal(seen.at(-1), 'sim', 'a frame after the limit runs as it arrives');
+});
+
+test('a release or a drop ends the time limit, and a second start does not add one', () => {
+  const clock = fakeClock();
+  const hold = createFeedHold({ limitMs: 8_000, schedule: clock.schedule, cancel: clock.cancel });
+  hold.start();
+  hold.start();
+  assert.equal(clock.pending().length, 1);
+  hold.release();
+  assert.deepEqual(clock.pending(), []);
+  hold.start();
+  hold.drop();
+  assert.deepEqual(clock.pending(), []);
+});
