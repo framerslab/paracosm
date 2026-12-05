@@ -127,7 +127,7 @@
  * - The fictional note stands under the leaders' heading row, the AI note
  *   above Start's notice, and the foot ends the page: the site's links in one
  *   row, Analytics choices and the licence line. No age line on any screen:
- *   the age terms sit in the landing's Terms section. The idle tab shows no status, dollar figure or token count.
+ *   the age terms sit on the Terms page. The idle tab shows no status, dollar figure or token count.
  *
  * - Every word and glyph meets its figure, every row stays one row, and the
  *   automated check finds no WCAG 2.2 A or AA failure.
@@ -142,8 +142,8 @@
  *   zoom does, in a 320 px window) nothing is cut and nothing scrolls
  *   sideways: the scenario line's sentences and figures wrap, the figures in
  *   one column; Start holds both of its lines; the dropdown and its prompt
- *   hold their lines; the notes wrap; and the foot's row holds Privacy and a
- *   More links key, whose menu holds Docs, GitHub and npm.
+ *   hold their lines; the notes wrap; and the foot's links stand one under
+ *   another, each on its own line.
  * - The pictures of the pull request: the whole Run tab at 390 and 1,440 px
  *   in both looks, ready, with no free run left and on the visitor's own key
  *   at 24, the How it works card, and Watch on the stub pair.
@@ -157,6 +157,7 @@ import { test, expect, type Browser, type BrowserContext, type Locator, type Pag
 import { openTab } from '../support/frame.js';
 import { FIRST_SCREEN, axeFindings, measureReadability, rowsOnOneRow } from '../support/first-screen-measure.js';
 import { spacingFaults } from '../support/readability.js';
+import { FOOT_LINE, FOOT_LINKS, expectShortFoot } from '../support/site-foot.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The hosted demo server lives on a local port of its own.');
 
@@ -3947,7 +3948,6 @@ const OFFLINE_ROW = 'You are offline. Choose it again when you are back online.'
 const NOTE_FICTIONAL = 'Leaders are fictional characters.';
 const NOTE_AI = 'The leaders are AI agents. Everything they say is written by a language model and can be wrong.';
 const NOTE_ADULTS = "Under 18? You need a parent's or guardian's permission to use this. Not for children under 13.";
-const LICENCE = 'Paracosm · Apache-2.0 · Frame.dev';
 const HELD = 'You have a draft brief in Make or choose a scenario. Compile it, or clear it to start Mars Genesis.';
 const FOOT = '[data-testid="page-foot"]';
 /** 200 characters and more of a scenario brief, the least the paste form takes. */
@@ -4561,7 +4561,7 @@ screenTest('the brief compiler is separate from the free run allowance', async (
 screenTest('feature 13: the notes and the foot', async ({ page }) => {
   test.setTimeout(300_000);
   const foot = page.locator(FOOT);
-  const links = foot.getByRole('navigation', { name: 'Site links', exact: true }).getByRole('link');
+  const links = foot.getByRole('navigation', { name: 'Footer', exact: true }).getByRole('link');
 
   // Feature 13, QA steps 1, 2, 3, 11 and 13.
   for (const size of [PHONE, WIDE]) {
@@ -4577,7 +4577,7 @@ screenTest('feature 13: the notes and the foot', async ({ page }) => {
         expect(fictionalBox.y).toBeGreaterThanOrEqual(sizeRow.y + sizeRow.height - 1);
         expect(fictionalBox.y + fictionalBox.height).toBeLessThanOrEqual(leaders.y + 1);
 
-        // The AI note alone above Start's notice: the age terms sit in the landing's Terms section, never on the app's screens.
+        // The AI note alone above Start's notice: the age terms sit on the Terms page, never on the app's screens.
         const notes = root.getByTestId('first-screen-notes');
         const ai = notes.getByTestId('note-ai');
         const adults = notes.getByTestId('note-adults');
@@ -4605,18 +4605,18 @@ screenTest('feature 13: the notes and the foot', async ({ page }) => {
         await expect(root.locator('img')).toHaveCount(0);
         await expect(foot.locator('img, canvas')).toHaveCount(0);
 
-        // The foot ends the page and scrolls with it.
+        // The foot ends the page and scrolls with it: the one short foot of every page of the site,
+        // with the same links in the same order, and the page's Analytics choices as its last item.
         await expect(foot).toHaveRole('contentinfo');
         await expect(foot.getByTestId('foot-adults')).toHaveCount(0);
         await expect(foot).not.toContainText(NOTE_ADULTS);
-        await expect(links).toHaveText(['Docs', 'GitHub', 'npm', 'Privacy']);
-        await expect(links.nth(0)).toHaveAttribute('href', '/docs');
-        await expect(links.nth(1)).toHaveAttribute('href', 'https://github.com/framerslab/paracosm');
-        await expect(links.nth(2)).toHaveAttribute('href', 'https://www.npmjs.com/package/paracosm');
-        await expect(links.nth(3)).toHaveAttribute('href', '/#privacy');
+        await expectShortFoot(page, size.width, `the Run tab at ${size.width} px in the ${look} look`, { choices: true });
+        await expect(links).toHaveText(FOOT_LINKS.map(link => link.label));
+        await expect(links.filter({ hasText: 'Privacy' })).toHaveAttribute('href', '/privacy');
+        await expect(links.filter({ hasText: 'Terms' })).toHaveAttribute('href', '/terms');
         const choices = foot.getByRole('button', { name: 'Analytics choices', exact: true });
         await expect(choices).toBeVisible();
-        await expect(foot.getByTestId('foot-licence')).toHaveText(LICENCE);
+        await expect(foot.locator('.ft-copy')).toHaveText(FOOT_LINE);
         expect(await foot.evaluate((el) => getComputedStyle(el).position)).not.toBe('fixed');
         expect(await page.getByRole('contentinfo').count(), 'the page has one foot on the Run tab').toBe(1);
         for (const part of [...await links.all(), choices]) {
@@ -4625,7 +4625,7 @@ screenTest('feature 13: the notes and the foot', async ({ page }) => {
           expect(area.height).toBeGreaterThanOrEqual(44);
           expect(area.width).toBeGreaterThanOrEqual(44);
         }
-        expect((await styleOf(foot.getByTestId('foot-licence'))).size).toBe(15);
+        expect((await styleOf(foot.locator('.ft-copy'))).size).toBe(15);
         expect(await measureReadability(page, FOOT)).toEqual([]);
         expect(await axeFindings(page, FOOT)).toEqual([]);
         await foot.scrollIntoViewIfNeeded();
@@ -4634,37 +4634,12 @@ screenTest('feature 13: the notes and the foot', async ({ page }) => {
     }
   }
 
-  // Feature 13, QA steps 6, 7 and 14: the links stay one row; two columns at 600 px; one row from 1,100 px.
+  // Feature 13, QA steps 6, 7 and 14: the foot's links stand in two columns under 900 px and on one line from it.
   for (const look of LOOKS) {
     for (const width of [320, 360, 390, 430, 480, 600, 768, 1100, 1440]) {
       await test.step(`the foot at ${width} in the ${look} look`, async () => {
         const root = await openReadyAt(page, '/sim', sizeAt(width), look);
-        const boxes = await Promise.all((await links.all()).map((link) => box(link)));
-        expect(boxes).toHaveLength(4);
-        for (const [i, link] of boxes.entries()) {
-          expect(Math.abs(link.y - boxes[0].y), 'the links stand on one row').toBeLessThanOrEqual(2);
-          if (i > 0) expect(link.x - (boxes[i - 1].x + boxes[i - 1].width), 'with 8 px or more between them').toBeGreaterThanOrEqual(8);
-        }
-        const [nav, choices, licence] = await Promise.all([
-          box(foot.getByRole('navigation', { name: 'Site links', exact: true })),
-          box(foot.getByRole('button', { name: 'Analytics choices', exact: true })),
-          box(foot.getByTestId('foot-licence')),
-        ]);
-        if (width >= 1100) {
-          // One row: the links, Analytics choices, then the licence line at the right.
-          expect(choices.x).toBeGreaterThanOrEqual(nav.x + nav.width - 1);
-          expect(licence.x).toBeGreaterThanOrEqual(choices.x + choices.width - 1);
-          expect(licence.y, 'the licence line shares the row').toBeLessThan(nav.y + nav.height);
-          expect(licence.y + licence.height).toBeGreaterThan(nav.y);
-        } else if (width >= 600) {
-          // Two columns: the links and Analytics choices at the left, the licence line at the right.
-          expect(choices.y).toBeGreaterThanOrEqual(nav.y + nav.height - 1);
-          expect(licence.x).toBeGreaterThanOrEqual(Math.max(nav.x + nav.width, choices.x + choices.width) - 1);
-        } else {
-          // Stacked: the links, then Analytics choices, then the licence line.
-          expect(choices.y).toBeGreaterThanOrEqual(nav.y + nav.height - 1);
-          expect(licence.y).toBeGreaterThanOrEqual(choices.y + choices.height - 1);
-        }
+        await expectShortFoot(page, width, `the Run tab at ${width} px in the ${look} look`, { choices: true });
         await expectNoSidewaysScroll(page, root);
         expect(await foot.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'the foot does not scroll sideways').toBe(true);
       });
@@ -4699,12 +4674,14 @@ screenTest('feature 13: the notes and the foot', async ({ page }) => {
     await expect(bar).toBeHidden();
   });
 
-  // Feature 13, QA step 5: Privacy lands on the landing page's section of that name.
-  await test.step('Privacy opens the landing page’s privacy section, 1440 in the dark look', async () => {
-    await openReadyAt(page, '/sim', WIDE, 'dark');
-    await links.filter({ hasText: 'Privacy' }).click();
-    await expect(page).toHaveURL(/\/#privacy$/);
-    await expect(page.locator('#privacy')).toBeVisible();
+  // Feature 13, QA step 5: Privacy and Terms each open their own page.
+  await test.step('Privacy and Terms open their pages, 1440 in the dark look', async () => {
+    for (const [name, path] of [['Privacy', '/privacy'], ['Terms', '/terms']] as const) {
+      await openReadyAt(page, '/sim', WIDE, 'dark');
+      await links.filter({ hasText: name }).click();
+      await expect(page).toHaveURL(SERVER + path);
+      await expect(page.locator('h1')).toHaveText(name);
+    }
   });
 });
 
@@ -4801,7 +4778,9 @@ const TYPE_SIZES = ['--font-3xs', '--font-2xs', '--font-xs', '--font-sm', '--fon
  * Sets the page's text to 200 per cent, as a browser's text-only zoom does:
  * every type size twice the size it computes to at this width, with the
  * window and every other length as they were. Every size on the first
- * screen and its foot is one of these tokens, so every word of them grows.
+ * screen is one of these tokens, so every word of it grows. The foot is the
+ * site's one foot, set in its own sizes (assets/site-header.css), which
+ * doubleFootText doubles.
  */
 async function doubleText(page: Page): Promise<void> {
   await page.evaluate((names) => {
@@ -4819,6 +4798,18 @@ async function doubleText(page: Page): Promise<void> {
   await page.evaluate(() => document.fonts.ready.then(() => new Promise<void>((resolve) => {
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
   })));
+}
+
+/** Sets every word of the page's foot to twice its size, each size read before any is set. */
+async function doubleFootText(page: Page): Promise<void> {
+  await page.getByTestId('page-foot').evaluate((foot) => {
+    const sized = [foot, ...Array.from(foot.querySelectorAll<HTMLElement>('*'))]
+      .map(el => ({ el: el as HTMLElement, px: parseFloat(getComputedStyle(el).fontSize) }));
+    for (const { el, px } of sized) if (Number.isFinite(px)) el.style.setProperty('font-size', `${px * 2}px`, 'important');
+  });
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+  }));
 }
 
 /**
@@ -5042,17 +5033,16 @@ screenTest('200 per cent text: the scenario line, Start, the scenario dropdown a
     await picture(page, 'run-scenario-dropdown-200-per-cent-320-light');
   });
 
-  // Feature 13, QA step 10: the notes wrap; the foot's row holds Privacy and
-  // More links on one line, with Docs, GitHub and npm in that key's menu.
+  // Feature 13, QA step 10: the notes wrap; the foot's links stand one under
+  // another, each whole on its own line, with no word cut.
   for (const look of LOOKS) {
     await test.step(`the notes and the foot, 320 in the ${look} look`, async () => {
       const root = await openReadyAt(page, '/sim', DOUBLE, look);
       const foot = page.getByTestId('page-foot');
-      const nav = foot.getByRole('navigation', { name: 'Site links', exact: true });
-      const more = nav.getByRole('button', { name: 'More links', exact: true });
-      // At 100 per cent text the four links fit one row and there is no More links key.
-      await expect(nav.getByRole('link')).toHaveText(['Docs', 'GitHub', 'npm', 'Privacy']);
-      await expect(more).toHaveCount(0);
+      const nav = foot.getByRole('navigation', { name: 'Footer', exact: true });
+      // At 100 per cent text the links stand in two columns.
+      await expect(nav.getByRole('link')).toHaveText(FOOT_LINKS.map(link => link.label));
+      await expectShortFoot(page, 320, `the Run tab at 320 px in the ${look} look`, { choices: true });
 
       await doubleText(page);
       const notes = root.getByTestId('first-screen-notes');
@@ -5061,38 +5051,25 @@ screenTest('200 per cent text: the scenario line, Start, the scenario dropdown a
       expect.soft(noteFaults.cut, 'no word of the notes is cut').toEqual([]);
       expect.soft(noteFaults.overlaps, 'no note stands over another').toEqual([]);
 
+      await doubleFootText(page);
       await foot.scrollIntoViewIfNeeded();
-      await expect(more).toBeVisible();
-      await expect(more).toHaveAttribute('aria-haspopup', 'menu');
-      await expect(more).toHaveAttribute('aria-expanded', 'false');
-      await expect(nav.getByRole('link').filter({ visible: true })).toHaveText(['Privacy']);
-      const [privacy, key] = await Promise.all([box(nav.getByRole('link', { name: 'Privacy', exact: true })), box(more)]);
-      expect.soft(Math.abs(privacy.y + privacy.height / 2 - (key.y + key.height / 2)), 'Privacy and More links stand on one line').toBeLessThanOrEqual(2);
-      expect.soft(key.height).toBeGreaterThanOrEqual(44);
-      expect.soft(key.width).toBeGreaterThanOrEqual(96);
+      expect.soft(await nav.getByRole('link').first().evaluate(el => parseFloat(getComputedStyle(el).fontSize)), 'the foot reads at twice its size').toBe(30);
+      // At twice the size a label no longer fits half the row, so the links take one column.
+      const controls = await Promise.all((await nav.locator('a, button:not([hidden])').all()).map((control) => box(control)));
+      expect.soft(controls.length, 'every link and Analytics choices shows').toBe(FOOT_LINKS.length + 1);
+      for (const [i, control] of controls.entries()) {
+        expect.soft(Math.abs(control.x - controls[0].x), 'the links share one left edge').toBeLessThanOrEqual(1);
+        if (i > 0) expect.soft(control.y, 'each link stands under the one before it').toBeGreaterThanOrEqual(controls[i - 1].y + controls[i - 1].height - 1);
+        expect.soft(control.height).toBeGreaterThanOrEqual(44);
+      }
+      for (const link of await nav.getByRole('link').all()) {
+        expect.soft(await lineCount(link), 'each link reads on one line').toBe(1);
+      }
       const footFaults = await spacingFaults(foot);
       expect.soft(footFaults.cut, 'no word of the foot is cut').toEqual([]);
       expect.soft(footFaults.overlaps, 'no word of the foot stands over another').toEqual([]);
       await expectSoftNoSideways(page, root, `at 200 per cent text in the ${look} look`);
       await picture(page, `page-foot-200-per-cent-320-${look}`);
-
-      // The key opens a menu of the three links it holds, and Escape closes it with focus back on the key.
-      await more.click();
-      await expect(more).toHaveAttribute('aria-expanded', 'true');
-      const menu = foot.getByRole('menu');
-      await expect(menu).toBeVisible();
-      const items = menu.getByRole('menuitem');
-      await expect(items).toHaveText(['Docs', 'GitHub', 'npm']);
-      await expect(items.nth(0)).toHaveAttribute('href', '/docs');
-      await expect(items.nth(1)).toHaveAttribute('href', 'https://github.com/framerslab/paracosm');
-      await expect(items.nth(2)).toHaveAttribute('href', 'https://www.npmjs.com/package/paracosm');
-      await expect(items.nth(0)).toBeFocused();
-      expect.soft((await spacingFaults(menu)).cut, 'no word of the menu is cut').toEqual([]);
-      await picture(page, `page-foot-more-links-200-per-cent-320-${look}`);
-      await page.keyboard.press('Escape');
-      await expect(menu).toHaveCount(0);
-      await expect(more).toHaveAttribute('aria-expanded', 'false');
-      await expect(more).toBeFocused();
     });
   }
 });
@@ -5246,9 +5223,9 @@ screenTest('feature 13: the foot ends the Run tab while a pasted scenario is wri
     const foot = page.locator(FOOT);
     await expect(foot).toBeVisible();
     await expect(foot).toHaveRole('contentinfo');
-    await expect(foot.getByRole('navigation', { name: 'Site links', exact: true }).getByRole('link')).toHaveText(['Docs', 'GitHub', 'npm', 'Privacy']);
+    await expect(foot.getByRole('navigation', { name: 'Footer', exact: true }).getByRole('link')).toHaveText(FOOT_LINKS.map(link => link.label));
     await expect(foot.getByRole('button', { name: 'Analytics choices', exact: true })).toBeVisible();
-    await expect(foot.getByTestId('foot-licence')).toHaveText(LICENCE);
+    await expect(foot.locator('.ft-copy')).toHaveText(FOOT_LINE);
     await expect(page.getByRole('contentinfo').filter({ visible: true })).toHaveCount(1);
   } finally {
     held.open();
@@ -6019,8 +5996,9 @@ screenTest('served privacy explains tab keys and the server idle time', async ({
   expect(response.ok()).toBe(true);
   const { visitorKeyIdleMinutes: minutes } = await response.json();
   expect(minutes).toBeGreaterThan(0);
-  await page.goto('/#privacy');
-  const paragraphs = page.locator('#privacy p').filter({ hasText: 'If you add API keys' });
+  await page.goto('/privacy');
+  await expect(page.locator('h1')).toHaveText('Privacy');
+  const paragraphs = page.locator('main p').filter({ hasText: 'If you add API keys' });
   await expect(paragraphs).toHaveCount(1);
   await expect(paragraphs).toHaveText(`If you add API keys, we use them for the runs and chats you start. This tab keeps them until it closes or you select Forget my keys. Our server holds them in memory while in use and for up to ${minutes} minutes afterward, then drops them. Each key is sent only to the provider it belongs to.`);
 });

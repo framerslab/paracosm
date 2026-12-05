@@ -16,8 +16,9 @@
  * each vendor only under its purpose's yes. A privacy signal (the Sec-GPC
  * or DNT request header, navigator.globalPrivacyControl or
  * navigator.doNotTrack) turns
- * every purpose off, the count included, and shows no bar. The landing
- * page's privacy section (#privacy) names each purpose and its vendor.
+ * every purpose off, the count included, and shows no bar. The Privacy
+ * page (/privacy, src/server/legal-pages.ts) names each purpose and its
+ * vendor.
  *
  * The fonts every page uses are served from this site (assets/fonts/), so
  * no page asks a font service for anything.
@@ -38,6 +39,7 @@ import { isIP } from 'node:net';
 import { resolve } from 'node:path';
 import { checkedFirstScreenEvent, checkedRunEvent, countedPageOf, type FirstScreenEventName, type RunEventName } from '../analytics/first-screen-events.js';
 import { IpRateLimiter, type ClientIpHeader } from './rate-limiter.js';
+import { SITE_PAGE_PATHS } from './site-pages.js';
 
 /** The site the hosted demo counts under on the shared Plausible instance, analytics.manic.agency. */
 export const PLAUSIBLE_DOMAIN = 'paracosm.agentos.sh';
@@ -160,19 +162,22 @@ export type CountEvent = CountEventPage & (
 );
 
 const MAX_PATH_LENGTH = 512;
+/** The site's small pages, each counted under its own path: the paths src/server/site-pages.ts serves them at. */
+const SITE_PAGES: readonly string[] = Object.values(SITE_PAGE_PATHS);
 /** The shape of an API docs page's path; only a page that is built counts under its own path. */
 const DOCS_PAGE = /^\/docs\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*\.html$/;
 
 /**
  * The public page a path counts as, or null for a path that is no page of
  * the site: `/` (and `/index.html`), `/sim` for the dashboard (it answers
- * any path under `/sim`, whose rest is never sent), and an API docs page
- * under its own path when `isDocsPage` says the page is built.
+ * any path under `/sim`, whose rest is never sent), the About, FAQ,
+ * Contact, Privacy and Terms pages under their own paths, and an API docs
+ * page under its own path when `isDocsPage` says the page is built.
  */
 export function countedPage(pathname: string, isDocsPage: (path: string) => boolean = () => false): string | null {
   if (pathname === '/' || pathname === '/index.html') return '/';
   if (pathname === '/sim' || pathname.startsWith('/sim/')) return '/sim';
-  if (pathname === '/about' || pathname === '/faq' || pathname === '/contact') return pathname;
+  if (SITE_PAGES.includes(pathname)) return pathname;
   if (DOCS_PAGE.test(pathname) && !pathname.split('/').includes('..') && isDocsPage(pathname)) return pathname;
   return null;
 }

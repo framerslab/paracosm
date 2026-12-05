@@ -11,13 +11,12 @@ const NPM_DESCRIPTION_LIMIT = 255;
 
 /**
  * The one sentence npm, the README and llms.txt repeat word for word, so every source that
- * describes Paracosm says the same thing. Fork and replay need a run saved with snapshots,
- * so it says so rather than promising them for any run.
+ * describes Paracosm says the same thing, the GitHub description included. It opens with the
+ * search phrase and never promises fork or replay for any run.
  */
 const SUMMARY =
-  'Paracosm is an open-source (Apache-2.0) digital twin API from Frame.dev, built on AgentOS. ' +
-  'It runs a person, a team or a world through a what-if with and without the change from the same start, ' +
-  'and forks and replays runs saved with snapshots.';
+  'Digital twin API in TypeScript. Run what-ifs for people, teams and worlds with AI agents, ' +
+  'then fork and compare the futures.';
 
 const root = resolve(import.meta.dirname, '..', '..');
 

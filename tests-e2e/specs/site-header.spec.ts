@@ -2,7 +2,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { SERVERS } from '../support/frame.js';
 import { pressStart } from '../support/start-run.js';
-import { FOOT_SOCIALS } from '../support/site-foot.js';
+import { FOOT_LINE, FOOT_LINKS, FOOT_SOCIALS } from '../support/site-foot.js';
 
 const SITE = SERVERS.dashboard;
 const WIDTHS = [320, 360, 390, 430, 480, 768, 1440] as const;
@@ -156,21 +156,24 @@ test('the header and footer link to Paracosm, Frame.dev and AgentOS on every pag
             }
             await page.keyboard.press('Escape');
 
+            // The one short foot: the same links on every page, then one line naming Paracosm, Frame.dev and AgentOS.
             const foot = page.getByRole('contentinfo');
             await expect(foot).toHaveCount(1);
-            const about = foot.getByRole('heading', { name: 'About', exact: true }).locator('..');
-            for (const [name, href] of [
-              ['About', '/about'], ['FAQ', '/faq'], ['Contact', '/contact'], ['team@frame.dev', 'mailto:team@frame.dev'],
-            ]) {
-              await expect(about.getByRole('link', { name, exact: true })).toHaveAttribute('href', href);
+            const footNav = foot.getByRole('navigation', { name: 'Footer', exact: true });
+            await expect(footNav.getByRole('link')).toHaveText(FOOT_LINKS.map(link => link.label));
+            for (const { label, href } of FOOT_LINKS) {
+              await expect(footNav.getByRole('link', { name: label, exact: true })).toHaveAttribute('href', href);
             }
-            const builtOn = foot.getByRole('heading', { name: 'Built on AgentOS', exact: true }).locator('..');
-            await expect(builtOn.getByRole('link', { name: 'AgentOS', exact: true })).toHaveAttribute('href', 'https://agentos.sh');
-            const source = builtOn.getByRole('link', { name: 'AgentOS on GitHub', exact: true });
-            await expect(source).toHaveAttribute('href', 'https://github.com/framerslab/agentos');
-            expect(await source.evaluate(link => parseFloat(getComputedStyle(link).fontSize))).toBeGreaterThanOrEqual(15);
-            await expect(builtOn.locator('p')).toContainText('Paracosm');
-            await expect(foot.getByRole('link', { name: 'Blog', exact: true })).toHaveAttribute('href', 'https://agentos.sh/blog');
+            const line = foot.locator('.ft-copy');
+            await expect(line).toHaveText(FOOT_LINE);
+            await expect(line.getByRole('link', { name: 'Frame.dev', exact: true })).toHaveAttribute('href', 'https://frame.dev');
+            const builtOn = line.getByRole('link', { name: 'AgentOS', exact: true });
+            await expect(builtOn).toHaveAttribute('href', 'https://agentos.sh');
+            expect(await builtOn.evaluate(link => parseFloat(getComputedStyle(link).fontSize))).toBeGreaterThanOrEqual(15);
+            // The blog is in More, above; the foot holds no group headings and no email address.
+            await expect(foot.getByRole('link', { name: 'Blog', exact: true })).toHaveCount(0);
+            await expect(foot.getByRole('heading')).toHaveCount(0);
+            expect(await foot.locator('a[href^="mailto:"]').count()).toBe(0);
             const socials = foot.getByRole('list', { name: 'Frame.dev on social media' });
             await expect(socials.getByRole('link')).toHaveCount(FOOT_SOCIALS.length);
             for (const { name, href } of FOOT_SOCIALS) {
