@@ -77,7 +77,15 @@ const REQUIRED_FILES = [
   'assets/demo/calm-2026-12-03.vtt',
   'assets/demo/e2e-2026-12-03-chapters.vtt',
   'assets/demo/calm-2026-12-03-chapters.vtt',
+  // The home page's scenario rows: each Run key picks one of these.
+  'scenarios/atlas-lab.json',
+  'scenarios/corporate-quarterly.json',
+  'scenarios/dual-superintelligence-council.json',
+  'scenarios/submarine.json',
 ];
+
+/** The home page's Run keys that pick a scenario: /sim/scenario/<id> must make each the visitor's pick. */
+const SCENARIO_PICKS = ['mars-genesis', 'lunar-outpost', 'atlas-lab', 'dual-superintelligence-council', 'corporate-quarterly', 'deep-ocean-station'];
 
 /** [path, content type prefix, text the body must contain (or null)] */
 const PAGES = [
@@ -252,6 +260,14 @@ async function main() {
         throw new Error(`GET ${path} answered ${response.status} to ${target}, not 302 to ${location}`);
       }
       console.log(`GET ${path}: 302 to ${target}`);
+    }
+    for (const id of SCENARIO_PICKS) {
+      const response = await fetch(`${base}/sim/scenario/${id}`, { redirect: 'manual' });
+      const picked = response.headers.getSetCookie().some((cookie) => cookie.startsWith(`paracosm_scenario=${id};`));
+      if (response.status !== 302 || !picked) {
+        throw new Error(`GET /sim/scenario/${id} answered ${response.status} without picking ${id}: the package must hold that scenario`);
+      }
+      console.log(`GET /sim/scenario/${id}: 302 with the pick`);
     }
   } catch (error) {
     if (serverOutput) console.error(`--- paracosm-dashboard output ---\n${serverOutput}`);

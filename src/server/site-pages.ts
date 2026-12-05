@@ -382,7 +382,7 @@ ${mount}</script>`;
 
 let mailFrame: string | undefined;
 
-function standalonePage(page: 'not-found' | 'unsubscribe', title: string, body: string, version: string): string {
+function standalonePage(page: 'not-found' | 'unsubscribe', title: string, body: string, version: string, head = ''): string {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -390,7 +390,7 @@ function standalonePage(page: 'not-found' | 'unsubscribe', title: string, body: 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#0a0806">
+${head}<meta name="theme-color" content="#0a0806">
 <title>${esc(title)} · Paracosm</title>
 ${siteLookScript(page)}
 ${page === 'unsubscribe' ? (mailFrame ??= inlineMailFrame()) : linkedFrameAssets(version)}
@@ -417,6 +417,20 @@ export function missingPageHtml(version: string): string {
 <p data-text="body">Check the address or start again from the home page.</p>
 <a class="sp-action" data-read-exception="primary" href="/">Go to the home page</a>
 </div>`, version);
+}
+
+/**
+ * The shared frame for a home page Run key (/sim/scenario/<id>) that picks
+ * nothing: the scenario is still loading after a restart, and the page asks
+ * again by itself after `retrySeconds`, or its id is too long to hold as a
+ * pick. `text` is plain words.
+ */
+export function scenarioPickPageHtml(title: string, text: string, version: string, retrySeconds?: number): string {
+  const head = retrySeconds ? `<meta http-equiv="refresh" content="${retrySeconds}">\n` : '';
+  return standalonePage('not-found', title, `<div class="sp-actions">
+<p data-text="body">${esc(text)}</p>
+<a class="sp-action" data-read-exception="primary" href="/sim?tab=quickstart">Open the Run tab</a>
+</div>`, version, head);
 }
 
 /** The self-contained frame around a state of the native unsubscribe form. */
