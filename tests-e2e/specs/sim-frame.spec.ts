@@ -484,8 +484,8 @@ function menuFor(labels: string[]): string[] {
 }
 
 /**
- * The row: a run of the keys from Run, then More, every key at 1,440 px and
- * Run, Watch and Reports under 600 px, then the GitHub mark and the look switch.
+ * The row: a run of the keys from Run, then More, with at least Run, Watch
+ * and Reports and every key at 1,440 px. GitHub and the look switch follow.
  */
 async function expectHeader(page: Page): Promise<void> {
   const width = page.viewportSize()!.width;
@@ -494,7 +494,7 @@ async function expectHeader(page: Page): Promise<void> {
   await expect.poll(async () => {
     const labels = await rowLabels(page);
     const keys = labels.slice(0, -1);
-    const count = width >= 1440 ? ROW_KEYS.length : width < 600 ? 3 : Math.max(3, keys.length);
+    const count = width >= 1440 ? ROW_KEYS.length : Math.max(3, keys.length);
     return labels.join(', ') === [...ROW_KEYS.slice(0, count), 'More'].join(', ') ? run : labels.join(', ');
   }, { message: `the row's keys at ${width} px` }).toBe(run);
   const row = banner(page).locator('.sh-row');
@@ -1348,15 +1348,15 @@ test('feature 2: the More menu closes when the row refolds', async ({ page }) =>
   // After text enlargement the open menu closes when the row returns to its usual size.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(SIM);
-  await expect(banner(page)).toHaveAttribute('data-measured', '');
-  await expect(banner(page)).toHaveAttribute('data-fold', '0');
+  await expectHeader(page);
+  const original = await rowLabels(page);
   await scaleText(page, 4);
-  await expect(banner(page)).not.toHaveAttribute('data-fold', '0');
+  await expect(sectionLink(page, 'Watch')).toBeHidden();
   await more(page).focus();
   await page.keyboard.press('Enter');
   await expect(sectionMenu(page).getByRole('menuitem').first()).toBeFocused();
   await setTextScale(page, 1);
-  await expect(banner(page)).toHaveAttribute('data-fold', '0');
+  await expect.poll(() => rowLabels(page)).toEqual(original);
   await expect(sectionLink(page, 'Watch')).toBeVisible();
   await expect(sectionMenu(page)).toHaveCount(0);
   await expect(more(page)).toHaveAttribute('aria-expanded', 'false');
