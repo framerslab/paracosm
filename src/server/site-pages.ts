@@ -10,8 +10,8 @@
  * people ask" (src/dashboard/landing.html, section#faq), so the two never
  * drift, and shows each question as a heading with its answer, before and
  * after its own group of the questions a visitor or an investor asks first.
- * The pages load no analytics.
  */
+import { readFileSync } from 'node:fs';
 import { BLOG_HREF, siteHeaderHtml, siteLookScript, siteSkipHtml } from '../../assets/site-header.js';
 import { footerAboutHtml, footerAgentOsHtml, footerSocialsHtml } from './site-footer-links.js';
 
@@ -76,8 +76,22 @@ const mail = `<a href="mailto:${TEAM}">${TEAM}</a>`;
  * row never holds one link alone. Frame.dev's
  * group ends with one row of its social keys.
  */
-export function siteFooterHtml(page: 'landing' | SitePage): string {
-  const markup = `<footer role="contentinfo">
+export function siteFooterHtml(
+  page: 'landing' | SitePage | 'docs' | 'not-found' | 'unsubscribe',
+  options: { choices?: boolean; docsCredit?: string } = {},
+): string {
+  if (page === 'unsubscribe') {
+    return `<footer role="contentinfo">
+  <div class="ft-inner">
+    <nav class="ft-short" aria-label="Footer">
+      <a href="/#privacy">Privacy</a>
+      <a href="/#terms">Terms</a>
+      ${mail}
+    </nav>
+  </div>
+</footer>`;
+  }
+  const markup = `<footer${page === 'docs' ? ' class="paracosm-docs-footer"' : ''} role="contentinfo">
   <div class="ft-inner">
     <nav class="ft-links" aria-label="Footer">
       <div class="ft-group">
@@ -105,12 +119,13 @@ export function siteFooterHtml(page: 'landing' | SitePage): string {
       <div class="ft-group">
         <h2 class="ft-name" data-text="heading">Legal</h2>
         <ul class="ft-list" role="list">
-          <li class="ft-legal-row"><a href="#privacy">Privacy</a><a href="#terms">Terms</a><button type="button" data-consent-open hidden>Analytics choices</button></li>
+          <li class="ft-legal-row"><a href="#privacy">Privacy</a><a href="#terms">Terms</a>${options.choices === false ? '' : '<button type="button" data-consent-open hidden>Analytics choices</button>'}</li>
         </ul>
       </div>
     </nav>
     ${footerAgentOsHtml}
     <p class="ft-copy"><span class="ft-word" translate="no">PARA<span class="ft-cosm">COSM</span></span> · Apache-2.0 · Frame.dev</p>
+    ${options.docsCredit ? `<div class="ft-credit">${options.docsCredit}</div>` : ''}
   </div>
 </footer>`;
   return page === 'landing' ? markup : markup.replace(/href="#/g, 'href="/#');
@@ -319,7 +334,7 @@ export function sitePageHtml(page: SitePage, ctx: SitePageContext): string {
     publisher: { '@id': `${SITE_ORIGIN}/#publisher` },
   }).replace(/</g, '\\u003c');
   const main = page === 'about' ? aboutMain(ctx) : page === 'faq' ? faqMain(ctx) : contactMain();
-  const v = esc(ctx.version);
+
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -345,17 +360,8 @@ ${siteLookScript(page)}
 <link rel="icon" href="/favicon.png" sizes="32x32">
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-<link rel="preload" href="/brand/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link href="/brand/fonts/fonts.css" rel="stylesheet">
 <script type="application/ld+json">${schema}</script>
-<link rel="stylesheet" href="/brand/landing.css?v=${v}">
-<link rel="stylesheet" href="/brand/site-header.css?v=${v}">
-<script type="module">
-  // The one header of every page (assets/site-header.js): the fold, MORE, the look switch and the mark.
-  import { mountSiteHeader } from '/brand/site-header.js?v=${v}';
-  const bar = document.querySelector('.sh-bar');
-  if (bar) mountSiteHeader(bar);
-</script>
+${linkedFrameAssets(ctx.version)}
 </head>
 <body class="sp-body">
 ${siteSkipHtml('sp-title')}
@@ -367,4 +373,78 @@ ${siteFooterHtml(page)}
 </body>
 </html>
 `;
+}
+
+const mount = "const bar = document.querySelector('.sh-bar'); if (bar) mountSiteHeader(bar);";
+
+function linkedFrameAssets(version: string): string {
+  const v = encodeURIComponent(version);
+  return `<link rel="preload" href="/brand/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link href="/brand/fonts/fonts.css" rel="stylesheet">
+<link rel="stylesheet" href="/brand/landing.css?v=${v}">
+<link rel="stylesheet" href="/brand/site-header.css?v=${v}">
+<script type="module">
+  import { mountSiteHeader } from '/brand/site-header.js?v=${v}';
+  ${mount}
+</script>`;
+}
+
+/** The token page makes no asset requests. All inputs here are shipped files. */
+function inlineMailFrame(): string {
+  const asset = (name: string) => readFileSync(new URL(`../../assets/${name}`, import.meta.url));
+  const fonts = asset('fonts/fonts.css').toString().replace(
+    /url\('\/brand\/fonts\/([a-z0-9-]+\.woff2)'\) format\('woff2-variations'\), url\('\/brand\/fonts\/\1'\) format\('woff2'\)/g,
+    (_whole, name: string) => `url('data:font/woff2;base64,${asset(`fonts/${name}`).toString('base64')}') format('woff2')`,
+  );
+  const headerModule = asset('site-header.js').toString().replace(/<\/script/gi, '<\\/script');
+  return `<link rel="icon" href="data:,">
+<style>${fonts}
+${asset('landing.css')}
+${asset('site-header.css')}</style>
+<script type="module">${headerModule}
+${mount}</script>`;
+}
+
+let mailFrame: string | undefined;
+
+function standalonePage(page: 'not-found' | 'unsubscribe', title: string, body: string, version: string): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0a0806">
+<title>${esc(title)} · Paracosm</title>
+${siteLookScript(page)}
+${page === 'unsubscribe' ? (mailFrame ??= inlineMailFrame()) : linkedFrameAssets(version)}
+</head>
+<body class="sp-body">
+${siteSkipHtml('main-content')}
+${siteHeaderHtml({ page })}
+<main class="sp-main" id="main-content" tabindex="-1">
+<section class="lp-sec sp-head">
+<div class="lp-sec-col">
+<h1 class="sp-title" data-text="heading">${esc(title)}</h1>
+<div class="sp-text">${body}</div>
+</div>
+</section>
+</main>
+${siteFooterHtml(page)}
+</body>
+</html>`;
+}
+
+/** The shared frame and home action for a missing HTML document. */
+export function missingPageHtml(version: string): string {
+  return standalonePage('not-found', 'This page is not here', `<div class="sp-actions">
+<p data-text="body">Check the address or start again from the home page.</p>
+<a class="sp-action" data-read-exception="primary" href="/">Go to the home page</a>
+</div>`, version);
+}
+
+/** The self-contained frame around a state of the native unsubscribe form. */
+export function unsubscribePageHtml(title: string, body: string): string {
+  return standalonePage('unsubscribe', title, body, '');
 }

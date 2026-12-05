@@ -66,6 +66,9 @@
   var exposed = { words: null, hash: '' };
   window.__paracosmConsent = exposed;
 
+  var publicPath = config.path;
+  var simDocument = publicPath === '/sim';
+  var missing = config.missingKind === 'page' || config.missingKind === 'docs';
   var GA_ID = typeof config.ga === 'string' && /^G-[A-Z0-9]{6,16}$/.test(config.ga) ? config.ga : '';
   var POSTHOG_KEY = typeof config.posthog === 'string' && /^phc_[A-Za-z0-9]{20,100}$/.test(config.posthog) ? config.posthog : '';
   var CLARITY_ID = typeof config.clarity === 'string' && /^[a-z0-9]{6,16}$/.test(config.clarity) ? config.clarity : '';
@@ -198,9 +201,9 @@
   }
 
   var operator = false;
-  function thirdPartiesAllowed() {
+  function thirdPartiesAllowed(address) {
     if (operator || readLocal('paracosm:adminToken')) return false;
-    var address = new URL(location.href);
+    address = address || new URL(location.href);
     return !Array.from(address.searchParams.keys()).some(function (key) {
       return /token/i.test(key) || key === 'load';
     });
@@ -308,13 +311,19 @@
     window.dataLayer.push(arguments);
   }
 
-  function measurePath() {
-    return /^\/sim(?:\/|$)/.test(location.pathname) ? '/sim' : location.pathname;
+  function measureContext() {
+    return { page_location: location.origin + publicPath, page_title: document.title, page_referrer: '' };
   }
 
   function measurePage() {
-    if (GA_ID) gtag('event', 'page_view', { page_location: location.origin + measurePath(), page_title: document.title, page_referrer: '' });
+    if (GA_ID) gtag('event', 'page_view', measureContext());
     capturePostHog('$pageview', {});
+  }
+
+  function canRecord(url) {
+    if (missing) return false;
+    if (!simDocument && url.pathname !== '/sim' && !url.pathname.startsWith('/sim/')) return true;
+    return !url.searchParams.has('find') && !url.searchParams.has('person');
   }
 
   var posthogClient = null;
@@ -366,7 +375,7 @@
           distinct_id: props.distinct_id,
           $process_person_profile: false,
           $geoip_disable: true,
-          $current_url: location.origin + measurePath(),
+          $current_url: location.origin + publicPath,
         };
         ['count', 'duration_ms', 'cost_usd', 'tokens'].forEach(function (key) {
           if (typeof props[key] === 'number' && Number.isFinite(props[key]) && props[key] >= 0) safe[key] = props[key];
@@ -404,12 +413,12 @@
     window.gtag = window.gtag || gtag;
     gtag('consent', 'default', { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'granted' });
     gtag('js', new Date());
-    gtag('config', GA_ID, {
+    gtag('config', GA_ID, Object.assign(measureContext(), {
       send_page_view: false,
       allow_google_signals: false,
       allow_ad_personalization_signals: false,
       cookie_domain: location.hostname,
-    });
+    }));
     measurePage();
     inject('https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(GA_ID));
   }
@@ -516,16 +525,17 @@
   var ready = false;
   var countedPath = null;
 
-  /** Sends this page's view to the site's own count endpoint, once a path. */
+  /** Counts the current public address once, without its state or referring address. */
   function count() {
-    if (!ready || !effective().count || countedPath === location.pathname) return;
+    if (missing || !publicPath || location.pathname === countedPath || !ready || !effective().count) return;
     countedPath = location.pathname;
     try {
       window.fetch('/api/event', {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain' },
-        body: JSON.stringify({ n: 'pageview', u: location.pathname }),
-        credentials: 'same-origin',
+        body: JSON.stringify({ n: 'pageview', u: publicPath }),
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
         keepalive: true,
       }).catch(function () {});
     } catch (error) { /* no fetch: nothing is counted */ }
@@ -535,8 +545,9 @@
   function apply() {
     count();
     var purposes = effective();
-    if (purposes.measure && !active.measure) loadMeasure();
-    if (purposes.record && !active.record && !loaded.record) loadRecord();
+    if (!missing && purposes.measure && !active.measure) loadMeasure();
+    if (purposes.record && !active.record && !loaded.record && canRecord(new URL(location.href))) loadRecord();
+    window.dispatchEvent(new Event('paracosm:consent-applied'));
   }
 
   // A page of the dashboard that changes its path without a load counts as a page view too.
@@ -562,21 +573,39 @@
   var currentPath = location.pathname;
   function onRoute() {
     if (!thirdPartiesAllowed()) blockOptionalVendors();
-    if (location.pathname === currentPath) return;
-    currentPath = location.pathname;
+    else if (active.record && !canRecord(new URL(location.href))) withdrawRecord();
+    var pathname = location.pathname;
+    if (pathname === currentPath) return;
+    currentPath = pathname;
+    var canonical = pathname === '/' ? '/'
+      : pathname === '/sim' || pathname.startsWith('/sim/') ? '/sim' : null;
+    if (!canonical) return;
+    publicPath = canonical;
     count();
-    if (active.measure) measurePage();
+    if (active.measure) {
+      if (GA_ID) gtag('set', measureContext());
+      measurePage();
+    }
   }
-  ['pushState', 'replaceState'].forEach(function (method) {
-    var original = history[method];
-    if (typeof original !== 'function') return;
-    history[method] = function () {
-      var result = original.apply(this, arguments);
-      onRoute();
-      return result;
-    };
-  });
-  window.addEventListener('popstate', onRoute);
+
+  // A recording tag reads the address directly. Stop it before pushState or
+  // replaceState installs private simulation state, and before its popstate listener.
+  if (simDocument || publicPath === '/') {
+    ['pushState', 'replaceState'].forEach(function (method) {
+      var original = history[method];
+      history[method] = function (state, unused, url) {
+        if (url != null) {
+          var next = new URL(url, location.href);
+          if (!thirdPartiesAllowed(next)) blockOptionalVendors();
+          else if (active.record && !canRecord(next)) withdrawRecord();
+        }
+        var result = original.apply(this, arguments);
+        onRoute();
+        return result;
+      };
+    });
+    window.addEventListener('popstate', onRoute, { capture: true });
+  }
 
   // ------------------------------------------------------------------ bar
 
@@ -786,7 +815,10 @@
   document.addEventListener('click', function (event) {
     var target = event.target;
     var control = target && target.closest ? target.closest('[data-consent-open]') : null;
-    if (!control || !ready) return;
+    if (!control || !ready) {
+      if (signalNode && !signalNode.hidden && !signalNode.contains(target)) closeSignal();
+      return;
+    }
     event.preventDefault();
     if (signal) {
       if (signalNode && !signalNode.hidden && opener === control) closeSignal();

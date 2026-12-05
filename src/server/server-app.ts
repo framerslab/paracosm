@@ -78,6 +78,7 @@ import {
   readSiteAnalyticsIds,
   sendsPrivacySignal,
   withSiteAnalytics,
+  countedPage,
   type SiteAnalyticsIds,
 } from './site-analytics.js';
 import {
@@ -96,8 +97,7 @@ import { handleUnsubscribeRoute } from './routes/unsubscribe.js';
 import { mailDbPath } from './stores/mail-suppression.js';
 import { handlePublicDemoRoute } from './routes/public-demo.js';
 import { siteHeaderHtml, siteLookScript, siteSkipHtml } from '../../assets/site-header.js';
-import { footerSupportHtml } from './site-footer-links.js';
-import { SITE_PAGE_PATHS, siteFooterHtml, sitePageAt, sitePageHtml } from './site-pages.js';
+import { SITE_PAGE_PATHS, missingPageHtml, siteFooterHtml, sitePageAt, sitePageHtml } from './site-pages.js';
 import { handlePlatformApiRoute } from './routes/platform-api.js';
 import { validateForkSetupPreconditions } from './fork-preconditions.js';
 import { fetchSeedFromUrl } from '../cli/fetch-seed-url.js';
@@ -2440,14 +2440,36 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
    * page as the landing page is), whether the request sent a privacy signal,
    * and the version its asset addresses carry.
    */
-  const analyticsPage = (req: IncomingMessage) => ({
+  const analyticsPage = (req: IncomingMessage, path: string, missingKind?: 'page' | 'docs') => ({
     ids: options.siteAnalyticsIds
       ? parseSiteAnalyticsIds(options.siteAnalyticsIds)
       : readSiteAnalyticsIds(resolve(__dirname, '../dashboard/dist')),
     signal: sendsPrivacySignal(req),
+    path,
+    missingKind,
     posthog: env.PARACOSM_POSTHOG_KEY?.trim(),
     assetVersion: PARACOSM_VERSION,
   });
+
+  function sendMissingPage(req: IncomingMessage, res: ServerResponse, kind: 'page' | 'docs'): void {
+    const destination = req.headers['sec-fetch-dest'];
+    const accept = req.headers.accept;
+    const document = destination === 'document' || destination === 'iframe'
+      || (!destination && accept?.toLowerCase().includes('text/html'));
+    res.setHeader('Vary', 'Accept, Sec-Fetch-Dest');
+    if ((req.method !== 'GET' && req.method !== 'HEAD') || !document) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Not found');
+      return;
+    }
+    const html = missingPageHtml(PARACOSM_VERSION);
+    res.writeHead(404, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Referrer-Policy': 'no-referrer',
+    });
+    res.end(siteAnalytics ? withSiteAnalytics(html, analyticsPage(req, '/404', kind)) : html);
+  }
 
   /** Whether a path names an API docs page TypeDoc built, inside docs/api. */
   const isDocsPage = (pathname: string): boolean => {
@@ -5331,7 +5353,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           .replaceAll('__LANDING_KEY_LINE__', keyLine)
           .replaceAll('__LANDING_KEY_SPOKEN__', keySpoken);
         res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-cache' });
-        res.end(siteAnalytics ? withSiteAnalytics(page, analyticsPage(req)) : page);
+        res.end(siteAnalytics ? withSiteAnalytics(page, analyticsPage(req, '/')) : page);
         return;
       }
     }
@@ -5359,7 +5381,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         hostedDemo: serverMode === 'hosted_demo',
       });
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
-      res.end(markup);
+      res.end(siteAnalytics ? withSiteAnalytics(markup, analyticsPage(req, SITE_PAGE_PATHS[sitePage])) : markup);
       return;
     }
 
@@ -5392,8 +5414,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       if (!docPath || docPath === '/') docPath = '/modules.html';
       const filePath = resolve(docsDir, docPath.startsWith('/') ? docPath.slice(1) : docPath);
       if (filePath !== docsDir && !filePath.startsWith(docsDir + sep)) {
-        res.writeHead(404);
-        res.end('Not found');
+        sendMissingPage(req, res, 'docs');
         return;
       }
       // A path that names no file: the page with `.html` added, one trailing
@@ -5440,6 +5461,15 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             html = html.replace(/<pre((?:\s[^>]*)?)>(?=\s*<code)/g, (whole: string, attrs: string) => (
               /\stabindex=/.test(attrs) ? whole : `<pre${attrs} tabindex="0">`
             ));
+            const home = docPath === '/modules.html';
+            const tools = `<div class="pdh-first"${home ? '' : ' id="sh-page" tabindex="-1"'}>
+  <span class="pdh-current">API reference v${PARACOSM_VERSION}</span>
+  <button type="button" class="pdh-search" aria-label="Search the docs"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.5"/><line x1="11" y1="11" x2="15" y2="15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span>Search</span></button>
+</div>`;
+            if (home) {
+              html = html.replace(/<header class="pdh-home">([\s\S]*?)<\/header>/, (_header, content: string) =>
+                `<div class="pdh-home" id="sh-page" tabindex="-1">${content}${tools}</div>`);
+            }
             // TypeDoc toolbar + page title hidden via CSS (kept in DOM so JS doesn't crash)
             // Add our CSS override + fonts + favicon + inline mobile styles
             html = html.replace('</head>',
@@ -5456,22 +5486,32 @@ ${siteLookScript('docs')}
             // Inject nav header after <body>
             html = html.replace(/<body[^>]*>/, `$&
 ${siteSkipHtml('sh-page')}${siteHeaderHtml({ page: 'docs' })}
-<div class="pdh-first" id="sh-page" tabindex="-1">
-  <span class="pdh-current">API reference v${PARACOSM_VERSION}</span>
-  <button type="button" class="pdh-search" aria-label="Search the docs" onclick="document.getElementById('tsd-search-trigger')?.click()"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.5"/><line x1="11" y1="11" x2="15" y2="15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span>Search</span></button>
-</div>
+${home ? '' : tools}
 <script type="module">
 import { mountSiteHeader } from '/brand/site-header.js?v=${PARACOSM_VERSION}';
 const bar = document.querySelector('.sh-bar');
 if (bar) mountSiteHeader(bar);
 </script>
-<script>
+`);
+            const docsBehavior = `<script>
 (function(){
-  // Search: intercept showModal -> show() so CSS can position it as popover
-  var d=document.getElementById('tsd-search');
-  if(d){
-    d.showModal=function(){var b=document.querySelector('.sh-bar');d.show();d.style.position='fixed';d.style.top=Math.round((b?b.getBoundingClientRect().bottom:56)+8)+'px';d.style.right='24px';d.style.left='auto';d.style.bottom='auto';d.style.width='420px';d.style.maxWidth='calc(100vw - 48px)';d.style.maxHeight='480px';d.style.margin='0';d.style.borderRadius='8px';d.style.boxShadow='0 12px 40px rgba(0,0,0,.5)';d.style.zIndex='99999';var i=d.querySelector('input');if(i)i.focus();};
-    document.addEventListener('click',function(e){if(d.open&&!d.contains(e.target)&&!e.target.closest('.pdh-search'))d.close();});
+  var search = document.getElementById('tsd-search');
+  var trigger = document.querySelector('.pdh-search');
+  if (search && trigger) {
+    var close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'pdh-search-close';
+    close.textContent = 'Close';
+    search.prepend(close);
+    close.addEventListener('click', function () { search.close(); });
+    search.addEventListener('click', function (event) {
+      if (event.target !== search) return;
+      var box = search.getBoundingClientRect();
+      if (event.clientX < box.left || event.clientX > box.right ||
+          event.clientY < box.top || event.clientY > box.bottom) search.close();
+    });
+    search.addEventListener('close', function () { trigger.focus(); });
+    trigger.addEventListener('click', function () { document.getElementById('tsd-search-trigger')?.click(); });
   }
   // a11y: typedoc renders <details><summary><a>...</a></summary></details>
   // for module accordion entries in the left nav. axe flags this as
@@ -5505,26 +5545,18 @@ if (bar) mountSiteHeader(bar);
     new MutationObserver(fixNestedInteractive).observe(document.body,{childList:true,subtree:true});
   }
 })();
-</script>`);
+</script>`;
             // Keep the generator credit inside the shared page footer.
             let docsCredit = '';
             html = html.replace(/<footer\b[^>]*>([\s\S]*?)<\/footer>/i, (_match, content: string) => {
               docsCredit = content;
               return '';
             });
-            html = html.replace('</body>',
-              () => `<footer class="paracosm-docs-footer" role="contentinfo">
-  ${footerSupportHtml}
-  <div class="pdf-links">
-    <a href="https://github.com/framerslab/paracosm">GitHub</a>
-    <a href="https://www.npmjs.com/package/paracosm">npm</a>
-    <a href="/#privacy">Privacy</a>${siteAnalytics ? '\n    <button type="button" class="pdf-consent" data-consent-open hidden>Analytics choices</button>' : ''}
-  </div>
-  <span><span style="font-family:'JetBrains Mono','SF Mono',Menlo,monospace;font-weight:700;letter-spacing:.08em">PARA<span style="color:#e8b44a">COSM</span></span> &middot; Apache-2.0 &middot; <a href="https://frame.dev">Frame.dev</a></span>
-  ${docsCredit}
-</footer></body>`);
+            html = html.replace('</body>', () =>
+              `${siteFooterHtml('docs', { choices: siteAnalytics, docsCredit })}${docsBehavior}</body>`);
             res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-cache' });
-            res.end(siteAnalytics ? withSiteAnalytics(html, analyticsPage(req)) : html);
+            const publicPath = countedPage(pathname, isDocsPage);
+            res.end(siteAnalytics && publicPath ? withSiteAnalytics(html, analyticsPage(req, publicPath)) : html);
             return;
           }
 
@@ -5552,6 +5584,8 @@ if (bar) mountSiteHeader(bar);
         // statSync throws when no file or folder has that name.
         if (redirectToPage()) return;
       }
+      sendMissingPage(req, res, 'docs');
+      return;
     }
 
     // Vite assets (CSS, JS, fonts)
@@ -5580,7 +5614,7 @@ if (bar) mountSiteHeader(bar);
         const content = readFileSync(assetPath);
         res.writeHead(200, {
           'Content-Type': mimeTypes[ext || ''] || 'application/octet-stream',
-          'Cache-Control': 'public, max-age=31536000, immutable',
+          'Cache-Control': pathname === '/assets/site-events.js' ? 'no-cache' : 'public, max-age=31536000, immutable',
         });
         res.end(content);
         return;
@@ -5601,7 +5635,7 @@ if (bar) mountSiteHeader(bar);
           htmlHeaders['Set-Cookie'] = visitorCookie(randomUUID(), pickCookieSecure);
         }
         res.writeHead(200, htmlHeaders);
-        res.end(siteAnalytics ? withSiteAnalytics(html, analyticsPage(req)) : html);
+        res.end(siteAnalytics ? withSiteAnalytics(html, analyticsPage(req, '/sim')) : html);
         return;
       }
       // A source checkout has no dashboard build until it runs one; the npm
@@ -5611,8 +5645,7 @@ if (bar) mountSiteHeader(bar);
       return;
     }
 
-    res.writeHead(404);
-    res.end('Not found');
+    sendMissingPage(req, res, 'page');
   };
 
   // Every request's handler is awaited here, so an error a route did not

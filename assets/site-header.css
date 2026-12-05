@@ -422,3 +422,117 @@ html.light .sh-moon { display: block; }
 @media print {
   .sh-bar, .sh-skip { display: none; }
 }
+
+/* The landing footer also frames the site's standalone pages and docs home. */
+footer:has(> .ft-inner) {
+  --ft-row: 28px;
+  --ft-pad: 16px;
+  --ft-column: 1200px;
+  --ft-small: 15px;
+  --ft-read: 18px;
+  box-sizing: border-box;
+  padding: 20px var(--ft-pad);
+  background: var(--sh-panel);
+  color: var(--sh-ink);
+  border-top: 1px solid var(--sh-rule);
+  font-family: var(--sh-sans);
+}
+.paracosm-docs-footer:has(> .ft-inner) { --ft-row: 44px; }
+@media (min-width: 600px) { footer:has(> .ft-inner) { --ft-pad: 24px; } }
+.ft-inner :is(p, h2, ul) { margin: 0; }
+.ft-inner ul { padding: 0; list-style: none; }
+.ft-inner a { color: var(--sh-ink); }
+.ft-inner :focus-visible { outline: 2px solid var(--sh-accent); outline-offset: 2px; }
+
+@media (pointer: coarse) { footer:has(> .ft-inner) { --ft-row: 44px; } }
+@media (min-width: 768px) { footer:has(> .ft-inner) { padding: 24px var(--ft-pad) 20px; } }
+.ft-inner { max-width: var(--ft-column); margin: 0 auto; display: grid; gap: 10px; justify-content: stretch; }
+.ft-inner .ft-links { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; font-size: inherit; }
+@media (min-width: 768px) {
+  .ft-inner { grid-template-columns: minmax(0, 1fr) auto; gap: 12px 24px; align-items: end; }
+  .ft-inner .ft-links { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 24px; }
+}
+/* Each column is as wide as its longest run of links needs. */
+@media (min-width: 1280px) {
+  .ft-inner .ft-links {
+    grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)) minmax(256px, 1.25fr);
+    gap: 0 12px;
+  }
+}
+.ft-inner .ft-group { display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; min-width: 0; }
+.ft-inner .ft-name { margin: 0; font: 600 var(--ft-read)/1.4 var(--sh-sans); color: var(--sh-ink); }
+/* Under 1,280 px the runs flow in the heading's row; from 1,280 px under it. */
+.ft-inner .ft-list { display: contents; }
+.ft-inner .ft-list > li { display: flex; flex-wrap: wrap; column-gap: 16px; min-width: 0; }
+/* Keep Analytics choices beside the policy links. At large text sizes the
+   labels can use more than one line within their own targets. */
+.ft-inner .ft-list > .ft-legal-row { flex-wrap: nowrap; }
+.ft-inner .ft-legal-row > :is(a, button) { overflow-wrap: anywhere; }
+@media (min-width: 1280px) {
+  .ft-inner .ft-group { display: block; }
+  .ft-inner .ft-list { display: flex; flex-wrap: wrap; column-gap: 16px; }
+}
+.ft-inner .ft-group :is(a, button) {
+  display: flex;
+  align-items: center;
+  min-height: var(--ft-row);
+  min-width: var(--ft-row);
+  padding: 0;
+  background: none;
+  border: 0;
+  font: 400 var(--ft-small)/1.35 var(--sh-sans);
+  color: var(--sh-ink);
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.ft-inner .ft-group button[hidden] { display: none; }
+/* The consent sheet loads after this one and sizes its control at max(14px, 1em);
+   in the foot it reads at the links' 15 px. */
+.ft-inner .ft-group button[data-consent-open] { font-size: var(--ft-small); line-height: 1.35; }
+@media (max-width: 640px) {
+  .ft-inner .ft-group button[data-consent-open] { min-width: 44px; min-height: 44px; }
+}
+.ft-inner .ft-group :is(a, button):hover { color: var(--sh-ink); text-decoration-thickness: 2px; }
+/* Frame.dev's social keys: one row of marks in the text's colour, each a 44 px target. */
+.ft-inner .ft-social { display: flex; flex: 0 0 100%; gap: 8px; }
+.ft-inner .ft-group .ft-social a { justify-content: center; width: 44px; height: 44px; min-width: 44px; min-height: 44px; border-radius: 6px; text-decoration: none; }
+.ft-inner .ft-group .ft-social a:hover { background: color-mix(in srgb, var(--sh-ink) 12%, transparent); }
+.ft-inner .ft-mark { display: block; width: 20px; height: 20px; }
+.ft-inner .ft-agent { color: var(--sh-ink); }
+.ft-inner .ft-agent p { margin: 0; font: 400 var(--ft-read)/1.55 var(--sh-sans); }
+.ft-inner .ft-agent > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ft-row);
+  font: 400 var(--ft-small)/1.35 var(--sh-sans);
+}
+.ft-inner .ft-agent .ft-name a { display: inline-flex; align-items: center; min-height: var(--ft-row); }
+.ft-inner .ft-agent a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.ft-inner .ft-copy { margin: 0; font: 400 var(--ft-small)/1.4 var(--sh-mono); color: var(--sh-quiet); }
+@media (min-width: 768px) {
+  .ft-inner .ft-copy { justify-self: end; text-align: right; overflow-wrap: anywhere; }
+}
+.ft-inner .ft-word { font-weight: 600; letter-spacing: 0.08em; }
+.ft-inner .ft-cosm { color: inherit; }
+
+
+.ft-short {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  color: var(--sh-ink);
+}
+.ft-short a, .ft-credit a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  font: 400 var(--ft-small)/1.4 var(--sh-sans);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ft-credit { font: 400 var(--ft-small)/1.4 var(--sh-sans); }
+.ft-credit .tsd-generator { font: inherit; color: inherit; }

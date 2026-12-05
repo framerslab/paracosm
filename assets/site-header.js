@@ -201,11 +201,12 @@ export function siteSkipHtml(target) {
 
 /**
  * The header's HTML. `page` is `landing`, `about`, `faq`, `contact`, `sim` or
- * `docs`; `current` is the dashboard's open tab on /sim.
+ * `docs`, `not-found` or `unsubscribe`; `current` is the dashboard's open tab on /sim.
  */
 export function siteHeaderHtml(options) {
   const page = options.page;
   const current = page === 'sim' ? (options.current || 'quickstart') : null;
+  const navigation = page === 'sim' || page === 'landing' ? HEADER_WORDS.sections : 'Site';
   const keys = ROW_TABS.map((tab) => {
     const extra = page === 'landing' && tab === 'quickstart' ? ' data-lp-demo="header"' : '';
     const here = current === tab ? ' aria-current="page"' : '';
@@ -218,7 +219,7 @@ export function siteHeaderHtml(options) {
     `<div class="sh-row" data-row="Header">` +
     `<a class="sh-home" href="/" aria-label="${esc(HEADER_WORDS.home)}">${markSvg()}` +
     `<span class="sh-wordmark" translate="no" aria-hidden="true">PARA<span class="sh-cosm" data-read-exception="wordmark">COSM</span></span></a>` +
-    `<nav class="sh-nav" aria-label="${esc(HEADER_WORDS.sections)}">` +
+    `<nav class="sh-nav" aria-label="${esc(navigation)}">` +
     `<button type="button" class="sh-arrow sh-prev" aria-label="${esc(HEADER_WORDS.previous)}" hidden><span aria-hidden="true">‹</span></button>` +
     `<div class="sh-keys" data-fade-start data-fade-end>${keys}${more}</div>` +
     `<button type="button" class="sh-arrow sh-next" aria-label="${esc(HEADER_WORDS.next)}" hidden><span aria-hidden="true">›</span></button>` +

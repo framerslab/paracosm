@@ -630,6 +630,8 @@ Commercial, partnership and sponsorship inquiries go to [team@frame.dev](mailto:
 
 ---
 
+The hosted home, dashboard, About, FAQ, Contact and API reference count visits subject to the site's [analytics choices](https://paracosm.agentos.sh/#privacy). A missing page counts only whether the error occurred in the reference or elsewhere. The email unsubscribe page has links to Privacy, Terms and the team address and sends no telemetry.
+
 ## Links
 
 |                |                                                              |

@@ -28,7 +28,7 @@ import { test, expect, type Browser, type BrowserContextOptions, type Page } fro
 import { mkdirSync } from 'node:fs';
 import { failures, measureText, saidOf } from '../support/readability.js';
 import { expectCompactFoot, expectFootHoldsLargeText, expectFootTargets } from '../support/site-foot.js';
-import { scaleText } from '../support/frame.js';
+import { scaleText, SERVERS } from '../support/frame.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The pages are read from the local servers this suite starts.');
 
@@ -236,5 +236,112 @@ test('each page answers with its own title and canonical link', async ({ request
     expect(res.status(), `${path} answers 200`).toBe(200);
     const html = await res.text();
     expect(html).toContain(`<link rel="canonical" href="https://paracosm.agentos.sh${path}">`);
+  }
+});
+
+for (const viewport of [{ width: 320, height: 844 }, ...VIEWPORTS]) {
+  for (const look of LOOKS) {
+    test(`the shared page frame works on a missing page and a mail link at ${viewport.width} px in the ${look} look`, async ({ browser }) => {
+      const { page, close } = await open(browser, look, { viewport, colorScheme: look, hasTouch: viewport.width < 600 });
+      try {
+        const missing = '/no-such-small-page';
+        const badMail = '/unsubscribe?t=aaaa';
+        const message = await page.request.post('http://127.0.0.1:3465/test-mail');
+        expect(message.ok()).toBe(true);
+        const { unsubscribe } = await message.json() as { unsubscribe: string };
+        const mailLink = SERVERS.consent + unsubscribe;
+        for (const [path, status, current] of [
+          [missing, 404, null], [badMail, 404, null], [mailLink, 200, null],
+          ['/about', 200, '/about'], ['/faq', 200, '/faq'], ['/contact', 200, '/contact'], ['/docs', 200, '/docs'],
+        ] as const) {
+          const requests: string[] = [];
+          const record = (request: { url(): string }) => requests.push(request.url());
+          page.on('request', record);
+          const response = await page.goto(path);
+          page.off('request', record);
+          if (path === badMail || path === mailLink) expect(requests).toEqual([new URL(path, BASE).href]);
+          expect(response?.status()).toBe(status);
+          await expect(page.locator('.sh-bar')).toHaveCount(1);
+          await expect(page.getByRole('contentinfo')).toHaveCount(1);
+          await ready(page);
+          await expect(page.locator('h1')).toHaveCount(1);
+          expect(await page.evaluate(() => document.documentElement.classList.contains('light'))).toBe(look === 'light');
+          const header = page.getByRole('banner');
+          await expect(header.getByRole('navigation', { name: 'Site', exact: true })).toHaveCount(1);
+          expect(await rowNames(page)).toEqual(['Run', 'Watch', 'Reports', 'More']);
+          await expect(header.locator('.sh-look')).toBeVisible();
+          await page.keyboard.press('Tab');
+          const skip = page.getByRole('link', { name: 'Skip to the page' });
+          await expect(skip).toBeFocused();
+          await page.keyboard.press('Enter');
+          expect(await skip.evaluate(el => '#' + document.activeElement?.id === el.getAttribute('href'))).toBe(true);
+
+          const more = header.getByRole('button', { name: 'More', exact: true });
+          await more.click();
+          const menu = page.getByRole('menu', { name: 'Sections', exact: true });
+          await expect(menu.locator('[aria-current="page"]')).toHaveCount(current ? 1 : 0);
+          if (current) await expect(menu.locator('[aria-current="page"]')).toHaveAttribute('href', current);
+          expect(await menu.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+          await page.keyboard.press('Escape');
+          await expect(more).toBeFocused();
+          expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), new URL(path, BASE).pathname).toBeLessThanOrEqual(1);
+
+          const foot = page.getByRole('navigation', { name: 'Footer', exact: true });
+          await expect(foot.getByRole('link', { name: 'Privacy', exact: true })).toHaveAttribute('href', '/#privacy');
+          await expect(foot.getByRole('link', { name: 'Terms', exact: true })).toHaveAttribute('href', '/#terms');
+          expect(failures(await measureText(page, page.getByRole('contentinfo'))).map(saidOf)).toEqual([]);
+          if (path === badMail || path === mailLink) {
+            await expect(foot.getByRole('link')).toHaveCount(3);
+            await expect(foot.getByRole('link', { name: 'team@frame.dev' })).toHaveAttribute('href', 'mailto:team@frame.dev');
+          }
+          if (path === mailLink) {
+            const action = page.getByRole('button', { name: 'Unsubscribe', exact: true });
+            const [words, key] = await Promise.all([
+              page.locator('.sp-actions p').boundingBox(), action.boundingBox(),
+            ]);
+            expect(words!.y).toBeLessThan(key!.y + key!.height);
+            expect(key!.y).toBeLessThan(words!.y + words!.height);
+            await expect(page.locator('form[method="post"]')).toHaveAttribute('action', unsubscribe);
+            const submitted = page.waitForResponse(res => res.request().method() === 'POST' && res.url() === mailLink);
+            await action.click();
+            expect((await submitted).status()).toBe(200);
+            await expect(page.getByRole('heading', { level: 1 })).toHaveText('You are unsubscribed');
+          }
+          if (path === missing) {
+            await expect(page.getByRole('link', { name: 'Go to the home page', exact: true })).toHaveAttribute('href', '/');
+          }
+        }
+      } finally {
+        await close();
+      }
+    });
+  }
+}
+
+test('the missing and unsubscribe pages keep navigation and legal links when scripts are disabled', async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: BASE, javaScriptEnabled: false });
+  try {
+    const page = await context.newPage();
+    for (const path of ['/no-such-small-page', '/unsubscribe?t=aaaa']) {
+      await page.goto(path);
+      await expect(page.getByRole('banner').getByRole('link', { name: 'Run', exact: true })).toHaveAttribute('href', '/sim');
+      await expect(page.getByRole('navigation', { name: 'Footer', exact: true }).getByRole('link', { name: 'Privacy', exact: true })).toHaveAttribute('href', '/#privacy');
+    }
+  } finally {
+    await context.close();
+  }
+});
+
+test('missing resources use a plain response and missing documents carry the frame', async ({ request }) => {
+  for (const path of ['/no-such-small-page', '/docs/no-such-page.html']) {
+    const asset = await request.get(BASE + path, { headers: { Accept: '*/*' } });
+    expect(asset.status()).toBe(404);
+    expect(asset.headers()['content-type']).toMatch(/^text\/plain/);
+    expect(await asset.text()).toBe('Not found');
+
+    const document = await request.get(BASE + path, { headers: { Accept: 'text/html' } });
+    expect(document.status()).toBe(404);
+    expect(document.headers()['content-type']).toMatch(/^text\/html/);
+    expect(await document.text()).toContain('Go to the home page');
   }
 });

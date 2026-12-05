@@ -1,10 +1,11 @@
 /** Fixed analytics fields shared by the dashboard and count endpoint. */
-function rule(record: boolean, fields: Record<string, readonly string[]>, count = true) {
+function rule(record: boolean, fields: Record<string, readonly string[]>, count = true, measure = true) {
   for (const values of Object.values(fields)) Object.freeze(values);
-  return Object.freeze({ record, count, fields: Object.freeze(fields) });
+  return Object.freeze({ record, count, measure, fields: Object.freeze(fields) });
 }
 
 const EVENTS = Object.freeze({
+  page_404: rule(false, { kind: ['page', 'docs'] }, true, false),
   qs_view: rule(true, {
     state: ['ready', 'no_run_left'],
     entry: ['direct', 'from_landing', 'from_tab'],
@@ -107,8 +108,9 @@ export function checkedRunEvent(name: unknown, fields: unknown): {
 /** A named first-screen or dashboard frame event. */
 export type FirstScreenEventName = keyof typeof EVENTS;
 
-/** The page an event is counted on: the landing page's own events on /, every other one on /sim. */
-export function countedPageOf(name: FirstScreenEventName | RunEventName): '/' | '/sim' {
+/** The fixed public address attributed to each named event. */
+export function countedPageOf(name: FirstScreenEventName | RunEventName): '/' | '/sim' | '/404' {
+  if (name === 'page_404') return '/404';
   return name.startsWith('lp_') ? '/' : '/sim';
 }
 
@@ -122,6 +124,7 @@ export function checkedFirstScreenEvent(name: unknown, fields: unknown): {
   fields: Record<string, string>;
   record: boolean;
   count: boolean;
+  measure: boolean;
 } | null {
   if (!isEventName(name) || typeof fields !== 'object' || fields === null || Array.isArray(fields)) return null;
   const prototype = Object.getPrototypeOf(fields);
@@ -137,7 +140,7 @@ export function checkedFirstScreenEvent(name: unknown, fields: unknown): {
     if (typeof value !== 'string' || !allowed.includes(value)) return null;
     checked[key] = value;
   }
-  return { name, fields: checked, record: rule.record, count: rule.count };
+  return { name, fields: checked, record: rule.record, count: rule.count, measure: rule.measure };
 }
 
 /** Maps a whole leader count to its analytics bucket. */

@@ -853,7 +853,7 @@ test.describe('the consent bar on the hosted demo', () => {
   test('the Analytics choices control is on the dashboard page when its script does not load, with text of 14 px or more and a 44 px target on a phone', async ({ browser }) => {
     const { context, page } = await open(browser, 'shell-control', { viewport: { width: 390, height: 844 } });
     try {
-      for (const pathname of PAGES) {
+      for (const pathname of [...PAGES, '/about', '/faq', '/contact']) {
         await page.goto(pathname);
         const control = page.getByRole('button', { name: 'Analytics choices', exact: true });
         await expect(control, pathname).toBeVisible();
@@ -1255,6 +1255,83 @@ test.describe('the consent bar on the hosted demo', () => {
       }
     }
   });
+});
+
+for (const purpose of ['count', 'measure', 'record', 'reject', 'gpc', 'dnt'] as const) {
+  test(`small pages keep error and mail addresses out of analytics with ${purpose}`, async ({ browser }) => {
+    const extraHTTPHeaders: Record<string, string> = purpose === 'gpc' ? { 'Sec-GPC': '1' } : purpose === 'dnt' ? { DNT: '1' } : {};
+    const { page, context, watch, agent } = await open(browser, `small-pages-${purpose}`, { extraHTTPHeaders });
+    try {
+      if (purpose === 'measure' || purpose === 'record' || purpose === 'reject') {
+        await context.addInitScript(() => {
+          if (!localStorage.getItem('analytics_consent_purposes')) localStorage.setItem('plausible_ignore', 'true');
+        });
+      }
+      const missing = '/no-such-folio?find=private-person';
+      await page.goto('/about');
+      if (purpose === 'count' || purpose === 'measure' || purpose === 'record') {
+        const vendor = purpose === 'measure' ? page.waitForRequest(request =>
+          request.url().startsWith('https://us-assets.i.posthog.com/static/array.js'))
+          : purpose === 'record' ? page.waitForRequest(request => request.url().startsWith('https://www.clarity.ms/tag/'))
+          : undefined;
+        await keys(page)[1].click();
+        await choosePurposes(page, [purpose]);
+        if (vendor) await vendor;
+      }
+      if (purpose === 'reject') await keys(page)[0].click();
+      if (purpose === 'count') {
+        await expect.poll(async () => (await forwarded(agent)).map(event => event.body.name)).toEqual(['pageview']);
+      }
+      watch.vendor.length = 0;
+      for (const [path, kind] of [[missing, 'page'], ['/docs/no-such-module.html', 'docs']]) {
+        const sent = purpose === 'count' ? page.waitForResponse(response =>
+          response.url().endsWith('/api/event') && response.request().postDataJSON()?.p?.kind === kind) : undefined;
+        await page.goto(path);
+        if (sent) expect((await sent).status()).toBe(202);
+      }
+      await page.goto('/unsubscribe?t=private-test-token');
+      await expect(page.locator('#paracosm-consent-config')).toHaveCount(0);
+      const expected = purpose === 'count' ? [
+        { name: 'pageview', url: 'https://paracosm.agentos.sh/about', domain: 'paracosm.agentos.sh' },
+        { name: 'page_404', url: 'https://paracosm.agentos.sh/404', domain: 'paracosm.agentos.sh', props: { kind: 'page' } },
+        { name: 'page_404', url: 'https://paracosm.agentos.sh/404', domain: 'paracosm.agentos.sh', props: { kind: 'docs' } },
+      ] : [];
+      await expect.poll(async () => (await forwarded(agent)).map(event => event.body)).toEqual(expected);
+      expect(watch.vendor).toEqual([]);
+      for (const request of watch.counts) {
+        expect(request.postData()).not.toMatch(/private-person|private-test-token|no-such-(folio|module)/);
+        expect(request.headers()).not.toHaveProperty('referer');
+      }
+    } finally {
+      await context.close();
+    }
+  });
+}
+
+test('a private simulation address has one canonical count and measure context', async ({ browser }) => {
+  const { page, context, watch, agent } = await open(browser, 'private-sim-path');
+  try {
+    const posthog = await withPostHogSdk(context);
+    const path = '/sim/movie?tab=viz&find=private-finder&person=private-person';
+    await page.goto(path);
+    const tag = page.waitForRequest(request => request.url().startsWith('https://www.googletagmanager.com/gtag/js'));
+    await keys(page)[2].click();
+    await tag;
+    await expect.poll(async () => (await forwarded(agent)).filter(row => row.body.name === 'pageview').map(row => row.body.url))
+      .toEqual(['https://paracosm.agentos.sh/sim']);
+    const contextRows = await page.evaluate(() => {
+      const state = window as unknown as { dataLayer: ArrayLike<unknown>[] };
+      return state.dataLayer.map(row => Array.from(row)).filter(row => row[0] === 'config' || row[1] === 'page_view');
+    });
+    expect(contextRows).toHaveLength(2);
+    for (const row of contextRows) expect(row[2]).toMatchObject({ page_location: BASE + '/sim', page_referrer: '' });
+    await expect.poll(() => posthog.filter(event => event.event === '$pageview').map(event => event.properties.$current_url))
+      .toEqual([BASE + '/sim']);
+    expect(watch.vendor.some(url => url.includes('clarity.ms'))).toBe(false);
+    expect(JSON.stringify(watch.counts.map(request => request.postData()))).not.toMatch(/private-finder|private-person|movie/);
+  } finally {
+    await context.close();
+  }
 });
 
 for (const width of [390, 1440]) {
