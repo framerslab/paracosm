@@ -2330,7 +2330,14 @@ html[data-mark-breathe] .lp-hero-mark .pc-orbit line { animation: sh-spoke-breat
 }
 .lp-sec .lp-scn-run:hover { background: var(--lp-panel); text-decoration: none; }
 .lp-sec .lp-scn-run:active { transform: translateY(1px); }
-@media (max-width: 759px) { .lp-scn-run-more { display: none; } }
+/* On a phone the key narrows the row's words, so the row's top and bottom
+   space shrinks to keep the section no taller than it was. */
+@media (max-width: 759px) {
+  .lp-scn-run-more { display: none; }
+  .lp-scn .lp-fold > summary { padding: 10px 0; }
+  .lp-sec .lp-scn-run { margin-top: 10px; padding: 0 12px; }
+  .lp-scn { column-gap: 6px; }
+}
 @media (min-width: 760px) {
   .lp-scn { column-gap: 16px; }
   .lp-sec .lp-scn-run { padding: 0 16px; }
