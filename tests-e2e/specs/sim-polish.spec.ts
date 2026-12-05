@@ -89,7 +89,12 @@ async function labelsBeforeHeadings(page: Page, tab: string) {
         if (!text) continue;
         const uppercase = [previous, ...previous.querySelectorAll<HTMLElement>('*')].some(label =>
           label.innerText?.trim() === text && getComputedStyle(label).textTransform === 'uppercase');
-        if (uppercase || text.startsWith('▸')) return [{ label: text, heading: heading.innerText.trim() }];
+        // innerText applies text-transform, so the letters as written come
+        // from textContent: a short label typed in capitals counts whatever
+        // its CSS does to it.
+        const written = (previous.textContent ?? '').trim();
+        const capitals = written.length <= 40 && /\p{Lu}.*\p{Lu}/su.test(written) && !/\p{Ll}/u.test(written);
+        if (uppercase || capitals || text.startsWith('▸')) return [{ label: text, heading: heading.innerText.trim() }];
         break;
       }
       return [];
