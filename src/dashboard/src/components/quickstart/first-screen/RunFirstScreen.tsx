@@ -55,7 +55,9 @@ function firstBrief(): string {
 /** Whether the address holds a landing prompt this tab has not opened before, which starts a new brief. */
 function startsNewBrief(): boolean {
   const prompt = readPromptFromUrl();
-  return prompt !== '' && readDraft('simulation:prompt') !== prompt;
+  return prompt !== ''
+    && readDraft('simulation:prompt') !== prompt
+    && window.history.state?.paracosmRunPrompt !== prompt;
 }
 
 /**
@@ -100,10 +102,16 @@ const FirstScreen = memo(function FirstScreen({ entry, onStart, onStarting, onDr
     if (draft.trim() === '' && link !== undefined) setLink(undefined);
   }, [draft, link]);
   useEffect(() => { writeDraft('simulation:link', link ?? ''); }, [link]);
-  // The landing prompt this brief started from, so a later open of the same link keeps the visitor's edit.
+  // Keep the marker on this history entry if session storage refuses it.
+  // A scenario switch reloads the entry with its original prompt still in the URL.
   useEffect(() => {
     const prompt = readPromptFromUrl();
-    if (prompt) writeDraft('simulation:prompt', prompt);
+    if (!prompt || writeDraft('simulation:prompt', prompt) || window.history.state?.paracosmRunPrompt === prompt) return;
+    try {
+      window.history.replaceState({ ...window.history.state, paracosmRunPrompt: prompt }, '');
+    } catch {
+      // The open page still remembers the prompt in memory.
+    }
   }, []);
   useEffect(() => { onStarting?.(starting); }, [starting, onStarting]);
   // Keep the active draft through the reload if storage cannot save the Undo copy.
