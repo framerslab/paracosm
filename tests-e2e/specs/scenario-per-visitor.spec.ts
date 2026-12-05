@@ -582,9 +582,12 @@ test.describe('Scenario per visitor @scenario', () => {
       await route.continue();
     });
     await page.route('**/saved-runs/*.json', async route => {
-      // The live feed's first connect clears the page's events, so the
-      // saved run is answered once the feed has delivered the buffered run.
-      await expect(page.getByRole('status', { name: /^Simulation status: Complete\./ }).first()).toBeVisible();
+      // The saved run is answered once the feed has delivered its buffered
+      // run: a second connection means the first one's frames have all
+      // arrived. The Atlas Lab run waits for the page's scenario, so none
+      // of it has drawn.
+      await expect.poll(() => served).toBeGreaterThan(1);
+      await expect(page.getByRole('status', { name: /^Simulation status: Complete\./ })).toHaveCount(0);
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(savedRun('mars-genesis', 'Mars Genesis', 'Aria Chen')) });
     });
     await page.goto(`/sim?load=${encodeURIComponent(`${baseURL}/saved-runs/mars-genesis.json`)}&autoload=1&tab=reports`);
