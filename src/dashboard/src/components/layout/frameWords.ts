@@ -1,16 +1,3 @@
-/** The foot's navigation name. */
-export const SITE_LINKS = 'Site links';
-/** Opens the extra links when the complete row does not fit. */
-export const MORE_LINKS = 'More links';
-/** Links at the end of each tab. */
-export const FOOT_LINKS = [
-  { label: 'Docs', href: '/docs', external: false },
-  { label: 'GitHub', href: 'https://github.com/framerslab/paracosm', external: true },
-  { label: 'npm', href: 'https://www.npmjs.com/package/paracosm', external: true },
-  { label: 'Privacy', href: '/#privacy', external: false },
-] as const;
-/** Credits and licence in the foot. */
-export const LICENCE_LINE = 'Paracosm · Apache-2.0 · Frame.dev';
 /** The heading of the saved runs in Library. */
 export const SAVED_RUNS = 'Saved runs';
 /** What Saved runs says while the browser keeps none. */

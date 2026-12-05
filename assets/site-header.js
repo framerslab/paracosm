@@ -200,8 +200,9 @@ export function siteSkipHtml(target) {
 }
 
 /**
- * The header's HTML. `page` is `landing`, `about`, `faq`, `contact`, `sim` or
- * `docs`, `not-found` or `unsubscribe`; `current` is the dashboard's open tab on /sim.
+ * The header's HTML. `page` is `landing`, `about`, `faq`, `contact`, `privacy`,
+ * `terms`, `sim`, `docs`, `not-found` or `unsubscribe`; `current` is the
+ * dashboard's open tab on /sim.
  */
 export function siteHeaderHtml(options) {
   const page = options.page;

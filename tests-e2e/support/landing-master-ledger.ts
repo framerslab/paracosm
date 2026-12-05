@@ -10,12 +10,12 @@
 /**
  * Every link of master's sections below the first screen, Privacy and Terms aside (their text is unchanged), read from src/dashboard/landing.html at d734f064.
  * The five written what-ifs (/sim?tab=quickstart&prompt=...) left the page on 1 Dec 2026: Bring your own what-if is a field and a key that open the same address with the visitor's own text.
+ * Five links left the page when Privacy and Terms became pages of their own and the foot became the one short foot of every page: the Privacy text's links to Plausible's data policy and Clarity's terms, the team's plain mailto address, the blog and Wilds.ai. MOVED_LINKS and BLOG_IN_MORE below say where each is served now; the foot no longer links Wilds.ai, and its Discord key still opens wilds.ai/discord.
  */
 export const MASTER_LINKS: readonly string[] = [
   "/docs",
   "/sim",
   "https://agentos.sh",
-  "https://agentos.sh/blog",
   "https://agentos.sh/blog/paracosm-launch",
   "https://arxiv.org/abs/1803.10122",
   "https://arxiv.org/abs/2409.10568",
@@ -23,7 +23,6 @@ export const MASTER_LINKS: readonly string[] = [
   "https://arxiv.org/abs/2507.05169",
   "https://arxiv.org/html/2405.03520v1",
   "https://arxiv.org/html/2605.00080v1",
-  "https://clarity.microsoft.com/terms",
   "https://danijar.com/project/dreamer/",
   "https://deepmind.google/blog/genie-3-a-new-frontier-for-world-models/",
   "https://developer.nvidia.com/isaac-sim",
@@ -58,10 +57,8 @@ export const MASTER_LINKS: readonly string[] = [
   "https://opensource.org/licenses/Apache-2.0",
   "https://paracosm.agentos.sh/sim",
   "https://paracosm.agentos.sh/sim?tab=settings",
-  "https://plausible.io/data-policy",
   "https://serper.dev/",
   "https://tavily.com/",
-  "https://wilds.ai",
   "https://wilds.ai/discord",
   "https://www.firecrawl.dev/",
   "https://www.nature.com/articles/s41586-020-03051-4",
@@ -69,9 +66,24 @@ export const MASTER_LINKS: readonly string[] = [
   "https://www.npmjs.com/package/paracosm",
   "https://www.worldlabs.ai/",
   "https://x.com/ylecun/status/1763354534246592770",
-  "mailto:team@frame.dev",
   "mailto:team@frame.dev?subject=Paracosm Enterprise"
 ];
+
+/**
+ * The links of master's page that the landing page no longer holds, each with
+ * the page that serves it now. The Privacy text's links went with it to
+ * /privacy; the team's address is on /privacy and /contact; the blog is in
+ * the header's More menu on every page.
+ */
+export const MOVED_LINKS: ReadonlyArray<{ href: string; on: string }> = [
+  { href: 'https://clarity.microsoft.com/terms', on: '/privacy' },
+  { href: 'https://plausible.io/data-policy', on: '/privacy' },
+  { href: 'mailto:team@frame.dev', on: '/privacy' },
+  { href: 'mailto:team@frame.dev', on: '/contact' },
+];
+/** The blog's address, which the header's More menu links on every page. */
+export const BLOG_IN_MORE = 'https://agentos.sh/blog';
+
 
 /** Every code sample of those sections, by its element id on master, as its text reads. */
 export const MASTER_CODE: ReadonlyArray<{ id: string; text: string }> = [

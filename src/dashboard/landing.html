@@ -22,6 +22,20 @@
      (siteLookScript in assets/site-header.js, the same rule on every page). -->
 __SITE_LOOK__
 <script>
+  // Privacy and Terms are pages of their own (/privacy and /terms). A link to
+  // either of this page's old fragments opens its page, before anything is
+  // drawn here and without a history entry for the fragment.
+  (function () {
+    var moved = { '#privacy': '/privacy', '#terms': '/terms' };
+    function open() {
+      var page = moved[window.location.hash];
+      if (page) window.location.replace(page);
+    }
+    open();
+    window.addEventListener('hashchange', open);
+  })();
+</script>
+<script>
   (function () {
     // Mark JS as available so CSS can opt-in to scroll-reveal animations.
     // Without this flag, every .rv element stays opacity:0 in environments
@@ -356,23 +370,16 @@ __SITE_HEADER__
       <div class="lp-way">
         <h3 class="lp-h3" data-text="heading">In your browser</h3>
         <p data-text="body">Give the demo a brief, a URL or a PDF and watch each run play out turn by turn.</p>
+        <!-- The 59-second demo plays here, in the page: its poster shows before play, and
+             the native controls give captions, chapters, fullscreen and picture-in-picture. -->
+        <video class="lp-demo-video" id="lp-demo-video" controls playsinline preload="metadata" width="1280" height="720" src="/demo/calm-2026-12-03.mp4" poster="/demo/calm-2026-12-03-poster.jpg" aria-label="Paracosm demo, 59 seconds, with captions">
+          <track kind="captions" src="/demo/calm-2026-12-03.vtt" srclang="en" label="English">
+          <track kind="chapters" src="/demo/calm-2026-12-03-chapters.vtt" srclang="en" label="Demo chapters">
+        </video>
         <p class="lp-way-row">
           <a class="lp-quiet-key" href="/sim">Open the live demo</a>
-          <button class="lp-quiet-key" id="lp-demo-open" type="button" aria-haspopup="dialog" aria-controls="lp-demo-dialog">Watch the 59-second demo</button>
           <a class="lp-text-link" href="https://www.npmjs.com/package/paracosm">View on npm</a>
         </p>
-        <dialog class="lp-demo-dialog" id="lp-demo-dialog" aria-labelledby="lp-demo-title">
-          <template>
-            <form class="lp-demo-bar" method="dialog">
-              <span id="lp-demo-title">Paracosm demo</span>
-              <button class="lp-quiet-key" type="submit" aria-label="Close demo">Close</button>
-            </form>
-            <video controls playsinline preload="none" width="1280" height="720" src="/demo/calm-2026-12-03.mp4" poster="/demo/calm-2026-12-03-poster.jpg">
-              <track kind="captions" src="/demo/calm-2026-12-03.vtt" srclang="en" label="English">
-              <track kind="chapters" src="/demo/calm-2026-12-03-chapters.vtt" srclang="en" label="Demo chapters">
-            </video>
-          </template>
-        </dialog>
       </div>
       <div class="lp-way">
         <h3 class="lp-h3" data-text="heading">From npm</h3>
@@ -1130,64 +1137,6 @@ npm install -g paracosm</code></pre>
   </div>
 </section>
 
-<!-- PRIVACY -->
-<section class="sec sec-alt" id="privacy">
-  <div class="sec-inner">
-    <details>
-      <summary class="lp-legal-summary" aria-labelledby="privacy-heading" aria-describedby="privacy-note">
-        <h2 class="sec-title" data-text="heading" aria-labelledby="privacy-heading">
-          <span id="privacy-heading">Privacy</span>
-          <span class="lp-legal-note" id="privacy-note" data-text="other">How this site counts visits, what it keeps and for how long. <span class="privacy-updated">Updated <time datetime="2026-12-04">4 December 2026</time>.</span></span>
-        </h2>
-      </summary>
-      <div class="lp-legal-body">
-        <p class="rv" data-text="body">This page, the dashboard at <a href="/sim">/sim</a> and the API docs use up to four tools to understand which pages people visit and where they get stuck. The count runs before you answer. A bar at the bottom of the page offers Reject all, Choose and Accept all. Analytics choices, in the footer of every page, opens the same choices again, and this browser keeps your answer for each purpose.</p>
-        <ul class="rv" data-text="body">
-          <li><strong>Count visits: Plausible Analytics</strong>, on until you turn it off. It runs on our own server and uses no cookies. Page views and dashboard events reach it through this site's server, which sends the page as one of this site's pages (the landing page, the dashboard or an API docs page, with no query or other address details) and no referrer. It also sends the full User-Agent your browser sends and one IP address, yours. Plausible uses them for a daily visitor identifier, a hash of them and this site's domain under a salt it deletes every 24 hours, and works out your browser, operating system, device type and an approximate location (country, region and city) from them. It stores neither, as its <a href="https://plausible.io/data-policy" target="_blank" rel="noopener">data policy</a> says. To limit repeated counts, this site's server holds your IP address in memory for one minute from your first count (an IPv6 address by its first 64 bits), then deletes it; it never writes it to disk. Reject all or its switch stops it, and this browser sends no more counts.</li>
-          <li><strong>Measure use: Google Analytics 4</strong>, off until you turn it on. Google is our processor. It records the pages you view and their titles, how you arrived and what you do on each page. It also notes your device and browser and a coarse location derived from your IP address. Its cookies, <code>_ga</code> and <code>_ga_*</code>, tell visitors and their visits apart. Google signals and ad personalization are off for this site. Turning it off removes its cookies from this site in your browser.</li>
-          <li><strong>Measure use: PostHog</strong>, off until you turn it on. <a href="https://posthog.com/dpa" target="_blank" rel="noopener">PostHog is our processor</a>. It measures page views and simulation activity without setting analytics cookies or recording sessions. Run events include a count, elapsed time and any reported cost in dollars and tokens. They carry no prompts, briefs, orders, credentials or account identifiers.</li>
-          <li><strong>Record sessions: Microsoft Clarity</strong>, off until you turn it on. Microsoft and we are each an independent controller of what Clarity collects, under <a href="https://clarity.microsoft.com/terms" target="_blank" rel="noopener">Clarity's terms</a>. It records clicks, scrolling and mouse movement as session replays and heatmaps. It masks the text and images on the page before anything leaves your browser, apart from the page title. Its cookies, <code>_clck</code> and <code>_clsk</code> plus Microsoft's own, recognize a returning browser and connect the pages of one visit. Turning it off removes <code>_clck</code> and <code>_clsk</code> from this site in your browser.</li>
-        </ul>
-        <p class="rv" data-text="body">Viewing the Run screen, opening a leader’s full prompt, pressing Start, a run opening or failing to start, seeing the daily limit and choosing a replay or Settings at that limit each send an event. Plausible counts these actions while count is on. Google Analytics 4 measures them with your permission. Microsoft Clarity marks them by name when you allow recording.</p>
-        <p class="rv" data-text="body">On this page, pressing Run a what-if, Demo or the replay’s link to the demo, copying the install line, the saved run starting by itself or reaching its verdict, and playing, pausing or stepping it each send an event. Plausible counts these actions while count is on. Google Analytics 4 measures them with your permission. Microsoft Clarity marks them by name when you allow recording. Switching between the light and dark looks sends an event to Plausible and Google Analytics 4 alone.</p>
-        <p class="rv" data-text="body">Opening How it works, switching between the two leaders and choosing a section also send events to Plausible while count is on and to Google Analytics 4 with your permission. The event fields carry only fixed choices and ranges for the number of leaders. The count also sends the User-Agent and IP address described above.</p>
-        <p class="rv" data-text="body">The count also covers About, FAQ and Contact under their public paths. A missing page sends one count while count is on. The count gives only whether the missing page was in the API reference or elsewhere on the site. The address you tried stays out of analytics. Google Analytics and PostHog receive the public page address without its query or the referring address. The email unsubscribe page uses no analytics and has a short footer.</p>
-        <p class="rv" data-text="body">If your browser sends a privacy signal, Global Privacy Control or Do Not Track, these pages show no bar and run none of the four tools, the count included. Analytics choices then says so in place of the choices.</p>
-        <p class="rv" data-text="body">Strictly necessary, and always on: the dashboard sets two cookies of its own. <code>paracosm_scenario</code> is set when you pick a scenario or start a run in a scenario other than the one you picked. It holds only that scenario's id and lasts 30 days, so the dashboard reopens on your pick. <code>paracosm_visitor</code> holds a random id this server gives your browser the first time you open the dashboard. It lasts 30 days and identifies your browser to this server alone.</p>
-        <p class="rv" data-text="body">To run a simulation, we send its prompts to OpenAI or Anthropic, depending on the model used. This includes any orders you write for a leader and, in a Digital Twin run, the subject and the change you describe. A Digital Twin run is not saved for replay. Our server holds its events, which can repeat what you typed, until you start another run or clear it, or until nobody has read or watched it for __VISITOR_KEY_IDLE_MINUTES__ minutes. Until then anyone who has that run's key can read them.</p>
-        <p class="rv" data-text="body">Our server saves finished runs for replay. A saved run includes the scenario, its leaders, the sequence of turns, decisions and results. It can also hold the brief you started from. Your visitor cookie lets this browser list your saved runs. Everyone can also see runs our team has pinned.</p>
-        <p class="rv" data-text="body">Anyone with a replay link can watch that run and see what it shows, including any orders you wrote that appear in the replay. For your own unpinned run, the original brief is visible only to your browser.</p>
-        <p class="rv" data-text="body">We keep your saved replay until ten newer runs are saved for your browser. The demo has room for 50 unpinned replays in total, so a replay can be removed sooner. Team runs that we pin stay outside these limits.</p>
-        <p class="rv" data-text="body">This browser keeps a separate history of runs on this device. Clearing this site's data in your browser removes that local history. Saved replays on our server follow the limits above.</p>
-        <p class="rv" data-text="body">To apply its usage limits, the server keeps your IP address with a count of your requests: runs, Digital Twin runs included, compiles, chat messages, run imports and other Quickstart requests such as generating leaders, grounding a scenario or reading a page. It counts full prompt reads separately by IP address in memory for one minute. It counts a compile on your own model key too when that compile uses this site's web search or reads a page through it. Each count ends at the next UTC midnight, or at the next UTC hour for chat. The server deletes ended counts from memory at its hourly cleanup and then updates its saved copy. It also clears ended counts from the saved copy when it starts. It holds your address to limit simultaneous runs on your own model key and open live views, until the run is dropped or the view closes.</p>
-        <p class="rv" data-text="body">If you add API keys, we use them for the runs and chats you start. This tab keeps them until it closes or you select Forget my keys. Our server holds them in memory while in use and for up to __VISITOR_KEY_IDLE_MINUTES__ minutes afterward, then drops them. Each key is sent only to the provider it belongs to.</p>
-        <p class="rv" data-text="body">Paracosm is for a general audience. It is not directed to children under 13, and we do not knowingly collect personal information from them. If you believe a child under 13 has used it, write to <a href="mailto:team@frame.dev">team@frame.dev</a> and we will delete what we hold.</p>
-        <p class="rv" data-text="body">If you gave this site your email address, we use it only to email you about Paracosm. Every email has an Unsubscribe link: one click stops all our email to that address at once, and we send nothing to confirm it. To have the address deleted as well, write to <a href="mailto:team@frame.dev">team@frame.dev</a>.</p>
-        <p class="rv" data-text="body">A copy of Paracosm you install from npm or run from the repository loads none of these tools. Questions about this site's data go to <a href="mailto:team@frame.dev">team@frame.dev</a>.</p>
-      </div>
-    </details>
-  </div>
-</section>
-
-<section class="sec" id="terms">
-  <div class="sec-inner">
-    <details>
-      <summary class="lp-legal-summary" aria-labelledby="terms-heading" aria-describedby="terms-note">
-        <h2 class="sec-title" data-text="heading" aria-labelledby="terms-heading">
-          <span id="terms-heading">Terms</span>
-          <span class="lp-legal-note" id="terms-note" data-text="other">The terms for using this site and the demo.</span>
-        </h2>
-      </summary>
-      <div class="lp-legal-body">
-        <p class="sec-desc rv">If you add your own API key, you confirm it is yours and that your provider's terms let you use it here.</p>
-        <p class="sec-desc rv">Under 18? You need a parent's or guardian's permission to use this. Not for children under 13.</p>
-      </div>
-    </details>
-  </div>
-</section>
-
-
-
 </main>
 
 <!-- The foot of every page the server writes whole, from src/server/site-pages.ts (siteFooterHtml). -->
@@ -1215,43 +1164,6 @@ window.addEventListener('load', () => {
   setTimeout(() => {
     document.querySelectorAll('.rv:not(.vis)').forEach(el => el.classList.add('vis'));
   }, 1500);
-});
-
-// Open the disclosure before the browser scrolls to its fragment.
-function legalDisclosure(hash) {
-  if (hash === '#privacy' || hash === '#terms') {
-    return document.getElementById(hash.slice(1)).querySelector('details');
-  }
-}
-
-function openLegalFragment() {
-  const details = legalDisclosure(window.location.hash);
-  if (details) details.open = true;
-}
-
-const initialLegalHash = window.location.hash;
-const initialDisclosure = legalDisclosure(initialLegalHash);
-if (initialDisclosure) {
-  initialDisclosure.open = true;
-  // Give the legal link the initial scroll while the page lays out.
-  const previousRestoration = history.scrollRestoration;
-  if (previousRestoration) history.scrollRestoration = 'manual';
-  window.addEventListener('pageshow', async () => {
-    await document.fonts.ready;
-    requestAnimationFrame(() => {
-      if (previousRestoration) history.scrollRestoration = previousRestoration;
-      if (window.location.hash === initialLegalHash && initialDisclosure.open) {
-        initialDisclosure.closest('section').scrollIntoView({ block: 'start', behavior: 'instant' });
-      }
-    });
-  }, { once: true });
-}
-window.addEventListener('hashchange', openLegalFragment);
-// A new click on the same fragment will not fire hashchange.
-document.addEventListener('click', event => {
-  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-  const link = event.target.closest('a[href="#privacy"], a[href="#terms"], a[href="/#privacy"], a[href="/#terms"]');
-  if (link) legalDisclosure(link.hash).open = true;
 });
 </script>
 

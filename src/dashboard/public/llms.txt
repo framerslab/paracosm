@@ -10,6 +10,8 @@ Paracosm is built by [Framers Lab, Inc.](https://frame.dev) on top of [AgentOS](
 - About: https://paracosm.agentos.sh/about
 - FAQ: https://paracosm.agentos.sh/faq
 - Contact (team@frame.dev): https://paracosm.agentos.sh/contact
+- Privacy: https://paracosm.agentos.sh/privacy
+- Terms: https://paracosm.agentos.sh/terms
 - [Captioned demo (59 seconds)](https://paracosm.agentos.sh/demo/calm-2026-12-03.mp4)
 - API Reference: https://paracosm.agentos.sh/docs
 - HTTP API reference: https://github.com/framerslab/paracosm/blob/master/docs/HTTP_API.md

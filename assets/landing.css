@@ -841,114 +841,12 @@ section p a,
 .contact-card p { font-size: var(--font-md); color: var(--t2); margin-bottom: 12px; line-height: 1.6; }
 .contact-card a { font-weight: 600; }
 
-/* Legal disclosures */
-#privacy.sec, #terms.sec { padding-block: 20px; }
-.lp-legal-summary {
-  position: relative;
-  list-style: none;
-  cursor: pointer;
-  padding: 8px 28px 8px 0;
-}
-.lp-legal-summary::-webkit-details-marker { display: none; }
-.lp-legal-summary::after {
-  content: "";
-  position: absolute;
-  inset: 18px 4px auto auto;
-  width: 8px;
-  height: 8px;
-  border: solid var(--lp-quiet);
-  border-width: 0 2px 2px 0;
-  transform: rotate(45deg);
-}
-details[open] > .lp-legal-summary::after { transform: rotate(225deg); }
-.lp-legal-summary .sec-title { margin: 0; }
-.lp-legal-note {
-  display: block;
-  margin-top: 4px;
-  color: var(--lp-quiet);
-  font: 400 var(--lp-small)/1.5 var(--sans);
-  letter-spacing: normal;
-}
-@media (min-width: 768px) {
-  /* Keep the desktop summary on a whole-pixel line before the disclosure body. */
-  #privacy .lp-legal-note { line-height: 24px; }
-}
-.lp-legal-body { display: flow-root; }
-#terms .lp-legal-body { margin-top: 12px; }
-
-/* Privacy disclosure */
-#privacy {
-  --privacy-body-size: calc((var(--font-xl) + var(--font-2xl)) / 2);
-  --privacy-body-line: 1.55;
-  --privacy-reading-width: 54ch;
-  --privacy-paragraph-gap: 1em;
-  --privacy-list-gap: 0.75em;
-  --privacy-list-indent: 1.25em;
-  background: var(--bg);
-  color: var(--t1);
-  font-size: var(--privacy-body-size);
-  line-height: var(--privacy-body-line);
-  overflow-wrap: anywhere;
-}
-
-#privacy .sec-inner {
-  max-width: max(720px, var(--privacy-reading-width));
-}
-#privacy .lp-legal-body {
-  max-width: var(--privacy-reading-width);
-  margin-inline: auto;
-}
-
-#privacy .sec-title {
-  font-size: var(--font-3xl);
-  font-weight: 600;
-}
-
-#privacy p,
-#privacy ul {
-  margin-block-start: var(--privacy-paragraph-gap);
-}
-
-#privacy ul {
-  display: grid;
-  gap: var(--privacy-list-gap);
-  padding-inline-start: var(--privacy-list-indent);
-}
-
-#privacy strong {
-  font-weight: 600;
-}
-
-#privacy code {
-  font: 1em var(--mono);
-  line-height: inherit;
-}
-
-#privacy a {
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 0.12em;
-}
-
 /* ── CTA Banner ───────────────────────────────────────────────────────────── */
 
 .banner { text-align: center; padding: 100px 24px; position: relative; }
 .banner::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: var(--grad); opacity: .3; }
 .banner h2 { font-family: var(--mono); font-size: clamp(22px, 4vw, 32px); font-weight: 800; margin-bottom: 14px; }
 .banner p { font-size: var(--font-lg); color: var(--t2); margin-bottom: 36px; max-width: 560px; margin-left: auto; margin-right: auto; line-height: 1.7; }
-
-/* ── Footer ───────────────────────────────────────────────────────────────── */
-
-footer { padding: 28px 24px; border-top: 1px solid var(--border); background: var(--bg2); }
-.ft-inner { max-width: 1100px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; }
-.ft-links { display: flex; gap: 20px; font-size: var(--font-sm); flex-wrap: wrap; }
-.ft-links a { color: var(--t3); text-decoration: none; transition: color .2s; }
-.ft-links a:hover { color: var(--amber); }
-/* Analytics choices: a button the consent bar opens the choices from, drawn as a footer link. */
-.ft-links button { color: var(--t3); transition: color .2s; }
-.ft-links button:hover { color: var(--amber); }
-/* Bumped from --t4 (~3.2:1) to --t3 so the copyright passes WCAG AA against the footer background. */
-.ft-copy { font-size: var(--font-xs); color: var(--t3); }
 
 /* ── Reveal Animation ─────────────────────────────────────────────────────── */
 
@@ -1004,8 +902,6 @@ html:not(.js) .rv {
   /* Banner: mobile users were seeing 100px of empty padding above and
      below the headline, pushing the CTA below the fold on most phones. */
   .banner { padding: 64px 16px; }
-  /* Footer rows stack instead of wrap-and-truncate. */
-  .ft-inner { flex-direction: column; align-items: flex-start; gap: 10px; }
 }
 
 /* ── Light Mode Overrides ─────────────────────────────────────────────────── */
@@ -1066,7 +962,6 @@ html:not(.js) .rv {
 
 .light .chip { background: rgba(122, 82, 0, .06); border-color: var(--border); color: var(--t2); }
 .light .chip:hover { background: rgba(122, 82, 0, .1); border-color: var(--border-hl); color: var(--t1); }
-.light footer { background: var(--bg2); border-top-color: var(--border); }
 .light .banner::before { opacity: .15; }
 .light .pc-badge { background: var(--bg4); color: var(--amber); border-color: var(--border); }
 .light .theme-toggle { color: var(--t3); border-color: var(--border); }
@@ -2204,7 +2099,7 @@ html[data-mark-breathe] .lp-hero-mark .pc-orbit line { animation: sh-spoke-breat
 .lp-sec a:hover, .banner a:hover, footer a:hover { text-decoration-thickness: 2px; }
 .lp-sec code, .banner code { font-family: var(--mono); font-size: 1em; overflow-wrap: anywhere; background: none; color: inherit; padding: 0; }
 .lp-sec strong, .banner strong { font-weight: 600; }
-.lp-scn-list, .lp-refs, .ft-group ul { list-style: none; padding: 0; margin: 0; }
+.lp-scn-list, .lp-refs { list-style: none; padding: 0; margin: 0; }
 .lp-label, .lp-figure, .lp-scn-size, .lp-use-line, .lp-scn-field { color: var(--lp-quiet); }
 
 /* A fold row: its title over one line, a plus key at its right end. */
@@ -2404,42 +2299,21 @@ html[data-mark-breathe] .lp-hero-mark .pc-orbit line { animation: sh-spoke-breat
   font: 400 var(--lp-small)/1.4 var(--sans);
   white-space: nowrap;
 }
-.lp-demo-dialog {
+/* The demo video, in the page at its column's width. Its width and height
+   attributes give it its 16 by 9 box before the poster loads, so nothing
+   under it moves. */
+.lp-demo-video {
   box-sizing: border-box;
-  width: min(960px, calc(100% - 32px));
-  max-width: none;
-  max-height: calc(100dvh - 32px);
-  margin: auto;
-  padding: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  border: 1px solid var(--lp-edge);
-  border-radius: 4px;
-  background: var(--lp-panel);
-  color: var(--lp-ink);
-}
-.lp-demo-dialog::backdrop { background: color-mix(in srgb, var(--lp-ground) 76%, transparent); }
-.lp-demo-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 0;
-  padding: 8px 12px;
-  font: var(--lp-type-heading);
-}
-.lp-demo-dialog video {
   display: block;
   width: 100%;
   height: auto;
   aspect-ratio: 16 / 9;
-  background: var(--lp-ground);
-}
-@media (max-width: 599px) {
-  .lp-demo-dialog { width: 100%; border-inline: 0; border-radius: 0; }
+  border: 1px solid var(--lp-rule);
+  border-radius: 4px;
+  background: var(--lp-panel);
 }
 @media (prefers-reduced-motion: reduce) {
-  .lp-way-row .lp-quiet-key:active, .lp-demo-bar .lp-quiet-key:active { transform: none; }
+  .lp-way-row .lp-quiet-key:active { transform: none; }
 }
 .lp-refs { display: flex; flex-wrap: nowrap; gap: 0 20px; }
 @media (min-width: 768px) { .lp-refs { display: grid; gap: 0; } }
@@ -2754,13 +2628,8 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
 .lp-closing-who p { margin: 0; }
 
 /* -------------------------------------------------------------- the foot */
-/* A compact foot. Each group's links flow side by side on shared rows, 16 px
-   apart; an item of a group's list is a run of links that keeps together, so
-   no link stands alone on a row. A row is 28 px on a fine pointer and a 44 px
-   target under a coarse one; the social keys are 44 px targets everywhere.
-   Under 768 px each heading starts its group's first row; from 768 px two
-   groups stand side by side, and from 1,280 px all groups stand under their headings.
-   From 768 px the AgentOS credit and the copyright line share the bottom row. */
+/* The one short foot of every page is assets/site-header.css ("the foot"),
+   which this page reads after this sheet. */
 /* ---------------------------------------- the About, FAQ and Contact pages */
 /* src/server/site-pages.ts writes them in this page's sections, type and
    tokens: body text at 18 px in the ink, other words at 15 px in the quiet
@@ -2804,3 +2673,17 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
 .sp-actions p { min-width: 0; }
 .sp-actions > :is(form, a) { flex-shrink: 0; max-width: 65%; }
 .sp-actions button { max-width: 100%; overflow-wrap: anywhere; }
+
+/* ------------------------------------------- the Privacy and Terms pages */
+/* src/server/legal-pages.ts writes them in the same frame: the page's h1 and
+   lead, the day its text last changed in the quiet tone at 15 px, then its
+   clauses one under another, each under a section heading whose id a link
+   can name. */
+.lp-sec .sp-updated { margin-top: 12px; font: 400 var(--lp-small)/1.5 var(--sans); color: var(--lp-quiet); }
+.sp-legal { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; }
+.sp-clause { min-width: 0; }
+.sp-clause .lp-h2 { scroll-margin-top: 72px; }
+.sp-clause .sp-text { margin-top: 12px; }
+.lp-sec .sp-text ul { display: grid; gap: 12px; max-width: 72ch; padding-left: 1.2em; }
+.sp-text li { font: var(--lp-type-body); color: var(--lp-ink); }
+
