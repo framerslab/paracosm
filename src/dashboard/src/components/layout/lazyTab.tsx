@@ -142,18 +142,29 @@ export function lazyTab<P extends object, Name extends string>(
       );
     }
 
-    return (
-      <div className={styles.state} data-testid="tab-loading" data-tab={name} role="status">
-        <span className="sr-only">{TAB_LOADING}</span>
-        <div className={styles.shapes} aria-hidden="true">
-          <span className={styles.shape} />
-          <span className={styles.shape} />
-          <span className={styles.shape} />
-          <span className={styles.shape} />
-        </div>
-      </div>
-    );
+    return <TabLoading tab={name} />;
   }
   LazyTab.displayName = 'Lazy' + name;
   return LazyTab;
+}
+
+/**
+ * A tab's loading shapes, said to a screen reader as a loading tab. A tab
+ * shows them while its module loads. Watch and Reports show them too until
+ * the page has read what run its source holds, so neither draws a run's
+ * page or its empty state before the page knows which it is. `tab` names
+ * the tab's component.
+ */
+export function TabLoading({ tab }: { tab: string }) {
+  return (
+    <div className={styles.state} data-testid="tab-loading" data-tab={tab} role="status">
+      <span className="sr-only">{TAB_LOADING}</span>
+      <div className={styles.shapes} aria-hidden="true">
+        <span className={styles.shape} />
+        <span className={styles.shape} />
+        <span className={styles.shape} />
+        <span className={styles.shape} />
+      </div>
+    </div>
+  );
 }

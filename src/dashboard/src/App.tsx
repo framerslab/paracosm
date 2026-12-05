@@ -1551,6 +1551,7 @@ function AppContent() {
                     retryColony={sse.runKey !== null || replaySessionId !== null ? sse.reconnect : undefined}
                     state={gameState}
                     sseStatus={sse.status}
+                    feedRead={sse.feedRead}
                     openReportTurn={openReportTurn}
                     playhead={playhead}
                     pairTurns={pairTurns}
@@ -1626,7 +1627,7 @@ function AppContent() {
                     ...gameState, cost: { totalTokens: 0, totalCostUSD: 0, llmCalls: 0 }, costByActor: {},
                   }} verdict={ownVerdict ?? sse.verdict} shownRun={shownRun} runFacts={sse.runFacts}
                     replay={replaySessionId} onSave={handleSave} onWatch={pairReturn ? seePairVerdict : undefined}
-                    provenance={sse.provenance} reportSections={scenario.ui.reportSections} />
+                    provenance={sse.provenance} reportSections={scenario.ui.reportSections} feedRead={sse.feedRead} />
                 </section>
               )}
 

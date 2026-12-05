@@ -32,6 +32,8 @@ import { useRecordedHeaderMetrics } from '../../hooks/useScenario';
 import { PairFigures } from './PairFigures';
 import { figureValue, pairFigureRows } from './pair-figures';
 import { EmptyTab } from '../layout/EmptyTab';
+import { TabLoading } from '../layout/lazyTab';
+import { runTabStart } from '../layout/runTabStart';
 import { useOnline } from '../quickstart/first-screen/useOnline';
 import { SimLayoutToggle, type SimLayout } from './SimLayoutToggle';
 import { ConstellationView } from './ConstellationView';
@@ -51,6 +53,10 @@ interface SimViewProps {
   onOpenReport: () => void;
   watchRun?: boolean;
   sseStatus?: string;
+  /** The page has read what run its source holds (useSSE's `feedRead`).
+   *  Until then, with no run of the page's own to draw, Watch draws its
+   *  loading shapes: neither leader cards nor the empty state. */
+  feedRead: boolean;
   openReportTurn?: (href: string) => void;
   verdict?: Record<string, unknown> | null;
   /** Names the run the page shows. What the verdict's export key said
@@ -93,7 +99,7 @@ interface SimViewProps {
 // turn-aligned grid groups events by turn across both leaders so the
 // per-leader column is no longer a meaningful unit.
 
-export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pair, runFacts, readerStopped, onOpenReport, watchRun = false, sseStatus, openReportTurn, verdict, shownRun, retryColony, launching = false, interventionArtifact, interventionRunning, interventionState = state, interventionUsage = false, onInterventionDismiss }: SimViewProps) {
+export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pair, runFacts, readerStopped, onOpenReport, watchRun = false, sseStatus, feedRead, openReportTurn, verdict, shownRun, retryColony, launching = false, interventionArtifact, interventionRunning, interventionState = state, interventionUsage = false, onInterventionDismiss }: SimViewProps) {
   const scenario = useScenarioContext();
   // Digital-twin short-circuit: when the dashboard receives an artifact
   // produced by simulateIntervention (subject + intervention populated),
@@ -255,7 +261,13 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
 
   const online = useOnline();
   const replayRequested = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('replay');
-  if (!state.isRunning && !state.isComplete && !hasEvents && !launching && !watchRun && !replayRequested && (sseStatus === 'connected' || !online)) {
+  // Before the page has read its source, a page with no run of its own to
+  // draw shows the loading shapes. The page below drew the two leader cards
+  // then, named from the scenario's preset or from the last launch this
+  // browser stored, a run the feed may not hold.
+  const start = runTabStart({ runDrawn: state.isRunning || state.isComplete || hasEvents || launching || watchRun, feedRead, online });
+  if (start === 'loading') return <TabLoading tab="SimView" />;
+  if (start === 'empty' && !replayRequested) {
     return <EmptyTab kind="watch" />;
   }
 
