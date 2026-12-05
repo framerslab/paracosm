@@ -4,7 +4,8 @@
  *
  * Each answers 200 at its own address with its own title, description and
  * canonical link, under the one header of every page (assets/site-header.js),
- * with MORE naming the open page where it holds it, and over the one foot.
+ * with the open page marked once, by its key in the row (About, FAQ) or by
+ * More, whose menu holds Contact, and over the one foot.
  * The foot is one source (src/server/site-footer-links.ts) for the landing
  * page and the five pages: one list of links, the same on each, then one
  * line naming Paracosm, its licence, Frame.dev and AgentOS beside Frame.dev's
@@ -64,8 +65,10 @@ const PAGES = [
   },
 ] as const;
 
-/** The pages MORE's menu holds, so MORE is marked as the page there. */
-const IN_MORE: readonly string[] = ['about', 'faq', 'contact'];
+/** The pages the row has a key for, which carries the page's mark. */
+const IN_ROW: readonly string[] = ['about', 'faq'];
+/** The page More's menu holds at every width, so More is marked as the page there. */
+const IN_MORE: readonly string[] = ['contact'];
 /** Every page the server writes whole with the one foot, beside the API docs. */
 const FOOT_PATHS = ['/', '/about', '/faq', '/contact', '/privacy', '/terms'] as const;
 
@@ -208,22 +211,28 @@ for (const { path, page: name, title, h1 } of PAGES) {
     assert.deepEqual(h1s, [h1]);
   });
 
-  test(`${path} is under the one header, with the open page marked where MORE holds it, and over the one foot`, () => {
+  test(`${path} is under the one header, with the open page marked by its key or by More, and over the one foot`, () => {
     const html = page(path);
     assert.match(html, new RegExp(`<header class="sh-bar" role="banner" data-page="${name}"`));
     const header = between(html, '<header class="sh-bar"', '</header>');
     const row = between(header, '<div class="sh-keys"', '</div>');
     const labels = [...row.matchAll(/<span class="sh-label"[^>]*>([^<]*)<\/span>/g)].map((m) => m[1]);
-    // More reads More on every page; where it holds the open page it carries the page's mark.
-    assert.deepEqual(labels, ['Run', 'Watch', 'Reports', 'More']);
-    if (IN_MORE.includes(name)) {
+    // The row's ten keys, then More, which reads More on every page.
+    assert.deepEqual(labels, ['Run', 'Watch', 'Reports', 'Studio', 'Visualization', 'Chat', 'Library', 'Docs', 'FAQ', 'About', 'More']);
+    assert.doesNotMatch(row, /<button type="button" class="sh-key sh-more"[^>]* aria-label=/);
+    // The open page is marked once: About and FAQ by their keys in the row,
+    // Contact, which the row has no key for, by More. Privacy and Terms are
+    // reached from the foot of every page: no key of the row is marked.
+    if (IN_ROW.includes(name)) {
+      assert.equal(row.match(/aria-current="page"/g)?.length, 1, `${path} marks one key`);
+      assert.match(row, new RegExp(`<a class="sh-key" data-fold-key="${name}" data-section="${name}" href="${path}" aria-current="page">`));
+    } else if (IN_MORE.includes(name)) {
+      assert.equal(row.match(/aria-current="page"/g)?.length, 1, `${path} marks one key`);
       assert.match(row, /<button type="button" class="sh-key sh-more"[^>]* aria-current="page"[^>]*><span class="sh-label" data-more-label>More<\/span>/);
     } else {
-      // Privacy and Terms are reached from the foot of every page: no key of the row is marked as the page.
       assert.match(row, /<button type="button" class="sh-key sh-more"[^>]*><span class="sh-label" data-more-label>More<\/span>/);
       assert.doesNotMatch(row, /aria-current=/);
     }
-    assert.doesNotMatch(row, /<button type="button" class="sh-key sh-more"[^>]* aria-label=/);
     assert.doesNotMatch(header, /class="sh-(status|how)"/);
     assert.match(header, /class="sh-github"[\s\S]*?<button type="button" class="sh-look"/);
     assert.match(html, /<a class="sh-skip" href="#[^"]+">Skip to the page<\/a>/);
