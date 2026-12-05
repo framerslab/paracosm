@@ -67,10 +67,10 @@ async function replays(page: Page) {
   return sessions.map(session => viz + '/sim?tab=sim&replay=' + encodeURIComponent(session.id));
 }
 
-async function expectHeadingsWithoutLabels(page: Page, tab: string) {
+async function labelsBeforeHeadings(page: Page, tab: string) {
   const main = page.getByRole('main', { name: tab, exact: true });
   await expect(main).toBeVisible();
-  const labels = await main.evaluate(root => {
+  return main.evaluate(root => {
     const section = 'main, section, article, [role="region"], [role="tabpanel"]';
     return Array.from(root.querySelectorAll<HTMLElement>('h1, h2, h3')).flatMap(heading => {
       if (!heading.checkVisibility({ visibilityProperty: true })) return [];
@@ -95,8 +95,31 @@ async function expectHeadingsWithoutLabels(page: Page, tab: string) {
       return [];
     });
   });
-  expect(labels, `labels before headings on ${tab}`).toEqual([]);
 }
+
+async function expectHeadingsWithoutLabels(page: Page, tab: string) {
+  expect(await labelsBeforeHeadings(page, tab), `labels before headings on ${tab}`).toEqual([]);
+}
+
+test('the label check flags labels uppercased as written or by CSS, and passes sentences', async ({ page }) => {
+  test.skip(!!phase);
+  await page.setContent(`
+    <main aria-label="Fixture">
+      <section><p>CREW</p><h2>Crew roster</h2></section>
+      <section><div><span>TURN LOG</span></div><div><h2>Turn log</h2></div></section>
+      <section><p style="text-transform: lowercase">FORECAST</p><h2>Forecast</h2></section>
+      <section><p style="text-transform: uppercase">Supplies</p><h2>Supplies</h2></section>
+      <section><p>The council met at dawn.</p><h2>Council</h2></section>
+      <section><p>NASA and ESA sent the same report on the storm.</p><h2>Reports</h2></section>
+      <section><h2>Weather</h2></section>
+    </main>`);
+  expect(await labelsBeforeHeadings(page, 'Fixture')).toEqual([
+    { label: 'CREW', heading: 'Crew roster' },
+    { label: 'TURN LOG', heading: 'Turn log' },
+    { label: 'forecast', heading: 'Forecast' },
+    { label: 'SUPPLIES', heading: 'Supplies' },
+  ]);
+});
 
 for (const width of [390, 1440]) {
   for (const look of ['light', 'dark'] as const) {
