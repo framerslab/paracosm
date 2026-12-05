@@ -4714,7 +4714,7 @@ screenTest('Make or choose a scenario: Write your own brings the brief into view
 
 screenTest('Make or choose a scenario: the examples wrap onto rows, a chosen one stays marked, and the optional input names industry or domain', async ({ page }) => {
   test.setTimeout(180_000);
-  for (const size of [sizeAt(320), PHONE, WIDE]) {
+  for (const size of [sizeAt(320), PHONE, sizeAt(600), sizeAt(768), sizeAt(1100), WIDE]) {
     for (const look of LOOKS) {
       await test.step(`${size.width} in the ${look} look`, async () => {
         const root = await openReadyAt(page, '/sim', size, look);
@@ -4736,7 +4736,9 @@ screenTest('Make or choose a scenario: the examples wrap onto rows, a chosen one
           expect(b.left).toBeGreaterThanOrEqual(b.rowLeft - 0.5);
           expect(b.right).toBeLessThanOrEqual(b.rowRight + 0.5);
         }
-        if (size.width <= 390) expect(new Set(boxes.map((b) => b.top)).size, 'the examples stand on more than one row').toBeGreaterThan(1);
+        const rows = Map.groupBy(boxes, (b) => b.top);
+        if (size.width <= 390) expect(rows.size, 'the examples stand on more than one row').toBeGreaterThan(1);
+        for (const row of rows.values()) expect(row.length, 'the examples share each row').toBeGreaterThan(1);
         await expectNoSidewaysScroll(page, root);
 
         // The optional input: its label, its placeholder and the line that says what the compile does with it.
