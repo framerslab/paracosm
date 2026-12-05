@@ -54,7 +54,8 @@ export const BLOG_HREF = AGENTOS_HREF + '/blog';
 export const NPM_HREF = 'https://www.npmjs.com/package/paracosm';
 
 /**
- * The event a press of the GitHub key sends on the document. Each page
+ * The event a press of the GitHub key, or of GitHub in More's Code group,
+ * sends on the document, with `detail.from` set to `header`. Each page
  * counts it through its own consent-aware analytics; the header itself
  * sends nothing anywhere.
  */
@@ -361,11 +362,12 @@ export function mountSiteHeader(bar, hooks) {
 
   /**
    * Hides the Chat key where the page says the scenario has no character
-   * chat, as More's menu leaves its row out. Says whether the key changed.
+   * chat, as More's menu leaves its row out, unless Chat is the open tab:
+   * its key then stays, marked as the page. Says whether the key changed.
    */
   function applyChat() {
     const chat = key('chat');
-    const off = hooks.showChat ? hooks.showChat() === false : false;
+    const off = hooks.showChat ? hooks.showChat() === false && current !== 'chat' : false;
     if (!chat || chat.hasAttribute('data-off') === off) return false;
     chat.toggleAttribute('data-off', off);
     return true;
@@ -509,7 +511,7 @@ export function mountSiteHeader(bar, hooks) {
       return item('a', { href: (page === 'landing' ? '' : '/') + entry.hash, 'data-section': entry.id }, entry.label, entry.description);
     }
     return item('a', entry.external
-      ? { href: entry.href, target: '_blank', rel: 'noopener noreferrer' }
+      ? { href: entry.href, target: '_blank', rel: 'noopener noreferrer', 'data-github': entry.href === GITHUB_HREF ? '' : null }
       : { href: entry.href, 'aria-current': entry.page && entry.page === page ? 'page' : null }, entry.label, entry.description);
   }
 
@@ -657,6 +659,10 @@ export function mountSiteHeader(bar, hooks) {
     }
     if (chosen.hasAttribute('data-section')) {
       doc.dispatchEvent(new win.CustomEvent(SECTION_EVENT, { detail: { id: chosen.getAttribute('data-section') } }));
+    }
+    // GitHub in the Code group is counted as the row's GitHub mark is.
+    if (chosen.hasAttribute('data-github')) {
+      doc.dispatchEvent(new win.CustomEvent(GITHUB_EVENT, { detail: { from: 'header' } }));
     }
     const tab = chosen.getAttribute('data-tab');
     if (tab && !modified && hooks.onTab) {

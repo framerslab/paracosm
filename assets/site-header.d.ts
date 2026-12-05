@@ -70,8 +70,8 @@ export declare const BLOG_HREF: string;
 /** The package on npm. */
 export declare const NPM_HREF: string;
 /**
- * The event a press of the GitHub key sends on the document, with
- * `detail.from` set to `header`. Each page counts it through its own
+ * The event a press of the GitHub key, or of GitHub in More's Code group,
+ * sends on the document, with `detail.from` set to `header`. Each page counts it through its own
  * consent-aware analytics.
  */
 export declare const GITHUB_EVENT: string;
@@ -136,7 +136,7 @@ export interface SiteHeaderHooks {
   onLook?(to: 'light' | 'dark'): void;
   /** Called before More opens; false keeps it closed. */
   onMenuOpen?(): boolean | void;
-  /** Whether the row and the menu show Chat; read when the header mounts and on each `update`. */
+  /** Whether the row and the menu show Chat; read when the header mounts and on each `update`. An open Chat tab keeps its key. */
   showChat?(): boolean;
 }
 
