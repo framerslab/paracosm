@@ -62,13 +62,13 @@ function recordPaints(): void {
   (window as unknown as { __paints: typeof paints }).__paints = paints;
   let last = '';
   const record = () => {
-    const panel = document.querySelector('#tabpanel-sim, #tabpanel-reports');
+    const panel = document.querySelector<HTMLElement>('#tabpanel-sim, #tabpanel-reports');
     if (!panel) return;
     const state = {
-      loading: panel.querySelector('[data-testid="tab-loading"]') !== null ||
-        panel.textContent?.includes('Checking the scenario. Retrying.') === true,
+      loading: panel.querySelector('[data-testid="tab-loading"]') !== null,
       empty: panel.querySelector('h2[data-text="heading"]')?.textContent ?? null,
-      text: (panel.textContent ?? '').replace(/\s+/g, ' ').trim(),
+      // The closed saved-run menu contains other runs in the DOM.
+      text: panel.innerText.replace(/\s+/g, ' ').trim(),
     };
     const key = JSON.stringify(state);
     if (key === last) return;
@@ -178,7 +178,9 @@ test('a browser that watched the saved run paints none of it on the next Watch a
     const id = await savedRunId(watching);
     await watching.goto(`/sim?replay=${encodeURIComponent(id)}&tab=sim`);
     await expect(watching.getByRole('status').filter({ hasText: /^Watching a saved run/i })).toBeVisible();
-    await expect(watching.locator('#tabpanel-sim').getByText(SAVED_LEADERS).first()).toBeVisible({ timeout: 20_000 });
+    const watch = watching.locator('#tabpanel-sim');
+    await expect(watch.locator('#watch-turn-heading')).toBeVisible({ timeout: 20_000 });
+    await expect(watch.getByRole('button', { name: 'Aria Chen', exact: true })).toBeVisible();
     await watching.close();
 
     await expectEmptyFromFirstPaint(context, SAVED_LEADERS, 'after-replay');
@@ -312,13 +314,19 @@ test('Watch shows only the launch indicator until the run sends its roster', asy
     const watch = page.locator('#tabpanel-sim');
     await expect(watch.getByText('Launching Simulation...', { exact: true })).toBeVisible();
     await expect(watch.locator('.leaders-row')).toHaveCount(0);
+    await expect(watch.getByText(/Aria Chen|Dietrich Voss|Ines Okafor|Tomas Reyes/).filter({ visible: true })).toHaveCount(0);
 
     feed.send(frame('active_scenario', { id: 'mars-genesis', runKey: 'new-quickstart' }),
       frame('status', { phase: 'starting', maxTurns: 2 }));
     await expect.poll(() => frameCount(page, 'active_scenario')).toBe(1);
+    await expect(watch.getByText('Launching Simulation...', { exact: true })).toBeVisible();
     await expect(watch.locator('.leaders-row')).toHaveCount(0);
-    feed.send(frame('status', { phase: 'parallel', actors: LAUNCHED }));
-    await expect(watch.getByText(LAUNCHED[0].name, { exact: true }).first()).toBeVisible();
+    const actors = [
+      { name: 'Mara Vale', archetype: 'The Engineer' },
+      { name: 'Ellis Shaw', archetype: 'The Medic' },
+    ];
+    feed.send(frame('status', { phase: 'parallel', actors }));
+    await expect(watch.getByRole('button', { name: actors[0].name, exact: true })).toBeVisible();
   } finally {
     await page.close();
     feed.close();
