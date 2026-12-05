@@ -5,11 +5,14 @@ import { AiWritten } from '../shared/AiWritten';
  * ranking table depending on `verdict.mode`. Focus is trapped while
  * open; backdrop click + Escape (handled by the caller) dismiss.
  */
+import * as React from 'react';
 import type { CSSProperties } from 'react';
 import { VerdictDetails } from '../sim/VerdictCard';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { getActorColorVar } from '../../hooks/useGameState';
 import styles from './VerdictModal.module.scss';
+
+void React; // dashboard SSR tests run without the automatic JSX runtime
 
 interface VerdictModalProps {
   verdict: Record<string, unknown>;
@@ -56,7 +59,9 @@ export function CohortVerdictDetails({ v }: { v: Record<string, unknown> }) {
     ? (v.rankings as unknown[]).filter(isValidRankingEntry)
     : [];
   const reasoning = String(v.reasoning || '');
-  const actorCount = Array.isArray(v.actors) ? v.actors.length : rankings.length;
+  // A saved verdict can carry an empty actors list beside full rankings;
+  // the rankings then give the cohort size.
+  const actorCount = Array.isArray(v.actors) && v.actors.length > 0 ? v.actors.length : rankings.length;
 
   return (
     <div className={styles.cohortDetails}>
