@@ -1,16 +1,27 @@
 import { memo, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { sendEvent, sendRunEvent } from '../../analytics/send';
 import { readTabKeyOverrides } from '../../hooks/useLastLaunchConfig';
-import { OneRowScroller } from '../shared/OneRowScroller';
 import { sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
 import { CompileRequestError, compileScenarioWithPolling, type CompileScenarioResult, type CompileStatus } from './compile-poll';
 import { formatResetTime } from './first-screen/launchFailure';
-import { writeDraft } from './builder-draft';
+import { readReplacedBrief, writeDraft, writeReplacedBrief } from './builder-draft';
 import { WarningGlyph } from './first-screen/marks';
 import type { Payer } from './first-screen/effectiveLaunch';
 import { useOnline } from './first-screen/useOnline';
 import { useServerFacts } from './first-screen/useServerFacts';
-import { countOf } from './first-screen/words';
+import {
+  CHOOSE_ANOTHER,
+  DOMAIN_HELP,
+  DOMAIN_LABEL,
+  DOMAIN_PLACEHOLDER,
+  LOADED_LOADING,
+  countOf,
+  loadedNoText,
+  loadedShown,
+  loadedWithDraft,
+  readyLoaded,
+  replacedByScenario,
+} from './first-screen/words';
 import { extractPdfText } from './pdf-extract';
 import { QUICKSTART_TEMPLATES } from './quickstart-templates';
 import { validateSeedText, validateSeedUrl } from './QuickstartView.helpers';
@@ -27,31 +38,63 @@ const MAX = 50_000;
 const MB = 1024 * 1024;
 const RESUME_MS = 10 * 60 * 1000;
 
+/** The scenario on screen as this section shows it: its name, and its own text once the page knows it. */
+export interface LoadedScenario {
+  name: string;
+  /** The brief it was compiled from, else the premise its file states; null when it has neither. */
+  text: string | null;
+}
+
 interface Props {
+  /** The visitor's own draft; empty while they have none. */
   brief: string;
+  /**
+   * True once the brief field is the visitor's: they typed in it, or an
+   * example, a link or a PDF filled it. False while it shows the loaded
+   * scenario's own text, which is no draft.
+   */
+  own: boolean;
+  /** The scenario on screen, or null until it has loaded. */
+  loaded: LoadedScenario | null;
   link?: string;
   payer: Payer;
   size: number;
   locked: boolean;
-  onBrief: (text: string) => void;
+  /** The brief's new words. `edited` is true for the visitor's own edit of the field, which makes it theirs even when it empties it. */
+  onBrief: (text: string, edited?: boolean) => void;
   onLink: (url?: string) => void;
   onBusy: (busy: boolean) => void;
   goToDraft: { current: () => void };
   focusCompile?: boolean;
 }
 interface KeptDraft { brief: string; link?: string; pdf?: string; title?: string }
-/** A replaced brief, kept for Undo, and the words that say what replaced it. */
-interface Replaced extends KeptDraft { by: string }
+/**
+ * A replaced brief, kept for Undo, and the words that say what replaced it.
+ * `scenario` names the chosen scenario whose text replaced it: that brief is
+ * kept through the reload the choice starts.
+ */
+interface Replaced extends KeptDraft { by: string; scenario?: string }
+
+/** The brief a chosen scenario's text took the place of, read once as the page loads on that scenario with no draft. */
+function replacedByChoice(brief: string): Replaced | null {
+  const kept = brief === '' ? readReplacedBrief() : null;
+  return kept ? { brief: kept.brief, link: kept.link, by: replacedByScenario(kept.scenario), scenario: kept.scenario } : null;
+}
 
 /** Keeps the brief and its compile job mounted across Run and Watch. */
-export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, size, locked, onBrief, onLink, onBusy, goToDraft, focusCompile = false }: Props) {
+export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, link, payer, size, locked, onBrief, onLink, onBusy, goToDraft, focusCompile = false }: Props) {
   const id = useId();
   const [source, setSource] = useState<Source>('Write');
   const [url, setUrl] = useState(link ?? '');
   const [field, setField] = useState('');
   const [pdf, setPdf] = useState<string>();
   const [linkTitle, setLinkTitle] = useState<string>();
-  const [undo, setUndo] = useState<Replaced | null>(null);
+  const [undo, setUndo] = useState<Replaced | null>(() => replacedByChoice(brief));
+  // The example the brief was filled from: it stays marked while the brief comes from it.
+  const [example, setExample] = useState<string | null>(null);
+  // Asked for by Write your own and Go to your draft: the field comes into view, takes focus and is marked for a moment.
+  const [asked, setAsked] = useState(0);
+  const [marked, setMarked] = useState(false);
   const [reading, setReading] = useState('');
   const [dragging, setDragging] = useState(false);
   const [problem, setProblem] = useState('');
@@ -73,6 +116,7 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, s
   const errorRef = useRef<HTMLParagraphElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const focusBrief = useRef(false);
+  const showBrief = useRef(false);
   const online = useOnline();
   const facts = useServerFacts();
   const quota = facts.rateLimit.answer?.compile;
@@ -82,6 +126,10 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, s
   const compiling = since !== undefined;
   const held = locked || compiling || loading || reading !== '';
   const length = brief.trim().length;
+  // The field shows the loaded scenario's own text while the visitor has no draft of their own.
+  const loadedText = loaded?.text ?? '';
+  const showsLoaded = !own && loadedText !== '';
+  const shown = showsLoaded ? loadedText : brief;
   const scenario = result?.scenario;
   const count = status.sources?.length ?? 0;
 
@@ -128,14 +176,37 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, s
   }, [brief]);
   useEffect(() => {
     goToDraft.current = () => {
-      sectionRef.current?.scrollIntoView({ block: 'start' });
-      if (fieldRef.current && !fieldRef.current.closest('[hidden]')) fieldRef.current.focus();
-      else {
-        focusBrief.current = true;
-        setSource('Write');
-      }
+      showBrief.current = true;
+      setSource('Write');
+      setAsked(count => count + 1);
     };
   }, [goToDraft]);
+  // The Write tab is open: the field comes into the middle of the view, clear
+  // of the Run tab's stuck row above and Start's bar below, takes focus, and is
+  // marked for a moment. The loaded scenario's text is selected whole, so
+  // typing replaces it; a draft keeps its caret.
+  useEffect(() => {
+    const control = fieldRef.current;
+    if (!showBrief.current || source !== 'Write' || !control) return;
+    showBrief.current = false;
+    control.scrollIntoView({ block: 'center' });
+    control.focus({ preventScroll: true });
+    if (showsLoaded) control.select();
+    setMarked(true);
+  }, [asked, source, showsLoaded]);
+  useEffect(() => {
+    if (!marked) return;
+    const timer = window.setTimeout(() => setMarked(false), 1000);
+    return () => window.clearTimeout(timer);
+  }, [marked]);
+  // A brief a chosen scenario's text replaced is kept for Undo through a reload; any other Undo lasts while the page does.
+  useEffect(() => {
+    writeReplacedBrief(undo?.scenario ? { brief: undo.brief, link: undo.link, scenario: undo.scenario } : null);
+  }, [undo]);
+  // An emptied brief comes from no example.
+  useEffect(() => {
+    if (brief === '') setExample(null);
+  }, [brief]);
 
   function choose(next: Source) {
     if (next === source || held) return;
@@ -161,6 +232,7 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, s
   }
   function replace(next: KeptDraft) {
     invalidate();
+    setExample(null);
     onBrief(next.brief.slice(0, MAX));
     onLink(next.link);
     setLinkTitle(next.title);
@@ -185,9 +257,22 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, s
       setPdf(undefined);
     }
   }
+  /** A field the visitor emptied shows the loaded scenario's text again once they leave it. */
+  function leaveField() {
+    if (own && brief.trim() === '') onBrief('');
+  }
   function openWrite() {
     focusBrief.current = true;
     choose('Write');
+  }
+  /** Opens the list of scenarios at the top of the page: the phone's own select, or the key and its list. */
+  function openScenarios() {
+    const picker = document.querySelector<HTMLElement>('[data-testid="scenario-control"] button, [data-testid="scenario-control"] select');
+    picker?.focus();
+    if (picker instanceof HTMLButtonElement) picker.click();
+    if (picker instanceof HTMLSelectElement && typeof picker.showPicker === 'function') {
+      try { picker.showPicker(); } catch { /* The focused select still opens from its own key. */ }
+    }
   }
   async function fetchLink() {
     const validation = validateSeedUrl(url);
@@ -331,6 +416,11 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, s
   return (
     <section id="scenario-brief-compiler" ref={sectionRef} className={styles.compiler} data-testid="write-your-own" aria-labelledby={`${id}-heading`}>
       <h2 id={`${id}-heading`} className={styles.heading} data-text="heading">Make or choose a scenario</h2>
+      {loaded
+        ? <p id={`${id}-loaded`} className={styles.loaded} data-text="body" data-testid="loaded-scenario" data-shows={showsLoaded ? 'scenario' : own ? 'draft' : 'empty'}>
+          {showsLoaded ? loadedShown(loaded.name) : own ? loadedWithDraft(loaded.name, loadedText !== '') : loadedNoText(loaded.name)}
+        </p>
+        : <p className={styles.loaded} aria-hidden="true"><span className={styles.shape} data-shape>{LOADED_LOADING}</span></p>}
       <div className={styles.tabs} data-row="scenario sources" role="tablist" aria-label="Scenario source">
         {SOURCES.map((tab, index) => <button key={tab} type="button" role="tab" id={`${id}-tab-${index}`}
           aria-selected={tab === source} aria-controls={`${id}-panel`} tabIndex={tab === source ? 0 : -1}
@@ -338,30 +428,23 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, s
       </div>
       <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-tab-${selected}`} className={styles.panel} data-source={source}>
         {source === 'Ready' && <div className={styles.ready}>
-          <p>Choose a ready scenario from the current scenario’s dropdown.</p>
+          <p data-testid="ready-loaded">{loaded ? readyLoaded(loaded.name) : 'Choose a ready scenario from the list at the top of the page.'}</p>
           <div className={styles.actions}>
-            <a href="#scenario-ready" onClick={event => {
-              event.preventDefault();
-              const picker = document.querySelector<HTMLElement>('[data-testid="scenario-control"] button, [data-testid="scenario-control"] select');
-              picker?.focus();
-              if (picker instanceof HTMLButtonElement) picker.click();
-              if (picker instanceof HTMLSelectElement && typeof picker.showPicker === 'function') {
-                try { picker.showPicker(); } catch { /* The focused select still opens from its own key. */ }
-              }
-            }}>Go to scenarios</a>
+            <button type="button" onClick={openScenarios}>{CHOOSE_ANOTHER}</button>
             <button type="button" onClick={openWrite}>Open Write</button>
           </div>
         </div>}
         {source === 'Write' && <>
           <div className={styles.examples}>
-            <h3 className={styles.heading}>Examples</h3>
-            <OneRowScroller label="examples" className={styles.exampleScroller} rowClassName={styles.exampleRow}>
-              {QUICKSTART_TEMPLATES.map((example, index) => <button type="button" key={example.id} data-brief-example disabled={held}
-                aria-pressed={brief === example.seedText} onClick={() => {
+            <h3 id={`${id}-examples`} className={styles.subheading} data-text="heading">Examples</h3>
+            <div className={styles.exampleList} role="group" aria-labelledby={`${id}-examples`} data-testid="brief-examples">
+              {QUICKSTART_TEMPLATES.map((each, index) => <button type="button" key={each.id} data-brief-example disabled={held}
+                aria-pressed={own && (example === each.id || brief === each.seedText)} onClick={() => {
                   keep('Replaced your brief with the example.');
-                  replace({ brief: example.seedText });
+                  replace({ brief: each.seedText });
+                  setExample(each.id);
                 }}>{EXAMPLES[index]}</button>)}
-            </OneRowScroller>
+            </div>
             {undo && <div className={styles.actions}>
               <span role="status">{undo.by}</span>
               <button type="button" disabled={held} onClick={() => { replace(undo); setUndo(null); }}>Undo</button>
@@ -370,19 +453,24 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, s
           <div className={styles.write}>
             <label htmlFor="quickstart-seed-field">Brief</label>
             <textarea id="quickstart-seed-field" data-quickstart-seed ref={fieldRef} maxLength={MAX} rows={8}
-              disabled={locked || loading} readOnly={compiling} value={brief}
+              disabled={locked || loading} readOnly={compiling} value={shown}
+              data-shows={showsLoaded ? 'scenario' : 'draft'} data-marked={marked || undefined}
               placeholder="Describe the place, the people, what is at stake and who decides. At least 200 characters."
               aria-describedby={`${id}-count${length && deficit ? ' quickstart-seed-min' : ''}`}
-              onBeforeInput={replacingWhole} onPaste={replacingWhole} onChange={event => { invalidate(); setUndo(null); onBrief(event.target.value); }} />
+              onBeforeInput={replacingWhole} onPaste={replacingWhole}
+              onChange={event => { invalidate(); setUndo(null); onBrief(event.target.value, true); }}
+              onBlur={leaveField} />
             <div className={styles.fieldMeta}>
               {domain?.ok && <span><span>From {domain.url.hostname}</span>{linkTitle && <><br />{linkTitle}</>}</span>}
               {pdf && brief && <span>From {pdf}, the first 50 KB of its text</span>}
-              <span id={`${id}-count`} className={styles.data}>{brief.length.toLocaleString('en-US')} / 50,000</span>
+              <span id={`${id}-count`} className={styles.data}>{shown.length.toLocaleString('en-US')} / 50,000</span>
             </div>
             {length > 0 && deficit > 0 && <p id="quickstart-seed-min" data-testid="seed-min-note">At least 200 characters. {deficit} to go.</p>}
             <div className={styles.controls}>
-              <label>Field (optional)<input maxLength={80} value={field} disabled={held}
-                onChange={event => { invalidate(); setField(event.target.value); }} /></label>
+              <label htmlFor={`${id}-domain`}>{DOMAIN_LABEL}</label>
+              <input id={`${id}-domain`} maxLength={80} value={field} disabled={held} placeholder={DOMAIN_PLACEHOLDER}
+                aria-describedby={`${id}-domain-help`} onChange={event => { invalidate(); setField(event.target.value); }} />
+              <p id={`${id}-domain-help`} className={styles.help} data-testid="domain-help">{DOMAIN_HELP}</p>
               <div className={styles.actions} data-row="compile actions">
                 {compiling ? <button type="button" onClick={() => {
                   waiting.current?.abort();
@@ -392,8 +480,8 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, s
                   setNotice(minutes > 0
                     ? `Press Compile again within ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} to pick up its result.`
                     : 'The compile was not confirmed. Press Compile to start it again.');
-                }}>Stop waiting</button> : <button type="button" ref={compileRef} aria-label={deficit ? 'Compile, needs 200 characters' : undefined}
-                  aria-describedby={length > 0 && deficit ? 'quickstart-seed-min' : undefined}
+                }}>Stop waiting</button> : <button type="button" ref={compileRef} aria-label={deficit && !showsLoaded ? 'Compile, needs 200 characters' : undefined}
+                  aria-describedby={showsLoaded ? `${id}-loaded` : length > 0 && deficit ? 'quickstart-seed-min' : undefined}
                   aria-disabled={compileDisabled}
                   onClick={() => { if (!compileDisabled) void compile(); }}>Compile</button>}
                 <button type="button" disabled={held || !brief} onClick={() => {
@@ -445,7 +533,7 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, link, payer, s
           {compiling && <CompileProgress status={status} elapsed={elapsed} />}
           {(!compiling && count > 0) && <ScenarioSources status={status} />}
           {scenario && <section className={styles.result} aria-label="Compiled scenario">
-            <h3 className={styles.heading} ref={header} tabIndex={-1} data-ai-generated="true">Compiled: {scenario.labels.name}</h3>
+            <h3 className={styles.subheading} ref={header} tabIndex={-1} data-text="heading" data-ai-generated="true">Compiled: {scenario.labels.name}</h3>
             <p className={styles.data}>{scenario.departments.length} departments · {scenario.setup.defaultTurns} turns · {scenario.events.length} kinds of event · {countOf(count, 'source', 'sources')}</p>
             <div className={styles.actions}>
               <button type="button" disabled={held} onClick={() => setRead(true)}>Read it</button>
@@ -473,7 +561,7 @@ function CompileProgress({ status, elapsed }: { status: CompileStatus; elapsed: 
   const recent = status.steps?.at(-1);
   const step = recent ? steps.findIndex(item => item.hooks.includes(recent.step)) : -1;
   return <section className={styles.progress} aria-label="Compile progress">
-    <h3 className={styles.heading}>Compiling your brief</h3>
+    <h3 className={styles.subheading} data-text="heading">Compiling your brief</h3>
     <p className={styles.data}>compiling · <time>{clock}</time>{step >= 0 ? ` · step ${step + 1} of ${steps.length}` : ''}</p>
     <span className="sr-only" role="status">{step >= 0 ? steps[step]?.label : 'Compiling your brief'}</span>
     <ol className={styles.steps}>

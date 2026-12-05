@@ -1,3 +1,8 @@
+@use './first-screen/shape' as *;
+
+// One type scale, shared with the rest of the Run page: the section's
+// heading at --font-2xl, a sub-heading and body text at --font-read-body,
+// and every other word and figure at --font-read.
 .compiler {
   --brief-gap: var(--font-xl);
   --brief-target: calc(var(--font-read-body) + var(--font-xl) + var(--font-2xs));
@@ -79,13 +84,59 @@
     background-origin: content-box;
     background-attachment: local;
   }
+
+  // The field asked for: a ring and a wash that fade in a second, and
+  // neither under reduced motion, where the focus ring alone marks it.
+  textarea[data-marked] {
+    animation: briefMarked 1s ease-out 1;
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+  }
 }
 
+@keyframes briefMarked {
+  from {
+    background-color: color-mix(in srgb, var(--amber) 18%, var(--bg-input));
+    box-shadow: 0 0 0 calc(var(--brief-rule) * 5) var(--amber);
+  }
+
+  to {
+    background-color: var(--bg-input);
+    box-shadow: 0 0 0 calc(var(--brief-rule) * 5) transparent;
+  }
+}
+
+// The section's heading: the Run page's section heading size.
 .heading {
+  margin: 0;
+  color: var(--text-1);
+  font: 600 var(--font-2xl)/1.3 var(--sans);
+}
+
+// A sub-heading inside the section: Examples, the compile's progress and its result.
+.subheading {
   margin: 0;
   color: var(--text-1);
   font: 600 var(--font-read-body)/1.4 var(--sans);
 }
+
+// Under the heading: the loaded scenario by name, and whose words the brief
+// holds, in the Run page's body text.
+.compiler .loaded {
+  margin-block-start: calc(var(--brief-gap) / 4);
+  font: 400 var(--font-read-body)/1.55 var(--sans);
+  color: var(--text-1);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.shape {
+  @include loading-shape;
+}
+
+@include loading-shape-keyframes;
 
 .tabs {
   display: grid;
@@ -122,25 +173,41 @@
   gap: calc(var(--brief-gap) / 2);
 }
 
-.exampleScroller {
-  padding-inline: calc(var(--brief-rule) * 4);
+// The examples: keys as wide as their words, wrapping onto as many rows as
+// they need. Nothing here scrolls sideways; a key wider than the column
+// wraps its own words.
+.exampleList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--frame-gap);
+  min-inline-size: 0;
 
-  > button {
-    border-color: var(--edge-control);
-    font: 600 var(--font-read-body)/1.4 var(--sans);
+  button {
+    flex: 0 1 auto;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+  }
 
-    &:disabled { opacity: 1; }
+  // The example the brief was filled from stays marked.
+  button[aria-pressed='true'] {
+    border-color: var(--amber);
+    box-shadow: inset 0 calc(-3 * var(--brief-rule)) var(--amber);
   }
 }
 
-.exampleRow {
-  gap: var(--frame-gap);
-
-  button { min-inline-size: var(--brief-example-target); }
+// The line under the optional input: what the compile does with it.
+.help {
+  color: var(--text-1);
+  overflow-wrap: anywhere;
 }
 
-.exampleRow button[aria-pressed='true'] {
-  box-shadow: inset 0 calc(-3 * var(--brief-rule)) var(--amber);
+// The optional input: its label, the input and its line close together,
+// then the compile's keys.
+.controls {
+  row-gap: calc(var(--brief-gap) / 4);
+  column-gap: calc(var(--brief-gap) / 2);
+
+  > .actions { margin-block-start: calc(var(--brief-gap) * 0.75); }
 }
 
 .actions, .fieldMeta {
@@ -224,19 +291,26 @@
 
 @media (min-width: 600px) {
   .compiler textarea { min-block-size: 10lh; }
+}
 
+// From the tablet width until the Write panel splits into two columns, the
+// compile's keys stand beside the input, and the input's line runs under both.
+@media (min-width: 600px) and (max-width: 1099.98px) {
   .controls {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: end;
+
+    > label { grid-area: 1 / 1 / 2 / -1; }
+    > input { grid-area: 2 / 1; }
+    > .actions {
+      grid-area: 2 / 2;
+      margin-block-start: 0;
+    }
+    > .help { grid-area: 3 / 1 / 4 / -1; }
   }
 }
 
 @media (min-width: 1100px) {
-  .exampleRow button {
-    flex: 1 1 0;
-    overflow-wrap: anywhere;
-  }
-
   .panel[data-source='Write'] {
     grid-template-columns: minmax(0, var(--brief-form)) minmax(0, var(--brief-feedback));
 
@@ -272,10 +346,7 @@
       border-inline-start: 0;
       padding-inline-start: 0;
     }
-    .exampleRow button { padding-inline: calc(var(--brief-gap) / 4); }
   }
-
-  .controls { grid-template-columns: minmax(0, 1fr); }
 }
 
 .progress .steps li, .progress .log strong {

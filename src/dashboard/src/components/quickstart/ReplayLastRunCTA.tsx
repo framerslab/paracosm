@@ -71,7 +71,7 @@ export function ReplayLastRunCTA() {
 
   return (
     <a className={styles.card} href={href} aria-label={`Replay last run: ${subtitle}`}>
-      <span className={styles.eyebrow}>Replay last run</span>
+      <span className={styles.label}>Replay last run</span>
       <span className={styles.row}>
         <span className={styles.actor}>{subtitle}</span>
         <span className={styles.arrow} aria-hidden="true">▶</span>
