@@ -1112,8 +1112,11 @@ test('an open More menu fits above a consent bar that appears later', async ({ p
   await expect(consent).toBeVisible();
   await expect(menu).toBeVisible();
 
-  const [menuBox, consentBox] = await Promise.all([menu.boundingBox(), consent.boundingBox()]);
-  expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(consentBox!.y);
+  // The header places the menu again when the bar says it is ready, on a later frame.
+  await expect.poll(async () => {
+    const [menuBox, consentBox] = await Promise.all([menu.boundingBox(), consent.boundingBox()]);
+    return menuBox!.y + menuBox!.height - consentBox!.y;
+  }, { message: 'the menu ends above the consent bar' }).toBeLessThanOrEqual(0);
 });
 
 for (const [index, width] of [320, 360].entries()) {

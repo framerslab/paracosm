@@ -653,12 +653,13 @@ test('feature 1: large text in the header', async ({ page }) => {
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto(`${SIM}?tab=library`);
-    await expect(more(page)).toHaveAccessibleName('More');
+    // Under 600 px More is the menu icon named Menu; it holds Library, so it carries the page's mark.
+    await expect(more(page)).toHaveAccessibleName('Menu');
     await expect(more(page)).toHaveAttribute('aria-current', 'page');
     await expect(switchLook(page)).toBeVisible();
     const next = (await lookOf(page)).light ? 'dark' : 'light';
     await scaleText(page, 2);
-    await expect(more(page)).toHaveAccessibleName('More');
+    await expect(more(page)).toHaveAccessibleName('Menu');
     await expect(more(page)).toHaveAttribute('aria-current', 'page');
     await expect.poll(() => spacingFaults(banner(page))).toEqual({ cut: [], overlaps: [] });
     await expect.poll(() => banner(page).evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
@@ -684,6 +685,20 @@ const sections = (page: Page) => page.getByRole('navigation', { name: 'Sections'
 const more = (page: Page) => sections(page).getByRole('button').filter({ has: page.locator('[data-more-label]') });
 const sectionLink = (page: Page, name: string) => sections(page).getByRole('link', { name, exact: true });
 const sectionMenu = (page: Page) => page.getByRole('menu', { name: 'Sections' });
+
+/**
+ * Enlarges the text until the row's keys scroll behind the arrows, past the
+ * last fold. The menu icon keeps its size, so at 320 px the row still holds
+ * Run, the icon, the GitHub mark and the look switch at 4 times the text
+ * size; the keys scroll at a larger size.
+ */
+async function scaleUntilKeysScroll(page: Page): Promise<void> {
+  for (const factor of [4, 5, 6, 8, 10, 12, 16]) {
+    await setTextScale(page, factor);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    if (await banner(page).getAttribute('data-scroll') !== null) return;
+  }
+}
 
 test('feature 2: the keys on one row', async ({ page }) => {
   for (const look of LOOKS) {
@@ -871,7 +886,7 @@ test('feature 2: large text', async ({ page }) => {
   await page.reload();
   await expect(sections(page)).toBeVisible();
   await expect(banner(page)).toHaveAttribute('data-measured', '');
-  await scaleText(page, 4);
+  await scaleUntilKeysScroll(page);
   await expect(banner(page)).toHaveAttribute('data-scroll', '');
   const nav = sections(page);
   const previous = nav.getByRole('button', { name: 'Previous sections' });
@@ -939,7 +954,8 @@ test('reduced motion: MORE and the row move at once', async ({ page }) => {
   expect(await menu.evaluate(element => element.getAnimations().length)).toBe(0);
   await page.keyboard.press('Escape');
   await expect(more(page)).toBeFocused();
-  await scaleText(page, 4);
+  await scaleUntilKeysScroll(page);
+  await expect(banner(page)).toHaveAttribute('data-scroll', '');
   const next = sections(page).getByRole('button', { name: 'Next sections' });
   await expect(next).toBeEnabled();
   // The row has measured its keys behind the arrows before the press.
@@ -1075,7 +1091,7 @@ test('feature 2: a slow tab shows its shapes, offline says so', async ({ page, c
       await expect(page.getByTestId('tab-loading')).toBeVisible();
       await expectHeader(page);
       await expect(sectionLink(page, 'Reports')).toHaveAttribute('aria-current', 'page');
-      await expect(more(page)).toHaveAccessibleName('More');
+      await expect(more(page)).toHaveAccessibleName('Menu');
       await expect(emptyTitle(page, 'No report yet.')).toBeVisible();
       await page.unroute(tabScripts);
     }
@@ -1345,7 +1361,7 @@ test('feature 2: the More menu stays in place when the row scrolls', async ({ pa
   await page.setViewportSize({ width: 320, height: 844 });
   await page.goto(SIM);
   await expect(banner(page)).toHaveAttribute('data-measured', '');
-  await scaleText(page, 4);
+  await scaleUntilKeysScroll(page);
   await expect(banner(page)).toHaveAttribute('data-scroll', '');
   const row = sections(page).locator('[data-fade-end]');
   await expect.poll(() => row.evaluate(element => element.scrollWidth - element.clientWidth)).toBeGreaterThan(1);
