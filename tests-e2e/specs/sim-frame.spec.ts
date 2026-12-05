@@ -473,7 +473,7 @@ const switchLook = (page: Page, look?: Look) => banner(page).getByRole('button',
 });
 const demo = SERVERS.demo + '/sim';
 const ROW_KEYS = ['Run', 'Watch', 'Reports', 'More'];
-const MENU_KEYS = ['AgentOS', 'About', 'Features', 'FAQ', 'How it works', 'Studio', 'Visualization', 'Chat',
+const MENU_KEYS = ['AgentOS', 'Blog', 'About', 'Features', 'FAQ', 'How it works', 'Studio', 'Visualization', 'Chat',
   'Library', 'Settings', 'Contact', 'Docs', 'npm'];
 
 async function expectHeader(page: Page): Promise<void> {
@@ -762,6 +762,8 @@ test('feature 2: RUN, by keyboard, saved links and old addresses', async ({ page
   await expect(more(page)).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(menuItem(page, 'AgentOS')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(menuItem(page, 'Blog')).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(menuItem(page, 'About')).toBeFocused();
   await page.keyboard.press('End');

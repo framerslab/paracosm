@@ -394,6 +394,7 @@ export function mountSiteHeader(bar, hooks) {
   function build() {
     menu.textContent = '';
     menu.append(item('a', { href: AGENTOS_HREF }, 'AgentOS', 'An open-source TypeScript framework for AI agents.'));
+    menu.append(item('a', { href: BLOG_HREF }, 'Blog', 'Posts from the AgentOS team.'));
     for (const section of SECTION_KEYS) {
       menu.append(item('a', {
         href: sectionHref(page, section), 'data-section': section.id,
