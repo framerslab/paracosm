@@ -141,10 +141,16 @@ test('the header and footer link to Paracosm, Frame.dev and AgentOS on every pag
               'Paracosm on GitHub', `Switch to the ${look === 'dark' ? 'light' : 'dark'} look`,
             ]);
             await bar.getByRole('button', { name: 'More', exact: true }).click();
-            const agent = bar.getByRole('menuitem').first();
+            const items = bar.getByRole('menuitem');
+            const agent = items.first();
             await expect(agent.locator('.sh-item-name')).toHaveText('AgentOS');
             await expect(agent).toHaveAttribute('href', 'https://agentos.sh');
             await expect(agent.locator('.sh-item-line')).not.toBeEmpty();
+            const blog = items.nth(1);
+            await expect(blog.locator('.sh-item-name')).toHaveText('Blog');
+            await expect(blog).toHaveAttribute('href', 'https://agentos.sh/blog');
+            await expect(blog).toHaveJSProperty('target', '');
+            await expect(blog.locator('.sh-item-line')).not.toBeEmpty();
             if (width === 320) {
               await expect(bar.getByRole('menuitem', { name: 'Paracosm home' })).toHaveAttribute('href', '/');
             }
@@ -342,7 +348,7 @@ for (const look of LOOKS) {
 
 test('every link the three headers carried stays reachable, and MORE holds one menu on every page', async ({ browser }) => {
   test.setTimeout(180_000);
-  const expected = ['AgentOS', 'About', 'Features', 'FAQ', 'How it works', 'Studio', 'Visualization', 'Chat',
+  const expected = ['AgentOS', 'Blog', 'About', 'Features', 'FAQ', 'How it works', 'Studio', 'Visualization', 'Chat',
     'Library', 'Settings', 'Contact', 'Docs', 'npm'];
   for (const site of PAGES) {
     const { page, errors, context } = await open(browser, 'dark', site, 1440);
