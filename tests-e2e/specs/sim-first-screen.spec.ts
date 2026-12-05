@@ -4721,7 +4721,7 @@ screenTest('Make or choose a scenario: two ready scenarios chosen in turn each f
 screenTest('choosing a scenario keeps the saved brief when storage refuses its Undo backup', async ({ page }) => {
   await page.addInitScript(() => {
     const setItem = Storage.prototype.setItem;
-    Storage.prototype.setItem = function (key: string, value: string) {
+    Storage.prototype.setItem = function (this: Storage, key: string, value: string) {
       if (this === sessionStorage && key === 'paracosm:builder-draft:simulation:replaced') {
         throw new DOMException('Storage is full', 'QuotaExceededError');
       }

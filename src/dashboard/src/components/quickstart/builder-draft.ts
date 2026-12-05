@@ -44,16 +44,18 @@ export function readDraft(key: DraftKey): string {
   }
 }
 
-/** Keeps a draft for a place; an empty draft removes it. */
-export function writeDraft(key: DraftKey, value: string): void {
+/** Keeps a draft in memory and reports whether storage saved or removed it. */
+export function writeDraft(key: DraftKey, value: string): boolean {
   memory.set(key, value);
   try {
     const store = sessionStore();
-    if (!store) return;
+    if (!store) return false;
     if (value) store.setItem(PREFIX + key, value);
     else store.removeItem(PREFIX + key);
+    return true;
   } catch {
     // A full or refused storage: the page's memory keeps the draft.
+    return false;
   }
 }
 
@@ -92,9 +94,9 @@ export function readReplacedBrief(): ReplacedBrief | null {
   return link ? { brief, link, scenario } : { brief, scenario };
 }
 
-/** Keeps a replaced brief for Undo; null drops the one kept. */
-export function writeReplacedBrief(replaced: ReplacedBrief | null): void {
-  writeDraft('simulation:replaced', replaced ? JSON.stringify(replaced) : '');
+/** Keeps or removes the Undo brief and reports whether storage applied it. */
+export function writeReplacedBrief(replaced: ReplacedBrief | null): boolean {
+  return writeDraft('simulation:replaced', replaced ? JSON.stringify(replaced) : '');
 }
 
 /**

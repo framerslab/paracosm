@@ -106,12 +106,11 @@ const FirstScreen = memo(function FirstScreen({ entry, onStart, onStarting, onDr
     if (prompt) writeDraft('simulation:prompt', prompt);
   }, []);
   useEffect(() => { onStarting?.(starting); }, [starting, onStarting]);
-  // A scenario chosen in the dropdown loads through a reload. Its text takes the
-  // brief's place on the page that loads: a draft of the visitor's own is kept
-  // for Undo there, and the brief kept in this tab is emptied.
+  // Keep the active draft through the reload if storage cannot save the Undo copy.
   const onChosen = useCallback((scenarioName: string) => {
-    writeReplacedBrief(replacedOnChoice({ draft: own ? draft : '', link, kept: readReplacedBrief(), scenario: scenarioName }));
-    writeDraft('simulation:write', '');
+    const replaced = replacedOnChoice({ draft: own ? draft : '', link, kept: readReplacedBrief(), scenario: scenarioName });
+    if (!writeReplacedBrief(replaced)) return;
+    if (!writeDraft('simulation:write', '')) return;
     writeDraft('simulation:link', '');
   }, [own, draft, link]);
   const goToDraft = useRef<() => void>(() => undefined);
