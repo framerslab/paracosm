@@ -16,6 +16,8 @@ import { openTab } from '../support/frame.js';
  */
 import { test, expect, type Page } from '@playwright/test';
 import { waitForRunConnection } from '../support/frame.js';
+import { frameCount, openHeldFeed } from '../support/held-feed.js';
+import { frame, sim } from '../support/run-frames.js';
 import { marsScenario } from '../../src/engine/scenarios/index.js';
 import { SimulationKernel } from '../../src/engine/core/kernel.js';
 
@@ -560,45 +562,46 @@ test.describe('Scenario per visitor @scenario', () => {
     await expect(page.getByRole('dialog').getByRole('button', { name: 'Fork', exact: true })).toBeEnabled();
   });
 
-  test('a run loaded from a file before the page knows its scenario stays once it does', async ({ page, baseURL }) => {
-    // The stream carries a finished Atlas Lab run (the visitor's from before a
-    // switch, or the anonymous run the page watches). A
-    // share link loads a saved Mars Genesis run before GET /scenario has
-    // answered. When it answers, the page leaves out the Atlas Lab run from
-    // the feed, and keeps the run the visitor loaded.
-    let served = 0;
-    await page.route('**/events', route => {
-      served += 1;
-      return route.fulfill({
-        status: 200,
-        headers: { 'Content-Type': 'text/event-stream' },
-        body: `event: connected\ndata: {}\n\nevent: active_scenario\ndata: ${JSON.stringify({ id: 'atlas-lab' })}\n\nevent: complete\ndata: {}\n\nevent: replay_done\ndata: {}\n\n`,
-      });
-    });
+  test('an opened file survives held replay frames and gives way to a new live run', async ({ page, baseURL }) => {
+    const opener = (runKey: string) => frame('active_scenario', { id: 'mars-genesis', runKey });
+    const turn = (leader: string) => sim(leader, 'event_start', { turn: 2, time: 2043, title: leader });
+    const feed = await openHeldFeed(page, [
+      frame('connected', {}), opener('older-mars-run'), turn('Buffered run'), frame('complete', {}), frame('replay_done', {}),
+    ]);
     let answerScenario = () => {};
     const scenarioHeld = new Promise<void>(resolve => { answerScenario = resolve; });
-    await page.route('**/scenario', async route => {
-      await scenarioHeld;
-      await route.continue();
-    });
-    await page.route('**/saved-runs/*.json', async route => {
-      // The saved run is answered once the feed has delivered its buffered
-      // run: a second connection means the first one's frames have all
-      // arrived. The Atlas Lab run waits for the page's scenario, so none
-      // of it has drawn.
-      await expect.poll(() => served).toBeGreaterThan(1);
-      await expect(page.getByRole('status', { name: /^Simulation status: Complete\./ })).toHaveCount(0);
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(savedRun('mars-genesis', 'Mars Genesis', 'Aria Chen')) });
-    });
-    await page.goto(`/sim?load=${encodeURIComponent(`${baseURL}/saved-runs/mars-genesis.json`)}&autoload=1&tab=reports`);
-    await expect(page.locator('#turn-1')).toBeVisible();
+    const file = `${baseURL}/saved-runs/mars-genesis.json`;
+    try {
+      await page.route('**/scenario', async route => {
+        await scenarioHeld;
+        await route.continue();
+      });
+      await page.route(file, async route => {
+        await expect.poll(() => frameCount(page, 'replay_done')).toBe(1);
+        await route.fulfill({ json: savedRun('mars-genesis', 'Mars Genesis', 'Opened run', [1]) });
+      });
+      await page.goto(`/sim?load=${encodeURIComponent(file)}&autoload=1&tab=reports`);
+      await expect(page.locator('#turn-1')).toBeVisible();
 
-    const answered = page.waitForResponse(response => new URL(response.url()).pathname === '/scenario');
-    answerScenario();
-    await answered;
-    const known = served;
-    await expect.poll(() => served).toBeGreaterThan(known + 1);
-    await expect(page.locator('#turn-1')).toBeVisible();
+      const answered = page.waitForResponse(response => new URL(response.url()).pathname === '/scenario');
+      answerScenario();
+      await answered;
+      // On the same connection, a continuation of the buffered run must
+      // still leave the file on screen after the scenario has been read.
+      feed.send(turn('Buffered continuation'));
+      await expect.poll(() => frameCount(page, 'sim')).toBe(2);
+      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      await expect(page.locator('#turn-1')).toBeVisible();
+      await expect(page.locator('#turn-2')).toHaveCount(0);
+
+      feed.send(opener('new-mars-run'), turn('New live run'));
+      await expect(page.locator('#turn-2')).toBeVisible();
+      await expect(page.locator('#turn-1')).toHaveCount(0);
+    } finally {
+      answerScenario();
+      await page.close();
+      feed.close();
+    }
   });
 
   test('the Privacy page names the cookie that holds the pick', async ({ page }) => {

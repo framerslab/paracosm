@@ -8,20 +8,14 @@
  * one finished Mars Genesis pair run of Aria Chen and Dietrich Voss is stored
  * as a session, and no visitor holds a live run there.
  *
- * A MutationObserver the page runs before its own scripts records every state
- * the tab's panel takes from the document's start. Each state is sorted as the
- * tab's loading shapes (or a panel with nothing in it yet), the empty state,
- * or a run's page, and the test reads the list once the page has settled.
- *
- * - A fresh browser, a browser that has watched the saved run, and a browser
- *   that launched a run earlier (the leaders its last launch stored) open
- *   /sim?tab=sim and /sim?tab=reports: every state is the loading shapes or
- *   the empty state, and none names a leader of another run.
- * - The saved run's replay opened on Reports and on Watch, in a browser that
- *   also stored a launch's leaders: no state shows the empty state before
- *   the run or names the stored leaders.
+ * A frame callback and a mutation observer record the panel from the
+ * first document through the expected feed marker and settled view.
  */
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
+import { frameCount, observeFeed, openHeldFeed } from '../support/held-feed.js';
+import { pairRunFrames } from '../support/pair-run.js';
+import { forge, frame } from '../support/run-frames.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stored run lives on a local server of its own.');
 
@@ -31,6 +25,9 @@ const PICTURES = 'test-pictures/watch-first-paint';
 const EMPTY = { sim: 'No run yet.', reports: 'No report yet.' } as const;
 /** The saved run's leaders. */
 const SAVED_LEADERS = /Aria Chen|Dietrich Voss/;
+const DISTINCT_LEADERS = /Mara Vale|Ellis Shaw/;
+const STORED_LEADERS = /Ines Okafor|Tomas Reyes/;
+const COMPLETE = /^Simulation status: Complete\./;
 /** The leaders a browser stored at its last launch, of a run the server no longer holds. */
 const LAUNCHED = [
   { name: 'Ines Okafor', archetype: 'The Engineer' },
@@ -68,9 +65,10 @@ function recordPaints(): void {
     const panel = document.querySelector('#tabpanel-sim, #tabpanel-reports');
     if (!panel) return;
     const state = {
-      loading: panel.querySelector('[data-testid="tab-loading"]') !== null,
+      loading: panel.querySelector('[data-testid="tab-loading"]') !== null ||
+        panel.textContent?.includes('Checking the scenario. Retrying.') === true,
       empty: panel.querySelector('h2[data-text="heading"]')?.textContent ?? null,
-      text: (panel.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 400),
+      text: (panel.textContent ?? '').replace(/\s+/g, ' ').trim(),
     };
     const key = JSON.stringify(state);
     if (key === last) return;
@@ -78,30 +76,49 @@ function recordPaints(): void {
     paints.push({ at: Math.round(performance.now()), ...state });
   };
   new MutationObserver(record).observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+  const beforePaint = () => {
+    record();
+    requestAnimationFrame(beforePaint);
+  };
+  requestAnimationFrame(beforePaint);
 }
 
 async function paintsOf(page: Page): Promise<Paint[]> {
   return page.evaluate(() => (window as unknown as { __paints: Paint[] }).__paints ?? []);
 }
 
-/** Waits until the panel has taken no new state for a second. */
+/** Wait for the source to finish its replay and for the last update to paint. */
 async function settle(page: Page): Promise<Paint[]> {
-  let seen = -1;
-  await expect.poll(async () => {
-    const count = (await paintsOf(page)).length;
-    const still = count === seen;
-    seen = count;
-    return still;
-  }, { timeout: 30_000, intervals: [1_000] }).toBe(true);
+  await expect.poll(() => frameCount(page, 'replay_done'), { timeout: 20_000 }).toBeGreaterThan(0);
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   return paintsOf(page);
 }
 
-/** Opens `path` in a new page of `context` that records its panel from the document's start. */
-async function openRecorded(context: BrowserContext, path: string): Promise<Page> {
-  const page = await context.newPage();
+/** Record Chromium's compositor frames from before navigation to settlement. */
+async function captureFrames(page: Page, name: string): Promise<() => Promise<void>> {
+  const client = await page.context().newCDPSession(page);
+  const directory = `${PICTURES}/${name}`;
+  mkdirSync(directory, { recursive: true });
+  const acknowledgements: Array<Promise<unknown>> = [];
+  let images = 0;
+  client.on('Page.screencastFrame', ({ data, sessionId }) => {
+    const image = String(++images).padStart(4, '0');
+    acknowledgements.push(client.send('Page.screencastFrameAck', { sessionId }));
+    writeFileSync(`${directory}/${image}.png`, Buffer.from(data, 'base64'));
+  });
+  await client.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
+  return async () => {
+    await client.send('Page.stopScreencast');
+    await Promise.all(acknowledgements);
+    await client.detach();
+    expect(images, name).toBeGreaterThan(0);
+    await page.screenshot({ path: `${directory}/settled.png` });
+  };
+}
+
+async function recordPage(page: Page): Promise<void> {
   await page.addInitScript(recordPaints);
-  await page.goto(path);
-  return page;
+  await observeFeed(page);
 }
 
 /** The recorded states as lines a failure prints. */
@@ -112,10 +129,14 @@ function said(paints: Paint[]): string {
 /** Opens Watch and Reports in `context` and checks each paints its empty state and nothing of a run. */
 async function expectEmptyFromFirstPaint(context: BrowserContext, leaders: RegExp | null, label: string): Promise<void> {
   for (const tab of ['sim', 'reports'] as const) {
-    const page = await openRecorded(context, `/sim?tab=${tab}`);
+    const page = await context.newPage();
+    await recordPage(page);
+    const finishPictures = await captureFrames(page, `${label}-${tab}`);
     try {
+      await page.goto(`/sim?tab=${tab}`);
       await expect(page.locator(`#tabpanel-${tab}`).getByRole('heading', { name: EMPTY[tab], exact: true })).toBeVisible({ timeout: 20_000 });
       const paints = await settle(page);
+      await finishPictures();
       expect(paints.length, `${label}, ${tab}: states recorded`).toBeGreaterThan(0);
       const final = paints.at(-1)!;
       expect(kindOf(final), `${label}, ${tab}: the settled state\n${said(paints)}`).toBe('empty');
@@ -160,7 +181,7 @@ test('a browser that watched the saved run paints none of it on the next Watch a
     await expect(watching.locator('#tabpanel-sim').getByText(SAVED_LEADERS).first()).toBeVisible({ timeout: 20_000 });
     await watching.close();
 
-    await expectEmptyFromFirstPaint(context, SAVED_LEADERS, 'after a replay');
+    await expectEmptyFromFirstPaint(context, SAVED_LEADERS, 'after-replay');
   } finally {
     await context.close();
   }
@@ -172,7 +193,7 @@ test('a browser whose last launch the server no longer holds paints none of its 
     await context.addInitScript(([key, value]) => {
       if (window.localStorage.getItem(key) === null) window.localStorage.setItem(key, value);
     }, [LAUNCHED_KEY, JSON.stringify(LAUNCHED)] as const);
-    await expectEmptyFromFirstPaint(context, /Ines Okafor|Tomas Reyes/, 'after a launch');
+    await expectEmptyFromFirstPaint(context, /Ines Okafor|Tomas Reyes/, 'after-launch');
   } finally {
     await context.close();
   }
@@ -191,38 +212,181 @@ for (const tab of ['reports', 'sim'] as const) {
       const probe = await context.newPage();
       const id = await savedRunId(probe);
       await probe.close();
-      const page = await openRecorded(context, `/sim?replay=${encodeURIComponent(id)}&tab=${tab}`);
-      await expect(page.locator(`#tabpanel-${tab}`).getByText(SAVED_LEADERS).first()).toBeVisible({ timeout: 20_000 });
-      const paints = await settle(page);
-      expect(kindOf(paints.at(-1)!), `replay, ${tab}: the settled state\n${said(paints)}`).toBe('run');
-      expect(paints.filter(paint => kindOf(paint) === 'empty').map(paint => paint.text),
-        `replay, ${tab}: no state shows the empty state before the run\n${said(paints)}`).toEqual([]);
-      expect(paints.filter(paint => /Ines Okafor|Tomas Reyes/.test(paint.text)).map(paint => paint.text),
-        `replay, ${tab}: no state names another run's leaders\n${said(paints)}`).toEqual([]);
+      const page = await context.newPage();
+      await recordPage(page);
+      let beginReplay = () => {};
+      const replayHeld = new Promise<void>(resolve => { beginReplay = resolve; });
+      await page.route('**/sessions/*/replay*', async route => {
+        await replayHeld;
+        const body = [...pairRunFrames(), frame('replay_done', {})].join('')
+          .replaceAll('Aria Chen', 'Mara Vale').replaceAll('Dietrich Voss', 'Ellis Shaw');
+        await route.fulfill({ contentType: 'text/event-stream', body });
+      });
+      const finishPictures = await captureFrames(page, `replay-${tab}`);
+      const scenario = page.waitForResponse(response => new URL(response.url()).pathname === '/scenario');
+      try {
+        await page.goto(`/sim?replay=${encodeURIComponent(id)}&tab=${tab}`);
+        expect((await scenario).ok()).toBe(true);
+        const panel = page.locator(`#tabpanel-${tab}`);
+        await expect(panel.getByTestId('tab-loading')).toBeVisible();
+        beginReplay();
+
+        await expect(page.getByRole('status', { name: COMPLETE })).toBeVisible();
+        await expect(panel.getByText(DISTINCT_LEADERS).first()).toBeVisible();
+        if (tab === 'sim') {
+          await expect(panel.locator('#watch-turn-heading')).toContainText(/Turn [12]/);
+        } else {
+          await expect(panel.locator('#turn-2')).toBeVisible();
+        }
+        const paints = await settle(page);
+        await finishPictures();
+        expect(kindOf(paints.at(-1)!), `replay, ${tab}: the settled state\n${said(paints)}`).toBe('run');
+        expect(paints.filter(paint => paint.empty === EMPTY[tab] ||
+          SAVED_LEADERS.test(paint.text) || STORED_LEADERS.test(paint.text))
+          .map(paint => paint.text.slice(0, 120)), said(paints)).toEqual([]);
+      } finally {
+        beginReplay();
+      }
     } finally {
       await context.close();
     }
   });
 }
 
-test('pictures of the first three seconds of Watch and Reports', async ({ browser }) => {
-  for (const size of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
-    for (const tab of ['sim', 'reports'] as const) {
-      const context = await browser.newContext({ baseURL: SERVER, viewport: size, deviceScaleFactor: 2, reducedMotion: 'reduce' });
-      try {
-        const page = await context.newPage();
-        const started = Date.now();
-        void page.goto(`/sim?tab=${tab}`);
-        for (let frame = 0; Date.now() - started < 3_000; frame++) {
-          await page.waitForTimeout(100);
-          const at = String(Date.now() - started).padStart(4, '0');
-          await page.screenshot({ path: `${PICTURES}/${tab}-${size.width}-${at}ms.png` }).catch(() => undefined);
+for (const tab of ['sim', 'reports'] as const) {
+  for (const failure of ['slow', '503'] as const) {
+    test(`${tab} waits for the scenario on a ${failure} response`, async ({ page }) => {
+      const feed = await openHeldFeed(page, [
+        frame('connected', {}),
+        frame('active_scenario', { id: 'atlas-lab', runKey: 'old-atlas-run' }),
+        frame('complete', {}),
+        frame('replay_done', {}),
+      ]);
+      await page.addInitScript(recordPaints);
+      let answerScenario = () => {};
+      const scenarioHeld = new Promise<void>(resolve => { answerScenario = resolve; });
+      let requests = 0;
+      await page.route('**/scenario', async route => {
+        if (++requests === 1 && failure === '503') {
+          await route.fulfill({ status: 503 });
+          return;
         }
-        await expect(page.locator(`#tabpanel-${tab}`).getByRole('heading', { name: EMPTY[tab], exact: true })).toBeVisible({ timeout: 20_000 });
-        await page.screenshot({ path: `${PICTURES}/${tab}-${size.width}-settled.png` });
+        await scenarioHeld;
+        await route.continue();
+      });
+      try {
+        await page.goto(`/sim?tab=${tab}`);
+        await expect.poll(() => frameCount(page, 'replay_done')).toBe(1);
+        const panel = page.locator(`#tabpanel-${tab}`);
+        await expect(panel.getByText('Checking the scenario. Retrying.', { exact: true })).toBeVisible({ timeout: 12_000 });
+        await expect(page.getByRole('status', { name: COMPLETE })).toHaveCount(0);
+        await expect(panel.getByRole('heading', { name: EMPTY[tab], exact: true })).toHaveCount(0);
+
+        answerScenario();
+        await expect(panel.getByRole('heading', { name: EMPTY[tab], exact: true })).toBeVisible();
+        const paints = await settle(page);
+        expect(paints.filter(paint => kindOf(paint) === 'run'), said(paints)).toEqual([]);
       } finally {
-        await context.close();
+        answerScenario();
+        await page.close();
+        feed.close();
       }
+    });
+  }
+}
+
+test('Watch shows only the launch indicator until the run sends its roster', async ({ page }) => {
+  const feed = await openHeldFeed(page, [frame('connected', {}), frame('replay_done', {})]);
+  await page.addInitScript(actors => {
+    localStorage.setItem('paracosm:launchPending', '1');
+    localStorage.setItem('paracosm:activeRunActors', actors);
+  }, JSON.stringify(LAUNCHED));
+  try {
+    await page.goto('/sim?tab=sim');
+    await expect.poll(() => frameCount(page, 'replay_done')).toBe(1);
+    const watch = page.locator('#tabpanel-sim');
+    await expect(watch.getByText('Launching Simulation...', { exact: true })).toBeVisible();
+    await expect(watch.locator('.leaders-row')).toHaveCount(0);
+
+    feed.send(frame('active_scenario', { id: 'mars-genesis', runKey: 'new-quickstart' }),
+      frame('status', { phase: 'starting', maxTurns: 2 }));
+    await expect.poll(() => frameCount(page, 'active_scenario')).toBe(1);
+    await expect(watch.locator('.leaders-row')).toHaveCount(0);
+    feed.send(frame('status', { phase: 'parallel', actors: LAUNCHED }));
+    await expect(watch.getByText(LAUNCHED[0].name, { exact: true }).first()).toBeVisible();
+  } finally {
+    await page.close();
+    feed.close();
+  }
+});
+
+test('Reports waits for the first turn of an identified run that is starting', async ({ page }) => {
+  const [opener, starting, ...remaining] = pairRunFrames();
+  const feed = await openHeldFeed(page, [frame('connected', {}), opener, starting, frame('replay_done', {})]);
+  await page.addInitScript(recordPaints);
+  try {
+    await page.goto('/sim?tab=reports');
+    const reports = page.locator('#tabpanel-reports');
+    await expect(reports.getByRole('status').filter({ hasText: 'Awaiting first turn' })).toBeVisible();
+    feed.send(...remaining);
+    await expect(reports.locator('#turn-2')).toBeVisible();
+    const paints = await settle(page);
+    expect(paints.filter(paint => paint.empty === EMPTY.reports), said(paints)).toEqual([]);
+  } finally {
+    await page.close();
+    feed.close();
+  }
+});
+
+test('Watch never resolves to empty when the first feed connection fails and its retry finds a run', async ({ page }) => {
+  const initial = [frame('connected', {}), ...pairRunFrames(), frame('replay_done', {})];
+  const feed = await openHeldFeed(page, initial);
+  await page.addInitScript(recordPaints);
+  let attempts = 0;
+  await page.route('**/events', async route => {
+    if (++attempts > 1) {
+      await route.fallback();
+      return;
     }
+    await expect(page.locator('#tabpanel-sim').getByTestId('tab-loading')).toBeVisible();
+    await route.fulfill({ status: 503 });
+  });
+  try {
+    await page.goto('/sim?tab=sim');
+    await expect(page.getByRole('status', { name: COMPLETE })).toBeVisible();
+    const paints = await settle(page);
+    expect(paints.filter(paint => paint.empty === EMPTY.sim), said(paints)).toEqual([]);
+  } finally {
+    await page.close();
+    feed.close();
+  }
+});
+
+test('a live forge after the replay marker toasts even when both frames waited for the scenario', async ({ page }) => {
+  const [opener, starting, parallel] = pairRunFrames();
+  const feed = await openHeldFeed(page, [
+    frame('connected', {}), opener, starting, parallel,
+    forge('Aria Chen', 1, 2035, 'engineering', 'earlier_forge', 'Historical forge.', 0.98),
+    frame('replay_done', {}),
+    forge('Aria Chen', 1, 2035, 'engineering', 'held_live_forge', 'New live forge.', 0.98),
+  ]);
+  let answerScenario = () => {};
+  const scenarioHeld = new Promise<void>(resolve => { answerScenario = resolve; });
+  await page.route('**/scenario', async route => {
+    await scenarioHeld;
+    await route.continue();
+  });
+  await page.addInitScript(() => localStorage.setItem('paracosm:forgeToasts', '1'));
+  try {
+    await page.goto('/sim?tab=sim');
+    await expect.poll(() => frameCount(page, 'sim')).toBe(2);
+    answerScenario();
+    const notifications = page.getByRole('status', { name: 'Notifications' });
+    await expect(notifications.getByText('ENGINEERING · forged held_live_forge', { exact: true })).toBeVisible();
+    await expect(notifications.getByText(/earlier_forge/)).toHaveCount(0);
+  } finally {
+    answerScenario();
+    await page.close();
+    feed.close();
   }
 });
