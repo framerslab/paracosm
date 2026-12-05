@@ -541,16 +541,17 @@ for (const viewport of VIEWPORTS) {
           return height;
         });
         expect(Math.abs((await mark.boundingBox())!.height - cap)).toBeLessThanOrEqual(1);
-        // The nameplate's mark breathes with the one header's mark, under 5
-        // seconds after load, and both are at rest after it.
+        // The nameplate's mark draws once with the one header's mark as the
+        // page loads, each spoke in the header's time, and both are at rest
+        // after it: the header marks itself drawn and its spokes run nothing.
         const orbit = mark.locator('.pc-orbit line').first();
         const headerSpoke = page.locator('.sh-bar .sh-mark .sh-spoke').first();
-        await expect(headerSpoke).toHaveCSS('animation-name', 'sh-spoke-breathe');
-        await expect(orbit).toHaveCSS('animation-name', 'sh-spoke-breathe');
-        await expect(orbit).toHaveCSS('animation-duration', await headerSpoke.evaluate(el => getComputedStyle(el).animationDuration));
-        await expect(orbit).toHaveCSS('animation-name', 'none', { timeout: 6_000 });
+        await expect(orbit).toHaveCSS('animation-name', 'sh-spoke-draw');
+        await expect(orbit).toHaveCSS('animation-iteration-count', '1');
+        await expect(orbit).toHaveCSS('animation-duration', '0.38s');
+        await expect(page.locator('.sh-bar[data-drawn]')).toHaveCount(1, { timeout: 6_000 });
         await expect(headerSpoke).toHaveCSS('animation-name', 'none');
-        expect(await mark.evaluate(el => el.getAnimations({ subtree: true }))).toEqual([]);
+        await expect.poll(() => mark.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.reload();
         await expect(mark).toBeVisible();

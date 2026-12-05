@@ -3,7 +3,8 @@
  *
  * Each answers 200 at its own address with its own title, description and
  * canonical link, under the one header of every page (assets/site-header.js)
- * with MORE naming the open page, and over the landing page's foot. The foot
+ * with the open page marked once, by its key in the row (About, FAQ) or by
+ * More, whose menu holds Contact, and over the landing page's foot. The foot
  * is one source for the landing page and the three pages, and links all
  * three. The FAQ page holds every question and answer of the landing page's
  * "Questions people ask", each question a heading, plus the questions a
@@ -188,10 +189,17 @@ for (const { path, page: name, title, h1 } of PAGES) {
     const header = between(html, '<header class="sh-bar"', '</header>');
     const row = between(header, '<div class="sh-keys"', '</div>');
     const labels = [...row.matchAll(/<span class="sh-label"[^>]*>([^<]*)<\/span>/g)].map((m) => m[1]);
-    // More reads More on every page; here it holds the open page, so it carries the page's mark.
-    assert.deepEqual(labels, ['Run', 'Watch', 'Reports', 'More']);
-    assert.match(row, /<button type="button" class="sh-key sh-more"[^>]* aria-current="page"[^>]*><span class="sh-label" data-more-label>More<\/span>/);
+    // The row's ten keys, then More, which reads More on every page.
+    assert.deepEqual(labels, ['Run', 'Watch', 'Reports', 'Studio', 'Visualization', 'Chat', 'Library', 'Docs', 'FAQ', 'About', 'More']);
     assert.doesNotMatch(row, /<button type="button" class="sh-key sh-more"[^>]* aria-label=/);
+    // The open page is marked once: About and FAQ by their keys in the row,
+    // Contact, which the row has no key for, by More.
+    assert.equal(row.match(/aria-current="page"/g)?.length, 1, `${path} marks one key`);
+    if (name === 'contact') {
+      assert.match(row, /<button type="button" class="sh-key sh-more"[^>]* aria-current="page"[^>]*><span class="sh-label" data-more-label>More<\/span>/);
+    } else {
+      assert.match(row, new RegExp(`<a class="sh-key" data-fold-key="${name}" data-section="${name}" href="${path}" aria-current="page">`));
+    }
     assert.doesNotMatch(header, /class="sh-(status|how)"/);
     assert.match(header, /class="sh-github"[\s\S]*?<button type="button" class="sh-look"/);
     assert.match(html, /<a class="sh-skip" href="#[^"]+">Skip to the page<\/a>/);

@@ -22,7 +22,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { createMarsServer } from '../../src/server/server-app.js';
-import { PACKAGE_LINKS } from '../../assets/site-header.js';
+import { ROW_LINKS } from '../../assets/site-header.js';
 import * as builtInScenarioModule from '../../src/engine/scenarios/index.js';
 import { DEMO_EXECUTION, minutesForTurns, scenarioKeyPersonnel } from '../../src/cli/sim-config.js';
 import { generateInitialPopulation } from '../../src/engine/core/agent-generator.js';
@@ -113,15 +113,17 @@ function wordsOf(markup: string): string {
   return words;
 }
 
-test('the footer and the get-started section link the API reference, the HTTP API reference and the Cookbook; the header’s Docs link under MORE opens the API reference', () => {
+test('the footer and the get-started section link the API reference, the HTTP API reference and the Cookbook; the header’s Docs key opens the API reference', () => {
   const httpApi = 'href="https://github.com/framerslab/paracosm/blob/master/docs/HTTP_API.md"';
   const cookbook = 'href="https://github.com/framerslab/paracosm/blob/master/docs/COOKBOOK.md"';
-  // The header is the one header of every page: RUN opens the demo and MORE's
-  // menu holds Docs, which names the API reference alone.
+  // The header is the one header of every page: Run opens the demo and the
+  // row's Docs key, which More's menu holds where the row has folded it,
+  // names the API reference alone.
   const header = between('<header class="sh-bar"', '</header>');
   assert.match(header, /<a class="sh-key" data-tab="quickstart" data-fold-key="quickstart" href="\/sim" data-lp-demo="header">/);
+  assert.match(header, /<a class="sh-key" data-fold-key="docs" href="\/docs"><span class="sh-label">Docs<\/span><\/a>/);
   assert.match(header, /<button type="button" class="sh-key sh-more" aria-haspopup="menu"/);
-  assert.deepEqual(PACKAGE_LINKS.find((link) => link.label === 'Docs'), { label: 'Docs', href: '/docs', external: false, description: 'The API reference and guides.' });
+  assert.deepEqual(ROW_LINKS.find((link) => link.id === 'docs'), { id: 'docs', label: 'Docs', href: '/docs', description: 'The API reference and guides.' });
   const places: Record<string, string> = {
     'the footer': between('<nav class="ft-links"', '</nav>'),
     'the get-started section': section('get-started'),

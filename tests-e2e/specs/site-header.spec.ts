@@ -5,19 +5,44 @@ import { pressStart } from '../support/start-run.js';
 import { FOOT_SOCIALS } from '../support/site-foot.js';
 
 const SITE = SERVERS.dashboard;
-const WIDTHS = [320, 360, 390, 430, 480, 768, 1440] as const;
+const WIDTHS = [320, 360, 390, 430, 480, 768, 1024, 1440] as const;
 const LOOKS = ['dark', 'light'] as const;
 type Look = typeof LOOKS[number];
 
-/** The site's pages; `inMore` is true where More's menu holds the page open, which marks More as the page. */
+/**
+ * The row's keys before More, in order, by their words and by the name each
+ * key's `data-fold-key` carries. Where the row cannot hold every key, the
+ * keys from the last one back move into More's menu, so the row always shows
+ * a run of them from Run.
+ */
+const ROW_KEYS = ['Run', 'Watch', 'Reports', 'Studio', 'Visualization', 'Chat', 'Library', 'Docs', 'FAQ', 'About'] as const;
+const KEY_IDS: Record<string, string> = {
+  Run: 'quickstart', Watch: 'sim', Reports: 'reports', Studio: 'studio', Visualization: 'viz', Chat: 'chat',
+  Library: 'library', Docs: 'docs', FAQ: 'faq', About: 'about',
+};
+
+/** More's groups, in order, each with the names of its rows. */
+const GROUPS = [
+  { name: 'Settings', items: ['Settings'] },
+  { name: 'Paracosm', items: ['How it works', 'Features', 'Contact'] },
+  { name: 'AgentOS', items: ['AgentOS', 'Blog'] },
+  { name: 'Code', items: ['GitHub', 'npm'] },
+] as const;
+const GROUP_ITEMS: string[] = GROUPS.flatMap(group => [...group.items]);
+
+/**
+ * The site's pages. `own` is the row's key for the page, which carries the
+ * page's mark where the row shows it and marks More where More's menu holds
+ * it; `more` marks More at every width; null marks nothing.
+ */
 const PAGES = [
-  { name: 'the landing page', path: '/', bar: '.sh-bar', inMore: false },
-  { name: 'the dashboard', path: '/sim', bar: '#root .sh-bar', inMore: false },
-  { name: 'the API docs', path: '/docs', bar: '.sh-bar', inMore: true },
-  { name: 'About', path: '/about', bar: '.sh-bar', inMore: true },
-  { name: 'FAQ', path: '/faq', bar: '.sh-bar', inMore: true },
-  { name: 'Contact', path: '/contact', bar: '.sh-bar', inMore: true },
-  { name: 'an API docs article', path: '/docs/index.html', bar: '.sh-bar', inMore: true },
+  { name: 'the landing page', path: '/', bar: '.sh-bar', own: null },
+  { name: 'the dashboard', path: '/sim', bar: '#root .sh-bar', own: 'quickstart' },
+  { name: 'the API docs', path: '/docs', bar: '.sh-bar', own: 'docs' },
+  { name: 'About', path: '/about', bar: '.sh-bar', own: 'about' },
+  { name: 'FAQ', path: '/faq', bar: '.sh-bar', own: 'faq' },
+  { name: 'Contact', path: '/contact', bar: '.sh-bar', own: 'more' },
+  { name: 'an API docs article', path: '/docs/index.html', bar: '.sh-bar', own: 'docs' },
 ] as const;
 type Site = typeof PAGES[number];
 
@@ -30,12 +55,12 @@ const NPM = 'https://www.npmjs.com/package/paracosm';
  * Reports, and under More six sections, Docs, GitHub and npm) and the docs'
  * (the mark, AGENTOS, Home, Simulation, API Docs, GitHub, npm, and in its
  * phone menu AgentOS and Discord). The one header holds them in its row or
- * under MORE; AgentOS and Discord stand in the docs' foot.
+ * under More, with the AgentOS blog; AgentOS and Discord stand in the docs' foot.
  */
 const IN_THE_HEADER = [
   '/', '/sim', '/sim?tab=sim', '/sim?tab=reports', '/sim?tab=studio', '/sim?tab=viz', '/sim?tab=chat',
   '/sim?tab=library', '/sim?tab=settings', '/about', '/faq', '/contact', '/docs',
-  'https://agentos.sh', GITHUB, NPM,
+  'https://agentos.sh', 'https://agentos.sh/blog', GITHUB, NPM,
 ];
 const IN_THE_DOCS_FOOT = ['https://agentos.sh', 'https://wilds.ai/discord'];
 
@@ -86,6 +111,7 @@ type Row = {
   rowOverflow: number;
   rightmost: number;
   current: string[];
+  menuKey: { name: string; icon: boolean };
 };
 
 async function rowOf(page: Page, site: Site): Promise<Row> {
@@ -95,9 +121,11 @@ async function rowOf(page: Page, site: Site): Promise<Row> {
       const r = el.getBoundingClientRect();
       return { x: r.x, y: r.y, width: r.width, height: r.height };
     };
+    const name = (el: Element) => el.classList.contains('sh-more') ? 'more' : el.getAttribute('data-fold-key') ?? el.className;
     const row = bar.querySelector('.sh-row') as HTMLElement;
+    const more = bar.querySelector('.sh-more') as HTMLElement;
     const keys = Array.from(bar.querySelectorAll('.sh-keys > .sh-key')).filter(key => key.getClientRects().length > 0).map(key => ({
-      id: key.classList.contains('sh-more') ? 'more' : key.getAttribute('data-tab') ?? key.getAttribute('data-section') ?? '?',
+      id: name(key),
       label: (key.querySelector('.sh-label')?.textContent ?? '').trim(),
       box: box(key)!,
       current: key.getAttribute('aria-current'),
@@ -108,20 +136,49 @@ async function rowOf(page: Page, site: Site): Promise<Row> {
       const b = el.getBoundingClientRect();
       if (b.width > 0 && b.height > 0) rightmost = Math.max(rightmost, b.right);
     }
+    const icon = more.querySelector('.sh-menu-glyph');
     return {
       keys,
       mark: box(bar.querySelector('.sh-mark')),
       wordmark: box(bar.querySelector('.sh-wordmark')),
       look: box(bar.querySelector('.sh-look')),
       controlsInOrder: Array.from(row.querySelectorAll('a, button')).filter(el => box(el)).map(el =>
-        el.getAttribute('aria-label') || el.textContent!.trim()),
+        el.getAttribute('aria-label') || (el.classList.contains('sh-more') && icon && box(icon) ? icon.getAttribute('aria-label')! : el.textContent!.trim())),
       controls,
       bar: box(bar)!,
       rowOverflow: row.scrollWidth - row.clientWidth,
       rightmost: rightmost - window.innerWidth,
-      current: Array.from(row.querySelectorAll('[aria-current]')).map(el => el.classList.contains('sh-more') ? 'more' : el.getAttribute('data-tab') ?? el.className),
+      // A key the stylesheet or the fold hides keeps its mark in the markup, out of sight and out of the page's outline.
+      current: Array.from(row.querySelectorAll('[aria-current]')).filter(el => el.getClientRects().length > 0).map(name),
+      menuKey: { name: icon && box(icon) ? icon.getAttribute('aria-label')! : (more.querySelector('.sh-label')?.textContent ?? '').trim(), icon: !!box(icon) },
     };
   });
+}
+
+/** The row's words before More, which must be a run of ROW_KEYS from Run, in order. */
+function expectRowKeys(what: string, labels: string[], width: number): void {
+  expect(labels, `${what}: the row's keys run from Run in order`).toEqual(ROW_KEYS.slice(0, labels.length));
+  expect(labels.length, `${what}: Run, Watch and Reports stand in the row`).toBeGreaterThanOrEqual(3);
+  if (width >= 1440) expect(labels, `${what}: every key stands in the row at ${width} px`).toEqual([...ROW_KEYS]);
+}
+
+/** What the row marks as the page, given the row's keys: the page's own key, or More where its menu holds the page. */
+function expectedCurrent(site: Site, ids: string[]): string[] {
+  if (site.own === null) return [];
+  if (site.own === 'more') return ['more'];
+  return ids.includes(site.own) ? [site.own] : ['more'];
+}
+
+/**
+ * The names More's menu lists, given what the row shows: the link home and
+ * the keys the row does not show, in the row's order, the look switch where
+ * the row has folded it, then the groups' rows.
+ */
+function expectedMenu(labels: string[], homeShown: boolean, look: { shown: boolean; to: Look }): string[] {
+  return [
+    ...(homeShown ? [] : ['Paracosm home']), ...ROW_KEYS.slice(labels.length),
+    ...(look.shown ? [] : [`Switch to the ${look.to} look`]), ...GROUP_ITEMS,
+  ];
 }
 
 test('the header and footer link to Paracosm, Frame.dev and AgentOS on every page', async ({ browser }) => {
@@ -134,19 +191,24 @@ test('the header and footer link to Paracosm, Frame.dev and AgentOS on every pag
           await test.step(`${site.name}, ${width} px, ${look}`, async () => {
             await page.setViewportSize({ width, height: 844 });
             await settle(page);
+            await settle(page);
             const bar = page.locator(site.bar);
             const row = await rowOf(page, site);
+            const labels = row.keys.filter(key => key.id !== 'more').map(key => key.label);
+            expectRowKeys(`${site.name} at ${width} px`, labels, width);
+            const menuKey = width < 600 ? 'Menu' : 'More';
             expect(row.controlsInOrder).toEqual([
-              ...(width > 320 ? ['Paracosm, home'] : []), 'Run', 'Watch', 'Reports', 'More',
+              ...(width > 360 ? ['Paracosm, home'] : []), ...labels, menuKey,
               'Paracosm on GitHub', `Switch to the ${look === 'dark' ? 'light' : 'dark'} look`,
             ]);
-            await bar.getByRole('button', { name: 'More', exact: true }).click();
-            const items = bar.getByRole('menuitem');
-            const agent = items.first();
+            await bar.getByRole('button', { name: menuKey, exact: true }).click();
+            const menu = bar.getByRole('menu', { name: 'Sections' });
+            const agentos = menu.getByRole('group', { name: 'AgentOS', exact: true });
+            const agent = agentos.getByRole('menuitem').first();
             await expect(agent.locator('.sh-item-name')).toHaveText('AgentOS');
             await expect(agent).toHaveAttribute('href', 'https://agentos.sh');
             await expect(agent.locator('.sh-item-line')).not.toBeEmpty();
-            const blog = items.nth(1);
+            const blog = agentos.getByRole('menuitem').nth(1);
             await expect(blog.locator('.sh-item-name')).toHaveText('Blog');
             await expect(blog).toHaveAttribute('href', 'https://agentos.sh/blog');
             await expect(blog).toHaveJSProperty('target', '');
@@ -185,6 +247,30 @@ test('the header and footer link to Paracosm, Frame.dev and AgentOS on every pag
   }
 });
 
+test('the row holds its ten keys in order at 1,440 px, then More, the GitHub mark and the look switch', async ({ browser }) => {
+  for (const look of LOOKS) {
+    for (const site of PAGES) {
+      const { page, errors, context } = await open(browser, look, site, 1440);
+      try {
+        const row = await rowOf(page, site);
+        const name = `${site.name} at 1,440 px, ${look}`;
+        expect(row.keys.map(key => key.label), name).toEqual([...ROW_KEYS, 'More']);
+        expect(row.keys.map(key => key.id), name).toEqual([...ROW_KEYS.map(label => KEY_IDS[label]), 'more']);
+        expect(row.controlsInOrder, name).toEqual([
+          'Paracosm, home', ...ROW_KEYS, 'More', 'Paracosm on GitHub', `Switch to the ${look === 'dark' ? 'light' : 'dark'} look`,
+        ]);
+        // Every key fits, so the menu key reads More and shows no menu icon.
+        expect(row.menuKey, name).toEqual({ name: 'More', icon: false });
+        await expect(page.locator(site.bar + ' .sh-more'), name).toHaveAccessibleName('More');
+        expect(row.current, name).toEqual(expectedCurrent(site, row.keys.map(key => key.id)));
+        expect(errors, 'no page error').toEqual([]);
+      } finally {
+        await context.close();
+      }
+    }
+  }
+});
+
 function sameBox(what: string, a: Box | null, b: Box | null): void {
   expect(!!a, `${what}: shown on both pages`).toBe(!!b);
   if (!a || !b) return;
@@ -194,7 +280,7 @@ function sameBox(what: string, a: Box | null, b: Box | null): void {
 
 for (const look of LOOKS) {
   test(`one header row on every page at every width, ${look}`, async ({ browser }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(300_000);
     const opened = [];
     for (const site of PAGES) opened.push({ site, ...(await open(browser, look, site, 1440)) });
     try {
@@ -230,12 +316,14 @@ for (const look of LOOKS) {
               }
             }
             const site = PAGES[index];
-            expect(row.keys.map(key => key.label), name).toEqual(['Run', 'Watch', 'Reports', 'More']);
-            expect(row.controlsInOrder, name).toEqual([
-              ...(width >= 390 ? ['Paracosm, home'] : []), 'Run', 'Watch', 'Reports', 'More',
-              'Paracosm on GitHub', `Switch to the ${look === 'dark' ? 'light' : 'dark'} look`,
-            ]);
-            expect(row.current, name).toEqual(site.path === '/sim' ? ['quickstart'] : site.inMore ? ['more'] : []);
+            const labels = row.keys.filter(key => key.id !== 'more').map(key => key.label);
+            expectRowKeys(name, labels, width);
+            // Every page shows the landing page's keys at the same width.
+            expect(row.keys.map(key => key.label), name).toEqual(landing.keys.map(key => key.label));
+            expect(row.controlsInOrder, name).toEqual(landing.controlsInOrder);
+            // The menu key reads More from 600 px and is the menu icon named Menu on a phone.
+            expect(row.menuKey, name).toEqual(width < 600 ? { name: 'Menu', icon: true } : { name: 'More', icon: false });
+            expect(row.current, name).toEqual(expectedCurrent(site, row.keys.map(key => key.id)));
             sameBox('the mark', landing.mark, row.mark);
             sameBox('the logotype', landing.wordmark, row.wordmark);
             sameBox('the look switch', landing.look, row.look);
@@ -250,31 +338,84 @@ for (const look of LOOKS) {
 }
 
 /**
- * Every page type, and the dashboard on each of its tabs. `row` names the key
- * that stands in the row for the page; `menu` names the item of More's menu
- * that holds it, so More is marked as the page.
+ * The header's markup, read control by control: each control's tag, class,
+ * name, words and the page its link opens, in the row and in More's groups.
+ * A page's own state (the page's mark, the open tab, the look) is left out.
  */
-type Stop = { name: string; path: string; tab?: string; row?: string; menu?: string };
+async function markupOf(page: Page, bar: string): Promise<{ row: string[]; groups: string[] }> {
+  const header = page.locator(bar);
+  const row = await header.locator('.sh-row').evaluate((el) => Array.from(el.querySelectorAll('a, button, svg')).map(node => [
+    node.tagName.toLowerCase(),
+    node.getAttribute('class') ?? '',
+    node.getAttribute('data-fold-key') ?? '',
+    node.tagName.toLowerCase() === 'button' && node.classList.contains('sh-look') ? 'look' : node.getAttribute('aria-label') ?? '',
+    node.tagName.toLowerCase() === 'svg' ? '' : node.classList.contains('sh-look') ? '' : (node.textContent ?? '').trim(),
+    node.getAttribute('href') ?? '',
+    node.getAttribute('target') ?? '',
+  ].join(' | ')));
+  await header.locator('.sh-more').click();
+  const menu = header.getByRole('menu', { name: 'Sections' });
+  await expect(menu).toBeVisible();
+  const groups = await menu.locator('[role="group"]').evaluateAll(nodes => nodes.map(group =>
+    [group.getAttribute('aria-label'), (group.querySelector('.sh-group-name')?.textContent ?? '').trim(),
+      ...Array.from(group.querySelectorAll('[role="menuitem"]')).map(item =>
+        `${(item.querySelector('.sh-item-name')?.textContent ?? '').trim()}: ${(item.querySelector('.sh-item-line')?.textContent ?? '').trim()}`),
+    ].join(' / ')));
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  return { row: row.map(line => line.replace(/ \| (\/[^ ]*|https?:[^ ]*) \| /, (_all, href: string) => ` | ${normal(href, SITE)} | `)), groups };
+}
+
+test('the same header markup on /, /about, /faq, /contact, /docs and /sim', async ({ browser }) => {
+  test.setTimeout(120_000);
+  for (const width of [390, 1440]) {
+    const seen: { name: string; markup: Awaited<ReturnType<typeof markupOf>> }[] = [];
+    for (const site of PAGES.slice(0, 6)) {
+      const { page, errors, context } = await open(browser, 'dark', site, width);
+      try {
+        seen.push({ name: site.name, markup: await markupOf(page, site.bar) });
+        expect(errors, 'no page error').toEqual([]);
+      } finally {
+        await context.close();
+      }
+    }
+    const [landing] = seen;
+    expect(landing.markup.groups, `More's groups at ${width} px`).toHaveLength(GROUPS.length);
+    for (const { name, markup } of seen) {
+      expect(markup.row, `${name}: the row's markup at ${width} px is the landing page's`).toEqual(landing.markup.row);
+      expect(markup.groups, `${name}: More's groups at ${width} px are the landing page's`).toEqual(landing.markup.groups);
+    }
+  }
+});
+
+/**
+ * Every page type, and the dashboard on each of its tabs. `key` names the
+ * row's key for the page, which carries the page's mark where the row shows
+ * it; `menu` names the row of More's menu that holds the page, so More is
+ * marked as the page where the row does not show its key.
+ */
+type Stop = { name: string; path: string; tab?: string; key?: string; menu?: string };
 const EVERY_PAGE: readonly Stop[] = [
-  { name: 'Run', path: '/sim', tab: 'quickstart', row: 'quickstart' },
-  { name: 'Watch', path: '/sim?tab=sim', tab: 'sim', row: 'sim' },
-  { name: 'Reports', path: '/sim?tab=reports', tab: 'reports', row: 'reports' },
+  { name: 'Run', path: '/sim', tab: 'quickstart', key: 'quickstart', menu: 'Run' },
+  { name: 'Watch', path: '/sim?tab=sim', tab: 'sim', key: 'sim', menu: 'Watch' },
+  { name: 'Reports', path: '/sim?tab=reports', tab: 'reports', key: 'reports', menu: 'Reports' },
   { name: 'Settings', path: '/sim?tab=settings', tab: 'settings', menu: 'Settings' },
-  { name: 'Studio', path: '/sim?tab=studio', tab: 'studio', menu: 'Studio' },
-  { name: 'Visualization', path: '/sim?tab=viz', tab: 'viz', menu: 'Visualization' },
-  { name: 'Chat', path: '/sim?tab=chat', tab: 'chat', menu: 'Chat' },
-  { name: 'Library', path: '/sim?tab=library', tab: 'library', menu: 'Library' },
+  { name: 'Studio', path: '/sim?tab=studio', tab: 'studio', key: 'studio', menu: 'Studio' },
+  { name: 'Visualization', path: '/sim?tab=viz', tab: 'viz', key: 'viz', menu: 'Visualization' },
+  { name: 'Chat', path: '/sim?tab=chat', tab: 'chat', key: 'chat', menu: 'Chat' },
+  { name: 'Library', path: '/sim?tab=library', tab: 'library', key: 'library', menu: 'Library' },
   { name: 'the landing page', path: '/' },
-  { name: 'About', path: '/about', menu: 'About' },
-  { name: 'FAQ', path: '/faq', menu: 'FAQ' },
+  { name: 'About', path: '/about', key: 'about', menu: 'About' },
+  { name: 'FAQ', path: '/faq', key: 'faq', menu: 'FAQ' },
   { name: 'Contact', path: '/contact', menu: 'Contact' },
-  { name: 'the API docs', path: '/docs', menu: 'Docs' },
-  { name: 'an API docs article', path: '/docs/index.html', menu: 'Docs' },
+  { name: 'the API docs', path: '/docs', key: 'docs', menu: 'Docs' },
+  { name: 'an API docs article', path: '/docs/index.html', key: 'docs', menu: 'Docs' },
 ];
 
 type Header = {
   controls: { name: string; left: number; width: number }[];
   labels: string[];
+  ids: string[];
   current: string[];
 };
 
@@ -283,21 +424,22 @@ async function headerOf(page: Page, bar: string): Promise<Header> {
   return page.locator(bar).evaluate((el) => {
     const shown = (node: Element) => node.getClientRects().length > 0;
     const row = el.querySelector('.sh-row')!;
+    const name = (node: Element) => node.classList.contains('sh-more') ? 'more' : node.getAttribute('data-fold-key') ?? '?';
+    const keys = Array.from(row.querySelectorAll('.sh-keys > .sh-key:not(.sh-more)')).filter(shown);
     return {
       controls: Array.from(row.querySelectorAll('a, button')).filter(shown).map((control) => {
         const box = control.getBoundingClientRect();
         return { name: (control.getAttribute('aria-label') || control.textContent || '').trim(), left: box.left, width: box.width };
       }),
-      labels: Array.from(row.querySelectorAll('.sh-keys > .sh-key')).filter(shown)
-        .map(key => (key.querySelector('.sh-label')?.textContent ?? '').trim()),
-      current: Array.from(row.querySelectorAll('[aria-current]'))
-        .map(key => key.classList.contains('sh-more') ? 'more' : key.getAttribute('data-tab') ?? '?'),
+      labels: keys.map(key => (key.querySelector('.sh-label')?.textContent ?? '').trim()),
+      ids: keys.map(name),
+      current: Array.from(row.querySelectorAll('[aria-current]')).filter(shown).map(name),
     };
   });
 }
 
 for (const look of LOOKS) {
-  test(`every page and every dashboard tab show the Run page's row at 390 and 1,440 px, with More reading More, ${look}`, async ({ browser }) => {
+  test(`every page and every dashboard tab show the Run page's row at 390 and 1,440 px, and mark the page in the row or in More, ${look}`, async ({ browser }) => {
     test.setTimeout(240_000);
     for (const width of [390, 1440] as const) {
       await test.step(`${width} px`, async () => {
@@ -319,21 +461,23 @@ for (const look of LOOKS) {
             // Run comes first: its row is the one every other page is held to.
             if (!run) run = header;
             const reference: Header = run;
-            expect(header.labels, `${name}: the row's keys`).toEqual(['Run', 'Watch', 'Reports', 'More']);
+            expectRowKeys(`${name}: the row's keys`, header.labels, width);
+            expect(header.labels, `${name}: the row's keys are Run's`).toEqual(reference.labels);
             expect(header.controls.map(control => control.name), `${name}: the row's controls in order`)
               .toEqual(reference.controls.map(control => control.name));
             for (const [index, control] of header.controls.entries()) {
               expect(Math.abs(control.left - reference.controls[index].left), `${name}: ${control.name} starts where it does on Run`).toBeLessThanOrEqual(1);
               expect(Math.abs(control.width - reference.controls[index].width), `${name}: ${control.name} is as wide as on Run`).toBeLessThanOrEqual(1);
             }
-            expect(header.current, `${name}: the key marked as the page`).toEqual(stop.row ? [stop.row] : stop.menu ? ['more'] : []);
+            const inRow = !!stop.key && header.ids.includes(stop.key);
+            expect(header.current, `${name}: the key marked as the page`).toEqual(inRow ? [stop.key] : stop.menu ? ['more'] : []);
             const more = page.locator(bar + ' .sh-more');
-            await expect(more, name).toHaveAccessibleName('More');
+            await expect(more, name).toHaveAccessibleName(width < 600 ? 'Menu' : 'More');
             await more.click();
             const menu = page.locator(bar).getByRole('menu', { name: 'Sections' });
             await expect(menu, name).toBeVisible();
             const marked = menu.locator('[role="menuitem"][aria-current="page"] .sh-item-name');
-            if (stop.menu) await expect(marked, `${name}: More's menu marks the page`).toHaveText([stop.menu]);
+            if (stop.menu && !inRow) await expect(marked, `${name}: More's menu marks the page`).toHaveText([stop.menu]);
             else await expect(marked, `${name}: More's menu marks nothing`).toHaveCount(0);
             await page.keyboard.press('Escape');
             await expect(menu, name).toBeHidden();
@@ -346,60 +490,100 @@ for (const look of LOOKS) {
   });
 }
 
-test('every link the three headers carried stays reachable, and MORE holds one menu on every page', async ({ browser }) => {
-  test.setTimeout(180_000);
-  const expected = ['AgentOS', 'Blog', 'About', 'Features', 'FAQ', 'How it works', 'Studio', 'Visualization', 'Chat',
-    'Library', 'Settings', 'Contact', 'Docs', 'npm'];
+test('More holds Settings, Paracosm, AgentOS and Code, each a named group of named rows with a line each', async ({ browser }) => {
+  test.setTimeout(120_000);
+  for (const look of LOOKS) {
+    for (const site of [PAGES[0], PAGES[1], PAGES[2]]) {
+      const { page, errors, context } = await open(browser, look, site, 1440);
+      try {
+        const bar = page.locator(site.bar);
+        await bar.locator('.sh-more').click();
+        const menu = bar.getByRole('menu', { name: 'Sections' });
+        await expect(menu).toBeVisible();
+        // Every key fits at 1,440 px, so the menu holds the groups alone.
+        await expect(menu.getByRole('separator')).toHaveCount(0);
+        await expect(menu.getByRole('group')).toHaveCount(GROUPS.length);
+        for (const [index, { name, items }] of GROUPS.entries()) {
+          const group = menu.getByRole('group').nth(index);
+          await expect(group, `${site.name}: group ${index + 1}`).toHaveAccessibleName(name);
+          // The group's name shows over its rows, in the menu's own type: no capital-letter tag.
+          const title = group.locator('.sh-group-name');
+          await expect(title).toHaveText(name);
+          await expect(title).toBeVisible();
+          const type = await title.evaluate(el => {
+            const style = getComputedStyle(el);
+            return { transform: style.textTransform, size: parseFloat(style.fontSize), family: style.fontFamily.split(',')[0].replace(/["']/g, '').trim() };
+          });
+          expect(type, `${site.name}: ${name}'s name`).toEqual({ transform: 'none', size: 15, family: 'Inter' });
+          await expect(group.locator('.sh-item-name')).toHaveText([...items]);
+          const lines = await group.locator('.sh-item-line').allTextContents();
+          expect(lines, `${site.name}: each row of ${name} has its one line`).toHaveLength(items.length);
+          for (const line of lines) expect(line.trim(), `${site.name}: a row's line in ${name}`).not.toBe('');
+        }
+        const code = menu.getByRole('group', { name: 'Code', exact: true });
+        await expect(code.getByRole('menuitem', { name: /^GitHub/ })).toHaveAttribute('href', GITHUB);
+        await expect(code.getByRole('menuitem', { name: /^GitHub/ })).toHaveAttribute('target', '_blank');
+        await expect(code.getByRole('menuitem', { name: /^npm/ })).toHaveAttribute('href', NPM);
+        const paracosm = menu.getByRole('group', { name: 'Paracosm', exact: true });
+        await expect(paracosm.getByRole('menuitem', { name: /^Contact/ })).toHaveAttribute('href', '/contact');
+        await expect(paracosm.getByRole('menuitem', { name: /^Features/ })).toHaveAttribute('href', site.path === '/' ? '#features' : '/#features');
+        await page.keyboard.press('Escape');
+        expect(errors, 'no page error').toEqual([]);
+      } finally {
+        await context.close();
+      }
+    }
+  }
+});
+
+test('every link the header carries is reachable from the row or the menu at every width, and More holds one menu on every page', async ({ browser }) => {
+  test.setTimeout(300_000);
   for (const site of PAGES) {
     const { page, errors, context } = await open(browser, 'dark', site, 1440);
     try {
       const bar = page.locator(site.bar);
       const more = bar.locator('.sh-more');
-      await more.click();
       const menu = bar.getByRole('menu', { name: 'Sections' });
-      await expect(menu).toBeVisible();
-      const reachable = new Set<string>();
-      for (const href of await bar.locator('.sh-row a[href]').evaluateAll(links => links.filter(link => link.getClientRects().length > 0).map(link => link.getAttribute('href')!))) {
-        reachable.add(normal(href, SITE));
+      for (const width of WIDTHS) {
+        await test.step(`${site.name} at ${width} px`, async () => {
+          await page.setViewportSize({ width, height: 844 });
+          await settle(page);
+          await settle(page);
+          const row = await rowOf(page, site);
+          const labels = row.keys.filter(key => key.id !== 'more').map(key => key.label);
+          await more.click();
+          await expect(menu).toBeVisible();
+          const reachable = new Set<string>();
+          for (const href of await bar.locator('.sh-row a[href]').evaluateAll(links => links.filter(link => link.getClientRects().length > 0).map(link => link.getAttribute('href')!))) {
+            reachable.add(normal(href, SITE));
+          }
+          for (const href of await menu.locator('a[href]').evaluateAll(links => links.map(link => link.getAttribute('href')!))) {
+            reachable.add(normal(href, SITE));
+          }
+          for (const link of IN_THE_HEADER) expect([...reachable], `${site.name} at ${width} px: ${link} from the header`).toContain(link);
+          // Each key the row does not show stands in the menu, in the row's order, above the groups.
+          const homeShown = row.controlsInOrder.includes('Paracosm, home');
+          await expect(menu.locator('.sh-item-name')).toHaveText(expectedMenu(labels, homeShown, { shown: !!row.look, to: 'light' }));
+          await expect(menu.getByRole('separator')).toHaveCount(labels.length < ROW_KEYS.length || !homeShown || !row.look ? 1 : 0);
+          // The menu's groups follow the row's keys it holds, each under its name.
+          await expect(menu.getByRole('group')).toHaveCount(GROUPS.length);
+          // The menu is one column that never scrolls sideways; on a phone it is as wide as the page column.
+          const shape = await menu.evaluate(el => ({ width: el.getBoundingClientRect().width, left: el.getBoundingClientRect().left, sideways: el.scrollWidth - el.clientWidth }));
+          expect(shape.sideways, `${site.name}: the menu does not scroll sideways at ${width} px`).toBeLessThanOrEqual(0);
+          if (width < 600) {
+            expect(shape.width, `${site.name}: the menu is as wide as the column at ${width} px`).toBeCloseTo(width - 32, 0);
+            expect(shape.left).toBeCloseTo(16, 0);
+          }
+          await page.keyboard.press('Escape');
+          await expect(menu).toBeHidden();
+        });
       }
-      for (const href of await menu.locator('a[href]').evaluateAll(links => links.map(link => link.getAttribute('href')!))) {
-        reachable.add(normal(href, SITE));
-      }
-      for (const link of IN_THE_HEADER) expect([...reachable], `${site.name}: ${link} from the header`).toContain(link);
-      // GitHub stands in the row at every width and opens in a new tab; MORE
-      // does not list it again.
+      // The GitHub mark stands in the row at every width and opens in a new tab.
       await expect(bar.locator('.sh-github')).toHaveAttribute('target', '_blank');
-      await expect(menu.getByRole('menuitem', { name: /^GitHub/ })).toHaveCount(0);
-      await expect(menu.getByRole('menuitem', { name: /^npm/ })).toHaveAttribute('rel', 'noopener noreferrer');
+      await expect(bar.locator('.sh-github')).toBeVisible();
       if (site.path === '/docs') {
         const foot = await page.locator('.paracosm-docs-footer a[href]').evaluateAll(links => links.map(link => link.getAttribute('href')!));
         for (const link of IN_THE_DOCS_FOOT) expect(foot.map(href => normal(href, SITE)), `the docs' foot holds ${link}`).toContain(link);
-      }
-      await page.keyboard.press('Escape');
-      await expect(menu).toBeHidden();
-
-      // On a phone the menu is as wide as the page column and scrolls vertically.
-      await page.setViewportSize({ width: 390, height: 844 });
-      await settle(page);
-      await settle(page);
-      await more.click();
-      await expect(menu).toBeVisible();
-      await expect(menu.locator('.sh-item-name')).toHaveText(expected);
-      const shape = await menu.evaluate(el => ({ width: el.getBoundingClientRect().width, left: el.getBoundingClientRect().left, sideways: el.scrollWidth - el.clientWidth }));
-      expect(shape.width, `${site.name}: the menu is as wide as the column`).toBeCloseTo(390 - 32, 0);
-      expect(shape.left).toBeCloseTo(16, 0);
-      expect(shape.sideways, `${site.name}: the menu does not scroll sideways`).toBeLessThanOrEqual(0);
-      await expect(menu.getByRole('separator')).toHaveCount(1);
-      await page.keyboard.press('Escape');
-      for (const width of [320, 768, 1440]) {
-        await page.setViewportSize({ width, height: 844 });
-        await settle(page);
-        await settle(page);
-        await more.click();
-        await expect(menu).toBeVisible();
-        await expect(menu.locator('.sh-item-name')).toHaveText(width === 320 ? [...expected, 'Paracosm home'] : expected);
-        expect(await menu.evaluate(el => el.scrollWidth - el.clientWidth), `${site.name}: no sideways scroll at ${width} px`).toBeLessThanOrEqual(0);
-        await page.keyboard.press('Escape');
       }
       expect(errors, 'no page error').toEqual([]);
     } finally {
@@ -541,8 +725,9 @@ for (const width of [1440, 390] as const) {
       const { page, errors, context } = await open(browser, 'light', site, width);
       try {
         const bar = page.locator(site.bar);
-        const order = ['Skip to the page', 'Paracosm, home', 'Run', 'Watch', 'Reports',
-          'More', 'Paracosm on GitHub', 'Switch to the dark look'];
+        // Every key at 1,440 px; on a phone Run, Watch and Reports, and the menu icon named Menu.
+        const keys = width >= 1440 ? [...ROW_KEYS, 'More'] : ['Run', 'Watch', 'Reports', 'Menu'];
+        const order = ['Skip to the page', 'Paracosm, home', ...keys, 'Paracosm on GitHub', 'Switch to the dark look'];
         // Start the tab order at the top of the page.
         await page.evaluate(() => {
           const start = document.createElement('span');
@@ -588,13 +773,16 @@ test('a MORE link that opens a new tab leaves focus on MORE', async ({ browser }
       await more.focus();
       await page.keyboard.press('Enter');
       const menu = bar.getByRole('menu', { name: 'Sections' });
-      // npm is the menu's link to another site; GitHub stands in the row, not in MORE.
-      await menu.getByRole('menuitem', { name: /^npm/ }).focus();
-      const opened = context.waitForEvent('page');
-      await page.keyboard.press('Enter');
-      await (await opened).close();
-      await expect(menu).toBeHidden();
-      await expect(more, `${site.name}: focus returns to MORE`).toBeFocused();
+      // GitHub and npm are the menu's links to other sites, in its Code group.
+      for (const name of [/^GitHub/, /^npm/]) {
+        if (!await menu.isVisible()) await page.keyboard.press('Enter');
+        await menu.getByRole('group', { name: 'Code', exact: true }).getByRole('menuitem', { name }).focus();
+        const opened = context.waitForEvent('page');
+        await page.keyboard.press('Enter');
+        await (await opened).close();
+        await expect(menu).toBeHidden();
+        await expect(more, `${site.name}: focus returns to More`).toBeFocused();
+      }
       expect(errors, 'no page error').toEqual([]);
     } finally {
       await context.close();
@@ -628,16 +816,19 @@ test('a modified click on the How it works link closes MORE and returns focus to
   }
 });
 
-test('the mark breathes for under 5 seconds after a page loads, and never moves under reduced motion', async ({ browser }) => {
+test('the mark breathes for under 5 seconds after a page other than the home page loads, and never moves under reduced motion', async ({ browser }) => {
   test.setTimeout(120_000);
   const running = (page: Page, site: Site) => page.locator(site.bar + ' .sh-mark').evaluate(mark =>
     mark.getAnimations({ subtree: true }).filter(animation => animation.playState === 'running').length);
   for (const site of PAGES) {
     const moving = await open(browser, 'dark', site, 1440, { reducedMotion: 'no-preference' });
     try {
-      expect(await running(moving.page, site), `${site.name}: the mark breathes after load`).toBeGreaterThan(0);
-      await moving.page.waitForTimeout(5_500);
-      expect(await running(moving.page, site), `${site.name}: the mark is at rest within 5 seconds`).toBe(0);
+      // The home page's mark draws once instead (the next test); every page's mark breathes while pointed at.
+      if (site.path !== '/') {
+        expect(await running(moving.page, site), `${site.name}: the mark breathes after load`).toBeGreaterThan(0);
+        await moving.page.waitForTimeout(5_500);
+        expect(await running(moving.page, site), `${site.name}: the mark is at rest within 5 seconds`).toBe(0);
+      }
       await moving.page.locator(site.bar + ' .sh-home').hover();
       await expect.poll(() => running(moving.page, site), { message: `${site.name}: the mark breathes while pointed at` }).toBeGreaterThan(0);
     } finally {
@@ -651,6 +842,114 @@ test('the mark breathes for under 5 seconds after a page loads, and never moves 
     } finally {
       await still.context.close();
     }
+  }
+});
+
+type MarkEvent = { kind: string; name: string; mark: 'header' | 'nameplate' };
+
+/**
+ * Opens a page with every animation event of its marks recorded from the
+ * first byte: the header's mark and the landing page's nameplate mark.
+ */
+async function openWatchingMarks(browser: Browser, path: string, reducedMotion: 'reduce' | 'no-preference') {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 844 }, colorScheme: 'dark', reducedMotion });
+  await context.addInitScript(() => {
+    const seen: { kind: string; name: string; mark: string }[] = [];
+    (window as unknown as { markEvents: typeof seen }).markEvents = seen;
+    for (const kind of ['animationstart', 'animationend', 'animationiteration', 'animationcancel']) {
+      document.addEventListener(kind, (event) => {
+        const target = event.target instanceof Element ? event.target : null;
+        const mark = target?.closest('.sh-bar .sh-mark') ? 'header' : target?.closest('.lp-hero-mark') ? 'nameplate' : null;
+        if (mark) seen.push({ kind, name: (event as AnimationEvent).animationName, mark });
+      }, true);
+    }
+  });
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(SITE + path);
+  await expect(page.locator('.sh-bar[data-measured]').first()).toHaveCount(1, { timeout: 20_000 });
+  const events = () => page.evaluate(() => (window as unknown as { markEvents: MarkEvent[] }).markEvents.slice());
+  return { context, page, errors, events };
+}
+
+test('on the home page the mark draws once as the page loads, within 900 ms, then rests; under reduced motion it shows at rest', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const DRAW = { 'sh-spoke-draw': 6, 'sh-dot-settle': 6, 'sh-cross-in': 6 } as const;
+  const count = (events: MarkEvent[], kind: string, mark: MarkEvent['mark'], name: string) =>
+    events.filter(event => event.kind === kind && event.mark === mark && event.name === name).length;
+
+  const moving = await openWatchingMarks(browser, '/', 'no-preference');
+  try {
+    const { page } = moving;
+    // The draw's own timing, read from the stylesheet: each part runs once and the last one ends by 900 ms.
+    const timing = await page.locator('.sh-bar .sh-mark').evaluate((mark) => {
+      const ms = (value: string) => value.split(',').map(part => part.trim().endsWith('ms') ? parseFloat(part) : parseFloat(part) * 1000);
+      return Array.from(mark.querySelectorAll('.sh-spoke, .sh-dot, .sh-cross')).map((part) => {
+        const style = getComputedStyle(part);
+        return { name: style.animationName, count: style.animationIterationCount, end: ms(style.animationDelay)[0] + ms(style.animationDuration)[0] };
+      });
+    });
+    // The header marks itself drawn once the draw is over, so read the stylesheet's timing while it draws or from the events below.
+    if (timing.every(part => part.name !== 'none')) {
+      for (const part of timing) {
+        expect(part.count, `${part.name}: runs once`).toBe('1');
+        expect(part.end, `${part.name}: ends within 900 ms`).toBeLessThanOrEqual(900);
+      }
+    }
+    await expect(page.locator('.sh-bar[data-drawn]'), 'the header marks the draw over').toHaveCount(1, { timeout: 5_000 });
+    await expect.poll(async () => {
+      const events = await moving.events();
+      return Object.keys(DRAW).every(name => count(events, 'animationend', 'header', name) === DRAW[name as keyof typeof DRAW]);
+    }, { message: 'every part of the header mark finishes its draw', timeout: 5_000 }).toBe(true);
+    const events = await moving.events();
+    for (const [name, parts] of Object.entries(DRAW)) {
+      expect(count(events, 'animationstart', 'header', name), `the header mark: ${name} starts on each part`).toBe(parts);
+      expect(count(events, 'animationend', 'header', name), `the header mark: ${name} ends on each part`).toBe(parts);
+      expect(count(events, 'animationstart', 'nameplate', name), `the nameplate mark: ${name} starts on each part`).toBe(parts);
+    }
+    expect(events.filter(event => event.kind === 'animationiteration'), 'no part repeats').toEqual([]);
+    expect(events.filter(event => event.kind === 'animationcancel'), 'no part is cut short').toEqual([]);
+    // At rest: nothing in the mark moves, and hiding and showing the mark does not draw it again.
+    const running = () => page.locator('.sh-bar .sh-mark').evaluate(mark =>
+      mark.getAnimations({ subtree: true }).filter(animation => animation.playState === 'running').length);
+    expect(await running(), 'the mark rests after its draw').toBe(0);
+    const before = (await moving.events()).length;
+    for (const width of [320, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      await settle(page);
+      await settle(page);
+    }
+    await page.waitForTimeout(500);
+    expect((await moving.events()).slice(before).filter(event => event.kind === 'animationstart'), 'the mark does not draw again').toEqual([]);
+    expect(await running(), 'the mark rests after the window changes').toBe(0);
+    expect(moving.errors, 'no page error').toEqual([]);
+  } finally {
+    await moving.context.close();
+  }
+
+  const still = await openWatchingMarks(browser, '/', 'reduce');
+  try {
+    await still.page.waitForTimeout(1_500);
+    expect(await still.events(), 'under reduced motion nothing in either mark moves').toEqual([]);
+    const parts = await still.page.locator('.sh-bar .sh-mark').evaluate(mark =>
+      Array.from(mark.querySelectorAll('.sh-spoke, .sh-dot')).map(part => getComputedStyle(part).opacity !== '0' && part.getBoundingClientRect().width > 0));
+    expect(parts.every(Boolean), 'every spoke and dot shows at rest').toBe(true);
+    expect(still.errors, 'no page error').toEqual([]);
+  } finally {
+    await still.context.close();
+  }
+
+  // Only the home page draws the mark; another page's mark breathes.
+  const about = await openWatchingMarks(browser, '/about', 'no-preference');
+  try {
+    await about.page.waitForTimeout(1_500);
+    const events = await about.events();
+    for (const name of Object.keys(DRAW)) {
+      expect(count(events, 'animationstart', 'header', name), `the About page's mark does not run ${name}`).toBe(0);
+    }
+  } finally {
+    await about.context.close();
   }
 });
 
@@ -886,7 +1185,7 @@ test('closing How it works returns focus to More after resizing', async ({ brows
     const more = page.locator('#root .sh-more');
     for (const width of [390, 1440]) {
       await more.click();
-      await page.getByRole('menuitem', { name: 'How it works', exact: true }).click();
+      await page.getByRole('menuitem', { name: /^How it works / }).click();
       const card = page.getByTestId('how-it-works-card');
       await expect(card).toBeVisible();
       await page.setViewportSize({ width, height: 844 });

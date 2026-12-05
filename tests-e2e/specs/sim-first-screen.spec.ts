@@ -3537,7 +3537,7 @@ const howAnchor = howKey;
 
 async function pressHow(page: Page): Promise<void> {
   await howKey(page).click();
-  await page.getByRole('menu', { name: 'Sections', exact: true }).getByRole('menuitem', { name: HOW_TITLE, exact: true }).click();
+  await page.getByRole('menu', { name: 'Sections', exact: true }).getByRole('menuitem', { name: new RegExp(`^${HOW_TITLE} `) }).click();
 }
 const howCard = (page: Page): Locator => page.getByTestId('how-it-works-card');
 const howClose = (page: Page): Locator => howCard(page).getByRole('button', { name: 'Close', exact: true });
@@ -3637,7 +3637,7 @@ screenTest('feature 11: the card', async ({ page }) => {
     await expect(key).toBeFocused();
     await expect(key).toHaveAttribute('aria-expanded', 'false');
     await page.keyboard.press('Enter');
-    await page.getByRole('menu', { name: 'Sections' }).getByRole('menuitem', { name: HOW_TITLE, exact: true }).click();
+    await page.getByRole('menu', { name: 'Sections' }).getByRole('menuitem', { name: new RegExp(`^${HOW_TITLE} `) }).click();
     await expect(card).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(card).toHaveCount(0);
@@ -3896,7 +3896,7 @@ screenTest('feature 11: layouts', async ({ page }) => {
     await openReadyAt(page, '/sim', { width: 160, height: 422 }, 'light');
     // At 160 px the header row is wider than the window, so the key is pressed in the page.
     await pressInPage(howKey(page));
-    const item = page.getByRole('menu', { name: 'Sections' }).getByRole('menuitem', { name: HOW_TITLE, exact: true });
+    const item = page.getByRole('menu', { name: 'Sections' }).getByRole('menuitem', { name: new RegExp(`^${HOW_TITLE} `) });
     await expect(item).toBeVisible();
     await pressInPage(item);
     const card = await expectHowCard(page, MARS_LINES);
