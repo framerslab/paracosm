@@ -4744,6 +4744,8 @@ screenTest('a scenario switch keeps Undo and the landing URL when storage refuse
   const { part: picker, key, option } = pickerParts(root);
   await expect(field).toHaveValue(prompt);
   await field.fill(DRAFT);
+  // The Settings tab can replace the entry's state while retaining its URL.
+  await page.evaluate(() => history.replaceState({}, ''));
   await expect(picker).toHaveAttribute('data-choices', 'many');
   await key.click();
   const reloaded = page.waitForEvent('load');
