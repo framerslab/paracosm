@@ -1115,7 +1115,8 @@ test('a twin\'s answer or failure while a Start is out leaves the page on Simula
 
 /** Where the hosted server forwards the events it counts: the specs' own sink. */
 const COUNT_SINK = 'http://127.0.0.1:3465/received';
-const NOTICE_FREE = 'This run is free: we pay for it.';
+/** The notice's first sentence before a run on the host's keys: the day's count of free runs. */
+const NOTICE_FREE = /^You have \d+\s+of\s+\d+ free runs left today\./;
 type CountedEvent = { n: string; u: string; p: Record<string, string> };
 
 /**
@@ -1198,7 +1199,7 @@ test('one accepted press reports only an allowed tab or payer bucket', async ({ 
       // Start: who pays is on the screen before the press, and the event names that payer.
       const start = page.getByTestId('start-key');
       await expect(start).toBeEnabled();
-      await expect(page.getByTestId('start-notice')).toContainText(NOTICE_FREE);
+      await expect(page.getByTestId('notice-count')).toHaveText(NOTICE_FREE);
       const setup = gate();
       let setups = 0;
       await page.route('**/setup', async (route) => {

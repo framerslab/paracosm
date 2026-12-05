@@ -250,32 +250,24 @@ export const RUN_DID_NOT_START = 'The run did not start. Press Start again.';
 /** The run line's last word: a pair ends in a verdict, 3 to 300 leaders in a report. */
 export const RUN_END = { verdict: 'Verdict', report: 'Report' } as const;
 
-/** The notice's first sentence before a run on the host's keys. */
-export const NOTICE_FREE = 'This run is free: we pay for it.';
-
-/** The host's provider and models, when the server identifies the full policy. */
-export const hostRunPolicy = (provider: string, models: string, turns: number): string =>
-  `It runs on ${provider} (${models}) for ${countOf(turns, 'turn', 'turns')}.`;
-
-/** The first sentence of the note that says what the leaders are. */
-export const AI_AGENTS = 'The leaders are AI agents.';
-
 /**
- * The day's count of free runs for this internet address, with the time
- * they reset when the server gave one. The clock time stays on one line.
+ * The notice before a run on the host's keys: how many of the day's free
+ * runs are left, with the time they reset when the server gave one. The held
+ * Start bar says the first sentence alone. The figures and the clock time
+ * each stay on one line.
  */
 export function noticeCount(o: { remaining: number; limit: number; resetTime?: string }): string {
   const reset = o.resetTime ? ` They reset at ${o.resetTime.replace(/ /g, NBSP)}.` : '';
-  return `Free runs left today on your internet address: ${o.remaining}${NBSP}of${NBSP}${o.limit}, shared by everyone using it.${reset} A new run or a fork uses one.`;
+  return `You have ${o.remaining}${NBSP}of${NBSP}${o.limit} free runs left today.${reset}`;
 }
 
 /** The count when it could not be read. */
-export const NOTICE_COUNT_UNAVAILABLE = 'Free runs left today: unavailable.';
+export const NOTICE_COUNT_UNAVAILABLE = 'Free runs left today could not be read.';
 
 /** What comes after the day's free runs; the replay clause shows only while the saved-run list holds a run. */
 export const noticeAfter = (hasSavedRun: boolean): string => (hasSavedRun
-  ? 'After that, you can replay your runs for free, or add your own API key in Settings to run again today. Your provider bills you for those runs.'
-  : 'After that, add your own API key in Settings to run again today. Your provider bills you for those runs.');
+  ? 'After that, replay a saved run for free, or add your own API key in Settings.'
+  : 'After that, add your own API key in Settings.');
 
 /** The first sentence of the notice before a run on the visitor's own key; the provider is named when the saved key tells which. */
 export const ownKeyPays = (provider?: string): string =>
@@ -472,6 +464,41 @@ export const heldDraft = (scenario: string): string =>
 /** The link to the draft, and the key that clears it. */
 export const GO_TO_DRAFT = 'Go to your draft';
 export const CLEAR_DRAFT = 'Clear your draft';
+
+/* Make or choose a scenario: the loaded scenario, the examples and the compile's hint. */
+
+/** Said under the section's heading while the brief shows the loaded scenario's own text. */
+export const loadedShown = (scenario: string): string =>
+  `${scenario} is loaded. The brief shows its text: Start runs it, and an edit makes it your draft.`;
+
+/**
+ * Said under the section's heading while the brief holds the visitor's
+ * draft; the clause about the scenario's text shows only when it has one.
+ */
+export const loadedWithDraft = (scenario: string, hasText = true): string => (hasText
+  ? `${scenario} is loaded. The brief holds your draft: Compile it, or clear it to show ${scenario}’s text.`
+  : `${scenario} is loaded. The brief holds your draft: Compile it to make a scenario from it.`);
+
+/** Said under the section's heading for a loaded scenario that has no brief and whose file states no premise. */
+export const loadedNoText = (scenario: string): string =>
+  `${scenario} is loaded. Its file states no premise, so the brief is empty.`;
+
+/** The placeholder sentence the loading shape under the section's heading is drawn over; never shown. */
+export const LOADED_LOADING = loadedShown(LOADING_NAME);
+
+/** The Ready tab's sentence: the scenario Start runs. */
+export const readyLoaded = (scenario: string): string => `${scenario} is the loaded scenario.`;
+
+/** The Ready tab's key that opens the list of scenarios at the top of the page. */
+export const CHOOSE_ANOTHER = 'Choose another scenario';
+
+/** Said beside Undo once a chosen scenario's text took the place of a draft. */
+export const replacedByScenario = (scenario: string): string => `Replaced your brief with ${scenario}’s text.`;
+
+/** The optional input of the Write tab, its placeholder and the line under it that says what the compile does with it. */
+export const DOMAIN_LABEL = 'Industry or domain (optional)';
+export const DOMAIN_PLACEHOLDER = 'Shipping, hospital care, a Mars colony';
+export const DOMAIN_HELP = 'The compile adds this to your brief as a hint when it drafts the scenario: its names, departments, metrics and kinds of event.';
 
 /* The notes and the foot. */
 

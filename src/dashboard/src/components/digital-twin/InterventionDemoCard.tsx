@@ -428,7 +428,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
   return (
     <div className={styles.card}>
       <div className={styles.heading}>
-        <h2 className={styles.title}>Run a digital twin</h2>
+        <h2 className={styles.title} data-text="heading">Run a digital twin</h2>
         <span className={styles.eyebrow}>any subject · any intervention</span>
       </div>
       <p className={styles.copy}>
