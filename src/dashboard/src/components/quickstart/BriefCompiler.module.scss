@@ -173,9 +173,8 @@
   gap: calc(var(--brief-gap) / 2);
 }
 
-// The examples: keys as wide as their words, wrapping onto as many rows as
-// they need. Nothing here scrolls sideways; a key wider than the column
-// wraps its own words.
+// Keep the example controls grouped as the list wraps. Long labels wrap
+// inside the controls, including at the narrowest width.
 .exampleList {
   display: flex;
   flex-wrap: wrap;
@@ -183,8 +182,9 @@
   min-inline-size: 0;
 
   button {
-    flex: 0 1 auto;
-    max-inline-size: 100%;
+    flex: 0 0 calc((100% - 2 * var(--frame-gap)) / 3);
+    min-inline-size: 0;
+    padding-block: 6px;
     overflow-wrap: anywhere;
   }
 
