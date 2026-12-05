@@ -377,7 +377,7 @@ for (const width of [390, 1440]) {
         const more = page.getByRole('navigation', { name: 'Sections' }).getByRole('button')
           .filter({ has: page.locator('[data-more-label]') });
         const menuItem = page.getByRole('menu', { name: 'Sections', exact: true })
-          .getByRole('menuitem', { name: 'How it works', exact: true });
+          .getByRole('menuitem', { name: /^How it works / });
         const card = page.getByTestId('how-it-works-card');
 
         // Both targets extend left of the card. Press there, including on a

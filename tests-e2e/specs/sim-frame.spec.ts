@@ -463,20 +463,48 @@ const switchLook = (page: Page, look?: Look) => banner(page).getByRole('button',
   name: look ? `Switch to the ${look} look` : /^Switch to the (light|dark) look$/,
 });
 const demo = SERVERS.demo + '/sim';
-const ROW_KEYS = ['Run', 'Watch', 'Reports', 'More'];
-const MENU_KEYS = ['AgentOS', 'Blog', 'About', 'Features', 'FAQ', 'How it works', 'Studio', 'Visualization', 'Chat',
-  'Library', 'Settings', 'Contact', 'Docs', 'npm'];
+/** The row's keys before More, in order. */
+const ROW_KEYS = ['Run', 'Watch', 'Reports', 'Studio', 'Visualization', 'Chat', 'Library', 'Docs', 'FAQ', 'About'];
+/** More's four groups' rows, in order: Settings; How it works, Features and Contact; AgentOS and Blog; GitHub and npm. */
+const GROUP_ITEMS = ['Settings', 'How it works', 'Features', 'Contact', 'AgentOS', 'Blog', 'GitHub', 'npm'];
 
+/** The words of the keys the row shows, More last. */
+async function rowLabels(page: Page): Promise<string[]> {
+  return banner(page).locator('.sh-keys > .sh-key').evaluateAll(keys => keys
+    .filter(key => key.getClientRects().length > 0)
+    .map(key => (key.querySelector('.sh-label')?.textContent ?? '').trim()));
+}
+
+/**
+ * More's rows where the row shows the given keys: the keys it does not show,
+ * in the row's order, then the groups.
+ */
+function menuFor(labels: string[]): string[] {
+  return [...ROW_KEYS.slice(labels.filter(label => label !== 'More').length), ...GROUP_ITEMS];
+}
+
+/**
+ * The row: a run of the keys from Run, then More, with at least Run, Watch
+ * and Reports and every key at 1,440 px. GitHub and the look switch follow.
+ */
 async function expectHeader(page: Page): Promise<void> {
+  const width = page.viewportSize()!.width;
+  await expect(banner(page)).toHaveAttribute('data-measured', '');
+  const run = 'a run of the keys from Run, then More';
+  await expect.poll(async () => {
+    const labels = await rowLabels(page);
+    const keys = labels.slice(0, -1);
+    const count = width >= 1440 ? ROW_KEYS.length : Math.max(3, keys.length);
+    return labels.join(', ') === [...ROW_KEYS.slice(0, count), 'More'].join(', ') ? run : labels.join(', ');
+  }, { message: `the row's keys at ${width} px` }).toBe(run);
   const row = banner(page).locator('.sh-row');
-  await expect(row.locator('.sh-keys .sh-label')).toHaveText(ROW_KEYS);
   await expect(row.locator('.sh-github + .sh-look')).toBeVisible();
   await expect(banner(page).locator('.sh-status, .sh-how')).toHaveCount(0);
 }
 
 async function openHow(page: Page): Promise<void> {
   await more(page).click();
-  await sectionMenu(page).getByRole('menuitem', { name: 'How it works', exact: true }).click();
+  await sectionMenu(page).getByRole('menuitem', { name: /^How it works / }).click();
 }
 
 test('feature 1: the row on a first visit', async ({ page }) => {
@@ -491,7 +519,7 @@ test('feature 1: the row on a first visit', async ({ page }) => {
     await expect(page.getByTestId('notice-count')).toContainText('Free runs left today on your internet address: 1 of 1');
     if (width === 1440) await expect(home(page)).toHaveText('PARACOSM');
     await more(page).click();
-    await expect(sectionMenu(page).locator('.sh-item-name')).toHaveText(MENU_KEYS);
+    await expect(sectionMenu(page).locator('.sh-item-name')).toHaveText(menuFor(await rowLabels(page)));
     await page.keyboard.press('Escape');
     await page.waitForTimeout(10_000);
     await expect(page.locator('[data-tour-overlay]')).toHaveCount(0);
@@ -625,12 +653,13 @@ test('feature 1: large text in the header', async ({ page }) => {
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto(`${SIM}?tab=library`);
-    await expect(more(page)).toHaveAccessibleName('More');
+    // Under 600 px More is the menu icon named Menu; it holds Library, so it carries the page's mark.
+    await expect(more(page)).toHaveAccessibleName('Menu');
     await expect(more(page)).toHaveAttribute('aria-current', 'page');
     await expect(switchLook(page)).toBeVisible();
     const next = (await lookOf(page)).light ? 'dark' : 'light';
     await scaleText(page, 2);
-    await expect(more(page)).toHaveAccessibleName('More');
+    await expect(more(page)).toHaveAccessibleName('Menu');
     await expect(more(page)).toHaveAttribute('aria-current', 'page');
     await expect.poll(() => spacingFaults(banner(page))).toEqual({ cut: [], overlaps: [] });
     await expect.poll(() => banner(page).evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
@@ -657,14 +686,29 @@ const more = (page: Page) => sections(page).getByRole('button').filter({ has: pa
 const sectionLink = (page: Page, name: string) => sections(page).getByRole('link', { name, exact: true });
 const sectionMenu = (page: Page) => page.getByRole('menu', { name: 'Sections' });
 
+/**
+ * Enlarges the text until the row's keys scroll behind the arrows, past the
+ * last fold. The menu icon keeps its size, so at 320 px the row still holds
+ * Run, the icon, the GitHub mark and the look switch at 4 times the text
+ * size; the keys scroll at a larger size.
+ */
+async function scaleUntilKeysScroll(page: Page): Promise<void> {
+  for (const factor of [4, 5, 6, 8, 10, 12, 16]) {
+    await setTextScale(page, factor);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    if (await banner(page).getAttribute('data-scroll') !== null) return;
+  }
+}
+
 test('feature 2: the keys on one row', async ({ page }) => {
   for (const look of LOOKS) {
     await page.emulateMedia({ colorScheme: look });
     await page.goto(SIM);
     for (const width of [320, 360, 390, 430, 480, 768, 1440]) {
       await page.setViewportSize({ width, height: 844 });
+      await expectHeader(page);
       const keys = sections(page).getByRole('link').or(more(page));
-      await expect(keys).toHaveText(ROW_KEYS);
+      await expect(keys).toHaveText(await rowLabels(page));
       const boxes = await Promise.all((await keys.all()).map(key => key.boundingBox()));
       for (const [index, key] of (await keys.all()).entries()) {
         await expect(key).toHaveCSS('font-size', '15px');
@@ -692,37 +736,44 @@ test('feature 2 and 1: one row at every width', async ({ page }) => {
     if (width === 1440) expect(brand!.x).toBe(120);
   }
   await more(page).click();
-  await expect(sectionMenu(page).locator('.sh-item-name')).toHaveText(MENU_KEYS);
+  await expect(sectionMenu(page).locator('.sh-item-name')).toHaveText(menuFor(await rowLabels(page)));
 });
 
-test('feature 2: MORE lists each section, page and link once, never one the row shows', async ({ page }) => {
+test('feature 2: More lists each key the row does not show and its four groups, each row once', async ({ page }) => {
   await page.goto(SIM);
   const menu = sectionMenu(page);
   const lines: Record<string, string> = {
     Studio: 'Open run files and branch a run.', Visualization: 'Everyone in the run, drawn as a living map.',
     Chat: 'Talk with a character from the run.', Library: 'Your saved runs.', Settings: 'Leaders, models and your own API key.',
     About: 'What Paracosm is and who builds it.', FAQ: 'Answers to the questions people ask first.', Contact: 'Write to the team at team@frame.dev.',
-    Docs: 'The API reference and guides.', npm: 'The package to install.',
+    Docs: 'The API reference and guides.', GitHub: 'The source code.', npm: 'The package to install.',
   };
   for (const [width, menuWidth] of [[390, 358], [1100, 360], [1440, 360]]) {
     await page.setViewportSize({ width, height: 844 });
+    await expectHeader(page);
+    const labels = await rowLabels(page);
+    const listed = menuFor(labels);
     await more(page).click();
     expect((await menu.boundingBox())!.width).toBe(menuWidth);
     await expect(menu).toHaveCSS('position', 'fixed');
-    await expect(menu.locator('.sh-item-name')).toHaveText(MENU_KEYS);
-    await expect(menu.getByRole('separator')).toHaveCount(1);
-    for (const label of Object.keys(lines)) {
+    await expect(menu.locator('.sh-item-name')).toHaveText(listed);
+    // A rule parts the keys the row does not show from the groups; with every key in the row the groups stand alone.
+    await expect(menu.getByRole('separator')).toHaveCount(labels.length - 1 < ROW_KEYS.length ? 1 : 0);
+    await expect(menu.getByRole('group')).toHaveCount(4);
+    for (const label of Object.keys(lines).filter(label => listed.includes(label))) {
       await expect(menuItem(page, label)).toHaveAccessibleName(`${label} ${lines[label]}`);
     }
-    await expect(menuItem(page, 'Docs')).toHaveAttribute('href', '/docs');
-    await expect(menuItem(page, 'About')).toHaveAttribute('href', '/about');
-    await expect(menuItem(page, 'FAQ')).toHaveAttribute('href', '/faq');
+    for (const [label, href] of [['Docs', '/docs'], ['About', '/about'], ['FAQ', '/faq']]) {
+      if (listed.includes(label)) await expect(menuItem(page, label)).toHaveAttribute('href', href);
+      else await expect(sectionLink(page, label)).toHaveAttribute('href', href);
+    }
     await expect(menuItem(page, 'Contact')).toHaveAttribute('href', '/contact');
-    await expect(menuItem(page, 'npm')).toHaveAttribute('href', 'https://www.npmjs.com/package/paracosm');
-    await expect(menuItem(page, 'npm')).toHaveAttribute('target', '_blank');
-    await expect(menuItem(page, 'npm')).toHaveAttribute('rel', 'noopener noreferrer');
+    for (const [label, href] of [['GitHub', 'https://github.com/framerslab/paracosm'], ['npm', 'https://www.npmjs.com/package/paracosm']]) {
+      await expect(menuItem(page, label)).toHaveAttribute('href', href);
+      await expect(menuItem(page, label)).toHaveAttribute('target', '_blank');
+      await expect(menuItem(page, label)).toHaveAttribute('rel', 'noopener noreferrer');
+    }
     await expect(page.locator('#root .sh-bar .sh-github')).toBeVisible();
-    await expect(menu.getByRole('menuitem', { name: /^GitHub/ })).toHaveCount(0);
     expect(await menu.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
     await page.keyboard.press('Escape');
   }
@@ -737,8 +788,19 @@ test('feature 2: MORE lists each section, page and link once, never one the row 
   }));
   await page.goto(SIM);
   await expect(page.getByTestId('scenario-figures')).toBeVisible();
+  // A scenario with no character chat shows Chat neither in the row nor in the menu.
+  await expect(sectionLink(page, 'Chat')).toHaveCount(0);
   await more(page).click();
   await expect(menuItem(page, 'Chat')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  // While Chat is the open tab its key stays in the row, marked as the page, and More is not marked.
+  const served = page.waitForResponse(response => response.url().endsWith('/scenario'));
+  await page.goto(SIM + '?tab=chat');
+  await served;
+  await expect(banner(page)).toHaveAttribute('data-current', 'chat');
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(sectionLink(page, 'Chat')).toHaveAttribute('aria-current', 'page');
+  await expect(more(page)).not.toHaveAttribute('aria-current', 'page');
 });
 
 test('feature 2: RUN, by keyboard, saved links and old addresses', async ({ page }) => {
@@ -748,28 +810,34 @@ test('feature 2: RUN, by keyboard, saved links and old addresses', async ({ page
   await sectionLink(page, 'Run').click();
   await expect(page).toHaveURL(/[?&]tab=quickstart/);
   await expect(sectionLink(page, 'Run')).toHaveAttribute('aria-current', 'page');
-  await sectionLink(page, 'Reports').focus();
+  await sectionLink(page, 'About').focus();
   await page.keyboard.press('Tab');
   await expect(more(page)).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(menuItem(page, 'AgentOS')).toBeFocused();
+  await expect(menuItem(page, 'Settings')).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(menuItem(page, 'Blog')).toBeFocused();
+  await expect(menuItem(page, 'How it works')).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(menuItem(page, 'About')).toBeFocused();
+  await expect(menuItem(page, 'Features')).toBeFocused();
   await page.keyboard.press('End');
   await expect(menuItem(page, 'npm')).toBeFocused();
   await page.keyboard.press('Home');
-  await expect(menuItem(page, 'AgentOS')).toBeFocused();
+  await expect(menuItem(page, 'Settings')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(sectionMenu(page)).toBeHidden();
   await expect(more(page)).toBeFocused();
 
+  // At 1,440 px the row holds every tab's key but Settings', which More holds.
   for (const [suffix, name] of [['?tab=library', 'Library'], ['?tab=branches', 'Studio'], ['?tab=log', 'Settings'], ['#sim', 'Watch']]) {
     await page.goto(SIM + suffix);
     await expect(page.getByRole('main', { name })).toBeVisible();
     await expect(more(page)).toHaveAccessibleName('More');
-    if (name !== 'Watch') await expect(more(page)).toHaveAttribute('aria-current', 'page');
+    if (name === 'Settings') {
+      await expect(more(page)).toHaveAttribute('aria-current', 'page');
+    } else {
+      await expect(sectionLink(page, name)).toHaveAttribute('aria-current', 'page');
+      await expect(more(page)).not.toHaveAttribute('aria-current', 'page');
+    }
   }
   await page.goto(SIM + '?tab=branches');
   await expect(page.getByRole('tab', { name: 'Branches' })).toHaveAttribute('aria-selected', 'true');
@@ -779,7 +847,8 @@ test('feature 2: RUN, by keyboard, saved links and old addresses', async ({ page
   await expect(page).toHaveURL(SERVERS.dashboard + '/about');
   await page.goto(SERVERS.replay + '/sim?tab=viz&replay=missing');
   await expect(more(page)).toHaveAccessibleName('More');
-  await expect(more(page)).toHaveAttribute('aria-current', 'page');
+  await expect(sectionLink(page, 'Visualization')).toHaveAttribute('aria-current', 'page');
+  await expect(more(page)).not.toHaveAttribute('aria-current', 'page');
 
   await page.setViewportSize({ width: 700, height: 844 });
   await page.goto(SIM);
@@ -826,7 +895,7 @@ test('feature 2: large text', async ({ page }) => {
   await page.reload();
   await expect(sections(page)).toBeVisible();
   await expect(banner(page)).toHaveAttribute('data-measured', '');
-  await scaleText(page, 4);
+  await scaleUntilKeysScroll(page);
   await expect(banner(page)).toHaveAttribute('data-scroll', '');
   const nav = sections(page);
   const previous = nav.getByRole('button', { name: 'Previous sections' });
@@ -894,7 +963,8 @@ test('reduced motion: MORE and the row move at once', async ({ page }) => {
   expect(await menu.evaluate(element => element.getAnimations().length)).toBe(0);
   await page.keyboard.press('Escape');
   await expect(more(page)).toBeFocused();
-  await scaleText(page, 4);
+  await scaleUntilKeysScroll(page);
+  await expect(banner(page)).toHaveAttribute('data-scroll', '');
   const next = sections(page).getByRole('button', { name: 'Next sections' });
   await expect(next).toBeEnabled();
   // The row has measured its keys behind the arrows before the press.
@@ -1030,7 +1100,7 @@ test('feature 2: a slow tab shows its shapes, offline says so', async ({ page, c
       await expect(page.getByTestId('tab-loading')).toBeVisible();
       await expectHeader(page);
       await expect(sectionLink(page, 'Reports')).toHaveAttribute('aria-current', 'page');
-      await expect(more(page)).toHaveAccessibleName('More');
+      await expect(more(page)).toHaveAccessibleName('Menu');
       await expect(emptyTitle(page, 'No report yet.')).toBeVisible();
       await page.unroute(tabScripts);
     }
@@ -1278,15 +1348,15 @@ test('feature 2: the More menu closes when the row refolds', async ({ page }) =>
   // After text enlargement the open menu closes when the row returns to its usual size.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(SIM);
-  await expect(banner(page)).toHaveAttribute('data-measured', '');
-  await expect(banner(page)).toHaveAttribute('data-fold', '0');
+  await expectHeader(page);
+  const original = await rowLabels(page);
   await scaleText(page, 4);
-  await expect(banner(page)).not.toHaveAttribute('data-fold', '0');
+  await expect(sectionLink(page, 'Watch')).toBeHidden();
   await more(page).focus();
   await page.keyboard.press('Enter');
   await expect(sectionMenu(page).getByRole('menuitem').first()).toBeFocused();
   await setTextScale(page, 1);
-  await expect(banner(page)).toHaveAttribute('data-fold', '0');
+  await expect.poll(() => rowLabels(page)).toEqual(original);
   await expect(sectionLink(page, 'Watch')).toBeVisible();
   await expect(sectionMenu(page)).toHaveCount(0);
   await expect(more(page)).toHaveAttribute('aria-expanded', 'false');
@@ -1300,7 +1370,7 @@ test('feature 2: the More menu stays in place when the row scrolls', async ({ pa
   await page.setViewportSize({ width: 320, height: 844 });
   await page.goto(SIM);
   await expect(banner(page)).toHaveAttribute('data-measured', '');
-  await scaleText(page, 4);
+  await scaleUntilKeysScroll(page);
   await expect(banner(page)).toHaveAttribute('data-scroll', '');
   const row = sections(page).locator('[data-fade-end]');
   await expect.poll(() => row.evaluate(element => element.scrollWidth - element.clientWidth)).toBeGreaterThan(1);

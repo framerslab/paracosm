@@ -6,7 +6,7 @@ export type SiteHeaderPage = 'landing' | 'about' | 'faq' | 'contact' | 'privacy'
 /** A dashboard tab. */
 export type SiteHeaderTab = 'quickstart' | 'sim' | 'reports' | 'studio' | 'viz' | 'chat' | 'library' | 'settings' | 'about';
 
-/** A package link under the MORE menu's rule. */
+/** A link of More's menu. */
 export interface SiteHeaderLink {
   /** The link's name. */
   readonly label: string;
@@ -18,19 +18,48 @@ export interface SiteHeaderLink {
   readonly description: string;
 }
 
+/** A key of the row after the dashboard's tabs: Docs, FAQ or About. */
+export interface SiteHeaderRowLink {
+  /** The key's name in the markup (`data-fold-key`), and the page it marks as open. */
+  readonly id: 'docs' | 'faq' | 'about';
+  /** The key's word. */
+  readonly label: string;
+  /** The page it opens. */
+  readonly href: string;
+  /** The line under its name where More's menu holds it. */
+  readonly description: string;
+}
+
+/** A row of one of More's groups. */
+export type SiteHeaderMenuItem =
+  /** A dashboard tab. */
+  | { readonly kind: 'tab'; readonly tab: SiteHeaderTab; readonly label: string; readonly description: string }
+  /** How it works: a card on the dashboard, the landing page's section elsewhere. */
+  | { readonly kind: 'how'; readonly label: string; readonly description: string }
+  /** A section of the landing page, by its hash. */
+  | { readonly kind: 'section'; readonly id: 'features'; readonly label: string; readonly hash: string; readonly description: string }
+  /** A link; `page` names the page it marks as open. */
+  | ({ readonly kind: 'link'; readonly page?: SiteHeaderPage } & SiteHeaderLink);
+
+/** A group of More's menu: its name, shown over its rows. */
+export interface SiteHeaderMenuGroup {
+  readonly name: string;
+  readonly items: readonly SiteHeaderMenuItem[];
+}
+
 /** The header's words. */
 export declare const HEADER_WORDS: Readonly<{
   skip: string;
   home: string;
   sections: string;
   more: string;
+  menu: string;
   howItWorks: string;
   switchToLight: string;
   switchToDark: string;
   lookNotKept: string;
   previous: string;
   next: string;
-  github: string;
   githubName: string;
 }>;
 /** The repository, which the GitHub key opens. */
@@ -38,46 +67,41 @@ export declare const GITHUB_HREF: string;
 /** The AgentOS website and blog links used in the header and footer. */
 export declare const AGENTOS_HREF: string;
 export declare const BLOG_HREF: string;
-/** A link in More: a page of the site, or a section of the landing page. */
-export interface SiteHeaderSection {
-  /** The key's name in the markup (`data-section`). */
-  readonly id: 'about' | 'features' | 'faq';
-  /** The key's word. */
-  readonly label: string;
-  /** The page it opens, for About and FAQ. */
-  readonly href?: string;
-  /** The section's place on the landing page, as a hash, for Features. */
-  readonly hash?: string;
-  /** The line under its name, if any. */
-  readonly description?: string;
-}
-/** The first links in More, in order: About and FAQ open their pages, Features its landing page section. */
-export declare const SECTION_KEYS: readonly SiteHeaderSection[];
-/** A key's address: its page, or its landing page section, the hash alone on the landing page itself. */
-export declare function sectionHref(page: SiteHeaderPage, section: SiteHeaderSection): string;
+/** The package on npm. */
+export declare const NPM_HREF: string;
 /**
- * The event a press of the GitHub key sends on the document, with
- * `detail.from` set to `header`. Each page counts it through its own
+ * The event a press of the GitHub key, or of GitHub in More's Code group,
+ * sends on the document, with `detail.from` set to `header`. Each page counts it through its own
  * consent-aware analytics.
  */
 export declare const GITHUB_EVENT: string;
 /**
- * The event a press of About, Features or FAQ sends from More, with `detail.id` the section's name.
+ * The event a press of FAQ, About or Features sends, in the row or in More's
+ * menu, with `detail.id` the key's name: `faq`, `about` or `features`.
  */
 export declare const SECTION_EVENT: string;
 /** The GitHub mark, drawn in the page's own HTML and hidden from a screen reader. */
 export declare function githubMarkSvg(): string;
 /** Each dashboard tab's name, as the header and its MORE menu show it. */
 export declare const TAB_NAMES: Readonly<Record<SiteHeaderTab, string>>;
-/** The line under each section's name in the MORE menu. */
-export declare const MORE_TAB_LINES: Readonly<Record<'studio' | 'viz' | 'chat' | 'library' | 'settings', string>>;
-/** The package's links under the MORE menu's rule, each with its line. */
+/** The line under each dashboard tab's name in More's menu. */
+export declare const MORE_TAB_LINES: Readonly<Record<'sim' | 'reports' | 'studio' | 'viz' | 'chat' | 'library' | 'settings', string>>;
+/** The dashboard tabs the row shows as keys, in order. */
+export declare const ROW_TABS: readonly ['quickstart', 'sim', 'reports', 'studio', 'viz', 'chat', 'library'];
+/** The dashboard tab More's menu always holds. */
+export declare const MENU_TABS: readonly ['settings'];
+/** The row's three keys after the dashboard's tabs, in order: Docs, FAQ and About. */
+export declare const ROW_LINKS: readonly SiteHeaderRowLink[];
+/** Every key of the row before More, in order, by the name its `data-fold-key` carries. */
+export declare const ROW_KEYS: readonly string[];
+/** The code's two links in More's menu, GitHub and npm, each with its line. */
 export declare const PACKAGE_LINKS: readonly SiteHeaderLink[];
-/** The three tabs the row shows as keys, in order. */
-export declare const ROW_TABS: readonly ['quickstart', 'sim', 'reports'];
-/** The dashboard tabs in More, in order. */
-export declare const MENU_TABS: readonly ['studio', 'viz', 'chat', 'library', 'settings'];
-/** The fold steps, from wide to narrow. Step n hides what steps 1 to n name. */
+/** More's menu, group by group: Settings, Paracosm, AgentOS and Code. */
+export declare const MORE_GROUPS: readonly SiteHeaderMenuGroup[];
+/**
+ * The fold steps, from wide to narrow, for a row that does not fit.
+ * Step n hides what steps 1 to n name.
+ */
 export declare const FOLD_STEPS: readonly string[];
 /** The default address of a dashboard tab. About is the site's About page. */
 export declare function tabHref(tab: SiteHeaderTab): string;
@@ -112,7 +136,7 @@ export interface SiteHeaderHooks {
   onLook?(to: 'light' | 'dark'): void;
   /** Called before More opens; false keeps it closed. */
   onMenuOpen?(): boolean | void;
-  /** Whether the menu lists Chat. */
+  /** Whether the row and the menu show Chat; read when the header mounts and on each `update`. An open Chat tab keeps its key. */
   showChat?(): boolean;
 }
 
@@ -122,7 +146,7 @@ export interface SiteHeaderHandle {
   readonly more: HTMLButtonElement;
   /** The row's slot for a page's own actions, such as the dashboard's run actions. */
   readonly slot: HTMLElement;
-  /** Updates the open tab. */
+  /** Updates the open tab, each tab key's address and whether the row shows Chat. */
   update(next: { current?: SiteHeaderTab | null }): void;
   /** Closes the menu, with focus back on MORE when `restoreFocus` is true. */
   close(restoreFocus?: boolean): void;

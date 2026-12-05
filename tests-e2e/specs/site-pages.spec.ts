@@ -105,6 +105,14 @@ async function ready(page: Page): Promise<void> {
   await page.locator('.sh-bar[data-measured]').waitFor();
 }
 
+/** The row's keys before More, in order: every one at 1,440 px, Run, Watch and Reports on a phone. */
+const ROW_KEYS = ['Run', 'Watch', 'Reports', 'Studio', 'Visualization', 'Chat', 'Library', 'Docs', 'FAQ', 'About'] as const;
+
+/** The keys the row shows at a width, then More: every key at 1,440 px, Run, Watch and Reports under 600 px. */
+function rowAt(width: number): string[] {
+  return [...(width >= 1440 ? ROW_KEYS : ROW_KEYS.slice(0, 3)), 'More'];
+}
+
 /** Opens a page whose foot the suite reads, and waits for its header and its foot. */
 async function openForFoot(page: Page, path: string): Promise<void> {
   await page.goto(path);
@@ -120,7 +128,7 @@ function typeOf(part: Locator): Promise<{ family: string; size: string; weight: 
   });
 }
 
-/** The names of MORE's rows, in order. */
+/** The names of More's rows, in order. */
 async function menuNames(page: Page): Promise<string[]> {
   return (await page.locator('#sh-menu .sh-item-name').allTextContents()).map(name => name.trim());
 }
@@ -144,30 +152,46 @@ for (const viewport of VIEWPORTS) {
         for (const target of PAGES) {
           const bar = page.locator('.sh-bar');
           const more = bar.locator('.sh-more');
-          expect(await rowNames(page)).toEqual(['Run', 'Watch', 'Reports', 'More']);
+          expect(await rowNames(page)).toEqual(rowAt(viewport.width));
           await expect(bar.locator('.sh-github + .sh-look')).toBeVisible();
           await expect(bar.locator('.sh-status, .sh-how')).toHaveCount(0);
           await more.click();
           const menu = page.locator('#sh-menu');
           await expect(menu).toBeVisible();
           const names = await menuNames(page);
-          expect(names.slice(0, 6)).toEqual(['AgentOS', 'Blog', 'About', 'Features', 'FAQ', 'How it works']);
-          expect(names.filter(name => ['About', 'FAQ', 'Contact'].includes(name))).toEqual(['About', 'FAQ', 'Contact']);
+          // More's groups close the menu; the keys the row does not show stand above them.
+          expect(names.slice(-8)).toEqual(['Settings', 'How it works', 'Features', 'Contact', 'AgentOS', 'Blog', 'GitHub', 'npm']);
+          expect(names.filter(name => ['FAQ', 'About', 'Contact'].includes(name)))
+            .toEqual(viewport.width >= 1440 ? ['Contact'] : ['FAQ', 'About', 'Contact']);
           expect(await menu.evaluate(el => el.scrollWidth - el.clientWidth), 'the menu does not scroll sideways').toBeLessThanOrEqual(0);
-          await menu.locator(`a.sh-item[href="${target.path}"]`).click();
+          // About and FAQ open from their keys where the row shows them, Contact from More's menu.
+          const key = bar.locator(`.sh-keys > a.sh-key[href="${target.path}"]`);
+          if (await key.isVisible()) {
+            await page.keyboard.press('Escape');
+            await key.click();
+          } else {
+            await menu.locator(`a.sh-item[href="${target.path}"]`).click();
+          }
           await expect(page).toHaveURL(BASE + target.path);
           await ready(page);
           expect(await page.evaluate(() => document.documentElement.classList.contains('light')), `the ${look} look holds`).toBe(look === 'light');
           await expect(page.locator('h1')).toHaveText(target.h1);
           await expect(page.locator('h1')).toHaveCount(1);
 
-          // More reads More on the page it holds, marked as the page.
-          expect(await rowNames(page)).toEqual(['Run', 'Watch', 'Reports', 'More']);
-          await expect(more).toHaveAttribute('aria-current', 'page');
-          await expect(more).toHaveAccessibleName('More');
-          await more.click();
-          await expect(menu.locator(`a.sh-item[href="${target.path}"]`)).toHaveAttribute('aria-current', 'page');
-          await page.keyboard.press('Escape');
+          // The page's own key carries the page's mark where the row shows it;
+          // otherwise More and its menu's row for the page carry it.
+          expect(await rowNames(page)).toEqual(rowAt(viewport.width));
+          await expect(more).toHaveAccessibleName(viewport.width < 600 ? 'Menu' : 'More');
+          const own = bar.locator(`.sh-keys > a.sh-key[href="${target.path}"]`);
+          if (await own.isVisible()) {
+            await expect(own).toHaveAttribute('aria-current', 'page');
+            await expect(more).not.toHaveAttribute('aria-current', 'page');
+          } else {
+            await expect(more).toHaveAttribute('aria-current', 'page');
+            await more.click();
+            await expect(menu.locator(`a.sh-item[href="${target.path}"]`)).toHaveAttribute('aria-current', 'page');
+            await page.keyboard.press('Escape');
+          }
 
           // The header is one row: every control it shows overlaps every other from top to bottom.
           const rows = await page.locator('.sh-row').evaluate((row) => {
@@ -548,7 +572,7 @@ for (const viewport of [{ width: 320, height: 844 }, ...VIEWPORTS]) {
           expect(await page.evaluate(() => document.documentElement.classList.contains('light'))).toBe(look === 'light');
           const header = page.getByRole('banner');
           await expect(header.getByRole('navigation', { name: 'Site', exact: true })).toHaveCount(1);
-          expect(await rowNames(page)).toEqual(['Run', 'Watch', 'Reports', 'More']);
+          expect(await rowNames(page)).toEqual(rowAt(viewport.width));
           await expect(header.locator('.sh-look')).toBeVisible();
           await page.keyboard.press('Tab');
           const skip = page.getByRole('link', { name: 'Skip to the page' });
@@ -556,11 +580,14 @@ for (const viewport of [{ width: 320, height: 844 }, ...VIEWPORTS]) {
           await page.keyboard.press('Enter');
           expect(await skip.evaluate(el => '#' + document.activeElement?.id === el.getAttribute('href'))).toBe(true);
 
-          const more = header.getByRole('button', { name: 'More', exact: true });
+          // The page's key carries its mark where the row shows it; More's menu marks the page otherwise.
+          const inRow = current ? await header.locator(`.sh-keys > a.sh-key[href="${current}"]`).isVisible() : false;
+          if (inRow) await expect(header.locator(`.sh-keys > a.sh-key[href="${current}"]`)).toHaveAttribute('aria-current', 'page');
+          const more = header.getByRole('button', { name: viewport.width < 600 ? 'Menu' : 'More', exact: true });
           await more.click();
           const menu = page.getByRole('menu', { name: 'Sections', exact: true });
-          await expect(menu.locator('[aria-current="page"]')).toHaveCount(current ? 1 : 0);
-          if (current) await expect(menu.locator('[aria-current="page"]')).toHaveAttribute('href', current);
+          await expect(menu.locator('[aria-current="page"]')).toHaveCount(current && !inRow ? 1 : 0);
+          if (current && !inRow) await expect(menu.locator('[aria-current="page"]')).toHaveAttribute('href', current);
           expect(await menu.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
           await page.keyboard.press('Escape');
           await expect(more).toBeFocused();

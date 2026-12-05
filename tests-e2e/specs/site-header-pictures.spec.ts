@@ -1,8 +1,9 @@
 /**
  * Pictures of the header over the landing page, the dashboard (on Run, and
- * on Settings and Studio, which More holds) and the API docs at 390 and
- * 1,440 px in both looks, at 2x, for a pull request's
- * before and after; the landing page at 390 px with no look saved and the
+ * on Settings and Studio) and the API docs at 390 and 1,440 px in both
+ * looks, at 2x, for a pull request's before and after; the header over the
+ * landing page with More open at 390, 768 and 1,440 px in both looks; the
+ * landing page at 390 px with no look saved and the
  * system's look light; the docs' foot at 320 and 390 px; and the header at
  * 320 px over the landing page, the docs and the dashboard with a run open,
  * with MORE open over that run; the dashboard with a run open at 390 and
@@ -20,7 +21,7 @@ const PHASE = process.env.SITE_HEADER_CAPTURE;
 const SITE = 'http://127.0.0.1:3456';
 const OUT = 'test-pictures/site-header';
 const PAGES = [['landing', '/'], ['dashboard', '/sim'], ['docs', '/docs']] as const;
-/** The dashboard's tabs More holds, whose header is pictured beside Run's. */
+/** Two more dashboard tabs, whose header is pictured beside Run's. */
 const MORE_TABS = [['dashboard-settings', '/sim?tab=settings'], ['dashboard-studio', '/sim?tab=studio']] as const;
 /** The hosted demo's server with a stub runner, where a picture opens a run. */
 const DEMO = 'http://127.0.0.1:3470';
@@ -57,6 +58,32 @@ for (const [name, path] of [...PAGES, ...MORE_TABS]) {
         }
       });
     }
+  }
+}
+
+// The header with More open over the landing page: the row's keys and the
+// menu under it, the keys the row does not show above More's own rows.
+for (const width of [390, 768, 1440]) {
+  for (const look of ['dark', 'light'] as const) {
+    test(`the header with More open over the landing page at ${width} px, ${look}`, async ({ browser }) => {
+      const context = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 2, colorScheme: look, reducedMotion: 'reduce' });
+      await context.addInitScript((chosen) => {
+        try { localStorage.setItem('paracosm-theme', chosen); } catch { /* the page keeps its default look */ }
+      }, look);
+      try {
+        const page = await context.newPage();
+        await page.goto(SITE + '/');
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        await page.waitForTimeout(1_000);
+        await page.locator('.sh-bar .sh-more').click();
+        await expect(page.locator('#sh-menu')).toBeVisible();
+        await page.waitForTimeout(500);
+        mkdirSync(OUT, { recursive: true });
+        await page.screenshot({ path: `${OUT}/${PHASE}-landing-more-${width}-${look}.png` });
+      } finally {
+        await context.close();
+      }
+    });
   }
 }
 
