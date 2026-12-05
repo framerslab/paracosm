@@ -73,8 +73,12 @@ test('a path publishes exactly when the files field ships it', () => {
   assert.equal(shipsInPackage('LICENSE', files), true);
   assert.equal(shipsInPackage('scenarios/mars.json', files), true);
   assert.equal(shipsInPackage('config/actors.example.json', files), true);
-  // In the repository, not in the files field.
-  assert.equal(shipsInPackage('scenarios/submarine.json', files), false);
+  // In the repository, not in the files field: the demo's video stays on the
+  // site, beside its poster, which the package ships.
+  assert.equal(shipsInPackage('assets/demo/calm-2026-12-03.mp4', files), false);
+  assert.equal(shipsInPackage('assets/demo/calm-2026-12-03-poster.jpg', files), true);
+  // The home page's scenario rows pick these, so the package ships them.
+  assert.equal(shipsInPackage('scenarios/submarine.json', files), true);
   // A directory entry covers what is under it, and only that.
   assert.equal(shipsInPackage('assets/logo.png', ['assets/']), true);
   assert.equal(shipsInPackage('assets/logo.png', ['assets']), true);

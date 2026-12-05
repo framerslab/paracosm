@@ -97,7 +97,7 @@ import { handleUnsubscribeRoute } from './routes/unsubscribe.js';
 import { mailDbPath } from './stores/mail-suppression.js';
 import { handlePublicDemoRoute } from './routes/public-demo.js';
 import { siteHeaderHtml, siteLookScript, siteSkipHtml } from '../../assets/site-header.js';
-import { SITE_PAGE_PATHS, missingPageHtml, siteFooterHtml, sitePageAt, sitePageHtml } from './site-pages.js';
+import { SITE_PAGE_PATHS, missingPageHtml, scenarioPickPageHtml, siteFooterHtml, sitePageAt, sitePageHtml } from './site-pages.js';
 import { handlePlatformApiRoute } from './routes/platform-api.js';
 import { validateForkSetupPreconditions } from './fork-preconditions.js';
 import { fetchSeedFromUrl } from '../cli/fetch-seed-url.js';
@@ -5623,6 +5623,48 @@ if (bar) mountSiteHeader(bar);
 
     // Simulation dashboard at /sim (SPA)
     if (pathname === '/sim' || pathname.startsWith('/sim/') || pathname === '/sim/index.html') {
+      // A home page Run this scenario key opens /sim/scenario/<id>: the
+      // visitor's scenario pick becomes that scenario, as /scenario/switch
+      // sets it, and the answer is a redirect to the Run tab with the rest of
+      // the query kept. An id no scenario has is dropped without a pick. A
+      // stored scenario still loading after a restart answers 503 with a
+      // page that asks again, and an id too long to hold as a pick answers
+      // 400, so neither opens another scenario. A path keeps the query's own
+      // scenario parameter free: the Library filters by it and the Run tab's
+      // links carry it.
+      const pickPath = /^\/sim\/scenario\/([^/]+)\/?$/.exec(pathname);
+      if (pickPath) {
+        const asked = new URL(req.url || '/sim', 'http://localhost');
+        let named = '';
+        try { named = decodeURIComponent(pickPath[1]); } catch { named = ''; }
+        asked.searchParams.set('tab', 'quickstart');
+        const headers: Record<string, string> = { Location: `/sim${asked.search}`, 'Cache-Control': 'no-store' };
+        const resolved = named.trim() ? resolveRequestScenario(req, named) : null;
+        if (resolved && 'loading' in resolved) {
+          res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8', 'Retry-After': '5', 'Cache-Control': 'no-store' });
+          res.end(scenarioPickPageHtml(
+            'This scenario is still loading',
+            'The server restarted a moment ago and is still loading this scenario. This page tries again in 5 seconds.',
+            PARACOSM_VERSION,
+            5,
+          ));
+          return;
+        }
+        const cookie = resolved && 'scenario' in resolved ? pickCookie(named, pickCookieSecure) : null;
+        if (resolved && 'scenario' in resolved && !cookie) {
+          res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end(scenarioPickPageHtml(
+            'This scenario cannot open from a link',
+            `Its id is too long to hold as your pick: it must percent-encode to at most ${SCENARIO_PICK_MAX_BYTES} bytes. Store it again under a shorter id to open it from a link or the Run tab.`,
+            PARACOSM_VERSION,
+          ));
+          return;
+        }
+        if (cookie) headers['Set-Cookie'] = cookie;
+        res.writeHead(302, headers);
+        res.end();
+        return;
+      }
       if (hasViteBuild) {
         const html = readFileSync(resolve(distDir, 'index.html'), 'utf-8');
         // The dashboard's HTML gives a browser its visitor id, once: the one

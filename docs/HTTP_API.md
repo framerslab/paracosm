@@ -452,7 +452,7 @@ The body holds exactly `n`, `u` and `p`. `n` names an event in the table. `u` is
 | `tab_change` | A visitor picks a different section in the header's section row or its More menu; links inside a page that open another section are not counted | `to`: `quickstart`, `sim`, `reports`, `studio`, `viz`, `chat`, `library`, `settings`, `about` | No |
 | `mk_tab` | A visitor chooses the other tab of the Run screen's row, Simulation or Digital twin, by press or by key | `to`: `simulation`, `twin` | No |
 | `mk_start` | An enabled Start takes a press, with `qs_start` | `tab`: `simulation`. `key`: `host`, `own`, `server` | No |
-| `lp_demo_open` | The landing page's Run a what-if key, the header's Run key on the landing page, the replay's link to the demo or its Read the whole scenario link opens `/sim`, or Run this what-if sends the visitor's own what-if to Quickstart (the text is never in the event) | `from`: `hero`, `header`, `closing`, `replay`, `replay_scenario`, `size`, `whatif`. `state`: `run_left`, `no_run_left`, `unknown` | Yes |
+| `lp_demo_open` | The landing page's Run a what-if key, the header's Run key on the landing page, the replay's link to the demo, its Read the whole scenario link or a scenario row's Run this scenario key opens `/sim`, or Run this what-if sends the visitor's own what-if to Quickstart (the text is never in the event) | `from`: `hero`, `header`, `closing`, `replay`, `replay_scenario`, `scenario`, `size`, `whatif`. `state`: `run_left`, `no_run_left`, `unknown` | Yes |
 | `lp_copy` | A press of a copy key on the landing page | `what`: `install`, `example`, `fork`. `result`: `copied`, `refused` | Yes |
 | `lp_replay` | The landing page's saved-run replay starts by itself, is played, paused or stepped, reaches the verdict, or is played again | `action`: `auto_start`, `play`, `pause`, `step`, `end`, `again`. `motion`: `full`, `reduced` | Yes |
 | `lp_look` | The landing page's look switch | `to`: `light`, `dark` | No |
@@ -621,6 +621,10 @@ Example with shortened prompt text and one of the six scores:
 | `503` | The selected scenario is still loading. The response carries `Retry-After: 5`. |
 
 All responses carry `Content-Type: application/json`, `Cache-Control: no-store` and `Vary: Cookie, X-Paracosm-Prompt-Mode`. Reading a prompt makes no model call and leaves the daily run allowance unchanged.
+
+## `GET /sim/scenario/:id`
+
+The home page's Run this scenario keys. The address makes the scenario `:id` the visitor's pick, as `POST /scenario/switch` does, and answers **302** to `/sim?tab=quickstart` with the rest of the query kept, so the Run tab opens on that scenario. An id no scenario has is dropped: the answer is the same redirect with no pick. A stored scenario still loading after a restart answers **503** with `Retry-After: 5` and a page that asks again by itself after 5 seconds, so the address is kept and no other scenario opens. A scenario whose id percent-encodes to more than 1024 bytes cannot be held as a pick: the address answers **400** with a page that says so and asks for the scenario to be stored again under a shorter id, since `POST /scenario/switch` refuses that id too. The Digital Twin's row links to `/sim?tab=quickstart&make=twin`, the Run tab's Digital twin side, since its world is not a scenario a visitor picks.
 
 ## `GET /scenarios`
 

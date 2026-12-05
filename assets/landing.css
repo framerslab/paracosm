@@ -2162,7 +2162,6 @@ html[data-mark-breathe] .lp-hero-mark .pc-orbit line { animation: sh-spoke-breat
 /* The column never grows to the field's own width (its cols), so the row fits a 320 px phone. */
 .lp-own { display: grid; grid-template-columns: minmax(0, 1fr); }
 .lp-own .lp-h3 { margin-bottom: 12px; }
-.lp-own-label { margin-bottom: 8px; font: 600 var(--lp-read)/1.4 var(--sans); color: var(--lp-ink); }
 .lp-own-row { display: flex; align-items: stretch; gap: 8px; min-width: 0; }
 .lp-own-field {
   box-sizing: border-box;
@@ -2193,7 +2192,55 @@ html[data-mark-breathe] .lp-hero-mark .pc-orbit line { animation: sh-spoke-breat
 .lp-scn-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
 .lp-scn-name, .lp-scn-summary { color: var(--lp-ink); }
 .lp-scn-field { font: 400 var(--lp-small)/1.4 var(--sans); }
-.lp-scn-main .lp-label { margin-top: 4px; }
+/* Each scenario row: its fold (name, summary, size, and the plus that opens the
+   file's words) and, beside it, a key that opens the Run tab on that scenario.
+   The key stays outside the summary, so pressing it opens the demo and never
+   the row; the plus and the key share the row's top line at every width. On a
+   phone the key reads Run, and Run this scenario from 760 px. */
+.lp-scn {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
+  border-bottom: 1px solid var(--lp-rule);
+}
+.lp-scn > .lp-fold { grid-column: 1; grid-row: 1; border-bottom: 0; }
+.lp-scn .lp-fold > summary { align-items: flex-start; }
+.lp-sec .lp-scn-run {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 44px;
+  margin: 14px 0 0;
+  padding: 0 14px;
+  border: 1px solid var(--lp-ink);
+  border-radius: 4px;
+  color: var(--lp-ink);
+  font: 600 var(--lp-small)/1.2 var(--sans);
+  text-decoration: none;
+  white-space: nowrap;
+  touch-action: manipulation;
+  /* "Run" and "this scenario" are separate flex items, so the suffix's
+     leading space collapses; the gap keeps the two words apart. */
+  column-gap: 0.3em;
+}
+.lp-sec .lp-scn-run:hover { background: var(--lp-panel); text-decoration: none; }
+.lp-sec .lp-scn-run:active { transform: translateY(1px); }
+/* On a phone the key narrows the row's words, so the row's top and bottom
+   space shrinks to keep the section no taller than it was. */
+@media (max-width: 759px) {
+  .lp-scn-run-more { display: none; }
+  .lp-scn .lp-fold > summary { padding: 10px 0; }
+  .lp-sec .lp-scn-run { margin-top: 10px; padding: 0 12px; }
+  .lp-scn { column-gap: 6px; }
+}
+@media (min-width: 760px) {
+  .lp-scn { column-gap: 16px; }
+  .lp-sec .lp-scn-run { padding: 0 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .lp-sec .lp-scn-run:active { transform: none; } }
 
 /* -------------------------------------------- What you can test with it */
 .lp-uses { position: relative; margin-top: 28px; border-top: 1px solid var(--lp-rule); }
