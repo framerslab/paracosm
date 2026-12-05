@@ -5623,6 +5623,25 @@ if (bar) mountSiteHeader(bar);
 
     // Simulation dashboard at /sim (SPA)
     if (pathname === '/sim' || pathname.startsWith('/sim/') || pathname === '/sim/index.html') {
+      // An address that names a scenario for the Run tab (the home page's Run
+      // this scenario keys send /sim?tab=quickstart&scenario=<id>) picks that
+      // scenario for this visitor, as /scenario/switch does, and answers the
+      // same address without the parameter, so a reload keeps the visitor's
+      // later picks. An id no scenario has is dropped without a pick. Another
+      // tab keeps its scenario parameter: the Library filters its list by it.
+      const asked = new URL(req.url || '/sim', 'http://localhost');
+      const named = asked.searchParams.get('scenario');
+      const askedTab = asked.searchParams.get('tab');
+      if (named !== null && (askedTab === null || askedTab === 'quickstart')) {
+        asked.searchParams.delete('scenario');
+        const headers: Record<string, string> = { Location: asked.pathname + asked.search, 'Cache-Control': 'no-store' };
+        const resolved = named.trim() ? resolveRequestScenario(req, named) : null;
+        const cookie = resolved && 'scenario' in resolved ? pickCookie(named, pickCookieSecure) : null;
+        if (cookie) headers['Set-Cookie'] = cookie;
+        res.writeHead(302, headers);
+        res.end();
+        return;
+      }
       if (hasViteBuild) {
         const html = readFileSync(resolve(distDir, 'index.html'), 'utf-8');
         // The dashboard's HTML gives a browser its visitor id, once: the one
