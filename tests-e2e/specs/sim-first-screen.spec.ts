@@ -5219,6 +5219,19 @@ for (const [index, state] of sweepStates().entries()) {
           const root = await current.open(page, sizeAt(width), look);
           expect.soft(await measureReadability(page), `every word and glyph at its figure ${at}`).toEqual([]);
           expect.soft(await rowsOnOneRow(page), `every row one row ${at}`).toEqual([]);
+          if (current.name === 'ready, a pair' && width === 768) {
+            const { examples, tab } = briefParts(root);
+            const first = examples.getByRole('button').first();
+            // Tab into the examples from Write while Start is stuck at the foot.
+            await expect(startParts(root).bar).toHaveAttribute('data-stuck', 'true');
+            await tab('Write').focus();
+            await page.keyboard.press('Tab');
+            await expect(first).toBeFocused();
+            await expect.poll(async () => {
+              const [target, bar] = await Promise.all([box(first), box(startParts(root).bar)]);
+              return bar.y - target.y - target.height;
+            }, { message: 'the focused example clears the stuck Start bar' }).toBeGreaterThanOrEqual(0);
+          }
           if (current.axe) expect.soft(await axeFindings(page), `no WCAG 2.2 A or AA failure ${at}`).toEqual([]);
           await expectSoftNoSideways(page, root, at);
         });
