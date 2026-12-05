@@ -552,7 +552,7 @@ test("no page asks Google's font service for anything: the landing page, the API
   ];
   const sim = await fetch(`${site}/sim`);
   if (sim.status === 503) t.diagnostic('the dashboard is not built in this checkout (CI builds it before the tests)');
-  else pages.push(['the dashboard page', await sim.text(), '/sim']);
+  else pages.push(['the dashboard page', await sim.text()]);
   for (const [name, page] of pages) {
     assert.doesNotMatch(page, /fonts\.googleapis\.com|fonts\.gstatic\.com/, `${name} must not name Google's font hosts`);
     assert.ok(page.includes('/brand/fonts/fonts.css'), `${name} must load the site's own fonts`);
