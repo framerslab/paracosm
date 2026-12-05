@@ -9,8 +9,8 @@
     "build:all": "node build-all.mjs"
   },
   "dependencies": {
-    "@remotion/bundler": "^4.0.355",
-    "@remotion/cli": "^4.0.355",
+    "@remotion/bundler": "^4.0.548",
+    "@remotion/cli": "^4.0.548",
     "@remotion/renderer": "^4.0.355",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
