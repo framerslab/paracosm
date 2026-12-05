@@ -4660,6 +4660,7 @@ async function withNewPage(context: BrowserContext, run: (page: Page) => Promise
 screenTest('Make or choose a scenario: two ready scenarios chosen in turn each fill the brief with their own words and name it, and Start runs them', async ({ page }) => {
   test.setTimeout(240_000);
   const setups = countSetups(page);
+  await page.route('**/setup', route => route.fulfill({ status: 503, json: { error: 'busy' } }));
   const catalog = gate();
   await page.route('**/scenarios', async route => {
     await catalog.opened;
@@ -4687,7 +4688,8 @@ screenTest('Make or choose a scenario: two ready scenarios chosen in turn each f
   await page.unroute('**/scenarios');
 
   let current = 'Mars Genesis';
-  for (const [name, words] of [['Lunar Outpost', LUNAR_WORDS], ['Mars Genesis', MARS_WORDS]] as const) {
+  let expectedSetups = 0;
+  for (const [id, name, words] of [[LUNAR, 'Lunar Outpost', LUNAR_WORDS], [MARS, 'Mars Genesis', MARS_WORDS]] as const) {
     await test.step(`the Ready tab chooses ${name}`, async () => {
       // The Ready tab names the scenario Start runs, and its key opens the list at the top of the page.
       await tab('Ready').click();
@@ -4711,11 +4713,48 @@ screenTest('Make or choose a scenario: two ready scenarios chosen in turn each f
       // Its words are no draft: Start stays active and starts the scenario on screen.
       await expect(root.getByTestId('start-held')).toHaveCount(0);
       await expect(activeStart(root)).toHaveCount(1);
-      await expect(startParts(root).key).toHaveAccessibleName(new RegExp(`^Start ${name}: `));
+      const start = startParts(root).key;
+      await expect(start).toBeEnabled();
+      expect(await start.getAttribute('aria-label')).toContain(`Start ${name}: `);
+      expect(setups(), 'choosing a scenario runs nothing').toBe(expectedSetups);
+      const posted = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === '/setup');
+      await start.click();
+      expect((await posted).postDataJSON()).toMatchObject({ quickstart: { scenarioId: id } });
+      expectedSetups += 1;
+      await expect(root.getByTestId('start-failure')).toHaveText(SERVER_BUSY);
       current = name;
     });
   }
-  expect(setups(), 'choosing a scenario runs nothing').toBe(0);
+  expect(setups(), 'each Start sends one request').toBe(expectedSetups);
+});
+
+screenTest('a scenario switch keeps Undo and the landing URL when storage refuses the prompt marker', async ({ page }) => {
+  const prompt = 'A coastal town prepares for its first winter without a ferry.';
+  await page.addInitScript(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (this: Storage, key: string, value: string) {
+      if (this === sessionStorage && key === 'paracosm:builder-draft:simulation:prompt') {
+        throw new DOMException('Storage is full', 'QuotaExceededError');
+      }
+      setItem.call(this, key, value);
+    };
+  });
+  const root = await openReadyAt(page, '/sim?prompt=' + encodeURIComponent(prompt), WIDE, 'dark');
+  const { part: compiler, field, loaded } = briefParts(root);
+  const { part: picker, key, option } = pickerParts(root);
+  await expect(field).toHaveValue(prompt);
+  await field.fill(DRAFT);
+  await expect(picker).toHaveAttribute('data-choices', 'many');
+  await key.click();
+  const reloaded = page.waitForEvent('load');
+  await option('Lunar Outpost').click();
+  await reloaded;
+
+  expect(new URL(page.url()).searchParams.get('prompt')).toBe(prompt);
+  await expect(loaded).toHaveText(loadedShown('Lunar Outpost'));
+  await expect(field).toHaveValue(LUNAR_WORDS.tagline);
+  await compiler.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(field).toHaveValue(DRAFT);
 });
 
 screenTest('choosing a scenario keeps the saved brief when storage refuses its Undo backup', async ({ page }) => {
