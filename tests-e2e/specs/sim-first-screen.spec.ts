@@ -4338,7 +4338,7 @@ screenTest('feature 12: choosing a scenario in the dropdown puts it on screen, s
     await expect(seed(root)).toHaveValue(MARS_WORDS.tagline);
     await expect(root.getByTestId('write-your-own').getByRole('status').filter({ hasText: replacedBy('Mars Genesis') })).toBeVisible();
     await undo(root).click();
-    await expect(seed(root)).toHaveValue(BRIEF);
+    await expect(seed(root)).toHaveValue(EDITED_BRIEF);
   });
 
   // With the day's free run used, the dropdown still loads a scenario, and the limit is said for it.

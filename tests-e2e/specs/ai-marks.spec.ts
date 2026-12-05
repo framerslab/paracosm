@@ -677,6 +677,8 @@ test('applying a personality preset to a generated leader clears the source of i
   });
   expect(edited.aiAuthorship.fields).not.toContain('hexaco');
   expect(edited.aiAuthorship.fields).toEqual(expect.arrayContaining(['name', 'archetype']));
+  // Launch can reread the scenario after the setup request has been sent.
+  await page.unrouteAll({ behavior: 'wait' });
 });
 
 for (const count of [24, 300]) {
