@@ -235,7 +235,7 @@ for (const viewport of VIEWPORTS) {
         expect(await runKeys.evaluateAll(keys => keys.map(key => key.textContent))).toEqual(SCENARIO_ROWS.map(name => `Run this scenario: ${name}`));
         for (const key of await runKeys.all()) {
           await expect(key, 'each scenario has a visible key that runs it').toBeVisible();
-          expect(await key.getAttribute('href')).toMatch(/^\/sim\?tab=quickstart&scenario=[a-z0-9-]+$/);
+          expect(await key.getAttribute('href')).toMatch(/^\/sim\/scenario\/[a-z0-9-]+$/);
           const box = await key.boundingBox();
           expect(box && box.height >= 44, 'the key is at least 44 px tall').toBe(true);
         }

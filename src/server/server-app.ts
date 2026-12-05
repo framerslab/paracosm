@@ -5623,18 +5623,19 @@ if (bar) mountSiteHeader(bar);
 
     // Simulation dashboard at /sim (SPA)
     if (pathname === '/sim' || pathname.startsWith('/sim/') || pathname === '/sim/index.html') {
-      // An address that names a scenario for the Run tab (the home page's Run
-      // this scenario keys send /sim?tab=quickstart&scenario=<id>) picks that
-      // scenario for this visitor, as /scenario/switch does, and answers the
-      // same address without the parameter, so a reload keeps the visitor's
-      // later picks. An id no scenario has is dropped without a pick. Another
-      // tab keeps its scenario parameter: the Library filters its list by it.
-      const asked = new URL(req.url || '/sim', 'http://localhost');
-      const named = asked.searchParams.get('scenario');
-      const askedTab = asked.searchParams.get('tab');
-      if (named !== null && (askedTab === null || askedTab === 'quickstart')) {
-        asked.searchParams.delete('scenario');
-        const headers: Record<string, string> = { Location: asked.pathname + asked.search, 'Cache-Control': 'no-store' };
+      // A home page Run this scenario key opens /sim/scenario/<id>: the
+      // visitor's scenario pick becomes that scenario, as /scenario/switch
+      // sets it, and the answer is a redirect to the Run tab with the rest of
+      // the query kept. An id no scenario has is dropped without a pick. A
+      // path keeps the query's own scenario parameter free: the Library
+      // filters by it and the Run tab's links carry it.
+      const pickPath = /^\/sim\/scenario\/([^/]+)\/?$/.exec(pathname);
+      if (pickPath) {
+        const asked = new URL(req.url || '/sim', 'http://localhost');
+        let named = '';
+        try { named = decodeURIComponent(pickPath[1]); } catch { named = ''; }
+        asked.searchParams.set('tab', 'quickstart');
+        const headers: Record<string, string> = { Location: `/sim${asked.search}`, 'Cache-Control': 'no-store' };
         const resolved = named.trim() ? resolveRequestScenario(req, named) : null;
         const cookie = resolved && 'scenario' in resolved ? pickCookie(named, pickCookieSecure) : null;
         if (cookie) headers['Set-Cookie'] = cookie;

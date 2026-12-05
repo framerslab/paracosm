@@ -206,7 +206,7 @@ test('GET /setup redirects to the live dashboard settings surface', async () => 
   }
 });
 
-test('GET /sim?tab=quickstart&scenario=<id> picks that scenario for the visitor and answers the same address without it', async () => {
+test('GET /sim/scenario/<id> picks that scenario for the visitor and redirects to the Run tab; ?scenario= keeps its own meaning', async () => {
   const server = createMarsServer({
     runPairSimulations: async () => {},
   });
@@ -218,7 +218,7 @@ test('GET /sim?tab=quickstart&scenario=<id> picks that scenario for the visitor 
   const base = `http://127.0.0.1:${port}`;
 
   try {
-    const picked = await fetch(`${base}/sim?tab=quickstart&scenario=lunar-outpost`, { redirect: 'manual' });
+    const picked = await fetch(`${base}/sim/scenario/lunar-outpost`, { redirect: 'manual' });
     assert.equal(picked.status, 302);
     assert.equal(picked.headers.get('location'), '/sim?tab=quickstart');
     const cookie = picked.headers.get('set-cookie') ?? '';
@@ -226,20 +226,20 @@ test('GET /sim?tab=quickstart&scenario=<id> picks that scenario for the visitor 
     const scenario = await (await fetch(`${base}/scenario`, { headers: { cookie: cookie.split(';')[0] } })).json() as { id?: string };
     assert.equal(scenario.id, 'lunar-outpost', 'the next load must be on the picked scenario');
 
-    // No tab is the Run tab too.
-    const bare = await fetch(`${base}/sim?scenario=lunar-outpost`, { redirect: 'manual' });
-    assert.equal(bare.status, 302);
-    assert.equal(bare.headers.get('location'), '/sim');
+    // The rest of the query stays.
+    const kept = await fetch(`${base}/sim/scenario/lunar-outpost?size=2`, { redirect: 'manual' });
+    assert.equal(kept.headers.get('location'), '/sim?size=2&tab=quickstart');
 
-    // An id no scenario has leaves the pick alone and drops the parameter.
-    const unknown = await fetch(`${base}/sim?tab=quickstart&scenario=no-such-scenario`, { redirect: 'manual' });
+    // An id no scenario has leaves the pick alone.
+    const unknown = await fetch(`${base}/sim/scenario/no-such-scenario`, { redirect: 'manual' });
     assert.equal(unknown.status, 302);
     assert.equal(unknown.headers.get('location'), '/sim?tab=quickstart');
     assert.equal(unknown.headers.get('set-cookie'), null);
 
-    // Another tab keeps its scenario parameter: the Library filters its list by it.
-    const library = await fetch(`${base}/sim?tab=library&scenario=lunar-outpost`, { redirect: 'manual' });
-    assert.notEqual(library.status, 302);
+    // The query's scenario parameter is not a pick: the Run tab's links and the Library carry it.
+    const query = await fetch(`${base}/sim?scenario=lunar-outpost&size=2&tab=quickstart`, { redirect: 'manual' });
+    assert.notEqual(query.status, 302);
+    assert.doesNotMatch(query.headers.get('set-cookie') ?? '', /paracosm_scenario=/, 'the query parameter sets no pick');
   } finally {
     server.close();
     await once(server, 'close');

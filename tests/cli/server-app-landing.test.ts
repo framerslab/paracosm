@@ -255,7 +255,7 @@ test('each scenario row carries a Run this scenario key that opens /sim on that 
     assert.doesNotMatch(summary, /<a\b/, `${id}: a link inside the summary would open the row instead of the demo`);
     const key = body.match(/<a class="lp-scn-run" href="([^"]+)" data-lp-demo="scenario">Run<span class="lp-scn-run-more"> this scenario<\/span><span class="lp-sr">: ([^<]+)<\/span><\/a>/);
     assert.ok(key, `${id}: the row must carry its Run this scenario key`);
-    assert.equal(key[1], `/sim?tab=quickstart&amp;scenario=${id}`, `${id}: the key must open the Run tab on this scenario`);
+    assert.equal(key[1], `/sim/scenario/${id}`, `${id}: the key must open the Run tab on this scenario`);
     assert.equal(key[2], name, `${id}: the key's hidden words must name the scenario`);
     assert.ok(body.indexOf('</details>') < body.indexOf('class="lp-scn-run"'), `${id}: the key must sit outside the row's details`);
   }
