@@ -271,7 +271,6 @@ export function VerdictDetails({ v, onExport, copied, notCopied, pairTone, showO
     <>
       <div className={styles.headerRow}>
         <div className={styles.headerLeft}>
-          {showOutcome && <div className={styles.headerKicker}>SIMULATION VERDICT</div>}
           {showOutcome && <div
             className={styles.headerWinner}
             style={{ '--win-color': winColor } as CSSProperties}

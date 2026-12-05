@@ -1,6 +1,6 @@
 /**
- * The scenario line, the first block of the Run tab: the mark SCENARIO over
- * the scenario dropdown, which holds the scenario's name, the page's one h1,
+ * The scenario line, the first block of the Run tab: the scenario dropdown
+ * holds the scenario's name, the page's one h1,
  * with the scenario's prompt under it; the sentences that say what the runs
  * share and what differs, what Start does and what ends the run; and one
  * line of the run's own figures as the run will use them.
@@ -19,7 +19,7 @@
  */
 import { Fragment, useState } from 'react';
 import { useScenarioContext, useScenarioLoad, useScenarioReady } from '../../../App';
-import { BrokenLinkMark, SectionMark } from './marks';
+import { BrokenLinkMark } from './marks';
 import { ScenarioPicker, ScenarioPickerShape } from './ScenarioPicker';
 import {
   effectiveDepartments,
@@ -36,7 +36,6 @@ import {
 import { useOnline } from './useOnline';
 import { noFreeRunLeft, useServerFacts } from './useServerFacts';
 import {
-  SCENARIO_MARK,
   scenarioError,
   scenarioOffline,
   scenarioSentences,
@@ -94,13 +93,6 @@ export function ScenarioLine({ size = 2, locked = false, onWrite }: ScenarioLine
   const payerKnown = who === 'own' || facts.adminConfig.status !== 'loading';
   const figuresKnown = who === 'own' || typeof facts.adminConfig.hostedDemo === 'boolean';
 
-  const mark = (
-    <p className={styles.mark} aria-hidden="true" data-row="scenario mark" data-testid="scenario-mark">
-      <SectionMark className={styles.triangle} />
-      <span>{SCENARIO_MARK}</span>
-    </p>
-  );
-
   const guide = (
     <ol className={styles.steps} aria-label="How to run a scenario">
       <li>Pick a scenario above, or write your own and press Compile.</li>
@@ -117,7 +109,6 @@ export function ScenarioLine({ size = 2, locked = false, onWrite }: ScenarioLine
     };
     return (
       <section className={styles.line} data-testid="scenario-line">
-        <div className={styles.title}>{mark}</div>
         <div className={styles.body}>
           <div className={styles.failure}>
             <BrokenLinkMark className={styles.brokenLink} />
@@ -143,7 +134,6 @@ export function ScenarioLine({ size = 2, locked = false, onWrite }: ScenarioLine
     return (
       <section className={styles.line} data-testid="scenario-line" aria-busy="true" data-loading>
         <div className={styles.title} aria-hidden="true">
-          <p className={styles.mark}><span className={styles.shape} data-shape>{SCENARIO_MARK}</span></p>
           <ScenarioPickerShape
             headingClassName={styles.heading}
             shapeClassName={styles.shape}
@@ -175,7 +165,6 @@ export function ScenarioLine({ size = 2, locked = false, onWrite }: ScenarioLine
   return (
     <section className={styles.line} data-testid="scenario-line">
       <div className={styles.title}>
-        {mark}
         <ScenarioPicker headingClassName={styles.heading} locked={locked} onWrite={onWrite} />
       </div>
       <div className={styles.body}>

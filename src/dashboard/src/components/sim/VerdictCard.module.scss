@@ -81,15 +81,6 @@
 
 .headerLeft { flex: 1; }
 
-.headerKicker {
-  font-size: var(--font-2xs);
-  font-family: var(--mono);
-  font-weight: 800;
-  letter-spacing: 2px;
-  color: var(--text-3);
-  margin-bottom: 6px;
-}
-
 .headerWinner {
   font-size: var(--font-2xl);
   font-family: var(--mono);
@@ -410,7 +401,7 @@
   color: var(--text-1);
   font: 400 var(--font-read)/1.4 var(--sans);
 
-  .scoreBarLegend, .statLabel, .headerKicker, .divergenceLabel,
+  .scoreBarLegend, .statLabel, .divergenceLabel,
   .matchupVs, .matchupArchetype, .finalStatsLabel, .panelCollapsedHint {
     color: var(--forge-quiet);
     font: 600 var(--font-read)/1.4 var(--sans);
