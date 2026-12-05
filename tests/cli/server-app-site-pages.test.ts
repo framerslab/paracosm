@@ -516,3 +516,14 @@ test('the sitemap lists the About, FAQ, Contact, Privacy and Terms pages, each w
     assert.equal(entry.match(/<lastmod>([^<]+)<\/lastmod>/)![1], LEGAL_UPDATED[name], `/${name}'s <lastmod> is the day its text last changed`);
   }
 });
+
+test('the Terms and FAQ pages say a Digital Twin run on your own key is not held to the daily run limit', () => {
+  // The Digital Twin card sends the tab's own keys with its run, and the route
+  // holds only a run on the host's keys to the day's limit (src/server/routes/quickstart.ts).
+  for (const path of ['/terms', '/faq'] as const) {
+    const words = wordsOf(page(path));
+    assert.doesNotMatch(words, /Digital Twin run takes no key/, `${path}: a Digital Twin run can use your own key`);
+    assert.doesNotMatch(words, /always counts/, `${path}: a Digital Twin run on your own key does not count toward the daily limit`);
+  }
+  assert.match(wordsOf(page('/terms')), /A Digital Twin run on the host.s keys counts toward the daily limit, and one on your own key does not\./);
+});
