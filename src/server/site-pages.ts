@@ -1,31 +1,37 @@
 /**
- * The site's own pages beside the landing page: About at /about, FAQ at /faq
- * and Contact at /contact, and the one foot every page the server writes
- * whole carries (the landing page and these three).
+ * The site's own pages beside the landing page: About at /about, FAQ at
+ * /faq, Contact at /contact, Privacy at /privacy and Terms at /terms, and
+ * the foot of every page the server writes (the landing page, these five,
+ * the API docs, a missing page and the email unsubscribe page).
  *
  * Each page is the landing page's look: its stylesheet (assets/landing.css),
  * its sections, type and tokens in both looks, under the one header of every
- * page (assets/site-header.js) and over the landing page's foot. The FAQ
- * page reads its questions and answers from the landing page's "Questions
- * people ask" (src/dashboard/landing.html, section#faq), so the two never
- * drift, and shows each question as a heading with its answer, before and
- * after its own group of the questions a visitor or an investor asks first.
+ * page (assets/site-header.js) and over the one foot
+ * (src/server/site-footer-links.ts). The FAQ page reads its questions and
+ * answers from the landing page's "Questions people ask"
+ * (src/dashboard/landing.html, section#faq), so the two never drift, and
+ * shows each question as a heading with its answer, before and after its own
+ * group of the questions a visitor or an investor asks first. The Privacy
+ * and Terms pages' text and dates are src/server/legal-pages.ts.
  */
 import { readFileSync } from 'node:fs';
-import { BLOG_HREF, siteHeaderHtml, siteLookScript, siteSkipHtml } from '../../assets/site-header.js';
-import { footerAboutHtml, footerAgentOsHtml, footerSocialsHtml } from './site-footer-links.js';
+import { siteHeaderHtml, siteLookScript, siteSkipHtml } from '../../assets/site-header.js';
+import { LEGAL_UPDATED, privacyMain, termsMain } from './legal-pages.js';
+import { siteFootHtml } from './site-footer-links.js';
 
 /** The site's address, which every canonical link names. */
 export const SITE_ORIGIN = 'https://paracosm.agentos.sh';
 
 /** A page of the site beside the landing page. */
-export type SitePage = 'about' | 'faq' | 'contact';
+export type SitePage = 'about' | 'faq' | 'contact' | 'privacy' | 'terms';
 
 /** The address of each page, and each address that names one. */
 export const SITE_PAGE_PATHS: Readonly<Record<SitePage, string>> = Object.freeze({
   about: '/about',
   faq: '/faq',
   contact: '/contact',
+  privacy: '/privacy',
+  terms: '/terms',
 });
 
 /** The site page an address names, or null. */
@@ -66,69 +72,21 @@ function out(href: string, words: string): string {
 const mail = `<a href="mailto:${TEAM}">${TEAM}</a>`;
 
 /**
- * The foot of every page the server writes whole: the landing page and the
- * About, FAQ and Contact pages. On the landing page its section links stay
- * in the page; on the others they lead to the landing page's sections.
- *
- * Each group's links flow side by side on shared rows (assets/landing.css,
- * "the foot"). An item of a group's list is a run of two or three links
- * that keep together, each narrower than the foot's column at 320 px, so a
- * row never holds one link alone. Frame.dev's
- * group ends with one row of its social keys.
+ * The foot of a page the server writes: the one short foot of every page
+ * (src/server/site-footer-links.ts), with the same links in the same order.
+ * The API docs' foot carries TypeDoc's credit under its closing line, and
+ * offers Analytics choices only where the server adds the consent bar. The
+ * email unsubscribe page runs no analytics, so its foot offers no choices.
  */
 export function siteFooterHtml(
   page: 'landing' | SitePage | 'docs' | 'not-found' | 'unsubscribe',
   options: { choices?: boolean; docsCredit?: string } = {},
 ): string {
-  if (page === 'unsubscribe') {
-    return `<footer role="contentinfo">
-  <div class="ft-inner">
-    <nav class="ft-short" aria-label="Footer">
-      <a href="/#privacy">Privacy</a>
-      <a href="/#terms">Terms</a>
-      ${mail}
-    </nav>
-  </div>
-</footer>`;
-  }
-  const markup = `<footer${page === 'docs' ? ' class="paracosm-docs-footer"' : ''} role="contentinfo">
-  <div class="ft-inner">
-    <nav class="ft-links" aria-label="Footer">
-      <div class="ft-group">
-        <h2 class="ft-name" data-text="heading">Product</h2>
-        <ul class="ft-list" role="list">
-          <li><a href="/sim">Demo</a><a href="#how-it-works">How it works</a><a href="#world-models">World models</a></li>
-          <li><a href="#features">Features</a><a href="#compare">Compare agent frameworks</a></li>
-        </ul>
-      </div>
-      <div class="ft-group">
-        <h2 class="ft-name" data-text="heading">Developers</h2>
-        <ul class="ft-list" role="list">
-          <li><a href="/docs">API reference</a><a href="https://github.com/framerslab/paracosm/blob/master/docs/HTTP_API.md">HTTP API</a></li>
-          <li><a href="https://github.com/framerslab/paracosm/blob/master/docs/COOKBOOK.md">Cookbook</a><a href="https://github.com/framerslab/paracosm">GitHub</a><a href="https://www.npmjs.com/package/paracosm">npm</a></li>
-        </ul>
-      </div>
-      ${footerAboutHtml}
-      <div class="ft-group">
-        <h2 class="ft-name" data-text="heading">Frame.dev</h2>
-        <ul class="ft-list" role="list">
-          <li><a href="https://frame.dev">Frame.dev</a><a href="https://wilds.ai">Wilds.ai</a><a href="${BLOG_HREF}">Blog</a></li>
-        </ul>
-        ${footerSocialsHtml}
-      </div>
-      <div class="ft-group">
-        <h2 class="ft-name" data-text="heading">Legal</h2>
-        <ul class="ft-list" role="list">
-          <li class="ft-legal-row"><a href="#privacy">Privacy</a><a href="#terms">Terms</a>${options.choices === false ? '' : '<button type="button" data-consent-open hidden>Analytics choices</button>'}</li>
-        </ul>
-      </div>
-    </nav>
-    ${footerAgentOsHtml}
-    <p class="ft-copy"><span class="ft-word" translate="no">PARA<span class="ft-cosm">COSM</span></span> · Apache-2.0 · Frame.dev</p>
-    ${options.docsCredit ? `<div class="ft-credit">${options.docsCredit}</div>` : ''}
-  </div>
-</footer>`;
-  return page === 'landing' ? markup : markup.replace(/href="#/g, 'href="/#');
+  return siteFootHtml({
+    className: page === 'docs' ? 'paracosm-docs-footer' : undefined,
+    choices: page === 'unsubscribe' || options.choices === false ? 'none' : 'control',
+    credit: options.docsCredit,
+  });
 }
 
 /** One question of the landing page's FAQ: its id, and its question and answer as the page writes them. */
@@ -185,7 +143,7 @@ function projectQuestions(ctx: SitePageContext): QuestionGroup {
       {
         id: 'q-data',
         question: 'What data does Paracosm keep?',
-        answer: p(`A copy you install from npm or run from the repository loads none of this site's analytics tools. The hosted demo keeps what the <a href="/#privacy">Privacy</a> section lists.`)
+        answer: p(`A copy you install from npm or run from the repository loads none of this site's analytics tools. The hosted demo keeps what the <a href="/privacy">Privacy</a> page lists.`)
           + p(`It saves finished runs for replay, and keeps your saved replay until ten newer runs are saved for your browser, with room for 50 unpinned replays in total. To apply its usage limits it keeps your IP address with a count of your requests until the next UTC midnight, or the next UTC hour for chat. It holds an API key you add in memory while in use and for up to ${ctx.keyIdleMinutes} minutes afterward, then drops it. To run a simulation it sends the run's prompts to OpenAI or Anthropic.`),
       },
       {
@@ -223,6 +181,18 @@ const WORDS: Readonly<Record<SitePage, PageWords>> = Object.freeze({
     description: 'Write to the Paracosm team at team@frame.dev about investment, partnerships and private deployment. Report bugs in GitHub issues; contribute on GitHub.',
     h1: 'Contact',
     schemaType: 'ContactPage',
+  },
+  privacy: {
+    title: 'Paracosm privacy: analytics, cookies, saved runs and keys',
+    description: 'What the Paracosm site and its hosted demo count and keep, and for how long: analytics tools and your choices, cookies, saved runs, usage limits and API keys.',
+    h1: 'Privacy',
+    schemaType: 'WebPage',
+  },
+  terms: {
+    title: 'Paracosm terms: the site, the hosted demo and your API keys',
+    description: 'The terms for paracosm.agentos.sh and its hosted demo, run by Framers Lab, Inc.: the Apache-2.0 code, demo limits, your own API keys, fair use and liability.',
+    h1: 'Terms',
+    schemaType: 'WebPage',
   },
 });
 
@@ -332,8 +302,13 @@ export function sitePageHtml(page: SitePage, ctx: SitePageContext): string {
     isPartOf: { '@id': `${SITE_ORIGIN}/#website` },
     about: { '@id': `${SITE_ORIGIN}/#software` },
     publisher: { '@id': `${SITE_ORIGIN}/#publisher` },
+    ...((page === 'privacy' || page === 'terms') && { dateModified: LEGAL_UPDATED[page] }),
   }).replace(/</g, '\\u003c');
-  const main = page === 'about' ? aboutMain(ctx) : page === 'faq' ? faqMain(ctx) : contactMain();
+  const main = page === 'about' ? aboutMain(ctx)
+    : page === 'faq' ? faqMain(ctx)
+    : page === 'contact' ? contactMain()
+    : page === 'privacy' ? privacyMain(ctx)
+    : termsMain(ctx);
 
   return `<!DOCTYPE html>
 <html lang="en">

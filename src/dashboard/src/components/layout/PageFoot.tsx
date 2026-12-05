@@ -1,151 +1,42 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { createPortal } from 'react-dom';
-import { footerSupportHtml } from '../../../../server/site-footer-links.js';
-import { hasConsentBar, useConsentControl } from './useConsentControl';
-import { useRowFit } from './useRowFit';
-import { OneRowScroller } from '../shared/OneRowScroller';
-import { FOOT_LINKS, LICENCE_LINE, MORE_LINKS, SITE_LINKS } from './frameWords';
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import { siteFootInnerHtml } from '../../../../server/site-footer-links.js';
+import { hasConsentBar } from './useConsentControl';
 import styles from './PageFoot.module.scss';
 
-type FootLink = (typeof FOOT_LINKS)[number];
-
-/** The links More links holds when the row is folded: every one but the last. */
-const FOLDED = FOOT_LINKS.slice(0, -1);
-/** The links the folded row keeps beside More links. */
-const KEPT = FOOT_LINKS.slice(-1);
-
 /**
- * The More links key and its menu: a press opens the menu with focus on its
- * first link; the arrow keys, Home and End move between the links; Escape
- * closes it with focus back on the key; Tab or a press outside closes it.
+ * The foot at the end of every tab: the one short foot of every page of the
+ * site, written from the same source as the server's pages
+ * (src/server/site-footer-links.ts) and styled by the same sheet
+ * (assets/site-header.css, "the foot"), so its links are the same list in
+ * the same order here as on the landing page and the docs.
+ *
+ * Where the server gave the page its consent bar, the foot's last item takes
+ * the page's own Analytics choices control (index.html's #pcc-reopen, which
+ * the consent script shows) while the foot is mounted, and gives it back to
+ * its place in the page when it leaves.
  */
-function MoreLinks({ links, menuSlot, open, setOpen }: {
-  links: readonly FootLink[];
-  menuSlot?: HTMLElement | null;
-  /** Held by the foot, so a refold that redraws this key keeps the menu open. */
-  open: boolean;
-  setOpen: (open: boolean | ((was: boolean) => boolean)) => void;
-}) {
-  const key = useRef<HTMLButtonElement | null>(null);
-  const menu = useRef<HTMLUListElement | null>(null);
-  const id = useId();
-
-  useEffect(() => {
-    if (!open) return undefined;
-    menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-    const away = (event: PointerEvent) => {
-      const target = event.target as Node | null;
-      if (target && (menu.current?.contains(target) || key.current?.contains(target))) return;
-      setOpen(false);
-    };
-    document.addEventListener('pointerdown', away);
-    return () => document.removeEventListener('pointerdown', away);
-  }, [open, setOpen]);
-
-  const onMenuKey = (event: KeyboardEvent<HTMLUListElement>) => {
-    const items = Array.from(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
-    const at = items.indexOf(document.activeElement as HTMLElement);
-    const move = (to: number) => {
-      event.preventDefault();
-      items[(to + items.length) % items.length]?.focus();
-    };
-    switch (event.key) {
-      case 'ArrowDown': move(at + 1); break;
-      case 'ArrowUp': move(at - 1); break;
-      case 'Home': move(0); break;
-      case 'End': move(items.length - 1); break;
-      case 'Escape':
-        event.preventDefault();
-        setOpen(false);
-        key.current?.focus();
-        break;
-      case 'Tab': setOpen(false); break;
-      default: break;
-    }
-  };
-
-  const menuList = open && (
-    <ul ref={menu} id={id} role="menu" aria-label={MORE_LINKS} className={styles.menu} onKeyDown={onMenuKey}>
-      {links.map((link) => (
-        <li key={link.label} role="none">
-          <a role="menuitem" className={styles.menuItem} href={link.href} {...externalLink(link)} onClick={() => {
-            // The item leaves with the menu: focus stays on the key, also for
-            // a link that opens a new tab and leaves this one in place.
-            key.current?.focus();
-            setOpen(false);
-          }}>
-            {link.label}
-          </a>
-        </li>
-      ))}
-    </ul>
-  );
-  return (
-    <div className={styles.more}>
-      <button
-        ref={key}
-        type="button"
-        className={styles.moreKey}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? id : undefined}
-        onClick={() => setOpen((was) => !was)}
-      >
-        {MORE_LINKS}
-      </button>
-      {menuSlot && menuList ? createPortal(menuList, menuSlot) : menuList}
-    </div>
-  );
-}
-
-function externalLink(link: FootLink) {
-  return link.external ? { target: '_blank', rel: 'noopener noreferrer' } : {};
-}
-
-/** The links, notices and consent control at the end of every tab. */
 export function PageFoot() {
+  const foot = useRef<HTMLElement | null>(null);
   const consentBar = hasConsentBar();
-  const slot = useConsentControl();
-  const nav = useRef<HTMLElement | null>(null);
-  const fold = useRowFit(nav, 2);
-  const [moreOpen, setMoreOpen] = useState(false);
-  // The full row has no More links: a menu open as it unfolds closes.
-  useEffect(() => {
-    if (fold === 0) setMoreOpen(false);
-  }, [fold]);
-  const links = (fold ? KEPT : FOOT_LINKS).map(link => (
-    <a key={link.label} className={styles.link} href={link.href} {...externalLink(link)}>{link.label}</a>
-  ));
+  // One string for the life of the page, so React leaves the markup, and the control moved into it, in place.
+  const markup = useMemo(() => ({ __html: siteFootInnerHtml({ choices: consentBar ? 'slot' : 'none' }) }), [consentBar]);
+
+  useLayoutEffect(() => {
+    const slot = foot.current?.querySelector('[data-foot-choices]');
+    const control = document.getElementById('pcc-reopen');
+    const home = control?.parentElement;
+    if (!slot || !control || !home) return undefined;
+    slot.appendChild(control);
+    return () => { home.appendChild(control); };
+  }, [markup]);
 
   return (
-    <footer className={styles.foot} role="contentinfo" data-testid="page-foot">
-      <div dangerouslySetInnerHTML={{ __html: footerSupportHtml }} />
-      <div className={styles.parts}>
-        <nav ref={nav} className={styles.nav} aria-label={SITE_LINKS} data-row="site links" data-row-fold={fold}>
-          {fold === 2 ? (
-            <OneRowScroller label="site links" rowClassName={styles.links}>
-              {links}
-              <MoreLinks links={FOLDED} menuSlot={nav.current} open={moreOpen} setOpen={setMoreOpen} />
-            </OneRowScroller>
-          ) : (
-            <div className={styles.links}>
-              {links}
-              {fold === 1 && <MoreLinks links={FOLDED} open={moreOpen} setOpen={setMoreOpen} />}
-            </div>
-          )}
-          <div className={styles.measure} aria-hidden="true">
-            <div className={`${styles.links} ${styles.fullRow}`} data-fit-step="0">
-              {FOOT_LINKS.map(link => <span key={link.label} className={styles.link}>{link.label}</span>)}
-            </div>
-            <div className={`${styles.links} ${styles.fullRow}`} data-fit-step="1">
-              {KEPT.map(link => <span key={link.label} className={styles.link}>{link.label}</span>)}
-              <span className={styles.moreKey}>{MORE_LINKS}</span>
-            </div>
-          </div>
-        </nav>
-        {consentBar && <span ref={slot} className={styles.choices} />}
-        <p className={styles.licence} data-testid="foot-licence">{LICENCE_LINE}</p>
-      </div>
-    </footer>
+    <footer
+      ref={foot}
+      className={`ft ${styles.foot}`}
+      role="contentinfo"
+      data-testid="page-foot"
+      dangerouslySetInnerHTML={markup}
+    />
   );
 }

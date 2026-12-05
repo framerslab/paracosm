@@ -47,7 +47,7 @@ The recording fills the top 620 px of the frame. The caption band uses the site'
 
 ## The current cut
 
-[Full demo](https://paracosm.agentos.sh/demo/calm-2026-12-03.mp4) (59 seconds) and [hero loop](https://paracosm.agentos.sh/demo/calm-2026-12-03-hero.mp4) (about 22 seconds). Both have captions and chapters. Open the full player from **Use it today** on the landing page.
+[Full demo](https://paracosm.agentos.sh/demo/calm-2026-12-03.mp4) (59 seconds) and [hero loop](https://paracosm.agentos.sh/demo/calm-2026-12-03-hero.mp4) (about 22 seconds). Both have captions and chapters. The full demo plays in the page under **Use it today** on the landing page, in the "In your browser" way: its poster shows before play, and the player's own controls give captions, chapters, fullscreen and picture-in-picture.
 
 ## The first cut
 

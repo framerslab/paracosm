@@ -5347,7 +5347,6 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           .replaceAll('__SITE_SKIP__', () => siteSkipHtml('lp-title'))
           .replaceAll('__SITE_HEADER__', () => header)
           .replaceAll('__SITE_FOOTER__', () => siteFooterHtml('landing'))
-          .replaceAll('__VISITOR_KEY_IDLE_MINUTES__', String(visitorKeyIdleMinutes))
           .replaceAll('__LANDING_RUN_HREF__', runHref)
           .replaceAll('__LANDING_RUN_WORDS__', runWords)
           .replaceAll('__LANDING_KEY_LINE__', keyLine)
@@ -5358,9 +5357,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       }
     }
 
-    // The About, FAQ and Contact pages (src/server/site-pages.ts), in the
-    // landing page's look under the one header and over the landing page's
-    // foot. The FAQ page reads its questions from the landing page's source.
+    // The About, FAQ, Contact, Privacy and Terms pages
+    // (src/server/site-pages.ts), in the landing page's look under the one
+    // header and over the one foot. The FAQ page reads its questions from
+    // the landing page's source.
     // An address with a trailing slash answers a permanent redirect to the
     // page's own address, read from the pages' table: nothing of the request
     // goes into it. The pages take no query.
@@ -5372,7 +5372,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     }
     const sitePage = sitePageAt(pathname);
     if (sitePage) {
-      // Only the FAQ page reads the landing page (for its questions); About and Contact skip the read.
+      // Only the FAQ page reads the landing page (for its questions); the other pages skip the read.
       const landingPath = resolve(__dirname, '../dashboard/landing.html');
       const markup = sitePageHtml(sitePage, {
         version: PARACOSM_VERSION,

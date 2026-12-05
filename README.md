@@ -630,7 +630,7 @@ Commercial, partnership and sponsorship inquiries go to [team@frame.dev](mailto:
 
 ---
 
-The hosted home, dashboard, About, FAQ, Contact and API reference count visits subject to the site's [analytics choices](https://paracosm.agentos.sh/#privacy). A missing page counts only whether the error occurred in the reference or elsewhere. The email unsubscribe page has links to Privacy, Terms and the team address and sends no telemetry.
+The hosted home, dashboard, About, FAQ, Contact, Privacy, Terms and API reference count visits subject to the site's [analytics choices](https://paracosm.agentos.sh/privacy#analytics). A missing page counts only whether the error occurred in the reference or elsewhere. The email unsubscribe page carries the site's foot without Analytics choices and sends no telemetry.
 
 ## Links
 
@@ -641,6 +641,8 @@ The hosted home, dashboard, About, FAQ, Contact and API reference count visits s
 | About          | [paracosm.agentos.sh/about](https://paracosm.agentos.sh/about): what Paracosm is, who builds it, how to try it |
 | FAQ            | [paracosm.agentos.sh/faq](https://paracosm.agentos.sh/faq): cost, API keys, data, license and how a run works |
 | Contact        | [paracosm.agentos.sh/contact](https://paracosm.agentos.sh/contact): team@frame.dev, issues and contributions |
+| Privacy        | [paracosm.agentos.sh/privacy](https://paracosm.agentos.sh/privacy): what the site and the hosted demo count and keep |
+| Terms          | [paracosm.agentos.sh/terms](https://paracosm.agentos.sh/terms): the terms for the site and the hosted demo |
 | API docs       | [paracosm.agentos.sh/docs](https://paracosm.agentos.sh/docs) |
 | HTTP API       | [docs/HTTP_API.md](https://github.com/framerslab/paracosm/blob/master/docs/HTTP_API.md) |
 | Cookbook       | [docs/COOKBOOK.md](https://github.com/framerslab/paracosm/blob/master/docs/COOKBOOK.md) |
