@@ -11,7 +11,9 @@
  * So the frames of such a run wait here, in the order the server sent them,
  * and run once the page knows its scenario: each is judged then, as a frame
  * that arrived later would be. Nothing of the run reaches the page's state
- * before that.
+ * before that. A scenario that never answers (GET /scenario failing or
+ * stalled while the feed stays open) does not keep the run off the page:
+ * the frames run after a time limit, as they did before the hold.
  *
  * @module paracosm/dashboard/hooks/feedHold
  */
@@ -39,21 +41,49 @@ export interface FeedHold {
   drop(): void;
 }
 
-/** A hold that keeps no frame until `start()` is called. */
-export function createFeedHold(): FeedHold {
+/** How long frames wait for the page's scenario before they run anyway. */
+export const FEED_HOLD_LIMIT_MS = 8_000;
+
+/** The clock a hold's time limit runs on; tests pass their own. */
+export interface FeedHoldOptions {
+  limitMs?: number;
+  schedule?: (run: () => void, ms: number) => unknown;
+  cancel?: (timer: unknown) => void;
+}
+
+/**
+ * A hold that keeps no frame until `start()` is called. From `start()` the
+ * frames wait at most `limitMs`, then run as a `release()` runs them.
+ */
+export function createFeedHold({
+  limitMs = FEED_HOLD_LIMIT_MS,
+  schedule = (run, ms) => setTimeout(run, ms),
+  cancel = timer => clearTimeout(timer as ReturnType<typeof setTimeout>),
+}: FeedHoldOptions = {}): FeedHold {
   let held: Array<() => void> | null = null;
-  return {
+  let timer: unknown = null;
+  const endLimit = () => {
+    if (timer !== null) cancel(timer);
+    timer = null;
+  };
+  const hold: FeedHold = {
     get holding() {
       return held !== null;
     },
     start() {
-      held ??= [];
+      if (held) return;
+      held = [];
+      timer = schedule(() => {
+        timer = null;
+        hold.release();
+      }, limitMs);
     },
     take(frame) {
       if (held) held.push(frame);
       else frame();
     },
     release() {
+      endLimit();
       const frames = held;
       held = null;
       if (!frames) return;
@@ -66,9 +96,11 @@ export function createFeedHold(): FeedHold {
       }
     },
     drop() {
+      endLimit();
       held = null;
     },
   };
+  return hold;
 }
 
 /**

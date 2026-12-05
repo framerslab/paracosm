@@ -247,7 +247,7 @@ function AppContent() {
   // shows (run_cleared). Set below, where the Digital Twin's state is.
   const runClearedRef = useRef<(runKey: string) => void>(() => {});
   const handleRunCleared = useCallback((runKey: string) => runClearedRef.current(runKey), []);
-  const sse = useSSE({ replaySessionId, scenarioId: scenarioReady ? scenario.id : null, onRunCleared: handleRunCleared });
+  const sse = useSSE({ replaySessionId, scenarioId: scenarioReady ? scenario.id : null, scenarioFailed, onRunCleared: handleRunCleared });
   const { reset: resetRun, followRun, leaveOwnRun } = sse;
   const [launchedRun, setLaunchedRun] = useState(readRunLaunchHandoff);
   const launchedRunKey = launchedRun?.runKey ?? null;

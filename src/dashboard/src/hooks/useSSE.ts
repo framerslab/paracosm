@@ -321,6 +321,12 @@ export interface UseSSEOptions {
    */
   scenarioId?: string | null;
   /**
+   * True while GET /scenario fails (useScenario's `failed`). A run the feed
+   * opens then is shown as it arrives, as before the page could judge runs
+   * by scenario, rather than waiting for an answer that may not come.
+   */
+  scenarioFailed?: boolean;
+  /**
    * Called with the run's key when the server says it let go of the run the
    * page shows from the feed (`run_cleared`), after the feed's views of it
    * emptied. The page holds views of that run outside the feed's state (a
@@ -346,6 +352,7 @@ export function useSSE(options: UseSSEOptions = {}) {
   const replaySessionId = options.replaySessionId ?? null;
   const replaySpeed = options.replaySpeed;
   const scenarioId = options.scenarioId ?? null;
+  const scenarioFailed = options.scenarioFailed === true;
   // Read when run_cleared arrives, so the stream is not reopened for a new callback.
   const onRunClearedRef = useRef(options.onRunCleared);
   onRunClearedRef.current = options.onRunCleared;
@@ -430,11 +437,15 @@ export function useSSE(options: UseSSEOptions = {}) {
   // The open subscription's frames that wait for the page's scenario: a run
   // the feed opened before GET /scenario answered. Once the page knows its
   // scenario they run in the order they came, each judged by it, so a run in
-  // another scenario never reaches Watch or Reports.
+  // another scenario never reaches Watch or Reports. A scenario that fails to
+  // load lets them through as well, and so does the hold's time limit
+  // (feedHold.ts), so the run is never kept off Watch and Reports for good.
   const feedHoldRef = useRef<FeedHold | null>(null);
+  const scenarioFailedRef = useRef(scenarioFailed);
+  scenarioFailedRef.current = scenarioFailed;
   useEffect(() => {
-    if (scenarioId !== null) feedHoldRef.current?.release();
-  }, [scenarioId]);
+    if (scenarioId !== null || scenarioFailed) feedHoldRef.current?.release();
+  }, [scenarioId, scenarioFailed]);
 
   /**
    * Clear all client-side SSE state. Status stays 'connected' because the
@@ -1031,7 +1042,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
       // once GET /scenario answered.
       es.addEventListener('active_scenario', (event: Event) => {
         const frame = event as MessageEvent;
-        if (!replaySessionId && pageScenarioIdRef.current === null &&
+        if (!replaySessionId && pageScenarioIdRef.current === null && !scenarioFailedRef.current &&
           opensRunToJudge(frame.data, ownRunKeyRef.current)) hold.start();
         hold.take(() => openRun(frame));
       });
