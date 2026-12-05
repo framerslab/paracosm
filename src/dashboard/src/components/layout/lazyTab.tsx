@@ -155,10 +155,12 @@ export function lazyTab<P extends object, Name extends string>(
  * page or its empty state before the page knows which it is. `tab` names
  * the tab's component.
  */
-export function TabLoading({ tab }: { tab: string }) {
+export function TabLoading({ tab, scenarioRetrying }: { tab: string; scenarioRetrying?: boolean }) {
   return (
     <div className={styles.state} data-testid="tab-loading" data-tab={tab} role="status">
-      <span className="sr-only">{TAB_LOADING}</span>
+      {scenarioRetrying
+        ? <div className={styles.problem}><p data-text="body">Checking the scenario. Retrying.</p></div>
+        : <span className="sr-only">{TAB_LOADING}</span>}
       <div className={styles.shapes} aria-hidden="true">
         <span className={styles.shape} />
         <span className={styles.shape} />

@@ -9,15 +9,9 @@
  *    toast. Keys are `leader|name|timestamp|approved` — stable per
  *    forge event across reconnects and buffer replays.
  *
- * 2. **In-memory watermark** (`liveStartIndexRef`): records the index in
- *    the events array at the moment the run transitioned to live
- *    (replayDone flipped true). Any forge at a position < watermark is
- *    historical — seed into the seen-set silently, never toast. Critical
- *    fix for "all toasts flash at once": React 18 batches the N sim
- *    setStates and the trailing replay_done setState into ONE commit, so
- *    without the watermark the effect would run with events=[N forges]
- *    AND replayDone=true and fire N toasts at once. Same pathology hits
- *    `loadEvents()`.
+ * 2. **Replay watermark**: the stream records the event count when it
+ *    applies replay_done. Later frames stay live even if React batches
+ *    them into the same render as the replay marker.
  *
  * 3. **In-memory toasted key set** (`toastedForgeKeysRef`): prevents the
  *    same forge from toasting twice within one tab session, even if
@@ -43,6 +37,8 @@ export interface UseForgeToastsOptions {
   /** True when the server has finished the SSE buffer replay on this
    *  connection. Toasts only fire for events received after this flips. */
   replayDone: boolean;
+  /** Index of the first event after the replay marker. */
+  liveEventStart: number;
 }
 
 /**
@@ -66,7 +62,7 @@ function forgeToastsEnabled(): boolean {
   }
 }
 
-export function useForgeToasts({ events, replayDone }: UseForgeToastsOptions): void {
+export function useForgeToasts({ events, replayDone, liveEventStart }: UseForgeToastsOptions): void {
   // Power-user opt-in. The default-off behavior keeps the SIM panel
   // legible for first-time viewers; the inline PASS/FAIL pill on each
   // forge EventCard still surfaces every outcome where forge activity
@@ -91,33 +87,14 @@ export function useForgeToasts({ events, replayDone }: UseForgeToastsOptions): v
 
   const { toast } = useToast();
 
-  /** Index at which the currently-streamed run became live. Events at
-   *  positions before this index are historical (buffer replay, loaded
-   *  file, replay session, or post-reset backfill) and must never toast.
-   *  Null until the replay phase completes. */
-  const liveStartIndexRef = useRef<number | null>(null);
   /** Every forge key already surfaced as a toast in this tab session. */
   const toastedForgeKeysRef = useRef<Set<string>>(new Set());
-
-  useEffect(() => {
-    if (!replayDone) return;
-    // `reset()` shrinks events back to zero. Realign the watermark so
-    // the next stream is treated as live — without this the watermark
-    // could stay at, say, 120 from the prior run and suppress every
-    // new forge on the new run.
-    if (liveStartIndexRef.current === null || liveStartIndexRef.current > events.length) {
-      liveStartIndexRef.current = events.length;
-    }
-  }, [replayDone, events.length]);
 
   useEffect(() => {
     if (!enabled) return;
     const seen = readSeen();
     const alreadyToasted = toastedForgeKeysRef.current;
-    // If replay hasn't finished yet OR the live-start watermark is still
-    // unset, ALL current events are historical. Otherwise only events at
-    // index >= watermark count as live.
-    const liveStart = replayDone ? (liveStartIndexRef.current ?? Infinity) : Infinity;
+    const liveStart = replayDone ? liveEventStart : Infinity;
 
     // Stagger live toasts so a burst of forges in one commit doesn't
     // flash simultaneously. 450ms between pops reads as a sequence
@@ -158,5 +135,5 @@ export function useForgeToasts({ events, replayDone }: UseForgeToastsOptions): v
       }, delay);
     }
     writeSeen(seen);
-  }, [enabled, events, toast, replayDone, readSeen, writeSeen]);
+  }, [enabled, events, toast, replayDone, liveEventStart, readSeen, writeSeen]);
 }

@@ -24,15 +24,10 @@ export function frameCount(page: Page, type: string): Promise<number> {
 }
 
 /** Send frames over HTTP without ending the response that delivered them. */
-export async function openHeldFeed(page: Page, initial: string[], failFirst = false) {
+export async function openHeldFeed(page: Page, initial: string[]) {
   let stream: ServerResponse | undefined;
-  let requests = 0;
   const server = createServer((_req, response) => {
     response.setHeader('Access-Control-Allow-Origin', '*');
-    if (++requests === 1 && failFirst) {
-      response.writeHead(503).end();
-      return;
-    }
     stream = response;
     stream.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
     stream.write(initial.join(''));

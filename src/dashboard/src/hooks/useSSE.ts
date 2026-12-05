@@ -242,11 +242,12 @@ interface SSEState {
    * also treated as historical.
    */
   replayDone: boolean;
+  /** Index of the first event after the current connection's replay. */
+  liveEventStart: number;
   /**
    * True once the page has read what run its source holds: the live feed's
    * replay of the visitor's run has ended (`replay_done`), a saved replay has
-   * played to its end or was not found, the stream failed, the page loaded a
-   * file or reset. A new source (a saved replay, or the live feed after one)
+   * played to its end or was not found, or the page loaded a file or reset. A new source (a saved replay, or the live feed after one)
    * makes it false until that source has been read. Before it is true Watch
    * and Reports draw their loading shapes, never a run's page nor the empty
    * state, since the page does not yet know which it holds.
@@ -321,12 +322,6 @@ export interface UseSSEOptions {
    */
   scenarioId?: string | null;
   /**
-   * True while GET /scenario fails (useScenario's `failed`). A run the feed
-   * opens then is shown as it arrives, as before the page could judge runs
-   * by scenario, rather than waiting for an answer that may not come.
-   */
-  scenarioFailed?: boolean;
-  /**
    * Called with the run's key when the server says it let go of the run the
    * page shows from the feed (`run_cleared`), after the feed's views of it
    * emptied. The page holds views of that run outside the feed's state (a
@@ -339,7 +334,7 @@ export interface UseSSEOptions {
 /** The run fields of SSEState, empty: a page that holds no run. */
 function emptyRun(): Omit<SSEState, 'status' | 'replayDone' | 'feedRead' | 'ownRunScenarioId' | 'heldOwnRun' | 'runKey' | 'loadedRuns'> {
   return {
-    events: [], provenance: null, runFacts: null, stoppedByReader: false, results: [], verdict: null, verdictRunKey: null, finishRunKey: null,
+    events: [], liveEventStart: 0, provenance: null, runFacts: null, stoppedByReader: false, results: [], verdict: null, verdictRunKey: null, finishRunKey: null,
     simSaved: null, forkOutcome: null, errors: [], isComplete: false, isAborted: false, abortReason: null,
     providerError: null, validationFallbacks: [],
   };
@@ -352,7 +347,6 @@ export function useSSE(options: UseSSEOptions = {}) {
   const replaySessionId = options.replaySessionId ?? null;
   const replaySpeed = options.replaySpeed;
   const scenarioId = options.scenarioId ?? null;
-  const scenarioFailed = options.scenarioFailed === true;
   // Read when run_cleared arrives, so the stream is not reopened for a new callback.
   const onRunClearedRef = useRef(options.onRunCleared);
   onRunClearedRef.current = options.onRunCleared;
@@ -411,6 +405,8 @@ export function useSSE(options: UseSSEOptions = {}) {
   // True while the page shows a run loaded from a file (loadEvents), the
   // visitor's own pick, rather than the run the live feed delivered.
   const shownFromFileRef = useRef(false);
+  // Identifies the file selection in effect when a held opener arrived.
+  const fileSelectionRef = useRef(0);
   // The source (a saved session's id, or null for the live feed) of the
   // subscription that last connected; undefined before the first.
   const connectedSourceRef = useRef<string | null | undefined>(undefined);
@@ -434,18 +430,11 @@ export function useSSE(options: UseSSEOptions = {}) {
     setState(prev => ({ ...prev, ...emptyRun() }));
   }, [scenarioId, replaySessionId]);
 
-  // The open subscription's frames that wait for the page's scenario: a run
-  // the feed opened before GET /scenario answered. Once the page knows its
-  // scenario they run in the order they came, each judged by it, so a run in
-  // another scenario never reaches Watch or Reports. A scenario that fails to
-  // load lets them through as well, and so does the hold's time limit
-  // (feedHold.ts), so the run is never kept off Watch and Reports for good.
+  // Run held frames only after the page can compare their scenario to its own.
   const feedHoldRef = useRef<FeedHold | null>(null);
-  const scenarioFailedRef = useRef(scenarioFailed);
-  scenarioFailedRef.current = scenarioFailed;
   useEffect(() => {
-    if (scenarioId !== null || scenarioFailed) feedHoldRef.current?.release();
-  }, [scenarioId, scenarioFailed]);
+    if (scenarioId !== null) feedHoldRef.current?.release();
+  }, [scenarioId]);
 
   /**
    * Clear all client-side SSE state. Status stays 'connected' because the
@@ -614,6 +603,7 @@ export function useSSE(options: UseSSEOptions = {}) {
         ? readRunFacts({ ...keptFacts, id: keptFacts.scenarioId })
         : fileScenario ? readRunFacts({ id: fileScenario }) : null;
     shownFromFileRef.current = true;
+    fileSelectionRef.current += 1;
     pendingStopRef.current = null;
     retainedStopRef.current = null;
     ownRunKeyRef.current = null;
@@ -635,9 +625,9 @@ export function useSSE(options: UseSSEOptions = {}) {
       abortReason: restoredAbortReason,
       providerError: restoredProviderError,
       validationFallbacks: restoredFallbacks,
-      // Loading events from a saved file is historical by definition, so
-      // downstream toast gating should treat the replay as finished.
+      // All events in a loaded file are historical.
       replayDone: true,
+      liveEventStart: events.length,
       feedRead: true,
       ownRunScenarioId: null,
       heldOwnRun: null,
@@ -730,11 +720,13 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
      * automatically. Backoff caps at 10s; reset on successful 'connected'.
      */
     let connectCount = 0;
-    // An event of a run this page does not show: the run this tab skips
+    // While a file is open, run frames from the feed leave it alone.
+    // Otherwise an event is skipped for the run this tab skips
     // since its switch (skipBufferedRunRef), or a run in another scenario
     // than the page's. Never on a saved-session replay, the run the page
     // asked for, and never on the run the page started itself.
     const skipped = () => {
+      if (shownFromFileRef.current) return true;
       if (replaySessionId) return false;
       if (retainedStopRef.current !== null || pendingStopRef.current?.cleared) return true;
       if (ownRunKeyRef.current !== null && runKeyRef.current === ownRunKeyRef.current) return false;
@@ -797,7 +789,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
             return;
           }
           if (!probe.ok) {
-            setState(prev => ({ ...prev, status: 'error', feedRead: true }));
+            setState(prev => ({ ...prev, status: 'error' }));
             attempt += 1;
             const delay = Math.min(10_000, 500 * Math.pow(2, attempt - 1));
             reconnectTimer = setTimeout(() => { void open(); }, delay);
@@ -833,6 +825,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
       // as an error. That end is the replay's, not a lost connection: the
       // page keeps the run and does not read it again.
       let replayEnded = false;
+      let receivedReplayDone = false;
 
       on('connected', (e: MessageEvent) => {
         attempt = 0;
@@ -872,7 +865,6 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
           connectedSourceRef.current = replaySessionId;
           seenEventKeys.clear();
           const fromFile = shownFromFileRef.current;
-          shownFromFileRef.current = false;
           if (newSource) {
             runKeyRef.current = null;
             pendingStopRef.current = null;
@@ -890,17 +882,24 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
         }
       });
 
-      on('replay_done', () => {
-        if (replaySessionId) {
-          replayEnded = true;
-          terminal(false);
-          setState(prev => ({ ...prev, status: 'connected', replayDone: true, feedRead: true }));
-          return;
-        }
-        caughtUp = true;
-        const mark = bound && (runKeyRef.current === null || bound.runKey === runKeyRef.current) ? bound.provenance : null;
-        const provenance = !skipped() && !shownFromFileRef.current ? mark : null;
-        setState(prev => ({ ...prev, replayDone: true, feedRead: true, provenance: provenance ?? prev.provenance }));
+      es.addEventListener('replay_done', () => {
+        // Classify openers by their position on the wire, even when the
+        // scenario hold delays applying the replay marker to state.
+        receivedReplayDone = true;
+        hold.take(() => {
+          if (replaySessionId) {
+            replayEnded = true;
+            terminal(false);
+          } else {
+            caughtUp = true;
+          }
+          const mark = bound && (runKeyRef.current === null || bound.runKey === runKeyRef.current) ? bound.provenance : null;
+          const provenance = !skipped() ? mark : null;
+          setState(prev => ({
+            ...prev, status: 'connected', replayDone: true, feedRead: true,
+            liveEventStart: prev.events.length, provenance: provenance ?? prev.provenance,
+          }));
+        });
       });
 
       on('provenance', (event: MessageEvent) => {
@@ -940,7 +939,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
       // run from before the switch is judged by its scenario like any other,
       // and a run that opened while this page was reconnecting arrives in
       // the replay.
-      const openRun = (e: MessageEvent) => {
+      const openRun = (e: MessageEvent, historical: boolean, fileSelection: number) => {
         let id: string | null = null;
         let runKey: string | null = null;
         let fork = false;
@@ -954,6 +953,14 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
           runKey = typeof data?.runKey === 'string' ? data.runKey : null;
           fork = data?.forkedFrom != null;
         } catch { /* no id: the run is shown, as one from before runs named it */ }
+        const fromFile = shownFromFileRef.current;
+        if (fromFile) {
+          if (historical || fileSelection !== fileSelectionRef.current || runKey === null) return;
+          // Only a new live run in this page's scenario can supersede the file.
+          const pageScenario = pageScenarioIdRef.current;
+          if (id !== null && pageScenario !== null && id !== pageScenario && runKey !== ownRunKeyRef.current) return;
+          shownFromFileRef.current = false;
+        }
         if (retainedStopRef.current && runKey === retainedStopRef.current) return;
         if (pendingStopRef.current?.cleared && runKey === pendingStopRef.current.key) return;
         if (runKey !== null && runKey !== runKeyRef.current) {
@@ -961,7 +968,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
           retainedStopRef.current = null;
         }
         const previousRunKey = runKeyRef.current;
-        const newRun = runKey !== null && runKey !== previousRunKey;
+        const newRun = runKey !== null && (fromFile || runKey !== previousRunKey);
         if (!replaySessionId && newRun) {
           const sawOpen = caughtUp || runKey === ownRunKeyRef.current;
           observedRun = sawOpen ? runKey : null;
@@ -1042,9 +1049,11 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
       // once GET /scenario answered.
       es.addEventListener('active_scenario', (event: Event) => {
         const frame = event as MessageEvent;
-        if (!replaySessionId && pageScenarioIdRef.current === null && !scenarioFailedRef.current &&
+        if (!replaySessionId && pageScenarioIdRef.current === null &&
           opensRunToJudge(frame.data, ownRunKeyRef.current)) hold.start();
-        hold.take(() => openRun(frame));
+        const historical = !receivedReplayDone;
+        const fileSelection = fileSelectionRef.current;
+        hold.take(() => openRun(frame, historical, fileSelection));
       });
 
       // Status events carry run-wide metadata: the effective maxTurns
@@ -1312,12 +1321,11 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
         // Browser EventSource auto-reconnects in some failure modes but
         // not all (e.g., 5xx, redeploys). Force a backoff reconnect to
         // recover without a manual page refresh. A saved replay that broke
-        // off before its `replay_done` is read again the same way. No answer
-        // comes from this connection, so the tabs stop waiting for one and
-        // show what the page holds; the frames it held for the page's
-        // scenario go with it, as the next connection replays the run.
+        // off before its `replay_done` is read again the same way. The next
+        // connection will replay the held frames. Until the feed has been
+        // read, the tabs keep waiting for a confirmed run or empty feed.
         hold.drop();
-        setState(prev => ({ ...prev, status: 'error', feedRead: true }));
+        setState(prev => ({ ...prev, status: 'error' }));
         try { es.close(); } catch {}
         esRef.current = null;
         if (cancelled) return;

@@ -85,6 +85,10 @@ interface ReportViewProps {
    *  Until then, with no run to report, Reports draws its loading shapes
    *  rather than its empty state. */
   feedRead: boolean;
+  /** The page is retrying its scenario request. */
+  scenarioRetrying?: boolean;
+  /** The feed identified a run and reported its starting phase. */
+  runStarting?: boolean;
 }
 
 interface EventBlock {
@@ -225,7 +229,7 @@ function buildSideTurnMap(
   return map;
 }
 
-export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave, onWatch, provenance, reportSections, feedRead }: ReportViewProps) {
+export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave, onWatch, provenance, reportSections, feedRead, scenarioRetrying, runStarting }: ReportViewProps) {
   const desktop = useMediaQuery('(width >= 1024px)');
   const [selectedTurn, setSelectedTurn] = useState<number | null>(null);
   const focusedTurn = useRef<string | null>(null);
@@ -512,7 +516,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
     // the static "Run a simulation first" copy in that window read as
     // "the run isn't happening" even though it was. Mirror SimView's
     // launching/connecting language and surface a spinner.
-    if (state.isRunning) {
+    if (state.isRunning || runStarting) {
       return (
         <div className={styles.empty}>
           <div className={`${styles.emptyMsg} ${styles.emptyMsgRunning ?? ''}`} role="status" aria-live="polite">
@@ -524,7 +528,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
     }
     // Before the page has read its source it does not know whether a run
     // is on its way: the empty state drawn then was replaced by the run.
-    if (runTabStart({ runDrawn: false, feedRead, online }) === 'loading') return <TabLoading tab="ReportView" />;
+    if (runTabStart({ runDrawn: false, feedRead, online }) === 'loading') return <TabLoading tab="ReportView" scenarioRetrying={scenarioRetrying} />;
     return <EmptyTab kind="reports" />;
   }
 

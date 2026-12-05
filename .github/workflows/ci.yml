@@ -193,8 +193,8 @@ jobs:
         if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
         run: npx playwright test tests-e2e/specs/watch-reports-first-paint.spec.ts --project=chromium-desktop
 
-      # The frames that spec takes every 100 ms for the first 3 seconds of
-      # /sim?tab=sim and /sim?tab=reports at 1280 and 390 px, and each settled page.
+      # Chromium's frames from navigation through settlement, and the
+      # final pages from the fresh, previously used, and replay cases.
       - name: Upload the Watch and Reports first paint pictures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

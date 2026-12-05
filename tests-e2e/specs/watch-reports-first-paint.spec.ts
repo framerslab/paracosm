@@ -213,13 +213,18 @@ for (const tab of ['reports', 'sim'] as const) {
       const id = await savedRunId(probe);
       await probe.close();
       const page = await context.newPage();
+      if (tab === 'sim') await page.setViewportSize({ width: 390, height: 844 });
       await recordPage(page);
       let beginReplay = () => {};
       const replayHeld = new Promise<void>(resolve => { beginReplay = resolve; });
+      const renameLeaders = (body: string) => body.replaceAll('Aria Chen', 'Mara Vale').replaceAll('Dietrich Voss', 'Ellis Shaw');
+      await page.route(`**/sessions/${id}`, async route => {
+        const response = await route.fetch();
+        await route.fulfill({ response, body: renameLeaders(await response.text()) });
+      });
       await page.route('**/sessions/*/replay*', async route => {
         await replayHeld;
-        const body = [...pairRunFrames(), frame('replay_done', {})].join('')
-          .replaceAll('Aria Chen', 'Mara Vale').replaceAll('Dietrich Voss', 'Ellis Shaw');
+        const body = renameLeaders([...pairRunFrames(), frame('replay_done', {})].join(''));
         await route.fulfill({ contentType: 'text/event-stream', body });
       });
       const finishPictures = await captureFrames(page, `replay-${tab}`);
