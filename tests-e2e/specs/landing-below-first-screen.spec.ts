@@ -215,13 +215,24 @@ for (const viewport of VIEWPORTS) {
           if (lead) expect(words(await section(page, id).locator('.lp-sec-lead').first().textContent()), `#${id}'s lead`).toBe(lead);
         }
 
-        // Start from a scenario: Bring your own what-if first, its field and its key, then seven rows, each with SCENARIO over its file's summary; no written what-ifs.
+        // Start from a scenario: Bring your own what-if first, its field and its key, then seven rows, each with its file's summary and a key that runs it; no written what-ifs.
         const scenarios = section(page, 'scenarios');
         expect(await scenarios.locator('h3').allTextContents()).toEqual(['Bring your own what-if', 'Or start from one of the 7 scenarios']);
         await expect(scenarios.getByLabel('Your what-if', { exact: true })).toHaveAttribute('placeholder', OWN_WHAT_IF);
         await expect(scenarios.getByRole('button', { name: 'Run this what-if', exact: true })).toBeVisible();
         expect(await scenarios.locator('.lp-scn-name').allTextContents()).toEqual(SCENARIO_ROWS);
-        expect(await scenarios.locator('.lp-scn .lp-label').allTextContents()).toEqual(SCENARIO_ROWS.map(() => 'SCENARIO'));
+        await expect(scenarios.locator('.lp-scn .lp-label'), 'no row carries a SCENARIO tag').toHaveCount(0);
+        // The field's label is read by screen readers and not shown under the form's one heading.
+        const ownLabel = await scenarios.locator('label[for="lp-own-field"]').boundingBox();
+        expect(ownLabel && ownLabel.width <= 1 && ownLabel.height <= 1, 'the field\'s label takes no room under the heading').toBe(true);
+        const runKeys = scenarios.locator('a.lp-scn-run');
+        expect(await runKeys.evaluateAll(keys => keys.map(key => key.textContent))).toEqual(SCENARIO_ROWS.map(name => `Run this scenario: ${name}`));
+        for (const key of await runKeys.all()) {
+          await expect(key, 'each scenario has a visible key that runs it').toBeVisible();
+          expect(await key.getAttribute('href')).toMatch(/^\/sim\?tab=quickstart&scenario=[a-z0-9-]+$/);
+          const box = await key.boundingBox();
+          expect(box && box.height >= 44, 'the key is at least 44 px tall').toBe(true);
+        }
         await expect(scenarios.locator('.lp-whatif'), 'no written what-if is left').toHaveCount(0);
 
         // What you can test with it: six uses in their order, the first open.

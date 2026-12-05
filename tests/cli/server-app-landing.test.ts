@@ -221,10 +221,33 @@ test('Bring your own what-if is a form that opens Quickstart with its text, befo
   assert.match(field, /\smaxlength="880"/, 'with scripts off the field must hold 880 characters at most, so the address fits the server');
   assert.match(field, /\srequired/, 'with scripts off an empty field must not send');
   assert.ok(form.indexOf('name="tab"') < form.indexOf('name="prompt"'), 'the address must read tab=quickstart before the prompt');
-  assert.match(form, /<label\b[^>]*\sfor="lp-own-field"[^>]*>Your what-if<\/label>/, 'the field must carry its label');
+  // One visible heading names the form; the field's label stays for screen readers only.
+  assert.equal((form.match(/<h3\b/g) ?? []).length, 1, 'the form must have one heading');
+  assert.match(form, /<label class="lp-sr" for="lp-own-field">Your what-if<\/label>/, 'the field must carry its label, read by screen readers and not shown under the heading');
   assert.match(form, /<button\b[^>]*\stype="submit"[^>]*>[\s\S]*?Run this what-if[\s\S]*?<\/button>/, 'the form must carry its key');
   assert.ok(scenarios.indexOf('<form') < scenarios.indexOf('class="lp-scn-list"'), 'the form must come before the scenario list');
   assert.doesNotMatch(scenarios, /lp-whatif|prompt=/, 'no written what-if may be left');
+});
+
+test('each scenario row carries a Run this scenario key that opens /sim on that scenario, outside its summary, with no SCENARIO tag', () => {
+  const scenarios = section('scenarios');
+  const ids = readdirSync(resolve(root, 'scenarios'))
+    .filter((name) => name.endsWith('.json'))
+    .map((name) => (JSON.parse(readFileSync(resolve(root, 'scenarios', name), 'utf8')) as { id?: unknown }).id)
+    .filter((id): id is string => typeof id === 'string');
+  const rows = [...scenarios.matchAll(/<li class="lp-scn" data-scenario="([^"]+)"[^>]*>([\s\S]*?)<\/li>/g)];
+  assert.deepEqual(rows.map((row) => row[1]).sort(), [...ids].sort(), 'every scenario file must have one row');
+  for (const [, id, body] of rows) {
+    const name = body.match(/<span class="lp-scn-name"[^>]*>([^<]+)<\/span>/)?.[1];
+    const summary = body.match(/<summary\b[\s\S]*?<\/summary>/)?.[0] ?? '';
+    assert.doesNotMatch(summary, /<a\b/, `${id}: a link inside the summary would open the row instead of the demo`);
+    const key = body.match(/<a class="lp-scn-run" href="([^"]+)" data-lp-demo="scenario">Run<span class="lp-scn-run-more"> this scenario<\/span><span class="lp-sr">: ([^<]+)<\/span><\/a>/);
+    assert.ok(key, `${id}: the row must carry its Run this scenario key`);
+    assert.equal(key[1], `/sim?tab=quickstart&amp;scenario=${id}`, `${id}: the key must open the Run tab on this scenario`);
+    assert.equal(key[2], name, `${id}: the key's hidden words must name the scenario`);
+    assert.ok(body.indexOf('</details>') < body.indexOf('class="lp-scn-run"'), `${id}: the key must sit outside the row's details`);
+  }
+  assert.doesNotMatch(scenarios, /<span class="lp-label">SCENARIO<\/span>/, 'no scenario row carries a SCENARIO tag');
 });
 
 test("the landing page's structured data parses and every FAQ entry has an answer", () => {

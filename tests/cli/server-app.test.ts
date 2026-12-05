@@ -206,6 +206,46 @@ test('GET /setup redirects to the live dashboard settings surface', async () => 
   }
 });
 
+test('GET /sim?tab=quickstart&scenario=<id> picks that scenario for the visitor and answers the same address without it', async () => {
+  const server = createMarsServer({
+    runPairSimulations: async () => {},
+  });
+
+  server.listen(0);
+  await once(server, 'listening');
+  const address = server.address();
+  const port = typeof address === 'object' && address ? address.port : 0;
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    const picked = await fetch(`${base}/sim?tab=quickstart&scenario=lunar-outpost`, { redirect: 'manual' });
+    assert.equal(picked.status, 302);
+    assert.equal(picked.headers.get('location'), '/sim?tab=quickstart');
+    const cookie = picked.headers.get('set-cookie') ?? '';
+    assert.match(cookie, /^paracosm_scenario=lunar-outpost;/, 'the visitor\'s pick must be the named scenario');
+    const scenario = await (await fetch(`${base}/scenario`, { headers: { cookie: cookie.split(';')[0] } })).json() as { id?: string };
+    assert.equal(scenario.id, 'lunar-outpost', 'the next load must be on the picked scenario');
+
+    // No tab is the Run tab too.
+    const bare = await fetch(`${base}/sim?scenario=lunar-outpost`, { redirect: 'manual' });
+    assert.equal(bare.status, 302);
+    assert.equal(bare.headers.get('location'), '/sim');
+
+    // An id no scenario has leaves the pick alone and drops the parameter.
+    const unknown = await fetch(`${base}/sim?tab=quickstart&scenario=no-such-scenario`, { redirect: 'manual' });
+    assert.equal(unknown.status, 302);
+    assert.equal(unknown.headers.get('location'), '/sim?tab=quickstart');
+    assert.equal(unknown.headers.get('set-cookie'), null);
+
+    // Another tab keeps its scenario parameter: the Library filters its list by it.
+    const library = await fetch(`${base}/sim?tab=library&scenario=lunar-outpost`, { redirect: 'manual' });
+    assert.notEqual(library.status, 302);
+  } finally {
+    server.close();
+    await once(server, 'close');
+  }
+});
+
 test('GET /scenario returns valid scenario client payload', async () => {
   const server = createMarsServer({
     runPairSimulations: async () => {},
