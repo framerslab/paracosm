@@ -99,8 +99,8 @@ export declare const PACKAGE_LINKS: readonly SiteHeaderLink[];
 /** More's menu, group by group: Settings, Paracosm, AgentOS and Code. */
 export declare const MORE_GROUPS: readonly SiteHeaderMenuGroup[];
 /**
- * The fold steps, from wide to narrow, for a row that does not fit at the
- * keys the stylesheet shows at its width. Step n hides what steps 1 to n name.
+ * The fold steps, from wide to narrow, for a row that does not fit.
+ * Step n hides what steps 1 to n name.
  */
 export declare const FOLD_STEPS: readonly string[];
 /** The default address of a dashboard tab. About is the site's About page. */

@@ -1563,8 +1563,9 @@ html.light { color-scheme: light; }
 .lp-hero-mark .pc-hub { animation: none; }
 .lp-hero-mark .pc-orbit line { animation: sh-spoke-draw var(--sh-draw) cubic-bezier(0.3, 0, 0.2, 1) backwards; }
 .lp-hero-mark .pc-orbit circle {
-  /* The hub, in the mark's own units. */
-  transform-origin: 32px 32px;
+  /* The hub sits at the center of the cropped viewBox. */
+  transform-box: view-box;
+  transform-origin: center;
   animation: sh-dot-settle var(--sh-settle) cubic-bezier(0.2, 0.8, 0.2, 1) var(--sh-dot-wait) backwards;
 }
 .lp-hero-mark .pc-cross line { animation: sh-cross-in var(--sh-settle) ease-out calc(var(--sh-draw) + var(--sh-step)) backwards; }

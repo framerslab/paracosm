@@ -323,7 +323,8 @@ html.light .sh-moon { display: block; }
   font: 400 15px/1.4 var(--sh-sans);
 }
 
-/* The keys the row holds at each width. A key is 16 px of padding and 10 px
+/* Estimates for the first paint, before the header measures the row.
+   A key is 16 px of padding and 10 px
    a letter (15 px JetBrains Mono, a 9 px advance, 1 px letter spacing), the
    keys stand 6 px apart, More is 68 px, and the row's other parts take
    256 px from 600 px: the mark and logotype 136, the two gaps beside the
@@ -332,18 +333,17 @@ html.light .sh-moon { display: block; }
    after them 622, 774, 836, 928, 990, 1,042 and 1,114 px. The row is the
    window less 48 px of side padding, and each key shows from a width that
    leaves 24 px or more to spare, for a scrollbar that takes its width from
-   the page. Under its width a key stands in More's menu, in the row's
-   order; the fold moves more of them where the row still does not fit. */
-@media (max-width: 1189.98px) { .sh-key[data-fold-key="about"] { display: none; } }
-@media (max-width: 1115.98px) { .sh-key[data-fold-key="faq"] { display: none; } }
-@media (max-width: 1063.98px) { .sh-key[data-fold-key="docs"] { display: none; } }
-@media (max-width: 999.98px) { .sh-key[data-fold-key="library"] { display: none; } }
-@media (max-width: 909.98px) { .sh-key[data-fold-key="chat"] { display: none; } }
-@media (max-width: 849.98px) { .sh-key[data-fold-key="viz"] { display: none; } }
-@media (max-width: 699.98px) { .sh-key[data-fold-key="studio"] { display: none; } }
+   the page. Once measured, data-folded controls which keys the row holds. */
+@media (max-width: 1189.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="about"] { display: none; } }
+@media (max-width: 1115.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="faq"] { display: none; } }
+@media (max-width: 1063.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="docs"] { display: none; } }
+@media (max-width: 999.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="library"] { display: none; } }
+@media (max-width: 909.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="chat"] { display: none; } }
+@media (max-width: 849.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="viz"] { display: none; } }
+@media (max-width: 699.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="studio"] { display: none; } }
 
 /* Keep the frame's side padding and each 44 px target on one row. On a
-   phone the row holds Run, Watch and Reports, and More is the menu icon. */
+   phone More is the menu icon. */
 @media (max-width: 599.98px) {
   .sh-row, .sh-keys { gap: 4px; }
   .sh-nav { flex: 1 1 auto; min-width: 0; }
@@ -353,6 +353,7 @@ html.light .sh-moon { display: block; }
   .sh-more .sh-label,
   .sh-more .sh-caret { display: none; }
   .sh-more .sh-menu-glyph { display: block; }
+  .sh-more[aria-current="page"] { box-shadow: inset 0 -2px var(--sh-accent); }
 }
 @media (max-width: 479.98px) {
   .sh-bar .sh-key {
@@ -431,7 +432,7 @@ html.light .sh-moon { display: block; }
 .sh-group-name {
   padding: 8px 16px 0;
   font: 600 15px/1.4 var(--sh-sans);
-  color: var(--sh-quiet);
+  color: var(--sh-ink);
 }
 .sh-item {
   display: block;

@@ -15,10 +15,9 @@
  * Visualization, Chat and Library, the dashboard's tabs, then Docs, FAQ and
  * About), More, the GitHub mark and the look switch. Where the row cannot
  * hold every key, the keys that do not fit move, from the last one back,
- * into More's menu, in the row's order and above the menu's groups: the
- * stylesheet moves them by the window's width, and the fold below moves more
- * of them where the row still does not fit (enlarged text, a run's actions in
- * the row). Past the last fold the keys scroll on one line. From 600 px More
+ * into More's menu, in the row's order and above the menu's groups. The
+ * fold measures the space available with the page's fonts and controls.
+ * Past the last fold the keys scroll on one line. From 600 px More
  * reads More; under 600 px it shows a menu icon named Menu. Where the menu
  * holds the current page or tab, the key carries the page's mark and the
  * menu marks the page.
@@ -142,8 +141,8 @@ export const MORE_GROUPS = Object.freeze([
 ]);
 
 /**
- * The fold steps, from wide to narrow, for a row that does not fit at the
- * keys the stylesheet shows at its width. Step n hides what steps 1 to n
+ * The fold steps, from wide to narrow, for a row that does not fit.
+ * Step n hides what steps 1 to n
  * name: the keys from the last one back to Studio, then the logotype, then
  * Reports, Watch and the look switch.
  */
@@ -154,8 +153,7 @@ const BREATH_MS = 4500;
 /**
  * The home page's draw of the mark ends 850 ms after the page's first style
  * (assets/site-header.css). The header marks itself drawn when its last part
- * ends, or after DRAW_MS where the mark never drew (hidden at load, or under
- * reduced motion).
+ * ends. DRAW_MS is the fallback if the browser does not report that it ended.
  */
 const DRAW_MS = 3000;
 /** The keyframes of the home page's draw, in assets/site-header.css. */
@@ -403,6 +401,9 @@ export function mountSiteHeader(bar, hooks) {
     frame = 0;
     const before = fold;
     const keysBefore = shownKeys;
+    const active = doc.activeElement;
+    // Clear the stylesheet's first-paint estimates before measuring the full row.
+    bar.dataset.measured = '';
     delete bar.dataset.scroll;
     for (fold = 0; fold <= MAX_FOLD; fold++) {
       setFold(fold);
@@ -412,14 +413,12 @@ export function mountSiteHeader(bar, hooks) {
       fold = MAX_FOLD;
       bar.dataset.scroll = '';
     }
-    // The keys the row shows: the stylesheet moves some by the window's
-    // width, the fold above the rest. An open menu lists the others, so it
-    // closes when the list changes.
+    // An open menu lists the keys that have folded, so close it when the list changes.
     shownKeys = ROW_KEYS.filter((id) => shown(rowKey(id))).join(' ');
     markMore();
     updateArrows();
-    bar.dataset.measured = '';
     if (open && (fold !== before || shownKeys !== keysBefore)) close(focusInMenu());
+    if (foldTargets.includes(active) && !shown(active)) more.focus();
   }
 
   function schedule() {
@@ -778,26 +777,35 @@ export function mountSiteHeader(bar, hooks) {
   // ------------------------------------------------------- the mark's breath
 
   // On the landing page the mark draws once as the page loads instead, by
-  // the stylesheet, and then rests: once the draw is over the bar is marked
+  // the stylesheet, and then rests: once the draw ends or is interrupted the bar is marked
   // drawn, so a mark the row hides and shows again does not draw a second time.
   if (page === 'landing') {
     const mark = bar.querySelector('.sh-mark');
     const draws = (animation) => DRAW_NAMES.includes(animation.animationName);
+    const stopListening = () => {
+      mark?.removeEventListener('animationend', settled);
+      mark?.removeEventListener('animationcancel', interrupted);
+    };
     const done = () => {
       bar.dataset.drawn = '';
-      if (mark) mark.removeEventListener('animationend', settled);
+      stopListening();
       win.clearTimeout(fallback);
     };
     // The draw is over when no part of the mark still draws or waits to.
     function settled() {
       if (!mark || typeof mark.getAnimations !== 'function' || !mark.getAnimations({ subtree: true }).some(draws)) done();
     }
-    // A mark the row hides at load, or one under reduced motion, never draws:
-    // the timer rests it too.
+    function interrupted(event) {
+      if (DRAW_NAMES.includes(event.animationName)) done();
+    }
     const fallback = win.setTimeout(done, DRAW_MS);
-    if (mark) mark.addEventListener('animationend', settled);
+    if (!shown(mark) || win.matchMedia('(prefers-reduced-motion: reduce)').matches) done();
+    else {
+      mark.addEventListener('animationend', settled);
+      mark.addEventListener('animationcancel', interrupted);
+    }
     cleanups.push(() => {
-      if (mark) mark.removeEventListener('animationend', settled);
+      stopListening();
       win.clearTimeout(fallback);
     });
   } else if (!win.matchMedia('(prefers-reduced-motion: reduce)').matches) {
