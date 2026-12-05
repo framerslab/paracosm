@@ -1115,7 +1115,8 @@ test('a twin\'s answer or failure while a Start is out leaves the page on Simula
 
 /** Where the hosted server forwards the events it counts: the specs' own sink. */
 const COUNT_SINK = 'http://127.0.0.1:3465/received';
-const NOTICE_FREE = 'This run is free: we pay for it.';
+/** The notice's first sentence before a run on the host's keys: the day's count of free runs. */
+const NOTICE_FREE = /You have \d+ of \d+ free runs left today\./;
 type CountedEvent = { n: string; u: string; p: Record<string, string> };
 
 /**

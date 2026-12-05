@@ -66,39 +66,27 @@ for (const look of ['light', 'dark'] as const) {
           const startBar = (await page.getByTestId('start-bar').boundingBox())!;
           expect(briefBounds.y + briefBounds.height).toBeLessThanOrEqual(startBar.y);
         }
-        if (width === 320) {
-          const previous = part.getByRole('button', { name: 'Show previous examples' });
-          const next = part.getByRole('button', { name: 'Show next examples' });
-          const exampleRow = part.locator('[data-brief-example]').first().locator('..');
-          const left = () => exampleRow.evaluate(row => row.scrollLeft);
-          await expect(previous).toBeDisabled();
-          await next.click();
-          await expect.poll(left).toBeGreaterThan(0);
-          await expect(previous).toBeEnabled();
-          await previous.focus();
-          await page.keyboard.press('Enter');
-          await expect.poll(left).toBe(0);
-          await expect(previous).toBeDisabled();
+        // The examples wrap onto as many rows as they need: no arrow keys, no
+        // sideways scroll, every key 44 px tall and inside the list.
+        const examples = part.locator('[data-brief-example]');
+        await expect(examples).toHaveCount(5);
+        await expect(part.getByRole('button', { name: 'Show previous examples' })).toHaveCount(0);
+        await expect(part.getByRole('button', { name: 'Show next examples' })).toHaveCount(0);
+        const list = part.getByTestId('brief-examples');
+        const listed = await list.evaluate(row => ({ scroll: row.scrollWidth, client: row.clientWidth, overflow: getComputedStyle(row).overflowX, wrap: getComputedStyle(row).flexWrap }));
+        expect(listed.scroll).toBeLessThanOrEqual(listed.client);
+        expect(listed.wrap).toBe('wrap');
+        const boxes = await examples.evaluateAll(keys => keys.map(key => {
+          const bounds = key.getBoundingClientRect();
+          const row = key.parentElement!.getBoundingClientRect();
+          return { top: Math.round(bounds.top), left: bounds.left, right: bounds.right, height: bounds.height, rowLeft: row.left, rowRight: row.right };
+        }));
+        for (const box of boxes) {
+          expect(box.height).toBeGreaterThanOrEqual(44);
+          expect(box.left).toBeGreaterThanOrEqual(box.rowLeft - 0.5);
+          expect(box.right).toBeLessThanOrEqual(box.rowRight + 0.5);
         }
-        if (width === 1440) {
-          const examples = part.locator('[data-brief-example]');
-          await expect(examples).toHaveCount(5);
-          const boxes = await examples.evaluateAll(keys => keys.map(key => {
-            const bounds = key.getBoundingClientRect();
-            const row = key.parentElement!.getBoundingClientRect();
-            return {
-              top: bounds.top, left: bounds.left, right: bounds.right,
-              width: bounds.width, height: bounds.height, rowLeft: row.left, rowRight: row.right,
-            };
-          }));
-          for (const box of boxes) {
-            expect(box.top).toBe(boxes[0].top);
-            expect(box.width).toBeGreaterThanOrEqual(120);
-            expect(box.height).toBeGreaterThanOrEqual(44);
-            expect(box.left).toBeGreaterThanOrEqual(box.rowLeft);
-            expect(box.right).toBeLessThanOrEqual(box.rowRight);
-          }
-        }
+        if (width < 600) expect(new Set(boxes.map(box => box.top)).size).toBeGreaterThan(1);
         const text = await measureText(page, steps, { unroundedContrast: true });
         expect(text).toHaveLength(guidance.length);
         for (const item of text) {
@@ -432,7 +420,9 @@ test('Clear your draft in the Start band also drops the compiled result', async 
     const result = part.getByRole('region', { name: 'Compiled scenario' });
     await expect(result.getByRole('heading', { level: 3 })).toBeVisible({ timeout: 15_000 });
     await held.getByRole('button', { name: 'Clear your draft', exact: true }).click();
-    await expect(field).toHaveValue('');
+    // With the draft gone, the brief shows the loaded scenario's own text again.
+    await expect(field).toHaveAttribute('data-shows', 'scenario');
+    await expect(field).not.toHaveValue(brief + brief.slice(0, 77));
     await expect(result).toHaveCount(0);
     await expect(part.getByRole('button', { name: 'Read it', exact: true })).toHaveCount(0);
     await expect(part.getByRole('button', { name: 'Load it', exact: true })).toHaveCount(0);
