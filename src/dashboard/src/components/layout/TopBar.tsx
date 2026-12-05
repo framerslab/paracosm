@@ -108,12 +108,20 @@ export function TopBar({
     header.current?.update({ current: activeTab });
   }, [activeTab]);
 
+  // The row shows Chat only where the scenario has character chat: the
+  // header reads `showChat` again when the scenario's policy changes.
+  const chat = scenario.policies.characterChat;
+  useLayoutEffect(() => {
+    header.current?.update({});
+  }, [chat]);
+
   // The header says when its GitHub key takes a press; the dashboard counts
   // it under the visitor's analytics choices.
   useEffect(() => {
     const onGithub = () => sendEvent('github_open', { from: 'header' });
-    // About leaves the dashboard for the site's About page, as its tab in
-    // MORE does: the press counts as that change of section.
+    // About leaves the dashboard for the site's About page, from the row or
+    // from MORE's menu where the row has folded it: the press counts as that
+    // change of section.
     const onSection = (event: Event) => {
       if ((event as CustomEvent<{ id?: string }>).detail?.id === 'about') sendEvent('tab_change', { to: 'about' });
     };

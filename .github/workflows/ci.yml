@@ -186,6 +186,24 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # Every state Watch and Reports take from the document's start, in a
+      # fresh browser, after a replay and after a launch the server no longer
+      # holds: nothing of another run paints before the current state.
+      - name: Watch and Reports first paint end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/watch-reports-first-paint.spec.ts --project=chromium-desktop
+
+      # Chromium's frames from navigation through settlement, and the
+      # final pages from the fresh, previously used, and replay cases.
+      - name: Upload the Watch and Reports first paint pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: watch-first-paint-pictures
+          path: test-pictures/watch-first-paint/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Toolbox log key and share link end-to-end test
         run: npx playwright test tests-e2e/specs/toolbox-log-and-share-link.spec.ts --project=chromium-desktop
 

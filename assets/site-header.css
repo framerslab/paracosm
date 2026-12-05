@@ -22,6 +22,13 @@
   --sh-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
   --sh-sans: 'Inter', system-ui, -apple-system, sans-serif;
   --sh-mono: 'JetBrains Mono', 'SF Mono', Menlo, monospace;
+  /* The mark's one draw on the home page: a spoke's draw, a dot's settle,
+     the wait before the first dot and the step from one spoke or dot to the
+     next. The last dot settles 850 ms after the page's first paint. */
+  --sh-draw: 380ms;
+  --sh-settle: 420ms;
+  --sh-dot-wait: 180ms;
+  --sh-step: 50ms;
 }
 html.light {
   --sh-ground: #f0e6d2;
@@ -150,27 +157,61 @@ html.light {
 .sh-dot-rust { fill: var(--sh-mark-rust); }
 .sh-dot-teal { fill: var(--sh-mark-teal); }
 
-/* The mark breathes for under 5 seconds after load and while it is pointed at or focused. */
+/* The mark breathes for under 5 seconds after load, on every page but the
+   home page, and while it is pointed at or focused. The spokes breathe as
+   one group, so a spoke's own animation is the home page's draw alone. */
 @keyframes sh-hub-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
-@keyframes sh-spoke-breathe { 0%, 100% { opacity: 0.5; } 50% { opacity: 0.3; } }
+@keyframes sh-spoke-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
 @keyframes sh-glow-breathe { 0%, 100% { opacity: 0.08; } 50% { opacity: 0.2; } }
 .sh-bar[data-breathe] .sh-hub { animation: sh-hub-breathe 2.2s ease-in-out 2; }
-.sh-bar[data-breathe] .sh-spoke { animation: sh-spoke-breathe 2.2s ease-in-out 2; }
+.sh-bar[data-breathe] .sh-orbit { animation: sh-spoke-breathe 2.2s ease-in-out 2; }
 .sh-bar[data-breathe] .sh-glow { animation: sh-glow-breathe 2.2s ease-in-out 2; }
 .sh-home:hover .sh-hub,
 .sh-home:focus-visible .sh-hub { animation: sh-hub-breathe 2.2s ease-in-out infinite; }
-.sh-home:hover .sh-spoke,
-.sh-home:focus-visible .sh-spoke { animation: sh-spoke-breathe 2.2s ease-in-out infinite; }
+.sh-home:hover .sh-orbit,
+.sh-home:focus-visible .sh-orbit { animation: sh-spoke-breathe 2.2s ease-in-out infinite; }
 .sh-home:hover .sh-glow,
 .sh-home:focus-visible .sh-glow { animation: sh-glow-breathe 2.2s ease-in-out infinite; }
+
+/* On the home page the mark draws once as the page loads, then rests: each
+   spoke draws from the hub to its dot, one after another, each dot grows out
+   from the hub along its spoke and settles in its place, and the lines
+   between the dots fade in last. Each animation runs once and holds its
+   first frame through its wait, so nothing shows before it is drawn. Once
+   the draw is over the header marks itself drawn (assets/site-header.js),
+   so a mark the row hides and shows again stays at rest. The landing page's
+   nameplate mark draws with it (assets/landing.css). */
+@keyframes sh-spoke-draw {
+  from { stroke-dasharray: 22; stroke-dashoffset: 22; }
+  to { stroke-dasharray: 22; stroke-dashoffset: 0; }
+}
+@keyframes sh-dot-settle { from { transform: scale(0); } to { transform: scale(1); } }
+@keyframes sh-cross-in { from { opacity: 0; } }
+.sh-bar[data-page="landing"]:not([data-drawn]) .sh-spoke { animation: sh-spoke-draw var(--sh-draw) cubic-bezier(0.3, 0, 0.2, 1) backwards; }
+.sh-bar[data-page="landing"]:not([data-drawn]) .sh-dot {
+  /* The hub, in the mark's own units. */
+  transform-origin: 32px 32px;
+  animation: sh-dot-settle var(--sh-settle) cubic-bezier(0.2, 0.8, 0.2, 1) var(--sh-dot-wait) backwards;
+}
+.sh-bar[data-page="landing"]:not([data-drawn]) .sh-cross { animation: sh-cross-in var(--sh-settle) ease-out calc(var(--sh-draw) + var(--sh-step)) backwards; }
+.sh-bar[data-page="landing"]:not([data-drawn]) .sh-spoke:nth-child(2) { animation-delay: var(--sh-step); }
+.sh-bar[data-page="landing"]:not([data-drawn]) .sh-spoke:nth-child(3) { animation-delay: calc(var(--sh-step) * 2); }
+.sh-bar[data-page="landing"]:not([data-drawn]) .sh-spoke:nth-child(4) { animation-delay: calc(var(--sh-step) * 3); }
+.sh-bar[data-page="landing"]:not([data-drawn]) .sh-spoke:nth-child(5) { animation-delay: calc(var(--sh-step) * 4); }
+.sh-bar[data-page="landing"]:not([data-drawn]) .sh-spoke:nth-child(6) { animation-delay: calc(var(--sh-step) * 5); }
+.sh-bar[data-page="landing"]:not([data-drawn]) .sh-dot:nth-child(2) { animation-delay: calc(var(--sh-dot-wait) + var(--sh-step)); }
+.sh-bar[data-page="landing"]:not([data-drawn]) .sh-dot:nth-child(3) { animation-delay: calc(var(--sh-dot-wait) + var(--sh-step) * 2); }
+.sh-bar[data-page="landing"]:not([data-drawn]) .sh-dot:nth-child(4) { animation-delay: calc(var(--sh-dot-wait) + var(--sh-step) * 3); }
+.sh-bar[data-page="landing"]:not([data-drawn]) .sh-dot:nth-child(5) { animation-delay: calc(var(--sh-dot-wait) + var(--sh-step) * 4); }
+.sh-bar[data-page="landing"]:not([data-drawn]) .sh-dot:nth-child(6) { animation-delay: calc(var(--sh-dot-wait) + var(--sh-step) * 5); }
 @media (prefers-reduced-motion: reduce) {
   .sh-bar .sh-mark * { animation: none !important; }
 }
 
-/* Run, Watch, Reports and More take the row's free
-   width, so what follows it stands at the right. From 600 px, where the
-   logotype stands beside the mark, the group starts one step of the spacing
-   scale further from it (16 px for the row's 8 px). */
+/* The keys and More take the row's free width, so what follows them stands
+   at the right. From 600 px, where the logotype stands beside the mark, the
+   group starts one step of the spacing scale further from it (16 px for the
+   row's 8 px). */
 .sh-nav {
   display: flex;
   align-items: center;
@@ -223,25 +264,34 @@ html.light {
   transform: rotate(45deg);
 }
 .sh-more[aria-expanded="true"] .sh-caret { margin-top: 4px; transform: rotate(225deg); }
+/* More's menu icon: three lines, a cross while the menu is open. Under
+   600 px it stands for the word More and names the key Menu. */
+.sh-menu-glyph { display: none; flex-shrink: 0; width: 22px; height: 22px; fill: none; stroke: currentColor; }
+.sh-menu-glyph path { transform-origin: 12px 12px; }
+.sh-more[aria-expanded="true"] .sh-menu-top { transform: rotate(45deg) translateY(5px); }
+.sh-more[aria-expanded="true"] .sh-menu-mid { opacity: 0; }
+.sh-more[aria-expanded="true"] .sh-menu-low { transform: rotate(-45deg) translateY(-5px); }
+
+/* What the fold hides where the row does not fit (assets/site-header.js),
+   and the Chat key of a scenario with no character chat. */
+.sh-bar [data-folded],
+.sh-bar .sh-key[data-off] { display: none; }
 
 .sh-slot { display: contents; }
 
-/* The GitHub key keeps its mark alone on narrow rows. */
+/* The GitHub key: the mark alone, named Paracosm on GitHub. */
 .sh-github {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-width: 44px;
+  width: 44px;
   height: 44px;
-  padding: 0 12px;
+  padding: 0;
   border: 1px solid var(--sh-edge);
   border-radius: 4px;
   background: transparent;
   color: var(--sh-ink);
-  white-space: nowrap;
 }
-.sh-bar .sh-github { font: 600 15px/1 var(--sh-sans); }
 .sh-github:hover { border-color: var(--sh-ink); }
 .sh-github:active { transform: translateY(1px); }
 .sh-github-mark { display: block; width: 18px; height: 18px; flex-shrink: 0; fill: currentColor; }
@@ -273,19 +323,37 @@ html.light .sh-moon { display: block; }
   font: 400 15px/1.4 var(--sh-sans);
 }
 
-@media (max-width: 767.98px) {
-  .sh-github { padding-inline: 0; }
-  .sh-github-word { display: none; }
-}
+/* Estimates for the first paint, before the header measures the row.
+   A key is 16 px of padding and 10 px
+   a letter (15 px JetBrains Mono, a 9 px advance, 1 px letter spacing), the
+   keys stand 6 px apart, More is 68 px, and the row's other parts take
+   256 px from 600 px: the mark and logotype 136, the two gaps beside the
+   keys 24, the GitHub mark and the look switch 44 each with 8 between them.
+   So the row holds Run, Watch and Reports in 540 px, and with each key
+   after them 622, 774, 836, 928, 990, 1,042 and 1,114 px. The row is the
+   window less 48 px of side padding, and each key shows from a width that
+   leaves 24 px or more to spare, for a scrollbar that takes its width from
+   the page. Once measured, data-folded controls which keys the row holds. */
+@media (max-width: 1189.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="about"] { display: none; } }
+@media (max-width: 1115.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="faq"] { display: none; } }
+@media (max-width: 1063.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="docs"] { display: none; } }
+@media (max-width: 999.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="library"] { display: none; } }
+@media (max-width: 909.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="chat"] { display: none; } }
+@media (max-width: 849.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="viz"] { display: none; } }
+@media (max-width: 699.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="studio"] { display: none; } }
 
-/* Keep the frame's side padding and each 44 px target on one row. */
+/* Keep the frame's side padding and each 44 px target on one row. On a
+   phone More is the menu icon. */
 @media (max-width: 599.98px) {
   .sh-row, .sh-keys { gap: 4px; }
   .sh-nav { flex: 1 1 auto; min-width: 0; }
   .sh-keys { min-width: 0; }
   .sh-key { padding-inline: 0; }
   .sh-bar .sh-key { letter-spacing: 0; }
+  .sh-more .sh-label,
   .sh-more .sh-caret { display: none; }
+  .sh-more .sh-menu-glyph { display: block; }
+  .sh-more[aria-current="page"] { box-shadow: inset 0 -2px var(--sh-accent); }
 }
 @media (max-width: 479.98px) {
   .sh-bar .sh-key {
@@ -305,13 +373,6 @@ html.light .sh-moon { display: block; }
 @media (min-width: 380px) and (max-width: 439.98px) {
   .sh-row:has(#run-actions-key) .sh-home { display: none; }
 }
-
-/* Keep the one-row fallback for enlarged text. */
-.sh-bar:not([data-fold="0"]) .sh-wordmark { display: none; }
-.sh-bar:is([data-fold="2"], [data-fold="3"], [data-fold="4"], [data-fold="5"]) .sh-github-word { display: none; }
-.sh-bar:is([data-fold="3"], [data-fold="4"], [data-fold="5"]) .sh-key[data-tab="reports"] { display: none; }
-.sh-bar:is([data-fold="4"], [data-fold="5"]) .sh-key[data-tab="sim"] { display: none; }
-.sh-bar[data-fold="5"] .sh-look { display: none; }
 
 /* Past the last fold the keys scroll in one row behind previous and next keys. */
 .sh-arrow {
@@ -366,6 +427,13 @@ html.light .sh-moon { display: block; }
 }
 @keyframes sh-menu-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .sh-menu { animation: none; } }
+/* A group of the menu: its name in the menu's own type, over its rows. */
+.sh-group { padding-top: 4px; }
+.sh-group-name {
+  padding: 8px 16px 0;
+  font: 600 15px/1.4 var(--sh-sans);
+  color: var(--sh-ink);
+}
 .sh-item {
   display: block;
   width: 100%;

@@ -85,7 +85,7 @@ const consent = (page: Page) => page.getByRole('region', { name: 'Analytics choi
 /** Opens How it works from More. */
 async function pressHelp(page: Page): Promise<void> {
   await moreKey(page).click();
-  await page.getByRole('menu', { name: 'Sections', exact: true }).getByRole('menuitem', { name: 'How it works', exact: true }).click();
+  await page.getByRole('menu', { name: 'Sections', exact: true }).getByRole('menuitem', { name: /^How it works / }).click();
 }
 
 function gate() {
@@ -210,26 +210,47 @@ test('pair, help and frame count each changed selection once', async ({ browser 
       tab('quickstart'), view('from_tab'), tab('reports'),
     ];
     await assertEvents(expected);
-    await moreKey(page).focus();
-    await moreKey(page).press('Enter');
-    await page.getByRole('menuitem', { name: /^Studio / }).press('Enter');
+    // At 1,440 px the row holds Studio's key: a press by keyboard counts as a press does.
+    const row = page.getByRole('navigation', { name: 'Sections', exact: true });
+    await row.getByRole('link', { name: 'Studio', exact: true }).press('Enter');
     expected.push(tab('studio'));
-    for (const section of ['viz', 'chat', 'library', 'settings'] as const) {
+    for (const section of ['viz', 'chat', 'library'] as const) {
       await openTab(page, section);
       expected.push(tab(section));
     }
-    await moreKey(page).click();
-    const menu = page.getByRole('menu', { name: 'Sections', exact: true });
-    const docs = menu.getByRole('menuitem').filter({ has: page.getByText('Docs', { exact: true }) });
+    // Settings stands in More's menu at every width.
+    await moreKey(page).focus();
+    await moreKey(page).press('Enter');
+    await page.getByRole('menu', { name: 'Sections', exact: true }).getByRole('menuitem', { name: /^Settings / }).press('Enter');
+    expected.push(tab('settings'));
+    // Docs is a link to another page, which counts nothing.
+    const docs = row.getByRole('link', { name: 'Docs', exact: true });
     const popup = context.waitForEvent('page');
     await docs.click({ modifiers: ['Control'] });
     await (await popup).close();
     await assertEvents(expected);
-    // About in MORE's menu opens the site's About page.
+    // About's key opens the site's About page.
     await openTab(page, 'about');
     await expect(page).toHaveURL(url => url.pathname === '/about');
     await expect(page.getByRole('heading', { level: 1, name: 'About Paracosm', exact: true })).toBeVisible();
     await assertEvents([...expected, tab('about')]);
+  } finally {
+    await context.close();
+  }
+});
+
+test('Enter on Studio in the phone Menu records one tab change', async ({ browser }) => {
+  const { context, page, assertEvents } = await open(browser, SERVERS.demo, { viewport: { width: 390, height: 844 } });
+  try {
+    await page.goto('/sim');
+    await expect(startKey(page)).toBeEnabled();
+    await assertEvents([view('direct')]);
+    const menuKey = moreKey(page);
+    await expect(menuKey).toHaveAccessibleName('Menu');
+    await menuKey.press('Enter');
+    await page.getByRole('menu', { name: 'Sections', exact: true }).getByRole('menuitem', { name: /^Studio / }).press('Enter');
+    await expect(page).toHaveURL(url => url.searchParams.get('tab') === 'studio');
+    await assertEvents([view('direct'), tab('studio')]);
   } finally {
     await context.close();
   }

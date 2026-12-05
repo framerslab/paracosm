@@ -1,13 +1,11 @@
 import type { ReactNode } from 'react';
 import { Fragment, useRef, useEffect, useState, useMemo, useCallback } from 'react';
-import type { GameState, LeaderInfo } from '../../hooks/useGameState';
+import type { GameState } from '../../hooks/useGameState';
 import type { RunFacts } from '../../hooks/useSSE';
 import type { RunPlayhead } from '../../hooks/useRunPlayhead';
 import { RunPlayBar } from './RunPlayBar';
 import { useScenarioContext } from '../../App';
 import { sendEvent } from '../../analytics/send';
-import { leaderUnit } from '../../hooks/useScenarioLabels.helpers';
-import { readActiveRunActors } from '../../hooks/useLastLaunchConfig';
 import { DigitalTwinPanel } from '../digital-twin/DigitalTwinPanel';
 import { DigitalTwinProgress } from '../digital-twin/DigitalTwinProgress';
 import type { RunArtifact } from '../../../../engine/schema/index.js';
@@ -32,6 +30,8 @@ import { useRecordedHeaderMetrics } from '../../hooks/useScenario';
 import { PairFigures } from './PairFigures';
 import { figureValue, pairFigureRows } from './pair-figures';
 import { EmptyTab } from '../layout/EmptyTab';
+import { TabLoading } from '../layout/lazyTab';
+import { runTabStart } from '../layout/runTabStart';
 import { useOnline } from '../quickstart/first-screen/useOnline';
 import { SimLayoutToggle, type SimLayout } from './SimLayoutToggle';
 import { ConstellationView } from './ConstellationView';
@@ -51,6 +51,14 @@ interface SimViewProps {
   onOpenReport: () => void;
   watchRun?: boolean;
   sseStatus?: string;
+  /** The page has read what run its source holds (useSSE's `feedRead`).
+   *  Until then, with no run of the page's own to draw, Watch draws its
+   *  loading shapes: neither leader cards nor the empty state. */
+  feedRead: boolean;
+  /** The page is retrying its scenario request. */
+  scenarioRetrying?: boolean;
+  /** The feed identified a run and reported its starting phase. */
+  runStarting?: boolean;
   openReportTurn?: (href: string) => void;
   verdict?: Record<string, unknown> | null;
   /** Names the run the page shows. What the verdict's export key said
@@ -93,7 +101,7 @@ interface SimViewProps {
 // turn-aligned grid groups events by turn across both leaders so the
 // per-leader column is no longer a meaningful unit.
 
-export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pair, runFacts, readerStopped, onOpenReport, watchRun = false, sseStatus, openReportTurn, verdict, shownRun, retryColony, launching = false, interventionArtifact, interventionRunning, interventionState = state, interventionUsage = false, onInterventionDismiss }: SimViewProps) {
+export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pair, runFacts, readerStopped, onOpenReport, watchRun = false, sseStatus, feedRead, scenarioRetrying, runStarting, openReportTurn, verdict, shownRun, retryColony, launching = false, interventionArtifact, interventionRunning, interventionState = state, interventionUsage = false, onInterventionDismiss }: SimViewProps) {
   const scenario = useScenarioContext();
   // Digital-twin short-circuit: when the dashboard receives an artifact
   // produced by simulateIntervention (subject + intervention populated),
@@ -162,37 +170,6 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   const hasEvents = Object.values(state.actors).some(s => s.events.length > 0);
   const showLoading = state.isRunning && !hasEvents;
 
-  // Fallback leader info for the live header. Two-step chain:
-  //   1. Scenario presets (Mars Genesis / Lunar / etc. ship leaders).
-  //   2. The actors of the most recently launched run, persisted to
-  //      localStorage at /setup time so compiled scenarios (which
-  //      ship no presets) still surface names through the SSE
-  //      connect-and-replay window.
-  // ActorBar's `leader={sideA?.leader || presetLeaderA}` chain still
-  // wins on the SSE-populated value once status:parallel lands.
-  const defaultPreset = scenario.presets.find(p => p.id === 'default');
-  const presetLeaders = defaultPreset?.leaders ?? defaultPreset?.actors;
-  const persistedActors = useMemo(() => {
-    if (typeof window === 'undefined') return null;
-    return readActiveRunActors(window.localStorage);
-  }, []);
-  // Coerce both shapes (preset entry, persisted-actor entry) into a
-  // single loose record so the `unit` / `instructions` field reads
-  // don't TS-error on the structural union. Preset entries don't carry
-  // `unit`; the default is named for the scenario's settlement.
-  const fallbackA = (presetLeaders?.[0] ?? persistedActors?.[0]) as
-    | { name?: string; archetype?: string; unit?: string; hexaco?: unknown; instructions?: string }
-    | undefined;
-  const fallbackB = (presetLeaders?.[1] ?? persistedActors?.[1]) as
-    | { name?: string; archetype?: string; unit?: string; hexaco?: unknown; instructions?: string }
-    | undefined;
-  const presetLeaderA: LeaderInfo | null = fallbackA?.name
-    ? { name: fallbackA.name, archetype: fallbackA.archetype ?? '', unit: fallbackA.unit ?? leaderUnit(scenario, 0), hexaco: (fallbackA.hexaco ?? {}) as LeaderInfo['hexaco'], instructions: fallbackA.instructions ?? '', quote: '' }
-    : null;
-  const presetLeaderB: LeaderInfo | null = fallbackB?.name
-    ? { name: fallbackB.name, archetype: fallbackB.archetype ?? '', unit: fallbackB.unit ?? leaderUnit(scenario, 1), hexaco: (fallbackB.hexaco ?? {}) as LeaderInfo['hexaco'], instructions: fallbackB.instructions ?? '', quote: '' }
-    : null;
-
   const [place, setPlace] = useState(() => typeof window === 'undefined' ? 0 : watchPlaceFromHref(window.location.href));
   const selectPlace = (next: number) => {
     setPlace(next);
@@ -255,11 +232,30 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
 
   const online = useOnline();
   const replayRequested = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('replay');
-  if (!state.isRunning && !state.isComplete && !hasEvents && !launching && !watchRun && !replayRequested && (sseStatus === 'connected' || !online)) {
-    return <EmptyTab kind="watch" />;
+  // Before the page has read its source, a page with no run of its own to
+  // draw shows the loading shapes. The page below drew the two leader cards
+  // then, named from the scenario's preset or from the last launch this
+  // browser stored, a run the feed may not hold.
+  const hasRoster = state.actorIds.length > 0;
+  if (launching && !hasRoster && !state.isComplete) {
+    return (
+      <div className={styles.centerState} role="status" aria-live="polite">
+        <span className={`spinner ${styles.centerStateSpinnerLarge}`} aria-hidden="true" />
+        <div className={styles.centerStateHeadingAmber}>Launching Simulation...</div>
+        <div className={styles.centerStateCopy}>
+          Initializing the Event Director, departments, and agent personalities. First events will appear shortly.
+        </div>
+      </div>
+    );
   }
 
-  const columnsVisible = state.isRunning || state.isComplete || hasEvents || sseStatus === 'connected';
+  const start = runTabStart({ runDrawn: hasRoster || state.isComplete, feedRead, online });
+  if (start === 'loading' || runStarting && !hasRoster) {
+    return <TabLoading tab="SimView" scenarioRetrying={scenarioRetrying} />;
+  }
+  if (start === 'empty' && !replayRequested) return <EmptyTab kind="watch" />;
+
+  const columnsVisible = hasRoster;
 
   const verdictPanel = !pair && state.isComplete && verdict?.winner
     ? <VerdictPanel key="verdict" verdict={verdict} shownRun={shownRun} />
@@ -392,7 +388,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
           crisisText={crisisText}
           toolRegistry={toolRegistry}
         />
-      ) : (
+      ) : hasRoster && (
         <>
           {/* Shared leaders row. Winner/tie/second chip on each card
               surfaces the verdict even before the user scrolls down to
@@ -400,7 +396,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
           <div className={`leaders-row ${styles.leadersRow}`}>
             <ActorBar
               actorIndex={0}
-              leader={sideA?.leader || presetLeaderA}
+              leader={sideA?.leader ?? null}
               popHistory={sideA?.popHistory || []}
               moraleHistory={sideA?.moraleHistory || []}
               verdictPlacement={verdictPlacementFor('A')}
@@ -410,7 +406,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
             />
             <ActorBar
               actorIndex={1}
-              leader={sideB?.leader || presetLeaderB}
+              leader={sideB?.leader ?? null}
               popHistory={sideB?.popHistory || []}
               moraleHistory={sideB?.moraleHistory || []}
               verdictPlacement={verdictPlacementFor('B')}
@@ -464,17 +460,6 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
           <div className={styles.centerStateHeading}>Simulation starting...</div>
           <div className={styles.centerStateCopy}>
             The Event Director is reading simulation state and generating the first event. Departments will analyze and forge tools once it arrives.
-          </div>
-        </div>
-      )}
-
-      {/* Launching state: user clicked Run, waiting for first events */}
-      {!watchRun && launching && !hasEvents && !state.isRunning && (
-        <div className={styles.centerState} role="status" aria-live="polite">
-          <span className={`spinner ${styles.centerStateSpinnerLarge}`} aria-hidden="true" />
-          <div className={styles.centerStateHeadingAmber}>Launching Simulation...</div>
-          <div className={styles.centerStateCopy}>
-            Initializing the Event Director, departments, and agent personalities. First events will appear shortly.
           </div>
         </div>
       )}

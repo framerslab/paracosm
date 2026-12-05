@@ -292,6 +292,8 @@ function AppContent() {
   // A loaded file has neither key, and its finish is its own.
   const shownRunComplete = sse.isComplete && sse.finishRunKey === sse.runKey;
   const gameState = useGameState(sse.events, shownRunComplete, sse.results);
+  const runStarting = sse.runKey !== null && !shownRunComplete &&
+    sse.events.some(event => event.type === 'status' && event.data?.phase === 'starting');
   // Names the run the page shows, the same saved file loaded twice as two
   // runs. The Chat tab's threads start afresh for each run, and the
   // verdict's export key drops what it said about the run before.
@@ -314,6 +316,7 @@ function AppContent() {
   useForgeToasts({
     events: sse.events,
     replayDone: sse.replayDone,
+    liveEventStart: sse.liveEventStart,
   });
 
   const citationRegistry = useCitationRegistry(gameState);
@@ -1551,6 +1554,9 @@ function AppContent() {
                     retryColony={sse.runKey !== null || replaySessionId !== null ? sse.reconnect : undefined}
                     state={gameState}
                     sseStatus={sse.status}
+                    feedRead={sse.feedRead}
+                    scenarioRetrying={scenarioFailed}
+                    runStarting={runStarting}
                     openReportTurn={openReportTurn}
                     playhead={playhead}
                     pairTurns={pairTurns}
@@ -1626,7 +1632,8 @@ function AppContent() {
                     ...gameState, cost: { totalTokens: 0, totalCostUSD: 0, llmCalls: 0 }, costByActor: {},
                   }} verdict={ownVerdict ?? sse.verdict} shownRun={shownRun} runFacts={sse.runFacts}
                     replay={replaySessionId} onSave={handleSave} onWatch={pairReturn ? seePairVerdict : undefined}
-                    provenance={sse.provenance} reportSections={scenario.ui.reportSections} />
+                    provenance={sse.provenance} reportSections={scenario.ui.reportSections} feedRead={sse.feedRead}
+                    scenarioRetrying={scenarioFailed} runStarting={runStarting} />
                 </section>
               )}
 

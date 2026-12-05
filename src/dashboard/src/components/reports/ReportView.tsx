@@ -42,6 +42,9 @@ import { useMediaQuery } from '../viz/grid/useMediaQuery';
 import { collectMetricSeries, collectMetricSeriesCohort, collectRunStripData } from './reports-shared';
 import { getActorColorVar } from '../../hooks/useGameState';
 import { EmptyTab } from '../layout/EmptyTab';
+import { TabLoading } from '../layout/lazyTab';
+import { runTabStart } from '../layout/runTabStart';
+import { useOnline } from '../quickstart/first-screen/useOnline';
 import styles from './ReportView.module.scss';
 import { emitLaunched } from '../../scenario-sync';
 
@@ -78,6 +81,14 @@ interface ReportViewProps {
   provenance?: RunProvenance | null;
   onWatch?: () => void;
   reportSections: Array<'crisis' | 'departments' | 'decision' | 'outcome' | 'quotes' | 'causality'>;
+  /** The page has read what run its source holds (useSSE's `feedRead`).
+   *  Until then, with no run to report, Reports draws its loading shapes
+   *  rather than its empty state. */
+  feedRead: boolean;
+  /** The page is retrying its scenario request. */
+  scenarioRetrying?: boolean;
+  /** The feed identified a run and reported its starting phase. */
+  runStarting?: boolean;
 }
 
 interface EventBlock {
@@ -218,7 +229,7 @@ function buildSideTurnMap(
   return map;
 }
 
-export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave, onWatch, provenance, reportSections }: ReportViewProps) {
+export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave, onWatch, provenance, reportSections, feedRead, scenarioRetrying, runStarting }: ReportViewProps) {
   const desktop = useMediaQuery('(width >= 1024px)');
   const [selectedTurn, setSelectedTurn] = useState<number | null>(null);
   const focusedTurn = useRef<string | null>(null);
@@ -496,6 +507,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
       scrollRef.current.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
     }
   }, [state.isRunning, turns.length]);
+  const online = useOnline();
 
   if (!(sideA?.events.length ?? 0) && !(sideB?.events.length ?? 0)) {
     // Differentiate "never ran" from "currently running, no events
@@ -504,7 +516,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
     // the static "Run a simulation first" copy in that window read as
     // "the run isn't happening" even though it was. Mirror SimView's
     // launching/connecting language and surface a spinner.
-    if (state.isRunning) {
+    if (state.isRunning || runStarting) {
       return (
         <div className={styles.empty}>
           <div className={`${styles.emptyMsg} ${styles.emptyMsgRunning ?? ''}`} role="status" aria-live="polite">
@@ -514,6 +526,9 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
         </div>
       );
     }
+    // Before the page has read its source it does not know whether a run
+    // is on its way: the empty state drawn then was replaced by the run.
+    if (runTabStart({ runDrawn: false, feedRead, online }) === 'loading') return <TabLoading tab="ReportView" scenarioRetrying={scenarioRetrying} />;
     return <EmptyTab kind="reports" />;
   }
 
