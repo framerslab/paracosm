@@ -302,9 +302,7 @@ export interface ScenarioPickerProps {
   onWrite?: () => void;
   /**
    * Told the scenario on screen as the brief section shows it: its name as
-   * this dropdown shows it, and its own text, the prompt under the control.
-   * Told again when either changes: a rename, or the list's answer bringing a
-   * compiled scenario's brief.
+   * this dropdown shows it, its own text, and whether the picker can open.
    */
   onLoaded?: (loaded: LoadedScenario) => void;
   /** Told the chosen scenario's name once the server has switched to it, before the page loads again. */
@@ -330,6 +328,10 @@ export function ScenarioPicker({ headingClassName, locked = false, onWrite, onLo
   const listbox = useRef<HTMLDivElement>(null);
   const readKey = useRef<HTMLButtonElement>(null);
   const restoreReadFocus = useRef(false);
+  const latestOnChosen = useRef(onChosen);
+  useLayoutEffect(() => {
+    latestOnChosen.current = onChosen;
+  }, [onChosen]);
   useLayoutEffect(() => {
     if (!reading && restoreReadFocus.current) {
       restoreReadFocus.current = false;
@@ -436,7 +438,8 @@ export function ScenarioPicker({ headingClassName, locked = false, onWrite, onLo
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       markScenarioSwitched();
-      onChosen?.(nameOf(row));
+      // The brief can still be edited while the switch request is pending.
+      latestOnChosen.current?.(nameOf(row));
       try { sessionStorage.setItem(FOCUS_HEADING_KEY, '1'); } catch { /* private mode: the name keeps its place in the order */ }
       window.location.reload();
     } catch {
@@ -502,8 +505,8 @@ export function ScenarioPicker({ headingClassName, locked = false, onWrite, onLo
   const fictionNote = textOf(labels.fictionNote);
   const loadedText = prompt?.text ?? null;
   useEffect(() => {
-    onLoaded?.({ name, text: loadedText });
-  }, [onLoaded, name, loadedText]);
+    onLoaded?.({ name, text: loadedText, canChoose });
+  }, [onLoaded, name, loadedText, canChoose]);
   const mine = onScreen !== undefined && isYours(onScreen);
   const chooses = choices !== 'one';
   const keyName = scenarioKeySpoken(name);

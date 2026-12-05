@@ -75,13 +75,15 @@ import {
 } from './launchFailure';
 import { BrokenLinkMark, WarningGlyph } from './marks';
 import { useOnline } from './useOnline';
-import { noFreeRunLeft, useServerFacts, type ServerFacts, type SessionRow } from './useServerFacts';
+import { noFreeRunLeft, useServerFacts, type RateLimitState, type ServerFacts, type SessionRow } from './useServerFacts';
 import {
   ADD_KEY_IN_SETTINGS,
   CLEAR_DRAFT,
   GO_TO_DRAFT,
   COULD_NOT_REACH,
   CHECKING_FREE_RUNS,
+  NOTICE_COUNT_LOADING,
+  NOTICE_COUNT_UNLIMITED,
   NOTICE_COUNT_UNAVAILABLE,
   NOTICE_SERVER,
   RUN_DID_NOT_START,
@@ -337,9 +339,22 @@ function ReplayKey({ choice }: { choice: { kind: 'own' | 'team'; row: SessionRow
   );
 }
 
+/** The host's count sentence, with the reset time in the full notice. */
+function hostCountLine(rateLimit: RateLimitState, includeReset = false): string {
+  const { status, answer } = rateLimit;
+  if (status === 'loading') return NOTICE_COUNT_LOADING;
+  if (status === 'unlimited') return NOTICE_COUNT_UNLIMITED;
+  if (status !== 'ready' || !answer) return NOTICE_COUNT_UNAVAILABLE;
+  return noticeCount({
+    remaining: answer.remaining,
+    limit: answer.limit,
+    resetTime: includeReset ? formatResetTime(answer.resetAt) || undefined : undefined,
+  });
+}
+
 /**
  * The notice in the page. On the host's keys: the day's count with its reset
- * time, then what comes after, each once the count is read or could not be.
+ * time, then what comes after when there is a limit or the count is unread.
  * On the visitor's key or a self-hosted server: whose keys the run uses, and
  * the estimate where one is owed.
  */
@@ -354,17 +369,11 @@ function StartNotice({ who, launch, facts, keyProvider }: {
   );
   if (who === 'host') {
     const { rateLimit, sessions } = facts;
-    const answer = rateLimit.status === 'ready' ? rateLimit.answer : undefined;
-    const unread = rateLimit.status === 'error';
     return (
       <div className={styles.notice} data-testid="start-notice">
-        {answer && paragraph(
-          'notice-count',
-          noticeCount({ remaining: answer.remaining, limit: answer.limit, resetTime: formatResetTime(answer.resetAt) || undefined }),
-          true,
-        )}
-        {unread && paragraph('notice-count', NOTICE_COUNT_UNAVAILABLE, true)}
-        {(answer || unread) && paragraph('notice-after', noticeAfter(sessions.rows.length > 0))}
+        {paragraph('notice-count', hostCountLine(rateLimit, true), true)}
+        {(rateLimit.status === 'ready' || rateLimit.status === 'error')
+          && paragraph('notice-after', noticeAfter(sessions.rows.length > 0))}
       </div>
     );
   }
@@ -703,10 +712,7 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
   );
   const keyProvider = who === 'own' ? keyProviderName(settings) : undefined;
   // The held bar's one line: the day's count on the host's keys, as far as it is known, or whose keys the run uses.
-  const dayCount = rateLimit.status === 'ready' ? rateLimit.answer : undefined;
-  const hostSentence = dayCount ? noticeCount({ remaining: dayCount.remaining, limit: dayCount.limit })
-    : rateLimit.status === 'error' ? NOTICE_COUNT_UNAVAILABLE : null;
-  const firstSentence = !launch ? null : who === 'host' ? hostSentence : who === 'own' ? ownKeyPays(keyProvider) : NOTICE_SERVER;
+  const firstSentence = !launch ? null : who === 'host' ? hostCountLine(rateLimit) : who === 'own' ? ownKeyPays(keyProvider) : NOTICE_SERVER;
   const notice = launch ? <StartNotice who={who} launch={launch} facts={facts} keyProvider={keyProvider} /> : null;
 
   // What is wrong, said in the bar above the key: the page is offline, or the run did not start.

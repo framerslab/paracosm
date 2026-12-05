@@ -43,6 +43,8 @@ export interface LoadedScenario {
   name: string;
   /** The brief it was compiled from, else the premise its file states; null when it has neither. */
   text: string | null;
+  /** Whether the scenario picker can open another choice. */
+  canChoose: boolean;
 }
 
 interface Props {
@@ -90,8 +92,6 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
   const [pdf, setPdf] = useState<string>();
   const [linkTitle, setLinkTitle] = useState<string>();
   const [undo, setUndo] = useState<Replaced | null>(() => replacedByChoice(brief));
-  // The example the brief was filled from: it stays marked while the brief comes from it.
-  const [example, setExample] = useState<string | null>(null);
   // Asked for by Write your own and Go to your draft: the field comes into view, takes focus and is marked for a moment.
   const [asked, setAsked] = useState(0);
   const [marked, setMarked] = useState(false);
@@ -203,10 +203,6 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
   useEffect(() => {
     writeReplacedBrief(undo?.scenario ? { brief: undo.brief, link: undo.link, scenario: undo.scenario } : null);
   }, [undo]);
-  // An emptied brief comes from no example.
-  useEffect(() => {
-    if (brief === '') setExample(null);
-  }, [brief]);
 
   function choose(next: Source) {
     if (next === source || held) return;
@@ -232,7 +228,6 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
   }
   function replace(next: KeptDraft) {
     invalidate();
-    setExample(null);
     onBrief(next.brief.slice(0, MAX));
     onLink(next.link);
     setLinkTitle(next.title);
@@ -430,7 +425,7 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
         {source === 'Ready' && <div className={styles.ready}>
           <p data-testid="ready-loaded">{loaded ? readyLoaded(loaded.name) : 'Choose a ready scenario from the list at the top of the page.'}</p>
           <div className={styles.actions}>
-            <button type="button" onClick={openScenarios}>{CHOOSE_ANOTHER}</button>
+            <button type="button" disabled={!loaded?.canChoose || held} onClick={openScenarios}>{CHOOSE_ANOTHER}</button>
             <button type="button" onClick={openWrite}>Open Write</button>
           </div>
         </div>}
@@ -443,10 +438,9 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
                   // Keyboard focus can land on an example behind the sticky Start bar.
                   if (event.currentTarget.matches(':focus-visible')) event.currentTarget.scrollIntoView({ block: 'center' });
                 }}
-                aria-pressed={own && (example === each.id || brief === each.seedText)} onClick={() => {
+                aria-pressed={own && brief === each.seedText} onClick={() => {
                   keep('Replaced your brief with the example.');
                   replace({ brief: each.seedText });
-                  setExample(each.id);
                 }}>{EXAMPLES[index]}</button>)}
             </div>
             {undo && <div className={styles.actions}>

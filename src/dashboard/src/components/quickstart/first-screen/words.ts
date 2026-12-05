@@ -264,6 +264,12 @@ export function noticeCount(o: { remaining: number; limit: number; resetTime?: s
 /** The count when it could not be read. */
 export const NOTICE_COUNT_UNAVAILABLE = 'Free runs left today could not be read.';
 
+/** The count while the hosted server is still answering. */
+export const NOTICE_COUNT_LOADING = "Checking today's free-run count.";
+
+/** The notice on a host with no cap on free runs. */
+export const NOTICE_COUNT_UNLIMITED = 'You have unlimited free runs.';
+
 /** What comes after the day's free runs; the replay clause shows only while the saved-run list holds a run. */
 export const noticeAfter = (hasSavedRun: boolean): string => (hasSavedRun
   ? 'After that, replay a saved run for free, or add your own API key in Settings.'

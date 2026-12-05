@@ -237,7 +237,7 @@ function screenTest(
   });
 }
 
-/** Sets the look the next page load opens in: the last look set wins, since init scripts run in the order they were added. */
+/** Sets the look before the app draws. */
 async function useLook(page: Page, look: Look): Promise<void> {
   await page.addInitScript((l) => { window.localStorage.setItem('paracosm-theme', l); }, look);
 }
@@ -4647,6 +4647,16 @@ const selectionOf = (field: Locator): Promise<[number, number, number]> =>
     return [area.selectionStart, area.selectionEnd, area.value.length];
   });
 
+/** Use one page per look so a prior look's initialization cannot run again. */
+async function withNewPage(context: BrowserContext, run: (page: Page) => Promise<void>): Promise<void> {
+  const page = await context.newPage();
+  try {
+    await run(page);
+  } finally {
+    await page.close();
+  }
+}
+
 screenTest('Make or choose a scenario: two ready scenarios chosen in turn each fill the brief with their own words and name it, and Start runs them', async ({ page }) => {
   test.setTimeout(240_000);
   const setups = countSetups(page);
@@ -4708,10 +4718,10 @@ screenTest('Make or choose a scenario: two ready scenarios chosen in turn each f
   expect(setups(), 'choosing a scenario runs nothing').toBe(0);
 });
 
-screenTest('Make or choose a scenario: Write your own brings the brief into view with focus, its words selected, and marks it for a moment', async ({ page }) => {
+screenTest('Make or choose a scenario: Write your own brings the brief into view with focus, its words selected, and marks it for a moment', async ({ context }) => {
   test.setTimeout(180_000);
   for (const size of [PHONE, WIDE]) {
-    await test.step(`${size.width} in the light look`, async () => {
+    await test.step(`${size.width} in the light look`, () => withNewPage(context, async page => {
       const root = await openReadyAt(page, '/sim', size, 'light');
       const { loaded, field, tab } = briefParts(root);
       await tab('Link').click();
@@ -4741,10 +4751,10 @@ screenTest('Make or choose a scenario: Write your own brings the brief into view
       await field.blur();
       await expect(field).toHaveValue(MARS_WORDS.tagline);
       await expect(loaded).toHaveText(loadedShown('Mars Genesis'));
-    });
+    }));
   }
 
-  await test.step('under reduced motion the field takes focus with no animation', async () => {
+  await test.step('under reduced motion the field takes focus with no animation', () => withNewPage(context, async page => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const root = await openReadyAt(page, '/sim', PHONE, 'dark');
     const { field } = briefParts(root);
@@ -4752,15 +4762,14 @@ screenTest('Make or choose a scenario: Write your own brings the brief into view
     await expect(field).toBeFocused();
     await expect(field).toBeInViewport();
     expect(await field.evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
-    await page.emulateMedia({ reducedMotion: null });
-  });
+  }));
 });
 
-screenTest('Make or choose a scenario: the examples wrap onto rows, a chosen one stays marked, and the optional input names industry or domain', async ({ page }) => {
+screenTest('Make or choose a scenario: the examples wrap onto rows, a chosen one stays marked, and the optional input names industry or domain', async ({ context }) => {
   test.setTimeout(180_000);
   for (const size of [sizeAt(320), PHONE, sizeAt(600), sizeAt(768), sizeAt(1100), WIDE]) {
     for (const look of LOOKS) {
-      await test.step(`${size.width} in the ${look} look`, async () => {
+      await test.step(`${size.width} in the ${look} look`, () => withNewPage(context, async page => {
         const root = await openReadyAt(page, '/sim', size, look);
         const { part, loaded, field, examples, domain, domainHelp } = briefParts(root);
         const keys = examples.getByRole('button');
@@ -4810,16 +4819,16 @@ screenTest('Make or choose a scenario: the examples wrap onto rows, a chosen one
         await part.getByRole('button', { name: 'Clear the brief', exact: true }).click();
         await expect(field).toHaveValue(MARS_WORDS.tagline);
         await expect(keys.nth(3)).toHaveAttribute('aria-pressed', 'false');
-      });
+      }));
     }
   }
 });
 
-screenTest('one type scale on the Run page: one size for each heading level, the body text and the figures, none under 14 px', async ({ page }) => {
+screenTest('one type scale on the Run page: one size for each heading level, the body text and the figures, none under 14 px', async ({ context }) => {
   test.setTimeout(120_000);
   for (const size of [PHONE, WIDE]) {
     for (const look of LOOKS) {
-      await test.step(`${size.width} in the ${look} look`, async () => {
+      await test.step(`${size.width} in the ${look} look`, () => withNewPage(context, async page => {
         const root = await openReadyAt(page, '/sim', size, look);
         const scale = await root.evaluate((screen) => {
           const shown = (el: Element) => {
@@ -4854,7 +4863,7 @@ screenTest('one type scale on the Run page: one size for each heading level, the
         expect(scale.body).toEqual([await token('--font-read-body')]);
         expect(scale.figures).toEqual([await token('--font-read')]);
         expect(scale.under14, 'no word on the Run page is set under 14 px').toEqual([]);
-      });
+      }));
     }
   }
 });
