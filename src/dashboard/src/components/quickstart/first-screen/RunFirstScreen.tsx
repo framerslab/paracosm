@@ -60,6 +60,17 @@ function startsNewBrief(): boolean {
     && window.history.state?.paracosmRunPrompt !== prompt;
 }
 
+/** Keep the prompt marker on this history entry when session storage refuses it. */
+function rememberLandingPrompt(): void {
+  const prompt = readPromptFromUrl();
+  if (!prompt || writeDraft('simulation:prompt', prompt) || window.history.state?.paracosmRunPrompt === prompt) return;
+  try {
+    window.history.replaceState({ ...window.history.state, paracosmRunPrompt: prompt }, '');
+  } catch {
+    // The open page still remembers the prompt in memory.
+  }
+}
+
 /**
  * The link a kept brief was read from, restored with it so its compile names
  * that link again; a new brief from a landing prompt, and an empty one, have none.
@@ -102,20 +113,11 @@ const FirstScreen = memo(function FirstScreen({ entry, onStart, onStarting, onDr
     if (draft.trim() === '' && link !== undefined) setLink(undefined);
   }, [draft, link]);
   useEffect(() => { writeDraft('simulation:link', link ?? ''); }, [link]);
-  // Keep the marker on this history entry if session storage refuses it.
-  // A scenario switch reloads the entry with its original prompt still in the URL.
-  useEffect(() => {
-    const prompt = readPromptFromUrl();
-    if (!prompt || writeDraft('simulation:prompt', prompt) || window.history.state?.paracosmRunPrompt === prompt) return;
-    try {
-      window.history.replaceState({ ...window.history.state, paracosmRunPrompt: prompt }, '');
-    } catch {
-      // The open page still remembers the prompt in memory.
-    }
-  }, []);
+  useEffect(rememberLandingPrompt, []);
   useEffect(() => { onStarting?.(starting); }, [starting, onStarting]);
   // Keep the active draft through the reload if storage cannot save the Undo copy.
   const onChosen = useCallback((scenarioName: string) => {
+    rememberLandingPrompt();
     const replaced = replacedOnChoice({ draft: own ? draft : '', link, kept: readReplacedBrief(), scenario: scenarioName });
     if (!writeReplacedBrief(replaced)) return;
     if (!writeDraft('simulation:write', '')) return;
