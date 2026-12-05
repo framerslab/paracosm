@@ -42,6 +42,8 @@ const PAGES = [
   { name: 'About', path: '/about', bar: '.sh-bar', own: 'about' },
   { name: 'FAQ', path: '/faq', bar: '.sh-bar', own: 'faq' },
   { name: 'Contact', path: '/contact', bar: '.sh-bar', own: 'more' },
+  { name: 'Privacy', path: '/privacy', bar: '.sh-bar', own: null },
+  { name: 'Terms', path: '/terms', bar: '.sh-bar', own: null },
   { name: 'an API docs article', path: '/docs/index.html', bar: '.sh-bar', own: 'docs' },
 ] as const;
 type Site = typeof PAGES[number];
@@ -340,53 +342,53 @@ for (const look of LOOKS) {
   });
 }
 
-/**
- * The header's markup, read control by control: each control's tag, class,
- * name, words and the page its link opens, in the row and in More's groups.
- * A page's own state (the page's mark, the open tab, the look) is left out.
- */
-async function markupOf(page: Page, bar: string): Promise<{ row: string[]; groups: string[] }> {
-  const header = page.locator(bar);
-  const row = await header.locator('.sh-row').evaluate((el) => Array.from(el.querySelectorAll('a, button, svg')).map(node => [
-    node.tagName.toLowerCase(),
-    node.getAttribute('class') ?? '',
-    node.getAttribute('data-fold-key') ?? '',
-    node.tagName.toLowerCase() === 'button' && node.classList.contains('sh-look') ? 'look' : node.getAttribute('aria-label') ?? '',
-    node.tagName.toLowerCase() === 'svg' ? '' : node.classList.contains('sh-look') ? '' : (node.textContent ?? '').trim(),
-    node.getAttribute('href') ?? '',
-    node.getAttribute('target') ?? '',
-  ].join(' | ')));
+/** Compares the shared DOM with the menu open, allowing for page state and page-specific actions. */
+async function markupOf(page: Page, site: Site): Promise<string> {
+  await expect(page.locator('.sh-bar')).toHaveCount(1);
+  const header = page.locator(site.bar);
+  await expect(header.locator('.sh-row > nav')).toHaveAccessibleName(
+    site.path === '/' || site.path === '/sim' ? 'Sections' : 'Site',
+  );
   await header.locator('.sh-more').click();
   const menu = header.getByRole('menu', { name: 'Sections' });
   await expect(menu).toBeVisible();
-  const groups = await menu.locator('[role="group"]').evaluateAll(nodes => nodes.map(group =>
-    [group.getAttribute('aria-label'), (group.querySelector('.sh-group-name')?.textContent ?? '').trim(),
-      ...Array.from(group.querySelectorAll('[role="menuitem"]')).map(item =>
-        `${(item.querySelector('.sh-item-name')?.textContent ?? '').trim()}: ${(item.querySelector('.sh-item-line')?.textContent ?? '').trim()}`),
-    ].join(' / ')));
-  await page.keyboard.press('Escape');
-  await expect(menu).toBeHidden();
-  return { row: row.map(line => line.replace(/ \| (\/[^ ]*|https?:[^ ]*) \| /, (_all, href: string) => ` | ${normal(href, SITE)} | `)), groups };
+  return header.evaluate(el => {
+    const clone = el.cloneNode(true) as HTMLElement;
+    for (const attr of ['data-page', 'data-current', 'data-drawn']) clone.removeAttribute(attr);
+    for (const key of clone.querySelectorAll('[aria-current], [data-lp-demo]')) {
+      key.removeAttribute('aria-current');
+      key.removeAttribute('data-lp-demo');
+    }
+    clone.querySelector('.sh-row > nav')?.setAttribute('aria-label', 'Sections');
+    clone.querySelector('.sh-menu')?.removeAttribute('style');
+    // The group test exercises How it works separately as a link and a dialog action.
+    clone.querySelector('.sh-menu [data-how]')?.remove();
+    for (const link of clone.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+      const url = new URL(link.getAttribute('href')!, location.href);
+      if (url.origin !== location.origin) continue;
+      if (url.pathname === '/sim' && url.search === '?tab=quickstart') url.search = '';
+      link.setAttribute('href', url.pathname + url.search + url.hash);
+    }
+    return clone.outerHTML;
+  });
 }
 
-test('the same header markup on /, /about, /faq, /contact, /docs and /sim', async ({ browser }) => {
+test('the same header markup on every page type, including folded links', async ({ browser }) => {
   test.setTimeout(120_000);
   for (const width of [390, 1440]) {
     const seen: { name: string; markup: Awaited<ReturnType<typeof markupOf>> }[] = [];
-    for (const site of PAGES.slice(0, 6)) {
+    for (const site of PAGES) {
       const { page, errors, context } = await open(browser, 'dark', site, width);
       try {
-        seen.push({ name: site.name, markup: await markupOf(page, site.bar) });
+        seen.push({ name: site.name, markup: await markupOf(page, site) });
         expect(errors, 'no page error').toEqual([]);
       } finally {
         await context.close();
       }
     }
     const [landing] = seen;
-    expect(landing.markup.groups, `More's groups at ${width} px`).toHaveLength(GROUPS.length);
     for (const { name, markup } of seen) {
-      expect(markup.row, `${name}: the row's markup at ${width} px is the landing page's`).toEqual(landing.markup.row);
-      expect(markup.groups, `${name}: More's groups at ${width} px are the landing page's`).toEqual(landing.markup.groups);
+      expect(markup, `${name}: header markup at ${width} px`).toBe(landing.markup);
     }
   }
 });
@@ -493,6 +495,18 @@ for (const look of LOOKS) {
   });
 }
 
+function contrast(ink: string, ground: string): number {
+  const luminance = (color: string) => {
+    const channels = color.match(/\d+/g)!.slice(0, 3).map(value => {
+      const channel = Number(value) / 255;
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  };
+  const [lighter, darker] = [luminance(ink), luminance(ground)].sort((a, b) => b - a);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
 test('More holds Settings, Paracosm, AgentOS and Code, each a named group of named rows with a line each', async ({ browser }) => {
   test.setTimeout(120_000);
   for (const look of LOOKS) {
@@ -518,6 +532,11 @@ test('More holds Settings, Paracosm, AgentOS and Code, each a named group of nam
             return { transform: style.textTransform, size: parseFloat(style.fontSize), family: style.fontFamily.split(',')[0].replace(/["']/g, '').trim() };
           });
           expect(type, `${site.name}: ${name}'s name`).toEqual({ transform: 'none', size: 15, family: 'Inter' });
+          const { ink, panel } = await title.evaluate(el => ({
+            ink: getComputedStyle(el).color,
+            panel: getComputedStyle(el.closest('.sh-menu')!).backgroundColor,
+          }));
+          expect(contrast(ink, panel), `${site.name}: ${name}'s heading contrast, ${look}`).toBeGreaterThanOrEqual(12);
           await expect(group.locator('.sh-item-name')).toHaveText([...items]);
           const lines = await group.locator('.sh-item-line').allTextContents();
           expect(lines, `${site.name}: each row of ${name} has its one line`).toHaveLength(items.length);
@@ -530,7 +549,18 @@ test('More holds Settings, Paracosm, AgentOS and Code, each a named group of nam
         const paracosm = menu.getByRole('group', { name: 'Paracosm', exact: true });
         await expect(paracosm.getByRole('menuitem', { name: /^Contact/ })).toHaveAttribute('href', '/contact');
         await expect(paracosm.getByRole('menuitem', { name: /^Features/ })).toHaveAttribute('href', site.path === '/' ? '#features' : '/#features');
-        await page.keyboard.press('Escape');
+        const how = paracosm.getByRole('menuitem', { name: /^How it works / });
+        if (site.path === '/sim') {
+          await expect(how).toHaveAttribute('aria-haspopup', 'dialog');
+          await how.click();
+          await expect(page.getByTestId('how-it-works-card')).toBeVisible();
+        } else {
+          await expect(how).toHaveAttribute('href', site.path === '/' ? '#how-it-works' : '/#how-it-works');
+          await how.click();
+          await expect(page).toHaveURL(url => url.pathname === '/' && url.hash === '#how-it-works');
+          await expect(page.locator('#how-it-works')).toBeInViewport();
+        }
+        await expect(menu).toBeHidden();
         expect(errors, 'no page error').toEqual([]);
       } finally {
         await context.close();
@@ -540,13 +570,24 @@ test('More holds Settings, Paracosm, AgentOS and Code, each a named group of nam
 });
 
 test('every link the header carries is reachable from the row or the menu at every width, and More holds one menu on every page', async ({ browser }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(360_000);
   for (const site of PAGES) {
     const { page, errors, context } = await open(browser, 'dark', site, 1440);
     try {
       const bar = page.locator(site.bar);
       const more = bar.locator('.sh-more');
       const menu = bar.getByRole('menu', { name: 'Sections' });
+      await page.evaluate(() => {
+        const activated: string[] = [];
+        Object.assign(window, { headerLinksActivated: activated });
+        window.addEventListener('click', event => {
+          const link = (event.target as Element).closest<HTMLAnchorElement>('.sh-bar a[href]');
+          if (!link) return;
+          // Let the header handle the click without leaving the page for the destination.
+          activated.push(link.href);
+          event.preventDefault();
+        });
+      });
       for (const width of WIDTHS) {
         await test.step(`${site.name} at ${width} px`, async () => {
           await page.setViewportSize({ width, height: 844 });
@@ -556,14 +597,6 @@ test('every link the header carries is reachable from the row or the menu at eve
           const labels = row.keys.filter(key => key.id !== 'more').map(key => key.label);
           await more.click();
           await expect(menu).toBeVisible();
-          const reachable = new Set<string>();
-          for (const href of await bar.locator('.sh-row a[href]').evaluateAll(links => links.filter(link => link.getClientRects().length > 0).map(link => link.getAttribute('href')!))) {
-            reachable.add(normal(href, SITE));
-          }
-          for (const href of await menu.locator('a[href]').evaluateAll(links => links.map(link => link.getAttribute('href')!))) {
-            reachable.add(normal(href, SITE));
-          }
-          for (const link of IN_THE_HEADER) expect([...reachable], `${site.name} at ${width} px: ${link} from the header`).toContain(link);
           // Each key the row does not show stands in the menu, in the row's order, above the groups.
           const homeShown = row.controlsInOrder.includes('Paracosm, home');
           await expect(menu.locator('.sh-item-name')).toHaveText(expectedMenu(labels, homeShown, { shown: !!row.look, to: 'light' }));
@@ -577,8 +610,23 @@ test('every link the header carries is reachable from the row or the menu at eve
             expect(shape.width, `${site.name}: the menu is as wide as the column at ${width} px`).toBeCloseTo(width - 32, 0);
             expect(shape.left).toBeCloseTo(16, 0);
           }
-          await page.keyboard.press('Escape');
-          await expect(menu).toBeHidden();
+          const options = { modifiers: ['Control'] as ['Control'] };
+          const menuLinks = await menu.locator('a[href]').all();
+          for (const [index, link] of menuLinks.entries()) {
+            if (index > 0) await more.click();
+            await link.click(options);
+            await expect(menu).toBeHidden();
+          }
+          for (const link of await bar.locator('.sh-row a[href]:visible').all()) await link.click(options);
+          const activated = await page.evaluate(() =>
+            (window as unknown as { headerLinksActivated: string[] }).headerLinksActivated.splice(0),
+          );
+          const reachable = activated.map(href => {
+            const url = new URL(href);
+            return url.hash ? url.pathname + url.hash : normal(href, SITE);
+          });
+          const expected = [...IN_THE_HEADER, '/#features', ...(site.path === '/sim' ? [] : ['/#how-it-works'])];
+          for (const link of expected) expect(reachable, `${site.name} at ${width} px: ${link} from the header`).toContain(link);
         });
       }
       // The GitHub mark stands in the row at every width and opens in a new tab.
@@ -594,6 +642,55 @@ test('every link the header carries is reachable from the row or the menu at eve
     }
   }
 });
+
+test('About stays in the row when it fits and keyboard focus follows it to More when it folds', async ({ browser }) => {
+  const site = PAGES[0];
+  const { page, context } = await open(browser, 'dark', site, 1440);
+  try {
+    // Keep a classic scrollbar from taking width from the row in this case.
+    await page.addStyleTag({ content: 'html { scrollbar-width: none; }' });
+    const bar = page.locator(site.bar);
+    const about = bar.locator('.sh-row [data-fold-key="about"]');
+    const more = bar.locator('.sh-more');
+    await page.setViewportSize({ width: 1188, height: 844 });
+    await expect(about).toBeVisible();
+    await expect.poll(async () => (await rowOf(page, site)).rowOverflow).toBeLessThanOrEqual(1);
+    await bar.locator('.sh-row [data-fold-key="faq"]').focus();
+    await page.keyboard.press('Tab');
+    await expect(about).toBeFocused();
+    await page.setViewportSize({ width: 1024, height: 844 });
+    await expect(about).toBeHidden();
+    await expect(more).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menuitem', { name: /^About / })).toHaveAttribute('href', '/about');
+  } finally {
+    await context.close();
+  }
+});
+
+for (const look of LOOKS) {
+  test(`Menu has a visible current-page indicator when it holds FAQ, ${look}`, async ({ browser }) => {
+    const { page, context } = await open(browser, look, PAGES[4], 390);
+    try {
+      const menu = page.getByRole('button', { name: 'Menu', exact: true });
+      await expect(menu).toHaveAttribute('aria-current', 'page');
+      const { shadow, ground } = await menu.evaluate(el => ({
+        shadow: getComputedStyle(el).boxShadow,
+        ground: getComputedStyle(el.closest('.sh-bar')!).backgroundColor,
+      }));
+      expect(shadow).toContain('inset');
+      const ink = shadow.match(/rgb\([^)]+\)/)?.[0];
+      expect(ink).toBeDefined();
+      expect(contrast(ink!, ground)).toBeGreaterThanOrEqual(4.5);
+      await page.goto(SITE + '/');
+      await ready(page, PAGES[0]);
+      await expect(menu).not.toHaveAttribute('aria-current', 'page');
+      await expect(menu).toHaveCSS('box-shadow', 'none');
+    } finally {
+      await context.close();
+    }
+  });
+}
 
 test('the look switch changes the look, and the choice holds on the next page', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 844 }, colorScheme: 'dark' });
@@ -883,27 +980,52 @@ type MarkEvent = { kind: string; name: string; mark: 'header' | 'nameplate' };
  * Opens a page with every animation event of its marks recorded from the
  * first byte: the header's mark and the landing page's nameplate mark.
  */
-async function openWatchingMarks(browser: Browser, path: string, reducedMotion: 'reduce' | 'no-preference') {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 844 }, colorScheme: 'dark', reducedMotion });
-  await context.addInitScript(() => {
+async function openWatchingMarks(browser: Browser, path: string, reducedMotion: 'reduce' | 'no-preference', pauseAtStart = false) {
+  const context = await browser.newContext({ viewport: { width: pauseAtStart ? 390 : 1440, height: 844 }, colorScheme: 'dark', reducedMotion });
+  await context.addInitScript(pause => {
     const seen: { kind: string; name: string; mark: string }[] = [];
     (window as unknown as { markEvents: typeof seen }).markEvents = seen;
     for (const kind of ['animationstart', 'animationend', 'animationiteration', 'animationcancel']) {
       document.addEventListener(kind, (event) => {
         const target = event.target instanceof Element ? event.target : null;
-        const mark = target?.closest('.sh-bar .sh-mark') ? 'header' : target?.closest('.lp-hero-mark') ? 'nameplate' : null;
+        const header = target?.closest('.sh-bar .sh-mark');
+        const mark = header ? 'header' : target?.closest('.lp-hero-mark') ? 'nameplate' : null;
+        if (pause && header && kind === 'animationstart' && !seen.some(event => event.mark === 'header')) {
+          for (const animation of header.getAnimations({ subtree: true })) animation.pause();
+        }
         if (mark) seen.push({ kind, name: (event as AnimationEvent).animationName, mark });
       }, true);
     }
-  });
+  }, pauseAtStart);
   const page = await context.newPage();
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.goto(SITE + path);
+  await page.goto(SITE + path, { waitUntil: 'domcontentloaded' });
   await expect(page.locator('.sh-bar[data-measured]').first()).toHaveCount(1, { timeout: 20_000 });
   const events = () => page.evaluate(() => (window as unknown as { markEvents: MarkEvent[] }).markEvents.slice());
   return { context, page, errors, events };
 }
+
+test('a resize that hides the header mark during its draw leaves it at rest when shown again', async ({ browser }) => {
+  const { page, context, events } = await openWatchingMarks(browser, '/', 'no-preference', true);
+  try {
+    const starts = async () => (await events()).filter(event => event.mark === 'header' && event.kind === 'animationstart').length;
+    await expect.poll(starts).toBeGreaterThan(0);
+    const mark = page.locator('.sh-bar .sh-mark');
+    expect(await mark.evaluate(el => el.getAnimations({ subtree: true }).some(animation => animation.playState === 'paused'))).toBe(true);
+    await page.setViewportSize({ width: 320, height: 844 });
+    await expect(mark).toBeHidden();
+    await expect(page.locator('.sh-bar')).toHaveAttribute('data-drawn', '', { timeout: 1_000 });
+    const before = await starts();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(mark).toBeVisible();
+    await settle(page);
+    expect(await mark.evaluate(el => el.getAnimations({ subtree: true }))).toEqual([]);
+    expect(await starts()).toBe(before);
+  } finally {
+    await context.close();
+  }
+});
 
 test('on the home page the mark draws once as the page loads, within 900 ms, then rests; under reduced motion it shows at rest', async ({ browser }) => {
   test.setTimeout(120_000);
@@ -914,6 +1036,16 @@ test('on the home page the mark draws once as the page loads, within 900 ms, the
   const moving = await openWatchingMarks(browser, '/', 'no-preference');
   try {
     const { page } = moving;
+    const dotsStartAtHub = await page.locator('.lp-hero-mark').evaluate(el => {
+      const mark = el as unknown as SVGSVGElement;
+      const { x, y } = mark.viewBox.baseVal;
+      const hub = mark.querySelector<SVGCircleElement>('.pc-hub')!;
+      return Array.from(mark.querySelectorAll('.pc-orbit circle')).every(dot => {
+        const [left, top] = getComputedStyle(dot).transformOrigin.split(' ').map(parseFloat);
+        return Math.abs(x + left - hub.cx.baseVal.value) < 0.01 && Math.abs(y + top - hub.cy.baseVal.value) < 0.01;
+      });
+    });
+    expect(dotsStartAtHub, 'the nameplate dots grow from the hub').toBe(true);
     // The draw's own timing, read from the stylesheet: each part runs once and the last one ends by 900 ms.
     const timing = await page.locator('.sh-bar .sh-mark').evaluate((mark) => {
       const ms = (value: string) => value.split(',').map(part => part.trim().endsWith('ms') ? parseFloat(part) : parseFloat(part) * 1000);

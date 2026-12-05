@@ -239,6 +239,23 @@ test('pair, help and frame count each changed selection once', async ({ browser 
   }
 });
 
+test('Enter on Studio in the phone Menu records one tab change', async ({ browser }) => {
+  const { context, page, assertEvents } = await open(browser, SERVERS.demo, { viewport: { width: 390, height: 844 } });
+  try {
+    await page.goto('/sim');
+    await expect(startKey(page)).toBeEnabled();
+    await assertEvents([view('direct')]);
+    const menuKey = moreKey(page);
+    await expect(menuKey).toHaveAccessibleName('Menu');
+    await menuKey.press('Enter');
+    await page.getByRole('menu', { name: 'Sections', exact: true }).getByRole('menuitem', { name: /^Studio / }).press('Enter');
+    await expect(page).toHaveURL(url => url.searchParams.get('tab') === 'studio');
+    await assertEvents([view('direct'), tab('studio')]);
+  } finally {
+    await context.close();
+  }
+});
+
 for (const size of [24, 300]) {
   test(`a run of ${size} counts each change of the shown leader on a phone`, async ({ browser }) => {
     const { context, page, assertEvents } = await open(browser, SERVERS.demo, { viewport: { width: 390, height: 844 } });
