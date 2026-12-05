@@ -158,6 +158,13 @@ test('an id the server does not hold: a stale pick reads as none, a named one is
     assert.equal(tooLong.status, 400);
     assert.match(((await tooLong.json()) as { error: string }).error, /too long/);
     assert.deepEqual(tooLong.headers.getSetCookie(), []);
+    // The home page's Run key path cannot hold it as a pick either, and says
+    // so instead of redirecting as if it had picked it.
+    const tooLongPath = await author.get(`/sim/scenario/${longId}`, { redirect: 'manual' });
+    assert.equal(tooLongPath.status, 400);
+    assert.equal(tooLongPath.headers.get('location'), null);
+    assert.deepEqual(tooLongPath.headers.getSetCookie(), []);
+    assert.match(await tooLongPath.text(), /too long to hold as your pick/);
 
     const named = await visitor().get('/scenario?id=atlas-lab');
     assert.equal(named.status, 200);
@@ -354,6 +361,14 @@ test('a pick still compiling after a restart waits instead of falling to Mars', 
       assert.equal(picked.status, 503);
       const switching = await visitor().post('/scenario/switch', { id: 'held-station' });
       assert.equal(switching.status, 503);
+      // The home page's Run key path waits at its own address the same way,
+      // and picks nothing until the scenario has loaded.
+      const pathWaiting = await visitor().get('/sim/scenario/held-station', { redirect: 'manual' });
+      assert.equal(pathWaiting.status, 503);
+      assert.equal(pathWaiting.headers.get('retry-after'), '5');
+      assert.equal(pathWaiting.headers.get('location'), null);
+      assert.deepEqual(pathWaiting.headers.getSetCookie(), []);
+      assert.match(await pathWaiting.text(), /still loading/);
       assert.equal(launches.length, 0);
 
       release();
@@ -362,6 +377,9 @@ test('a pick still compiling after a restart waits instead of falling to Mars', 
         return res.status === 200 ? await res.json() as { id: string } : null;
       }, 'the held draft to compile');
       assert.equal(ready.id, 'held-station');
+      const pathPicked = await visitor().get('/sim/scenario/held-station', { redirect: 'manual' });
+      assert.equal(pathPicked.status, 302);
+      assert.match(pathPicked.headers.getSetCookie().join('\n'), /paracosm_scenario=held-station/);
 
       // The day's one run was not spent on the refused requests.
       const run = await held.post('/setup', { ...settingsBody(mars), scenarioId: 'held-station' });

@@ -241,7 +241,14 @@ test('Bring your own what-if is a form that opens Quickstart with its text, befo
   assert.doesNotMatch(scenarios, /lp-whatif|prompt=/, 'no written what-if may be left');
 });
 
-test('each scenario row carries a Run this scenario key that opens /sim on that scenario, outside its summary, with no SCENARIO tag', () => {
+/**
+ * The Digital Twin's world is compiled from this file for the Run tab's
+ * Digital twin side (POST /api/quickstart/simulate-intervention); it is not
+ * a scenario a visitor picks.
+ */
+const DIGITAL_TWIN_SCENARIO = 't2d-glp1-protocol';
+
+test('each scenario row carries a Run this scenario key that opens /sim on that scenario, outside its summary, with no SCENARIO tag', async () => {
   const scenarios = section('scenarios');
   const ids = readdirSync(resolve(root, 'scenarios'))
     .filter((name) => name.endsWith('.json'))
@@ -255,7 +262,16 @@ test('each scenario row carries a Run this scenario key that opens /sim on that 
     assert.doesNotMatch(summary, /<a\b/, `${id}: a link inside the summary would open the row instead of the demo`);
     const key = body.match(/<a class="lp-scn-run" href="([^"]+)" data-lp-demo="scenario">Run<span class="lp-scn-run-more"> this scenario<\/span><span class="lp-sr">: ([^<]+)<\/span><\/a>/);
     assert.ok(key, `${id}: the row must carry its Run this scenario key`);
-    assert.equal(key[1], `/sim/scenario/${id}`, `${id}: the key must open the Run tab on this scenario`);
+    if (id === DIGITAL_TWIN_SCENARIO) {
+      assert.equal(key[1], '/sim?tab=quickstart&amp;make=twin', `${id}: the key must open the Run tab's Digital twin side`);
+    } else {
+      assert.equal(key[1], `/sim/scenario/${id}`, `${id}: the key must open the Run tab on this scenario`);
+      // Followed on the server, the key makes this scenario the visitor's pick.
+      const picked = await fetch(`${localSite}${key[1]}`, { redirect: 'manual' });
+      assert.equal(picked.status, 302, `${id}: the key's address must redirect to the Run tab`);
+      assert.equal(picked.headers.get('location'), '/sim?tab=quickstart', `${id}: the redirect must open the Run tab`);
+      assert.match(picked.headers.getSetCookie().join('\n'), new RegExp(`paracosm_scenario=${encodeURIComponent(id)};`), `${id}: the key must pick this scenario`);
+    }
     assert.equal(key[2], name, `${id}: the key's hidden words must name the scenario`);
     assert.ok(body.indexOf('</details>') < body.indexOf('class="lp-scn-run"'), `${id}: the key must sit outside the row's details`);
   }

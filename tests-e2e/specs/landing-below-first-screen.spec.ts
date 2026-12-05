@@ -233,11 +233,26 @@ for (const viewport of VIEWPORTS) {
         expect(ownLabel && ownLabel.width <= 1 && ownLabel.height <= 1, 'the field\'s label takes no room under the heading').toBe(true);
         const runKeys = scenarios.locator('a.lp-scn-run');
         expect(await runKeys.evaluateAll(keys => keys.map(key => key.textContent))).toEqual(SCENARIO_ROWS.map(name => `Run this scenario: ${name}`));
+        const hrefs: string[] = [];
         for (const key of await runKeys.all()) {
           await expect(key, 'each scenario has a visible key that runs it').toBeVisible();
-          expect(await key.getAttribute('href')).toMatch(/^\/sim\/scenario\/[a-z0-9-]+$/);
+          const href = (await key.getAttribute('href')) ?? '';
+          hrefs.push(href);
+          expect(href === '/sim?tab=quickstart&make=twin' || /^\/sim\/scenario\/[a-z0-9-]+$/.test(href), `a key opens a scenario or the Digital twin side, not ${href}`).toBe(true);
           const box = await key.boundingBox();
           expect(box && box.height >= 44, 'the key is at least 44 px tall').toBe(true);
+        }
+        expect(hrefs.filter(href => href === '/sim?tab=quickstart&make=twin'), 'one key opens the Digital twin side').toHaveLength(1);
+        if (viewport.width >= 760) {
+          // The key reads "Run this scenario": on screen its two parts stand apart, never "Runthis".
+          const gaps = await runKeys.evaluateAll(keys => keys.map(key => {
+            const range = document.createRange();
+            range.selectNodeContents(key.firstChild as Node);
+            const run = range.getBoundingClientRect();
+            const more = (key.querySelector('.lp-scn-run-more') as HTMLElement).getBoundingClientRect();
+            return more.left - run.right;
+          }));
+          for (const gap of gaps) expect(gap, 'the space between Run and this scenario').toBeGreaterThanOrEqual(3);
         }
         await expect(scenarios.locator('.lp-whatif'), 'no written what-if is left').toHaveCount(0);
 
