@@ -55,6 +55,11 @@ test('a page view names one of the site\'s public pages, never the rest of a pat
   };
   assert.equal(url('/'), 'https://paracosm.agentos.sh/');
   assert.equal(url('/index.html'), 'https://paracosm.agentos.sh/');
+  // The About, FAQ, Contact, Privacy and Terms pages count under their own paths, without a query.
+  for (const page of ['/about', '/faq', '/contact', '/privacy', '/terms']) {
+    assert.equal(url(page), `https://paracosm.agentos.sh${page}`);
+    assert.equal(url(`${page}?from=mail#top`), `https://paracosm.agentos.sh${page}`);
+  }
   assert.equal(url('/sim/index.html'), 'https://paracosm.agentos.sh/sim');
   // The dashboard answers any path under /sim; the rest of it is never sent.
   assert.equal(url('/sim/run-key-example'), 'https://paracosm.agentos.sh/sim');

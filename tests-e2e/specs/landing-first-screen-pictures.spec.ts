@@ -5,8 +5,8 @@ import { expect, test } from '@playwright/test';
  * px in both looks, at 2x, for a pull request's before and after
  * (.github/workflows/landing-first-screen-pictures.yml runs it on the base
  * and on the head). Motion is reduced, so the replay rests on its verdict
- * and the picture holds still. The head also shows both legal disclosures
- * closed at desktop width.
+ * and the picture holds still. The head also shows the demo video standing
+ * in the page with its poster, in the "In your browser" way.
  */
 const phase = process.env.LANDING_CAPTURE;
 test.skip(!phase, 'The CI pictures job runs these captures.');
@@ -27,23 +27,17 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       if (await replay.count()) await expect(replay).toHaveAttribute('data-state', 'ready', { timeout: 15_000 });
       await page.waitForTimeout(800);
       await page.screenshot({ path: `test-pictures/landing-first-screen/${phase}/${viewport.width}-${look}.png` });
-      if (phase === 'after' && viewport.width === 1440) {
-        for (const id of ['privacy', 'terms']) {
-          await expect(page.locator(`#${id} details`)).toHaveJSProperty('open', false);
-        }
-        await page.locator('#privacy').evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
-        await expect(page.locator('#terms summary')).toBeInViewport({ ratio: 1 });
-        await page.screenshot({ path: `test-pictures/landing-first-screen/${phase}/1440-${look}-legal.png` });
-      }
       if (phase === 'after') {
-        await page.getByRole('button', { name: /^Watch the .+ demo$/ }).click();
-        const dialog = page.getByRole('dialog', { name: 'Paracosm demo' });
-        await expect(dialog).toBeVisible();
-        const bounds = await dialog.boundingBox();
-        if (!bounds) throw new Error('The open dialog has no bounds.');
-        expect(bounds.x + bounds.width / 2).toBeCloseTo(viewport.width / 2, 0);
-        expect(bounds.y + bounds.height / 2).toBeCloseTo(viewport.height / 2, 0);
-        await page.screenshot({ path: `test-pictures/landing-first-screen/${phase}/${viewport.width}-${look}-demo.png` });
+        // Privacy and Terms are pages of their own: the head's page holds neither.
+        await expect(page.locator('#privacy, #terms')).toHaveCount(0);
+        // The demo video stands in the page, in the "In your browser" way, with its poster before any press.
+        const way = page.locator('#get-started .lp-way').first();
+        const video = way.locator('video');
+        await video.scrollIntoViewIfNeeded();
+        await expect(video).toBeVisible();
+        await expect(page.locator('dialog')).toHaveCount(0);
+        await page.waitForTimeout(600);
+        await way.screenshot({ path: `test-pictures/landing-first-screen/${phase}/${viewport.width}-${look}-demo.png` });
       }
       await context.close();
     });
