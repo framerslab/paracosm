@@ -11,11 +11,17 @@
  * the same behaviour everywhere. Its stylesheet is assets/site-header.css,
  * served at /brand/site-header.css and bundled into the dashboard.
  *
- * The row keeps the same keys across desktop and phone widths. More reads
- * More on every page, so each key keeps its width and place; where its menu
- * holds the current page or tab, More carries the page's mark and the menu
- * marks the page. Enlarged text can move tabs into the menu or scroll the
- * keys on one line.
+ * The row holds the mark and logotype, ten keys (Run, Watch, Reports, Studio,
+ * Visualization, Chat and Library, the dashboard's tabs, then Docs, FAQ and
+ * About), More, the GitHub mark and the look switch. Where the row cannot
+ * hold every key, the keys that do not fit move, from the last one back,
+ * into More's menu, in the row's order and above the menu's groups: the
+ * stylesheet moves them by the window's width, and the fold below moves more
+ * of them where the row still does not fit (enlarged text, a run's actions in
+ * the row). Past the last fold the keys scroll on one line. From 600 px More
+ * reads More; under 600 px it shows a menu icon named Menu. Where the menu
+ * holds the current page or tab, the key carries the page's mark and the
+ * menu marks the page.
  *
  * This file is plain JavaScript with no import, so a page can load it as a
  * module with no build step. Its types are in site-header.d.ts.
@@ -27,13 +33,13 @@ export const HEADER_WORDS = Object.freeze({
   home: 'Paracosm, home',
   sections: 'Sections',
   more: 'More',
+  menu: 'Menu',
   howItWorks: 'How it works',
   switchToLight: 'Switch to the light look',
   switchToDark: 'Switch to the dark look',
   lookNotKept: 'This browser did not keep the look. It holds until you leave this page.',
   previous: 'Show previous sections',
   next: 'Show next sections',
-  github: 'GitHub',
   githubName: 'Paracosm on GitHub',
 });
 
@@ -44,22 +50,8 @@ export const GITHUB_HREF = 'https://github.com/framerslab/paracosm';
 export const AGENTOS_HREF = 'https://agentos.sh';
 export const BLOG_HREF = AGENTOS_HREF + '/blog';
 
-/**
- * The first links in More: About and FAQ open the
- * site's About and FAQ pages, and Features opens its section of the landing
- * page, from any page.
- */
-export const SECTION_KEYS = Object.freeze([
-  Object.freeze({ id: 'about', label: 'About', href: '/about', description: 'What Paracosm is and who builds it.' }),
-  Object.freeze({ id: 'features', label: 'Features', hash: '#features' }),
-  Object.freeze({ id: 'faq', label: 'FAQ', href: '/faq', description: 'Answers to the questions people ask first.' }),
-]);
-
-/** A key's address: its page, or its landing page section, the hash alone on the landing page itself. */
-export function sectionHref(page, section) {
-  if (section.href) return section.href;
-  return (page === 'landing' ? '' : '/') + section.hash;
-}
+/** The package on npm. */
+export const NPM_HREF = 'https://www.npmjs.com/package/paracosm';
 
 /**
  * The event a press of the GitHub key sends on the document. Each page
@@ -69,9 +61,10 @@ export function sectionHref(page, section) {
 export const GITHUB_EVENT = 'paracosm:github';
 
 /**
- * The event a press of About, Features or FAQ sends on the document, in the
- * row or in MORE's menu, with `detail.id` the section's name. The link
- * then opens the section; a page may count the press.
+ * The event a press of FAQ, About or Features sends on the document, in the
+ * row or in More's menu, with `detail.id` the key's name (`faq`, `about` or
+ * `features`). The link then opens its page or section; a page may count the
+ * press.
  */
 export const SECTION_EVENT = 'paracosm:section';
 
@@ -88,8 +81,10 @@ export const TAB_NAMES = Object.freeze({
   about: 'About',
 });
 
-/** The line under each section's name in the MORE menu. */
+/** The line under each dashboard tab's name in More's menu. */
 export const MORE_TAB_LINES = Object.freeze({
+  sim: 'The run on screen, turn by turn.',
+  reports: 'A verdict for a pair, a ranking for 3 or more leaders.',
   studio: 'Open run files and branch a run.',
   viz: 'Everyone in the run, drawn as a living map.',
   chat: 'Talk with a character from the run.',
@@ -97,26 +92,73 @@ export const MORE_TAB_LINES = Object.freeze({
   settings: 'Leaders, models and your own API key.',
 });
 
-/** The Contact page, listed after the dashboard tabs. */
-const CONTACT = { label: 'Contact', href: '/contact', description: 'Write to the team at team@frame.dev.' };
+/** The dashboard tabs the row shows as keys, in order. */
+export const ROW_TABS = Object.freeze(['quickstart', 'sim', 'reports', 'studio', 'viz', 'chat', 'library']);
+/** The dashboard tab More's menu always holds. */
+export const MENU_TABS = Object.freeze(['settings']);
 
-/** The package's links under the MORE menu's rule, each with its line. */
-export const PACKAGE_LINKS = Object.freeze([
-  Object.freeze({ label: 'Docs', href: '/docs', external: false, description: 'The API reference and guides.' }),
-  Object.freeze({ label: 'GitHub', href: GITHUB_HREF, external: true, description: 'The source code.' }),
-  Object.freeze({ label: 'npm', href: 'https://www.npmjs.com/package/paracosm', external: true, description: 'The package to install.' }),
+/**
+ * The row's three keys after the dashboard's tabs, in order: the pages they
+ * open, each with the line its row in More's menu shows where the row has
+ * folded it.
+ */
+export const ROW_LINKS = Object.freeze([
+  Object.freeze({ id: 'docs', label: 'Docs', href: '/docs', description: 'The API reference and guides.' }),
+  Object.freeze({ id: 'faq', label: 'FAQ', href: '/faq', description: 'Answers to the questions people ask first.' }),
+  Object.freeze({ id: 'about', label: 'About', href: '/about', description: 'What Paracosm is and who builds it.' }),
 ]);
 
-/** The three tabs the row shows as keys, in order. */
-export const ROW_TABS = Object.freeze(['quickstart', 'sim', 'reports']);
-/** The dashboard tabs in More, in order. */
-export const MENU_TABS = Object.freeze(['studio', 'viz', 'chat', 'library', 'settings']);
+/** Every key of the row before More, in order, by the name its `data-fold-key` carries. */
+export const ROW_KEYS = Object.freeze([...ROW_TABS, ...ROW_LINKS.map((link) => link.id)]);
 
-/** The fold steps, from wide to narrow. Step n hides what steps 1 to n name. */
-export const FOLD_STEPS = Object.freeze(['wordmark', 'github-word', 'reports', 'watch', 'look']);
+/** The code's two links in More's menu, each with its line. */
+export const PACKAGE_LINKS = Object.freeze([
+  Object.freeze({ label: 'GitHub', href: GITHUB_HREF, external: true, description: 'The source code.' }),
+  Object.freeze({ label: 'npm', href: NPM_HREF, external: true, description: 'The package to install.' }),
+]);
+
+/**
+ * More's menu, group by group. Each group shows its name over its rows, and
+ * each row its name over one line. A `tab` row opens a dashboard tab, `how`
+ * opens How it works (a card on the dashboard, the landing page's section
+ * elsewhere), a `section` row opens a section of the landing page, and a
+ * `link` row opens its address.
+ */
+export const MORE_GROUPS = Object.freeze([
+  Object.freeze({ name: 'Settings', items: Object.freeze([
+    Object.freeze({ kind: 'tab', tab: 'settings', label: TAB_NAMES.settings, description: MORE_TAB_LINES.settings }),
+  ]) }),
+  Object.freeze({ name: 'Paracosm', items: Object.freeze([
+    Object.freeze({ kind: 'how', label: HEADER_WORDS.howItWorks, description: 'How a run goes, turn by turn.' }),
+    Object.freeze({ kind: 'section', id: 'features', label: 'Features', hash: '#features', description: 'Seeded runs, grounded compile, forged tools and leader personalities.' }),
+    Object.freeze({ kind: 'link', page: 'contact', label: 'Contact', href: '/contact', external: false, description: 'Write to the team at team@frame.dev.' }),
+  ]) }),
+  Object.freeze({ name: 'AgentOS', items: Object.freeze([
+    Object.freeze({ kind: 'link', label: 'AgentOS', href: AGENTOS_HREF, external: false, description: 'An open-source TypeScript framework for AI agents.' }),
+    Object.freeze({ kind: 'link', label: 'Blog', href: BLOG_HREF, external: false, description: 'Posts from the AgentOS team.' }),
+  ]) }),
+  Object.freeze({ name: 'Code', items: Object.freeze(PACKAGE_LINKS.map((link) => Object.freeze({ kind: 'link', ...link }))) }),
+]);
+
+/**
+ * The fold steps, from wide to narrow, for a row that does not fit at the
+ * keys the stylesheet shows at its width. Step n hides what steps 1 to n
+ * name: the keys from the last one back to Studio, then the logotype, then
+ * Reports, Watch and the look switch.
+ */
+export const FOLD_STEPS = Object.freeze(['about', 'faq', 'docs', 'library', 'chat', 'viz', 'studio', 'wordmark', 'reports', 'sim', 'look']);
 const MAX_FOLD = FOLD_STEPS.length;
 
 const BREATH_MS = 4500;
+/**
+ * The home page's draw of the mark ends 850 ms after the page's first style
+ * (assets/site-header.css). The header marks itself drawn when its last part
+ * ends, or after DRAW_MS where the mark never drew (hidden at load, or under
+ * reduced motion).
+ */
+const DRAW_MS = 3000;
+/** The keyframes of the home page's draw, in assets/site-header.css. */
+const DRAW_NAMES = Object.freeze(['sh-spoke-draw', 'sh-dot-settle', 'sh-cross-in']);
 
 /** The ground of each look, which the browser's bar takes (src/dashboard/src/theme/look.ts). */
 const LOOK_GROUND = Object.freeze({ light: '#f0e6d2', dark: '#0a0806' });
@@ -162,14 +204,20 @@ function lookSvgs() {
     '<path d="M21 13.2A9.1 9.1 0 0 1 10.8 3a9.1 9.1 0 1 0 10.2 10.2Z"/></svg>';
 }
 
+/** More's menu icon, three lines, which names the key Menu where the key shows it: under 600 px. */
+function menuSvg() {
+  return `<svg class="sh-menu-glyph" role="img" aria-label="${esc(HEADER_WORDS.menu)}" viewBox="0 0 24 24" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">` +
+    '<path class="sh-menu-top" d="M4 7h16"/><path class="sh-menu-mid" d="M4 12h16"/><path class="sh-menu-low" d="M4 17h16"/></svg>';
+}
+
 /**
- * Whether More's menu always holds the current site page or dashboard tab:
- * the docs, the About, FAQ and Contact pages, and the dashboard tabs listed
- * in More. More is then marked as the page.
+ * Whether More's menu holds the current page or tab at every width: the
+ * Contact page and the dashboard's Settings tab, which the row has no key
+ * for. More is then marked as the page. A page whose key the row has folded
+ * marks More once the header has measured its row.
  */
 function moreHolds(page, current) {
-  if (page === 'docs' || page === 'contact') return true;
-  if (SECTION_KEYS.some((section) => section.id === page)) return true;
+  if (page === 'contact') return true;
   return page === 'sim' && MENU_TABS.includes(current);
 }
 
@@ -202,19 +250,27 @@ export function siteSkipHtml(target) {
 /**
  * The header's HTML. `page` is `landing`, `about`, `faq`, `contact`, `sim` or
  * `docs`, `not-found` or `unsubscribe`; `current` is the dashboard's open tab on /sim.
+ * The key of the open tab or page carries the page's mark in the row.
  */
 export function siteHeaderHtml(options) {
   const page = options.page;
   const current = page === 'sim' ? (options.current || 'quickstart') : null;
   const navigation = page === 'sim' || page === 'landing' ? HEADER_WORDS.sections : 'Site';
-  const keys = ROW_TABS.map((tab) => {
+  const tabs = ROW_TABS.map((tab) => {
     const extra = page === 'landing' && tab === 'quickstart' ? ' data-lp-demo="header"' : '';
     const here = current === tab ? ' aria-current="page"' : '';
     return `<a class="sh-key" data-tab="${tab}" data-fold-key="${tab}" href="${tabHref(tab)}"${here}${extra}><span class="sh-label">${esc(TAB_NAMES[tab])}</span></a>`;
   }).join('');
+  // FAQ and About say when they take a press (SECTION_EVENT); Docs is a plain link.
+  const links = ROW_LINKS.map((link) => {
+    const section = link.id === 'docs' ? '' : ` data-section="${link.id}"`;
+    const here = page === link.id ? ' aria-current="page"' : '';
+    return `<a class="sh-key" data-fold-key="${link.id}"${section} href="${link.href}"${here}><span class="sh-label">${esc(link.label)}</span></a>`;
+  }).join('');
+  const keys = tabs + links;
   const more = `<button type="button" class="sh-key sh-more" aria-haspopup="menu" aria-expanded="false" aria-controls="sh-menu"` +
     (moreHolds(page, current) ? ' aria-current="page"' : '') +
-    `><span class="sh-label" data-more-label>${esc(HEADER_WORDS.more)}</span><span class="sh-caret" aria-hidden="true"></span></button>`;
+    `><span class="sh-label" data-more-label>${esc(HEADER_WORDS.more)}</span><span class="sh-caret" aria-hidden="true"></span>${menuSvg()}</button>`;
   return `<header class="sh-bar" role="banner" data-page="${page}"${current ? ` data-current="${current}"` : ''} data-fold="0">` +
     `<div class="sh-row" data-row="Header">` +
     `<a class="sh-home" href="/" aria-label="${esc(HEADER_WORDS.home)}">${markSvg()}` +
@@ -225,8 +281,7 @@ export function siteHeaderHtml(options) {
     `<button type="button" class="sh-arrow sh-next" aria-label="${esc(HEADER_WORDS.next)}" hidden><span aria-hidden="true">›</span></button>` +
     `</nav>` +
     `<span class="sh-slot" data-slot="actions"></span>` +
-    `<a class="sh-github" href="${GITHUB_HREF}" target="_blank" rel="noopener noreferrer" aria-label="${esc(HEADER_WORDS.githubName)}">${githubMarkSvg()}` +
-    `<span class="sh-github-word">${esc(HEADER_WORDS.github)}</span></a>` +
+    `<a class="sh-github" href="${GITHUB_HREF}" target="_blank" rel="noopener noreferrer" aria-label="${esc(HEADER_WORDS.githubName)}">${githubMarkSvg()}</a>` +
     `<button type="button" class="sh-look" aria-label="${esc(HEADER_WORDS.switchToLight)}">${lookSvgs()}</button>` +
     `</div>` +
     `<p class="sh-look-note" role="status" aria-live="polite"></p>` +
@@ -265,9 +320,16 @@ export function mountSiteHeader(bar, hooks) {
   const prev = bar.querySelector('.sh-prev');
   const next = bar.querySelector('.sh-next');
   const key = (tab) => bar.querySelector(`.sh-key[data-tab="${tab}"]`);
+  /** A key of the row by the name its `data-fold-key` carries: a tab's, or docs, faq or about. */
+  const rowKey = (id) => bar.querySelector(`.sh-key[data-fold-key="${id}"]`);
+  /** What each fold step hides, in FOLD_STEPS' order. */
+  const foldTargets = FOLD_STEPS.map((step) => (
+    step === 'wordmark' ? bar.querySelector('.sh-wordmark') : step === 'look' ? look : rowKey(step)
+  ));
 
   let current = bar.getAttribute('data-current') || null;
   let fold = 0;
+  let shownKeys = '';
   let open = false;
   let frame = 0;
   let noteTimer = 0;
@@ -279,15 +341,39 @@ export function mountSiteHeader(bar, hooks) {
 
   // ------------------------------------------------------------ the fold
 
+  /** The row's key for the open tab or page, where the row has one. */
+  function ownKey() {
+    if (page === 'sim') return ROW_TABS.includes(current) ? key(current) : null;
+    return ROW_LINKS.some((link) => link.id === page) ? rowKey(page) : null;
+  }
+
   /**
    * Marks More as the page where its menu holds the current page or tab:
-   * one the row has no key for, or Watch or Reports once the row has folded
-   * its key into the menu. The menu's item for the page carries the same mark.
+   * one the row has no key for, or one whose key the row has moved into the
+   * menu. The menu's item for the page carries the same mark.
    */
   function markMore() {
-    const folded = page === 'sim' && ROW_TABS.includes(current) && !shown(key(current));
-    if (folded || moreHolds(page, current)) more.setAttribute('aria-current', 'page');
+    const own = ownKey();
+    if (own ? !shown(own) : moreHolds(page, current)) more.setAttribute('aria-current', 'page');
     else more.removeAttribute('aria-current');
+  }
+
+  /**
+   * Hides the Chat key where the page says the scenario has no character
+   * chat, as More's menu leaves its row out. Says whether the key changed.
+   */
+  function applyChat() {
+    const chat = key('chat');
+    const off = hooks.showChat ? hooks.showChat() === false : false;
+    if (!chat || chat.hasAttribute('data-off') === off) return false;
+    chat.toggleAttribute('data-off', off);
+    return true;
+  }
+
+  /** Applies the first `steps` fold steps and clears the rest. */
+  function setFold(steps) {
+    foldTargets.forEach((target, index) => target?.toggleAttribute('data-folded', index < steps));
+    bar.dataset.fold = String(steps);
   }
 
   /**
@@ -313,19 +399,24 @@ export function mountSiteHeader(bar, hooks) {
   function measure() {
     frame = 0;
     const before = fold;
+    const keysBefore = shownKeys;
     delete bar.dataset.scroll;
     for (fold = 0; fold <= MAX_FOLD; fold++) {
-      bar.dataset.fold = String(fold);
+      setFold(fold);
       if (fits()) break;
     }
     if (fold > MAX_FOLD) {
       fold = MAX_FOLD;
       bar.dataset.scroll = '';
     }
+    // The keys the row shows: the stylesheet moves some by the window's
+    // width, the fold above the rest. An open menu lists the others, so it
+    // closes when the list changes.
+    shownKeys = ROW_KEYS.filter((id) => shown(rowKey(id))).join(' ');
     markMore();
     updateArrows();
     bar.dataset.measured = '';
-    if (open && fold !== before) close(focusInMenu());
+    if (open && (fold !== before || shownKeys !== keysBefore)) close(focusInMenu());
   }
 
   function schedule() {
@@ -391,48 +482,75 @@ export function mountSiteHeader(bar, hooks) {
     return item('a', { href, 'data-tab': tab, 'aria-current': here ? 'page' : null }, TAB_NAMES[tab], line);
   }
 
+  /** A group of More's menu: its name, shown over its rows and read as the group's name. */
+  function group(name) {
+    const box = doc.createElement('div');
+    box.className = 'sh-group';
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', name);
+    const title = doc.createElement('div');
+    title.className = 'sh-group-name';
+    title.setAttribute('aria-hidden', 'true');
+    title.textContent = name;
+    box.append(title);
+    return box;
+  }
+
+  /** One row of a group, by its kind. */
+  function groupItem(entry) {
+    if (entry.kind === 'tab') return tabItem(entry.tab, entry.description);
+    if (entry.kind === 'how') {
+      return page === 'sim'
+        ? item('button', { type: 'button', 'data-how': '', 'aria-haspopup': 'dialog' }, entry.label, entry.description)
+        : item('a', { href: page === 'landing' ? '#how-it-works' : '/#how-it-works', 'data-how': '' }, entry.label, entry.description);
+    }
+    if (entry.kind === 'section') {
+      return item('a', { href: (page === 'landing' ? '' : '/') + entry.hash, 'data-section': entry.id }, entry.label, entry.description);
+    }
+    return item('a', entry.external
+      ? { href: entry.href, target: '_blank', rel: 'noopener noreferrer' }
+      : { href: entry.href, 'aria-current': entry.page && entry.page === page ? 'page' : null }, entry.label, entry.description);
+  }
+
+  /**
+   * Builds the menu: first what the row does not show at this width, in the
+   * row's order (the link home, the keys, a run's actions, the look switch),
+   * then a rule, then More's groups.
+   */
   function build() {
     menu.textContent = '';
-    menu.append(item('a', { href: AGENTOS_HREF }, 'AgentOS', 'An open-source TypeScript framework for AI agents.'));
-    menu.append(item('a', { href: BLOG_HREF }, 'Blog', 'Posts from the AgentOS team.'));
-    for (const section of SECTION_KEYS) {
-      menu.append(item('a', {
-        href: sectionHref(page, section), 'data-section': section.id,
-        'aria-current': page === section.id ? 'page' : null,
-      }, section.label, section.description));
+    if (!shown(home)) menu.append(item('a', { href: '/' }, 'Paracosm home'));
+    for (const tab of ROW_TABS) {
+      const tabKey = key(tab);
+      if (shown(tabKey) || tabKey.hasAttribute('data-off')) continue;
+      menu.append(tabItem(tab, MORE_TAB_LINES[tab]));
     }
-    menu.append(page === 'sim'
-      ? item('button', { type: 'button', 'data-how': '', 'aria-haspopup': 'dialog' }, HEADER_WORDS.howItWorks)
-      : item('a', { href: page === 'landing' ? '#how-it-works' : '/#how-it-works', 'data-how': '' }, HEADER_WORDS.howItWorks));
-    if (!shown(key('reports'))) menu.append(tabItem('reports'));
-    if (!shown(key('sim'))) menu.append(tabItem('sim'));
+    for (const link of ROW_LINKS) {
+      if (shown(rowKey(link.id))) continue;
+      menu.append(item('a', {
+        href: link.href, 'data-section': link.id === 'docs' ? null : link.id,
+        'aria-current': page === link.id ? 'page' : null,
+      }, link.label, link.description));
+    }
+    const runActions = slot.querySelector('#run-actions-key');
+    if (runActions && !shown(runActions)) {
+      menu.append(item('button', { type: 'button', 'data-run-actions': '', 'aria-haspopup': 'menu' }, 'Run actions'));
+    }
     // The look switch, where the row has folded it, names the look it switches to.
     if (!shown(look)) {
       menu.append(item('button', { type: 'button', 'data-look': '' }, lookNow() === 'dark' ? HEADER_WORDS.switchToLight : HEADER_WORDS.switchToDark));
     }
-    const chat = hooks.showChat ? hooks.showChat() : true;
-    for (const tab of MENU_TABS) {
-      if (tab === 'chat' && !chat) continue;
-      menu.append(tabItem(tab, MORE_TAB_LINES[tab]));
+    if (menu.childElementCount > 0) {
+      const rule = doc.createElement('div');
+      rule.className = 'sh-rule';
+      rule.setAttribute('role', 'separator');
+      rule.setAttribute('aria-orientation', 'horizontal');
+      menu.append(rule);
     }
-    menu.append(item('a', { href: CONTACT.href, 'aria-current': page === 'contact' ? 'page' : null }, CONTACT.label, CONTACT.description));
-    const rule = doc.createElement('div');
-    rule.className = 'sh-rule';
-    rule.setAttribute('role', 'separator');
-    rule.setAttribute('aria-orientation', 'horizontal');
-    menu.append(rule);
-    for (const link of PACKAGE_LINKS) {
-      // GitHub stands in the row at every width, its mark alone on a phone, so it is not listed again.
-      if (link.href === GITHUB_HREF && shown(github)) continue;
-      const here = page === 'docs' && link.href === '/docs' ? 'page' : null;
-      menu.append(item('a', link.external
-        ? { href: link.href, target: '_blank', rel: 'noopener noreferrer' }
-        : { href: link.href, 'aria-current': here }, link.label, link.description));
-    }
-    if (!shown(home)) menu.append(item('a', { href: '/' }, 'Paracosm home'));
-    const runActions = slot.querySelector('#run-actions-key');
-    if (runActions && !shown(runActions)) {
-      menu.append(item('button', { type: 'button', 'data-run-actions': '', 'aria-haspopup': 'menu' }, 'Run actions'));
+    for (const entry of MORE_GROUPS) {
+      const box = group(entry.name);
+      for (const row of entry.items) box.append(groupItem(row));
+      menu.append(box);
     }
   }
 
@@ -565,11 +683,17 @@ export function mountSiteHeader(bar, hooks) {
   // -------------------------------------------------------- keys and links
 
   listen(keysRow, 'click', (event) => {
-    const link = event.target instanceof win.Element ? event.target.closest('a.sh-key[data-tab]') : null;
-    if (!link || !hooks.onTab) return;
+    const pressed = event.target instanceof win.Element ? event.target.closest('a.sh-key') : null;
+    if (!pressed) return;
+    // FAQ and About say they took a press, as their rows in More's menu do; the link then opens its page.
+    if (pressed.hasAttribute('data-section')) {
+      doc.dispatchEvent(new win.CustomEvent(SECTION_EVENT, { detail: { id: pressed.getAttribute('data-section') } }));
+      return;
+    }
+    if (!pressed.hasAttribute('data-tab') || !hooks.onTab) return;
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    hooks.onTab(link.getAttribute('data-tab'));
+    hooks.onTab(pressed.getAttribute('data-tab'));
   });
   // One event a press of the GitHub key, by pointer or keyboard, for the page to count.
   listen(github, 'click', () => {
@@ -646,15 +770,32 @@ export function mountSiteHeader(bar, hooks) {
 
   // ------------------------------------------------------- the mark's breath
 
-  // The page's root carries the breath too, so a mark elsewhere on the page
-  // (the landing page's nameplate) breathes with the header's.
-  if (!win.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    bar.dataset.breathe = '';
-    root.dataset.markBreathe = '';
-    const rest = () => {
-      delete bar.dataset.breathe;
-      delete root.dataset.markBreathe;
+  // On the landing page the mark draws once as the page loads instead, by
+  // the stylesheet, and then rests: once the draw is over the bar is marked
+  // drawn, so a mark the row hides and shows again does not draw a second time.
+  if (page === 'landing') {
+    const mark = bar.querySelector('.sh-mark');
+    const draws = (animation) => DRAW_NAMES.includes(animation.animationName);
+    const done = () => {
+      bar.dataset.drawn = '';
+      if (mark) mark.removeEventListener('animationend', settled);
+      win.clearTimeout(fallback);
     };
+    // The draw is over when no part of the mark still draws or waits to.
+    function settled() {
+      if (!mark || typeof mark.getAnimations !== 'function' || !mark.getAnimations({ subtree: true }).some(draws)) done();
+    }
+    // A mark the row hides at load, or one under reduced motion, never draws:
+    // the timer rests it too.
+    const fallback = win.setTimeout(done, DRAW_MS);
+    if (mark) mark.addEventListener('animationend', settled);
+    cleanups.push(() => {
+      if (mark) mark.removeEventListener('animationend', settled);
+      win.clearTimeout(fallback);
+    });
+  } else if (!win.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    bar.dataset.breathe = '';
+    const rest = () => { delete bar.dataset.breathe; };
     const breath = win.setTimeout(rest, BREATH_MS);
     cleanups.push(() => {
       win.clearTimeout(breath);
@@ -677,12 +818,13 @@ export function mountSiteHeader(bar, hooks) {
   cleanups.push(() => slotted.disconnect());
   if (doc.fonts) listen(doc.fonts, 'loadingdone', schedule);
   if (hooks.tabHref) for (const tab of ROW_TABS) key(tab).setAttribute('href', hooks.tabHref(tab));
+  applyChat();
   measure();
 
   const handle = {
     more,
     slot,
-    /** Updates the open tab. */
+    /** Updates the open tab, each tab key's address and whether the row shows Chat. */
     update(next) {
       let refold = false;
       if ('current' in next && next.current !== current) {
@@ -698,6 +840,10 @@ export function mountSiteHeader(bar, hooks) {
       }
       if (hooks.tabHref) {
         for (const tab of ROW_TABS) key(tab).setAttribute('href', hooks.tabHref(tab));
+      }
+      if (applyChat()) {
+        if (open) close(focusInMenu());
+        refold = true;
       }
       if (refold) measure();
     },

@@ -1660,14 +1660,32 @@ html.light { color-scheme: light; }
   width: 1cap;
   height: 1cap;
 }
-/* The nameplate's mark breathes with the header's mark (assets/site-header.js
-   marks the page while it does), under 5 seconds after load, and holds still
-   after it and under reduced motion. */
-.lp-hero-mark .pc-hub,
-.lp-hero-mark .pc-orbit line,
-.lp-hero-mark .pc-cross line { animation: none; }
-html[data-mark-breathe] .lp-hero-mark .pc-hub { animation: sh-hub-breathe 2.2s ease-in-out 2; }
-html[data-mark-breathe] .lp-hero-mark .pc-orbit line { animation: sh-spoke-breathe 2.2s ease-in-out 2; }
+/* The nameplate's mark draws once with the header's mark as the page loads
+   (assets/site-header.css holds the keyframes and the timings): each spoke
+   draws from the hub, each dot grows out along its spoke and settles in its
+   place, and the lines between the dots fade in last. It holds still after
+   that and under reduced motion. */
+.lp-hero-mark .pc-hub { animation: none; }
+.lp-hero-mark .pc-orbit line { animation: sh-spoke-draw var(--sh-draw) cubic-bezier(0.3, 0, 0.2, 1) backwards; }
+.lp-hero-mark .pc-orbit circle {
+  /* The hub, in the mark's own units. */
+  transform-origin: 32px 32px;
+  animation: sh-dot-settle var(--sh-settle) cubic-bezier(0.2, 0.8, 0.2, 1) var(--sh-dot-wait) backwards;
+}
+.lp-hero-mark .pc-cross line { animation: sh-cross-in var(--sh-settle) ease-out calc(var(--sh-draw) + var(--sh-step)) backwards; }
+.lp-hero-mark .pc-orbit line:nth-child(2) { animation-delay: var(--sh-step); }
+.lp-hero-mark .pc-orbit line:nth-child(3) { animation-delay: calc(var(--sh-step) * 2); }
+.lp-hero-mark .pc-orbit line:nth-child(4) { animation-delay: calc(var(--sh-step) * 3); }
+.lp-hero-mark .pc-orbit line:nth-child(5) { animation-delay: calc(var(--sh-step) * 4); }
+.lp-hero-mark .pc-orbit line:nth-child(6) { animation-delay: calc(var(--sh-step) * 5); }
+.lp-hero-mark .pc-orbit circle:nth-child(2) { animation-delay: calc(var(--sh-dot-wait) + var(--sh-step)); }
+.lp-hero-mark .pc-orbit circle:nth-child(3) { animation-delay: calc(var(--sh-dot-wait) + var(--sh-step) * 2); }
+.lp-hero-mark .pc-orbit circle:nth-child(4) { animation-delay: calc(var(--sh-dot-wait) + var(--sh-step) * 3); }
+.lp-hero-mark .pc-orbit circle:nth-child(5) { animation-delay: calc(var(--sh-dot-wait) + var(--sh-step) * 4); }
+.lp-hero-mark .pc-orbit circle:nth-child(6) { animation-delay: calc(var(--sh-dot-wait) + var(--sh-step) * 5); }
+@media (prefers-reduced-motion: reduce) {
+  .lp-hero-mark * { animation: none !important; }
+}
 .lp-claim:focus { outline: none; }
 .lp-claim {
   margin-top: 4px;
