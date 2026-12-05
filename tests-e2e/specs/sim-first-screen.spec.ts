@@ -4718,6 +4718,34 @@ screenTest('Make or choose a scenario: two ready scenarios chosen in turn each f
   expect(setups(), 'choosing a scenario runs nothing').toBe(0);
 });
 
+screenTest('choosing a scenario keeps the saved brief when storage refuses its Undo backup', async ({ page }) => {
+  await page.addInitScript(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (this === sessionStorage && key === 'paracosm:builder-draft:simulation:replaced') {
+        throw new DOMException('Storage is full', 'QuotaExceededError');
+      }
+      setItem.call(this, key, value);
+    };
+  });
+  const root = await openReadyAt(page, '/sim', WIDE, 'dark');
+  const { field, loaded } = briefParts(root);
+  const { part, key, option } = pickerParts(root);
+  await field.fill(DRAFT);
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('paracosm:builder-draft:simulation:write'))).toBe(DRAFT);
+
+  await expect(part).toHaveAttribute('data-choices', 'many');
+  await key.click();
+  const reloaded = page.waitForEvent('load');
+  await option('Lunar Outpost').click();
+  await reloaded;
+
+  await expect(root.getByRole('heading', { level: 1, name: 'Lunar Outpost', exact: true })).toBeVisible();
+  await expect(loaded).toHaveText(loadedWithDraft('Lunar Outpost'));
+  await expect(field).toHaveValue(DRAFT);
+  await expect(root.getByTestId('start-held')).toBeVisible();
+});
+
 screenTest('Make or choose a scenario: Write your own brings the brief into view with focus, its words selected, and marks it for a moment', async ({ context }) => {
   test.setTimeout(180_000);
   for (const size of [PHONE, WIDE]) {
