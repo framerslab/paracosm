@@ -138,7 +138,7 @@ function projectQuestions(ctx: SitePageContext): QuestionGroup {
         id: 'q-keys',
         question: 'Can I use my own API keys?',
         answer: p(`Yes. Your own install reads <code>OPENAI_API_KEY</code> or <code>ANTHROPIC_API_KEY</code> from the environment or a <code>.env</code> file, and you pay your model provider for the runs you make.`)
-          + p(`In the hosted demo, enter your own OpenAI or Anthropic key in <a href="/sim?tab=settings#key-openai">Settings</a>. It lifts the demo's run caps and its daily run limit for a run you start; a Digital Twin run takes no key and always counts. The tab keeps your key until it closes or you select Forget my keys, and each key goes only to the provider it belongs to.`),
+          + p(`In the hosted demo, enter your own OpenAI or Anthropic key in <a href="/sim?tab=settings#key-openai">Settings</a>. It lifts the demo's run caps and its daily run limit for a run you start, a Digital Twin run included. The tab keeps your key until it closes or you select Forget my keys, and each key goes only to the provider it belongs to.`),
       },
       {
         id: 'q-data',

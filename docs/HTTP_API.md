@@ -493,7 +493,7 @@ A named event goes with its copied fields as `props` under its assigned public a
 { "name": "qs_pair_switch", "url": "https://paracosm.agentos.sh/sim", "domain": "paracosm.agentos.sh", "props": { "to": "2" } }
 ```
 
-Page views cover the home page, dashboard, About, FAQ, Contact, Privacy, Terms and built API reference pages. Each displayed missing page sends a count-only `page_404` event once while counting is enabled. Its synthetic address is `/404` and its only field is `kind`, either `page` or `docs`. The unsubscribe page sends no telemetry and has a short footer with Privacy, Terms and the team address.
+Page views cover the home page, dashboard, About, FAQ, Contact, Privacy, Terms and built API reference pages. Each displayed missing page sends a count-only `page_404` event once while counting is enabled. Its synthetic address is `/404` and its only field is `kind`, either `page` or `docs`. The unsubscribe page sends no telemetry and carries the site's foot without Analytics choices.
 
 The count uses only the assigned public path. The rest of the path, queries, fragments, referrers and cookies stay out of the count. The request to the instance carries the visitor's `User-Agent` and an `X-Forwarded-For` header with the address.
 

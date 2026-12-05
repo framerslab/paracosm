@@ -39,6 +39,7 @@ import { isIP } from 'node:net';
 import { resolve } from 'node:path';
 import { checkedFirstScreenEvent, checkedRunEvent, countedPageOf, type FirstScreenEventName, type RunEventName } from '../analytics/first-screen-events.js';
 import { IpRateLimiter, type ClientIpHeader } from './rate-limiter.js';
+import { SITE_PAGE_PATHS } from './site-pages.js';
 
 /** The site the hosted demo counts under on the shared Plausible instance, analytics.manic.agency. */
 export const PLAUSIBLE_DOMAIN = 'paracosm.agentos.sh';
@@ -161,8 +162,8 @@ export type CountEvent = CountEventPage & (
 );
 
 const MAX_PATH_LENGTH = 512;
-/** The site's small pages, each counted under its own path (src/server/site-pages.ts, SITE_PAGE_PATHS). */
-const SITE_PAGES: readonly string[] = ['/about', '/faq', '/contact', '/privacy', '/terms'];
+/** The site's small pages, each counted under its own path: the paths src/server/site-pages.ts serves them at. */
+const SITE_PAGES: readonly string[] = Object.values(SITE_PAGE_PATHS);
 /** The shape of an API docs page's path; only a page that is built counts under its own path. */
 const DOCS_PAGE = /^\/docs\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*\.html$/;
 

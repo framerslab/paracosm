@@ -148,7 +148,7 @@ export function termsMain(ctx: LegalPageContext): string {
         p(`The demo is there for trying Paracosm. We may change its limits, pause it or stop it at any time.`),
       ]),
       clause('keys', 'Your own API keys', [
-        p(`You can add your own OpenAI or Anthropic API key in <a href="/sim?tab=settings#key-openai">Settings</a>. A run you start on your own key is not held to the demo's run caps or its daily run limit, and your provider bills you for it under your agreement with them. A Digital Twin run takes no key and always counts toward the daily limit.`),
+        p(`You can add your own OpenAI or Anthropic API key in <a href="/sim?tab=settings#key-openai">Settings</a>. A run you start on your own key is not held to the demo's run caps or its daily run limit, and your provider bills you for it under your agreement with them. A Digital Twin run on the host's keys counts toward the daily limit, and one on your own key does not.`),
         p(`If you add your own API key, you confirm it is yours and that your provider's terms let you use it here.`),
         p(`The tab keeps your key until it closes or you select Forget my keys. Our server holds it in memory while in use and for up to ${ctx.keyIdleMinutes} minutes afterward, then drops it, and each key goes only to the provider it belongs to. The <a href="/privacy#keys">Privacy</a> page says so in full.`),
       ]),
