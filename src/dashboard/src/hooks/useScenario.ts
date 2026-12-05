@@ -154,7 +154,7 @@ export function useScenario() {
         retryTimer = setTimeout(loadScenario, Math.min(FIRST_RETRY_MS * 2 ** failures, LONGEST_RETRY_MS));
         failures += 1;
       };
-      return fetch('/scenario')
+      return fetch('/scenario', { signal: AbortSignal.timeout(8_000) })
         .then(r => r.ok ? r.json() : null)
         .then(data => {
           if (request !== latestRequest) return;
