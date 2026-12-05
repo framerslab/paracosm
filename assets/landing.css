@@ -2222,6 +2222,9 @@ html[data-mark-breathe] .lp-hero-mark .pc-orbit line { animation: sh-spoke-breat
   text-decoration: none;
   white-space: nowrap;
   touch-action: manipulation;
+  /* "Run" and "this scenario" are separate flex items, so the suffix's
+     leading space collapses; the gap keeps the two words apart. */
+  column-gap: 0.3em;
 }
 .lp-sec .lp-scn-run:hover { background: var(--lp-panel); text-decoration: none; }
 .lp-sec .lp-scn-run:active { transform: translateY(1px); }

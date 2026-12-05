@@ -622,6 +622,10 @@ Example with shortened prompt text and one of the six scores:
 
 All responses carry `Content-Type: application/json`, `Cache-Control: no-store` and `Vary: Cookie, X-Paracosm-Prompt-Mode`. Reading a prompt makes no model call and leaves the daily run allowance unchanged.
 
+## `GET /sim/scenario/:id`
+
+The home page's Run this scenario keys. The address makes the scenario `:id` the visitor's pick, as `POST /scenario/switch` does, and answers **302** to `/sim?tab=quickstart` with the rest of the query kept, so the Run tab opens on that scenario. An id no scenario has is dropped: the answer is the same redirect with no pick. A stored scenario still loading after a restart answers **503** with `Retry-After: 5` and a page that asks again by itself after 5 seconds, so the address is kept and no other scenario opens. A scenario whose id percent-encodes to more than 1024 bytes cannot be held as a pick: the address answers **400** with a page that says so. The Digital Twin's row links to `/sim?tab=quickstart&make=twin`, the Run tab's Digital twin side, since its world is not a scenario a visitor picks.
+
 ## `GET /scenarios`
 
 Lists the scenarios this visitor can run, and `active`, the visitor's pick. A hosted answer, with one row shown:
