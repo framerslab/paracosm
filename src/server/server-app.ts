@@ -5655,7 +5655,7 @@ if (bar) mountSiteHeader(bar);
           res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
           res.end(scenarioPickPageHtml(
             'This scenario cannot open from a link',
-            `Its id is too long to hold as your pick: it must percent-encode to at most ${SCENARIO_PICK_MAX_BYTES} bytes. Open it from the scenario list on the Run tab.`,
+            `Its id is too long to hold as your pick: it must percent-encode to at most ${SCENARIO_PICK_MAX_BYTES} bytes. Store it again under a shorter id to open it from a link or the Run tab.`,
             PARACOSM_VERSION,
           ));
           return;

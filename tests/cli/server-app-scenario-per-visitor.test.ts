@@ -164,7 +164,9 @@ test('an id the server does not hold: a stale pick reads as none, a named one is
     assert.equal(tooLongPath.status, 400);
     assert.equal(tooLongPath.headers.get('location'), null);
     assert.deepEqual(tooLongPath.headers.getSetCookie(), []);
-    assert.match(await tooLongPath.text(), /too long to hold as your pick/);
+    const tooLongPage = await tooLongPath.text();
+    assert.match(tooLongPage, /too long to hold as your pick/);
+    assert.match(tooLongPage, /Store it again under a shorter id/);
 
     const named = await visitor().get('/scenario?id=atlas-lab');
     assert.equal(named.status, 200);
