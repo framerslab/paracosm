@@ -5,7 +5,7 @@
 <h1 align="center">PARACOSM</h1>
 
 <p align="center">
-  <em>Paracosm is an open-source (Apache-2.0) digital twin API from Frame.dev, built on AgentOS. It runs a person, a team or a world through a what-if with and without the change from the same start, and forks and replays runs saved with snapshots.</em>
+  <em>Digital twin API in TypeScript. Run what-ifs for people, teams and worlds with AI agents, then fork and compare the futures.</em>
 </p>
 
 <p align="center">
