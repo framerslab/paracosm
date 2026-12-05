@@ -17,8 +17,9 @@
  *   that launched a run earlier (the leaders its last launch stored) open
  *   /sim?tab=sim and /sim?tab=reports: every state is the loading shapes or
  *   the empty state, and none names a leader of another run.
- * - The saved run's replay opened on Reports and on Watch: no state shows the
- *   empty state before the run.
+ * - The saved run's replay opened on Reports and on Watch, in a browser that
+ *   also stored a launch's leaders: no state shows the empty state before
+ *   the run or names the stored leaders.
  */
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 
@@ -178,9 +179,15 @@ test('a browser whose last launch the server no longer holds paints none of its 
 });
 
 for (const tab of ['reports', 'sim'] as const) {
-  test(`the saved run's replay on ${tab === 'sim' ? 'Watch' : 'Reports'} never paints the empty state first`, async ({ browser }) => {
+  test(`the saved run's replay on ${tab === 'sim' ? 'Watch' : 'Reports'} never paints the empty state or another run first`, async ({ browser }) => {
     const context = await browser.newContext({ baseURL: SERVER });
     try {
+      // The browser also holds the leaders of a launch the server does not
+      // hold, which the page drew before the stream answered: a run's page
+      // that names them is another run's.
+      await context.addInitScript(([key, value]) => {
+        if (window.localStorage.getItem(key) === null) window.localStorage.setItem(key, value);
+      }, [LAUNCHED_KEY, JSON.stringify(LAUNCHED)] as const);
       const probe = await context.newPage();
       const id = await savedRunId(probe);
       await probe.close();
@@ -190,6 +197,8 @@ for (const tab of ['reports', 'sim'] as const) {
       expect(kindOf(paints.at(-1)!), `replay, ${tab}: the settled state\n${said(paints)}`).toBe('run');
       expect(paints.filter(paint => kindOf(paint) === 'empty').map(paint => paint.text),
         `replay, ${tab}: no state shows the empty state before the run\n${said(paints)}`).toEqual([]);
+      expect(paints.filter(paint => /Ines Okafor|Tomas Reyes/.test(paint.text)).map(paint => paint.text),
+        `replay, ${tab}: no state names another run's leaders\n${said(paints)}`).toEqual([]);
     } finally {
       await context.close();
     }
