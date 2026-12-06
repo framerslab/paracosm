@@ -14,6 +14,8 @@ interface RunPlayBarProps {
   turnTitle: (turn: number) => { label: string; authored: boolean };
   focusTurn: () => void;
   focusVerdict: () => void;
+  /** Playback starts: Watch shows one turn at a time, and focus stays on the key. */
+  onPlay: () => void;
 }
 
 const SPEED_KEYS: Record<RunSpeed, string> = { 0.5: 'speed_half', 1: 'speed_1', 2: 'speed_2', 4: 'speed_4' };
@@ -25,7 +27,7 @@ const INTERACTIVE = [
 ].join(',');
 
 /** The pair's arrived turns and the controls for reading them. */
-export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, verdict = false, turnTitle, focusTurn, focusVerdict }: RunPlayBarProps) {
+export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, verdict = false, turnTitle, focusTurn, focusVerdict, onPlay }: RunPlayBarProps) {
   const { selected, newest, endReady, endSeen, mode, speed, hasBack, hasForward } = playhead;
   const atEnd = selected === 'end';
   const total = Math.max(maxTurns, newest ?? 1);
@@ -69,6 +71,7 @@ export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, verdict 
   const toggle = () => {
     if (atEnd && newest === null) return;
     sendEvent('watch_play', { key: playing ? 'pause' : 'play' });
+    if (!playing) onPlay();
     if (stopped && !playing && !hasForward && arrivedTurns[0] !== undefined) {
       playhead.restart();
     } else {

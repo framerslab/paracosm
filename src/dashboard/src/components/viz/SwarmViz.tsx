@@ -1,7 +1,7 @@
 import type { RunFacts } from '../../hooks/useSSE';
 import { watchPlaceFromHref } from '../../tab-routing';
 import { colonyHistory } from '../sim/watch-grid.helpers';
-import { RUN_SPEEDS, type RunPlayhead, type RunSpeed } from '../../hooks/useRunPlayhead';
+import { RUN_SPEEDS, TURN_STEP_MS, type RunPlayhead, type RunSpeed } from '../../hooks/useRunPlayhead';
 import { useRunExportProvenance } from '../shared/RunReportDownloads';
 import { markRunPng } from '../../exports/media-metadata';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -226,7 +226,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
 
   useEffect(() => {
     if (!localPlaying || sharedPlayback) return;
-    const interval = 2000 / localSpeed;
+    const interval = TURN_STEP_MS / localSpeed;
     timerRef.current = window.setInterval(() => {
       setCurrentTurn(prev => {
         if (prev >= maxTurn - 1) {
