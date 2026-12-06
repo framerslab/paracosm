@@ -314,7 +314,8 @@ function measuresOf(file: Fields | null, keys: readonly string[]): Array<ReplayM
     const unitOf = field ? text(field.unit) : '';
     const named = entry && FORMATS.has(text(entry.format)) ? text(entry.format)
       : FORMATS.has(text(headerFormat)) ? text(headerFormat) : 'number';
-    const format = (named === 'percent' || unitOf === 'frac' ? 'percent' : named) as ReplayMeasure['format'];
+    // A field held as a fraction or in per cent reads as a percent whatever its entry says.
+    const format = (named === 'percent' || unitOf === 'frac' || unitOf === '%' ? 'percent' : named) as ReplayMeasure['format'];
     // A percent field's declared ceiling, then its start, says whether it holds 0 to 100; with neither, its values do.
     const ceiling = [field?.max, field?.initial].find(isNumber);
     const scale = format !== 'percent' ? 1 : ceiling === undefined ? null : ceiling > 1 ? 100 : 1;
@@ -431,6 +432,9 @@ export function buildLandingReplay(run: SavedRun, scenarioFiles: readonly unknow
   const scenario = streamEvent(run, 'active_scenario');
   const scenarioName = run.scenario ?? (scenario ? text(scenario.name) : '');
   const file = scenarioFileOf(scenario, scenarioName, scenarioFiles);
+  // What the run started from comes first: a run with no brief and no scenario file says so, before its measures need the file's starts.
+  const input = inputOf(scenario, file);
+  if (!input) throw new Error(`${named} has no brief, and its scenario file states no summary.`);
   const turnMetrics = (leader: string, turn: number): Fields => {
     const metrics = needed('turn_done', leader, turn).metrics;
     return isFields(metrics) ? metrics : {};
@@ -543,8 +547,6 @@ export function buildLandingReplay(run: SavedRun, scenarioFiles: readonly unknow
       return isFields(metadata) ? figure(metadata.seed) : 0;
     });
   const complete = streamEvent(run, 'complete');
-  const input = inputOf(scenario, file);
-  if (!input) throw new Error(`${named} has no brief, and its scenario file states no summary.`);
 
   return {
     session: run.session,
