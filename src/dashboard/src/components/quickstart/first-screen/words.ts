@@ -7,6 +7,8 @@
  * @module paracosm/dashboard/quickstart/first-screen/words
  */
 
+import { singularize } from '../../../hooks/useScenarioLabels.helpers.js';
+
 /** A no-break space: a number and its unit stay on one line. */
 export const NBSP = '\u00a0';
 
@@ -35,8 +37,8 @@ export interface CappedFigure {
  * departments or turns than the scenario names: "The demo runs 30 of 100
  * colonists and 3 of 5 departments for 6 turns." Null when the demo runs
  * the scenario whole. The people are named by the scenario's own noun, in
- * the singular (`one`, when given) for one person: "The demo runs 1
- * patient for 2 of 6 turns."
+ * the singular for one person (`one`, else the singular of the noun, and
+ * "person" for "people"): "The demo runs 1 patient for 2 of 6 turns."
  */
 export function demoCapLine(o: { noun: string; one?: string; people: CappedFigure; departments?: CappedFigure; turns: CappedFigure }): string | null {
   const people = o.people.run < o.people.own;
@@ -44,7 +46,8 @@ export function demoCapLine(o: { noun: string; one?: string; people: CappedFigur
   const turns = o.turns.run < o.turns.own;
   if (!people && !departments && !turns) return null;
   const of = (f: CappedFigure, unit: string) => (f.run < f.own ? `${f.run}${NBSP}of ${f.own}${NBSP}${unit}` : `${f.own}${NBSP}${unit}`);
-  const who = of(o.people, o.people.own === 1 && o.one ? o.one : o.noun);
+  const one = o.one ?? (o.noun.toLowerCase() === 'people' ? 'person' : singularize(o.noun));
+  const who = of(o.people, o.people.own === 1 ? one : o.noun);
   const among = departments && o.departments ? ` and ${of(o.departments, 'departments')}` : '';
   const turnUnit = o.turns.run === 1 && o.turns.own === 1 ? 'turn' : 'turns';
   return `The demo runs ${who}${among} for ${of(o.turns, turnUnit)}.`;

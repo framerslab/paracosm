@@ -152,6 +152,20 @@ test('demoCapLine: one line for what the hosted demo runs of the scenario, none 
     plain(demoCapLine({ noun: 'patients', one: 'patient', people: { run: 1, own: 5 }, turns: { run: 6, own: 6 } })),
     'The demo runs 1 of 5 patients for 6 turns.',
   );
+  // A stored scenario of one person names no singular noun: the line takes the singular of its plural noun,
+  // and "person" for the default "people".
+  assert.equal(
+    plain(demoCapLine({ noun: 'patients', people: { run: 1, own: 1 }, turns: { run: 6, own: 8 } })),
+    'The demo runs 1 patient for 6 of 8 turns.',
+  );
+  assert.equal(
+    plain(demoCapLine({ noun: 'crew members', people: { run: 1, own: 1 }, turns: { run: 6, own: 8 } })),
+    'The demo runs 1 crew member for 6 of 8 turns.',
+  );
+  assert.equal(
+    plain(demoCapLine({ noun: 'people', people: { run: 1, own: 1 }, turns: { run: 6, own: 8 } })),
+    'The demo runs 1 person for 6 of 8 turns.',
+  );
 });
 
 test('events a turn: the scenario\'s cap, 2 when it names none, never more than 3', () => {
