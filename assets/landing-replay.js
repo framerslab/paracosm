@@ -316,32 +316,36 @@
     return typeof value === 'number' && isFinite(value) ? value : null;
   }
 
-  /** A plain number at most three figures past a hundred, one past ten and two below. */
+  /**
+   * A plain number: whole past a hundred, one place past ten, two below; a
+   * value too small for two places keeps its first figure, so a value that
+   * is not zero never reads as 0.
+   */
   function plain(value) {
     var size = Math.abs(value);
-    if (size >= 100) return Math.round(value).toLocaleString('en-US');
-    return String(Number(value.toFixed(size >= 10 ? 1 : 2)));
+    var text = size >= 100 ? Math.round(value).toLocaleString('en-US') : String(Number(value.toFixed(size >= 10 ? 1 : 2)));
+    return text === '0' && value !== 0 ? String(Number(value.toPrecision(1))) : text;
   }
 
-  /** A measure's value as the table writes it: a percent measure (a fraction) as a whole per cent. */
+  /** A measure's value as the table writes it: a percent measure (a fraction) as a per cent, as precise as any other figure (7.8%, 85%). */
   function valueText(value, measure) {
     if (value === null) return '–';
-    return measure.format === 'percent' ? Math.round(value * 100) + '%' : plain(value);
+    return measure.format === 'percent' ? plain(value * 100) + '%' : plain(value);
   }
 
   /** The gap between the colonies' values, in the measure's own terms: points for a percent. */
   function gapText(a, b, measure) {
     var size = Math.abs(a - b);
     if (measure.format === 'percent') {
-      var points = Math.round(size * 100);
-      return points === 1 ? '1 pt' : points + ' pts';
+      var points = plain(size * 100);
+      return points === '1' ? '1 pt' : points + ' pts';
     }
     return plain(size);
   }
 
-  /** The side a measure favours at these values, 0 or 1, or -1 when the gap reads as nothing. */
+  /** The side a measure favours at these values, 0 or 1, or -1 when they are equal (the digest keeps four places). */
   function aheadOf(a, b, measure) {
-    if (a === null || b === null || /^0( pts)?$/.test(gapText(a, b, measure))) return -1;
+    if (a === null || b === null || a === b) return -1;
     var higher = a > b ? 0 : 1;
     return measure.better === 'lower' ? 1 - higher : higher;
   }
@@ -595,9 +599,12 @@
     mark.appendChild(el('span', 'lp-outcome', OUTCOMES[side.outcome] || ''));
     var tools = el('span', 'lp-tool', toolWords(side.tools));
     if (side.tools.length) {
-      tools.title = side.tools.map(function (tool) {
+      var forged = side.tools.map(function (tool) {
         return tool.name + ' (' + departmentMark(tool.department) + ', ' + (tool.passed ? 'passed ' : 'failed ') + tool.score.toFixed(2) + ')';
       }).join('; ');
+      // The pointer reads each tool in the title; a screen reader reads them in the line itself.
+      tools.title = forged;
+      tools.appendChild(unseen(': ' + forged));
     }
     mark.appendChild(tools);
     card.appendChild(mark);

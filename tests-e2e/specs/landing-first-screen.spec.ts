@@ -170,32 +170,32 @@ async function linesOf(locator: Locator): Promise<number> {
   return locator.evaluate(el => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
 }
 
-/** A plain figure as the replay's table writes it: whole past a hundred, one place past ten, two below. */
+/** A plain figure as the replay's table writes it: whole past a hundred, one place past ten, two below, and never 0 for a value that is not. */
 function plainFigure(value: number): string {
   const size = Math.abs(value);
-  if (size >= 100) return Math.round(value).toLocaleString('en-US');
-  return String(Number(value.toFixed(size >= 10 ? 1 : 2)));
+  const text = size >= 100 ? Math.round(value).toLocaleString('en-US') : String(Number(value.toFixed(size >= 10 ? 1 : 2)));
+  return text === '0' && value !== 0 ? String(Number(value.toPrecision(1))) : text;
 }
 
-/** A measure's value as the replay's table writes it: a percent measure, held as a fraction, as a whole per cent. */
+/** A measure's value as the replay's table writes it: a percent measure, held as a fraction, as a per cent as precise as any other figure. */
 function figureOf(value: number | null, measure: Measure): string {
   if (value === null) return '\u2013';
-  return measure.format === 'percent' ? `${Math.round(value * 100)}%` : plainFigure(value);
+  return measure.format === 'percent' ? `${plainFigure(value * 100)}%` : plainFigure(value);
 }
 
 /** The gap between two values in the measure's terms: points for a percent. */
 function gapOf(a: number, b: number, measure: Measure): string {
   const size = Math.abs(a - b);
   if (measure.format === 'percent') {
-    const points = Math.round(size * 100);
-    return points === 1 ? '1 pt' : `${points} pts`;
+    const points = plainFigure(size * 100);
+    return points === '1' ? '1 pt' : `${points} pts`;
   }
   return plainFigure(size);
 }
 
-/** The colony a measure favours, 0 or 1, or -1 when the gap reads as nothing. */
+/** The colony a measure favours, 0 or 1, or -1 when the two values are equal. */
 function aheadOf(a: number, b: number, measure: Measure): number {
-  if (/^0( pts)?$/.test(gapOf(a, b, measure))) return -1;
+  if (a === b) return -1;
   const higher = a > b ? 0 : 1;
   return measure.better === 'lower' ? 1 - higher : higher;
 }
@@ -1048,6 +1048,55 @@ for (const width of [320, 390, 768, 1440]) {
     });
   }
 }
+
+test('a per cent keeps its decimals and a gap under a point keeps its leader: a 7.8 per cent clinical measure and a 0.3 point share', async ({ browser }) => {
+  // Another stored pair run's measures: HbA1c, a per cent where lower is
+  // better and the tenths matter, and a share the colonies hold a third of a
+  // point apart at every turn.
+  const extended: Digest = {
+    ...digest,
+    measures: [...digest.measures,
+      { id: 'hba1c', label: 'HbA1c', unit: '', format: 'percent', better: 'lower' },
+      { id: 'share', label: 'Share', unit: '', format: 'percent', better: 'higher' }],
+    start: { ...digest.start, metrics: [...digest.start.metrics, 0.078, 0.5] },
+    frames: digest.frames.map(frame => ({
+      ...frame,
+      sides: frame.sides.map((side, index) => ({
+        ...side,
+        metrics: [...side.metrics, index === 0 ? 0.076 : 0.0772, index === 0 ? 0.501 : 0.504],
+      })) as [Side, Side],
+    })),
+  };
+  const { page, errors, close } = await open(browser, 'dark', {
+    viewport: { width: 1440, height: 900 },
+    reducedMotion: 'reduce',
+    beforeGoto: page => page.route('**/landing-replay.json', route => route.fulfill({ json: extended })),
+  });
+  try {
+    await ready(page);
+    const row = (id: string) => replay(page).locator(`.lp-measures tbody tr[data-measure="${id}"]`);
+    await showFrame(page, 0);
+    await expect(row('hba1c').locator('td'), 'turn 0 writes 7.8%, never 8%').toHaveText(['7.8%']);
+    await expect(row('share').locator('td')).toHaveText(['50%']);
+
+    await showFrame(page, 3);
+    const hba1c = row('hba1c').locator('td');
+    await expect(hba1c.nth(0)).toHaveText('7.6%');
+    await expect(hba1c.nth(1)).toHaveText('7.72%');
+    expect(await shownWords(hba1c.nth(2)), 'the gap under a point').toBe('0.12 pts');
+    await expect(hba1c.nth(2), 'lower is better, so the first colony leads').toContainText(`${digest.leaders[0].name} ahead by`);
+    await expect(hba1c.nth(0)).toHaveAttribute('data-ahead', '1');
+
+    const share = row('share').locator('td');
+    await expect(share.nth(0)).toHaveText('50.1%');
+    await expect(share.nth(1)).toHaveText('50.4%');
+    expect(await shownWords(share.nth(2)), 'a third of a point is a lead, never even').toBe('0.3 pts');
+    await expect(share.nth(2)).toContainText(`${digest.leaders[1].name} ahead by`);
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
 
 test('when the server holds the run, the replay’s links open Watch on the frame shown and the verdict links to the whole run', async ({ browser }) => {
   const held = `/sim?replay=${digest.session}&tab=sim`;
