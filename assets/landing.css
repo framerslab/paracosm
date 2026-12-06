@@ -1832,8 +1832,21 @@ html.light { color-scheme: light; }
    the difference across its rows (assets/landing-replay.js), so the panel
    holds one height and no frame leaves an empty band. */
 .lp-frame { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
-@media (min-width: 1100px) { .lp-frame { grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: 28px; } }
+@media (min-width: 1100px) { .lp-frame { grid-template-columns: minmax(0, 1fr) minmax(0, 400px); gap: 28px; } }
 .lp-story { min-width: 0; display: grid; gap: 14px; align-content: start; }
+/* The verdict: from 1,100 px the winner and each colony beside the table,
+   the measures where the colonies end furthest apart under the table, so
+   the verdict is no taller than a turn. Below it reads in one column: the
+   winner, where they end furthest apart, each colony, the table, the link
+   to Watch. */
+@media (max-width: 1099.98px) {
+  .lp-frame-verdict > .lp-story, .lp-frame-verdict > .lp-measures-box { display: contents; }
+  .lp-frame-verdict .lp-verdict { order: 1; }
+  .lp-frame-verdict .lp-splits-box { order: 2; }
+  .lp-frame-verdict .lp-ends { order: 3; }
+  .lp-frame-verdict .lp-measures { order: 4; }
+  .lp-frame-verdict .lp-watch-row { order: 5; }
+}
 
 .lp-sides { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 @media (min-width: 600px) { .lp-sides { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; } }
@@ -1844,7 +1857,9 @@ html.light { color-scheme: light; }
 .lp-swatch-b { background: var(--lp-side-b); }
 
 .lp-grid { display: grid; gap: 3px; }
-.lp-grid-row { display: grid; grid-template-columns: 3.2em minmax(0, 1fr); align-items: center; gap: 6px; }
+/* One row a department: a line of cells only as tall as its three-letter
+   label needs, so a colony's people take as little height as they can. */
+.lp-grid-row { display: grid; grid-template-columns: 2.6em minmax(0, 1fr); align-items: center; gap: 6px; line-height: 17px; }
 .lp-dept { color: var(--lp-quiet); }
 .lp-cells { display: flex; flex-wrap: wrap; gap: 3px; }
 .lp-cell {
@@ -1854,13 +1869,12 @@ html.light { color-scheme: light; }
   border-radius: 2px;
   transition: opacity 200ms ease, transform 200ms ease;
 }
-@media (min-width: 1100px) { .lp-cell { width: 13px; height: 13px; } }
 .lp-cell-a[data-alive="1"] { background: var(--lp-side-a); }
 .lp-cell-b[data-alive="1"] { background: var(--lp-side-b); }
 .lp-cell-start[data-alive="1"] { background: var(--lp-ink); }
 .lp-cell[data-alive="0"] { background: transparent; border: 1.5px solid var(--lp-edge); opacity: 0.8; }
 .lp-cell[data-named="1"] { outline: 2px solid var(--lp-ink); outline-offset: 1px; }
-.lp-side-grid { margin-top: 6px; display: grid; gap: 6px; }
+.lp-side-grid { margin-top: 2px; display: grid; gap: 6px; }
 .lp-figures { color: var(--lp-quiet); }
 
 .lp-tag { color: var(--lp-quiet); letter-spacing: 0.04em; }
@@ -1908,7 +1922,7 @@ html.light { color-scheme: light; }
    same rows at every frame. Figures in JetBrains Mono, names in Inter, all
    at 15 px; the colony ahead on a measure has its value in bold and its
    colour beside the gap. */
-.lp-measures-box { min-width: 0; }
+.lp-measures-box { min-width: 0; display: grid; gap: 16px; align-content: start; }
 .lp-measures {
   width: 100%;
   table-layout: fixed;

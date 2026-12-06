@@ -487,15 +487,23 @@
     return table;
   }
 
-  /** One frame: what happened, then the table of measures beside it from 1,100 px and under it below. */
-  function frameBox(kind, story, index) {
+  /**
+   * One frame: what happened, then the table of measures beside it from
+   * 1,100 px and under it below. `underTable`, when given, stands under the
+   * table in its column (the verdict's measures where the colonies end
+   * furthest apart).
+   */
+  function frameBox(kind, story, index, underTable) {
     var box = el('div', 'lp-frame lp-frame-' + kind);
     box.appendChild(story);
     var table = measuresTable(index);
     if (table) {
       var tableBox = el('div', 'lp-measures-box');
       tableBox.appendChild(table);
+      if (underTable) tableBox.appendChild(underTable);
       box.appendChild(tableBox);
+    } else if (underTable) {
+      story.appendChild(underTable);
     }
     return box;
   }
@@ -661,8 +669,6 @@
     var verdict = el('p', 'lp-verdict', verdictWords());
     verdict.setAttribute('data-text', 'body');
     story.appendChild(verdict);
-    var apart = splitList();
-    if (apart) story.appendChild(apart);
     var ends = el('div', 'lp-sides lp-ends');
     var end = run.frames[run.turns - 1];
     for (var index = 0; index < 2; index++) {
@@ -680,7 +686,10 @@
       row.appendChild(watch);
       story.appendChild(row);
     }
-    return frameBox('verdict', story, last());
+    // The measures where the colonies end furthest apart stand under the
+    // table from 1,100 px, so the verdict is no taller than a turn; below
+    // that they follow the winner (assets/landing.css).
+    return frameBox('verdict', story, last(), splitList());
   }
 
   /** The words a screen reader hears for a frame when a press changes it. */
@@ -844,11 +853,18 @@
       var content = turnContents[j];
       var table = content.querySelector('.lp-measures');
       drawContent(j);
-      // Beside the story the table can start shorter than it: grow it until the frame is the tallest's height.
+      // Grow the table until the frame is the tallest's height. Under the
+      // story it takes the whole difference; beside it, its column grows to
+      // the tallest's height, whichever column is taller now.
       for (var tries = 0; table && tries < 3; tries++) {
-        var short = tallest - content.getBoundingClientRect().height;
+        var whole = content.getBoundingClientRect();
+        var short = tallest - whole.height;
         if (short <= 0.25) break;
-        table.style.height = (table.getBoundingClientRect().height + short) + 'px';
+        var column = table.parentNode.getBoundingClientRect();
+        var beside = column.height > 0 && Math.abs(column.top - whole.top) < 1;
+        var need = beside ? tallest - column.height : short;
+        if (need <= 0.25) break;
+        table.style.height = (table.getBoundingClientRect().height + need) + 'px';
       }
       content.style.minHeight = tallest + 'px';
     }
