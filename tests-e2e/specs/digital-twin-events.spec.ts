@@ -188,6 +188,18 @@ test.describe('Digital Twin events @twin', () => {
     release();
     await expect(result(page)).toBeVisible();
     await expect(playback(page, ROWS)).toBeVisible();
+    // At the end every event is listed and the key reads Replay: it plays the
+    // run again from its first event, and Pause holds the event it reached.
+    await page.getByRole('button', { name: 'Replay', exact: true }).click();
+    const pause = page.getByRole('button', { name: 'Pause', exact: true });
+    await expect(pause, 'Replay starts the playback again').toBeVisible();
+    await expect(playback(page, ROWS)).toHaveCount(0);
+    await pause.click();
+    const heading = page.getByRole('heading', { name: /^Playback · \d+ \/ \d+ events$/ });
+    const held = await heading.textContent();
+    expect(Number(/· (\d+) \//.exec(held ?? '')?.[1]), held ?? '').toBeLessThan(ROWS);
+    await page.waitForTimeout(1_500);
+    await expect(heading, 'nothing moves while paused').toHaveText(held!);
     await page.getByRole('button', { name: 'Reset', exact: true }).click();
     await expect(playback(page, 0)).toBeVisible();
     await page.getByRole('button', { name: 'Play', exact: true }).click();
