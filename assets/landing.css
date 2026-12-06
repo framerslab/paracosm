@@ -1922,8 +1922,9 @@ html.light { color-scheme: light; }
 
 /* The table of measures: one row a measure in the scenario's order, the
    same rows at every frame. Figures in JetBrains Mono, names in Inter, all
-   at 15 px; the colony ahead on a measure has its value in bold and its
-   colour beside the gap. */
+   at 15 px; each measure's unit beside its name (% for a percent), so a
+   cell holds a bare figure and fits its column from 320 px; the colony
+   ahead on a measure has its value in bold and its colour beside the gap. */
 .lp-measures-box { min-width: 0; display: grid; gap: 16px; align-content: start; }
 .lp-measures {
   width: 100%;
@@ -1933,9 +1934,9 @@ html.light { color-scheme: light; }
   font-variant-numeric: tabular-nums;
   color: var(--lp-ink);
 }
-.lp-col-name { width: 31%; }
-.lp-col-a, .lp-col-b { width: 16%; }
-.lp-col-gap { width: 20%; }
+.lp-col-name { width: 30%; }
+.lp-col-a, .lp-col-b { width: 17%; }
+.lp-col-gap { width: 19%; }
 .lp-col-trend { width: 17%; }
 .lp-measures th, .lp-measures td { padding: 4px; vertical-align: middle; border-bottom: 1px solid var(--lp-rule); }
 @media (max-width: 399.98px) { .lp-measures th, .lp-measures td { padding: 4px 2px; } }

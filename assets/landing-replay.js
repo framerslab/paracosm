@@ -327,20 +327,30 @@
     return text === '0' && value !== 0 ? String(Number(value.toPrecision(1))) : text;
   }
 
-  /** A measure's value as the table writes it: a percent measure (a fraction) as a per cent, as precise as any other figure (7.8%, 85%). */
+  /** How a measure's held value reads: a percent measure, held as a fraction, in per cent. */
+  function scaleOf(measure) {
+    return measure.format === 'percent' ? 100 : 1;
+  }
+
+  /** The unit the table writes beside a measure's name: % for a percent measure, as kW for power. */
+  function unitOf(measure) {
+    return measure.format === 'percent' ? '%' : measure.unit;
+  }
+
+  /** A measure's value with its unit, as the verdict and a screen reader read it: 7.8%, 85%. */
   function valueText(value, measure) {
     if (value === null) return '–';
     return measure.format === 'percent' ? plain(value * 100) + '%' : plain(value);
   }
 
-  /** The gap between the colonies' values, in the measure's own terms: points for a percent. */
+  /** A measure's value in the table, its unit beside the measure's name: as precise as any other figure (7.8, 85). */
+  function cellText(value, measure) {
+    return value === null ? '–' : plain(value * scaleOf(measure));
+  }
+
+  /** The gap between the colonies' values, in the unit beside the measure's name: points for a percent. */
   function gapText(a, b, measure) {
-    var size = Math.abs(a - b);
-    if (measure.format === 'percent') {
-      var points = plain(size * 100);
-      return points === '1' ? '1 pt' : points + ' pts';
-    }
-    return plain(size);
+    return plain(Math.abs(a - b) * scaleOf(measure));
   }
 
   /** The side a measure favours at these values, 0 or 1, or -1 when they are equal (the digest keeps four places). */
@@ -401,7 +411,7 @@
     var cell = el('th', 'lp-m-name');
     cell.scope = 'row';
     cell.appendChild(doc.createTextNode(measure.label));
-    if (measure.unit) cell.appendChild(el('span', 'lp-m-unit', ' ' + measure.unit));
+    if (unitOf(measure)) cell.appendChild(el('span', 'lp-m-unit', ' ' + unitOf(measure)));
     return cell;
   }
 
@@ -460,7 +470,7 @@
       row.setAttribute('data-measure', measure.id);
       row.appendChild(measureName(measure));
       if (index === 0) {
-        var start = el('td', 'lp-m-value lp-m-start', valueText(valueAt(m, 0, 0), measure));
+        var start = el('td', 'lp-m-value lp-m-start', cellText(valueAt(m, 0, 0), measure));
         start.colSpan = 4;
         row.appendChild(start);
       } else {
@@ -468,7 +478,7 @@
         var b = valueAt(m, turn, 1);
         var ahead = aheadOf(a, b, measure);
         [a, b].forEach(function (value, side) {
-          var cell = el('td', 'lp-m-value', valueText(value, measure));
+          var cell = el('td', 'lp-m-value', cellText(value, measure));
           if (ahead === side) cell.setAttribute('data-ahead', '1');
           row.appendChild(cell);
         });
@@ -479,6 +489,8 @@
           gap.appendChild(swatch(ahead));
           gap.appendChild(unseen(run.leaders[ahead].name + ' ahead by '));
           gap.appendChild(doc.createTextNode(gapText(a, b, measure)));
+          if (measure.format === 'percent') gap.appendChild(unseen(' points'));
+          else if (measure.unit) gap.appendChild(unseen(' ' + measure.unit));
         }
         row.appendChild(gap);
         var line = el('td', 'lp-m-trend');

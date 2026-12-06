@@ -22,10 +22,11 @@
  *   cell a person, alive or not;
  * - every frame shows the table of every measure the run tracks: turn 0 the
  *   values both colonies start with, each turn both colonies' values and the
- *   gap, and the verdict the measures where the colonies end furthest apart
- *   with both values; at 320, 390, 768 and 1,440 px in both looks no frame
- *   leaves an empty band over 48 px in the panel and the panel keeps one
- *   height, within 2 px, from turn 0 to the verdict;
+ *   gap, every one inside its column, and the verdict the measures where the
+ *   colonies end furthest apart with both values; at 320, 390, 768 and
+ *   1,440 px in both looks no frame leaves an empty band over 48 px in the
+ *   panel and the panel keeps one height, within 2 px, from turn 0 to the
+ *   verdict;
  * - the replay's links into the demo open Watch on the frame shown, and the
  *   verdict links to the whole run when the server holds it;
  * - the replay's head says what its run started from, under the run's name
@@ -177,20 +178,26 @@ function plainFigure(value: number): string {
   return text === '0' && value !== 0 ? String(Number(value.toPrecision(1))) : text;
 }
 
-/** A measure's value as the replay's table writes it: a percent measure, held as a fraction, as a per cent as precise as any other figure. */
+/** A measure's value with its unit, as the verdict lists it: a percent measure, held as a fraction, as a per cent as precise as any other figure. */
 function figureOf(value: number | null, measure: Measure): string {
   if (value === null) return '\u2013';
   return measure.format === 'percent' ? `${plainFigure(value * 100)}%` : plainFigure(value);
 }
 
-/** The gap between two values in the measure's terms: points for a percent. */
+/** The unit the table writes beside a measure's name: % for a percent measure. */
+function unitOf(measure: Measure): string {
+  return measure.format === 'percent' ? '%' : measure.unit;
+}
+
+/** A measure's value as the table writes it, its unit beside the measure's name: a percent measure in per cent. */
+function cellOf(value: number | null, measure: Measure): string {
+  if (value === null) return '\u2013';
+  return plainFigure(value * (measure.format === 'percent' ? 100 : 1));
+}
+
+/** The gap between two values in the unit beside the measure's name: points for a percent. */
 function gapOf(a: number, b: number, measure: Measure): string {
-  const size = Math.abs(a - b);
-  if (measure.format === 'percent') {
-    const points = plainFigure(size * 100);
-    return points === '1' ? '1 pt' : `${points} pts`;
-  }
-  return plainFigure(size);
+  return plainFigure(Math.abs(a - b) * (measure.format === 'percent' ? 100 : 1));
 }
 
 /** The colony a measure favours, 0 or 1, or -1 when the two values are equal. */
@@ -998,23 +1005,27 @@ for (const width of [320, 390, 768, 1440]) {
           await expect(table, `${where}: one table of measures`).toHaveCount(1);
           const rows = table.locator('tbody tr');
           await expect(rows).toHaveCount(measures.length);
+          const spilled = await table.evaluate(t => Array.from(t.querySelectorAll('th, td:not(.lp-m-trend)'))
+            .filter(cell => cell.scrollWidth > cell.clientWidth + 1)
+            .map(cell => (cell.textContent ?? '').trim()));
+          expect(spilled, `${where}: every name, figure and gap fits its column`).toEqual([]);
           if (index === 0) await expect(table.locator('thead')).toHaveText(/Both at the start/);
           for (const [m, measure] of measures.entries()) {
             const row = rows.nth(m);
             await expect(row).toHaveAttribute('data-measure', measure.id);
-            await expect(row.locator('th')).toHaveText(measure.unit ? `${measure.label} ${measure.unit}` : measure.label);
+            await expect(row.locator('th')).toHaveText(unitOf(measure) ? `${measure.label} ${unitOf(measure)}` : measure.label);
             const cells = row.locator('td');
             if (index === 0) {
               await expect(cells, `${where}: one value both colonies start with`).toHaveCount(1);
-              await expect(cells).toHaveText(figureOf(digest.start.metrics[m], measure));
+              await expect(cells).toHaveText(cellOf(digest.start.metrics[m], measure));
               continue;
             }
             const sides = digest.frames[Math.min(index, digest.turns) - 1].sides;
             const [a, b] = [sides[0].metrics[m], sides[1].metrics[m]];
             expect(a !== null && b !== null, `${where}: both colonies hold ${measure.id}`).toBe(true);
             await expect(cells).toHaveCount(4);
-            await expect(cells.nth(0), `${where}: ${measure.id} for ${digest.leaders[0].name}`).toHaveText(figureOf(a, measure));
-            await expect(cells.nth(1), `${where}: ${measure.id} for ${digest.leaders[1].name}`).toHaveText(figureOf(b, measure));
+            await expect(cells.nth(0), `${where}: ${measure.id} for ${digest.leaders[0].name}`).toHaveText(cellOf(a, measure));
+            await expect(cells.nth(1), `${where}: ${measure.id} for ${digest.leaders[1].name}`).toHaveText(cellOf(b, measure));
             const ahead = aheadOf(a!, b!, measure);
             expect(await shownWords(cells.nth(2)), `${where}: the gap on ${measure.id}`).toBe(ahead === -1 ? 'even' : gapOf(a!, b!, measure));
             if (ahead !== -1) await expect(cells.nth(2)).toContainText(`${digest.leaders[ahead].name} ahead by`);
@@ -1076,21 +1087,23 @@ test('a per cent keeps its decimals and a gap under a point keeps its leader: a 
     await ready(page);
     const row = (id: string) => replay(page).locator(`.lp-measures tbody tr[data-measure="${id}"]`);
     await showFrame(page, 0);
-    await expect(row('hba1c').locator('td'), 'turn 0 writes 7.8%, never 8%').toHaveText(['7.8%']);
-    await expect(row('share').locator('td')).toHaveText(['50%']);
+    await expect(row('hba1c').locator('th'), 'a per cent writes its unit beside the measure’s name').toHaveText('HbA1c %');
+    await expect(row('hba1c').locator('td'), 'turn 0 writes 7.8, never 8').toHaveText(['7.8']);
+    await expect(row('share').locator('td')).toHaveText(['50']);
 
     await showFrame(page, 3);
     const hba1c = row('hba1c').locator('td');
-    await expect(hba1c.nth(0)).toHaveText('7.6%');
-    await expect(hba1c.nth(1)).toHaveText('7.72%');
-    expect(await shownWords(hba1c.nth(2)), 'the gap under a point').toBe('0.12 pts');
+    await expect(hba1c.nth(0)).toHaveText('7.6');
+    await expect(hba1c.nth(1)).toHaveText('7.72');
+    expect(await shownWords(hba1c.nth(2)), 'the gap under a point').toBe('0.12');
+    await expect(hba1c.nth(2), 'a screen reader hears the gap in points').toContainText('0.12 points');
     await expect(hba1c.nth(2), 'lower is better, so the first colony leads').toContainText(`${digest.leaders[0].name} ahead by`);
     await expect(hba1c.nth(0)).toHaveAttribute('data-ahead', '1');
 
     const share = row('share').locator('td');
-    await expect(share.nth(0)).toHaveText('50.1%');
-    await expect(share.nth(1)).toHaveText('50.4%');
-    expect(await shownWords(share.nth(2)), 'a third of a point is a lead, never even').toBe('0.3 pts');
+    await expect(share.nth(0)).toHaveText('50.1');
+    await expect(share.nth(1)).toHaveText('50.4');
+    expect(await shownWords(share.nth(2)), 'a third of a point is a lead, never even').toBe('0.3');
     await expect(share.nth(2)).toContainText(`${digest.leaders[1].name} ahead by`);
     expect(errors).toEqual([]);
   } finally {
