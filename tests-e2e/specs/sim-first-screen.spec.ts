@@ -5001,13 +5001,20 @@ screenTest('one type scale on the Run page: one size for each heading level, the
   }
 });
 
-/** A bundled scenario's id, name, departments and premise, read from its file. */
-interface BundledScenario { id: string; name: string; tagline: string; departments: number }
+/** A bundled scenario's id, name, departments, premise, people and turns, read from its file. */
+interface BundledScenario { id: string; name: string; tagline: string; departments: number; people?: number; turns?: number }
 const BUNDLED: Map<string, BundledScenario> = new Map(readdirSync(new URL('../../scenarios/', import.meta.url))
   .filter((file) => file.endsWith('.json'))
-  .map((file) => JSON.parse(readFileSync(new URL(`../../scenarios/${file}`, import.meta.url), 'utf8')) as { id?: string; labels?: { name: string; tagline: string }; departments?: unknown[] })
+  .map((file) => JSON.parse(readFileSync(new URL(`../../scenarios/${file}`, import.meta.url), 'utf8')) as { id?: string; labels?: { name: string; tagline: string }; departments?: unknown[]; setup?: { defaultPopulation?: number; defaultTurns?: number } })
   .filter((scenario) => typeof scenario.id === 'string' && scenario.labels !== undefined)
-  .map((scenario) => [scenario.id!, { id: scenario.id!, name: scenario.labels!.name, tagline: scenario.labels!.tagline, departments: scenario.departments?.length ?? 0 }]));
+  .map((scenario) => [scenario.id!, {
+    id: scenario.id!,
+    name: scenario.labels!.name,
+    tagline: scenario.labels!.tagline,
+    departments: scenario.departments?.length ?? 0,
+    people: scenario.setup?.defaultPopulation,
+    turns: scenario.setup?.defaultTurns,
+  }]));
 
 /** The scenario the home page's T2D + GLP-1 Care row opens on the Digital twin side. */
 const TWIN_SCENARIO = 't2d-glp1-protocol';
@@ -5077,6 +5084,14 @@ screenTest('each of the home page’s seven Run keys opens its scenario with the
       await page.goto('/');
       await page.locator(`li.lp-scn[data-scenario="${row.id}"]`).getByRole('link', { name: `Run this scenario: ${row.name}` }).click();
 
+      // The row's people and turns, which are the scenario file's own.
+      const stated = /^(\d+) (.+) · (\d+) turns?$/.exec(row.size);
+      expect(stated, `the row states its people and turns: ${row.size}`).not.toBeNull();
+      const people = Number(stated![1]);
+      const noun = stated![2];
+      const turns = Number(stated![3]);
+      expect(turns, `${row.name}: the row's turns are the scenario's own`).toBe(bundled.turns);
+
       if (row.id === TWIN_SCENARIO) {
         // The Digital twin side, with this scenario's example chosen and its subject and intervention filled.
         const example = page.getByRole('button', { name: 'Patient · treatment', exact: true });
@@ -5089,6 +5104,18 @@ screenTest('each of the home page’s seven Run keys opens its scenario with the
         await expect(intervention.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('12-week semaglutide + lifestyle protocol');
         await expect(intervention.getByRole('textbox', { name: 'Description', exact: true })).not.toHaveValue('');
         await expect(page.getByRole('button', { name: 'Run digital twin', exact: true })).toBeEnabled();
+        // The twin runs fewer turns than the row names: one line under the example says how many of them, in the row's words.
+        expect(people, `${row.name}: the row's people are the scenario's own`).toBe(bundled.people);
+        const runs = await page.getByText(/^\d+ turns? · seed /).textContent();
+        const twinTurns = Number(/^(\d+)/.exec(runs ?? '')?.[1]);
+        expect(twinTurns, `the twin states the turns it runs: ${runs}`).toBeGreaterThan(0);
+        const twinCap = page.getByTestId('twin-example-cap');
+        if (twinTurns < turns) {
+          await expect(twinCap).toHaveText(`The demo runs ${people} ${noun} for ${twinTurns} of ${turns} turns.`);
+          await expect(twinCap).toBeVisible();
+        } else {
+          await expect(twinCap).toHaveCount(0);
+        }
         // Applied once: the parameter leaves the address, so a reload keeps the visitor's edits.
         await expect.poll(() => new URL(page.url()).searchParams.get('twin')).toBeNull();
         expect(new URL(page.url()).searchParams.get('make')).toBe('twin');
@@ -5103,11 +5130,6 @@ screenTest('each of the home page’s seven Run keys opens its scenario with the
       await expect(field).toHaveAttribute('data-shows', 'scenario');
 
       // The facts line states the row's own people and turns; where the demo runs fewer, one line says so.
-      const stated = /^(\d+) (.+) · (\d+) turns?$/.exec(row.size);
-      expect(stated, `the row states its people and turns: ${row.size}`).not.toBeNull();
-      const people = Number(stated![1]);
-      const noun = stated![2];
-      const turns = Number(stated![3]);
       const figures = root.getByTestId('scenario-figures');
       await expect(figures).toContainText(`${people} ${people === 1 ? 'person' : 'people'}`);
       await expect(figures).toContainText(`${bundled.departments} departments`);

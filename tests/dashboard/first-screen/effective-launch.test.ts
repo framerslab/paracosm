@@ -143,6 +143,15 @@ test('demoCapLine: one line for what the hosted demo runs of the scenario, none 
   );
   // Each figure stays with its unit.
   assert.ok(demoCapLine({ noun: 'colonists', people: { run: 30, own: 100 }, turns: { run: 6, own: 8 } })!.includes(`100${NBSP}colonists`));
+  // One person takes the singular noun: the T2D + GLP-1 Care twin runs one patient.
+  assert.equal(
+    plain(demoCapLine({ noun: 'patients', one: 'patient', people: { run: 1, own: 1 }, turns: { run: 2, own: 6 } })),
+    'The demo runs 1 patient for 2 of 6 turns.',
+  );
+  assert.equal(
+    plain(demoCapLine({ noun: 'patients', one: 'patient', people: { run: 1, own: 5 }, turns: { run: 6, own: 6 } })),
+    'The demo runs 1 of 5 patients for 6 turns.',
+  );
 });
 
 test('events a turn: the scenario\'s cap, 2 when it names none, never more than 3', () => {
