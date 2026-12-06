@@ -4803,7 +4803,8 @@ screenTest('choosing a scenario keeps the saved brief when storage refuses its U
   const { field, loaded } = briefParts(root);
   const { part, key, option } = pickerParts(root);
   await field.fill(DRAFT);
-  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('paracosm:builder-draft:simulation:write'))).toBe(DRAFT);
+  await page.reload();
+  await expect(field).toHaveValue(DRAFT);
 
   await expect(part).toHaveAttribute('data-choices', 'many');
   await key.click();

@@ -295,11 +295,9 @@ tabsTest('both Run tabs keep their drafts through a switch, a look switch, Back 
 tabsTest('an edit of a landing prompt\'s brief is kept through a reload, and another landing prompt starts a new brief', async ({ page }) => {
   const edited = BRIEF + ' The divers have six hours of air.';
   const other = 'A port city of 400,000 has two days before a river crest reaches its levees, and its two engineers disagree on which district to flood.';
-  const kept = () => page.evaluate(() => window.sessionStorage.getItem('paracosm:builder-draft:simulation:write'));
   await open(page, '/sim?prompt=' + encodeURIComponent(BRIEF), 1440, 'light');
   await expect(brief(page)).toHaveValue(BRIEF);
   await brief(page).fill(edited);
-  await expect.poll(kept).toBe(edited);
 
   await test.step('a reload of the landing link keeps the edit, and the address keeps its prompt', async () => {
     await page.reload();
@@ -311,7 +309,6 @@ tabsTest('an edit of a landing prompt\'s brief is kept through a reload, and ano
   await test.step('another prompt from the landing starts a new brief, which a reload keeps', async () => {
     await page.goto('/sim?prompt=' + encodeURIComponent(other));
     await expect(brief(page)).toHaveValue(other);
-    await expect.poll(kept).toBe(other);
     await page.reload();
     await expect(brief(page)).toHaveValue(other);
   });

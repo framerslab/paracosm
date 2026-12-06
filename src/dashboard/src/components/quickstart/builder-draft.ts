@@ -9,16 +9,15 @@
  */
 
 /**
- * A draft's place: the tab, then the source on that tab. `simulation:prompt`
- * is the landing prompt the Simulation brief started from, kept so that a
- * reload of that link shows the visitor's edit of it rather than its first words.
- * `simulation:link` is the address a brief was read from, kept with the brief
- * so that its compile names that address after a reload too.
+ * A draft's place: the tab, then the source on that tab. `simulation:brief`
+ * keeps the Simulation brief together with its landing prompt and source link.
+ * `simulation:write`, `simulation:prompt` and `simulation:link` are the earlier
+ * slots, read until the combined record is saved.
  * `simulation:replaced` is the brief a chosen scenario's text took the place
  * of, kept as JSON through the reload that choice starts, so that Undo
  * brings it back.
  */
-export type DraftKey = 'simulation:write' | 'simulation:prompt' | 'simulation:link' | 'simulation:replaced' | 'twin';
+export type DraftKey = 'simulation:brief' | 'simulation:write' | 'simulation:prompt' | 'simulation:link' | 'simulation:replaced' | 'twin';
 
 const PREFIX = 'paracosm:builder-draft:';
 
@@ -75,6 +74,35 @@ export function readDraftObject(key: DraftKey): Record<string, unknown> | null {
 export function draftString(draft: Record<string, unknown> | null | undefined, name: string, fallback: string): string {
   const value = draft?.[name];
   return typeof value === 'string' ? value : fallback;
+}
+
+/** The active Simulation brief, its original landing prompt and the link it was read from. */
+export interface SimulationBrief {
+  brief: string;
+  prompt: string;
+  link?: string;
+}
+
+/** Reads the active brief, including drafts saved before the fields shared a record. */
+export function readSimulationBrief(): SimulationBrief {
+  const kept = readDraftObject('simulation:brief');
+  if (kept && typeof kept.brief === 'string' && typeof kept.prompt === 'string') {
+    return { brief: kept.brief, prompt: kept.prompt, link: draftString(kept, 'link', '') || undefined };
+  }
+  return {
+    brief: readDraft('simulation:write'),
+    prompt: readDraft('simulation:prompt'),
+    link: readDraft('simulation:link') || undefined,
+  };
+}
+
+/** Saves the draft and its sources together so a reload can identify which prompt owns it. */
+export function writeSimulationBrief(brief: SimulationBrief): boolean {
+  if (!writeDraft('simulation:brief', JSON.stringify(brief))) return false;
+  for (const key of ['simulation:write', 'simulation:prompt', 'simulation:link'] as const) {
+    if (readDraft(key)) writeDraft(key, '');
+  }
+  return true;
 }
 
 /** A brief a chosen scenario's text took the place of: its words, the link they were read from, and that scenario's name. */

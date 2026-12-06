@@ -4,7 +4,7 @@ import { readTabKeyOverrides } from '../../hooks/useLastLaunchConfig';
 import { sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
 import { CompileRequestError, compileScenarioWithPolling, type CompileScenarioResult, type CompileStatus } from './compile-poll';
 import { formatResetTime } from './first-screen/launchFailure';
-import { readReplacedBrief, writeDraft, writeReplacedBrief } from './builder-draft';
+import { readReplacedBrief, readSimulationBrief, writeReplacedBrief, writeSimulationBrief } from './builder-draft';
 import { WarningGlyph } from './first-screen/marks';
 import type { Payer } from './first-screen/effectiveLaunch';
 import { useOnline } from './first-screen/useOnline';
@@ -392,8 +392,7 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
       if (!response.ok) throw new Error();
       replace({ brief: '' });
       onLink(undefined);
-      writeDraft('simulation:write', '');
-      writeDraft('simulation:link', '');
+      writeSimulationBrief({ brief: '', prompt: readSimulationBrief().prompt });
       const current = new URL(window.location.href);
       current.searchParams.delete('prompt');
       window.location.replace(current.href);
