@@ -1,39 +1,254 @@
-# Round <N>: Chat
+# Decisions: Chat, talking with the people of a run (round of 2026-12-06)
 
-Decided by <session id> on 2026-12-06 under the launch doctrine; the owner can overturn any line. The owner's words, verbatim: "<...>". The feature list: `FEATURES.md` beside this file.
+Decided by the product designer of this round on 2026-12-06. The spec this round answers is issue #449's change of 6 December 2026; the feature list is `FEATURES.md` beside this file, and the research is in `research/`. Any line here can be overturned; nothing in it waits for a pick.
 
-**What is built.** <the screen on master at origin, with file paths>
+## What is built today
 
-**The set.** <images, each drawn by Codex from `prompts/brief.md` with the current screens attached; the tiles in `sets/codex/`, the sheets>
+Read at master 0e98512 and on the live site (version 0.9.1263, captures in `live/`).
 
-| Image | Screen | Look | State | Measured (contrast-sample.py: each box's ratio and estimated text px) |
-|---|---|---|---|---|
+- **The screen.** `src/dashboard/src/components/chat/ChatPanel.tsx` (682 lines) and `ChatPanel.module.scss` (447 lines), mounted in `src/dashboard/src/App.tsx` (lines 1697 to 1725).
+- **With no run** (`live/chat-1440-light.png`, `live/chat-390-dark.png`): a narrow column that reads "Agent Chat" over a 34-word lead, a wide empty area that reads "No agents available yet." and "Run a simulation from the Settings tab." (runs start on Run; the header holds no Settings tab), and a row with an inactive field, "Select a colonist first", beside an inactive Send. Nothing on the screen can be pressed to any effect.
+- **On a saved run**, the one the home page opens: one sentence in place of the whole tab, "Start your own run to chat with its characters." (App.tsx line 1724).
+- **On a live run after turn 1** (read from the code; no route draws it without starting a run): a list built from the people who have reacted so far, keyed by name; a Lead actor select and a Department select; a button a person; one line above the messages, "Replies are written by an AI model."; a memory bar and a strip of six trait letters with block-character bars; the person's events inside the message log; a greeting that names three questions in one paragraph, with "the commander" in every scenario; bubbles; "typing" with three dots; the server's own text shown as an answer when something fails.
+- **The server.** `POST /chat` (`src/server/server-app.ts` lines 3938 to 4234) answers the visitor's own live run alone. It matches a person by id or by a part of their name (line 4104), returns the whole answer at once with no word on what it drew on (lines 4212 to 4228), and limits the host's key to 30 messages an hour an address, 500 an hour across the demo and 4 answers at once (lines 1094, 1100, 1165); a request that carries the visitor's own key skips the hourly limit (line 4054).
+- **Links in.** Visualization's person card opens Chat through `#chat=Name` (`src/dashboard/src/components/viz/grid/ClickPopover.tsx` lines 259 to 266): a name, with no run and no colony in it.
 
-**The critique.** <one cold read, its model, its run header, what it took and what it faulted>
+**What the live look does well.** The frame is calm and the product's own: warm parchment and warm near-black grounds, Inter under JetBrains Mono marks, one amber underline for where you are, one filled rust key, and the message field and Send already share one row. This round keeps all of it and fills the screen it frames.
 
-## What the personas changed
+## The earlier drawing of this screen
 
-<each feature, word or pick that moved because of research/personas.md or research/reactions.md, with the line of evidence (a quote's URL, or SIMULATED with the people)>
+An earlier drawing of Chat, made with the other small pages and not kept in this repository, put three columns on the screen: the people, the messages and a profile led by six trait bars. Its cold reader sent it back: the trait bars drew the eye first and the layout read as contacts, messages and a profile, the layout of any messenger. The change it named is where this round starts: the run's events are the link between the columns, and the answer is what the eye lands on.
 
-## What the competitors changed
+## What visitors do today
 
-<each feature, word or pick that moved because of research/competitors.md: take, avoid or beat, with the product and its URL>
+`research/analytics.md` holds the read. The one event that sees this tab is the tab change, and in the 30 days read it fired too few times to rank anything; nothing inside the tab is measured. So no figure decides a feature in this round: it decides from the code, the live captures, the personas and the competitors. The build adds four named events, and two figures are set to be read 14 days after it is live: the share of visits to Chat that send a first message, and the share of answered messages whose events are opened.
+
+## Comparisons the live screens make, and what this round does with each
+
+| View today | What it compares | This round |
+|---|---|---|
+| Chat's Lead actor select | One colony's people at a time; "All leaders (N)" merges both colonies' people into one list, keyed by name | Kept and made plain: one tab a colony with its count; choosing the other tab keeps the same person chosen (feature 1) |
+| Chat, two answers | None: an answer under one leader never stands beside the same person's answer under the other | Added: Ask the same under the other leader stands the two answers side by side on a desktop, one at a time with the leader named on a phone (feature 8) |
+| Watch and Visualization (the pair's turns and grids side by side) | Two colonies turn by turn | Untouched; every turn named in Chat opens that turn there (features 4 and 7) |
+
+Nothing the live screens compare is lost.
+
+## The rut, and the structures considered
+
+The page this category ships by default is a messenger: contacts at the left, bubbles in the middle, a profile at the right. Its predictable opposite is a terminal log in one monospace face. The literal reading of "talking with people" is portraits, avatars and speech bubbles with tails. None of the three is this product's: Paracosm is a tool for reading a run, and what is true of it and of nobody else on this screen is that every person has a dated record of turns, the same person lives two lives under two leaders, and the colony is already drawn as a grid of tiles and rings.
+
+The visual system is fixed (the product's tokens, Inter and JetBrains Mono, its mark and header), so the directions differ in structure and in what carries the screen. Seven structures were written down; five were drawn, each as one screen at 1,440 px in the dark look with a person chosen and one answer shown:
+
+1. **The live look refined** (`d1-live-refined`): today's two columns kept and finished.
+2. **The event rail** (`d2-event-rail`): three columns, the third the person's turn line, lit where an answer drew on it.
+3. **The turn spine** (`d3-turn-spine`): the conversation hung on the person's turn line, each answer beside the turn it is about.
+4. **The grid as the roster** (`d4-grid-roster`): the colony's living grid large at the left, the list under it.
+5. **The run log** (`d5-run-log`): the conversation set as a log, each entry under a mono tag line.
+
+Not drawn: a transcript with margin notes (a print metaphor; its one idea, the note beside the line, is in the turn spine), and a comparison-first screen with two colonies' answers as the default (the comparison is a state of the screen, feature 8, and is drawn as one).
 
 ## Decided
 
-| # | Decision | Reason |
+| # | Decision | Reason and source |
 |---|---|---|
+| 1 | The screen says "people" and "person" in its own words, never "agents" beside "colonist" | Today's screen uses both for one thing; 9 of 12 simulated readers tripped on it (`research/reactions.md`, SIMULATED), and the spec's own words are "the people of a run" |
+| 2 | The column lists everyone in the colony's latest snapshot, told apart by id | Today's list holds only people who have reacted and merges people who share a name (ChatPanel.tsx lines 185 to 330); the example run has two people named Sol Tanaka in one colony; a competitor's page lists the same fault among its fixes (`research/competitors.md`, EchoColony) |
+| 3 | With no run of the visitor's own, the example run's people are listed and answer; three people with a question each stand ready, and no control is drawn on arrival that cannot act | "at least try the thing" (Hacker News, 2024-07-03, https://news.ycombinator.com/item?id=40868985); 10 of 12 simulated readers wanted a sample before running anything, and 5 pressed the inactive field first (SIMULATED) |
+| 4 | The line on what a person lived through and the suggested questions are built by rule from the run's data; no model writes them | They cost nothing, cannot name an event that did not happen, and read the same on every visit; a question a model wrote would itself need the notice |
+| 5 | The answer is plain text in the ink at 18 px with no box; the visitor's question sits in a quiet box above it; no bubbles with tails | The answer is what the screen is for; the earlier drawing was faulted for leading the eye elsewhere |
+| 6 | Each finished answer names the events it drew on: the model returns the ids of the records it used, the server keeps only ids that are in that person's records, and an answer with none says so in words | "the "can't give you a reason why" part is really the dealbreaker imo" (r/UXResearch, 2026-10-14, https://www.reddit.com/r/UXResearch/comments/1x5nvp5/synthetic_users_genuinely_useful_or_a_shortcut/pgp0bhy/); "I would trust it more if it was programmed to say "I don't know, I can't find that information."" (r/OpenAI, 2026-05-12, of AI answers in general, https://www.reddit.com/r/OpenAI/comments/1tbhahh/would_you_trust_ai_more_if_it_showed_live/olgs4jk/) |
+| 7 | The list's foot says what it is and how to check it, and the key reads "Drew on", never "Sources" or "Proof" | "Sources make it easier to check. Doesn't mean the model actually read them" (r/aeo, 2026-10-06, of AI search answers, https://www.reddit.com/r/aeo/comments/1wyx3tb/do_you_trust_ai_answers_more_when_they_include/pe92spm/) |
+| 8 | One notice at the start of a conversation says these are simulated people and that an AI model writes each answer; "Simulated person" stays in the head's line; no answer carries a visible label; the claim "authentic" is gone | "it's important to me that the output does not give a false sense of having spoken with real users." (r/UXResearch, 2026-08-12, https://www.reddit.com/r/UXResearch/comments/1vmpjlg/opinions_on_synthetic_users_for_research/p3bj144/); the notice is shown at the first interaction and again once after three hours, the cautious reading of the rules on AI notices |
+| 9 | The six trait scores fold under About at the foot of the person's turns | None of the 12 simulated readers asked for them; they asked for events, memory and the reason (SIMULATED); the earlier drawing that led with them was sent back |
+| 10 | The person's turns stand at the left of the messages as a turn spine, and the turns an answer drew on are lit on it; before a person is chosen the same place holds the run's turns | "now when step 4 dies I get a clean timeline instead of grepping 3000 lines of JSON." (r/LocalLLaMA, 2026-02-28, https://www.reddit.com/r/LocalLLaMA/comments/1rgwyqi/agent_debugging_is_a_mess_am_i_the_only_one/o7uyr0u/); a first-time visitor has not watched the run and needs its turns to ask anything |
+| 11 | The colony is drawn once, as the product's own living grid at the head of the list, one ring a living person; on a phone it is a picture and the rows do the choosing | The grid is the product's signature and the roster is its data; one copy, since the list shows one colony at a time |
+| 12 | The same person can be asked under the other leader, and the two answers stand side by side | "Give them thousands of personas and you mostly get one opinion in a thousand costumes." (r/BestGitHubRepos, 2026-10-11, of agent swarms in general, https://www.reddit.com/r/BestGitHubRepos/comments/1x2cbk0/mirofish_a_simple_and_universal_swarm/pf7rf07/): the screen lets a reader test that on one person with two lives |
+| 13 | Conversations are kept in this browser through a reload, cleared in place after one question, and taken away as text or a Markdown file with each answer's events | The address reopens the same person, so an empty conversation there would read as a loss; the export is an ASSUMED want of the researcher, shipped by one product read (EchoColony), and cheap to build |
+| 14 | The hour's free messages are said under the field before they matter, counted down from 5, and at the limit one sentence gives the time in the visitor's zone and the way on with their own key; every figure is the server's | Today the limit arrives as the server's raw sentence in the person's voice; 3 of 12 simulated readers could not tell whether talking is free; "Why do I need to supply an API key to try their demo? Seems absurd" (Hacker News, 2024-07-03, of a Google demo, https://news.ycombinator.com/item?id=40868312) beside "I appreciate the simplicity of a system that allows you to provide your own API key." (https://news.ycombinator.com/item?id=40869680): free first, the key beside it |
+| 15 | The limit's sentence says the 30 messages are shared by everyone on the visitor's network | The limit is counted by address (src/server/server-app.ts line 1094); a classroom or an office shares it, and saying so is cheaper than a support message. Provisional: the limit itself is unchanged |
+| 16 | The address holds run, colony and agent; the old `#chat=Name` link keeps working | The spec asks that a reload and a shared link reopen the same conversation; a name alone cannot tell two people apart |
+| 17 | A person's name on Watch, in Reports and on Visualization's card opens Chat with that person chosen | "open a person from where they are seen" (`research/competitors.md`, lesson 1); beyond the ask in the spec |
+| 18 | The answer is written to the screen as it arrives and can be stopped; under reduced motion it appears whole | The spec lists a streaming answer among the states; the route answers whole today, so this is a server task |
+| 19 | The colony tabs are two lines each, a dead person's row has a third line, and the head's keys fold into More under 560 px | Each string was set at its real size in its narrowest container by arithmetic; the one-line forms do not fit (FEATURES.md, Readability) |
+| 20 | No leader, no whole-run reporter, no survey of many people, no model-written follow-ups, no tone setting on this screen | Each with its reason under Not taken in FEATURES.md |
+| 21 | Roles in the example words (Engineer, Physician) stand in for the role the run's roster prints | The stored record of the example run names departments and not roles |
+| 22 | The direction is the turn spine: the conversation hangs on the person's line of turns, and the answer in view is tied by hairlines to the turns it drew on | The cold art director ranked it first of five (4, 4, 4) and the cold refuter passed it beside the live screen; the designer's own first choice, the event rail, was ranked last as the layout that had been sent back before, and the cold read stands |
+| 23 | The turns an answer drew on stand open for the answer in view, with their records | 9 of 12 simulated readers of the picked screens found only turn titles behind "Drew on 2 events" (SIMULATED); the researcher's and the builder's quotes ask for the reason and the record |
+| 24 | The map carries one line of words, and from 200 living people it draws the tiles and the rings of the chosen and the found alone | 9 of 12 simulated readers could not say what the map shows; both cold reads say rings in the gutters do not hold at 2,000 people |
+| 25 | From 200 people a colony the departments fold and a Living and Died switch stands above the list | The cold reads' answer on scale; it reverses the first list's "no filter" |
+| 26 | The notice and the free messages' line also stand on the first screen, above the three people to start with | A press there sends the first question, so the notice comes before it; 4 simulated readers could not tell on a desktop that sending is free |
+| 27 | Ask the same… offers Of someone else beside Under the other leader | The run watcher's simulated readers asked for two different people side by side, and the real quotes on swarms that agree with themselves ask the same |
+| 28 | A copied answer and a downloaded conversation begin with a line that says they are a simulated person's answers | So a quote cannot leave the page without it; "it's important to me that the output does not give a false sense of having spoken with real users." (r/UXResearch, 2026-08-12, https://www.reddit.com/r/UXResearch/comments/1vmpjlg/opinions_on_synthetic_users_for_research/p3bj144/) |
 
-## The picks
+## What the personas changed
 
-| Image | Pick | Reference for | Not followed |
+- **The first screen.** The first-time visitor's quotes (try before a key) and 10 of 12 simulated readers moved the example run and the three people to start with to the top of the build order (features 2 and 1).
+- **The words.** "people", "Simulated person", the notice's first sentence and the removal of "authentic" come from the researcher's quotes and the simulated readers' distrust (features 3 and 5).
+- **What an answer rests on.** The researcher's and the builder's quotes made the events an answer drew on a feature of every answer (feature 7), and put the seconds, the tokens and the model under each answer for the builder. After the picked screens were shown to the same twelve people, the turns moved from behind a press to open by default for the answer in view.
+- **The scores.** Nobody asked for them; they moved from the head of the screen to a fold at the foot of the turn line (feature 4).
+- **Two lives.** The run watcher's quotes on swarms that agree with themselves made the side-by-side answer a feature (feature 8).
+- **What it costs.** The first-time visitor's two-sided quotes on keys set the free line under the field and the key in Settings beside it (feature 10).
+
+## What the competitors changed
+
+- **Take.** Open a person from where they are seen (EchoColony): features 1 and 11. Say what this is and is not in one line (Synthetic Users' home page): feature 5. Clear and export a conversation (EchoColony): feature 9. A person's events as a timeline (the add-on listed on RimTalk's page): feature 4. A first conversation with no key of the visitor's own (Artificial Societies): feature 2.
+- **Avoid.** A key or a setup before the first question (MiroFish, the Generative Agents code): feature 2. People who share a name treated as one (a fix listed on EchoColony's page): feature 1. A person who cannot say what they lived through (Character.AI's users, AI Dungeon's reviewer): features 4 and 7.
+- **Beat, as far as the pages read show.** None of the pages read shows the events behind an answer beside it, and none shows one population under two leaders; no product was run, so neither is a claim about what they cannot do. Features 7 and 8.
+
+## What the evidence changed
+
+Each decision that rests on outside evidence, with the real words for it and against it. Where a simulated reaction and a real quote disagree, the quote wins; a decision that rests on an ASSUMED want says so, and is the first thing a later round should test.
+
+| Decision | For | Against, or the caution |
+|---|---|---|
+| Show the events an answer drew on (6, 7) | "the "can't give you a reason why" part is really the dealbreaker imo" (r/UXResearch, 2026-10-14, https://www.reddit.com/r/UXResearch/comments/1x5nvp5/synthetic_users_genuinely_useful_or_a_shortcut/pgp0bhy/); "no way to tell what's hallucination, dubious interpretation or if you've given enough context or data for a quality response." (r/UXResearch, 2025-02-28, https://www.reddit.com/r/UXResearch/comments/1j0gvrr/ux_researcher_or_pm_just_talk_to_multiple_ai/mfbcc48/) | "Most people dont actually click through, so the citations end up being more of a trust signal than an accuracy signal." (r/aeo, 2026-10-06, of AI search answers, https://www.reddit.com/r/aeo/comments/1wyx3tb/do_you_trust_ai_answers_more_when_they_include/pe6yny5/). What changed: the key says "Drew on", the foot says how to check, the turn it names opens on Watch in one press, and the build measures how often the list is opened |
+| The example run with no key (3) | "It seems like Google, of all companies, can afford to let prospective developers at least try the thing they want you to pay for." (Hacker News, 2024-07-03, https://news.ycombinator.com/item?id=40868985); "Is there a web version? Please, someone, release one, there is only the demo" (r/AI_NPC, 2026-02-03, https://www.reddit.com/r/AI_NPC/comments/15ufpb8/the_famed_stanford_smallville_is_officially/o3c6sky/) | "I appreciate the simplicity of a system that allows you to provide your own API key." (Hacker News, 2024-07-03, https://news.ycombinator.com/item?id=40869680). What changed: both stand, the free messages first and the key beside them in Settings, named in the limit's sentence |
+| Say plainly that these are simulated people (8) | "it's important to me that the output does not give a false sense of having spoken with real users." (r/UXResearch, 2026-08-12, https://www.reddit.com/r/UXResearch/comments/1vmpjlg/opinions_on_synthetic_users_for_research/p3bj144/); "I'd use synthetic users as a sparring partner, not as evidence." (r/UXDesign, 2026-02-28, https://www.reddit.com/r/UXDesign/comments/1rgwug3/would_you_bring_synthetic_users_to/o7uodpw/) | No quote read asks for it to be hidden. A colony-sim player wants the person to stay in voice ("When I click on my violent terrorist and he says "I can't speak on events involving violent loss of blood because it goes against my moral programming"", r/RimWorld, 2025-04-13, https://www.reddit.com/r/RimWorld/comments/1jyjov5/i_made_a_mod_to_talk_with_your_colonists/mmz8ro3/). What changed: the notice stands once at the start and no answer carries a label, so the voice is not broken on every line |
+| The person's turns as a timeline (10) | "now when step 4 dies I get a clean timeline instead of grepping 3000 lines of JSON." (r/LocalLLaMA, 2026-02-28, https://www.reddit.com/r/LocalLLaMA/comments/1rgwyqi/agent_debugging_is_a_mess_am_i_the_only_one/o7uyr0u/); "Detailed event logs + visualizing agent interactions helped me spot where coordination broke down." (r/AI_Agents, 2025-11-02, https://www.reddit.com/r/AI_Agents/comments/1olkp6f/whats_actually_worked_for_you_debugging/nmpo5mp/) | Said of debugging one's own agents, not of reading a simulated colony. What changed: nothing; the want is the same shape, and the turn line is the cheapest true thing the run can show |
+| Ask the same person under the other leader (12) | "LLM agents tend to "herd" together too much, and come to consensus much faster than humans ever do." (r/AWLIAS, 2026-04-08, https://www.reddit.com/r/AWLIAS/comments/1sf2gfa/a_20yr_old_student_built_an_ai_that_simulates/of0voj3/) | The same quotes are a warning: the two answers may read alike, and the screen will show it. That is the honest outcome, and the events under each answer say why they differ or do not |
+| Keep the trait scores out of the first view (9) | SIMULATED only: none of 12 readers asked for them | No real quote for or against. A decision resting on simulation and on the earlier drawing's fault alone: the scores stay one press away under About, and a later round should ask real visitors |
+| Export a conversation (13) | One product read ships it ("export the full chat history", EchoColony, https://steamcommunity.com/sharedfiles/filedetails/?id=3463505750) | The want is ASSUMED in `research/personas.md`: no real quote asks for it. Built because it is cheap and the address already keeps the conversation; the first thing to drop if the build runs long |
+| A person can be asked after they died (feature 3) | The spec lists a person who died among the states | No quote read. The head says they died and from which turns they answer, so nobody takes the answer for the living |
+
+## Events
+
+The four events, their fields and the two figures to read after the build are in `research/analytics.md`: `chat_person_choose`, `chat_message_send`, `chat_answer` and `chat_sources_open`, each under the count purpose the visitor allowed, with fixed values and no name, id or typed word.
+
+## The pictures
+
+Sixteen pictures were drawn on 2026-12-06, every one by an image model from a prompt in `prompts/` (`PROVENANCE.md` has each picture's prompt, references and checksum). None is a capture of the built product. Each picture's floor line is the readability measure taken from its pixels (`critique/measures-r1.txt`, `critique/measures-r2.txt`): pass or fail against the figures in FEATURES.md, and it ranks nothing. Every picture fails it, mostly on placeholders and quiet lines the image model drew dimmer than the tokens it was given; the words under a figure are named here and are the build's tokens to hold, and no picture was drawn again for them.
+
+### Round 1: five structures of one screen
+
+One screen in each: the example run, Erik Lindqvist chosen in Aria Chen's colony, one question answered, 1,440 px, dark. Sheet: `sets/gemini/r1/r1-contact-sheet.jpg`.
+
+| Picture | Direction | Art director: appeal, currency, distinctness | Beats live | First glance | Floor line (measured) |
+|---|---|---|---|---|---|
+| `sets/gemini/r1/d1-live-refined.jpg` | the live look refined | 3 / 2 / 2 | no | fails: the cited events come fourth | fail: erik-lindqvist 10.48:1 against 12:1; joined-turn-1 5.93:1 against 7:1; find-a-person 4.03:1 against 7:1; ask-erik 4.07:1 against 7:1 (13 boxes measured) |
+| `sets/gemini/r1/d2-event-rail.png` | the event rail | 2 / 2 / 2 | no | fails: the cited events do not register | fail: find-a-person 4.12:1 against 7:1; ask-erik 4.66:1 against 7:1 (14 boxes measured) |
+| `sets/gemini/r1/d3-turn-spine.jpg` | the turn spine | 4 / 4 / 4 | yes | passes | fail: erik-lindqvist 9.55:1 against 12:1; died-turn-5 6.34:1 against 7:1; find-a-person 3.66:1 against 7:1; ask-erik 3.57:1 against 7:1 (14 boxes measured) |
+| `sets/gemini/r1/d4-grid-roster.png` | the grid as the roster | 4 / 3 / 4 | yes | passes | fail: joined-turn-1 6.02:1 against 7:1; died-turn-5 5.94:1 against 7:1; you-are-talking-with-simulat 5.95:1 against 7:1; engineer-engineering 5.52:1 against 7:1; drew-on-2-events 5.35:1 against 7:1; ask-erik 3.38:1 against 7:1; engineering-10 6.03:1 against 7:1 (13 boxes measured) |
+| `sets/gemini/r1/d5-run-log.jpg` | the run log | 3 / 3 / 3 | yes | passes | fail: find-a-person 3.74:1 against 7:1; ask-erik 3.39:1 against 7:1 (13 boxes measured) |
+
+### Round 2: the picked direction as screens
+
+The turn spine at 1,440 and 390 px, dark and light, on a first visit (`empty-*`) and in a conversation (`full-*`), and one larger run. Sheets: `sets/gemini/r2/r2-contact-sheet.jpg` and `sets/gemini/r2/r2-contact-sheet-phone.jpg`. The conversation in the dark look is an edit of round 1's picture; each light picture is a recolouring of its dark one, so the two looks are one design.
+
+| Picture | Screen and state | Art director's read | Floor line (measured) |
 |---|---|---|---|
+| `sets/gemini/r2/empty-1440-dark.png` | first visit, desktop, dark | passes; not boring, dated or generic | fail: talk-with-the-people-of-this 11.80:1 against 12:1; this-is-the-example-run 11.84:1 against 12:1; mars-genesis 3.82:1 against 7:1; engineer-since-turn-1 4.11:1 against 7:1; born-at-turn-2 4.32:1 against 7:1; find-a-person 2.72:1 against 7:1; 55-people 2.78:1 against 7:1; joined-turn-1 4.51:1 against 7:1; died-turn-5 4.79:1 against 7:1 (16 boxes measured) |
+| `sets/gemini/r2/empty-1440-light.jpg` | first visit, desktop, light | passes; not boring, dated or generic | fail: engineer-since-turn-1 5.74:1 against 7:1; find-a-person 3.48:1 against 7:1; 55-people 4.98:1 against 7:1; joined-turn-1 6.43:1 against 7:1 (16 boxes measured) |
+| `sets/gemini/r2/empty-390-dark.png` | first visit, phone, dark | passes; the map's box reads as a wireframe | fail: this-is-the-example-run about 15.9 px against 18 px; find-a-person 4.74:1 against 7:1 (11 boxes measured) |
+| `sets/gemini/r2/empty-390-light.png` | first visit, phone, light | passes; the map's box and the white search field lean dated | fail: this-is-the-example-run about 16.0 px against 18 px; mars-genesis 6.60:1 against 7:1; 53-people 6.96:1 against 7:1; engineer-since-turn-1 6.88:1 against 7:1; physician-since-turn-1 6.88:1 against 7:1 (11 boxes measured) |
+| `sets/gemini/r2/full-1440-dark.png` | conversation, desktop, dark | passes decisively; "the hero screen of the set" | fail: what-happened-to-you-at-turn 11.88:1 against 12:1; erik-lindqvist 10.09:1 against 12:1; the name on the map's ring label about 14.1 px (a label, 15 px); joined-turn-1 5.28:1 against 7:1; died-turn-5 5.88:1 against 7:1; you-are-talking-with-simulat 4.13:1 against 7:1; ask-the-same-under-dietrich- 6.87:1 against 7:1; find-a-person 3.51:1 against 7:1; ask-erik 2.93:1 against 7:1; 55-people 3.21:1 against 7:1; download 6.53:1 against 7:1 (20 boxes measured) |
+| `sets/gemini/r2/full-1440-light.png` | conversation, desktop, light | passes; stiff outlined inputs | fail: joined-turn-1 6.41:1 against 7:1; drew-on-2-events 5.84:1 against 7:1; copy-answer 5.86:1 against 7:1; ask-the-same-under-dietrich- 5.97:1 against 7:1; 55-people 6.72:1 against 7:1; download 4.24:1 against 7:1 (20 boxes measured) |
+| `sets/gemini/r2/full-390-dark.png` | conversation, phone, dark | passes cleanly | fail: people about 13.8 px against 15 px; engineer-engineering about 13.3 px against 15 px; lived-under about 13.1 px against 15 px; drew-on-2-events about 14.5 px against 15 px; copy-answer about 14.3 px against 15 px; ask-erik 4.05:1 against 7:1; 30-free-messages-an-hour about 14.9 px against 15 px (12 boxes measured) |
+| `sets/gemini/r2/full-390-light.png` | conversation, phone, light | passes; dated for two white outlined boxes | fail: engineer-engineering about 14.1 px against 15 px (12 boxes measured) |
+| `sets/gemini/r2/scale-1440-dark.jpg` | a larger run (24 colonies, 40 turns), desktop, dark | passes visually; the question's turn and the lit turns disagree (a stub) | fail: erik-lindqvist 9.39:1 against 12:1; 9-turns 2.82:1 against 7:1; all-40-turns 6.26:1 against 7:1; drew-on-2-events 6.74:1 against 7:1; joined-turn-1 4.59:1 against 7:1; find-a-person 2.63:1 against 7:1; ask-erik 2.74:1 against 7:1 (11 boxes measured) |
 
-## The critique's rules
+Two first drawings are kept and not picked: `sets/gemini/r2/first-empty-1440-dark.png` and its recolouring `first-empty-1440-light.jpg`. Drawn from a prompt of their own, they came back in another hand (turn tags in filled pills, a table of rounded squares for the map, a different mark in the header), so the first visit was drawn again as an edit of the conversation's picture.
+
+### Round 3: written, not drawn
+
+The cold reads of round 2 asked for a finish pass, and six prompts answer it (`prompts/r3-*.txt`): the conversation with its turns opened to their records, in both looks; the first visit with the notice, the free messages' line, the map's legend and rows without circles; a run of 300 colonies with the picker open, folded departments and the Living and Died switch; a conversation of two answers with the hairlines on the answer in view; and the opened conversation on a phone. None was drawn: the image engine's quota ran out a second time at 22:52 UTC. They are the next drawings of this look.
+
+## The judging
+
+Three kinds of reader, none of which drew the pictures.
+
+**The designer's own reading**, which ranks nothing because the designer wrote the briefs. It put the event rail (d2) first, for keeping a long conversation in the order it was asked, and the turn spine (d3) second, as the most distinct picture and the one most likely to break when a conversation grows.
+
+**A cold art director** (`critique/art-director-r1.md`, `critique/art-director-r2.md`), given the pictures and the live captures and nothing else. On round 1 it ranked the turn spine first (4, 4, 4: "the screen where the answer wires back to the exact turns on the timeline"), the grid as the roster second, the run log third, and put the live look refined and the event rail last, the event rail as "literally the contacts, messages and profile layout already sent back". On round 2 it scored the look 4, 4, 4, said it beats the live screen, that every proposed picture passes its job at first glance, that dark and light are mostly one design, and that the phone is the same family with a different arrangement. Its verdict line: not ready to be built before one structural finish pass, for scale (300 colonies, 2,000 people, many answers), the light look's white outlined fields, and parity between phone and desktop.
+
+**A cold refuter** (`critique/refuter-r1.md`, `critique/refuter-r2.md`), given the leading look beside the live screen and asked one thing: is it boring, dated or generic. On round 1's turn spine: no, no, no, beats live, PASS, with scale as its one doubt. On round 2's screens: no, no, no, beats live, reads as what the product is, does not hold at scale; its last line is SEND BACK.
+
+**The same twelve simulated people** (`research/reactions-finals.md`): 2 take the screens as they stand, 4 partly, 6 do not. All twelve say the dead end is gone. Nine found no record behind "Drew on 2 events", nine could not say what the map shows.
+
+Where the readers disagree. The designer and the art director disagreed on the leader; the art director's ranking stands, and the designer's worry is answered in the list (the hairlines follow the answer in view, one answer at a time; a spine longer than 10 turns is compacted). The refuter's two verdicts differ only in the weight given to scale; its answers on the look are the same both times. Nobody disagreed on what a visitor sees first, so no counted panel was needed to settle it, and none was run.
+
+## The pick, and what is and is not decided
+
+**Decided: the direction.** The turn spine. Two columns: the people of the colony at the left, under a small map of the colony; at the right the conversation, hung on the chosen person's line of turns, with the answer in view tied by hairlines to the turns it drew on. On a first visit the same place holds the run's turns and three people to start with. On a phone the people come first, the conversation is the whole screen, and an answer's turns stand under it as a short spine of their own. The picked pictures are the eight of round 2: `empty-1440-dark`, `empty-1440-light`, `full-1440-dark`, `full-1440-light`, `empty-390-dark`, `empty-390-light`, `full-390-dark`, `full-390-light`.
+
+**Taken from the other directions.** From the grid as the roster: the chosen person's ring named on the map. From the live look refined: the question in a quiet box at the left, never a bubble at the right. From the run log: entries without bubbles, and none of its capital stamps. From the event rail: nothing.
+
+**Not decided: the look at the product's largest sizes, the light look's surfaces and the phone's parity.** A look sent back is not written down as decided. The list answers each point in words (features 1, 4, 7 and 8, and the build rules below), and round 3's pictures, the two cold reads and the same twelve people are owed on them before this part is closed. The build does not wait for it: the steps it can start on are the ones this question does not touch.
+
+## What the picked pictures do not show
+
+Each line is something a reader of the pictures asked for. Each is in the feature list; none is in a picture of round 2.
+
+| Asked for | Who asked | Where the list answers it |
+|---|---|---|
+| The record behind an answer: what the colony decided, the person's own words, the link to Watch | 9 of 12 simulated readers | Feature 7: the turns stand open for the answer in view |
+| A line that says what the map shows | 9 of 12 simulated readers; the refuter ("cryptic") | Feature 1: "Turn 6: 37 alive. A tile is a department, a ring a person." |
+| The free messages' line on a desktop, and before the first press | 4 simulated readers | Features 2 and 10: under the field at every width and above the starting rows |
+| The notice on the first screen and on a phone | 3 simulated readers; the art director (parity) | Feature 5: above the starting rows and at the start of every conversation, at every width |
+| "Start a run" as a link | 4 simulated readers | Feature 2: a link in the example run's sentence |
+| Two different people, the same question | 3 simulated readers | Feature 8: Ask the same…, Of someone else |
+| The model, the time and the cost of an answer | 3 simulated readers | Feature 7: one line under the answer's keys |
+| The hollow ring explained | 3 simulated readers; the art director ("stray circle") | Feature 1: the glyph stands at the left of "Died turn 5" |
+| A picker with a search at 300 colonies, here and under Ask the same… | the art director; the refuter | Features 1 and 8 |
+| The list and the map at 2,000 people | the art director; the refuter | Feature 1: folded departments, Living and Died, tiles with the rings of the chosen and the found alone |
+| Hairlines when a conversation holds many answers | the art director; the refuter | Features 4 and 7: they follow the answer in view |
+| A copied answer that carries its caveat | 1 simulated reader | Features 7 and 9 |
+
+## Build rules for the look
+
+The pictures picked a direction and are done with; the keys, fields, edges and type are the product's own CSS on its own page, captured by CI at 390 and 1,440 px in both looks and judged cold from those captures. What the pictures get wrong, and the build gets right:
+
+1. **The accent sets no word.** The pictures draw the chosen tab's name, the head's keys and the keys under an answer in amber. In the build they are the ink, or the quiet tone when inactive; the accent is the chosen tab's underline, the chosen row's rule, the lit turn marks and their hairlines, the focus ring and the map's tiles.
+2. **Quiet words hold 7:1.** The pictures draw the notice, the second lines of rows, the inactive tab and both placeholders between 2.6:1 and 6.9:1. The tokens hold them: `--text-3` on the light grounds and `--text-2` on the dark, 8.41:1 and up.
+3. **Surfaces by tone, no outline.** The question's box is `--bg-card` with no edge. In the light look no field is pure white on parchment and none carries a hard outline beyond the one edge that marks a field; the map has no frame round it at any width.
+4. **Marks are flat.** A lit turn is a flat mark in the accent with no halo; a hairline is 1 px.
+5. **Text keys are text.** All 40 turns, About, Copy, Download, Clear and the keys under an answer are words with an underline on hover and focus, 44 px tall on a phone, never small outlined boxes.
+6. **No circle that reads as a radio.** A starting row is words and a chevron. A person who died has the hollow ring at the left of "Died turn 5", never alone at the row's edge.
+7. **The people column is 340 px at 1,440**, not the third of the screen the pictures give it, and the map is 72 px tall on a phone and 96 px on a desktop, so the list's first department starts within the first third of the column. On a desktop the example run's sentence may stand in the conversation's place if the column runs long; the list never starts below the middle.
+8. **The map is the product's own grid component**, drawn small from the run's snapshot. The positions of the tiles in the pictures mean nothing.
+9. **One design at every width.** The notice, the free messages' line and the keys under an answer are the same words on a phone and on a desktop; the header is the frame's own, whatever master holds when the build starts, with its mark for the open tab at every width.
+10. **The spine holds its place** while the messages scroll, and the hairlines are drawn for one answer at a time.
+
+## Seats and engines
+
+- **Drawing.** Gemini's image generator through the Antigravity CLI, on a subscription and never a paid key. `seat missing: codex (weekly limit, resets 2026-12-10 07:27 UTC)`, so the round has one drawing engine where two are the rule, and no second set to graft from. `seat missing: gemini (image quota)` twice on the day: before round 1 (back at 22:19 UTC) and after round 2 (resets about 2026-12-07 03:19 UTC), which is why round 3 is written and not drawn.
+- **Judging.** The cold art director and the cold refuter ran on a language model (Gemini `gemini-4-neon-high`), each in a fresh session with pictures alone. Codex's critique, the second engine of a round's judging, was missing with its drawing seat. The judge and the drawer therefore share a vendor; the designer, who wrote the briefs, scored nothing into a ranking.
+- **Reactions.** Twelve simulated people, engine A, twice. The counted panel of forty and the first-week journey run were not run: the first draws on a paid key, and the second answers a question this round did not ask.
+- **Citations and rules.** A script re-read every quote at its source, and cold readers checked the research files and the feature list (`research/citation-check.md`, `research/rules-read.md`).
 
 ## Skills run
 
 | Skill | Step | What it changed |
 |---|---|---|
+| product-designer | the whole run | this record, the feature list and the order of the round |
+| customer research with the search tools and the thread reader | personas and competitors | every quote in `research/personas.md` and `research/competitors.md`, each with its link and date |
+| a cold citation check | after the research | 40 findings folded: wants with no quote marked ASSUMED, two products told apart, superlatives removed |
+| copywriting | the words | one line: the foot of an answer's events says how to check them and no longer ends on a negation |
+| a cold rules read | after the first list | 45 findings: two-line tabs, a third line for the dead, no lone key on a row, the phone's targets, like compared with like in the first-screen count |
+| generating-image-mockups | the pictures | prompts under 2,500 characters with every word quoted, three references a picture, the product's own captures as the references of finish, light pictures as recolourings of dark ones |
+| a design reference for screens people operate | the directions | the visual system held fixed; the five directions differ in structure and in where the product's own marks sit |
+| web-design-guidelines | none | not run in this session; its standing points for this product (placeholders that end in an ellipsis, tabular numerals, times in the visitor's zone, names not translated, balanced headings) are written into the list's Readability section for the build to hold |
+| seo, site-architecture, landing-page audits | none | not run: a tab of the app, not a public page |
+| a decision board | none | not seated: no pick was contested between seats that could not be settled by the art director's rule |
+
+## Build order
+
+One line a step; each step is a pull request that says Part of #449 and lands whole.
+
+1. Server: `POST /chat` answers a named run (the example run, a saved run's id, the visitor's live run), matches a person by id alone and returns `limit`, `remaining` and `resetAt` with every answer; first the end-to-end test that opens Chat fresh, chooses a person, sends a question and reads an answer.
+2. The first visit (features 2 and 1): the example run's people by colony and department with the turn joined and the turn died, Find, the two-line tabs, the map with its line of words, the notice, the free messages' line and three people to start with; the Settings sentence and the inactive field are gone.
+3. The conversation (features 3 and 5): the head with its line built by rule, the question's box and the plain answer, the field and Send on one row, every failure in the screen's words.
+4. Server: the answer names the records it used and the route returns `sources` holding only that person's records, with the seconds it took; the answer is sent as it is written.
+5. The events an answer drew on (feature 7): the row of keys, the turns open for the answer in view, the line with the seconds, the tokens and the model.
+6. The turn spine (feature 4): the person's turns at the left of the messages from 1,100 px, the hairlines to the answer in view, the compacted spine above 10 turns, About.
+7. Questions from the person's own turns (feature 6).
+8. The free messages and the visitor's own key (feature 10): the count from 5, the limit's sentence with its time, the way on with a key.
+9. The address and the links in (feature 11): run, colony and agent in the address, a person's name on Watch, in Reports and on Visualization, the four named events.
+10. Keep, clear and take away (feature 9): conversations through a reload, Clear in place, Copy and Download with the first line that says what they are.
+11. The same question again (feature 8): the same person under the other leader, or someone else, side by side.
+12. The large run (features 1, 4 and 8 at their limits): the colony picker with its search, folded departments, Living and Died, 40 rows at a time.
+13. The guides: `docs/COOKBOOK.md`, `docs/HTTP_API.md` and the `/chat` row of `docs/ARCHITECTURE.md`.
+14. The look's components on the built page: CI captures at 390 and 1,440 px in both looks, read cold beside the live screen, fixed and captured again until the read passes; round 3's pictures and their reads close the open part of the pick beside it.
 
 ## Where it is built
+
+`src/dashboard/src/components/chat/` (the panel and its styles), `src/dashboard/src/App.tsx` (the tab, the address), `src/server/server-app.ts` (the `/chat` route), `src/runtime/agents/chat-agents.ts` (the person's records and roster), `src/analytics/first-screen-events.ts` (the named events), `src/dashboard/src/components/viz/grid/` (the grid the map reuses), `tests-e2e/specs/chat-per-run.spec.ts` (the end-to-end test the build starts from), and the three guides under `docs/`.

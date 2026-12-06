@@ -6,6 +6,8 @@ Every picture under `sets/` was drawn by an image model from the prompt file nam
 - **The second engine** of a round, Codex's image tool, was not available: `seat missing: codex (weekly limit, resets 2026-12-10 07:27 UTC)`. The round has one drawing engine and says so in `DECISIONS.md`.
 - **References** given with each request, by name: `chat-live-dark.png` is `live/chat-1440-dark.png`; `chat-live-light.png` is `live/chat-1440-light.png`; `chat-live-phone-dark.png` is `live/chat-390-dark.png`; `chat-live-phone-light.png` is `live/chat-390-light.png`; `run-tab-dark.png` is `docs/design/sim-frame/1440-dark-free-run.png`; `run-tab-light.png` is `docs/design/sim-frame/1440-light-free-run.png`; `run-tab-phone-dark.png` is `docs/design/sim-frame/390-dark-free-run.png`; `run-tab-phone-light.png` is `docs/design/sim-frame/390-light-free-run.png`; `living-grid-dark.png` is a capture of the live pair of living grids at turn 6 (not in this folder).
 - The image route rewrites a prompt before it draws; the prompt files are what was sent.
+- Round 3's six prompts (`prompts/r3-*.txt`) were written on 2026-12-06 and not drawn that day: the image quota ran out a second time. Pictures drawn from them later are listed here when they are added.
+- Two pictures of round 2 whose names start with `first-` are first drawings that were set aside and drawn again; they are kept and not picked.
 
 | Picture | Prompt | References | Drawn | sha256 |
 |---|---|---|---|---|
