@@ -6,18 +6,30 @@
  * The replay draws both timelines of the run from the digest the dashboard's
  * build writes (src/dashboard/src/landing/replayDigest.ts), which the server
  * sends at GET /landing-replay.json. It asks no model and no other site for
- * anything. Frame 0 is turn 0, the people both colonies start with; frames 1
- * to N are the run's turns, each leader's colony side by side with the turn's
- * event, the leader's decision, its outcome and the tools the departments
- * forged; the last frame is the verdict. It plays once by itself when it
- * can be paused with the key fully in view and stops at the verdict. Under
- * reduced motion it rests on the verdict until a press.
+ * anything. Every frame pairs what happened with one table of every measure
+ * the run tracks (the digest's `measures`, in the scenario's own words), the
+ * same rows at every frame. Frame 0 is turn 0: the two leaders and their
+ * HEXACO profiles, the people both colonies start with, and the value of each
+ * measure both start with. Frames 1 to N are the run's turns: each leader's
+ * colony side by side with the turn's event and the leader's decision, each
+ * cut to two lines, its outcome, how many tools the departments forged and
+ * the colony's people; the table gives both colonies' values, the gap with
+ * the colour of the colony ahead, and both colonies' trend so far. The last
+ * frame is the verdict: the winner, the measures where the colonies end
+ * furthest apart with both values, each colony's people and, when this server
+ * holds the run, a link to the whole run on Watch. Every frame takes the
+ * tallest frame's height at the current width, its table taking the
+ * difference across its rows, so no frame leaves an empty band and nothing
+ * under the panel moves. It plays once by itself when it can be paused with
+ * the key fully in view and stops at the verdict. Under reduced motion it
+ * rests on the verdict until a press. The replay's links into the demo open
+ * Watch on the frame shown.
  *
  * The replay's head says what the run started from, as the digest holds it:
- * PROMPT and the brief in quotation marks, or SCENARIO and the scenario
- * file's own words. The text keeps the lines the stylesheet reserves for it,
- * cut at a word with an ellipsis when it is longer; its title and the words
- * a screen reader reads hold the whole text.
+ * the brief in quotation marks, or the scenario file's own words. The text
+ * keeps the lines the stylesheet reserves for it, cut at a word with an
+ * ellipsis when it is longer; its title and the words a screen reader reads
+ * hold the whole text.
  *
  * Each event follows the fixed contract of src/analytics/first-screen-events.ts
  * and goes through the site's count route as the landing page's, under the
@@ -169,7 +181,6 @@
   var stage = frame.querySelector('.lp-stage');
   var figuresLine = frame.querySelector('.lp-replay-figures');
   var statusFigures = frame.querySelector('.lp-status-figures');
-  var verdictLine = frame.querySelector('.lp-verdict');
   var controls = frame.querySelector('.lp-controls');
   var playKey = frame.querySelector('.lp-play');
   var range = frame.querySelector('.lp-range');
@@ -179,10 +190,15 @@
   var spoken = frame.querySelector('.lp-sr');
   var problem = frame.querySelector('.lp-replay-problem');
   var promptBox = frame.querySelector('.lp-prompt');
-  var promptLabel = frame.querySelector('.lp-prompt-label');
   var promptText = frame.querySelector('.lp-prompt-text');
   var promptCut = frame.querySelector('.lp-prompt-cut');
   var promptFull = frame.querySelector('.lp-prompt-full');
+  var promptLink = frame.querySelector('.lp-prompt-link');
+  var openLink = doc.querySelector('.lp-open');
+
+  /** The run's address in the demo as the server wrote it: the saved run when this server holds it, else the demo. */
+  var runHref = (openLink && openLink.getAttribute('href')) || '/sim';
+  var runHeld = /[?&]replay=/.test(runHref);
 
   var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var motion = reduced ? 'reduced' : 'full';
@@ -194,9 +210,22 @@
     conservative_success: 'SAFE WIN',
     conservative_failure: 'SAFE LOSS',
   };
+  /** The HEXACO traits in the order the dashboard lists them. */
+  var TRAITS = [
+    ['honestyHumility', 'Honesty-Humility'],
+    ['emotionality', 'Emotionality'],
+    ['extraversion', 'Extraversion'],
+    ['agreeableness', 'Agreeableness'],
+    ['conscientiousness', 'Conscientiousness'],
+    ['openness', 'Openness'],
+  ];
+  /** How many measures the verdict names where the colonies end furthest apart. */
+  var SPLITS = 3;
+  var SVG = 'http://www.w3.org/2000/svg';
 
   var run = null;
   var turnContents = [];
+  var ranges = [];
   var layoutReserved = false;
   var promptWatched = false;
   var at = 0;
@@ -212,11 +241,29 @@
     return node;
   }
 
+  /** Words a screen reader reads and the page does not show. */
+  function unseen(text) {
+    return el('span', 'lp-sr', text);
+  }
+
   function last() { return run.turns + 1; }
 
   /** A department's mark in the grid: its first three letters, as the dashboard abbreviates them. */
   function departmentMark(name) {
     return String(name).slice(0, 3).toUpperCase();
+  }
+
+  /** A leader's family name, as the measures table heads its column. */
+  function shortName(name) {
+    var parts = String(name).trim().split(/\s+/);
+    return parts[parts.length - 1] || String(name);
+  }
+
+  /** The leader's colour square, side 0 or 1. */
+  function swatch(side) {
+    var mark = el('span', 'lp-swatch lp-swatch-' + (side === 0 ? 'a' : 'b'));
+    mark.setAttribute('aria-hidden', 'true');
+    return mark;
   }
 
   /** The grid of one colony: one row a department, one cell a person. */
@@ -255,15 +302,236 @@
   function money(usd) { return '$' + usd.toFixed(2); }
   function thousands(tokens) { return Math.round(tokens / 1000).toLocaleString('en-US') + 'k tokens'; }
 
+  // ------------------------------------------------------------ measures
+
+  function measures() {
+    return Array.isArray(run.measures) ? run.measures : [];
+  }
+
+  /** A measure's value at a turn (0 is the start) for side 0 or 1; null where the run holds none. */
+  function valueAt(index, turn, side) {
+    var value = turn === 0
+      ? (run.start.metrics || [])[index]
+      : (run.frames[turn - 1].sides[side].metrics || [])[index];
+    return typeof value === 'number' && isFinite(value) ? value : null;
+  }
+
+  /** A plain number at most three figures past a hundred, one past ten and two below. */
+  function plain(value) {
+    var size = Math.abs(value);
+    if (size >= 100) return Math.round(value).toLocaleString('en-US');
+    return String(Number(value.toFixed(size >= 10 ? 1 : 2)));
+  }
+
+  /** A measure's value as the table writes it: a percent measure (a fraction) as a whole per cent. */
+  function valueText(value, measure) {
+    if (value === null) return '–';
+    return measure.format === 'percent' ? Math.round(value * 100) + '%' : plain(value);
+  }
+
+  /** The gap between the colonies' values, in the measure's own terms: points for a percent. */
+  function gapText(a, b, measure) {
+    var size = Math.abs(a - b);
+    if (measure.format === 'percent') {
+      var points = Math.round(size * 100);
+      return points === 1 ? '1 pt' : points + ' pts';
+    }
+    return plain(size);
+  }
+
+  /** The side a measure favours at these values, 0 or 1, or -1 when the gap reads as nothing. */
+  function aheadOf(a, b, measure) {
+    if (a === null || b === null || /^0( pts)?$/.test(gapText(a, b, measure))) return -1;
+    var higher = a > b ? 0 : 1;
+    return measure.better === 'lower' ? 1 - higher : higher;
+  }
+
+  /** The measure's lowest and highest value over the whole run, both colonies, so its trend keeps one scale. */
+  function rangeOf(index) {
+    if (ranges[index]) return ranges[index];
+    var low = Infinity;
+    var high = -Infinity;
+    for (var turn = 0; turn <= run.turns; turn++) {
+      for (var side = 0; side < 2; side++) {
+        var value = valueAt(index, turn, side);
+        if (value === null) continue;
+        low = Math.min(low, value);
+        high = Math.max(high, value);
+      }
+    }
+    ranges[index] = low <= high ? { low: low, high: high } : { low: 0, high: 1 };
+    return ranges[index];
+  }
+
+  /** Both colonies' line of one measure from turn 0 to `upTo`, across the width the whole run takes. */
+  function trend(index, upTo) {
+    var measure = measures()[index];
+    var span = rangeOf(index);
+    var box = doc.createElementNS(SVG, 'svg');
+    box.setAttribute('class', 'lp-trend');
+    box.setAttribute('viewBox', '0 0 60 20');
+    box.setAttribute('preserveAspectRatio', 'none');
+    box.setAttribute('role', 'img');
+    var said = [];
+    for (var side = 0; side < 2; side++) {
+      var points = [];
+      for (var turn = 0; turn <= upTo; turn++) {
+        var value = valueAt(index, turn, side);
+        if (value === null) continue;
+        var x = 1 + (turn / run.turns) * 58;
+        var y = 18 - ((value - span.low) / ((span.high - span.low) || 1)) * 16;
+        points.push(x.toFixed(2) + ',' + y.toFixed(2));
+      }
+      var line = doc.createElementNS(SVG, 'polyline');
+      line.setAttribute('class', 'lp-trend-' + (side === 0 ? 'a' : 'b'));
+      line.setAttribute('points', points.join(' '));
+      box.appendChild(line);
+      said.push(run.leaders[side].name + ' ' + valueText(valueAt(index, 0, side), measure) + ' to ' + valueText(valueAt(index, upTo, side), measure));
+    }
+    box.setAttribute('aria-label', measure.label + ' from turn 0 to turn ' + upTo + ': ' + said.join(', '));
+    return box;
+  }
+
+  /** A measure's name as a table row heads it, with its unit beside it. */
+  function measureName(measure) {
+    var cell = el('th', 'lp-m-name');
+    cell.scope = 'row';
+    cell.appendChild(doc.createTextNode(measure.label));
+    if (measure.unit) cell.appendChild(el('span', 'lp-m-unit', ' ' + measure.unit));
+    return cell;
+  }
+
+  function headCell(text, className) {
+    var cell = el('th', 'lp-m-head' + (className ? ' ' + className : ''), text);
+    cell.scope = 'col';
+    return cell;
+  }
+
+  /**
+   * The table of every measure the run tracks, one row a measure in the
+   * scenario's order, the same rows at every frame: at turn 0 the value both
+   * colonies start with; at a turn, and at the verdict as the run ends, each
+   * colony's value, the gap between them with the colour of the colony ahead,
+   * and both colonies' trend so far.
+   */
+  function measuresTable(index) {
+    var list = measures();
+    if (!list.length) return null;
+    var turn = Math.min(index, run.turns);
+    var table = el('table', 'lp-measures');
+    table.setAttribute('data-text', 'other');
+    table.appendChild(el('caption', 'lp-sr', index === 0
+      ? 'What both colonies start with'
+      : (index === last() ? 'What each colony ends with' : 'What each colony holds after turn ' + turn)));
+    var columns = el('colgroup');
+    ['name', 'a', 'b', 'gap', 'trend'].forEach(function (name) { columns.appendChild(el('col', 'lp-col-' + name)); });
+    table.appendChild(columns);
+
+    var head = el('thead');
+    var headRow = el('tr');
+    headRow.appendChild(headCell('Measure'));
+    if (index === 0) {
+      var both = headCell('Both at the start', 'lp-m-start');
+      both.colSpan = 4;
+      headRow.appendChild(both);
+    } else {
+      for (var side = 0; side < 2; side++) {
+        var leaderCell = el('th', 'lp-m-head lp-m-leader');
+        leaderCell.scope = 'col';
+        leaderCell.appendChild(swatch(side));
+        leaderCell.appendChild(el('span', 'lp-m-short', String(side + 1)));
+        leaderCell.appendChild(el('span', 'lp-m-long', shortName(run.leaders[side].name)));
+        leaderCell.setAttribute('aria-label', run.leaders[side].name);
+        headRow.appendChild(leaderCell);
+      }
+      headRow.appendChild(headCell('Gap', 'lp-m-gap'));
+      headRow.appendChild(headCell('Trend', 'lp-m-trend'));
+    }
+    head.appendChild(headRow);
+    table.appendChild(head);
+
+    var body = el('tbody');
+    list.forEach(function (measure, m) {
+      var row = el('tr');
+      row.setAttribute('data-measure', measure.id);
+      row.appendChild(measureName(measure));
+      if (index === 0) {
+        var start = el('td', 'lp-m-value lp-m-start', valueText(valueAt(m, 0, 0), measure));
+        start.colSpan = 4;
+        row.appendChild(start);
+      } else {
+        var a = valueAt(m, turn, 0);
+        var b = valueAt(m, turn, 1);
+        var ahead = aheadOf(a, b, measure);
+        [a, b].forEach(function (value, side) {
+          var cell = el('td', 'lp-m-value', valueText(value, measure));
+          if (ahead === side) cell.setAttribute('data-ahead', '1');
+          row.appendChild(cell);
+        });
+        var gap = el('td', 'lp-m-gap');
+        if (ahead === -1) {
+          gap.textContent = a === null || b === null ? '–' : 'even';
+        } else {
+          gap.appendChild(swatch(ahead));
+          gap.appendChild(unseen(run.leaders[ahead].name + ' ahead by '));
+          gap.appendChild(doc.createTextNode(gapText(a, b, measure)));
+        }
+        row.appendChild(gap);
+        var line = el('td', 'lp-m-trend');
+        line.appendChild(trend(m, turn));
+        row.appendChild(line);
+      }
+      body.appendChild(row);
+    });
+    table.appendChild(body);
+    return table;
+  }
+
+  /** One frame: what happened, then the table of measures beside it from 1,100 px and under it below. */
+  function frameBox(kind, story, index) {
+    var box = el('div', 'lp-frame lp-frame-' + kind);
+    box.appendChild(story);
+    var table = measuresTable(index);
+    if (table) {
+      var tableBox = el('div', 'lp-measures-box');
+      tableBox.appendChild(table);
+      box.appendChild(tableBox);
+    }
+    return box;
+  }
+
+  // -------------------------------------------------------------- frames
+
   function drawStart() {
     var start = run.start;
-    var box = el('div', 'lp-start');
+    var story = el('div', 'lp-story lp-start');
     var named = start.people.filter(function (person) { return person[3] === 1; });
-    box.appendChild(el('p', 'lp-start-line',
+    story.appendChild(el('p', 'lp-start-line',
       'Both colonies start with the same ' + start.people.length + ' people, these ' + named.length +
       ' among them. Each leader’s decisions make them diverge.'));
-    box.lastChild.setAttribute('data-text', 'body');
-    box.appendChild(grid(start.people, 'start', 'Turn 0: the ' + start.people.length + ' people both colonies start with'));
+    story.lastChild.setAttribute('data-text', 'body');
+
+    var leaders = el('div', 'lp-leaders');
+    run.leaders.forEach(function (leader, index) {
+      var card = el('div', 'lp-leader');
+      var name = el('p', 'lp-name');
+      name.setAttribute('data-text', 'body');
+      name.appendChild(swatch(index));
+      name.appendChild(doc.createTextNode((index + 1) + ' ' + leader.name + ', ' + leader.archetype));
+      card.appendChild(name);
+      var traits = el('ul', 'lp-traits');
+      traits.setAttribute('aria-label', leader.name + '’s HEXACO profile');
+      TRAITS.forEach(function (trait) {
+        var value = leader.hexaco && leader.hexaco[trait[0]];
+        if (typeof value === 'number') traits.appendChild(el('li', '', trait[1] + ' ' + value.toFixed(2)));
+      });
+      if (traits.children.length) card.appendChild(traits);
+      leaders.appendChild(card);
+    });
+    story.appendChild(leaders);
+
+    var people = el('div', 'lp-start-people');
+    people.appendChild(grid(start.people, 'start', 'Turn 0: the ' + start.people.length + ' people both colonies start with'));
     var list = el('ul', 'lp-named');
     named.forEach(function (person) {
       var item = el('li');
@@ -271,72 +539,158 @@
       item.appendChild(el('span', 'lp-named-dept', departmentMark(run.departments[person[1]])));
       list.appendChild(item);
     });
-    box.appendChild(list);
+    people.appendChild(list);
+    story.appendChild(people);
+    return frameBox('start', story, 0);
+  }
+
+  /** What the departments forged in a turn, in a few words: how many tools and how many the judge passed. */
+  function toolWords(tools) {
+    if (!tools.length) return 'no tool forged';
+    var passed = tools.filter(function (tool) { return tool.passed; }).length;
+    return tools.length + (tools.length === 1 ? ' tool, ' : ' tools, ') + passed + ' passed';
+  }
+
+  /** A colony's people at a frame: the grid and the count of the living, the born and the dead. */
+  function colony(side, people, label) {
+    var box = el('div', 'lp-side-grid');
+    var aliveNow = aliveOf(people);
+    box.appendChild(grid(people, side === 0 ? 'a' : 'b', label + ', ' + aliveNow + ' people alive'));
+    var born = people.length - run.start.people.length;
+    var died = people.length - aliveNow;
+    box.appendChild(el('p', 'lp-figures', aliveNow + ' alive · ' + born + ' born · ' + died + ' died'));
     return box;
+  }
+
+  function leaderName(index) {
+    var leader = run.leaders[index];
+    var name = el('p', 'lp-name');
+    name.setAttribute('data-text', 'body');
+    name.appendChild(swatch(index));
+    name.appendChild(doc.createTextNode((index + 1) + ' ' + leader.name + ', ' + leader.archetype));
+    return name;
   }
 
   function drawSide(index, side, turn) {
     var leader = run.leaders[index];
     var card = el('article', 'lp-side lp-side-' + (index === 0 ? 'a' : 'b'));
-    var name = el('p', 'lp-name');
-    name.setAttribute('data-text', 'body');
-    var swatch = el('span', 'lp-swatch');
-    swatch.setAttribute('aria-hidden', 'true');
-    name.appendChild(swatch);
-    name.appendChild(doc.createTextNode((index + 1) + ' ' + leader.name + ', ' + leader.archetype));
-    card.appendChild(name);
-
-    var body = el('div', 'lp-side-body');
-    var left = el('div', 'lp-side-grid');
-    var aliveNow = aliveOf(side.people);
-    left.appendChild(grid(side.people, index === 0 ? 'a' : 'b',
-      'Turn ' + turn + ': ' + leader.name + '’s colony, ' + aliveNow + ' people alive'));
-    var born = side.people.length - run.start.people.length;
-    var died = side.people.length - aliveNow;
-    left.appendChild(el('p', 'lp-figures', aliveNow + ' alive · ' + born + ' born · ' + died + ' died · morale ' + Math.round(side.morale * 100) + '%'));
-    body.appendChild(left);
-
-    var log = el('div', 'lp-side-log');
-    log.appendChild(el('p', 'lp-tag', 'T' + turn + ' · ' + (side.emergent ? 'EVENT DIRECTOR' : 'SCENARIO')));
-    log.appendChild(el('p', 'lp-event', side.event));
+    card.appendChild(leaderName(index));
+    card.appendChild(el('p', 'lp-tag', 'T' + turn + ' · ' + (side.emergent ? 'EVENT DIRECTOR' : 'SCENARIO')));
+    var event = el('p', 'lp-event', side.event);
+    event.title = side.event;
+    card.appendChild(event);
     var decision = el('p', 'lp-decision', side.decision);
     decision.setAttribute('data-text', 'body');
-    log.appendChild(decision);
+    decision.title = side.decision;
+    card.appendChild(decision);
     var mark = el('p', 'lp-outcome-row');
     mark.appendChild(el('span', 'lp-outcome', OUTCOMES[side.outcome] || ''));
-    log.appendChild(mark);
+    var tools = el('span', 'lp-tool', toolWords(side.tools));
     if (side.tools.length) {
-      var tools = el('ul', 'lp-tools');
-      tools.setAttribute('aria-label', 'Tools the departments forged');
-      side.tools.forEach(function (tool) {
-        var item = el('li', 'lp-tool');
-        item.appendChild(el('span', 'lp-tool-name', tool.name));
-        item.appendChild(el('span', 'lp-tool-dept', departmentMark(tool.department)));
-        var verdict = el('span', 'lp-tool-judge ' + (tool.passed ? 'lp-pass' : 'lp-fail'));
-        var glyph = el('span', 'lp-judge-glyph');
-        glyph.setAttribute('aria-hidden', 'true');
-        verdict.appendChild(glyph);
-        verdict.appendChild(doc.createTextNode((tool.passed ? 'PASS ' : 'FAIL ') + tool.score.toFixed(2)));
-        item.appendChild(verdict);
-        tools.appendChild(item);
-      });
-      log.appendChild(tools);
+      tools.title = side.tools.map(function (tool) {
+        return tool.name + ' (' + departmentMark(tool.department) + ', ' + (tool.passed ? 'passed ' : 'failed ') + tool.score.toFixed(2) + ')';
+      }).join('; ');
     }
-    body.appendChild(log);
-    card.appendChild(body);
+    mark.appendChild(tools);
+    card.appendChild(mark);
+    card.appendChild(colony(index, side.people, 'Turn ' + turn + ': ' + leader.name + '’s colony'));
     return card;
+  }
+
+  function drawTurn(current) {
+    var story = el('div', 'lp-story lp-sides');
+    story.appendChild(drawSide(0, current.sides[0], current.turn));
+    story.appendChild(drawSide(1, current.sides[1], current.turn));
+    return frameBox('turn', story, current.turn);
+  }
+
+  /** The measures where the colonies end furthest apart, by the share of the larger value the gap is, most first. */
+  function splits() {
+    var found = [];
+    measures().forEach(function (measure, index) {
+      var a = valueAt(index, run.turns, 0);
+      var b = valueAt(index, run.turns, 1);
+      if (a === null || b === null || aheadOf(a, b, measure) === -1) return;
+      var larger = Math.max(Math.abs(a), Math.abs(b));
+      found.push({ measure: measure, a: a, b: b, share: larger ? Math.abs(a - b) / larger : 0 });
+    });
+    found.sort(function (x, y) { return y.share - x.share; });
+    return found.slice(0, SPLITS);
+  }
+
+  /** The measures where the colonies end furthest apart, as the verdict lists them: each with both colonies' values. */
+  function splitList() {
+    var found = splits();
+    if (!found.length) return null;
+    var box = el('div', 'lp-splits-box');
+    var intro = el('p', 'lp-splits-line', 'They end furthest apart on:');
+    intro.setAttribute('data-text', 'body');
+    box.appendChild(intro);
+    var list = el('ul', 'lp-splits');
+    list.setAttribute('data-text', 'body');
+    found.forEach(function (split) {
+      var item = el('li', 'lp-split');
+      item.appendChild(el('span', 'lp-split-name', split.measure.label + ' '));
+      [split.a, split.b].forEach(function (value, side) {
+        if (side === 1) item.appendChild(doc.createTextNode(' vs '));
+        var figure = el('span', 'lp-split-value');
+        figure.appendChild(swatch(side));
+        figure.appendChild(unseen(run.leaders[side].name + ' '));
+        figure.appendChild(doc.createTextNode(valueText(value, split.measure)));
+        item.appendChild(figure);
+      });
+      if (split.measure.unit) item.appendChild(doc.createTextNode(' ' + split.measure.unit));
+      list.appendChild(item);
+    });
+    box.appendChild(list);
+    return box;
+  }
+
+  /** The words for the measures where the colonies end furthest apart, as a screen reader hears them. */
+  function splitWords() {
+    var found = splits();
+    if (!found.length) return '';
+    return 'They end furthest apart on ' + found.map(function (split) {
+      var unit = split.measure.unit ? ' ' + split.measure.unit : '';
+      return split.measure.label + ', ' + valueText(split.a, split.measure) + unit + ' against ' + valueText(split.b, split.measure) + unit;
+    }).join('; ') + '.';
+  }
+
+  function drawVerdict() {
+    var story = el('div', 'lp-story lp-end');
+    var verdict = el('p', 'lp-verdict', verdictWords());
+    verdict.setAttribute('data-text', 'body');
+    story.appendChild(verdict);
+    var apart = splitList();
+    if (apart) story.appendChild(apart);
+    var ends = el('div', 'lp-sides lp-ends');
+    var end = run.frames[run.turns - 1];
+    for (var index = 0; index < 2; index++) {
+      var card = el('article', 'lp-side lp-side-' + (index === 0 ? 'a' : 'b'));
+      card.appendChild(leaderName(index));
+      card.appendChild(colony(index, end.sides[index].people, 'The verdict: ' + run.leaders[index].name + '’s colony'));
+      ends.appendChild(card);
+    }
+    story.appendChild(ends);
+    if (runHeld) {
+      var row = el('p', 'lp-watch-row');
+      var watch = el('a', 'lp-watch', 'Watch the whole run');
+      watch.href = watchHref(1);
+      watch.setAttribute('data-lp-demo', 'replay');
+      row.appendChild(watch);
+      story.appendChild(row);
+    }
+    return frameBox('verdict', story, last());
   }
 
   /** The words a screen reader hears for a frame when a press changes it. */
   function said(index) {
     if (index === 0) return 'Turn 0. Both colonies start with the same ' + run.start.people.length + ' people.';
-    var turn = Math.min(index, run.turns);
-    var sides = run.frames[turn - 1].sides;
-    var words = (index === last() ? 'Verdict. ' + verdictWords() + ' ' : 'Turn ' + turn + '. ');
-    if (index !== last()) {
-      for (var i = 0; i < 2; i++) {
-        words += run.leaders[i].name + ': ' + sides[i].decision + ' ' + (OUTCOMES[sides[i].outcome] || '') + '. ';
-      }
+    if (index === last()) return ('Verdict. ' + verdictWords() + ' ' + splitWords()).trim();
+    var sides = run.frames[index - 1].sides;
+    var words = 'Turn ' + index + '. ';
+    for (var i = 0; i < 2; i++) {
+      words += run.leaders[i].name + ': ' + sides[i].decision + ' ' + (OUTCOMES[sides[i].outcome] || '') + '. ';
     }
     return words.trim();
   }
@@ -365,13 +719,6 @@
     return words;
   }
 
-  function drawTurn(current) {
-    var sides = el('div', 'lp-sides');
-    sides.appendChild(drawSide(0, current.sides[0], current.turn));
-    sides.appendChild(drawSide(1, current.sides[1], current.turn));
-    return sides;
-  }
-
   function statusWords(index) {
     var current = run.frames[Math.min(index, run.turns) - 1];
     var year = current ? current.year : run.start.year;
@@ -379,20 +726,32 @@
     return (index === last() ? 'VERDICT' : 'T' + index) + ' · Y' + year + ' · ' + money(cost.usd) + ' · ' + thousands(cost.tokens);
   }
 
+  /** The run's address in the demo opened on Watch at a turn, `end` for the verdict, or as written for turn 0. */
+  function watchHref(place) {
+    if (!runHeld) return runHref;
+    try {
+      var url = new URL(runHref, location.href);
+      if (place === null) url.searchParams.delete('watchTurn');
+      else url.searchParams.set('watchTurn', String(place));
+      return url.pathname + url.search + url.hash;
+    } catch (error) {
+      return runHref;
+    }
+  }
+
   function drawContent(index) {
-    stage.replaceChildren(turnContents[Math.min(index, run.turns)]);
-    verdictLine.hidden = index !== last();
+    stage.replaceChildren(turnContents[index]);
     statusFigures.textContent = statusWords(index);
   }
 
   /** The words the head shows for a run's input: a brief in quotation marks, a scenario's own words as they stand. */
   function promptWords(words) {
-    return run.input.kind === 'brief' ? '\u201c' + words + '\u201d' : words;
+    return run.input.kind === 'brief' ? '“' + words + '”' : words;
   }
 
   /** The first `count` words, without the stop or comma they end on, and an ellipsis. */
   function cutAfter(words, count) {
-    return words.slice(0, count).join(' ').replace(/[\s.,;:!?\u2013\u2014-]+$/, '') + '\u2026';
+    return words.slice(0, count).join(' ').replace(/[\s.,;:!?–—-]+$/, '') + '…';
   }
 
   /**
@@ -427,10 +786,10 @@
     var most = characters.length - 1;
     while (fewest < most) {
       var count = Math.ceil((fewest + most) / 2);
-      if (fits(promptWords(characters.slice(0, count).join('') + '\u2026'))) fewest = count;
+      if (fits(promptWords(characters.slice(0, count).join('') + '…'))) fewest = count;
       else most = count - 1;
     }
-    fits(promptWords(characters.slice(0, fewest).join('') + '\u2026'));
+    fits(promptWords(characters.slice(0, fewest).join('') + '…'));
   }
 
   function showPrompt() {
@@ -439,7 +798,6 @@
       promptBox.hidden = true;
       return;
     }
-    promptLabel.textContent = input.kind === 'brief' ? 'PROMPT' : 'SCENARIO';
     promptText.title = input.text;
     promptFull.textContent = input.text;
     promptBox.hidden = false;
@@ -460,19 +818,41 @@
     if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(fitPrompt);
   }
 
-  /** Reserve the tallest turn and status at the current width, including the verdict. */
+  /**
+   * Gives every frame the one height of the tallest at the current width:
+   * each frame's table of measures takes the difference, spread over its
+   * rows, so turn 0, each turn and the verdict fill the panel to its foot
+   * and the controls under it never move. The head keeps its tallest height
+   * too.
+   */
   function reserveTurnHeight() {
     turnPanel.style.removeProperty('min-height');
     replayHead.style.removeProperty('min-height');
-    var turnHeight = 0;
+    turnContents.forEach(function (content) {
+      content.style.removeProperty('min-height');
+      var table = content.querySelector('.lp-measures');
+      if (table) table.style.removeProperty('height');
+    });
+    var tallest = 0;
     var headHeight = 0;
     for (var i = 0; i <= last(); i++) {
       drawContent(i);
-      turnHeight = Math.max(turnHeight, turnPanel.getBoundingClientRect().height);
+      tallest = Math.max(tallest, turnContents[i].getBoundingClientRect().height);
       headHeight = Math.max(headHeight, replayHead.getBoundingClientRect().height);
     }
+    for (var j = 0; j <= last(); j++) {
+      var content = turnContents[j];
+      var table = content.querySelector('.lp-measures');
+      drawContent(j);
+      // Beside the story the table can start shorter than it: grow it until the frame is the tallest's height.
+      for (var tries = 0; table && tries < 3; tries++) {
+        var short = tallest - content.getBoundingClientRect().height;
+        if (short <= 0.25) break;
+        table.style.height = (table.getBoundingClientRect().height + short) + 'px';
+      }
+      content.style.minHeight = tallest + 'px';
+    }
     drawContent(at);
-    turnPanel.style.minHeight = turnHeight + 'px';
     replayHead.style.minHeight = headHeight + 'px';
   }
 
@@ -507,6 +887,10 @@
     nextKey.setAttribute('aria-label', atVerdict ? 'Next turn, unavailable at the verdict' : 'Next turn');
     var items = ticks.children;
     for (var i = 0; i < items.length; i++) items[i].classList.toggle('lp-passed', i <= at);
+    // The links into the demo open Watch on the frame shown.
+    var place = at === 0 ? null : (atVerdict ? 'end' : at);
+    if (openLink) openLink.setAttribute('href', watchHref(place));
+    if (promptLink) promptLink.setAttribute('href', watchHref(place));
     if (announce) spoken.textContent = said(at);
   }
 
@@ -588,8 +972,8 @@
 
   function setup(digest) {
     run = digest;
-    turnContents = [drawStart()].concat(run.frames.map(drawTurn));
-    verdictLine.textContent = verdictWords();
+    ranges = [];
+    turnContents = [drawStart()].concat(run.frames.map(drawTurn), [drawVerdict()]);
     figuresLine.textContent = run.scenario + ' · 2 leaders · ' + run.turns + ' turns · seed ' + run.seed;
     showPrompt();
     range.max = String(last());
@@ -623,8 +1007,10 @@
 
     draw(reduced ? last() : 0, false);
     setPlaying(false);
-    if (reduced) return;
+    // Every frame holds the panel's one height at every width, at rest under
+    // reduced motion as in play, so stepping moves nothing under the panel.
     preparePlayback();
+    if (reduced) return;
     var begin = function () {
       if (started || stepped) return;
       started = true;

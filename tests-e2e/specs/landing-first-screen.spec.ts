@@ -18,9 +18,18 @@
  *   itself, pauses, and its run line, Previous turn and Next turn step it
  *   frame by frame through the run's own turns to the verdict, each frame
  *   drawing both timelines from the digest: the turn's event, each leader's
- *   decision and outcome, and one cell a person, alive or not;
- * - the replay's head says what its run started from, under the run's name:
- *   SCENARIO and the scenario file's own words, or PROMPT and the brief in
+ *   decision (two lines at most, whole in its title) and outcome, and one
+ *   cell a person, alive or not;
+ * - every frame shows the table of every measure the run tracks: turn 0 the
+ *   values both colonies start with, each turn both colonies' values and the
+ *   gap, and the verdict the measures where the colonies end furthest apart
+ *   with both values; at 320, 390, 768 and 1,440 px in both looks no frame
+ *   leaves an empty band over 48 px in the panel and the panel keeps one
+ *   height, within 2 px, from turn 0 to the verdict;
+ * - the replay's links into the demo open Watch on the frame shown, and the
+ *   verdict links to the whole run when the server holds it;
+ * - the replay's head says what its run started from, under the run's name
+ *   and with no tag above it: the scenario file's own words, or the brief in
  *   quotation marks, in the replay's own type, cut at a word within two
  *   lines at 1,440 px and three at 390 px, read whole by a screen reader,
  *   with the controls where they stand whatever the text's length; its link
@@ -71,14 +80,18 @@ interface Side {
   outcome: string;
   population: number;
   people: Array<[number, number, 0 | 1, 0 | 1]>;
+  /** Each measure's value at the turn's end, in the order of `Digest.measures`. */
+  metrics: Array<number | null>;
 }
+interface Measure { id: string; label: string; unit: string; format: 'number' | 'percent' | 'currency' | 'duration'; better: 'higher' | 'lower' }
 interface Digest {
   session: string;
   scenario: string;
   seed: number;
   turns: number;
   leaders: Array<{ name: string; archetype: string }>;
-  start: { year: number; people: Array<[number, number, 0 | 1, 0 | 1]> };
+  measures: Measure[];
+  start: { year: number; people: Array<[number, number, 0 | 1, 0 | 1]>; metrics: number[] };
   frames: Array<{ turn: number; year: number; cost: { usd: number; tokens: number }; sides: [Side, Side] }>;
   verdict: { winner: string; winnerCode: 'A' | 'B' | 'tie'; population: [number, number]; splitTurn: number };
   /** What the run started from: the brief it was compiled from, or its scenario file's own words. */
@@ -150,6 +163,106 @@ async function promptLines(page: Page): Promise<number> {
 /** Waits for the page's fonts and the frame after them, so the prompt is cut in its own face. */
 async function fontsSettled(page: Page): Promise<void> {
   await page.evaluate(() => document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))));
+}
+
+/** How many lines an element's box holds at its own line height. */
+async function linesOf(locator: Locator): Promise<number> {
+  return locator.evaluate(el => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
+}
+
+/** A plain figure as the replay's table writes it: whole past a hundred, one place past ten, two below. */
+function plainFigure(value: number): string {
+  const size = Math.abs(value);
+  if (size >= 100) return Math.round(value).toLocaleString('en-US');
+  return String(Number(value.toFixed(size >= 10 ? 1 : 2)));
+}
+
+/** A measure's value as the replay's table writes it: a percent measure, held as a fraction, as a whole per cent. */
+function figureOf(value: number | null, measure: Measure): string {
+  if (value === null) return '\u2013';
+  return measure.format === 'percent' ? `${Math.round(value * 100)}%` : plainFigure(value);
+}
+
+/** The gap between two values in the measure's terms: points for a percent. */
+function gapOf(a: number, b: number, measure: Measure): string {
+  const size = Math.abs(a - b);
+  if (measure.format === 'percent') {
+    const points = Math.round(size * 100);
+    return points === 1 ? '1 pt' : `${points} pts`;
+  }
+  return plainFigure(size);
+}
+
+/** The colony a measure favours, 0 or 1, or -1 when the gap reads as nothing. */
+function aheadOf(a: number, b: number, measure: Measure): number {
+  if (/^0( pts)?$/.test(gapOf(a, b, measure))) return -1;
+  const higher = a > b ? 0 : 1;
+  return measure.better === 'lower' ? 1 - higher : higher;
+}
+
+/** Moves the replay to a frame, as dragging the run line does. */
+async function showFrame(page: Page, index: number): Promise<void> {
+  await runLine(page).evaluate((range, value) => {
+    (range as HTMLInputElement).value = String(value);
+    range.dispatchEvent(new Event('input', { bubbles: true }));
+  }, index);
+}
+
+/**
+ * The turn panel's height and its tallest empty band: the tallest stretch
+ * of the panel, across its whole width, that no word, cell, colour square
+ * or trend line reaches. A word's line is read where its element shows it,
+ * so the lines a two-line cut hides count for nothing.
+ */
+async function panelSpace(page: Page): Promise<{ height: number; band: number; at: number }> {
+  return replay(page).locator('.lp-turn-panel').evaluate(panel => {
+    const box = panel.getBoundingClientRect();
+    const spans: Array<[number, number]> = [];
+    const add = (rect: DOMRect, within: DOMRect = box) => {
+      if (rect.width <= 0 && rect.height <= 0) return;
+      const top = Math.max(box.top, within.top, rect.top);
+      const bottom = Math.min(box.bottom, within.bottom, rect.bottom);
+      if (bottom > top) spans.push([top, bottom]);
+    };
+    const walker = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const parent = node.parentElement;
+      if (!parent || !node.textContent?.trim() || parent.closest('.lp-sr, [hidden]')) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const shown = parent.getBoundingClientRect();
+      for (const rect of range.getClientRects()) add(rect, shown);
+    }
+    for (const mark of panel.querySelectorAll('.lp-cell, .lp-swatch, .lp-trend polyline')) {
+      if (mark.closest('.lp-sr, [hidden]') || getComputedStyle(mark).display === 'none') continue;
+      add(mark.getBoundingClientRect());
+    }
+    spans.sort((x, y) => x[0] - y[0]);
+    let reached = box.top;
+    let band = 0;
+    let at = 0;
+    for (const [top, bottom] of spans) {
+      if (top - reached > band) {
+        band = top - reached;
+        at = reached - box.top;
+      }
+      reached = Math.max(reached, bottom);
+    }
+    if (box.bottom - reached > band) {
+      band = box.bottom - reached;
+      at = reached - box.top;
+    }
+    return { height: box.height, band, at };
+  });
+}
+
+/** A gap cell's shown words, without the words only a screen reader reads. */
+async function shownWords(cell: Locator): Promise<string> {
+  return cell.evaluate(el => Array.from(el.childNodes)
+    .filter(node => !(node instanceof Element && node.classList.contains('lp-sr')))
+    .map(node => node.textContent ?? '')
+    .join('')
+    .trim());
 }
 
 /** A brief whose first word, an unbroken address of 300 characters, is longer than the head's lines at any width. */
@@ -290,21 +403,18 @@ for (const viewport of VIEWPORTS) {
         await ready(page);
         await fontsSettled(page);
         const prompt = replay(page).locator('.lp-prompt');
-        const label = prompt.locator('.lp-label');
         const text = prompt.locator('.lp-prompt-text');
-        await expect(label).toHaveText(digest.input.kind === 'brief' ? 'PROMPT' : 'SCENARIO');
+        await expect(prompt.locator('.lp-label'), 'no tag stands above what the run started from').toHaveCount(0);
         await expect(text.locator('.lp-prompt-cut')).toHaveText(digest.input.kind === 'brief' ? `“${digest.input.text}”` : digest.input.text);
         await expect(text).toHaveAttribute('title', digest.input.text);
         expect(await replay(page).ariaSnapshot(), 'a screen reader reads what the run started from').toContain(digest.input.text);
 
-        // Under the run's name, in the replay's own type: the label as a turn's tag, the words as a decision.
+        // Under the run's name, in the replay's own type: the words as a decision.
         const name = await replay(page).locator('.lp-replay-title').boundingBox();
-        const labelBox = await label.boundingBox();
-        expect(name && labelBox && labelBox.y >= name.y + name.height, 'the label sits under the run’s name').toBe(true);
-        expect(await typeOf(label)).toBe(await typeOf(replay(page).locator('.lp-tag').first()));
-        expect(await typeOf(text)).toBe(await typeOf(replay(page).locator('.lp-decision').first()));
-        expect(await typeOf(label)).toBe('JetBrains Mono 15px 400');
+        const textBox = await text.boundingBox();
+        expect(name && textBox && textBox.y >= name.y + name.height, 'the words sit under the run’s name').toBe(true);
         expect(await typeOf(text)).toBe('Inter 18px 400');
+        expect(await typeOf(text)).toBe(await typeOf(replay(page).locator('.lp-verdict')));
         expect(await promptLines(page)).toBeLessThanOrEqual(viewport.width === 390 ? 3 : 2);
 
         const link = prompt.getByRole('link', { name: 'Read the whole scenario' });
@@ -338,7 +448,7 @@ for (const viewport of VIEWPORTS) {
         await ready(page);
         await fontsSettled(page);
         const text = replay(page).locator('.lp-prompt-text');
-        await expect(replay(page).locator('.lp-prompt .lp-label')).toHaveText('PROMPT');
+        await expect(replay(page).locator('.lp-prompt .lp-label')).toHaveCount(0);
         const shown = (await text.locator('.lp-prompt-cut').textContent()) ?? '';
         expect(shown.startsWith('“') && shown.endsWith('…”'), `the brief is quoted and cut: ${shown}`).toBe(true);
         const words = shown.slice(1, -2);
@@ -833,7 +943,9 @@ for (const viewport of VIEWPORTS) {
           await expect(side.locator('.lp-event')).toHaveText(want.event);
           const decision = side.locator('.lp-decision');
           await expect(decision).toHaveText(want.decision);
-          expect(await decision.evaluate(el => el.scrollHeight - el.clientHeight), `turn ${turn}: full decision for ${digest.leaders[index].name}`).toBeLessThanOrEqual(1);
+          await expect(decision, `turn ${turn}: the whole decision for ${digest.leaders[index].name} in its title`).toHaveAttribute('title', want.decision);
+          expect(await linesOf(decision), `turn ${turn}: ${digest.leaders[index].name}’s decision takes two lines at most`).toBeLessThanOrEqual(2);
+          expect(await linesOf(side.locator('.lp-event')), `turn ${turn}: the event takes two lines at most`).toBeLessThanOrEqual(2);
           await expect(side.locator('.lp-outcome')).toHaveText({
             risky_success: 'RISKY WIN', risky_failure: 'RISKY LOSS', conservative_success: 'SAFE WIN', conservative_failure: 'SAFE LOSS',
           }[want.outcome] ?? '');
@@ -858,6 +970,114 @@ for (const viewport of VIEWPORTS) {
     }
   });
 }
+
+// Every measure the run tracks for both colonies, in a panel no frame leaves
+// empty: turn 0 the starting values, each turn both values and the gap, the
+// verdict the measures where the colonies end furthest apart; one height for
+// the panel from turn 0 to the verdict.
+for (const width of [320, 390, 768, 1440]) {
+  for (const look of LOOKS) {
+    test(`every frame shows each measure for both colonies and fills the panel with no empty band at ${width} px in the ${look} look`, async ({ browser }) => {
+      test.setTimeout(120_000);
+      const { page, errors, close } = await open(browser, look, { viewport: { width, height: width < 600 ? 844 : 900 }, reducedMotion: 'reduce' });
+      try {
+        await ready(page);
+        await fontsSettled(page);
+        const last = digest.turns + 1;
+        const { measures } = digest;
+        expect(measures.length, 'the digest names every measure the run tracks').toBeGreaterThanOrEqual(6);
+        const heights: number[] = [];
+        for (let index = 0; index <= last; index++) {
+          await showFrame(page, index);
+          const where = index === 0 ? 'turn 0' : index === last ? 'the verdict' : `turn ${index}`;
+          const space = await panelSpace(page);
+          heights.push(space.height);
+          expect(space.band, `${where}: an empty band of ${Math.round(space.band)} px, ${Math.round(space.at)} px down the panel`).toBeLessThanOrEqual(48);
+
+          const table = replay(page).locator('.lp-measures');
+          await expect(table, `${where}: one table of measures`).toHaveCount(1);
+          const rows = table.locator('tbody tr');
+          await expect(rows).toHaveCount(measures.length);
+          if (index === 0) await expect(table.locator('thead')).toHaveText(/Both at the start/);
+          for (const [m, measure] of measures.entries()) {
+            const row = rows.nth(m);
+            await expect(row).toHaveAttribute('data-measure', measure.id);
+            await expect(row.locator('th')).toHaveText(measure.unit ? `${measure.label} ${measure.unit}` : measure.label);
+            const cells = row.locator('td');
+            if (index === 0) {
+              await expect(cells, `${where}: one value both colonies start with`).toHaveCount(1);
+              await expect(cells).toHaveText(figureOf(digest.start.metrics[m], measure));
+              continue;
+            }
+            const sides = digest.frames[Math.min(index, digest.turns) - 1].sides;
+            const [a, b] = [sides[0].metrics[m], sides[1].metrics[m]];
+            expect(a !== null && b !== null, `${where}: both colonies hold ${measure.id}`).toBe(true);
+            await expect(cells).toHaveCount(4);
+            await expect(cells.nth(0), `${where}: ${measure.id} for ${digest.leaders[0].name}`).toHaveText(figureOf(a, measure));
+            await expect(cells.nth(1), `${where}: ${measure.id} for ${digest.leaders[1].name}`).toHaveText(figureOf(b, measure));
+            const ahead = aheadOf(a!, b!, measure);
+            expect(await shownWords(cells.nth(2)), `${where}: the gap on ${measure.id}`).toBe(ahead === -1 ? 'even' : gapOf(a!, b!, measure));
+            if (ahead !== -1) await expect(cells.nth(2)).toContainText(`${digest.leaders[ahead].name} ahead by`);
+            await expect(cells.nth(3).locator('svg polyline'), `${where}: both colonies' trend on ${measure.id}`).toHaveCount(2);
+          }
+
+          if (index === last) {
+            // The verdict names the measures where the colonies end furthest apart, most first, with both values.
+            const end = digest.frames[digest.turns - 1].sides;
+            const apart = measures
+              .map((measure, m) => ({ measure, a: end[0].metrics[m]!, b: end[1].metrics[m]! }))
+              .filter(split => aheadOf(split.a, split.b, split.measure) !== -1)
+              .map(split => ({ ...split, share: Math.abs(split.a - split.b) / Math.max(Math.abs(split.a), Math.abs(split.b)) }))
+              .sort((x, y) => y.share - x.share)
+              .slice(0, 3);
+            expect(apart.length, 'the pinned run ends apart on some measure').toBeGreaterThan(0);
+            const items = replay(page).locator('.lp-splits li');
+            await expect(items).toHaveCount(apart.length);
+            for (const [rank, split] of apart.entries()) {
+              const words = (await items.nth(rank).evaluate(el => Array.from(el.querySelectorAll('.lp-sr')).reduce((text, hidden) => text.replace(hidden.textContent ?? '', ''), el.textContent ?? ''))).replace(/\s+/g, ' ').trim();
+              const unit = split.measure.unit ? ` ${split.measure.unit}` : '';
+              expect(words, `the split ranked ${rank + 1}`).toBe(`${split.measure.label} ${figureOf(split.a, split.measure)} vs ${figureOf(split.b, split.measure)}${unit}`);
+            }
+          }
+        }
+        expect(Math.max(...heights) - Math.min(...heights), `the panel's height from turn 0 to the verdict: ${heights.map(Math.round).join(', ')} px`).toBeLessThanOrEqual(2);
+        expect(errors, 'no page error').toEqual([]);
+      } finally {
+        await close();
+      }
+    });
+  }
+}
+
+test('when the server holds the run, the replay’s links open Watch on the frame shown and the verdict links to the whole run', async ({ browser }) => {
+  const held = `/sim?replay=${digest.session}&tab=sim`;
+  const { page, errors, close } = await open(browser, 'dark', {
+    viewport: { width: 1440, height: 900 },
+    reducedMotion: 'reduce',
+    // The page as a server that holds the saved session writes it.
+    beforeGoto: page => page.route(`${BASE}/`, async route => {
+      const response = await route.fetch();
+      const body = (await response.text()).replaceAll('href="/sim" data-lp-demo="replay', `href="/sim?replay=${digest.session}&amp;tab=sim" data-lp-demo="replay`);
+      await route.fulfill({ response, body });
+    }),
+  });
+  try {
+    await ready(page);
+    const openRun = page.locator('.lp-open');
+    const scenario = replay(page).locator('.lp-prompt-link');
+    await expect(openRun).toHaveAttribute('href', `${held}&watchTurn=end`);
+    await expect(scenario).toHaveAttribute('href', `${held}&watchTurn=end`);
+    await expect(replay(page).getByRole('link', { name: 'Watch the whole run' })).toHaveAttribute('href', `${held}&watchTurn=1`);
+    await showFrame(page, 3);
+    await expect(openRun).toHaveAttribute('href', `${held}&watchTurn=3`);
+    await expect(scenario).toHaveAttribute('href', `${held}&watchTurn=3`);
+    await showFrame(page, 0);
+    await expect(openRun).toHaveAttribute('href', held);
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
 
 test('under reduced motion the replay rests on the verdict and nothing moves', async ({ browser }) => {
   const { page, errors, close } = await open(browser, 'light', { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
@@ -889,6 +1109,7 @@ test('on a fresh server the replay’s link says Open the demo and opens the das
     expect((await page.request.get(`/sessions/${digest.session}`)).status()).toBe(404);
     const dashboard = page.waitForResponse(response => response.request().isNavigationRequest() && new URL(response.url()).pathname === '/sim');
     await expect(page.getByRole('link', { name: 'Open this run in the demo' })).toHaveCount(0);
+    await expect(replay(page).getByRole('link', { name: 'Watch the whole run' }), 'the verdict links to no run this server does not hold').toHaveCount(0);
     await page.getByRole('link', { name: 'Open the demo', exact: true }).click();
     expect((await dashboard).ok()).toBe(true);
     await expect(page).toHaveURL(/\/sim$/);
