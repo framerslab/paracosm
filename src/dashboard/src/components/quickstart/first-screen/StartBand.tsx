@@ -38,8 +38,10 @@
  * the notice in the page keeps its room unseen, so the count shows once; on
  * the visitor's key or a self-hosted server it carries the notice's first
  * sentence (whose keys the run uses). Once its place is reached it rests
- * there, beside the notice in the page. Neither state moves the bar's
- * place, so the two never trade places back and forth.
+ * there, beside the notice in the page; from the tablet width the resting
+ * bar keeps the room those lines took, unseen, so the bar is the same
+ * height held or resting and nothing after it moves. Neither state moves
+ * the bar's place, so the two never trade places back and forth.
  *
  * @module paracosm/dashboard/quickstart/first-screen/StartBand
  */
@@ -793,27 +795,39 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
     )
     : null;
 
+  const lineInBar = layout === 'narrow' || layout === 'desktop' || layout === 'wide';
+  const noticeAfterBar = layout === 'desktop' || layout === 'wide';
+  const linesOver = layout === 'phone' || layout === 'narrow';
+  const barWords = barLines && !problem ? barLines : null;
+
   // Held, the bar carries the notice beside Start before any scroll: on the host's keys the whole notice, otherwise whose keys the run uses.
-  const heldLines = held && barLines && !problem
+  const heldLines = held && barWords
     ? (
       <div
         ref={lines}
-        className={layout === 'phone' || layout === 'narrow' ? `${styles.lines} ${styles.over}` : styles.lines}
+        className={linesOver ? `${styles.lines} ${styles.over}` : styles.lines}
         data-testid="start-bar-lines"
       >
-        {barLines.map((line, i) => (
+        {barWords.map((line, i) => (
           <p key={i} data-testid={hostLines ? (i === 0 ? 'bar-count' : 'bar-after') : undefined} role={hostLines && i === 0 ? 'status' : undefined}>{line}</p>
         ))}
       </div>
     )
     : null;
+  // Resting, a bar whose lines stand in its row keeps their room unseen and unread, so the bar is one height held
+  // or resting and nothing after it moves when it comes to rest.
+  const restingRoom = !held && barWords && !linesOver
+    ? (
+      <div className={`${styles.lines} ${styles.room}`} aria-hidden="true" data-testid="start-bar-room">
+        {barWords.map((line, i) => <p key={i}>{line}</p>)}
+      </div>
+    )
+    : null;
+  const besideKey = heldLines ?? restingRoom;
   // While the held bar carries the host's notice, the notice in the page keeps its room unseen: the count shows once.
   const notice = launch
     ? <StartNotice who={who} launch={launch} facts={facts} keyProvider={keyProvider} inBar={heldLines !== null && hostLines !== null} />
     : null;
-  const lineInBar = layout === 'narrow' || layout === 'desktop' || layout === 'wide';
-  const noticeAfterBar = layout === 'desktop' || layout === 'wide';
-  const linesOver = layout === 'phone' || layout === 'narrow';
 
   return (
     <div className={styles.band} data-testid="start-band" data-state={state} data-layout={layout}>
@@ -835,11 +849,11 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
           {layout === 'desktop' && (
             <div className={styles.beside}>
               {runLine}
-              {heldLines}
+              {besideKey}
             </div>
           )}
           {layout === 'wide' && runLine}
-          {(layout === 'tablet' || layout === 'wide') && <div className={styles.side}>{heldLines}</div>}
+          {(layout === 'tablet' || layout === 'wide') && <div className={styles.side}>{besideKey}</div>}
         </div>
       </div>
       {noticeAfterBar && notice}

@@ -5059,6 +5059,43 @@ screenTest('the notice beside Start: the day’s count with its reset time and w
   }
 });
 
+// The bar's own box is the same height held or resting, so nothing after it moves when it comes to rest. With a
+// reset time and a saved run, the whole notice beside Start takes three or four lines: more than the key's row
+// at 768 and 1,440 px.
+screenTest('the Start bar is one height held or resting while the whole notice stands beside Start', async ({ page }) => {
+  test.setTimeout(120_000);
+  const resetAt = Date.UTC(2026, 11, 8, 0, 0);
+  await page.route('**/rate-limit', (route: Route) => route.fulfill({
+    json: { allowed: true, remaining: 1, limit: 1, resetAt, resetAtISO: new Date(resetAt).toISOString() },
+  }));
+  await routeSessions(page, [savedRun('run-own-1')]);
+  try {
+    for (const size of [{ width: 768, height: 1024 }, sizeAt(1100), WIDE]) {
+      await test.step(`${size.width} px`, async () => {
+        const root = await openReadyAt(page, '/sim', size, 'dark');
+        const { bar, barLines, notice } = startParts(root);
+        await expect(bar).toHaveAttribute('data-stuck', 'true');
+        await expect(barLines.locator('p')).toHaveText([`${FREE_RUNS_LEFT} They reset at ${await clockTime(page, resetAt)}.`, AFTER_SAVED_RUN]);
+        const held = (await box(bar)).height;
+
+        await scrollToBandPlace(root);
+        await expect(bar).toHaveAttribute('data-stuck', 'false');
+        await expect(barLines).toHaveCount(0);
+        await expect(notice.getByTestId('notice-after')).toHaveText(AFTER_SAVED_RUN);
+        const resting = (await box(bar)).height;
+        expect(Math.abs(held - resting), `the bar is ${held} px held and ${resting} px resting`).toBeLessThanOrEqual(1);
+        // The room the resting bar keeps is unseen and unread: the count shows once, in the notice in the page.
+        await expect(page.getByText('free runs left today').filter({ visible: true })).toHaveCount(1);
+        await expect(bar.getByText('free runs left today').filter({ visible: true })).toHaveCount(0);
+        await expect(bar.getByRole('status')).toHaveCount(0);
+      });
+    }
+  } finally {
+    await page.unroute('**/rate-limit');
+    await page.unroute('**/sessions');
+  }
+});
+
 screenTest('each of the home page’s seven Run keys opens its scenario with the brief or twin fields filled, and the Run tab’s figures agree with the row', async ({ page }) => {
   test.setTimeout(300_000);
   await page.setViewportSize(WIDE);

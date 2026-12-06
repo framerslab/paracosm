@@ -245,6 +245,12 @@
   visibility: hidden;
 }
 
+// The room those lines take in the resting bar from the tablet width, kept
+// unseen and unread, so the bar's own box is the same height held or resting.
+.room {
+  visibility: hidden;
+}
+
 // The notice while the bar is held: the host's whole notice, or whose keys the run uses.
 .lines {
   display: flex;
