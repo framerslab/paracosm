@@ -1,0 +1,82 @@
+== sets/gemini/r1/d1-live-refined.jpg
+sets/gemini/r1/d1-live-refined.jpg: scale 0.956; the minimum is checked against the strokes; sizes are estimates
+the-full-cycle-anyway [body, minimum 12:1, 18 px]: pass 14.35:1; smallest line about 28.3 px
+talk-with-the-people-of-this [body, minimum 12:1, 18 px]: pass 15.16:1; smallest line about 28.3 px
+what-happened-to-you-at-turn [body, minimum 12:1, 18 px]: pass 14.26:1; smallest line about 26.2 px
+erik-lindqvist [body, minimum 12:1, 18 px]: FAIL 10.48:1; smallest line about 21.8 px
+joined-turn-1 [text, minimum 7:1, 15 px]: FAIL 5.93:1; smallest line about 19.8 px
+died-turn-5 [text, minimum 7:1, 15 px]: pass 8.36:1; smallest line about 20.3 px
+you-are-talking-with-simulat [text, minimum 7:1, 15 px]: pass 8.02:1; smallest line about 17.4 px
+engineer-engineering [text, minimum 7:1, 15 px]: pass 9.67:1; smallest line about 22.9 px
+drew-on-2-events [text, minimum 7:1, 15 px]: pass 7.13:1; smallest line about 19.8 px
+find-a-person [text, minimum 7:1, 15 px]: FAIL 4.03:1; smallest line about 17.4 px
+perchlorate-fallout [text, minimum 7:1, 15 px]: pass 14.18:1; smallest line about 19.8 px
+ask-erik [text, minimum 7:1, 15 px]: FAIL 4.07:1; smallest line about 18.9 px
+engineering-10 [text, minimum 7:1, 15 px]: pass 7.75:1; smallest line about 20.7 px
+
+== sets/gemini/r1/d2-event-rail.png
+sets/gemini/r1/d2-event-rail.png: scale 0.956; the minimum is checked against the strokes; sizes are estimates
+the-full-cycle-anyway [body, minimum 12:1, 18 px]: pass 16.30:1
+talk-with-the-people-of-this [body, minimum 12:1, 18 px]: pass 15.11:1; smallest line about 31.6 px
+what-happened-to-you-at-turn [body, minimum 12:1, 18 px]: pass 14.68:1; smallest line about 25.1 px
+erik-lindqvist [body, minimum 12:1, 18 px]: pass 13.54:1; smallest line about 26.2 px
+joined-turn-1 [text, minimum 7:1, 15 px]: pass 8.28:1; smallest line about 21.8 px
+died-turn-5 [text, minimum 7:1, 15 px]: pass 8.08:1; smallest line about 21.8 px
+you-are-talking-with-simulat [text, minimum 7:1, 15 px]: pass 10.02:1; smallest line about 19.6 px
+engineer-engineering [text, minimum 7:1, 15 px]: pass 9.51:1; smallest line about 20.7 px
+drew-on-2-events [text, minimum 7:1, 15 px]: pass 8.39:1; smallest line about 24.0 px
+find-a-person [text, minimum 7:1, 15 px]: FAIL 4.12:1; smallest line about 20.7 px
+perchlorate-fallout [text, minimum 7:1, 15 px]: pass 14.47:1; smallest line about 26.9 px
+legacy-assessment [text, minimum 7:1, 15 px]: pass 15.44:1; smallest line about 24.0 px
+ask-erik [text, minimum 7:1, 15 px]: FAIL 4.66:1; smallest line about 21.8 px
+engineering-10 [text, minimum 7:1, 15 px]: pass 8.53:1; smallest line about 26.2 px
+
+== sets/gemini/r1/d3-turn-spine.jpg
+sets/gemini/r1/d3-turn-spine.jpg: scale 0.956; the minimum is checked against the strokes; sizes are estimates
+the-full-cycle-anyway [body, minimum 12:1, 18 px]: pass 14.48:1; smallest line about 21.8 px
+talk-with-the-people-of-this [body, minimum 12:1, 18 px]: pass 16.53:1; smallest line about 30.5 px
+what-happened-to-you-at-turn [body, minimum 12:1, 18 px]: pass 14.00:1; smallest line about 21.8 px
+erik-lindqvist [body, minimum 12:1, 18 px]: FAIL 9.55:1; smallest line about 45.8 px
+joined-turn-1 [text, minimum 7:1, 15 px]: pass 7.37:1; smallest line about 18.4 px
+died-turn-5 [text, minimum 7:1, 15 px]: FAIL 6.34:1; smallest line about 18.4 px
+you-are-talking-with-simulat [text, minimum 7:1, 15 px]: pass 8.67:1; smallest line about 18.5 px
+engineer-engineering [text, minimum 7:1, 15 px]: pass 9.38:1; smallest line about 20.7 px
+drew-on-2-events [text, minimum 7:1, 15 px]: pass 8.06:1; smallest line about 18.4 px
+find-a-person [text, minimum 7:1, 15 px]: FAIL 3.66:1; smallest line about 21.2 px
+perchlorate-fallout [text, minimum 7:1, 15 px]: pass 13.97:1; smallest line about 22.6 px
+legacy-assessment [text, minimum 7:1, 15 px]: pass 13.24:1; smallest line about 21.8 px
+ask-erik [text, minimum 7:1, 15 px]: FAIL 3.57:1; smallest line about 18.9 px
+engineering-10 [text, minimum 7:1, 15 px]: pass 7.54:1; smallest line about 20.7 px
+
+== sets/gemini/r1/d4-grid-roster.png
+sets/gemini/r1/d4-grid-roster.png: scale 0.956; the minimum is checked against the strokes; sizes are estimates
+the-full-cycle-anyway [body, minimum 12:1, 18 px]: pass 13.11:1; smallest line about 27.2 px
+talk-with-the-people-of-this [body, minimum 12:1, 18 px]: pass 13.67:1; smallest line about 45.8 px
+what-happened-to-you-at-turn [body, minimum 12:1, 18 px]: pass 14.11:1; smallest line about 26.2 px
+erik-lindqvist [body, minimum 12:1, 18 px]: pass 14.71:1
+joined-turn-1 [text, minimum 7:1, 15 px]: FAIL 6.02:1; smallest line about 18.4 px
+died-turn-5 [text, minimum 7:1, 15 px]: FAIL 5.94:1; smallest line about 18.9 px
+you-are-talking-with-simulat [text, minimum 7:1, 15 px]: FAIL 5.95:1; smallest line about 18.5 px
+engineer-engineering [text, minimum 7:1, 15 px]: FAIL 5.52:1; smallest line about 19.6 px
+drew-on-2-events [text, minimum 7:1, 15 px]: FAIL 5.35:1; smallest line about 21.2 px
+find-a-person [text, minimum 7:1, 15 px]: pass 8.21:1; smallest line about 19.6 px
+perchlorate-fallout [text, minimum 7:1, 15 px]: pass 12.06:1; smallest line about 22.6 px
+ask-erik [text, minimum 7:1, 15 px]: FAIL 3.38:1; smallest line about 18.9 px
+engineering-10 [text, minimum 7:1, 15 px]: FAIL 6.03:1; smallest line about 20.7 px
+
+== sets/gemini/r1/d5-run-log.jpg
+sets/gemini/r1/d5-run-log.jpg: scale 0.956; the minimum is checked against the strokes; sizes are estimates
+the-full-cycle-anyway [body, minimum 12:1, 18 px]: pass 15.85:1
+talk-with-the-people-of-this [body, minimum 12:1, 18 px]: pass 16.46:1; smallest line about 38.1 px
+what-happened-to-you-at-turn [body, minimum 12:1, 18 px]: pass 15.37:1; smallest line about 27.2 px
+erik-lindqvist [body, minimum 12:1, 18 px]: pass 13.41:1; smallest line about 22.9 px
+joined-turn-1 [text, minimum 7:1, 15 px]: pass 9.56:1; smallest line about 19.8 px
+died-turn-5 [text, minimum 7:1, 15 px]: pass 9.21:1; smallest line about 21.8 px
+you-are-talking-with-simulat [text, minimum 7:1, 15 px]: pass 10.56:1; smallest line about 19.6 px
+engineer-engineering [text, minimum 7:1, 15 px]: pass 10.32:1; smallest line about 19.6 px
+drew-on-2-events [text, minimum 7:1, 15 px]: pass 9.18:1; smallest line about 21.2 px
+find-a-person [text, minimum 7:1, 15 px]: FAIL 3.74:1; smallest line about 19.6 px
+perchlorate-fallout [text, minimum 7:1, 15 px]: pass 10.43:1; smallest line about 18.4 px
+ask-erik [text, minimum 7:1, 15 px]: FAIL 3.39:1; smallest line about 20.3 px
+engineering-10 [text, minimum 7:1, 15 px]: pass 9.14:1; smallest line about 24.0 px
+

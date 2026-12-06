@@ -1,0 +1,74 @@
+{
+ "sets/gemini/r1/d1-live-refined.jpg": {
+  "floor": "fail",
+  "under": [
+   "erik-lindqvist 10.48:1 against 12:1",
+   "joined-turn-1 5.93:1 against 7:1",
+   "find-a-person 4.03:1 against 7:1",
+   "ask-erik 4.07:1 against 7:1"
+  ],
+  "missing": [
+   "I was on the water loop",
+   "Legacy Assessment"
+  ],
+  "boxes": 13,
+  "scale": 0.956
+ },
+ "sets/gemini/r1/d2-event-rail.png": {
+  "floor": "fail",
+  "under": [
+   "find-a-person 4.12:1 against 7:1",
+   "ask-erik 4.66:1 against 7:1"
+  ],
+  "missing": [
+   "I was on the water loop"
+  ],
+  "boxes": 14,
+  "scale": 0.956
+ },
+ "sets/gemini/r1/d3-turn-spine.jpg": {
+  "floor": "fail",
+  "under": [
+   "erik-lindqvist 9.55:1 against 12:1",
+   "died-turn-5 6.34:1 against 7:1",
+   "find-a-person 3.66:1 against 7:1",
+   "ask-erik 3.57:1 against 7:1"
+  ],
+  "missing": [
+   "I was on the water loop"
+  ],
+  "boxes": 14,
+  "scale": 0.956
+ },
+ "sets/gemini/r1/d4-grid-roster.png": {
+  "floor": "fail",
+  "under": [
+   "joined-turn-1 6.02:1 against 7:1",
+   "died-turn-5 5.94:1 against 7:1",
+   "you-are-talking-with-simulat 5.95:1 against 7:1",
+   "engineer-engineering 5.52:1 against 7:1",
+   "drew-on-2-events 5.35:1 against 7:1",
+   "ask-erik 3.38:1 against 7:1",
+   "engineering-10 6.03:1 against 7:1"
+  ],
+  "missing": [
+   "I was on the water loop",
+   "Legacy Assessment"
+  ],
+  "boxes": 13,
+  "scale": 0.956
+ },
+ "sets/gemini/r1/d5-run-log.jpg": {
+  "floor": "fail",
+  "under": [
+   "find-a-person 3.74:1 against 7:1",
+   "ask-erik 3.39:1 against 7:1"
+  ],
+  "missing": [
+   "I was on the water loop",
+   "Legacy Assessment"
+  ],
+  "boxes": 13,
+  "scale": 0.956
+ }
+}
