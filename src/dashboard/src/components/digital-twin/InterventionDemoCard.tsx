@@ -40,6 +40,7 @@ import { emitLaunched } from '../../scenario-sync';
 import { readTabKeyOverrides } from '../../hooks/useLastLaunchConfig';
 import { sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
 import { twinLaunch, type TwinLaunch } from '../quickstart/first-screen/effectiveLaunch';
+import { demoCapLine } from '../quickstart/first-screen/words';
 import { useServerFactsIfProvided } from '../quickstart/first-screen/useServerFacts';
 
 export interface InterventionDemoCardProps {
@@ -90,8 +91,12 @@ interface InterventionForm {
 interface Preset {
   label: string;
   blurb: string;
-  /** The bundled scenario this example's subject and intervention come from, when one does. */
-  scenario?: { id: string; name: string };
+  /**
+   * The bundled scenario this example's subject and intervention come from,
+   * when one does, with its people (and their noun) and its turns as its
+   * file states them, so the card can say how many of its turns a twin runs.
+   */
+  scenario?: { id: string; name: string; people: number; noun: { one: string; many: string }; turns: number };
   subject: SubjectForm;
   intervention: InterventionForm;
   signalsJson: string;
@@ -117,7 +122,9 @@ const PRESETS: Record<string, Preset> = {
   medical: {
     label: 'Patient · treatment',
     blurb: 'T2D + GLP-1 Care: a type 2 diabetes patient on a 12-week semaglutide and lifestyle protocol.',
-    scenario: { id: 't2d-glp1-protocol', name: 'T2D + GLP-1 Care' },
+    // As scenarios/t2d-glp1-protocol.json states them (setup.defaultPopulation, labels.populationNoun,
+    // setup.defaultTurns) and its home page row repeats them; the first screen's end-to-end test holds all three together.
+    scenario: { id: 't2d-glp1-protocol', name: 'T2D + GLP-1 Care', people: 1, noun: { one: 'patient', many: 'patients' }, turns: 6 },
     subject: {
       id: 'patient-maria-2026',
       name: 'Maria Chen',
@@ -216,6 +223,25 @@ const PRESETS: Record<string, Preset> = {
 
 /** The address parameter that names a twin scenario to open the card on. */
 const TWIN_SCENARIO_PARAM = 'twin';
+
+/** The turns a twin run takes: the request asks for them, and the card says them. */
+const TWIN_TURNS = 2;
+
+/**
+ * The line under an example drawn from a bundled scenario, where the twin
+ * runs fewer turns than the scenario names: "The demo runs 1 patient for 2
+ * of 6 turns." Null for an example of no scenario, or one the twin runs whole.
+ */
+function exampleCapLine(preset: Preset): string | null {
+  const scenario = preset.scenario;
+  if (!scenario) return null;
+  return demoCapLine({
+    noun: scenario.noun.many,
+    one: scenario.noun.one,
+    people: { run: scenario.people, own: scenario.people },
+    turns: { run: Math.min(TWIN_TURNS, scenario.turns), own: scenario.turns },
+  });
+}
 
 /** The example an address names through its twin scenario, or null when it names none the card holds. */
 function presetFromAddress(): string | null {
@@ -436,7 +462,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
           subject: subjectPayload,
           intervention: interventionPayload,
           runKey,
-          options: { maxTurns: 2, seed: 11, costPreset: 'economy' },
+          options: { maxTurns: TWIN_TURNS, seed: 11, costPreset: 'economy' },
           // The visitor's own provider key from Settings: the run is on it.
           ...providerKeys,
         }),
@@ -466,6 +492,9 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
       onLaunchPending?.(false);
     }
   };
+
+  // What the twin runs of the example's scenario, said once under the example.
+  const activeCap = activePreset ? exampleCapLine(PRESETS[activePreset]) : null;
 
   return (
     <div className={styles.card}>
@@ -500,6 +529,9 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
       </div>
       {activePreset && (
         <p className={styles.presetBlurb} data-testid="twin-example-blurb">{PRESETS[activePreset].blurb}</p>
+      )}
+      {activeCap && (
+        <p className={styles.presetCap} data-testid="twin-example-cap">{activeCap}</p>
       )}
 
       <div className={styles.formGrid}>
@@ -656,11 +688,11 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
         {running ? (
           <span className={styles.timer} role="status" aria-live="polite">
             <span className={styles.spinner} aria-hidden="true" />
-            {elapsedSec}s elapsed · 2 turns × LLM decisions, typically 40-90s
+            {elapsedSec}s elapsed · {TWIN_TURNS} turns × LLM decisions, typically 40-90s
           </span>
         ) : (
           <span className={styles.helper} role={runError || transportNotice ? 'alert' : undefined}>
-            {runError ?? transportNotice ?? '2 turns · seed 11 · economy preset'}
+            {runError ?? transportNotice ?? `${TWIN_TURNS} turns · seed 11 · economy preset`}
           </span>
         )}
       </div>
