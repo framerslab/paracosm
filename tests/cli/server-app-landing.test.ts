@@ -265,7 +265,7 @@ test('each scenario row carries a Run this scenario key that opens /sim on that 
     const key = body.match(/<a class="lp-scn-run" href="([^"]+)" data-lp-demo="scenario">Run<span class="lp-scn-run-more"> this scenario<\/span><span class="lp-sr">: ([^<]+)<\/span><\/a>/);
     assert.ok(key, `${id}: the row must carry its Run this scenario key`);
     if (id === DIGITAL_TWIN_SCENARIO) {
-      assert.equal(key[1], '/sim?tab=quickstart&amp;make=twin', `${id}: the key must open the Run tab's Digital twin side`);
+      assert.equal(key[1], `/sim?tab=quickstart&amp;make=twin&amp;twin=${id}`, `${id}: the key must open the Run tab's Digital twin side on this scenario`);
     } else {
       assert.equal(key[1], `/sim/scenario/${id}`, `${id}: the key must open the Run tab on this scenario`);
       // Followed on the server, the key makes this scenario the visitor's pick.

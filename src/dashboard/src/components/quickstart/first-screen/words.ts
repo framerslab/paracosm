@@ -7,6 +7,8 @@
  * @module paracosm/dashboard/quickstart/first-screen/words
  */
 
+import { singularize } from '../../../hooks/useScenarioLabels.helpers.js';
+
 /** A no-break space: a number and its unit stay on one line. */
 export const NBSP = '\u00a0';
 
@@ -22,6 +24,33 @@ export const FALLBACK_PLACE = 'this scenario';
 /** A count and its unit, kept together: "6 turns", "1 turn". */
 export function countOf(n: number, one: string, many: string): string {
   return `${n}${NBSP}${n === 1 ? one : many}`;
+}
+
+/** One of the demo's figures beside the scenario's own: the figure the run uses and the scenario's. */
+export interface CappedFigure {
+  run: number;
+  own: number;
+}
+
+/**
+ * The line beside the figures when the hosted demo runs fewer people,
+ * departments or turns than the scenario names: "The demo runs 30 of 100
+ * colonists and 3 of 5 departments for 6 turns." Null when the demo runs
+ * the scenario whole. The people are named by the scenario's own noun, in
+ * the singular for one person (`one`, else the singular of the noun, and
+ * "person" for "people"): "The demo runs 1 patient for 2 of 6 turns."
+ */
+export function demoCapLine(o: { noun: string; one?: string; people: CappedFigure; departments?: CappedFigure; turns: CappedFigure }): string | null {
+  const people = o.people.run < o.people.own;
+  const departments = o.departments !== undefined && o.departments.run < o.departments.own;
+  const turns = o.turns.run < o.turns.own;
+  if (!people && !departments && !turns) return null;
+  const of = (f: CappedFigure, unit: string) => (f.run < f.own ? `${f.run}${NBSP}of ${f.own}${NBSP}${unit}` : `${f.own}${NBSP}${unit}`);
+  const one = o.one ?? (o.noun.toLowerCase() === 'people' ? 'person' : singularize(o.noun));
+  const who = of(o.people, o.people.own === 1 ? one : o.noun);
+  const among = departments && o.departments ? ` and ${of(o.departments, 'departments')}` : '';
+  const turnUnit = o.turns.run === 1 && o.turns.own === 1 ? 'turn' : 'turns';
+  return `The demo runs ${who}${among} for ${of(o.turns, turnUnit)}.`;
 }
 
 /**
@@ -253,8 +282,8 @@ export const RUN_END = { verdict: 'Verdict', report: 'Report' } as const;
 /**
  * The notice before a run on the host's keys: how many of the day's free
  * runs are left, with the time they reset when the server gave one. The held
- * Start bar says the first sentence alone. The figures and the clock time
- * each stay on one line.
+ * Start bar says it with the line for what comes after, beside Start. The
+ * figures and the clock time each stay on one line.
  */
 export function noticeCount(o: { remaining: number; limit: number; resetTime?: string }): string {
   const reset = o.resetTime ? ` They reset at ${o.resetTime.replace(/ /g, NBSP)}.` : '';
