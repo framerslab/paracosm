@@ -40,9 +40,10 @@ export interface SavedRun {
   /**
    * The shared roster before either commander makes an assignment, and,
    * for a run started with resources of its own, the measures it started
-   * with. Without them turn 0 reads the starts every run takes from its
-   * scenario: the scenario file's declared starts, with the roster as the
-   * population.
+   * with. Without them turn 0 reads the starting colony the run's opening
+   * `active_scenario` event records, then the starts every run takes from
+   * its scenario: the scenario file's declared starts, with the roster as
+   * the population.
    */
   start?: { agents: unknown[]; metrics?: Record<string, number> };
   events: SavedRunEvent[];
@@ -448,12 +449,17 @@ export function buildLandingReplay(run: SavedRun, scenarioFiles: readonly unknow
     }
   }
   const tracked = measuresOf(file, keys);
-  // Turn 0: what the run records it started with, else what every run of
-  // its scenario starts with (src/engine/core/kernel.ts): the roster as the
-  // population and the scenario file's declared starts.
+  // Turn 0: what the run records it started with; else the common starting
+  // colony its opening event records, as the kernel built it after the
+  // launch's own starting resources (src/runtime/orchestrator/snapshot-agents.ts);
+  // else what every run of its scenario starts with (src/engine/core/kernel.ts):
+  // the roster as the population and the scenario file's declared starts.
   const recordedStart = isFields(run.start) && isFields(run.start.metrics) ? run.start.metrics : {};
+  const colony = scenario && isFields(scenario.startingColony) ? scenario.startingColony : null;
+  const openingStart = colony && isFields(colony.metrics) ? colony.metrics : {};
   const startOf = (id: string): number => {
     if (isNumber(recordedStart[id])) return recordedStart[id] as number;
+    if (isNumber(openingStart[id])) return openingStart[id] as number;
     if (id === 'population') return startingPeople.length;
     const declared = worldField(file, id)?.initial;
     if (isNumber(declared)) return declared;

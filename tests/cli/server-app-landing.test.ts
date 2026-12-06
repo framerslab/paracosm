@@ -906,6 +906,30 @@ test('another run’s measures read its own scenario: labels, units, direction, 
   assert.throws(() => buildLandingReplay(unstarted, files), new RegExp(`${pinnedRun.session} has no starting value for harvestTons`));
 });
 
+test('turn 0 reads the starts a run’s opening event records when the run holds no start of its own: a launch with its own resources', () => {
+  // The server opens a pair run with its active_scenario event carrying the
+  // common starting colony as the kernel built it, after the launch's own
+  // starting resources (src/runtime/orchestrator/snapshot-agents.ts).
+  const overridden: SavedRun = {
+    ...pinnedRun,
+    start: { agents: pinnedRun.start!.agents },
+    events: pinnedRun.events.map(event => event.event === 'active_scenario'
+      ? { ...event, data: { ...event.data as Record<string, unknown>, startingColony: { metrics: { powerKw: 520, foodMonthsReserve: 24, morale: 0.7 } } } }
+      : event),
+  };
+  const replay = buildLandingReplay(overridden, scenarioFiles);
+  const startOf = (id: string) => replay.start.metrics[replay.measures.findIndex(measure => measure.id === id)];
+  assert.equal(startOf('powerKw'), 520, 'the launch’s own power, not the scenario’s 400');
+  assert.equal(startOf('foodMonthsReserve'), 24, 'the launch’s own food, not the scenario’s 18');
+  assert.equal(startOf('morale'), 0.7);
+  assert.equal(startOf('population'), replay.start.people.length, 'a start the event does not record keeps the roster');
+  assert.equal(startOf('infrastructureModules'), marsFile.world.metrics.infrastructureModules.initial, 'and the scenario’s declared start');
+
+  // A start the run records itself still wins over the event's.
+  const recorded = buildLandingReplay({ ...overridden, start: { ...overridden.start!, metrics: { powerKw: 610 } } }, scenarioFiles);
+  assert.equal(recorded.start.metrics[recorded.measures.findIndex(measure => measure.id === 'powerKw')], 610);
+});
+
 test('the served landing page falls back to the demo when the pinned run is absent and says what a run costs', async () => {
   assert.equal((await fetch(`${localSite}/sessions/${pinnedRun.session}`)).status, 404);
   assert.match(html, /class="lp-open" href="\/sim" data-lp-demo="replay">Open the demo<\/a>/, 'with no saved run to open, the link says it opens the demo');
