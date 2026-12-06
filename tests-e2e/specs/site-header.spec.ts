@@ -157,10 +157,14 @@ async function rowOf(page: Page, site: Site): Promise<Row> {
   });
 }
 
-/** The row's words before More, which must be a run of ROW_KEYS from Run, in order. */
+/**
+ * The row's words before More, which must be a run of ROW_KEYS from Run, in
+ * order: Run and Watch at every width beside the mark, and Reports from 390 px.
+ */
 function expectRowKeys(what: string, labels: string[], width: number): void {
   expect(labels, `${what}: the row's keys run from Run in order`).toEqual(ROW_KEYS.slice(0, labels.length));
-  expect(labels.length, `${what}: Run, Watch and Reports stand in the row`).toBeGreaterThanOrEqual(3);
+  if (width >= 390) expect(labels.length, `${what}: Run, Watch and Reports stand in the row`).toBeGreaterThanOrEqual(3);
+  else expect(labels.length, `${what}: Run and Watch stand in the row`).toBeGreaterThanOrEqual(2);
   if (width >= 1440) expect(labels, `${what}: every key stands in the row at ${width} px`).toEqual([...ROW_KEYS]);
 }
 
@@ -200,7 +204,7 @@ test('the header and footer link to Paracosm, Frame.dev and AgentOS on every pag
             expectRowKeys(`${site.name} at ${width} px`, labels, width);
             const menuKey = width < 600 ? 'Menu' : 'More';
             expect(row.controlsInOrder).toEqual([
-              ...(width > 360 ? ['Paracosm, home'] : []), ...labels, menuKey,
+              'Paracosm, home', ...labels, menuKey,
               'Paracosm on GitHub', `Switch to the ${look === 'dark' ? 'light' : 'dark'} look`,
             ]);
             await bar.getByRole('button', { name: menuKey, exact: true }).click();
@@ -215,9 +219,8 @@ test('the header and footer link to Paracosm, Frame.dev and AgentOS on every pag
             await expect(blog).toHaveAttribute('href', 'https://agentos.sh/blog');
             await expect(blog).toHaveJSProperty('target', '');
             await expect(blog.locator('.sh-item-line')).not.toBeEmpty();
-            if (width === 320) {
-              await expect(bar.getByRole('menuitem', { name: 'Paracosm home' })).toHaveAttribute('href', '/');
-            }
+            // The mark stands in the row at every width, so the menu never repeats the link home.
+            await expect(bar.getByRole('menuitem', { name: 'Paracosm home' })).toHaveCount(0);
             await page.keyboard.press('Escape');
 
             // The one short foot: the same links on every page, then one line naming Paracosm, Frame.dev and AgentOS.
@@ -338,6 +341,97 @@ for (const look of LOOKS) {
       for (const { errors } of opened) expect(errors, 'no page error').toEqual([]);
     } finally {
       for (const { context } of opened) await context.close();
+    }
+  });
+}
+
+/** The pages the narrow-row case walks: the landing page, the dashboard and the FAQ. */
+const NARROW_PAGES = PAGES.filter(site => site.path === '/' || site.path === '/sim' || site.path === '/faq');
+
+/**
+ * The narrow row, read from the page: the link home and its mark, the first
+ * control, whether anything scrolls sideways, every control's line, and the
+ * space between each pair of neighbouring keys measured between what a
+ * person sees of them (a key's words, or the menu icon of More on a phone).
+ */
+async function narrowMarkOf(page: Page, site: Site) {
+  return page.locator(site.bar).evaluate((bar) => {
+    const shown = (el: Element | null): el is Element => !!el && el.getClientRects().length > 0;
+    const row = bar.querySelector('.sh-row') as HTMLElement;
+    const keysRow = bar.querySelector('.sh-keys') as HTMLElement;
+    const home = bar.querySelector('.sh-row > .sh-home') as HTMLElement;
+    const mark = home.querySelector('.sh-mark');
+    const style = getComputedStyle(row);
+    const start = row.getBoundingClientRect().left + parseFloat(style.paddingLeft);
+    const controls = Array.from(row.querySelectorAll<HTMLElement>('a, button')).filter(shown);
+    const middles = controls.map(el => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; });
+    const keys = Array.from(keysRow.querySelectorAll<HTMLElement>(':scope > .sh-key')).filter(shown);
+    const seen = keys.map((key) => {
+      const icon = key.classList.contains('sh-more') ? key.querySelector('.sh-menu-glyph') : null;
+      const part = shown(icon) ? icon : key.querySelector('.sh-label');
+      const r = part!.getBoundingClientRect();
+      return { name: (key.getAttribute('aria-label') || key.textContent || '').trim() || 'Menu', left: r.left, right: r.right };
+    });
+    const gaps = seen.slice(1).map((part, index) => ({ between: `${seen[index].name} and ${part.name}`, gap: part.left - seen[index].right }));
+    const homeBox = home.getBoundingClientRect();
+    const markBox = shown(mark) ? mark.getBoundingClientRect() : null;
+    return {
+      first: controls[0] === home,
+      homeLeft: homeBox.left - start,
+      homeSize: { width: homeBox.width, height: homeBox.height },
+      mark: markBox ? { width: markBox.width, inside: markBox.left >= homeBox.left - 0.5 && markBox.right <= homeBox.right + 0.5 } : null,
+      oneLine: Math.max(...middles) - Math.min(...middles),
+      rowScroll: row.scrollWidth - row.clientWidth,
+      keysScroll: keysRow.scrollWidth - keysRow.clientWidth,
+      scrolling: bar.hasAttribute('data-scroll'),
+      pageScroll: document.documentElement.scrollWidth - window.innerWidth,
+      small: controls.filter(el => { const r = el.getBoundingClientRect(); return r.width < 44 || r.height < 44; })
+        .map(el => el.getAttribute('aria-label') || el.textContent!.trim()),
+      gaps,
+    };
+  });
+}
+
+for (const look of LOOKS) {
+  test(`the mark is the link home at the bar's left end from 320 px, and the row's keys stand at one gap on a phone, ${look}`, async ({ browser }) => {
+    test.setTimeout(180_000);
+    for (const site of NARROW_PAGES) {
+      const { page, errors, context } = await open(browser, look, site, 390);
+      try {
+        for (const width of [320, 360, 390]) {
+          await test.step(`${site.name} at ${width} px`, async () => {
+            await page.setViewportSize({ width, height: 844 });
+            await settle(page);
+            await settle(page);
+            const name = `${site.name} at ${width} px, ${look}`;
+            const home = page.locator(site.bar).locator('.sh-row > .sh-home');
+            await expect(home, `${name}: the link home stands in the row`).toBeVisible();
+            await expect(home, `${name}: the link home`).toHaveAttribute('href', '/');
+            await expect(home, `${name}: the link home's name`).toHaveAccessibleName('Paracosm, home');
+            await expect(home.locator('svg.sh-mark'), `${name}: the mark`).toBeVisible();
+            const row = await narrowMarkOf(page, site);
+            expect(row.first, `${name}: the mark is the row's first control`).toBe(true);
+            expect(Math.abs(row.homeLeft), `${name}: the mark stands at the bar's left end`).toBeLessThanOrEqual(1);
+            expect(row.homeSize.width, `${name}: the link home is a 44 px target`).toBeGreaterThanOrEqual(44);
+            expect(row.homeSize.height, `${name}: the link home is a 44 px target`).toBeGreaterThanOrEqual(44);
+            expect(row.mark?.inside, `${name}: the mark shows inside the link home`).toBe(true);
+            expect(row.mark!.width, `${name}: the mark is drawn at its size`).toBeGreaterThanOrEqual(20);
+            expect(row.oneLine, `${name}: one row`).toBeLessThanOrEqual(1);
+            expect(row.rowScroll, `${name}: the row does not scroll sideways`).toBeLessThanOrEqual(1);
+            expect(row.keysScroll, `${name}: the keys do not scroll sideways`).toBeLessThanOrEqual(1);
+            expect(row.scrolling, `${name}: the keys fold into More instead of scrolling`).toBe(false);
+            expect(row.pageScroll, `${name}: the page does not scroll sideways`).toBeLessThanOrEqual(0);
+            expect(row.small, `${name}: every control is a 44 px target`).toEqual([]);
+            expect(row.gaps.length, `${name}: Run, Watch and More stand in the row`).toBeGreaterThanOrEqual(2);
+            const sizes = row.gaps.map(entry => entry.gap);
+            expect(Math.max(...sizes) - Math.min(...sizes), `${name}: one gap between neighbouring keys, ${JSON.stringify(row.gaps)}`).toBeLessThanOrEqual(1);
+            for (const entry of row.gaps) expect(entry.gap, `${name}: space between ${entry.between}`).toBeGreaterThanOrEqual(8);
+          });
+        }
+        expect(errors, 'no page error').toEqual([]);
+      } finally {
+        await context.close();
+      }
     }
   });
 }
@@ -1006,7 +1100,7 @@ async function openWatchingMarks(browser: Browser, path: string, reducedMotion: 
   return { context, page, errors, events };
 }
 
-test('a resize that hides the header mark during its draw leaves it at rest when shown again', async ({ browser }) => {
+test('a resize to 320 px during the mark\'s draw keeps the mark in the row, and a mark hidden during its draw rests when shown again', async ({ browser }) => {
   const { page, context, events } = await openWatchingMarks(browser, '/', 'no-preference', true);
   try {
     const starts = async () => (await events()).filter(event => event.mark === 'header' && event.kind === 'animationstart').length;
@@ -1014,9 +1108,14 @@ test('a resize that hides the header mark during its draw leaves it at rest when
     const mark = page.locator('.sh-bar .sh-mark');
     expect(await mark.evaluate(el => el.getAnimations({ subtree: true }).some(animation => animation.playState === 'paused'))).toBe(true);
     await page.setViewportSize({ width: 320, height: 844 });
+    await settle(page);
+    await expect(mark, 'the row keeps the mark at 320 px').toBeVisible();
+    // Something else on the page hides the mark while it draws.
+    await page.locator('.sh-bar .sh-home').evaluate(el => { (el as HTMLElement).style.display = 'none'; });
     await expect(mark).toBeHidden();
     await expect(page.locator('.sh-bar')).toHaveAttribute('data-drawn', '', { timeout: 1_000 });
     const before = await starts();
+    await page.locator('.sh-bar .sh-home').evaluate(el => { (el as HTMLElement).style.removeProperty('display'); });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(mark).toBeVisible();
     await settle(page);

@@ -198,14 +198,13 @@
   min-width: 0;
 }
 
-// SUBJECT and INTERVENTION: the section marks, in the terminal register.
+// Subject and Intervention: each group's form label, in sentence case at
+// the reading size.
 .formLegend {
-  font-family: var(--mono);
+  font-family: var(--sans);
   font-size: var(--font-read);
   line-height: 1.4;
   font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--text-1);
   // Override browser-default legend behavior (overlapping the fieldset
   // top border) so the heading sits cleanly inside the card with the

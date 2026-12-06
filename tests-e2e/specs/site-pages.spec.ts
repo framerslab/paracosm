@@ -105,12 +105,16 @@ async function ready(page: Page): Promise<void> {
   await page.locator('.sh-bar[data-measured]').waitFor();
 }
 
-/** The row's keys before More, in order: every one at 1,440 px, Run, Watch and Reports on a phone. */
+/** The row's keys before More, in order: every one at 1,440 px, fewer on a phone. */
 const ROW_KEYS = ['Run', 'Watch', 'Reports', 'Studio', 'Visualization', 'Chat', 'Library', 'Docs', 'FAQ', 'About'] as const;
 
-/** The keys the row shows at a width, then More: every key at 1,440 px, Run, Watch and Reports under 600 px. */
+/**
+ * The keys the row shows at a width, then More: every key at 1,440 px; Run,
+ * Watch and Reports at 390 px; Run and Watch at 320 px, where the mark keeps
+ * its place at the row's left end and Reports moves into More.
+ */
 function rowAt(width: number): string[] {
-  return [...(width >= 1440 ? ROW_KEYS : ROW_KEYS.slice(0, 3)), 'More'];
+  return [...(width >= 1440 ? ROW_KEYS : ROW_KEYS.slice(0, width >= 390 ? 3 : 2)), 'More'];
 }
 
 /** Opens a page whose foot the suite reads, and waits for its header and its foot. */

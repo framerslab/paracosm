@@ -1656,6 +1656,28 @@ tabsTest('Run lays out four ways at 390, 600, 1,100 and 1,440 px, and the twin v
   await info.attach('twin-390-light-first-screen', { contentType: 'application/json', body: JSON.stringify({ row, panel }, null, 2) });
 });
 
+tabsTest('the twin form\'s Subject and Intervention groups carry sentence-case labels at 15 px or more, at 390 and 1,440 px in both looks', async ({ page }) => {
+  for (const width of [390, 1440]) {
+    for (const look of LOOKS) {
+      await openTwinTab(page, width, look);
+      const name = `${width} px, ${look}`;
+      for (const group of ['Subject', 'Intervention']) {
+        const fieldset = twinCard(page).getByRole('group', { name: group, exact: true });
+        await expect(fieldset, `${name}: the ${group} group`).toBeVisible();
+        const legend = fieldset.locator('legend');
+        const shown = await legend.evaluate((el) => {
+          const style = getComputedStyle(el);
+          return { text: (el as HTMLElement).innerText.trim(), transform: style.textTransform, size: parseFloat(style.fontSize) };
+        });
+        // innerText applies text-transform, so the label reads as a person sees it.
+        expect(shown.text, `${name}: the ${group} label reads in sentence case`).toBe(group);
+        expect(shown.transform, `${name}: the ${group} label is not set in capitals`).toBe('none');
+        expect(shown.size, `${name}: the ${group} label is 15 px or more`).toBeGreaterThanOrEqual(15);
+      }
+    }
+  }
+});
+
 /* Pictures: the same four views on the base build and on the head build. */
 
 for (const [layoutIndex, layout] of BUILDER_LAYOUTS.entries()) {
