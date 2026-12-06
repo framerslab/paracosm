@@ -867,6 +867,8 @@ export function mountSiteHeader(bar, hooks) {
       }
       if (hooks.tabHref) {
         for (const tab of ROW_TABS) key(tab).setAttribute('href', hooks.tabHref(tab));
+        // An open menu's tab rows (Reports, Chat, Settings and any folded key) take the new addresses too.
+        for (const link of menu.querySelectorAll('a[data-tab]')) link.setAttribute('href', hooks.tabHref(link.getAttribute('data-tab')));
       }
       // An open menu lists Chat or leaves it out, so close it when that changes.
       if (applyChat() && open) close(focusInMenu());

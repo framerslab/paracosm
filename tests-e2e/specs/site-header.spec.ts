@@ -1354,6 +1354,35 @@ async function narrowRowOf(page: Page, bar: string) {
   });
 }
 
+test('an open More menu takes the new tab addresses when the header updates', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(SITE + '/faq');
+  const hrefs = await page.evaluate(async () => {
+    const url = '/brand/site-header.js';
+    const mod = await import(url);
+    const host = document.createElement('div');
+    host.innerHTML = mod.siteHeaderHtml({ page: 'sim', current: 'sim' });
+    document.body.append(host);
+    let run = 'A';
+    const handle = mod.mountSiteHeader(host.querySelector('.sh-bar'), { tabHref: (tab: string) => `/sim?run=${run}&tab=${tab}` });
+    const read = () => [...host.querySelectorAll('.sh-menu a[data-tab]')].map((a) => a.getAttribute('href') ?? '');
+    handle.more.click();
+    const before = read();
+    run = 'B';
+    handle.update({});
+    const after = read();
+    const stillOpen = handle.more.getAttribute('aria-expanded');
+    handle.destroy();
+    host.remove();
+    return { before, after, stillOpen };
+  });
+  expect(hrefs.before).toContain('/sim?run=A&tab=reports');
+  expect(hrefs.stillOpen).toBe('true');
+  expect(hrefs.after).toContain('/sim?run=B&tab=reports');
+  expect(hrefs.after.length).toBeGreaterThan(0);
+  expect(hrefs.after.filter((href) => !href.includes('run=B'))).toEqual([]);
+});
+
 test('an open More menu fits above a consent bar that appears later', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 600 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
