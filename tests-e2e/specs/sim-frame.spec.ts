@@ -494,7 +494,8 @@ async function expectHeader(page: Page): Promise<void> {
   await expect.poll(async () => {
     const labels = await rowLabels(page);
     const keys = labels.slice(0, -1);
-    const count = width >= 1440 ? ROW_KEYS.length : Math.max(3, keys.length);
+    // Run and Watch beside the mark at every width, Reports from 390 px.
+    const count = width >= 1440 ? ROW_KEYS.length : Math.max(width >= 390 ? 3 : 2, keys.length);
     return labels.join(', ') === [...ROW_KEYS.slice(0, count), 'More'].join(', ') ? run : labels.join(', ');
   }, { message: `the row's keys at ${width} px` }).toBe(run);
   const row = banner(page).locator('.sh-row');
@@ -552,8 +553,8 @@ test('feature 1: one row from 320 px', async ({ page }) => {
       await test.step(`${width} px, ${look}`, async () => {
         await page.setViewportSize({ width, height: 844 });
         await expectHeader(page);
-        if (width >= 390) await expect(home(page).locator('svg.sh-mark')).toBeVisible();
-        else await expect(banner(page).locator('.sh-home')).toBeHidden();
+        // The mark is the link home at the bar's left end at every width.
+        await expect(home(page).locator('svg.sh-mark')).toBeVisible();
         if (width < 600) await expect(home(page).getByText('PARA')).toBeHidden();
         else await expect(home(page).getByText('PARA')).toBeVisible();
         const row = banner(page).locator('[data-row="Header"]');
@@ -584,14 +585,7 @@ test('feature 1: names, sizes and the live tokens', async ({ page }) => {
     expect(await axeFindings(page, '[role="banner"]')).toEqual([]);
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 844 });
-      if (width === 320) {
-        await expect(home(page)).toBeHidden();
-        await more(page).click();
-        await expect(menuItem(page, 'Paracosm home')).toHaveAttribute('href', '/');
-        await page.keyboard.press('Escape');
-      } else {
-        expect(await home(page).boundingBox()).toMatchObject({ width: 44, height: 44 });
-      }
+      expect(await home(page).boundingBox()).toMatchObject({ width: 44, height: 44 });
       const [key, toggle] = await Promise.all([more(page).boundingBox(), switchLook(page).boundingBox()]);
       expect(key!.height).toBe(44);
       expect(toggle).toMatchObject({ width: 44, height: 44 });
