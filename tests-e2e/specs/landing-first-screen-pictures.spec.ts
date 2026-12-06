@@ -56,6 +56,10 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await page.evaluate(() => document.fonts.ready);
       const replay = page.locator('#lp-replay');
       await expect(replay).toHaveAttribute('data-state', 'ready', { timeout: 15_000 });
+      // The panel is taller than a phone's screen, so the picture scrolls
+      // through it: the header keeps its place in the page but stops
+      // following the scroll, so it never lands inside the picture.
+      await page.addStyleTag({ content: '.sh-bar { position: static !important; }' });
       const line = replay.locator('.lp-range');
       for (const [frame, key] of [['turn0', 'Home'], ['turn3', 'ArrowRight'], ['verdict', 'End']] as const) {
         await line.focus();
