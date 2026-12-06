@@ -18,7 +18,7 @@ export interface SiteHeaderLink {
   readonly description: string;
 }
 
-/** A key of the row after the dashboard's tabs: Docs, FAQ or About. */
+/** A key of the row after the dashboard's tabs, Docs or About, or the FAQ link More's menu holds. */
 export interface SiteHeaderRowLink {
   /** The key's name in the markup (`data-fold-key`), and the page it marks as open. */
   readonly id: 'docs' | 'faq' | 'about';
@@ -38,8 +38,8 @@ export type SiteHeaderMenuItem =
   | { readonly kind: 'how'; readonly label: string; readonly description: string }
   /** A section of the landing page, by its hash. */
   | { readonly kind: 'section'; readonly id: 'features'; readonly label: string; readonly hash: string; readonly description: string }
-  /** A link; `page` names the page it marks as open. */
-  | ({ readonly kind: 'link'; readonly page?: SiteHeaderPage } & SiteHeaderLink);
+  /** A link; `page` names the page it marks as open, and `section` the id its press sends with SECTION_EVENT. */
+  | ({ readonly kind: 'link'; readonly page?: SiteHeaderPage; readonly section?: 'faq' } & SiteHeaderLink);
 
 /** A group of More's menu: its name, shown over its rows. */
 export interface SiteHeaderMenuGroup {
@@ -87,16 +87,18 @@ export declare const TAB_NAMES: Readonly<Record<SiteHeaderTab, string>>;
 /** The line under each dashboard tab's name in More's menu. */
 export declare const MORE_TAB_LINES: Readonly<Record<'sim' | 'reports' | 'studio' | 'viz' | 'chat' | 'library' | 'settings', string>>;
 /** The dashboard tabs the row shows as keys, in order. */
-export declare const ROW_TABS: readonly ['quickstart', 'sim', 'reports', 'studio', 'viz', 'chat', 'library'];
-/** The dashboard tab More's menu always holds. */
-export declare const MENU_TABS: readonly ['settings'];
-/** The row's three keys after the dashboard's tabs, in order: Docs, FAQ and About. */
+export declare const ROW_TABS: readonly ['quickstart', 'sim', 'studio', 'viz', 'library'];
+/** The dashboard tabs More's menu always holds, in its Dashboard group, in order. */
+export declare const MENU_TABS: readonly ['reports', 'chat', 'settings'];
+/** The row's two keys after the dashboard's tabs, in order: Docs and About. */
 export declare const ROW_LINKS: readonly SiteHeaderRowLink[];
+/** The FAQ page, which More's Paracosm group always holds. */
+export declare const FAQ_LINK: SiteHeaderRowLink;
 /** Every key of the row before More, in order, by the name its `data-fold-key` carries. */
 export declare const ROW_KEYS: readonly string[];
 /** The code's two links in More's menu, GitHub and npm, each with its line. */
 export declare const PACKAGE_LINKS: readonly SiteHeaderLink[];
-/** More's menu, group by group: Settings, Paracosm, AgentOS and Code. */
+/** More's menu, group by group: Dashboard (Reports, Chat and Settings), Paracosm, AgentOS and Code. */
 export declare const MORE_GROUPS: readonly SiteHeaderMenuGroup[];
 /**
  * The fold steps, from wide to narrow, for a row that does not fit.
@@ -136,7 +138,7 @@ export interface SiteHeaderHooks {
   onLook?(to: 'light' | 'dark'): void;
   /** Called before More opens; false keeps it closed. */
   onMenuOpen?(): boolean | void;
-  /** Whether the row and the menu show Chat; read when the header mounts and on each `update`. An open Chat tab keeps its key. */
+  /** Whether More's menu lists Chat; read when the header mounts and on each `update`. An open Chat tab keeps its row. */
   showChat?(): boolean;
 }
 
@@ -146,7 +148,7 @@ export interface SiteHeaderHandle {
   readonly more: HTMLButtonElement;
   /** The row's slot for a page's own actions, such as the dashboard's run actions. */
   readonly slot: HTMLElement;
-  /** Updates the open tab, each tab key's address and whether the row shows Chat. */
+  /** Updates the open tab, each tab key's address and whether More's menu lists Chat. */
   update(next: { current?: SiteHeaderTab | null }): void;
   /** Closes the menu, with focus back on MORE when `restoreFocus` is true. */
   close(restoreFocus?: boolean): void;

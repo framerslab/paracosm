@@ -272,10 +272,8 @@ html.light {
 .sh-more[aria-expanded="true"] .sh-menu-mid { opacity: 0; }
 .sh-more[aria-expanded="true"] .sh-menu-low { transform: rotate(-45deg) translateY(-5px); }
 
-/* What the fold hides where the row does not fit (assets/site-header.js),
-   and the Chat key of a scenario with no character chat. */
-.sh-bar [data-folded],
-.sh-bar .sh-key[data-off] { display: none; }
+/* What the fold hides where the row does not fit (assets/site-header.js). */
+.sh-bar [data-folded] { display: none; }
 
 .sh-slot { display: contents; }
 
@@ -329,22 +327,19 @@ html.light .sh-moon { display: block; }
    keys stand 6 px apart, More is 68 px, and the row's other parts take
    256 px from 600 px: the mark and logotype 136, the two gaps beside the
    keys 24, the GitHub mark and the look switch 44 each with 8 between them.
-   So the row holds Run, Watch and Reports in 540 px, and with each key
-   after them 622, 774, 836, 928, 990, 1,042 and 1,114 px. The row is the
-   window less 48 px of side padding, and each key shows from a width that
-   leaves 24 px or more to spare, for a scrollbar that takes its width from
-   the page. Once measured, data-folded controls which keys the row holds. */
-@media (max-width: 1189.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="about"] { display: none; } }
-@media (max-width: 1115.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="faq"] { display: none; } }
-@media (max-width: 1063.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="docs"] { display: none; } }
-@media (max-width: 999.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="library"] { display: none; } }
-@media (max-width: 909.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="chat"] { display: none; } }
-@media (max-width: 849.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="viz"] { display: none; } }
-@media (max-width: 699.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="studio"] { display: none; } }
+   So the row holds Run, Watch and Studio in 530 px, and with each key
+   after them 682, 774, 836 and 908 px. The row is the window less 48 px of
+   side padding, and each key after Studio shows from a width that leaves
+   26 px or more to spare, for a scrollbar that takes its width from the
+   page. Once measured, data-folded controls which keys the row holds. */
+@media (max-width: 981.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="about"] { display: none; } }
+@media (max-width: 909.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="docs"] { display: none; } }
+@media (max-width: 847.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="library"] { display: none; } }
+@media (max-width: 755.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="viz"] { display: none; } }
 /* Under 600 px the mark, the GitHub mark and the look switch take 144 px
-   with their gaps, and Run, Watch, Reports and More take 208 px, so Reports
-   stands in the row from 384 px. */
-@media (max-width: 389.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="reports"] { display: none; } }
+   with their gaps, and Run, Watch, Studio and More about 200 px, so Studio
+   stands in the row from 384 px, with 8 px to spare. */
+@media (max-width: 383.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="studio"] { display: none; } }
 
 /* Keep the frame's side padding and each 44 px target on one row. On a
    phone More is the menu icon. The keys stand at one gap, measured between
