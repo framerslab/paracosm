@@ -179,7 +179,7 @@ html.light {
    between the dots fade in last. Each animation runs once and holds its
    first frame through its wait, so nothing shows before it is drawn. Once
    the draw is over the header marks itself drawn (assets/site-header.js),
-   so a mark the row hides and shows again stays at rest. The landing page's
+   so a mark that is hidden and shown again stays at rest. The landing page's
    nameplate mark draws with it (assets/landing.css). */
 @keyframes sh-spoke-draw {
   from { stroke-dasharray: 22; stroke-dashoffset: 22; }
@@ -341,14 +341,27 @@ html.light .sh-moon { display: block; }
 @media (max-width: 909.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="chat"] { display: none; } }
 @media (max-width: 849.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="viz"] { display: none; } }
 @media (max-width: 699.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="studio"] { display: none; } }
+/* Under 600 px the mark, the GitHub mark and the look switch take 144 px
+   with their gaps, and Run, Watch, Reports and More take 208 px, so Reports
+   stands in the row from 384 px. */
+@media (max-width: 389.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="reports"] { display: none; } }
 
 /* Keep the frame's side padding and each 44 px target on one row. On a
-   phone More is the menu icon. */
+   phone More is the menu icon. The keys stand at one gap, measured between
+   what a person sees of them: each key's words or icon sit 3 px inside its
+   edges toward its neighbours, so neighbouring words stand 3 + 4 + 3 px
+   apart (3 + 3 + 3 under 360 px). Where a 44 px target is wider than its
+   words, the spare width goes to the row's ends: Run's words sit at its
+   right edge, beside Watch, and the menu icon at More's left edge. A key
+   between them takes its words' own width, 38 px or more for every key a
+   phone's row holds. */
 @media (max-width: 599.98px) {
   .sh-row, .sh-keys { gap: 4px; }
   .sh-nav { flex: 1 1 auto; min-width: 0; }
   .sh-keys { min-width: 0; }
-  .sh-key { padding-inline: 0; }
+  .sh-key { padding-inline: 3px; }
+  .sh-keys > .sh-key:first-child { justify-content: flex-end; }
+  .sh-keys > .sh-more { justify-content: flex-start; }
   .sh-bar .sh-key { letter-spacing: 0; }
   .sh-more .sh-label,
   .sh-more .sh-caret { display: none; }
@@ -366,13 +379,9 @@ html.light .sh-moon { display: block; }
   .sh-row, .sh-keys { gap: 3px; }
   .sh-bar .sh-key { letter-spacing: -1px; }
 }
-/* More keeps Home reachable when the mark and keys cannot share the row. */
-@media (max-width: 379.98px) {
-  .sh-home { display: none; }
-}
-@media (min-width: 380px) and (max-width: 439.98px) {
-  .sh-row:has(#run-actions-key) .sh-home { display: none; }
-}
+/* The mark stays at the row's left end at every width, as the link home:
+   where the row is short, its keys from the last one back, then the look
+   switch, fold into More (assets/site-header.js); the mark never does. */
 
 /* Past the last fold the keys scroll in one row behind previous and next keys. */
 .sh-arrow {

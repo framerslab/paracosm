@@ -434,6 +434,58 @@ for (const width of [320, 390, 1440]) {
   }
 }
 
+for (const viewport of VIEWPORTS) {
+  for (const look of LOOKS) {
+    test(`sections open with their heading alone, with no uppercase tag or glyph, at ${viewport.width} px in the ${look} look`, async ({ browser }) => {
+      const { page, errors, close } = await open(browser, look, { viewport, reducedMotion: 'reduce' });
+      try {
+        await openEveryFold(page);
+        // Every section heading opens with its words: no glyph drawn before or after it.
+        const marks = await page.locator('main .lp-h2').evaluateAll(headings => headings.map(heading => ({
+          heading: heading.textContent!.trim(),
+          before: getComputedStyle(heading, '::before').content,
+          after: getComputedStyle(heading, '::after').content,
+        })));
+        expect(marks.length, 'the section headings').toBeGreaterThan(0);
+        for (const mark of marks) {
+          expect(mark.before, `${mark.heading}: nothing before the heading`).toBe('none');
+          expect(mark.after, `${mark.heading}: nothing after the heading`).toBe('none');
+        }
+        // Start from a scenario, What you can test with it and the questions: no element set in capitals by its style or as written.
+        for (const id of ['scenarios', 'use-cases', 'faq']) {
+          const shouted = await section(page, id).evaluate(root => Array.from(root.querySelectorAll<HTMLElement>('*'))
+            .filter(el => el.getClientRects().length > 0 && el.closest('details:not([open])') === null)
+            .flatMap((el) => {
+              const own = Array.from(el.childNodes).filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent!.trim()).join(' ').trim();
+              if (!own) return [];
+              const styled = getComputedStyle(el).textTransform === 'uppercase';
+              // A short line of capitals with no small letter, typed that way: a tag. A link or code that names
+              // something in capitals (OASIS, FAQ, JSON) is a name, not a tag.
+              const typed = !el.matches('a, code, abbr, kbd') && own.length <= 24 && /^[\p{Lu}\s]+$/u.test(own) && /\p{Lu}.*\p{Lu}/u.test(own);
+              return styled || typed ? [`${el.tagName.toLowerCase()}.${el.className}: ${own}`] : [];
+            }));
+          expect(shouted, `#${id}: no uppercase tag`).toEqual([]);
+        }
+        // Each use shows its scenario or prompt in a plain sentence-case line, with no tag of its own.
+        const uses = section(page, 'use-cases');
+        await expect(uses.locator('.lp-label'), 'no SCENARIO or PROMPT tag').toHaveCount(0);
+        const leads = await uses.locator('.lp-use-example').evaluateAll(lines => lines.map(line => line.textContent!.trim()));
+        expect(leads.length, 'each use names its example').toBe(6);
+        for (const lead of leads) {
+          // "Prompt: A mid-size city ..." opens with a one-letter word, so the
+          // capital alone opens the line; the rest carries small letters, so it
+          // is not typed in capitals.
+          expect(lead, 'the example opens with its kind and a capital').toMatch(/^(Scenario|Prompt): \p{Lu}/u);
+          expect(lead.replace(/^(Scenario|Prompt): /u, ''), 'the example reads in sentence case, not capitals').toMatch(/\p{Ll}/u);
+        }
+        expect(errors, 'no page error').toEqual([]);
+      } finally {
+        await close();
+      }
+    });
+  }
+}
+
 test('Bring your own what-if holds 4,000 characters, says so near the limit and when it cuts, and sends on Ctrl or Cmd and Enter', async ({ browser }) => {
   const { page, errors, close } = await open(browser, 'dark', { viewport: { width: 390, height: 844 } });
   try {
@@ -597,7 +649,7 @@ test('every fold opens by pointer and by keyboard, the tabs switch the example i
     const uses = section(page, 'use-cases');
     await uses.locator('summary', { hasText: 'Policy simulation' }).click();
     expect(await uses.locator('details[open] .lp-use-name').allTextContents()).toEqual(['Policy simulation']);
-    await expect(uses.locator('details[open]')).toContainText('PROMPT');
+    await expect(uses.locator('details[open]')).toContainText('Prompt: A mid-size city of 650,000');
 
     // The tabs: a press shows its example; the arrow keys move between tabs.
     const today = section(page, 'get-started');

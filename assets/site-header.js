@@ -516,7 +516,8 @@ export function mountSiteHeader(bar, hooks) {
 
   /**
    * Builds the menu: first what the row does not show at this width, in the
-   * row's order (the link home, the keys, a run's actions, the look switch),
+   * row's order (the link home where a page hides the mark, which the row
+   * itself never folds, then the keys, a run's actions and the look switch),
    * then a rule, then More's groups.
    */
   function build() {
@@ -778,7 +779,7 @@ export function mountSiteHeader(bar, hooks) {
 
   // On the landing page the mark draws once as the page loads instead, by
   // the stylesheet, and then rests: once the draw ends or is interrupted the bar is marked
-  // drawn, so a mark the row hides and shows again does not draw a second time.
+  // drawn, so a mark that is hidden and shown again does not draw a second time.
   if (page === 'landing') {
     const mark = bar.querySelector('.sh-mark');
     const draws = (animation) => DRAW_NAMES.includes(animation.animationName);

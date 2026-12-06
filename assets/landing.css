@@ -2054,7 +2054,7 @@ html.light { color-scheme: light; }
 }
 /* An outcome, such as RISKY WIN. */
 .lp-outcome { font-family: var(--tl-data); font-size: var(--tl-small); font-weight: var(--tl-strong); }
-/* A small-capitals label, such as SCENARIO or PROMPT, and a turn's tag. */
+/* The replay's label, SCENARIO or PROMPT, which names what the run started from, and a turn's tag. */
 .lp-tag, .lp-label {
   font-family: var(--tl-data);
   font-size: var(--tl-small);
@@ -2100,7 +2100,6 @@ html.light { color-scheme: light; }
 .lp-sec :focus-visible, .banner :focus-visible, footer :focus-visible { outline: 2px solid var(--lp-amber); outline-offset: 2px; }
 .lp-sec :focus:not(:focus-visible), .banner :focus:not(:focus-visible), footer :focus:not(:focus-visible) { outline: none; }
 .lp-h2, .banner h2 { color: var(--lp-ink); text-align: left; }
-.lp-h2::before { content: "\25B8\00a0"; color: var(--lp-amber); }
 .lp-sec-lead {
   margin-top: 12px !important;
   max-width: 64ch;
@@ -2579,8 +2578,6 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
   padding-bottom: 8px;
   border-bottom: 1px solid var(--lp-rule);
   font: 400 var(--lp-small)/1.4 var(--mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--lp-quiet);
 }
 .lp-diagram { display: grid; gap: 8px; }
