@@ -41,12 +41,24 @@
 .steps {
   margin: 0;
   list-style: decimal outside;
-  padding-inline-start: calc(var(--font-read) * 1.5);
+  padding-inline-start: calc(var(--font-read-body) * 1.5);
   color: var(--text-1);
-  font: 400 var(--font-read)/1.4 var(--sans);
+  // Body text: the one size the Run page sets its paragraphs in.
+  font: 400 var(--font-read-body)/1.55 var(--sans);
+  max-width: 680px;
 }
 
 .sentences {
+  font-size: var(--font-read-body);
+  line-height: 1.55;
+  font-weight: 400;
+  color: var(--text-1);
+  max-width: 680px;
+  text-wrap: pretty;
+}
+
+// What the hosted demo runs of the scenario's figures, in body text under them.
+.cap {
   font-size: var(--font-read-body);
   line-height: 1.55;
   font-weight: 400;

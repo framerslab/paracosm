@@ -326,9 +326,12 @@
 }
 
 @media (min-width: 1440px) {
+  // Six writing lines, so in a 900 px high window the field stands whole
+  // above the held Start bar under the scenario line's numbered steps and
+  // the demo's line at body size; a longer brief scrolls in the field.
   .compiler textarea {
-    block-size: 8lh;
-    min-block-size: 8lh;
+    block-size: 6lh;
+    min-block-size: 6lh;
   }
 
   .panel[data-source='Write'] {

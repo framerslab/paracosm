@@ -162,7 +162,7 @@
  * Each width and look saves pictures into test-pictures/sim-first-screen/,
  * which CI uploads.
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { compileScenario } from '../../src/engine/compiler/index.js';
 import { QUICKSTART_TEMPLATES } from '../../src/dashboard/src/components/quickstart/quickstart-templates.js';
 import { test, expect, type Browser, type BrowserContext, type Locator, type Page, type Route, type TestInfo } from '@playwright/test';
@@ -186,10 +186,15 @@ const WIDE = sizeAt(1440);
 
 /** The sentences for a pair whose scenario names no place. */
 const PAIR_SENTENCES = 'Two runs of this scenario start from the same state and play for 6 turns, and an AI event director writes each run’s unscripted crises from what happens in it. Only the leader differs: its personality and its orders. Press Start to watch them decide. At the end, a verdict says who won and why.';
-/** A free run of Mars Genesis, under the hosted demo's caps of 30 people, 3 departments and 6 turns. */
-const FREE_FIGURES = '30 people · 3 departments · 6 turns · up to 2 events a turn';
+/** A free run of Mars Genesis states the scenario's own figures, as its home row and brief do. */
+const FREE_FIGURES = '100 people · 5 departments · 6 turns · up to 2 events a turn';
 /** The same figures as a screen reader reads them, as one sentence. */
-const FREE_FIGURES_SPOKEN = '30 people, 3 departments, 6 turns, up to 2 events a turn';
+const FREE_FIGURES_SPOKEN = '100 people, 5 departments, 6 turns, up to 2 events a turn';
+/** The line under them: what the hosted demo's caps of 30 people, 3 departments and 6 turns leave of Mars Genesis. */
+const FREE_CAP = 'The demo runs 30 of 100 colonists and 3 of 5 departments for 6 turns.';
+/** Lunar Outpost on a free run: its own figures, and the demo's caps under them. */
+const LUNAR_FIGURES = '50 people · 5 departments · 8 turns · up to 2 events a turn';
+const LUNAR_CAP = 'The demo runs 30 of 50 crew members and 3 of 5 departments for 6 of 8 turns.';
 /** A run on the visitor's own key reads the scenario's own figures. */
 const OWN_KEY_FIGURES = '100 people · 5 departments · 6 turns · up to 2 events a turn';
 const DID_NOT_LOAD = 'The scenario did not load. Trying again.';
@@ -322,6 +327,7 @@ screenTest('feature 3: one h1, the paragraph and the figures on a free run', asy
         await expect(page.locator('h1')).toHaveCount(1);
         await expect(root.getByTestId('scenario-sentences')).toHaveText(PAIR_SENTENCES);
         await expect(root.getByTestId('scenario-figures')).toHaveText(FREE_FIGURES);
+        await expect(root.getByTestId('scenario-demo-cap')).toHaveText(FREE_CAP);
         await expect(root.locator('img')).toHaveCount(0);
 
         // Feature 3, QA step 14: the sizes.
@@ -340,6 +346,42 @@ screenTest('feature 3: one h1, the paragraph and the figures on a free run', asy
   }
 });
 
+// The line under the figures holds its room while the server's answers are on their way, and keeps it once
+// they come: a scenario the hosted demo runs whole says so, so the room never empties and nothing below it moves.
+screenTest('the line under the figures keeps its room when the demo runs the scenario whole', async ({ page }) => {
+  test.setTimeout(120_000);
+  const held = gate();
+  await page.route('**/admin-config', async (route: Route) => {
+    await held.opened;
+    const response = await route.fetch();
+    const config = await response.json() as { demoCaps?: Record<string, unknown> };
+    await route.fulfill({
+      response,
+      json: { ...config, hostedDemo: true, demoCaps: { ...(config.demoCaps ?? {}), maxPopulation: 1000, maxActiveDepartments: 20, maxTurns: 12 } },
+    });
+  });
+  await page.route('**/rate-limit', async (route: Route) => {
+    await held.opened;
+    await route.fulfill({ json: { allowed: true, remaining: 1, limit: 1, resetAt: Date.UTC(2026, 11, 7), turns: 12 } });
+  });
+  // The screen stays in its loading state while the answers are held, so its heading is not there yet to wait on.
+  await page.setViewportSize(WIDE);
+  await useLook(page, 'light');
+  await page.goto('/sim');
+  const root = page.locator(FIRST_SCREEN);
+  const shape = root.getByTestId('scenario-demo-cap-shape');
+  await expect(shape).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const held_height = await shape.evaluate((el) => el.getBoundingClientRect().height);
+  held.open();
+  const line = root.getByTestId('scenario-demo-cap');
+  await expect(line).toHaveText('The demo runs this scenario in full.');
+  const loaded_height = await line.evaluate((el) => el.getBoundingClientRect().height);
+  expect(Math.abs(loaded_height - held_height), `held ${held_height} px, loaded ${loaded_height} px`).toBeLessThanOrEqual(1);
+  await page.unroute('**/admin-config');
+  await page.unroute('**/rate-limit');
+});
+
 screenTest('feature 3: own key reads the scenario figures', async ({ page }) => {
   test.setTimeout(120_000);
   await page.addInitScript(() => {
@@ -350,6 +392,7 @@ screenTest('feature 3: own key reads the scenario figures', async ({ page }) => 
       await test.step(`${size.width} in the ${look} look`, async () => {
         const root = await openReady(page, size, look);
         await expect(root.getByTestId('scenario-figures')).toHaveText(OWN_KEY_FIGURES);
+        await expect(root.getByTestId('scenario-demo-cap')).toHaveText('Runs on your own key, at these figures.');
         await expect(root.getByTestId('scenario-sentences')).toHaveText(PAIR_SENTENCES);
         await picture(page, `scenario-line-own-key-${size.width}-${look}`);
       });
@@ -433,7 +476,8 @@ screenTest('feature 3: never paints another scenario first', async ({ page }) =>
       await expect(root).not.toContainText('Mars Genesis');
       release();
       await expect(root.getByRole('heading', { level: 1, name: 'Lunar Outpost' })).toBeVisible();
-      await expect(root.getByTestId('scenario-figures')).toHaveText(FREE_FIGURES);
+      await expect(root.getByTestId('scenario-figures')).toHaveText(LUNAR_FIGURES);
+      await expect(root.getByTestId('scenario-demo-cap')).toHaveText(LUNAR_CAP);
       expect(await page.evaluate(() => (window as unknown as { marsPainted: boolean }).marsPainted)).toBe(false);
       await page.unroute('**/scenario');
     });
@@ -1275,9 +1319,10 @@ const departmentCounts = (part: Locator): Promise<number[]> => part.evaluate((el
   return said.flatMap((words) => Array.from(words.matchAll(/(\d+)\s+departments?\b/g), (found) => Number(found[1])));
 });
 
-// Features 3 and 14: the scenario line states the departments the run uses, and the colony panel under it draws
-// the scenario's key people. Mars Genesis holds three figures a line could count: its own departments, the fewer
-// a run on the host's keys uses, and the departments its key people work in. The screen states one of them.
+// Features 3 and 14: the scenario line states the scenario's own departments (on a free run the line under the
+// figures says how many of them the demo runs), and the colony panel under it draws the scenario's key people.
+// Mars Genesis holds three figures a line could count: its own departments, the fewer a run on the host's keys
+// uses, and the departments its key people work in. The screen states one count, the scenario's own.
 screenTest('features 3 and 14: the scenario line and the colony panel state one count of departments', async ({ page }) => {
   test.setTimeout(180_000);
   const scenario = await serverScenario(page) as ScenarioAnswer & { departments: unknown[] };
@@ -1289,7 +1334,7 @@ screenTest('features 3 and 14: the scenario line and the colony panel state one 
   expect({ own, cap, among }).toEqual({ own: 5, cap: 3, among: 4 });
 
   const read = async (size: { width: number; height: number }, look: Look, runUses: number, figures: string) => {
-    await test.step(`${size.width} in the ${look} look: the run uses ${runUses} departments`, async () => {
+    await test.step(`${size.width} in the ${look} look: the line states ${runUses} departments`, async () => {
       const { root, colony } = await openColony(page, size, look);
       await expect(root.getByTestId('scenario-figures')).toHaveText(figures);
       const line = await departmentCounts(root.getByTestId('scenario-line'));
@@ -1302,9 +1347,9 @@ screenTest('features 3 and 14: the scenario line and the colony panel state one 
     });
   };
 
-  // A free run: the host's cap.
-  await read(PHONE, 'dark', 3, FREE_FIGURES);
-  await read(WIDE, 'light', 3, FREE_FIGURES);
+  // A free run: the scenario's own, as its home row and brief state it; the line under the figures names the demo's 3 of the 5.
+  await read(PHONE, 'dark', 5, FREE_FIGURES);
+  await read(WIDE, 'light', 5, FREE_FIGURES);
   // A run on the visitor's own key: the scenario's own.
   await saveKey(page);
   await read(PHONE, 'light', 5, OWN_KEY_FIGURES);
@@ -1664,6 +1709,23 @@ const startParts = (root: Locator) => ({
   notice: root.getByTestId('start-notice'),
   runLine: root.getByTestId('run-line'),
 });
+
+/**
+ * The held bar on a free run carries the whole notice beside Start: the
+ * day's count with its reset time, then what comes after the limit. The
+ * notice in the page keeps its room unseen meanwhile, so the count shows once.
+ */
+async function expectHeldNotice(root: Locator): Promise<void> {
+  const { barLines, notice } = startParts(root);
+  const lines = barLines.locator('p');
+  await expect(lines).toHaveCount(2);
+  await expect(lines.first()).toContainText(FREE_RUNS_LEFT);
+  await expect(lines.first()).toContainText(' They reset at ');
+  await expect(lines.nth(1)).toHaveText(AFTER_NO_SAVED_RUN);
+  await expect(notice).toHaveAttribute('data-in-bar', 'true');
+  await expect(notice).toBeHidden();
+  await expect(root.getByText(FREE_RUNS_LEFT).filter({ visible: true })).toHaveCount(1);
+}
 
 /** The day's count for this test's internet address, asked from the page so it carries the page's address. */
 const dayCount = (page: Page): Promise<{ remaining: number; limit: number; resetAt: number }> =>
@@ -2456,7 +2518,7 @@ screenTest('feature 10: the bar and the band', async ({ page }) => {
       const { key, bar, barLines, notice, runLine } = startParts(root);
       // Before any scroll: the bar at the bottom edge, the day's count over Start and no line about the leaders.
       await expect(bar).toHaveAttribute('data-stuck', 'true');
-      await expect(barLines.locator('p')).toHaveText([FREE_RUNS_LEFT]);
+      await expectHeldNotice(root);
       for (const line of await barLines.locator('p').all()) expect((await styleOf(line)).size).toBe(15);
       const quiet = await tokenColour(page, look === 'light' ? '--text-3' : '--text-2');
       expect((await styleOf(barLines.locator('p').first())).colour).toBe(quiet);
@@ -2493,7 +2555,7 @@ screenTest('feature 10: the bar and the band', async ({ page }) => {
     const root = await openReadyAt(page, '/sim', small, 'dark');
     const { key, bar, barLines } = startParts(root);
     await expect(bar).toHaveAttribute('data-stuck', 'true');
-    await expect(barLines.locator('p')).toHaveText([FREE_RUNS_LEFT]);
+    await expectHeldNotice(root);
     // The key's two lines fit inside it, and the bar is whole in the window.
     const [start, held] = await Promise.all([box(key), box(bar)]);
     for (const line of [key.getByTestId('start-first'), key.getByTestId('start-second')]) {
@@ -2534,7 +2596,7 @@ screenTest('feature 10: the bar and the band', async ({ page }) => {
       const root = await openReadyAt(page, '/sim', sizeAt(600), look);
       const { key, bar, barLines, runLine } = startParts(root);
       await expect(bar).toHaveAttribute('data-stuck', 'true');
-      await expect(barLines.locator('p')).toHaveText([FREE_RUNS_LEFT]);
+      await expectHeldNotice(root);
       const [lines, start, line] = await Promise.all([box(barLines), box(key), box(runLine)]);
       expect(Math.abs(start.width - 320)).toBeLessThanOrEqual(1);
       expect(lines.y + lines.height).toBeLessThanOrEqual(start.y + 1);
@@ -2548,9 +2610,13 @@ screenTest('feature 10: the bar and the band', async ({ page }) => {
       const root = await openReadyAt(page, '/sim', { width: 768, height: 1024 }, look);
       const { key, bar, barLines } = startParts(root);
       await expect(bar).toHaveAttribute('data-stuck', 'true');
+      await expectHeldNotice(root);
       const held = await box(bar);
-      expect(Math.abs(held.height - 72)).toBeLessThanOrEqual(2);
+      // One row, 72 px high or taller where the whole notice beside the key takes more lines.
+      expect(held.height).toBeGreaterThanOrEqual(70);
       const [lines, start] = await Promise.all([box(barLines), box(key)]);
+      expect(lines.y).toBeGreaterThanOrEqual(held.y - 1);
+      expect(lines.y + lines.height).toBeLessThanOrEqual(held.y + held.height + 1);
       expect(lines.x).toBeGreaterThanOrEqual(start.x + start.width - 1);
       expect(lines.y).toBeLessThan(start.y + start.height);
       expect(lines.y + lines.height).toBeGreaterThan(start.y);
@@ -2566,7 +2632,7 @@ screenTest('feature 10: the bar and the band', async ({ page }) => {
       await expect(key.getByTestId('start-second')).toHaveText(FREE_SECOND_LINE);
       await expect(runLine.locator('[data-run-mark]')).toHaveCount(6);
       await expect(runLine.getByTestId('run-end')).toHaveText('Verdict');
-      await expect(barLines.locator('p')).toHaveText([FREE_RUNS_LEFT]);
+      await expectHeldNotice(root);
       const held = await box(bar);
       expect(held.y + held.height).toBeLessThanOrEqual(await windowHeight() + 1);
       for (const part of [key, runLine, barLines]) {
@@ -4948,7 +5014,9 @@ screenTest('one type scale on the Run page: one size for each heading level, the
             title: sizes('h1'),
             section: sizes('h2'),
             sub: sizes('h3'),
-            body: sizes('[data-text="body"]'),
+            // Body text: every paragraph the page marks as body, the numbered steps and the demo's line among them.
+            body: sizes('[data-text="body"], [data-text="body"] li'),
+            steps: sizes('ol[aria-label="How to run a scenario"] li'),
             figures: [...new Set(figures.map((el) => parseFloat(getComputedStyle(el).fontSize)))],
             h3s: Array.from(screen.querySelectorAll('h3')).filter(shown).length,
             under14: worded.filter((el) => parseFloat(getComputedStyle(el).fontSize) < 14)
@@ -4961,10 +5029,204 @@ screenTest('one type scale on the Run page: one size for each heading level, the
         expect(scale.h3s).toBeGreaterThan(0);
         expect(scale.sub).toEqual([await token('--font-read-body')]);
         expect(scale.body).toEqual([await token('--font-read-body')]);
+        expect(scale.steps, 'the numbered steps are body text').toEqual([await token('--font-read-body')]);
         expect(scale.figures).toEqual([await token('--font-read')]);
         expect(scale.under14, 'no word on the Run page is set under 14 px').toEqual([]);
       }));
     }
+  }
+});
+
+/** A bundled scenario's id, name, departments, premise, people and turns, read from its file. */
+interface BundledScenario { id: string; name: string; tagline: string; departments: number; people?: number; turns?: number }
+const BUNDLED: Map<string, BundledScenario> = new Map(readdirSync(new URL('../../scenarios/', import.meta.url))
+  .filter((file) => file.endsWith('.json'))
+  .map((file) => JSON.parse(readFileSync(new URL(`../../scenarios/${file}`, import.meta.url), 'utf8')) as { id?: string; labels?: { name: string; tagline: string }; departments?: unknown[]; setup?: { defaultPopulation?: number; defaultTurns?: number } })
+  .filter((scenario) => typeof scenario.id === 'string' && scenario.labels !== undefined)
+  .map((scenario) => [scenario.id!, {
+    id: scenario.id!,
+    name: scenario.labels!.name,
+    tagline: scenario.labels!.tagline,
+    departments: scenario.departments?.length ?? 0,
+    people: scenario.setup?.defaultPopulation,
+    turns: scenario.setup?.defaultTurns,
+  }]));
+
+/** The scenario the home page's T2D + GLP-1 Care row opens on the Digital twin side. */
+const TWIN_SCENARIO = 't2d-glp1-protocol';
+
+screenTest('the notice beside Start: the day’s count with its reset time and what comes after, said once on the page', async ({ page }) => {
+  test.setTimeout(120_000);
+  const resetAt = Date.UTC(2026, 11, 8, 0, 0);
+  await page.route('**/rate-limit', (route: Route) => route.fulfill({
+    json: { allowed: true, remaining: 1, limit: 1, resetAt, resetAtISO: new Date(resetAt).toISOString() },
+  }));
+  try {
+    for (const size of [PHONE, WIDE]) {
+      await test.step(`${size.width} px`, async () => {
+        const root = await openReadyAt(page, '/sim', size, 'dark');
+        const { bar, barLines, notice, key } = startParts(root);
+        const count = `${FREE_RUNS_LEFT} They reset at ${await clockTime(page, resetAt)}.`;
+        const shown = page.getByText('free runs left today').filter({ visible: true });
+
+        // Held at the view's foot: the notice beside Start is the count with its reset time, then what comes after.
+        await expect(bar).toHaveAttribute('data-stuck', 'true');
+        await expect(barLines.locator('p')).toHaveText([count, AFTER_NO_SAVED_RUN]);
+        // In the bar beside Start, or just over it on a phone.
+        const [lines, held] = await Promise.all([box(barLines), box(bar)]);
+        expect(lines.y + lines.height).toBeLessThanOrEqual(held.y + held.height + 1);
+        expect(lines.y + lines.height).toBeGreaterThanOrEqual(held.y - 1);
+        await expect(key).toBeVisible();
+        await expect(shown, 'the count shows once on the page').toHaveCount(1);
+        await expect(notice).toBeHidden();
+
+        // Resting in its place: the notice beside Start holds the same lines, and the count still shows once.
+        await scrollToBandPlace(root);
+        await expect(bar).toHaveAttribute('data-stuck', 'false');
+        await expect(barLines).toHaveCount(0);
+        await expect(notice.getByTestId('notice-count')).toHaveText(count);
+        await expect(notice.getByTestId('notice-after')).toHaveText(AFTER_NO_SAVED_RUN);
+        await expect(notice.locator('p')).toHaveCount(2);
+        await expect(shown, 'the count shows once on the page').toHaveCount(1);
+      });
+    }
+  } finally {
+    await page.unroute('**/rate-limit');
+  }
+});
+
+// The bar's own box is the same height held or resting, so nothing after it moves when it comes to rest. With a
+// reset time and a saved run, the whole notice beside Start takes three or four lines: more than the key's row
+// at 768 and 1,440 px.
+screenTest('the Start bar is one height held or resting while the whole notice stands beside Start', async ({ page }) => {
+  test.setTimeout(120_000);
+  const resetAt = Date.UTC(2026, 11, 8, 0, 0);
+  await page.route('**/rate-limit', (route: Route) => route.fulfill({
+    json: { allowed: true, remaining: 1, limit: 1, resetAt, resetAtISO: new Date(resetAt).toISOString() },
+  }));
+  await routeSessions(page, [savedRun('run-own-1')]);
+  try {
+    for (const size of [{ width: 768, height: 1024 }, sizeAt(1100), WIDE]) {
+      await test.step(`${size.width} px`, async () => {
+        const root = await openReadyAt(page, '/sim', size, 'dark');
+        const { bar, barLines, notice } = startParts(root);
+        await expect(bar).toHaveAttribute('data-stuck', 'true');
+        await expect(barLines.locator('p')).toHaveText([`${FREE_RUNS_LEFT} They reset at ${await clockTime(page, resetAt)}.`, AFTER_SAVED_RUN]);
+        const held = (await box(bar)).height;
+
+        await scrollToBandPlace(root);
+        await expect(bar).toHaveAttribute('data-stuck', 'false');
+        await expect(barLines).toHaveCount(0);
+        await expect(notice.getByTestId('notice-after')).toHaveText(AFTER_SAVED_RUN);
+        const resting = (await box(bar)).height;
+        expect(Math.abs(held - resting), `the bar is ${held} px held and ${resting} px resting`).toBeLessThanOrEqual(1);
+        // The room the resting bar keeps is unseen and unread: the count shows once, in the notice in the page.
+        await expect(page.getByText('free runs left today').filter({ visible: true })).toHaveCount(1);
+        await expect(bar.getByText('free runs left today').filter({ visible: true })).toHaveCount(0);
+        await expect(bar.getByRole('status')).toHaveCount(0);
+      });
+    }
+  } finally {
+    await page.unroute('**/rate-limit');
+    await page.unroute('**/sessions');
+  }
+});
+
+screenTest('each of the home page’s seven Run keys opens its scenario with the brief or twin fields filled, and the Run tab’s figures agree with the row', async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize(WIDE);
+  await useLook(page, 'dark');
+  await page.goto('/');
+  await answerConsent(page);
+  const rows = await page.locator('li.lp-scn').evaluateAll((items) => items.map((item) => ({
+    id: item.getAttribute('data-scenario') ?? '',
+    name: item.querySelector('.lp-scn-name')?.textContent ?? '',
+    size: (item.querySelector('.lp-scn-size')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+  })));
+  expect(rows.map((row) => row.id).sort()).toEqual([...BUNDLED.keys()].sort());
+  expect(rows).toHaveLength(7);
+  const config = await (await page.request.get(`${SERVER}/admin-config`)).json() as { demoCaps?: { maxPopulation?: number; maxActiveDepartments?: number; maxTurns?: number } };
+  const day: { turns?: number } = await page.evaluate(async () => (await fetch('/rate-limit', { cache: 'no-store' })).json());
+  const capPeople = config.demoCaps?.maxPopulation ?? Infinity;
+  const capDepartments = config.demoCaps?.maxActiveDepartments ?? Infinity;
+  const capTurns = Math.min(config.demoCaps?.maxTurns ?? Infinity, day.turns ?? Infinity);
+
+  for (const row of rows) {
+    await test.step(row.name, async () => {
+      const bundled = BUNDLED.get(row.id)!;
+      await page.goto('/');
+      // The row's key, which names its scenario. Its parts are flex items, so its accessible name reads
+      // "Run this scenario : <name>", with a space before the colon.
+      const key = page.locator(`li.lp-scn[data-scenario="${row.id}"] a.lp-scn-run`);
+      await expect(key).toHaveText(`Run this scenario: ${row.name}`);
+      await expect(key).toHaveAccessibleName(new RegExp(`^Run this scenario\\s*:\\s*${row.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+      await key.click();
+
+      // The row's people and turns, which are the scenario file's own.
+      const stated = /^(\d+) (.+) · (\d+) turns?$/.exec(row.size);
+      expect(stated, `the row states its people and turns: ${row.size}`).not.toBeNull();
+      const people = Number(stated![1]);
+      const noun = stated![2];
+      const turns = Number(stated![3]);
+      expect(turns, `${row.name}: the row's turns are the scenario's own`).toBe(bundled.turns);
+
+      if (row.id === TWIN_SCENARIO) {
+        // The Digital twin side, with this scenario's example chosen and its subject and intervention filled.
+        const example = page.getByRole('button', { name: 'Patient · treatment', exact: true });
+        await expect(example).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.getByTestId('twin-example-blurb')).toContainText(bundled.name);
+        const subject = page.getByRole('group', { name: 'Subject', exact: true });
+        const intervention = page.getByRole('group', { name: 'Intervention', exact: true });
+        await expect(subject.getByRole('textbox', { name: 'ID', exact: true })).toHaveValue('patient-maria-2026');
+        await expect(subject.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Maria Chen');
+        await expect(intervention.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('12-week semaglutide + lifestyle protocol');
+        await expect(intervention.getByRole('textbox', { name: 'Description', exact: true })).not.toHaveValue('');
+        await expect(page.getByRole('button', { name: 'Run digital twin', exact: true })).toBeEnabled();
+        // The twin runs fewer turns than the row names: one line under the example says how many of them, in the row's words.
+        expect(people, `${row.name}: the row's people are the scenario's own`).toBe(bundled.people);
+        const runs = await page.getByText(/^\d+ turns? · seed /).textContent();
+        const twinTurns = Number(/^(\d+)/.exec(runs ?? '')?.[1]);
+        expect(twinTurns, `the twin states the turns it runs: ${runs}`).toBeGreaterThan(0);
+        const twinCap = page.getByTestId('twin-example-cap');
+        if (twinTurns < turns) {
+          await expect(twinCap).toHaveText(`The demo runs ${people} ${noun} for ${twinTurns} of ${turns} turns.`);
+          await expect(twinCap).toBeVisible();
+        } else {
+          await expect(twinCap).toHaveCount(0);
+        }
+        // Applied once: the parameter leaves the address, so a reload keeps the visitor's edits.
+        await expect.poll(() => new URL(page.url()).searchParams.get('twin')).toBeNull();
+        expect(new URL(page.url()).searchParams.get('make')).toBe('twin');
+        return;
+      }
+
+      // The Run tab on this scenario: its name heads the page and the brief holds its premise.
+      const root = page.locator(FIRST_SCREEN);
+      await expect(root.getByRole('heading', { level: 1, name: bundled.name, exact: true })).toBeVisible();
+      const { field } = briefParts(root);
+      await expect(field).toHaveValue(bundled.tagline);
+      await expect(field).toHaveAttribute('data-shows', 'scenario');
+
+      // The facts line states the row's own people and turns; where the demo runs fewer, one line says so.
+      const figures = root.getByTestId('scenario-figures');
+      await expect(figures).toContainText(`${people} ${people === 1 ? 'person' : 'people'}`);
+      await expect(figures).toContainText(`${bundled.departments} departments`);
+      await expect(figures).toContainText(`${turns} ${turns === 1 ? 'turn' : 'turns'}`);
+      const runPeople = Math.min(people, capPeople);
+      const runDepartments = Math.min(bundled.departments, capDepartments);
+      const runTurns = Math.min(turns, capTurns);
+      const cap = root.getByTestId('scenario-demo-cap');
+      if (runPeople < people || runDepartments < bundled.departments || runTurns < turns) {
+        const who = runPeople < people ? `${runPeople} of ${people} ${noun}` : `${people} ${noun}`;
+        const among = runDepartments < bundled.departments ? ` and ${runDepartments} of ${bundled.departments} departments` : '';
+        const length = runTurns < turns ? `${runTurns} of ${turns} turns` : `${turns} turns`;
+        await expect(cap).toHaveText(`The demo runs ${who}${among} for ${length}.`);
+      } else {
+        await expect(cap).toHaveCount(0);
+      }
+      // The sentences say the turns the run plays.
+      await expect(root.getByTestId('scenario-sentences')).toContainText(`play for ${runTurns} turns`);
+    });
   }
 });
 
@@ -5980,6 +6242,7 @@ screenTest('feature 10: a settings read that failed is asked again', async ({ pa
     await expect(notice).not.toContainText(SERVER_NOTICE);
     await expect(key).toHaveAccessibleName(START_FREE);
     await expect(root.getByTestId('scenario-figures')).toHaveText(FREE_FIGURES);
+    await expect(root.getByTestId('scenario-demo-cap')).toHaveText(FREE_CAP);
     await expect(sizeParts(root).part.getByTestId('run-size-settings')).toHaveCount(0);
   } finally {
     await page.unroute('**/admin-config');

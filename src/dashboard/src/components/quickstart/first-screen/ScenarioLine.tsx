@@ -3,7 +3,12 @@
  * holds the scenario's name, the page's one h1,
  * with the scenario's prompt under it; the sentences that say what the runs
  * share and what differs, what Start does and what ends the run; and one
- * line of the run's own figures as the run will use them.
+ * line of the run's figures. On the host's keys the figures are the
+ * scenario's own, as the home page's row and its brief state them, and
+ * where the hosted demo runs fewer people, departments or turns one line
+ * under them says so ("The demo runs 30 of 100 colonists and 3 of 5
+ * departments for 6 turns."). On the visitor's key or a self-hosted server
+ * they are the figures the run will use.
  *
  * Until GET /scenario has answered, and the server has said whose keys a
  * free run uses, the block draws shapes of its final size, so the page never
@@ -29,6 +34,7 @@ import {
   figureParts,
   figuresSpoken,
   payer,
+  scenarioFigures,
   readLaunchSettings,
   safeLocalStorage,
   type RunFigures,
@@ -36,6 +42,10 @@ import {
 import { useOnline } from './useOnline';
 import { noFreeRunLeft, useServerFacts } from './useServerFacts';
 import {
+  DEMO_RUNS_WHOLE,
+  OWN_KEY_RUNS,
+  SERVER_KEYS_RUNS,
+  demoCapLine,
   scenarioError,
   scenarioOffline,
   scenarioSentences,
@@ -44,8 +54,11 @@ import {
 } from './words';
 import styles from './ScenarioLine.module.scss';
 
-/** The figures the loading shapes are drawn over: a free run's, about as long as any run's. */
-const LOADING_FIGURES: RunFigures = { people: 30, departments: 3, turns: 6, events: 2 };
+/** The figures the loading shapes are drawn over: a scenario's own, about as long as any run's. */
+const LOADING_FIGURES: RunFigures = { people: 100, departments: 5, turns: 6, events: 2 };
+
+/** The demo's line the loading shapes are drawn over, about as long as any scenario's. */
+const LOADING_CAP = 'The demo runs 30 of 100 colonists and 3 of 5 departments for 6 turns.';
 
 /** The figures as a grid of cells on a phone and one line from the tablet up, read as one sentence. */
 function Figures({ figures, loading }: { figures: RunFigures; loading: boolean }) {
@@ -98,7 +111,7 @@ export function ScenarioLine({ size = 2, locked = false, onWrite, onLoaded, onCh
   const figuresKnown = who === 'own' || typeof facts.adminConfig.hostedDemo === 'boolean';
 
   const guide = (
-    <ol className={styles.steps} aria-label="How to run a scenario">
+    <ol className={styles.steps} aria-label="How to run a scenario" data-text="body">
       <li>Pick a scenario above, or write your own and press Compile.</li>
       <li>Choose who leads.</li>
       <li>Press Start, watch the run on Watch, and read the Report.</li>
@@ -153,6 +166,10 @@ export function ScenarioLine({ size = 2, locked = false, onWrite, onLoaded, onCh
             </span>
           </p>
           <Figures figures={LOADING_FIGURES} loading />
+          {/* The line under the figures holds its room for every payer, so nothing moves when the words come. */}
+          <p className={styles.cap} aria-hidden="true" data-testid="scenario-demo-cap-shape">
+            <span className={styles.shape} data-shape>{LOADING_CAP}</span>
+          </p>
         </div>
       </section>
     );
@@ -160,12 +177,23 @@ export function ScenarioLine({ size = 2, locked = false, onWrite, onLoaded, onCh
 
   const turns = effectiveTurns(facts, scenario, settings, who);
   const atLimit = who === 'host' && noFreeRunLeft(facts);
-  const figures: RunFigures = {
+  const runs: RunFigures = {
     people: effectivePeople(facts, scenario, who),
     departments: effectiveDepartments(facts, scenario, who),
     turns,
     events: eventsPerTurn(scenario),
   };
+  // On the host's keys the line states the scenario's own figures, and the demo's caps are said once under it.
+  const own = scenarioFigures(scenario);
+  const figures = who === 'host' ? own : runs;
+  const capped = who === 'host'
+    ? demoCapLine({
+      noun: scenario.labels.populationNoun || 'people',
+      people: { run: runs.people, own: own.people },
+      departments: runs.departments !== undefined && own.departments !== undefined ? { run: runs.departments, own: own.departments } : undefined,
+      turns: { run: runs.turns, own: own.turns },
+    })
+    : null;
   return (
     <section className={styles.line} data-testid="scenario-line">
       <div className={styles.title}>
@@ -177,6 +205,11 @@ export function ScenarioLine({ size = 2, locked = false, onWrite, onLoaded, onCh
           {scenarioSentences({ n: size, turns, atLimit })}
         </p>
         {figuresKnown && <Figures figures={figures} loading={false} />}
+        {figuresKnown && (
+          <p className={styles.cap} data-text="body" data-testid="scenario-demo-cap">
+            {who === 'host' ? (capped ?? DEMO_RUNS_WHOLE) : who === 'own' ? OWN_KEY_RUNS : SERVER_KEYS_RUNS}
+          </p>
+        )}
       </div>
     </section>
   );

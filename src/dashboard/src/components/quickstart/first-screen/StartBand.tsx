@@ -33,9 +33,15 @@
  *
  * The key's bar stays at the bottom edge of the view while its place in
  * the page is below the visible area, above the consent bar when that
- * shows, with the notice's first sentence beside it (the day's count, or
- * whose keys the run uses); once its place is reached it rests there. The bar's height is the same held or resting, so
- * the two never trade places back and forth.
+ * shows. On the host's keys it carries the whole notice beside Start while
+ * held (the day's count with its reset time, then what comes after), and
+ * the notice in the page keeps its room unseen, so the count shows once; on
+ * the visitor's key or a self-hosted server it carries the notice's first
+ * sentence (whose keys the run uses). Once its place is reached it rests
+ * there, beside the notice in the page; from the tablet width the resting
+ * bar keeps the room those lines took, unseen, so the bar is the same
+ * height held or resting and nothing after it moves. Neither state moves
+ * the bar's place, so the two never trade places back and forth.
  *
  * @module paracosm/dashboard/quickstart/first-screen/StartBand
  */
@@ -339,8 +345,8 @@ function ReplayKey({ choice }: { choice: { kind: 'own' | 'team'; row: SessionRow
   );
 }
 
-/** The host's count sentence, with the reset time in the full notice. */
-function hostCountLine(rateLimit: RateLimitState, includeReset = false): string {
+/** The host's count sentence, with the reset time when the server gave one. */
+function hostCountLine(rateLimit: RateLimitState): string {
   const { status, answer } = rateLimit;
   if (status === 'loading') return NOTICE_COUNT_LOADING;
   if (status === 'unlimited') return NOTICE_COUNT_UNLIMITED;
@@ -348,32 +354,52 @@ function hostCountLine(rateLimit: RateLimitState, includeReset = false): string 
   return noticeCount({
     remaining: answer.remaining,
     limit: answer.limit,
-    resetTime: includeReset ? formatResetTime(answer.resetAt) || undefined : undefined,
+    resetTime: formatResetTime(answer.resetAt) || undefined,
   });
 }
 
 /**
- * The notice in the page. On the host's keys: the day's count with its reset
- * time, then what comes after when there is a limit or the count is unread.
- * On the visitor's key or a self-hosted server: whose keys the run uses, and
- * the estimate where one is owed.
+ * The notice on the host's keys, as its lines: the day's count with its
+ * reset time when the server gave one, then what comes after the limit when
+ * there is a limit or the count is unread.
  */
-function StartNotice({ who, launch, facts, keyProvider }: {
+function hostNoticeLines(facts: ServerFacts): { count: string; after: string | null } {
+  const { rateLimit, sessions } = facts;
+  return {
+    count: hostCountLine(rateLimit),
+    after: rateLimit.status === 'ready' || rateLimit.status === 'error' ? noticeAfter(sessions.rows.length > 0) : null,
+  };
+}
+
+/**
+ * The notice in the page. On the host's keys: the day's count with its reset
+ * time, then what comes after when there is a limit or the count is unread;
+ * while the bar is held and carries the same lines beside Start, it keeps its
+ * room unseen, so the count shows once. On the visitor's key or a
+ * self-hosted server: whose keys the run uses, and the estimate where one is
+ * owed.
+ */
+function StartNotice({ who, launch, facts, keyProvider, inBar = false }: {
   who: Payer;
   launch: EffectiveLaunch;
   facts: ServerFacts;
   keyProvider?: string;
+  /** True while the held bar carries the host's notice beside Start. */
+  inBar?: boolean;
 }) {
   const paragraph = (testId: string, words: string, status = false) => (
     <p className={styles.sentence} data-text="body" data-testid={testId} role={status ? 'status' : undefined}>{words}</p>
   );
   if (who === 'host') {
-    const { rateLimit, sessions } = facts;
+    const { count, after } = hostNoticeLines(facts);
     return (
-      <div className={styles.notice} data-testid="start-notice">
-        {paragraph('notice-count', hostCountLine(rateLimit, true), true)}
-        {(rateLimit.status === 'ready' || rateLimit.status === 'error')
-          && paragraph('notice-after', noticeAfter(sessions.rows.length > 0))}
+      <div
+        className={inBar ? `${styles.notice} ${styles.noticeInBar}` : styles.notice}
+        data-testid="start-notice"
+        data-in-bar={inBar ? 'true' : undefined}
+      >
+        {paragraph('notice-count', count, true)}
+        {after && paragraph('notice-after', after)}
       </div>
     );
   }
@@ -711,9 +737,14 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
     />
   );
   const keyProvider = who === 'own' ? keyProviderName(settings) : undefined;
-  // The held bar's one line: the day's count on the host's keys, as far as it is known, or whose keys the run uses.
-  const firstSentence = !launch ? null : who === 'host' ? hostCountLine(rateLimit) : who === 'own' ? ownKeyPays(keyProvider) : NOTICE_SERVER;
-  const notice = launch ? <StartNotice who={who} launch={launch} facts={facts} keyProvider={keyProvider} /> : null;
+  // The held bar's lines: on the host's keys the whole notice (the day's count with its reset time, then what
+  // comes after), or whose keys the run uses.
+  const hostLines = launch && who === 'host' ? hostNoticeLines(facts) : null;
+  const barLines: string[] | null = !launch
+    ? null
+    : hostLines
+      ? [hostLines.count, ...(hostLines.after ? [hostLines.after] : [])]
+      : [who === 'own' ? ownKeyPays(keyProvider) : NOTICE_SERVER];
 
   // What is wrong, said in the bar above the key: the page is offline, or the run did not start.
   let problem: ReactNode = null;
@@ -764,21 +795,39 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
     )
     : null;
 
-  // Held, the bar carries the notice's first sentence, so the day's count or whose keys the run uses is beside Start before any scroll.
-  const heldLines = held && firstSentence && !problem
-    ? (
-      <div
-        ref={lines}
-        className={layout === 'phone' || layout === 'narrow' ? `${styles.lines} ${styles.over}` : styles.lines}
-        data-testid="start-bar-lines"
-      >
-        <p>{firstSentence}</p>
-      </div>
-    )
-    : null;
   const lineInBar = layout === 'narrow' || layout === 'desktop' || layout === 'wide';
   const noticeAfterBar = layout === 'desktop' || layout === 'wide';
   const linesOver = layout === 'phone' || layout === 'narrow';
+  const barWords = barLines && !problem ? barLines : null;
+
+  // Held, the bar carries the notice beside Start before any scroll: on the host's keys the whole notice, otherwise whose keys the run uses.
+  const heldLines = held && barWords
+    ? (
+      <div
+        ref={lines}
+        className={linesOver ? `${styles.lines} ${styles.over}` : styles.lines}
+        data-testid="start-bar-lines"
+      >
+        {barWords.map((line, i) => (
+          <p key={i} data-testid={hostLines ? (i === 0 ? 'bar-count' : 'bar-after') : undefined} role={hostLines && i === 0 ? 'status' : undefined}>{line}</p>
+        ))}
+      </div>
+    )
+    : null;
+  // Resting, a bar whose lines stand in its row keeps their room unseen and unread, so the bar is one height held
+  // or resting and nothing after it moves when it comes to rest.
+  const restingRoom = !held && barWords && !linesOver
+    ? (
+      <div className={`${styles.lines} ${styles.room}`} aria-hidden="true" data-testid="start-bar-room">
+        {barWords.map((line, i) => <p key={i}>{line}</p>)}
+      </div>
+    )
+    : null;
+  const besideKey = heldLines ?? restingRoom;
+  // While the held bar carries the host's notice, the notice in the page keeps its room unseen: the count shows once.
+  const notice = launch
+    ? <StartNotice who={who} launch={launch} facts={facts} keyProvider={keyProvider} inBar={heldLines !== null && hostLines !== null} />
+    : null;
 
   return (
     <div className={styles.band} data-testid="start-band" data-state={state} data-layout={layout}>
@@ -800,11 +849,11 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
           {layout === 'desktop' && (
             <div className={styles.beside}>
               {runLine}
-              {heldLines}
+              {besideKey}
             </div>
           )}
           {layout === 'wide' && runLine}
-          {(layout === 'tablet' || layout === 'wide') && <div className={styles.side}>{heldLines}</div>}
+          {(layout === 'tablet' || layout === 'wide') && <div className={styles.side}>{besideKey}</div>}
         </div>
       </div>
       {noticeAfterBar && notice}

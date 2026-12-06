@@ -18,6 +18,11 @@
  * that tab's draft in this browser tab, so a reload or Back keeps them, and
  * it tells the tab row whether it holds a draft and when a launch is pending.
  *
+ * An address that names a twin scenario (`twin=t2d-glp1-protocol`, the home
+ * page's Run key for T2D + GLP-1 Care) opens the card with that scenario's
+ * example chosen and its fields filled, in place of any kept draft; the
+ * parameter then leaves the address, so a reload keeps the visitor's edits.
+ *
  * Who pays for a run is that run's own: the card reads it from the provider
  * keys its request posts, hands it to the parent with the run's key as the
  * request goes out, and hands on the run key the answer names, so the
@@ -35,6 +40,7 @@ import { emitLaunched } from '../../scenario-sync';
 import { readTabKeyOverrides } from '../../hooks/useLastLaunchConfig';
 import { sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
 import { twinLaunch, type TwinLaunch } from '../quickstart/first-screen/effectiveLaunch';
+import { demoCapLine } from '../quickstart/first-screen/words';
 import { useServerFactsIfProvided } from '../quickstart/first-screen/useServerFacts';
 
 export interface InterventionDemoCardProps {
@@ -85,6 +91,12 @@ interface InterventionForm {
 interface Preset {
   label: string;
   blurb: string;
+  /**
+   * The bundled scenario this example's subject and intervention come from,
+   * when one does, with its people (and their noun) and its turns as its
+   * file states them, so the card can say how many of its turns a twin runs.
+   */
+  scenario?: { id: string; name: string; people: number; noun: { one: string; many: string }; turns: number };
   subject: SubjectForm;
   intervention: InterventionForm;
   signalsJson: string;
@@ -109,7 +121,10 @@ const EMPTY_INTERVENTION: InterventionForm = {
 const PRESETS: Record<string, Preset> = {
   medical: {
     label: 'Patient · treatment',
-    blurb: 'Type 2 diabetes patient on a 12-week semaglutide + lifestyle protocol.',
+    blurb: 'T2D + GLP-1 Care: a type 2 diabetes patient on a 12-week semaglutide and lifestyle protocol.',
+    // As scenarios/t2d-glp1-protocol.json states them (setup.defaultPopulation, labels.populationNoun,
+    // setup.defaultTurns) and its home page row repeats them; the first screen's end-to-end test holds all three together.
+    scenario: { id: 't2d-glp1-protocol', name: 'T2D + GLP-1 Care', people: 1, noun: { one: 'patient', many: 'patients' }, turns: 6 },
     subject: {
       id: 'patient-maria-2026',
       name: 'Maria Chen',
@@ -206,6 +221,41 @@ const PRESETS: Record<string, Preset> = {
   },
 };
 
+/** The address parameter that names a twin scenario to open the card on. */
+const TWIN_SCENARIO_PARAM = 'twin';
+
+/** The turns a twin run takes: the request asks for them, and the card says them. */
+const TWIN_TURNS = 2;
+
+/**
+ * The line under an example drawn from a bundled scenario, where the twin
+ * runs fewer turns than the scenario names: "The demo runs 1 patient for 2
+ * of 6 turns." Null for an example of no scenario, or one the twin runs whole.
+ */
+function exampleCapLine(preset: Preset): string | null {
+  const scenario = preset.scenario;
+  if (!scenario) return null;
+  return demoCapLine({
+    noun: scenario.noun.many,
+    one: scenario.noun.one,
+    people: { run: scenario.people, own: scenario.people },
+    turns: { run: Math.min(TWIN_TURNS, scenario.turns), own: scenario.turns },
+  });
+}
+
+/** The example an address names through its twin scenario, or null when it names none the card holds. */
+function presetFromAddress(): string | null {
+  if (typeof window === 'undefined') return null;
+  let named: string | null = null;
+  try {
+    named = new URL(window.location.href).searchParams.get(TWIN_SCENARIO_PARAM);
+  } catch {
+    return null;
+  }
+  if (!named) return null;
+  return Object.entries(PRESETS).find(([, preset]) => preset.scenario?.id === named)?.[0] ?? null;
+}
+
 /** The card's fields as this tab keeps them. */
 interface TwinDraft {
   subject: SubjectForm;
@@ -278,7 +328,13 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
   const facts = useServerFactsIfProvided();
   const factsNow = useRef(facts);
   factsNow.current = facts;
-  const [kept] = useState(readTwinDraft);
+  // A twin scenario the address names fills the card with its example, in place of a kept draft.
+  const [kept] = useState<TwinDraft | null>(() => {
+    const named = presetFromAddress();
+    if (!named) return readTwinDraft();
+    const p = PRESETS[named];
+    return { subject: p.subject, intervention: p.intervention, signalsJson: p.signalsJson, activePreset: named };
+  });
   const [subject, setSubject] = useState<SubjectForm>(kept?.subject ?? EMPTY_SUBJECT);
   const [intervention, setIntervention] = useState<InterventionForm>(kept?.intervention ?? EMPTY_INTERVENTION);
   const [signalsJson, setSignalsJson] = useState<string>(kept?.signalsJson ?? EMPTY_SIGNALS);
@@ -300,6 +356,18 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
     writeDraft('twin', empty ? '' : JSON.stringify(draft));
     onDraft?.(!empty);
   }, [subject, intervention, signalsJson, activePreset, onDraft]);
+
+  // The scenario the address named is applied once: the parameter leaves the address, so a reload keeps the visitor's edits.
+  useEffect(() => {
+    try {
+      const url = new URL(window.location.href);
+      if (!url.searchParams.has(TWIN_SCENARIO_PARAM)) return;
+      url.searchParams.delete(TWIN_SCENARIO_PARAM);
+      window.history.replaceState(window.history.state, '', url.toString());
+    } catch {
+      // An address that cannot be rewritten keeps the parameter.
+    }
+  }, []);
 
   const loadPreset = (key: string) => {
     const p = PRESETS[key];
@@ -394,7 +462,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
           subject: subjectPayload,
           intervention: interventionPayload,
           runKey,
-          options: { maxTurns: 2, seed: 11, costPreset: 'economy' },
+          options: { maxTurns: TWIN_TURNS, seed: 11, costPreset: 'economy' },
           // The visitor's own provider key from Settings: the run is on it.
           ...providerKeys,
         }),
@@ -425,6 +493,9 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
     }
   };
 
+  // What the twin runs of the example's scenario, said once under the example.
+  const activeCap = activePreset ? exampleCapLine(PRESETS[activePreset]) : null;
+
   return (
     <div className={styles.card}>
       <div className={styles.heading}>
@@ -447,6 +518,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
               key={key}
               type="button"
               onClick={() => loadPreset(key)}
+              aria-pressed={activePreset === key}
               className={`${styles.presetButton} ${activePreset === key ? styles.presetButtonActive : ''}`}
               disabled={running}
             >
@@ -456,7 +528,10 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
         </OneRowScroller>
       </div>
       {activePreset && (
-        <p className={styles.presetBlurb}>{PRESETS[activePreset].blurb}</p>
+        <p className={styles.presetBlurb} data-testid="twin-example-blurb">{PRESETS[activePreset].blurb}</p>
+      )}
+      {activeCap && (
+        <p className={styles.presetCap} data-testid="twin-example-cap">{activeCap}</p>
       )}
 
       <div className={styles.formGrid}>
@@ -613,11 +688,11 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
         {running ? (
           <span className={styles.timer} role="status" aria-live="polite">
             <span className={styles.spinner} aria-hidden="true" />
-            {elapsedSec}s elapsed · 2 turns × LLM decisions, typically 40-90s
+            {elapsedSec}s elapsed · {TWIN_TURNS} turns × LLM decisions, typically 40-90s
           </span>
         ) : (
           <span className={styles.helper} role={runError || transportNotice ? 'alert' : undefined}>
-            {runError ?? transportNotice ?? '2 turns · seed 11 · economy preset'}
+            {runError ?? transportNotice ?? `${TWIN_TURNS} turns · seed 11 · economy preset`}
           </span>
         )}
       </div>
