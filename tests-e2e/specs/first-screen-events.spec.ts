@@ -239,7 +239,7 @@ test('pair, help and frame count each changed selection once', async ({ browser 
   }
 });
 
-test('Enter on Studio in the phone Menu records one tab change', async ({ browser }) => {
+test('Enter on Reports in the phone Menu records one tab change', async ({ browser }) => {
   const { context, page, assertEvents } = await open(browser, SERVERS.demo, { viewport: { width: 390, height: 844 } });
   try {
     await page.goto('/sim');
@@ -248,9 +248,10 @@ test('Enter on Studio in the phone Menu records one tab change', async ({ browse
     const menuKey = moreKey(page);
     await expect(menuKey).toHaveAccessibleName('Menu');
     await menuKey.press('Enter');
-    await page.getByRole('menu', { name: 'Sections', exact: true }).getByRole('menuitem', { name: /^Studio / }).press('Enter');
-    await expect(page).toHaveURL(url => url.searchParams.get('tab') === 'studio');
-    await assertEvents([view('direct'), tab('studio')]);
+    // Reports lives in the menu at every width, so the phone's menu always holds it.
+    await page.getByRole('menu', { name: 'Sections', exact: true }).getByRole('menuitem', { name: /^Reports / }).press('Enter');
+    await expect(page).toHaveURL(url => url.searchParams.get('tab') === 'reports');
+    await assertEvents([view('direct'), tab('reports')]);
   } finally {
     await context.close();
   }
