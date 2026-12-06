@@ -1861,6 +1861,8 @@ html.light { color-scheme: light; }
    label needs, so a colony's people take as little height as they can. */
 .lp-grid-row { display: grid; grid-template-columns: 2.6em minmax(0, 1fr); align-items: center; gap: 6px; line-height: 17px; }
 .lp-dept { color: var(--lp-quiet); }
+/* More specific than the figures' font rule, which sets a line of 1.4. */
+.lp-grid-row .lp-dept { line-height: 17px; }
 .lp-cells { display: flex; flex-wrap: wrap; gap: 3px; }
 .lp-cell {
   width: 12px;
