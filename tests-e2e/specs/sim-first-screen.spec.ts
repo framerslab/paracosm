@@ -4759,6 +4759,36 @@ screenTest('a scenario switch keeps Undo and the landing URL when storage refuse
   await expect(field).toHaveValue(DRAFT);
 });
 
+screenTest('Back to another landing prompt starts its own brief when storage refuses the prompt marker', async ({ page }) => {
+  const first = 'A coastal town prepares for its first winter without a ferry.';
+  const second = 'Two rail crews plan how to reopen a mountain pass after a storm.';
+  const address = (prompt: string) => '/sim?prompt=' + encodeURIComponent(prompt);
+  await page.addInitScript(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (this: Storage, key: string, value: string) {
+      if (this === sessionStorage && key === 'paracosm:builder-draft:simulation:prompt') {
+        throw new DOMException('Storage is full', 'QuotaExceededError');
+      }
+      setItem.call(this, key, value);
+    };
+  });
+  const root = await openReadyAt(page, address(first), WIDE, 'dark');
+  const { field } = briefParts(root);
+  await expect(field).toHaveValue(first);
+
+  await page.goto(address(second));
+  await expect(field).toHaveValue(second);
+  const edited = second + ' The crews share one snowplow.';
+  await field.fill(edited);
+  await page.reload();
+  await expect(field).toHaveValue(edited);
+
+  await page.goBack();
+  await page.reload();
+  expect(new URL(page.url()).searchParams.get('prompt')).toBe(first);
+  await expect(field).toHaveValue(first);
+});
+
 screenTest('choosing a scenario keeps the saved brief when storage refuses its Undo backup', async ({ page }) => {
   await page.addInitScript(() => {
     const setItem = Storage.prototype.setItem;
