@@ -106,12 +106,12 @@ async function ready(page: Page): Promise<void> {
 }
 
 /** The row's keys before More, in order: every one at 1,440 px, fewer on a phone. */
-const ROW_KEYS = ['Run', 'Watch', 'Reports', 'Studio', 'Visualization', 'Chat', 'Library', 'Docs', 'FAQ', 'About'] as const;
+const ROW_KEYS = ['Run', 'Watch', 'Studio', 'Visualization', 'Library', 'Docs', 'About'] as const;
 
 /**
  * The keys the row shows at a width, then More: every key at 1,440 px; Run,
- * Watch and Reports at 390 px; Run and Watch at 320 px, where the mark keeps
- * its place at the row's left end and Reports moves into More.
+ * Watch and Studio at 390 px; Run and Watch at 320 px, where the mark keeps
+ * its place at the row's left end and Studio moves into More.
  */
 function rowAt(width: number): string[] {
   return [...(width >= 1440 ? ROW_KEYS : ROW_KEYS.slice(0, width >= 390 ? 3 : 2)), 'More'];
@@ -164,11 +164,11 @@ for (const viewport of VIEWPORTS) {
           await expect(menu).toBeVisible();
           const names = await menuNames(page);
           // More's groups close the menu; the keys the row does not show stand above them.
-          expect(names.slice(-8)).toEqual(['Settings', 'How it works', 'Features', 'Contact', 'AgentOS', 'Blog', 'GitHub', 'npm']);
+          expect(names.slice(-11)).toEqual(['Reports', 'Chat', 'Settings', 'How it works', 'Features', 'FAQ', 'Contact', 'AgentOS', 'Blog', 'GitHub', 'npm']);
           expect(names.filter(name => ['FAQ', 'About', 'Contact'].includes(name)))
-            .toEqual(viewport.width >= 1440 ? ['Contact'] : ['FAQ', 'About', 'Contact']);
+            .toEqual(viewport.width >= 1440 ? ['FAQ', 'Contact'] : ['About', 'FAQ', 'Contact']);
           expect(await menu.evaluate(el => el.scrollWidth - el.clientWidth), 'the menu does not scroll sideways').toBeLessThanOrEqual(0);
-          // About and FAQ open from their keys where the row shows them, Contact from More's menu.
+          // About opens from its key where the row shows it, FAQ and Contact from More's menu.
           const key = bar.locator(`.sh-keys > a.sh-key[href="${target.path}"]`);
           if (await key.isVisible()) {
             await page.keyboard.press('Escape');

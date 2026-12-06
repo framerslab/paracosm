@@ -66,9 +66,9 @@ const PAGES = [
 ] as const;
 
 /** The pages the row has a key for, which carries the page's mark. */
-const IN_ROW: readonly string[] = ['about', 'faq'];
-/** The page More's menu holds at every width, so More is marked as the page there. */
-const IN_MORE: readonly string[] = ['contact'];
+const IN_ROW: readonly string[] = ['about'];
+/** The pages More's menu holds at every width, so More is marked as the page there. */
+const IN_MORE: readonly string[] = ['faq', 'contact'];
 /** Every page the server writes whole with the one foot, beside the API docs. */
 const FOOT_PATHS = ['/', '/about', '/faq', '/contact', '/privacy', '/terms'] as const;
 
@@ -217,10 +217,10 @@ for (const { path, page: name, title, h1 } of PAGES) {
     const header = between(html, '<header class="sh-bar"', '</header>');
     const row = between(header, '<div class="sh-keys"', '</div>');
     const labels = [...row.matchAll(/<span class="sh-label"[^>]*>([^<]*)<\/span>/g)].map((m) => m[1]);
-    // The row's ten keys, then More, which reads More on every page.
-    assert.deepEqual(labels, ['Run', 'Watch', 'Reports', 'Studio', 'Visualization', 'Chat', 'Library', 'Docs', 'FAQ', 'About', 'More']);
+    // The row's seven keys, then More, which reads More on every page.
+    assert.deepEqual(labels, ['Run', 'Watch', 'Studio', 'Visualization', 'Library', 'Docs', 'About', 'More']);
     assert.doesNotMatch(row, /<button type="button" class="sh-key sh-more"[^>]* aria-label=/);
-    // The open page is marked once: About and FAQ by their keys in the row,
+    // The open page is marked once: About by its key in the row, FAQ and
     // Contact, which the row has no key for, by More. Privacy and Terms are
     // reached from the foot of every page: no key of the row is marked.
     if (IN_ROW.includes(name)) {
