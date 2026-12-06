@@ -9,8 +9,10 @@
  * choice shows its name and the one line its server sends.
  *
  * Choosing a scenario loads it through the server's own switch and a
- * reload, as the page has always loaded one: a typed draft is kept, the Run
- * tab's row names the new scenario, its name takes focus, and nothing runs.
+ * reload, as the page has always loaded one: the Run tab's row names the new
+ * scenario, its name takes focus, and nothing runs. The brief section is told
+ * the choice before the reload, so a typed draft is kept for its Undo while
+ * the brief shows the chosen scenario's own text.
  * A list that did not load, a switch that failed and a choice made offline
  * each say so under the control, beside a Try again key or the broken-link
  * mark, and the scenario on screen is not touched. A server with one
@@ -44,6 +46,7 @@ import {
 import { useScenarioContext } from '../../../App';
 import { markScenarioSwitched } from '../../../scenario-sync';
 import { useMediaQuery } from '../../viz/grid/useMediaQuery';
+import type { LoadedScenario } from '../BriefCompiler';
 import type { CatalogScenario } from '../ScenarioCatalogGrid';
 import { ScenarioDetailDrawer } from '../ScenarioDetailDrawer';
 import { BrokenLinkMark } from './marks';
@@ -297,9 +300,16 @@ export interface ScenarioPickerProps {
   /** True from Start's press until the run opens or fails: the run posted is the scenario on screen, so no other loads. */
   locked?: boolean;
   onWrite?: () => void;
+  /**
+   * Told the scenario on screen as the brief section shows it: its name as
+   * this dropdown shows it, its own text, and whether the picker can open.
+   */
+  onLoaded?: (loaded: LoadedScenario) => void;
+  /** Told the chosen scenario's name once the server has switched to it, before the page loads again. */
+  onChosen?: (name: string) => void;
 }
 
-export function ScenarioPicker({ headingClassName, locked = false, onWrite }: ScenarioPickerProps) {
+export function ScenarioPicker({ headingClassName, locked = false, onWrite, onLoaded, onChosen }: ScenarioPickerProps) {
   const scenario = useScenarioContext();
   const wide = useMediaQuery('(min-width: 600px)');
   const id = useId();
@@ -318,6 +328,10 @@ export function ScenarioPicker({ headingClassName, locked = false, onWrite }: Sc
   const listbox = useRef<HTMLDivElement>(null);
   const readKey = useRef<HTMLButtonElement>(null);
   const restoreReadFocus = useRef(false);
+  const latestOnChosen = useRef(onChosen);
+  useLayoutEffect(() => {
+    latestOnChosen.current = onChosen;
+  }, [onChosen]);
   useLayoutEffect(() => {
     if (!reading && restoreReadFocus.current) {
       restoreReadFocus.current = false;
@@ -424,6 +438,8 @@ export function ScenarioPicker({ headingClassName, locked = false, onWrite }: Sc
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       markScenarioSwitched();
+      // The brief can still be edited while the switch request is pending.
+      latestOnChosen.current?.(nameOf(row));
       try { sessionStorage.setItem(FOCUS_HEADING_KEY, '1'); } catch { /* private mode: the name keeps its place in the order */ }
       window.location.reload();
     } catch {
@@ -487,6 +503,10 @@ export function ScenarioPicker({ headingClassName, locked = false, onWrite }: Sc
   const labels = scenario.labels as unknown as Record<string, unknown>;
   const prompt = scenarioPrompt(labels, onScreen?.seedText);
   const fictionNote = textOf(labels.fictionNote);
+  const loadedText = prompt?.text ?? null;
+  useEffect(() => {
+    onLoaded?.({ name, text: loadedText, canChoose });
+  }, [onLoaded, name, loadedText, canChoose]);
   const mine = onScreen !== undefined && isYours(onScreen);
   const chooses = choices !== 'one';
   const keyName = scenarioKeySpoken(name);

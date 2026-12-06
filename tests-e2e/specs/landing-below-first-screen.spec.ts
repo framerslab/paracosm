@@ -1163,11 +1163,15 @@ test('the closing key and the install field below the first screen send their fi
   const { page, errors, close } = await open(browser, 'dark', {
     base: HOSTED,
     viewport: { width: 1440, height: 1400 },
+    reducedMotion: 'reduce',
     userAgent: agent,
     // The vendors' own scripts answer empty here, as in first-screen-events.spec.ts: the page's load waits on no outside host.
     route: url => /(^|\.)(googletagmanager\.com|google-analytics\.com|clarity\.ms|plausible\.io|analytics\.manic\.agency|posthog\.com)$/.test(url.hostname),
   });
   try {
+    const consent = page.getByRole('region', { name: 'Analytics choices' });
+    await consent.getByRole('button', { name: 'Accept all', exact: true }).click();
+    await expect(consent).toBeHidden();
     // Opening a fold, a tab or a use sends nothing the event contract does not list.
     await section(page, 'how-it-works').locator('summary').first().click();
     await section(page, 'get-started').getByRole('tab', { name: 'CLI' }).click();

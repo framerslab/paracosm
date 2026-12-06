@@ -20,7 +20,7 @@
 import { Fragment, useState } from 'react';
 import { useScenarioContext, useScenarioLoad, useScenarioReady } from '../../../App';
 import { BrokenLinkMark } from './marks';
-import { ScenarioPicker, ScenarioPickerShape } from './ScenarioPicker';
+import { ScenarioPicker, ScenarioPickerShape, type ScenarioPickerProps } from './ScenarioPicker';
 import {
   effectiveDepartments,
   effectivePeople,
@@ -76,9 +76,13 @@ export interface ScenarioLineProps {
   /** True from Start's press until the run opens or fails: the dropdown loads no other scenario. */
   locked?: boolean;
   onWrite?: () => void;
+  /** Told the scenario on screen and its own text, for the brief section: the dropdown's. */
+  onLoaded?: ScenarioPickerProps['onLoaded'];
+  /** Told a chosen scenario's name before the page loads it: the dropdown's. */
+  onChosen?: ScenarioPickerProps['onChosen'];
 }
 
-export function ScenarioLine({ size = 2, locked = false, onWrite }: ScenarioLineProps) {
+export function ScenarioLine({ size = 2, locked = false, onWrite, onLoaded, onChosen }: ScenarioLineProps) {
   const scenario = useScenarioContext();
   const ready = useScenarioReady();
   const { failed, retryNow } = useScenarioLoad();
@@ -165,7 +169,7 @@ export function ScenarioLine({ size = 2, locked = false, onWrite }: ScenarioLine
   return (
     <section className={styles.line} data-testid="scenario-line">
       <div className={styles.title}>
-        <ScenarioPicker headingClassName={styles.heading} locked={locked} onWrite={onWrite} />
+        <ScenarioPicker headingClassName={styles.heading} locked={locked} onWrite={onWrite} onLoaded={onLoaded} onChosen={onChosen} />
       </div>
       <div className={styles.body}>
         {guide}

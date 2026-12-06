@@ -382,7 +382,8 @@ button.prompt {
   min-width: 0;
   margin: 0;
   font-family: var(--sans);
-  font-size: 22px;
+  // The Run page's section heading size.
+  font-size: var(--font-2xl);
   line-height: 1.3;
   font-weight: 600;
   color: var(--text-1);

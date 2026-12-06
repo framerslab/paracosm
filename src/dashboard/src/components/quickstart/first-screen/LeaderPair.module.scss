@@ -113,12 +113,14 @@
 }
 
 // A short capital mark, in the live look's own type, led by the triangle.
+// Scores and Orders, each a sub-heading of the leader's block: the Run
+// page's sub-heading size.
 .mark {
   display: flex;
   align-items: center;
   gap: 8px;
   font-family: var(--mono);
-  font-size: var(--font-read);
+  font-size: var(--font-read-body);
   line-height: 1.4;
   font-weight: 600;
   letter-spacing: 0.12em;

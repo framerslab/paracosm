@@ -55,6 +55,10 @@
  * - One filled key says the run's length and who pays, with the run line
  *   beside it and the notice in the page. It stays at the bottom edge until
  *   its place in the page is reached, above the consent bar when that shows.
+ * - Before a free run the notice is the day's count ("You have 1 of 1 free
+ *   runs left today.") with its reset time, then one line for what comes
+ *   after. The held bar says the count alone, and the AI note stands once
+ *   on the page, above the notice.
  * - One press reads the day's count again, writes the leaders a larger run
  *   needs, posts exactly one /setup and opens Watch; the first screen stays
  *   until then.
@@ -112,7 +116,8 @@
  *   only up and down. It lists the server's scenarios, the bundled ones
  *   first, then the visitor's own under Yours, each with its name and the
  *   one line its server sends. Choosing one loads it with the page's
- *   reload, keeps a typed draft and never runs one. Under the control the
+ *   reload and never runs one: the brief shows its text, and a typed draft
+ *   is kept for Undo. Under the control the
  *   scenario's prompt stands: the brief it was compiled from, else the
  *   premise its file states, three lines on a phone and two at 1,440 px.
  *   A clamped prompt is itself the key that reads it whole, with Read the
@@ -124,6 +129,12 @@
  *   key reads Generate and run; at the day's limit it says so above that
  *   key and asks the server for nothing. A draft of 200 characters or more
  *   holds Start, with a link to the draft and a key that clears it.
+ * - Make or choose a scenario names the loaded scenario, and its brief
+ *   shows that scenario's own text while the visitor has no draft. Write
+ *   your own brings the brief into view with focus. The examples wrap onto
+ *   rows, and the optional input reads Industry or domain.
+ * - One type scale: one size for each heading level, for body text and for
+ *   the figures.
  * - The fictional note stands under the leaders' heading row, the AI note
  *   above Start's notice, and the foot ends the page: the site's links in one
  *   row, Analytics choices and the licence line. No age line on any screen:
@@ -153,6 +164,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { compileScenario } from '../../src/engine/compiler/index.js';
+import { QUICKSTART_TEMPLATES } from '../../src/dashboard/src/components/quickstart/quickstart-templates.js';
 import { test, expect, type Browser, type BrowserContext, type Locator, type Page, type Route, type TestInfo } from '@playwright/test';
 import { openTab } from '../support/frame.js';
 import { FIRST_SCREEN, axeFindings, measureReadability, rowsOnOneRow } from '../support/first-screen-measure.js';
@@ -225,7 +237,7 @@ function screenTest(
   });
 }
 
-/** Sets the look the next page load opens in: the last look set wins, since init scripts run in the order they were added. */
+/** Sets the look before the app draws. */
 async function useLook(page: Page, look: Look): Promise<void> {
   await page.addInitScript((l) => { window.localStorage.setItem('paracosm-theme', l); }, look);
 }
@@ -1574,10 +1586,13 @@ const cohortCaption = (n: number) => `All ${n} colonies start with the same 100 
 
 const START_FREE = 'Start Mars Genesis: 6 turns, about 3 and a half minutes';
 const FREE_SECOND_LINE = '6 turns, about 3½ minutes';
-const FREE_RUN = 'This run is free: we pay for it.';
-const hostRunNotice = (turns = 6) => `${FREE_RUN} It runs on OpenAI (gpt-5.4-mini, gpt-5.4-nano) for ${turns} turns.`;
-const AI_AGENTS = 'The leaders are AI agents.';
-const AFTER_NO_SAVED_RUN = 'After that, add your own API key in Settings to run again today. Your provider bills you for those runs.';
+/** The count the notice opens with on the host's keys, which the held Start bar says too. */
+const freeRuns = (remaining: number, limit: number) => `You have ${remaining} of ${limit} free runs left today.`;
+const FREE_RUNS_LEFT = freeRuns(1, 1);
+const AFTER_NO_SAVED_RUN = 'After that, add your own API key in Settings.';
+const AFTER_SAVED_RUN = 'After that, replay a saved run for free, or add your own API key in Settings.';
+/** Words the notice before a free run no longer says. */
+const NOTICE_WORDS_GONE = ['This run is free', 'we pay for it', 'It runs on', 'internet address', 'shared by everyone', 'uses one', 'The leaders are AI agents', 'bills you'];
 const OWN_KEY_NOTICE = 'This run uses your OpenAI API key, and your provider bills you. Runs on your key skip the daily limit and do not use your free runs. They are not held to this demo’s size, so they can be larger than the free run.';
 const SERVER_NOTICE = 'This run uses this server’s API keys.';
 const CHECKING = 'Checking your free runs…';
@@ -1985,19 +2000,21 @@ screenTest('feature 10: Start on a free run', async ({ page }) => {
         if (size.width < 600) expect((await box(key)).width).toBeGreaterThanOrEqual((await box(root)).width - 1);
         else expect((await box(key)).width).toBeGreaterThanOrEqual(320);
 
-        // The notice: who pays, the day's count with its reset time, and what comes after.
+        // The notice: the day's count with its reset time, then one line for what comes after. It says
+        // neither who pays nor what the leaders are.
         await scrollToBandPlace(root);
         const count = await dayCount(page);
         expect(count.limit).toBe(1);
         expect(count.remaining).toBe(1);
         const ink = await tokenColour(page, '--text-1');
-        const pays = notice.getByTestId('notice-pays');
-        await expect(pays).toHaveText(hostRunNotice());
-        expect(await styleOf(pays)).toMatchObject({ size: 18, colour: ink });
+        await expect(notice.getByTestId('notice-pays')).toHaveCount(0);
         const counted = notice.getByTestId('notice-count');
-        await expect(counted).toHaveText(`Free runs left today on your internet address: 1 of 1, shared by everyone using it. They reset at ${await clockTime(page, count.resetAt)}. A new run or a fork uses one.`);
+        await expect(counted).toHaveText(`${FREE_RUNS_LEFT} They reset at ${await clockTime(page, count.resetAt)}.`);
+        expect(await styleOf(counted)).toMatchObject({ size: 18, colour: ink });
         await expect(counted).toHaveAttribute('role', 'status');
         await expect(notice.getByTestId('notice-after')).toHaveText(AFTER_NO_SAVED_RUN);
+        await expect(notice.locator('p')).toHaveCount(2);
+        for (const gone of NOTICE_WORDS_GONE) await expect(notice).not.toContainText(gone);
         // No dollar or token figure shows on a free run.
         await expect(root).not.toContainText('USD');
         // Example names are tested separately from the run's usage.
@@ -2014,9 +2031,49 @@ screenTest('feature 10: Start on a free run', async ({ page }) => {
     const root = await openReadyAt(page, '/sim', PHONE, 'dark');
     const { key, notice } = startParts(root);
     await expect(key).toHaveAccessibleName(START_FREE);
-    await expect(notice.getByTestId('notice-count')).toHaveText(`Free runs left today on your internet address: 3 of 3, shared by everyone using it. They reset at ${await clockTime(page, resetAt)}. A new run or a fork uses one.`);
+    await expect(notice.getByTestId('notice-count')).toHaveText(`${freeRuns(3, 3)} They reset at ${await clockTime(page, resetAt)}.`);
     await page.unroute('**/rate-limit');
   });
+
+  await test.step('with a saved run, the line after the count offers its replay', async () => {
+    const resetAt = Date.UTC(2026, 10, 22);
+    await page.route('**/rate-limit', (route: Route) => route.fulfill({ json: { allowed: true, remaining: 2, limit: 3, resetAt } }));
+    await routeSessions(page, [savedRun('run-own-1')]);
+    const root = await openReadyAt(page, '/sim', PHONE, 'light');
+    const { notice } = startParts(root);
+    await scrollToBandPlace(root);
+    await expect(notice.getByTestId('notice-count')).toHaveText(`${freeRuns(2, 3)} They reset at ${await clockTime(page, resetAt)}.`);
+    await expect(notice.getByTestId('notice-after')).toHaveText(AFTER_SAVED_RUN);
+    await expect(notice.locator('p')).toHaveCount(2);
+    await page.unroute('**/rate-limit');
+    await page.unroute('**/sessions');
+  });
+});
+
+screenTest('the hosted Start notice reports a pending count and unlimited free runs', async ({ page }) => {
+  const answer = gate();
+  await page.route('**/rate-limit', async route => {
+    await answer.opened;
+    await route.fulfill({ json: { unlimited: true } });
+  });
+
+  try {
+    const root = await openReadyAt(page, '/sim', PHONE, 'dark');
+    const { bar, barLines, key, notice } = startParts(root);
+    const count = notice.getByTestId('notice-count');
+    await expect(bar).toHaveAttribute('data-stuck', 'true');
+    await expect(key).toBeDisabled();
+    await expect(count).toHaveText("Checking today's free-run count.");
+    await expect(barLines.locator('p')).toHaveText(["Checking today's free-run count."]);
+
+    answer.open();
+    await expect(key).toBeEnabled();
+    await expect(count).toHaveText('You have unlimited free runs.');
+    await expect(barLines.locator('p')).toHaveText(['You have unlimited free runs.']);
+    await expect(notice.getByTestId('notice-after')).toHaveCount(0);
+  } finally {
+    answer.open();
+  }
 });
 
 screenTest('feature 10: one press, three stages, then Watch', async ({ page, context }, info) => {
@@ -2189,7 +2246,7 @@ screenTest('feature 10: own key and self-hosted', async ({ page }) => {
         await expect(notice.getByTestId('notice-pays')).toHaveText(OWN_KEY_NOTICE);
         // A run on the visitor's key counts no free run.
         await expect(notice.getByTestId('notice-count')).toHaveCount(0);
-        await expect(notice).not.toContainText('Free runs left');
+        await expect(notice).not.toContainText('free runs left');
         await expect(root.getByTestId('start-estimate')).toContainText('about 1.30 USD on your key');
         await expect(runLine.getByTestId('run-end')).toHaveText('Verdict');
         expect(await measureReadability(page)).toEqual([]);
@@ -2397,9 +2454,9 @@ screenTest('feature 10: the bar and the band', async ({ page }) => {
     await test.step(`390 by 844 in the ${look} look: stuck, then resting in its place`, async () => {
       const root = await openReadyAt(page, '/sim', PHONE, look);
       const { key, bar, barLines, notice, runLine } = startParts(root);
-      // Before any scroll: the bar at the bottom edge, its two lines over Start.
+      // Before any scroll: the bar at the bottom edge, the day's count over Start and no line about the leaders.
       await expect(bar).toHaveAttribute('data-stuck', 'true');
-      await expect(barLines.locator('p')).toHaveText([FREE_RUN, AI_AGENTS]);
+      await expect(barLines.locator('p')).toHaveText([FREE_RUNS_LEFT]);
       for (const line of await barLines.locator('p').all()) expect((await styleOf(line)).size).toBe(15);
       const quiet = await tokenColour(page, look === 'light' ? '--text-3' : '--text-2');
       expect((await styleOf(barLines.locator('p').first())).colour).toBe(quiet);
@@ -2412,7 +2469,7 @@ screenTest('feature 10: the bar and the band', async ({ page }) => {
       await expect(barLines).not.toHaveAttribute('role', 'status');
       await picture(page, `start-bar-stuck-390-${look}`);
 
-      // A control reached by keyboard is never under the bar, whose two lines are its top.
+      // A control reached by keyboard is never under the bar, whose line is its top.
       const tab = root.getByTestId('leaders').getByRole('tab').first();
       await tab.focus();
       const [focused, over] = await Promise.all([box(tab), box(barLines)]);
@@ -2426,7 +2483,7 @@ screenTest('feature 10: the bar and the band', async ({ page }) => {
       const [resting, said, line] = await Promise.all([box(bar), box(notice), box(runLine)]);
       expect(said.y + said.height).toBeLessThanOrEqual(line.y + 1);
       expect(line.y + line.height).toBeLessThanOrEqual(resting.y + 1);
-      await expect(notice.getByTestId('notice-pays')).toHaveText(hostRunNotice());
+      await expect(notice.getByTestId('notice-count')).toContainText(FREE_RUNS_LEFT);
       await picture(page, `start-bar-resting-390-${look}`);
     });
   }
@@ -2436,7 +2493,7 @@ screenTest('feature 10: the bar and the band', async ({ page }) => {
     const root = await openReadyAt(page, '/sim', small, 'dark');
     const { key, bar, barLines } = startParts(root);
     await expect(bar).toHaveAttribute('data-stuck', 'true');
-    await expect(barLines.locator('p')).toHaveText([FREE_RUN, AI_AGENTS]);
+    await expect(barLines.locator('p')).toHaveText([FREE_RUNS_LEFT]);
     // The key's two lines fit inside it, and the bar is whole in the window.
     const [start, held] = await Promise.all([box(key), box(bar)]);
     for (const line of [key.getByTestId('start-first'), key.getByTestId('start-second')]) {
@@ -2473,11 +2530,11 @@ screenTest('feature 10: the bar and the band', async ({ page }) => {
 
   for (const look of LOOKS) {
     await test.step(`600 in the ${look} look`, async () => {
-      // The bar's two lines over a row of the 320 px key and the run line to Verdict.
+      // The bar's line over a row of the 320 px key and the run line to Verdict.
       const root = await openReadyAt(page, '/sim', sizeAt(600), look);
       const { key, bar, barLines, runLine } = startParts(root);
       await expect(bar).toHaveAttribute('data-stuck', 'true');
-      await expect(barLines.locator('p')).toHaveText([FREE_RUN, AI_AGENTS]);
+      await expect(barLines.locator('p')).toHaveText([FREE_RUNS_LEFT]);
       const [lines, start, line] = await Promise.all([box(barLines), box(key), box(runLine)]);
       expect(Math.abs(start.width - 320)).toBeLessThanOrEqual(1);
       expect(lines.y + lines.height).toBeLessThanOrEqual(start.y + 1);
@@ -2487,7 +2544,7 @@ screenTest('feature 10: the bar and the band', async ({ page }) => {
     });
 
     await test.step(`768 in the ${look} look`, async () => {
-      // One row 72 px high, the key at the left and the two lines at its right.
+      // One row 72 px high, the key at the left and the bar's line at its right.
       const root = await openReadyAt(page, '/sim', { width: 768, height: 1024 }, look);
       const { key, bar, barLines } = startParts(root);
       await expect(bar).toHaveAttribute('data-stuck', 'true');
@@ -2504,12 +2561,12 @@ screenTest('feature 10: the bar and the band', async ({ page }) => {
     await test.step(`1440 by 900 in the ${look} look: the band held at the bottom edge, then in its place`, async () => {
       const root = await openReadyAt(page, '/sim', WIDE, look);
       const { key, bar, barLines, notice, runLine } = startParts(root);
-      // Held: Start with its second line, six marks to Verdict, and the two first sentences.
+      // Held: Start with its second line, six marks to Verdict, and the day's count.
       await expect(bar).toHaveAttribute('data-stuck', 'true');
       await expect(key.getByTestId('start-second')).toHaveText(FREE_SECOND_LINE);
       await expect(runLine.locator('[data-run-mark]')).toHaveCount(6);
       await expect(runLine.getByTestId('run-end')).toHaveText('Verdict');
-      await expect(barLines.locator('p')).toHaveText([FREE_RUN, AI_AGENTS]);
+      await expect(barLines.locator('p')).toHaveText([FREE_RUNS_LEFT]);
       const held = await box(bar);
       expect(held.y + held.height).toBeLessThanOrEqual(await windowHeight() + 1);
       for (const part of [key, runLine, barLines]) {
@@ -2567,7 +2624,7 @@ const SERVER_BUSY = 'The server is busy. Press Start again in a moment.';
 const SLOTS_IN_USE = 'Every run slot on the server is in use. Press Start again in a minute.';
 const DID_NOT_START = 'The run did not start. Press Start again.';
 const SAVED_RUNS_FAILED = 'Your saved runs did not load.';
-const COUNT_UNAVAILABLE = 'Free runs left today: unavailable.';
+const COUNT_UNAVAILABLE = 'Free runs left today could not be read.';
 const START_OWN_KEY = 'Start Mars Genesis: 6 turns, on your own API key';
 
 /** A saved Mars Genesis pair as GET /sessions lists it. */
@@ -3949,6 +4006,15 @@ const NOTE_FICTIONAL = 'Leaders are fictional characters.';
 const NOTE_AI = 'The leaders are AI agents. Everything they say is written by a language model and can be wrong.';
 const NOTE_ADULTS = "Under 18? You need a parent's or guardian's permission to use this. Not for children under 13.";
 const HELD = 'You have a draft brief in Make or choose a scenario. Compile it, or clear it to start Mars Genesis.';
+/** What Make or choose a scenario says of the loaded scenario, under its heading and on the Ready tab, and beside Undo. */
+const loadedShown = (name: string) => `${name} is loaded. The brief shows its text: Start runs it, and an edit makes it your draft.`;
+const loadedWithDraft = (name: string) => `${name} is loaded. The brief holds your draft: Compile it, or clear it to show ${name}’s text.`;
+const readyLoaded = (name: string) => `${name} is the loaded scenario.`;
+const replacedBy = (name: string) => `Replaced your brief with ${name}’s text.`;
+/** The Write tab's optional input: its label, its placeholder and the line under it. */
+const DOMAIN_LABEL = 'Industry or domain (optional)';
+const DOMAIN_PLACEHOLDER = 'Shipping, hospital care, a Mars colony';
+const DOMAIN_HELP = 'The compile adds this to your brief as a hint when it drafts the scenario: its names, departments, metrics and kinds of event.';
 const FOOT = '[data-testid="page-foot"]';
 /** 200 characters and more of a scenario brief, the least the paste form takes. */
 const DRAFT = 'A harbour town of four thousand people loses its ferry for a season. Two councils decide how to ration fuel, whom to send for help, and whether to open the old road through the hills before the storms come back.'.padEnd(220, '.');
@@ -4186,11 +4252,13 @@ screenTest('feature 12: a scenario dropdown at the top of Run, with the scenario
   expect(setups(), 'no run has started').toBe(0);
 });
 
-screenTest('feature 12: choosing a scenario in the dropdown puts it on screen and keeps a draft', async ({ page }) => {
+screenTest('feature 12: choosing a scenario in the dropdown puts it on screen, shows its text in the brief and keeps a draft for Undo', async ({ page }) => {
   test.setTimeout(240_000);
   const setups = countSetups(page);
   const BRIEF = 'A harbour town loses its ferry for a season.';
+  const EDITED_BRIEF = 'The harbour town restores its ferry and revises the winter timetable.';
   const seed = (root: Locator) => root.getByTestId('write-your-own').locator('[data-quickstart-seed]');
+  const undo = (root: Locator) => root.getByTestId('write-your-own').getByRole('button', { name: 'Undo', exact: true });
 
   await test.step('by keyboard at 1440 in the dark look', async () => {
     const root = await openReadyAt(page, '/sim', WIDE, 'dark');
@@ -4218,6 +4286,7 @@ screenTest('feature 12: choosing a scenario in the dropdown puts it on screen an
     await page.keyboard.press('Enter');
     await expect(list).toHaveCount(0);
     await expect(state.getByRole('status')).toHaveText('Loading Lunar Outpost…');
+    await seed(root).fill(EDITED_BRIEF);
     const reloaded = page.waitForEvent('load');
     held.open();
     try {
@@ -4233,7 +4302,13 @@ screenTest('feature 12: choosing a scenario in the dropdown puts it on screen an
     await expect(key).toHaveAccessibleName('Scenario: Lunar Outpost');
     await expect(promptText).toHaveText(LUNAR_WORDS.tagline);
     await expect(root.getByTestId('leaders')).toContainText('Commander Sarah Lindgren');
-    await expect(seed(root)).toHaveValue(BRIEF);
+    // The brief shows Lunar Outpost's own words; the draft it replaced is one Undo away.
+    await expect(seed(root)).toHaveValue(LUNAR_WORDS.tagline);
+    await expect(root.getByTestId('loaded-scenario')).toHaveText(loadedShown('Lunar Outpost'));
+    await expect(root.getByTestId('write-your-own').getByRole('status').filter({ hasText: replacedBy('Lunar Outpost') })).toBeVisible();
+    await undo(root).click();
+    await expect(seed(root)).toHaveValue(EDITED_BRIEF);
+    await expect(undo(root)).toHaveCount(0);
     await expect(part).toHaveAttribute('data-choices', 'many');
     await key.click();
     await expect(option('Lunar Outpost')).toHaveAttribute('aria-selected', 'true');
@@ -4260,7 +4335,10 @@ screenTest('feature 12: choosing a scenario in the dropdown puts it on screen an
     await expect(heading).toBeFocused();
     await expect(select).toHaveValue(MARS);
     await expect(promptText).toHaveText(MARS_WORDS.tagline);
-    await expect(seed(root)).toHaveValue(BRIEF);
+    await expect(seed(root)).toHaveValue(MARS_WORDS.tagline);
+    await expect(root.getByTestId('write-your-own').getByRole('status').filter({ hasText: replacedBy('Mars Genesis') })).toBeVisible();
+    await undo(root).click();
+    await expect(seed(root)).toHaveValue(EDITED_BRIEF);
   });
 
   // With the day's free run used, the dropdown still loads a scenario, and the limit is said for it.
@@ -4546,6 +4624,350 @@ screenTest('feature 12: a long unbroken name, a reopened list’s typing, a chan
   });
 });
 
+/** Make or choose a scenario: the line that names the loaded scenario, the brief, the tabs, the examples and the optional input. */
+const briefParts = (root: Locator) => {
+  const part = root.getByTestId('write-your-own');
+  return {
+    part,
+    loaded: part.getByTestId('loaded-scenario'),
+    field: part.locator('#quickstart-seed-field'),
+    tab: (name: 'Ready' | 'Write' | 'Link' | 'PDF') => part.getByRole('tab', { name, exact: true }),
+    ready: part.getByTestId('ready-loaded'),
+    chooseAnother: part.getByRole('button', { name: 'Choose another scenario', exact: true }),
+    examples: part.getByTestId('brief-examples'),
+    domain: part.getByRole('textbox', { name: DOMAIN_LABEL, exact: true }),
+    domainHelp: part.getByTestId('domain-help'),
+  };
+};
+
+/** The brief field's caret: where its selection starts and ends, and how long its text is. */
+const selectionOf = (field: Locator): Promise<[number, number, number]> =>
+  field.evaluate((el) => {
+    const area = el as HTMLTextAreaElement;
+    return [area.selectionStart, area.selectionEnd, area.value.length];
+  });
+
+/** Use one page per look so a prior look's initialization cannot run again. */
+async function withNewPage(context: BrowserContext, run: (page: Page) => Promise<void>): Promise<void> {
+  const page = await context.newPage();
+  try {
+    await run(page);
+  } finally {
+    await page.close();
+  }
+}
+
+screenTest('Make or choose a scenario: two ready scenarios chosen in turn each fill the brief with their own words and name it, and Start runs them', async ({ page }) => {
+  test.setTimeout(240_000);
+  const setups = countSetups(page);
+  await page.route('**/setup', route => route.fulfill({ status: 503, json: { error: 'busy' } }));
+  const catalog = gate();
+  await page.route('**/scenarios', async route => {
+    await catalog.opened;
+    await route.continue();
+  });
+  const root = await openReadyAt(page, '/sim', WIDE, 'dark');
+  const { loaded, field, tab, ready, chooseAnother } = briefParts(root);
+  const { part: picker, option, list } = pickerParts(root);
+
+  // On load the brief holds Mars Genesis's own words, which are no draft: Start stays active.
+  await expect(field).toHaveValue(MARS_WORDS.tagline);
+  await expect(field).toHaveAttribute('data-shows', 'scenario');
+  await expect(loaded).toHaveText(loadedShown('Mars Genesis'));
+  await expect(root.getByTestId('start-held')).toHaveCount(0);
+  await expect(activeStart(root)).toHaveAccessibleName(START_FREE);
+
+  await tab('Ready').click();
+  try {
+    await expect(picker).toHaveAttribute('data-choices', 'loading');
+    await expect(chooseAnother).toBeDisabled();
+  } finally {
+    catalog.open();
+  }
+  await expect(picker).toHaveAttribute('data-choices', 'many');
+  await page.unroute('**/scenarios');
+
+  let current = 'Mars Genesis';
+  let expectedSetups = 0;
+  for (const [id, name, words] of [[LUNAR, 'Lunar Outpost', LUNAR_WORDS], [MARS, 'Mars Genesis', MARS_WORDS]] as const) {
+    await test.step(`the Ready tab chooses ${name}`, async () => {
+      // The Ready tab names the scenario Start runs, and its key opens the list at the top of the page.
+      await tab('Ready').click();
+      await expect(ready).toHaveText(readyLoaded(current));
+      await expect(picker).toHaveAttribute('data-choices', 'many');
+      await chooseAnother.click();
+      await expect(list).toBeVisible();
+      const reloaded = page.waitForEvent('load');
+      await option(name).click();
+      await reloaded;
+
+      // The page loads on the chosen scenario: the brief holds its words and the section names it.
+      await expect(root.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
+      await expect(field).toHaveValue(words.tagline);
+      await expect(field).toHaveAttribute('data-shows', 'scenario');
+      await expect(loaded).toHaveText(loadedShown(name));
+      await tab('Ready').click();
+      await expect(ready).toHaveText(readyLoaded(name));
+      await tab('Write').click();
+      await expect(field).toHaveValue(words.tagline);
+      // Its words are no draft: Start stays active and starts the scenario on screen.
+      await expect(root.getByTestId('start-held')).toHaveCount(0);
+      await expect(activeStart(root)).toHaveCount(1);
+      const start = startParts(root).key;
+      await expect(start).toBeEnabled();
+      await expect(start).toHaveAccessibleName(new RegExp(`^Start ${name}: `));
+      expect(setups(), 'choosing a scenario runs nothing').toBe(expectedSetups);
+      const posted = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === '/setup');
+      await start.click();
+      expect((await posted).postDataJSON()).toMatchObject({ quickstart: { scenarioId: id } });
+      expectedSetups += 1;
+      await expect(root.getByTestId('start-failure')).toHaveText(SERVER_BUSY);
+      current = name;
+    });
+  }
+  expect(setups(), 'each Start sends one request').toBe(expectedSetups);
+});
+
+screenTest('a scenario switch keeps Undo and the landing URL when storage refuses the prompt marker', async ({ page }) => {
+  const prompt = 'A coastal town prepares for its first winter without a ferry.';
+  await page.addInitScript(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (this: Storage, key: string, value: string) {
+      if (this === sessionStorage && key === 'paracosm:builder-draft:simulation:prompt') {
+        throw new DOMException('Storage is full', 'QuotaExceededError');
+      }
+      setItem.call(this, key, value);
+    };
+  });
+  const root = await openReadyAt(page, '/sim?prompt=' + encodeURIComponent(prompt), WIDE, 'dark');
+  const { part: compiler, field, loaded } = briefParts(root);
+  const { part: picker, key, option } = pickerParts(root);
+  await expect(field).toHaveValue(prompt);
+  await field.fill(DRAFT);
+  // The Settings tab can replace the entry's state while retaining its URL.
+  await page.evaluate(() => history.replaceState({}, ''));
+  await expect(picker).toHaveAttribute('data-choices', 'many');
+  await key.click();
+  const reloaded = page.waitForEvent('load');
+  await option('Lunar Outpost').click();
+  await reloaded;
+
+  expect(new URL(page.url()).searchParams.get('prompt')).toBe(prompt);
+  await expect(loaded).toHaveText(loadedShown('Lunar Outpost'));
+  await expect(field).toHaveValue(LUNAR_WORDS.tagline);
+  await compiler.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(field).toHaveValue(DRAFT);
+});
+
+screenTest('Back to another landing prompt starts its own brief when storage refuses the prompt marker', async ({ page }) => {
+  const first = 'A coastal town prepares for its first winter without a ferry.';
+  const second = 'Two rail crews plan how to reopen a mountain pass after a storm.';
+  const address = (prompt: string) => '/sim?prompt=' + encodeURIComponent(prompt);
+  await page.addInitScript(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (this: Storage, key: string, value: string) {
+      if (this === sessionStorage && key === 'paracosm:builder-draft:simulation:prompt') {
+        throw new DOMException('Storage is full', 'QuotaExceededError');
+      }
+      setItem.call(this, key, value);
+    };
+  });
+  const root = await openReadyAt(page, address(first), WIDE, 'dark');
+  const { field } = briefParts(root);
+  await expect(field).toHaveValue(first);
+
+  await page.goto(address(second));
+  await expect(field).toHaveValue(second);
+  const edited = second + ' The crews share one snowplow.';
+  await field.fill(edited);
+  await page.reload();
+  await expect(field).toHaveValue(edited);
+
+  await page.goBack();
+  await page.reload();
+  expect(new URL(page.url()).searchParams.get('prompt')).toBe(first);
+  await expect(field).toHaveValue(first);
+});
+
+screenTest('choosing a scenario keeps the saved brief when storage refuses its Undo backup', async ({ page }) => {
+  await page.addInitScript(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (this: Storage, key: string, value: string) {
+      if (this === sessionStorage && key === 'paracosm:builder-draft:simulation:replaced') {
+        throw new DOMException('Storage is full', 'QuotaExceededError');
+      }
+      setItem.call(this, key, value);
+    };
+  });
+  const root = await openReadyAt(page, '/sim', WIDE, 'dark');
+  const { field, loaded } = briefParts(root);
+  const { part, key, option } = pickerParts(root);
+  await field.fill(DRAFT);
+  await page.reload();
+  await expect(field).toHaveValue(DRAFT);
+
+  await expect(part).toHaveAttribute('data-choices', 'many');
+  await key.click();
+  const reloaded = page.waitForEvent('load');
+  await option('Lunar Outpost').click();
+  await reloaded;
+
+  await expect(root.getByRole('heading', { level: 1, name: 'Lunar Outpost', exact: true })).toBeVisible();
+  await expect(loaded).toHaveText(loadedWithDraft('Lunar Outpost'));
+  await expect(field).toHaveValue(DRAFT);
+  await expect(root.getByTestId('start-held')).toBeVisible();
+});
+
+screenTest('Make or choose a scenario: Write your own brings the brief into view with focus, its words selected, and marks it for a moment', async ({ context }) => {
+  test.setTimeout(180_000);
+  for (const size of [PHONE, WIDE]) {
+    await test.step(`${size.width} in the light look`, () => withNewPage(context, async page => {
+      const root = await openReadyAt(page, '/sim', size, 'light');
+      const { loaded, field, tab } = briefParts(root);
+      await tab('Link').click();
+      await root.getByTestId('scenario-picker').getByRole('button', { name: 'Write your own', exact: true }).click();
+      // The field is marked for about a second, by an animation of its ring and ground.
+      await expect(field).toHaveAttribute('data-marked', 'true');
+      expect(await field.evaluate((el) => getComputedStyle(el).animationName)).not.toBe('none');
+      await expect(tab('Write')).toHaveAttribute('aria-selected', 'true');
+      await expect(field).toBeFocused();
+      await expect(field).toBeInViewport();
+      // Clear of the stuck Start bar at the foot of the view.
+      const [brief, bar] = await Promise.all([box(field), box(startParts(root).bar)]);
+      expect(brief.y).toBeLessThan(bar.y);
+      // The scenario's words are selected whole, so typing replaces them.
+      expect(await selectionOf(field)).toEqual([0, MARS_WORDS.tagline.length, MARS_WORDS.tagline.length]);
+      await expect(field).not.toHaveAttribute('data-marked', { timeout: 3_000 });
+
+      // A key typed over the selection makes the brief the visitor's draft.
+      await page.keyboard.type('A');
+      await expect(field).toHaveValue('A');
+      await expect(field).toHaveAttribute('data-shows', 'draft');
+      await expect(loaded).toHaveText(loadedWithDraft('Mars Genesis'));
+      await expect(activeStart(root)).toHaveCount(1);
+      // Emptied and left, the field shows the scenario's words again.
+      await page.keyboard.press('Backspace');
+      await expect(field).toHaveValue('');
+      await field.blur();
+      await expect(field).toHaveValue(MARS_WORDS.tagline);
+      await expect(loaded).toHaveText(loadedShown('Mars Genesis'));
+    }));
+  }
+
+  await test.step('under reduced motion the field takes focus with no animation', () => withNewPage(context, async page => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const root = await openReadyAt(page, '/sim', PHONE, 'dark');
+    const { field } = briefParts(root);
+    await root.getByTestId('scenario-picker').getByRole('button', { name: 'Write your own', exact: true }).click();
+    await expect(field).toBeFocused();
+    await expect(field).toBeInViewport();
+    expect(await field.evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
+  }));
+});
+
+screenTest('Make or choose a scenario: the examples wrap onto rows, a chosen one stays marked, and the optional input names industry or domain', async ({ context }) => {
+  test.setTimeout(180_000);
+  for (const size of [sizeAt(320), PHONE, sizeAt(600), sizeAt(768), sizeAt(1100), WIDE]) {
+    for (const look of LOOKS) {
+      await test.step(`${size.width} in the ${look} look`, () => withNewPage(context, async page => {
+        const root = await openReadyAt(page, '/sim', size, look);
+        const { part, loaded, field, examples, domain, domainHelp } = briefParts(root);
+        const keys = examples.getByRole('button');
+        await expect(keys).toHaveCount(QUICKSTART_TEMPLATES.length);
+        // One list that wraps: no arrow keys, nothing sideways, each key 44 px tall inside the list.
+        await expect(part.getByRole('button', { name: /^Show (previous|next) examples$/ })).toHaveCount(0);
+        const listed = await examples.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth, wrap: getComputedStyle(el).flexWrap }));
+        expect(listed.wrap).toBe('wrap');
+        expect(listed.scroll).toBeLessThanOrEqual(listed.client);
+        const boxes = await keys.evaluateAll((els) => els.map((el) => {
+          const r = el.getBoundingClientRect();
+          const row = el.parentElement!.getBoundingClientRect();
+          return { top: Math.round(r.top), left: r.left, right: r.right, height: r.height, rowLeft: row.left, rowRight: row.right };
+        }));
+        for (const b of boxes) {
+          expect(b.height).toBeGreaterThanOrEqual(44);
+          expect(b.left).toBeGreaterThanOrEqual(b.rowLeft - 0.5);
+          expect(b.right).toBeLessThanOrEqual(b.rowRight + 0.5);
+        }
+        const rows = Map.groupBy(boxes, (b) => b.top);
+        if (size.width <= 390) expect(rows.size, 'the examples stand on more than one row').toBeGreaterThan(1);
+        for (const row of rows.values()) expect(row.length, 'the examples share each row').toBeGreaterThan(1);
+        await expectNoSidewaysScroll(page, root);
+
+        // The optional input: its label, its placeholder and the line that says what the compile does with it.
+        await expect(domain).toBeVisible();
+        await expect(domain).toHaveAttribute('placeholder', DOMAIN_PLACEHOLDER);
+        await expect(domain).toHaveAccessibleDescription(DOMAIN_HELP);
+        await expect(domainHelp).toHaveText(DOMAIN_HELP);
+        await expect(part.getByText('Field (optional)')).toHaveCount(0);
+
+        // An example fills the brief with its text and stays marked; the others do not.
+        const chosen = QUICKSTART_TEMPLATES[3]!;
+        await keys.nth(3).click();
+        await expect(field).toHaveValue(chosen.seedText);
+        await expect(field).toHaveAttribute('data-shows', 'draft');
+        await expect(loaded).toHaveText(loadedWithDraft('Mars Genesis'));
+        for (let i = 0; i < QUICKSTART_TEMPLATES.length; i += 1) {
+          await expect(keys.nth(i)).toHaveAttribute('aria-pressed', i === 3 ? 'true' : 'false');
+        }
+        await field.fill(DRAFT);
+        await expect(keys.nth(3)).toHaveAttribute('aria-pressed', 'false');
+        await keys.nth(3).click();
+        await expect(keys.nth(3)).toHaveAttribute('aria-pressed', 'true');
+        // Clear the brief, confirmed: the scenario's words come back and no example is marked.
+        page.once('dialog', (dialog) => { void dialog.accept(); });
+        await part.getByRole('button', { name: 'Clear the brief', exact: true }).click();
+        await expect(field).toHaveValue(MARS_WORDS.tagline);
+        await expect(keys.nth(3)).toHaveAttribute('aria-pressed', 'false');
+      }));
+    }
+  }
+});
+
+screenTest('one type scale on the Run page: one size for each heading level, the body text and the figures, none under 14 px', async ({ context }) => {
+  test.setTimeout(120_000);
+  for (const size of [PHONE, WIDE]) {
+    for (const look of LOOKS) {
+      await test.step(`${size.width} in the ${look} look`, () => withNewPage(context, async page => {
+        const root = await openReadyAt(page, '/sim', size, look);
+        const scale = await root.evaluate((screen) => {
+          const shown = (el: Element) => {
+            const r = el.getBoundingClientRect();
+            return r.width > 1 && r.height > 1 && getComputedStyle(el).visibility !== 'hidden' && el.closest('[hidden], [aria-hidden="true"]') === null;
+          };
+          const sizes = (selector: string) => [...new Set(Array.from(screen.querySelectorAll(selector)).filter(shown)
+            .map((el) => parseFloat(getComputedStyle(el).fontSize)))].sort((a, b) => a - b);
+          const field = screen.querySelector('#quickstart-seed-field');
+          const count = field?.getAttribute('aria-describedby')?.split(' ')[0];
+          const figures = [screen.querySelector('[data-testid="scenario-figures"]'), count ? document.getElementById(count) : null]
+            .filter((el): el is Element => el !== null && shown(el));
+          // Every element with words of its own, and every field: the smallest size the page sets.
+          const worded = Array.from(screen.querySelectorAll('*')).filter((el) => shown(el)
+            && (el.matches('textarea, input, select') || Array.from(el.childNodes).some((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim() !== '')));
+          return {
+            title: sizes('h1'),
+            section: sizes('h2'),
+            sub: sizes('h3'),
+            body: sizes('[data-text="body"]'),
+            figures: [...new Set(figures.map((el) => parseFloat(getComputedStyle(el).fontSize)))],
+            h3s: Array.from(screen.querySelectorAll('h3')).filter(shown).length,
+            under14: worded.filter((el) => parseFloat(getComputedStyle(el).fontSize) < 14)
+              .map((el) => `${el.tagName.toLowerCase()} at ${getComputedStyle(el).fontSize}: ${(el.textContent ?? '').trim().slice(0, 40)}`),
+          };
+        });
+        const token = (name: string) => page.evaluate((t) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(t)), name);
+        expect(scale.title).toEqual([await token('--font-display')]);
+        expect(scale.section).toEqual([await token('--font-2xl')]);
+        expect(scale.h3s).toBeGreaterThan(0);
+        expect(scale.sub).toEqual([await token('--font-read-body')]);
+        expect(scale.body).toEqual([await token('--font-read-body')]);
+        expect(scale.figures).toEqual([await token('--font-read')]);
+        expect(scale.under14, 'no word on the Run page is set under 14 px').toEqual([]);
+      }));
+    }
+  }
+});
+
 screenTest('the brief compiler is separate from the free run allowance', async ({ page }) => {
   await routeNoRunLeft(page);
   const root = await openReadyAt(page, '/sim', PHONE, 'light');
@@ -4719,9 +5141,9 @@ screenTest('draft scenario', async ({ page }) => {
       await expect(field).toBeFocused();
       await expect(field).toHaveValue(DRAFT.slice(0, 200));
 
-      // Clear your draft empties it, and Start is active again.
+      // Clear your draft removes it: the brief shows the loaded scenario's text again, and Start is active.
       await pressInPage(clear);
-      await expect(field).toHaveValue('');
+      await expect(field).toHaveValue(MARS_WORDS.tagline);
       await expect(root.getByTestId('start-held')).toHaveCount(0);
       await expect(activeStart(root)).toHaveCount(1);
       await expect(key).toHaveAccessibleName(START_FREE);
@@ -4956,6 +5378,19 @@ for (const [index, state] of sweepStates().entries()) {
           const root = await current.open(page, sizeAt(width), look);
           expect.soft(await measureReadability(page), `every word and glyph at its figure ${at}`).toEqual([]);
           expect.soft(await rowsOnOneRow(page), `every row one row ${at}`).toEqual([]);
+          if (current.name === 'ready, a pair' && width === 768) {
+            const { examples, tab } = briefParts(root);
+            const first = examples.getByRole('button').first();
+            // Tab into the examples from Write while Start is stuck at the foot.
+            await expect(startParts(root).bar).toHaveAttribute('data-stuck', 'true');
+            await tab('Write').focus();
+            await page.keyboard.press('Tab');
+            await expect(first).toBeFocused();
+            await expect.poll(async () => {
+              const [target, bar] = await Promise.all([box(first), box(startParts(root).bar)]);
+              return bar.y - target.y - target.height;
+            }, { message: 'the focused example clears the stuck Start bar' }).toBeGreaterThanOrEqual(0);
+          }
           if (current.axe) expect.soft(await axeFindings(page), `no WCAG 2.2 A or AA failure ${at}`).toEqual([]);
           await expectSoftNoSideways(page, root, at);
         });
@@ -5541,7 +5976,7 @@ screenTest('feature 10: a settings read that failed is asked again', async ({ pa
     const root = await openReadyAt(page, '/sim', PHONE, 'dark');
     const { key, notice } = startParts(root);
     // No reload: once the settings are read, the run is the free run it is, with the host's figures.
-    await expect(notice).toContainText(FREE_RUN, { timeout: 30_000 });
+    await expect(notice).toContainText(FREE_RUNS_LEFT, { timeout: 30_000 });
     await expect(notice).not.toContainText(SERVER_NOTICE);
     await expect(key).toHaveAccessibleName(START_FREE);
     await expect(root.getByTestId('scenario-figures')).toHaveText(FREE_FIGURES);
@@ -5627,7 +6062,7 @@ screenTest('draft scenario: Clear your draft takes a pointer press with the band
   await expect(clear).toBeVisible();
   // A press made with the pointer, as a visitor makes it.
   await clear.click({ timeout: 5_000 });
-  await expect(field).toHaveValue('');
+  await expect(field).toHaveValue(MARS_WORDS.tagline);
   await expect(root.getByTestId('start-held')).toHaveCount(0);
   await expect(activeStart(root)).toHaveCount(1);
 });
@@ -5720,17 +6155,27 @@ async function editServerAnswer(
   });
 }
 
-screenTest('host policy notice is all or nothing', async ({ page }) => {
+screenTest('the host notice is the day’s count and what comes after, whatever else the server names', async ({ page }) => {
   test.setTimeout(120_000);
   const root = await openReadyAt(page, '/sim', PHONE, 'dark');
   const { notice, key } = startParts(root);
   const pays = notice.getByTestId('notice-pays');
   const count = notice.getByTestId('notice-count');
   const daily = await dayCount(page);
-  const countWords = `Free runs left today on your internet address: ${daily.remaining} of ${daily.limit}, shared by everyone using it. They reset at ${await clockTime(page, daily.resetAt)}. A new run or a fork uses one.`;
-  await expect(pays).toHaveText(hostRunNotice());
-  await expect(count).toHaveText(countWords);
+  const countWords = `${freeRuns(daily.remaining, daily.limit)} They reset at ${await clockTime(page, daily.resetAt)}.`;
+  /** Two paragraphs: the count, then what comes after. No sentence says who pays or which models a free run uses. */
+  const expectHostNotice = async () => {
+    await expect(count).toHaveText(countWords);
+    await expect(pays).toHaveCount(0);
+    await expect(notice.locator(':scope > *')).toHaveCount(2);
+    await expect(notice.locator('p')).toHaveCount(2);
+    expect(await count.evaluate(el => el.nextElementSibling?.getAttribute('data-testid'))).toBe('notice-after');
+    await expect(notice.getByTestId('notice-after')).toHaveText(AFTER_NO_SAVED_RUN);
+    for (const gone of [...NOTICE_WORDS_GONE, 'OpenAI', 'gpt-']) await expect(notice).not.toContainText(gone);
+  };
+  await expectHostNotice();
 
+  // The provider, models and turns a free run uses, as the server names them or leaves them out, change nothing the notice says.
   const invalid = [
     ['turns', undefined], ['provider', undefined], ['models', undefined],
     ['provider', '  '], ['models', {}], ['models', { unrelated: 'gpt-5.4-mini' }], ['turns', 2.5],
@@ -5741,18 +6186,14 @@ screenTest('host policy notice is all or nothing', async ({ page }) => {
       else body[field] = value;
     });
     await page.reload();
-    await expect(pays).toHaveText(FREE_RUN);
-    await expect(count).toHaveText(countWords);
-    await expect(notice.locator(':scope > *')).toHaveCount(3);
-    await expect(notice.locator('p')).toHaveCount(3);
-    expect(await count.evaluate(el => el.previousElementSibling?.getAttribute('data-testid'))).toBe('notice-pays');
+    await expectHostNotice();
     await page.unroute('**/rate-limit');
   }
 
   // Use a shorter default on the same real scenario and submit through the real /setup path.
   await routeScenario(page, scenario => { scenario.setup.defaultTurns = 4; });
   await page.reload();
-  await expect(pays).toHaveText(hostRunNotice(4));
+  await expectHostNotice();
   await expect(key.getByTestId('start-second')).toHaveText('4 turns, about 2½ minutes');
   const launched = page.waitForResponse(response => response.url() === `${SERVER}/setup` && response.request().method() === 'POST');
   await key.click();
@@ -5915,7 +6356,7 @@ screenTest('pictures: hosted run and scenario details', async ({ page }) => {
         if (keyed) continue;
         await capture(sizeParts(root).part, 'run-size', size.width, look);
         await scrollToBandPlace(root);
-        await expect(startParts(root).notice.getByTestId('notice-pays')).toHaveText(hostRunNotice());
+        await expect(startParts(root).notice.getByTestId('notice-count')).toContainText(FREE_RUNS_LEFT);
         await capture(startParts(root).notice, 'run-notice', size.width, look);
         await pressHow(page);
         const card = await expectHowCard(page, MARS_LINES);
@@ -5938,7 +6379,7 @@ screenTest('changed text meets the size and contrast floors', async ({ page }) =
   const widths = [320, 360, 390, 430, 480, 600, 768, 1100, 1440];
   for (const look of LOOKS) {
     const root = await openReadyAt(page, '/sim', sizeAt(320), look);
-    await expect(startParts(root).notice.getByTestId('notice-pays')).toHaveText(hostRunNotice());
+    await expect(startParts(root).notice.getByTestId('notice-count')).toContainText(FREE_RUNS_LEFT);
     await expect(pickerParts(root).part).toHaveAttribute('data-choices', 'many');
     for (const width of widths) {
       await test.step(`Run and How it works at ${width} in ${look}`, async () => {
@@ -5948,7 +6389,7 @@ screenTest('changed text meets the size and contrast floors', async ({ page }) =
         }
         expect.soft(await rowsOnOneRow(page)).toEqual([]);
         await expectSoftNoSideways(page, root, `on Run at ${width} in ${look}`);
-        const notice = startParts(root).notice.getByTestId('notice-pays');
+        const notice = startParts(root).notice.getByTestId('notice-count');
         expect.soft(await lineHeightRatio(notice)).toBeCloseTo(1.55, 2);
 
         await pressHow(page);

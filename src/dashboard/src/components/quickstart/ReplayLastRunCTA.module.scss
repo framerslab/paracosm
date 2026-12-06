@@ -1,20 +1,25 @@
-@use '../../theme/typography' as typo;
+@use './first-screen/shape' as *;
 
+// The replay link under the first screen. Its words are set in the Run
+// page's small size, the quiet ones in the tone that clears 7 to 1 in each
+// look, and they wrap inside the link on a narrow screen.
 .card {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 4px 12px;
+  box-sizing: border-box;
   max-width: 600px;
+  min-height: 44px;
   margin: 0 auto 14px;
-  padding: 6px 12px;
+  padding: 8px 12px;
   background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   text-decoration: none;
-  font-family: var(--sans);
-  color: var(--text-2);
+  font: 400 var(--font-read)/1.4 var(--sans);
+  color: var(--text-1);
   transition: border-color 120ms, background 120ms;
-  white-space: nowrap;
   overflow: hidden;
 
   &:hover {
@@ -28,13 +33,10 @@
   }
 }
 
-.eyebrow {
-  font-family: var(--mono);
-  font-size: var(--font-3xs);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-3);
+// What the link does, before the run it replays.
+.label {
   flex-shrink: 0;
+  @include quiet-tone;
 }
 
 .row {
@@ -47,7 +49,6 @@
 }
 
 .actor {
-  font-size: var(--font-sm);
   font-weight: 600;
   color: var(--text-1);
   overflow: hidden;
@@ -58,14 +59,13 @@
 }
 
 .arrow {
-  font-size: var(--font-sm);
   color: var(--amber);
   flex-shrink: 0;
 }
 
 .meta {
   font-family: var(--mono);
-  font-size: var(--font-3xs);
-  color: var(--text-3);
-  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  @include quiet-tone;
 }

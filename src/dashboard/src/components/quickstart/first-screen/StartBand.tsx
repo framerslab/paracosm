@@ -6,9 +6,11 @@
  * size): about how many minutes on the host's keys, or whose keys on the
  * visitor's own key or a self-hosted server. Beside it the run line draws
  * the run's turns to its end word, Verdict for a pair and Report for 3 to
- * 300 leaders. The notice says who pays, how many free runs this internet
- * address has left today and when they reset, and what comes after; from 3
- * leaders up it adds the estimate of what the run costs.
+ * 300 leaders. The notice before a run on the host's keys says how many of
+ * the day's free runs are left and when they reset, then what comes after
+ * in one line; before a run on the visitor's key or a self-hosted server it
+ * says whose keys the run uses, and from 3 leaders up the estimate of what
+ * the run costs.
  *
  * One press starts the run. On the host's keys it reads the day's count
  * again first and posts nothing when none is left. The key is inactive from
@@ -31,8 +33,8 @@
  *
  * The key's bar stays at the bottom edge of the view while its place in
  * the page is below the visible area, above the consent bar when that
- * shows, with the notice's first sentence beside it; once its place is
- * reached it rests there. The bar's height is the same held or resting, so
+ * shows, with the notice's first sentence beside it (the day's count, or
+ * whose keys the run uses); once its place is reached it rests there. The bar's height is the same held or resting, so
  * the two never trade places back and forth.
  *
  * @module paracosm/dashboard/quickstart/first-screen/StartBand
@@ -73,16 +75,16 @@ import {
 } from './launchFailure';
 import { BrokenLinkMark, WarningGlyph } from './marks';
 import { useOnline } from './useOnline';
-import { noFreeRunLeft, useServerFacts, type ServerFacts, type SessionRow } from './useServerFacts';
+import { noFreeRunLeft, useServerFacts, type RateLimitState, type ServerFacts, type SessionRow } from './useServerFacts';
 import {
   ADD_KEY_IN_SETTINGS,
-  AI_AGENTS,
   CLEAR_DRAFT,
   GO_TO_DRAFT,
   COULD_NOT_REACH,
   CHECKING_FREE_RUNS,
+  NOTICE_COUNT_LOADING,
+  NOTICE_COUNT_UNLIMITED,
   NOTICE_COUNT_UNAVAILABLE,
-  NOTICE_FREE,
   NOTICE_SERVER,
   RUN_DID_NOT_START,
   RUN_END,
@@ -100,7 +102,6 @@ import {
   atLimitReset,
   estimateLine,
   heldDraft,
-  hostRunPolicy,
   noticeAfter,
   noticeCount,
   noticeOwnKey,
@@ -338,7 +339,25 @@ function ReplayKey({ choice }: { choice: { kind: 'own' | 'team'; row: SessionRow
   );
 }
 
-/** The notice in the page: who pays, the day's count and its reset, what comes after, and from 3 leaders the estimate. */
+/** The host's count sentence, with the reset time in the full notice. */
+function hostCountLine(rateLimit: RateLimitState, includeReset = false): string {
+  const { status, answer } = rateLimit;
+  if (status === 'loading') return NOTICE_COUNT_LOADING;
+  if (status === 'unlimited') return NOTICE_COUNT_UNLIMITED;
+  if (status !== 'ready' || !answer) return NOTICE_COUNT_UNAVAILABLE;
+  return noticeCount({
+    remaining: answer.remaining,
+    limit: answer.limit,
+    resetTime: includeReset ? formatResetTime(answer.resetAt) || undefined : undefined,
+  });
+}
+
+/**
+ * The notice in the page. On the host's keys: the day's count with its reset
+ * time, then what comes after when there is a limit or the count is unread.
+ * On the visitor's key or a self-hosted server: whose keys the run uses, and
+ * the estimate where one is owed.
+ */
 function StartNotice({ who, launch, facts, keyProvider }: {
   who: Payer;
   launch: EffectiveLaunch;
@@ -350,20 +369,11 @@ function StartNotice({ who, launch, facts, keyProvider }: {
   );
   if (who === 'host') {
     const { rateLimit, sessions } = facts;
-    const answer = rateLimit.status === 'ready' ? rateLimit.answer : undefined;
-    const policy = answer?.provider && answer.models && answer.turns
-      ? hostRunPolicy(providerName(answer.provider), modelNames(answer.models), launch.turns)
-      : undefined;
     return (
       <div className={styles.notice} data-testid="start-notice">
-        {paragraph('notice-pays', policy ? `${NOTICE_FREE} ${policy}` : NOTICE_FREE)}
-        {answer && paragraph(
-          'notice-count',
-          noticeCount({ remaining: answer.remaining, limit: answer.limit, resetTime: formatResetTime(answer.resetAt) || undefined }),
-          true,
-        )}
-        {rateLimit.status === 'error' && paragraph('notice-count', NOTICE_COUNT_UNAVAILABLE, true)}
-        {paragraph('notice-after', noticeAfter(sessions.rows.length > 0))}
+        {paragraph('notice-count', hostCountLine(rateLimit, true), true)}
+        {(rateLimit.status === 'ready' || rateLimit.status === 'error')
+          && paragraph('notice-after', noticeAfter(sessions.rows.length > 0))}
       </div>
     );
   }
@@ -701,7 +711,8 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
     />
   );
   const keyProvider = who === 'own' ? keyProviderName(settings) : undefined;
-  const firstSentence = !launch ? null : who === 'host' ? NOTICE_FREE : who === 'own' ? ownKeyPays(keyProvider) : NOTICE_SERVER;
+  // The held bar's one line: the day's count on the host's keys, as far as it is known, or whose keys the run uses.
+  const firstSentence = !launch ? null : who === 'host' ? hostCountLine(rateLimit) : who === 'own' ? ownKeyPays(keyProvider) : NOTICE_SERVER;
   const notice = launch ? <StartNotice who={who} launch={launch} facts={facts} keyProvider={keyProvider} /> : null;
 
   // What is wrong, said in the bar above the key: the page is offline, or the run did not start.
@@ -753,7 +764,7 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
     )
     : null;
 
-  // Held, the bar carries the notice's first sentence and what the leaders are, so the AI line is beside Start before any scroll.
+  // Held, the bar carries the notice's first sentence, so the day's count or whose keys the run uses is beside Start before any scroll.
   const heldLines = held && firstSentence && !problem
     ? (
       <div
@@ -762,7 +773,6 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
         data-testid="start-bar-lines"
       >
         <p>{firstSentence}</p>
-        <p>{AI_AGENTS}</p>
       </div>
     )
     : null;

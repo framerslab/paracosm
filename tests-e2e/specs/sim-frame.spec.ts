@@ -516,7 +516,7 @@ test('feature 1: the row on a first visit', async ({ page }) => {
     expect(await lookOf(page)).toEqual(EXPECTED_LOOK[look]);
     await expect(switchLook(page, look === 'light' ? 'dark' : 'light')).toBeVisible();
     await expectHeader(page);
-    await expect(page.getByTestId('notice-count')).toContainText('Free runs left today on your internet address: 1 of 1');
+    await expect(page.getByTestId('notice-count')).toContainText('You have 1 of 1 free runs left today.');
     if (width === 1440) await expect(home(page)).toHaveText('PARACOSM');
     await more(page).click();
     await expect(sectionMenu(page).locator('.sh-item-name')).toHaveText(menuFor(await rowLabels(page)));
@@ -603,7 +603,7 @@ test('the Run screen reports a free run before Start and the limit after it is s
   await page.setExtraHTTPHeaders({ 'x-real-ip': `192.0.2.${87 + info.retry}` });
   await page.goto(demo);
   await expectHeader(page);
-  await expect(page.getByTestId('notice-count')).toContainText('Free runs left today on your internet address: 1 of 1');
+  await expect(page.getByTestId('notice-count')).toContainText('You have 1 of 1 free runs left today.');
   try {
     await start(page).click();
     await expect(page).toHaveURL(/[?&]tab=sim/);
@@ -1275,7 +1275,7 @@ test('pictures', async ({ browser }, info) => {
           await page.goto(demo);
           await page.getByRole('button', { name: 'Reject all', exact: true }).click();
           await expect(start(page)).toBeEnabled();
-          await expect(page.getByTestId('notice-count')).toContainText('Free runs left today on your internet address: 1 of 1');
+          await expect(page.getByTestId('notice-count')).toContainText('You have 1 of 1 free runs left today.');
           await expect(page.getByTestId('scenario-figures')).toBeVisible();
           await capture('free-run');
 

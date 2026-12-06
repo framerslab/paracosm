@@ -1,9 +1,9 @@
-import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { KEY_OVERRIDES_CHANGED } from '../../../hooks/useLastLaunchConfig';
 import { useScenarioContext, useScenarioReady } from '../../../App';
 import { readPromptFromUrl } from '../SeedInput';
-import { BriefCompiler } from '../BriefCompiler';
-import { readDraft, writeDraft } from '../builder-draft';
+import { BriefCompiler, type LoadedScenario } from '../BriefCompiler';
+import { readReplacedBrief, readSimulationBrief, replacedOnChoice, writeReplacedBrief, writeSimulationBrief, type SimulationBrief } from '../builder-draft';
 import type { RunSectionLine } from '../RunSectionTabs';
 import { effectiveTurns, minutesForTurns, payer, readLaunchSettings, safeLocalStorage } from './effectiveLaunch';
 import { FictionalNote, FirstScreenNotes } from './FirstScreenNotes';
@@ -46,23 +46,11 @@ export interface RunFirstScreenProps {
  * prompt, the kept draft is the visitor's own edit of it, which a reload,
  * Back or a failed launch keeps; another prompt starts a new brief.
  */
-function firstBrief(): string {
-  return startsNewBrief() ? readPromptFromUrl() : readDraft('simulation:write');
-}
-
-/** Whether the address holds a landing prompt this tab has not opened before, which starts a new brief. */
-function startsNewBrief(): boolean {
-  const prompt = readPromptFromUrl();
-  return prompt !== '' && readDraft('simulation:prompt') !== prompt;
-}
-
-/**
- * The link a kept brief was read from, restored with it so its compile names
- * that link again; a new brief from a landing prompt, and an empty one, have none.
- */
-function firstLink(): string | undefined {
-  if (startsNewBrief() || readDraft('simulation:write').trim() === '') return undefined;
-  return readDraft('simulation:link') || undefined;
+function firstBrief(prompt: string): SimulationBrief {
+  const saved = readSimulationBrief();
+  if (prompt && prompt !== saved.prompt) return { brief: prompt, prompt };
+  // Blank space alone is no brief: the field then shows the loaded scenario's text.
+  return saved.brief.trim() === '' ? { brief: '', prompt: saved.prompt } : saved;
 }
 
 type FirstScreenProps = Pick<RunFirstScreenProps, 'entry' | 'onStart' | 'onStarting' | 'onDraft' | 'onRunLine' | 'shown' | 'impressions'>;
@@ -76,26 +64,35 @@ const FirstScreen = memo(function FirstScreen({ entry, onStart, onStarting, onDr
   // From Start's press until the run opens or fails, the size cannot change,
   // no other scenario loads and the paste form starts no second run.
   const [starting, setStarting] = useState(false);
-  // The paste form's draft, held here so Start can wait for it.
-  const [draft, setDraft] = useState(firstBrief);
-  useEffect(() => {
-    writeDraft('simulation:write', draft);
-    onDraft?.(draft.trim().length > 0);
-  }, [draft, onDraft]);
-  // The link the brief was read from, kept with it as this tab's draft; a brief emptied keeps none.
-  const [link, setLink] = useState(firstLink);
-  useEffect(() => {
-    if (draft.trim() === '' && link !== undefined) setLink(undefined);
-  }, [draft, link]);
-  useEffect(() => { writeDraft('simulation:link', link ?? ''); }, [link]);
-  // The landing prompt this brief started from, so a later open of the same link keeps the visitor's edit.
-  useEffect(() => {
-    const prompt = readPromptFromUrl();
-    if (prompt) writeDraft('simulation:prompt', prompt);
-  }, []);
-  useEffect(() => { onStarting?.(starting); }, [starting, onStarting]);
-  const goToDraft = useRef<() => void>(() => undefined);
   const [prompt] = useState(readPromptFromUrl);
+  const [initial] = useState(() => firstBrief(prompt));
+  // The paste form's draft, held here so Start can wait for it.
+  const [draft, setDraft] = useState(initial.brief);
+  // Whether the brief field is the visitor's own. While it is not, the field
+  // shows the loaded scenario's text, which is no draft: Start runs that scenario.
+  const [own, setOwn] = useState(initial.brief !== '');
+  // The scenario on screen as the brief section names and shows it, told by the scenario dropdown once it stands.
+  const [loaded, setLoaded] = useState<LoadedScenario | null>(null);
+  /** The brief's new words: an edit of the field makes it the visitor's own even when it empties it; emptied any other way, it shows the loaded scenario again. */
+  const setBrief = useCallback((text: string, edited = false) => {
+    setDraft(text);
+    setOwn(edited || text !== '');
+  }, []);
+  const [link, setLink] = useState(initial.link);
+  useEffect(() => {
+    const hasDraft = draft.trim() !== '';
+    writeSimulationBrief({ brief: draft, prompt: initial.prompt, link: hasDraft ? link : undefined });
+    if (!hasDraft && link !== undefined) setLink(undefined);
+    onDraft?.(hasDraft);
+  }, [draft, initial.prompt, link, onDraft]);
+  useEffect(() => { onStarting?.(starting); }, [starting, onStarting]);
+  // Keep the active draft through the reload if storage cannot save the Undo copy.
+  const onChosen = useCallback((scenarioName: string) => {
+    const replaced = replacedOnChoice({ draft: own ? draft : '', link, kept: readReplacedBrief(), scenario: scenarioName });
+    if (!writeReplacedBrief(replaced)) return;
+    writeSimulationBrief({ brief: '', prompt: initial.prompt });
+  }, [own, draft, initial.prompt, link]);
+  const goToDraft = useRef<() => void>(() => undefined);
   const [compiling, setCompiling] = useState(false);
 
   const [, refreshPayer] = useState(0);
@@ -128,14 +125,14 @@ const FirstScreen = memo(function FirstScreen({ entry, onStart, onStarting, onDr
   }, [short, whole, onRunLine]);
 
   const held = compiling || draft.trim().length >= DRAFT_HOLDS_AT
-    ? { compiling, onGo: () => goToDraft.current(), onClear: () => setDraft('') }
+    ? { compiling, onGo: () => goToDraft.current(), onClear: () => setBrief('') }
     : null;
 
   return (
     <div className={styles.screen} data-testid="run-first-screen">
-      <ScenarioLine size={runSize} locked={starting} onWrite={() => goToDraft.current()} />
-      <BriefCompiler brief={draft} link={link} payer={who} size={runSize} locked={starting}
-        onBrief={setDraft} onLink={setLink} onBusy={setCompiling} goToDraft={goToDraft}
+      <ScenarioLine size={runSize} locked={starting} onWrite={() => goToDraft.current()} onLoaded={setLoaded} onChosen={onChosen} />
+      <BriefCompiler brief={draft} own={own} loaded={scenarioReady ? loaded : null} link={link} payer={who} size={runSize} locked={starting}
+        onBrief={setBrief} onLink={setLink} onBusy={setCompiling} goToDraft={goToDraft}
         focusCompile={shown && prompt !== ''} />
       <SharedColonyPanel size={runSize} />
       <RunSize size={runSize} limits={limits} mode={mode} onSize={setSize} locked={starting} />

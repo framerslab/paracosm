@@ -295,11 +295,9 @@ tabsTest('both Run tabs keep their drafts through a switch, a look switch, Back 
 tabsTest('an edit of a landing prompt\'s brief is kept through a reload, and another landing prompt starts a new brief', async ({ page }) => {
   const edited = BRIEF + ' The divers have six hours of air.';
   const other = 'A port city of 400,000 has two days before a river crest reaches its levees, and its two engineers disagree on which district to flood.';
-  const kept = () => page.evaluate(() => window.sessionStorage.getItem('paracosm:builder-draft:simulation:write'));
   await open(page, '/sim?prompt=' + encodeURIComponent(BRIEF), 1440, 'light');
   await expect(brief(page)).toHaveValue(BRIEF);
   await brief(page).fill(edited);
-  await expect.poll(kept).toBe(edited);
 
   await test.step('a reload of the landing link keeps the edit, and the address keeps its prompt', async () => {
     await page.reload();
@@ -311,7 +309,6 @@ tabsTest('an edit of a landing prompt\'s brief is kept through a reload, and ano
   await test.step('another prompt from the landing starts a new brief, which a reload keeps', async () => {
     await page.goto('/sim?prompt=' + encodeURIComponent(other));
     await expect(brief(page)).toHaveValue(other);
-    await expect.poll(kept).toBe(other);
     await page.reload();
     await expect(brief(page)).toHaveValue(other);
   });
@@ -1115,7 +1112,8 @@ test('a twin\'s answer or failure while a Start is out leaves the page on Simula
 
 /** Where the hosted server forwards the events it counts: the specs' own sink. */
 const COUNT_SINK = 'http://127.0.0.1:3465/received';
-const NOTICE_FREE = 'This run is free: we pay for it.';
+/** The notice's first sentence before a run on the host's keys: the day's count of free runs. */
+const NOTICE_FREE = /^You have \d+\s+of\s+\d+ free runs left today\./;
 type CountedEvent = { n: string; u: string; p: Record<string, string> };
 
 /**
@@ -1198,7 +1196,7 @@ test('one accepted press reports only an allowed tab or payer bucket', async ({ 
       // Start: who pays is on the screen before the press, and the event names that payer.
       const start = page.getByTestId('start-key');
       await expect(start).toBeEnabled();
-      await expect(page.getByTestId('start-notice')).toContainText(NOTICE_FREE);
+      await expect(page.getByTestId('notice-count')).toHaveText(NOTICE_FREE);
       const setup = gate();
       let setups = 0;
       await page.route('**/setup', async (route) => {
