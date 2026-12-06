@@ -346,6 +346,37 @@ screenTest('feature 3: one h1, the paragraph and the figures on a free run', asy
   }
 });
 
+// The line under the figures holds its room while the server's answers are on their way, and keeps it once
+// they come: a scenario the hosted demo runs whole says so, so the room never empties and nothing below it moves.
+screenTest('the line under the figures keeps its room when the demo runs the scenario whole', async ({ page }) => {
+  test.setTimeout(120_000);
+  const held = gate();
+  await page.route('**/admin-config', async (route: Route) => {
+    await held.opened;
+    const response = await route.fetch();
+    const config = await response.json() as { demoCaps?: Record<string, unknown> };
+    await route.fulfill({
+      response,
+      json: { ...config, hostedDemo: true, demoCaps: { ...(config.demoCaps ?? {}), maxPopulation: 1000, maxActiveDepartments: 20, maxTurns: 12 } },
+    });
+  });
+  await page.route('**/rate-limit', async (route: Route) => {
+    await held.opened;
+    await route.fulfill({ json: { allowed: true, remaining: 1, limit: 1, resetAt: Date.UTC(2026, 11, 7), turns: 12 } });
+  });
+  const root = await openReadyAt(page, '/sim', WIDE, 'light');
+  const shape = root.getByTestId('scenario-demo-cap-shape');
+  await expect(shape).toBeVisible();
+  const held_height = await shape.evaluate((el) => el.getBoundingClientRect().height);
+  held.open();
+  const line = root.getByTestId('scenario-demo-cap');
+  await expect(line).toHaveText('The demo runs this scenario in full.');
+  const loaded_height = await line.evaluate((el) => el.getBoundingClientRect().height);
+  expect(Math.abs(loaded_height - held_height), `held ${held_height} px, loaded ${loaded_height} px`).toBeLessThanOrEqual(1);
+  await page.unroute('**/admin-config');
+  await page.unroute('**/rate-limit');
+});
+
 screenTest('feature 3: own key reads the scenario figures', async ({ page }) => {
   test.setTimeout(120_000);
   await page.addInitScript(() => {
@@ -356,7 +387,7 @@ screenTest('feature 3: own key reads the scenario figures', async ({ page }) => 
       await test.step(`${size.width} in the ${look} look`, async () => {
         const root = await openReady(page, size, look);
         await expect(root.getByTestId('scenario-figures')).toHaveText(OWN_KEY_FIGURES);
-        await expect(root.getByTestId('scenario-demo-cap')).toHaveCount(0);
+        await expect(root.getByTestId('scenario-demo-cap')).toHaveText('Runs on your own key, at these figures.');
         await expect(root.getByTestId('scenario-sentences')).toHaveText(PAIR_SENTENCES);
         await picture(page, `scenario-line-own-key-${size.width}-${look}`);
       });

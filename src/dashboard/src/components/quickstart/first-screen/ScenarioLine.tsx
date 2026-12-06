@@ -42,6 +42,9 @@ import {
 import { useOnline } from './useOnline';
 import { noFreeRunLeft, useServerFacts } from './useServerFacts';
 import {
+  DEMO_RUNS_WHOLE,
+  OWN_KEY_RUNS,
+  SERVER_KEYS_RUNS,
   demoCapLine,
   scenarioError,
   scenarioOffline,
@@ -163,12 +166,10 @@ export function ScenarioLine({ size = 2, locked = false, onWrite, onLoaded, onCh
             </span>
           </p>
           <Figures figures={LOADING_FIGURES} loading />
-          {/* The demo's line takes its room while a run may be on the host's keys, so nothing moves when the words come. */}
-          {(!payerKnown || who === 'host') && (
-            <p className={styles.cap} aria-hidden="true">
-              <span className={styles.shape} data-shape>{LOADING_CAP}</span>
-            </p>
-          )}
+          {/* The line under the figures holds its room for every payer, so nothing moves when the words come. */}
+          <p className={styles.cap} aria-hidden="true" data-testid="scenario-demo-cap-shape">
+            <span className={styles.shape} data-shape>{LOADING_CAP}</span>
+          </p>
         </div>
       </section>
     );
@@ -204,8 +205,10 @@ export function ScenarioLine({ size = 2, locked = false, onWrite, onLoaded, onCh
           {scenarioSentences({ n: size, turns, atLimit })}
         </p>
         {figuresKnown && <Figures figures={figures} loading={false} />}
-        {figuresKnown && capped && (
-          <p className={styles.cap} data-text="body" data-testid="scenario-demo-cap">{capped}</p>
+        {figuresKnown && (
+          <p className={styles.cap} data-text="body" data-testid="scenario-demo-cap">
+            {who === 'host' ? (capped ?? DEMO_RUNS_WHOLE) : who === 'own' ? OWN_KEY_RUNS : SERVER_KEYS_RUNS}
+          </p>
         )}
       </div>
     </section>

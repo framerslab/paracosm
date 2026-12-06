@@ -53,6 +53,15 @@ export function demoCapLine(o: { noun: string; one?: string; people: CappedFigur
   return `The demo runs ${who}${among} for ${of(o.turns, turnUnit)}.`;
 }
 
+/** The line under the figures when the hosted demo runs the scenario as it is written. */
+export const DEMO_RUNS_WHOLE = 'The demo runs this scenario in full.';
+
+/** The line under the figures on the visitor's own key: the figures above are the run's. */
+export const OWN_KEY_RUNS = 'Runs on your own key, at these figures.';
+
+/** The line under the figures on a self-hosted server's keys: the figures above are the run's. */
+export const SERVER_KEYS_RUNS = 'Runs on this server’s keys, at these figures.';
+
 /**
  * The sentences under the scenario's name describe the shared start, the
  * event director and what differs between runs. A pair ends in a verdict.
