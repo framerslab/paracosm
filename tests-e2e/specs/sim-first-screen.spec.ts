@@ -364,9 +364,14 @@ screenTest('the line under the figures keeps its room when the demo runs the sce
     await held.opened;
     await route.fulfill({ json: { allowed: true, remaining: 1, limit: 1, resetAt: Date.UTC(2026, 11, 7), turns: 12 } });
   });
-  const root = await openReadyAt(page, '/sim', WIDE, 'light');
+  // The screen stays in its loading state while the answers are held, so its heading is not there yet to wait on.
+  await page.setViewportSize(WIDE);
+  await useLook(page, 'light');
+  await page.goto('/sim');
+  const root = page.locator(FIRST_SCREEN);
   const shape = root.getByTestId('scenario-demo-cap-shape');
   await expect(shape).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const held_height = await shape.evaluate((el) => el.getBoundingClientRect().height);
   held.open();
   const line = root.getByTestId('scenario-demo-cap');
