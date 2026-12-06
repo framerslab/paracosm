@@ -4715,7 +4715,7 @@ screenTest('Make or choose a scenario: two ready scenarios chosen in turn each f
       await expect(activeStart(root)).toHaveCount(1);
       const start = startParts(root).key;
       await expect(start).toBeEnabled();
-      expect(await start.getAttribute('aria-label')).toContain(`Start ${name}: `);
+      await expect(start).toHaveAccessibleName(new RegExp(`^Start ${name}: `));
       expect(setups(), 'choosing a scenario runs nothing').toBe(expectedSetups);
       const posted = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === '/setup');
       await start.click();
