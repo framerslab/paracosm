@@ -5119,7 +5119,12 @@ screenTest('each of the home page’s seven Run keys opens its scenario with the
     await test.step(row.name, async () => {
       const bundled = BUNDLED.get(row.id)!;
       await page.goto('/');
-      await page.locator(`li.lp-scn[data-scenario="${row.id}"]`).getByRole('link', { name: `Run this scenario: ${row.name}` }).click();
+      // The row's key, which names its scenario. Its parts are flex items, so its accessible name reads
+      // "Run this scenario : <name>", with a space before the colon.
+      const key = page.locator(`li.lp-scn[data-scenario="${row.id}"] a.lp-scn-run`);
+      await expect(key).toHaveText(`Run this scenario: ${row.name}`);
+      await expect(key).toHaveAccessibleName(new RegExp(`^Run this scenario\\s*:\\s*${row.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+      await key.click();
 
       // The row's people and turns, which are the scenario file's own.
       const stated = /^(\d+) (.+) · (\d+) turns?$/.exec(row.size);
