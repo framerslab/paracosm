@@ -40,7 +40,12 @@ export interface RunPlayhead {
   setSpeed: (speed: RunSpeed) => void;
 }
 
-const READING_INTERVAL = 30_000;
+/**
+ * How long playback holds one turn at 1x, in milliseconds. Watch's run bar
+ * and Visualization's controls step by it, on the pair's shared playhead and
+ * on Visualization's own, so a speed is one pace on either tab.
+ */
+export const TURN_STEP_MS = 2_000;
 
 function fresh(identity: string | null, position: WatchTurn | null = null): Cursor {
   return { identity, mode: position === null ? 'follow' : 'hold', position, speed: 1, paused: position !== null, endSeen: false, reached: 'following' };
@@ -100,7 +105,7 @@ export function useRunPlayhead(identity: string | null, arrivedTurns: readonly n
     const timer = window.setTimeout(() => {
       setCursor(latest => latest.identity === identity && latest.mode === 'replay'
         ? { ...latest, position: next } : latest);
-    }, READING_INTERVAL / current.speed);
+    }, TURN_STEP_MS / current.speed);
     return () => window.clearTimeout(timer);
   }, [current.mode, current.speed, identity, next, selected]);
 

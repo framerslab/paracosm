@@ -372,19 +372,22 @@ test('one playhead follows the pair from Watch into Viz', async ({ browser }, in
     await expect(missingPower.getByText('This run did not send Power.', { exact: true })).toBeVisible();
     await expect(key('Forward')).toBeDisabled();
 
-    for (const speed of ['0.5x', '4x', '2x', '1x']) await pace(speed);
+    // Playback holds a turn 2 seconds at 1x: 4 seconds at 0.5x. The page's
+    // clock keeps running between the jumps below, so each wait that must not
+    // advance leaves a second or more of the step unspent.
+    for (const speed of ['4x', '2x', '1x', '0.5x']) await pace(speed);
     await page.clock.install();
     await line.press('Home');
     await turn(1);
     await key('Play').click();
-    await page.clock.fastForward(29_000);
+    await page.clock.fastForward(3_000);
     await turn(1);
     await page.clock.fastForward(1_000);
     await turn(2);
     await key('Pause').click();
-    await pace('2x');
+    await pace('1x');
     await key('Play').click();
-    await page.clock.fastForward(14_000);
+    await page.clock.fastForward(1_000);
     await turn(2);
     await page.clock.fastForward(1_000);
     await turn(3);
@@ -425,7 +428,7 @@ test('one playhead follows the pair from Watch into Viz', async ({ browser }, in
     await key('Play from turn 1').click();
     await turn(1);
     await expect(key('Latest')).toHaveCount(0);
-    await page.clock.fastForward(15_000);
+    await page.clock.fastForward(2_000);
     await turn(2);
     await key('Back').click();
     await turn(1);

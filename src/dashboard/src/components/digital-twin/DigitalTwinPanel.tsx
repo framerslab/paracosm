@@ -427,7 +427,8 @@ export function DigitalTwinPanel({ artifact, state, onDismiss, showUsage = false
  * Scrubbable playback of the run's SSE event trail. Renders a slider
  * that walks the user through every event the run emitted (specialist
  * analyses, forge attempts, decision, outcome, completion) plus a
- * play/pause control that reveals events sequentially at ~600ms each.
+ * play/pause control that reveals events sequentially at ~600ms each. With
+ * every event listed the control reads Replay and plays from the first.
  *
  * Reads events directly from gameState (the same stream
  * DigitalTwinProgress consumed live), so the playback timeline matches
@@ -473,7 +474,11 @@ function DigitalTwinPlayback({ state }: { state?: GameState }) {
     <div className={styles.section}>
       <h3 className={styles.sectionTitle}>Playback · {position} / {totalEvents} events</h3>
       <div className={styles.playbackControls}>
-        <button onClick={() => setPlaying(!playing)} className={styles.playbackPlayBtn}>
+        <button onClick={() => {
+          // At the end every event is listed and the key reads Replay: it starts again from the first.
+          if (!playing && position >= totalEvents) setPosition(0);
+          setPlaying(!playing);
+        }} className={styles.playbackPlayBtn}>
           {playing ? 'Pause' : (position >= totalEvents ? 'Replay' : 'Play')}
         </button>
         <button onClick={() => { setPosition(0); setPlaying(false); }} className={styles.playbackResetBtn}>

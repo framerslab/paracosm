@@ -738,8 +738,15 @@ playback and reconnects. An `outcome` can carry an optional `barCheck`.
 For an older outcome without the field, the dashboard joins the
 commander check in the result artifact by leader, turn and event index.
 
-Watch and Visualization use a playhead keyed to the displayed run.
-A held turn does not advance when new frames arrive. Playback reaches its
+Watch and Visualization use a playhead keyed to the displayed run
+([useRunPlayhead](../src/dashboard/src/hooks/useRunPlayhead.ts)).
+A held turn does not advance when new frames arrive. Play shows the arrived
+turns one at a time from the turn on screen, each for `TURN_STEP_MS` (2
+seconds) divided by the chosen speed (0.5x, 1x, 2x or 4x), and on Watch it
+leaves the all-turns view for one turn at a time. Visualization's own
+playback, for a run with no shared playhead, steps by the same constant. A
+saved run arrives whole, so it opens at its end and Play from turn 1 plays
+it back. Playback reaches its
 end at the run's `complete`: a verdict the run sends comes before it, and a
 run with no verdict (`complete` carrying `verdictSkipped`, or a verdict call
 that failed) ends there all the same, and a reader holding an earlier turn is
