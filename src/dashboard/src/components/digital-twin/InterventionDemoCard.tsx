@@ -18,6 +18,11 @@
  * that tab's draft in this browser tab, so a reload or Back keeps them, and
  * it tells the tab row whether it holds a draft and when a launch is pending.
  *
+ * An address that names a twin scenario (`twin=t2d-glp1-protocol`, the home
+ * page's Run key for T2D + GLP-1 Care) opens the card with that scenario's
+ * example chosen and its fields filled, in place of any kept draft; the
+ * parameter then leaves the address, so a reload keeps the visitor's edits.
+ *
  * Who pays for a run is that run's own: the card reads it from the provider
  * keys its request posts, hands it to the parent with the run's key as the
  * request goes out, and hands on the run key the answer names, so the
@@ -85,6 +90,8 @@ interface InterventionForm {
 interface Preset {
   label: string;
   blurb: string;
+  /** The bundled scenario this example's subject and intervention come from, when one does. */
+  scenario?: { id: string; name: string };
   subject: SubjectForm;
   intervention: InterventionForm;
   signalsJson: string;
@@ -109,7 +116,8 @@ const EMPTY_INTERVENTION: InterventionForm = {
 const PRESETS: Record<string, Preset> = {
   medical: {
     label: 'Patient · treatment',
-    blurb: 'Type 2 diabetes patient on a 12-week semaglutide + lifestyle protocol.',
+    blurb: 'T2D + GLP-1 Care: a type 2 diabetes patient on a 12-week semaglutide and lifestyle protocol.',
+    scenario: { id: 't2d-glp1-protocol', name: 'T2D + GLP-1 Care' },
     subject: {
       id: 'patient-maria-2026',
       name: 'Maria Chen',
@@ -206,6 +214,22 @@ const PRESETS: Record<string, Preset> = {
   },
 };
 
+/** The address parameter that names a twin scenario to open the card on. */
+const TWIN_SCENARIO_PARAM = 'twin';
+
+/** The example an address names through its twin scenario, or null when it names none the card holds. */
+function presetFromAddress(): string | null {
+  if (typeof window === 'undefined') return null;
+  let named: string | null = null;
+  try {
+    named = new URL(window.location.href).searchParams.get(TWIN_SCENARIO_PARAM);
+  } catch {
+    return null;
+  }
+  if (!named) return null;
+  return Object.entries(PRESETS).find(([, preset]) => preset.scenario?.id === named)?.[0] ?? null;
+}
+
 /** The card's fields as this tab keeps them. */
 interface TwinDraft {
   subject: SubjectForm;
@@ -278,7 +302,13 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
   const facts = useServerFactsIfProvided();
   const factsNow = useRef(facts);
   factsNow.current = facts;
-  const [kept] = useState(readTwinDraft);
+  // A twin scenario the address names fills the card with its example, in place of a kept draft.
+  const [kept] = useState<TwinDraft | null>(() => {
+    const named = presetFromAddress();
+    if (!named) return readTwinDraft();
+    const p = PRESETS[named];
+    return { subject: p.subject, intervention: p.intervention, signalsJson: p.signalsJson, activePreset: named };
+  });
   const [subject, setSubject] = useState<SubjectForm>(kept?.subject ?? EMPTY_SUBJECT);
   const [intervention, setIntervention] = useState<InterventionForm>(kept?.intervention ?? EMPTY_INTERVENTION);
   const [signalsJson, setSignalsJson] = useState<string>(kept?.signalsJson ?? EMPTY_SIGNALS);
@@ -300,6 +330,18 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
     writeDraft('twin', empty ? '' : JSON.stringify(draft));
     onDraft?.(!empty);
   }, [subject, intervention, signalsJson, activePreset, onDraft]);
+
+  // The scenario the address named is applied once: the parameter leaves the address, so a reload keeps the visitor's edits.
+  useEffect(() => {
+    try {
+      const url = new URL(window.location.href);
+      if (!url.searchParams.has(TWIN_SCENARIO_PARAM)) return;
+      url.searchParams.delete(TWIN_SCENARIO_PARAM);
+      window.history.replaceState(window.history.state, '', url.toString());
+    } catch {
+      // An address that cannot be rewritten keeps the parameter.
+    }
+  }, []);
 
   const loadPreset = (key: string) => {
     const p = PRESETS[key];
@@ -447,6 +489,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
               key={key}
               type="button"
               onClick={() => loadPreset(key)}
+              aria-pressed={activePreset === key}
               className={`${styles.presetButton} ${activePreset === key ? styles.presetButtonActive : ''}`}
               disabled={running}
             >
@@ -456,7 +499,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
         </OneRowScroller>
       </div>
       {activePreset && (
-        <p className={styles.presetBlurb}>{PRESETS[activePreset].blurb}</p>
+        <p className={styles.presetBlurb} data-testid="twin-example-blurb">{PRESETS[activePreset].blurb}</p>
       )}
 
       <div className={styles.formGrid}>

@@ -183,6 +183,23 @@ export function eventsPerTurn(scenario: LaunchScenario): number {
   return isCount(cap) ? Math.min(cap, MAX_EVENTS) : DEFAULT_EVENTS;
 }
 
+/**
+ * The scenario's own figures, before any cap the hosted demo sets: the
+ * people it starts with, its departments, its turns and its events a turn.
+ * The figures line states these, so it agrees with the home page's row and
+ * the scenario's brief; a run on the host's keys that is held to fewer is
+ * said in one line beside it (demoCapLine).
+ */
+export function scenarioFigures(scenario: LaunchScenario): RunFigures {
+  const departments = scenario.departments.length;
+  return {
+    people: Math.max(scenario.setup.defaultPopulation ?? DEFAULT_PEOPLE, departments),
+    departments: departments > 0 ? departments : undefined,
+    turns: scenario.setup.defaultTurns,
+    events: eventsPerTurn(scenario),
+  };
+}
+
 /** The run's figures, as the figures line names them. */
 export interface RunFigures {
   people: number;

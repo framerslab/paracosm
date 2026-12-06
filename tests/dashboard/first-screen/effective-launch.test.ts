@@ -31,12 +31,13 @@ import {
   payer,
   providerName,
   readLaunchSettings,
+  scenarioFigures,
   twinLaunch,
   twinUsageShown,
   type LaunchScenario,
   type LaunchScenarioWithLeaders,
 } from '../../../src/dashboard/src/components/quickstart/first-screen/effectiveLaunch.js';
-import { startSecondLine, startSpoken } from '../../../src/dashboard/src/components/quickstart/first-screen/words.js';
+import { demoCapLine, startSecondLine, startSpoken } from '../../../src/dashboard/src/components/quickstart/first-screen/words.js';
 import { parseAdminConfig, parseRateLimit, type ServerFacts } from '../../../src/dashboard/src/components/quickstart/first-screen/useServerFacts.js';
 
 const scenarioFile = (name: string): LaunchScenarioWithLeaders =>
@@ -111,6 +112,37 @@ test('people and departments follow the host\'s caps on a free run and the scena
   assert.equal(effectiveDepartments(facts(true), mars, 'host'), 3);
   assert.equal(effectiveDepartments(facts(false), mars, 'server'), 5);
   assert.equal(effectiveDepartments(facts(true), { ...mars, departments: [] }, 'host'), undefined);
+});
+
+test('scenarioFigures: the scenario\'s own people, departments and turns, before any cap', () => {
+  assert.deepEqual(scenarioFigures(mars), { people: 100, departments: 5, turns: 6, events: 2 });
+  assert.deepEqual(scenarioFigures(lunar), { people: 50, departments: 5, turns: 8, events: 2 });
+  // A scenario that names no people starts with 100, raised to its count of departments as the server does.
+  const { defaultPopulation: _drop, ...noPeople } = mars.setup;
+  assert.equal(scenarioFigures({ ...mars, setup: noPeople }).people, 100);
+  assert.equal(scenarioFigures({ ...mars, departments: [] }).departments, undefined);
+});
+
+test('demoCapLine: one line for what the hosted demo runs of the scenario, none when it runs it whole', () => {
+  const plain = (line: string | null) => line?.replace(/\u00a0/g, ' ') ?? null;
+  assert.equal(
+    plain(demoCapLine({ noun: 'colonists', people: { run: 30, own: 100 }, departments: { run: 3, own: 5 }, turns: { run: 6, own: 6 } })),
+    'The demo runs 30 of 100 colonists and 3 of 5 departments for 6 turns.',
+  );
+  assert.equal(
+    plain(demoCapLine({ noun: 'crew members', people: { run: 30, own: 50 }, departments: { run: 3, own: 5 }, turns: { run: 6, own: 8 } })),
+    'The demo runs 30 of 50 crew members and 3 of 5 departments for 6 of 8 turns.',
+  );
+  assert.equal(
+    plain(demoCapLine({ noun: 'colonists', people: { run: 30, own: 100 }, turns: { run: 6, own: 6 } })),
+    'The demo runs 30 of 100 colonists for 6 turns.',
+  );
+  assert.equal(
+    plain(demoCapLine({ noun: 'council members', people: { run: 30, own: 30 }, departments: { run: 5, own: 5 }, turns: { run: 1, own: 1 } })),
+    null,
+  );
+  // Each figure stays with its unit.
+  assert.ok(demoCapLine({ noun: 'colonists', people: { run: 30, own: 100 }, turns: { run: 6, own: 8 } })!.includes(`100${NBSP}colonists`));
 });
 
 test('events a turn: the scenario\'s cap, 2 when it names none, never more than 3', () => {

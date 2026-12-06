@@ -24,6 +24,30 @@ export function countOf(n: number, one: string, many: string): string {
   return `${n}${NBSP}${n === 1 ? one : many}`;
 }
 
+/** One of the demo's figures beside the scenario's own: the figure the run uses and the scenario's. */
+export interface CappedFigure {
+  run: number;
+  own: number;
+}
+
+/**
+ * The line beside the figures when the hosted demo runs fewer people,
+ * departments or turns than the scenario names: "The demo runs 30 of 100
+ * colonists and 3 of 5 departments for 6 turns." Null when the demo runs
+ * the scenario whole. The people are named by the scenario's own noun.
+ */
+export function demoCapLine(o: { noun: string; people: CappedFigure; departments?: CappedFigure; turns: CappedFigure }): string | null {
+  const people = o.people.run < o.people.own;
+  const departments = o.departments !== undefined && o.departments.run < o.departments.own;
+  const turns = o.turns.run < o.turns.own;
+  if (!people && !departments && !turns) return null;
+  const of = (f: CappedFigure, unit: string) => (f.run < f.own ? `${f.run}${NBSP}of ${f.own}${NBSP}${unit}` : `${f.own}${NBSP}${unit}`);
+  const who = of(o.people, o.noun);
+  const among = departments && o.departments ? ` and ${of(o.departments, 'departments')}` : '';
+  const turnUnit = o.turns.run === 1 && o.turns.own === 1 ? 'turn' : 'turns';
+  return `The demo runs ${who}${among} for ${of(o.turns, turnUnit)}.`;
+}
+
 /**
  * The sentences under the scenario's name describe the shared start, the
  * event director and what differs between runs. A pair ends in a verdict.

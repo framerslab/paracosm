@@ -238,7 +238,14 @@
   text-wrap: pretty;
 }
 
-// The first sentence of the payment notice while the bar is held.
+// While the held bar carries the host's notice beside Start, the notice in
+// the page keeps its room unseen, so the bar's place never moves and the
+// day's count shows once.
+.noticeInBar {
+  visibility: hidden;
+}
+
+// The notice while the bar is held: the host's whole notice, or whose keys the run uses.
 .lines {
   display: flex;
   flex-direction: column;
