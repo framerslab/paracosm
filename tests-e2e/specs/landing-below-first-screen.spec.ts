@@ -471,7 +471,13 @@ for (const viewport of VIEWPORTS) {
         await expect(uses.locator('.lp-label'), 'no SCENARIO or PROMPT tag').toHaveCount(0);
         const leads = await uses.locator('.lp-use-example').evaluateAll(lines => lines.map(line => line.textContent!.trim()));
         expect(leads.length, 'each use names its example').toBe(6);
-        for (const lead of leads) expect(lead, 'the example opens with a sentence-case word').toMatch(/^(Scenario|Prompt): \p{Lu}\p{Ll}/u);
+        for (const lead of leads) {
+          // "Prompt: A mid-size city ..." opens with a one-letter word, so the
+          // capital alone opens the line; the rest carries small letters, so it
+          // is not typed in capitals.
+          expect(lead, 'the example opens with its kind and a capital').toMatch(/^(Scenario|Prompt): \p{Lu}/u);
+          expect(lead.replace(/^(Scenario|Prompt): /u, ''), 'the example reads in sentence case, not capitals').toMatch(/\p{Ll}/u);
+        }
         expect(errors, 'no page error').toEqual([]);
       } finally {
         await close();
