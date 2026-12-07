@@ -1891,7 +1891,47 @@ html.light { color-scheme: light; }
 }
 .lp-event { font: var(--lp-type-event); color: var(--lp-ink); min-height: calc(2 * 1.4em); }
 .lp-decision { font: var(--lp-type-body); color: var(--lp-ink); min-height: calc(2 * 1.55em); }
-.lp-outcome-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+.lp-outcome-row { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+/* With tools, the tool line is a key that opens the list of them over the
+   frame, at the card's full width and in the frame's own type, so the panel
+   keeps its height; its press area is 44 px tall without moving the line. */
+.lp-tool-key {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--lp-quiet);
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.lp-tool-key::after { content: ''; position: absolute; inset: -12px -4px; }
+.lp-tool-key:hover, .lp-tool-key[aria-expanded="true"] { color: var(--lp-ink); text-decoration-style: solid; }
+.lp-tool-key:focus-visible { outline: 2px solid var(--lp-ink); outline-offset: 2px; border-radius: 2px; }
+.lp-tool-list {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  z-index: 5;
+  margin: 0;
+  padding: 10px 12px;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+  max-height: 14rem;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  background: var(--lp-panel);
+  border: 1px solid var(--lp-edge);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  font: var(--lp-type-data);
+  color: var(--lp-ink);
+}
+.lp-tool-list[hidden] { display: none; }
 .lp-outcome { color: var(--lp-ink); font: var(--lp-type-data-strong); letter-spacing: 0.04em; }
 .lp-tool { color: var(--lp-quiet); }
 

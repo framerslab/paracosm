@@ -83,6 +83,8 @@ interface Side {
   people: Array<[number, number, 0 | 1, 0 | 1]>;
   /** Each measure's value at the turn's end, in the order of `Digest.measures`. */
   metrics: Array<number | null>;
+  /** The tools the departments forged in the turn, with the judge's verdict. */
+  tools: Array<{ name: string; department: string; passed: boolean; score: number }>;
 }
 interface Measure { id: string; label: string; unit: string; format: 'number' | 'percent' | 'currency' | 'duration'; better: 'higher' | 'lower' }
 interface Digest {
@@ -1110,6 +1112,48 @@ test('a per cent keeps its decimals and a gap under a point keeps its leader: a 
     await close();
   }
 });
+
+for (const width of [390, 1440]) {
+  test(`a turn's forged tools open from the keyboard over the frame and close by Escape and by a press outside at ${width} px`, async ({ browser }) => {
+    const { page, errors, close } = await open(browser, 'light', { viewport: { width, height: width < 600 ? 844 : 900 }, reducedMotion: 'reduce' });
+    try {
+      await ready(page);
+      await fontsSettled(page);
+      const forged = digest.frames.find(frame => frame.sides[0].tools.length > 0);
+      expect(forged, 'the pinned run’s first leader forges tools').toBeTruthy();
+      const { turn, sides } = forged!;
+      await showFrame(page, turn);
+      const before = await panelSpace(page);
+      const key = replay(page).locator('.lp-side-a .lp-tool-key');
+      await expect(key).toHaveAttribute('aria-expanded', 'false');
+      await key.focus();
+      await page.keyboard.press('Enter');
+      await expect(key).toHaveAttribute('aria-expanded', 'true');
+      const list = replay(page).locator(`#${await key.getAttribute('aria-controls')}`);
+      await expect(list).toBeVisible();
+      await expect(list.locator('li')).toHaveCount(sides[0].tools.length);
+      for (const [index, tool] of sides[0].tools.entries()) {
+        await expect(list.locator('li').nth(index)).toContainText(`${tool.name} · `);
+        await expect(list.locator('li').nth(index)).toContainText(`${tool.passed ? 'passed' : 'failed'} ${tool.score.toFixed(2)}`);
+      }
+      expect(Math.abs((await panelSpace(page)).height - before.height), 'the list opens over the frame and the panel keeps its height').toBeLessThanOrEqual(1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the list never makes the page scroll sideways').toBe(true);
+
+      await page.keyboard.press('Escape');
+      await expect(list).toBeHidden();
+      await expect(key, 'Escape returns the keyboard to the key').toBeFocused();
+      await expect(key).toHaveAttribute('aria-expanded', 'false');
+
+      await key.click();
+      await expect(list).toBeVisible();
+      await replay(page).locator('.lp-replay-title').click();
+      await expect(list, 'a press outside closes the list').toBeHidden();
+      expect(errors).toEqual([]);
+    } finally {
+      await close();
+    }
+  });
+}
 
 test('when the server holds the run, the replay’s links open Watch on the frame shown and the verdict links to the whole run', async ({ browser }) => {
   const held = `/sim?replay=${digest.session}&tab=sim`;

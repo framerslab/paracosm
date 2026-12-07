@@ -224,6 +224,7 @@
   var SVG = 'http://www.w3.org/2000/svg';
 
   var run = null;
+  var toolLists = 0;
   var turnContents = [];
   var ranges = [];
   var layoutReserved = false;
@@ -332,9 +333,10 @@
     return measure.format === 'percent' ? 100 : 1;
   }
 
-  /** The unit the table writes beside a measure's name: % for a percent measure, as kW for power. */
+  /** The unit the table writes beside a measure's name: % for a percent measure (unless its label says it), as kW for power. */
   function unitOf(measure) {
-    return measure.format === 'percent' ? '%' : measure.unit;
+    if (measure.format !== 'percent') return measure.unit;
+    return String(measure.label).indexOf('%') === -1 ? '%' : '';
   }
 
   /** A measure's value with its unit, as the verdict and a screen reader read it: 7.8%, 85%. */
@@ -568,6 +570,64 @@
     return frameBox('start', story, 0);
   }
 
+  /** The open list of forged tools, if any: one at a time, closed by Escape, a press outside it or a change of frame. */
+  var openTools = null;
+
+  function closeTools(returnFocus) {
+    if (!openTools) return;
+    var open = openTools;
+    openTools = null;
+    open.list.hidden = true;
+    open.key.setAttribute('aria-expanded', 'false');
+    if (returnFocus) open.key.focus();
+  }
+
+  doc.addEventListener('pointerdown', function (event) {
+    if (openTools && !openTools.box.contains(event.target)) closeTools(false);
+  });
+  doc.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && openTools) {
+      event.preventDefault();
+      closeTools(true);
+    }
+  });
+
+  /**
+   * A turn's tool line: how many tools the departments forged and how many
+   * passed; with tools, a key that opens the list of them (each tool's name,
+   * department, result and score) over the frame, so the panel keeps its
+   * height. Opening it holds the replay on the frame.
+   */
+  function toolLine(tools) {
+    if (!tools.length) return el('span', 'lp-tool', toolWords(tools));
+    var box = el('span', 'lp-tool-box');
+    var key = el('button', 'lp-tool lp-tool-key', toolWords(tools));
+    key.type = 'button';
+    key.setAttribute('aria-expanded', 'false');
+    var list = el('ul', 'lp-tool-list');
+    list.id = 'lp-tools-' + (++toolLists);
+    list.hidden = true;
+    list.setAttribute('aria-label', 'Tools the departments forged');
+    tools.forEach(function (tool) {
+      list.appendChild(el('li', '', tool.name + ' · ' + departmentMark(tool.department) + ' · ' + (tool.passed ? 'passed ' : 'failed ') + tool.score.toFixed(2)));
+    });
+    key.setAttribute('aria-controls', list.id);
+    key.addEventListener('click', function () {
+      if (openTools && openTools.key === key) return closeTools(false);
+      closeTools(false);
+      if (playing) setPlaying(false);
+      list.hidden = false;
+      key.setAttribute('aria-expanded', 'true');
+      openTools = { box: box, key: key, list: list };
+    });
+    box.addEventListener('focusout', function (event) {
+      if (openTools && openTools.key === key && !box.contains(event.relatedTarget)) closeTools(false);
+    });
+    box.appendChild(key);
+    box.appendChild(list);
+    return box;
+  }
+
   /** What the departments forged in a turn, in a few words: how many tools and how many the judge passed. */
   function toolWords(tools) {
     if (!tools.length) return 'no tool forged';
@@ -609,16 +669,7 @@
     card.appendChild(decision);
     var mark = el('p', 'lp-outcome-row');
     mark.appendChild(el('span', 'lp-outcome', OUTCOMES[side.outcome] || ''));
-    var tools = el('span', 'lp-tool', toolWords(side.tools));
-    if (side.tools.length) {
-      var forged = side.tools.map(function (tool) {
-        return tool.name + ' (' + departmentMark(tool.department) + ', ' + (tool.passed ? 'passed ' : 'failed ') + tool.score.toFixed(2) + ')';
-      }).join('; ');
-      // The pointer reads each tool in the title; a screen reader reads them in the line itself.
-      tools.title = forged;
-      tools.appendChild(unseen(': ' + forged));
-    }
-    mark.appendChild(tools);
+    mark.appendChild(toolLine(side.tools));
     card.appendChild(mark);
     card.appendChild(colony(index, side.people, 'Turn ' + turn + ': ' + leader.name + '’s colony'));
     return card;
@@ -768,6 +819,7 @@
   }
 
   function drawContent(index) {
+    closeTools(false);
     stage.replaceChildren(turnContents[index]);
     statusFigures.textContent = statusWords(index);
   }
