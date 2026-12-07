@@ -39,8 +39,23 @@ export type LoadingPhase = 'frame' | 'placeholder' | 'stalled';
  * from the first mount, so the delay runs from the view's opening.
  */
 const loadingSince = new Map<string, number>();
-/** Keyed loads whose placeholder showed: their content fades in. */
-const revealNext = new Set<string>();
+/**
+ * Keyed loads whose placeholder showed: the content that replaces it fades
+ * in. `endedAt` is when the loading part went away; the content takes the
+ * marker in the same update, so a marker left a moment longer belongs to a
+ * load that was abandoned, and is dropped.
+ */
+const revealNext = new Map<string, { endedAt: number | null }>();
+/** How long a marker outlives its loading part before it counts as abandoned. */
+const REVEAL_HANDOFF_MS = 1_000;
+
+/** Takes the marker of `key`: true when a placeholder of the current load showed. */
+function takeReveal(key: string): boolean {
+  const marker = revealNext.get(key);
+  if (!marker) return false;
+  revealNext.delete(key);
+  return marker.endedAt === null || now() - marker.endedAt < REVEAL_HANDOFF_MS;
+}
 
 function now(): number {
   return typeof performance === 'undefined' ? Date.now() : performance.now();
@@ -82,9 +97,13 @@ export function useLoadingPhase(loading: boolean, { key, reveal = key, stallMs =
     : stallMs > 0 && now() - start >= stallMs ? 'stalled'
       : now() - start >= PLACEHOLDER_DELAY_MS ? 'placeholder' : 'frame';
 
+  const shown = phase !== 'frame';
   useEffect(() => {
-    if (reveal !== undefined && phase !== 'frame') revealNext.add(reveal);
-  }, [reveal, phase]);
+    if (reveal === undefined || !shown) return;
+    const marker = { endedAt: null as number | null };
+    revealNext.set(reveal, marker);
+    return () => { marker.endedAt = now(); };
+  }, [reveal, shown]);
 
   return phase;
 }
@@ -109,13 +128,16 @@ export function useHeldFor(flag: boolean, ms: number): boolean {
 /**
  * The class that fades in the content of a keyed view whose placeholder
  * showed; undefined when the content came before the placeholder did. It
- * is decided once, on the first render with `ready` true: the render that
- * draws the content.
+ * is decided on each render where `ready` turns true, the render that draws
+ * the content of a load, so a view that waits again for another run decides
+ * again for that run.
  */
 export function useReveal(key: string, ready = true): string | undefined {
-  const decided = useRef<boolean | null>(null);
-  if (ready && decided.current === null) decided.current = revealNext.delete(key);
-  return decided.current ? styles.reveal : undefined;
+  const decided = useRef(false);
+  const wasReady = useRef(false);
+  if (ready && !wasReady.current) decided.current = takeReveal(key);
+  wasReady.current = ready;
+  return ready && decided.current ? styles.reveal : undefined;
 }
 
 /**

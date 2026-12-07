@@ -14,6 +14,8 @@ export interface HeroStatsStripProps {
   /** A value that changes when the counters may have moved (a replay was
    *  counted), so the strip reads them again. */
   refreshKey?: number;
+  /** Reads the totals and the Library's runs again; the strip's own read when unset. */
+  onRetry?: () => void;
 }
 
 const fmtCurrency = (n: number): string => {
@@ -39,7 +41,7 @@ export function HeroStatsStrip(props: HeroStatsStripProps): JSX.Element {
   if (error || (waiting && phase === 'stalled')) {
     return (
       <div className={styles.strip}>
-        <LoadProblem className={styles.problem} message={error ? STATS_FAILED : STATS_STALLED} onRetry={retry} />
+        <LoadProblem className={styles.problem} message={error ? STATS_FAILED : STATS_STALLED} onRetry={props.onRetry ?? retry} />
       </div>
     );
   }

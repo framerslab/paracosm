@@ -36,6 +36,12 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   // A first read that fails, or still waits after the stall time, gives
   // way to a status line and Retry.
   const listPhase = useLoadingPhase(loading && runs.length === 0, { key: 'tab:LibraryTab', reveal: 'library-list' });
+  // One Retry reads the runs and the totals again, whichever of them failed.
+  const [totalsAttempt, setTotalsAttempt] = React.useState(0);
+  const retryLibrary = React.useCallback(() => {
+    refetch();
+    setTotalsAttempt(value => value + 1);
+  }, [refetch]);
   const { records: recentRecords, push: pushRecent, remove: removeRecent } = useRecentlyViewed();
   // Each replay the drawer runs is counted on the server; the stats strip
   // reads the counters again when this moves.
@@ -134,7 +140,8 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
 
       <HeroStatsStrip
         filters={{ mode: filters.mode, scenario: filters.scenarioId, leader: filters.actorConfigHash }}
-        refreshKey={replayCount}
+        refreshKey={replayCount + totalsAttempt}
+        onRetry={retryLibrary}
       />
 
       <SearchBar
@@ -152,7 +159,7 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
       <RecentlyViewedStrip onSelect={(runId) => setSelectedRunId(runId)} />
 
       {error || listPhase === 'stalled' ? (
-        <LoadProblem className={styles.error} message={error ? RUNS_FAILED : RUNS_STALLED} onRetry={refetch} />
+        <LoadProblem className={styles.error} message={error ? RUNS_FAILED : RUNS_STALLED} onRetry={retryLibrary} />
       ) : !loading && runs.length === 0 ? (
         <EmptyState
           filtersActive={filtersActive}

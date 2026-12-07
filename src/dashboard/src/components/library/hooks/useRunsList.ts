@@ -92,6 +92,8 @@ export function useRunsList(): {
   // Only the Library's filter parameters change; every other parameter
   // (the replay, the tab, the open run, the view) stays in the address, so
   // a refresh reopens the same page.
+  const refetch = React.useCallback(() => setVersion(v => v + 1), []);
+
   const setFilters = React.useCallback((next: RunsListFilters) => {
     setFiltersState(next);
     const qs = buildQueryString({ ...next, limit: next.limit ?? DEFAULT_LIMIT, offset: next.offset ?? 0 });
@@ -109,6 +111,6 @@ export function useRunsList(): {
     hasMore,
     loading,
     error,
-    refetch: () => setVersion(v => v + 1),
+    refetch,
   };
 }

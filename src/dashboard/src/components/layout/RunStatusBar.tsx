@@ -218,7 +218,7 @@ export function RunStatusBar({ cost, costBreakdown, progress, simStatus }: RunSt
  */
 export function RunStatusBarPlaceholder({ tab }: { tab: string }) {
   const isPhone = useMediaQuery(PHONE_QUERY);
-  const phase = useLoadingPhase(true, { key: `tab:${tab}`, stallMs: 0 });
+  const phase = useLoadingPhase(true, { key: `tab:${tab}`, reveal: 'run-status', stallMs: 0 });
   return (
     <PlaceholderFrame phase={phase} className={['shrink-0', styles.bar, isPhone ? styles.phone : ''].filter(Boolean).join(' ')}
       data-placeholder-box="run-status">

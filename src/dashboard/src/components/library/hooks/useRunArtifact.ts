@@ -11,10 +11,14 @@ export interface RunArtifactResult {
   loading: boolean;
   error: string | null;
   status: ArtifactStatus;
+  /** Reads the run again, after a failed or stalled read. */
+  retry: () => void;
 }
 
 export function useRunArtifact(runId: string | null): RunArtifactResult {
-  const [state, setState] = React.useState<RunArtifactResult>({
+  const [attempt, setAttempt] = React.useState(0);
+  const retry = React.useCallback(() => setAttempt(value => value + 1), []);
+  const [state, setState] = React.useState<Omit<RunArtifactResult, 'retry'>>({
     record: null, artifact: null, loading: false, error: null, status: null,
   });
 
@@ -50,7 +54,7 @@ export function useRunArtifact(runId: string | null): RunArtifactResult {
         }
       });
     return () => ctrl.abort();
-  }, [runId]);
+  }, [runId, attempt]);
 
-  return state;
+  return { ...state, retry };
 }

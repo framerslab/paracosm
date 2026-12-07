@@ -32,6 +32,8 @@ const PICTURES = 'test-pictures/loading-placeholders';
 const DELAY_MS = 400;
 /** How far a placeholder box may lie from its content box, and how much the panel may change. */
 const TOLERANCE = 8;
+/** How far the observer's view of a load's start may trail the start itself. */
+const CLOCK_SLACK_MS = 10;
 /** One recorded frame every this many milliseconds. */
 const STEP_MS = 50;
 const WIDE = { width: 1440, height: 900 };
@@ -122,11 +124,12 @@ function recordTicks(config: { panel: string; content: Record<string, string>; s
   const tick = () => {
     mounted();
     const frames = Array.from(document.querySelectorAll<HTMLElement>('[data-loading-phase]'));
+    // A placeholder box counts as shown when the browser draws it, whatever
+    // its frame's phase says.
     const placeholders: Record<string, unknown> = {};
-    for (const frame of frames) {
-      if (frame.dataset.loadingPhase !== 'placeholder' && frame.dataset.loadingPhase !== 'stalled') continue;
-      for (const box of [frame, ...Array.from(frame.querySelectorAll<HTMLElement>('[data-placeholder-box]'))]) {
-        if (box.dataset.placeholderBox) placeholders[box.dataset.placeholderBox] = boxOf(box);
+    for (const box of Array.from(document.querySelectorAll<HTMLElement>('[data-loading-phase] [data-placeholder-box], [data-loading-phase][data-placeholder-box]'))) {
+      if (box.dataset.placeholderBox && box.checkVisibility({ visibilityProperty: true, opacityProperty: true })) {
+        placeholders[box.dataset.placeholderBox] = boxOf(box);
       }
     }
     const content: Record<string, unknown> = {};
@@ -207,7 +210,7 @@ async function savedRunId(page: Page, server: string): Promise<string> {
 }
 
 /** Opens `view` at 1440 px, optionally on a throttled connection, and records it until its content has drawn and settled. */
-async function journey(page: Page, view: View, { throttled, strip }: { throttled: boolean; strip: string }): Promise<Recording> {
+async function journey(page: Page, view: View, { throttled, strip, holdData }: { throttled: boolean; strip: string; holdData?: (url: URL) => boolean }): Promise<Recording> {
   await page.setViewportSize(WIDE);
   const id = view.path.includes('ID') ? await savedRunId(page, view.server) : '';
   await page.addInitScript(recordTicks, { panel: view.panel, content: view.content, step: STEP_MS });
@@ -217,15 +220,26 @@ async function journey(page: Page, view: View, { throttled, strip }: { throttled
     await network.send('Network.enable');
     await network.send('Network.emulateNetworkConditions', { offline: false, latency: 300, downloadThroughput: -1, uploadThroughput: -1 });
   }
+  // The view's own data answers a second late, so its placeholder shows
+  // whatever else the connection is quick to send.
+  if (holdData) {
+    await page.route(holdData, async route => {
+      await new Promise(resolve => setTimeout(resolve, 1_000));
+      await route.fallback();
+    });
+  }
   const startedAt = Date.now();
-  await page.goto(`${view.server}${view.path.replace('ID', encodeURIComponent(id))}`);
-  await expect(page.locator(view.drawn).first()).toBeVisible({ timeout: 30_000 });
-  // Let the content settle: its fade, a late figure, the fonts.
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  await page.waitForTimeout(600);
-  const recording = await recordingOf(page, startedAt);
-  await saveStrip(page, recorded, startedAt, strip, throttled ? 3_000 : 1_500);
-  return recording;
+  try {
+    await page.goto(`${view.server}${view.path.replace('ID', encodeURIComponent(id))}`);
+    await expect(page.locator(view.drawn).first()).toBeVisible({ timeout: 30_000 });
+    // Let the content settle: its fade, a late figure, the fonts.
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await page.waitForTimeout(600);
+    return await recordingOf(page, startedAt);
+  } finally {
+    // The strip is saved for a failed journey too; a failure to save it never hides the test's own error.
+    await saveStrip(page, recorded, startedAt, strip, throttled ? 3_000 : 1_500).catch(() => {});
+  }
 }
 
 function said(recording: Recording): string {
@@ -237,8 +251,9 @@ function expectDelayRule(recording: Recording, view: View, label: string): void 
   const { ticks, mountAt } = recording;
   if (mountAt === null) return;
   const shown = ticks.filter(tick => Object.keys(tick.placeholders).length > 0);
-  // One frame step of slack: the hook counts from its own mount, a moment before the observer sees it.
-  expect(shown.filter(tick => tick.at < mountAt + DELAY_MS - STEP_MS).map(tick => Math.round(tick.at - mountAt)),
+  // The observer sees the loading view in the same task as the render that
+  // starts its clock: a few milliseconds of slack, never a frame step.
+  expect(shown.filter(tick => tick.at < mountAt + DELAY_MS - CLOCK_SLACK_MS).map(tick => Math.round(tick.at - mountAt)),
     `${label}: no placeholder in the first ${DELAY_MS} ms\n${said(recording)}`).toEqual([]);
   const first = Object.keys(view.content)[0];
   const drawnAt = ticks.find(tick => tick.content[first] !== null)?.at;
@@ -285,7 +300,11 @@ test.describe('loading placeholders at 1440 px', () => {
 
     test(`${view.name}: on a throttled connection the content lands in the placeholder's boxes`, async ({ page }) => {
       test.setTimeout(120_000);
-      const recording = await journey(page, view, { throttled: true, strip: `${view.name}-throttled-1440` });
+      const recording = await journey(page, view, {
+        throttled: true,
+        strip: `${view.name}-throttled-1440`,
+        holdData: view === LIBRARY ? url => url.pathname === '/api/v1/runs' || url.pathname === '/api/v1/runs/aggregate' : undefined,
+      });
       expectDelayRule(recording, view, `${view.name}, throttled`);
       expectContentLandsInPlace(recording, view, `${view.name}-throttled`);
     });
@@ -299,9 +318,17 @@ test.describe('a failed load shows a status line and Retry', () => {
       await page.setViewportSize(WIDE);
       const id = await savedRunId(page, view.server);
       let failing = true;
+      // Once the replay may answer, it waits for the Retry press: the feed's
+      // own reconnects never recover before the key under test is pressed.
+      let pressRetry = () => {};
+      const pressed = new Promise<void>(resolve => { pressRetry = resolve; });
       await page.route('**/sessions/*/replay*', async route => {
-        if (failing) await route.fulfill({ status: 503, body: 'unavailable' });
-        else await route.fallback();
+        if (failing) {
+          await route.fulfill({ status: 503, body: 'unavailable' });
+          return;
+        }
+        await pressed;
+        await route.fallback();
       });
       await page.goto(`${view.server}${view.path.replace('ID', encodeURIComponent(id))}`);
       const panel = page.locator(view.panel);
@@ -313,6 +340,7 @@ test.describe('a failed load shows a status line and Retry', () => {
 
       failing = false;
       await retry.click();
+      pressRetry();
       await expect(page.locator(view.drawn).first()).toBeVisible({ timeout: 20_000 });
       await expect(panel.getByText('The run did not load.', { exact: true })).toHaveCount(0);
     });
@@ -333,9 +361,8 @@ test.describe('a failed load shows a status line and Retry', () => {
     await page.screenshot({ path: `${PICTURES}/library-failed-1440.png` });
 
     failing = false;
-    for (const line of ['The runs did not load.', 'The run totals did not load.']) {
-      await panel.locator('[data-load-problem]').filter({ hasText: line }).getByRole('button', { name: 'Retry', exact: true }).click();
-    }
+    // One Retry reads the runs and the totals again.
+    await panel.locator('[data-load-problem]').filter({ hasText: 'The runs did not load.' }).getByRole('button', { name: 'Retry', exact: true }).click();
     await expect(page.locator(LIBRARY.drawn).first()).toBeVisible({ timeout: 20_000 });
     await expect(panel.locator('[data-testid="library-stats"]')).toBeVisible();
     await expect(panel.getByText(/did not load/)).toHaveCount(0);
