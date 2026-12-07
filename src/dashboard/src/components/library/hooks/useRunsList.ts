@@ -61,7 +61,9 @@ export function useRunsList(): {
   const [runs, setRuns] = React.useState<RunRecord[]>([]);
   const [total, setTotal] = React.useState(0);
   const [hasMore, setHasMore] = React.useState(false);
-  const [loading, setLoading] = React.useState(false);
+  // Loading from the first render: the request starts in an effect, so a
+  // first paint with no runs is a read under way, never an empty Library.
+  const [loading, setLoading] = React.useState(() => typeof fetch !== 'undefined');
   const [error, setError] = React.useState<string | null>(null);
   const [version, setVersion] = React.useState(0);
 

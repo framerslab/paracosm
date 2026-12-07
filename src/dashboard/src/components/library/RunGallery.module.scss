@@ -6,8 +6,8 @@
   gap: 0.75rem;
 }
 
-// "All runs · 47 results" / "All runs · loading…" — sentence-case
-// header; preserve casing so the dynamic count + "loading…" don't shout.
+// "All runs · 47 results", or "All runs" while the runs load: sentence-case
+// header; preserve casing so the dynamic count doesn't shout.
 .head {
   @include typo.section-label;
   color: var(--text-3);
@@ -15,27 +15,21 @@
   letter-spacing: 0.4px;
 }
 
-.grid,
-.skeletonGrid {
+.grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 0.75rem;
 }
 
-.cardSkeleton {
-  background: var(--bg-card);
-  border-radius: 8px;
-  height: 140px;
-  animation: pulse 1.4s ease-in-out infinite;
+// A placeholder card holds still: no hover lift, no pointer.
+.placeholderCard {
+  pointer-events: none;
 }
 
-@keyframes pulse {
-  0%, 100% { opacity: 0.4; }
-  50%      { opacity: 0.7; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cardSkeleton { animation: none; opacity: 0.5; }
+// A key's box at a key's height: a button's line, padding and border.
+.placeholderKey {
+  display: inline-block;
+  line-height: normal;
 }
 
 .foot {

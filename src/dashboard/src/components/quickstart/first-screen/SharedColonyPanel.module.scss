@@ -5,7 +5,6 @@
 // read by the grid (--grid-field-height).
 @use './shape' as *;
 
-@include loading-shape-keyframes;
 
 .panel {
   --grid-field-height: 190px;

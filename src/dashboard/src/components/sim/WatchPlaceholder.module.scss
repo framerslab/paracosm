@@ -1,0 +1,26 @@
+// The run bar's placeholder: the bar's own box and padding, one row.
+.barControls {
+  display: flex;
+  align-items: center;
+  gap: calc(2 * var(--frame-gap));
+
+  > :last-child { flex: 1 1 auto; }
+}
+
+// The verdict's own fade belongs to the verdict; its placeholder holds still.
+.still {
+  animation: none;
+}
+
+// The verdict's outcome line: the outcome's own size.
+.outcome {
+  font: 600 var(--font-3xl)/1.4 var(--sans);
+}
+
+// The colony's key under each card, at a key's height.
+.key {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--frame-target-size);
+  font: 400 var(--font-read)/1.4 var(--sans);
+}

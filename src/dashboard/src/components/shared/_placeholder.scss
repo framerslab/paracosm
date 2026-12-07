@@ -1,0 +1,17 @@
+// The dashboard's one placeholder tone: a still block in the page's quiet
+// tone, well under 4.5 to 1 against the page, so it reads as waiting and
+// never as content. Nothing pulses or shimmers.
+@mixin placeholder-tone {
+  background-color: var(--edge-control);
+  border-radius: 3px;
+  opacity: 0.3;
+}
+
+// The loading shape of a word: the word drawn over by a bar of its own
+// line, the word itself unseen, so a part keeps the size its words will take.
+@mixin loading-shape {
+  @include placeholder-tone;
+  color: transparent;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}

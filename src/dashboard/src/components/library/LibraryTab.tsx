@@ -23,11 +23,19 @@ import { CompareModal } from '../compare/CompareModal.js';
 import { EmptyState } from './EmptyState.js';
 
 import { SavedRuns, type SavedRunsProps } from './SavedRuns.js';
+import { LoadProblem, useLoadingPhase } from '../shared/Loading.js';
+
+/** What the Library says when its runs did not load, or are slow to. */
+export const RUNS_FAILED = 'The runs did not load.';
+export const RUNS_STALLED = 'The runs are taking longer than usual.';
 
 /** Browses saved replays and run records. */
 export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): JSX.Element {
   const searchRef = React.useRef<HTMLInputElement>(null);
-  const { filters, setFilters, runs, total, hasMore, loading, error } = useRunsList();
+  const { filters, setFilters, runs, total, hasMore, loading, error, refetch } = useRunsList();
+  // A first read that fails, or still waits after the stall time, gives
+  // way to a status line and Retry.
+  const listPhase = useLoadingPhase(loading && runs.length === 0, { key: 'library-list' });
   const { records: recentRecords, push: pushRecent, remove: removeRecent } = useRecentlyViewed();
   // Each replay the drawer runs is counted on the server; the stats strip
   // reads the counters again when this moves.
@@ -143,8 +151,8 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
 
       <RecentlyViewedStrip onSelect={(runId) => setSelectedRunId(runId)} />
 
-      {error ? (
-        <div className={styles.error}>Failed to load runs: {error}</div>
+      {error || listPhase === 'stalled' ? (
+        <LoadProblem className={styles.error} message={error ? RUNS_FAILED : RUNS_STALLED} onRetry={refetch} />
       ) : !loading && runs.length === 0 ? (
         <EmptyState
           filtersActive={filtersActive}
