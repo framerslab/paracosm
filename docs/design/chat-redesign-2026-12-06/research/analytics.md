@@ -8,11 +8,14 @@ Round: Chat (`/sim?tab=chat`), 2026-12-06. Read only and in aggregate; no id, ad
 |---|---|---|
 | The site's cookieless page count | No | Chat sits inside `/sim`; the count drops the query string, so a page view does not tell Chat from Run. |
 | The dashboard's named events (`src/analytics/first-screen-events.ts`) | One event | `tab_change` with `to: chat` (line 34 at master 0e98512). Nothing fires inside the tab: not a person chosen, a message sent or an answer read. |
-| Session recordings and product analytics | No | None is loaded on `/sim`. |
+| Google Analytics 4 and PostHog | Only for a visitor who allowed measurement | On the hosted demo the server adds the consent bar's script to `/sim` (`withSiteAnalytics`, `src/server/server-app.ts` line 5680). After a yes to measurement it loads both (`loadMeasure`, `assets/consent/consent.js`), reports the page as `/sim` with no query string, and receives the dashboard's named events, `tab_change` among them (`src/dashboard/src/analytics/send.ts` lines 54 to 71). Not read for this round. |
+| Microsoft Clarity recordings | Only for a visitor who allowed recordings | Loaded after a yes to recordings (`loadRecord`), with the page's text masked by `data-clarity-mask` on its body (`src/server/site-analytics.ts` line 149), and not while the address carries `find` or `person` (`canRecord`). `tab_change` is declared with no recording tag. Not read for this round. |
+
+Neither measurement nor recordings run under a privacy signal, while an admin token is held, or while the address carries a token or `load` parameter (`thirdPartiesAllowed`).
 
 ## The figures
 
-Read on 2026-12-04 for the 30 days before it, and not read again for this round two days later.
+Read on 2026-12-04 for the 30 days before it, from the site's count alone, and not read again for this round two days later.
 
 | Question | Figure | Note |
 |---|---|---|
@@ -29,20 +32,21 @@ Read on 2026-12-04 for the 30 days before it, and not read again for this round 
 
 ## Events the build adds
 
-All through `sendEvent` and the fixed list of events in `src/analytics/first-screen-events.ts`, under the count purpose the visitor allowed, with fixed values only: no name, no id, no typed word.
+All through `sendEvent` and the fixed list of events in `src/analytics/first-screen-events.ts`, each declared as `rule(false, fields)` like `tab_change`: it goes to the site's count under the count purpose and to Google Analytics 4 and PostHog under the measure purpose, and its name is never sent to a recording. Fixed values only: no name, no id, no typed word. Recordings of this screen stay masked, since the page keeps `data-clarity-mask` on its body.
 
 | Control | Event | Fields (fixed values) |
 |---|---|---|
+| Chat shown, once a page load, the first time it shows (a tab, the address, a link) | `chat_open` | `from`: tab, address, link |
 | A person chosen (a row, a ring, a starting row, a link, the other colony's tab) | `chat_person_choose` | `from`: list, grid, find, start, colony, link, watch, reports, viz |
 | Send, or a pressed question | `chat_message_send` | `how`: typed, question; `turn`: first, later |
 | An answer arrives, stops or fails | `chat_answer` | `result`: answered, stopped, failed, limit_visitor, limit_demo, busy |
-| Drew on N events opened | `chat_sources_open` | none |
+| An event's link to Watch pressed (the events stand open for the answer in view, so opening them measures nothing) | `chat_source_follow` | `where`: spine, under, more |
 
 ## The figures this change should move
 
 | Figure | Before | Read again |
 |---|---|---|
-| Of the visits that open Chat, the share that send a first message (`chat_message_send` with `turn: first` over `tab_change` to chat) | Not measurable: no event. On the example run and on a saved run it is zero by construction, since no person can be chosen there today | 14 days after the build is live, the same number of days before and after set side by side |
-| Of the visits that send a message, the share that open an answer's events (`chat_sources_open` over `chat_answer` with `result: answered`) | Does not exist | The same day |
+| Of the visitors who open Chat, the share who send a first message: unique visitors with `chat_message_send` and `turn: first` over unique visitors with `chat_open` | Read on today's panel from the day build step 1 adds the events it can send to the day step 2 replaces the panel, on live runs alone, since on the example run and a saved run it is zero by construction (no person can be chosen there today). Under about twenty visitors it is marked small; no step waits for it | 14 days after step 2 is live, the same number of days before and after set side by side |
+| Of the visitors who send a message, the share who check an answer against the run: unique visitors with `chat_source_follow` over unique visitors with `chat_message_send` | Does not exist: no answer names its events today | 14 days after step 5 is live, read beside the first figure |
 
-A cell under about twenty events is marked small and no "improved" is written on it.
+Both figures count unique visitors for each event, as Plausible reports them for a goal on the site's count; Google Analytics 4 and PostHog give the same for the visitors who allowed measurement. A visitor who opens Chat twice, or opens it from the address with no tab press, counts once. A cell under about twenty visitors is marked small and no "improved" is written on it.

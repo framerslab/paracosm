@@ -72,9 +72,9 @@ Answered and kept, each as a named exception or a stated reading:
 
 - **The dark filled key's label at 5.78:1** (the finding asks for 7:1). The product's tokens fix the filled key's pair for every screen; the list names it as an exception held at its measured figure, never under 4.5:1, to be raised only in the tokens for every screen at once.
 - **The wordmark's second half in the accent** is a logotype, outside the word figure.
-- **Views.** The people column is how a person is chosen, not a layer on the conversation; the conversation carries two layers, each behind its own disclosure below 1,280 px. The list's views line now says so.
+- **Views.** The people column is how a person is chosen, not a layer on the conversation; the conversation carries two layers, each behind its own disclosure below 1,280 px in the draft read here. The list's views line said so then; since round 2 the list places them below 1,100 px, where the turn spine leaves the conversation's side.
 - **Present tense in Pays for, Cuts and Not taken.** The list is a statement of the screen to be built and says so under its header; each feature's "Exists on master" line says what stands today.
-- **Wide layouts that read "as desktop".** Each wide line now says what stands at 1,440 px: three columns, the conversation held to 760 px between the people and the turn line.
+- **Wide layouts that read "as desktop".** Each wide line now says what stands at 1,440 px: three columns, the conversation held to 760 px between the people and the turn line, in the draft read here; since round 2 the turn spine stands inside the conversation, at the left of the messages from 1,100 px, and the wide layout has two columns.
 
 ## Limits
 

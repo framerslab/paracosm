@@ -13,7 +13,7 @@ Someone who has just watched a run, or opened a saved one, and wants to know why
 - **Job, in their words:** "stress-testing a plan: inject a variable, see which objections come up, read the report for edge cases you hadn't thought of".
 - **Tool today:** MiroFish, self-hosted (AGPL-3.0, runs on the person's own model key; https://github.com/666ghj/MiroFish, read 2026-12-06), or one large model asked directly.
 - **The first five things they look for:** the reason behind an outcome (quote 6); whether two people answer differently (quotes 1 and 4); what an answer rests on (quotes 2 and 5); who is in the run (ASSUMED); what each person lived through (ASSUMED).
-- **What makes them leave in five minutes:** every person sounding the same (quotes 1 and 4); an answer with no trace back to the run (quotes 2 and 6); a page that asks them to run something first (ASSUMED).
+- **What makes them leave in five minutes:** every person sounding the same (quotes 1 and 4); an answer with no trace back to the run (quotes 2 and 6); a page that asks them to run something first (ASSUMED). That these make them leave is ASSUMED: the quotes name the fault, not a departure.
 - **What they would pay for:** ASSUMED: runs on their own scenario and their own key (no quote speaks of paying). What the quotes do say: they do not trust a forecast nobody has checked (quote 1).
 - **Their words:** stress-test, objections, edge cases, proof, herd, consensus.
 
@@ -37,7 +37,7 @@ Someone who pressed Chat in the header from the home page, a README or a forum l
 - **Job, in their words:** "at least try the thing".
 - **Tool today:** none for this job; they try demos linked from Hacker News and GitHub.
 - **The first five things they look for:** something that already works (quotes 1 to 3); a version that runs in the browser (quote 4); a person to pick (ASSUMED); a question to press (ASSUMED); an answer within seconds and what it costs to go on (ASSUMED).
-- **What makes them leave in five minutes:** a request for an API key before anything works (quotes 1 to 3); an empty page that tells them to do something else first (ASSUMED); a demo that is only a recording (ASSUMED).
+- **What makes them leave in five minutes:** a request for an API key before anything works (quotes 1 to 3); an empty page that tells them to do something else first (ASSUMED); a demo that is only a recording (ASSUMED). That these make them leave is ASSUMED: the quotes name the fault, not a departure.
 - **What they would pay for:** nothing on the first visit (ASSUMED). That a free first use decides whether they come back with a key is ASSUMED too: no quote says it.
 - **Their words:** try, demo, web version, cheaply, novice.
 
@@ -85,7 +85,7 @@ A UX or market researcher who has been told to try simulated people and does not
 - **Job, in their words:** "a sparring partner, not as evidence".
 - **Tool today:** interviews with real people. Synthetic Users is the product pushed at them: annual plans from $12,500, $40 to $63 a typical interview (https://www.syntheticusers.com/pricing, read 2026-12-06).
 - **The first five things they look for:** a plain statement that these are simulated people (quote 3); the reason behind an answer (quote 1); what the answer was drawn from (quote 2); whether it says so when it has nothing (quote 6, said of AI answers in general); whether anything can be exported and checked (ASSUMED).
-- **What makes them leave in five minutes:** a page that reads as if real people had been interviewed (quote 3); a confident answer with no reason (quotes 1 and 2); no way to check (ASSUMED).
+- **What makes them leave in five minutes:** a page that reads as if real people had been interviewed (quote 3); a confident answer with no reason (quotes 1 and 2); no way to check (ASSUMED). That these make them leave is ASSUMED: the quotes name the fault, not a departure.
 - **What they would pay for:** ASSUMED: early stress tests of questions and assumptions. Quote 4 says "I'd use", not that they would pay; quote 5 doubts the assumptions.
 - **Their words:** reason why, validated, check, hallucination, false sense, sparring partner, assumptions.
 
