@@ -35,7 +35,7 @@ export function HeroStatsStrip(props: HeroStatsStripProps): JSX.Element {
   // The placeholder only before the first figures arrive: a refresh keeps
   // the figures on screen until the new ones replace them.
   const waiting = loading && !stats && !error;
-  const phase = useLoadingPhase(waiting, { key: 'tab:LibraryTab', reveal: 'library-stats' });
+  const phase = useLoadingPhase(waiting, { key: 'tab:LibraryTab', reveal: 'library-stats', restart: props.refreshKey });
   const reveal = useReveal('library-stats', Boolean(stats));
 
   if (error || (waiting && phase === 'stalled')) {

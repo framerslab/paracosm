@@ -12,7 +12,7 @@ import type { RunRecord } from '../../../../server/services/run-record.js';
 import { buildReplayShareUrl } from '../../hooks/shareUrl.helpers';
 import { useShareLink } from '../../hooks/useShareLink';
 import { ShareLinkNote } from '../shared/ShareLinkNote';
-import { LoadProblem, PlaceholderFrame, PlaceholderLine, useLoadingPhase, useReveal } from '../shared/Loading.js';
+import { LoadProblem, PlaceholderFrame, PlaceholderLine, useLoadingPhase, useRetry, useReveal } from '../shared/Loading.js';
 
 export interface RunDetailDrawerProps {
   runId: string | null;
@@ -238,8 +238,9 @@ export const DRAWER_LOADING = 'Loading the run…';
  * the run is loading throughout.
  */
 function DrawerPlaceholder({ onRetry }: { onRetry: () => void }): JSX.Element {
-  const phase = useLoadingPhase(true, { key: 'run-drawer' });
-  if (phase === 'stalled') return <LoadProblem message={DRAWER_STALLED} onRetry={onRetry} />;
+  const [restart, retry] = useRetry(onRetry);
+  const phase = useLoadingPhase(true, { key: 'run-drawer', restart });
+  if (phase === 'stalled') return <LoadProblem message={DRAWER_STALLED} onRetry={retry} />;
   return (
     <>
       <p className="sr-only" role="status">{DRAWER_LOADING}</p>

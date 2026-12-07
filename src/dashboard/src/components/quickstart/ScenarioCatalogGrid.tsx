@@ -21,7 +21,7 @@ import { useEffect, useState } from 'react';
 import { useScenarioContext, useScenarioReady } from '../../App';
 import { ScenarioDetailDrawer } from './ScenarioDetailDrawer';
 import styles from './ScenarioCatalogGrid.module.scss';
-import { LoadProblem, PlaceholderFrame, PlaceholderLine, useLoadingPhase, useReveal } from '../shared/Loading';
+import { LoadProblem, PlaceholderFrame, PlaceholderLine, useLoadingPhase, useRetry, useReveal } from '../shared/Loading';
 
 void React;
 
@@ -473,8 +473,9 @@ export const CATALOG_STALLED = 'The scenario catalog is taking longer than usual
  * and after the stall time a status line with Retry.
  */
 function CatalogPlaceholder({ onRetry }: { onRetry: () => void }) {
-  const phase = useLoadingPhase(true, { key: 'scenario-catalog' });
-  if (phase === 'stalled') return <LoadProblem className={styles.statusLine} message={CATALOG_STALLED} onRetry={onRetry} />;
+  const [restart, retry] = useRetry(onRetry);
+  const phase = useLoadingPhase(true, { key: 'scenario-catalog', restart });
+  if (phase === 'stalled') return <LoadProblem className={styles.statusLine} message={CATALOG_STALLED} onRetry={retry} />;
   return (
     <PlaceholderFrame phase={phase} className={styles.statusLine} data-testid="scenario-catalog-placeholder">
       <PlaceholderLine width="60%" />

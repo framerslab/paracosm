@@ -1,7 +1,7 @@
 import { createElement, useEffect, useState, type ComponentType } from 'react';
 import { BrokenLinkMark } from '../quickstart/first-screen/marks';
 import { useOnline } from '../quickstart/first-screen/useOnline';
-import { LoadProblem, PlaceholderFrame, Placeholder, useHeldFor, useLoadingPhase } from '../shared/Loading';
+import { LoadProblem, PlaceholderFrame, Placeholder, useHeldFor, useLoadingPhase, useRetry } from '../shared/Loading';
 import { WatchPlaceholder } from '../sim/WatchPlaceholder';
 import { ReportsPlaceholder } from '../reports/ReportsPlaceholder';
 import { TAB_LOADING, TAB_OFFLINE, TAB_FAILED, TAB_RUN_FAILED, TAB_STALLED, TAB_SCENARIO_RETRYING, TRY_AGAIN, TRYING } from './frameWords';
@@ -171,9 +171,9 @@ export function TabLoading({ tab, scenarioRetrying, failed = false, onRetry }: {
   failed?: boolean;
   onRetry?: () => void;
 }) {
-  const phase = useLoadingPhase(true, { key: `tab:${tab}` });
+  const [restart, retry] = useRetry(onRetry ?? (() => window.location.reload()));
+  const phase = useLoadingPhase(true, { key: `tab:${tab}`, restart });
   const failedFor = useHeldFor(failed, FEED_FAILURE_HOLD_MS);
-  const retry = onRetry ?? (() => window.location.reload());
   const problem = scenarioRetrying ? TAB_SCENARIO_RETRYING : failedFor ? TAB_RUN_FAILED : phase === 'stalled' ? TAB_STALLED : null;
   if (problem) {
     return (

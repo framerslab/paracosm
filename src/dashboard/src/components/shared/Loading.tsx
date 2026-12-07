@@ -67,10 +67,22 @@ function now(): number {
  * start; `reveal` names the content that fades in once the placeholder
  * showed (the key when unset), for parts of one view that load apart;
  * `stallMs` is how long it may wait before it counts as stalled (0 never
- * stalls).
+ * stalls); a new `restart` value starts the count over.
  */
-export function useLoadingPhase(loading: boolean, { key, reveal = key, stallMs = LOAD_STALL_MS }: { key?: string; reveal?: string; stallMs?: number } = {}): LoadingPhase {
+export function useLoadingPhase(loading: boolean, { key, reveal = key, stallMs = LOAD_STALL_MS, restart }: {
+  key?: string;
+  reveal?: string;
+  stallMs?: number;
+  /** A value that changes when the load is asked for again (a Retry): the count starts over. */
+  restart?: unknown;
+} = {}): LoadingPhase {
   const since = useRef<number | null>(null);
+  const lastRestart = useRef(restart);
+  if (!Object.is(lastRestart.current, restart)) {
+    lastRestart.current = restart;
+    since.current = null;
+    if (key !== undefined) loadingSince.delete(key);
+  }
   if (!loading) {
     since.current = null;
   } else if (since.current === null) {
@@ -106,6 +118,19 @@ export function useLoadingPhase(loading: boolean, { key, reveal = key, stallMs =
   }, [reveal, shown]);
 
   return phase;
+}
+
+/**
+ * A Retry for a loading part: the action, wrapped so that each press also
+ * changes the returned `restart` value, which starts the part's count over
+ * in {@link useLoadingPhase}.
+ */
+export function useRetry(onRetry?: () => void): [restart: number, retry: () => void] {
+  const [restart, setRestart] = useState(0);
+  return [restart, () => {
+    setRestart(value => value + 1);
+    onRetry?.();
+  }];
 }
 
 /**

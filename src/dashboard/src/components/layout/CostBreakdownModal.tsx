@@ -2,7 +2,7 @@ import { useEffect, type CSSProperties } from 'react';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import type { CostBreakdown, CostSiteBreakdown } from '../../hooks/useGameState';
 import { useRetryStats } from '../../hooks/useRetryStats';
-import { LoadProblem, PlaceholderFrame, PlaceholderLine, useLoadingPhase, useReveal } from '../shared/Loading';
+import { LoadProblem, PlaceholderFrame, PlaceholderLine, useLoadingPhase, useRetry, useReveal } from '../shared/Loading';
 
 /** What the recent runs' figures say when they did not load, or are slow to. */
 export const RECENT_RUNS_FAILED = 'The recent runs did not load.';
@@ -14,9 +14,10 @@ export const RECENT_RUNS_STALLED = 'The recent runs are taking longer than usual
  * time a status line with Retry.
  */
 function RecentRunsPlaceholder({ onRetry }: { onRetry: () => void }) {
-  const phase = useLoadingPhase(true, { key: 'recent-runs' });
+  const [restart, retry] = useRetry(onRetry);
+  const phase = useLoadingPhase(true, { key: 'recent-runs', restart });
   if (phase === 'stalled') {
-    return <div className={styles.statusInline}><LoadProblem message={RECENT_RUNS_STALLED} onRetry={onRetry} /></div>;
+    return <div className={styles.statusInline}><LoadProblem message={RECENT_RUNS_STALLED} onRetry={retry} /></div>;
   }
   return (
     <PlaceholderFrame phase={phase} className={styles.statusInline} data-testid="recent-runs-placeholder">

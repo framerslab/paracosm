@@ -1738,7 +1738,7 @@ function AppContent() {
           {/* A saved run on Watch or Reports brings the run status line with
               it: while the run loads, the line's box holds its place, so the
               panel above keeps its height when the run arrives. */}
-          {!runExists && replaySessionId !== null && sse.status !== 'replay_not_found' && !sse.feedRead &&
+          {!runExists && replaySessionId !== null && sse.status !== 'replay_not_found' && sse.status !== 'error' && !sse.feedRead &&
             (activeTab === 'sim' || activeTab === 'reports') &&
             <RunStatusBarPlaceholder tab={activeTab === 'sim' ? 'SimView' : 'ReportView'} />}
           {runExists && <RunStatusBar
