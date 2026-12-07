@@ -906,6 +906,35 @@ test('another run’s measures read its own scenario: labels, units, direction, 
   assert.throws(() => buildLandingReplay(unstarted, files), new RegExp(`${pinnedRun.session} has no starting value for harvestTons`));
 });
 
+test('a percent field with no ceiling takes its scale from its start and its values, and a label that names its unit keeps it once', () => {
+  type Done = { type: string; leader: string; data: { turn: number; metrics?: Record<string, number> } };
+  // A stress index held in points (0 to 100) whose field declares no ceiling and a start of 0.5 points.
+  const run: SavedRun = {
+    ...pinnedRun,
+    events: pinnedRun.events.map(event => {
+      if (event.event !== 'sim' || (event.data as Done).type !== 'turn_done') return event;
+      const done = event.data as Done;
+      return { ...event, data: { ...done, data: { ...done.data, metrics: { ...done.data.metrics, stressIndex: 40 + done.data.turn } } } };
+    }),
+  };
+  const mars = JSON.parse(JSON.stringify(scenarioFiles.find(file => (file as { id?: string }).id === 'mars-genesis'))) as {
+    metrics: Array<Record<string, unknown>>;
+    world: { metrics: Record<string, Record<string, unknown>> };
+  };
+  mars.world.metrics.stressIndex = { id: 'stressIndex', label: 'Stress', unit: '%', type: 'number', initial: 0.5, category: 'metric' };
+  mars.metrics = mars.metrics.map(entry => entry.id === 'powerKw' ? { ...entry, label: 'Power (kW)' } : entry);
+  const files = scenarioFiles.map(file => (file as { id?: string }).id === 'mars-genesis' ? mars : file);
+
+  const replay = buildLandingReplay(run, files);
+  const stress = replay.measures.findIndex(measure => measure.id === 'stressIndex');
+  assert.equal(replay.measures[stress].format, 'percent');
+  assert.equal(replay.frames[2].sides[0].metrics[stress], 0.43, 'a value of 43 points reads 43%, never 4,300%');
+  assert.equal(replay.start.metrics[stress], 0.005, 'the start is read in the same points');
+  const power = replay.measures.find(measure => measure.id === 'powerKw');
+  assert.deepEqual([power?.label, power?.unit], ['Power (kW)', ''], 'the label names kW, so the unit is not repeated');
+  assert.equal(replay.measures.find(measure => measure.id === 'foodMonthsReserve')?.unit, 'months', 'a label that does not name its unit keeps it');
+});
+
 test('turn 0 reads the starts a run’s opening event records when the run holds no start of its own: a launch with its own resources', () => {
   // The server opens a pair run with its active_scenario event carrying the
   // common starting colony as the kernel built it, after the launch's own

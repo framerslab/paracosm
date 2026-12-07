@@ -266,6 +266,13 @@ function scenarioFileOf(scenario: Fields | null, scenarioName: string, scenarioF
 const SILENT_UNITS = new Set(['', '%', 'frac', 'score', 'people']);
 const FORMATS = new Set(['number', 'percent', 'currency', 'duration']);
 
+/** Whether a label already names a unit as a word of its own: `Power (kW)` names kW, `Momentum` does not name m. */
+function namesUnit(label: string, unit: string): boolean {
+  if (unit === '') return false;
+  const escaped = unit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, 'iu').test(label);
+}
+
 /** A world field of the scenario file: `world.metrics.<id>`, else `world.capacities.<id>`. */
 function worldField(file: Fields | null, id: string): Fields | null {
   const world = file && isFields(file.world) ? file.world : null;
@@ -317,15 +324,18 @@ function measuresOf(file: Fields | null, keys: readonly string[]): Array<ReplayM
       : FORMATS.has(text(headerFormat)) ? text(headerFormat) : 'number';
     // A field held as a fraction or in per cent reads as a percent whatever its entry says.
     const format = (named === 'percent' || unitOf === 'frac' || unitOf === '%' ? 'percent' : named) as ReplayMeasure['format'];
-    // A percent field's declared ceiling, then its start, says whether it holds 0 to 100; with neither, its values do.
-    const ceiling = [field?.max, field?.initial].find(isNumber);
-    const scale = format !== 'percent' ? 1 : ceiling === undefined ? null : ceiling > 1 ? 100 : 1;
+    // A percent field's declared ceiling says whether it holds 0 to 100;
+    // without one, its start and its recorded values do (buildLandingReplay).
+    const ceiling = field?.max;
+    const scale = format !== 'percent' ? 1 : isNumber(ceiling) ? (ceiling > 1 ? 100 : 1) : null;
+    const label = text(entry?.label).trim() || text(field?.label).trim() || id;
     const unit = format === 'currency' ? (unitOf && !SILENT_UNITS.has(unitOf) ? unitOf : currency)
       : format === 'percent' || SILENT_UNITS.has(unitOf) ? '' : unitOf;
     return {
       id,
-      label: text(entry?.label).trim() || text(field?.label).trim() || id,
-      unit,
+      label,
+      // A label that already names its unit (`Power (kW)`) keeps it once.
+      unit: namesUnit(label, unit) ? '' : unit,
       format,
       better: entry?.better === 'lower' ? 'lower' : 'higher',
       scale,
