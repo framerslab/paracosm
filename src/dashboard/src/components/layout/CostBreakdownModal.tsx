@@ -2,6 +2,25 @@ import { useEffect, type CSSProperties } from 'react';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import type { CostBreakdown, CostSiteBreakdown } from '../../hooks/useGameState';
 import { useRetryStats } from '../../hooks/useRetryStats';
+import { LoadProblem, PlaceholderFrame, PlaceholderLine, useLoadingPhase } from '../shared/Loading';
+
+/** What the recent runs' figures say when they did not load. */
+export const RECENT_RUNS_FAILED = 'The recent runs did not load.';
+
+/**
+ * The recent runs' figures while they load, under the dashboard's loading
+ * rule: their box at once, its lines after the delay.
+ */
+function RecentRunsPlaceholder() {
+  const phase = useLoadingPhase(true, { key: 'recent-runs', stallMs: 0 });
+  return (
+    <PlaceholderFrame phase={phase} className={styles.statusInline} data-testid="recent-runs-placeholder">
+      <PlaceholderLine width="8rem" />
+      <PlaceholderLine />
+      <PlaceholderLine width="70%" />
+    </PlaceholderFrame>
+  );
+}
 import styles from './CostBreakdownModal.module.scss';
 
 /**
@@ -338,12 +357,12 @@ export function CostBreakdownModal({ combined, leaderA, leaderB, leaderAName, le
         {(() => {
           const rs = retryStats.data;
           if (retryStats.loading && !rs) {
-            return <div className={styles.statusInline}>RECENT RUNS — loading…</div>;
+            return <RecentRunsPlaceholder />;
           }
           if (retryStats.error) {
             return (
               <div className={styles.statusInline}>
-                RECENT RUNS — <span className={styles.statusErrorTag}>fetch failed ({retryStats.error})</span>
+                <LoadProblem message={RECENT_RUNS_FAILED} onRetry={retryStats.refresh} />
               </div>
             );
           }

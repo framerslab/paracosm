@@ -21,6 +21,7 @@ import { useEffect, useState } from 'react';
 import { useScenarioContext, useScenarioReady } from '../../App';
 import { ScenarioDetailDrawer } from './ScenarioDetailDrawer';
 import styles from './ScenarioCatalogGrid.module.scss';
+import { PlaceholderFrame, PlaceholderLine, useLoadingPhase } from '../shared/Loading';
 
 void React;
 
@@ -174,7 +175,7 @@ export function ScenarioCatalogGrid(props: ScenarioCatalogGridProps): JSX.Elemen
     return (
       <section className={styles.section} aria-labelledby="scenario-catalog-heading">
         <h3 className={styles.heading} id="scenario-catalog-heading">All scenarios</h3>
-        <p className={styles.statusLine}>Loading catalog…</p>
+        <CatalogPlaceholder />
       </section>
     );
   }
@@ -451,5 +452,19 @@ export function ScenarioCatalogGrid(props: ScenarioCatalogGridProps): JSX.Elemen
         }}
       />
     </section>
+  );
+}
+
+/**
+ * The catalog's lines while it loads, under the dashboard's loading rule:
+ * nothing for the first moment, then still lines where the scenarios go.
+ */
+function CatalogPlaceholder() {
+  const phase = useLoadingPhase(true, { key: 'scenario-catalog', stallMs: 0 });
+  return (
+    <PlaceholderFrame phase={phase} className={styles.statusLine} data-testid="scenario-catalog-placeholder">
+      <PlaceholderLine width="60%" />
+      <PlaceholderLine width="45%" />
+    </PlaceholderFrame>
   );
 }

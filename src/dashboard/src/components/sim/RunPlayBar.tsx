@@ -204,7 +204,7 @@ export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, verdict 
   } as CSSProperties;
 
   return (
-    <div className={styles.bar} ref={bar}>
+    <div className={styles.bar} ref={bar} data-run-bar="">
       {endReady && !endSeen && newest !== null && <p className={styles.announcement} role="status">
         {verdict
           ? `The verdict is in. Press Latest to see it, or keep going and it follows turn ${newest}.`

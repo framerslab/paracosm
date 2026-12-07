@@ -12,6 +12,7 @@ import type { RunRecord } from '../../../../server/services/run-record.js';
 import { buildReplayShareUrl } from '../../hooks/shareUrl.helpers';
 import { useShareLink } from '../../hooks/useShareLink';
 import { ShareLinkNote } from '../shared/ShareLinkNote';
+import { PlaceholderFrame, PlaceholderLine, useLoadingPhase } from '../shared/Loading.js';
 
 export interface RunDetailDrawerProps {
   runId: string | null;
@@ -157,7 +158,7 @@ export function RunDetailDrawer(props: RunDetailDrawerProps): JSX.Element {
         {shareLink.shared && <ShareLinkNote shared={shareLink.shared} onClose={shareLink.clear} />}
 
         <section className={styles.body}>
-          {loading && <p className={styles.placeholder}>Loading…</p>}
+          {loading && <DrawerPlaceholder />}
           {error && status !== 'ok' && (
             <div className={styles.error}>
               <strong>{
@@ -219,4 +220,20 @@ function getFocusableElements(root: HTMLElement | null): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(
     'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
   )).filter(el => !el.hasAttribute('disabled') && el.getAttribute('aria-hidden') !== 'true');
+}
+
+/**
+ * The run's details while they load, under the dashboard's loading rule:
+ * nothing for the first moment, then still lines where the details go.
+ */
+function DrawerPlaceholder(): JSX.Element {
+  const phase = useLoadingPhase(true, { key: 'run-drawer', stallMs: 0 });
+  return (
+    <PlaceholderFrame phase={phase} className={styles.placeholder} data-testid="run-drawer-placeholder">
+      <PlaceholderLine width="40%" />
+      <PlaceholderLine />
+      <PlaceholderLine width="80%" />
+      <PlaceholderLine width="60%" />
+    </PlaceholderFrame>
+  );
 }
