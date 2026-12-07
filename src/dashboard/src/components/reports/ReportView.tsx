@@ -92,9 +92,6 @@ interface ReportViewProps {
   feedFailed?: boolean;
   /** Opens the run's feed again: the loading view's Retry key. */
   retryFeed?: () => void;
-  /** A saved run is still being read: Reports keeps its placeholder until
-   *  the run's end, so the report is drawn once, whole. */
-  replayLoading?: boolean;
   /** The feed identified a run and reported its starting phase. */
   runStarting?: boolean;
 }
@@ -237,7 +234,7 @@ function buildSideTurnMap(
   return map;
 }
 
-export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave, onWatch, provenance, reportSections, feedRead, scenarioRetrying, feedFailed = false, retryFeed, replayLoading = false, runStarting }: ReportViewProps) {
+export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave, onWatch, provenance, reportSections, feedRead, scenarioRetrying, feedFailed = false, retryFeed, runStarting }: ReportViewProps) {
   const desktop = useMediaQuery('(width >= 1024px)');
   const [selectedTurn, setSelectedTurn] = useState<number | null>(null);
   const focusedTurn = useRef<string | null>(null);
@@ -518,11 +515,8 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   const online = useOnline();
   const noEvents = !(sideA?.events.length ?? 0) && !(sideB?.events.length ?? 0);
   // The report fades in over the placeholder when the placeholder showed.
-  const reveal = useReveal('tab:ReportView', !noEvents && !replayLoading);
+  const reveal = useReveal('tab:ReportView', !noEvents);
 
-  if (replayLoading) {
-    return <TabLoading tab="ReportView" scenarioRetrying={scenarioRetrying} failed={feedFailed} onRetry={retryFeed} />;
-  }
   if (noEvents) {
     // Differentiate "never ran" from "currently running, no events
     // yet": during the launch + research window the SSE stream is

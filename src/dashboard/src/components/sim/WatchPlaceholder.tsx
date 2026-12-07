@@ -8,9 +8,10 @@ import styles from './WatchPlaceholder.module.scss';
 /**
  * Watch's placeholder: a pair run's page as a saved run opens on it, drawn
  * with the page's own layout classes so each block sits where its content
- * lands. The run bar, then the two colony cards in their column and the
- * verdict column beside them. Each box carries `data-placeholder-box`
- * with the name of the content box that replaces it.
+ * lands. The run bar, then the two colony cards (each with its head and
+ * its field) in their column and the verdict column beside them. Each box
+ * carries `data-placeholder-box` with the name of the content box that
+ * replaces it.
  */
 export function WatchPlaceholder() {
   return (
@@ -37,7 +38,11 @@ export function WatchPlaceholder() {
               {[1, 2].map(place => (
                 <div key={place} className={gridStyles.column}>
                   <div className={gridStyles.panel} data-placeholder-box={`colony-${place}`}>
-                    <Placeholder fill />
+                    <div className={gridStyles.panelHead}>
+                      <span className={styles.headKey}><PlaceholderLine width="18rem" /></span>
+                      <span className={styles.headQuiet}><PlaceholderLine width="12rem" /></span>
+                    </div>
+                    <div className={styles.field}><Placeholder fill /></div>
                   </div>
                   <div className={styles.key}><PlaceholderLine width="9rem" /></div>
                 </div>

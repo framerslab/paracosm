@@ -35,7 +35,7 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   const { filters, setFilters, runs, total, hasMore, loading, error, refetch } = useRunsList();
   // A first read that fails, or still waits after the stall time, gives
   // way to a status line and Retry.
-  const listPhase = useLoadingPhase(loading && runs.length === 0, { key: 'library-list' });
+  const listPhase = useLoadingPhase(loading && runs.length === 0, { key: 'tab:LibraryTab', reveal: 'library-list' });
   const { records: recentRecords, push: pushRecent, remove: removeRecent } = useRecentlyViewed();
   // Each replay the drawer runs is counted on the server; the stats strip
   // reads the counters again when this moves.

@@ -1234,9 +1234,6 @@ function AppContent() {
   // artifact marked as the server marks its stream: aborted.
   const stoppedArtifact = interventionArtifact as (RunArtifact & { aborted?: unknown; providerError?: unknown }) | null;
   const twinStopped = stoppedArtifact !== null && (stoppedArtifact.aborted === true || !!stoppedArtifact.providerError);
-  // A saved run is still being read from the server: Watch and Reports keep
-  // their placeholders until its end, so each is drawn once.
-  const replayLoading = replaySessionId !== null && sse.status !== 'replay_not_found' && !sse.replayDone;
   const runExists = (sse.runFacts?.leaders === 2 && sse.runKey !== null) || sse.events.length > 0 || sse.isComplete || launching || showsDigitalTwin;
   const canRecoverVisitorKey = activeTab === 'sim'
     && replaySessionId === null
@@ -1561,7 +1558,6 @@ function AppContent() {
                     scenarioRetrying={scenarioFailed}
                     feedFailed={sse.status === 'error'}
                     retryFeed={sse.reconnect}
-                    replayLoading={replayLoading}
                     runStarting={runStarting}
                     openReportTurn={openReportTurn}
                     playhead={playhead}
@@ -1640,7 +1636,7 @@ function AppContent() {
                     replay={replaySessionId} onSave={handleSave} onWatch={pairReturn ? seePairVerdict : undefined}
                     provenance={sse.provenance} reportSections={scenario.ui.reportSections} feedRead={sse.feedRead}
                     scenarioRetrying={scenarioFailed} feedFailed={sse.status === 'error'} retryFeed={sse.reconnect}
-                    replayLoading={replayLoading} runStarting={runStarting} />
+                    runStarting={runStarting} />
                 </section>
               )}
 
@@ -1742,7 +1738,7 @@ function AppContent() {
           {/* A saved run on Watch or Reports brings the run status line with
               it: while the run loads, the line's box holds its place, so the
               panel above keeps its height when the run arrives. */}
-          {!runExists && replayLoading &&
+          {!runExists && replaySessionId !== null && sse.status !== 'replay_not_found' && !sse.feedRead &&
             (activeTab === 'sim' || activeTab === 'reports') &&
             <RunStatusBarPlaceholder tab={activeTab === 'sim' ? 'SimView' : 'ReportView'} />}
           {runExists && <RunStatusBar

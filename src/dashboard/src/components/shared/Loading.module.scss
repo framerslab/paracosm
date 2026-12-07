@@ -58,7 +58,7 @@
 
 .retry {
   min-block-size: var(--frame-target-size);
-  min-inline-size: calc(2 * var(--frame-target-size));
+  min-inline-size: calc(2 * var(--frame-target-size) + var(--frame-gap));
   padding-inline: var(--frame-gap);
   border: var(--frame-rule-width) solid var(--edge-control);
   background: var(--bg-deep);

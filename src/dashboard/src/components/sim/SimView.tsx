@@ -62,9 +62,6 @@ interface SimViewProps {
   feedFailed?: boolean;
   /** Opens the run's feed again: the loading view's Retry key. */
   retryFeed?: () => void;
-  /** A saved run is still being read: Watch keeps its placeholder until
-   *  the run's end, so the page is drawn once, at the place it opens on. */
-  replayLoading?: boolean;
   /** The feed identified a run and reported its starting phase. */
   runStarting?: boolean;
   openReportTurn?: (href: string) => void;
@@ -109,7 +106,7 @@ interface SimViewProps {
 // turn-aligned grid groups events by turn across both leaders so the
 // per-leader column is no longer a meaningful unit.
 
-export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pair, runFacts, readerStopped, onOpenReport, watchRun = false, sseStatus, feedRead, scenarioRetrying, feedFailed = false, retryFeed, replayLoading = false, runStarting, openReportTurn, verdict, shownRun, retryColony, launching = false, interventionArtifact, interventionRunning, interventionState = state, interventionUsage = false, onInterventionDismiss }: SimViewProps) {
+export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pair, runFacts, readerStopped, onOpenReport, watchRun = false, sseStatus, feedRead, scenarioRetrying, feedFailed = false, retryFeed, runStarting, openReportTurn, verdict, shownRun, retryColony, launching = false, interventionArtifact, interventionRunning, interventionState = state, interventionUsage = false, onInterventionDismiss }: SimViewProps) {
   const scenario = useScenarioContext();
   // Digital-twin short-circuit: when the dashboard receives an artifact
   // produced by simulateIntervention (subject + intervention populated),
@@ -246,7 +243,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   // browser stored, a run the feed may not hold.
   const hasRoster = state.actorIds.length > 0;
   const start = runTabStart({ runDrawn: hasRoster || state.isComplete, feedRead, online });
-  const waiting = start === 'loading' || Boolean(runStarting && !hasRoster) || replayLoading;
+  const waiting = start === 'loading' || Boolean(runStarting && !hasRoster);
   // The run's page fades in over the placeholder when the placeholder showed.
   const reveal = useReveal('tab:SimView', !waiting);
   if (launching && !hasRoster && !state.isComplete) {

@@ -49,10 +49,12 @@ function now(): number {
 /**
  * The phase of a load that is under way while `loading` is true. `key`
  * names the view, so loading parts that replace each other share one
- * start; `stallMs` is how long it may wait before it counts as stalled
- * (0 never stalls).
+ * start; `reveal` names the content that fades in once the placeholder
+ * showed (the key when unset), for parts of one view that load apart;
+ * `stallMs` is how long it may wait before it counts as stalled (0 never
+ * stalls).
  */
-export function useLoadingPhase(loading: boolean, { key, stallMs = LOAD_STALL_MS }: { key?: string; stallMs?: number } = {}): LoadingPhase {
+export function useLoadingPhase(loading: boolean, { key, reveal = key, stallMs = LOAD_STALL_MS }: { key?: string; reveal?: string; stallMs?: number } = {}): LoadingPhase {
   const since = useRef<number | null>(null);
   if (!loading) {
     since.current = null;
@@ -81,8 +83,8 @@ export function useLoadingPhase(loading: boolean, { key, stallMs = LOAD_STALL_MS
       : now() - start >= PLACEHOLDER_DELAY_MS ? 'placeholder' : 'frame';
 
   useEffect(() => {
-    if (key !== undefined && phase !== 'frame') revealNext.add(key);
-  }, [key, phase]);
+    if (reveal !== undefined && phase !== 'frame') revealNext.add(reveal);
+  }, [reveal, phase]);
 
   return phase;
 }
