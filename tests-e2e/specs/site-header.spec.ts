@@ -15,16 +15,18 @@ type Look = typeof LOOKS[number];
  * keys from the last one back move into More's menu, so the row always shows
  * a run of them from Run.
  */
-const ROW_KEYS = ['Run', 'Watch', 'Reports', 'Studio', 'Visualization', 'Chat', 'Library', 'Docs', 'FAQ', 'About'] as const;
+const ROW_KEYS = ['Run', 'Watch', 'Studio', 'Visualization', 'Library', 'Docs', 'About'] as const;
 const KEY_IDS: Record<string, string> = {
-  Run: 'quickstart', Watch: 'sim', Reports: 'reports', Studio: 'studio', Visualization: 'viz', Chat: 'chat',
-  Library: 'library', Docs: 'docs', FAQ: 'faq', About: 'about',
+  Run: 'quickstart', Watch: 'sim', Studio: 'studio', Visualization: 'viz', Library: 'library', Docs: 'docs', About: 'about',
 };
 
-/** More's groups, in order, each with the names of its rows. */
+/**
+ * More's groups, in order, each with the names of its rows: Reports, Chat
+ * and the FAQ stand in More at every width, one press away.
+ */
 const GROUPS = [
-  { name: 'Settings', items: ['Settings'] },
-  { name: 'Paracosm', items: ['How it works', 'Features', 'Contact'] },
+  { name: 'Dashboard', items: ['Reports', 'Chat', 'Settings'] },
+  { name: 'Paracosm', items: ['How it works', 'Features', 'FAQ', 'Contact'] },
   { name: 'AgentOS', items: ['AgentOS', 'Blog'] },
   { name: 'Code', items: ['GitHub', 'npm'] },
 ] as const;
@@ -40,7 +42,7 @@ const PAGES = [
   { name: 'the dashboard', path: '/sim', bar: '#root .sh-bar', own: 'quickstart' },
   { name: 'the API docs', path: '/docs', bar: '.sh-bar', own: 'docs' },
   { name: 'About', path: '/about', bar: '.sh-bar', own: 'about' },
-  { name: 'FAQ', path: '/faq', bar: '.sh-bar', own: 'faq' },
+  { name: 'FAQ', path: '/faq', bar: '.sh-bar', own: 'more' },
   { name: 'Contact', path: '/contact', bar: '.sh-bar', own: 'more' },
   { name: 'Privacy', path: '/privacy', bar: '.sh-bar', own: null },
   { name: 'Terms', path: '/terms', bar: '.sh-bar', own: null },
@@ -159,11 +161,11 @@ async function rowOf(page: Page, site: Site): Promise<Row> {
 
 /**
  * The row's words before More, which must be a run of ROW_KEYS from Run, in
- * order: Run and Watch at every width beside the mark, and Reports from 390 px.
+ * order: Run and Watch at every width beside the mark, and Studio from 390 px.
  */
 function expectRowKeys(what: string, labels: string[], width: number): void {
   expect(labels, `${what}: the row's keys run from Run in order`).toEqual(ROW_KEYS.slice(0, labels.length));
-  if (width >= 390) expect(labels.length, `${what}: Run, Watch and Reports stand in the row`).toBeGreaterThanOrEqual(3);
+  if (width >= 390) expect(labels.length, `${what}: Run, Watch and Studio stand in the row`).toBeGreaterThanOrEqual(3);
   else expect(labels.length, `${what}: Run and Watch stand in the row`).toBeGreaterThanOrEqual(2);
   if (width >= 1440) expect(labels, `${what}: every key stands in the row at ${width} px`).toEqual([...ROW_KEYS]);
 }
@@ -255,7 +257,7 @@ test('the header and footer link to Paracosm, Frame.dev and AgentOS on every pag
   }
 });
 
-test('the row holds its ten keys in order at 1,440 px, then More, the GitHub mark and the look switch', async ({ browser }) => {
+test('the row holds its seven keys in order at 1,440 px, then More, the GitHub mark and the look switch', async ({ browser }) => {
   for (const look of LOOKS) {
     for (const site of PAGES) {
       const { page, errors, context } = await open(browser, look, site, 1440);
@@ -497,15 +499,15 @@ type Stop = { name: string; path: string; tab?: string; key?: string; menu?: str
 const EVERY_PAGE: readonly Stop[] = [
   { name: 'Run', path: '/sim', tab: 'quickstart', key: 'quickstart', menu: 'Run' },
   { name: 'Watch', path: '/sim?tab=sim', tab: 'sim', key: 'sim', menu: 'Watch' },
-  { name: 'Reports', path: '/sim?tab=reports', tab: 'reports', key: 'reports', menu: 'Reports' },
+  { name: 'Reports', path: '/sim?tab=reports', tab: 'reports', menu: 'Reports' },
   { name: 'Settings', path: '/sim?tab=settings', tab: 'settings', menu: 'Settings' },
   { name: 'Studio', path: '/sim?tab=studio', tab: 'studio', key: 'studio', menu: 'Studio' },
   { name: 'Visualization', path: '/sim?tab=viz', tab: 'viz', key: 'viz', menu: 'Visualization' },
-  { name: 'Chat', path: '/sim?tab=chat', tab: 'chat', key: 'chat', menu: 'Chat' },
+  { name: 'Chat', path: '/sim?tab=chat', tab: 'chat', menu: 'Chat' },
   { name: 'Library', path: '/sim?tab=library', tab: 'library', key: 'library', menu: 'Library' },
   { name: 'the landing page', path: '/' },
   { name: 'About', path: '/about', key: 'about', menu: 'About' },
-  { name: 'FAQ', path: '/faq', key: 'faq', menu: 'FAQ' },
+  { name: 'FAQ', path: '/faq', menu: 'FAQ' },
   { name: 'Contact', path: '/contact', menu: 'Contact' },
   { name: 'the API docs', path: '/docs', key: 'docs', menu: 'Docs' },
   { name: 'an API docs article', path: '/docs/index.html', key: 'docs', menu: 'Docs' },
@@ -601,7 +603,7 @@ function contrast(ink: string, ground: string): number {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-test('More holds Settings, Paracosm, AgentOS and Code, each a named group of named rows with a line each', async ({ browser }) => {
+test('More holds Dashboard, Paracosm, AgentOS and Code, each a named group of named rows with a line each', async ({ browser }) => {
   test.setTimeout(120_000);
   for (const look of LOOKS) {
     for (const site of [PAGES[0], PAGES[1], PAGES[2]]) {
@@ -642,6 +644,10 @@ test('More holds Settings, Paracosm, AgentOS and Code, each a named group of nam
         await expect(code.getByRole('menuitem', { name: /^npm/ })).toHaveAttribute('href', NPM);
         const paracosm = menu.getByRole('group', { name: 'Paracosm', exact: true });
         await expect(paracosm.getByRole('menuitem', { name: /^Contact/ })).toHaveAttribute('href', '/contact');
+        await expect(paracosm.getByRole('menuitem', { name: /^FAQ/ })).toHaveAttribute('href', '/faq');
+        const dashboard = menu.getByRole('group', { name: 'Dashboard', exact: true });
+        await expect(dashboard.getByRole('menuitem', { name: /^Reports/ })).toHaveAttribute('href', /\/sim\?(.+&)?tab=reports(&|$)/);
+        await expect(dashboard.getByRole('menuitem', { name: /^Chat/ })).toHaveAttribute('href', /\/sim\?(.+&)?tab=chat(&|$)/);
         await expect(paracosm.getByRole('menuitem', { name: /^Features/ })).toHaveAttribute('href', site.path === '/' ? '#features' : '/#features');
         const how = paracosm.getByRole('menuitem', { name: /^How it works / });
         if (site.path === '/sim') {
@@ -746,13 +752,14 @@ test('About stays in the row when it fits and keyboard focus follows it to More 
     const bar = page.locator(site.bar);
     const about = bar.locator('.sh-row [data-fold-key="about"]');
     const more = bar.locator('.sh-more');
-    await page.setViewportSize({ width: 1188, height: 844 });
+    await page.setViewportSize({ width: 1000, height: 844 });
     await expect(about).toBeVisible();
     await expect.poll(async () => (await rowOf(page, site)).rowOverflow).toBeLessThanOrEqual(1);
-    await bar.locator('.sh-row [data-fold-key="faq"]').focus();
+    await bar.locator('.sh-row [data-fold-key="docs"]').focus();
     await page.keyboard.press('Tab');
     await expect(about).toBeFocused();
-    await page.setViewportSize({ width: 1024, height: 844 });
+    // The row needs about 956 px for About; Docs stays beside it.
+    await page.setViewportSize({ width: 930, height: 844 });
     await expect(about).toBeHidden();
     await expect(more).toBeFocused();
     await page.keyboard.press('Enter');
@@ -919,8 +926,8 @@ for (const width of [1440, 390] as const) {
       const { page, errors, context } = await open(browser, 'light', site, width);
       try {
         const bar = page.locator(site.bar);
-        // Every key at 1,440 px; on a phone Run, Watch and Reports, and the menu icon named Menu.
-        const keys = width >= 1440 ? [...ROW_KEYS, 'More'] : ['Run', 'Watch', 'Reports', 'Menu'];
+        // Every key at 1,440 px; on a phone Run, Watch and Studio, and the menu icon named Menu.
+        const keys = width >= 1440 ? [...ROW_KEYS, 'More'] : ['Run', 'Watch', 'Studio', 'Menu'];
         const order = ['Skip to the page', 'Paracosm, home', ...keys, 'Paracosm on GitHub', 'Switch to the dark look'];
         // Start the tab order at the top of the page.
         await page.evaluate(() => {
@@ -1346,6 +1353,35 @@ async function narrowRowOf(page: Page, bar: string) {
     };
   });
 }
+
+test('an open More menu takes the new tab addresses when the header updates', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(SITE + '/faq');
+  const hrefs = await page.evaluate(async () => {
+    const url = '/brand/site-header.js';
+    const mod = await import(url);
+    const host = document.createElement('div');
+    host.innerHTML = mod.siteHeaderHtml({ page: 'sim', current: 'sim' });
+    document.body.append(host);
+    let run = 'A';
+    const handle = mod.mountSiteHeader(host.querySelector('.sh-bar'), { tabHref: (tab: string) => `/sim?run=${run}&tab=${tab}` });
+    const read = () => [...host.querySelectorAll('.sh-menu a[data-tab]')].map((a) => a.getAttribute('href') ?? '');
+    handle.more.click();
+    const before = read();
+    run = 'B';
+    handle.update({});
+    const after = read();
+    const stillOpen = handle.more.getAttribute('aria-expanded');
+    handle.destroy();
+    host.remove();
+    return { before, after, stillOpen };
+  });
+  expect(hrefs.before).toContain('/sim?run=A&tab=reports');
+  expect(hrefs.stillOpen).toBe('true');
+  expect(hrefs.after).toContain('/sim?run=B&tab=reports');
+  expect(hrefs.after.length).toBeGreaterThan(0);
+  expect(hrefs.after.filter((href) => !href.includes('run=B'))).toEqual([]);
+});
 
 test('an open More menu fits above a consent bar that appears later', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 600 });

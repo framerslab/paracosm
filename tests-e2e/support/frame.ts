@@ -37,9 +37,9 @@ export function sectionMenuItem(page: Page, title: string) {
 
 /**
  * Opens a dashboard tab by its accessible key: the row's key where the row
- * shows it, else its row in More's menu. The row holds Run, Watch, Reports,
- * Studio, Visualization, Chat and Library, then Docs, FAQ and About, where
- * they fit; the keys that do not fit, and Settings at every width, stand in
+ * shows it, else its row in More's menu. The row holds Run, Watch, Studio,
+ * Visualization and Library, then Docs and About, where they fit; the keys
+ * that do not fit, and Reports, Chat and Settings at every width, stand in
  * More's menu. About is the site's About page.
  */
 export async function openTab(page: Page, tab: DashboardTab): Promise<void> {

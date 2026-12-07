@@ -145,7 +145,7 @@ test.describe('the one header', () => {
   });
 
   for (const width of [390, 1440] as const) {
-    test(`Docs, FAQ and About stand in the header or under More on every page at ${width} px, in that order, and Features in More's Paracosm group`, async ({ browser }) => {
+    test(`Docs and About stand in the header or under More on every page at ${width} px, in that order, and Features and FAQ in More's Paracosm group`, async ({ browser }) => {
       test.setTimeout(120_000);
       for (const site of PAGES) {
         const { page, errors, context } = await openSite(browser, site, width);
@@ -156,16 +156,16 @@ test.describe('the one header', () => {
             .map(key => (key.querySelector('.sh-label')?.textContent ?? '').trim()));
           const wide = width >= 1440;
           expect(rowLabels).toEqual(wide
-            ? ['Run', 'Watch', 'Reports', 'Studio', 'Visualization', 'Chat', 'Library', 'Docs', 'FAQ', 'About', 'More']
-            : ['Run', 'Watch', 'Reports', 'More']);
+            ? ['Run', 'Watch', 'Studio', 'Visualization', 'Library', 'Docs', 'About', 'More']
+            : ['Run', 'Watch', 'Studio', 'More']);
           await bar.locator('.sh-more').click();
           const menu = bar.getByRole('menu', { name: 'Sections' });
           await expect(menu).toBeVisible();
           const names = (await menu.locator('.sh-item-name').allTextContents()).map(name => name.trim());
-          // On a phone the keys the row does not show lead the menu, Docs, FAQ and About last of them.
-          if (!wide) expect(names.slice(4, 7)).toEqual(['Docs', 'FAQ', 'About']);
+          // On a phone the keys the row does not show lead the menu, Docs and About last of them.
+          if (!wide) expect(names.slice(0, 4)).toEqual(['Visualization', 'Library', 'Docs', 'About']);
           await expect(menu.getByRole('group', { name: 'Paracosm', exact: true }).locator('.sh-item-name'))
-            .toHaveText(['How it works', 'Features', 'Contact']);
+            .toHaveText(['How it works', 'Features', 'FAQ', 'Contact']);
           expect(errors).toEqual([]);
         } finally {
           await context.close();

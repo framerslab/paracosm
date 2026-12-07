@@ -108,7 +108,7 @@ export function TopBar({
     header.current?.update({ current: activeTab });
   }, [activeTab]);
 
-  // The row shows Chat only where the scenario has character chat: the
+  // More's menu lists Chat only where the scenario has character chat: the
   // header reads `showChat` again when the scenario's policy changes.
   const chat = scenario.policies.characterChat;
   useLayoutEffect(() => {
