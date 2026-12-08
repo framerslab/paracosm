@@ -138,7 +138,7 @@ async function expectShareNote(page: Page, id: string, result: string | RegExp):
 }
 
 async function openDrawerAndShare(page: Page): Promise<void> {
-  await page.goto('/sim?tab=library');
+  await page.goto('/sim?tab=library&view=gallery');
   // Exact: the card's Share key is named "Copy a deep link that opens this run ...".
   await page.getByRole('article', { name: 'Run mars-genesis by Aria Chen' }).getByRole('button', { name: 'Open', exact: true }).click();
   const drawer = page.getByRole('dialog', { name: 'Run detail' });
@@ -355,7 +355,7 @@ for (const size of WIDTHS) {
         const id = await storedSessionId(request);
         await clipboardThat(page, 'is-absent');
         await useLook(page, look);
-        await page.goto('/sim?tab=library');
+        await page.goto('/sim?tab=library&view=gallery');
         await cardShareKey(page).click();
 
         await pictureOfPress(page, `${PICTURES}/${size.width}-${look}-library-card-share-no-clipboard.png`);
@@ -627,7 +627,7 @@ test.describe('the other copy keys and the Library\'s address', () => {
 
   test('a Library search on a replay keeps the replay in the address, and a refresh reopens the replay with the search', async ({ page, request }) => {
     const id = await storedSessionId(request);
-    await page.goto(`/sim?replay=${encodeURIComponent(id)}&tab=library`);
+    await page.goto(`/sim?replay=${encodeURIComponent(id)}&tab=library&view=gallery`);
     await expect(page.getByRole('status').filter({ hasText: /^REPLAYING/i })).toBeVisible();
     await expect(runCard(page)).toBeVisible();
 
@@ -700,7 +700,7 @@ test.describe('when the copy does not happen', () => {
   test('the Library card\'s Share key copies the link and says who can open it', async ({ page, context, request }) => {
     const id = await storedSessionId(request);
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: SERVER });
-    await page.goto('/sim?tab=library');
+    await page.goto('/sim?tab=library&view=gallery');
     await cardShareKey(page).click();
     await expectShareNote(page, id, 'Link copied.');
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(shareUrl(id));
@@ -713,7 +713,7 @@ test.describe('when the copy does not happen', () => {
   test('the Library card\'s Share key on a refused clipboard says so', async ({ page, request }) => {
     const id = await storedSessionId(request);
     await clipboardThat(page, 'refuses');
-    await page.goto('/sim?tab=library');
+    await page.goto('/sim?tab=library&view=gallery');
     await cardShareKey(page).click();
     await expectShareNote(page, id, 'The browser refused to copy the link. Select the link and copy it.');
   });

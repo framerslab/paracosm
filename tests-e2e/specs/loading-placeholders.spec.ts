@@ -102,7 +102,8 @@ const LIBRARY: View = {
   panel: '#tabpanel-library',
   content: {
     ...Object.fromEntries([1, 2, 3, 4, 5].map(place => [`stat-${place}`, `[data-testid="library-stats"] > :nth-child(${place})`])),
-    'run-card-1': '#tabpanel-library [data-run-card]',
+    // The table is the Library's first view: its first row lands in the placeholder's first row.
+    'run-row-1': '#tabpanel-library [data-run-card]',
   },
   heightFollowsWords: [],
   drawn: '#tabpanel-library [data-run-card]',
@@ -356,7 +357,8 @@ test.describe('a failed load shows a status line and Retry', () => {
     const panel = page.locator(LIBRARY.panel);
     const placeholder = panel.locator('[data-testid="library-table-placeholder"]');
     await expect(placeholder).toHaveAttribute('data-loading-phase', 'placeholder', { timeout: 10_000 });
-    await expect(placeholder.locator('tbody tr')).toHaveCount(8);
+    // The table's header over six rows drawn at their final height.
+    await expect(placeholder.locator('tbody tr')).toHaveCount(6);
     await expect(panel.locator('table tbody tr[data-run-card]').first()).toBeVisible({ timeout: 20_000 });
     await expect(placeholder).toHaveCount(0);
   });
@@ -370,14 +372,14 @@ test.describe('a failed load shows a status line and Retry', () => {
     });
     await page.goto(`${SHARED_RUN_SERVER}${LIBRARY.path}`);
     const panel = page.locator(LIBRARY.panel);
-    await expect(panel.getByText('The runs did not load.', { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(panel.getByText('Your runs did not load.', { exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(panel.getByText('The run totals did not load.', { exact: true })).toBeVisible();
     await expect(panel.locator('[data-loading-phase="placeholder"]')).toHaveCount(0);
     await page.screenshot({ path: `${PICTURES}/library-failed-1440.png` });
 
     failing = false;
     // One Retry reads the runs and the totals again.
-    await panel.locator('[data-load-problem]').filter({ hasText: 'The runs did not load.' }).getByRole('button', { name: 'Retry', exact: true }).click();
+    await panel.locator('[data-load-problem]').filter({ hasText: 'Your runs did not load.' }).getByRole('button', { name: 'Retry', exact: true }).click();
     await expect(page.locator(LIBRARY.drawn).first()).toBeVisible({ timeout: 20_000 });
     await expect(panel.locator('[data-testid="library-stats"]')).toBeVisible();
     await expect(panel.getByText(/did not load/)).toHaveCount(0);

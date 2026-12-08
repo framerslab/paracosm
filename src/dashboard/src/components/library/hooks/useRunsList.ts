@@ -47,7 +47,12 @@ function buildQueryString(f: RunsListFilters): string {
   return p.toString();
 }
 
-export function useRunsList(): {
+/**
+ * The Library's filters, kept in the address, and the leader records they
+ * list. `enabled` false (the table, which lists runs through
+ * useRunGroups) reads no leader record.
+ */
+export function useRunsList(enabled = true): {
   filters: RunsListFilters;
   setFilters: (f: RunsListFilters) => void;
   runs: RunRecord[];
@@ -56,6 +61,8 @@ export function useRunsList(): {
   loading: boolean;
   error: string | null;
   refetch: () => void;
+  /** Changes with each refetch, so a list read elsewhere can follow it. */
+  version: number;
 } {
   const [filters, setFiltersState] = React.useState<RunsListFilters>(readFiltersFromUrl);
   const [runs, setRuns] = React.useState<RunRecord[]>([]);
@@ -63,12 +70,15 @@ export function useRunsList(): {
   const [hasMore, setHasMore] = React.useState(false);
   // Loading from the first render: the request starts in an effect, so a
   // first paint with no runs is a read under way, never an empty Library.
-  const [loading, setLoading] = React.useState(() => typeof fetch !== 'undefined');
+  const [loading, setLoading] = React.useState(() => enabled && typeof fetch !== 'undefined');
   const [error, setError] = React.useState<string | null>(null);
   const [version, setVersion] = React.useState(0);
 
   React.useEffect(() => {
-    if (typeof fetch === 'undefined') return;
+    if (!enabled || typeof fetch === 'undefined') {
+      setLoading(false);
+      return;
+    }
     const ctrl = new AbortController();
     setLoading(true);
     setError(null);
@@ -87,7 +97,7 @@ export function useRunsList(): {
         }
       });
     return () => ctrl.abort();
-  }, [filters, version]);
+  }, [filters, version, enabled]);
 
   // Only the Library's filter parameters change; every other parameter
   // (the replay, the tab, the open run, the view) stays in the address, so
@@ -112,5 +122,6 @@ export function useRunsList(): {
     loading,
     error,
     refetch,
+    version,
   };
 }

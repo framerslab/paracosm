@@ -223,6 +223,23 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # Library: the runs table as the default view, one row a run in six
+      # columns, and a first visit that lists the server's example runs, the
+      # first open beside them from desktop width.
+      - name: Library runs table end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/library-runs-table.spec.ts --project=chromium-desktop
+
+      # The table and the first visit at 390 and 1440 px in both looks.
+      - name: Upload the Library runs table pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: library-runs-table-pictures
+          path: test-pictures/library-runs-table/
+          if-no-files-found: ignore
+          retention-days: 14
+
       # A saved pair run on Watch: before Play it shows the position its run
       # line names, Play shows each next turn a step of the chosen speed
       # apart, Pause holds the turn, and Visualization's Play key plays the

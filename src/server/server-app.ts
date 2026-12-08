@@ -87,6 +87,8 @@ import {
 } from './services/run-record.js';
 import { makeRunProvenance } from '../engine/schema/index.js';
 import { enrichRunRecordFromArtifact } from './services/enrich-run-record.js';
+import { verdictWinner } from './services/run-groups.js';
+import { createExampleRunsReader } from './services/example-runs.js';
 import { isRunOutputFileName, resolveRunsDir } from './services/run-artifact-file.js';
 import { createNoopRunHistoryStore, type RunHistoryStore } from './stores/run-history.js';
 import { createSqliteRunHistoryStore } from './stores/sqlite-run-history.js';
@@ -492,10 +494,8 @@ function streamFile(
  * digest id is cached, while availability follows the store on each request.
  */
 let landingRunSession: string | null = null;
-async function landingRunHref(
-  distDir: string,
-  savedSessionIds: (ids: readonly string[]) => Promise<ReadonlySet<string>>,
-): Promise<string> {
+/** The session the landing page replays, as the build's digest names it; null when the build wrote none. */
+function landingSessionId(distDir: string): string | null {
   if (landingRunSession === null) {
     try {
       const digest = JSON.parse(readFileSync(resolve(distDir, 'landing-replay.json'), 'utf-8')) as { session?: unknown };
@@ -504,7 +504,13 @@ async function landingRunHref(
       // No digest in this build: the link opens the demo.
     }
   }
-  const id = landingRunSession;
+  return landingRunSession;
+}
+async function landingRunHref(
+  distDir: string,
+  savedSessionIds: (ids: readonly string[]) => Promise<ReadonlySet<string>>,
+): Promise<string> {
+  const id = landingSessionId(distDir);
   if (id === null || !(await savedSessionIds([id])).has(id)) return '/sim';
   return `/sim?replay=${id}&amp;tab=sim`;
 }
@@ -806,6 +812,11 @@ export interface StartConfigHooks {
     artifact: import('../engine/schema/index.js').RunArtifact,
     leader: import('../runtime/orchestrator/index.js').ActorConfig,
   ) => void | Promise<void>;
+  /**
+   * Fired when the run's verdict names a winner: a pair's (`''` for a tie)
+   * or the first of a ranking. A failure inside it is caught and logged.
+   */
+  onVerdict?: (winner: string) => void | Promise<void>;
 }
 
 export interface MarsServer extends Server {
@@ -1931,6 +1942,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
    * cannot be read, none, since no replay link could be checked. Run
    * records are then listed without their session links, never refused.
    */
+  /** The example runs of the session store, each summed up once (example-runs.ts). */
+  const readExampleRuns = createExampleRunsReader();
   const savedSessionIds = async (ids: readonly string[]): Promise<ReadonlySet<string>> => {
     if (!sessionStore) return new Set<string>();
     try {
@@ -4547,6 +4560,27 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     const sessionMetaId = sessionsPath !== null ? /^\/sessions\/([^/]+)$/.exec(sessionsPath)?.[1] ?? null : null;
     const sessionReplayId = sessionsPath !== null ? /^\/sessions\/([^/]+)\/replay$/.exec(sessionsPath)?.[1] ?? null : null;
 
+    // The example runs every visitor may open: the pinned sessions and the
+    // session the landing page replays, while the store holds it. The
+    // Library lists them to a visitor who has no run of their own.
+    if (sessionsPath === '/sessions/examples' && req.method === 'GET') {
+      if (!sessionStore) {
+        res.writeHead(503, { 'Content-Type': 'application/json', ...corsHeaders });
+        res.end(JSON.stringify({ error: 'session store unavailable' }));
+        return;
+      }
+      try {
+        const examples = await readExampleRuns(sessionStore, landingSessionId(resolve(__dirname, '../dashboard/dist')));
+        res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders });
+        res.end(JSON.stringify({ examples }));
+      } catch (err) {
+        console.warn('[sessions] the example runs were not read:', err);
+        res.writeHead(500, { 'Content-Type': 'application/json', ...corsHeaders });
+        res.end(JSON.stringify({ error: 'examples_unavailable' }));
+      }
+      return;
+    }
+
     if (sessionsPath === '/sessions' && req.method === 'GET') {
       if (!sessionStore) {
         res.writeHead(503, { 'Content-Type': 'application/json', ...corsHeaders });
@@ -4942,6 +4976,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // so the Library tab links each card to a specific artifact.
         const persistTurns = launchConfig.turns;
         const persistSeed = launchConfig.seed;
+        // The winner the launch's verdict named, once it comes: a record
+        // written after it carries it, and the records written before it
+        // are updated (recordWinner), so every leader of the run has it.
+        let launchWinner: string | undefined;
+        const recordLaunchWinner = async (winner: string): Promise<void> => {
+          launchWinner = winner;
+          await runHistoryStore.recordWinner?.(launchRunKey, winner);
+        };
         const onArtifactPersist = async (
           artifact: import('../engine/schema/index.js').RunArtifact,
           leader: import('../runtime/orchestrator/index.js').ActorConfig,
@@ -4969,11 +5011,19 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
                 turns: persistTurns,
                 seed: persistSeed,
               }),
+              // The launch's key, which the saved replay and the browser's
+              // copy keep too, so the three name one run alike.
+              runKey: launchRunKey,
             };
             const enriched = enrichRunRecordFromArtifact(perArtifactBase, artifact);
+            if (launchWinner !== undefined) enriched.winner = launchWinner;
             // The run is its visitor's: recorded under the key their saved
             // sessions are stored under.
             await runHistoryStore.insertRun(enriched, { owner: sessionOwner(visitorId) });
+            // A verdict that came while this record was written is written on it now.
+            if (launchWinner !== undefined && enriched.winner !== launchWinner) {
+              await runHistoryStore.recordWinner?.(launchRunKey, launchWinner);
+            }
             // Remember the runId so autoSaveOnComplete can backfill
             // session_id once the broadcast's sessionStore.saveSession
             // returns. The push happens AFTER insertRun resolves so a
@@ -5011,6 +5061,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
               scenario: runScenario,
               seedText: runScenarioSeedText,
               onArtifact: onArtifactPersist,
+              onVerdict: recordLaunchWinner,
               visitorId,
               runKey: launchRunKey,
               payer,
@@ -5762,7 +5813,20 @@ if (bar) mountSiteHeader(bar);
       if (filledOrderCount > 0) console.log(`[orders] filled empty instructions for ${filledOrderCount} leader(s)`);
       // The run writes to its own buffer and viewers. Once its visitor has
       // replaced or cleared it, its last events and its end go nowhere.
-      const runBroadcast = liveRuns.broadcastFor(run);
+      const liveBroadcast = liveRuns.broadcastFor(run);
+      // The verdict's winner goes to the run's records too, so the Library
+      // can say how the run came out.
+      const onVerdict = hooks?.onVerdict;
+      const runBroadcast: typeof liveBroadcast = onVerdict
+        ? (event, data, actorId) => {
+          liveBroadcast(event, data, actorId);
+          const winner = verdictWinner(event, data);
+          if (winner === undefined || run.dropped) return;
+          void Promise.resolve().then(() => onVerdict(winner)).catch(error => {
+            console.warn('[run-history] the verdict\'s winner was not recorded:', error);
+          });
+        }
+        : liveBroadcast;
       const signal = run.controller!.signal;
       return (async () => {
         try {

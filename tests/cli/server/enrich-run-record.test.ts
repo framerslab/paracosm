@@ -123,3 +123,18 @@ test('enrichRunRecordFromArtifact handles missing leader gracefully', () => {
   assert.equal(enriched.actorName, undefined);
   assert.equal(enriched.actorArchetype, undefined);
 });
+
+test('a turn loop records the turns it completed; a batch forecast records none, its points being a horizon', () => {
+  const points = [1, 2, 3].map(time => ({ time, metrics: { population: 30 } }));
+  const trajectory = { timeUnit: { singular: 'year', plural: 'years' }, points };
+  const loop = enrichRunRecordFromArtifact(baseRecord(), fullArtifact({ trajectory } as never));
+  assert.equal(loop.turns, 3);
+  assert.equal(loop.endState, 'completed');
+  const forecast = enrichRunRecordFromArtifact(baseRecord(), fullArtifact({
+    trajectory,
+    metadata: { runId: 'art-3', scenario: { id: 'mars-genesis', name: 'Mars' }, mode: 'batch-trajectory', startedAt: '2026-04-25T00:00:00.000Z', completedAt: '2026-04-25T00:01:00.000Z' },
+  } as never));
+  assert.equal(forecast.turns, undefined);
+  const stopped = enrichRunRecordFromArtifact(baseRecord(), fullArtifact({ aborted: true } as never));
+  assert.equal(stopped.endState, 'stopped');
+});
