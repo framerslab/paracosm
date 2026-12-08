@@ -37,6 +37,7 @@ import { useShareLink } from '../../hooks/useShareLink';
 import { ShareLinkNote } from '../shared/ShareLinkNote';
 import { AiWritten } from '../shared/AiWritten';
 import type { RunRecord } from '../../../../server/services/run-record.js';
+import { sendEvent } from '../../analytics/send';
 import { costWords, dateWords, leadersWords, outcomeWords, turnsWords, type LibraryRow } from './libraryRows.js';
 
 /** What the panel says when the run's file did not load. */
@@ -154,18 +155,22 @@ function useReplay(runIds: readonly string[], onReplayed?: () => void) {
         }
         if (!res.ok) {
           setState({ kind: 'failed' });
+          sendEvent('library_run_check', { result: 'failed' });
           return;
         }
         const body = await res.json() as { matches: boolean; divergence?: string };
         onReplayed?.();
         if (!body.matches) {
           setState({ kind: 'differs', divergence: body.divergence ?? 'an unnamed step' });
+          sendEvent('library_run_check', { result: 'differs' });
           return;
         }
       }
       setState({ kind: 'same' });
+      sendEvent('library_run_check', { result: 'same' });
     } catch {
       setState({ kind: 'failed' });
+      sendEvent('library_run_check', { result: 'failed' });
     }
   }, [key, onReplayed]); // eslint-disable-line react-hooks/exhaustive-deps
   return { state, run };
@@ -188,6 +193,7 @@ function ExportMenu({ onPick, ready }: { onPick: (format: 'json' | 'html' | 'pdf
     return () => document.removeEventListener('pointerdown', outside);
   }, [open]);
   const pick = async (format: 'json' | 'html' | 'pdf') => {
+    sendEvent('library_panel_key', { key: `export_${format}` });
     setOpen(false);
     setWorking(true);
     setFailed(false);
@@ -460,9 +466,14 @@ export function RunPanel(props: RunPanelProps) {
       : row.sessionId ? KEPT_ON_SERVER
         : copyEntry ? KEPT_IN_BROWSER : REPLAY_LET_GO;
 
-  const copyLink = () => shareLink.share(runLink(row));
+  const copyLink = () => {
+    sendEvent('library_panel_key', { key: 'copy_link' });
+    shareLink.share(runLink(row));
+  };
+  const pressed = (key: 'watch' | 'reports') => () => sendEvent('library_panel_key', { key });
   const watchCopy = () => {
     if (!copyEntry || !onWatchCopy) return;
+    pressed('watch')();
     if (runOpen) setAsking(true);
     else onWatchCopy(copyEntry);
   };
@@ -506,17 +517,17 @@ export function RunPanel(props: RunPanelProps) {
       <p className={styles.outcome}>{outcomeWords(row.outcome)}</p>
       <div className={styles.keys}>
         {row.sessionId ? (
-          <a className={styles.primary} href={replayHref(row.sessionId, 'sim')}>Watch</a>
+          <a className={styles.primary} href={replayHref(row.sessionId, 'sim')} onClick={pressed('watch')}>Watch</a>
         ) : copyEntry && onWatchCopy ? (
           <button type="button" className={styles.primary} disabled={runLive} aria-describedby={runLive ? waitsId : undefined} onClick={watchCopy}>Watch</button>
         ) : (
           <button type="button" className={styles.primary} disabled aria-describedby={keptId}>Watch</button>
         )}
         {row.sessionId ? (
-          <a className={styles.key} href={replayHref(row.sessionId, 'reports')}>Reports</a>
+          <a className={styles.key} href={replayHref(row.sessionId, 'reports')} onClick={pressed('reports')}>Reports</a>
         ) : own ? (
           <button type="button" className={styles.key} aria-label="Reports, shown in this panel"
-            onClick={() => reportRef.current?.scrollIntoView({ block: 'start' })}>Reports</button>
+            onClick={() => { pressed('reports')(); reportRef.current?.scrollIntoView({ block: 'start' }); }}>Reports</button>
         ) : null}
         {own && (
           <button type="button" className={styles.key} disabled={replay.state.kind === 'running'} onClick={() => void replay.run()}>

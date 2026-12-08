@@ -43,6 +43,7 @@ import { useMediaQuery } from '../viz/grid/useMediaQuery';
 import { useSessions } from '../../hooks/useSessions';
 import type { LocalHistoryEntry } from '../../hooks/useLocalHistory.helpers';
 import { LoadProblem, useLoadingPhase } from '../shared/Loading.js';
+import { sendEvent } from '../../analytics/send';
 
 /** What the Library says when its runs did not load, or are slow to. */
 export const RUNS_FAILED = 'Your runs did not load.';
@@ -71,6 +72,21 @@ export interface SavedRunsProps {
   runOpen: boolean;
   /** A run is running: its live events would join a kept run's, so Watch waits. */
   runLive?: boolean;
+}
+
+/** True the first time the Library is drawn on a page the address opened on it. */
+let openedByLink = (() => {
+  try {
+    const entry = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    return new URL(entry?.name ?? window.location.href).searchParams.get('tab') === 'library';
+  } catch {
+    return false;
+  }
+})();
+
+/** A row's kind as the Library's events name it. */
+function eventKind(row: LibraryRow): 'own' | 'example' | 'browser' {
+  return row.kind === 'example' ? 'example' : row.kind === 'browser' ? 'browser' : 'own';
 }
 
 /** Whether the tab is wide enough to show a run beside the list. */
@@ -210,7 +226,15 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   });
 
   const ownRows = React.useMemo(() => (groups.answer?.runs ?? []).map(run => ownRow(run, names)), [groups.answer, names]);
-  const openRow = React.useCallback((row: LibraryRow) => setSelectedKey(row.key), []);
+  const openRow = React.useCallback((row: LibraryRow) => {
+    sendEvent('library_run_open', { kind: eventKind(row), from: 'table' });
+    setSelectedKey(row.key);
+  }, []);
+  // The tab drawn: by a tab press, or by an address that opens on it.
+  React.useEffect(() => {
+    sendEvent('library_view', { from: openedByLink ? 'link' : 'tab' });
+    openedByLink = false;
+  }, []);
 
   // The open run: a row of the list, or an own run named by its key or by
   // one of its leader records (an old link), read from the server.
@@ -245,6 +269,12 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     />
   );
   const fullWidth = selected !== null && !wide;
+  const linkOpen = React.useRef(new URLSearchParams(window.location.search).get('runId'));
+  React.useEffect(() => {
+    if (!selected || linkOpen.current === null || selected.key !== linkOpen.current && !selected.runIds?.includes(linkOpen.current)) return;
+    linkOpen.current = null;
+    sendEvent('library_run_open', { kind: eventKind(selected), from: 'link' });
+  }, [selected]);
 
   return (
     <div className={styles.tab}>
@@ -324,8 +354,8 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
                   total={total}
                   hasMore={hasMore}
                   loading={loading}
-                  onOpen={(runId) => setSelectedKey(runId)}
-                  onReplay={(runId) => setSelectedKey(runId)}
+                  onOpen={(runId) => { sendEvent('library_run_open', { kind: 'own', from: 'gallery' }); setSelectedKey(runId); }}
+                  onReplay={(runId) => { sendEvent('library_run_open', { kind: 'own', from: 'gallery' }); setSelectedKey(runId); }}
                   onOpenBundle={(bundleId) => setCompareBundleId(bundleId)}
                   currentOffset={filters.offset ?? 0}
                   pageSize={filters.limit ?? 24}
