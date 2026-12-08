@@ -905,6 +905,15 @@ Chat (`/sim?tab=chat`) always has people. With a run on screen, live or saved, t
 
 Before anyone is chosen, the place beside the list offers three people to start with, each with one question built from their own turns; one press chooses the person and sends the question. Above them one notice says these are simulated people and that an AI model writes each answer, and one line says how many messages an hour are free. The run's turns stand beside them. Choosing a person opens the conversation: their name, their role, department and colony, one line on what they lived through, then the messages, with the message field and Send on one row. From 1,100 px the turns the person lived stand at the left of the messages, one mark a turn; below that they are behind "What Erik lived through" under the head, in a row with "About Erik". A turn opens in place to what the leader decided and how the turn ended, the person's own words at that turn where the run holds them, and a link that opens that turn on Watch. About lists the person's age, where they were born, their partner and children, who they trust and distrust, and their six trait scores named in words.
 
+Under each finished answer one row of keys says what the answer drew on. "Drew on 2 events" unfolds the turns the model named among the records the server gave it for that question: from 1,100 px they are lit on the person's line of turns, opened there with their records and tied to the answer in view by hairlines; below that they stand under the answer as a short line of their own. The unfolded events end on a line that says how many records the model was given and how many it named, and the ones it did not name open under "3 more it was given". An answer that named none says "Drew on no event of this run". A quiet line gives the model, the seconds and the tokens, and Copy answer copies the answer with its events under a first line that says it is a simulated person's answer. The same list comes back over HTTP as `sources`:
+
+```bash
+curl -s localhost:3456/chat -H 'Content-Type: application/json' -d '{
+  "run": "example", "agentId": "col-erik-lindqvist", "leader": "Aria Chen",
+  "conversation": "my-first-conversation", "message": "What happened to you at turn 2?"
+}' | jq '.sources[] | {id, turn, kind, named}'
+```
+
 The same conversation over HTTP, against a server on `localhost:3456`:
 
 ```bash
