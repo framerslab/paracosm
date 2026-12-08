@@ -792,6 +792,173 @@ test('the build refuses a pinned run that is not a pair of 6 to 8 turns, naming 
   assert.throws(() => buildLandingReplay(short, scenarioFiles), new RegExp(`${pinnedRun.session} has 5 turns`));
 });
 
+/** Each turn's `turn_done.metrics` for a leader, as the pinned run recorded them. */
+function turnMeasures(run: SavedRun, leader: string, turn: number): Record<string, number> {
+  type Done = { type: string; leader: string; data: { turn: number; metrics?: Record<string, number> } };
+  const done = run.events
+    .filter(event => event.event === 'sim')
+    .map(event => event.data as Done)
+    .findLast(event => event.type === 'turn_done' && event.leader === leader && event.data.turn === turn);
+  assert.ok(done?.data.metrics, `${leader} ends turn ${turn}`);
+  return done.data.metrics;
+}
+
+/** Mars Genesis as its scenario file states it. */
+const marsFile = JSON.parse(readFileSync(resolve(root, 'scenarios/mars.json'), 'utf-8')) as {
+  metrics: Array<{ id: string; label: string; source: string; format: string; better?: string }>;
+  world: { metrics: Record<string, { label: string; unit: string; initial: number; max?: number }> };
+};
+
+test('the digest carries every measure the pinned run tracks, in its scenario’s words, for both colonies at every turn and at turn 0', () => {
+  const replay = buildLandingReplay(pinnedRun, scenarioFiles);
+  const [a, b] = replay.leaders.map(leader => leader.name);
+  const tracked = Object.keys(turnMeasures(pinnedRun, a, 1));
+  assert.ok(tracked.length >= 6, 'the run tracks people, morale, food, power, modules and science');
+
+  // Every key a turn's end holds, in the scenario's order, each with its file's label, unit, format and direction.
+  assert.deepEqual(replay.measures.map(measure => measure.id).sort(), [...tracked].sort());
+  assert.deepEqual(
+    replay.measures.map(measure => measure.id),
+    marsFile.metrics.map(entry => entry.source.replace(/^metrics\./, '')).filter(id => tracked.includes(id)),
+    'the scenario’s own order',
+  );
+  for (const measure of replay.measures) {
+    const entry = marsFile.metrics.find(item => item.id === measure.id)!;
+    const field = marsFile.world.metrics[measure.id];
+    assert.equal(measure.label, entry.label, `${measure.id}: the scenario’s label`);
+    assert.equal(measure.format, entry.format === 'percent' ? 'percent' : 'number', `${measure.id}: its format`);
+    assert.equal(measure.unit, ['', '%'].includes(field.unit) ? '' : field.unit, `${measure.id}: the unit its label does not say`);
+    assert.equal(measure.better, 'higher');
+  }
+  assert.deepEqual(
+    Object.fromEntries(replay.measures.map(measure => [measure.id, measure.unit]).filter(([, unit]) => unit)),
+    { foodMonthsReserve: 'months', powerKw: 'kW' },
+  );
+
+  // Turn 0: the roster as the population, the scenario file's declared starts for the rest.
+  assert.deepEqual(
+    replay.start.metrics,
+    replay.measures.map(measure => measure.id === 'population' ? replay.start.people.length : marsFile.world.metrics[measure.id].initial),
+  );
+
+  // Each turn: both colonies' values as their turns ended, kept to four decimals.
+  for (const frame of replay.frames) {
+    frame.sides.forEach((side, index) => {
+      const recorded = turnMeasures(pinnedRun, index === 0 ? a : b, frame.turn);
+      assert.deepEqual(
+        side.metrics,
+        replay.measures.map(measure => Math.round(recorded[measure.id] * 10_000) / 10_000),
+        `turn ${frame.turn}, ${index === 0 ? a : b}`,
+      );
+    });
+  }
+  // The colonies part on what they hold: by the end at least one measure differs by a fifth or more.
+  const end = replay.frames[replay.frames.length - 1].sides;
+  assert.ok(end[0].metrics.some((value, index) => {
+    const other = end[1].metrics[index];
+    return value !== null && other !== null && Math.abs(value - other) >= 0.2 * Math.max(Math.abs(value), Math.abs(other));
+  }));
+});
+
+test('another run’s measures read its own scenario: labels, units, direction, a 0 to 100 percent, a recorded start, and a measure with no start fails the build', () => {
+  type Done = { type: string; leader: string; data: { turn: number; metrics?: Record<string, number> } };
+  // A run whose turns also track water and a 0 to 100 index, from a scenario that says fewer litres is better.
+  const extended: SavedRun = {
+    ...pinnedRun,
+    start: { ...pinnedRun.start!, metrics: { powerKw: 450 } },
+    events: pinnedRun.events.map(event => {
+      if (event.event !== 'sim' || (event.data as Done).type !== 'turn_done') return event;
+      const done = event.data as Done;
+      const extra = { waterLitersPerDay: 800 - done.data.turn * 10, stabilityIndex: 40 + done.data.turn };
+      return { ...event, data: { ...done, data: { ...done.data, metrics: { ...done.data.metrics, ...extra } } } };
+    }),
+  };
+  const mars = JSON.parse(JSON.stringify(scenarioFiles.find(file => (file as { id?: string }).id === 'mars-genesis'))) as {
+    metrics: Array<Record<string, unknown>>;
+    world: { metrics: Record<string, Record<string, unknown>> };
+  };
+  mars.metrics.push({ id: 'water', label: 'Water drawn', source: 'metrics.waterLitersPerDay', format: 'number', better: 'lower' });
+  mars.world.metrics.stabilityIndex = { id: 'stabilityIndex', label: 'Stability', unit: '%', type: 'number', initial: 50, min: 0, max: 100, category: 'metric' };
+  const files = scenarioFiles.map(file => (file as { id?: string }).id === 'mars-genesis' ? mars : file);
+
+  const replay = buildLandingReplay(extended, files);
+  const water = replay.measures.findIndex(measure => measure.id === 'waterLitersPerDay');
+  const stability = replay.measures.findIndex(measure => measure.id === 'stabilityIndex');
+  const power = replay.measures.findIndex(measure => measure.id === 'powerKw');
+  assert.deepEqual(replay.measures[water], { id: 'waterLitersPerDay', label: 'Water drawn', unit: 'L/day', format: 'number', better: 'lower' });
+  assert.deepEqual(replay.measures[stability], { id: 'stabilityIndex', label: 'Stability', unit: '', format: 'percent', better: 'higher' });
+  assert.ok(water < stability, 'declared measures come before the world’s others');
+  assert.equal(replay.start.metrics[water], 800, 'the declared start');
+  assert.equal(replay.start.metrics[stability], 0.5, 'a 0 to 100 percent is kept as a fraction');
+  assert.equal(replay.start.metrics[power], 450, 'the start the run recorded wins');
+  assert.equal(replay.frames[2].sides[1].metrics[stability], 0.43);
+  assert.equal(replay.frames[2].sides[0].metrics[water], 770);
+
+  // A measure with no start anywhere fails the build and names the run.
+  const unstarted: SavedRun = {
+    ...extended,
+    events: extended.events.map(event => {
+      if (event.event !== 'sim' || (event.data as Done).type !== 'turn_done') return event;
+      const done = event.data as Done;
+      return { ...event, data: { ...done, data: { ...done.data, metrics: { ...done.data.metrics, harvestTons: 3 } } } };
+    }),
+  };
+  assert.throws(() => buildLandingReplay(unstarted, files), new RegExp(`${pinnedRun.session} has no starting value for harvestTons`));
+});
+
+test('a percent field with no ceiling takes its scale from its start and its values, and a label that names its unit keeps it once', () => {
+  type Done = { type: string; leader: string; data: { turn: number; metrics?: Record<string, number> } };
+  // A stress index held in points (0 to 100) whose field declares no ceiling and a start of 0.5 points.
+  const run: SavedRun = {
+    ...pinnedRun,
+    events: pinnedRun.events.map(event => {
+      if (event.event !== 'sim' || (event.data as Done).type !== 'turn_done') return event;
+      const done = event.data as Done;
+      return { ...event, data: { ...done, data: { ...done.data, metrics: { ...done.data.metrics, stressIndex: 40 + done.data.turn } } } };
+    }),
+  };
+  const mars = JSON.parse(JSON.stringify(scenarioFiles.find(file => (file as { id?: string }).id === 'mars-genesis'))) as {
+    metrics: Array<Record<string, unknown>>;
+    world: { metrics: Record<string, Record<string, unknown>> };
+  };
+  mars.world.metrics.stressIndex = { id: 'stressIndex', label: 'Stress', unit: '%', type: 'number', initial: 0.5, category: 'metric' };
+  mars.metrics = mars.metrics.map(entry => entry.id === 'powerKw' ? { ...entry, label: 'Power (kW)' } : entry);
+  const files = scenarioFiles.map(file => (file as { id?: string }).id === 'mars-genesis' ? mars : file);
+
+  const replay = buildLandingReplay(run, files);
+  const stress = replay.measures.findIndex(measure => measure.id === 'stressIndex');
+  assert.equal(replay.measures[stress].format, 'percent');
+  assert.equal(replay.frames[2].sides[0].metrics[stress], 0.43, 'a value of 43 points reads 43%, never 4,300%');
+  assert.equal(replay.start.metrics[stress], 0.005, 'the start is read in the same points');
+  const power = replay.measures.find(measure => measure.id === 'powerKw');
+  assert.deepEqual([power?.label, power?.unit], ['Power (kW)', ''], 'the label names kW, so the unit is not repeated');
+  assert.equal(replay.measures.find(measure => measure.id === 'foodMonthsReserve')?.unit, 'months', 'a label that does not name its unit keeps it');
+});
+
+test('turn 0 reads the starts a run’s opening event records when the run holds no start of its own: a launch with its own resources', () => {
+  // The server opens a pair run with its active_scenario event carrying the
+  // common starting colony as the kernel built it, after the launch's own
+  // starting resources (src/runtime/orchestrator/snapshot-agents.ts).
+  const overridden: SavedRun = {
+    ...pinnedRun,
+    start: { agents: pinnedRun.start!.agents },
+    events: pinnedRun.events.map(event => event.event === 'active_scenario'
+      ? { ...event, data: { ...event.data as Record<string, unknown>, startingColony: { metrics: { powerKw: 520, foodMonthsReserve: 24, morale: 0.7 } } } }
+      : event),
+  };
+  const replay = buildLandingReplay(overridden, scenarioFiles);
+  const startOf = (id: string) => replay.start.metrics[replay.measures.findIndex(measure => measure.id === id)];
+  assert.equal(startOf('powerKw'), 520, 'the launch’s own power, not the scenario’s 400');
+  assert.equal(startOf('foodMonthsReserve'), 24, 'the launch’s own food, not the scenario’s 18');
+  assert.equal(startOf('morale'), 0.7);
+  assert.equal(startOf('population'), replay.start.people.length, 'a start the event does not record keeps the roster');
+  assert.equal(startOf('infrastructureModules'), marsFile.world.metrics.infrastructureModules.initial, 'and the scenario’s declared start');
+
+  // A start the run records itself still wins over the event's.
+  const recorded = buildLandingReplay({ ...overridden, start: { ...overridden.start!, metrics: { powerKw: 610 } } }, scenarioFiles);
+  assert.equal(recorded.start.metrics[recorded.measures.findIndex(measure => measure.id === 'powerKw')], 610);
+});
+
 test('the served landing page falls back to the demo when the pinned run is absent and says what a run costs', async () => {
   assert.equal((await fetch(`${localSite}/sessions/${pinnedRun.session}`)).status, 404);
   assert.match(html, /class="lp-open" href="\/sim" data-lp-demo="replay">Open the demo<\/a>/, 'with no saved run to open, the link says it opens the demo');

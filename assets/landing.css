@@ -1769,6 +1769,7 @@ html.light { color-scheme: light; }
 .lp-dept,
 .lp-outcome,
 .lp-tool,
+.lp-traits,
 .lp-named-dept,
 .lp-ticks li {
   font: var(--lp-type-data);
@@ -1807,7 +1808,6 @@ html.light { color-scheme: light; }
 .lp-prompt { flex-basis: 100%; min-width: 0; display: grid; justify-items: start; gap: 2px; margin-top: 6px; }
 .lp-prompt[hidden] { display: none; }
 .lp-replay[data-state="loading"] .lp-prompt[hidden] { display: grid; visibility: hidden; }
-.lp-prompt-label { min-height: 1.4em; }
 .lp-prompt-text {
   position: relative;
   width: 100%;
@@ -1826,19 +1826,43 @@ html.light { color-scheme: light; }
 .lp-stage { margin-top: 14px; min-height: 240px; }
 .lp-replay[data-state="loading"] .lp-stage { background: var(--lp-panel); border-radius: 4px; }
 
-.lp-sides { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+/* A frame: what happened (the story), then the table of every measure the
+   run tracks, under it below 1,100 px and beside it from there. Every frame
+   takes the tallest frame's height at the current width, and its table takes
+   the difference across its rows (assets/landing-replay.js), so the panel
+   holds one height and no frame leaves an empty band. */
+.lp-frame { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (min-width: 1100px) { .lp-frame { grid-template-columns: minmax(0, 1fr) minmax(0, 400px); gap: 28px; } }
+.lp-story { min-width: 0; display: grid; gap: 14px; align-content: start; }
+/* The verdict: from 1,100 px the winner and each colony beside the table,
+   the measures where the colonies end furthest apart under the table, so
+   the verdict is no taller than a turn. Below it reads in one column: the
+   winner, where they end furthest apart, each colony, the table, the link
+   to Watch. */
+@media (max-width: 1099.98px) {
+  .lp-frame-verdict > .lp-story, .lp-frame-verdict > .lp-measures-box { display: contents; }
+  .lp-frame-verdict .lp-verdict { order: 1; }
+  .lp-frame-verdict .lp-splits-box { order: 2; }
+  .lp-frame-verdict .lp-ends { order: 3; }
+  .lp-frame-verdict .lp-measures { order: 4; }
+  .lp-frame-verdict .lp-watch-row { order: 5; }
+}
+
+.lp-sides { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 @media (min-width: 600px) { .lp-sides { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; } }
-.lp-side { min-width: 0; }
+.lp-side { min-width: 0; display: grid; gap: 4px; align-content: start; }
 .lp-name { font: var(--lp-type-heading); color: var(--lp-ink); display: flex; align-items: center; gap: 8px; }
-.lp-swatch { width: 12px; height: 12px; border-radius: 2px; flex-shrink: 0; }
-.lp-side-a .lp-swatch { background: var(--lp-side-a); }
-.lp-side-b .lp-swatch { background: var(--lp-side-b); }
-.lp-side-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 8px; }
-@media (min-width: 1440px) { .lp-side-body { grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 16px; } }
+.lp-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; flex-shrink: 0; }
+.lp-swatch-a { background: var(--lp-side-a); }
+.lp-swatch-b { background: var(--lp-side-b); }
 
 .lp-grid { display: grid; gap: 3px; }
-.lp-grid-row { display: grid; grid-template-columns: 3.2em minmax(0, 1fr); align-items: center; gap: 6px; }
+/* One row a department: a line of cells only as tall as its three-letter
+   label needs, so a colony's people take as little height as they can. */
+.lp-grid-row { display: grid; grid-template-columns: 2.6em minmax(0, 1fr); align-items: center; gap: 6px; line-height: 17px; }
 .lp-dept { color: var(--lp-quiet); }
+/* More specific than the figures' font rule, which sets a line of 1.4. */
+.lp-grid-row .lp-dept { line-height: 17px; }
 .lp-cells { display: flex; flex-wrap: wrap; gap: 3px; }
 .lp-cell {
   width: 12px;
@@ -1847,45 +1871,133 @@ html.light { color-scheme: light; }
   border-radius: 2px;
   transition: opacity 200ms ease, transform 200ms ease;
 }
-@media (min-width: 1100px) { .lp-cell { width: 13px; height: 13px; } }
 .lp-cell-a[data-alive="1"] { background: var(--lp-side-a); }
 .lp-cell-b[data-alive="1"] { background: var(--lp-side-b); }
 .lp-cell-start[data-alive="1"] { background: var(--lp-ink); }
 .lp-cell[data-alive="0"] { background: transparent; border: 1.5px solid var(--lp-edge); opacity: 0.8; }
 .lp-cell[data-named="1"] { outline: 2px solid var(--lp-ink); outline-offset: 1px; }
-.lp-figures { margin-top: 6px !important; color: var(--lp-quiet); }
+.lp-side-grid { margin-top: 2px; display: grid; gap: 6px; }
+.lp-figures { color: var(--lp-quiet); }
 
-.lp-side-log { display: grid; gap: 4px; align-content: start; }
 .lp-tag { color: var(--lp-quiet); letter-spacing: 0.04em; }
-.lp-event { font: var(--lp-type-event); color: var(--lp-ink); text-wrap: balance; }
-.lp-decision {
-  font: var(--lp-type-body);
+/* A turn's event and a leader's decision keep two lines each at every turn:
+   a longer one is cut there, and its title holds the whole. */
+.lp-event, .lp-decision {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+.lp-event { font: var(--lp-type-event); color: var(--lp-ink); min-height: calc(2 * 1.4em); }
+.lp-decision { font: var(--lp-type-body); color: var(--lp-ink); min-height: calc(2 * 1.55em); }
+.lp-outcome-row { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+/* With tools, the tool line is a key that opens the list of them over the
+   frame, at the card's full width and in the frame's own type, so the panel
+   keeps its height; its press area is 44 px tall without moving the line. */
+.lp-tool-key {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--lp-quiet);
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.lp-tool-key::after { content: ''; position: absolute; inset: -12px -4px; }
+.lp-tool-key:hover, .lp-tool-key[aria-expanded="true"] { color: var(--lp-ink); text-decoration-style: solid; }
+.lp-tool-key:focus-visible { outline: 2px solid var(--lp-ink); outline-offset: 2px; border-radius: 2px; }
+.lp-tool-list {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  z-index: 5;
+  margin: 0;
+  padding: 10px 12px;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+  max-height: 14rem;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  background: var(--lp-panel);
+  border: 1px solid var(--lp-edge);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  font: var(--lp-type-data);
   color: var(--lp-ink);
 }
+.lp-tool-list[hidden] { display: none; }
 .lp-outcome { color: var(--lp-ink); font: var(--lp-type-data-strong); letter-spacing: 0.04em; }
-.lp-tools { list-style: none; padding: 0; display: grid; gap: 2px; margin-top: 2px !important; }
-.lp-tool { display: flex; flex-wrap: wrap; gap: 0 10px; color: var(--lp-quiet); }
-.lp-tool-name { color: var(--lp-ink); overflow-wrap: anywhere; min-width: 0; }
-.lp-judge-glyph { margin-right: 4px; }
-.lp-pass .lp-judge-glyph::before { content: "\2713"; color: var(--lp-green); }
-.lp-fail .lp-judge-glyph::before { content: "\2715"; color: var(--lp-amber); }
+.lp-tool { color: var(--lp-quiet); }
 
-/* Turn 0's box: the spacing and, from 1,100 px, the two columns it has shown since the page below the first screen was rebuilt. */
-.lp-start { display: grid; gap: 40px; margin-top: 28px; }
-@media (min-width: 1100px) { .lp-start { grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); gap: 48px; align-items: start; } }
+/* Turn 0: the two leaders and their HEXACO profiles, then the people both
+   colonies start with, the named among them beside the grid from 600 px. */
 .lp-start-line { font: var(--lp-type-body); color: var(--lp-ink); max-width: 60ch; }
+.lp-leaders { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+@media (min-width: 600px) { .lp-leaders { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; } }
+.lp-leader { min-width: 0; display: grid; gap: 4px; align-content: start; }
+.lp-traits { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0 14px; color: var(--lp-quiet); }
+.lp-start-people { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+@media (min-width: 600px) { .lp-start-people { grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); gap: 24px; align-items: start; } }
 .lp-named { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; }
 .lp-named li { display: inline-flex; gap: 8px; align-items: baseline; }
 .lp-named-name { font: var(--lp-type-note); color: var(--lp-ink); }
 .lp-named-dept { color: var(--lp-quiet); }
 
-.lp-verdict {
-  margin-top: 14px !important;
-  padding-top: 12px;
-  border-top: 1px solid var(--lp-rule);
-  font: var(--lp-type-body);
+/* The verdict: the winner, the measures where the colonies end furthest
+   apart with both values, each colony's people and the link to Watch. */
+.lp-verdict { font: var(--lp-type-body); color: var(--lp-ink); }
+.lp-splits-box { display: grid; gap: 2px; }
+.lp-splits-line { font: var(--lp-type-body); color: var(--lp-ink); }
+.lp-splits { list-style: none; padding: 0; display: grid; gap: 2px; font: var(--lp-type-body); color: var(--lp-ink); font-variant-numeric: tabular-nums; }
+.lp-split-name { font-weight: 600; }
+.lp-split-value { white-space: nowrap; }
+.lp-split-value .lp-swatch { margin-right: 6px; }
+.lp-watch-row { display: flex; }
+
+/* The table of measures: one row a measure in the scenario's order, the
+   same rows at every frame. Figures in JetBrains Mono, names in Inter, all
+   at 15 px; each measure's unit beside its name (% for a percent), so a
+   cell holds a bare figure and fits its column from 320 px; the colony
+   ahead on a measure has its value in bold and its colour beside the gap. */
+.lp-measures-box { min-width: 0; display: grid; gap: 16px; align-content: start; }
+.lp-measures {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font: var(--lp-type-data);
+  font-variant-numeric: tabular-nums;
   color: var(--lp-ink);
 }
+.lp-col-name { width: 30%; }
+.lp-col-a, .lp-col-b { width: 17%; }
+.lp-col-gap { width: 19%; }
+.lp-col-trend { width: 17%; }
+.lp-measures th, .lp-measures td { padding: 4px; vertical-align: middle; border-bottom: 1px solid var(--lp-rule); }
+@media (max-width: 399.98px) { .lp-measures th, .lp-measures td { padding: 4px 2px; } }
+.lp-measures thead th { font: var(--lp-type-note); color: var(--lp-quiet); text-align: right; white-space: nowrap; }
+.lp-measures thead th:first-child, .lp-measures thead .lp-m-start { text-align: left; }
+.lp-measures tbody th { font: var(--lp-type-note); color: var(--lp-ink); text-align: left; overflow-wrap: anywhere; }
+.lp-m-unit { color: var(--lp-quiet); }
+.lp-m-value { text-align: right; white-space: nowrap; }
+.lp-m-value.lp-m-start { text-align: left; }
+.lp-m-value[data-ahead="1"] { font-weight: 600; }
+td.lp-m-gap { text-align: right; white-space: nowrap; }
+td.lp-m-gap .lp-swatch { width: 8px; height: 8px; margin-right: 5px; vertical-align: 1px; }
+@media (max-width: 399.98px) { td.lp-m-gap .lp-swatch { display: none; } }
+td.lp-m-trend { padding-left: 8px; }
+.lp-m-leader .lp-swatch { margin-right: 6px; vertical-align: -1px; }
+.lp-m-long { display: none; }
+@media (min-width: 480px) { .lp-m-short { display: none; } .lp-m-long { display: inline; } }
+.lp-trend { display: block; width: 100%; height: 20px; overflow: visible; }
+.lp-trend polyline { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.lp-trend-a { stroke: var(--lp-side-a); }
+.lp-trend-b { stroke: var(--lp-side-b); }
 
 /* The control row: Play, the two turn keys, the run line, in the page's own
    order at every width so keyboard focus moves as the row reads. */
@@ -1967,7 +2079,8 @@ html.light { color-scheme: light; }
 
 .lp-open-row { margin-top: -4px !important; }
 .lp-open,
-.lp-prompt-link {
+.lp-prompt-link,
+.lp-watch {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -1978,8 +2091,8 @@ html.light { color-scheme: light; }
   text-underline-offset: 4px;
   touch-action: manipulation;
 }
-.lp-open:hover, .lp-prompt-link:hover { text-decoration-thickness: 2px; }
-.lp-open:active, .lp-prompt-link:active { background: var(--lp-panel); text-decoration-thickness: 2px; }
+.lp-open:hover, .lp-prompt-link:hover, .lp-watch:hover { text-decoration-thickness: 2px; }
+.lp-open:active, .lp-prompt-link:active, .lp-watch:active { background: var(--lp-panel); text-decoration-thickness: 2px; }
 
 .lp-replay-problem { margin-top: 12px; display: grid; gap: 8px; }
 .lp-replay-problem[hidden] { display: none; }

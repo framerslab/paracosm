@@ -6,7 +6,9 @@ import { expect, test } from '@playwright/test';
  * (.github/workflows/landing-first-screen-pictures.yml runs it on the base
  * and on the head). Motion is reduced, so the replay rests on its verdict
  * and the picture holds still. The head also shows the demo video standing
- * in the page with its poster, in the "In your browser" way.
+ * in the page with its poster, in the "In your browser" way. Each phase also
+ * takes the replay's panel at turn 0, turn 3 and the verdict, stepped on its
+ * run line with motion on, so the panel's frames compare at one height.
  */
 const phase = process.env.LANDING_CAPTURE;
 test.skip(!phase, 'The CI pictures job runs these captures.');
@@ -38,6 +40,36 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         await expect(page.locator('dialog')).toHaveCount(0);
         await page.waitForTimeout(600);
         await way.screenshot({ path: `test-pictures/landing-first-screen/${phase}/${viewport.width}-${look}-demo.png` });
+      }
+      await context.close();
+    });
+
+    // The replay's panel at turn 0, at turn 3 and at the verdict, stepped on
+    // the run line with motion on, as a visitor who stops the replay sees it.
+    test(`the replay's panel at turn 0, turn 3 and the verdict at ${viewport.width} px in the ${look} look`, async ({ browser }) => {
+      const context = await browser.newContext({ viewport, deviceScaleFactor: 2, baseURL: 'http://127.0.0.1:3456' });
+      await context.addInitScript((chosen) => {
+        try { localStorage.setItem('paracosm-theme', chosen); } catch { /* the default look */ }
+      }, look);
+      const page = await context.newPage();
+      await page.goto('/');
+      await page.evaluate(() => document.fonts.ready);
+      const replay = page.locator('#lp-replay');
+      await expect(replay).toHaveAttribute('data-state', 'ready', { timeout: 15_000 });
+      // The panel is taller than a phone's screen, so the picture scrolls
+      // through it: the header keeps its place in the page but stops
+      // following the scroll, so it never lands inside the picture.
+      await page.addStyleTag({ content: '.sh-bar { position: static !important; }' });
+      const line = replay.locator('.lp-range');
+      for (const [frame, key] of [['turn0', 'Home'], ['turn3', 'ArrowRight'], ['verdict', 'End']] as const) {
+        await line.focus();
+        if (frame === 'turn3') {
+          for (let step = 0; step < 3; step++) await page.keyboard.press(key);
+        } else {
+          await page.keyboard.press(key);
+        }
+        await page.waitForTimeout(500);
+        await replay.screenshot({ path: `test-pictures/landing-first-screen/${phase}/${viewport.width}-${look}-panel-${frame}.png` });
       }
       await context.close();
     });
