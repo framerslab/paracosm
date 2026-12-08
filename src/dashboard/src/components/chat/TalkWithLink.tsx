@@ -11,6 +11,7 @@
  * Design: docs/design/chat-redesign-2026-12-06, FEATURES.md feature 11.
  */
 import { createContext, useContext, type CSSProperties, type ReactNode } from 'react';
+import { noteLinkOrigin, type LinkOrigin } from './chatEvents';
 import styles from './TalkWithLink.module.scss';
 
 /** How the page opens Chat on one person of the run on screen. */
@@ -35,6 +36,8 @@ interface TalkWithLinkProps {
   name: string;
   /** The place of the person's colony among the run's colonies, from 0. */
   colony: number;
+  /** The tab the link stands on, for the count of where people are chosen from. */
+  from: LinkOrigin;
   className?: string;
   style?: CSSProperties;
   /** What the link shows; the person's name where none is given. */
@@ -46,7 +49,14 @@ export function talkWithName(name: string, leader?: string, settlement = 'colony
   return leader ? `Talk with ${name} in ${leader}'s ${settlement}` : `Talk with ${name}`;
 }
 
-export function TalkWithLink({ agentId, name, colony, className, style, children }: TalkWithLinkProps) {
+/**
+ * A person's name as a link that opens Chat with that person chosen in
+ * their colony, by id. It reads its addresses and what a press does from
+ * {@link ChatLinksContext}; outside one, or for a person the run gives no
+ * id, it is the name as plain words. A press with a modifier key follows
+ * the link as the browser would, to a new tab or window.
+ */
+export function TalkWithLink({ agentId, name, colony, from, className, style, children }: TalkWithLinkProps) {
   const links = useContext(ChatLinksContext);
   if (!links || !agentId) {
     return <span className={className} style={style} translate="no">{children ?? name}</span>;
@@ -62,10 +72,12 @@ export function TalkWithLink({ agentId, name, colony, className, style, children
         // A press with a modifier opens the address as the browser would: a new tab, a new window.
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
+        noteLinkOrigin(from);
         links.open(agentId, colony);
       }}
     >
-      {children ?? name}
+      {/* The words stand above every link's press area, so a press on a name is that name's. */}
+      <span className={styles.talkWithWords}>{children ?? name}</span>
     </a>
   );
 }

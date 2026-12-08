@@ -23,6 +23,7 @@ import {
   type AnswerEvent, type AnswerSource,
 } from './answerEvents';
 import { WarningGlyph } from './WarningGlyph';
+import { sendSourceFollow } from './chatEvents';
 import { openOnWatch, wordsThatTurn } from './chatWords';
 import styles from './ChatPanel.module.scss';
 
@@ -90,7 +91,9 @@ export function AnswerEvents({
     }
   };
 
-  const followWatch = (event: MouseEvent<HTMLAnchorElement>, turn: number) => {
+  const followWatch = (event: MouseEvent<HTMLAnchorElement>, turn: number, lit: boolean) => {
+    // Under an answer, or among the records the model was given and did not name.
+    sendSourceFollow(lit ? 'under' : 'more');
     if (!onOpenWatch || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     onOpenWatch(turn);
@@ -139,11 +142,26 @@ export function AnswerEvents({
               </span>
             ))}
             {watchHref ? (
-              <a className={styles.link} href={watchHref(event.turn)} onClick={click => followWatch(click, event.turn)}>
+              <a
+                className={styles.link}
+                href={watchHref(event.turn)}
+                onClick={click => followWatch(click, event.turn, lit)}
+                // The middle key opens the link in a new tab without a click: that is a turn checked too.
+                onAuxClick={click => {
+                  if (click.button === 1) sendSourceFollow(lit ? 'under' : 'more');
+                }}
+              >
                 {openOnWatch(event.turn)}
               </a>
             ) : onOpenWatch && (
-              <button type="button" className={styles.link} onClick={() => onOpenWatch(event.turn)}>
+              <button
+                type="button"
+                className={styles.link}
+                onClick={() => {
+                  sendSourceFollow(lit ? 'under' : 'more');
+                  onOpenWatch(event.turn);
+                }}
+              >
                 {openOnWatch(event.turn)}
               </button>
             )}

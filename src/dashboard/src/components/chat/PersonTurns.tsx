@@ -19,6 +19,7 @@ import {
   type ChatColony, type ChatPerson, type SpineRow,
 } from './chatRun';
 import { DEPARTMENT_REPORT } from './answerEvents';
+import { sendSourceFollow } from './chatEvents';
 import * as words from './chatWords';
 import styles from './ChatPanel.module.scss';
 
@@ -135,6 +136,8 @@ export function PersonTurns({ colony, person, settlement, show, aboutAtFoot, wat
   };
 
   const followWatch = (event: MouseEvent<HTMLAnchorElement>, turn: number) => {
+    // A turn checked against the run: counted wherever the link leads.
+    sendSourceFollow('spine');
     if (!onOpenWatch || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     onOpenWatch(turn);
@@ -230,11 +233,26 @@ export function PersonTurns({ colony, person, settlement, show, aboutAtFoot, wat
                         <p className={styles.quiet}>{words.noWordsThatTurn(person)}</p>
                       )}
                       {watchHref ? (
-                        <a className={styles.link} href={watchHref(turn.turn)} onClick={event => followWatch(event, turn.turn)}>
+                        <a
+                          className={styles.link}
+                          href={watchHref(turn.turn)}
+                          onClick={event => followWatch(event, turn.turn)}
+                          // The middle key opens the link in a new tab without a click: that is a turn checked too.
+                          onAuxClick={event => {
+                            if (event.button === 1) sendSourceFollow('spine');
+                          }}
+                        >
                           {words.openOnWatch(turn.turn)}
                         </a>
                       ) : onOpenWatch && (
-                        <button type="button" className={styles.link} onClick={() => onOpenWatch(turn.turn)}>
+                        <button
+                          type="button"
+                          className={styles.link}
+                          onClick={() => {
+                            sendSourceFollow('spine');
+                            onOpenWatch(turn.turn);
+                          }}
+                        >
                           {words.openOnWatch(turn.turn)}
                         </button>
                       )}

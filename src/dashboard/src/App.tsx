@@ -65,6 +65,7 @@ import { useMediaQuery } from './components/viz/grid/useMediaQuery';
 import type { RunArtifact } from '../../engine/schema/index.js';
 import { ChatPanel } from './components/chat/ChatPanel';
 import { ChatLinksContext, type ChatLinks } from './components/chat/TalkWithLink';
+import { noteLinkOrigin } from './components/chat/chatEvents';
 import type { SettingsPanelProps } from './components/settings/SettingsPanel';
 import type { StudioTabProps } from './components/studio/StudioTab';
 // The About tab has no panel here: setActiveTab sends it to the landing page at /
@@ -954,6 +955,7 @@ function AppContent() {
   // Visualization's person card: by the person's id and colony where the
   // card knows them, else by name, the link older runs carry.
   const navigateToChat = useCallback((colonistName: string, agentId?: string, colony?: number) => {
+    noteLinkOrigin('viz');
     if (agentId && colony !== undefined) {
       chatLinks.open(agentId, colony);
       return;

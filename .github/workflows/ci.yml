@@ -320,6 +320,14 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # Chat's named events: the tab showing, a person chosen, a message
+      # sent, an answer ending and a turn opened on Watch, each with fixed
+      # values and no name, id or typed word; none from a visitor who
+      # refused the count.
+      - name: Chat events end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/chat-events.spec.ts --project=chromium-desktop
+
       - name: Load link end-to-end test
         run: npx playwright test tests-e2e/specs/load-link.spec.ts --project=chromium-desktop
 

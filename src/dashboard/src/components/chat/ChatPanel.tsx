@@ -37,6 +37,10 @@ import { WarningGlyph } from './WarningGlyph';
 import { copyHead, readSources, reportsNamed, type AnswerSource } from './answerEvents';
 import { readAnswerStream } from './answerStream';
 import {
+  hasLinkOrigin, sendAnswer, sendChatOpen, sendMessageSend, sendPersonChoose, takeLinkOrigin,
+  type AnswerResult, type ChooseFrom,
+} from './chatEvents';
+import {
   conversationFileName, conversationFirstLine, conversationMarkdown, conversationText, readKept, writeKept,
   type ConversationHead, type KeptConversation,
 } from './conversationKeep';
@@ -114,6 +118,8 @@ const LIVE_RUN = 'live';
 /** A run on screen the server holds under no name: its people are listed and cannot answer. */
 const DETACHED_RUN = 'detached';
 const NO_COLONIES: ChatColony[] = [];
+/** Whether no panel of this page load has shown yet: the first to show while it mounts was opened by the address. */
+let firstMount = true;
 /** A place the address names, as one string: two addresses that name the same place read the same. */
 const placeMark = (place: ChatPlace): string => `${place.run ?? ''}|${place.colony ?? ''}|${place.agent ?? ''}`;
 /** A conversation with nothing asked: one array, so what is read from it stays the same between renders. */
@@ -298,7 +304,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   const noticedAgain = useRef(new Set<string>());
   // Whether the browser has a connection, and the conversations whose question waits for one.
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
-  const waiting = useRef(new Map<string, { leader: string; personId: string }>());
+  const waiting = useRef(new Map<string, { leader: string; personId: string; how: 'typed' | 'question'; text: string }>());
   const conversationIds = useRef(new Map<string, string>());
   // What is typed belongs to the conversation it was typed in.
   const [drafts, setDrafts] = useState<Map<string, string>>(() => new Map());
@@ -423,6 +429,19 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
       ? allowance.remaining > 5 ? words.freeMessages(allowance.limit) : words.freeMessagesLeft(allowance.remaining)
       : '';
 
+  // Chat shows: counted once a page load, with how it came to show. The
+  // panel is mounted with the page, so one that is the open tab as it
+  // mounts for the first time was opened by the page's address.
+  const openAsMounted = useRef(active);
+  useEffect(() => {
+    if (!active) {
+      openAsMounted.current = false;
+      return;
+    }
+    sendChatOpen(openAsMounted.current && firstMount ? 'address' : hasLinkOrigin() ? 'link' : 'tab');
+    firstMount = false;
+  }, [active]);
+
   // The panel is mounted anew for each run on screen. An answer that
   // arrives after it has gone belongs to the run it was asked of: its usage
   // is not added to the run now on screen.
@@ -495,7 +514,9 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     else window.history.replaceState(window.history.state, '', href);
   };
 
-  const choose = (person: ChatPerson, focus: 'field' | 'log' = 'field', at: { colony?: number; write?: boolean } = {}) => {
+  const choose = (person: ChatPerson, focus: 'field' | 'log' = 'field', at: { colony?: number; write?: boolean; from?: ChooseFrom | null } = {}) => {
+    // Where the choice was made, as a fixed word; null for a choice that is no visitor's (the back key).
+    if (at.from !== null) sendPersonChoose(at.from ?? (finding ? 'find' : 'list'));
     focusNext.current = focus;
     setFocusTick(tick => tick + 1);
     setSelectedId(person.id);
@@ -524,6 +545,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     setColonyPick(index);
     setActiveRowId(null);
     writePlace(index, stays && selected ? selected.id : null, 'replace');
+    if (stays) sendPersonChoose('colony');
   };
 
   // Reads the address: when Chat opens, when the run's people arrive, and
@@ -533,7 +555,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   const hasPeople = colony !== undefined;
   useEffect(() => {
     if (!active || !hasPeople) return undefined;
-    const read = () => {
+    const read = (fromHistory = false) => {
       const place = readChatPlace(window.location.href);
       const mark = placeMark(place);
       if (!addressSeen.current) {
@@ -553,7 +575,9 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
         writePlace(colonyIndex, still, 'replace');
         return;
       }
-      if (placeInAddress.current === mark) return;
+      // A link pressed for the person already chosen still opens their conversation: the address is
+      // the same, and the press is new.
+      if (placeInAddress.current === mark && (fromHistory || !hasLinkOrigin())) return;
       // An address that names no place takes the one on screen. One that
       // carries the old link to a person by name is left to that link's own reader.
       if (place.run === null && place.colony === null && place.agent === null) {
@@ -582,6 +606,8 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
       // A person named in a run that is not the one shown, or in a colony this run does not
       // hold, is not looked for elsewhere: someone else of the same id could answer to the name.
       if (place.agent !== null && ((place.colony !== null && named === null) || (place.run !== null && place.run !== runInAddress))) {
+        // A link that found nobody is spent: a later choice is not counted as its own.
+        if (!fromHistory) takeLinkOrigin();
         setSelectedId(null);
         setPhoneView('people');
         setPersonMissing(true);
@@ -601,9 +627,11 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
         const person = colonies[index]?.people.find(candidate => candidate.id === place.agent);
         if (!person) continue;
         if (index !== colonyIndex && index !== named) setColonyPick(index);
-        choose(person, 'field', { write: false });
+        // A link pressed on Watch, in Reports or on Visualization says so; the back and forward keys choose nobody anew.
+        choose(person, 'field', { write: false, from: fromHistory ? null : takeLinkOrigin() ?? 'link' });
         return;
       }
+      if (!fromHistory) takeLinkOrigin();
       setSelectedId(null);
       setPhoneView('people');
       setPersonMissing(true);
@@ -611,7 +639,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     read();
     // The back key can bring another tab's address before the page has changed tabs: it is that tab's, and is left as it is.
     const onHistory = () => {
-      if (getDashboardTabFromHref(window.location.href) === 'chat') read();
+      if (getDashboardTabFromHref(window.location.href) === 'chat') read(true);
     };
     window.addEventListener('popstate', onHistory);
     return () => window.removeEventListener('popstate', onHistory);
@@ -651,7 +679,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
         if (!person) continue;
         handledHash.current = hash;
         setColonyPick(index);
-        choose(person, 'field', { colony: index });
+        choose(person, 'field', { colony: index, from: takeLinkOrigin() ?? 'link' });
         return;
       }
     };
@@ -687,7 +715,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     return !transportError;
   };
 
-  const ask = async (question: string, toColony: ChatColony, person: ChatPerson) => {
+  const ask = async (question: string, toColony: ChatColony, person: ChatPerson, how: 'typed' | 'question' = 'typed') => {
     // No message passes what the route takes, whoever wrote it: the field, or a question built from the run's own words.
     const message = words.withinBytes(question.trim());
     const key = threadKey(toColony.leader, person.id);
@@ -709,7 +737,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     }
     // With no connection the question is kept in the field and sent when the connection is back.
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      waiting.current.set(key, { leader: toColony.leader, personId: person.id });
+      waiting.current.set(key, { leader: toColony.leader, personId: person.id, how, text: message });
       setNotes(previous => new Map(previous).set(key, { kind: 'offline' }));
       setDraftOf(key, current => current || message);
       return;
@@ -724,6 +752,11 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     const providerKeys = sessionProviderKeys(readTabKeyOverrides());
     const sentTo = runId;
     const history = historyWithin(threads.get(key) ?? [], message);
+    sendMessageSend(how, (threads.get(key) ?? []).length === 0);
+    /** How the answer ended, as a fixed word. */
+    let result: AnswerResult = 'answered';
+    /** Whether the answer's words arrived without the event that ends it. */
+    let cutShort = false;
     const now = Date.now();
     touched.current.set(key, now);
     const started = startedAt.current.get(key);
@@ -795,6 +828,8 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
         // answer stands as it arrived, without the records it drew on.
         data = (streamed.answer as Answer | null)
           ?? (streamed.failed ? { code: streamed.failed.code } : streamed.words ? { reply: streamed.words } : {});
+        // Its words stand as the answer, and it is counted as one that did not finish.
+        if (!streamed.answer) cutShort = true;
       } else {
         // A request refused before the model was asked, and a server that does not stream, answer in JSON.
         data = await response.json().catch(() => ({})) as Answer;
@@ -834,10 +869,12 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
         unanswered = { kind: 'gone' };
       } else if (data.code === 'limit_visitor' || data.code === 'limit_demo') {
         unanswered = { kind: 'limit' };
+        result = data.code;
       } else if (data.code === 'host_closed') {
         unanswered = { kind: 'host-closed' };
       } else if (data.code === 'busy') {
         unanswered = { kind: 'busy' };
+        result = 'busy';
       } else {
         unanswered = { kind: 'failed' };
       }
@@ -848,16 +885,21 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
         // before its last event.
         const part = arrived;
         if (stillThis()) setThreads(previous => new Map(previous).set(key, [...(previous.get(key) ?? []), { role: 'person', text: part, sources: null }]));
+        cutShort = true;
       } else if (!stop.signal.aborted) {
         unanswered = { kind: 'failed' };
       } else if (arrived) {
         // Stopped: the part that arrived is kept as the answer it is.
         const part = arrived;
         if (stillThis()) setThreads(previous => new Map(previous).set(key, [...(previous.get(key) ?? []), { role: 'person', text: part, stopped: true }]));
+        result = 'stopped';
       } else {
         unanswered = { kind: 'stopped' };
+        result = 'stopped';
       }
     }
+    // Every refusal that is no limit, no stop and no busy server is a failed answer.
+    sendAnswer((unanswered || cutShort) && result === 'answered' ? 'failed' : result);
     stops.current.delete(key);
     if (frame) cancelAnimationFrame(frame);
     setWriting(previous => {
@@ -1084,7 +1126,8 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
         continue;
       }
       setDraftOf(key, '');
-      void ask(question, toColony, person);
+      // A question from the person's turns that waited as it was is still that question; one edited meanwhile was typed.
+      void ask(question, toColony, person, kept.how === 'question' && question.trim() === kept.text ? 'question' : 'typed');
     }
   };
   useEffect(() => {
@@ -1302,7 +1345,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
       aboutAtFoot={aboutAtFoot}
       watchHref={watchHref}
       onOpenWatch={isExample ? undefined : turn => onOpenWatchTurn(turn, colonyIndex)}
-      onChoosePerson={other => choose(other)}
+      onChoosePerson={other => choose(other, 'field', { from: 'link' })}
       lit={litTurns}
       litOpen={litOpen}
       litAnswer={answerInView}
@@ -1329,8 +1372,8 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                 aria-label={cannotSend ? `${words.starterName(person, question.text)} ${cannotSend.charAt(0).toUpperCase()}${cannotSend.slice(1)}` : words.starterName(person, question.text)}
                 disabled={cannotSend !== ''}
                 onClick={() => {
-                  choose(person, 'log');
-                  void ask(question.sent, colony, person);
+                  choose(person, 'log', { from: 'start' });
+                  void ask(question.sent, colony, person, 'question');
                 }}
               >
                 <span className={styles.starterWords}>
@@ -1531,7 +1574,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
               foundIds={foundIds}
               interactive={!phone}
               label={`${words.colonyName(colony.leader, settlement)}${colony.turns.length ? ` at turn ${colony.turns[colony.turns.length - 1].turn}` : ''}, ${colony.living} ${colony.living === 1 ? 'person' : 'people'} alive`}
-              onChoose={person => choose(person)}
+              onChoose={person => choose(person, 'field', { from: 'grid' })}
             />
             <p className={styles.mapLine}>{words.mapLine(colony, ringsForAll)}</p>
 
@@ -1807,7 +1850,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                       onClick={() => {
                         focusNext.current = 'log';
                         setFocusTick(tick => tick + 1);
-                        void ask(question.sent, colony, selected);
+                        void ask(question.sent, colony, selected, 'question');
                       }}
                     >
                       <span className={styles.question}>{question.text}</span>

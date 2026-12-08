@@ -15,7 +15,9 @@
     outline-offset: var(--focus-ring-offset);
   }
 
-  // On a phone the press area is 44 px tall, reaching above and below the name's line.
+  // On a phone the press area is 44 px tall, reaching above and below the name's line. Where
+  // rows stand closer than that the areas of two names meet; each name's own words stand above
+  // every area (.talkWithWords), so a press on a name never opens its neighbour.
   @media (max-width: 599.98px) {
     &::after {
       content: '';
@@ -26,4 +28,9 @@
       transform: translateY(-50%);
     }
   }
+}
+
+.talkWithWords {
+  position: relative;
+  z-index: 1;
 }

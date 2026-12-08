@@ -1136,6 +1136,7 @@ function TurnSharedFooter({ data, name, sideColor, showQuotes, colony }: { data:
                     agentId={typeof r.agentId === 'string' ? r.agentId : undefined}
                     name={String(r.name ?? '')}
                     colony={colony}
+                    from="reports"
                     className={styles.reactionName}
                     style={sideStyle}
                   />

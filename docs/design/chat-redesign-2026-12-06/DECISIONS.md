@@ -365,4 +365,17 @@ Step 9, second part (a person's name as a link):
 - **The link's address is Chat's own** (`tab=chat`, `colony`, `agent`), so a press with a modifier key opens the same person in a new tab. In the page it changes the tab in place and Chat reads the address as it opens.
 - **Visualization's card says "Talk with Erik" and passes the person's id and the colony its grid draws.** The link by name (`#chat=Name`) stays for a card that knows no id.
 - **On a phone a linked name's press area is 44 px tall around its line**, drawn by the link itself, so the rows keep their height.
+- **A link pressed for the person already chosen opens their conversation again**: the address is the same and the press is new, so on a phone it leaves the list for the conversation. A link that finds nobody is spent, and a later choice is not counted as its own.
+- **A name's own words stand above every link's press area.** On a phone the areas of two names in rows closer than 44 px meet; a press on a name is always that name's.
+- **Visualization's two grids name the colony they draw**: with a pair picked out of more colonies, the picked leader's own place among the run's.
+- **A link names the person and the colony, and the run only as the address can**: `example`, `live`, or the saved run's own `replay` value. A live run has no name another browser could use, and its key is not put in an address: the route answers a run's key to its own visitor alone.
+
+Step 9, third part (the five named events):
+
+- **`chat_open` says `address` only for a page loaded on Chat.** A panel is mounted with the page and again for each run it shows; the first to show while it mounts was opened by the address, a name pressed on another tab says `link`, and anything else is a change of tab.
+- **The back and forward keys send no `chat_person_choose`.** They return to a person already chosen; the list's `link` is for an address opened or a name pressed.
+- **`chat_answer` says `failed` for every answer that did not arrive and is no limit, no stop and no busy server**: a run the server let go, a saved run that is gone, a closed host key, and a request that failed.
+- **`chat_source_follow` is sent as the link is pressed**, wherever it leads: Watch inside the page for a run on screen, a new address for the example run.
+- **The Privacy page names the Chat events** in its own paragraph, with what they carry and that a recording is never sent their names, and the guide's table of events (`docs/HTTP_API.md`, `POST /api/event`) lists the five with their fixed values.
+- **An answer whose end never arrived is counted as failed**, though its words stand on the screen; a question that waited for a connection keeps how it was asked unless it was edited meanwhile; a message is the first by the conversation itself, not by what of it still fits the route; and a turn's link opened with the middle key is counted as a press is.
 

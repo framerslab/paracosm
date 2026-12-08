@@ -973,6 +973,12 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     return m;
   }, [state]);
 
+  /** A leader's place among the run's colonies, as Chat's address counts them; `fallback` where the leader is not known. */
+  const placeOf = (leaderId: string | null | undefined, fallback: number): number => {
+    const place = leaderId ? state.actorIds.indexOf(leaderId) : -1;
+    return place >= 0 ? place : fallback;
+  };
+
   const handleOpenChat = useCallback((name: string, agentId?: string, colony?: number) => {
     onNavigateToChat?.(name, agentId, colony);
   }, [onNavigateToChat]);
@@ -1547,7 +1553,8 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
             startTime={startingColony?.time ?? scenario.setup?.defaultStartTime}
             focusedSide={effectiveFocusedSide}
             onToggleFocus={phone ? undefined : toggleFocus}
-            onOpenChat={(name, agentId) => handleOpenChat(name, agentId, 0)}
+            // The colony the grid draws: with a pair picked out of more, the picked leader's own place among the run's.
+            onOpenChat={(name, agentId) => handleOpenChat(name, agentId, placeOf(firstLeaderId, 0))}
             eventFilter={chronicleFilter}
             chronicleHover={hoveredChronicleEvent}
           />
@@ -1591,7 +1598,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
             startTime={startingColony?.time ?? scenario.setup?.defaultStartTime}
             focusedSide={effectiveFocusedSide}
             onToggleFocus={phone ? undefined : toggleFocus}
-            onOpenChat={(name, agentId) => handleOpenChat(name, agentId, 1)}
+            onOpenChat={(name, agentId) => handleOpenChat(name, agentId, placeOf(secondLeaderId, 1))}
             eventFilter={chronicleFilter}
             chronicleHover={hoveredChronicleEvent}
           />

@@ -507,6 +507,11 @@ The body holds exactly `n`, `u` and `p`. `n` names an event in the table. `u` is
 | `lp_social_open` | One of Frame.dev's social keys in the landing page's foot takes a press | `network`: `x`, `linkedin`, `github`, `discord` | Yes |
 | `page_404` | A missing page is displayed while counting is enabled | `kind`: `page`, `docs` | No |
 | `github_open` | The header's GitHub key takes a press in the dashboard | `from`: `header` | No |
+| `chat_open` | Chat shows, once a page load, the first time it shows: by the address the page was loaded on, a link to a person on another tab, or a change of tab | `from`: `tab`, `address`, `link` | No |
+| `chat_person_choose` | A person is chosen in Chat: a row of the list, a ring of the map, a row while Find holds words, a starting row, the other colony's tab keeping the person, a link (an address, a name under About), or a name pressed on Watch, in Reports or on Visualization's person card. The back and forward keys send none | `from`: `list`, `grid`, `find`, `start`, `colony`, `link`, `watch`, `reports`, `viz` | No |
+| `chat_message_send` | A message leaves for `POST /chat`: typed and sent, or a pressed question; the conversation's first or a later one | `how`: `typed`, `question`. `turn`: `first`, `later` | No |
+| `chat_answer` | The answer to a sent message ends: it arrived, was stopped, failed, or was refused by the hour's limit of the visitor's address, the demo's, or the limit on answers at once | `result`: `answered`, `stopped`, `failed`, `limit_visitor`, `limit_demo`, `busy` | No |
+| `chat_source_follow` | A turn's link to Watch is pressed in Chat: on the person's line of turns, under an answer, or among the records the model was given and did not name. Opening and folding an answer's events sends none | `where`: `spine`, `under`, `more` | No |
 
 The prompt event records one open. `left` is the first written card and `right` the second, including on the narrow switch. Closing, retrying and moving between parts send no additional event.
 

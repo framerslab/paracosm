@@ -609,6 +609,7 @@ export function EventCard({ event, actorIndex, actorSlot, neutral = false }: Eve
                       agentId={typeof r.agentId === 'string' ? r.agentId : undefined}
                       name={String(r.name ?? '')}
                       colony={slot}
+                      from="watch"
                       className={styles.reactionRowName}
                       style={sideStyle}
                     />

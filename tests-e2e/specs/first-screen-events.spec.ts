@@ -217,6 +217,8 @@ test('pair, help and frame count each changed selection once', async ({ browser 
     for (const section of ['viz', 'chat', 'library'] as const) {
       await openTab(page, section);
       expected.push(tab(section));
+      // The first time Chat shows in a page load counts once more, with how it was reached.
+      if (section === 'chat') expected.push(event('chat_open', { from: 'tab' }));
     }
     // Settings stands in More's menu at every width.
     await moreKey(page).focus();
@@ -650,6 +652,7 @@ const NAMED_EVENTS: readonly FirstScreenEventName[] = [
   'qs_view', 'qs_start', 'run_started', 'run_failed', 'qs_how_open',
   'qs_no_run_left_view', 'qs_no_run_left_action', 'qs_pair_switch', 'qs_prompt_open', 'tab_change',
   'mk_tab', 'mk_start', 'github_open',
+  'chat_open', 'chat_person_choose', 'chat_message_send', 'chat_answer', 'chat_source_follow',
 ];
 /** WCAG 1.4.12's text spacing, as the W3C's bookmarklet sets it, on the Privacy page's text. */
 const PRIVACY_TEXT_SPACING = [
@@ -907,7 +910,7 @@ test('the Privacy page shows at once and reads whole under reduced motion', asyn
   }
 });
 
-test('the API guide names the thirteen dashboard events the count route takes', () => {
+test('the API guide names the eighteen dashboard events the count route takes', () => {
   const guide = readFileSync(new URL('../../docs/HTTP_API.md', import.meta.url), 'utf8');
   const start = guide.indexOf('## `POST /api/event`');
   expect(start, 'the guide has a section for the count route').toBeGreaterThan(-1);
@@ -921,6 +924,8 @@ test('the API guide names the thirteen dashboard events the count route takes', 
   expect(section, 'the 404 event accepts only the fixed page kinds').toContain('| `page_404` | A missing page is displayed while counting is enabled | `kind`: `page`, `docs` | No |');
   expect(section, 'the social keys event').toContain('| `lp_social_open` | One of Frame.dev\'s social keys in the landing page\'s foot takes a press | `network`: `x`, `linkedin`, `github`, `discord` | Yes |');
   expect(section, 'the GitHub key event').toContain('| `github_open` | The header\'s GitHub key takes a press in the dashboard | `from`: `header` | No |');
+  expect(section, 'the Chat answer event accepts only the six ends').toContain('`result`: `answered`, `stopped`, `failed`, `limit_visitor`, `limit_demo`, `busy` | No |');
+  expect(section, 'the Chat choice event accepts only the nine places').toContain('`from`: `list`, `grid`, `find`, `start`, `colony`, `link`, `watch`, `reports`, `viz` | No |');
   expect(section, 'the page view body').toContain('{ "n": "pageview", "u": "/sim" }');
 });
 
