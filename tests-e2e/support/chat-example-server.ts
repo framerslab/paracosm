@@ -63,20 +63,30 @@ await sessionStore.saveSession(events, {
   leaderB: record.leaders[1].name,
 });
 
+// Like the server's agent pool, the stub keeps one agent a conversation: the
+// first question in a conversation reaches a new agent, a later one the agent
+// that answered before, so the route sends it the question alone. A request
+// with no conversation id reaches a new agent each time.
+const keptAgents = new Set<string>();
 const chatAgent = (async (
-  profile: { name: string; role?: string },
+  profile: { agentId: string; name: string; role?: string },
   memories: unknown[],
-  opts: { leader?: string; runKey?: string },
-) => ({
-  isNew: true,
-  model: 'stub-chat-model',
-  session: {
-    send: async (message: string) => ({
-      text: `${profile.name}, ${profile.role ?? 'no role'}, under ${opts.leader}: ${memories.length} records of ${opts.runKey}. You asked: ${message}`,
-      usage: { totalTokens: 120, costUSD: 0 },
-    }),
-  },
-})) as unknown as NonNullable<CreateMarsServerOptions['chatAgent']>;
+  opts: { leader?: string; runKey?: string; visitor?: string; conversation?: string },
+) => {
+  const key = [opts.visitor ?? '', opts.conversation ?? '', opts.runKey ?? '', opts.leader ?? '', profile.agentId].join('\u0000');
+  const isNew = opts.conversation === undefined || !keptAgents.has(key);
+  if (opts.conversation !== undefined) keptAgents.add(key);
+  return {
+    isNew,
+    model: 'stub-chat-model',
+    session: {
+      send: async (message: string) => ({
+        text: `${profile.name}, ${profile.role ?? 'no role'}, under ${opts.leader}: ${memories.length} records of ${opts.runKey}. You asked: ${message}`,
+        usage: { totalTokens: 120, costUSD: 0 },
+      }),
+    },
+  };
+}) as unknown as NonNullable<CreateMarsServerOptions['chatAgent']>;
 
 const server = createMarsServer({
   env: {

@@ -60,6 +60,7 @@ const person = (page: Page, name: string | RegExp) => chatOf(page).getByRole('op
 const starters = (page: Page) => chatOf(page).getByRole('button', { name: /^Ask / });
 const field = (page: Page, firstName: string) => chatOf(page).getByRole('textbox', { name: `Message to ${firstName}`, exact: true });
 const pxOf = (locator: Locator) => locator.evaluate(element => parseFloat(getComputedStyle(element).fontSize));
+const faceOf = (locator: Locator) => locator.evaluate(element => getComputedStyle(element).fontFamily);
 
 /** No part of the page is wider than the window. */
 async function expectNoSidewaysScroll(page: Page) {
@@ -74,7 +75,11 @@ for (const look of ['dark', 'light'] as const) {
       try {
         const chat = chatOf(page);
         await test.step("the example run's people, by colony and department", async () => {
-          await expect(chat.getByRole('heading', { name: 'Talk with the people of this run', exact: true })).toBeVisible();
+          const heading = chat.getByRole('heading', { name: 'Talk with the people of this run', exact: true });
+          await expect(heading).toBeVisible();
+          // This screen's headings are Inter at 24 px, never the mono face the dashboard gives its headings.
+          expect(await faceOf(heading)).toMatch(/^"?Inter/);
+          expect(await pxOf(heading)).toBe(24);
           await expect(chat.getByText('Mars Genesis, the example run. 6 turns, 2035 to 2075.', { exact: true })).toBeVisible();
           await expect(chat.getByText(EXAMPLE_LINE, { exact: true })).toBeVisible();
           const aria = chat.getByRole('tab', { name: "Aria Chen's colony, 53 people", exact: true });
@@ -106,7 +111,9 @@ for (const look of ['dark', 'light'] as const) {
         });
 
         await test.step('the notice, the free messages and three people to start with, and nothing that cannot act', async () => {
-          await expect(chat.getByRole('heading', { name: 'Who do you want to ask?', exact: true })).toBeVisible();
+          const whoToAsk = chat.getByRole('heading', { name: 'Who do you want to ask?', exact: true });
+          await expect(whoToAsk).toBeVisible();
+          expect(await faceOf(whoToAsk)).toMatch(/^"?Inter/);
           await expect(chat.getByText(NOTICE, { exact: true })).toHaveCount(1);
           await expect(chat.getByText(NOTICE, { exact: true })).toBeVisible();
           // The figure is the server's, read from GET /rate-limit before any question is sent.
@@ -167,12 +174,18 @@ for (const look of ['dark', 'light'] as const) {
             expect(turnsLeft).toBeLessThan(askLeft);
           }
           await page.evaluate(() => document.fonts.ready.then(() => undefined));
+          // The picture is the screen as a visitor meets it: every scroller back at its top.
+          await page.evaluate(() => {
+            for (const element of document.querySelectorAll('*')) if (element.scrollTop > 0) element.scrollTop = 0;
+          });
           await page.screenshot({ path: `${PICTURES}/first-visit-${size.width}-${look}.png`, animations: 'disabled' });
         });
 
         await test.step('one press chooses the person, sends their question and shows the answer', async () => {
           await starters(page).nth(0).click();
-          await expect(chat.getByRole('heading', { name: 'Dr. Yuki Tanaka', exact: true })).toBeVisible();
+          const name = chat.getByRole('heading', { name: 'Dr. Yuki Tanaka', exact: true });
+          await expect(name).toBeVisible();
+          expect(await faceOf(name)).toMatch(/^"?Inter/);
           await expect(chat.getByText("Senior Physician, Radiation Medicine, Medical · Aria Chen's colony · Simulated person", { exact: true })).toBeVisible();
           await expect(chat.getByText('Joined at turn 1. Lived through all 6 turns, from Landfall in 2035 to Legacy Assessment in 2075.', { exact: true })).toBeVisible();
           const log = chat.getByRole('log', { name: "Conversation with Dr. Yuki Tanaka in Aria Chen's colony", exact: true });
