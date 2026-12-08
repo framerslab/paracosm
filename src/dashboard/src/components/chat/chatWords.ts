@@ -217,3 +217,84 @@ export function demoBusy(resetAt: number): string {
 
 /** What it says when the server is answering as many people as it can at once. */
 export const ANSWERING_MANY = 'Chat is answering as many people as it can. Try again in a moment.';
+
+/** The heading of a person's turns: "What Erik lived through". */
+export function livedThrough(person: ChatPerson): string {
+  return `What ${firstName(person.name)} lived through`;
+}
+
+/** The disclosure over what else the run knows of a person: "About Erik". */
+export function aboutPerson(person: ChatPerson): string {
+  return `About ${firstName(person.name)}`;
+}
+
+/** The label over a person's own words at a turn. */
+export function wordsThatTurn(person: ChatPerson): string {
+  return `${firstName(person.name)}'s words that turn`;
+}
+
+/** What an opened turn says where the run holds no words of the person's. */
+export function noWordsThatTurn(person: ChatPerson): string {
+  return `No words of ${firstName(person.name)}'s from this turn.`;
+}
+
+/** The link from a turn to Watch. */
+export function openOnWatch(turn: number): string {
+  return `Open turn ${turn} on Watch`;
+}
+
+/** A turn's name for a screen reader: "Turn 2, 2043, Perchlorate in the Water Loop". */
+export function turnName(turn: { turn: number; time: number; title: string }): string {
+  return `Turn ${turn.turn}, ${turn.time}, ${turn.title}`;
+}
+
+/** The list of a person's turns, named for a screen reader. */
+export function turnsListName(person: ChatPerson): string {
+  return `Turns ${person.name} lived through`;
+}
+
+/** A folded run of turns: "14 turns". */
+export function gapWords(count: number): string {
+  return `${count} turns`;
+}
+
+/** The key that shows a long line of turns whole: "All 100 turns". */
+export function allTurns(count: number): string {
+  return `All ${count} turns`;
+}
+
+/** What stands under the one turn of a person who joined at the latest turn. */
+export function oneTurnToAsk(person: ChatPerson): string {
+  return `${firstName(person.name)} joined at turn ${person.joinedTurn}. One turn to ask about.`;
+}
+
+/** The six traits by the run's keys, in the order About lists them, each named in words. */
+export const TRAIT_NAMES = [
+  ['HH', 'Honesty-humility'],
+  ['Em', 'Emotionality'],
+  ['E', 'Extraversion'],
+  ['A', 'Agreeableness'],
+  ['C', 'Conscientiousness'],
+  ['O', 'Openness'],
+] as const;
+
+/**
+ * What else the run knows of a person, as About lists it: their age, where
+ * they were born, their partner and children, who they trust and distrust,
+ * and the six trait scores named in words. A line the run holds nothing for
+ * is left out.
+ */
+export function aboutLines(person: ChatPerson, settlement: string): string[] {
+  const lines: string[] = [];
+  if (person.age !== undefined) lines.push(`Age ${person.age}`);
+  if (person.nativeBorn === true) lines.push(`Born in the ${settlement}`);
+  if (person.nativeBorn === false) lines.push(`Came to the ${settlement} from outside`);
+  if (person.partner) lines.push(`Partner: ${person.partner}`);
+  if (person.children > 0) lines.push(`Children: ${person.children}`);
+  return lines;
+}
+
+/** A trait score as About says it: "Openness 0.72". */
+export function traitWords(name: string, score: number): string {
+  return `${name} ${score.toFixed(2)}`;
+}

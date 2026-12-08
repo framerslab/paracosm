@@ -24,14 +24,15 @@ import { readTabKeyOverrides } from '../../hooks/useLastLaunchConfig';
 import { hasSessionProviderKey, sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
 import { useScenarioContext } from '../../App';
 import { getActorColorVar, type GameState } from '../../hooks/useGameState';
-import { createDashboardTabHref } from '../../tab-routing';
+import { createDashboardTabHref, createWatchPlaceHref, createWatchTurnHref } from '../../tab-routing';
 import { useMediaQuery } from '../viz/grid/useMediaQuery';
 import { ColonyMap, MAP_RING_LIMIT } from './ColonyMap';
+import { PersonTurns } from './PersonTurns';
 import {
   buildChatColony, departmentsOf, findPeople, livedLine, runSpan, startersOf, turnTag,
   type ChatColony, type ChatPerson, type ChatStarter,
 } from './chatRun';
-import { readAllowance, useChatAllowance, useChatExampleRun } from './useChatSources';
+import { readAllowance, useChatAllowance, useChatExampleRun, useSavedRunHeld } from './useChatSources';
 import * as words from './chatWords';
 import styles from './ChatPanel.module.scss';
 
@@ -79,6 +80,8 @@ interface ChatPanelProps {
   onChatUsage?: (usage: { totalTokens: number; costUSD: number }) => void;
   /** Opens the Run tab. */
   onStartRun: () => void;
+  /** Opens Watch at one turn of the run on screen, on the colony at `place` (0 or 1). */
+  onOpenWatchTurn: (turn: number, place: number) => void;
 }
 
 const EXAMPLE_RUN = 'example';
@@ -147,9 +150,11 @@ function OutlinedRows({ count, label }: { count: number; label: string }) {
  * the run on screen, so a conversation survives a look at Watch and a new
  * run starts with none.
  */
-export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing = false, savedRunRead = false, savedRunFailed = false, onRetrySavedRun, onChatUsage, onStartRun }: ChatPanelProps) {
+export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing = false, savedRunRead = false, savedRunFailed = false, onRetrySavedRun, onChatUsage, onStartRun, onOpenWatchTurn }: ChatPanelProps) {
   const scenario = useScenarioContext();
   const phone = useMediaQuery('(max-width: 599.98px)');
+  // From 1,100 px the person's turns stand at the left of the messages; below, behind a disclosure of the head.
+  const besideMessages = useMediaQuery('(min-width: 1100px)');
   const noticeId = useId();
   const turnsId = useId();
   const listId = useId();
@@ -196,6 +201,10 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     ? scenario.labels.settlementNoun
     : example.status === 'ready' ? example.record.settlementNoun : undefined) || 'colony';
   const scenarioName = screenHasPeople ? scenario.labels.name : example.status === 'ready' ? example.record.scenario : '';
+
+  // The example run opens on Watch only where this server holds its saved session.
+  const exampleSession = example.status === 'ready' ? example.record.session ?? null : null;
+  const exampleOnWatch = useSavedRunHeld(active && isExample ? exampleSession : null);
 
   const [colonyPick, setColonyPick] = useState(0);
   const colonyIndex = colonies[colonyPick]?.people.length
@@ -519,6 +528,42 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   };
 
   const [turnsOpen, setTurnsOpen] = useState(false);
+  // Below 1,100 px: the two disclosures of the conversation's head.
+  const [livedOpen, setLivedOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  /**
+   * Opens or folds one of the two. What opens stands at the head of the
+   * messages, so they scroll to it: a reader far down a long conversation
+   * sees what the key they pressed opened.
+   */
+  const toggleHeadPart = (isOpen: boolean, set: (next: boolean) => void) => {
+    set(!isOpen);
+    if (isOpen) return;
+    pinned.current = false;
+    requestAnimationFrame(() => {
+      if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
+    });
+  };
+
+  /** The address that opens a turn of the colony on screen on Watch; null where the run cannot be opened there. */
+  const watchHref: ((turn: number) => string) | null = !isExample
+    ? turn => createWatchTurnHref(createWatchPlaceHref(createDashboardTabHref(window.location.href, 'sim'), colonyIndex), turn)
+    : exampleSession && exampleOnWatch
+      ? turn => `/sim?replay=${encodeURIComponent(exampleSession)}&tab=sim&watchPlace=${colonyIndex === 1 ? 2 : 1}&watchTurn=${turn}`
+      : null;
+  const personTurns = (show: { turns: boolean; about: boolean }, aboutAtFoot: boolean) => colony && selected && (
+    <PersonTurns
+      key={selectedKey}
+      colony={colony}
+      person={selected}
+      settlement={settlement}
+      show={show}
+      aboutAtFoot={aboutAtFoot}
+      watchHref={watchHref}
+      onOpenWatch={isExample ? undefined : turn => onOpenWatchTurn(turn, colonyIndex)}
+      onChoosePerson={other => choose(other)}
+    />
+  );
 
   /** The three people to start with, under the notice and the free messages' line. */
   const firstScreen = colony && (
@@ -823,8 +868,25 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
               </div>
               <p className={styles.quiet}>{words.headLine(selected, state.actors[colony.leader]?.leader?.name || colony.leader, settlement)}</p>
               {livedLine(colony, selected) && <p className={styles.quiet}>{livedLine(colony, selected)}</p>}
+              {!besideMessages && (
+                <p className={styles.folds}>
+                  <button type="button" className={styles.textKey} aria-expanded={livedOpen} onClick={() => toggleHeadPart(livedOpen, setLivedOpen)}>
+                    {words.livedThrough(selected)}
+                  </button>
+                  <button type="button" className={styles.textKey} aria-expanded={aboutOpen} onClick={() => toggleHeadPart(aboutOpen, setAboutOpen)}>
+                    {words.aboutPerson(selected)}
+                  </button>
+                </p>
+              )}
             </header>
 
+            <div className={styles.conversationBody}>
+            {besideMessages && (
+              <aside className={styles.spineColumn} aria-label={words.livedThrough(selected)}>
+                {personTurns({ turns: true, about: true }, true)}
+              </aside>
+            )}
+            <div className={styles.thread}>
             <div
               ref={scrollerRef}
               className={styles.scroller}
@@ -833,6 +895,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                 pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 40;
               }}
             >
+              {!besideMessages && (livedOpen || aboutOpen) && personTurns({ turns: livedOpen, about: aboutOpen }, false)}
               <p id={noticeId} className={styles.notice}>{words.NOTICE}</p>
               {/* role="log": a screen reader hears each message as it is added, once. */}
               <div
@@ -907,6 +970,8 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
               </button>
             </div>
             {allowanceLine && <p className={`${styles.quiet} ${styles.allowance}`} role="status">{allowanceLine}</p>}
+            </div>
+            </div>
           </div>
         ) : (
           // With nobody to list, the people column says what is loading or failed.
