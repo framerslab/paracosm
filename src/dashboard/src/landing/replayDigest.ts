@@ -13,6 +13,13 @@
  * run is the team's own, so a brief it carries is the team's words, never a
  * visitor's.
  *
+ * The digest carries every measure the run tracks, read from each turn's
+ * `turn_done.metrics`: per frame and side the value each colony ends the
+ * turn with, turn 0's starting values, and each measure's label, unit,
+ * format and which way is better, read from the run's scenario file. The
+ * page draws its table of measures from these alone, so another stored
+ * pair run shows its own measures in its scenario's words.
+ *
  * A build whose pinned run is not a pair of 6 to 8 turns fails here and
  * names the run: the page's run line holds turn 0, each turn and the
  * verdict, 8 to 10 frames.
@@ -30,8 +37,15 @@ export interface SavedRun {
   title?: string;
   scenario?: string;
   eventCount?: number;
-  /** The shared roster before either commander makes an assignment. */
-  start?: { agents: unknown[] };
+  /**
+   * The shared roster before either commander makes an assignment, and,
+   * for a run started with resources of its own, the measures it started
+   * with. Without them turn 0 reads the starting colony the run's opening
+   * `active_scenario` event records, then the starts every run takes from
+   * its scenario: the scenario file's declared starts, with the roster as
+   * the population.
+   */
+  start?: { agents: unknown[]; metrics?: Record<string, number> };
   events: SavedRunEvent[];
 }
 
@@ -63,6 +77,26 @@ export interface ReplaySide {
   /** Morale, 0 to 1. */
   morale: number;
   people: ReplayPerson[];
+  /**
+   * The value of each measure in `LandingReplay.measures`, in that order,
+   * as the turn's `turn_done.metrics` holds it; null where the turn holds
+   * none. A `percent` measure is a fraction.
+   */
+  metrics: Array<number | null>;
+}
+
+/** A measure the run tracks: a key of its turns' `turn_done.metrics`, in its scenario's words. */
+export interface ReplayMeasure {
+  /** The key in each turn's `turn_done.metrics`. */
+  id: string;
+  /** The scenario's label: its `metrics` entry's, else its world field's, else the key. */
+  label: string;
+  /** The world field's unit where it adds to the label (`kW`, `months`), the scenario's currency on a `currency` measure, else ''. */
+  unit: string;
+  /** How a value is written; a `percent` value is a fraction (0.85 reads 85%). */
+  format: 'number' | 'percent' | 'currency' | 'duration';
+  /** Which way is better: the scenario's `better`, higher where it says nothing. */
+  better: 'higher' | 'lower';
 }
 
 /** One turn of the run, both timelines side by side. */
@@ -108,8 +142,10 @@ export interface LandingReplay {
   departments: string[];
   names: string[];
   leaders: [ReplayLeader, ReplayLeader];
-  /** Turn 0: the people both colonies start with, all alive. */
-  start: { year: number; people: ReplayPerson[] };
+  /** Every measure the run's turns track, in the scenario's order: its header measures, its other measures, then its world's. */
+  measures: ReplayMeasure[];
+  /** Turn 0: the people both colonies start with, all alive, and the value of each measure in `measures` they start with. */
+  start: { year: number; people: ReplayPerson[]; metrics: number[] };
   frames: ReplayFrame[];
   verdict: {
     /** The verdict's display name, kept for existing replay readers. */
@@ -144,6 +180,15 @@ function text(value: unknown): string {
 
 function figure(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+}
+
+function isNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+/** A value kept to four decimals, which keeps the digest small and every shown figure exact. */
+function kept(value: number): number {
+  return Math.round(value * 10_000) / 10_000;
 }
 
 interface SimEvent {
@@ -197,23 +242,114 @@ function agentsOf(snapshot: Fields): Agent[] {
  * scenario name when the frame names no id. A replay that withholds the
  * brief sends it as null, and the scenario's own words stand.
  */
-function inputOf(scenario: Fields | null, scenarioName: string, scenarioFiles: readonly unknown[]): ReplayInput | null {
+function inputOf(scenario: Fields | null, file: Fields | null): ReplayInput | null {
   const brief = scenario ? text(scenario.seedText).trim() : '';
   if (brief !== '') return { kind: 'brief', text: brief };
-  const id = scenario ? text(scenario.id) : '';
-  const files = scenarioFiles.filter(isFields);
-  const file = files.find(candidate => id !== '' && candidate.id === id) ??
-    files.find(candidate => id === '' && scenarioName !== '' && isFields(candidate.labels) && candidate.labels.name === scenarioName);
   const summary = file && isFields(file.labels) ? text(file.labels.summary).trim() : '';
   return summary !== '' ? { kind: 'premise', text: summary } : null;
+}
+
+/**
+ * The scenario file a run was played from: the one with its
+ * `active_scenario` frame's id, or with the run's scenario name when the
+ * frame names no id.
+ */
+function scenarioFileOf(scenario: Fields | null, scenarioName: string, scenarioFiles: readonly unknown[]): Fields | null {
+  const id = scenario ? text(scenario.id) : '';
+  const files = scenarioFiles.filter(isFields);
+  return files.find(candidate => id !== '' && candidate.id === id) ??
+    files.find(candidate => id === '' && scenarioName !== '' && isFields(candidate.labels) && candidate.labels.name === scenarioName) ??
+    null;
+}
+
+/** Units a label or a format already says, so a measure does not repeat them (as the verdict's score rows read them). */
+const SILENT_UNITS = new Set(['', '%', 'frac', 'score', 'people']);
+const FORMATS = new Set(['number', 'percent', 'currency', 'duration']);
+
+/** Whether a label already names a unit as a word of its own: `Power (kW)` names kW, `Momentum` does not name m. */
+function namesUnit(label: string, unit: string): boolean {
+  if (unit === '') return false;
+  const escaped = unit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, 'iu').test(label);
+}
+
+/** A world field of the scenario file: `world.metrics.<id>`, else `world.capacities.<id>`. */
+function worldField(file: Fields | null, id: string): Fields | null {
+  const world = file && isFields(file.world) ? file.world : null;
+  for (const bag of ['metrics', 'capacities']) {
+    const fields = world && isFields(world[bag]) ? world[bag] as Fields : null;
+    const field = fields ? fields[id] : undefined;
+    if (isFields(field)) return field;
+  }
+  return null;
+}
+
+/**
+ * The measures a run tracks: every key its turns' `turn_done.metrics` hold,
+ * in the scenario's order (its `ui.headerMetrics`, its `metrics`, then its
+ * world's metrics and capacities, then the order the run first sent them),
+ * each in the scenario's words as the verdict's score rows read them
+ * (src/cli/verdict-scores.ts): the label of its `metrics` entry, else of its
+ * world field, else the key; the world field's unit unless the label or the
+ * format already says it; higher is better unless the entry says lower. A
+ * percent measure whose field holds 0 to 100 is read as a fraction, so the
+ * page reads every percent alike.
+ */
+function measuresOf(file: Fields | null, keys: readonly string[]): Array<ReplayMeasure & { scale: number | null }> {
+  const declared = file && Array.isArray(file.metrics) ? file.metrics.filter(isFields) : [];
+  const entryOf = (id: string): Fields | undefined =>
+    declared.find(entry => entry.id === id) ?? declared.find(entry => entry.source === `metrics.${id}`);
+  const ui = file && isFields(file.ui) ? file.ui : null;
+  const header = ui && Array.isArray(ui.headerMetrics) ? ui.headerMetrics.filter(isFields) : [];
+  const world = file && isFields(file.world) ? file.world : null;
+  const worldKeys = (['metrics', 'capacities'] as const)
+    .flatMap(bag => world && isFields(world[bag]) ? Object.keys(world[bag] as Fields) : []);
+  const order = [
+    ...header.map(entry => text(entry.id)),
+    ...declared.map(entry => {
+      const source = text(entry.source);
+      return source.startsWith('metrics.') ? source.slice('metrics.'.length) : text(entry.id);
+    }),
+    ...worldKeys,
+    ...keys,
+  ];
+  const ranked = [...new Set(order)].filter(id => keys.includes(id));
+  const currency = file && isFields(file.labels) ? text(file.labels.currency) : '';
+  return ranked.map(id => {
+    const entry = entryOf(id);
+    const field = worldField(file, id);
+    const headerFormat = header.find(item => item.id === id)?.format;
+    const unitOf = field ? text(field.unit) : '';
+    const named = entry && FORMATS.has(text(entry.format)) ? text(entry.format)
+      : FORMATS.has(text(headerFormat)) ? text(headerFormat) : 'number';
+    // A field held as a fraction or in per cent reads as a percent whatever its entry says.
+    const format = (named === 'percent' || unitOf === 'frac' || unitOf === '%' ? 'percent' : named) as ReplayMeasure['format'];
+    // A percent field's declared ceiling says whether it holds 0 to 100;
+    // without one, its start and its recorded values do (buildLandingReplay).
+    const ceiling = field?.max;
+    const scale = format !== 'percent' ? 1 : isNumber(ceiling) ? (ceiling > 1 ? 100 : 1) : null;
+    const label = text(entry?.label).trim() || text(field?.label).trim() || id;
+    const unit = format === 'currency' ? (unitOf && !SILENT_UNITS.has(unitOf) ? unitOf : currency)
+      : format === 'percent' || SILENT_UNITS.has(unitOf) ? '' : unitOf;
+    return {
+      id,
+      label,
+      // A label that already names its unit (`Power (kW)`) keeps it once.
+      unit: namesUnit(label, unit) ? '' : unit,
+      format,
+      better: entry?.better === 'lower' ? 'lower' : 'higher',
+      scale,
+    };
+  });
 }
 
 /**
  * Builds the landing page's digest from a saved pair run and the scenario
  * files in scenarios/ (each file's parsed JSON). Throws, naming the run,
  * when it is not a pair of 6 to 8 turns or lacks a turn's start, decision,
- * outcome or snapshot for a leader, the shared starting colony, a
- * divergence, the verdict, or both a brief and its scenario file's summary.
+ * outcome, snapshot or end for a leader, the shared starting colony, a
+ * starting value for a measure it tracks, a divergence, the verdict, or
+ * both a brief and its scenario file's summary.
  */
 export function buildLandingReplay(run: SavedRun, scenarioFiles: readonly unknown[]): LandingReplay {
   const named = `The pinned run ${run.session}`;
@@ -302,7 +438,65 @@ export function buildLandingReplay(run: SavedRun, scenarioFiles: readonly unknow
     namedIds.has(agent.id) ? 1 : 0,
   ];
   const firstYear = figure(needed('turn_start', leaders[0].name, 1).time);
-  const start = { year: firstYear, people: startingPeople.map(agent => personOf(agent, true)) };
+
+  // The measures: every key the turns' ends hold, in the scenario file's words.
+  const scenario = streamEvent(run, 'active_scenario');
+  const scenarioName = run.scenario ?? (scenario ? text(scenario.name) : '');
+  const file = scenarioFileOf(scenario, scenarioName, scenarioFiles);
+  // What the run started from comes first: a run with no brief and no scenario file says so, before its measures need the file's starts.
+  const input = inputOf(scenario, file);
+  if (!input) throw new Error(`${named} has no brief, and its scenario file states no summary.`);
+  const turnMetrics = (leader: string, turn: number): Fields => {
+    const metrics = needed('turn_done', leader, turn).metrics;
+    return isFields(metrics) ? metrics : {};
+  };
+  const keys: string[] = [];
+  for (let turn = 1; turn <= turns; turn++) {
+    for (const leader of leaders) {
+      for (const [key, value] of Object.entries(turnMetrics(leader.name, turn))) {
+        if (isNumber(value) && !keys.includes(key)) keys.push(key);
+      }
+    }
+  }
+  const tracked = measuresOf(file, keys);
+  // Turn 0: what the run records it started with; else the common starting
+  // colony its opening event records, as the kernel built it after the
+  // launch's own starting resources (src/runtime/orchestrator/snapshot-agents.ts);
+  // else what every run of its scenario starts with (src/engine/core/kernel.ts):
+  // the roster as the population and the scenario file's declared starts.
+  const recordedStart = isFields(run.start) && isFields(run.start.metrics) ? run.start.metrics : {};
+  const colony = scenario && isFields(scenario.startingColony) ? scenario.startingColony : null;
+  const openingStart = colony && isFields(colony.metrics) ? colony.metrics : {};
+  const startOf = (id: string): number => {
+    if (isNumber(recordedStart[id])) return recordedStart[id] as number;
+    if (isNumber(openingStart[id])) return openingStart[id] as number;
+    if (id === 'population') return startingPeople.length;
+    const declared = worldField(file, id)?.initial;
+    if (isNumber(declared)) return declared;
+    throw new Error(`${named} has no starting value for ${id}; record it in the run's start.metrics.`);
+  };
+  const rawStart = tracked.map(measure => startOf(measure.id));
+  const rawValues = (leader: string, turn: number): Array<number | null> => {
+    const metrics = turnMetrics(leader, turn);
+    return tracked.map(measure => isNumber(metrics[measure.id]) ? metrics[measure.id] as number : null);
+  };
+  // A percent measure is kept as a fraction: one that holds 0 to 100 is read in hundredths.
+  const scales = tracked.map((measure, index) => {
+    if (measure.scale !== null) return measure.scale;
+    const values = [rawStart[index], ...leaders.flatMap(leader =>
+      Array.from({ length: turns }, (_, turn) => rawValues(leader.name, turn + 1)[index]))];
+    return values.some(value => value !== null && Math.abs(value) > 1) ? 100 : 1;
+  });
+  const measures: ReplayMeasure[] = tracked.map(measure => ({
+    id: measure.id, label: measure.label, unit: measure.unit, format: measure.format, better: measure.better,
+  }));
+  const valuesOf = (raw: Array<number | null>): Array<number | null> =>
+    raw.map((value, index) => value === null ? null : kept(value / scales[index]));
+  const start = {
+    year: firstYear,
+    people: startingPeople.map(agent => personOf(agent, true)),
+    metrics: valuesOf(rawStart) as number[],
+  };
 
   const tools = (leader: string, turn: number): ReplayTool[] => sim
     .filter(event => event.type === 'forge_attempt' && event.leader === leader && event.data.turn === turn)
@@ -345,6 +539,7 @@ export function buildLandingReplay(run: SavedRun, scenarioFiles: readonly unknow
         deaths: figure(snapshot.deaths),
         morale: figure(snapshot.morale),
         people: agentsOf(snapshot).map(agent => personOf(agent, agent.alive)),
+        metrics: valuesOf(rawValues(leader.name, turn)),
       } satisfies ReplaySide;
     }) as [ReplaySide, ReplaySide];
     const spent = spentBy(turn);
@@ -367,11 +562,7 @@ export function buildLandingReplay(run: SavedRun, scenarioFiles: readonly unknow
       const metadata = isFields(artifact) ? artifact.metadata : null;
       return isFields(metadata) ? figure(metadata.seed) : 0;
     });
-  const scenario = streamEvent(run, 'active_scenario');
   const complete = streamEvent(run, 'complete');
-  const scenarioName = run.scenario ?? (scenario ? text(scenario.name) : '');
-  const input = inputOf(scenario, scenarioName, scenarioFiles);
-  if (!input) throw new Error(`${named} has no brief, and its scenario file states no summary.`);
 
   return {
     session: run.session,
@@ -387,6 +578,7 @@ export function buildLandingReplay(run: SavedRun, scenarioFiles: readonly unknow
     departments,
     names,
     leaders,
+    measures,
     start,
     frames,
     verdict: {

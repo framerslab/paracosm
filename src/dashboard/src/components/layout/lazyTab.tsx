@@ -1,8 +1,15 @@
 import { createElement, useEffect, useState, type ComponentType } from 'react';
 import { BrokenLinkMark } from '../quickstart/first-screen/marks';
 import { useOnline } from '../quickstart/first-screen/useOnline';
-import { TAB_LOADING, TAB_OFFLINE, TAB_FAILED, TRY_AGAIN, TRYING } from './frameWords';
+import { LoadProblem, PlaceholderFrame, Placeholder, useHeldFor, useLoadingPhase, useRetry } from '../shared/Loading';
+import { WatchPlaceholder } from '../sim/WatchPlaceholder';
+import { ReportsPlaceholder } from '../reports/ReportsPlaceholder';
+import { TAB_LOADING, TAB_OFFLINE, TAB_FAILED, TAB_RUN_FAILED, TAB_STALLED, TAB_SCENARIO_RETRYING, TRY_AGAIN, TRYING } from './frameWords';
 import styles from './lazyTab.module.scss';
+
+/** How long a feed may stay failed before the tab says so: a feed that
+ *  recovers by itself within this time shows no failure. */
+export const FEED_FAILURE_HOLD_MS = 2_000;
 
 /** A failed module fetch can stay in the browser's module map for this page. */
 function failedModuleUrl(error: unknown): URL | undefined {
@@ -121,23 +128,17 @@ export function lazyTab<P extends object, Name extends string>(
     if (!online || failed || retrying) {
       return (
         <div className={styles.state}>
-          <div className={styles.problem} role="status">
-            <BrokenLinkMark className={styles.mark} />
-            <p data-text="body">{online ? TAB_FAILED : TAB_OFFLINE}</p>
-          </div>
-          {online && (
-            <button
-              type="button"
-              className={styles.retry}
-              disabled={retrying}
-              onClick={() => {
-                setRetrying(true);
-                setAttempt(value => value + 1);
-              }}
-            >
-              {retrying ? TRYING : TRY_AGAIN}
-            </button>
-          )}
+          <LoadProblem
+            mark={<BrokenLinkMark className={styles.mark} />}
+            message={online ? TAB_FAILED : TAB_OFFLINE}
+            retryLabel={TRY_AGAIN}
+            retryingLabel={TRYING}
+            retrying={retrying}
+            onRetry={online ? () => {
+              setRetrying(true);
+              setAttempt(value => value + 1);
+            } : undefined}
+          />
         </div>
       );
     }
@@ -149,24 +150,53 @@ export function lazyTab<P extends object, Name extends string>(
 }
 
 /**
- * A tab's loading shapes, said to a screen reader as a loading tab. A tab
- * shows them while its module loads. Watch and Reports show them too until
- * the page has read what run its source holds, so neither draws a run's
- * page or its empty state before the page knows which it is. `tab` names
- * the tab's component.
+ * A tab's loading view, said to a screen reader as a loading tab. A tab
+ * shows it while its module loads. Watch and Reports show it too until the
+ * page has read what run its source holds, so neither draws a run's page or
+ * its empty state before the page knows which it is.
+ *
+ * It follows the dashboard's loading rule (components/shared/Loading.tsx):
+ * only the tab's frame for the first 400 ms from the tab's opening, then
+ * the tab's placeholder in its content's own layout (Watch and Reports have
+ * theirs; another tab a few lines). A feed that has failed for
+ * {@link FEED_FAILURE_HOLD_MS}, or a load still waiting after the stall
+ * time, shows a status line and Retry instead. `tab` names the tab's
+ * component; `onRetry` asks for the tab's content again (a page reload when
+ * unset).
  */
-export function TabLoading({ tab, scenarioRetrying }: { tab: string; scenarioRetrying?: boolean }) {
-  return (
-    <div className={styles.state} data-testid="tab-loading" data-tab={tab} role="status">
-      {scenarioRetrying
-        ? <div className={styles.problem}><p data-text="body">Checking the scenario. Retrying.</p></div>
-        : <span className="sr-only">{TAB_LOADING}</span>}
-      <div className={styles.shapes} aria-hidden="true">
-        <span className={styles.shape} />
-        <span className={styles.shape} />
-        <span className={styles.shape} />
-        <span className={styles.shape} />
+export function TabLoading({ tab, scenarioRetrying, failed = false, onRetry }: {
+  tab: string;
+  scenarioRetrying?: boolean;
+  /** The tab's source has failed and is being retried. */
+  failed?: boolean;
+  onRetry?: () => void;
+}) {
+  const [restart, retry] = useRetry(onRetry ?? (() => window.location.reload()));
+  const phase = useLoadingPhase(true, { key: `tab:${tab}`, restart });
+  const failedFor = useHeldFor(failed, FEED_FAILURE_HOLD_MS);
+  const problem = scenarioRetrying ? TAB_SCENARIO_RETRYING : failedFor ? TAB_RUN_FAILED : phase === 'stalled' ? TAB_STALLED : null;
+  if (problem) {
+    return (
+      <div className={styles.state} data-testid="tab-loading" data-tab={tab} data-loading-phase="problem" role="status">
+        <LoadProblem live={false} message={problem} onRetry={scenarioRetrying ? undefined : retry} />
       </div>
+    );
+  }
+  const shape = tab === 'SimView' ? <WatchPlaceholder />
+    : tab === 'ReportView' ? <ReportsPlaceholder />
+      : (
+        <div className={styles.shapes}>
+          <Placeholder className={styles.shapeTitle} />
+          <Placeholder className={styles.shape} />
+          <Placeholder className={styles.shape} />
+          <Placeholder className={styles.shape} />
+        </div>
+      );
+  const own = tab === 'SimView' || tab === 'ReportView';
+  return (
+    <div className={own ? styles.host : styles.state} data-testid="tab-loading" data-tab={tab} data-loading-phase={phase} role="status">
+      <span className="sr-only">{TAB_LOADING}</span>
+      <PlaceholderFrame phase={phase} className={own ? styles.host : undefined}>{shape}</PlaceholderFrame>
     </div>
   );
 }

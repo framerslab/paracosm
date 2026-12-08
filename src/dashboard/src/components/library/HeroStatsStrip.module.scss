@@ -6,8 +6,7 @@
   gap: 0.75rem;
 }
 
-.stat,
-.skeleton {
+.stat {
   background: var(--bg-card);
   border: 1px solid var(--glass-border);
   border-radius: 8px;
@@ -38,30 +37,16 @@
 .critical { color: var(--metric-critical, #e06530); }
 .neutral  { color: var(--text-3); }
 
-.skeleton {
-  animation: pulse 1.4s ease-in-out infinite;
-}
-
-@keyframes pulse {
-  0%, 100% { opacity: 0.4; }
-  50%      { opacity: 0.7; }
-}
-
-.error {
-  grid-column: span 5;
+// A failed or slow read: one line and its Retry key, at the strip's height.
+.problem {
+  grid-column: 1 / -1;
+  min-height: 80px;
+  padding-inline: 1rem;
   background: var(--bg-card);
-  border: 1px solid var(--rust);
+  border: 1px solid var(--glass-border);
   border-radius: 8px;
-  padding: 1rem;
-  color: var(--rust);
-  font-size: var(--font-md);
 }
 
 @media (max-width: 768px) {
   .strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .error { grid-column: span 2; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .skeleton { animation: none; opacity: 0.5; }
 }

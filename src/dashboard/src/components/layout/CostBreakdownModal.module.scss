@@ -325,10 +325,8 @@
   font-size: var(--font-2xs);
   color: var(--text-3);
   font-family: var(--mono);
-}
 
-.statusErrorTag {
-  color: var(--rust);
+  &[data-loading-phase] { display: grid; gap: 8px; }
 }
 
 .rejectionWrap {

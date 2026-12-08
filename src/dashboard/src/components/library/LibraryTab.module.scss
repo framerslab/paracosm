@@ -54,11 +54,10 @@
   color: var(--text-1);
 }
 
+// A failed or slow read of the runs: its line and Retry key in a box.
 .error {
-  background: rgba(224, 101, 48, 0.08);
-  border: 1px solid var(--rust);
+  background: var(--bg-card);
+  border: 1px solid var(--glass-border);
   border-radius: 8px;
   padding: 1rem;
-  color: var(--rust);
-  font-size: var(--font-lg);
 }

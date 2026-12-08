@@ -19,9 +19,14 @@ export function useRunsAggregate(filters: { mode?: string; scenario?: string; le
   stats: RunsAggregate | null;
   loading: boolean;
   error: string | null;
+  /** Reads the figures again, after a failed or stalled read. */
+  retry: () => void;
 } {
   const [stats, setStats] = React.useState<RunsAggregate | null>(null);
-  const [loading, setLoading] = React.useState(false);
+  // Loading from the first render: the request starts in an effect, and a
+  // first paint with no figures and no error is a read under way.
+  const [loading, setLoading] = React.useState(() => typeof fetch !== 'undefined');
+  const [attempt, setAttempt] = React.useState(0);
   const [error, setError] = React.useState<string | null>(null);
   const queryKey = JSON.stringify(filters);
   // The filter set the figures in `stats` were read for.
@@ -46,7 +51,8 @@ export function useRunsAggregate(filters: { mode?: string; scenario?: string; le
       .catch(err => { if (err.name !== 'AbortError') { setError(err.message); setLoading(false); } });
     return () => ctrl.abort();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queryKey, refreshKey]);
+  }, [queryKey, refreshKey, attempt]);
 
-  return { stats, loading, error };
+  const retry = React.useCallback(() => setAttempt(value => value + 1), []);
+  return { stats, loading, error, retry };
 }

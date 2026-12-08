@@ -1,6 +1,8 @@
 import * as React from 'react';
 import styles from './RunGallery.module.scss';
+import cardStyles from './RunCard.module.scss';
 import { RunCard } from './RunCard.js';
+import { PlaceholderFrame, PlaceholderLine, useLoadingPhase, useReveal, type LoadingPhase } from '../shared/Loading.js';
 import { BundleCard } from './BundleCard.js';
 import { groupRunsByBundle } from './groupRunsByBundle.js';
 import type { RunRecord } from '../../../../server/services/run-record.js';
@@ -18,10 +20,15 @@ export interface RunGalleryProps {
   onPageChange: (offset: number) => void;
   currentOffset: number;
   pageSize: number;
+  /** The Library's read identity (Retry count and filters): a new value starts the placeholder's wait again. */
+  restart?: string | number;
 }
 
 export function RunGallery(props: RunGalleryProps): JSX.Element {
-  const { runs, total, hasMore, loading, onOpen, onReplay, onOpenBundle, onPageChange, currentOffset, pageSize } = props;
+  const { runs, total, hasMore, loading, onOpen, onReplay, onOpenBundle, onPageChange, currentOffset, pageSize, restart = 0 } = props;
+  const waiting = loading && runs.length === 0;
+  const phase = useLoadingPhase(waiting, { key: 'tab:LibraryTab', reveal: 'library-runs', stallMs: 0, restart });
+  const reveal = useReveal('library-runs', !waiting);
   const page = Math.floor(currentOffset / pageSize) + 1;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
@@ -36,15 +43,11 @@ export function RunGallery(props: RunGalleryProps): JSX.Element {
   return (
     <section className={styles.gallery}>
       <header className={styles.head}>
-        <span>All runs · {loading ? 'loading…' : `${total} results`}</span>
+        <span>All runs{waiting ? '' : ` · ${total} results`}</span>
       </header>
 
-      {loading && runs.length === 0 ? (
-        <div className={styles.skeletonGrid}>
-          {Array.from({ length: 8 }).map((_, i) => <div key={i} className={styles.cardSkeleton} />)}
-        </div>
-      ) : (
-        <div className={styles.grid}>
+      {waiting ? <GalleryPlaceholder phase={phase} /> : (
+        <div className={[styles.grid, reveal].filter(Boolean).join(' ')}>
           {entries.map((entry) =>
             entry.kind === 'bundle' ? (
               <BundleCard
@@ -73,5 +76,31 @@ export function RunGallery(props: RunGalleryProps): JSX.Element {
         <button disabled={!hasMore} onClick={() => onPageChange(currentOffset + pageSize)}>Next ›</button>
       </footer>
     </section>
+  );
+}
+
+/**
+ * The gallery's placeholder: run cards drawn with the card's own classes
+ * (its head line, the scenario, the leader and the row of keys), so a card
+ * lands in the box its placeholder held.
+ */
+function GalleryPlaceholder({ phase }: { phase: LoadingPhase }): JSX.Element {
+  return (
+    <PlaceholderFrame phase={phase} className={styles.grid} data-testid="library-runs-placeholder">
+      {Array.from({ length: 8 }, (_, index) => (
+        <div key={index} className={`${cardStyles.card} ${styles.placeholderCard}`} data-placeholder-box={`run-card-${index + 1}`}>
+          <div className={cardStyles.head}>
+            <span className={cardStyles.modeBadge}><PlaceholderLine width="4.5rem" /></span>
+            <span className={cardStyles.time}><PlaceholderLine width="3rem" /></span>
+          </div>
+          <div className={cardStyles.scenario}><PlaceholderLine width="60%" /></div>
+          <div className={cardStyles.leader}><PlaceholderLine width="75%" /></div>
+          <div className={cardStyles.actions}>
+            <span className={`${cardStyles.actionBtn} ${styles.placeholderKey}`}><PlaceholderLine width="2.5rem" /></span>
+            <span className={`${cardStyles.actionBtn} ${styles.placeholderKey}`}><PlaceholderLine width="3rem" /></span>
+          </div>
+        </div>
+      ))}
+    </PlaceholderFrame>
   );
 }

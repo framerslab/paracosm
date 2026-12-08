@@ -12,6 +12,7 @@ import type { RunRecord } from '../../../../server/services/run-record.js';
 import { buildReplayShareUrl } from '../../hooks/shareUrl.helpers';
 import { useShareLink } from '../../hooks/useShareLink';
 import { ShareLinkNote } from '../shared/ShareLinkNote';
+import { LoadProblem, PlaceholderFrame, PlaceholderLine, useLoadingPhase, useRetry, useReveal } from '../shared/Loading.js';
 
 export interface RunDetailDrawerProps {
   runId: string | null;
@@ -53,7 +54,9 @@ function LeaderLine({ record }: { record: RunRecord }): JSX.Element {
 
 export function RunDetailDrawer(props: RunDetailDrawerProps): JSX.Element {
   const { runId, open, onClose, onArtifactLoaded, onRunMissing, onReplayed } = props;
-  const { record, artifact, verdict, loading, error, status } = useRunArtifact(open ? runId : null);
+  const { record, artifact, verdict, loading, error, status, retry } = useRunArtifact(open ? runId : null);
+  // The run's details fade in over their placeholder when it showed.
+  const reveal = useReveal('run-drawer', Boolean(artifact && record));
   const drawerRef = React.useRef<HTMLDivElement | null>(null);
   const lastFocusedRef = React.useRef<HTMLElement | null>(null);
   const shareLink = useShareLink();
@@ -157,7 +160,7 @@ export function RunDetailDrawer(props: RunDetailDrawerProps): JSX.Element {
         {shareLink.shared && <ShareLinkNote shared={shareLink.shared} onClose={shareLink.clear} />}
 
         <section className={styles.body}>
-          {loading && <p className={styles.placeholder}>Loading…</p>}
+          {loading && <DrawerPlaceholder onRetry={retry} />}
           {error && status !== 'ok' && (
             <div className={styles.error}>
               <strong>{
@@ -167,10 +170,11 @@ export function RunDetailDrawer(props: RunDetailDrawerProps): JSX.Element {
                 'Error'
               }</strong>
               <p>{error}</p>
+              {status === 'error' && <LoadProblem live={false} message={DRAWER_FAILED} onRetry={retry} />}
             </div>
           )}
           {artifact && record && (
-            <>
+            <div className={reveal}>
               <section className={styles.summary}>
                 <span className={styles.modeBadge} data-mode={artifact.metadata.mode}>{artifact.metadata.mode}</span>
                 <h2>{artifact.metadata.scenario.name}</h2>
@@ -188,7 +192,7 @@ export function RunDetailDrawer(props: RunDetailDrawerProps): JSX.Element {
                   ? <ReportViewAdapter artifact={artifact} />
                   : <BatchArtifactView artifact={artifact} metricSpecs={metricSpecs} />}
               </section>
-            </>
+            </div>
           )}
         </section>
       </aside>
@@ -219,4 +223,33 @@ function getFocusableElements(root: HTMLElement | null): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(
     'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
   )).filter(el => !el.hasAttribute('disabled') && el.getAttribute('aria-hidden') !== 'true');
+}
+
+/** What the drawer says when the run did not load, or is slow to. */
+export const DRAWER_FAILED = 'The run did not load.';
+export const DRAWER_STALLED = 'The run is taking longer than usual.';
+/** What the drawer says to a screen reader while the run loads. */
+export const DRAWER_LOADING = 'Loading the run…';
+
+/**
+ * The run's details while they load, under the dashboard's loading rule:
+ * nothing for the first moment, then still lines where the details go, and
+ * after the stall time a status line with Retry. A screen reader hears that
+ * the run is loading throughout.
+ */
+function DrawerPlaceholder({ onRetry }: { onRetry: () => void }): JSX.Element {
+  const [restart, retry] = useRetry(onRetry);
+  const phase = useLoadingPhase(true, { key: 'run-drawer', restart });
+  if (phase === 'stalled') return <LoadProblem message={DRAWER_STALLED} onRetry={retry} />;
+  return (
+    <>
+      <p className="sr-only" role="status">{DRAWER_LOADING}</p>
+      <PlaceholderFrame phase={phase} className={styles.placeholder} data-testid="run-drawer-placeholder">
+        <PlaceholderLine width="40%" />
+        <PlaceholderLine />
+        <PlaceholderLine width="80%" />
+        <PlaceholderLine width="60%" />
+      </PlaceholderFrame>
+    </>
+  );
 }

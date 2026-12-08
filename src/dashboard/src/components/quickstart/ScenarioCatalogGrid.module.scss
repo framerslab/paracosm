@@ -40,6 +40,8 @@
   font-size: var(--font-sm);
   color: var(--text-3);
   margin: 0;
+
+  &[data-loading-phase] { display: grid; gap: 6px; }
 }
 
 .error {

@@ -45,6 +45,11 @@
   }
 }
 
+// A placeholder row holds still: no hover, no pointer.
+.placeholderRow {
+  pointer-events: none;
+}
+
 .modeCell {
   font-size: var(--font-xs);
   letter-spacing: 0.04em;
@@ -57,6 +62,18 @@
 .actionsCell {
   display: flex;
   gap: 0.35rem;
+
+  // A placeholder key takes a key's box, so the row keeps its height when the keys land.
+  .placeholderKey {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--glass-border);
+    border-radius: 4px;
+    padding: 0.2rem 0.5rem;
+    font-size: var(--font-sm);
+    font-family: var(--sans);
+    line-height: normal;
+  }
 
   button {
     background: var(--bg-card);
@@ -139,7 +156,8 @@
       content: none;
     }
 
-    button {
+    button,
+    .placeholderKey {
       min-height: 40px;
       padding: 0.45rem 0.75rem;
     }

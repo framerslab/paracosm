@@ -342,6 +342,16 @@ for (const viewport of VIEWPORTS) {
     try {
       const replay = page.getByRole('region', { name: 'A saved run of Mars Genesis, replayed' });
       await expect(replay).toHaveAttribute('data-state', 'ready', { timeout: 15_000 });
+      const measure = (selector: string) => page.locator(selector).evaluateAll(elements => elements.map(element => {
+        const style = getComputedStyle(element);
+        const face = style.fontFamily.split(',')[0].replace(/["']/g, '').trim().toLowerCase();
+        return `${face}|${style.fontSize}|${style.fontWeight}`;
+      }));
+      // Under reduced motion the replay rests on the verdict, which draws the verdict's line.
+      const atVerdict = new Map<string, string[]>();
+      for (const rule of Object.values(ROLES)) {
+        for (const selector of rule.selectors) atVerdict.set(selector, await measure(selector));
+      }
       // Step back from the verdict to the first turn, so the turn's own lines are drawn.
       const runLine = replay.getByRole('slider', { name: 'Turns' });
       for (let i = 0; i < 12 && Number(await runLine.inputValue()) > 1; i++) await replay.getByRole('button', { name: 'Previous turn' }).click();
@@ -351,11 +361,7 @@ for (const viewport of VIEWPORTS) {
       for (const [role, rule] of Object.entries(ROLES)) {
         const seen = new Set<string>();
         for (const selector of rule.selectors) {
-          const styles = await page.locator(selector).evaluateAll(elements => elements.map(element => {
-            const style = getComputedStyle(element);
-            const face = style.fontFamily.split(',')[0].replace(/["']/g, '').trim().toLowerCase();
-            return `${face}|${style.fontSize}|${style.fontWeight}`;
-          }));
+          const styles = [...(atVerdict.get(selector) ?? []), ...await measure(selector)];
           expect(styles.length, `${role}: ${selector} is set on the page`).toBeGreaterThan(0);
           for (const style of styles) seen.add(style);
         }

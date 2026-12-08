@@ -73,9 +73,10 @@
 
 .body { padding: 1rem; }
 
+// The details' placeholder: a few still lines where the details go.
 .placeholder {
-  color: var(--text-3);
-  font-style: italic;
+  display: grid;
+  gap: 0.5rem;
 }
 
 .error {
