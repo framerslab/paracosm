@@ -177,6 +177,7 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
           currentOffset={filters.offset ?? 0}
           pageSize={filters.limit ?? 24}
           onPageChange={(offset) => setFilters({ ...filters, offset })}
+          restart={totalsAttempt}
         />
       ) : (
         <RunTable

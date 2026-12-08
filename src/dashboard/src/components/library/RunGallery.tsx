@@ -20,12 +20,14 @@ export interface RunGalleryProps {
   onPageChange: (offset: number) => void;
   currentOffset: number;
   pageSize: number;
+  /** Library's Retry count: a Retry starts the placeholder's wait again. */
+  restart?: number;
 }
 
 export function RunGallery(props: RunGalleryProps): JSX.Element {
-  const { runs, total, hasMore, loading, onOpen, onReplay, onOpenBundle, onPageChange, currentOffset, pageSize } = props;
+  const { runs, total, hasMore, loading, onOpen, onReplay, onOpenBundle, onPageChange, currentOffset, pageSize, restart = 0 } = props;
   const waiting = loading && runs.length === 0;
-  const phase = useLoadingPhase(waiting, { key: 'tab:LibraryTab', reveal: 'library-runs', stallMs: 0 });
+  const phase = useLoadingPhase(waiting, { key: 'tab:LibraryTab', reveal: 'library-runs', stallMs: 0, restart });
   const reveal = useReveal('library-runs', !waiting);
   const page = Math.floor(currentOffset / pageSize) + 1;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));

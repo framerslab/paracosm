@@ -32,6 +32,8 @@ export function useRunArtifact(runId: string | null): RunArtifactResult {
     fetch(`/api/v1/runs/${encodeURIComponent(runId)}`, { signal: ctrl.signal })
       .then(async r => {
         const body = await r.json().catch(() => ({}));
+        // A Retry aborts this request: its late body never settles the retry's state.
+        if (ctrl.signal.aborted) return;
         if (r.ok) {
           setState({ record: body.record, artifact: body.artifact, verdict: body.verdict, loading: false, error: null, status: 'ok' });
         } else if (r.status === 404) {
