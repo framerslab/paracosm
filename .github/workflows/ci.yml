@@ -271,6 +271,22 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # The address of a conversation: run, colony and agent, written when a
+      # person is chosen and read on a reload, by the back key and from a
+      # shared link; a person the run does not hold; the page's title.
+      - name: Chat address end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/chat-address.spec.ts --project=chromium-desktop
+
+      - name: Upload the Chat address pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chat-address-pictures
+          path: test-pictures/chat-address/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Load link end-to-end test
         run: npx playwright test tests-e2e/specs/load-link.spec.ts --project=chromium-desktop
 

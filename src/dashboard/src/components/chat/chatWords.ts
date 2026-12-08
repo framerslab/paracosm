@@ -342,5 +342,17 @@ export function offUntil(resetAt: number): string {
   return `off until ${timeInZone(resetAt)}`;
 }
 
+/** What stands above the list when the address names a person the run does not hold. */
+export const NOT_IN_RUN = 'That person is not in this run.';
+/** What stands above the example run's people when the address names a run that was another browser's own. */
+export const OTHER_BROWSER = 'That run was live in another browser and was not saved. This is the example run.';
+/** The key that leaves the example run, opened by its address, for the people of the run on screen. */
+export const RUN_ON_SCREEN = 'Talk with the people of the run on screen';
+
+/** The page's title while a person is chosen: "Erik Lindqvist, Chat, Paracosm". */
+export function pageTitle(person: ChatPerson): string {
+  return `${person.name}, Chat, Paracosm`;
+}
+
 /** Why Send is inactive while the field is empty. */
 export const NOTHING_TYPED = 'nothing typed yet';

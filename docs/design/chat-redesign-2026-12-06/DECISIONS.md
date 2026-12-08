@@ -337,3 +337,12 @@ Step 8 (the free messages and the visitor's own key):
 - **A refusal that arrives late, for an hour already past, changes nothing**, and a read made at an hour's end that still shows that hour is made again shortly: a browser's clock can run ahead of the server's.
 - **While the hour is spent, Try again leaves a failed answer's line**: nothing can be sent, and the sentence over the field says when sending opens again. The tab's own key is read when a question is sent, so one that waited for a connection goes out on it also while Chat is behind another tab.
 
+Step 9, first part (the address):
+
+- **`run` is `example` or `live`; a saved run is named by `replay`.** The dashboard opens a saved run from `replay=<id>`, and that value loads the run in any browser, so the address of a saved run's person is that address with `colony` and `agent` added. A second name for the same run would be a second thing to keep true.
+- **A link that names the example run shows the example run, whatever run is on screen.** A returning visitor's browser restores their last run, so a shared example link would otherwise open a person of another run under the same id, or nobody. The example run's people are listed with one key, "Talk with the people of the run on screen", that leads back; the list has no word for this.
+- **A link to another browser's live run chooses nobody.** A person of that run can share an id with one of the example run; the sentence stands over the example run's people and the address is rewritten to name the example run.
+- **The first screen's address names the run and the colony.** It is written in place when the people arrive, so the back key from the first person chosen returns to the first screen. Choosing a person adds an entry; the colony tabs change the address in place.
+- **Leaving Chat takes the three values out of the address**, so no other tab carries a person it does not show; coming back writes the person on screen again.
+- **A new run chooses nobody.** A run that starts while Chat is open finds the address as the run before it wrote it, naming that run's person, and the new run can hold someone of the same id. The address a panel of another run wrote is not read: the new run starts on its first screen and writes its own place. An address no panel of the page wrote (a reload, a link, the back key) is read as before.
+

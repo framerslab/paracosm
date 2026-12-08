@@ -365,6 +365,8 @@ test.describe('Chat threads per run @chat', () => {
     await page.evaluate(session => {
       const url = new URL(window.location.href);
       url.searchParams.set('replay', session);
+      // The saved session's own address names no person of the run that was on screen.
+      for (const name of ['run', 'colony', 'agent']) url.searchParams.delete(name);
       window.history.pushState({}, '', url.toString());
       window.dispatchEvent(new PopStateEvent('popstate'));
     }, SESSION);

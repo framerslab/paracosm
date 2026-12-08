@@ -24,7 +24,10 @@ import { readTabKeyOverrides } from '../../hooks/useLastLaunchConfig';
 import { hasSessionProviderKey, sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
 import { useScenarioContext } from '../../App';
 import { getActorColorVar, type GameState } from '../../hooks/useGameState';
-import { createDashboardTabHref, createSettingsKeyHref, createWatchPlaceHref, createWatchTurnHref } from '../../tab-routing';
+import {
+  createChatPlaceHref, createDashboardTabHref, createSettingsKeyHref, createWatchPlaceHref, createWatchTurnHref, readChatPlace,
+  type ChatPlace,
+} from '../../tab-routing';
 import { useMediaQuery } from '../viz/grid/useMediaQuery';
 import { ColonyMap, MAP_RING_LIMIT } from './ColonyMap';
 import { PersonTurns } from './PersonTurns';
@@ -104,8 +107,20 @@ const LIVE_RUN = 'live';
 /** A run on screen the server holds under no name: its people are listed and cannot answer. */
 const DETACHED_RUN = 'detached';
 const NO_COLONIES: ChatColony[] = [];
+/** A place the address names, as one string: two addresses that name the same place read the same. */
+const placeMark = (place: ChatPlace): string => `${place.run ?? ''}|${place.colony ?? ''}|${place.agent ?? ''}`;
 /** A conversation with nothing asked: one array, so what is read from it stays the same between renders. */
 const NO_MESSAGES: ChatMessage[] = [];
+
+/**
+ * The address as a panel of this page last wrote it, and the run that panel
+ * showed. A new run mounts a new panel. Where the address is still the one
+ * the panel of another run wrote, the person it names is that run's, and
+ * the new panel takes its own place rather than read that one. A reload, a
+ * link and the back key bring an address no panel of this page wrote, and
+ * that address is read.
+ */
+let addressLeft: { href: string; run: string } | null = null;
 
 /** The most earlier messages, and the most bytes of them, `/chat` takes as history (MAX_HISTORY_TURNS and MAX_HISTORY_BYTES in src/server/server-app.ts). */
 const HISTORY_MESSAGES = 32;
@@ -186,7 +201,12 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   // A live run whose first turn has not ended: its people are not here yet.
   const waitingForRun = savedRun === null && !screenHasPeople && state.actorIds.length > 0 && !state.isComplete;
   const [exampleMeanwhile, setExampleMeanwhile] = useState(false);
-  const showsExample = !screenHasPeople && !readingSaved && (!waitingForRun || exampleMeanwhile);
+  // An address that names the example run shows its people whatever run is
+  // on screen, so a shared link opens the same person for anyone.
+  const [exampleAsked, setExampleAsked] = useState(() => active && readChatPlace(window.location.href).run === EXAMPLE_RUN);
+  /** Whether the people listed are the run on screen's. */
+  const listsScreen = screenHasPeople && !exampleAsked;
+  const showsExample = exampleAsked || (!screenHasPeople && !readingSaved && (!waitingForRun || exampleMeanwhile));
 
   const { state: example, retry: retryExample } = useChatExampleRun(active && showsExample);
   const exampleColonies = useMemo(() => (example.status === 'ready'
@@ -197,18 +217,24 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     ))
     : NO_COLONIES), [example]);
 
-  const colonies = screenHasPeople ? screenColonies : showsExample ? exampleColonies : NO_COLONIES;
+  const colonies = listsScreen ? screenColonies : showsExample ? exampleColonies : NO_COLONIES;
   /**
    * What `/chat` is told the run is: the example, a saved run's id, or the
    * visitor's live run by its key. A run on screen the server holds under
    * no name is asked nothing.
    */
-  const runId = screenHasPeople ? savedRun ?? (liveRunKey ? LIVE_RUN : DETACHED_RUN) : EXAMPLE_RUN;
-  const isExample = !screenHasPeople && showsExample;
-  const settlement = (screenHasPeople
+  const runId = listsScreen ? savedRun ?? (liveRunKey ? LIVE_RUN : DETACHED_RUN) : EXAMPLE_RUN;
+  const isExample = !listsScreen && showsExample;
+  const settlement = (listsScreen
     ? scenario.labels.settlementNoun
     : example.status === 'ready' ? example.record.settlementNoun : undefined) || 'colony';
-  const scenarioName = screenHasPeople ? scenario.labels.name : example.status === 'ready' ? example.record.scenario : '';
+  const scenarioName = listsScreen ? scenario.labels.name : example.status === 'ready' ? example.record.scenario : '';
+  /**
+   * The run as the address names it: the example, or the visitor's own
+   * live run. A saved run is named by the address it was opened from, and
+   * a run this browser alone holds has no name.
+   */
+  const runInAddress = runId === EXAMPLE_RUN ? EXAMPLE_RUN : runId === LIVE_RUN ? LIVE_RUN : null;
 
   // The example run opens on Watch only where this server holds its saved session.
   const exampleSession = example.status === 'ready' ? example.record.session ?? null : null;
@@ -351,14 +377,39 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     // rowDomId is stable for one mount.
   }, [selectedId, colonyIndex, active]);
 
-  const choose = (person: ChatPerson, focus: 'field' | 'log' = 'field') => {
+  // The address names who is on screen: run, colony and agent. A choice
+  // made on the page is written to it, a new entry for a person so the back
+  // key returns to the one chosen before; an address opened, reloaded or
+  // reached by the back key is read from it.
+  /** The place last read from, or written to, the address: null until the people are here. */
+  const placeInAddress = useRef<string | null>(null);
+  const [personMissing, setPersonMissing] = useState(false);
+  const [otherBrowser, setOtherBrowser] = useState(false);
+  /** The run this panel shows, told apart from every other run this page has shown. */
+  const runShown = runId === LIVE_RUN ? `${LIVE_RUN}:${liveRunKey ?? ''}` : runId;
+  /** Whether this panel has looked at the address yet. */
+  const addressSeen = useRef(false);
+  const writePlace = (colonyAt: number, agent: string | null, how: 'push' | 'replace') => {
+    if (!active) return;
+    const href = createChatPlaceHref(window.location.href, { run: runInAddress, colony: colonyAt, agent });
+    placeInAddress.current = placeMark(readChatPlace(href));
+    addressLeft = { href, run: runShown };
+    if (href === window.location.href) return;
+    if (how === 'push') window.history.pushState(window.history.state, '', href);
+    else window.history.replaceState(window.history.state, '', href);
+  };
+
+  const choose = (person: ChatPerson, focus: 'field' | 'log' = 'field', at: { colony?: number; write?: boolean } = {}) => {
     focusNext.current = focus;
     setFocusTick(tick => tick + 1);
     setSelectedId(person.id);
     setAloneNote(null);
+    setPersonMissing(false);
+    setOtherBrowser(false);
     setPhoneView('conversation');
     setActiveRowId(person.id);
     pinned.current = true;
+    if (at.write !== false) writePlace(at.colony ?? colonyIndex, person.id, 'push');
   };
 
   const chooseColony = (index: number) => {
@@ -366,7 +417,8 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     // The same person stays chosen where they live in that colony too. Two
     // colonies can give one id to two children born in the same year, so
     // the same person is the same id under the same name.
-    if (selected && colony && !colonies[index].people.some(person => person.id === selected.id && person.name === selected.name)) {
+    const stays = selected !== null && colonies[index].people.some(person => person.id === selected.id && person.name === selected.name);
+    if (selected && colony && !stays) {
       setAloneNote(words.bornAlone(selected, colony.leader, settlement));
       setSelectedId(null);
       setPhoneView('people');
@@ -375,7 +427,88 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     }
     setColonyPick(index);
     setActiveRowId(null);
+    writePlace(index, stays && selected ? selected.id : null, 'replace');
   };
+
+  // Reads the address: when Chat opens, when the run's people arrive, and
+  // when the back or forward key changes it.
+  const selectedIdNow = useRef(selectedId);
+  selectedIdNow.current = selectedId;
+  const hasPeople = colony !== undefined;
+  useEffect(() => {
+    if (!active || !hasPeople) return undefined;
+    const read = () => {
+      const place = readChatPlace(window.location.href);
+      const mark = placeMark(place);
+      if (!addressSeen.current) {
+        addressSeen.current = true;
+        // The address as another run's panel left it names that run's person: nobody is chosen for this run.
+        if (addressLeft !== null && addressLeft.href === window.location.href && addressLeft.run !== runShown) {
+          writePlace(colonyIndex, null, 'replace');
+          return;
+        }
+      }
+      if (placeInAddress.current === mark) return;
+      // An address that names no place takes the one on screen. One that
+      // carries the old link to a person by name is left to that link's own reader.
+      if (place.run === null && place.colony === null && place.agent === null) {
+        if (!/^#chat=/.test(window.location.hash)) writePlace(colonyIndex, selectedIdNow.current, 'replace');
+        return;
+      }
+      // The example run, asked for by name while another run is on screen, or left for it.
+      if (screenHasPeople && (place.run === EXAMPLE_RUN) !== exampleAsked) {
+        setExampleAsked(place.run === EXAMPLE_RUN);
+        return;
+      }
+      // A run that was another browser's own live run: the example run's people stand in, and the address says so.
+      if (isExample && place.run !== null && place.run !== EXAMPLE_RUN) {
+        setOtherBrowser(true);
+        setPersonMissing(false);
+        setSelectedId(null);
+        setPhoneView('people');
+        writePlace(colonyIndex, null, 'replace');
+        return;
+      }
+      placeInAddress.current = mark;
+      const named = place.colony !== null && colonies[place.colony]?.people.length ? place.colony : null;
+      // The colony the address names is the one on screen, whoever it names there.
+      if (named !== null && named !== colonyIndex) setColonyPick(named);
+      if (place.agent === null) {
+        setSelectedId(null);
+        setPhoneView('people');
+        setPersonMissing(false);
+        return;
+      }
+      // In the colony the address names; with none named, the colony on screen first.
+      const order = named !== null ? [named] : [colonyIndex, ...colonies.map((_, index) => index).filter(index => index !== colonyIndex)];
+      for (const index of order) {
+        const person = colonies[index]?.people.find(candidate => candidate.id === place.agent);
+        if (!person) continue;
+        if (index !== colonyIndex && index !== named) setColonyPick(index);
+        choose(person, 'field', { write: false });
+        return;
+      }
+      setSelectedId(null);
+      setPhoneView('people');
+      setPersonMissing(true);
+    };
+    read();
+    window.addEventListener('popstate', read);
+    return () => window.removeEventListener('popstate', read);
+    // `choose` and `writePlace` only set state and the address; the effect follows the people on screen.
+  }, [active, hasPeople, colonies, colonyIndex, exampleAsked, isExample, screenHasPeople]);
+
+  // The page's title names the person while they are chosen.
+  const selectedName = active && selected ? selected.name : null;
+  useEffect(() => {
+    if (selectedName === null || !selected) return undefined;
+    const before = document.title;
+    document.title = words.pageTitle(selected);
+    return () => {
+      document.title = before;
+    };
+    // The title follows the name alone.
+  }, [selectedName]);
 
   // A link that names a person (`#chat=Name`, written by Visualization's
   // person card) chooses them once the run's people are here. Each hash is
@@ -398,7 +531,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
         if (!person) continue;
         handledHash.current = hash;
         setColonyPick(index);
-        choose(person);
+        choose(person, 'field', { colony: index });
         return;
       }
     };
@@ -1015,10 +1148,34 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
             {words.runLine(scenarioName, isExample, runSpan(colony))}
           </p>
         )}
+        {colony && isExample && otherBrowser && (
+          <p className={styles.problem} role="status"><WarningGlyph />{words.OTHER_BROWSER}</p>
+        )}
         {colony && isExample && (
           <p className={styles.exampleLine} role="status">
             {words.EXAMPLE_LINE} {startRunLink} {words.EXAMPLE_LINE_END}
           </p>
+        )}
+        {colony && exampleAsked && screenHasPeople && (
+          <p className={styles.keys}>
+            <button
+              type="button"
+              className={styles.textKey}
+              onClick={() => {
+                // The address stops naming the example run, and takes the place of the run on screen.
+                window.history.replaceState(window.history.state, '', createChatPlaceHref(window.location.href, { run: null, colony: null, agent: null }));
+                placeInAddress.current = null;
+                setSelectedId(null);
+                setPhoneView('people');
+                setExampleAsked(false);
+              }}
+            >
+              {words.RUN_ON_SCREEN}
+            </button>
+          </p>
+        )}
+        {colony && personMissing && (
+          <p className={styles.problem} role="status"><WarningGlyph />{words.NOT_IN_RUN}</p>
         )}
         {noPeople}
         {colony && (
