@@ -263,9 +263,16 @@ for (const viewport of VIEWPORTS) {
 
         // QA step 6: at 200 per cent text no word of the three texts is cut or over another.
         await scaleText(page, 2);
-        const faults = await spacingFaults(page.locator('main .sp-head'));
-        expect(faults.cut, 'no word cut at 200 per cent text').toEqual([]);
-        expect(faults.overlaps, 'no word over another at 200 per cent text').toEqual([]);
+        for (const text of [h1, page.locator('main .sp-head .lp-sec-lead'), kind]) {
+          const faults = await spacingFaults(text);
+          expect(faults.cut, 'no word cut at 200 per cent text').toEqual([]);
+          expect(faults.overlaps, 'no word over another at 200 per cent text').toEqual([]);
+        }
+        // The install command scrolls inside its own box at that size (feature 2), and the box stays clear of Copy.
+        const [line, copyKey] = await Promise.all([page.locator('main .sp-ways .lp-install-line').boundingBox(), page.locator('main .sp-ways .lp-copy').boundingBox()]);
+        expect(line && copyKey, 'the install command and Copy are drawn').toBeTruthy();
+        expect(line!.x + line!.width, 'the install command\'s box ends before Copy').toBeLessThanOrEqual(copyKey!.x + 1);
+        expect(await page.locator('main .sp-ways .lp-install-line').evaluate(el => getComputedStyle(el).overflowX), 'the command scrolls inside its box').toBe('auto');
         // Two lines of one text never meet: each line height is at least its type, and each line stands under the one before.
         for (const part of [h1, page.locator('main .sp-head .lp-sec-lead'), kind]) {
           const type = await typeOf(part);
