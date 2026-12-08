@@ -30,8 +30,10 @@ function TableHead(): JSX.Element {
   );
 }
 
-/** Widths of each placeholder row's cells, one per column. */
-const PLACEHOLDER_CELLS = ['9rem', '6rem', '7rem', '3rem', '2.5rem', '9rem', '6.5rem'];
+/** Each placeholder row's data cells, one per column before the keys: the label and the bar's width. */
+const PLACEHOLDER_CELLS: Array<[label: string, width: string]> = [
+  ['Scenario', '9rem'], ['Mode', '6rem'], ['Leader', '7rem'], ['Cost', '3rem'], ['Time', '2.5rem'], ['Started', '9rem'],
+];
 
 export function RunTable(props: RunTableProps): JSX.Element {
   const { runs, onOpen, onReplay, loading = false, restart = 0 } = props;
@@ -46,7 +48,11 @@ export function RunTable(props: RunTableProps): JSX.Element {
           <tbody>
             {Array.from({ length: 8 }, (_, row) => (
               <tr key={row} className={styles.placeholderRow} data-placeholder-box={`run-row-${row + 1}`}>
-                {PLACEHOLDER_CELLS.map((width, cell) => <td key={cell}><PlaceholderLine width={width} /></td>)}
+                {PLACEHOLDER_CELLS.map(([label, width]) => <td key={label} data-label={label}><PlaceholderLine width={width} /></td>)}
+                <td data-label="Actions" className={styles.actionsCell}>
+                  <span className={styles.placeholderKey}><PlaceholderLine width="2.25rem" /></span>
+                  <span className={styles.placeholderKey}><PlaceholderLine width="3rem" /></span>
+                </td>
               </tr>
             ))}
           </tbody>

@@ -38,7 +38,10 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   // one, so runs from the earlier result never hide a read that hangs.
   // One Retry reads the runs and the totals again, whichever of them failed.
   const [totalsAttempt, setTotalsAttempt] = React.useState(0);
-  const listPhase = useLoadingPhase(loading, { key: 'tab:LibraryTab', reveal: 'library-list', restart: totalsAttempt });
+  // The stall clock starts over for each read asked for: a Retry, or a new
+  // filter or page (the earlier read is dropped when the filters change).
+  const listRead = `${totalsAttempt}:${JSON.stringify(filters)}`;
+  const listPhase = useLoadingPhase(loading, { key: 'tab:LibraryTab', reveal: 'library-list', restart: listRead });
   const retryLibrary = React.useCallback(() => {
     refetch();
     setTotalsAttempt(value => value + 1);
