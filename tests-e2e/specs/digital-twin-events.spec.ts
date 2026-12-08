@@ -733,3 +733,19 @@ test.describe('Digital Twin pictures', () => {
     });
   }
 });
+
+test('the empty fields\' hints are the worked example, a person and a product change, and name no patient', async ({ page }) => {
+  await page.goto(TWIN_TAB);
+  const subject = page.getByRole('group', { name: 'Subject', exact: true });
+  const intervention = page.getByRole('group', { name: 'Intervention', exact: true });
+  await expect(subject.getByRole('textbox', { name: 'ID', exact: true })).toHaveAttribute('placeholder', 'persona-dana');
+  await expect(subject.getByRole('textbox', { name: 'Name', exact: true })).toHaveAttribute('placeholder', 'Dana Okafor');
+  await expect(subject.getByRole('textbox', { name: 'Profile (JSON)', exact: true })).toHaveAttribute('placeholder', '{"age": 31, "job": "shift nurse", "device": "phone"}');
+  await expect(subject.getByRole('textbox', { name: 'Signals (JSON)', exact: true })).toHaveAttribute('placeholder', '[{"label":"sessions a week","value":4}]');
+  await expect(intervention.getByRole('textbox', { name: 'ID', exact: true })).toHaveAttribute('placeholder', 'three-step-setup');
+  await expect(intervention.getByRole('textbox', { name: 'Name', exact: true })).toHaveAttribute('placeholder', 'Three-step setup');
+  await expect(intervention.getByRole('textbox', { name: 'Description', exact: true })).toHaveAttribute('placeholder', 'First use asks three questions in place of twelve and offers a worked example.');
+  const hints = await page.locator('fieldset [placeholder]').evaluateAll(fields => fields.map(field => field.getAttribute('placeholder') ?? ''));
+  expect(hints.length).toBeGreaterThanOrEqual(8);
+  for (const hint of hints) expect(hint, `"${hint}" names no patient or clinical measure`).not.toMatch(/patient|maria|hba1c|semaglutide|bmi|glucose|dose|monitoring/i);
+});
