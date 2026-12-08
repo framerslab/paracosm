@@ -17,6 +17,8 @@
  *   saved by an admin (pinned), its verdict naming Dietrich Voss, its cost
  *   $0.35.
  * - `empty`: a first visit on a server that stores no example run.
+ * - `many`: 1,248 Mars Genesis pair runs, one an hour back from
+ *   8 Dec 2026 09:00 UTC, 52 pages of 24.
  *
  * The server code is the real one, over HTTP, in local mode, where every
  * visitor reads every run.
@@ -123,6 +125,35 @@ if (fixture === 'runs') {
         endState: run.endState ?? 'completed',
         winner: run.winner,
         summaryTrajectory: run.trajectory && run.trajectory.length > 0 ? run.trajectory : undefined,
+      });
+    }
+  }
+}
+
+if (fixture === 'many') {
+  // 1,248 Mars Genesis pair runs, one an hour back from 8 Dec 2026 09:00
+  // UTC, 52 pages of 24: run n (from 1, newest) costs $0.88.
+  for (let n = 1; n <= 1248; n++) {
+    const at = Date.parse('2026-12-08T09:00:00.000Z') - (n - 1) * 3_600_000;
+    for (const [place, name] of [ARIA.name, DIETRICH.name].entries()) {
+      await runHistoryStore.insertRun({
+        runId: `many-${n}-leader-${place + 1}`,
+        createdAt: new Date(at + place * 1000).toISOString(),
+        scenarioId: 'mars-genesis',
+        scenarioVersion: '0.9.0',
+        actorConfigHash: `leaders:many-${n}-${place}`,
+        economicsProfile: 'balanced',
+        sourceMode: 'local_demo',
+        createdBy: 'anonymous',
+        mode: 'turn-loop',
+        actorName: name,
+        bundleId: `many-${n}`,
+        runKey: `launch-many-${n}`,
+        costUSD: 0.44,
+        durationMs: 300_000,
+        turns: 6,
+        endState: 'completed',
+        winner: n % 2 ? DIETRICH.name : ARIA.name,
       });
     }
   }

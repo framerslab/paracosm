@@ -29,17 +29,21 @@ import { useScenarioNames } from './hooks/useScenarioNames.js';
 import { useHeldKeys } from './hooks/useHeldKeys.js';
 import { useRunByKey } from './hooks/useRunByKey.js';
 import { useKeyboardNav } from './hooks/useKeyboardNav.js';
-import { SearchBar } from './SearchBar.js';
-import { FilterChips } from './FilterChips.js';
+import { ControlRow, EXAMPLES_FILTER } from './ControlRow.js';
+import { Pager } from './Pager.js';
 import { HeroStatsStrip } from './HeroStatsStrip.js';
 import { RunGallery } from './RunGallery.js';
 import { RunTable } from './RunTable.js';
 import { RunPanel } from './RunPanel.js';
 import { CompareModal } from '../compare/CompareModal.js';
-import { EmptyState } from './EmptyState.js';
-import { browserRow, exampleRow, ownRow, rowMatches, savedRow, type LibraryRow } from './libraryRows.js';
+import { browserRow, exampleRow, ownRow, rowMatches, savedRow, scenarioName, sortWords, type LibraryRow } from './libraryRows.js';
+import { useScenarioCounts } from './hooks/useScenarioCounts.js';
+import { pageOf, PAGE_SIZE, type RunsListFilters } from './hooks/useRunsList.js';
+import { rangeActive, rangeInstants, type DateRange } from './dateRange.js';
+import type { RunSortKey, RunSortOrder } from '../../../../server/services/run-groups.js';
 import { useDashboardNavigation } from '../../App';
 import { createDashboardTabHref } from '../../tab-routing';
+import { useMediaQuery } from '../viz/grid/useMediaQuery';
 import { useSessions } from '../../hooks/useSessions';
 import type { LocalHistoryEntry } from '../../hooks/useLocalHistory.helpers';
 import { LoadProblem, useLoadingPhase } from '../shared/Loading.js';
@@ -131,10 +135,18 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   });
   const gallery = view === 'gallery';
   const { filters, setFilters, runs, total, hasMore, loading, error, refetch, version } = useRunsList(gallery);
-  const groups = useRunGroups(filters, version);
+  // "Example runs" in the scenario filter lists the server's examples in place of the visitor's runs.
+  const examplesChosen = filters.scenarioId === EXAMPLES_FILTER;
+  const serverFilters: RunsListFilters = examplesChosen ? { ...filters, scenarioId: undefined } : filters;
+  const groups = useRunGroups(serverFilters, version);
   const names = useScenarioNames();
   const sessions = useSessions();
-  const filtersActive = Boolean(filters.q || filters.mode || filters.scenarioId || filters.actorConfigHash);
+  const counts = useScenarioCounts(version);
+  const phone = useMediaQuery('(max-width: 599px)');
+  const range: DateRange = filters.range ?? { kind: 'preset', preset: 'all' };
+  const sort: { by: RunSortKey; order: RunSortOrder } = { by: filters.sortBy ?? 'date', order: filters.sortOrder ?? 'desc' };
+  const instants = React.useMemo(() => rangeInstants(range), [JSON.stringify(range)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const filtersActive = Boolean(filters.q || filters.mode || filters.scenarioId || filters.actorConfigHash || rangeActive(range));
 
   // The runs this browser keeps: those the server holds too are rows of the
   // server's list (joined by the launch key); a copy of a replay the
@@ -154,14 +166,16 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     // server could not place (no `recorded` in its answer) stays a row of its own.
     .filter(meta => !meta.pinned && meta.recorded !== true)
     .map(meta => savedRow(meta, names)), [sessions.sessions, names]);
-  // The head groups follow the search and the scenario, in the browser.
+  // The head groups follow the search, the scenario, the range and the order, in the browser.
   const filterHead = React.useCallback((rows: LibraryRow[]) => rows.filter(row => {
-    if (filters.mode || filters.actorConfigHash) return false;
+    if (filters.mode || filters.actorConfigHash || examplesChosen) return false;
     if (!rowMatches(row, filters.q)) return false;
+    if (instants.createdFrom && !(row.createdAt >= Date.parse(instants.createdFrom))) return false;
+    if (instants.createdBefore && !(row.createdAt < Date.parse(instants.createdBefore))) return false;
     if (!filters.scenarioId) return true;
-    return row.scenario.toLowerCase() === (names.get(filters.scenarioId) ?? filters.scenarioId).toLowerCase();
-  }), [filters, names]);
-  const page = Math.floor((filters.offset ?? 0) / (filters.limit ?? 24)) + 1;
+    return row.scenario.toLowerCase() === scenarioName(filters.scenarioId, names).toLowerCase();
+  }).sort((a, b) => compareRows(a, b, sort.by) * (sort.order === 'asc' ? 1 : -1)), [filters, names, instants, examplesChosen, sort.by, sort.order]);
+  const page = pageOf(filters);
   const headBrowser = page === 1 ? filterHead(browserRows) : [];
   const headSaved = page === 1 ? filterHead(savedRows) : [];
 
@@ -171,9 +185,9 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   const sessionsRead = sessions.status === 'ready' || sessions.status === 'unavailable';
   const firstVisit = groups.answer !== null && groups.answer.total === 0 && !filtersActive && !groups.error
     && sessionsRead && held.held !== null && browserRows.length === 0 && savedRows.length === 0;
-  // The examples are read on a first visit, and for a link that opens one.
+  // The examples are read on a first visit, when the scenario filter picks them, and for a link that opens one.
   const [selectedKey, setSelectedKey] = React.useState<string | null>(() => new URLSearchParams(window.location.search).get('runId'));
-  const examples = useExampleRuns(firstVisit || Boolean(selectedKey?.startsWith(EXAMPLE_PREFIX)));
+  const examples = useExampleRuns(firstVisit || examplesChosen || Boolean(selectedKey?.startsWith(EXAMPLE_PREFIX)));
 
   // A read that fails, or still waits after the stall time, gives way to a
   // status line and Retry; a filter or page read counts as much as the first
@@ -230,23 +244,21 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     window.history.replaceState({}, '', url.toString());
   }, [compareBundleId]);
 
-  const scenarioOptions = React.useMemo(() => {
-    const map = new Map<string, string>();
-    for (const run of groups.answer?.runs ?? []) map.set(run.scenarioId, run.scenarioId);
-    runs.forEach(r => map.set(r.scenarioId, r.scenarioId));
-    return [...map.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
-  }, [runs, groups.answer]);
-
-  const leaderOptions = React.useMemo(() => {
-    const map = new Map<string, string>();
-    runs.forEach(r => {
-      if (r.actorConfigHash) {
-        const label = r.actorName ? `${r.actorName} (${r.actorConfigHash.slice(0, 12)})` : r.actorConfigHash.slice(0, 16);
-        map.set(r.actorConfigHash, label);
-      }
-    });
-    return [...map.entries()].map(([hash, label]) => ({ hash, label })).sort((a, b) => a.label.localeCompare(b.label));
-  }, [runs]);
+  // Every scenario the visitor has run, from the server, with its count of runs.
+  const scenarios = React.useMemo(() => counts.map(item => ({ id: item.scenarioId, name: scenarioName(item.scenarioId, names), runs: item.runs })), [counts, names]);
+  // A change of the list's order, range, search, scenario or page starts again from page 1, except the page itself.
+  const change = React.useCallback((next: Partial<RunsListFilters>) => setFilters({ ...filters, ...next, offset: 0 }), [filters, setFilters]);
+  const [sortSaid, setSortSaid] = React.useState('');
+  const onSort = React.useCallback((by: RunSortKey) => {
+    const order: RunSortOrder = sort.by === by && sort.order === 'desc' ? 'asc' : 'desc';
+    change({ sortBy: by, sortOrder: order });
+    setSortSaid(`Sorted by ${sortWords(by, order).replace(/^[A-Z]/, letter => letter.toLowerCase())}`);
+  }, [sort.by, sort.order, change]);
+  // Filters an old link carries, shown with their Remove.
+  const carried = [
+    ...(filters.mode ? [{ words: `Kind: ${filters.mode}`, onRemove: () => change({ mode: undefined }) }] : []),
+    ...(filters.actorConfigHash ? [{ words: `Leader: ${filters.actorConfigHash.slice(0, 20)}`, onRemove: () => change({ actorConfigHash: undefined }) }] : []),
+  ];
 
   useKeyboardNav({
     enabled: true,
@@ -342,7 +354,7 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
         {!firstVisit && (
           <div className={styles.figures}>
             <HeroStatsStrip
-              filters={{ mode: filters.mode, scenario: filters.scenarioId, leader: filters.actorConfigHash, q: filters.q }}
+              filters={{ mode: serverFilters.mode, scenario: serverFilters.scenarioId, leader: serverFilters.actorConfigHash, q: serverFilters.q, ...instants }}
               refreshKey={totalsAttempt}
               onRetry={retryLibrary}
             />
@@ -374,17 +386,22 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
         <div className={styles.split} data-open={selected ? 'true' : undefined}>
           {!fullWidth && (
             <div className={styles.listColumn}>
-              <SearchBar
-                value={filters.q ?? ''}
-                onChange={(q) => setFilters({ ...filters, q: q || undefined, offset: 0 })}
+              <ControlRow
+                q={filters.q ?? ''}
+                onSearch={(q) => change({ q: q || undefined })}
+                range={range}
+                onRange={(next) => change({ range: rangeActive(next) ? next : undefined })}
+                scenario={filters.scenarioId}
+                onScenario={(scenarioId) => change({ scenarioId })}
+                scenarios={scenarios}
+                sort={sort}
+                onSort={onSort}
+                carried={carried}
+                phone={phone}
+                sortKey={Boolean(selected) && !gallery}
                 inputRef={searchRef}
               />
-              <FilterChips
-                filters={filters}
-                onChange={setFilters}
-                scenarioOptions={scenarioOptions}
-                leaderOptions={leaderOptions}
-              />
+              <p className={styles.said} role="status">{sortSaid ? `${sortSaid}, ${(groups.answer?.total ?? 0).toLocaleString()} runs` : ''}</p>
 
               {sessions.status === 'error' && (
                 <LoadProblem className={styles.error} message={SAVED_FAILED} onRetry={sessions.refresh} />
@@ -408,11 +425,22 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
 
               {listError || listPhase === 'stalled' ? (
                 <LoadProblem className={styles.error} message={listError ? RUNS_FAILED : RUNS_STALLED} onRetry={retryLibrary} />
+              ) : examplesChosen ? (
+                examples.error ? <LoadProblem className={styles.error} message={EXAMPLES_FAILED} onRetry={examples.retry} />
+                  : examples.examples !== null && exampleRows.length === 0
+                    ? <p className={styles.none}>No example run is stored on this server.</p>
+                    : <RunTable rows={exampleRows} loading={examples.examples === null} restart={`examples:${examples.attempt}`}
+                      caption={`Example runs, ${exampleRows.length.toLocaleString()}`} label="Example runs"
+                      openKey={selected?.key ?? null} compact={Boolean(selected)} onOpen={openRow} />
               ) : !listLoading && (gallery ? runs.length === 0 : ownRows.length === 0) ? (
                 // Rows of the browser's own groups that match stand above: no "nothing matches" under them.
-                headBrowser.length === 0 && headSaved.length === 0
-                  ? <EmptyState filtersActive={filtersActive} onClearFilters={() => setFilters({ limit: filters.limit, offset: 0 })} />
-                  : null
+                filtersActive && headBrowser.length === 0 && headSaved.length === 0 ? (
+                  <NoMatch
+                    words={filters.q ? `No run matches \u201c${filters.q}\u201d.` : rangeActive(range) ? 'No run was made in this range.' : 'No run matches these filters.'}
+                    keyWords={filters.q ? 'Clear search' : rangeActive(range) ? 'Show all runs' : 'Show all runs'}
+                    onKey={() => change(filters.q ? { q: undefined } : { range: undefined, scenarioId: undefined, mode: undefined, actorConfigHash: undefined })}
+                  />
+                ) : null
               ) : gallery ? (
                 <RunGallery
                   runs={runs}
@@ -436,7 +464,13 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
                   openKey={selected?.key ?? null}
                   compact={Boolean(selected)}
                   onOpen={openRow}
+                  sort={sort}
+                  onSort={onSort}
                 />
+              )}
+              {!gallery && !examplesChosen && groups.answer && (
+                <Pager page={page} count={groups.answer.pageCount} total={groups.answer.total} pageSize={filters.limit ?? PAGE_SIZE}
+                  phone={phone} onPage={(n) => setFilters({ ...filters, offset: (n - 1) * (filters.limit ?? PAGE_SIZE) })} />
               )}
 
               <p className={styles.foot} role="note">
@@ -457,6 +491,31 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
           onClose={() => setCompareBundleId(null)}
         />
       )}
+    </div>
+  );
+}
+
+/** Two rows in the order of one column, ascending. */
+function compareRows(a: LibraryRow, b: LibraryRow, by: RunSortKey): number {
+  const n = (x: number | undefined) => x ?? Number.NEGATIVE_INFINITY;
+  switch (by) {
+    case 'scenario': return a.scenario.localeCompare(b.scenario);
+    case 'leaders': return a.leaderCount - b.leaderCount;
+    case 'turns': return n(a.turns) - n(b.turns);
+    case 'cost': return n(a.costUSD) - n(b.costUSD);
+    case 'outcome': return JSON.stringify(a.outcome).localeCompare(JSON.stringify(b.outcome));
+    default: return a.createdAt - b.createdAt;
+  }
+}
+
+/** A list the filters left empty: the table's header over one outlined row, the sentence and its key. */
+function NoMatch({ words, keyWords, onKey }: { words: string; keyWords: string; onKey: () => void }) {
+  return (
+    <div className={styles.noMatch}>
+      <RunTable rows={[]} caption="Your runs, 0" />
+      <div className={styles.outlined} aria-hidden="true" />
+      <p className={styles.none} role="status">{words}</p>
+      <button type="button" className={styles.showAll} onClick={onKey}>{keyWords}</button>
     </div>
   );
 }

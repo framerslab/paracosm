@@ -19,6 +19,16 @@
   color: var(--text-1);
 }
 
+// A phone's tab keeps its first rows close, so the table starts in its first 30 per cent.
+@media (max-width: 599px) {
+  .tab {
+    padding: 1rem;
+    gap: 0.75rem;
+  }
+
+  .header { row-gap: 0.5rem; }
+}
+
 .header {
   display: flex;
   flex-wrap: wrap;
@@ -203,4 +213,50 @@
   font-size: var(--font-read);
   line-height: 1.4;
   color: var(--forge-quiet);
+}
+
+// Said once after a sort: read by a screen reader, not drawn.
+.said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+// A list the filters left empty: the header over one outlined row, then its sentence and key.
+.noMatch {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+
+  > :first-child { width: 100%; }
+}
+
+.outlined {
+  width: 100%;
+  height: 56px;
+  border: 1px dashed var(--edge-control);
+  border-radius: 4px;
+}
+
+.showAll {
+  min-height: 44px;
+  padding: 0 1rem;
+  background: transparent;
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  color: var(--text-1);
+  font: 600 var(--font-read)/1 var(--sans);
+  cursor: pointer;
+
+  &:hover { background: var(--bg-card); }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
 }

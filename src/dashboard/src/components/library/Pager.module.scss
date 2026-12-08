@@ -1,0 +1,116 @@
+// The Library's pager (Pager.tsx): one row under the list, every key 44 px
+// tall, the current page in the ink over a 3 px accent underline.
+
+.pager {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  font-family: var(--sans);
+  font-size: var(--font-read);
+  color: var(--text-1);
+}
+
+.key,
+.number {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 0.75rem;
+  background: transparent;
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  color: var(--text-1);
+  font: 600 var(--font-read)/1 var(--sans);
+  cursor: pointer;
+
+  &:hover:not(:disabled) { background: var(--bg-card); }
+
+  &:disabled {
+    cursor: not-allowed;
+    color: var(--forge-quiet);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
+.pager[data-phone='true'] .key { padding: 0 0.5rem; }
+
+.numbers {
+  display: flex;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.number {
+  border-color: transparent;
+  font-variant-numeric: tabular-nums;
+
+  &[aria-current='page'] {
+    border-bottom: 3px solid var(--amber);
+    border-radius: 0;
+  }
+}
+
+.gap {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--forge-quiet);
+}
+
+.jump {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.fieldLabel {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--forge-quiet);
+}
+
+.field {
+  width: 64px;
+  min-height: 44px;
+  padding: 0 0.5rem;
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+  font-variant-numeric: tabular-nums;
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 1px;
+  }
+}
+
+.where {
+  margin-left: auto;
+  white-space: nowrap;
+  color: var(--forge-quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.note {
+  white-space: nowrap;
+  color: var(--text-1);
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

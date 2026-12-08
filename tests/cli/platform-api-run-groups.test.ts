@@ -410,3 +410,13 @@ test('a reader keeps its count of summaries, the one asked for least lately goin
   assert.deepEqual(reads.slice(3), [ids[1]], 'the second is read again');
   await store.close();
 });
+
+test('GET /api/v1/runs/scenarios lists each scenario with its count of runs, a pair counted once', async () => {
+  const store = createSqliteRunHistoryStore({ dbPath: ':memory:' });
+  await pair(store, 'mars-1', '2026-12-08T09:14:00.000Z');
+  await pair(store, 'mars-2', '2026-12-07T09:14:00.000Z');
+  await pair(store, 'lunar-1', '2026-12-06T09:14:00.000Z', { scenarioId: 'lunar-outpost' });
+  const answer = await get(store, '/api/v1/runs/scenarios');
+  assert.equal(answer.statusCode, 200);
+  assert.deepEqual(answer.json.scenarios, [{ scenarioId: 'mars-genesis', runs: 2 }, { scenarioId: 'lunar-outpost', runs: 1 }]);
+});

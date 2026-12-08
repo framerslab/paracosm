@@ -8,7 +8,7 @@
  *
  * @module paracosm/dashboard/library/libraryRows
  */
-import type { ExampleRun, RunGroupRow, RunOutcome } from '../../../../server/services/run-groups.js';
+import type { ExampleRun, RunGroupRow, RunOutcome, RunSortKey, RunSortOrder } from '../../../../server/services/run-groups.js';
 import type { StoredSessionMeta } from '../../hooks/useSessions';
 import type { LocalHistoryEntry } from '../../hooks/useLocalHistory.helpers';
 
@@ -328,4 +328,19 @@ export function rowName(row: LibraryRow): string {
 export function trajectoryName(points: readonly number[]): string {
   const fmt = (value: number) => value.toLocaleString(undefined, { maximumFractionDigits: 2 });
   return `Trajectory, ${points.length} points, from ${fmt(points[0]!)} to ${fmt(points[points.length - 1]!)}`;
+}
+
+/** Each column's name, as its header and the Sort by list write it. */
+export const COLUMN_WORDS: Record<RunSortKey, string> = {
+  scenario: 'Scenario', leaders: 'Leaders', turns: 'Turns', date: 'Date', cost: 'Cost', outcome: 'Outcome',
+};
+
+/** An order in words: "Date, newest first", "Cost, lowest first", "Scenario, A to Z". */
+export function sortWords(by: RunSortKey, order: RunSortOrder): string {
+  const desc = order === 'desc';
+  const how = by === 'date' ? (desc ? 'newest first' : 'oldest first')
+    : by === 'cost' ? (desc ? 'highest first' : 'lowest first')
+      : by === 'turns' || by === 'leaders' ? (desc ? 'most first' : 'fewest first')
+        : desc ? 'Z to A' : 'A to Z';
+  return `${COLUMN_WORDS[by]}, ${how}`;
 }

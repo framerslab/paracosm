@@ -1,0 +1,287 @@
+// The Library's control row (ControlRow.tsx): one row at every width from
+// 320 px, every control 44 px tall, no word under 15 px. The ink for words,
+// the quiet tone (--forge-quiet) for the placeholder and the lines under
+// the row, --edge-control for edges, the accent for ticks and focus.
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.search {
+  position: relative;
+  flex: 1 1 auto;
+  max-width: 480px;
+  min-width: 140px;
+  display: flex;
+  align-items: center;
+
+  .row[data-phone='true'] & { max-width: none; }
+}
+
+.glyph {
+  position: absolute;
+  left: 0.75rem;
+  color: var(--forge-quiet);
+  font-size: 18px;
+  pointer-events: none;
+}
+
+.field {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 2.75rem 0 2.25rem;
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+  text-overflow: ellipsis;
+
+  &::placeholder { color: var(--forge-quiet); opacity: 1; }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 1px;
+  }
+}
+
+.clear {
+  position: absolute;
+  right: 0;
+  width: 44px;
+  height: 44px;
+  background: transparent;
+  border: 0;
+  color: var(--text-1);
+  font-size: 20px;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: -4px;
+  }
+}
+
+.anchor {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.key,
+.filters {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0 0.85rem;
+  background: transparent;
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  color: var(--text-1);
+  font: 600 var(--font-read)/1.2 var(--sans);
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover { background: var(--bg-card); }
+
+  &:disabled {
+    cursor: not-allowed;
+    color: var(--forge-quiet);
+    background: transparent;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
+.filters {
+  flex: 0 0 96px;
+  justify-content: center;
+}
+
+.caret { color: var(--forge-quiet); }
+
+// A popover under its key, 320 px wide, filling its width and scrolling only downward.
+.popover {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  width: 320px;
+  max-height: min(70vh, 32rem);
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  padding: 0.5rem;
+  background: var(--bg-deep);
+  border: 1px solid var(--edge-control);
+  border-radius: 8px;
+  color: var(--text-1);
+}
+
+.popoverHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0 0 0.25rem 0.25rem;
+  font: 600 var(--font-read)/1.4 var(--sans);
+}
+
+.close {
+  width: 44px;
+  height: 44px;
+  background: transparent;
+  border: 0;
+  color: var(--text-1);
+  font-size: 22px;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: -4px;
+  }
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.lines {
+  display: flex;
+  flex-direction: column;
+}
+
+// One preset, scenario or order: a 48 px line, its tick in the accent.
+.line {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.5rem;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+  text-align: left;
+  cursor: pointer;
+
+  &:hover { background: var(--bg-card); }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: -2px;
+  }
+}
+
+.tick {
+  width: 1.1rem;
+  color: var(--amber);
+}
+
+.custom {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0 0.25rem;
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: var(--font-read);
+  color: var(--forge-quiet);
+
+  input {
+    min-height: 44px;
+    padding: 0 0.75rem;
+    border: 1px solid var(--edge-control);
+    border-radius: 6px;
+    background: var(--bg-input);
+    color: var(--text-1);
+    font: 400 var(--font-read)/1.4 var(--sans);
+  }
+}
+
+.problem,
+.note,
+.set {
+  margin: 0;
+  font-size: var(--font-read);
+  line-height: 1.4;
+  color: var(--forge-quiet);
+}
+
+.problem { color: var(--text-1); }
+
+.search .problem {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+}
+
+.carried {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  font-size: var(--font-read);
+  color: var(--text-1);
+}
+
+// The phone's sheet, rising from the foot and clearing its safe area.
+.sheetBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  background: color-mix(in srgb, var(--bg-deep) 70%, transparent);
+}
+
+.sheet {
+  width: 100%;
+  max-height: 85dvh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 0.75rem 1rem calc(1rem + env(safe-area-inset-bottom));
+  background: var(--bg-deep);
+  border-top: 1px solid var(--edge-control);
+  border-radius: 12px 12px 0 0;
+  animation: rise 160ms ease-out;
+
+  @media (prefers-reduced-motion: reduce) { animation: none; }
+}
+
+@keyframes rise {
+  from { transform: translateY(16px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+.sheetPart {
+  padding: 0.5rem 0;
+  border-top: 1px solid color-mix(in srgb, var(--edge-control) 45%, transparent);
+
+  h4 {
+    margin: 0 0 0.25rem;
+    font: 600 var(--font-read)/1.4 var(--sans);
+    color: var(--text-1);
+  }
+}

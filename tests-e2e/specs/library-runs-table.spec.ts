@@ -610,7 +610,7 @@ test.describe('a run open while the list changes, and the rows the browser keeps
     await open(page, RUNS, WIDE, 'light', '&q=Wen%20Li');
     await expect(keptRows(page)).toHaveCount(1);
     await expect(runsTable(page)).toHaveCount(0);
-    await expect(panel(page).getByText('No runs match these filters.')).toHaveCount(0);
+    await expect(panel(page).getByText(/^No runs? (match|was made)/)).toHaveCount(0);
   });
 
   test('feature 12: a copy of a replay the visitor\'s list does not hold is a run kept in this browser', async ({ page }) => {
@@ -643,6 +643,271 @@ test.describe('a run open while the list changes, and the rows the browser keeps
         expect(list.x + list.width, `${width} px`).toBeLessThanOrEqual(panelBox.x + 1);
       }
     }
+  });
+});
+
+const MANY = 'http://127.0.0.1:3495';
+const pager = (page: Page) => panel(page).getByRole('navigation', { name: 'Pages' });
+const param = (page: Page, name: string) => new URL(page.url()).searchParams.get(name);
+/** The browser's day: 8 Dec 2026, midday in London. */
+async function onEighthOfDecember(page: Page): Promise<void> {
+  await page.clock.setFixedTime(new Date('2026-12-08T12:00:00.000Z'));
+}
+
+test.describe('sort from the column headers', () => {
+  test('feature 3, QA 1 to 3: a header sorts descending, then ascending, and the address keeps it through a reload and the back key', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light');
+    const cost = runsTable(page).getByRole('columnheader', { name: 'Cost' });
+    await cost.getByRole('button').click();
+    await expect(rows(page).first().locator('td').nth(4)).toHaveText('$6.20');
+    expect([param(page, 'sortBy'), param(page, 'sortOrder')]).toEqual(['cost', 'desc']);
+    await expect(cost).toHaveAttribute('aria-sort', 'descending');
+    await expect(cost.getByRole('button')).toBeFocused();
+    await cost.getByRole('button').click();
+    await expect(rows(page).first().locator('td').nth(4)).toHaveText('$0.02');
+    expect(param(page, 'sortOrder')).toBe('asc');
+    await expect(cost).toHaveAttribute('aria-sort', 'ascending');
+    await page.reload();
+    await expect(rows(page).first().locator('td').nth(4)).toHaveText('$0.02');
+    await page.goBack();
+    await expect.poll(() => param(page, 'sortOrder')).toBe('desc');
+    await expect(rows(page).first().locator('td').nth(4)).toHaveText('$6.20');
+  });
+
+  test('feature 3, QA 5: on a phone Sort by is in the Filters sheet', async ({ page }) => {
+    await open(page, RUNS, PHONE, 'light');
+    await panel(page).getByRole('button', { name: /^Filters/ }).click();
+    const sheet = page.getByRole('dialog', { name: 'Filters' });
+    const sortBy = sheet.getByRole('group', { name: 'Sort by' });
+    await sortBy.getByRole('button', { name: /^Cost/ }).click();
+    await sortBy.getByRole('button', { name: /^Cost/ }).click();
+    await expect(sortBy.getByRole('button', { name: 'Cost, lowest first' })).toBeVisible();
+    await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(panel(page).getByText('Cost, lowest first', { exact: true })).toBeVisible();
+    await expect(rows(page).first().locator('td').nth(4)).toContainText('$0.02');
+  });
+
+  test('feature 3, QA 6: a column the list does not sort by reads as the date, and the address says so', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light', '&sortBy=artifactPath');
+    await expect(rows(page).first()).toHaveAccessibleName(/8 December 2026/);
+    await expect.poll(() => param(page, 'sortBy')).toBe('date');
+  });
+});
+
+test.describe('the date range', () => {
+  test('feature 4, QA 1 and 6: 7 days holds the six runs of 2 to 8 December, the figures follow, and a reload keeps it', async ({ page }) => {
+    await onEighthOfDecember(page);
+    await open(page, RUNS, WIDE, 'light');
+    await panel(page).getByRole('button', { name: /^Date range/ }).click();
+    await page.getByRole('dialog', { name: 'Date range' }).getByRole('radio', { name: '7 days' }).click();
+    await expect(rows(page)).toHaveCount(6);
+    await expect(figures(page).locator('p')).toHaveText(['6 runs', '$4.22 spent', '$0.70 a run', '39 min run time'], { useInnerText: true });
+    expect(param(page, 'range')).toBe('7d');
+    await page.reload();
+    await expect(rows(page)).toHaveCount(6);
+    await expect(panel(page).getByRole('button', { name: 'Date range, 7 days' })).toBeVisible();
+  });
+
+  test('feature 4, QA 2: a custom range of two days holds their runs, and the address keeps its days', async ({ page }) => {
+    await onEighthOfDecember(page);
+    await open(page, RUNS, WIDE, 'dark');
+    await panel(page).getByRole('button', { name: /^Date range/ }).click();
+    const popover = page.getByRole('dialog', { name: 'Date range' });
+    await popover.getByRole('radio', { name: 'Custom' }).click();
+    await popover.getByLabel('From').fill('2026-11-28');
+    await popover.getByLabel('To').fill('2026-11-30');
+    await popover.getByRole('button', { name: 'Apply' }).click();
+    await expect(rows(page)).toHaveCount(2);
+    await expect(panel(page).getByRole('button', { name: 'Date range, 28 Nov to 30 Nov 2026' })).toBeVisible();
+    expect([param(page, 'from'), param(page, 'to')]).toEqual(['2026-11-28', '2026-11-30']);
+  });
+
+  test('feature 4, QA 3: the popover closes by Escape, a press outside and Close, and focus returns to its key', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light');
+    const key = panel(page).getByRole('button', { name: /^Date range/ });
+    const popover = page.getByRole('dialog', { name: 'Date range' });
+    await key.click();
+    await page.keyboard.press('Escape');
+    await expect(popover).toHaveCount(0);
+    await expect(key).toBeFocused();
+    await key.click();
+    await page.mouse.click(5, 300);
+    await expect(popover).toHaveCount(0);
+    await expect(key).toBeFocused();
+    await key.click();
+    await popover.getByRole('button', { name: 'Close' }).click();
+    await expect(popover).toHaveCount(0);
+    await expect(key).toBeFocused();
+  });
+
+  test('feature 4, QA 4 and 5: a range with no run says so, Show all runs returns them, and the sheet lists eight presets 48 px tall', async ({ page }) => {
+    await onEighthOfDecember(page);
+    for (const width of [390, 320]) {
+      await open(page, RUNS, { width, height: 800 }, width === 390 ? 'light' : 'dark', '');
+      await panel(page).getByRole('button', { name: /^Filters/ }).click();
+      const sheet = page.getByRole('dialog', { name: 'Filters' });
+      const presets = sheet.getByRole('radiogroup', { name: 'Date range' }).getByRole('radio');
+      await expect(presets).toHaveCount(8);
+      for (const height of await presets.evaluateAll(lines => lines.map(line => line.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(48);
+      await presets.filter({ hasText: 'Today' }).click();
+      await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+      await expect(panel(page).getByText('No run was made in this range.')).toBeVisible();
+      await panel(page).getByRole('button', { name: 'Show all runs' }).click();
+      await expect(rows(page)).toHaveCount(16);
+    }
+  });
+});
+
+test.describe('search and the scenario filter', () => {
+  test('feature 5, QA 1 to 3: a search narrows the list, a search with no match says so, and a scenario narrows it', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light');
+    const search = panel(page).getByRole('searchbox', { name: /^Search runs/ });
+    await search.fill('lunar');
+    await expect(rows(page)).toHaveCount(2);
+    for (const name of await rows(page).locator('td:first-child').allInnerTexts()) expect(name).toBe('Lunar Outpost');
+    expect(param(page, 'q')).toBe('lunar');
+    await search.fill('voss 2025');
+    await expect(panel(page).getByText('No run matches “voss 2025”.')).toBeVisible();
+    await panel(page).getByRole('button', { name: 'Clear search' }).click();
+    await expect(rows(page)).toHaveCount(16);
+    const scenario = panel(page).getByRole('button', { name: /^All scenarios/ });
+    await scenario.click();
+    await page.getByRole('listbox', { name: 'Scenario' }).getByRole('option', { name: /^Mars Genesis, \d+$/ }).click();
+    await expect(panel(page).getByRole('button', { name: /^Mars Genesis/ })).toBeVisible();
+    for (const name of await rows(page).locator('td:first-child').allInnerTexts()) expect(name).toBe('Mars Genesis');
+  });
+
+  test('feature 5, QA 4 and 6: an old link\'s kind shows with Remove, and Cmd K puts focus in the search', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'dark', '&mode=turn-loop');
+    await expect(panel(page).getByText('Kind: turn-loop')).toBeVisible();
+    await page.locator('body').press('Meta+k');
+    await expect(panel(page).getByRole('searchbox', { name: /^Search runs/ })).toBeFocused();
+    await panel(page).getByRole('button', { name: 'Remove' }).click();
+    await expect(panel(page).getByText('Kind: turn-loop')).toHaveCount(0);
+    expect(param(page, 'mode')).toBeNull();
+  });
+
+  test('feature 5, QA 5: the control row is one row from 320 to 768 px, every control 44 px tall', async ({ page }) => {
+    for (const width of [320, 360, 390, 430, 480, 768]) {
+      await open(page, RUNS, { width, height: 800 }, width % 2 ? 'dark' : 'light');
+      const controls = panel(page).locator('[class*="row"] > *').filter({ has: page.locator('input, button') });
+      await expect(panel(page).getByRole('searchbox', { name: /^Search runs/ })).toBeVisible();
+      const boxes = await panel(page).getByRole('searchbox', { name: /^Search runs/ }).evaluate(field => {
+        const row = field.closest('[class*="row"]')!;
+        return Array.from(row.querySelectorAll('input, button')).filter(el => (el as HTMLElement).offsetParent !== null)
+          .map(el => { const b = el.getBoundingClientRect(); return { top: Math.round(b.top), height: Math.round(b.height), font: parseFloat(getComputedStyle(el).fontSize) }; });
+      });
+      void controls;
+      expect(new Set(boxes.map(box => box.top)).size, `${width} px: one row`).toBe(1);
+      for (const box of boxes) {
+        expect(box.height, `${width} px`).toBeGreaterThanOrEqual(44);
+        expect(box.font, `${width} px`).toBeGreaterThanOrEqual(15);
+      }
+    }
+  });
+});
+
+test.describe('the pager', () => {
+  test('feature 6, QA 1, 2 and 5: Next, a jump and the back key move the list, the address and the page line together', async ({ page }) => {
+    await open(page, MANY, { width: 1280, height: 800 }, 'light');
+    await expect(pager(page).getByText('Page 1 of 52')).toBeVisible();
+    await pager(page).getByRole('button', { name: 'Next page' }).click();
+    await expect(pager(page).getByText('Page 2 of 52')).toBeVisible();
+    expect(param(page, 'page')).toBe('2');
+    await expect(rows(page).first()).toHaveAttribute('data-run-key', 'many-25');
+    await pager(page).getByRole('textbox', { name: 'Page number' }).fill('7');
+    await pager(page).getByRole('textbox', { name: 'Page number' }).press('Enter');
+    await expect(pager(page).getByText('Page 7 of 52')).toBeVisible();
+    await expect(rows(page).first()).toHaveAttribute('data-run-key', 'many-145');
+    await expect(rows(page).last()).toHaveAttribute('data-run-key', 'many-168');
+    await expect(pager(page).getByRole('button', { name: 'Page 7' })).toHaveAttribute('aria-current', 'page');
+    expect(param(page, 'page')).toBe('7');
+    await page.reload();
+    await expect(pager(page).getByText('Page 7 of 52')).toBeVisible();
+    await page.goBack();
+    await expect(pager(page).getByText('Page 2 of 52')).toBeVisible();
+    expect(param(page, 'page')).toBe('2');
+    await expect(rows(page).first()).toHaveAttribute('data-run-key', 'many-25');
+  });
+
+  test('feature 6, QA 3 and 4: a page past the last goes to the last, and a word to the first, each said', async ({ page }) => {
+    await open(page, MANY, PHONE, 'light');
+    await pager(page).getByRole('textbox', { name: 'Page number' }).fill('99');
+    await pager(page).getByRole('button', { name: 'Go' }).click();
+    await expect(pager(page).getByText('There are 52 pages. Showing page 52.')).toBeVisible();
+    await expect(pager(page).getByText('52 of 52')).toBeVisible();
+    await page.setViewportSize({ width: 320, height: 800 });
+    await pager(page).getByRole('textbox', { name: 'Page number' }).fill('abc');
+    await pager(page).getByRole('button', { name: 'Go' }).click();
+    await expect(pager(page).getByText('Showing page 1.')).toBeVisible();
+    await expect(pager(page).getByText('1 of 52')).toBeVisible();
+  });
+
+  test('feature 6, QA 6 and 7: the pager is one row with Previous and Next at every width, numbers from desktop; one page draws none', async ({ page }) => {
+    for (const width of [320, 390, 1280]) {
+      await open(page, MANY, { width, height: 800 }, width === 390 ? 'dark' : 'light');
+      await expect(pager(page)).toBeVisible();
+      const tops = await pager(page).locator('button, input').evaluateAll(els => els.map(el => Math.round(el.getBoundingClientRect().top)));
+      expect(new Set(tops).size, `${width} px: one row`).toBe(1);
+      await expect(pager(page).getByRole('button', { name: /^Previous page/ })).toBeVisible();
+      await expect(pager(page).getByRole('button', { name: /^Next page/ })).toBeVisible();
+      await expect(pager(page).getByRole('button', { name: 'Page 1' })).toHaveCount(width < 600 ? 0 : 1);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, `${width} px`).toBeLessThanOrEqual(0);
+    }
+    await open(page, RUNS, WIDE, 'light');
+    await expect(rows(page)).toHaveCount(16);
+    await expect(pager(page)).toHaveCount(0);
+  });
+});
+
+test.describe('issue 510, checks 2 and 3', () => {
+  for (const look of ['light', 'dark'] as const) {
+    for (const size of [WIDE, PHONE]) {
+      test(`check 2: the figures are one line at 22 px or less and the table starts in the first 30 per cent, ${size.width} px, ${look}`, async ({ page }) => {
+        await open(page, RUNS, size, look);
+        await expect(rows(page).first()).toBeVisible();
+        const tab = (await panel(page).boundingBox())!;
+        const first = (await rows(page).first().boundingBox())!;
+        expect(first.y - tab.y, 'the first row is within the first 30 per cent of the tab').toBeLessThanOrEqual(tab.height * 0.3);
+        const cells = await figures(page).locator('p').evaluateAll(ps => ps.map(p => ({
+          top: Math.round(p.getBoundingClientRect().top),
+          largest: Math.max(...Array.from(p.querySelectorAll('span')).filter(s => s.getClientRects().length > 0).map(s => parseFloat(getComputedStyle(s).fontSize))),
+        })));
+        expect(new Set(cells.map(cell => cell.top)).size).toBe(1);
+        for (const cell of cells) expect(cell.largest).toBeLessThanOrEqual(22);
+        await open(page, EXAMPLES, size, look);
+        await expect(exampleTable(page).locator('tbody tr').first()).toBeVisible();
+        await exampleTable(page).locator('tbody tr').first().click();
+        await expect(page.getByTestId('library-run-panel')).toBeVisible();
+      });
+    }
+  }
+
+  test('check 3: a header pressed twice sorts both ways, a preset filters, and the pager moves the list and the address together', async ({ page }) => {
+    await onEighthOfDecember(page);
+    await open(page, RUNS, WIDE, 'light');
+    const turns = runsTable(page).getByRole('columnheader', { name: 'Turns' });
+    await turns.getByRole('button').click();
+    await expect(turns).toHaveAttribute('aria-sort', 'descending');
+    expect(param(page, 'sortBy')).toBe('turns');
+    await turns.getByRole('button').click();
+    await expect(turns).toHaveAttribute('aria-sort', 'ascending');
+    expect(param(page, 'sortOrder')).toBe('asc');
+    await panel(page).getByRole('button', { name: /^Date range/ }).click();
+    await page.getByRole('dialog', { name: 'Date range' }).getByRole('radio', { name: '30 days' }).click();
+    expect(param(page, 'range')).toBe('30d');
+    await expect(rows(page)).toHaveCount(16);
+    await open(page, MANY, WIDE, 'light');
+    await pager(page).getByRole('button', { name: 'Page 52' }).click();
+    expect(param(page, 'page')).toBe('52');
+    await expect(rows(page).last()).toHaveAttribute('data-run-key', 'many-1248');
+    await pager(page).getByRole('button', { name: 'Previous page' }).click();
+    expect(param(page, 'page')).toBe('51');
+    await pager(page).getByRole('textbox', { name: 'Page number' }).fill('3');
+    await pager(page).getByRole('button', { name: 'Go' }).click();
+    expect(param(page, 'page')).toBe('3');
+    await expect(rows(page).first()).toHaveAttribute('data-run-key', 'many-49');
   });
 });
 

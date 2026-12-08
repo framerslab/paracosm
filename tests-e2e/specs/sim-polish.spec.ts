@@ -236,10 +236,12 @@ for (const width of [390, 1440]) {
 
       test('Library overlays dismiss three ways and return focus', async ({ page }) => {
         test.skip(!!phase);
-        // The gallery's cards carry an Open key (the table's rows open by a press).
-        await page.goto(library + '/sim?tab=library&view=gallery');
-        const filter = page.getByRole('button', { name: '+ Filter', exact: true });
-        await dismissEachWay(page, filter, page.getByRole('dialog', { name: 'Add filter' }), 'Close');
+        // The date range's popover, and on a phone the Filters sheet.
+        await page.goto(library + '/sim?tab=library');
+        const filter = width < 600
+          ? page.getByRole('button', { name: /^Filters/ })
+          : page.getByRole('button', { name: /^Date range/ });
+        await dismissEachWay(page, filter, page.getByRole('dialog', { name: width < 600 ? 'Filters' : 'Date range' }), 'Close');
         // A run opens in a panel beside the list, not an overlay: Escape and
         // its Close key close it, and a press outside leaves it open.
         const row = page.locator('#tabpanel-library tbody tr[data-run-card]').first();
@@ -383,7 +385,7 @@ for (const width of [390, 1440]) {
       test('controls pressed outside How it works keep the focus', async ({ page }) => {
         test.skip(!!phase || width !== 1440 || look === 'dark');
         await page.goto(library + '/sim?tab=library&view=table');
-        const field = page.getByRole('textbox', { name: 'Search runs' });
+        const field = page.getByRole('searchbox', { name: /^Search runs/ });
         const table = page.getByRole('region', { name: 'Runs table' });
         await expect(table).toBeVisible();
         const more = page.getByRole('navigation', { name: 'Sections' }).getByRole('button')
@@ -393,8 +395,9 @@ for (const width of [390, 1440]) {
         const card = page.getByTestId('how-it-works-card');
 
         // Both targets extend left of the card. Press there, including on a
-        // table header whose focusable ancestor is the scrolling region.
-        for (const [target, focus] of [[table.getByRole('columnheader', { name: 'Scenario' }), table], [field, field]]) {
+        // table header, whose sort key takes the focus.
+        const header = table.getByRole('button', { name: 'Scenario' });
+        for (const [target, focus] of [[header, header], [field, field]]) {
           await more.click();
           await menuItem.click();
           await expect(card).toBeVisible();
@@ -409,8 +412,9 @@ for (const width of [390, 1440]) {
       test('the filter popover lets Tab move on to the library', async ({ page }) => {
         test.skip(!!phase || look === 'dark');
         await page.goto(library + '/sim?tab=library');
-        await page.getByRole('button', { name: '+ Filter', exact: true }).click();
-        const popover = page.getByRole('dialog', { name: 'Add filter' });
+        test.skip(width < 600, 'A phone has the Filters sheet, which holds focus.');
+        await page.getByRole('button', { name: /^Date range/ }).click();
+        const popover = page.getByRole('dialog', { name: 'Date range' });
         await expect(popover).toBeVisible();
         // Not modal: Tab from its last option leaves it instead of wrapping to Close.
         await popover.getByRole('button').last().focus();

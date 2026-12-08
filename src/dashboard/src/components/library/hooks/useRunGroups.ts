@@ -6,7 +6,8 @@
  */
 import * as React from 'react';
 import type { RunGroupRow } from '../../../../../server/services/run-groups.js';
-import type { RunsListFilters } from './useRunsList.js';
+import { pageOf, type RunsListFilters } from './useRunsList.js';
+import { rangeInstants } from '../dateRange.js';
 
 /** The grouped list's answer, as the server gives it. */
 export interface RunGroupsAnswer {
@@ -15,17 +16,27 @@ export interface RunGroupsAnswer {
   hasMore: boolean;
   page: number;
   pageCount: number;
+  /** The order the rows are in: a column the list does not sort by reads as the date. */
+  sortBy?: string;
+  sortOrder?: string;
 }
 
-/** The query a set of filters asks the grouped list with. */
-export function runGroupsQuery(filters: RunsListFilters): string {
+/** The query a set of filters asks the grouped list with: the range as two instants the browser computes. */
+export function runGroupsQuery(filters: RunsListFilters, now = new Date()): string {
   const p = new URLSearchParams({ group: 'run' });
   if (filters.q) p.set('q', filters.q);
   if (filters.mode) p.set('mode', filters.mode);
   if (filters.scenarioId) p.set('scenario', filters.scenarioId);
   if (filters.actorConfigHash) p.set('leader', filters.actorConfigHash);
+  if (filters.sortBy) p.set('sortBy', filters.sortBy);
+  if (filters.sortOrder) p.set('sortOrder', filters.sortOrder);
+  if (filters.range) {
+    const { createdFrom, createdBefore } = rangeInstants(filters.range, now);
+    if (createdFrom) p.set('createdFrom', createdFrom);
+    if (createdBefore) p.set('createdBefore', createdBefore);
+  }
   p.set('limit', String(filters.limit ?? 24));
-  if (filters.offset) p.set('offset', String(filters.offset));
+  p.set('page', String(pageOf(filters)));
   return p.toString();
 }
 

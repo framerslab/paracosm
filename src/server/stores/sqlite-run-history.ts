@@ -743,6 +743,16 @@ export function createSqliteRunHistoryStore(options: SqliteRunHistoryStoreOption
       return out;
     },
 
+    async scenarioCounts(scope?: RunScope): Promise<Array<{ scenarioId: string; runs: number }>> {
+      const adapter = await getAdapter();
+      const { where, params } = buildWhere({ scope });
+      const rows = await adapter.all<{ scenario_id: string; runs: number }>(
+        `SELECT scenario_id, COUNT(DISTINCT ${RUN_KEY_SQL}) AS runs FROM runs ${where} GROUP BY scenario_id ORDER BY runs DESC, scenario_id ASC`,
+        params,
+      );
+      return rows.map(row => ({ scenarioId: row.scenario_id, runs: Number(row.runs) }));
+    },
+
     async recordWinner(runKey: string, winner: string): Promise<void> {
       const adapter = await getAdapter();
       await adapter.run(`UPDATE runs SET winner = ? WHERE run_key = ?`, [winner, runKey]);

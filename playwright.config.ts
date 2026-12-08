@@ -181,8 +181,9 @@ export default defineConfig({
         },
         // The same server with a Library to read, for the runs table spec:
         // sixteen runs of a visitor (3492), a first visit with one pinned
-        // example run (3493), and a first visit with no example (3494).
-        ...([['3492', 'runs'], ['3493', 'examples'], ['3494', 'empty']] as const).map(([port, fixture]) => ({
+        // example run (3493), a first visit with no example (3494), and
+        // 1,248 runs (3495).
+        ...([['3492', 'runs'], ['3493', 'examples'], ['3494', 'empty'], ['3495', 'many']] as const).map(([port, fixture]) => ({
           command: `PORT=${port} LIBRARY_FIXTURE=${fixture} npx tsx tests-e2e/support/library-runs-server.ts`,
           url: `http://127.0.0.1:${port}/health`,
           timeout: 180_000,

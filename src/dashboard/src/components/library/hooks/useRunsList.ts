@@ -1,10 +1,16 @@
 /**
- * Fetch + URL-param state for the Library tab's run list.
- * Filters live in the URL; component state is hydrated from window.location
- * on mount and written back on every change.
+ * The Library's list state, kept in the address, and the leader records it
+ * lists for the gallery.
+ *
+ * The address names: `q` (search), `scenario`, `sortBy` and `sortOrder`,
+ * `range` (a preset) or `from` and `to` (a custom range of local days),
+ * and `page`. An old link's `offset` is read once and rewritten as `page`;
+ * its `mode` and `leader` still filter, and the screen shows them.
  */
 import * as React from 'react';
 import type { RunRecord } from '../../../../../server/services/run-record.js';
+import { RUN_SORT_KEYS, type RunSortKey, type RunSortOrder } from '../../../../../server/services/run-groups.js';
+import { rangeFromParams, rangeToParams, type DateRange } from '../dateRange.js';
 
 export interface RunsListFilters {
   q?: string;
@@ -13,44 +19,88 @@ export interface RunsListFilters {
   actorConfigHash?: string;
   limit?: number;
   offset?: number;
+  sortBy?: RunSortKey;
+  sortOrder?: RunSortOrder;
+  range?: DateRange;
 }
 
-const DEFAULT_LIMIT = 24;
+/** Runs a page. */
+export const PAGE_SIZE = 24;
 
-function readFiltersFromUrl(): RunsListFilters {
+/** The page a set of filters shows, from 1. */
+export function pageOf(f: RunsListFilters): number {
+  return Math.floor((f.offset ?? 0) / (f.limit ?? PAGE_SIZE)) + 1;
+}
+
+function readFiltersFromUrl(): { filters: RunsListFilters; corrected: boolean } {
   const p = new URLSearchParams(window.location.search);
   const modeRaw = p.get('mode');
   const mode = (modeRaw === 'turn-loop' || modeRaw === 'batch-trajectory' || modeRaw === 'batch-point')
     ? modeRaw
     : undefined;
+  const limit = Math.min(500, Number(p.get('limit')) || PAGE_SIZE);
+  const pageRaw = Number(p.get('page'));
+  const offset = Number.isSafeInteger(pageRaw) && pageRaw >= 1 ? (pageRaw - 1) * limit : Math.max(0, Number(p.get('offset')) || 0);
+  const sortRaw = p.get('sortBy');
+  const sortBy = sortRaw === null ? undefined : (RUN_SORT_KEYS as readonly string[]).includes(sortRaw) ? sortRaw as RunSortKey : 'date';
+  const orderRaw = p.get('sortOrder');
+  const sortOrder = sortBy === undefined && orderRaw === null ? undefined : orderRaw === 'asc' && sortRaw === sortBy ? 'asc' : 'desc';
+  const range = rangeFromParams(p);
   return {
-    q: p.get('q') ?? undefined,
-    mode,
-    scenarioId: p.get('scenario') ?? undefined,
-    actorConfigHash: p.get('leader') ?? undefined,
-    limit: Number(p.get('limit')) || DEFAULT_LIMIT,
-    offset: Number(p.get('offset')) || 0,
+    filters: {
+      q: p.get('q') || undefined,
+      mode,
+      scenarioId: p.get('scenario') || undefined,
+      actorConfigHash: p.get('leader') || undefined,
+      limit,
+      offset,
+      sortBy,
+      sortOrder,
+      range: range.kind === 'preset' && range.preset === 'all' ? undefined : range,
+    },
+    // An old offset, or a column the list does not sort by, is written back in the address's own names.
+    corrected: p.has('offset') || (sortRaw !== null && sortRaw !== sortBy) || p.has('limit'),
   };
 }
 
-/** The query parameters the Library keeps its filters in ({@link buildQueryString}). */
-const LIBRARY_FILTER_PARAMS = ['q', 'mode', 'scenario', 'leader', 'limit', 'offset'] as const;
+/** The query parameters the Library keeps its list in. */
+const LIBRARY_FILTER_PARAMS = ['q', 'mode', 'scenario', 'leader', 'limit', 'offset', 'page', 'sortBy', 'sortOrder', 'range', 'from', 'to'] as const;
 
+/** Writes the list's state into the address, keeping every other parameter. */
+function writeFilters(f: RunsListFilters): void {
+  const url = new URL(window.location.href);
+  for (const key of LIBRARY_FILTER_PARAMS) url.searchParams.delete(key);
+  if (f.q) url.searchParams.set('q', f.q);
+  if (f.mode) url.searchParams.set('mode', f.mode);
+  if (f.scenarioId) url.searchParams.set('scenario', f.scenarioId);
+  if (f.actorConfigHash) url.searchParams.set('leader', f.actorConfigHash);
+  if (f.sortBy) {
+    url.searchParams.set('sortBy', f.sortBy);
+    url.searchParams.set('sortOrder', f.sortOrder ?? 'desc');
+  }
+  if (f.range) rangeToParams(f.range, url.searchParams);
+  const page = pageOf(f);
+  if (page > 1) url.searchParams.set('page', String(page));
+  window.history.replaceState({}, '', url.toString());
+}
+
+/** The leader-record query of the gallery. */
 function buildQueryString(f: RunsListFilters): string {
   const p = new URLSearchParams();
   if (f.q) p.set('q', f.q);
   if (f.mode) p.set('mode', f.mode);
   if (f.scenarioId) p.set('scenario', f.scenarioId);
   if (f.actorConfigHash) p.set('leader', f.actorConfigHash);
-  if (f.limit !== undefined) p.set('limit', String(f.limit));
-  if (f.offset !== undefined) p.set('offset', String(f.offset));
+  p.set('limit', String(f.limit ?? PAGE_SIZE));
+  p.set('offset', String(f.offset ?? 0));
   return p.toString();
 }
 
 /**
  * The Library's filters, kept in the address, and the leader records they
  * list. `enabled` false (the table, which lists runs through
- * useRunGroups) reads no leader record.
+ * useRunGroups) reads no leader record. The back key and a reload restore
+ * the list from the address.
  */
 export function useRunsList(enabled = true): {
   filters: RunsListFilters;
@@ -64,7 +114,7 @@ export function useRunsList(enabled = true): {
   /** Changes with each refetch, so a list read elsewhere can follow it. */
   version: number;
 } {
-  const [filters, setFiltersState] = React.useState<RunsListFilters>(readFiltersFromUrl);
+  const [filters, setFiltersState] = React.useState<RunsListFilters>(() => readFiltersFromUrl().filters);
   const [runs, setRuns] = React.useState<RunRecord[]>([]);
   const [total, setTotal] = React.useState(0);
   const [hasMore, setHasMore] = React.useState(false);
@@ -73,6 +123,19 @@ export function useRunsList(enabled = true): {
   const [loading, setLoading] = React.useState(() => enabled && typeof fetch !== 'undefined');
   const [error, setError] = React.useState<string | null>(null);
   const [version, setVersion] = React.useState(0);
+
+  // An old link's names are written once in the address's own.
+  React.useEffect(() => {
+    const read = readFiltersFromUrl();
+    if (read.corrected) writeFilters(read.filters);
+  }, []);
+
+  // The back key restores the list the address names.
+  React.useEffect(() => {
+    const onPop = () => setFiltersState(readFiltersFromUrl().filters);
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
 
   React.useEffect(() => {
     if (!enabled || typeof fetch === 'undefined') {
@@ -99,18 +162,22 @@ export function useRunsList(enabled = true): {
     return () => ctrl.abort();
   }, [filters, version, enabled]);
 
-  // Only the Library's filter parameters change; every other parameter
-  // (the replay, the tab, the open run, the view) stays in the address, so
-  // a refresh reopens the same page.
   const refetch = React.useCallback(() => setVersion(v => v + 1), []);
 
+  /**
+   * A new list state: written in the address as a new entry, so the back
+   * key returns to the list before it. Every other parameter (the replay,
+   * the tab, the open run, the view) stays.
+   */
   const setFilters = React.useCallback((next: RunsListFilters) => {
     setFiltersState(next);
-    const qs = buildQueryString({ ...next, limit: next.limit ?? DEFAULT_LIMIT, offset: next.offset ?? 0 });
-    const url = new URL(window.location.href);
-    for (const key of LIBRARY_FILTER_PARAMS) url.searchParams.delete(key);
-    new URLSearchParams(qs).forEach((value, key) => url.searchParams.append(key, value));
-    window.history.replaceState({}, '', url.toString());
+    const before = window.location.href;
+    writeFilters(next);
+    const after = window.location.href;
+    if (after !== before) {
+      window.history.replaceState({}, '', before);
+      window.history.pushState({}, '', after);
+    }
   }, []);
 
   return {

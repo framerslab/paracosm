@@ -115,6 +115,8 @@ export interface RunHistoryStore {
    * and which runs kept in a browser the list already has a row for.
    */
   recordedFor?(query: { sessionIds?: readonly string[]; runKeys?: readonly string[] }, scope?: RunScope): Promise<{ sessionIds: Set<string>; runKeys: Set<string> }>;
+  /** Every scenario the scope's runs were made in, with how many runs (run keys) each holds, most first. */
+  scenarioCounts?(scope?: RunScope): Promise<Array<{ scenarioId: string; runs: number }>>;
   recordReplayResult?(runId: string, matches: boolean): Promise<void>;
   /**
    * Backfill the session-store id onto a set of already-inserted runs.
@@ -147,6 +149,7 @@ export function createNoopRunHistoryStore(): RunHistoryStore {
     async listRunGroups() { return []; },
     async countRunGroups() { return 0; },
     async recordWinner() {},
+    async scenarioCounts() { return []; },
     async recordedFor() { return { sessionIds: new Set<string>(), runKeys: new Set<string>() }; },
     async recordReplayResult() {},
     async linkSessionId() {},

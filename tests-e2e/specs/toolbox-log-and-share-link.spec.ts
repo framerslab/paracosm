@@ -631,7 +631,7 @@ test.describe('the other copy keys and the Library\'s address', () => {
     await expect(page.getByRole('status').filter({ hasText: /^REPLAYING/i })).toBeVisible();
     await expect(runCard(page)).toBeVisible();
 
-    await page.getByRole('textbox', { name: 'Search runs' }).fill('mars');
+    await page.getByRole('searchbox', { name: /^Search runs/ }).fill('mars');
     await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe('mars');
     const params = new URL(page.url()).searchParams;
     expect(params.get('replay')).toBe(id);
@@ -639,7 +639,7 @@ test.describe('the other copy keys and the Library\'s address', () => {
 
     await page.reload();
     await expect(page.getByRole('status').filter({ hasText: /^REPLAYING/i })).toBeVisible();
-    await expect(page.getByRole('textbox', { name: 'Search runs' })).toHaveValue('mars');
+    await expect(page.getByRole('searchbox', { name: /^Search runs/ })).toHaveValue('mars');
     await expect(runCard(page)).toBeVisible();
   });
 });

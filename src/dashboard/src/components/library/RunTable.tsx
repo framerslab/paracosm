@@ -16,6 +16,7 @@ import { PlaceholderFrame, PlaceholderLine, useLoadingPhase, useReveal } from '.
 import { AiWritten } from '../shared/AiWritten.js';
 import { Trajectory } from './Trajectory.js';
 import { costWords, dateWords, leadersWords, outcomeWords, rowName, turnsWords, type LibraryRow } from './libraryRows.js';
+import type { RunSortKey, RunSortOrder } from '../../../../server/services/run-groups.js';
 
 export interface RunTableProps {
   rows: LibraryRow[];
@@ -33,16 +34,34 @@ export interface RunTableProps {
   compact?: boolean;
   /** The region's name. */
   label?: string;
+  /** The list's order: its column's header shows the arrow. */
+  sort?: { by: RunSortKey; order: RunSortOrder };
+  /** Sorts by a column: descending on the first press, ascending on the next. Absent: plain headers. */
+  onSort?: (by: RunSortKey) => void;
 }
 
 /** The six columns, in their order. */
 const COLUMNS = ['Scenario', 'Leaders', 'Turns', 'Date', 'Cost', 'Outcome'] as const;
 
-function TableHead() {
+function TableHead({ sort, onSort }: { sort?: RunTableProps['sort']; onSort?: RunTableProps['onSort'] }) {
   return (
     <thead>
       <tr>
-        {COLUMNS.map(column => <th key={column} scope="col" className={styles[`col${column}`]}>{column}</th>)}
+        {COLUMNS.map(column => {
+          const by = column.toLowerCase() as RunSortKey;
+          const sorted = sort?.by === by ? sort.order : null;
+          return (
+            <th key={column} scope="col" className={styles[`col${column}`]}
+              aria-sort={sorted === 'desc' ? 'descending' : sorted === 'asc' ? 'ascending' : onSort ? 'none' : undefined}>
+              {onSort ? (
+                <button type="button" className={styles.sortKey} data-sorted={sorted ?? undefined} onClick={() => onSort(by)}>
+                  {column}
+                  {sorted && <span className={styles.arrow} aria-hidden="true">{sorted === 'desc' ? '↓' : '↑'}</span>}
+                </button>
+              ) : column}
+            </th>
+          );
+        })}
       </tr>
     </thead>
   );
@@ -129,7 +148,7 @@ const PLACEHOLDER_CELLS: Array<[column: typeof COLUMNS[number], width: string]> 
 
 /** The Library's table of runs, or while its first rows load, the header over six outlined rows. */
 export function RunTable(props: RunTableProps): JSX.Element {
-  const { rows, onOpen, openKey = null, loading = false, restart = 0, caption, compact = false, label = 'Runs table' } = props;
+  const { rows, onOpen, openKey = null, loading = false, restart = 0, caption, compact = false, label = 'Runs table', sort, onSort } = props;
   const waiting = loading && rows.length === 0;
   const phase = useLoadingPhase(waiting, { key: 'tab:LibraryTab', reveal: 'library-runs', stallMs: 0, restart });
   const reveal = useReveal('library-runs', !waiting);
@@ -137,7 +156,7 @@ export function RunTable(props: RunTableProps): JSX.Element {
     return (
       <PlaceholderFrame phase={phase} className={styles.wrapper} data-compact={compact ? 'true' : undefined} data-testid="library-table-placeholder">
         <table className={styles.table}>
-          <TableHead />
+          <TableHead sort={sort} onSort={onSort} />
           <tbody>
             {Array.from({ length: 6 }, (_, index) => (
               <tr key={index} className={`${styles.row} ${styles.placeholderRow}`} data-placeholder-box={`run-row-${index + 1}`}>
@@ -156,7 +175,7 @@ export function RunTable(props: RunTableProps): JSX.Element {
       role="region" aria-label={label} tabIndex={0}>
       <table className={styles.table}>
         <caption className={styles.caption}>{caption}</caption>
-        <TableHead />
+        <TableHead sort={sort} onSort={onSort} />
         <tbody>
           {rows.map(row => <Row key={row.key} row={row} open={row.key === openKey} onOpen={onOpen} />)}
         </tbody>

@@ -100,21 +100,20 @@ test.describe('Library replay @library', () => {
     await page.goto('/sim?tab=library&view=gallery');
     await expect(figures(page)).toContainText('3 runs');
 
-    // Hold the server's answer for the new filter set.
+    // Hold the server's answer for the new filter set: a search no run matches.
     let release = (): void => {};
     const held = new Promise<void>(resolve => { release = resolve; });
     await page.route(
-      url => url.pathname === '/api/v1/runs/aggregate' && url.searchParams.get('mode') === 'batch-point',
+      url => url.pathname === '/api/v1/runs/aggregate' && url.searchParams.get('q') === 'no-such-run',
       async route => { await held; await route.continue(); },
     );
-    await page.getByRole('button', { name: '+ Filter' }).click();
-    await page.getByRole('dialog', { name: 'Add filter' }).getByRole('button', { name: 'batch-point' }).click();
-    await expect(page.getByRole('button', { name: 'Remove mode: batch-point' })).toBeVisible();
+    await page.getByRole('searchbox', { name: /^Search runs/ }).fill('no-such-run');
+    await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe('no-such-run');
     // The figures shown stay until the new set's arrive.
     await expect(figures(page)).toContainText('3 runs');
 
     release();
-    // The stored runs are turn-loop runs: no figure reads 0.
+    // No run matches: no figure reads 0.
     await expect(figures(page)).toHaveCount(0);
     for (const zero of ['0 runs', '$0.00']) await expect(page.getByText(zero)).toHaveCount(0);
   });
