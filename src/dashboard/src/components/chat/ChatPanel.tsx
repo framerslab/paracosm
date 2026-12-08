@@ -16,7 +16,7 @@
  * 3, 5 and 10; DECISIONS.md, "Build rules for the look").
  */
 import {
-  useEffect, useId, useMemo, useRef, useState,
+  useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
   type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent,
 } from 'react';
 import { AiWritten } from '../shared/AiWritten';
@@ -28,6 +28,8 @@ import { createDashboardTabHref, createWatchPlaceHref, createWatchTurnHref } fro
 import { useMediaQuery } from '../viz/grid/useMediaQuery';
 import { ColonyMap, MAP_RING_LIMIT } from './ColonyMap';
 import { PersonTurns } from './PersonTurns';
+import { AnswerEvents } from './AnswerEvents';
+import { copyHead, readSources, type AnswerSource } from './answerEvents';
 import {
   buildChatColony, departmentsOf, findPeople, livedLine, runSpan, startersOf, turnTag,
   type ChatColony, type ChatPerson, type ChatStarter,
@@ -42,6 +44,11 @@ interface ChatMessage {
   text: string;
   /** The model the server names for an answer. */
   model?: string;
+  /** The records the model was given for an answer, each marked named or not; null where the server sent none. */
+  sources?: AnswerSource[] | null;
+  /** How long an answer took, in seconds, and the tokens it used, as the server reports them. */
+  seconds?: number;
+  tokens?: number;
 }
 
 /** What stands in a conversation after a question that got no answer. */
@@ -419,13 +426,22 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
       const data = await response.json().catch(() => ({})) as {
         reply?: unknown; code?: unknown; aiAuthorship?: { model?: unknown };
         usage?: { totalTokens?: number; costUSD?: number }; limit?: number; resetAt?: number;
+        sources?: unknown; seconds?: unknown;
       };
       const figures = readAllowance(data);
       if (figures) setAllowance(figures);
       if (response.ok && typeof data.reply === 'string' && data.reply) {
         const reply = data.reply;
         const model = typeof data.aiAuthorship?.model === 'string' ? data.aiAuthorship.model : undefined;
-        setThreads(previous => new Map(previous).set(key, [...(previous.get(key) ?? []), { role: 'person', text: reply, model }]));
+        const answered: ChatMessage = {
+          role: 'person',
+          text: reply,
+          model,
+          sources: readSources(data.sources),
+          ...(typeof data.seconds === 'number' ? { seconds: data.seconds } : {}),
+          ...(data.usage?.totalTokens ? { tokens: data.usage.totalTokens } : {}),
+        };
+        setThreads(previous => new Map(previous).set(key, [...(previous.get(key) ?? []), answered]));
         // Bubble the chat turn's token/cost usage up so the footer can
         // add it to the simulation-cost total: the run on screen's alone,
         // never a chat with the example run's people.
@@ -517,6 +533,97 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   const [livedOpen, setLivedOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
 
+  // The events an answer drew on. The latest answer's stand open; any
+  // other answer's open and fold by its own key.
+  const [eventsToggled, setEventsToggled] = useState<Map<string, boolean>>(() => new Map());
+  const lastAnswer = messages.reduce((last, message, index) => (message.role === 'person' ? index : last), -1);
+  const eventsOpen = (index: number) => (selectedKey ? eventsToggled.get(`${selectedKey}#${index}`) : undefined) ?? index === lastAnswer;
+  const toggleEvents = (index: number) => {
+    if (!selectedKey) return;
+    const at = `${selectedKey}#${index}`;
+    setEventsToggled(previous => new Map(previous).set(at, !eventsOpen(index)));
+  };
+  const namedTurns = (index: number) => new Set((messages[index]?.sources ?? []).filter(source => source.named).map(source => source.turn));
+
+  // The answer in view: the lowest one whose row of keys stands in the
+  // messages' window, else the latest. Its turns are lit on the person's
+  // line, and from 1,100 px hairlines run from its row to them, for one
+  // answer at a time.
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [inView, setInView] = useState(-1);
+  const [drawn, setDrawn] = useState(0);
+  const [hairlines, setHairlines] = useState<string[]>([]);
+  const answerInView = inView >= 0 && messages[inView]?.role === 'person' ? inView : lastAnswer;
+  const litTurns = useMemo(
+    () => (answerInView >= 0 ? namedTurns(answerInView) : new Set<number>()),
+    // The set follows the answer in view and what it named.
+    [answerInView, messages],
+  );
+  const litOpen = answerInView >= 0 && eventsOpen(answerInView);
+
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    const body = bodyRef.current;
+    if (!scroller || !body || !selectedKey) return;
+    let frame = 0;
+    const read = () => {
+      frame = 0;
+      const window = scroller.getBoundingClientRect();
+      let seen = -1;
+      for (const row of scroller.querySelectorAll<HTMLElement>('[data-answer-keys]')) {
+        const box = row.getBoundingClientRect();
+        if (box.bottom > window.top && box.top < window.bottom) seen = Number(row.dataset.answerKeys);
+      }
+      setInView(seen);
+      setDrawn(tick => tick + 1);
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(read);
+    };
+    schedule();
+    scroller.addEventListener('scroll', schedule, { passive: true });
+    const spine = body.querySelector('[data-chat-spine]');
+    spine?.addEventListener('scroll', schedule, { passive: true });
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
+    observer?.observe(body);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      scroller.removeEventListener('scroll', schedule);
+      spine?.removeEventListener('scroll', schedule);
+      observer?.disconnect();
+    };
+  }, [selectedKey, messages.length, besideMessages]);
+
+  useLayoutEffect(() => {
+    const body = bodyRef.current;
+    const scroller = scrollerRef.current;
+    if (!body || !scroller || !besideMessages || answerInView < 0) {
+      setHairlines(current => (current.length ? [] : current));
+      return;
+    }
+    const origin = body.getBoundingClientRect();
+    const row = scroller.querySelector<HTMLElement>(`[data-answer-keys="${answerInView}"]`);
+    const spine = body.querySelector<HTMLElement>('[data-chat-spine]');
+    const rowBox = row?.getBoundingClientRect();
+    const window = scroller.getBoundingClientRect();
+    const paths: string[] = [];
+    if (row && rowBox && spine && rowBox.bottom > window.top && rowBox.top < window.bottom) {
+      const spineBox = spine.getBoundingClientRect();
+      const endX = rowBox.left - origin.left - 6;
+      const endY = rowBox.top + rowBox.height / 2 - origin.top;
+      const bendX = spineBox.right - origin.left + 10;
+      for (const tag of spine.querySelectorAll<HTMLElement>('[data-turn-tag]')) {
+        const box = tag.getBoundingClientRect();
+        // A turn scrolled out of the line's own window has no hairline.
+        if (box.bottom < spineBox.top || box.top > spineBox.bottom) continue;
+        const startX = box.right - origin.left + 6;
+        const startY = box.top + box.height / 2 - origin.top;
+        paths.push(`M${startX.toFixed(1)} ${startY.toFixed(1)}H${bendX.toFixed(1)}V${endY.toFixed(1)}H${endX.toFixed(1)}`);
+      }
+    }
+    setHairlines(current => (current.length === paths.length && current.every((path, index) => path === paths[index]) ? current : paths));
+  }, [drawn, answerInView, litTurns, litOpen, besideMessages, messages.length]);
+
   /** The address that opens a turn of the colony on screen on Watch; null where the run cannot be opened there. */
   const watchHref: ((turn: number) => string) | null = !isExample
     ? turn => createWatchTurnHref(createWatchPlaceHref(createDashboardTabHref(window.location.href, 'sim'), colonyIndex), turn)
@@ -534,6 +641,8 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
       watchHref={watchHref}
       onOpenWatch={isExample ? undefined : turn => onOpenWatchTurn(turn, colonyIndex)}
       onChoosePerson={other => choose(other)}
+      lit={litTurns}
+      litOpen={litOpen}
     />
   );
 
@@ -841,9 +950,9 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
               )}
             </header>
 
-            <div className={styles.conversationBody}>
+            <div className={styles.conversationBody} ref={bodyRef}>
             {besideMessages && (
-              <aside className={styles.spineColumn} aria-label={words.livedThrough(selected)}>
+              <aside className={styles.spineColumn} aria-label={words.livedThrough(selected)} data-chat-spine>
                 {personTurns({ turns: true, about: true }, true)}
               </aside>
             )}
@@ -874,6 +983,22 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                   <div key={index} className={styles.answer} data-ai-model={message.model}>
                     <p className={styles.answerName} translate="no">{selected.name}</p>
                     <AiWritten as="p" authored className={styles.answerText}>{message.text}</AiWritten>
+                    <AnswerEvents
+                      person={selected}
+                      question={messages.slice(0, index).reverse().find(earlier => earlier.role === 'user')?.text ?? ''}
+                      answer={message.text}
+                      sources={message.sources ?? null}
+                      model={message.model}
+                      seconds={message.seconds}
+                      tokens={message.tokens}
+                      open={eventsOpen(index)}
+                      onToggle={() => toggleEvents(index)}
+                      turnsHere={!besideMessages}
+                      copyHead={copyHead(selected, state.actors[colony.leader]?.leader?.name || colony.leader, scenarioName)}
+                      watchHref={watchHref}
+                      onOpenWatch={isExample ? undefined : turn => onOpenWatchTurn(turn, colonyIndex)}
+                      rowMark={String(index)}
+                    />
                   </div>
                 )))}
                 {answering && (
@@ -931,6 +1056,11 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
             </div>
             {allowanceLine && <p className={`${styles.quiet} ${styles.allowance}`} role="status">{allowanceLine}</p>}
             </div>
+            {besideMessages && hairlines.length > 0 && (
+              <svg className={styles.hairlines} aria-hidden="true" focusable="false" data-testid="chat-hairlines">
+                {hairlines.map(path => <path key={path} d={path} />)}
+              </svg>
+            )}
             </div>
           </div>
         ) : (

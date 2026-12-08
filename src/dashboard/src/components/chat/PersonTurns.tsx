@@ -35,9 +35,15 @@ interface PersonTurnsProps {
   onOpenWatch?: (turn: number) => void;
   /** Chooses a person of the colony named under Trusts or Distrusts. */
   onChoosePerson: (person: ChatPerson) => void;
+  /** The turns the answer in view drew on: their marks are lit, and they always stand as rows of their own. */
+  lit?: ReadonlySet<number>;
+  /** Whether the lit turns stand open: the answer in view's events are unfolded. */
+  litOpen?: boolean;
 }
 
-export function PersonTurns({ colony, person, settlement, show, aboutAtFoot, watchHref, onOpenWatch, onChoosePerson }: PersonTurnsProps) {
+const NO_TURNS: ReadonlySet<number> = new Set();
+
+export function PersonTurns({ colony, person, settlement, show, aboutAtFoot, watchHref, onOpenWatch, onChoosePerson, lit = NO_TURNS, litOpen = false }: PersonTurnsProps) {
   const id = useId();
   const lived = useMemo(() => livedTurns(colony, person), [colony, person]);
   const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set());
@@ -48,8 +54,9 @@ export function PersonTurns({ colony, person, settlement, show, aboutAtFoot, wat
   const list = useRef<HTMLOListElement>(null);
 
   const rows = useMemo<SpineRow[]>(
-    () => (whole ? lived.map(turn => ({ kind: 'turn', turn })) : spineRows(lived, open, openedGaps)),
-    [lived, whole, open, openedGaps],
+    // A lit turn always stands as a row of its own, so a hairline reaches a turn that is drawn.
+    () => (whole ? lived.map(turn => ({ kind: 'turn', turn })) : spineRows(lived, new Set([...open, ...lit]), openedGaps)),
+    [lived, whole, open, lit, openedGaps],
   );
   const shownTurns = rows.flatMap(row => (row.kind === 'turn' ? [row.turn.turn] : []));
   /** The one turn head the Tab key reaches: the one last moved to, else the first. */
@@ -125,11 +132,12 @@ export function PersonTurns({ colony, person, settlement, show, aboutAtFoot, wat
                 );
               }
               const { turn } = row;
-              const isOpen = open.has(turn.turn);
+              const isLit = lit.has(turn.turn);
+              const isOpen = open.has(turn.turn) || (isLit && litOpen);
               const record = recordLine(colony, turn);
               const quote = person.quotes.find(entry => entry.turn === turn.turn);
               return (
-                <li key={turn.turn} className={styles.spineTurn} data-open={isOpen}>
+                <li key={turn.turn} className={styles.spineTurn} data-open={isOpen} data-lit={isLit || undefined}>
                   <button
                     type="button"
                     id={headId(turn.turn)}
@@ -138,11 +146,12 @@ export function PersonTurns({ colony, person, settlement, show, aboutAtFoot, wat
                     tabIndex={turn.turn === tabStop ? 0 : -1}
                     aria-expanded={isOpen}
                     aria-controls={`${headId(turn.turn)}-record`}
-                    aria-label={words.turnName(turn)}
+                    aria-label={isLit ? `${words.turnName(turn)}, in the last answer` : words.turnName(turn)}
                     onClick={() => toggle(turn.turn)}
                   >
-                    <span className={styles.turnMark} aria-hidden="true" />
-                    <span className={styles.turnTag}>{turnTag(turn)}</span>
+                    <span className={styles.turnMark} data-turn-mark={turn.turn} aria-hidden="true" />
+                    <span className={styles.turnTag} data-turn-tag={isLit ? turn.turn : undefined}>{turnTag(turn)}</span>
+                    {isLit && <span className={styles.quiet}>In the answer in view</span>}
                     <AiWritten className={styles.turnTitle} authored={turn.titleAuthored}>
                       <span translate="no">{turn.title}</span>
                     </AiWritten>
