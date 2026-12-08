@@ -5,9 +5,9 @@
  * the intervention and once as the control arm from the same seed, each
  * arm trimmed to its turns' decisions and the world's measures.
  *
- * The recording is made from real runs of the engine
- * (scripts/record-digital-twin.ts) and kept at
- * assets/digital-twin-recording.json. No figure is typed by hand: a file
+ * The recording is made from real runs of the engine, in CI, and kept at
+ * assets/digital-twin-recording.json; making it waits for a provider key in
+ * CI (DECISIONS.md of the round, "Build notes"). No figure is typed by hand: a file
  * that fails this schema, or two arms that do not share their subject,
  * intervention, leader, seed and turn count, is treated as absent, and the
  * page shows the figure's empty state.
