@@ -13,8 +13,6 @@
  * - Copy link, in a run's Library panel, and "Share viz link" in the run actions menu, show the
  *   link, says whether it was copied, and says who can open it; a refused or
  *   unanswered clipboard says what failed and leaves the link to copy by hand.
- *   The Library card's Share key does the same, also where the page has no
- *   clipboard at all (plain http on a network address).
  * - Changing an Event Log filter keeps the rest of the address, so a refresh
  *   reopens the same replay, tab, sub view and filter. A Library search on a
  *   replay keeps the replay in the address the same way.
@@ -147,8 +145,8 @@ async function openDrawerAndShare(page: Page): Promise<void> {
 }
 
 const shareNote = (page: Page) => page.getByRole('status', { name: 'Share link' });
-const runCard = (page: Page) => page.getByRole('article', { name: 'Run mars-genesis by Aria Chen' });
-const cardShareKey = (page: Page) => runCard(page).getByRole('button', { name: 'Copy a deep link that opens this run on the visualization tab' });
+/** Aria Chen's run, a row of the Library's table. */
+const runCard = (page: Page) => page.locator('#tabpanel-library tbody tr[data-run-card]').filter({ hasText: 'Aria Chen' });
 
 /**
  * Saves a picture of what a press shows. It waits a moment for the share
@@ -351,18 +349,6 @@ for (const size of WIDTHS) {
         await page.screenshot({ path: `${PICTURES}/${size.width}-${look}-share-link-shown.png` });
       });
 
-      test('the Library card\'s Share key on a page with no clipboard shows the link to copy by hand', async ({ page, request }) => {
-        const id = await storedSessionId(request);
-        await clipboardThat(page, 'is-absent');
-        await useLook(page, look);
-        await page.goto('/sim?tab=library&view=gallery');
-        await cardShareKey(page).click();
-
-        await pictureOfPress(page, `${PICTURES}/${size.width}-${look}-library-card-share-no-clipboard.png`);
-        await expectShareNote(page, id, 'The browser refused to copy the link. Select the link and copy it.');
-        // The press made the note, not the run's drawer.
-        await expect(page.getByTestId('library-run-panel')).toHaveCount(0);
-      });
 
       test('clearing an Event Log filter keeps the replay, tab and sub view, and a refresh reopens them with the filter', async ({ page, request }) => {
         const id = await storedSessionId(request);
@@ -627,7 +613,7 @@ test.describe('the other copy keys and the Library\'s address', () => {
 
   test('a Library search on a replay keeps the replay in the address, and a refresh reopens the replay with the search', async ({ page, request }) => {
     const id = await storedSessionId(request);
-    await page.goto(`/sim?replay=${encodeURIComponent(id)}&tab=library&view=gallery`);
+    await page.goto(`/sim?replay=${encodeURIComponent(id)}&tab=library`);
     await expect(page.getByRole('status').filter({ hasText: /^REPLAYING/i })).toBeVisible();
     await expect(runCard(page)).toBeVisible();
 
@@ -697,26 +683,7 @@ test.describe('when the copy does not happen', () => {
     await expectShareNote(page, id, 'The browser refused to copy the link. Select the link and copy it.');
   });
 
-  test('the Library card\'s Share key copies the link and says who can open it', async ({ page, context, request }) => {
-    const id = await storedSessionId(request);
-    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: SERVER });
-    await page.goto('/sim?tab=library&view=gallery');
-    await cardShareKey(page).click();
-    await expectShareNote(page, id, 'Link copied.');
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(shareUrl(id));
-    // Closing the note leaves the Library as it was.
-    await shareNote(page).getByRole('button', { name: 'Close' }).click();
-    await expect(shareNote(page)).toHaveCount(0);
-    await expect(page.getByTestId('library-run-panel')).toHaveCount(0);
-  });
 
-  test('the Library card\'s Share key on a refused clipboard says so', async ({ page, request }) => {
-    const id = await storedSessionId(request);
-    await clipboardThat(page, 'refuses');
-    await page.goto('/sim?tab=library&view=gallery');
-    await cardShareKey(page).click();
-    await expectShareNote(page, id, 'The browser refused to copy the link. Select the link and copy it.');
-  });
 
   test('a clipboard that never answers says the link was not copied', async ({ page, request }) => {
     const id = await storedSessionId(request);

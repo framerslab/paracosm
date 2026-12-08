@@ -39,6 +39,10 @@ import { ShareLinkNote } from '../shared/ShareLinkNote';
 import { AiWritten } from '../shared/AiWritten';
 import type { RunRecord } from '../../../../server/services/run-record.js';
 import { sendEvent } from '../../analytics/send';
+import { LeadersComparison } from './LeadersComparison.js';
+
+/** Why Compare is inactive: the visitor's runs and the examples together are one run. */
+export const COMPARE_NEEDS_TWO = 'Compare needs a second run.';
 import { costWords, dateWords, leadersWords, outcomeWords, turnsWords, type LibraryRow } from './libraryRows.js';
 
 /** What the panel says when the run's file did not load. */
@@ -574,6 +578,10 @@ export interface RunPanelProps {
   replayCopies?: LocalHistoryEntry[];
   /** The run was deleted: the list follows. */
   onDeleted?: (row: LibraryRow) => void;
+  /** Starts the choice of a second run to set beside this one. */
+  onCompare?: () => void;
+  /** True when there is no second run to compare with. */
+  compareInactive?: boolean;
 }
 
 /**
@@ -592,6 +600,9 @@ export function RunPanel(props: RunPanelProps) {
   const [deleting, setDeleting] = React.useState<'no' | 'asking' | 'working' | 'failed' | 'running'>('no');
   const deleteKeyRef = React.useRef<HTMLButtonElement>(null);
   const [leader, setLeader] = React.useState(() => Math.max(0, (props.row.runIds ?? []).indexOf(props.initialRunId ?? '')));
+  // A run of three leaders and more compares its own leaders in the panel.
+  const [leadersCompared, setLeadersCompared] = React.useState(false);
+  const compareId = React.useId();
   const [missing, setMissing] = React.useState(false);
   const loaded = React.useRef<{ artifact: import('../../../../engine/schema/index.js').RunArtifact; verdict: Record<string, unknown> | null } | null>(null);
   const reportRef = React.useRef<HTMLDivElement>(null);
@@ -658,12 +669,18 @@ export function RunPanel(props: RunPanelProps) {
     sendEvent('library_panel_key', { key: 'copy_link' });
     shareLink.share(runLink(row));
   };
-  const pressed = (key: 'watch' | 'reports') => () => sendEvent('library_panel_key', { key });
+  const pressed = (key: 'watch' | 'reports' | 'compare') => () => sendEvent('library_panel_key', { key });
   // The Watch key that asked the Replace question takes focus back when the question closes on Keep it.
   const watchRef = React.useRef<HTMLButtonElement>(null);
   const keepRun = () => {
     setAsking(false);
     requestAnimationFrame(() => watchRef.current?.focus());
+  };
+  const ownCohort = own && (row.runIds?.length ?? 0) >= 3;
+  const compare = () => {
+    pressed('compare')();
+    if (ownCohort) setLeadersCompared(value => !value);
+    else props.onCompare?.();
   };
   const watchCopy = () => {
     if (!copyEntry || !onWatchCopy) return;
@@ -762,6 +779,9 @@ export function RunPanel(props: RunPanelProps) {
           <button type="button" className={styles.key} aria-label="Reports, shown in this panel"
             onClick={() => { pressed('reports')(); reportRef.current?.scrollIntoView({ block: 'start' }); }}>Reports</button>
         ) : null}
+        <button type="button" className={styles.key} aria-pressed={ownCohort ? leadersCompared : undefined}
+          disabled={!ownCohort && props.compareInactive} aria-describedby={!ownCohort && props.compareInactive ? compareId : undefined}
+          onClick={compare}>Compare</button>
         {own && (
           <button type="button" className={styles.key} disabled={replay.state.kind === 'running'} onClick={() => void replay.run()}>
             {replay.state.kind === 'running' ? 'Replaying…' : 'Replay'}
@@ -777,6 +797,10 @@ export function RunPanel(props: RunPanelProps) {
         )}
       </div>
       {runLive && copyEntry && !row.sessionId && <p id={waitsId} className={styles.note}>{WATCH_WAITS}</p>}
+      {!ownCohort && props.compareInactive && <p id={compareId} className={styles.note}>{COMPARE_NEEDS_TWO}</p>}
+      {ownCohort && leadersCompared && (
+        <LeadersComparison runKey={row.key} onOpenLeader={runId => setLeader(Math.max(0, (row.runIds ?? []).indexOf(runId)))} />
+      )}
       <div role="status" className={styles.status}>
         {replay.state.kind === 'same' && REPLAY_SAME}
         {replay.state.kind === 'differs' && <>

@@ -1332,6 +1332,111 @@ test.describe('delete a run', () => {
   });
 });
 
+const comparison = (page: Page) => page.getByTestId('library-comparison');
+
+test.describe('compare two runs', () => {
+  test('feature 10, QA 1, 2 and 7: Compare, then a row, sets two runs side by side; Swap changes sides; Escape ends each step', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light');
+    await rows(page).first().click();
+    await runPanel(page).getByRole('button', { name: 'Compare', exact: true }).click();
+    const line = panel(page).getByText('Pick a run to set beside Mars Genesis, 8 Dec.');
+    await expect(line).toBeVisible();
+    await expect(line).toBeFocused();
+    await expect(rows(page).first()).toContainText('First');
+    // Escape while choosing ends the choosing, and the first run stays open.
+    await page.keyboard.press('Escape');
+    await expect(line).toHaveCount(0);
+    await expect(runPanel(page)).toBeVisible();
+    await runPanel(page).getByRole('button', { name: 'Compare', exact: true }).click();
+    await rows(page).nth(1).click();
+    await expect(comparison(page)).toHaveAccessibleName('Mars Genesis, 8 Dec, beside Mars Genesis, 7 Dec');
+    const heads = comparison(page).locator('thead th');
+    await expect(heads.nth(1)).toContainText('8 Dec 2026, Verdict: Dietrich Voss');
+    await expect(heads.nth(2)).toContainText('7 Dec 2026, Verdict: Aria Chen');
+    expect([param(page, 'runId'), param(page, 'with')]).toEqual(['fixture-run-1', 'fixture-run-2']);
+    await comparison(page).getByRole('button', { name: 'Swap' }).click();
+    await expect(heads.nth(1)).toContainText('7 Dec 2026, Verdict: Aria Chen');
+    expect([param(page, 'runId'), param(page, 'with')]).toEqual(['fixture-run-2', 'fixture-run-1']);
+    // Escape closes the comparison to the first run's panel, and again closes the panel.
+    await comparison(page).getByRole('heading', { level: 3 }).press('Escape');
+    await expect(comparison(page)).toHaveCount(0);
+    await expect(runPanel(page)).toBeVisible();
+    expect(param(page, 'with')).toBeNull();
+  });
+
+  test('feature 10, QA 3: on a phone one run at a time, a switch naming both dates, and the other run\'s figure under each', async ({ page }) => {
+    await open(page, RUNS, PHONE, 'light');
+    await rows(page).first().click();
+    await runPanel(page).getByRole('button', { name: 'Compare', exact: true }).click();
+    await rows(page).nth(1).click();
+    const tabs = comparison(page).getByRole('tablist', { name: 'Runs compared' }).getByRole('tab');
+    await expect(tabs).toHaveText(['8 Dec 2026', '7 Dec 2026']);
+    const cost = comparison(page).getByRole('row', { name: /^Cost/ });
+    await expect(cost).toContainText('$0.34');
+    await expect(cost).toContainText('$0.31');
+    await tabs.nth(1).click();
+    await expect(comparison(page).locator('thead th').nth(1)).toContainText('7 Dec 2026');
+  });
+
+  test('feature 10, QA 4: with one run and no example, Compare is inactive and says why', async ({ page }) => {
+    await open(page, SHARED, WIDE, 'light');
+    await rows(page).first().click();
+    await expect(runPanel(page).getByRole('button', { name: 'Compare', exact: true })).toBeDisabled();
+    await expect(runPanel(page).getByText('Compare needs a second run.')).toBeVisible();
+  });
+
+  test('feature 10, QA 5: a run of 12 leaders compares its leaders in its panel; a fourth pin gives up the oldest and says so', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'dark');
+    await rows(page).filter({ hasText: '12 leaders' }).click();
+    await runPanel(page).getByRole('button', { name: 'Compare', exact: true }).click();
+    const pins = runPanel(page).getByRole('checkbox', { name: /^Pin .* to compare$/ });
+    for (let i = 0; i < 4; i++) await pins.first().check();
+    await expect(runPanel(page).getByText('Showing the 3 most recently pinned.')).toBeVisible();
+    await expect(runPanel(page).getByRole('checkbox', { name: /^Unpin / })).toHaveCount(3);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('feature 10, QA 8: a run of the visitor\'s and an example side by side, picked through Example runs', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'dark');
+    await rows(page).first().click();
+    await runPanel(page).getByRole('button', { name: 'Compare', exact: true }).click();
+    await panel(page).getByRole('button', { name: /^All scenarios/ }).click();
+    await page.getByRole('listbox', { name: 'Scenario' }).getByRole('option', { name: 'Example runs' }).click();
+    await exampleTable(page).locator('tbody tr').first().click();
+    await expect(comparison(page)).toBeVisible();
+    expect(param(page, 'with')).toMatch(/^example:/);
+  });
+});
+
+test.describe('the gallery', () => {
+  test('feature 8, QA 1 to 3: the gallery lists the table\'s runs in its order, one card a run, and follows its sort', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light');
+    await panel(page).getByRole('group', { name: 'View' }).getByRole('button', { name: 'Gallery' }).click();
+    const cards = panel(page).getByRole('list', { name: 'Runs' }).locator('[data-run-card]');
+    await expect(cards).toHaveCount(16);
+    await expect(cards.first()).toHaveAttribute('data-run-key', 'fixture-run-1');
+    expect(param(page, 'view')).toBe('gallery');
+    await panel(page).getByRole('group', { name: 'View' }).getByRole('button', { name: 'Table' }).click();
+    await runsTable(page).getByRole('columnheader', { name: 'Cost' }).getByRole('button').click();
+    await panel(page).getByRole('group', { name: 'View' }).getByRole('button', { name: 'Gallery' }).click();
+    await expect(cards.first()).toHaveAttribute('data-run-key', 'fixture-run-7');
+    await expect(cards.first()).toHaveAccessibleName(/\$6\.20/);
+  });
+
+  test('feature 8, QA 4: at 390 px one card a row, the switch in the title row, no key inside a card', async ({ page }) => {
+    await open(page, RUNS, PHONE, 'light', '&view=gallery');
+    const cards = panel(page).getByRole('list', { name: 'Runs' }).locator('[data-run-card]');
+    await expect(cards.first()).toBeVisible();
+    const [a, b] = await cards.evaluateAll(els => els.slice(0, 2).map(el => el.getBoundingClientRect().top));
+    expect(b!).toBeGreaterThan(a!);
+    await expect(cards.first().locator('button, a')).toHaveCount(0);
+    const title = (await panel(page).getByRole('heading', { name: 'Library', level: 2 }).boundingBox())!;
+    const view = (await panel(page).getByRole('group', { name: 'View' }).boundingBox())!;
+    expect(Math.abs(view.y + view.height / 2 - (title.y + title.height / 2))).toBeLessThan(12);
+    await page.screenshot({ path: 'test-pictures/library-runs-table/gallery-390-light.png' });
+  });
+});
+
 test.describe('pictures for review', () => {
   for (const look of ['light', 'dark'] as const) {
     for (const size of [WIDE, PHONE]) {

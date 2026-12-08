@@ -38,6 +38,8 @@ export interface RunTableProps {
   sort?: { by: RunSortKey; order: RunSortOrder };
   /** Sorts by a column: descending on the first press, ascending on the next. Absent: plain headers. */
   onSort?: (by: RunSortKey) => void;
+  /** While a second run is picked to compare: the first run's key, whose row reads "First". */
+  firstKey?: string | null;
 }
 
 /** The six columns, in their order. */
@@ -88,7 +90,7 @@ function LeadersCell({ row }: { row: LibraryRow }) {
   );
 }
 
-function Row({ row, open, onOpen }: { row: LibraryRow; open: boolean; onOpen: (row: LibraryRow) => void }) {
+function Row({ row, open, first, onOpen }: { row: LibraryRow; open: boolean; first: boolean; onOpen: (row: LibraryRow) => void }) {
   const date = dateWords(row.createdAt);
   const turns = turnsWords(row.turns);
   return (
@@ -119,6 +121,7 @@ function Row({ row, open, onOpen }: { row: LibraryRow; open: boolean; onOpen: (r
       <td className={styles.scenario}>
         <span className={styles.scenarioName}>{row.scenario}</span>
         {row.kind === 'example' && <span className={styles.second}>Example run</span>}
+        {first && <span className={styles.second}>First</span>}
       </td>
       <td className={styles.leaders}><span className={styles.cut}><LeadersCell row={row} /></span></td>
       <td className={styles.turns}>
@@ -148,7 +151,7 @@ const PLACEHOLDER_CELLS: Array<[column: typeof COLUMNS[number], width: string]> 
 
 /** The Library's table of runs, or while its first rows load, the header over six outlined rows. */
 export function RunTable(props: RunTableProps): JSX.Element {
-  const { rows, onOpen, openKey = null, loading = false, restart = 0, caption, compact = false, label = 'Runs table', sort, onSort } = props;
+  const { rows, onOpen, openKey = null, loading = false, restart = 0, caption, compact = false, label = 'Runs table', sort, onSort, firstKey = null } = props;
   const waiting = loading && rows.length === 0;
   const phase = useLoadingPhase(waiting, { key: 'tab:LibraryTab', reveal: 'library-runs', stallMs: 0, restart });
   const reveal = useReveal('library-runs', !waiting);
@@ -178,7 +181,7 @@ export function RunTable(props: RunTableProps): JSX.Element {
         <caption className={styles.caption}>{caption}</caption>
         <TableHead sort={sort} onSort={onSort} />
         <tbody>
-          {rows.map(row => <Row key={row.key} row={row} open={row.key === openKey} onOpen={onOpen} />)}
+          {rows.map(row => <Row key={row.key} row={row} open={row.key === openKey} first={row.key === firstKey} onOpen={onOpen} />)}
         </tbody>
       </table>
     </div>

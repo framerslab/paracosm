@@ -431,3 +431,11 @@
   from { transform: translateY(16px); opacity: 0; }
   to { transform: none; opacity: 1; }
 }
+
+// A run of three leaders and more, its leaders compared in the panel.
+.leadersCompare {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}

@@ -1,58 +1,111 @@
-@use '../../theme/typography' as typo;
-
-.gallery {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-// "All runs · 47 results", or "All runs" while the runs load: sentence-case
-// header; preserve casing so the dynamic count doesn't shout.
-.head {
-  @include typo.section-label;
-  color: var(--text-3);
-  text-transform: none;
-  letter-spacing: 0.4px;
-}
+// The Library's gallery (RunGallery.tsx): cards on the table's order and
+// pager. The ink for the scenario and the outcome, the quiet tone
+// (--forge-quiet) for the leaders, date and cost, the accent for the line,
+// the open card's rule and focus. The tab is the size container (`library`).
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  &[data-compact='true'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-// A placeholder card holds still: no hover lift, no pointer.
-.placeholderCard {
-  pointer-events: none;
+@container library (max-width: 1439px) {
+  .grid:not([data-compact='true']) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
-// A key's box at a key's height: a button's line, padding and border.
-.placeholderKey {
-  display: inline-block;
-  line-height: normal;
+@container library (max-width: 1099px) {
+  .grid,
+  .grid[data-compact='true'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-.foot {
-  @include typo.body;
+@container library (max-width: 599px) {
+  .grid,
+  .grid[data-compact='true'] { grid-template-columns: minmax(0, 1fr); }
+}
+
+// A card is one target: its whole area opens the run.
+.card {
+  width: 100%;
+  min-height: 132px;
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  color: var(--text-3);
-  padding: 0.5rem 0;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  background: transparent;
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  color: var(--text-1);
+  font-family: var(--sans);
+  text-align: left;
+  cursor: pointer;
 
-  button {
-    background: var(--bg-card);
-    border: 1px solid var(--glass-border);
-    border-radius: 4px;
-    color: var(--text-2);
-    padding: 0.3rem 0.7rem;
-    cursor: pointer;
-    font-family: var(--sans);
+  &:hover { background: var(--bg-card); }
 
-    &:disabled { opacity: 0.4; cursor: not-allowed; }
-    &:hover:not(:disabled) {
-      border-color: var(--amber);
-      color: var(--amber);
-    }
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+
+  &[aria-current='true'] { box-shadow: inset 4px 0 0 var(--amber); }
+}
+
+.placeholderCard { pointer-events: none; }
+
+.line {
+  display: block;
+  color: var(--amber);
+
+  svg { width: 100%; height: 48px; }
+}
+
+.noLine {
+  display: block;
+  height: 48px;
+}
+
+.words {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.scenario {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.facts {
+  font-size: var(--font-read);
+  line-height: 1.4;
+  color: var(--forge-quiet);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.outcome {
+  font-size: var(--font-read);
+  line-height: 1.4;
+}
+
+// A phone's card: the line at the left, 96 px wide, the words beside it.
+@container library (max-width: 599px) {
+  .card {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .line {
+    flex: 0 0 96px;
+
+    svg { width: 96px; }
   }
 }
