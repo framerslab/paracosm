@@ -8,7 +8,7 @@ How it was done, and its limit. No separate cold reader ran for this round: the 
 
 | Kind | Lines | Result |
 |---|---|---|
-| Reddit quotes in `personas.md` (personas 1 and 3, and quotes 5 and 6 of persona 2) | 21 | all FOUND, each at the link and date written beside it |
+| Reddit quotes in `personas.md` (personas 1 and 3, and quotes 5 and 6 of persona 2) | 20 | all FOUND, each at the link and date written beside it |
 | Reddit quotes in `competitors.md` not already in `personas.md` | 11 | all FOUND |
 | Indie Hackers post and comment (persona 2, quotes 1 to 4) | 4 | all FOUND on the scraped page, dated 19 and 20 October 2026 there |
 | Product docs: Weights & Biases project page, MLflow search runs, LangSmith filter traces | 7 strings | all FOUND on the scraped pages |
