@@ -204,6 +204,23 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # The events an answer drew on: the row of keys under an answer, the
+      # turns it named lit on the person's line and tied to it by hairlines,
+      # the line that counts what the model was given and named, the rest
+      # under a fold, and Copy answer.
+      - name: Chat answer events end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/chat-answer-events.spec.ts --project=chromium-desktop
+
+      - name: Upload the Chat answer events pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chat-answer-events-pictures
+          path: test-pictures/chat-answer-events/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Load link end-to-end test
         run: npx playwright test tests-e2e/specs/load-link.spec.ts --project=chromium-desktop
 

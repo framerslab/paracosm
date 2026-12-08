@@ -477,7 +477,7 @@ export function livedLine(colony: ChatColony, person: ChatPerson): string {
 }
 
 /** A turn's tag: T2 · 2043. */
-export function turnTag(turn: ChatTurn): string {
+export function turnTag(turn: { turn: number; time: number }): string {
   return `T${turn.turn} · ${turn.time}`;
 }
 

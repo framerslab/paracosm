@@ -12,12 +12,13 @@
  *
  * Design: docs/design/chat-redesign-2026-12-06, FEATURES.md feature 4.
  */
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { AiWritten } from '../shared/AiWritten';
 import {
   SPINE_WHOLE, livedTurns, recordLine, spineRows, turnTag,
   type ChatColony, type ChatPerson, type SpineRow,
 } from './chatRun';
+import { DEPARTMENT_REPORT } from './answerEvents';
 import * as words from './chatWords';
 import styles from './ChatPanel.module.scss';
 
@@ -35,7 +36,15 @@ interface PersonTurnsProps {
   onOpenWatch?: (turn: number) => void;
   /** Chooses a person of the colony named under Trusts or Distrusts. */
   onChoosePerson: (person: ChatPerson) => void;
+  /** The turns the answer in view drew on: their marks are lit, and they always stand as rows of their own. */
+  lit?: ReadonlySet<number>;
+  /** Whether the lit turns stand open: the answer in view's events are unfolded. */
+  litOpen?: boolean;
+  /** The departments' reports the answer in view named, by turn, in their own words. */
+  litReports?: ReadonlyMap<number, readonly string[]>;
 }
+
+const NO_TURNS: ReadonlySet<number> = new Set();
 
 /**
  * The turns a person lived, as one line of marks, and what else the run
@@ -43,10 +52,11 @@ interface PersonTurnsProps {
  * the turn, the person's own words at it and a link to the turn on Watch.
  * The line is one tab stop: the arrow keys, Home and End move between the
  * turns. Past 10 turns the runs of turns between the first, the latest
- * three and the opened ones fold to one row each. About lists the person's
- * age, family, ties and trait scores.
+ * three and the opened ones fold to one row each. The turns the answer in
+ * view drew on are lit, and stand open while that answer's events are
+ * unfolded. About lists the person's age, family, ties and trait scores.
  */
-export function PersonTurns({ colony, person, settlement, show, aboutAtFoot, watchHref, onOpenWatch, onChoosePerson }: PersonTurnsProps) {
+export function PersonTurns({ colony, person, settlement, show, aboutAtFoot, watchHref, onOpenWatch, onChoosePerson, lit = NO_TURNS, litOpen = false, litReports }: PersonTurnsProps) {
   const id = useId();
   const lived = useMemo(() => livedTurns(colony, person), [colony, person]);
   const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set());
@@ -58,8 +68,9 @@ export function PersonTurns({ colony, person, settlement, show, aboutAtFoot, wat
   const list = useRef<HTMLOListElement>(null);
 
   const rows = useMemo<SpineRow[]>(
-    () => (whole ? lived.map(turn => ({ kind: 'turn', turn })) : spineRows(lived, open, revealed)),
-    [lived, whole, open, revealed],
+    // A lit turn always stands as a row of its own, so a hairline reaches a turn that is drawn.
+    () => (whole ? lived.map(turn => ({ kind: 'turn', turn })) : spineRows(lived, new Set([...open, ...lit]), revealed)),
+    [lived, whole, open, lit, revealed],
   );
   const shownTurns = rows.flatMap(row => (row.kind === 'turn' ? [row.turn.turn] : []));
   /** The one turn head the Tab key reaches: the one last moved to, else the first. */
@@ -76,14 +87,32 @@ export function PersonTurns({ colony, person, settlement, show, aboutAtFoot, wat
     list.current?.querySelector<HTMLElement>(`[data-turn-head="${turn}"]`)?.focus();
   });
 
+  // A turn stands open because the reader opened it, or because the answer
+  // in view drew on it while that answer's events are unfolded. A press on
+  // an open turn closes it either way: a lit turn the reader closed stays
+  // closed until another answer comes into view.
+  const [closedLit, setClosedLit] = useState<ReadonlySet<number>>(() => new Set());
+  const litKey = [...lit].sort((a, b) => a - b).join(',');
+  useEffect(() => setClosedLit(current => (current.size ? new Set() : current)), [litKey]);
+  const opens = (turn: number) => open.has(turn) || (lit.has(turn) && litOpen && !closedLit.has(turn));
   const toggle = (turn: number) => {
     setActiveTurn(turn);
+    const closing = opens(turn);
     setOpen(current => {
+      if (current.has(turn) === !closing) return current;
       const next = new Set(current);
-      if (next.has(turn)) next.delete(turn);
+      if (closing) next.delete(turn);
       else next.add(turn);
       return next;
     });
+    if (lit.has(turn)) {
+      setClosedLit(current => {
+        const next = new Set(current);
+        if (closing) next.add(turn);
+        else next.delete(turn);
+        return next;
+      });
+    }
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLOListElement>) => {
@@ -154,11 +183,13 @@ export function PersonTurns({ colony, person, settlement, show, aboutAtFoot, wat
                 );
               }
               const { turn } = row;
-              const isOpen = open.has(turn.turn);
+              const isLit = lit.has(turn.turn);
+              const isOpen = opens(turn.turn);
+              const reports = isLit ? litReports?.get(turn.turn) ?? [] : [];
               const record = recordLine(colony, turn);
               const quote = person.quotes.find(entry => entry.turn === turn.turn);
               return (
-                <li key={turn.turn} className={styles.spineTurn} data-open={isOpen}>
+                <li key={turn.turn} className={styles.spineTurn} data-open={isOpen} data-lit={isLit || undefined}>
                   <button
                     type="button"
                     id={headId(turn.turn)}
@@ -167,11 +198,12 @@ export function PersonTurns({ colony, person, settlement, show, aboutAtFoot, wat
                     tabIndex={turn.turn === tabStop ? 0 : -1}
                     aria-expanded={isOpen}
                     aria-controls={`${headId(turn.turn)}-record`}
-                    aria-label={words.turnName(turn)}
+                    aria-label={isLit ? `${words.turnName(turn)}, in the last answer` : words.turnName(turn)}
                     onClick={() => toggle(turn.turn)}
                   >
-                    <span className={styles.turnMark} aria-hidden="true" />
-                    <span className={styles.turnTag}>{turnTag(turn)}</span>
+                    <span className={styles.turnMark} data-turn-mark={turn.turn} aria-hidden="true" />
+                    <span className={styles.turnTag} data-turn-tag={isLit ? turn.turn : undefined}>{turnTag(turn)}</span>
+                    {isLit && <span className={styles.quiet}>In the answer in view</span>}
                     <AiWritten className={styles.turnTitle} authored={turn.titleAuthored}>
                       <span translate="no">{turn.title}</span>
                     </AiWritten>
@@ -179,6 +211,12 @@ export function PersonTurns({ colony, person, settlement, show, aboutAtFoot, wat
                   {isOpen && (
                     <div id={`${headId(turn.turn)}-record`} className={styles.spineRecord}>
                       {record && <AiWritten as="p" className={styles.quiet} authored={turn.decisionAuthored}>{record}</AiWritten>}
+                      {reports.map((report, index) => (
+                        <Fragment key={index}>
+                          <p className={styles.quiet}>{DEPARTMENT_REPORT}</p>
+                          <AiWritten as="p" className={styles.quiet} authored>{report}</AiWritten>
+                        </Fragment>
+                      ))}
                       {quote ? (
                         <>
                           <p className={styles.quiet}>{words.wordsThatTurn(person)}</p>

@@ -760,6 +760,9 @@ p.quiet { margin-block-start: 4px; }
 
 .spineTurn[data-open='true'] .turnMark { background: var(--text-1); }
 
+// A turn the answer in view drew on: a flat mark in the accent, no halo.
+.spineTurn[data-lit] .turnMark { background: var(--amber); }
+
 .spineRecord {
   display: grid;
   gap: 6px;
@@ -922,3 +925,87 @@ p.quiet { margin-block-start: 4px; }
 
 .thread > .allowance { margin-block: 8px 12px; }
 .fieldRow:last-child { padding-block-end: 12px; }
+
+// ------------------------------------------- the events an answer drew on
+
+// One row of keys under a finished answer.
+.answerKeys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 24px;
+  margin: 8px 0 0;
+}
+
+.answerMeta {
+  margin: 0;
+  font-size: var(--font-read);
+  line-height: 1.4;
+  color: var(--chat-quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.answerEvents {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin-block-start: 8px;
+  padding-inline-start: 12px;
+  border-inline-start: var(--frame-rule-width) solid var(--chat-edge);
+
+  .quiet { margin: 0; }
+}
+
+// Below 1,100 px the turns an answer drew on stand under it as a short
+// line of their own. Past six turns the line scrolls inside itself.
+.answerTurns {
+  display: grid;
+  gap: 12px;
+  inline-size: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  &[data-many] {
+    max-block-size: 30rem;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
+
+.answerTurn {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  padding-inline-start: 28px;
+
+  .turnMark { background: var(--amber); }
+  &[data-unlit] .turnMark { background: var(--chat-edge); }
+}
+
+// The hairlines from the answer in view to the turns it drew on: 1 px, in
+// the accent, drawn for one answer at a time.
+.hairlines {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  pointer-events: none;
+
+  path {
+    fill: none;
+    stroke: var(--amber);
+    stroke-width: 1;
+  }
+}
+
+.conversationBody { position: relative; }
+
+.answerRecord {
+  display: grid;
+  gap: 2px;
+}
+
+.turnTag[data-turn-tag] { justify-self: start; }
+
