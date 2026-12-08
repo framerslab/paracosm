@@ -74,6 +74,8 @@ export interface SavedRunsProps {
   onRestore: (entry: LocalHistoryEntry) => void;
   /** Saves a kept run as a run file. */
   onExport?: (entry: LocalHistoryEntry) => void;
+  /** Removes a kept run from this browser. */
+  onRemove?: (entry: LocalHistoryEntry) => void;
   /** Empties the browser's ring (Clear local data); the Library itself offers no Clear. */
   onClear?: () => void;
   /** A run is on screen: Watch asks before a kept run replaces it. */
@@ -377,8 +379,37 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
       runOpen={savedRuns?.runOpen}
       initialRunId={selectedKey ?? undefined}
       takeFocus={selectedKey !== null}
+      onRemoveCopy={savedRuns?.onRemove}
+      onDeleted={onDeleted}
     />
   );
+  // A run deleted: the panel closes, the list, the figures and the saved
+  // replays are read again, "Run deleted." shows for 6 seconds, and focus
+  // goes to the next row.
+  const [deletedSaid, setDeletedSaid] = React.useState(false);
+  React.useEffect(() => {
+    if (!deletedSaid) return;
+    const timer = setTimeout(() => setDeletedSaid(false), 6_000);
+    return () => clearTimeout(timer);
+  }, [deletedSaid]);
+  const onDeleted = React.useCallback((row: LibraryRow) => {
+    const rowsNow = Array.from(document.querySelectorAll<HTMLElement>('#tabpanel-library tbody tr[data-run-card]'));
+    const at = rowsNow.findIndex(el => el.getAttribute('data-run-key') === row.key);
+    const nextKey = (rowsNow[at + 1] ?? rowsNow[at - 1])?.getAttribute('data-run-key') ?? null;
+    setSelectedKey(null);
+    refetch();
+    sessions.refresh();
+    setTotalsAttempt(value => value + 1);
+    setDeletedSaid(true);
+    if (nextKey) {
+      const focusNext = (tries: number) => {
+        const next = document.querySelector<HTMLElement>(`tr[data-run-key="${CSS.escape(nextKey)}"]`);
+        if (next) next.focus();
+        else if (tries > 0) setTimeout(() => focusNext(tries - 1), 100);
+      };
+      requestAnimationFrame(() => focusNext(20));
+    }
+  }, [refetch, sessions]);
   const fullWidth = selected !== null && !wide;
   const linkOpen = React.useRef(new URLSearchParams(window.location.search).get('runId'));
   React.useEffect(() => {
@@ -532,6 +563,9 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
           {selected && panelFor(selected, fullWidth)}
         </div>
       )}
+
+      <p className={styles.said} role="status">{deletedSaid ? 'Run deleted.' : ''}</p>
+      {deletedSaid && <p className={styles.deleted} aria-hidden="true">Run deleted.</p>}
 
       {/* A bundle's comparison opens over the Library until build step 9 moves it into the run's panel. */}
       {compareBundleId && (

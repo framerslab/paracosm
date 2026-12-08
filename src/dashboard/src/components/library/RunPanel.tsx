@@ -314,6 +314,74 @@ function ReplaceQuestion({ onReplace, onKeep }: { onReplace: () => void; onKeep:
   );
 }
 
+/** The words of the delete question and its answers. */
+export const DELETE_QUESTION = 'Delete this run?';
+export const DELETE_LOCAL = 'This server is yours: deleting removes the run for everyone who uses it.';
+export const DELETE_FAILED = 'The run was not deleted. Try again.';
+
+/** Whether this server is one person's own (a local server): its delete reaches every run on it. */
+function useLocalServer(asked: boolean): boolean {
+  const [local, setLocal] = React.useState(false);
+  React.useEffect(() => {
+    if (!asked || typeof fetch === 'undefined') return;
+    const ctrl = new AbortController();
+    fetch('/admin-config', { signal: ctrl.signal })
+      .then(r => r.ok ? r.json() : null)
+      .then((data: { serverMode?: unknown } | null) => setLocal(data?.serverMode === 'local_demo'))
+      .catch(() => undefined);
+    return () => ctrl.abort();
+  }, [asked]);
+  return local;
+}
+
+/**
+ * The question before a run is deleted: the run named, what deleting
+ * removes, and two keys, "Keep it" (focused) and "Delete this run",
+ * neither coloured as danger. Escape, a press outside and Close mean Keep it.
+ * On a phone it is a sheet at the foot with its keys stacked.
+ */
+function DeleteQuestion({ named, browserOnly, working, failed, onDelete, onKeep }: {
+  named: string;
+  browserOnly: boolean;
+  working: boolean;
+  failed: boolean;
+  onDelete: () => void;
+  onKeep: () => void;
+}) {
+  const keepRef = React.useRef<HTMLButtonElement>(null);
+  const titleId = React.useId();
+  const wordsId = React.useId();
+  const local = useLocalServer(!browserOnly);
+  React.useEffect(() => { keepRef.current?.focus(); }, []);
+  return (
+    <div className={styles.backdrop} data-sheet="true" onPointerDown={event => { if (event.target === event.currentTarget && !working) onKeep(); }}>
+      <div role="alertdialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={wordsId} className={styles.question}
+        onKeyDown={event => {
+          if (event.key === 'Escape') {
+            event.stopPropagation();
+            if (!working) onKeep();
+          }
+        }}>
+        <div className={styles.questionHead}>
+          <h4 id={titleId}>{DELETE_QUESTION}</h4>
+          <button type="button" className={styles.close} aria-label="Close" disabled={working} onClick={onKeep}><span aria-hidden="true">×</span></button>
+        </div>
+        <p id={wordsId} className={styles.questionWords}>
+          {browserOnly
+            ? `${named}. Deleting removes it from this browser. A file you exported stays yours.`
+            : `${named}. Deleting removes its record, its file and its replay from this server and this browser. A file you exported stays yours.`}
+          {local && !browserOnly ? ` ${DELETE_LOCAL}` : ''}
+        </p>
+        {failed && <p className={styles.questionWords} role="status">{DELETE_FAILED}</p>}
+        <div className={styles.questionKeys}>
+          <button ref={keepRef} type="button" className={styles.key} disabled={working} onClick={onKeep}>Keep it</button>
+          <button type="button" className={styles.key} disabled={working} onClick={onDelete}>{working ? 'Deleting\u2026' : 'Delete this run'}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** The colonies of a run's last turn, as the Watch tab draws them, with their figures in words. */
 function Colonies({ state }: { state: GameState }) {
   const colonies = React.useMemo(() => {
@@ -460,6 +528,10 @@ export interface RunPanelProps {
   initialRunId?: string;
   /** Focus the panel's title as it opens: a run opened by a press or a link. */
   takeFocus?: boolean;
+  /** Removes the browser's copy of a run. */
+  onRemoveCopy?: (entry: LocalHistoryEntry) => void;
+  /** The run was deleted: the list follows. */
+  onDeleted?: (row: LibraryRow) => void;
 }
 
 /**
@@ -475,6 +547,8 @@ export function RunPanel(props: RunPanelProps) {
   const shareLink = useShareLink();
   const clearShare = shareLink.clear;
   const [asking, setAsking] = React.useState(false);
+  const [deleting, setDeleting] = React.useState<'no' | 'asking' | 'working' | 'failed'>('no');
+  const deleteKeyRef = React.useRef<HTMLButtonElement>(null);
   const [leader, setLeader] = React.useState(() => Math.max(0, (props.row.runIds ?? []).indexOf(props.initialRunId ?? '')));
   const [missing, setMissing] = React.useState(false);
   const loaded = React.useRef<{ artifact: import('../../../../engine/schema/index.js').RunArtifact; verdict: Record<string, unknown> | null } | null>(null);
@@ -555,6 +629,33 @@ export function RunPanel(props: RunPanelProps) {
     if (runOpen) setAsking(true);
     else onWatchCopy(copyEntry);
   };
+  // The run's copy in this browser goes with it, whichever row it is.
+  const browserCopy = row.kind === 'browser' ? keptCopy : keptCopy && row.launchKey && keptCopy.runKey === row.launchKey ? keptCopy : undefined;
+  const deleteRun = async () => {
+    setDeleting('working');
+    try {
+      if (row.kind !== 'browser') {
+        const key = row.kind === 'saved' ? row.sessionId ?? row.openId : row.key;
+        const res = await fetch(`/api/v1/runs/by-key/${encodeURIComponent(key)}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      }
+      if (browserCopy) props.onRemoveCopy?.(browserCopy);
+      sendEvent('library_run_delete', { kept: row.kind === 'browser' ? 'browser' : 'server' });
+      setDeleting('no');
+      props.onDeleted?.(row);
+    } catch {
+      setDeleting('failed');
+    }
+  };
+  const keepRun = () => {
+    setDeleting('no');
+    requestAnimationFrame(() => deleteKeyRef.current?.focus());
+  };
+  const deleteNamed = [
+    row.scenario,
+    `${dateWords(row.createdAt).day} ${dateWords(row.createdAt).year}`,
+    row.leaderCount >= 3 ? leadersWords(row) : row.leaders.map(l => l.name).join(' and '),
+  ].filter(Boolean).join(', ');
   const exportOwn = async (format: 'json' | 'html' | 'pdf') => {
     if (!loaded.current) throw new Error('The run file has not loaded.');
     await downloadRunReport(loaded.current.artifact, loaded.current.artifact.metadata.runId, loaded.current.verdict, format);
@@ -583,7 +684,7 @@ export function RunPanel(props: RunPanelProps) {
     <section className={styles.panel} role="region" aria-labelledby={titleId} data-full-width={fullWidth ? 'true' : undefined}
       data-testid="library-run-panel" data-kind={row.kind}
       onKeyDown={event => {
-        if (event.key === 'Escape' && !asking) {
+        if (event.key === 'Escape' && !asking && deleting === 'no') {
           event.stopPropagation();
           onClose();
         }
@@ -624,6 +725,9 @@ export function RunPanel(props: RunPanelProps) {
           <button type="button" className={styles.key} onClick={() => onExportCopy(copyEntry)}>Export</button>
         )}
         {row.kind !== 'browser' && <button type="button" className={styles.key} onClick={copyLink}>Copy link</button>}
+        {row.kind !== 'example' && (
+          <button ref={deleteKeyRef} type="button" className={styles.key} onClick={() => setDeleting('asking')}>Delete</button>
+        )}
       </div>
       {runLive && copyEntry && !row.sessionId && <p id={waitsId} className={styles.note}>{WATCH_WAITS}</p>}
       <div role="status" className={styles.status}>
@@ -655,6 +759,10 @@ export function RunPanel(props: RunPanelProps) {
         <div ref={reportRef}>
           <LeaderDetail key={runIds[leader]} runId={runIds[leader]!} onLoaded={onLoaded} onMissing={onMissing} />
         </div>
+      )}
+      {deleting !== 'no' && (
+        <DeleteQuestion named={deleteNamed} browserOnly={row.kind === 'browser'} working={deleting === 'working'}
+          failed={deleting === 'failed'} onDelete={() => void deleteRun()} onKeep={keepRun} />
       )}
       {asking && copyEntry && onWatchCopy && (
         <ReplaceQuestion onKeep={keepRun} onReplace={() => {

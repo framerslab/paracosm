@@ -109,8 +109,9 @@ import {
 import { makeRunProvenance } from '../engine/schema/index.js';
 import { enrichRunRecordFromArtifact } from './services/enrich-run-record.js';
 import { verdictWinner } from './services/run-groups.js';
+import { unlink } from 'node:fs/promises';
 import { createExampleRunsReader, createSessionSummaries } from './services/example-runs.js';
-import { isRunOutputFileName, resolveRunsDir } from './services/run-artifact-file.js';
+import { artifactPathInsideRunsDir, isRunOutputFileName, resolveRunsDir } from './services/run-artifact-file.js';
 import { createNoopRunHistoryStore, type RunHistoryStore } from './stores/run-history.js';
 import { createSqliteRunHistoryStore } from './stores/sqlite-run-history.js';
 import type { RunScope } from './stores/run-history.js';
@@ -3018,6 +3019,59 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           : new Set<string>();
         res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders });
         res.end(JSON.stringify({ held: keys.filter(key => recordedKeys.has(key) || savedKeys.has(key)) }));
+      } catch (err) {
+        writeJsonError(res, err);
+      }
+      return;
+    }
+
+    // DELETE /api/v1/runs/by-key/:runKey: one run deleted whole, after its
+    // question in Library: every leader record under its run key, each
+    // record's file in the runs folder, and the saved replay they share,
+    // unless an admin pinned it. Who may delete is set by the server's
+    // mode: on the hosted demo the browser that made the run (its cookie's
+    // owner key) or the admin token; on a local server, which is one
+    // person's, every run; under the platform API the admin token, as every
+    // /api/v1 route there asks. A key no record holds names a saved replay
+    // no record holds, which goes the same way. Anything out of reach is
+    // answered as a run that is not there, and nothing is deleted.
+    if (paracosmRoutesEnabled && req.method === 'DELETE' && req.url?.startsWith('/api/v1/runs/by-key/')) {
+      if (perVisitorRunHistory) sendPerVisitor(res);
+      try {
+        const runKey = decodeURIComponent(new URL(req.url, 'http://localhost').pathname.slice('/api/v1/runs/by-key/'.length));
+        const scope = runScopeFor(req);
+        // The owner key a saved session must be under: none to check when the scope reaches every run.
+        const owner = scope === undefined ? undefined : scope.owner ?? '\u0000no-visitor';
+        const notFound = () => {
+          res.writeHead(404, { 'Content-Type': 'application/json', ...corsHeaders });
+          res.end(JSON.stringify({ error: 'not_found', runKey }));
+        };
+        if (!/^[A-Za-z0-9_.:-]{1,200}$/.test(runKey)) return notFound();
+        const records = runHistoryStore.deleteRunsByKey ? await runHistoryStore.deleteRunsByKey(runKey, scope) : null;
+        let files = 0;
+        let sessions = 0;
+        if (records) {
+          for (const record of records) {
+            if (!record.artifactPath || !artifactPathInsideRunsDir(record.artifactPath, runsDir)) continue;
+            try {
+              await unlink(record.artifactPath);
+              files += 1;
+            } catch (err) {
+              if ((err as NodeJS.ErrnoException).code !== 'ENOENT') console.warn('[runs] a deleted run\'s file was not removed:', err);
+            }
+          }
+          if (sessionStore) {
+            const linked = new Set(records.map(record => record.sessionId).filter((id): id is string => Boolean(id)));
+            for (const id of await sessionStore.idsForRunKeys(records.map(record => record.runKey).filter((key): key is string => Boolean(key)))) linked.add(id);
+            for (const id of linked) if (await sessionStore.deleteSession(id, owner)) sessions += 1;
+          }
+        } else if (sessionStore && await sessionStore.deleteSession(runKey, owner)) {
+          sessions = 1;
+        } else {
+          return notFound();
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders });
+        res.end(JSON.stringify({ deleted: { records: records?.length ?? 0, files, sessions } }));
       } catch (err) {
         writeJsonError(res, err);
       }

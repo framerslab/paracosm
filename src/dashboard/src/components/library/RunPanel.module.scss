@@ -395,3 +395,37 @@
   line-height: 1.4;
   color: var(--text-1);
 }
+
+.questionWords {
+  margin: 0.5rem 0 0;
+  font-size: var(--font-read);
+  line-height: 1.5;
+  color: var(--text-1);
+}
+
+// On a phone the question is a sheet at the foot, clear of the safe area, its keys stacked.
+@media (max-width: 599px) {
+  .backdrop[data-sheet='true'] {
+    align-items: flex-end;
+
+    .question {
+      width: 100%;
+      border-radius: 12px 12px 0 0;
+      padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+      animation: rise 160ms ease-out;
+
+      @media (prefers-reduced-motion: reduce) { animation: none; }
+    }
+
+    .questionKeys {
+      flex-direction: column;
+
+      .key { width: 100%; }
+    }
+  }
+}
+
+@keyframes rise {
+  from { transform: translateY(16px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}

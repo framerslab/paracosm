@@ -115,6 +115,14 @@ export interface RunHistoryStore {
    * and which runs kept in a browser the list already has a row for.
    */
   recordedFor?(query: { sessionIds?: readonly string[]; runKeys?: readonly string[] }, scope?: RunScope): Promise<{ sessionIds: Set<string>; runKeys: Set<string> }>;
+  /**
+   * Deletes one run whole: every leader record under its run key (the
+   * `bundleId` of two leaders and more, the `runId` of one), in one
+   * transaction, and answers the records it deleted. When the scope does
+   * not reach every record under the key, or none is there, nothing is
+   * deleted and the answer is null.
+   */
+  deleteRunsByKey?(runKey: string, scope?: RunScope): Promise<RunRecord[] | null>;
   /** Every scenario the scope's runs were made in, with how many runs (run keys) each holds, most first. */
   scenarioCounts?(scope?: RunScope): Promise<Array<{ scenarioId: string; runs: number }>>;
   recordReplayResult?(runId: string, matches: boolean): Promise<void>;
