@@ -24,7 +24,7 @@ import { readTabKeyOverrides } from '../../hooks/useLastLaunchConfig';
 import { hasSessionProviderKey, sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
 import { useScenarioContext } from '../../App';
 import { getActorColorVar, type GameState } from '../../hooks/useGameState';
-import { createDashboardTabHref, createWatchPlaceHref, createWatchTurnHref } from '../../tab-routing';
+import { createDashboardTabHref, createSettingsKeyHref, createWatchPlaceHref, createWatchTurnHref } from '../../tab-routing';
 import { useMediaQuery } from '../viz/grid/useMediaQuery';
 import { ColonyMap, MAP_RING_LIMIT } from './ColonyMap';
 import { PersonTurns } from './PersonTurns';
@@ -61,10 +61,8 @@ interface ChatMessage {
 
 /** What stands in a conversation after a question that got no answer. */
 interface ThreadNote {
-  kind: 'failed' | 'let-go' | 'gone' | 'limit' | 'demo' | 'busy' | 'stopped' | 'offline';
-  /** When sending opens again, for the two limits. */
-  resetAt?: number;
-  limit?: number;
+  /** `limit`: the hour's free messages are spent; the sentence for it stands over the field of every conversation. */
+  kind: 'failed' | 'let-go' | 'gone' | 'limit' | 'busy' | 'stopped' | 'offline' | 'host-closed';
 }
 
 interface ChatPanelProps {
@@ -97,6 +95,8 @@ interface ChatPanelProps {
   onStartRun: () => void;
   /** Opens Watch at one turn of the run on screen, on the colony at `place` (0 or 1). */
   onOpenWatchTurn: (turn: number, place: number) => void;
+  /** Opens Settings on the provider key field. */
+  onAddKey: () => void;
 }
 
 const EXAMPLE_RUN = 'example';
@@ -158,7 +158,7 @@ function OutlinedRows({ count, label }: { count: number; label: string }) {
  * the run on screen, so a conversation survives a look at Watch and a new
  * run starts with none.
  */
-export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing = false, savedRunRead = false, savedRunFailed = false, onRetrySavedRun, onChatUsage, onStartRun, onOpenWatchTurn }: ChatPanelProps) {
+export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing = false, savedRunRead = false, savedRunFailed = false, onRetrySavedRun, onChatUsage, onStartRun, onOpenWatchTurn, onAddKey }: ChatPanelProps) {
   const scenario = useScenarioContext();
   const phone = useMediaQuery('(max-width: 599.98px)');
   // From 1,100 px the person's turns stand at the left of the messages; below, behind a disclosure of the head.
@@ -296,9 +296,25 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   // The hour's free messages, the server's figures.
   const { allowance, setAllowance } = useChatAllowance(active);
   const ownKey = active && hasSessionProviderKey(readTabKeyOverrides());
+  // The hour's free messages are spent: this address's, or the whole
+  // demo's. Until the hour ends nothing is sent on the host's key, from any
+  // conversation; a visitor on their own key has no hourly limit.
+  let spent: 'address' | 'demo' | null = null;
+  let limitSentence = '';
+  let sendOff = '';
+  // The visitor's own live run can be answered on the keys it was started
+  // with, which this tab may not hold: the server alone knows. Its people
+  // are asked until the server refuses, and a refusal holds for its hour.
+  const [liveRefused, setLiveRefused] = useState<number | null>(null);
+  const onHostsCount = runId !== LIVE_RUN || (allowance !== null && liveRefused === allowance.resetAt);
+  if (!ownKey && onHostsCount && allowance && allowance.remaining <= 0) {
+    spent = allowance.scope ?? 'address';
+    limitSentence = spent === 'demo' ? words.demoBusy(allowance.resetAt) : words.limitReached(allowance.limit, allowance.resetAt);
+    sendOff = words.offUntil(allowance.resetAt);
+  }
   const allowanceLine = ownKey
     ? words.OWN_KEY_LINE
-    : allowance
+    : allowance && !spent
       ? allowance.remaining > 5 ? words.freeMessages(allowance.limit) : words.freeMessagesLeft(allowance.remaining)
       : '';
 
@@ -445,6 +461,13 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
       setDraftOf(key, current => current || message);
       return;
     }
+    // The hour's free messages are spent: the question stays in its field until sending opens again.
+    // The tab's own key is read now, not as the screen last drew it: it lifts the limit also for a
+    // question sent while Chat is behind another tab.
+    if (spent && !hasSessionProviderKey(readTabKeyOverrides())) {
+      setDraftOf(key, current => current || message);
+      return;
+    }
     // With no connection the question is kept in the field and sent when the connection is back.
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       waiting.current.set(key, { leader: toColony.leader, personId: person.id });
@@ -534,7 +557,14 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
         data = await response.json().catch(() => ({})) as Answer;
       }
       const figures = readAllowance(data);
-      if (figures) setAllowance(figures);
+      if (figures) {
+        // A refusal says whose hour is spent: this address's, or the whole demo's.
+        if (data.code === 'limit_demo') setAllowance({ ...figures, scope: 'demo' }, true);
+        else if (data.code === 'limit_visitor') setAllowance({ ...figures, scope: 'address' }, true);
+        else setAllowance(figures);
+        // The server counted a chat with the live run against the hour: its people wait with everyone's.
+        if (sentTo === LIVE_RUN && (data.code === 'limit_demo' || data.code === 'limit_visitor')) setLiveRefused(figures.resetAt);
+      }
       if (response.ok && typeof data.reply === 'string' && data.reply) {
         const reply = data.reply;
         const model = typeof data.aiAuthorship?.model === 'string' ? data.aiAuthorship.model : undefined;
@@ -560,7 +590,9 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
       } else if (data.code === 'run_gone') {
         unanswered = { kind: 'gone' };
       } else if (data.code === 'limit_visitor' || data.code === 'limit_demo') {
-        unanswered = { kind: data.code === 'limit_demo' ? 'demo' : 'limit', resetAt: data.resetAt, limit: data.limit };
+        unanswered = { kind: 'limit' };
+      } else if (data.code === 'host_closed') {
+        unanswered = { kind: 'host-closed' };
       } else if (data.code === 'busy') {
         unanswered = { kind: 'busy' };
       } else {
@@ -607,7 +639,8 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
         }
         return new Map(previous).set(key, list);
       });
-      setNotes(previous => new Map(previous).set(key, kept));
+      // A spent hour is said once, over the field of every conversation, from the server's figures.
+      if (kept.kind !== 'limit') setNotes(previous => new Map(previous).set(key, kept));
       setDraftOf(key, current => current || message);
     }
     setPending(previous => {
@@ -618,7 +651,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   };
 
   const sendDraft = () => {
-    if (!colony || !selected || !selectedKey || !draft.trim() || answering) return;
+    if (!colony || !selected || !selectedKey || !draft.trim() || answering || spent) return;
     if (runId !== DETACHED_RUN && !maySend()) return;
     const question = draft;
     setDraftOf(selectedKey, '');
@@ -629,8 +662,8 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   const stopAnswer = () => {
     if (selectedKey) stops.current.get(selectedKey)?.abort();
   };
-  /** Whether Send has nothing to send: said in its name, and it takes no press. */
-  const sendInactive = !answering && !draft.trim();
+  /** Whether Send has nothing to send, or may not send: said in its name, and it takes no press. */
+  const sendInactive = !answering && (!draft.trim() || spent !== null);
 
   // The connection: a question sent without one waits in its field and is
   // sent when the connection is back.
@@ -685,6 +718,28 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     onStartRun();
   };
   const startRunLink = <a className={styles.link} href={startRunHref} onClick={startRun}>{words.START_A_RUN}</a>;
+  const addKeyLink = (
+    <a
+      className={`${styles.textKey} ${styles.keyLink}`}
+      href={createSettingsKeyHref(window.location.href)}
+      onClick={event => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        onAddKey();
+      }}
+    >
+      {words.ADD_A_KEY}
+    </a>
+  );
+  /** The sentence for a spent hour, with the way on: when sending opens again, and the visitor's own key. */
+  const limitBlock = limitSentence && (
+    <div className={styles.limit} role="status">
+      <p className={styles.problem}><WarningGlyph />{limitSentence}</p>
+      <p className={styles.keys}>{addKeyLink}</p>
+    </div>
+  );
+  /** Why a key that sends a question is inactive, for its name: '' while it is active. */
+  const cannotSend = spent ? sendOff : !online ? words.OFFLINE : '';
 
   // The list's rows in the order they stand, for the arrow keys.
   const rows = departments.flatMap(department => department.people);
@@ -862,6 +917,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
         <h2 className={styles.heading}>{words.WHO_TO_ASK}</h2>
         <p className={styles.notice}>{words.NOTICE}</p>
         {allowanceLine && <p className={styles.quiet} role="status">{allowanceLine}</p>}
+        {limitBlock}
         {aloneNote && <p className={styles.quiet} role="status">{aloneNote}</p>}
         {!online && <p className={styles.quiet} role="status">{words.OFFLINE}</p>}
         <ul className={styles.starters}>
@@ -870,8 +926,8 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
               <button
                 type="button"
                 className={styles.starter}
-                aria-label={online ? words.starterName(person, question.text) : `${words.starterName(person, question.text)} ${words.OFFLINE}`}
-                disabled={!online}
+                aria-label={cannotSend ? `${words.starterName(person, question.text)} ${cannotSend.charAt(0).toUpperCase()}${cannotSend.slice(1)}` : words.starterName(person, question.text)}
+                disabled={cannotSend !== ''}
                 onClick={() => {
                   choose(person, 'log');
                   void ask(question.sent, colony, person);
@@ -1254,20 +1310,21 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                       <WarningGlyph />
                       {note.kind === 'let-go' ? words.RUN_LET_GO
                         : note.kind === 'gone' ? words.SAVED_RUN_GONE
-                        : note.kind === 'limit' && note.resetAt && note.limit ? words.limitReached(note.limit, note.resetAt)
-                        : note.kind === 'demo' && note.resetAt ? words.demoBusy(note.resetAt)
+                        : note.kind === 'host-closed' ? words.HOST_CLOSED
                         : note.kind === 'busy' ? words.ANSWERING_MANY
                         : note.kind === 'stopped' ? words.STOPPED_EARLY
                         : note.kind === 'offline' ? words.OFFLINE_KEPT
                         : words.couldNotAnswer(selected)}
                     </p>
                     <p className={styles.keys}>
-                      {(note.kind === 'failed' || note.kind === 'busy') && (
+                      {/* While the hour is spent nothing is sent: the sentence over the field says when sending opens again. */}
+                      {(note.kind === 'failed' || note.kind === 'busy') && !spent && (
                         <button type="button" className={styles.textKey} onClick={sendDraft} disabled={!draft.trim() || answering}>
                           {words.TRY_AGAIN}
                         </button>
                       )}
                       {(note.kind === 'let-go' || note.kind === 'gone') && startRunLink}
+                      {note.kind === 'host-closed' && addKeyLink}
                     </p>
                   </div>
                 )}
@@ -1280,7 +1337,8 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                       key={question.text}
                       type="button"
                       className={styles.questionKey}
-                      aria-label={question.event ? `${question.text} ${question.event}` : question.text}
+                      aria-label={[question.text, question.event, spent ? `${sendOff.charAt(0).toUpperCase()}${sendOff.slice(1)}` : ''].filter(Boolean).join(' ')}
+                      disabled={spent !== null}
                       onClick={() => {
                         focusNext.current = 'log';
                         setFocusTick(tick => tick + 1);
@@ -1300,6 +1358,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
             </div>
 
             {transportNotice && <p className={styles.problem} role="alert"><WarningGlyph />{transportNotice}</p>}
+            {limitBlock}
             <div className={styles.fieldRow}>
               <textarea
                 ref={fieldRef}
@@ -1330,7 +1389,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                 // was Stop keeps focus when the answer ends and nothing is typed.
                 onClick={answering ? stopAnswer : sendInactive ? undefined : sendDraft}
                 aria-disabled={sendInactive || undefined}
-                aria-label={answering ? words.STOP : words.sendName(draft.trim() ? '' : words.NOTHING_TYPED)}
+                aria-label={answering ? words.STOP : words.sendName(spent ? sendOff : draft.trim() ? '' : words.NOTHING_TYPED)}
               >
                 {answering ? words.STOP : words.SEND}
               </button>

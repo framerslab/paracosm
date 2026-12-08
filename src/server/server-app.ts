@@ -2718,9 +2718,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
    * Answers a request the hosted model policy refuses (hosted-model-policy.ts):
    * a host-paid request on a hosted demo whose host holds no OpenAI key.
    */
-  const writeHostedRefusal = (res: ServerResponse, refusal: { status: number; error: string }): void => {
+  const writeHostedRefusal = (res: ServerResponse, refusal: { status: number; error: string }, code?: string): void => {
     res.writeHead(refusal.status, { 'Content-Type': 'application/json', ...corsHeaders });
-    res.end(JSON.stringify({ error: refusal.error }));
+    res.end(JSON.stringify({ error: refusal.error, ...(code ? { code } : {}) }));
   };
 
   const writeCrossSiteRefusal = (res: ServerResponse): void => {
@@ -4635,7 +4635,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         });
         if (chatRouting?.payer === 'refused') {
           console.log('  [demo-mode] /chat refused: a host-paid chat needs the host OpenAI key');
-          writeHostedRefusal(res, chatRouting);
+          // The page says this refusal in its own words, with the way on: the visitor's own key.
+          writeHostedRefusal(res, chatRouting, 'host_closed');
           return;
         }
 
@@ -4977,7 +4978,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           // sent the new hour's figures, read without spending a message.
           ...(chatAllowance && rateLimiter ? (() => {
             const now = rateLimiter.checkChat(IpRateLimiter.getIp(req, clientIpHeader));
-            return now.scope === 'demo' ? chatAllowance : { limit: now.limit, remaining: now.remaining, resetAt: now.resetAt };
+            // The answer that takes the hour's last message across every address says so, so the page waits with everyone.
+            return now.scope === 'demo'
+              ? { limit: now.limit, remaining: 0, resetAt: now.resetAt, scope: 'demo' }
+              : { limit: now.limit, remaining: now.remaining, resetAt: now.resetAt };
           })() : {}),
           usage: {
             totalTokens: usage.totalTokens ?? 0,
