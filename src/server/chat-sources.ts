@@ -39,6 +39,9 @@ const COMMON = new Set([
   'does', 'the', 'and', 'for', 'how', 'why', 'who', 'are', 'had', 'has', 'turn', 'year', 'happened', 'think',
 ]);
 
+/** What a record's kind adds to its score, so a turn's event, decision and own words come before its reports. */
+const KIND_WEIGHT: Partial<Record<ColonistMemoryEntry['type'], number>> = { crisis: 2, decision: 1, reaction: 1 };
+
 function wordsOf(text: string): Set<string> {
   return new Set(text.toLowerCase().match(/[a-z][a-z'-]{2,}/g)?.filter(word => !COMMON.has(word)) ?? []);
 }
@@ -59,7 +62,8 @@ function turnsNamed(question: string, memories: readonly ColonistMemoryEntry[]):
  * {@link RECORDS_PER_QUESTION}, in the order of their turns.
  *
  * A record scores for the turn the question names, for each word it shares
- * with the question, and for being the person's own words. With no word in
+ * with the question, and for its kind: the turn's event first, then the
+ * leader's decision and the person's own words, then the reports. With no word in
  * common and no turn named, the person's latest records stand in, their own
  * words first, so a question such as "How are you?" still rests on
  * something. The choice is by rule, so the same question about the same
@@ -79,10 +83,12 @@ export function recordsForQuestion(
   const scored = memories.map((memory, index) => {
     let score = turns.has(memory.turn) ? 6 : 0;
     for (const word of wordsOf(memory.text)) if (asked.has(word)) score += 2;
-    if (memory.type === 'reaction') score += 1;
+    // Of a turn's records the event itself comes first, then the leader's
+    // decision and the person's own words, then the departments' reports.
+    score += KIND_WEIGHT[memory.type] ?? 0;
     return { memory, index, score };
   });
-  const bearing = scored.some(entry => entry.score > 1);
+  const bearing = scored.some(entry => entry.score > 2);
   const ranked = [...scored].sort((a, b) => (bearing
     ? b.score - a.score || b.memory.turn - a.memory.turn || a.index - b.index
     // Nothing bears on the question: the latest turns, the person's own words first.

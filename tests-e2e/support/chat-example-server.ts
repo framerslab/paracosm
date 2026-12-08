@@ -8,9 +8,12 @@
  * the hour's chat messages (GET /rate-limit) and answers POST /chat from
  * that record. No run is live on it. Only the agent factory is a stub, so
  * no model is called: its answer says who the route built (the person's
- * name and role, the leader, how many records they were given and the run
- * they come from) and repeats the question, so a test reads on the page
- * what the route did with the id, the leader and the run the panel sent.
+ * name and role, the leader, how many records they hold and the run they
+ * come from) and repeats the question, so a test reads on the page what the
+ * route did with the id, the leader and the run the panel sent. As a model
+ * is asked to, it ends on a line that names records it drew on: the first
+ * and the last the route gave it for the question, and one id it was never
+ * given; a question that holds "name no record" names none.
  *
  * Its session store holds one saved run, the example run's own events
  * stored as the server stores a finished run, so `/sim?replay=<id>` plays
@@ -71,10 +74,21 @@ const chatAgent = (async (
   isNew: true,
   model: 'stub-chat-model',
   session: {
-    send: async (message: string) => ({
-      text: `${profile.name}, ${profile.role ?? 'no role'}, under ${opts.leader}: ${memories.length} records of ${opts.runKey}. You asked: ${message}`,
-      usage: { totalTokens: 120, costUSD: 0 },
-    }),
+    send: async (message: string) => {
+      // The route hands the model the records a question bears on, each
+      // under its id, and asks it to name the ones it used on a last line.
+      // The stub names the first and the last it was given, and one id it
+      // was never given, which the route must drop.
+      const given = [...message.matchAll(/^\[(t\d+-[a-z]+-\d+)\]/gm)].map(match => match[1]);
+      const question = /^You are asked: (.*)$/m.exec(message)?.[1] ?? message;
+      const named = given.length === 0 || /name no record/i.test(question)
+        ? 'none'
+        : [...new Set([given[0], given[given.length - 1]]), 't99-crisis-1'].map(id => `[${id}]`).join(', ');
+      return {
+        text: `${profile.name}, ${profile.role ?? 'no role'}, under ${opts.leader}: ${memories.length} records of ${opts.runKey}. You asked: ${question}\nDrew on: ${named}`,
+        usage: { totalTokens: 120, costUSD: 0 },
+      };
+    },
   },
 })) as unknown as NonNullable<CreateMarsServerOptions['chatAgent']>;
 
