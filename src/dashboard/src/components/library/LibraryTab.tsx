@@ -81,10 +81,6 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     setTotalsAttempt(value => value + 1);
   }, [refetch]);
   const { records: recentRecords, push: pushRecent, remove: removeRecent } = useRecentlyViewed();
-  // Each replay the drawer runs is counted on the server; the stats strip
-  // reads the counters again when this moves.
-  const [replayCount, setReplayCount] = React.useState(0);
-  const onReplayed = React.useCallback(() => setReplayCount(n => n + 1), []);
 
   React.useEffect(() => {
     const url = new URL(window.location.href);
@@ -175,7 +171,7 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
           <div className={styles.figures}>
             <HeroStatsStrip
               filters={{ mode: filters.mode, scenario: filters.scenarioId, leader: filters.actorConfigHash, q: filters.q }}
-              refreshKey={replayCount + totalsAttempt}
+              refreshKey={totalsAttempt}
               onRetry={retryLibrary}
             />
           </div>
@@ -269,7 +265,6 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
         // Drop it from the recently-viewed cache so the ghost card stops
         // surfacing on the next load.
         onRunMissing={removeRecent}
-        onReplayed={onReplayed}
       />
 
       {/* CompareModal mounts above the LibraryTab when a bundle is

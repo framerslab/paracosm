@@ -316,6 +316,32 @@ test.describe('the figures row, a visitor with runs', () => {
     expect(wrapped).toEqual([1, 1, 1, 1]);
   });
 
+  test('feature 7: a new filter whose totals stall shows Retry in place of the earlier figures', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light');
+    await expect(figures(page).locator('p').first()).toHaveText('16 runs', { useInnerText: true });
+    // The filtered totals never answer.
+    await page.route(url => url.pathname === '/api/v1/runs/aggregate' && url.searchParams.has('q'), () => new Promise<void>(() => undefined));
+    await panel(page).getByLabel(/^Search runs/).fill('Aria');
+    await expect(panel(page).getByText('The totals are taking longer than usual.')).toBeVisible({ timeout: 25_000 });
+    await expect(figures(page)).toHaveCount(0);
+    await expect(panel(page).getByRole('button', { name: 'Retry' }).first()).toBeVisible();
+  });
+
+  test('feature 7: a filter that holds no run leaves no empty row in the header', async ({ page }) => {
+    await page.route(url => url.pathname === '/api/v1/runs/aggregate' && url.searchParams.has('q'), route => route.fulfill({
+      json: { totalRuns: 0, totalCostUSD: 0, totalDurationMs: 0, replaysAttempted: 0, replaysMatched: 0 },
+    }));
+    for (const size of [PHONE, WIDE]) {
+      await open(page, RUNS, size, 'dark');
+      await expect(figures(page)).toBeVisible();
+      await panel(page).getByLabel(/^Search runs/).fill('no such run');
+      await expect(figures(page)).toHaveCount(0);
+      const empty = await panel(page).locator('header').first().evaluate(header => Array.from(header.children)
+        .filter(child => getComputedStyle(child).display !== 'none' && child.getBoundingClientRect().height === 0).length);
+      expect(empty, 'no laid-out empty child in the header').toBe(0);
+    }
+  });
+
   test('feature 7, QA 3: a first visit draws no figure and no zero', async ({ page }) => {
     for (const size of [WIDE, PHONE]) {
       await open(page, EXAMPLES, size, 'light');

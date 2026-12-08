@@ -36,6 +36,10 @@
   min-width: 0;
   display: flex;
   justify-content: center;
+
+  // A filter that holds no run draws no figures: the empty wrapper takes no
+  // row and no gap under the heading.
+  &:empty { display: none; }
 }
 
 @container library (max-width: 1099px) {

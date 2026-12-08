@@ -8,7 +8,7 @@
  * Each figure stands in a cell of a fixed width, so its placeholder holds
  * the same box. A figure of four digits and more is shortened ("1.2K runs",
  * "$1.1K"). A change of filters keeps the figures shown until the new ones
- * arrive, and says the new ones once.
+ * arrive, and says the new ones once; a read that stalls shows Retry instead.
  *
  * @module paracosm/dashboard/library/HeroStatsStrip
  */
@@ -44,12 +44,17 @@ export function moneyFigure(usd: number): string {
   }).format(usd);
 }
 
-/** A run time: "1 h 45 min", "39 min", "48 s"; `short` drops the "min" after hours ("1 h 45"). */
+/**
+ * A run time: "1 h 45 min", "39 min", "48 s"; `short` drops the "min" after
+ * hours ("1 h 45"). Under a minute it is written in seconds, so 30 seconds
+ * reads "30 s" and never "1 min".
+ */
 export function timeFigure(ms: number, short = false): string {
+  const seconds = Math.max(0, Math.round(ms / 1000));
+  if (seconds < 60) return `${seconds} s`;
   const minutes = Math.round(ms / 60_000);
   if (minutes >= 60) return `${Math.floor(minutes / 60)} h ${minutes % 60}${short ? '' : ' min'}`;
-  if (minutes >= 1) return `${minutes} min`;
-  return `${Math.max(0, Math.round(ms / 1000))} s`;
+  return `${minutes} min`;
 }
 
 /** The four figures with their words, as the row writes and says them. */
@@ -69,6 +74,12 @@ export function HeroStatsStrip(props: HeroStatsStripProps): JSX.Element | null {
   // new filter keeps the figures on screen until the new ones replace them.
   const waiting = loading && !stats && !error;
   const phase = useLoadingPhase(waiting, { key: 'tab:LibraryTab', reveal: 'library-stats', restart: props.refreshKey });
+  // A later read (a new filter, a refresh) keeps the earlier figures shown,
+  // but not past the stall time: a read that takes that long says so and
+  // offers Retry, so figures for other runs never stand over the list. Its
+  // count has no key and no reveal: the figures on screen do not fade.
+  const refreshing = loading && Boolean(stats) && !error;
+  const refreshPhase = useLoadingPhase(refreshing, { restart: props.refreshKey });
   const reveal = useReveal('library-stats', Boolean(stats));
   // The new figures are said once, after a change of filters.
   const [said, setSaid] = React.useState('');
@@ -83,7 +94,7 @@ export function HeroStatsStrip(props: HeroStatsStripProps): JSX.Element | null {
     setSaid(`${runs.figure} ${runs.words}, ${spent.figure} spent`);
   }, [stats, loading]);
 
-  if (error || (waiting && phase === 'stalled')) {
+  if (error || (waiting && phase === 'stalled') || (refreshing && refreshPhase === 'stalled')) {
     return (
       <div className={styles.strip} data-state="problem">
         <LoadProblem className={styles.problem} message={error ? STATS_FAILED : STATS_STALLED} onRetry={props.onRetry ?? retry} />
