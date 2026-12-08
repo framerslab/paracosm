@@ -1,0 +1,156 @@
+== sets/gemini/r2/empty-1440-dark.png
+sets/gemini/r2/empty-1440-dark.png: scale 0.956; the minimum is checked against the strokes; sizes are estimates
+talk-with-the-people-of-this [body, minimum 12:1, 18 px]: FAIL 11.80:1; smallest line about 22.9 px
+this-is-the-example-run [body, minimum 12:1, 18 px]: FAIL 11.84:1
+who-do-you-want-to-ask [body, minimum 12:1, 18 px]: pass 12.19:1; smallest line about 27.2 px
+what-happened-in-this-run [body, minimum 12:1, 18 px]: pass 12.40:1; smallest line about 27.2 px
+dr-yuki-tanaka [body, minimum 12:1, 18 px]: pass 13.54:1; smallest line about 21.8 px
+mars-genesis [text, minimum 7:1, 15 px]: FAIL 3.82:1; smallest line about 18.4 px
+engineer-since-turn-1 [text, minimum 7:1, 15 px]: FAIL 4.11:1; smallest line about 17.4 px
+was-aria-chen-right-at-turn- [text, minimum 7:1, 15 px]: pass 12.87:1; smallest line about 19.6 px
+born-at-turn-2 [text, minimum 7:1, 15 px]: FAIL 4.32:1; smallest line about 17.0 px
+find-a-person [text, minimum 7:1, 15 px]: FAIL 2.72:1; smallest line about 18.5 px
+53-people [text, minimum 7:1, 15 px]: pass 10.98:1; smallest line about 19.6 px
+55-people [text, minimum 7:1, 15 px]: FAIL 2.78:1; smallest line about 17.4 px
+legacy-assessment [text, minimum 7:1, 15 px]: pass 12.24:1; smallest line about 19.6 px
+joined-turn-1 [text, minimum 7:1, 15 px]: FAIL 4.51:1; smallest line about 18.4 px
+died-turn-5 [text, minimum 7:1, 15 px]: FAIL 4.79:1; smallest line about 17.4 px
+engineering-10 [text, minimum 7:1, 15 px]: pass 13.17:1; smallest line about 19.6 px
+
+== sets/gemini/r2/empty-1440-light.jpg
+sets/gemini/r2/empty-1440-light.jpg: scale 0.956; the minimum is checked against the strokes; sizes are estimates
+talk-with-the-people-of-this [body, minimum 12:1, 18 px]: pass 16.32:1; smallest line about 25.1 px
+this-is-the-example-run [body, minimum 12:1, 18 px]: pass 15.20:1
+who-do-you-want-to-ask [body, minimum 12:1, 18 px]: pass 15.92:1; smallest line about 27.2 px
+what-happened-in-this-run [body, minimum 12:1, 18 px]: pass 15.68:1; smallest line about 27.2 px
+dr-yuki-tanaka [body, minimum 12:1, 18 px]: pass 14.45:1; smallest line about 21.8 px
+mars-genesis [text, minimum 7:1, 15 px]: pass 7.16:1; smallest line about 18.4 px
+engineer-since-turn-1 [text, minimum 7:1, 15 px]: FAIL 5.74:1; smallest line about 18.5 px
+was-aria-chen-right-at-turn- [text, minimum 7:1, 15 px]: pass 15.31:1; smallest line about 19.6 px
+born-at-turn-2 [text, minimum 7:1, 15 px]: pass 8.24:1; smallest line about 19.8 px
+find-a-person [text, minimum 7:1, 15 px]: FAIL 3.48:1; smallest line about 17.4 px
+53-people [text, minimum 7:1, 15 px]: pass 15.29:1; smallest line about 19.6 px
+55-people [text, minimum 7:1, 15 px]: FAIL 4.98:1; smallest line about 19.6 px
+legacy-assessment [text, minimum 7:1, 15 px]: pass 14.86:1; smallest line about 19.6 px
+joined-turn-1 [text, minimum 7:1, 15 px]: FAIL 6.43:1; smallest line about 18.4 px
+died-turn-5 [text, minimum 7:1, 15 px]: pass 7.50:1; smallest line about 18.4 px
+engineering-10 [text, minimum 7:1, 15 px]: pass 16.16:1; smallest line about 19.6 px
+
+== sets/gemini/r2/empty-390-dark.png
+sets/gemini/r2/empty-390-dark.png: scale 1.833; the minimum is checked against the strokes; sizes are estimates
+talk-with-the-people-of-this [body, minimum 12:1, 18 px]: pass 15.41:1
+this-is-the-example-run [body, minimum 12:1, 18 px]: FAIL 13.40:1; smallest line about 15.9 px
+who-do-you-want-to-ask [body, minimum 12:1, 18 px]: pass 15.61:1; smallest line about 19.3 px
+erik-lindqvist [body, minimum 12:1, 18 px]: pass 15.05:1
+mars-genesis [text, minimum 7:1, 15 px]: pass 9.94:1; smallest line about 16.2 px
+53-people [text, minimum 7:1, 15 px]: pass 15.06:1; smallest line about 15.3 px
+55-people [text, minimum 7:1, 15 px]: pass 8.76:1; smallest line about 15.3 px
+find-a-person [text, minimum 7:1, 15 px]: FAIL 4.74:1; smallest line about 15.3 px
+engineer-since-turn-1 [text, minimum 7:1, 15 px]: pass 7.44:1; smallest line about 15.9 px
+physician-since-turn-1 [text, minimum 7:1, 15 px]: pass 7.16:1; smallest line about 15.9 px
+was-aria-chen-right-at-turn- [text, minimum 7:1, 15 px]: pass 14.57:1; smallest line about 15.9 px
+
+== sets/gemini/r2/empty-390-light.png
+sets/gemini/r2/empty-390-light.png: scale 1.828; the minimum is checked against the strokes; sizes are estimates
+talk-with-the-people-of-this [body, minimum 12:1, 18 px]: pass 15.25:1; smallest line about 22.8 px
+this-is-the-example-run [body, minimum 12:1, 18 px]: FAIL 16.09:1; smallest line about 16.0 px
+who-do-you-want-to-ask [body, minimum 12:1, 18 px]: pass 14.93:1; smallest line about 19.4 px
+erik-lindqvist [body, minimum 12:1, 18 px]: pass 15.33:1
+mars-genesis [text, minimum 7:1, 15 px]: FAIL 6.60:1; smallest line about 16.3 px
+53-people [text, minimum 7:1, 15 px]: FAIL 6.96:1; smallest line about 28.8 px
+55-people [text, minimum 7:1, 15 px]: pass 7.10:1; smallest line about 16.0 px
+find-a-person [text, minimum 7:1, 15 px]: pass 7.70:1; smallest line about 16.0 px
+engineer-since-turn-1 [text, minimum 7:1, 15 px]: FAIL 6.88:1; smallest line about 16.0 px
+physician-since-turn-1 [text, minimum 7:1, 15 px]: FAIL 6.88:1; smallest line about 16.0 px
+was-aria-chen-right-at-turn- [text, minimum 7:1, 15 px]: pass 15.47:1; smallest line about 16.0 px
+
+== sets/gemini/r2/full-1440-dark.png
+sets/gemini/r2/full-1440-dark.png: scale 0.956; the minimum is checked against the strokes; sizes are estimates
+full-cycle-anyway [body, minimum 12:1, 18 px]: pass 12.89:1; smallest line about 19.6 px
+what-happened-to-you-at-turn [body, minimum 12:1, 18 px]: FAIL 11.88:1; smallest line about 19.6 px
+erik-lindqvist [body, minimum 12:1, 18 px]: FAIL 10.09:1; smallest line about 14.1 px
+talk-with-the-people-of-this [body, minimum 12:1, 18 px]: pass 13.13:1; smallest line about 22.9 px
+joined-turn-1 [text, minimum 7:1, 15 px]: FAIL 5.28:1; smallest line about 18.4 px
+died-turn-5 [text, minimum 7:1, 15 px]: FAIL 5.88:1; smallest line about 18.9 px
+you-are-talking-with-simulat [text, minimum 7:1, 15 px]: FAIL 4.13:1; smallest line about 15.3 px
+engineer-engineering [text, minimum 7:1, 15 px]: pass 10.15:1; smallest line about 18.5 px
+drew-on-2-events [text, minimum 7:1, 15 px]: pass 7.40:1; smallest line about 18.4 px
+copy-answer [text, minimum 7:1, 15 px]: pass 7.77:1; smallest line about 17.4 px
+ask-the-same-under-dietrich- [text, minimum 7:1, 15 px]: FAIL 6.87:1; smallest line about 18.4 px
+find-a-person [text, minimum 7:1, 15 px]: FAIL 3.51:1; smallest line about 17.4 px
+perchlorate-fallout [text, minimum 7:1, 15 px]: pass 13.78:1; smallest line about 19.8 px
+legacy-assessment [text, minimum 7:1, 15 px]: pass 13.78:1; smallest line about 18.5 px
+ask-erik [text, minimum 7:1, 15 px]: FAIL 2.93:1; smallest line about 17.4 px
+engineering-10 [text, minimum 7:1, 15 px]: pass 13.59:1; smallest line about 19.6 px
+53-people [text, minimum 7:1, 15 px]: pass 11.22:1; smallest line about 17.4 px
+55-people [text, minimum 7:1, 15 px]: FAIL 3.21:1; smallest line about 17.4 px
+download [text, minimum 7:1, 15 px]: FAIL 6.53:1; smallest line about 18.4 px
+bruno-ito [text, minimum 7:1, 15 px]: pass 11.96:1; smallest line about 19.8 px
+
+== sets/gemini/r2/full-1440-light.png
+sets/gemini/r2/full-1440-light.png: scale 0.956; the minimum is checked against the strokes; sizes are estimates
+full-cycle-anyway [body, minimum 12:1, 18 px]: pass 14.73:1; smallest line about 19.6 px
+what-happened-to-you-at-turn [body, minimum 12:1, 18 px]: pass 14.24:1; smallest line about 20.7 px
+erik-lindqvist [body, minimum 12:1, 18 px]: pass 12.78:1
+talk-with-the-people-of-this [body, minimum 12:1, 18 px]: pass 15.45:1; smallest line about 24.0 px
+joined-turn-1 [text, minimum 7:1, 15 px]: FAIL 6.41:1; smallest line about 18.4 px
+died-turn-5 [text, minimum 7:1, 15 px]: pass 10.39:1; smallest line about 18.4 px
+you-are-talking-with-simulat [text, minimum 7:1, 15 px]: pass 9.18:1; smallest line about 16.3 px
+engineer-engineering [text, minimum 7:1, 15 px]: pass 13.20:1; smallest line about 18.5 px
+drew-on-2-events [text, minimum 7:1, 15 px]: FAIL 5.84:1; smallest line about 18.4 px
+copy-answer [text, minimum 7:1, 15 px]: FAIL 5.86:1; smallest line about 18.5 px
+ask-the-same-under-dietrich- [text, minimum 7:1, 15 px]: FAIL 5.97:1; smallest line about 19.8 px
+find-a-person [text, minimum 7:1, 15 px]: pass 8.36:1; smallest line about 18.5 px
+perchlorate-fallout [text, minimum 7:1, 15 px]: pass 14.39:1; smallest line about 19.8 px
+legacy-assessment [text, minimum 7:1, 15 px]: pass 14.00:1; smallest line about 19.6 px
+ask-erik [text, minimum 7:1, 15 px]: pass 10.91:1; smallest line about 18.9 px
+engineering-10 [text, minimum 7:1, 15 px]: pass 15.76:1; smallest line about 20.7 px
+53-people [text, minimum 7:1, 15 px]: pass 11.98:1; smallest line about 18.5 px
+55-people [text, minimum 7:1, 15 px]: FAIL 6.72:1; smallest line about 17.4 px
+download [text, minimum 7:1, 15 px]: FAIL 4.24:1; smallest line about 18.4 px
+bruno-ito [text, minimum 7:1, 15 px]: pass 14.83:1; smallest line about 19.8 px
+
+== sets/gemini/r2/full-390-dark.png
+sets/gemini/r2/full-390-dark.png: scale 1.962; the minimum is checked against the strokes; sizes are estimates
+the-readings-came-back [body, minimum 12:1, 18 px]: pass 14.54:1; smallest line about 18.6 px
+what-happened-to-you-at-turn [body, minimum 12:1, 18 px]: pass 13.59:1; smallest line about 18.6 px
+erik-lindqvist [body, minimum 12:1, 18 px]: pass 14.74:1
+people [text, minimum 7:1, 15 px]: FAIL 8.95:1; smallest line about 13.8 px
+engineer-engineering [text, minimum 7:1, 15 px]: FAIL 8.36:1; smallest line about 13.3 px
+lived-under [text, minimum 7:1, 15 px]: FAIL 8.47:1; smallest line about 13.1 px
+dietrich-voss [text, minimum 7:1, 15 px]: pass 10.18:1; smallest line about 15.8 px
+drew-on-2-events [text, minimum 7:1, 15 px]: FAIL 9.07:1; smallest line about 14.5 px
+copy-answer [text, minimum 7:1, 15 px]: FAIL 9.38:1; smallest line about 14.3 px
+perchlorate-fallout [text, minimum 7:1, 15 px]: pass 14.67:1; smallest line about 18.6 px
+ask-erik [text, minimum 7:1, 15 px]: FAIL 4.05:1; smallest line about 19.1 px
+30-free-messages-an-hour [text, minimum 7:1, 15 px]: FAIL 8.59:1; smallest line about 14.9 px
+
+== sets/gemini/r2/full-390-light.png
+sets/gemini/r2/full-390-light.png: scale 1.844; the minimum is checked against the strokes; sizes are estimates
+the-readings-came-back [body, minimum 12:1, 18 px]: pass 15.05:1; smallest line about 20.3 px
+what-happened-to-you-at-turn [body, minimum 12:1, 18 px]: pass 19.50:1; smallest line about 19.8 px
+erik-lindqvist [body, minimum 12:1, 18 px]: pass 15.22:1
+people [text, minimum 7:1, 15 px]: pass 15.30:1; smallest line about 15.3 px
+engineer-engineering [text, minimum 7:1, 15 px]: FAIL 8.99:1; smallest line about 14.1 px
+lived-under [text, minimum 7:1, 15 px]: pass 9.01:1; smallest line about 15.4 px
+dietrich-voss [text, minimum 7:1, 15 px]: pass 16.15:1; smallest line about 16.1 px
+drew-on-2-events [text, minimum 7:1, 15 px]: pass 14.56:1; smallest line about 16.1 px
+copy-answer [text, minimum 7:1, 15 px]: pass 14.94:1; smallest line about 15.3 px
+perchlorate-fallout [text, minimum 7:1, 15 px]: pass 15.18:1; smallest line about 20.5 px
+ask-erik [text, minimum 7:1, 15 px]: pass 11.82:1; smallest line about 24.3 px
+30-free-messages-an-hour [text, minimum 7:1, 15 px]: pass 14.55:1; smallest line about 16.4 px
+
+== sets/gemini/r2/scale-1440-dark.jpg
+sets/gemini/r2/scale-1440-dark.jpg: scale 0.956; the minimum is checked against the strokes; sizes are estimates
+full-cycle-anyway [body, minimum 12:1, 18 px]: pass 12.31:1; smallest line about 19.6 px
+erik-lindqvist [body, minimum 12:1, 18 px]: FAIL 9.39:1; smallest line about 19.6 px
+aria-chen-s-colony-1-of-24 [text, minimum 7:1, 15 px]: pass 8.58:1; smallest line about 19.6 px
+9-turns [text, minimum 7:1, 15 px]: FAIL 2.82:1; smallest line about 17.0 px
+all-40-turns [text, minimum 7:1, 15 px]: FAIL 6.26:1; smallest line about 18.4 px
+engineering-212 [text, minimum 7:1, 15 px]: pass 13.34:1; smallest line about 19.6 px
+perchlorate-fallout [text, minimum 7:1, 15 px]: pass 13.58:1; smallest line about 19.8 px
+drew-on-2-events [text, minimum 7:1, 15 px]: FAIL 6.74:1; smallest line about 17.0 px
+joined-turn-1 [text, minimum 7:1, 15 px]: FAIL 4.59:1; smallest line about 18.4 px
+find-a-person [text, minimum 7:1, 15 px]: FAIL 2.63:1; smallest line about 17.4 px
+ask-erik [text, minimum 7:1, 15 px]: FAIL 2.74:1; smallest line about 17.4 px
+

@@ -1,0 +1,137 @@
+{
+ "sets/gemini/r2/empty-1440-dark.png": {
+  "floor": "fail",
+  "under": [
+   "talk-with-the-people-of-this 11.80:1 against 12:1",
+   "this-is-the-example-run 11.84:1 against 12:1",
+   "mars-genesis 3.82:1 against 7:1",
+   "engineer-since-turn-1 4.11:1 against 7:1",
+   "born-at-turn-2 4.32:1 against 7:1",
+   "find-a-person 2.72:1 against 7:1",
+   "55-people 2.78:1 against 7:1",
+   "joined-turn-1 4.51:1 against 7:1",
+   "died-turn-5 4.79:1 against 7:1"
+  ],
+  "missing": [],
+  "boxes": 16,
+  "scale": 0.956
+ },
+ "sets/gemini/r2/empty-1440-light.jpg": {
+  "floor": "fail",
+  "under": [
+   "engineer-since-turn-1 5.74:1 against 7:1",
+   "find-a-person 3.48:1 against 7:1",
+   "55-people 4.98:1 against 7:1",
+   "joined-turn-1 6.43:1 against 7:1"
+  ],
+  "missing": [],
+  "boxes": 16,
+  "scale": 0.956
+ },
+ "sets/gemini/r2/empty-390-dark.png": {
+  "floor": "fail",
+  "under": [
+   "this-is-the-example-run about 15.9 px against 18 px",
+   "find-a-person 4.74:1 against 7:1"
+  ],
+  "missing": [],
+  "boxes": 11,
+  "scale": 1.833
+ },
+ "sets/gemini/r2/empty-390-light.png": {
+  "floor": "fail",
+  "under": [
+   "this-is-the-example-run about 16.0 px against 18 px",
+   "mars-genesis 6.60:1 against 7:1",
+   "53-people 6.96:1 against 7:1",
+   "engineer-since-turn-1 6.88:1 against 7:1",
+   "physician-since-turn-1 6.88:1 against 7:1"
+  ],
+  "missing": [],
+  "boxes": 11,
+  "scale": 1.828
+ },
+ "sets/gemini/r2/full-1440-dark.png": {
+  "floor": "fail",
+  "under": [
+   "what-happened-to-you-at-turn 11.88:1 against 12:1",
+   "erik-lindqvist 10.09:1 against 12:1; erik-lindqvist about 14.1 px against 18 px",
+   "joined-turn-1 5.28:1 against 7:1",
+   "died-turn-5 5.88:1 against 7:1",
+   "you-are-talking-with-simulat 4.13:1 against 7:1",
+   "ask-the-same-under-dietrich- 6.87:1 against 7:1",
+   "find-a-person 3.51:1 against 7:1",
+   "ask-erik 2.93:1 against 7:1",
+   "55-people 3.21:1 against 7:1",
+   "download 6.53:1 against 7:1"
+  ],
+  "missing": [
+   "I was on the water loop"
+  ],
+  "boxes": 20,
+  "scale": 0.956
+ },
+ "sets/gemini/r2/full-1440-light.png": {
+  "floor": "fail",
+  "under": [
+   "joined-turn-1 6.41:1 against 7:1",
+   "drew-on-2-events 5.84:1 against 7:1",
+   "copy-answer 5.86:1 against 7:1",
+   "ask-the-same-under-dietrich- 5.97:1 against 7:1",
+   "55-people 6.72:1 against 7:1",
+   "download 4.24:1 against 7:1"
+  ],
+  "missing": [
+   "I was on the water loop"
+  ],
+  "boxes": 20,
+  "scale": 0.956
+ },
+ "sets/gemini/r2/full-390-dark.png": {
+  "floor": "fail",
+  "under": [
+   "people about 13.8 px against 15 px",
+   "engineer-engineering about 13.3 px against 15 px",
+   "lived-under about 13.1 px against 15 px",
+   "drew-on-2-events about 14.5 px against 15 px",
+   "copy-answer about 14.3 px against 15 px",
+   "ask-erik 4.05:1 against 7:1",
+   "30-free-messages-an-hour about 14.9 px against 15 px"
+  ],
+  "missing": [
+   "I was on the water loop"
+  ],
+  "boxes": 12,
+  "scale": 1.962
+ },
+ "sets/gemini/r2/full-390-light.png": {
+  "floor": "fail",
+  "under": [
+   "engineer-engineering about 14.1 px against 15 px"
+  ],
+  "missing": [
+   "I was on the water loop"
+  ],
+  "boxes": 12,
+  "scale": 1.844
+ },
+ "sets/gemini/r2/scale-1440-dark.jpg": {
+  "floor": "fail",
+  "under": [
+   "erik-lindqvist 9.39:1 against 12:1",
+   "9-turns 2.82:1 against 7:1",
+   "all-40-turns 6.26:1 against 7:1",
+   "drew-on-2-events 6.74:1 against 7:1",
+   "joined-turn-1 4.59:1 against 7:1",
+   "find-a-person 2.63:1 against 7:1",
+   "ask-erik 2.74:1 against 7:1"
+  ],
+  "missing": [
+   "I was on the water loop",
+   "18 turns",
+   "About Erik"
+  ],
+  "boxes": 11,
+  "scale": 0.956
+ }
+}
