@@ -512,7 +512,7 @@ function compareRows(a: LibraryRow, b: LibraryRow, by: RunSortKey): number {
 function NoMatch({ words, keyWords, onKey }: { words: string; keyWords: string; onKey: () => void }) {
   return (
     <div className={styles.noMatch}>
-      <RunTable rows={[]} caption="Your runs, 0" />
+      <RunTable rows={[]} caption="Your runs, 0" onOpen={() => undefined} />
       <div className={styles.outlined} aria-hidden="true" />
       <p className={styles.none} role="status">{words}</p>
       <button type="button" className={styles.showAll} onClick={onKey}>{keyWords}</button>
