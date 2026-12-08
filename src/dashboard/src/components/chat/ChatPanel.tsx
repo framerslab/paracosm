@@ -67,6 +67,10 @@ interface ChatPanelProps {
   savedRunMissing?: boolean;
   /** Whether the saved run has been read in whole: one that holds nobody then gives way to the example run. */
   savedRunRead?: boolean;
+  /** Whether reading the saved run failed: the people column says so, beside Try again. */
+  savedRunFailed?: boolean;
+  /** Reads the saved run once more. */
+  onRetrySavedRun?: () => void;
   /**
    * Fires after every /chat response with the per-turn usage payload
    * the server surfaced. Lifted so App can accumulate chat spend into
@@ -143,7 +147,7 @@ function OutlinedRows({ count, label }: { count: number; label: string }) {
  * the run on screen, so a conversation survives a look at Watch and a new
  * run starts with none.
  */
-export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing = false, savedRunRead = false, onChatUsage, onStartRun }: ChatPanelProps) {
+export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing = false, savedRunRead = false, savedRunFailed = false, onRetrySavedRun, onChatUsage, onStartRun }: ChatPanelProps) {
   const scenario = useScenarioContext();
   const phone = useMediaQuery('(max-width: 599.98px)');
   const noticeId = useId();
@@ -243,6 +247,17 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     : allowance
       ? allowance.remaining > 5 ? words.freeMessages(allowance.limit) : words.freeMessagesLeft(allowance.remaining)
       : '';
+
+  // The panel is mounted anew for each run on screen. An answer that
+  // arrives after it has gone belongs to the run it was asked of: its usage
+  // is not added to the run now on screen.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
@@ -420,7 +435,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
         // Bubble the chat turn's token/cost usage up so the footer can
         // add it to the simulation-cost total: the run on screen's alone,
         // never a chat with the example run's people.
-        if (data.usage && onChatUsage && sentTo !== EXAMPLE_RUN) {
+        if (data.usage && onChatUsage && sentTo !== EXAMPLE_RUN && mounted.current) {
           onChatUsage({ totalTokens: data.usage.totalTokens ?? 0, costUSD: data.usage.costUSD ?? 0 });
         }
       } else if (data.code === 'no_run' || data.code === 'run_cleared' || data.code === 'not_your_run') {
@@ -573,7 +588,16 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
 
   /** What stands in the people column, or the conversation's place, while there is nobody to list. */
   const noPeople = !colony && (
-    readingSaved ? (
+    readingSaved && savedRunFailed ? (
+      <div className={styles.stateBlock} role="alert">
+        <p className={styles.problem}><WarningGlyph />{words.PEOPLE_FAILED}</p>
+        {onRetrySavedRun && (
+          <p className={styles.keys}>
+            <button type="button" className={styles.textKey} onClick={onRetrySavedRun}>{words.TRY_AGAIN}</button>
+          </p>
+        )}
+      </div>
+    ) : readingSaved ? (
       <>
         <p className={styles.quiet}>{words.READING_PEOPLE}</p>
         <OutlinedRows count={6} label={words.READING_PEOPLE} />
@@ -782,6 +806,8 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                   type="button"
                   className={`${styles.textKey} ${styles.peopleKey}`}
                   onClick={() => {
+                    // Focus returns to the person's row: Find is emptied where it hides that row.
+                    if (!found.some(candidate => candidate.id === selected.id)) setQuery('');
                     focusNext.current = 'row';
                     setFocusTick(tick => tick + 1);
                     setActiveRowId(selected.id);
@@ -863,7 +889,8 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                 className={styles.field}
                 rows={1}
                 value={draft}
-                onChange={event => selectedKey && setDraftOf(selectedKey, event.target.value)}
+                // The field takes no more than the route does, counted in bytes as the route counts them.
+                onChange={event => selectedKey && setDraftOf(selectedKey, words.withinBytes(event.target.value))}
                 onKeyDown={onFieldKey}
                 readOnly={answering}
                 placeholder={words.askPlaceholder(selected)}

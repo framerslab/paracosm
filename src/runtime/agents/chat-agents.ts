@@ -735,9 +735,11 @@ export function extractRunTurns(
  * A run's events can hold fewer snapshots than turns (a fixture, a buffer
  * that dropped its oldest frames, a run that captured the last one alone).
  * What the earliest snapshot held says nothing of when a person in it
- * joined or died, unless that snapshot is the run's first turn: such a
- * person is taken to have lived from the run's first turn, and a death
- * first seen there has no known turn.
+ * joined or died, unless that snapshot is of the run's first turn, turn 1:
+ * such a person is taken to have lived from the first turn the events
+ * hold, and a death first seen there has no known turn. A fork's events
+ * begin at its parent's turn, so a person its first snapshot holds as dead
+ * may have died at any turn before it.
  */
 export function extractColonistLife(
   agentId: string,
@@ -762,7 +764,7 @@ export function extractColonistLife(
   const earliest = earliestSnapshot;
   const firstTurn = Math.min(runFirstTurn ?? earliest, earliest);
   /** Whether a fact first seen at `turn` is that turn's own, and not only the oldest the events hold. */
-  const known = (turn: number) => turn > earliest || earliest <= firstTurn;
+  const known = (turn: number) => turn > earliest || earliest <= 1;
   return {
     joinedTurn: known(joinedTurn) ? joinedTurn : firstTurn,
     firstTurn,

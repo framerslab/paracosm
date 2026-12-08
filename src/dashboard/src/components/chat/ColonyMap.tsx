@@ -11,7 +11,7 @@
  * list a keyboard can walk, so the map draws the grid's layout as SVG
  * rather than mounting that canvas.
  */
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
 import { computeGridPositions } from '../viz/grid/gridPositions';
 import { computeDeptCenters } from '../viz/grid/deptCenters';
 import type { CellSnapshot } from '../viz/viz-types';
@@ -25,6 +25,8 @@ export const MAP_RING_LIMIT = 200;
 const LAYOUT_SIDE = 240;
 const TILE = 14;
 const RING = 3.5;
+/** The radius of a ring's press area: 24 px across, whatever the ring's size. */
+const PRESS_RADIUS = 12;
 
 interface ColonyMapProps {
   colony: ChatColony;
@@ -95,11 +97,19 @@ export function ColonyMap({ colony, colour, chosenId, foundIds, interactive, lab
     const places = computeGridPositions(cells, 'departments', LAYOUT_SIDE, LAYOUT_SIDE);
     const scaleX = size.width / LAYOUT_SIDE;
     const scaleY = size.height / LAYOUT_SIDE;
-    const tiles = [...computeDeptCenters(cells, places)].map(([department, centre]) => ({
-      department,
-      x: Math.min(size.width - TILE, Math.max(0, centre.x * scaleX - TILE / 2)),
-      y: Math.min(size.height - TILE, Math.max(0, centre.y * scaleY - TILE / 2)),
-    }));
+    // A tile stands at the centre of its department's living people, as on
+    // the Visualization tab, and where nobody of a department is left alive,
+    // at the centre of everyone it held, so the department keeps its tile.
+    const ofTheLiving = computeDeptCenters(cells, places);
+    const ofEveryone = computeDeptCenters(cells.map(cell => ({ ...cell, alive: true })), places);
+    const tiles = [...ofEveryone].map(([department, everyone]) => {
+      const centre = ofTheLiving.get(department) ?? everyone;
+      return {
+        department,
+        x: Math.min(size.width - TILE, Math.max(0, centre.x * scaleX - TILE / 2)),
+        y: Math.min(size.height - TILE, Math.max(0, centre.y * scaleY - TILE / 2)),
+      };
+    });
     const rings = living
       .map(person => {
         const place = places.get(person.id);
@@ -113,11 +123,42 @@ export function ColonyMap({ colony, colour, chosenId, foundIds, interactive, lab
 
   const ringsForAll = living.length < MAP_RING_LIMIT;
   const shown = drawn.rings.filter(ring => ringsForAll || ring.person.id === chosenId || foundIds?.has(ring.person.id));
-  const named = shown.find(ring => ring.person.id === (hoveredId ?? activeId)) ?? shown.find(ring => ring.person.id === chosenId);
+  // The ring the keyboard is on, where it is still drawn: a person who
+  // died or left Find's matches takes their ring with them.
+  const active = shown.find(ring => ring.person.id === activeId)?.person.id ?? null;
+  const named = shown.find(ring => ring.person.id === (hoveredId ?? active)) ?? shown.find(ring => ring.person.id === chosenId);
+
+  /**
+   * The ring a pointer is on: the one whose centre is nearest, within the
+   * press area. Two rings can stand closer together than a press area is
+   * wide, so the nearest centre decides, never the order they are drawn in.
+   */
+  const ringAt = (event: MouseEvent<SVGSVGElement>) => {
+    const frame = event.currentTarget.getBoundingClientRect();
+    const x = event.clientX - frame.left;
+    const y = event.clientY - frame.top;
+    let nearest: (typeof shown)[number] | null = null;
+    let least = PRESS_RADIUS * PRESS_RADIUS;
+    for (const ring of shown) {
+      const distance = (ring.x - x) ** 2 + (ring.y - y) ** 2;
+      if (distance <= least) {
+        least = distance;
+        nearest = ring;
+      }
+    }
+    return nearest;
+  };
+  const onPress = (event: MouseEvent<SVGSVGElement>) => {
+    // A press with no place of its own (a key, a script on the ring itself) is that ring's.
+    const pointed = event.detail > 0 && (event.clientX !== 0 || event.clientY !== 0);
+    const id = pointed ? null : (event.target as Element).closest('[data-person]')?.getAttribute('data-person');
+    const ring = pointed ? ringAt(event) : shown.find(candidate => candidate.person.id === id) ?? null;
+    if (ring) onChoose(ring.person);
+  };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (shown.length === 0) return;
-    const at = shown.findIndex(ring => ring.person.id === (activeId ?? chosenId));
+    const at = shown.findIndex(ring => ring.person.id === (active ?? chosenId));
     let next = at;
     if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = at < 0 ? 0 : Math.min(shown.length - 1, at + 1);
     else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = at < 0 ? 0 : Math.max(0, at - 1);
@@ -144,13 +185,24 @@ export function ColonyMap({ colony, colour, chosenId, foundIds, interactive, lab
         role: 'listbox',
         tabIndex: 0,
         'aria-label': label,
-        'aria-activedescendant': activeId ? ringId(activeId) : undefined,
+        'aria-activedescendant': active ? ringId(active) : undefined,
         onKeyDown,
         onBlur: () => setActiveId(null),
       } : { 'aria-hidden': true })}
       data-testid="chat-colony-map"
     >
-      <svg width={size.width} height={size.height} viewBox={`0 0 ${size.width} ${size.height}`} focusable="false" aria-hidden={interactive ? undefined : true}>
+      <svg
+        width={size.width}
+        height={size.height}
+        viewBox={`0 0 ${size.width} ${size.height}`}
+        focusable="false"
+        aria-hidden={interactive ? undefined : true}
+        {...(interactive ? {
+          onClick: onPress,
+          onMouseMove: (event: MouseEvent<SVGSVGElement>) => setHoveredId(ringAt(event)?.person.id ?? null),
+          onMouseLeave: () => setHoveredId(null),
+        } : {})}
+      >
         {drawn.tiles.map(tile => (
           <rect key={tile.department} className={styles.mapTile} x={tile.x} y={tile.y} width={TILE} height={TILE} />
         ))}
@@ -166,21 +218,18 @@ export function ColonyMap({ colony, colour, chosenId, foundIds, interactive, lab
                 role: 'option',
                 'aria-label': person.name,
                 'aria-selected': chosen,
-                onClick: () => onChoose(person),
-                onMouseEnter: () => setHoveredId(person.id),
-                onMouseLeave: () => setHoveredId(current => (current === person.id ? null : current)),
               } : {})}
               className={[
                 styles.mapRing,
                 chosen ? styles.mapRingChosen : '',
                 found ? styles.mapRingFound : '',
                 quiet ? styles.mapRingQuiet : '',
-                person.id === activeId ? styles.mapRingActive : '',
+                person.id === active ? styles.mapRingActive : '',
               ].filter(Boolean).join(' ')}
               data-person={person.id}
             >
               {/* The press area: 24 px across, whatever the ring's size. */}
-              {interactive && <circle className={styles.mapHit} cx={x} cy={y} r={12} />}
+              {interactive && <circle className={styles.mapHit} cx={x} cy={y} r={PRESS_RADIUS} />}
               <circle className={styles.mapHalo} cx={x} cy={y} r={(chosen ? RING * 2 : RING) + 2} />
               <circle className={styles.mapMark} cx={x} cy={y} r={chosen ? RING * 2 : RING} />
             </g>

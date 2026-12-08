@@ -326,5 +326,22 @@ test.describe('Chat threads per run @chat', () => {
       history: [{ role: 'user', content: 'How is the colony now?' }],
     });
     expect(chatRequests[0].postDataJSON().runKey).toBeUndefined();
+
+    // A run restored from this browser over the replay is the run on screen
+    // now. The address still names the saved session, and its people are not
+    // that session's: a question to them is kept and sent to no run.
+    await openTab(page, 'library');
+    await page.getByRole('region', { name: 'Kept in this browser' })
+      .getByRole('listitem').filter({ hasText: /1 turn/ }).getByRole('button', { name: 'Restore' }).first().click();
+    await openTab(page, 'chat');
+    await expect(person(page)).toBeVisible();
+    await person(page).click();
+    await expect(headLine(page)).toBeVisible();
+    await expect(thread(page).getByText('Reply 1 from the colony.')).toHaveCount(0);
+    await input(page).fill('And the restored run?');
+    await input(page).press('Enter');
+    await expect(chat(page).getByText(NO_SUCH_RUN, { exact: true })).toBeVisible();
+    await expect(input(page)).toHaveValue('And the restored run?');
+    expect(chatRequests).toHaveLength(1);
   });
 });

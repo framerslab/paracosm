@@ -336,6 +336,41 @@ test('the list finds people by name, tells two who share a name apart, and each 
       await expect(person(page, /^Erik Lindqvist,/)).toBeInViewport();
     });
 
+    await test.step('a press on a ring chooses the ring whose centre is nearest, also where two stand within one press area', async () => {
+      const map = chat.getByRole('listbox', { name: "Aria Chen's colony at turn 6, 37 people alive", exact: true });
+      const frame = (await map.locator('svg').boundingBox())!;
+      const rings = await map.getByRole('option').evaluateAll(groups => groups.map(group => {
+        const circles = group.querySelectorAll('circle');
+        const mark = circles[circles.length - 1];
+        return { name: group.getAttribute('aria-label')!, x: Number(mark.getAttribute('cx')), y: Number(mark.getAttribute('cy')) };
+      }));
+      // The two rings that stand closest together without sharing a centre: each is inside the other's 24 px press area.
+      let closest = { a: rings[0], b: rings[1], gap: Number.POSITIVE_INFINITY };
+      for (let i = 0; i < rings.length; i++) {
+        for (let j = i + 1; j < rings.length; j++) {
+          const gap = Math.hypot(rings[i].x - rings[j].x, rings[i].y - rings[j].y);
+          if (gap >= 1 && gap < closest.gap) closest = { a: rings[i], b: rings[j], gap };
+        }
+      }
+      expect(closest.gap).toBeLessThan(24);
+      for (const ring of [closest.a, closest.b, closest.a]) {
+        await page.mouse.click(frame.x + ring.x, frame.y + ring.y);
+        await expect(map.getByRole('option', { name: ring.name, exact: true }).first()).toHaveAttribute('aria-selected', 'true');
+        await expect(chat.getByRole('heading', { name: ring.name, exact: true })).toBeVisible();
+      }
+    });
+
+    await test.step('the field takes no more than 4,096 bytes, and cuts a paste at a whole character', async () => {
+      await person(page, /^Erik Lindqvist,/).click();
+      const message = field(page, 'Erik');
+      await message.fill('a'.repeat(5_000));
+      expect((await message.inputValue()).length).toBe(4_096);
+      // A character of four bytes that would pass the limit is left out whole.
+      await message.fill(`${'a'.repeat(4_094)}𝄞`);
+      expect(await message.inputValue()).toBe('a'.repeat(4_094));
+      await message.fill('');
+    });
+
     await test.step('Start a run opens the Run tab', async () => {
       await chat.getByRole('link', { name: 'Start a run', exact: true }).click();
       await expect(page).toHaveURL(/[?&]tab=quickstart(&|$)/);
@@ -370,6 +405,63 @@ test("a saved run lists its own people, and a question is answered from that run
     await expect(chat.getByRole('log').getByText(new RegExp(`^Erik Lindqvist, Senior Structural Engineer, under Dietrich Voss: \\d+ records of chat:saved:${saved}\\.`))).toBeVisible();
     expect(chats).toHaveLength(1);
     expect(chats[0].postDataJSON()).toMatchObject({ agentId: 'col-erik-lindqvist', leader: 'Dietrich Voss', run: saved, message: 'How did it go?' });
+  } finally {
+    await context.close();
+  }
+});
+
+test('on a phone, People leads back to the chosen person\'s row also where Find was hiding it', async ({ browser }, info) => {
+  const { context, page } = await openChat(browser, info, PHONE, 'dark');
+  try {
+    const chat = chatOf(page);
+    const find = chat.getByRole('searchbox', { name: 'Find a person…', exact: true });
+    await find.fill('Sol Tanaka');
+    await expect(people(page).getByRole('option')).toHaveCount(2);
+    // One of the three people to start with is not among Find's matches.
+    await starters(page).nth(0).click();
+    await expect(chat.getByRole('heading', { name: 'Dr. Yuki Tanaka', exact: true })).toBeVisible();
+    await chat.getByRole('button', { name: 'People', exact: true }).click();
+    // Find is emptied, so the row the focus returns to is on the list.
+    await expect(find).toHaveValue('');
+    await expect(people(page).getByRole('option')).toHaveCount(53);
+    const row = person(page, /^Dr\. Yuki Tanaka,/);
+    await expect(row).toHaveAttribute('aria-selected', 'true');
+    await expect(people(page)).toBeFocused();
+    expect(await people(page).getAttribute('aria-activedescendant')).toBe(await row.getAttribute('id'));
+  } finally {
+    await context.close();
+  }
+});
+
+test("a saved run whose people cannot be read says so, and Try again reads them", async ({ browser, request }, info) => {
+  const listed = await request.get(`${BASE}/sessions`);
+  const { sessions } = await listed.json() as { sessions: Array<{ id: string }> };
+  const saved = sessions[0].id;
+  addresses += 1;
+  const context = await browser.newContext({
+    baseURL: BASE,
+    viewport: WIDE,
+    reducedMotion: 'reduce',
+    extraHTTPHeaders: { 'x-real-ip': `198.51.100.${1 + ((info.workerIndex * 40 + info.retry * 13 + addresses) % 250)}` },
+  });
+  try {
+    const page = await context.newPage();
+    // The server cannot read the saved run: its probe and its replay both fail.
+    const unreadable = (url: URL) => url.pathname.startsWith(`/sessions/${saved}`);
+    await page.route(unreadable, route => route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"store unavailable"}' }));
+    await page.goto(`/sim?replay=${encodeURIComponent(saved)}&tab=chat`);
+    const chat = chatOf(page);
+    const sentence = chat.getByText("This run's people could not be loaded.", { exact: true });
+    await expect(sentence).toBeVisible({ timeout: 30_000 });
+    await expect(sentence.locator('svg')).toHaveCount(1);
+    await expect(chat.getByRole('option')).toHaveCount(0);
+    // The example run's people do not stand in for a run that failed to load.
+    await expect(chat.getByText(EXAMPLE_LINE, { exact: true })).toHaveCount(0);
+
+    await page.unroute(unreadable);
+    await chat.getByRole('button', { name: 'Try again', exact: true }).click();
+    await expect(people(page).getByRole('option')).toHaveCount(53, { timeout: 30_000 });
+    await expect(sentence).toHaveCount(0);
   } finally {
     await context.close();
   }

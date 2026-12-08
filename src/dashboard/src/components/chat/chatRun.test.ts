@@ -85,6 +85,8 @@ test("a person's questions come from their own colony's turns, and name its lead
     ['Looking back from 2075, what would you change?', 'Legacy Assessment'],
   ]);
   assert.equal(questionsFor(aria, erik)[0].sent, 'What happened to you at turn 2, “Perchlorate in the Water Loop”?');
+  // The last question is sent with its turn and event named too, so the answer knows which is meant.
+  assert.equal(questionsFor(aria, erik)[2].sent, 'Looking back from 2075, after turn 6, “Legacy Assessment”, what would you change?');
   const [erikUnderVoss] = named(voss, 'Erik Lindqvist');
   const underVoss = questionsFor(voss, erikUnderVoss);
   assert.equal(underVoss[1].text, 'Was Dietrich Voss right at turn 2?');
@@ -152,4 +154,29 @@ test('where the snapshots begin after the first turn, the earliest one says noth
   const [ada, ben] = buildChatColony('Leader', '', events).people;
   assert.deepEqual([ada.joinedKnown, ada.joinedTurn, ada.born], [false, 1, false]);
   assert.deepEqual([ben.alive, ben.diedTurn], [false, undefined]);
+});
+
+test('events that begin after the run's first turn say who was there, never when they joined or died', () => {
+  // A feed that kept its latest frames alone, or a fork that starts at its parent's turn: the first title and the
+  // first snapshot are both of turn 3.
+  const events: ChatSourceEvent[] = [
+    ...[3, 4].map(turn => ({ type: 'turn_start', data: { turn, time: 2034 + turn, title: `Event ${turn}` } })),
+    ...[3, 4].map(turn => ({ type: 'systems_snapshot', data: { turn, time: 2034 + turn, agents: [
+      { agentId: 'a', name: 'Ada', department: 'science', role: 'Chemist', alive: true, marsborn: false },
+      { agentId: 'b', name: 'Ben', department: 'science', role: 'Physicist', alive: false, marsborn: false },
+      { agentId: 'c', name: 'Cy', department: 'science', role: 'Child', alive: turn === 3, marsborn: true },
+      ...(turn === 4 ? [{ agentId: 'd', name: 'Di', department: 'science', role: 'Child', alive: true, marsborn: true }] : []),
+      null,
+    ] } })),
+  ];
+  const [ada, ben, cy, di] = buildChatColony('Leader', '', events).people;
+  // Present at the oldest turn the events hold: nothing says when they joined, and a death seen there has no turn.
+  assert.deepEqual([ada.joinedKnown, ada.born], [false, false]);
+  assert.equal(rowLine(ada), 'Chemist');
+  assert.deepEqual([ben.alive, ben.diedTurn], [false, undefined]);
+  // What changes after that turn is that turn's own.
+  assert.deepEqual([cy.alive, cy.diedTurn], [false, 4]);
+  assert.deepEqual([di.joinedKnown, di.joinedTurn, di.born], [true, 4, true]);
+  // An entry of the roster that is no object names nobody.
+  assert.equal(buildChatColony('Leader', '', events).people.length, 4);
 });

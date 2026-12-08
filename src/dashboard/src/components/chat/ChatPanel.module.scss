@@ -665,7 +665,8 @@ p.quiet { margin-block-start: 4px; }
   max-inline-size: 760px;
   margin-block-start: 16px;
 
-  &:focus-visible { outline: none; }
+  // A starting row pressed by a key moves focus here: the ring shows where it went.
+  &:focus-visible { @include focus-ring; }
 }
 
 // The question sits in a quiet box, told by tone, with no edge.

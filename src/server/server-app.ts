@@ -1377,6 +1377,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   const STALE_BUFFER_MS = options.staleBufferMs ?? 30 * 60 * 1000;
   const visitorKeyIdleMinutes = STALE_BUFFER_MS / 60_000;
   let chatAgentPool: typeof import('../runtime/agents/chat-agents.js') | undefined;
+  /** How many times each visitor has asked the server to forget their keys: a chat reads it before and after it builds an agent. */
+  const keysForgotten = new Map<string, number>();
 
   // Bound each run's event buffer. At 300 actors × 20 turns a buffer
   // approaches 100k events at ~1-3KB per SSE message: 150MB+ resident in
@@ -3989,6 +3991,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
 
     if (req.url === '/forget-keys' && req.method === 'POST') {
       const visitorId = readVisitorId(req);
+      // A chat agent being built for this visitor right now is not in the
+      // pool yet: the count tells its request to close it once it is.
+      if (visitorId !== ANONYMOUS_VISITOR) keysForgotten.set(visitorId, (keysForgotten.get(visitorId) ?? 0) + 1);
       const run = visitorId === ANONYMOUS_VISITOR ? undefined : liveRuns.current(visitorId);
       // The run their chats went to: their own, else on a local server the
       // shared run they watch, whose agents go and which stays.
@@ -4089,6 +4094,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // run it shows, so a page that shows one run is never answered from
         // another the server holds for the same visitor.
         const chatVisitor = readVisitorId(req);
+        // Whether this visitor has asked the server to forget their keys since this request arrived.
+        const forgottenBefore = keysForgotten.get(chatVisitor) ?? 0;
+        const keysForgottenSince = (): boolean => (keysForgotten.get(chatVisitor) ?? 0) !== forgottenBefore;
         if (chatRunKey !== undefined && chatRunKey !== null && chatRunKey !== liveRuns.watched(chatVisitor)?.key) {
           res.writeHead(403, { 'Content-Type': 'application/json', ...corsHeaders });
           res.end(JSON.stringify({ error: 'Not your run', code: 'not_your_run' }));
@@ -4323,6 +4331,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // begins, before its event, so someone who died at Turn 5 holds no
         // memory of Turn 5 or of Turn 6.
         const lived = extractColonistLife(personId, simEvents) ?? undefined;
+        // Someone who died knows the people of the turns they lived: the
+        // roster they are told is the one the last snapshot before their
+        // death held, never the people who came after. The latest roster
+        // above still says who is in the run.
+        const livedTo = lived?.diedTurn;
+        const knownRoster = livedTo === undefined
+          ? roster
+          : extractColonistRoster(simEvents.filter((e: any) => typeof e.data?.turn !== 'number' || e.data.turn < livedTo));
         const memories = extractColonistMemories(personId, simEvents, runLabels?.timeUnitNoun, runLabels)
           .filter(m => !lived || (m.turn >= lived.joinedTurn && (lived.diedTurn === undefined || m.turn < lived.diedTurn)));
         // The turns this life ran through, each with its year: the character
@@ -4365,12 +4381,13 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           apiKey: chatCredentials.apiKey,
           anthropicKey: chatCredentials.anthropicKey,
           visitorKeyIdleMs: STALE_BUFFER_MS,
-          isRunDropped: () => chatRun?.dropped ?? false,
+          isRunDropped: () => (chatRun?.dropped ?? false) || keysForgottenSince(),
           ...(chatRouting ? { stayOnProvider: true } : {}),
           settlementNoun: namedSource?.settlementNoun ?? runLabels?.settlementNoun,
           populationNoun: namedSource?.populationNoun ?? runLabels?.populationNoun,
           labels: runLabels,
-          roster,
+          // An empty reading (a run whose snapshots begin at the turn of the death) falls back to the latest roster.
+          roster: knownRoster.length > 0 ? knownRoster : roster,
           runKey: namedSource ? namedSource.key : chatRun!.key,
           leader: leaderName,
           turns,
@@ -4380,7 +4397,21 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           ...(namedSource ? { visitor: chatVisitor } : {}),
           ...(conversationKey !== undefined ? { conversation: conversationKey } : {}),
         };
-        const { session, isNew, release, model } = await getOrCreateChatAgent(profile, memories, agentOptions);
+        // The visitor forgot their keys while this agent was being built: it
+        // would hold a key they took back. The pool refuses to keep one
+        // (isRunDropped), and one that was kept is closed and sent nothing.
+        const built = await getOrCreateChatAgent(profile, memories, agentOptions).catch((error: unknown) => {
+          if (keysForgottenSince()) return null;
+          throw error;
+        });
+        if (!built || keysForgottenSince()) {
+          built?.release?.();
+          if (built && !options.chatAgent) chatAgents.dropChatAgent(chatAgents.chatAgentPoolKey(profile, agentOptions));
+          res.writeHead(409, { 'Content-Type': 'application/json', ...corsHeaders });
+          res.end(JSON.stringify({ error: 'Your keys were forgotten while this answer was being prepared.', code: 'keys_forgotten' }));
+          return;
+        }
+        const { session, isNew, release, model } = built;
 
         // A conversation the server let go (its agent left the pool, or the
         // server restarted) comes back as a new agent with no memory of
@@ -4415,9 +4446,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           ...(namedRun !== null ? { run: namedRun } : {}),
           memorySeeded: memories.length,
           firstMessage: isNew,
-          // The hour's free messages after this one; absent where the chat
-          // ran on the caller's own key or the server sets no limit.
-          ...(chatAllowance ?? {}),
+          // The hour's free messages as they stand now, after this one;
+          // absent where the chat ran on the caller's own key or the server
+          // sets no limit. An answer that began before the hour turned is
+          // sent the new hour's figures, read without spending a message.
+          ...(chatAllowance && rateLimiter ? (() => {
+            const now = rateLimiter.checkChat(IpRateLimiter.getIp(req, clientIpHeader));
+            return now.scope === 'demo' ? chatAllowance : { limit: now.limit, remaining: now.remaining, resetAt: now.resetAt };
+          })() : {}),
           usage: {
             totalTokens: usage.totalTokens ?? 0,
             costUSD: usage.costUSD ?? 0,

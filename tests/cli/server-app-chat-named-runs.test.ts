@@ -330,6 +330,81 @@ test('a saved run answers by its session id, and a run the store does not hold a
   }, serverWith(agents, { extra: { sessionStore } }));
 });
 
+test('someone who died is told the people of the turns they lived, never those who came after', async () => {
+  // Under Aria Chen, Liam Nkomo is dead from turn 2, and Juno Osei is first listed at turn 5.
+  const agents = stubAgents();
+  await withVisitors(async ({ cookied }) => {
+    const res = await cookied().post('/chat', { run: 'example', agentId: 'col-liam-nkomo', leader: ARIA, message: 'Who was with you?' });
+    assert.equal(res.status, 200, await res.clone().text());
+    const { opts, memories } = agents.calls[0];
+    assert.deepEqual(opts.lived, { joinedTurn: 1, firstTurn: 1, diedTurn: 2 });
+    assert.deepEqual([...new Set(memories.map(m => m.turn))], [1], 'he remembers turn 1 alone');
+    const names = (opts.roster ?? []).map(entry => entry.name);
+    assert.ok(names.includes('Liam Nkomo'), 'he is on the roster he is told');
+    assert.ok(names.includes('Erik Lindqvist'), 'with the people of turn 1');
+    assert.ok(!names.includes('Juno Osei'), 'and nobody first listed after he died');
+    assert.equal(names.length, 30, 'the 30 people the colony began with');
+  }, serverWith(agents));
+});
+
+test('an agent still being built when the visitor forgets their keys is sent nothing', async () => {
+  let built!: () => void;
+  const building = new Promise<void>(resolve => { built = resolve; });
+  let started = false;
+  const sent: string[] = [];
+  const chatAgent = async () => {
+    started = true;
+    await building;
+    return { isNew: true, model: 'stub-chat', session: { send: async (message: string) => { sent.push(message); return { text: 'An answer.', usage: {} }; } } };
+  };
+  await withVisitors(async ({ cookied }) => {
+    const v = cookied();
+    const other = cookied();
+    const asking = v.post('/chat', { run: 'example', agentId: ERIK, leader: ARIA, conversation: 'conv-forgotten', message: 'What happened?', apiKey: 'visitor-model-key-fixture' });
+    while (!started) await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal((await v.post('/forget-keys', {})).status, 200);
+    built();
+    const res = await asking;
+    assert.equal(res.status, 409, await res.clone().text());
+    assert.equal((await res.json() as { code: string }).code, 'keys_forgotten');
+    assert.equal(sent.length, 0, 'the agent built with the forgotten key was sent nothing');
+
+    // A request that begins after the keys were forgotten, and another visitor's, are answered.
+    assert.equal((await v.post('/chat', { run: 'example', agentId: ERIK, leader: ARIA, message: 'And now?' })).status, 200);
+    assert.equal((await other.post('/chat', { run: 'example', agentId: ERIK, leader: ARIA, message: 'And me?' })).status, 200);
+    assert.equal(sent.length, 2);
+  }, serverWith(stubAgents(), { extra: { chatAgent: chatAgent as unknown as ReturnType<typeof stubAgents>['chatAgent'] } }));
+});
+
+test("an answer that began before the hour turned carries the new hour's figures", async t => {
+  let answer!: () => void;
+  const answering = new Promise<void>(resolve => { answer = resolve; });
+  let asked = false;
+  const chatAgent = async () => ({
+    isNew: true,
+    model: 'stub-chat',
+    session: { send: async () => { asked = true; await answering; return { text: 'An answer.', usage: {} }; } },
+  });
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  try {
+    await withVisitors(async ({ cookied }) => {
+      const v = cookied();
+      const before = await v.json<{ chat: { limit: number; remaining: number; resetAt: number } }>('/rate-limit');
+      assert.equal(before.chat.remaining, 3);
+      const asking = v.post('/chat', { run: 'example', agentId: ERIK, leader: ARIA, message: 'What happened?' });
+      while (!asked) await new Promise(resolve => setImmediate(resolve));
+      // The message is counted in this hour; the hour turns while the model writes.
+      t.mock.timers.setTime(before.chat.resetAt + 1_000);
+      answer();
+      const figures = await (await asking).json() as { limit: number; remaining: number; resetAt: number };
+      assert.ok(figures.resetAt > before.chat.resetAt, 'the hour the figures are of is the new one');
+      assert.deepEqual({ limit: figures.limit, remaining: figures.remaining }, { limit: 3, remaining: 3 }, 'none of the new hour is spent');
+    }, serverWith(stubAgents(), { maxSimsPerDay: 5, env: { CHAT_RATE_LIMIT: '3' }, extra: { chatAgent: chatAgent as unknown as ReturnType<typeof stubAgents>['chatAgent'] } }));
+  } finally {
+    t.mock.timers.reset();
+  }
+});
+
 test('the record is served to the page, and a copy that ships none says so', async () => {
   const agents = stubAgents();
   await withVisitors(async ({ base }) => {

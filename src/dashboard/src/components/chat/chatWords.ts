@@ -138,6 +138,33 @@ export function askPlaceholder(person: ChatPerson): string {
   return `Ask ${firstName(person.name)}…`;
 }
 
+/** The most bytes of UTF-8 the route takes in one message (MAX_MESSAGE_BYTES in src/server/server-app.ts). */
+export const MESSAGE_BYTES = 4_096;
+
+/**
+ * A message cut to the bytes the route takes, never through a character:
+ * a character of two to four bytes is kept whole or left out.
+ *
+ * @param text What was typed or pasted.
+ * @param limit The most bytes of UTF-8 it may take.
+ */
+export function withinBytes(text: string, limit = MESSAGE_BYTES): string {
+  const encoder = new TextEncoder();
+  if (encoder.encode(text).length <= limit) return text;
+  let kept = '';
+  let bytes = 0;
+  for (const character of text) {
+    const size = encoder.encode(character).length;
+    if (bytes + size > limit) break;
+    kept += character;
+    bytes += size;
+  }
+  return kept;
+}
+
+/** What the people column says, beside Try again, when a saved run's people could not be read. */
+export const PEOPLE_FAILED = "This run's people could not be loaded.";
+
 /** The message field's name: "Message to Erik". */
 export function fieldName(person: ChatPerson): string {
   return `Message to ${firstName(person.name)}`;

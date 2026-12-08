@@ -93,6 +93,8 @@ export interface ChatQuestion {
 }
 
 const PENDING_TITLE = 'Director generating...';
+/** The number of a run's first turn. */
+const FIRST_RUN_TURN = 1;
 
 const numberOf = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
 /** Whether an event's data lists a field among those a model wrote (`aiWrittenFields`). */
@@ -158,9 +160,12 @@ export function buildChatColony(leader: string, archetype: string, events: reado
         held.decisionAuthored = wrote(data, 'decision');
       }
     } else if (event.type === 'systems_snapshot' && Array.isArray(data.agents)) {
-      snapshots.push({ turn, agents: data.agents as Array<Record<string, unknown>> });
+      // A roster entry that is no object names nobody.
+      const agents = (data.agents as unknown[]).filter((agent): agent is Record<string, unknown> => typeof agent === 'object' && agent !== null);
+      snapshots.push({ turn, agents });
     } else if (event.type === 'agent_reactions' && Array.isArray(data.reactions)) {
-      for (const reaction of data.reactions as Array<Record<string, unknown>>) {
+      for (const reaction of data.reactions as Array<Record<string, unknown> | null>) {
+        if (typeof reaction !== 'object' || reaction === null) continue;
         const id = textOf(reaction.agentId) || textOf(reaction.name);
         if (!id) continue;
         if (!reacted.has(id)) reacted.set(id, reaction);
@@ -176,8 +181,15 @@ export function buildChatColony(leader: string, archetype: string, events: reado
   const firstRunTurn = turns[0]?.turn;
   const earliestSnapshot = snapshots[0]?.turn;
   const firstTurn = Math.min(firstRunTurn ?? earliestSnapshot ?? 1, earliestSnapshot ?? firstRunTurn ?? 1);
-  /** Whether a fact first seen at `turn` is that turn's own, and not only the oldest the events hold. */
-  const known = (turn: number) => earliestSnapshot !== undefined && (turn > earliestSnapshot || earliestSnapshot <= firstTurn);
+  /**
+   * Whether a fact first seen at `turn` is that turn's own, and not only
+   * the oldest the events hold. What the earliest snapshot holds is its
+   * turn's own where that snapshot is of the run's first turn, turn 1.
+   * Events that begin later (a feed that dropped its oldest frames, a fork
+   * that starts at its parent's turn) say who was there and who was dead by
+   * then, never when.
+   */
+  const known = (turn: number) => earliestSnapshot !== undefined && (turn > earliestSnapshot || earliestSnapshot <= FIRST_RUN_TURN);
 
   const joined = new Map<string, number>();
   const died = new Map<string, number>();
@@ -335,7 +347,18 @@ export function questionsFor(colony: ChatColony, person: ChatPerson): ChatQuesti
   const lookingBack = readsAsYear(last.time)
     ? `Looking back from ${last.time}, what would you change?`
     : `Looking back from turn ${last.turn}, what would you change?`;
-  questions.push({ text: lookingBack, event: shortTitle(last.title), eventAuthored: last.titleAuthored, sent: lookingBack });
+  // Sent with its event named, as the others are, so the answer knows which turn is meant.
+  const lastEvent = shortTitle(last.title);
+  questions.push({
+    text: lookingBack,
+    event: lastEvent,
+    eventAuthored: last.titleAuthored,
+    sent: !lastEvent
+      ? lookingBack
+      : readsAsYear(last.time)
+        ? `Looking back from ${last.time}, after turn ${last.turn}, “${lastEvent}”, what would you change?`
+        : `Looking back from turn ${last.turn}, “${lastEvent}”, what would you change?`,
+  });
   return questions;
 }
 

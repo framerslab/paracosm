@@ -18,12 +18,21 @@ export type ChatExampleState =
   | { status: 'idle' | 'loading' | 'failed' }
   | { status: 'ready'; record: ChatExampleRecord };
 
-function isRecord(value: unknown): value is ChatExampleRecord {
+/**
+ * Whether a response is a run record the panel can read: a scenario's
+ * name, leaders that each have a name, and events that each have a type,
+ * a leader and data. A record that fails is not held, so Try again asks
+ * for it once more.
+ */
+export function isChatExampleRecord(value: unknown): value is ChatExampleRecord {
   const record = value as Partial<ChatExampleRecord> | null;
-  return typeof record === 'object' && record !== null
+  const isObject = (entry: unknown): entry is Record<string, unknown> => typeof entry === 'object' && entry !== null && !Array.isArray(entry);
+  return isObject(record)
     && typeof record.scenario === 'string'
     && Array.isArray(record.leaders) && record.leaders.length > 0
-    && Array.isArray(record.events) && record.events.length > 0;
+    && record.leaders.every(leader => isObject(leader) && typeof leader.name === 'string' && leader.name !== '')
+    && Array.isArray(record.events) && record.events.length > 0
+    && record.events.every(event => isObject(event) && typeof event.type === 'string' && typeof event.leader === 'string' && isObject(event.data));
 }
 
 // The record does not change while the page is open, so a panel mounted
@@ -49,7 +58,7 @@ export function useChatExampleRun(wanted: boolean): { state: ChatExampleState; r
     fetch('/chat-example-run.json')
       .then(response => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
       .then((record: unknown) => {
-        if (!isRecord(record)) throw new Error('not a run record');
+        if (!isChatExampleRecord(record)) throw new Error('not a run record');
         heldRecord = record;
         setState({ status: 'ready', record });
       })
@@ -77,6 +86,27 @@ export function readAllowance(source: unknown): ChatAllowance | null {
 }
 
 /**
+ * The figures to hold when new ones arrive. Answers to different people
+ * can arrive in any order, each with the figures of the moment the server
+ * counted it, so the latest to arrive is not always the newest: figures of
+ * an earlier hour never replace a later hour's, and within one hour the
+ * count left never rises.
+ *
+ * @param held The figures held, or null before any.
+ * @param arrived The figures an answer or a read brought.
+ */
+export function newerAllowance(held: ChatAllowance | null, arrived: ChatAllowance): ChatAllowance {
+  if (!held || arrived.resetAt > held.resetAt) return arrived;
+  if (arrived.resetAt < held.resetAt) return held;
+  return arrived.remaining <= held.remaining ? arrived : held;
+}
+
+/** How long after a failed read of the hour's figures the next one is made: 5 s, then twice as long each time, to a minute. */
+function retryAfter(failures: number): number {
+  return Math.min(60_000, 5_000 * 2 ** Math.min(failures, 4));
+}
+
+/**
  * The hour's free messages, read from `GET /rate-limit` when Chat opens and
  * before any question, in a read that spends no message. Null until the
  * figures arrive, and where the server sets no limit: the screen then shows
@@ -85,26 +115,38 @@ export function readAllowance(source: unknown): ChatAllowance | null {
  * @param wanted Whether Chat is the open tab.
  */
 export function useChatAllowance(wanted: boolean): { allowance: ChatAllowance | null; setAllowance: (next: ChatAllowance) => void } {
-  const [allowance, setAllowance] = useState<ChatAllowance | null>(null);
-  /** The hour the last read was for: 0 before any, so the first open reads. */
+  const [allowance, hold] = useState<ChatAllowance | null>(null);
+  /** The hour the last read that arrived was for: null before any, so the first open reads. */
   const readFor = useRef<number | null>(null);
   const [hour, setHour] = useState(0);
+  /** Reads that failed in a row: each one puts the next further off. */
+  const [failures, setFailures] = useState(0);
+  // One rule for every figure that arrives, from a read or with an answer.
+  const setAllowance = useCallback((next: ChatAllowance) => hold(held => newerAllowance(held, next)), []);
 
   useEffect(() => {
-    if (!wanted || readFor.current === hour) return;
-    readFor.current = hour;
+    if (!wanted || readFor.current === hour) return undefined;
+    let left = false;
+    let retry: number | undefined;
     fetch('/rate-limit')
-      .then(response => (response.ok ? response.json() : null))
+      .then(response => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
       .then((answer: { chat?: unknown } | null) => {
+        if (left) return;
+        // The read is done once it has arrived, never before: a failed one is made again.
+        readFor.current = hour;
+        setFailures(0);
         const read = readAllowance(answer?.chat);
-        // Figures of a later hour replace the ones held; within one hour an
-        // answer that arrived first holds the newer count.
-        if (read) setAllowance(current => (current && current.resetAt >= read.resetAt ? current : read));
+        if (read) setAllowance(read);
       })
       .catch(() => {
-        // The line stays as it was; a refusal brings its own figures.
+        // The line stays as it was, and the read is made again while Chat is open.
+        if (!left) retry = window.setTimeout(() => setFailures(count => count + 1), retryAfter(failures));
       });
-  }, [wanted, hour]);
+    return () => {
+      left = true;
+      if (retry !== undefined) window.clearTimeout(retry);
+    };
+  }, [wanted, hour, failures, setAllowance]);
 
   // The count belongs to an hour: once that hour ends the figures are read
   // again, so a page left open never shows the hour before's count.

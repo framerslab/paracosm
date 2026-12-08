@@ -568,6 +568,25 @@ function AppContent() {
   const runLiveRef = useRef(runLive);
   runLiveRef.current = runLive;
 
+  // A run loaded from a file, or restored from this browser's history, while
+  // the address names a saved replay: the address keeps that replay's id,
+  // and the events on screen are no longer its events. Chat asks a saved run
+  // by its id, so it is told the id only while the replay is what the page
+  // shows. A load is the feed's next loaded run; a source the feed takes
+  // after it (the replay read again) is one more, and the id holds again.
+  const [loadedOverReplay, setLoadedOverReplay] = useState<{ replay: string; runs: number } | null>(null);
+  const replayNow = useRef(replaySessionId);
+  replayNow.current = replaySessionId;
+  const loadedRunsNow = useRef(sse.loadedRuns);
+  loadedRunsNow.current = sse.loadedRuns;
+  const noteLoadedRun = useCallback(() => {
+    setLoadedOverReplay(replayNow.current ? { replay: replayNow.current, runs: loadedRunsNow.current + 1 } : null);
+  }, []);
+  const replayOnScreen = replaySessionId !== null
+    && !(loadedOverReplay?.replay === replaySessionId && loadedOverReplay.runs === sse.loadedRuns)
+    ? replaySessionId
+    : null;
+
   // Hold a Studio file until the live feed ends. A subsequent file
   // selection clears the queue before it reads or opens the new file.
   const queuedStudioRun = useRef<File | null>(null);
@@ -589,6 +608,7 @@ function AppContent() {
       }
       leaveDigitalTwin();
       const fileScenario = loadPreview.state.kind === 'preview' ? inferScenarioIdentity(loadPreview.state.data).id : undefined;
+      noteLoadedRun();
       sse.loadEvents(events, results, verdict, provenance, fileScenario);
       clearShareLink();
       toast('info', 'Loaded', `${events.length} events loaded.`);
@@ -1660,6 +1680,7 @@ function AppContent() {
                     onRestore: (entry) => {
                       leaveDigitalTwin();
                       clearShareLink();
+                      noteLoadedRun();
                       history.restore(entry, sse.loadEvents);
                       setActiveTab('sim');
                     },
@@ -1731,10 +1752,12 @@ function AppContent() {
                   key={shownRun}
                   state={gameState}
                   active={activeTab === 'chat'}
-                  savedRun={replaySessionId}
+                  savedRun={replayOnScreen}
                   liveRunKey={replaySessionId ? null : sse.runKey}
                   savedRunMissing={sse.status === 'replay_not_found'}
                   savedRunRead={sse.replayDone}
+                  savedRunFailed={replayOnScreen !== null && sse.status === 'error'}
+                  onRetrySavedRun={sse.reconnect}
                   onChatUsage={handleChatUsage}
                   onStartRun={() => setActiveTab('quickstart')}
                 />
