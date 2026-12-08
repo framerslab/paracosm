@@ -156,7 +156,7 @@ test('where the snapshots begin after the first turn, the earliest one says noth
   assert.deepEqual([ben.alive, ben.diedTurn], [false, undefined]);
 });
 
-test('events that begin after the run's first turn say who was there, never when they joined or died', () => {
+test("events that begin after the run's first turn say who was there, never when they joined or died", () => {
   // A feed that kept its latest frames alone, or a fork that starts at its parent's turn: the first title and the
   // first snapshot are both of turn 3.
   const events: ChatSourceEvent[] = [
