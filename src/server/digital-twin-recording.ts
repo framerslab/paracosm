@@ -1,0 +1,91 @@
+/**
+ * The recording of the worked example that the digital twin API page draws
+ * as its figure of two arms (FEATURES.md of the page's design round,
+ * feature 4): one subject, one intervention and one leader, run once with
+ * the intervention and once as the control arm from the same seed, each
+ * arm trimmed to its turns' decisions and the world's measures.
+ *
+ * The recording is made from real runs of the engine
+ * (scripts/record-digital-twin.ts) and kept at
+ * assets/digital-twin-recording.json. No figure is typed by hand: a file
+ * that fails this schema, or two arms that do not share their subject,
+ * intervention, leader, seed and turn count, is treated as absent, and the
+ * page shows the figure's empty state.
+ */
+import { existsSync, readFileSync } from 'node:fs';
+import { z } from 'zod';
+
+/** One measure of the world at the end of a turn, as the scenario names it. */
+const MeasureSchema = z.object({
+  id: z.string().min(1).max(80),
+  label: z.string().min(1).max(80),
+  value: z.number(),
+  unit: z.string().max(24).optional(),
+});
+
+/** One turn of one arm: its number, the leader's decision in one line, and the measures after it. */
+const TurnSchema = z.object({
+  turn: z.number().int().min(1).max(6),
+  decision: z.string().min(1).max(400),
+  measures: z.array(MeasureSchema).min(1).max(12),
+});
+
+/** One arm: the run it was trimmed from, and its turns in order. */
+const ArmSchema = z.object({
+  runId: z.string().min(1).max(120),
+  turns: z.array(TurnSchema).min(1).max(6),
+});
+
+/** The recording of the worked example, both arms. */
+export const TwinRecordingSchema = z.object({
+  /** The day the runs were made, YYYY-MM-DD. */
+  recordedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  /** The package version that made the runs. */
+  version: z.string().min(1).max(40),
+  seed: z.number().int(),
+  scenario: z.object({ id: z.string().min(1).max(80), name: z.string().min(1).max(120) }),
+  subject: z.object({ id: z.string().min(1).max(80), name: z.string().min(1).max(120) }),
+  intervention: z.object({ id: z.string().min(1).max(80), name: z.string().min(1).max(120) }),
+  leader: z.object({ name: z.string().min(1).max(80) }),
+  /** The start both arms share: the world's measures before the first turn. */
+  start: z.array(MeasureSchema).min(1).max(12),
+  arms: z.object({
+    /** The arm with the intervention. */
+    treated: ArmSchema,
+    /** The control arm: the same subject, leader and seed, with no intervention. */
+    control: ArmSchema,
+  }),
+}).superRefine((recording, ctx) => {
+  const { treated, control } = recording.arms;
+  if (treated.turns.length !== control.turns.length) {
+    ctx.addIssue({ code: 'custom', message: 'the two arms run the same number of turns' });
+  }
+  for (const arm of [treated, control]) {
+    arm.turns.forEach((turn, index) => {
+      if (turn.turn !== index + 1) ctx.addIssue({ code: 'custom', message: `turn ${index + 1} is numbered ${turn.turn}` });
+    });
+  }
+  if (treated.runId === control.runId) {
+    ctx.addIssue({ code: 'custom', message: 'each arm is a run of its own' });
+  }
+});
+
+/** The recording of the worked example. */
+export type TwinRecording = z.infer<typeof TwinRecordingSchema>;
+
+/** Where the recording is kept, beside the page's other assets. */
+export const TWIN_RECORDING_PATH = new URL('../../assets/digital-twin-recording.json', import.meta.url);
+
+/**
+ * The recording at `path`, or null when the file is absent, is not JSON or
+ * fails the schema: the page then shows the figure's empty state.
+ */
+export function readTwinRecording(path: URL | string = TWIN_RECORDING_PATH): TwinRecording | null {
+  try {
+    if (!existsSync(path)) return null;
+    const parsed = TwinRecordingSchema.safeParse(JSON.parse(readFileSync(path, 'utf-8')));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}

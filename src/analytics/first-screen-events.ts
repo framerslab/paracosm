@@ -39,10 +39,11 @@ const EVENTS = Object.freeze({
   mk_compiled: rule(false, { result: ['done', 'refused_limit', 'failed', 'timeout'] }),
   mk_start: rule(false, { tab: ['simulation'], key: ['host', 'own', 'server'] }),
   // The landing page's own events, counted as the landing page's. The
-  // digital twin API page sends its demo key (from twin_page) and its copy
-  // keys as these two events too, counted as its own (countedPageOf).
+  // digital twin API page sends its demo key (from twin_page), its closing
+  // line's link to the same tab (twin_page_closing) and its copy keys as
+  // these two events too, counted as its own (countedPageOf).
   lp_demo_open: rule(true, {
-    from: ['hero', 'header', 'closing', 'replay', 'replay_scenario', 'scenario', 'size', 'whatif', 'twin_page'],
+    from: ['hero', 'header', 'closing', 'replay', 'replay_scenario', 'scenario', 'size', 'whatif', 'twin_page', 'twin_page_closing'],
     state: ['run_left', 'no_run_left', 'unknown'],
   }),
   lp_copy: rule(true, { what: ['install', 'example', 'fork'], result: ['copied', 'refused'] }),
