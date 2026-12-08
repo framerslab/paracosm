@@ -155,9 +155,32 @@ test('where the snapshots begin after the first turn, the earliest one says noth
       { agentId: 'b', name: 'Ben', department: 'science', role: 'Physicist', alive: false, marsborn: false },
     ] } },
   ];
-  const [ada, ben] = buildChatColony('Leader', '', events).people;
+  const colony = buildChatColony('Leader', '', events);
+  const [ada, ben] = colony.people;
   assert.deepEqual([ada.joinedKnown, ada.joinedTurn, ada.born], [false, 1, false]);
   assert.deepEqual([ben.alive, ben.diedTurn], [false, undefined]);
+  // Only the turns the run shows to be theirs: Ada's begin at the snapshot that holds her, and Ben,
+  // dead at a turn the run does not date, has none. Neither is asked about a turn before that.
+  assert.deepEqual(livedTurns(colony, ada).map(turn => turn.turn), [3]);
+  assert.deepEqual(livedTurns(colony, ben), []);
+  assert.deepEqual(questionsFor(colony, ada).map(question => question.text), ['What was turn 3 like for you?']);
+  assert.deepEqual(questionsFor(colony, ben).map(question => question.text), ['What do you remember of this run?']);
+});
+
+test('a long decision is cut at a word for the question that names it, so the message fits the route', () => {
+  const long = `${'Reroute the coolant through the secondary loop and hold the reactor at half output. '.repeat(80)}`;
+  const events: ChatSourceEvent[] = [
+    ...[1, 2].flatMap(turn => [
+      { type: 'turn_start', data: { turn, time: 2034 + turn, title: `Event ${turn}` } },
+      { type: 'decision_made', data: { turn, time: 2034 + turn, decision: long } },
+      { type: 'outcome', data: { turn, time: 2034 + turn, outcome: 'risky_failure' } },
+      { type: 'systems_snapshot', data: { turn, time: 2034 + turn, agents: [{ agentId: 'a', name: 'Ada', department: 'science', role: 'Chemist', alive: true, marsborn: false }] } },
+    ]),
+  ];
+  const colony = buildChatColony('Leader', '', events);
+  const asked = questionsFor(colony, colony.people[0]).find(question => question.text.startsWith('Was Leader right'))!;
+  assert.ok(asked.event.length <= 301 && asked.event.endsWith('…'), asked.event);
+  assert.ok(new TextEncoder().encode(asked.sent).length < 4096);
 });
 
 test("events that begin after the run's first turn say who was there, never when they joined or died", () => {

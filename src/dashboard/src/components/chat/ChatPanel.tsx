@@ -33,8 +33,8 @@ import { WarningGlyph } from './WarningGlyph';
 import { copyHead, readSources, reportsNamed, type AnswerSource } from './answerEvents';
 import { readAnswerStream } from './answerStream';
 import {
-  buildChatColony, departmentsOf, findPeople, livedLine, runSpan, startersOf, turnTag,
-  type ChatColony, type ChatPerson, type ChatStarter,
+  buildChatColony, departmentsOf, findPeople, livedLine, questionsFor, runSpan, startersOf, turnTag,
+  type ChatColony, type ChatPerson, type ChatQuestion, type ChatStarter,
 } from './chatRun';
 import { readAllowance, useChatAllowance, useChatExampleRun, useSavedRunHeld } from './useChatSources';
 import * as words from './chatWords';
@@ -269,6 +269,15 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   const note = selectedKey ? notes.get(selectedKey) : undefined;
   const answering = selectedKey !== null && pending.has(selectedKey);
   const written = selectedKey ? writing.get(selectedKey) ?? '' : '';
+  // Questions built by rule from the chosen person's own turns. One that
+  // was asked leaves the three; the rest stand again whenever the field is
+  // empty and no answer is being written.
+  const personQuestions = useMemo<ChatQuestion[]>(() => (colony && selected ? questionsFor(colony, selected) : []), [colony, selected]);
+  const questionsLeft = useMemo(
+    () => personQuestions.filter(question => !messages.some(message => message.role === 'user' && message.text === question.sent)),
+    [personQuestions, messages],
+  );
+  const questionsShown = !answering && draft.trim() === '' ? questionsLeft : [];
 
   // The hour's free messages, the server's figures.
   const { allowance, setAllowance } = useChatAllowance(active);
@@ -410,7 +419,8 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   };
 
   const ask = async (question: string, toColony: ChatColony, person: ChatPerson) => {
-    const message = question.trim();
+    // No message passes what the route takes, whoever wrote it: the field, or a question built from the run's own words.
+    const message = words.withinBytes(question.trim());
     const key = threadKey(toColony.leader, person.id);
     if (!message || pending.has(key)) return;
     // A run loaded from a file or restored from this browser's history is
@@ -1246,6 +1256,31 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                   </div>
                 )}
               </div>
+              {/* Outside the log, so a question standing again is not read out as a new message. */}
+              {questionsShown.length > 0 && (
+                <div className={styles.questions} role="group" aria-label={words.questionsName(selected)}>
+                  {questionsShown.map(question => (
+                    <button
+                      key={question.text}
+                      type="button"
+                      className={styles.questionKey}
+                      aria-label={question.event ? `${question.text} ${question.event}` : question.text}
+                      onClick={() => {
+                        focusNext.current = 'log';
+                        setFocusTick(tick => tick + 1);
+                        void ask(question.sent, colony, selected);
+                      }}
+                    >
+                      <span className={styles.question}>{question.text}</span>
+                      {question.event && (
+                        <AiWritten className={`${styles.quiet} ${styles.questionEvent}`} authored={question.eventAuthored}>
+                          <span translate="no">{question.event}</span>
+                        </AiWritten>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {transportNotice && <p className={styles.problem} role="alert"><WarningGlyph />{transportNotice}</p>}

@@ -26,6 +26,8 @@ export interface ChatPerson {
   joinedTurn: number;
   /** False when the run's events do not say when the person joined. */
   joinedKnown: boolean;
+  /** The first turn a snapshot holds the person, where one does: from it on, the turns are theirs for certain. */
+  seenTurn?: number;
   /** Born in the run: first listed after its first turn, and native-born. */
   born: boolean;
   /**
@@ -268,6 +270,7 @@ export function buildChatColony(leader: string, archetype: string, events: reado
       alive: agent.alive !== false,
       joinedTurn,
       joinedKnown,
+      ...(joinedAt !== undefined ? { seenTurn: joinedAt } : {}),
       born: joinedKnown && joinedTurn > firstTurn && agent.marsborn === true,
       ...(diedAt !== undefined && known(diedAt) ? { diedTurn: diedAt } : {}),
       ...(age !== undefined ? { age } : {}),
@@ -329,9 +332,28 @@ export function findPeople(people: readonly ChatPerson[], query: string): ChatPe
  * The turns of a colony a person lived: from the turn they joined to the
  * latest, or, for someone who died, to the turn before the one they died
  * at, since a turn's deaths come before its event.
+ *
+ * Only turns the run shows to be theirs. Where it does not say when the
+ * person joined (its events begin after its first turn), their turns begin
+ * at the first snapshot that holds them, whatever turns the run names
+ * before it. Someone already dead in every snapshot that holds them, at a
+ * turn the run does not date, has no turn here.
  */
 export function livedTurns(colony: ChatColony, person: ChatPerson): ChatTurn[] {
-  return colony.turns.filter(turn => turn.turn >= person.joinedTurn && (person.diedTurn === undefined || turn.turn < person.diedTurn));
+  if (!person.alive && person.diedTurn === undefined) return [];
+  const from = person.joinedKnown ? person.joinedTurn : person.seenTurn ?? person.joinedTurn;
+  return colony.turns.filter(turn => turn.turn >= from && (person.diedTurn === undefined || turn.turn < person.diedTurn));
+}
+
+/** The most of a decision a question shows and sends: about 300 characters, cut at a word, as the server cuts a record. */
+const DECISION_SHOWN = 300;
+
+/** A decision short enough for a question's row and for one message. */
+function shortDecision(decision: string): string {
+  const whole = decision.trim();
+  if (whole.length <= DECISION_SHOWN) return whole;
+  const cut = whole.slice(0, DECISION_SHOWN);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), DECISION_SHOWN - 40)).trimEnd()}…`;
 }
 
 /** A title without what follows its first colon: the short name of an event. */
@@ -395,7 +417,9 @@ export function questionsFor(colony: ChatColony, person: ChatPerson): ChatQuesti
   }];
   if (worst.decision) {
     const text = `Was ${colony.leader} right at turn ${worst.turn}?`;
-    questions.push({ text, event: worst.decision, eventAuthored: worst.decisionAuthored, sent: `${text} The decision then: “${worst.decision}”` });
+    // A long decision is cut for the row and for the message, which takes 4,096 bytes.
+    const decision = shortDecision(worst.decision);
+    questions.push({ text, event: decision, eventAuthored: worst.decisionAuthored, sent: `${text} The decision then: “${decision}”` });
   }
   const lookingBack = readsAsYear(last.time)
     ? `Looking back from ${last.time}, what would you change?`

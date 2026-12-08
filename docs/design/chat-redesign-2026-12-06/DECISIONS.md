@@ -316,3 +316,12 @@ Step 3 (the conversation: the answer as it is written, Stop, the bytes left, no 
 - **A question that waits for the connection is sent to the run it was typed in.** One typed to a person of the example run is never sent to the run that came on screen since; and where nothing is left to send, the sentence that says a question waits goes.
 - **Send is inactive by its state, not by the browser's own switch**, so the key that was Stop keeps focus when the answer ends with nothing typed; it takes no press meanwhile.
 - **An answer still being written when its run leaves the screen is stopped**, and a caller who left before the stream opened is not answered: the model is not asked.
+
+Step 7 (questions from the person's own turns):
+
+- **The questions stand at the end of the messages, above the field, and scroll with them.** Three rows fixed over the field would take 150 px or more from the messages on a phone each time the field is empty; at the end of the messages they are the last thing in view after an answer and leave the messages their room. They stand outside the log, so a question standing again is not read out as a new message.
+- **A question counts as asked when the conversation holds it as it was sent.** A question whose answer failed is back in the field and stands among the three again once the field is empty.
+- **A question's key is a row with a rule under it**, as a starting row of the first screen is, with no chevron: the question in the ink at 15 px and weight 600, its event in the quiet tone under it and, from 1,100 px, at its right on the same line.
+- **A question names only a turn the run shows to be the person's.** Where the run does not say when someone joined, their turns begin at the first snapshot that holds them; someone already dead there, at a turn the run does not date, is asked what they remember of the run. The line of turns follows the same rule.
+- **A long decision is cut at a word, at about 300 characters, for the question that names it**, in its row and in what is sent, and no message passes the 4,096 bytes the route takes, whoever wrote it.
+

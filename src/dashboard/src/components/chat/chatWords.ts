@@ -327,5 +327,10 @@ export function sendName(reason: string): string {
   return reason ? `${SEND}, ${reason}` : SEND;
 }
 
+/** The name of the group of questions built from a person's own turns: "Questions from Erik's turns". */
+export function questionsName(person: ChatPerson): string {
+  return `Questions from ${firstName(person.name)}'s turns`;
+}
+
 /** Why Send is inactive while the field is empty. */
 export const NOTHING_TYPED = 'nothing typed yet';

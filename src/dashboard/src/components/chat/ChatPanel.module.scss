@@ -860,6 +860,42 @@ button.link {
   justify-items: start;
 }
 
+// Questions built from the person's own turns: rows of words, each a key,
+// the event a question is about under it and, from 1,100 px, at its right.
+.questions {
+  display: grid;
+  max-inline-size: 760px;
+  margin-block-start: 16px;
+}
+
+.questionKey {
+  display: grid;
+  gap: 2px 24px;
+  align-items: center;
+  inline-size: 100%;
+  min-block-size: 48px;
+  padding: 10px 4px;
+  border: 0;
+  border-block-end: var(--frame-rule-width) solid var(--chat-edge);
+  background: none;
+  color: var(--text-1);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+
+  &:first-child { border-block-start: var(--frame-rule-width) solid var(--chat-edge); }
+  &:hover { background: var(--bg-card); }
+  &:focus-visible { @include focus-ring; }
+
+  .quiet { margin: 0; }
+
+  @media (min-width: $desktop) {
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+
+    .questionEvent { text-align: end; }
+  }
+}
+
 // The answer is what the screen is for: the ink at 18 px, with no box.
 .answer {
   max-inline-size: 36em;
