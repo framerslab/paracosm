@@ -78,6 +78,7 @@ import {
   createRunSectionHref,
   createSettingsKeyHref,
   createToolLogHref,
+  createWatchPlaceHref,
   createWatchTurnHref,
   DASHBOARD_TABS,
   getDashboardTabAndSubFromHref,
@@ -1737,6 +1738,12 @@ function AppContent() {
                   savedRunRead={sse.replayDone}
                   onChatUsage={handleChatUsage}
                   onStartRun={() => setActiveTab('quickstart')}
+                  onOpenWatchTurn={(turn, place) => {
+                    // Watch reads the colony a phone shows from the address, and the turn from the run's playhead.
+                    window.history.replaceState(window.history.state, '', createWatchPlaceHref(window.location.href, place));
+                    playhead.select(turn);
+                    setActiveTab('sim');
+                  }}
                 />
               </section>
 

@@ -1,0 +1,213 @@
+/**
+ * The chosen person's line of turns: one mark a turn they lived, each with
+ * its tag and its event's title. A turn opens in place to what the colony
+ * decided and how it ended, the person's own words at that turn where the
+ * run holds them, and a link to that turn on Watch. At its foot, folded,
+ * About holds what else the run knows of the person.
+ *
+ * The line is one tab stop: the arrow keys move from turn to turn, Enter
+ * opens a turn and closes it. A person who lived more than 10 turns shows
+ * the first turn, the latest three and every opened turn, and each run of
+ * turns between them is one row that opens in place.
+ *
+ * Design: docs/design/chat-redesign-2026-12-06, FEATURES.md feature 4.
+ */
+import { useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { AiWritten } from '../shared/AiWritten';
+import {
+  SPINE_WHOLE, livedTurns, recordLine, spineRows, turnTag,
+  type ChatColony, type ChatPerson, type SpineRow,
+} from './chatRun';
+import * as words from './chatWords';
+import styles from './ChatPanel.module.scss';
+
+interface PersonTurnsProps {
+  colony: ChatColony;
+  person: ChatPerson;
+  settlement: string;
+  /** Which part shows: the turns, About, or both. Below 1,100 px each is behind a disclosure of the conversation's head. */
+  show: { turns: boolean; about: boolean };
+  /** Whether About is a disclosure at the line's foot (from 1,100 px) or already opened by the head's own key. */
+  aboutAtFoot: boolean;
+  /** The address that opens a turn on Watch, or null where this run cannot be opened there. */
+  watchHref: ((turn: number) => string) | null;
+  /** Opens a turn on Watch inside the page, for a run on screen; without it the link is followed. */
+  onOpenWatch?: (turn: number) => void;
+  /** Chooses a person of the colony named under Trusts or Distrusts. */
+  onChoosePerson: (person: ChatPerson) => void;
+}
+
+export function PersonTurns({ colony, person, settlement, show, aboutAtFoot, watchHref, onOpenWatch, onChoosePerson }: PersonTurnsProps) {
+  const id = useId();
+  const lived = useMemo(() => livedTurns(colony, person), [colony, person]);
+  const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set());
+  const [openedGaps, setOpenedGaps] = useState<ReadonlySet<number>>(() => new Set());
+  const [whole, setWhole] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [activeTurn, setActiveTurn] = useState<number | null>(null);
+  const list = useRef<HTMLOListElement>(null);
+
+  const rows = useMemo<SpineRow[]>(
+    () => (whole ? lived.map(turn => ({ kind: 'turn', turn })) : spineRows(lived, open, openedGaps)),
+    [lived, whole, open, openedGaps],
+  );
+  const shownTurns = rows.flatMap(row => (row.kind === 'turn' ? [row.turn.turn] : []));
+  /** The one turn head the Tab key reaches: the one last moved to, else the first. */
+  const tabStop = activeTurn !== null && shownTurns.includes(activeTurn) ? activeTurn : shownTurns[0];
+  const headId = (turn: number) => `${id}-turn-${turn}`;
+
+  const toggle = (turn: number) => {
+    setActiveTurn(turn);
+    setOpen(current => {
+      const next = new Set(current);
+      if (next.has(turn)) next.delete(turn);
+      else next.add(turn);
+      return next;
+    });
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLOListElement>) => {
+    if (!(event.target instanceof HTMLElement) || !event.target.matches('[data-turn-head]')) return;
+    const at = shownTurns.indexOf(Number(event.target.dataset.turnHead));
+    let next = at;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowRight') next = Math.min(shownTurns.length - 1, at + 1);
+    else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') next = Math.max(0, at - 1);
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = shownTurns.length - 1;
+    else return;
+    event.preventDefault();
+    const turn = shownTurns[next];
+    setActiveTurn(turn);
+    list.current?.querySelector<HTMLElement>(`[data-turn-head="${turn}"]`)?.focus();
+  };
+
+  const followWatch = (event: MouseEvent<HTMLAnchorElement>, turn: number) => {
+    if (!onOpenWatch || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    onOpenWatch(turn);
+  };
+
+  const byName = (name: string) => colony.people.find(candidate => candidate.name === name);
+  const tie = (name: string) => {
+    const other = byName(name);
+    return other
+      ? <button key={name} type="button" className={styles.textKey} onClick={() => onChoosePerson(other)} translate="no">{name}</button>
+      : <span key={name} translate="no">{name}</span>;
+  };
+  const about = words.aboutLines(person, settlement);
+  const traits = person.traits
+    ? words.TRAIT_NAMES.flatMap(([key, name]) => {
+      const score = person.traits?.[key];
+      return typeof score === 'number' ? [words.traitWords(name, score)] : [];
+    })
+    : [];
+  const aboutShown = show.about && (!aboutAtFoot || aboutOpen);
+
+  return (
+    <div className={styles.spine}>
+      {show.turns && (
+        <>
+          {aboutAtFoot && <h3 className={styles.spineHeading}>{words.livedThrough(person)}</h3>}
+          <ol ref={list} className={styles.spineList} aria-label={words.turnsListName(person)} onKeyDown={onKeyDown}>
+            {rows.map(row => {
+              if (row.kind === 'gap') {
+                const first = row.turns[0].turn;
+                return (
+                  <li key={`gap-${first}`} className={styles.spineGap}>
+                    <button
+                      type="button"
+                      className={styles.textKey}
+                      onClick={() => setOpenedGaps(current => new Set(current).add(first))}
+                    >
+                      {words.gapWords(row.turns.length)}
+                    </button>
+                  </li>
+                );
+              }
+              const { turn } = row;
+              const isOpen = open.has(turn.turn);
+              const record = recordLine(colony, turn);
+              const quote = person.quotes.find(entry => entry.turn === turn.turn);
+              return (
+                <li key={turn.turn} className={styles.spineTurn} data-open={isOpen}>
+                  <button
+                    type="button"
+                    id={headId(turn.turn)}
+                    className={styles.spineHead}
+                    data-turn-head={turn.turn}
+                    tabIndex={turn.turn === tabStop ? 0 : -1}
+                    aria-expanded={isOpen}
+                    aria-controls={`${headId(turn.turn)}-record`}
+                    aria-label={words.turnName(turn)}
+                    onClick={() => toggle(turn.turn)}
+                  >
+                    <span className={styles.turnMark} aria-hidden="true" />
+                    <span className={styles.turnTag}>{turnTag(turn)}</span>
+                    <AiWritten className={styles.turnTitle} authored={turn.titleAuthored}>
+                      <span translate="no">{turn.title}</span>
+                    </AiWritten>
+                  </button>
+                  {isOpen && (
+                    <div id={`${headId(turn.turn)}-record`} className={styles.spineRecord}>
+                      {record && <AiWritten as="p" className={styles.quiet} authored={turn.decisionAuthored}>{record}</AiWritten>}
+                      {quote ? (
+                        <>
+                          <p className={styles.quiet}>{words.wordsThatTurn(person)}</p>
+                          <AiWritten as="p" className={styles.spineQuote} authored>{quote.quote}</AiWritten>
+                        </>
+                      ) : (
+                        <p className={styles.quiet}>{words.noWordsThatTurn(person)}</p>
+                      )}
+                      {watchHref && (
+                        <a className={styles.link} href={watchHref(turn.turn)} onClick={event => followWatch(event, turn.turn)}>
+                          {words.openOnWatch(turn.turn)}
+                        </a>
+                      )}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+          {lived.length === 1 && person.joinedKnown && colony.turns.length > 1 && (
+            <p className={styles.quiet}>{words.oneTurnToAsk(person)}</p>
+          )}
+        </>
+      )}
+      {(aboutAtFoot || (show.turns && lived.length > SPINE_WHOLE && !whole)) && (
+        <p className={styles.spineFoot}>
+          {show.turns && lived.length > SPINE_WHOLE && !whole && (
+            <button type="button" className={styles.textKey} onClick={() => setWhole(true)}>
+              {words.allTurns(lived.length)}
+            </button>
+          )}
+          {aboutAtFoot && (
+            <button
+              type="button"
+              className={styles.textKey}
+              aria-expanded={aboutOpen}
+              aria-controls={`${id}-about`}
+              onClick={() => setAboutOpen(current => !current)}
+            >
+              {words.aboutPerson(person)}
+            </button>
+          )}
+        </p>
+      )}
+      {aboutShown && (
+        <div id={`${id}-about`} className={styles.about}>
+          {about.length === 0 && traits.length === 0 && person.trusts.length === 0 && person.distrusts.length === 0
+            ? <p className={styles.quiet}>The run holds nothing more about {person.name}.</p>
+            : (
+              <ul className={styles.aboutList}>
+                {about.map(line => <li key={line}>{line}</li>)}
+                {person.trusts.length > 0 && <li>Trusts: {person.trusts.map(tie).flatMap((node, index) => (index ? [', ', node] : [node]))}</li>}
+                {person.distrusts.length > 0 && <li>Distrusts: {person.distrusts.map(tie).flatMap((node, index) => (index ? [', ', node] : [node]))}</li>}
+                {traits.map(line => <li key={line}>{line}</li>)}
+              </ul>
+            )}
+        </div>
+      )}
+    </div>
+  );
+}
