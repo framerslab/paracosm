@@ -245,6 +245,15 @@ test.describe('example runs on a first visit', () => {
     await expect(run).toHaveCount(0);
   });
 
+  test('a server whose run history is private still shows its example runs', async ({ page }) => {
+    await page.route(url => url.pathname === '/api/v1/runs' || url.pathname === '/api/v1/runs/aggregate', route => route.fulfill({
+      status: 403, json: { error: 'run_history_routes_disabled' },
+    }));
+    await open(page, EXAMPLES, WIDE, 'light');
+    await expect(exampleTable(page).locator('tbody tr')).toHaveCount(1);
+    await expect(panel(page).getByText('Your runs did not load.')).toHaveCount(0);
+  });
+
   test('feature 2, QA 8: a server that stores no example says so, with the link, and nothing open', async ({ page }) => {
     for (const size of [WIDE, PHONE]) {
       await open(page, EMPTY, size, 'dark');
