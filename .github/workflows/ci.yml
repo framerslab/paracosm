@@ -646,6 +646,24 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # The digital twin API page at 390 and 1,440 px in both looks, as the
+      # design round's FEATURES.md gives it: its words, the h1's lines, the
+      # floors, the shared frame, its head and its served sitemap entry, and a
+      # picture of the page at each width and look.
+      - name: Digital twin API page end-to-end test
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: npx playwright test tests-e2e/specs/digital-twin-page.spec.ts --project=chromium-desktop
+
+      - name: Upload the digital twin API page pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digital-twin-page-pictures
+          path: test-pictures/digital-twin-page/
+          if-no-files-found: ignore
+          retention-days: 14
+
       # The hosted demo's consent bar on the landing page, the dashboard and
       # the API docs the TypeDoc step built, against a server of its own in
       # hosted_demo mode with made-up analytics ids. It writes pictures of the

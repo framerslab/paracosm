@@ -1,8 +1,9 @@
 /**
  * The site's own pages beside the landing page: About at /about, FAQ at
- * /faq, Contact at /contact, Privacy at /privacy and Terms at /terms, and
- * the foot of every page the server writes (the landing page, these five,
- * the API docs, a missing page and the email unsubscribe page).
+ * /faq, Contact at /contact, Privacy at /privacy, Terms at /terms and the
+ * digital twin API page at /digital-twin, and the foot of every page the
+ * server writes (the landing page, these six, the API docs, a missing page
+ * and the email unsubscribe page).
  *
  * Each page is the landing page's look: its stylesheet (assets/landing.css),
  * its sections, type and tokens in both looks, under the one header of every
@@ -12,7 +13,9 @@
  * (src/dashboard/landing.html, section#faq), so the two never drift, and
  * shows each question as a heading with its answer, before and after its own
  * group of the questions a visitor or an investor asks first. The Privacy
- * and Terms pages' text and dates are src/server/legal-pages.ts.
+ * and Terms pages' text and dates are src/server/legal-pages.ts. The digital
+ * twin API page's words are FEATURES.md of its design round
+ * (docs/design/digital-twin-page-2026-12-08/).
  */
 import { readFileSync } from 'node:fs';
 import { siteHeaderHtml, siteLookScript, siteSkipHtml } from '../../assets/site-header.js';
@@ -23,7 +26,7 @@ import { siteFootHtml } from './site-footer-links.js';
 export const SITE_ORIGIN = 'https://paracosm.agentos.sh';
 
 /** A page of the site beside the landing page. */
-export type SitePage = 'about' | 'faq' | 'contact' | 'privacy' | 'terms';
+export type SitePage = 'about' | 'faq' | 'contact' | 'privacy' | 'terms' | 'digital-twin';
 
 /** The address of each page, and each address that names one. */
 export const SITE_PAGE_PATHS: Readonly<Record<SitePage, string>> = Object.freeze({
@@ -32,7 +35,16 @@ export const SITE_PAGE_PATHS: Readonly<Record<SitePage, string>> = Object.freeze
   contact: '/contact',
   privacy: '/privacy',
   terms: '/terms',
+  'digital-twin': '/digital-twin',
 });
+
+/**
+ * The day the digital twin API page's text last changed: its structured
+ * data's dateModified, which its sitemap entry's lastmod matches
+ * (tests/cli/server-app-digital-twin-page.test.ts holds the two together).
+ * Moved in the same change as the page's words.
+ */
+export const DIGITAL_TWIN_UPDATED = '2026-12-08';
 
 /** The site page an address names, or null. */
 export function sitePageAt(pathname: string): SitePage | null {
@@ -163,6 +175,15 @@ function projectQuestions(ctx: SitePageContext): QuestionGroup {
 
 interface PageWords { title: string; description: string; h1: string; schemaType: string }
 
+/** The digital twin API page's words, as FEATURES.md of its design round gives them (features 1 and 8). */
+export const DIGITAL_TWIN_WORDS = Object.freeze({
+  title: 'Digital twin API in TypeScript, for people and teams | Paracosm',
+  description: 'Digital twin API in TypeScript. Describe one person, team or market and one change, then run it with the change and without it from the same seed. Open source.',
+  h1: 'Digital twin API: run one person with your change and without it',
+  lead: 'Paracosm is an open-source digital twin API. Describe one person, team or market and the change you are weighing. AI agents play it forward turn by turn, once with the change and once without it, from the same seed.',
+  kind: 'A twin here is a person, a team or a market, and it models decisions. The machine kind of digital twin, fed by sensors, is a different tool.',
+});
+
 const WORDS: Readonly<Record<SitePage, PageWords>> = Object.freeze({
   about: {
     title: 'About Paracosm: what-if simulation, built by Frame.dev',
@@ -193,6 +214,12 @@ const WORDS: Readonly<Record<SitePage, PageWords>> = Object.freeze({
     description: 'The terms for paracosm.agentos.sh and its hosted demo, run by Framers Lab, Inc.: the Apache-2.0 code, demo limits, your own API keys, fair use and liability.',
     h1: 'Terms',
     schemaType: 'WebPage',
+  },
+  'digital-twin': {
+    title: DIGITAL_TWIN_WORDS.title,
+    description: DIGITAL_TWIN_WORDS.description,
+    h1: DIGITAL_TWIN_WORDS.h1,
+    schemaType: 'TechArticle',
   },
 });
 
@@ -287,6 +314,21 @@ function contactMain(): string {
 </section>`;
 }
 
+/**
+ * The digital twin API page's first screen: the heading, the lead and the
+ * quiet line that says which kind of twin this is (feature 1). The texts
+ * are written into the page, so they paint before any script.
+ */
+function digitalTwinMain(): string {
+  return `<section class="lp-sec sp-head" aria-labelledby="sp-title">
+  <div class="lp-sec-col">
+    <h1 class="sp-title" id="sp-title" data-text="heading">${esc(DIGITAL_TWIN_WORDS.h1)}</h1>
+    <p class="lp-sec-lead" data-text="body">${esc(DIGITAL_TWIN_WORDS.lead)}</p>
+    <p class="sp-kind" data-text="other">${esc(DIGITAL_TWIN_WORDS.kind)}</p>
+  </div>
+</section>`;
+}
+
 /** The whole page at a site page's address. */
 export function sitePageHtml(page: SitePage, ctx: SitePageContext): string {
   const words = WORDS[page];
@@ -297,17 +339,21 @@ export function sitePageHtml(page: SitePage, ctx: SitePageContext): string {
     '@context': 'https://schema.org',
     '@type': words.schemaType,
     name: words.title,
+    // An article names its heading, its day and its picture, which a result may show.
+    ...(page === 'digital-twin' && { headline: words.h1, inLanguage: 'en', image: SOCIAL_IMAGE }),
     description: words.description,
     url,
     isPartOf: { '@id': `${SITE_ORIGIN}/#website` },
     about: { '@id': `${SITE_ORIGIN}/#software` },
     publisher: { '@id': `${SITE_ORIGIN}/#publisher` },
     ...((page === 'privacy' || page === 'terms') && { dateModified: LEGAL_UPDATED[page] }),
+    ...(page === 'digital-twin' && { dateModified: DIGITAL_TWIN_UPDATED }),
   }).replace(/</g, '\\u003c');
   const main = page === 'about' ? aboutMain(ctx)
     : page === 'faq' ? faqMain(ctx)
     : page === 'contact' ? contactMain()
     : page === 'privacy' ? privacyMain(ctx)
+    : page === 'digital-twin' ? digitalTwinMain()
     : termsMain(ctx);
 
   return `<!DOCTYPE html>

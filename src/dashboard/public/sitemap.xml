@@ -7,7 +7,10 @@
   the Privacy and Terms pages that day; when a page changes, set its
   <lastmod> to that day. The Privacy and Terms entries carry the dates of
   the legal record (src/server/legal-pages.ts, LEGAL_UPDATED), which
-  tests/cli/server-app-site-pages.test.ts holds them to.
+  tests/cli/server-app-site-pages.test.ts holds them to. The digital twin
+  API page's entry carries DIGITAL_TWIN_UPDATED (src/server/site-pages.ts),
+  its structured data's dateModified, which
+  tests/cli/server-app-digital-twin-page.test.ts holds it to.
   scripts/check-sitemap.mjs, run in CI after the API docs build, requires
   a <lastmod> on every URL.
 -->
@@ -17,6 +20,12 @@
     <lastmod>2026-12-05</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://paracosm.agentos.sh/digital-twin</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://paracosm.agentos.sh/about</loc>

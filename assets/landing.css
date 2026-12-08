@@ -2812,6 +2812,12 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
    clauses one under another, each under a section heading whose id a link
    can name. */
 .lp-sec .sp-updated { margin-top: 12px; font: 400 var(--lp-small)/1.5 var(--sans); color: var(--lp-quiet); }
+
+/* ----------------------------------------- the digital twin API page */
+/* src/server/site-pages.ts writes it in the same frame. The quiet line under
+   its lead, which says which kind of twin the page means, is other words:
+   15 px at 1.4 in the quiet tone, at most 72 characters a line. */
+.lp-sec .sp-kind { margin-top: 12px; max-width: 72ch; font: 400 var(--lp-small)/1.4 var(--sans); color: var(--lp-quiet); }
 .sp-legal { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; }
 .sp-clause { min-width: 0; }
 .sp-clause .lp-h2 { scroll-margin-top: 72px; }

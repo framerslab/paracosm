@@ -262,3 +262,9 @@ One line a step. Steps 1 to 6 need no picture. Step 7 is provisional until the p
 ## Where it is built
 
 `src/server/site-pages.ts` (the page's words and frame), `src/server/site-analytics.ts` and `src/analytics/first-screen-events.ts` (the counted path and the two events' values), `assets/landing.css` (the figure's cells, the visible Copy), `assets/site-header.js` and `src/server/site-footer-links.ts` (the ways in), `src/dashboard/landing.html` (the lead's link and the FAQ's answer), `README.md`, `docs/HTTP_API.md`, `src/dashboard/public/llms.txt`, the demo video workflow (the clip), and `tests/cli` and `tests-e2e/specs` (the real-path test).
+
+## Build notes
+
+One line a change the build made to what this record says, with its reason.
+
+- 2026-12-08, build step 1: the page ships with feature 1's three texts (the heading, the lead and the quiet line) beside its head, because a page of the small-page frame carries its one h1; step 3 adds the key row, the turn count read from the server and the two events. Until step 7 records the clip's poster, the structured data's `image` and the share card are the site's share card (`/brand/social/paracosm-social-1200x630.png`).
