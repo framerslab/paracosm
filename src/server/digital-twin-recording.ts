@@ -5,9 +5,9 @@
  * the intervention and once as the control arm from the same seed, each
  * arm trimmed to its turns' decisions and the world's measures.
  *
- * The recording is made from real runs of the engine
- * (scripts/record-digital-twin.ts) and kept at
- * assets/digital-twin-recording.json. No figure is typed by hand: a file
+ * The recording is made from real runs of the engine, in CI, and kept at
+ * assets/digital-twin-recording.json; making it waits for a provider key in
+ * CI (DECISIONS.md of the round, "Build notes"). No figure is typed by hand: a file
  * that fails this schema, or two arms that do not share their subject,
  * intervention, leader, seed and turn count, is treated as absent, and the
  * page shows the figure's empty state.
@@ -30,9 +30,11 @@ const TurnSchema = z.object({
   measures: z.array(MeasureSchema).min(1).max(12),
 });
 
-/** One arm: the run it was trimmed from, and its turns in order. */
+/** One arm: the run it was trimmed from, that run's own seed and subject, and its turns in order. */
 const ArmSchema = z.object({
   runId: z.string().min(1).max(120),
+  seed: z.number().int(),
+  subjectId: z.string().min(1).max(80),
   turns: z.array(TurnSchema).min(1).max(6),
 });
 
@@ -68,6 +70,20 @@ export const TwinRecordingSchema = z.object({
   if (treated.runId === control.runId) {
     ctx.addIssue({ code: 'custom', message: 'each arm is a run of its own' });
   }
+  // Both runs are the pair the page says: the same seed and the same subject.
+  for (const [name, arm] of [['treated', treated], ['control', control]] as const) {
+    if (arm.seed !== recording.seed) ctx.addIssue({ code: 'custom', message: `the ${name} arm ran with seed ${arm.seed}, not ${recording.seed}` });
+    if (arm.subjectId !== recording.subject.id) ctx.addIssue({ code: 'custom', message: `the ${name} arm ran ${arm.subjectId}, not ${recording.subject.id}` });
+  }
+  // Every turn of both arms carries the start's measures, once each, under the same label and unit, so a value is only set beside its like.
+  const key = (m: { id: string; label: string; unit?: string }) => `${m.id}\u0000${m.label}\u0000${m.unit ?? ''}`;
+  const start = recording.start.map(key).sort().join('\u0001');
+  if (new Set(recording.start.map((m) => m.id)).size !== recording.start.length) ctx.addIssue({ code: 'custom', message: 'the start names a measure twice' });
+  for (const arm of [treated, control]) {
+    for (const turn of arm.turns) {
+      if (turn.measures.map(key).sort().join('\u0001') !== start) ctx.addIssue({ code: 'custom', message: `turn ${turn.turn} does not carry the start's measures` });
+    }
+  }
 });
 
 /** The recording of the worked example. */
@@ -78,14 +94,26 @@ export const TWIN_RECORDING_PATH = new URL('../../assets/digital-twin-recording.
 
 /**
  * The recording at `path`, or null when the file is absent, is not JSON or
- * fails the schema: the page then shows the figure's empty state.
+ * fails the schema: the page then shows the figure's empty state. A file
+ * that is there but is not drawn says why in the server's log.
  */
 export function readTwinRecording(path: URL | string = TWIN_RECORDING_PATH): TwinRecording | null {
+  if (!existsSync(path)) return null;
   try {
-    if (!existsSync(path)) return null;
     const parsed = TwinRecordingSchema.safeParse(JSON.parse(readFileSync(path, 'utf-8')));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
+    if (parsed.success) return parsed.data;
+    const issue = parsed.error.issues[0];
+    console.warn(`[digital-twin] ${String(path)} is not drawn: ${issue ? `${issue.path.join('.') || 'recording'}: ${issue.message}` : 'it fails its schema'}`);
+  } catch (err) {
+    console.warn(`[digital-twin] ${String(path)} is not drawn: ${err instanceof Error ? err.message : String(err)}`);
   }
+  return null;
+}
+
+let kept: { recording: TwinRecording | null } | undefined;
+
+/** The build's recording, read once: it is a file of the build and does not change while the server runs. */
+export function buildTwinRecording(): TwinRecording | null {
+  kept ??= { recording: readTwinRecording() };
+  return kept.recording;
 }

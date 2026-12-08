@@ -348,9 +348,9 @@ function codePane(o: { id: string; caption: string; region: string; copy: string
     </div>`;
 }
 
-/** A measure's value as a figure shows it: at most two decimals, with its unit. */
+/** A measure's value as a figure shows it: whole, or to four significant figures, so near values stay apart, with its unit. */
 function measureValue(measure: { value: number; unit?: string }): string {
-  const figure = Number.isInteger(measure.value) ? String(measure.value) : String(Math.round(measure.value * 100) / 100);
+  const figure = Number.isInteger(measure.value) ? String(measure.value) : String(Number(measure.value.toPrecision(4)));
   return measure.unit ? `${figure}${/^[%°]/.test(measure.unit) ? '' : ' '}${measure.unit}` : figure;
 }
 
@@ -370,11 +370,11 @@ function turnCell(recording: TwinRecording, arm: Arm, index: number): string {
     const across = twin.measures.find((m) => m.id === measure.id);
     return `<div class="sp-measure"><dt data-text="other">${esc(measure.label)}</dt><dd><span class="sp-value" data-text="other">${esc(measureValue(measure))}</span>${across ? `<span class="sp-other" data-text="other">${ARM_NAMES[other]} ${esc(measureValue(across))}</span>` : ''}</dd></div>`;
   }).join('');
-  return `<li class="sp-turn" role="group" aria-label="Turn ${turn.turn}">
+  return `<li><div class="sp-turn" role="group" aria-label="Turn ${turn.turn}">
           <p class="sp-turn-name" data-text="other">Turn ${turn.turn}</p>
           <p class="sp-decision" data-text="other">${esc(turn.decision)}</p>
           <dl class="sp-measures">${measures}</dl>
-        </li>`;
+        </div></li>`;
 }
 
 /**
@@ -425,7 +425,7 @@ function armsFigure(recording: TwinRecording | null): string {
 /** The demo's limits on a twin run, said in the last block (feature 6). */
 function twinLimits(ctx: SitePageContext): string {
   return ctx.hostedDemo
-    ? `In the hosted demo, a twin run on the host's keys is ${turnsWords(ctx.twinTurns)} and counts against the day's free runs for your address. Your own OpenAI or Anthropic key, entered in Settings, lifts both.`
+    ? `In the hosted demo, a twin run on the host's keys is ${turnsWords(ctx.twinTurns)} and counts against the day's free runs for your address. With your own OpenAI or Anthropic key, entered in Settings, it does not.`
     : 'Runs on this server use its own API keys.';
 }
 

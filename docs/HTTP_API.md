@@ -452,8 +452,8 @@ The body holds exactly `n`, `u` and `p`. `n` names an event in the table. `u` is
 | `tab_change` | A visitor picks a different section in the header's section row or its More menu; links inside a page that open another section are not counted | `to`: `quickstart`, `sim`, `reports`, `studio`, `viz`, `chat`, `library`, `settings`, `about` | No |
 | `mk_tab` | A visitor chooses the other tab of the Run screen's row, Simulation or Digital twin, by press or by key | `to`: `simulation`, `twin` | No |
 | `mk_start` | An enabled Start takes a press, with `qs_start` | `tab`: `simulation`. `key`: `host`, `own`, `server` | No |
-| `lp_demo_open` | The landing page's Run a what-if key, the header's Run key on the landing page, the replay's link to the demo, its Read the whole scenario link or a scenario row's Run this scenario key opens `/sim`, or Run this what-if sends the visitor's own what-if to Quickstart (the text is never in the event) | `from`: `hero`, `header`, `closing`, `replay`, `replay_scenario`, `scenario`, `size`, `whatif`. `state`: `run_left`, `no_run_left`, `unknown` | Yes |
-| `lp_copy` | A press of a copy key on the landing page | `what`: `install`, `example`, `fork`. `result`: `copied`, `refused` | Yes |
+| `lp_demo_open` | The landing page's Run a what-if key, the header's Run key on the landing page, the replay's link to the demo, its Read the whole scenario link or a scenario row's Run this scenario key opens `/sim`, or Run this what-if sends the visitor's own what-if to Quickstart (the text is never in the event); on the digital twin API page, its Run a digital twin key or its closing line's link opens the Digital twin tab, counted under `/digital-twin` | `from`: `hero`, `header`, `closing`, `replay`, `replay_scenario`, `scenario`, `size`, `whatif`, `twin_page`, `twin_page_closing`. `state`: `run_left`, `no_run_left`, `unknown` | Yes |
+| `lp_copy` | A press of a copy key on the landing page, or on the digital twin API page, counted under `/digital-twin` | `what`: `install`, `example`, `fork`. `result`: `copied`, `refused` | Yes |
 | `lp_replay` | The landing page's saved-run replay starts by itself, is played, paused or stepped, reaches the verdict, or is played again | `action`: `auto_start`, `play`, `pause`, `step`, `end`, `again`. `motion`: `full`, `reduced` | Yes |
 | `lp_look` | The landing page's look switch | `to`: `light`, `dark` | No |
 | `lp_github_open` | The repository opens from the landing page: the header's GitHub key, Star on GitHub on the first screen, or the trust line's link | `from`: `header`, `hero`, `trust` | Yes |
@@ -794,7 +794,7 @@ minutes and can resume the same job within its ten-minute window.
 
 ## `POST /api/quickstart/simulate-intervention`
 
-Run a digital twin with one subject, one intervention and one leader. The endpoint streams turns to the dashboard like `/setup` and returns the `RunArtifact` when the run ends. For the TypeScript equivalent, see [`DigitalTwin.intervene()`](../README.md#digital-twins-subjects-and-interventions). The [digital twin API page](https://paracosm.agentos.sh/digital-twin) shows a run, its request and response, and the control arm.
+Run a digital twin with one subject, one intervention and one leader. The endpoint streams turns to the dashboard like `/setup` and returns the `RunArtifact` when the run ends. For the TypeScript equivalent, see [`DigitalTwin.intervene()`](../README.md#digital-twins-subjects-and-interventions). The [digital twin API page](https://paracosm.agentos.sh/digital-twin) shows the request, the response and how to run the control arm.
 
 **Request body**
 

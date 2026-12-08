@@ -471,6 +471,7 @@ test('the run key and API request share a row with the install line under them o
           expect(control.height, `${control.name} is 44 px tall or more at ${width} px`).toBeGreaterThanOrEqual(44);
         }
         expect(sameRow(run, request), `the run key and API request share a row at ${width} px`).toBe(true);
+        expect(request.left, `API request stands after the run key, clear of it, at ${width} px`).toBeGreaterThanOrEqual(run.right);
         if (width < 768) {
           expect(install.top, `the install line stands under the keys at ${width} px`).toBeGreaterThanOrEqual(Math.max(run.bottom, request.bottom));
           expect(request.right - request.left, `API request is 88 px wide or more at ${width} px`).toBeGreaterThanOrEqual(88);
@@ -537,7 +538,9 @@ for (const viewport of VIEWPORTS) {
         }
         await expect(call.getByRole('link', { name: 'Every field and status code', exact: true })).toHaveAttribute('href', 'https://github.com/framerslab/paracosm/blob/master/docs/HTTP_API.md#post-apiquickstartsimulate-intervention');
         const [request, response] = await Promise.all(['The request', 'The 200 response'].map(name => call.getByRole('region', { name, exact: true }).boundingBox()));
-        if (viewport.width >= 1440) expect(sameRow(request!, response!), 'the request and the response stand side by side').toBe(true);
+        expect(request && response, 'both panes are drawn').toBeTruthy();
+        const span = (box: { y: number; height: number }) => ({ top: box.y, bottom: box.y + box.height });
+        if (viewport.width >= 1440) expect(sameRow(span(request!), span(response!)), 'the request and the response stand side by side').toBe(true);
         else expect(response!.y, 'the response stands under the request').toBeGreaterThanOrEqual(request!.y + request!.height);
         const measured = await measureText(page, call);
         expect(failures(measured).map(saidOf), `words under their floors in the call at ${viewport.width} px, ${look}`).toEqual([]);
@@ -886,5 +889,22 @@ test('the FAQ\'s digital twin answer links the page, and the llms files list it 
     const res = await request.get(BASE + file);
     expect(res.status(), `${file} answers 200`).toBe(200);
     expect(await res.text(), `${file} lists the page with its line`).toContain(line);
+  }
+});
+
+test('a fragment that is no valid escape leaves every Copy key shown and working', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'light', { viewport: { width: 1440, height: 900 } });
+  try {
+    await page.goto(PATH + '#%E0');
+    await ready(page);
+    for (const name of ['Copy the install command', 'Copy the request', 'Copy the response', 'Copy the TypeScript example']) {
+      await expect(page.getByRole('button', { name, exact: true }), `${name} is shown`).toBeVisible();
+    }
+    const copy = page.getByRole('button', { name: 'Copy the request', exact: true });
+    await copy.click();
+    await expect(copy).toHaveText('Copied');
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
   }
 });
