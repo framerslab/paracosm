@@ -273,7 +273,14 @@ function fencedAfter(document: string, marker: string, language: string): string
 function paneCode(html: string, id: string): string {
   const pre = html.match(new RegExp(`<pre class="lp-code-body" id="${id}"[^>]*><code>([\\s\\S]*?)</code></pre>`))?.[1];
   assert.ok(pre !== undefined, `no pane #${id}`);
-  return pre.replace(/<[^<>]*>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+  // Tags are removed until none remains, then the entities are read, the ampersand last.
+  let code = pre;
+  let previous: string;
+  do {
+    previous = code;
+    code = code.replace(/<[^<>]*>/g, '');
+  } while (code !== previous);
+  return code.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 }
 
 test('under the texts stands one row: the run key to the Digital twin tab, API request to the call, and the install line with its Copy', () => {
