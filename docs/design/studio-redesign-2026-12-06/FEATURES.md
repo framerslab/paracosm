@@ -73,7 +73,7 @@ What today's screens hold at master 3b3ea61 and what this round does with each. 
 - Does: With no scenario open the Author tab is a place to start one. Under the heading stand the starting points as one list: the scenario Run has chosen, Blank, Template and the seven built-in scenarios, each with one line on what it is and its own figures; a press opens it in the creator, a built-in as the visitor's own copy under an id of its own. Beside the list stand the visitor's saved scenarios, newest first, each opening where it was left. A scenario file dropped anywhere on the tab, or chosen with Choose a file, opens in the creator too.
 - Wanted by:
   - first-time visitor: "Create automation by pasting the code in the YAML, then switch to UI to see what's happening and in what order, and to edit." https://www.reddit.com/r/homeassistant/comments/1k62ucu/do_you_edit_your_automations_in_yaml_or_the_ui/mony5l8/
-  - agent builder: "A MIT-licensed, deployable starter kit for building and customizing your own version of AI town" https://news.ycombinator.com/item?id=37128293
+  - agent builder: "a deployable starter kit for building and customizing your own version of AI simulation" (Show HN post, 2023-08-14) https://news.ycombinator.com/item?id=37128293
   - skeptical researcher: "I'm ok with writing YAML myself, but I need examples as I don't deal with it daily and easily forget stuff." https://www.reddit.com/r/homeassistant/comments/1o2w7vk/do_you_prefer_your_automations_on_yaml_or_ui_why/nirhh34/
   - SIMULATED: first-time visitor Jonah Whitfield ("I watched Mars. Where do I make mine?") and colony-sim player Bram de Vries ("let me start from the one I just played"), research/reactions.md
 - Controls:
@@ -225,7 +225,7 @@ What today's screens hold at master 3b3ea61 and what this round does with each. 
 - Exists on master: partial (Run's first screen shows the scenario's two leaders with their orders and scores, src/dashboard/src/components/quickstart/first-screen/LeaderPair.tsx and ScoreRows.tsx, and Settings holds a slider a trait, src/dashboard/src/components/settings/HexacoSlider.tsx; nothing edits the leaders a scenario file names)
 - Does: The Leaders section holds the leaders the scenario's file names, the pair a run starts with unless Run is told otherwise. At two they stand side by side: each has a name and an archetype, and their six traits stand in one table, a row a trait, a column a leader and a third column for the gap between them, each figure beside the score bar Run draws for it. Each leader's orders open under the table. From three leaders the section is a list with a find field and one leader open at a time, and the table marks only each trait's highest and lowest.
 - Wanted by:
-  - agent builder: "behaved differently depending on the basic settings and values their creators gave them" https://www.reddit.com/r/ChatGPT/comments/1vv1pdv/im_building_a_virtual_world_that_only_ai_agents/
+  - agent builder: "behaved differently depending on the basic settings and values their creators gave them" https://www.reddit.com/r/ChatGPT/comments/1vv1pdv/im_building_a_virtual_world_that_only_ai_agents/p566ucw/
   - SIMULATED: skeptical researcher Mirela Popescu ("show me exactly how the two differ before I believe a difference in the result") and colony-sim player Bram de Vries ("I want to make my own two commanders and see them next to each other"), research/reactions.md
   - none: the change of 6 December names the two leaders and their archetypes among the form's fields
 - Controls:
