@@ -1,681 +1,828 @@
-import { AiWritten, isAiWritten } from '../shared/AiWritten';
+/**
+ * The Chat tab: talking with the people of a run.
+ *
+ * Two columns. At the left the people of one colony, under a small map of
+ * it; at the right the conversation with the chosen person, or, before
+ * anyone is chosen, three people to start with beside the run's turns. With
+ * a run on screen, live or saved, the people are that run's. With none they
+ * are the example run's, the run the home page plays, whose record the
+ * build ships, so there is always someone to talk with. On a phone the
+ * people are the first screen and a conversation is the whole screen.
+ *
+ * A person is their id: the list is everyone in the colony's latest
+ * snapshot, and the panel sends `/chat` the id, the leader and the run.
+ *
+ * Design: docs/design/chat-redesign-2026-12-06 (FEATURES.md features 1, 2,
+ * 3, 5 and 10; DECISIONS.md, "Build rules for the look").
+ */
+import {
+  useEffect, useId, useMemo, useRef, useState,
+  type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent,
+} from 'react';
+import { AiWritten } from '../shared/AiWritten';
 import { readTabKeyOverrides } from '../../hooks/useLastLaunchConfig';
-import { sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
-import { useState, useRef, useEffect, useMemo, useId, type CSSProperties } from 'react';
+import { hasSessionProviderKey, sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
 import { useScenarioContext } from '../../App';
-import type { GameState } from '../../hooks/useGameState';
+import { getActorColorVar, type GameState } from '../../hooks/useGameState';
+import { createDashboardTabHref } from '../../tab-routing';
+import { useMediaQuery } from '../viz/grid/useMediaQuery';
+import { ColonyMap, MAP_RING_LIMIT } from './ColonyMap';
+import {
+  buildChatColony, departmentsOf, findPeople, livedLine, runSpan, startersOf, turnTag,
+  type ChatColony, type ChatPerson, type ChatStarter,
+} from './chatRun';
+import { readAllowance, useChatAllowance, useChatExampleRun } from './useChatSources';
+import * as words from './chatWords';
 import styles from './ChatPanel.module.scss';
 
+/** One message of a conversation: the visitor's question, or the person's answer. */
 interface ChatMessage {
-  authored?: boolean;
-  role: 'user' | 'agent';
-  name?: string;
+  role: 'user' | 'person';
   text: string;
+  /** The model the server names for an answer. */
+  model?: string;
 }
 
-interface AgentMemoryInfo {
-  beliefs: string[];
-  stances: Array<{ topic: string; value: number }>;
-  relationships: Array<{ name: string; sentiment: number }>;
-  recentMemories: Array<{ time: number; content: string; valence: string }>;
-}
-
-interface AgentInfo {
-  name: string;
-  role: string;
-  department: string;
-  mood: string;
-  age?: number;
-  marsborn?: boolean;
-  agentId?: string;
-  memory?: AgentMemoryInfo | null;
-  /** HEXACO profile captured from the colonist's latest agent_reaction
-   *  payload. Lets the chat panel render the personality the agent is
-   *  actually replying with, not a fabricated neutral one. */
-  hexaco?: { O: number; C: number; E: number; A: number; Em: number; HH: number };
-  psychScore?: number;
-  boneDensity?: number;
-  radiation?: number;
+/** What stands in a conversation after a question that got no answer. */
+interface ThreadNote {
+  kind: 'failed' | 'let-go' | 'gone' | 'limit' | 'demo' | 'busy';
+  /** When sending opens again, for the two limits. */
+  resetAt?: number;
+  limit?: number;
 }
 
 interface ChatPanelProps {
   state: GameState;
+  /** Whether Chat is the open tab: the panel stays mounted behind the others. */
+  active: boolean;
+  /** The saved run on screen, by its session id; null for a live run or none. */
+  savedRun: string | null;
+  /** Whether the saved run the address names is not on the server. */
+  savedRunMissing?: boolean;
+  /** Whether the saved run has been read in whole: one that holds nobody then gives way to the example run. */
+  savedRunRead?: boolean;
   /**
    * Fires after every /chat response with the per-turn usage payload
    * the server surfaced. Lifted so App can accumulate chat spend into
-   * the global footer readout — previously chat calls billed silently
-   * while the footer only counted simulation cost.
+   * the global footer readout.
    */
   onChatUsage?: (usage: { totalTokens: number; costUSD: number }) => void;
+  /** Opens the Run tab. */
+  onStartRun: () => void;
 }
 
-const moodColors: Record<string, string> = {
-  positive: 'var(--green)', negative: 'var(--rust)', anxious: 'var(--amber)',
-  defiant: 'var(--rust)', hopeful: 'var(--green)', resigned: 'var(--text-3)', neutral: 'var(--text-2)',
-};
+const EXAMPLE_RUN = 'example';
+const LIVE_RUN = 'live';
+const NO_COLONIES: ChatColony[] = [];
 
-function valenceBorderColor(valence: string): string {
-  if (valence === 'positive') return 'var(--green)';
-  if (valence === 'negative') return 'var(--rust)';
-  return 'var(--border)';
-}
-
-function EventContext({ memory, events, scenario }: { memory: AgentMemoryInfo; events: GameState; scenario: { labels: { eventNoun?: string; eventNounSingular?: string } } }) {
-  // Collect event titles from every leader's timeline, deduped by turn.
-  const eventTimeline: Array<{ turn: number; time: number; title: string; category: string; authored: boolean }> = [];
-  for (const actorName of events.actorIds) {
-    const sideState = events.actors[actorName];
-    if (!sideState) continue;
-    for (const evt of sideState.events) {
-      if (evt.type === 'turn_start' && evt.data.title && evt.data.title !== 'Director generating...') {
-        const turn = evt.data.turn as number;
-        if (!eventTimeline.some(e => e.turn === turn)) {
-          eventTimeline.push({
-            turn,
-            time: evt.data.time as number || 0,
-            title: String(evt.data.title),
-            authored: isAiWritten(evt.data, 'title'),
-            category: String(evt.data.category || ''),
-          });
-        }
-      }
-    }
+/** A conversation's id, made in this browser: what the server keys the visitor's session with a person by. */
+function newConversationId(): string {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
   }
-  eventTimeline.sort((a, b) => a.turn - b.turn);
+}
 
-  const eventNoun = scenario.labels.eventNoun || 'events';
-  const hasMemories = memory.recentMemories?.length > 0;
-  const hasRelationships = memory.relationships?.length > 0;
-
-  if (!eventTimeline.length && !hasMemories) return null;
-
+/** The warning glyph that stands beside every sentence that says what failed. */
+function WarningGlyph() {
   return (
-    <div className={styles.eventCtx}>
-      {eventTimeline.length > 0 && (
-        <div className={hasMemories ? styles.eventGroup : styles.eventGroupLast}>
-          <div
-            className={styles.eventGroupLabel}
-            style={{ '--group-color': 'var(--rust)' } as CSSProperties}
-          >
-            {eventNoun.toUpperCase()} EXPERIENCED
-          </div>
-          {eventTimeline.map(e => (
-            <div key={e.turn} className={styles.eventRow}>
-              <span className={styles.eventTurn}>T{e.turn} {e.time}</span>
-              <AiWritten className={styles.eventTitle} authored={e.authored}>{e.title}</AiWritten>
-              {e.category && <span className={styles.eventCategory}>{e.category}</span>}
-            </div>
-          ))}
-        </div>
-      )}
-      {hasMemories && (
-        <div className={hasRelationships ? styles.eventGroup : styles.eventGroupLast}>
-          <div
-            className={styles.eventGroupLabel}
-            style={{ '--group-color': 'var(--amber)' } as CSSProperties}
-          >
-            RECENT MEMORIES
-          </div>
-          {memory.recentMemories.slice(0, 3).map((m, i) => (
-            <div
-              key={i}
-              className={styles.memoryItem}
-              style={{ '--valence-border': valenceBorderColor(m.valence) } as CSSProperties}
-            >
-              <span className={styles.memoryTime}>Y{m.time}</span> {m.content}
-            </div>
-          ))}
-        </div>
-      )}
-      {hasRelationships && (
-        <div>
-          <div
-            className={styles.eventGroupLabel}
-            style={{ '--group-color': 'var(--teal)' } as CSSProperties}
-          >
-            RELATIONSHIPS
-          </div>
-          <div className={styles.relationshipsRow}>
-            {memory.relationships.map((r, i) => (
-              <span
-                key={i}
-                className={styles.relationshipChip}
-                style={{ '--rel-color': r.sentiment > 0 ? 'var(--green)' : 'var(--rust)' } as CSSProperties}
-              >
-                {r.name} {r.sentiment > 0 ? '+' : ''}{r.sentiment.toFixed(1)}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
+    <svg className={styles.warning} viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false">
+      <path d="M10 3.2 17.4 16H2.6L10 3.2Z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+      <path d="M10 8v4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <circle cx="10" cy="14" r="0.9" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** Rows drawn as outlines at their final height while a run's people arrive. */
+function OutlinedRows({ count, label }: { count: number; label: string }) {
+  return (
+    <div className={styles.outlinedRows} role="status" aria-label={label}>
+      {Array.from({ length: count }, (_, index) => <div key={index} className={styles.outlinedRow} />)}
     </div>
   );
 }
 
-export function ChatPanel({ state, onChatUsage }: ChatPanelProps) {
+export function ChatPanel({ state, active, savedRun, savedRunMissing = false, savedRunRead = false, onChatUsage, onStartRun }: ChatPanelProps) {
   const scenario = useScenarioContext();
-  const chatNoticeId = useId();
+  const phone = useMediaQuery('(max-width: 599.98px)');
+  const noticeId = useId();
+  const turnsId = useId();
+  const listId = useId();
+
+  // The run on screen. The panel stays mounted behind the other tabs, so
+  // while it is hidden it keeps the reading it had rather than building a
+  // new one for every event of a run in flight.
+  const heldScreenColonies = useRef<ChatColony[]>(NO_COLONIES);
+  const screenColonies = useMemo(() => {
+    if (active) {
+      heldScreenColonies.current = state.actorIds.map(id => buildChatColony(
+        id,
+        state.actors[id]?.leader?.archetype ?? '',
+        state.actors[id]?.events ?? [],
+      ));
+    }
+    return heldScreenColonies.current;
+  }, [state, active]);
+  const screenHasPeople = screenColonies.some(colony => colony.people.length > 0);
+  const readingSaved = savedRun !== null && !savedRunMissing && !savedRunRead && !screenHasPeople;
+  // A live run whose first turn has not ended: its people are not here yet.
+  const waitingForRun = savedRun === null && !screenHasPeople && state.actorIds.length > 0 && !state.isComplete;
+  const [exampleMeanwhile, setExampleMeanwhile] = useState(false);
+  const showsExample = !screenHasPeople && !readingSaved && (!waitingForRun || exampleMeanwhile);
+
+  const { state: example, retry: retryExample } = useChatExampleRun(active && showsExample);
+  const exampleColonies = useMemo(() => (example.status === 'ready'
+    ? example.record.leaders.map(leader => buildChatColony(
+      leader.name,
+      leader.archetype ?? '',
+      example.record.events.filter(event => event.leader === leader.name),
+    ))
+    : NO_COLONIES), [example]);
+
+  const colonies = screenHasPeople ? screenColonies : showsExample ? exampleColonies : NO_COLONIES;
+  /** What `/chat` is told the run is: the example, a saved run's id, or the visitor's live run. */
+  const runId = screenHasPeople ? savedRun ?? LIVE_RUN : EXAMPLE_RUN;
+  const isExample = !screenHasPeople && showsExample;
+  const settlement = (screenHasPeople
+    ? scenario.labels.settlementNoun
+    : example.status === 'ready' ? example.record.settlementNoun : undefined) || 'colony';
+  const scenarioName = screenHasPeople ? scenario.labels.name : example.status === 'ready' ? example.record.scenario : '';
+
+  const [colonyPick, setColonyPick] = useState(0);
+  const colonyIndex = colonies[colonyPick]?.people.length
+    ? colonyPick
+    : Math.max(0, colonies.findIndex(candidate => candidate.people.length > 0));
+  const colony: ChatColony | undefined = colonies[colonyIndex];
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  // Per-agent message threads — switching agents no longer wipes history.
-  // The server-side AgentOS session also keeps its own history, so messages
-  // here are kept in sync on the client for visual continuity.
+  const selected = colony?.people.find(person => person.id === selectedId) ?? null;
+  const [aloneNote, setAloneNote] = useState<string | null>(null);
+  const [phoneView, setPhoneView] = useState<'people' | 'conversation'>('people');
+  const inConversation = selected !== null && (!phone || phoneView === 'conversation');
+
+  // Find
+  const [query, setQuery] = useState('');
+  const findRef = useRef<HTMLInputElement>(null);
+  const found = useMemo(() => (colony ? findPeople(colony.people, query) : []), [colony, query]);
+  const finding = query.trim() !== '';
+  const foundIds = useMemo(() => (finding ? new Set(found.map(person => person.id)) : null), [finding, found]);
+  const departments = useMemo(() => departmentsOf(found), [found]);
+  const starters = useMemo<ChatStarter[]>(() => (colony ? startersOf(colony) : []), [colony]);
+
+  // Conversations, one a person a leader a run, kept while the page is open.
   const [threads, setThreads] = useState<Map<string, ChatMessage[]>>(() => new Map());
-  const [historyByAgent, setHistoryByAgent] = useState<Map<string, Array<{ role: string; content: string }>>>(() => new Map());
-  const [input, setInput] = useState('');
-  const [sending, setSending] = useState(false);
+  const [notes, setNotes] = useState<Map<string, ThreadNote>>(() => new Map());
+  const [pending, setPending] = useState<ReadonlySet<string>>(() => new Set());
+  const conversationIds = useRef(new Map<string, string>());
+  const [draft, setDraft] = useState('');
   const [transportNotice, setTransportNotice] = useState<string>();
-  const messagesRef = useRef<HTMLDivElement>(null);
-  // Pin-to-bottom for the chat message stream. Release the pin if
-  // the user scrolls up to re-read an earlier message so the next
-  // reply does not yank them back down.
-  const chatPinnedRef = useRef(true);
-  const onMessagesScroll = () => {
-    const el = messagesRef.current;
-    if (!el) return;
-    chatPinnedRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+  const threadKey = (leader: string, personId: string) => `${runId}\u0000${leader}\u0000${personId}`;
+  const selectedKey = colony && selected ? threadKey(colony.leader, selected.id) : null;
+  const messages = selectedKey ? threads.get(selectedKey) ?? [] : [];
+  const note = selectedKey ? notes.get(selectedKey) : undefined;
+  const answering = selectedKey !== null && pending.has(selectedKey);
+
+  // The hour's free messages, the server's figures.
+  const { allowance, setAllowance } = useChatAllowance(active);
+  const ownKey = active && hasSessionProviderKey(readTabKeyOverrides());
+  const allowanceLine = ownKey
+    ? words.OWN_KEY_LINE
+    : allowance
+      ? allowance.remaining > 5 ? words.freeMessages(allowance.limit) : words.freeMessagesLeft(allowance.remaining)
+      : '';
+
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  const logRef = useRef<HTMLDivElement>(null);
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  /** Where focus goes once the chosen person's conversation is drawn. */
+  const focusNext = useRef<'field' | 'log' | 'row' | null>(null);
+  const [focusTick, setFocusTick] = useState(0);
+  const [activeRowId, setActiveRowId] = useState<string | null>(null);
+  const rowDomId = (id: string) => `${listId}-row-${id.replace(/[^A-Za-z0-9_-]/g, '_')}`;
+
+  useEffect(() => {
+    const target = focusNext.current;
+    if (!target) return;
+    focusNext.current = null;
+    if (target === 'field') fieldRef.current?.focus();
+    else if (target === 'log') logRef.current?.focus();
+    else listRef.current?.focus();
+  }, [focusTick, selectedId, phoneView, colonyIndex]);
+
+  // The messages follow the newest one unless the visitor scrolled up to read.
+  const pinned = useRef(true);
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    if (scroller && pinned.current) scroller.scrollTop = scroller.scrollHeight;
+  }, [messages.length, answering, note, selectedKey]);
+
+  // The chosen row stays in view, also when a ring or a link chose it.
+  useEffect(() => {
+    if (!selectedId || !active) return;
+    document.getElementById(rowDomId(selectedId))?.scrollIntoView({ block: 'nearest' });
+    // rowDomId is stable for one mount.
+  }, [selectedId, colonyIndex, active]);
+
+  const choose = (person: ChatPerson, focus: 'field' | 'log' = 'field') => {
+    focusNext.current = focus;
+    setFocusTick(tick => tick + 1);
+    setSelectedId(person.id);
+    setAloneNote(null);
+    setPhoneView('conversation');
+    setActiveRowId(person.id);
+    pinned.current = true;
   };
 
-  // Consume a preselected colonist from the URL hash. The VIZ tab
-  // drilldown writes `#chat=<Name>` before switching to this tab, so
-  // opening chat from there lands directly on the right agent.
-  // Listens to hashchange so repeated handoffs (user goes back and
-  // picks a different colonist) re-select without a hard reload.
-
-
-  // Group reactions by the lead actor that produced them so cohort runs
-  // can dropdown-filter to one actor's swarm at a time. Same character
-  // name appearing under two different leaders (e.g. shared scenario
-  // archetypes) gets two entries, one per actor, so the chat-thread
-  // memory stays isolated per leader instead of cross-contaminating.
-  const agentsByActor = useMemo(() => {
-    const out = new Map<string, AgentInfo[]>();
-    for (const actorName of state.actorIds) {
-      const sideState = state.actors[actorName];
-      if (!sideState) continue;
-      const perActorMap = new Map<string, AgentInfo>();
-      for (const evt of sideState.events) {
-        if (evt.type === 'agent_reactions') {
-          const reactions = evt.data.reactions as Array<Record<string, unknown>> || [];
-          for (const r of reactions) {
-            if (r.name) {
-              perActorMap.set(r.name as string, {
-                name: r.name as string, role: r.role as string || '',
-                department: r.department as string || '', mood: r.mood as string || 'neutral',
-                age: r.age as number, marsborn: r.marsborn as boolean,
-                agentId: r.agentId as string, memory: r.memory as AgentMemoryInfo | null,
-                hexaco: r.hexaco as AgentInfo['hexaco'],
-                psychScore: r.psychScore as number,
-                boneDensity: r.boneDensity as number,
-                radiation: r.radiation as number,
-              });
-            }
-          }
-        }
-      }
-      if (perActorMap.size > 0) out.set(actorName, Array.from(perActorMap.values()));
-    }
-    return out;
-  }, [state]);
-
-  // Lead-actor filter: when 2+ actors, the sidebar shows a dropdown
-  // to scope the agent list to a single lead's swarm. Lowered the
-  // threshold from cohort-only (3+) to pair runs (2+) per the user
-  // request that EVERY actor / subsystem / swarm have its own
-  // selector — even pair runs benefit from being able to pivot
-  // between "Alice's people" and "Bob's people" without scrolling
-  // through both populations interleaved. The "all leaders" mode is
-  // still available via the explicit "All leaders" option in the
-  // select.
-  const isMultiActor = state.actorIds.length >= 2;
-  // Default value `'all'` (vs. null) means "no actor filter" — same
-  // effective behavior as the prior pair-mode default, but explicit
-  // in the dropdown so the user can see the choice. Cohort runs
-  // (5+ actors) start filtered to the first actor since the union of
-  // every swarm is too long to scan without paging.
-  const COHORT_PREFILTER_THRESHOLD = 5;
-  const [filterActorId, setFilterActorId] = useState<string | null>('all');
-  useEffect(() => {
-    if (!isMultiActor) {
-      if (filterActorId !== null) setFilterActorId(null);
-      return;
-    }
-    if (filterActorId === 'all') return;
-    if (filterActorId && agentsByActor.has(filterActorId)) return;
-    // Auto-pick the first actor with agents only for large cohorts.
-    // Pair / small cohort runs (<5 actors) get the union view by default
-    // — they can still filter via the dropdown, but the sidebar stays
-    // populated immediately on cold load.
-    if (state.actorIds.length >= COHORT_PREFILTER_THRESHOLD) {
-      const firstWithAgents = state.actorIds.find(id => (agentsByActor.get(id)?.length ?? 0) > 0);
-      setFilterActorId(firstWithAgents ?? 'all');
+  const chooseColony = (index: number) => {
+    if (index === colonyIndex || !colonies[index]) return;
+    // The same person stays chosen where they live in that colony too. Two
+    // colonies can give one id to two children born in the same year, so
+    // the same person is the same id under the same name.
+    if (selected && colony && !colonies[index].people.some(person => person.id === selected.id && person.name === selected.name)) {
+      setAloneNote(words.bornAlone(selected, colony.leader, settlement));
+      setSelectedId(null);
+      setPhoneView('people');
     } else {
-      setFilterActorId('all');
+      setAloneNote(null);
     }
-  }, [isMultiActor, agentsByActor, state.actorIds, filterActorId]);
-
-  // Department / subsystem filter — second dropdown that narrows the
-  // already-actor-scoped list to one department at a time. Pulled
-  // from the live `department` field on every reaction, deduped and
-  // sorted alphabetically so the menu stays stable as new reactions
-  // stream in. `null` = no filter (show everything for the selected
-  // actor).
-  const [filterDepartment, setFilterDepartment] = useState<string | null>(null);
-
-  const actorScopedAgents = useMemo(() => {
-    if (filterActorId && filterActorId !== 'all') return agentsByActor.get(filterActorId) ?? [];
-    const all: AgentInfo[] = [];
-    // Dedup by name across actors: when the same colonist appears
-    // under multiple leaders (shared scenario archetypes) the
-    // "All leaders" view shouldn't render duplicate sidebar entries.
-    const seen = new Set<string>();
-    for (const ids of agentsByActor.values()) {
-      for (const a of ids) {
-        if (seen.has(a.name)) continue;
-        seen.add(a.name);
-        all.push(a);
-      }
-    }
-    return all;
-  }, [agentsByActor, filterActorId]);
-
-  const departments = useMemo(() => {
-    const set = new Set<string>();
-    for (const a of actorScopedAgents) {
-      const dept = (a.department || '').trim();
-      if (dept) set.add(dept);
-    }
-    return [...set].sort((a, b) => a.localeCompare(b));
-  }, [actorScopedAgents]);
-
-  // Reset the department filter when the active list changes so a
-  // stale department name (one that no longer exists in the current
-  // actor's swarm) doesn't lock the sidebar to "no results".
-  useEffect(() => {
-    if (filterDepartment && !departments.includes(filterDepartment)) {
-      setFilterDepartment(null);
-    }
-  }, [departments, filterDepartment]);
-
-  const agents = useMemo(() => {
-    if (!filterDepartment) return actorScopedAgents;
-    return actorScopedAgents.filter(a => (a.department || '').trim() === filterDepartment);
-  }, [actorScopedAgents, filterDepartment]);
-
-  const selected = agents.find(c => c.name === selectedId);
-
-  // The leader under whom a character lived: the actor filter's, else the
-  // first leader whose people include them. A pair run holds the same people
-  // under each leader, so the server answers as that leader's colonist, from
-  // that colony's memories alone, and the thread here is that leader's too.
-  const leaderOf = (name: string): string | undefined => {
-    if (filterActorId && filterActorId !== 'all') return filterActorId;
-    for (const [actorName, list] of agentsByActor) {
-      if (list.some(a => a.name === name)) return actorName;
-    }
-    return undefined;
+    setColonyPick(index);
+    setActiveRowId(null);
   };
-  const threadKey = (name: string): string => {
-    const leader = leaderOf(name);
-    return leader ? `${leader}\u0000${name}` : name;
-  };
-  const messages = selectedId ? (threads.get(threadKey(selectedId)) ?? []) : [];
 
-  useEffect(() => {
-    if (!chatPinnedRef.current) return;
-    if (messagesRef.current) messagesRef.current.scrollTo({ top: messagesRef.current.scrollHeight, behavior: 'smooth' });
-  }, [messages, sending]);
-
+  // A link that names a person (`#chat=Name`, written by Visualization's
+  // person card) chooses them once the run's people are here. Each hash is
+  // acted on once, so a later choice in the list is not undone.
+  const handledHash = useRef<string | null>(null);
   useEffect(() => {
     const readHash = () => {
-      const match = window.location.hash.match(/^#chat=([^&]+)/);
-      if (!match) return;
-      const name = decodeURIComponent(match[1]);
-      if (name && agents.some(a => a.name === name)) {
-        setSelectedId(name);
+      const hash = window.location.hash;
+      const match = hash.match(/^#chat=([^&]+)/);
+      if (!match || handledHash.current === hash) return;
+      let name: string;
+      try {
+        name = decodeURIComponent(match[1]);
+      } catch {
+        return;
+      }
+      const order = [colonyIndex, ...colonies.map((_, index) => index).filter(index => index !== colonyIndex)];
+      for (const index of order) {
+        const person = colonies[index]?.people.find(candidate => candidate.name === name);
+        if (!person) continue;
+        handledHash.current = hash;
+        setColonyPick(index);
+        choose(person);
+        return;
       }
     };
     readHash();
     window.addEventListener('hashchange', readHash);
     return () => window.removeEventListener('hashchange', readHash);
-  }, [agents]);
+    // `choose` only sets state; the effect follows the people on screen.
+  }, [colonies, colonyIndex]);
 
-  const selectAgent = (name: string) => {
-    setSelectedId(name);
-    // Initialize a thread the first time we open this agent. Re-selects keep
-    // the existing thread intact so the user can switch agents and back
-    // without losing the conversation. The thread is the one the panel shows
-    // and sends to: the person as they lived under their leader.
-    const thread = threadKey(name);
-    setThreads(prev => {
-      if (prev.has(thread)) return prev;
-      const c = agents.find(a => a.name === name);
-      const greeting: ChatMessage = c ? {
-        role: 'agent', name: c.name,
-        // Steer the user toward simulation-grounded questions instead of
-        // generic chit-chat — the agent is a simulated character with a
-        // specific event history, not a virtual assistant.
-        text:
-          `${c.role} in ${c.department}, age ${c.age || '?'}. ` +
-          `I lived through this simulation — ask me about specific turns, the commander's decisions, ` +
-          `crises I witnessed, people I worked with, or how my department handled what came up. ` +
-          `Try: "what did you think of the commander's choice in turn 1?", ` +
-          `"who do you trust on the team?", or "what was the worst moment for you?"`,
-      } : { role: 'agent', text: 'Connected.' };
-      const next = new Map(prev);
-      next.set(thread, [greeting]);
-      return next;
-    });
-  };
+  // The / key puts the cursor in Find, from anywhere on the tab but a field.
+  useEffect(() => {
+    if (!active) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return;
+      if (!findRef.current || findRef.current.offsetParent === null) return;
+      event.preventDefault();
+      findRef.current.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [active]);
 
-  const setMessagesFor = (agentId: string, updater: (prev: ChatMessage[]) => ChatMessage[]) => {
-    setThreads(prev => {
-      const next = new Map(prev);
-      next.set(agentId, updater(prev.get(agentId) ?? []));
-      return next;
-    });
-  };
-
-  const setHistoryFor = (agentId: string, updater: (prev: Array<{ role: string; content: string }>) => Array<{ role: string; content: string }>) => {
-    setHistoryByAgent(prev => {
-      const next = new Map(prev);
-      next.set(agentId, updater(prev.get(agentId) ?? []));
-      return next;
-    });
-  };
-
-  const send = async () => {
-    if (!input.trim() || !selectedId || sending) return;
-    const providerKeys = sessionProviderKeys(readTabKeyOverrides());
-    const transportError = visitorKeyTransportError(providerKeys);
+  /**
+   * Whether the page may send now. A visitor's own key is never sent over
+   * plain HTTP from a network address; the conversation says so and keeps
+   * what was typed.
+   */
+  const maySend = (): boolean => {
+    const transportError = visitorKeyTransportError(sessionProviderKeys(readTabKeyOverrides()));
     setTransportNotice(transportError);
-    if (transportError) return;
-    const targetId = selectedId;
-    const leader = leaderOf(targetId);
-    const thread = threadKey(targetId);
-    const msg = input.trim();
-    setInput('');
-    setSending(true);
-    setMessagesFor(thread, prev => [...prev, { role: 'user', text: msg }]);
-    const currentHistory = historyByAgent.get(thread) ?? [];
-    const newHistory = [...currentHistory, { role: 'user', content: msg }];
-    setHistoryFor(thread, () => newHistory);
+    return !transportError;
+  };
+
+  const ask = async (question: string, toColony: ChatColony, person: ChatPerson) => {
+    const message = question.trim();
+    const key = threadKey(toColony.leader, person.id);
+    if (!message || pending.has(key) || !maySend()) return;
+    const providerKeys = sessionProviderKeys(readTabKeyOverrides());
+
+    const history = [
+      ...(threads.get(key) ?? []).map(entry => ({ role: entry.role === 'user' ? 'user' : 'assistant', content: entry.text })),
+      { role: 'user', content: message },
+    ];
+    let conversation = conversationIds.current.get(key);
+    if (!conversation) {
+      conversation = newConversationId();
+      conversationIds.current.set(key, conversation);
+    }
+    pinned.current = true;
+    setThreads(previous => new Map(previous).set(key, [...(previous.get(key) ?? []), { role: 'user', text: message }]));
+    setNotes(previous => {
+      const next = new Map(previous);
+      next.delete(key);
+      return next;
+    });
+    setPending(previous => new Set(previous).add(key));
+
+    let unanswered: ThreadNote | null = null;
     try {
-      const res = await fetch('/chat', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+      const response = await fetch('/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          agentId: targetId,
-          ...(leader ? { leader } : {}),
-          message: msg,
-          history: newHistory,
+          agentId: person.id,
+          leader: toColony.leader,
+          message,
+          history,
+          conversation,
+          ...(runId !== LIVE_RUN ? { run: runId } : {}),
           ...providerKeys,
         }),
       });
-      const data = await res.json();
-      if (res.ok && typeof data.reply === 'string' && data.reply) {
-        setMessagesFor(thread, prev => [...prev, { role: 'agent', name: data.colonist || targetId, text: data.reply, authored: true }]);
-        setHistoryFor(thread, prev => [...prev, { role: 'assistant', content: data.reply }]);
+      const data = await response.json().catch(() => ({})) as {
+        reply?: unknown; code?: unknown; aiAuthorship?: { model?: unknown };
+        usage?: { totalTokens?: number; costUSD?: number }; limit?: number; resetAt?: number;
+      };
+      const figures = readAllowance(data);
+      if (figures) setAllowance(figures);
+      if (response.ok && typeof data.reply === 'string' && data.reply) {
+        const reply = data.reply;
+        const model = typeof data.aiAuthorship?.model === 'string' ? data.aiAuthorship.model : undefined;
+        setThreads(previous => new Map(previous).set(key, [...(previous.get(key) ?? []), { role: 'person', text: reply, model }]));
         // Bubble the chat turn's token/cost usage up so the footer can
-        // add it to the simulation-cost total. Failure-path responses
-        // (no reply, error text) don't incur server-side LLM cost so
-        // they skip the callback.
-        const usage = data.usage as { totalTokens?: number; costUSD?: number } | undefined;
-        if (usage && onChatUsage) {
-          onChatUsage({
-            totalTokens: usage.totalTokens ?? 0,
-            costUSD: usage.costUSD ?? 0,
-          });
+        // add it to the simulation-cost total.
+        if (data.usage && onChatUsage) {
+          onChatUsage({ totalTokens: data.usage.totalTokens ?? 0, costUSD: data.usage.costUSD ?? 0 });
         }
+      } else if (data.code === 'no_run' || data.code === 'run_cleared') {
+        unanswered = { kind: 'let-go' };
+      } else if (data.code === 'run_gone') {
+        unanswered = { kind: 'gone' };
+      } else if (data.code === 'limit_visitor' || data.code === 'limit_demo') {
+        unanswered = { kind: data.code === 'limit_demo' ? 'demo' : 'limit', resetAt: data.resetAt, limit: data.limit };
+      } else if (data.code === 'busy') {
+        unanswered = { kind: 'busy' };
       } else {
-        setMessagesFor(thread, prev => [...prev, { role: 'agent', text: data.error || 'No response' }]);
+        unanswered = { kind: 'failed' };
       }
-    } catch (err) {
-      setMessagesFor(thread, prev => [...prev, { role: 'agent', text: `Chat failed: ${err}` }]);
+    } catch {
+      unanswered = { kind: 'failed' };
     }
-    setSending(false);
+
+    if (unanswered) {
+      // The question is kept: it leaves the log and goes back to the field,
+      // where Try again, or Send, sends it once more.
+      const kept = unanswered;
+      setThreads(previous => {
+        const list = [...(previous.get(key) ?? [])];
+        for (let index = list.length - 1; index >= 0; index--) {
+          if (list[index].role === 'user' && list[index].text === message) {
+            list.splice(index, 1);
+            break;
+          }
+        }
+        return new Map(previous).set(key, list);
+      });
+      setNotes(previous => new Map(previous).set(key, kept));
+      setDraft(current => current || message);
+    }
+    setPending(previous => {
+      const next = new Set(previous);
+      next.delete(key);
+      return next;
+    });
   };
 
-  return (
-    <div className={`chat-layout ${styles.layout}`} role="region" aria-label="Agent chat">
-      {/* Sidebar */}
-      <div className={`chat-sidebar ${styles.sidebar}`}>
-        <h3 className={styles.sidebarHeading}>
-          {agents.length ? `${agents.length} Agents` : 'Agent Chat'}
-        </h3>
-        <p className={styles.sidebarLead}>
-          {agents.length
-            ? `Talk to any ${scenario.labels.populationNoun.replace(/s$/, '')} from the simulation. Each agent has persistent memory, personality, and relationships shaped by the crises they experienced.`
-            : `Chat becomes available after the first turn completes. Start a simulation and come back once agents have reacted to the first crisis. Each agent has persistent memory, personality, and relationships shaped by the crises they experience.`
-          }
-        </p>
+  const sendDraft = () => {
+    if (!colony || !selected || !draft.trim() || answering || !maySend()) return;
+    const question = draft;
+    setDraft('');
+    void ask(question, colony, selected);
+  };
 
-        {/* Lead-actor + department filters. Shown for any run with 2+
-            actors (pair + cohort) so users can pivot between
-            "actor / subsystem / swarm" without scrolling a single
-            mixed list. The counts in parentheses update live as
-            reactions stream in. */}
-        {isMultiActor && agentsByActor.size > 0 && (
-          <div className={styles.actorFilter}>
-            <label className={styles.actorFilterLabel} htmlFor="chat-actor-filter">
-              Lead actor
-            </label>
-            <select
-              id="chat-actor-filter"
-              className={styles.actorFilterSelect}
-              value={filterActorId ?? ''}
-              onChange={(e) => setFilterActorId(e.target.value || null)}
-              aria-label="Filter chat agents by lead actor"
-            >
-              <option value="all">
-                All leaders ({(() => {
-                  const seen = new Set<string>();
-                  for (const list of agentsByActor.values()) for (const a of list) seen.add(a.name);
-                  return seen.size;
-                })()})
-              </option>
-              {state.actorIds.map((id) => {
-                const count = agentsByActor.get(id)?.length ?? 0;
-                const name = state.actors[id]?.leader?.name || id;
-                return (
-                  <option key={id} value={id} disabled={count === 0}>
-                    {name} ({count})
-                  </option>
-                );
-              })}
-            </select>
-          </div>
-        )}
+  const onFieldKey = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    sendDraft();
+  };
 
-        {/* Department / subsystem filter. Hidden when the active
-            actor-scoped list has zero or one department since there's
-            nothing to narrow. Combined with the lead-actor filter
-            this gives the user a two-dimensional pivot: actor x
-            department, mirroring how the orchestrator partitions its
-            departmental specialists. */}
-        {departments.length > 1 && (
-          <div className={styles.actorFilter}>
-            <label className={styles.actorFilterLabel} htmlFor="chat-department-filter">
-              Department
-            </label>
-            <select
-              id="chat-department-filter"
-              className={styles.actorFilterSelect}
-              value={filterDepartment ?? ''}
-              onChange={(e) => setFilterDepartment(e.target.value || null)}
-              aria-label="Filter chat agents by department"
-            >
-              <option value="">All departments ({actorScopedAgents.length})</option>
-              {departments.map((dept) => {
-                const count = actorScopedAgents.filter(a => (a.department || '').trim() === dept).length;
-                return (
-                  <option key={dept} value={dept}>
-                    {dept} ({count})
-                  </option>
-                );
-              })}
-            </select>
-          </div>
-        )}
-        {agents.map(c => (
-          <button
-            key={c.name}
-            onClick={() => selectAgent(c.name)}
-            className={[styles.agentBtn, selectedId === c.name ? styles.selected : ''].filter(Boolean).join(' ')}
-          >
-            <span className={styles.agentName}>{c.name}</span>
-            <div className={styles.agentMeta}>{c.role} {c.department}</div>
-            <div
-              className={styles.agentMood}
-              style={{ '--mood-color': moodColors[c.mood] || 'var(--text-3)' } as CSSProperties}
-            >
-              {c.mood.toUpperCase()}
-            </div>
-          </button>
-        ))}
-      </div>
+  const startRunHref = createDashboardTabHref(window.location.href, 'quickstart');
+  const startRun = (event: ReactMouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    onStartRun();
+  };
+  const startRunLink = <a className={styles.link} href={startRunHref} onClick={startRun}>{words.START_A_RUN}</a>;
 
-      {/* Chat area */}
-      <div className={styles.chatArea}>
-        {selectedId && <p id={chatNoticeId} className={styles.chatNotice}>Replies are written by an AI model.</p>}
-        {/* Memory bar */}
-        {selected?.memory && (selected.memory.beliefs?.length > 0 || selected.memory.stances?.length > 0) && (
-          <div className={styles.memoryBar}>
-            <span className={styles.memoryLabel}>MEMORY </span>
-            {selected.memory.beliefs?.slice(0, 2).map((b, i) => <span key={i} className={styles.memoryBelief}>{b}</span>)}
-            {selected.memory.stances?.map((s, i) => (
-              <span
-                key={i}
-                className={styles.memoryStance}
-                style={{ '--stance-color': s.value > 0 ? 'var(--green)' : 'var(--rust)' } as CSSProperties}
+  // The list's rows in the order they stand, for the arrow keys.
+  const rows = departments.flatMap(department => department.people);
+  const onListKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (rows.length === 0) return;
+    const at = rows.findIndex(person => person.id === (activeRowId ?? selectedId));
+    let next = at;
+    if (event.key === 'ArrowDown') next = at < 0 ? 0 : Math.min(rows.length - 1, at + 1);
+    else if (event.key === 'ArrowUp') next = at < 0 ? 0 : Math.max(0, at - 1);
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = rows.length - 1;
+    else if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      if (at >= 0) choose(rows[at]);
+      return;
+    } else return;
+    event.preventDefault();
+    setActiveRowId(rows[next].id);
+    document.getElementById(rowDomId(rows[next].id))?.scrollIntoView({ block: 'nearest' });
+  };
+
+  const [turnsOpen, setTurnsOpen] = useState(false);
+
+  /** The three people to start with, under the notice and the free messages' line. */
+  const firstScreen = colony && (
+    <div className={styles.first}>
+      <div className={styles.firstAsk}>
+        <h2 className={styles.heading}>{words.WHO_TO_ASK}</h2>
+        <p className={styles.notice}>{words.NOTICE}</p>
+        {allowanceLine && <p className={styles.quiet} role="status">{allowanceLine}</p>}
+        {aloneNote && <p className={styles.quiet} role="status">{aloneNote}</p>}
+        <ul className={styles.starters}>
+          {starters.map(({ person, question }) => (
+            <li key={person.id}>
+              <button
+                type="button"
+                className={styles.starter}
+                aria-label={words.starterName(person, question.text)}
+                onClick={() => {
+                  choose(person, 'log');
+                  void ask(question.sent, colony, person);
+                }}
               >
-                {s.topic}: {s.value > 0.5 ? 'confident' : s.value > 0 ? 'cautious' : 'wary'}
-              </span>
-            ))}
-          </div>
-        )}
-
-        {/* HEXACO + health strip: the personality the agent is actually
-            replying with, plus the health signals that shape their tone.
-            Hidden when the colonist's reactions haven't carried a full
-            trait vector (older cached runs). */}
-        {selectedId && selected?.hexaco && (
-          <div className={styles.hexacoStrip}>
-            <span className={styles.hexacoLabel}>HEXACO</span>
-            {(['O', 'C', 'E', 'A', 'Em', 'HH'] as const).map(k => {
-              const v = selected.hexaco![k];
-              const filled = Math.round(v * 4);
-              const bar = '█'.repeat(filled) + '░'.repeat(4 - filled);
-              return (
-                <span key={k} title={`${k}: ${v.toFixed(2)}`} className={styles.hexacoTrait}>
-                  {k} <span className={styles.hexacoBar}>{bar}</span> {v.toFixed(2)}
+                <span className={styles.starterWords}>
+                  <span className={styles.name} translate="no">{person.name}</span>
+                  <span className={styles.quiet}>{words.starterLine(person)}</span>
+                  <span className={styles.question}>{question.text}</span>
+                  {question.event && (
+                    <AiWritten className={styles.quiet} authored={question.eventAuthored}>
+                      <span translate="no">{question.event}</span>
+                    </AiWritten>
+                  )}
                 </span>
-              );
-            })}
-            {typeof selected.psychScore === 'number' && (
-              <span
-                className={styles.healthSignal}
-                style={{ '--signal-color': selected.psychScore < 0.4 ? 'var(--rust)' : 'var(--text-2)' } as CSSProperties}
-              >
-                psych {(selected.psychScore * 100).toFixed(0)}%
-              </span>
-            )}
-            {typeof selected.boneDensity === 'number' && selected.boneDensity > 0 && (
-              <span
-                className={styles.healthSignal}
-                style={{ '--signal-color': selected.boneDensity < 70 ? 'var(--rust)' : 'var(--text-3)' } as CSSProperties}
-              >
-                bone {selected.boneDensity.toFixed(0)}%
-              </span>
-            )}
-            {typeof selected.radiation === 'number' && selected.radiation > 0 && (
-              <span
-                className={styles.healthSignal}
-                style={{ '--signal-color': selected.radiation > 2000 ? 'var(--rust)' : 'var(--text-3)' } as CSSProperties}
-              >
-                rad {selected.radiation.toFixed(0)}mSv
-              </span>
-            )}
-          </div>
-        )}
-
-        {/* role="log" so AT users can navigate the chat as a message
-            history and hear new messages appended live (aria-live polite
-            scoped to additions). */}
-        <div
-          ref={messagesRef}
-          onScroll={onMessagesScroll}
-          className={styles.messages}
-          role="log"
-          aria-live="polite"
-          aria-relevant="additions"
-          aria-label={selected?.name ? `Messages with ${selected.name}` : 'Chat messages'}
-        >
-          {!selectedId && (
-            <div className={styles.emptyState}>
-              <div className={styles.emptyTitle}>
-                {agents.length ? `Select an agent to start chatting.` : 'No agents available yet.'}
-              </div>
-              <div className={styles.emptyCopy}>
-                {agents.length
-                  ? `Each agent is a simulated ${scenario.labels.populationNoun.replace(/s$/, '')} with a unique HEXACO personality, persistent memory of events they survived, evolving stances on topics, and relationships with other agents. Their responses reflect their actual simulation experience.`
-                  : `Run a simulation from the Settings tab. Once the first turn completes, agents become available for conversation. The chat system uses each agent's personality profile, memory, and event history to generate authentic in-character responses.`
-                }
-              </div>
-            </div>
-          )}
-
-          {/* Event context when agent is selected */}
-          {selectedId && selected?.memory && (
-            <EventContext memory={selected.memory} events={state} scenario={scenario} />
-          )}
-          {messages.map((msg, i) => (
-            <div
-              key={i}
-              className={[styles.bubbleWrap, msg.role === 'user' ? styles.fromUser : styles.fromAgent].join(' ')}
-            >
-              {msg.name && <div className={styles.bubbleName}>{msg.name}</div>}
-              <AiWritten as="div" authored={msg.authored === true} className={[styles.bubble, msg.role === 'user' ? styles.user : ''].filter(Boolean).join(' ')}>
-                {msg.text}
-              </AiWritten>
-            </div>
+                <svg className={styles.chevron} viewBox="0 0 12 20" width="12" height="20" aria-hidden="true" focusable="false">
+                  <path d="m2 3 7 7-7 7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+            </li>
           ))}
+        </ul>
+      </div>
+      {colony.turns.length > 0 && (
+        <div className={styles.firstTurns}>
+          <h2 className={`${styles.heading} ${styles.turnsHeading}`}>{words.RUN_TURNS}</h2>
+          <button
+            type="button"
+            className={`${styles.textKey} ${styles.turnsToggle}`}
+            aria-expanded={turnsOpen}
+            aria-controls={turnsId}
+            onClick={() => setTurnsOpen(open => !open)}
+          >
+            {words.RUN_TURNS}
+          </button>
+          <ol id={turnsId} className={styles.turns} data-open={turnsOpen}>
+            {colony.turns.map(turn => (
+              <li key={turn.turn} className={styles.turn}>
+                <span className={styles.turnMark} aria-hidden="true" />
+                <span className={styles.turnTag}>{turnTag(turn)}</span>
+                <AiWritten className={styles.turnTitle} authored={turn.titleAuthored}>
+                  <span translate="no">{turn.title}</span>
+                </AiWritten>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+    </div>
+  );
 
-          {/* Typing indicator while waiting on agent response */}
-          {sending && selectedId && (
-            <div className={[styles.bubbleWrap, styles.fromAgent].join(' ')} aria-live="polite" aria-label={`${selected?.name || 'Agent'} is typing`}>
-              <div className={styles.bubbleName}>
-                {selected?.name || selectedId}
+  /** What stands in the people column, or the conversation's place, while there is nobody to list. */
+  const noPeople = !colony && (
+    readingSaved ? (
+      <>
+        <p className={styles.quiet}>{words.READING_PEOPLE}</p>
+        <OutlinedRows count={6} label={words.READING_PEOPLE} />
+      </>
+    ) : waitingForRun && !exampleMeanwhile ? (
+      <div className={styles.stateBlock} role="status">
+        <p className={styles.body}>{words.BEFORE_TURN_ONE}</p>
+        <button type="button" className={styles.textKey} onClick={() => setExampleMeanwhile(true)}>
+          {words.EXAMPLE_MEANWHILE}
+        </button>
+      </div>
+    ) : example.status === 'failed' ? (
+      <div className={styles.stateBlock} role="alert">
+        <p className={styles.problem}><WarningGlyph />{words.EXAMPLE_FAILED}</p>
+        <p className={styles.keys}>
+          <button type="button" className={styles.textKey} onClick={retryExample}>{words.TRY_AGAIN}</button>
+          {startRunLink}
+        </p>
+      </div>
+    ) : (
+      <OutlinedRows count={6} label={words.READING_PEOPLE} />
+    )
+  );
+
+  const ringsForAll = (colony?.living ?? 0) < MAP_RING_LIMIT;
+
+  return (
+    <div
+      className={styles.layout}
+      role="region"
+      aria-label={words.HEADING}
+      data-view={inConversation && phone ? 'conversation' : 'people'}
+    >
+      <section className={styles.people} aria-label={words.PEOPLE}>
+        <h2 className={styles.heading}>{words.HEADING}</h2>
+        {colony && scenarioName && (
+          <p className={styles.quiet}>
+            {words.runLine(scenarioName, isExample, runSpan(colony))}
+          </p>
+        )}
+        {colony && isExample && (
+          <p className={styles.exampleLine} role="status">
+            {words.EXAMPLE_LINE} {startRunLink} {words.EXAMPLE_LINE_END}
+          </p>
+        )}
+        {noPeople}
+        {colony && (
+          <>
+            {colonies.length <= 2 ? (
+              <div className={styles.tabs} role="tablist" aria-label={`${settlement.charAt(0).toUpperCase()}${settlement.slice(1)}`}>
+                {colonies.map((candidate, index) => {
+                  const empty = candidate.people.length === 0;
+                  const leaderName = state.actors[candidate.leader]?.leader?.name || candidate.leader;
+                  return (
+                    <button
+                      key={candidate.leader}
+                      type="button"
+                      role="tab"
+                      className={styles.tab}
+                      aria-selected={index === colonyIndex}
+                      aria-label={empty
+                        ? `${words.colonyName(leaderName, settlement)}, nobody until turn 1 ends`
+                        : `${words.colonyName(leaderName, settlement)}, ${words.peopleCount(candidate.people.length)}`}
+                      disabled={empty}
+                      onClick={() => chooseColony(index)}
+                    >
+                      <span className={styles.tabName} translate="no">{leaderName}</span>
+                      <span className={styles.tabCount}>{empty ? 'Nobody until turn 1 ends' : words.peopleCount(candidate.people.length)}</span>
+                    </button>
+                  );
+                })}
               </div>
-              <div className={styles.typingBubble}>
-                <span className={styles.typingLabel}>typing</span>
-                <span className={styles.dot} aria-hidden="true" style={{ '--dot-delay': '0ms' } as CSSProperties}>.</span>
-                <span className={styles.dot} aria-hidden="true" style={{ '--dot-delay': '160ms' } as CSSProperties}>.</span>
-                <span className={styles.dot} aria-hidden="true" style={{ '--dot-delay': '320ms' } as CSSProperties}>.</span>
+            ) : (
+              <label className={styles.colonyPick}>
+                <span className={styles.quiet}>{`${settlement.charAt(0).toUpperCase()}${settlement.slice(1)}`}</span>
+                <select
+                  className={styles.select}
+                  value={colonyIndex}
+                  onChange={event => chooseColony(Number(event.target.value))}
+                >
+                  {colonies.map((candidate, index) => (
+                    <option key={candidate.leader} value={index} disabled={candidate.people.length === 0}>
+                      {`${words.colonyName(candidate.leader, settlement)}, ${index + 1} of ${colonies.length} · ${words.peopleCount(candidate.people.length)}`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            <input
+              ref={findRef}
+              type="text"
+              role="searchbox"
+              className={styles.find}
+              value={query}
+              onChange={event => {
+                setQuery(event.target.value);
+                setActiveRowId(null);
+              }}
+              placeholder={words.FIND_PLACEHOLDER}
+              aria-label={words.FIND_PLACEHOLDER}
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <p className={styles.findStatus} role="status" aria-live="polite">
+              {finding && found.length > 0 ? words.matchCount(found.length) : ''}
+            </p>
+
+            <ColonyMap
+              colony={colony}
+              colour={getActorColorVar(colonyIndex)}
+              chosenId={selectedId}
+              foundIds={foundIds}
+              interactive={!phone}
+              label={`${words.colonyName(colony.leader, settlement)}${colony.turns.length ? ` at turn ${colony.turns[colony.turns.length - 1].turn}` : ''}, ${colony.living} ${colony.living === 1 ? 'person' : 'people'} alive`}
+              onChoose={person => choose(person)}
+            />
+            <p className={styles.mapLine}>{words.mapLine(colony, ringsForAll)}</p>
+
+            {phone && !selected && firstScreen}
+
+            {finding && found.length === 0 ? (
+              <div className={styles.noMatch}>
+                <div className={styles.outlinedRow} aria-hidden="true" />
+                <p className={styles.body}>{words.noMatch(query.trim())}</p>
+                <button
+                  type="button"
+                  className={styles.textKey}
+                  onClick={() => {
+                    setQuery('');
+                    findRef.current?.focus();
+                  }}
+                >
+                  {words.CLEAR_SEARCH}
+                </button>
+              </div>
+            ) : (
+              <div
+                ref={listRef}
+                className={styles.list}
+                role="listbox"
+                tabIndex={0}
+                aria-label={`People of ${words.colonyName(colony.leader, settlement)}`}
+                aria-activedescendant={activeRowId ? rowDomId(activeRowId) : undefined}
+                onKeyDown={onListKey}
+              >
+                {departments.map(department => {
+                  const groupId = `${listId}-dept-${department.id.replace(/[^A-Za-z0-9_-]/g, '_')}`;
+                  return (
+                    <div key={department.id} role="group" aria-labelledby={groupId} className={styles.department}>
+                      <div className={styles.departmentHead}>
+                        <span id={groupId} className={styles.name}>{department.name}</span>
+                        <span className={styles.count}>{department.people.length}</span>
+                      </div>
+                      {department.people.map(person => {
+                        const asked = threads.get(threadKey(colony.leader, person.id))?.length ?? 0;
+                        const chosen = person.id === selectedId;
+                        return (
+                          <div
+                            key={person.id}
+                            id={rowDomId(person.id)}
+                            role="option"
+                            aria-selected={chosen}
+                            aria-label={words.rowName(person)}
+                            className={[
+                              styles.row,
+                              chosen ? styles.rowChosen : '',
+                              person.id === activeRowId ? styles.rowActive : '',
+                            ].filter(Boolean).join(' ')}
+                            data-person={person.id}
+                            onClick={() => choose(person)}
+                          >
+                            <span className={styles.rowWords}>
+                              <span className={styles.name} translate="no">{person.name}</span>
+                              <span className={styles.quiet}>{words.rowLine(person)}</span>
+                              {!person.alive && (
+                                <span className={styles.died}>
+                                  <svg className={styles.diedRing} viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false">
+                                    <circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                                  </svg>
+                                  {words.diedWords(person)}
+                                </span>
+                              )}
+                            </span>
+                            {asked > 0 && !chosen && (
+                              <span className={styles.count}>{`${asked} ${asked === 1 ? 'message' : 'messages'}`}</span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
+      <div className={styles.place}>
+        {colony && selected ? (
+          <div className={styles.conversation}>
+            <header className={styles.head}>
+              <div className={styles.headRow}>
+                <button
+                  type="button"
+                  className={`${styles.textKey} ${styles.peopleKey}`}
+                  onClick={() => {
+                    focusNext.current = 'row';
+                    setFocusTick(tick => tick + 1);
+                    setActiveRowId(selected.id);
+                    setPhoneView('people');
+                  }}
+                >
+                  <svg viewBox="0 0 12 20" width="10" height="16" aria-hidden="true" focusable="false">
+                    <path d="m10 3-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                  {words.PEOPLE}
+                </button>
+                <h2 className={styles.personName} translate="no">{selected.name}</h2>
+              </div>
+              <p className={styles.quiet}>{words.headLine(selected, state.actors[colony.leader]?.leader?.name || colony.leader, settlement)}</p>
+              {livedLine(colony, selected) && <p className={styles.quiet}>{livedLine(colony, selected)}</p>}
+            </header>
+
+            <div
+              ref={scrollerRef}
+              className={styles.scroller}
+              onScroll={event => {
+                const element = event.currentTarget;
+                pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 40;
+              }}
+            >
+              <p id={noticeId} className={styles.notice}>{words.NOTICE}</p>
+              {/* role="log": a screen reader hears each message as it is added, once. */}
+              <div
+                ref={logRef}
+                className={styles.log}
+                role="log"
+                tabIndex={-1}
+                aria-live="polite"
+                aria-relevant="additions"
+                aria-label={words.logName(selected, state.actors[colony.leader]?.leader?.name || colony.leader, settlement)}
+              >
+                {messages.map((message, index) => (message.role === 'user' ? (
+                  <p key={index} className={styles.asked}>{message.text}</p>
+                ) : (
+                  <div key={index} className={styles.answer} data-ai-model={message.model}>
+                    <p className={styles.answerName} translate="no">{selected.name}</p>
+                    <AiWritten as="p" authored className={styles.answerText}>{message.text}</AiWritten>
+                  </div>
+                )))}
+                {answering && (
+                  <div className={styles.answer}>
+                    <p className={styles.answerName} translate="no">{selected.name}</p>
+                    <p className={styles.answering}>{words.answering(selected)}</p>
+                  </div>
+                )}
+                {note && (
+                  <div className={styles.stateBlock}>
+                    <p className={styles.problem}>
+                      <WarningGlyph />
+                      {note.kind === 'let-go' ? words.RUN_LET_GO
+                        : note.kind === 'gone' ? words.SAVED_RUN_GONE
+                        : note.kind === 'limit' && note.resetAt && note.limit ? words.limitReached(note.limit, note.resetAt)
+                        : note.kind === 'demo' && note.resetAt ? words.demoBusy(note.resetAt)
+                        : note.kind === 'busy' ? words.ANSWERING_MANY
+                        : words.couldNotAnswer(selected)}
+                    </p>
+                    <p className={styles.keys}>
+                      {(note.kind === 'failed' || note.kind === 'busy') && (
+                        <button type="button" className={styles.textKey} onClick={sendDraft} disabled={!draft.trim() || answering}>
+                          {words.TRY_AGAIN}
+                        </button>
+                      )}
+                      {(note.kind === 'let-go' || note.kind === 'gone') && startRunLink}
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
-          )}
-        </div>
 
-        {/* Input */}
-        {transportNotice && <div className={styles.bubble} role="alert">{transportNotice}</div>}
-        <div className={styles.inputRow}>
-          <input
-            value={input}
-            onChange={e => setInput(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && send()}
-            disabled={!selectedId || sending}
-            aria-label={selectedId ? `Message ${selected?.name || 'agent'}` : 'Select an agent first'}
-            aria-describedby={selectedId ? chatNoticeId : undefined}
-            placeholder={selectedId ? `Ask ${selected?.name || 'agent'}...` : `Select a ${scenario.labels.populationNoun.replace(/s$/, '')} first`}
-            className={styles.inputField}
-          />
-          <button
-            onClick={send}
-            disabled={!selectedId || sending || !input.trim()}
-            className={styles.sendBtn}
-          >
-            Send
-          </button>
-        </div>
+            {transportNotice && <p className={styles.problem} role="alert"><WarningGlyph />{transportNotice}</p>}
+            <div className={styles.fieldRow}>
+              <textarea
+                ref={fieldRef}
+                className={styles.field}
+                rows={1}
+                value={draft}
+                onChange={event => setDraft(event.target.value)}
+                onKeyDown={onFieldKey}
+                readOnly={answering}
+                placeholder={words.askPlaceholder(selected)}
+                aria-label={words.fieldName(selected)}
+                aria-describedby={noticeId}
+              />
+              <button
+                type="button"
+                className={styles.send}
+                onClick={sendDraft}
+                disabled={answering || !draft.trim()}
+              >
+                {words.SEND}
+              </button>
+            </div>
+            {allowanceLine && <p className={`${styles.quiet} ${styles.allowance}`} role="status">{allowanceLine}</p>}
+          </div>
+        ) : (
+          // With nobody to list, the people column says what is loading or failed.
+          !phone && firstScreen
+        )}
       </div>
     </div>
   );

@@ -52,6 +52,15 @@ import {
   type PersistedCompiledMeta,
 } from '../cli/persisted-compiled-scenarios.js';
 import { IpRateLimiter, readLimitFromEnv, readClientIpHeader } from './rate-limiter.js';
+import {
+  EXAMPLE_CHAT_RUN,
+  chatHistoryPreamble,
+  chatRunOfFrames,
+  earlierChatMessages,
+  personInRun,
+  readChatExampleRun,
+  type ChatRunSource,
+} from './chat-runs.js';
 import type { QuickstartRefusal } from './routes/quickstart.js';
 import {
   aggregateSchemaRetries,
@@ -723,6 +732,14 @@ export interface CreateMarsServerOptions {
    * calls no model.
    */
   chatAgent?: typeof import('../runtime/agents/chat-agents.js').getOrCreateChatAgent;
+  /**
+   * The file the example run's record is read from, the run `POST /chat`
+   * answers for `run: "example"` and `GET /chat-example-run.json` serves.
+   * Defaults to `chat-example-run.json` in the dashboard's build; a test
+   * points it at the record in the repository
+   * (src/dashboard/src/landing/chat-example-run.json) or at no file.
+   */
+  chatExampleRunPath?: string;
   generateActorObject?: QuickstartDeps['generateActorObject'];
   /**
    * Override the session store instance. Intended for tests; the
@@ -1186,6 +1203,37 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     .filter(msg => msg.startsWith('event: sim\n'))
     .map(msg => { try { return JSON.parse(msg.split('data: ')[1]); } catch { return null; } })
     .filter(Boolean));
+
+  // The example run Chat talks with when a visitor has no run on screen:
+  // the record the dashboard's build wrote beside itself. It is read once
+  // it is there and kept; a copy whose build holds none answers 404.
+  const chatExampleRunPath = options.chatExampleRunPath ?? resolve(__dirname, '../dashboard/dist/chat-example-run.json');
+  let heldExampleChatRun: ChatRunSource | null = null;
+  const exampleChatRun = (): ChatRunSource | null => (heldExampleChatRun ??= readChatExampleRun(chatExampleRunPath));
+
+  // Saved runs a chat has read, cut to the events a person is built from.
+  // A saved run does not change, so the cut is kept by its id; the four
+  // read last are held, since one run's cut is a few hundred kilobytes.
+  const SAVED_CHAT_RUNS_HELD = 4;
+  const savedChatRuns = new Map<string, ChatRunSource>();
+  const savedChatRun = async (sessionId: string): Promise<ChatRunSource | null> => {
+    const held = savedChatRuns.get(sessionId);
+    if (held) {
+      savedChatRuns.delete(sessionId);
+      savedChatRuns.set(sessionId, held);
+      return held;
+    }
+    const session = await sessionStore?.getSession(sessionId).catch(() => null);
+    if (!session) return null;
+    const read = chatRunOfFrames(sessionId, session.events.map(event => event.sse));
+    if (!read) return null;
+    savedChatRuns.set(sessionId, read);
+    for (const oldest of savedChatRuns.keys()) {
+      if (savedChatRuns.size <= SAVED_CHAT_RUNS_HELD) break;
+      savedChatRuns.delete(oldest);
+    }
+    return read;
+  };
 
   // New runs one client address may import a day (UTC):
   // PARACOSM_IMPORTS_PER_DAY, 500 by default. A run id the store already
@@ -3939,13 +3987,38 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       let inflightSlot = false;
       try {
         const parsed = JSON.parse(await readBody(req, maxRequestBodyBytes));
-        const { agentId, message, history, apiKey, anthropicKey, runKey: chatRunKey, leader: chatLeader } = parsed;
+        const {
+          agentId, message, history, apiKey, anthropicKey,
+          runKey: chatRunKey, leader: chatLeader, run: chatRunName, conversation: chatConversation,
+        } = parsed;
         if (refuseUnencryptedKeys(req, res, clientIpHeader !== null, { apiKey, anthropicKey })) return;
         if (!agentId || !message) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'agentId and message required' }));
           return;
         }
+        // `run` names a run that answers for every visitor: `example`, the
+        // record the build ships, or a saved run's session id. `conversation`
+        // is the id the visitor's browser gave this conversation.
+        const namedRun = chatRunName === undefined || chatRunName === null ? null : chatRunName;
+        if (namedRun !== null && (typeof namedRun !== 'string' || !/^[A-Za-z0-9-]{1,80}$/.test(namedRun))) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'run must be "example" or the id of a saved run' }));
+          return;
+        }
+        const conversationId = chatConversation === undefined || chatConversation === null ? null : chatConversation;
+        if (conversationId !== null && (typeof conversationId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(conversationId))) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'conversation must be 1 to 64 letters, digits, hyphens or underscores' }));
+          return;
+        }
+        if (namedRun !== null && chatRunKey !== undefined && chatRunKey !== null) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Send run or runKey, not both.' }));
+          return;
+        }
+        /** The person the chat is with: their id, never a part of their name. */
+        const personId = String(agentId);
         // Hard caps on attacker-controlled inputs. Each /chat fires a
         // multi-thousand-token LLM call against the host's API key, so
         // unchecked message + history bytes are a direct cost-drain
@@ -3990,7 +4063,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           res.end(JSON.stringify({ error: 'Not your run' }));
           return;
         }
-        const chatRun = liveRuns.watched(chatVisitor);
+        // A named run is nobody's live run: its people answer on the keys
+        // the request brings, else the host's, never on a run's own.
+        const chatRun = namedRun === null ? liveRuns.watched(chatVisitor) : undefined;
 
         const ownChatCredentials = {
           apiKey: normalizeCredential(apiKey),
@@ -4043,17 +4118,47 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // requests because a single laptop spamming requests with a
         // valid key still hammers the server's outbound connection
         // pool and the LLM provider's rate limit.
+        // Import chat agent system (lazy to avoid startup cost)
+        const chatAgents = chatAgentPool ??= await import('../runtime/agents/chat-agents.js');
+        const { extractColonistLife, extractColonistMemories, extractColonistRoster, extractRunTurns } = chatAgents;
+        const getOrCreateChatAgent = options.chatAgent ?? chatAgents.getOrCreateChatAgent;
+
+        // A named run is read, and its person found, before any limit
+        // counts the request: a run the server does not hold, or a person
+        // who is not in it, spends none of the visitor's messages.
+        let namedSource: ChatRunSource | undefined;
+        if (namedRun !== null) {
+          const found = namedRun === EXAMPLE_CHAT_RUN ? exampleChatRun() : await savedChatRun(namedRun);
+          if (!found) {
+            res.writeHead(404, { 'Content-Type': 'application/json', ...corsHeaders });
+            res.end(JSON.stringify(namedRun === EXAMPLE_CHAT_RUN
+              ? { error: 'No example run ships with this copy.', code: 'no_example_run' }
+              : { error: 'This saved run is gone from the server.', code: 'run_gone' }));
+            return;
+          }
+          if (!personInRun(found.events, personId)) {
+            res.writeHead(404, { 'Content-Type': 'application/json', ...corsHeaders });
+            res.end(JSON.stringify({ error: 'That person is not in this run.', code: 'person_not_in_run' }));
+            return;
+          }
+          namedSource = found;
+        }
+
         if (chatInflight >= chatConcurrencyCap) {
           res.writeHead(429, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({
             error: 'Too many concurrent chat requests. Try again in a moment.',
+            code: 'busy',
           }));
           return;
         }
 
+        // The hour's allowance as this answer leaves it, sent with the
+        // answer so the page can say it without a request of its own.
+        let chatAllowance: { limit: number; remaining: number; resetAt: number } | undefined;
         if (rateLimiter && !chatUserKey) {
           const ip = IpRateLimiter.getIp(req, clientIpHeader);
-          const { allowed, remaining, resetAt, limit } = rateLimiter.consumeChat(ip);
+          const { allowed, remaining, resetAt, limit, scope } = rateLimiter.consumeChat(ip);
           if (!allowed) {
             res.writeHead(429, {
               'Content-Type': 'application/json',
@@ -4063,6 +4168,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             });
             res.end(JSON.stringify({
               error: `Chat rate limit exceeded. Maximum ${limit} messages per hour. Try again later.`,
+              code: scope === 'demo' ? 'limit_demo' : 'limit_visitor',
               limit,
               remaining: 0,
               resetAt,
@@ -4072,6 +4178,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           if (remaining < 5) {
             console.log(`  [rate-limit] /chat: ${remaining} remaining of ${limit}`);
           }
+          chatAllowance = { limit, remaining, resetAt };
         }
         chatInflight++;
         inflightSlot = true;
@@ -4081,27 +4188,24 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // idle time, or the visitor hit /clear) there is nothing to build
         // from. Phrase the error so users understand it is a server-side
         // emptiness, not "the run you just finished is gone forever".
-        if (!chatRun || chatRun.buffer.length === 0) {
+        if (!namedSource && (!chatRun || chatRun.buffer.length === 0)) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'Server has no simulation in memory right now. Run a new simulation from the Settings tab, or reload this page so your saved events restore from cache.' }));
+          res.end(JSON.stringify({
+            error: 'Server has no simulation in memory right now. Start a run on the Run tab, or reload this page so your saved events restore from cache.',
+            code: 'no_run',
+          }));
           return;
         }
-        liveRuns.touch(chatRun);
-
-        // Import chat agent system (lazy to avoid startup cost)
-        const chatAgents = chatAgentPool ??= await import('../runtime/agents/chat-agents.js');
-        if (chatRun.dropped) {
+        if (chatRun) liveRuns.touch(chatRun);
+        if (chatRun?.dropped) {
           res.writeHead(409, { 'Content-Type': 'application/json', ...corsHeaders });
-          res.end(JSON.stringify({ error: 'This run has been cleared.' }));
+          res.end(JSON.stringify({ error: 'This run has been cleared.', code: 'run_cleared' }));
           return;
         }
-        const { extractColonistMemories, extractColonistRoster, extractRunTurns } = chatAgents;
-        const getOrCreateChatAgent = options.chatAgent ?? chatAgents.getOrCreateChatAgent;
 
         // Extract sim events and find colonist profile
-        const runSimEvents = simEventsOf(chatRun);
-        const reactsAs = (r: any) =>
-          r.agentId === agentId || String(r.name || '').toLowerCase().includes(String(agentId).toLowerCase());
+        const runSimEvents = namedSource ? namedSource.events : simEventsOf(chatRun!);
+        const reactsAs = (r: any) => r.agentId === personId;
 
         // A pair run holds two colonies of the same people, one under each
         // leader. The character speaks from one of them: the leader the
@@ -4121,7 +4225,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         const reactedUnder = (runSimEvents as any[]).find(e =>
           e.type === 'agent_reactions' && typeof e.leader === 'string' && e.leader && (e.data?.reactions || []).some(reactsAs),
         )?.leader as string | undefined;
-        const leaderName: string | undefined = typeof chatLeader === 'string' ? chatLeader : reactedUnder ?? runLeaders[0];
+        // A person with no words of their own under any leader is still in
+        // the run: the first leader whose latest snapshot lists them.
+        const listedUnder = reactedUnder === undefined
+          ? runLeaders.find(name => extractColonistRoster((runSimEvents as any[]).filter(e => e.leader === name)).some(p => p.agentId === personId))
+          : undefined;
+        const leaderName: string | undefined = typeof chatLeader === 'string' ? chatLeader : reactedUnder ?? listedUnder ?? runLeaders[0];
         const simEvents = leaderName
           ? (runSimEvents as any[]).filter(e => e.leader === leaderName)
           : runSimEvents;
@@ -4131,14 +4240,27 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           .flatMap((e: any) => (e.data?.reactions || []).filter(reactsAs));
         const colonist = agentReactions[0];
 
+        // Extract the full agent roster from the latest systems_snapshot so
+        // the chat agent knows who else exists. Without this, the agent
+        // confabulates fake bios for any name the user invents.
+        const roster = extractColonistRoster(simEvents);
+        // The person's own line in it. Someone who never reacted is named,
+        // and given their role, department and age, from this line.
+        const listed = roster.find(p => p.agentId === personId);
+        if (namedSource && !colonist && !listed) {
+          res.writeHead(404, { 'Content-Type': 'application/json', ...corsHeaders });
+          res.end(JSON.stringify({ error: 'That person is not in this run under that leader.', code: 'person_not_in_run' }));
+          return;
+        }
+
         // Build colonist profile
         const profile = {
-          agentId,
-          name: colonist?.name || agentId,
-          age: colonist?.age,
-          marsborn: colonist?.marsborn,
-          role: colonist?.role,
-          department: colonist?.department,
+          agentId: personId,
+          name: colonist?.name || listed?.name || personId,
+          age: colonist?.age ?? listed?.age,
+          marsborn: colonist?.marsborn ?? listed?.marsborn,
+          role: colonist?.role ?? listed?.role,
+          department: colonist?.department ?? listed?.department,
           specialization: colonist?.specialization,
           hexaco: colonist?.hexaco,
           psychScore: colonist?.psychScore,
@@ -4148,13 +4270,16 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
 
         // Extract simulation memories for this colonist. The nouns are the
         // run's, whatever scenario this visitor has picked since.
-        const runScenario = chatRun.scenario ?? customScenarioCatalog.get(chatRun.scenarioId)?.scenario ?? marsScenario;
+        const runScenario = chatRun?.scenario
+          ?? customScenarioCatalog.get(namedSource ? namedSource.scenarioId : chatRun!.scenarioId)?.scenario
+          ?? marsScenario;
         const runLabels = runScenario.labels;
-        const memories = extractColonistMemories(agentId, simEvents, runLabels?.timeUnitNoun, runLabels);
-        // Extract the full agent roster from the latest systems_snapshot so
-        // the chat agent knows who else exists. Without this, the agent
-        // confabulates fake bios for any name the user invents.
-        const roster = extractColonistRoster(simEvents);
+        // The turns the person lived, where the run's snapshots say: they
+        // remember those turns alone, so someone who died at Turn 5 holds
+        // no memory of Turn 6.
+        const lived = extractColonistLife(personId, simEvents) ?? undefined;
+        const memories = extractColonistMemories(personId, simEvents, runLabels?.timeUnitNoun, runLabels)
+          .filter(m => !lived || (m.turn >= lived.joinedTurn && (lived.diedTurn === undefined || m.turn <= lived.diedTurn)));
         // The turns this life ran through, each with its year: the character
         // is told these and the leader, which no memory or roster line names.
         const turns = extractRunTurns(simEvents);
@@ -4162,11 +4287,13 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // still be going: its turns so far are then not the run's. The
         // run has ended once its buffer holds the `complete` frame, as
         // /results reads it.
-        const runEnded = chatRun.buffer.some(msg => msg.startsWith('event: complete\n'));
+        const runEnded = namedSource ? namedSource.ended : chatRun!.buffer.some(msg => msg.startsWith('event: complete\n'));
         // A run cancelled or cut by a provider error ends with a `complete`
         // frame too, one that says `aborted`: its last turn may not have
         // finished, so its turns are not told as the whole run.
-        const runStopped = chatRun.buffer.some(msg => msg.startsWith('event: complete\n') && completeFrameAborted(msg));
+        const runStopped = namedSource
+          ? namedSource.stopped
+          : chatRun!.buffer.some(msg => msg.startsWith('event: complete\n') && completeFrameAborted(msg));
 
         // Get or create the agent (lazy init with memory seeding). The pool
         // keys it by run and leader, so two visitors talking to one
@@ -4177,27 +4304,49 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         const envDefaultProvider = env.ANTHROPIC_API_KEY && !env.OPENAI_API_KEY ? 'anthropic' : 'openai';
         const provider = chatRouting
           ? chatRouting.provider
-          : resolveProviderFromCredentials(chatRun.config?.provider, chatCredentials, envDefaultProvider);
+          : resolveProviderFromCredentials(chatRun?.config?.provider, chatCredentials, envDefaultProvider);
+        // A named run answers for every visitor, so its conversation is the
+        // visitor's own: the pool keys the agent by the visitor and by the
+        // conversation's id. A caller with no cookie and no conversation id
+        // shares the anonymous visitor with every other such caller, so each
+        // of their requests gets an agent of its own, rebuilt from the
+        // history it carries. A live run is one visitor's already; its
+        // agents are keyed by the conversation only when the request names
+        // one.
+        const anonymousOnNamedRun = namedSource !== undefined && chatVisitor === ANONYMOUS_VISITOR && conversationId === null;
+        const conversationKey = anonymousOnNamedRun ? randomUUID() : conversationId ?? undefined;
         const { session, isNew, release, model } = await getOrCreateChatAgent(profile, memories, {
           provider,
           apiKey: chatCredentials.apiKey,
           anthropicKey: chatCredentials.anthropicKey,
           visitorKeyIdleMs: STALE_BUFFER_MS,
-          isRunDropped: () => chatRun.dropped,
+          isRunDropped: () => chatRun?.dropped ?? false,
           ...(chatRouting ? { stayOnProvider: true } : {}),
-          settlementNoun: runLabels?.settlementNoun,
-          populationNoun: runLabels?.populationNoun,
+          settlementNoun: namedSource?.settlementNoun ?? runLabels?.settlementNoun,
+          populationNoun: namedSource?.populationNoun ?? runLabels?.populationNoun,
           labels: runLabels,
           roster,
-          runKey: chatRun.key,
+          runKey: namedSource ? namedSource.key : chatRun!.key,
           leader: leaderName,
           turns,
           runEnded,
           runStopped,
+          ...(lived ? { lived } : {}),
+          ...(namedSource ? { visitor: chatVisitor } : {}),
+          ...(conversationKey !== undefined ? { conversation: conversationKey } : {}),
         });
 
+        // A conversation the server let go (its agent left the pool, or the
+        // server restarted) comes back as a new agent with no memory of
+        // what was said. The request carries the conversation so far, so
+        // the new agent is told it with the first message it gets.
+        const earlier = isNew ? earlierChatMessages(history, String(message)) : [];
+        const outgoing = earlier.length > 0
+          ? `${chatHistoryPreamble(earlier, profile.name)}\n\n${String(message)}`
+          : message;
+
         // Send message through the agent session (full history + memory + RAG automatic)
-        const result = await session.send(message).finally(() => release?.());
+        const result = await session.send(outgoing).finally(() => release?.());
         const { model: responseModel, modelId } = result as { model?: unknown; modelId?: unknown };
         const reportedModel = responseModel ?? modelId;
         const chatModel = typeof reportedModel === 'string' && reportedModel.trim() ? reportedModel : model;
@@ -4212,8 +4361,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           reply: result.text,
           ...(chatModel ? { aiAuthorship: { model: chatModel, fields: ['reply'] } } : {}),
           colonist: profile.name,
+          agentId: personId,
+          ...(leaderName ? { leader: leaderName } : {}),
+          ...(namedRun !== null ? { run: namedRun } : {}),
           memorySeeded: memories.length,
           firstMessage: isNew,
+          // The hour's free messages after this one; absent where the chat
+          // ran on the caller's own key or the server sets no limit.
+          ...(chatAllowance ?? {}),
           usage: {
             totalTokens: usage.totalTokens ?? 0,
             costUSD: usage.costUSD ?? 0,
@@ -4266,11 +4421,20 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       }
       const status = rateLimiter.check(clientIp);
       const { remaining, limit, resetAt } = rateLimiter.checkCompile(clientIp);
+      // The hour's chat messages of this address, read without spending
+      // one, so Chat can say them before the first question.
+      const chat = rateLimiter.checkChat(clientIp);
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({
         ip: clientIp,
         ...status,
         resetAtISO: new Date(status.resetAt).toISOString(),
+        chat: {
+          limit: chat.limit,
+          remaining: chat.remaining,
+          resetAt: chat.resetAt,
+          ...(chat.scope ? { scope: chat.scope } : {}),
+        },
         ...(serverMode === 'hosted_demo' ? {
           turns: DEMO_EXECUTION.maxTurns,
           provider: DEMO_PROVIDER,
@@ -5315,6 +5479,20 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       } else {
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('No saved run ships with this copy.');
+      }
+      return;
+    }
+
+    // The example run's record Chat lists and talks with when a visitor has
+    // no run on screen, written by the dashboard's build beside the digest.
+    // The page asks for it only when Chat opens with no run.
+    if (pathname === '/chat-example-run.json') {
+      if (regularFileStat(chatExampleRunPath)) {
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=300' });
+        res.end(readFileSync(chatExampleRunPath));
+      } else {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('No example run ships with this copy.');
       }
       return;
     }

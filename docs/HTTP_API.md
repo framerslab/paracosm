@@ -95,7 +95,9 @@ A local server and `platform_api` mode answer every caller that reaches the rout
 | POST   | `/api/quickstart/compile-from-seed` | Start or resume compilation from a brief |
 | POST   | `/api/quickstart/compile-from-seed/status` | Read a job's status and result |
 | POST   | `/api/quickstart/simulate-intervention` | Run a subject under an intervention and return its `RunArtifact` |
-| GET    | `/rate-limit` | The day's run allowance and, on the hosted demo, the compile allowance and host model settings |
+| GET    | `/rate-limit` | The day's run allowance, the hour's chat messages and, on the hosted demo, the compile allowance and host model settings |
+| POST   | `/chat` | Ask one person of a run a question: the caller's live run, the example run or a saved run |
+| GET    | `/chat-example-run.json` | The record of the example run Chat lists and talks with when a visitor has no run on screen |
 | GET    | `/admin-config` | What the dashboard may show: server mode, run caps and bounds, batch concurrency, key presence, the key idle time |
 | GET    | `/leader-prompt` | The exact opening inputs and a sample turn for a written leader in the selected scenario |
 | GET    | `/scenarios` | The scenarios this visitor can run, with their figures, leaders and labels |
@@ -511,9 +513,72 @@ The count uses only the assigned public path. The rest of the path, queries, fra
 
 The landing page's first screen replays one saved pair run of Mars Genesis from this file. The dashboard's build writes it from the pinned run in `src/dashboard/src/landing/pinned-run.json` (`buildLandingReplay` in `src/dashboard/src/landing/replayDigest.ts`) into `src/dashboard/dist/landing-replay.json`, and a pinned run that is not a pair of 6 to 8 turns fails the build. It holds the run's session id, scenario, seed and turns; both leaders with their HEXACO profiles; every measure the run tracks (`measures`: each key of its turns' `turn_done.metrics`, in the scenario's order, with its `label`, its `unit` where the label does not say it, its `format` (`number`, `percent`, `currency` or `duration`; a percent is held as a fraction) and which way is `better`, read from the run's scenario file in `scenarios/`); the people both colonies start with and the value of each measure they start with (`start.metrics`, in the order of `measures`: what the run recorded it started with, else the starting colony its opening `active_scenario` event records (the kernel's starts after the launch's own resources), else the roster as the population and the scenario file's declared starts, and a measure with none of these fails the build); for each turn, each timeline's event as the scenario or the event director wrote it, the leader's decision and its outcome class, the tools the departments forged with the judge's verdict and confidence, the population, morale, the value of each measure as the turn ended (`metrics`, in the order of `measures`, `null` where the turn holds none) and each person's state; the run's spend at the end of each turn; the verdict with the turn where the two timelines split; and what the run started from (`input`): the brief it was compiled from (`kind: "brief"`) when its `active_scenario` frame carries one, else the `labels.summary` of its scenario file in `scenarios/` (`kind: "premise"`), and a pinned run with neither fails the build. The pinned run is the team's own, so a brief in it is never a visitor's. The replay's head shows that text under the run's name, the brief in quotation marks, cut at a word to two lines at 1,440 px and three at 390 px, with a Read the whole scenario link to the same place as the replay's own link. Each frame of the replay pairs what happened with a table of every measure in `measures`: turn 0 the values both colonies start with, each turn both colonies' values, the gap and both colonies' trend so far, and the verdict the measures where the colonies end furthest apart. The page asks no model and no saved-run store for anything. A build that holds no digest answers `404`, and the page says no saved run ships with that copy. When this server holds the saved session, the replay's link says "Open this run in the demo" and opens `/sim?replay=<session id>&tab=sim` on Watch at the frame the replay shows (`watchTurn=<turn>`, or `watchTurn=end` at the verdict), and the verdict links to the whole run from turn 1; otherwise it says "Open the demo" and opens `/sim`.
 
+## `POST /chat`
+
+Asks one person of a run a question and answers in that person's voice. The body names the person by id and, optionally, the run:
+
+```json
+{
+  "run": "example",
+  "agentId": "col-erik-lindqvist",
+  "leader": "Aria Chen",
+  "message": "What happened to you at turn 2?",
+  "conversation": "3f0c1a52-9d1e-4a57-b1a6-0c1f3e0b7a11",
+  "history": [{ "role": "user", "content": "What happened to you at turn 2?" }]
+}
+```
+
+- `run` names a run that answers for every visitor: `"example"`, the example run from the record the dashboard's build ships (see `GET /chat-example-run.json`), or the id of a saved run (`GET /sessions`). Without `run` the request reads the caller's own live run, else, while they have none, the anonymous run they watch; `runKey` may then name only the caller's own current run (403 `Not your run` otherwise). A request that sends both `run` and `runKey` answers 400.
+- `agentId` is the person's id as the run's `systems_snapshot` and `agent_reactions` events carry it. A person is their id: a name, or a part of one, names nobody. In a named run, an id the run does not hold answers **404** `{ "code": "person_not_in_run" }` and spends none of the hour's messages. Everyone in the colony's latest snapshot can be asked: a person with no reaction of their own is named and given their role, department and age from their line in that snapshot.
+- `leader` is the leader under whom the person lived. A pair run holds one colony of the same people under each leader, and the person answers from that colony's record alone. Without it the route takes the first leader under whom the person reacted, else the first whose latest snapshot lists them. A name that is no leader of the run answers 400.
+- `conversation` is an id the caller makes for one conversation with one person (1 to 64 letters, digits, hyphens or underscores). On a named run each conversation is one visitor's own: the server keys the person's agent by the visitor (the `paracosm_visitor` cookie) and by this id, so two visitors who ask the same person never share a conversation, and a new id starts a conversation that reaches nothing of the old one. A caller that sends neither a cookie nor a `conversation` gets an agent of its own for each request.
+- `history` is the conversation so far, oldest first, each entry `{ "role": "user" | "assistant", "content" }`: at most 32 entries and 32,768 bytes, and `message` at most 4,096 bytes (413 past either). The server holds a conversation in memory while its agent is in the pool (50 agents by default, the least recently used going first, and none across a restart). When a request reaches an agent the server has just built, the agent is told the conversation in `history` before the new message, so a conversation outlives the agent that held it.
+
+The person remembers the turns they lived: someone who joined or was born after the first turn is told so, and someone who died at turn 5 holds no record of turn 6 and is told they did not live it.
+
+The answer:
+
+```json
+{
+  "reply": "I was on the water loop when the readings came back.",
+  "aiAuthorship": { "model": "gpt-4o-mini", "fields": ["reply"] },
+  "colonist": "Erik Lindqvist",
+  "agentId": "col-erik-lindqvist",
+  "leader": "Aria Chen",
+  "run": "example",
+  "memorySeeded": 61,
+  "firstMessage": true,
+  "limit": 30,
+  "remaining": 29,
+  "resetAt": 1795482000000,
+  "usage": { "totalTokens": 1204, "costUSD": 0.0003, "promptTokens": 1100, "completionTokens": 104, "cacheReadTokens": 0, "cacheCreationTokens": 0 }
+}
+```
+
+`limit`, `remaining` and `resetAt` are the hour's chat messages of the caller's internet address after this one, the figures `GET /rate-limit` reads as `chat`; they are absent where the chat ran on the caller's own provider key or the server sets no limit. `run` is present when the request named one.
+
+A request that is not answered says why in `code`, beside `error`:
+
+| Status | `code` | When |
+|--------|--------|------|
+| 400 | `no_run` | The request named no run and the server holds no live run of the caller's |
+| 404 | `no_example_run` | `run` is `"example"` and this copy's build ships no record |
+| 404 | `run_gone` | `run` names a saved run the server does not hold |
+| 404 | `person_not_in_run` | The named run holds no person with that id, under any leader or under the `leader` named |
+| 409 | `run_cleared` | The caller's live run was cleared while the request was in flight |
+| 429 | `limit_visitor` | The hour's messages of the caller's address are spent (30 by default, `CHAT_RATE_LIMIT`); `limit`, `remaining` and `resetAt` say when sending opens again |
+| 429 | `limit_demo` | The hour's messages across every address are spent (500 by default, `CHAT_RATE_LIMIT_GLOBAL`) |
+| 429 | `busy` | The server is answering as many chats at once as it allows (4 by default, `CHAT_CONCURRENCY`) |
+
+A request that brings the caller's own provider key (`apiKey` or `anthropicKey`) is not counted against the hour's messages. The hosted demo's rules on keys, on pages of another site and on which provider answers are under [Base URL and gating](#base-url-and-gating).
+
+## `GET /chat-example-run.json`
+
+The record of the example run, the saved Mars Genesis pair run the landing page plays, cut to what Chat reads: for each leader, every `systems_snapshot` with each person's id, name, department, role, rank, age, partner and children; every `agent_reactions` with each person's own words and trait scores; each turn's event (`turn_start`), each department's summary (`specialist_done`), the leader's decision (`decision_made`) and how the turn ended (`outcome`). The dashboard's build writes it from `src/dashboard/src/landing/chat-example-run.json` (cut from a saved run's replay by `scripts/cut-chat-example-run.mjs`) into `src/dashboard/dist/chat-example-run.json`. The Chat tab fetches it only when it opens with no run on screen, and `POST /chat` with `run: "example"` answers from the same file, so the example run needs no session store. A copy whose build holds none answers `404`, and Chat says the example run could not be loaded.
+
 ## `GET /rate-limit`
 
-The Run tab reads this for the notice beside Start. It reports the day's run allowance for the caller's internet address: `allowed`, `remaining`, `limit` and `resetAt` (Unix time in milliseconds), with `resetAtISO` for the same instant. On the hosted demo it also names what a run on the host's keys uses: `turns`, the most turns such a run takes, `provider`, and `models`. The address below is a documentation address and the reset time is an example.
+The Run tab reads this for the notice beside Start, and the Chat tab for the line under its message field. It reports the day's run allowance for the caller's internet address: `allowed`, `remaining`, `limit` and `resetAt` (Unix time in milliseconds), with `resetAtISO` for the same instant. `chat` holds the hour's chat messages of the same address (`limit`, `remaining` and `resetAt`), read without spending one; while they are spent it also holds `scope`, `address` when the caller's own hour is spent and `demo` when the hour's total across every address is. On the hosted demo it also names what a run on the host's keys uses: `turns`, the most turns such a run takes, `provider`, and `models`. The address below is a documentation address and the reset time is an example.
 
 ```json
 {
@@ -523,6 +588,7 @@ The Run tab reads this for the notice beside Start. It reports the day's run all
   "limit": 1,
   "resetAt": 1795478400000,
   "resetAtISO": "2026-11-24T00:00:00.000Z",
+  "chat": { "limit": 30, "remaining": 30, "resetAt": 1795395600000 },
   "turns": 6,
   "provider": "openai",
   "models": {
@@ -537,7 +603,7 @@ The Run tab reads this for the notice beside Start. It reports the day's run all
 
 `models` gives the model each simulation role runs on: `commander`, `departments`, `judge`, `director` and `agentReactions`. Several roles can share a model. The notice beside Start names the provider and each model once. A run on the visitor's own provider key runs on that key's provider and does not use the allowance.
 
-A local or platform server with a limiter answers with the allowance alone.
+A local or platform server with a limiter answers with the two allowances alone.
 
 ```json
 {
@@ -546,7 +612,8 @@ A local or platform server with a limiter answers with the allowance alone.
   "remaining": 0,
   "limit": 1,
   "resetAt": 1795478400000,
-  "resetAtISO": "2026-11-24T00:00:00.000Z"
+  "resetAtISO": "2026-11-24T00:00:00.000Z",
+  "chat": { "limit": 30, "remaining": 30, "resetAt": 1795395600000 }
 }
 ```
 

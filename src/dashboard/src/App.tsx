@@ -1716,16 +1716,27 @@ function AppContent() {
                   same scenario with the same people included, mounts a fresh
                   panel, so no thread and no history from the last run shows
                   or goes to /chat. A reconnect replays the same key and keeps
-                  the threads. */}
+                  the threads.
+
+                  The panel lists the people of the run on screen, a saved
+                  run included, and with no run the example run's people, so
+                  it is mounted whatever the page shows. */}
               <section
                 id="tabpanel-chat"
                 aria-label={TAB_NAMES.chat}
                 tabIndex={-1}
                 className={activeTab === 'chat' ? styles.chatSurfaceVisible : styles.chatSurfaceHidden}
               >
-                {replaySessionId
-                  ? <p>Start your own run to chat with its characters.</p>
-                  : <ChatPanel key={shownRun} state={gameState} onChatUsage={handleChatUsage} />}
+                <ChatPanel
+                  key={shownRun}
+                  state={gameState}
+                  active={activeTab === 'chat'}
+                  savedRun={replaySessionId}
+                  savedRunMissing={sse.status === 'replay_not_found'}
+                  savedRunRead={sse.replayDone}
+                  onChatUsage={handleChatUsage}
+                  onStartRun={() => setActiveTab('quickstart')}
+                />
               </section>
 
               {/* LOG moved into SETTINGS as a sub-tab; EventLogPanel is now

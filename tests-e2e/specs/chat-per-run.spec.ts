@@ -11,9 +11,12 @@
  * after each replay, so the page reconnects and is handed the run again, as a
  * dropped connection is. The second run is the same scenario, the same
  * leaders and the same person under a new run key. A run restored from the
- * page's history is a run of its own too. A saved session replay leaves
- * chat unavailable until the visitor starts a new simulation. /chat is
- * answered here, so no model is called.
+ * page's history is a run of its own too. A saved session replay lists its
+ * own people, asks them by the saved run's id and keeps conversations of
+ * its own. /chat is answered here, so no model is called.
+ *
+ * The streams here hold a person's reactions and no snapshot, so the list
+ * is the people who reacted, as it is for a run that captured none.
  */
 import { test, expect, type Page, type Request } from '@playwright/test';
 import { openTab } from '../support/frame.js';
@@ -86,17 +89,20 @@ async function answerChat(page: Page): Promise<Request[]> {
   return chatRequests;
 }
 
-const chat = (page: Page) => page.getByRole('region', { name: 'Agent chat' });
-const person = (page: Page) => chat(page).getByRole('button', { name: new RegExp(`^${PERSON}`) });
-const thread = (page: Page) => chat(page).getByRole('log', { name: `Messages with ${PERSON}` });
-const input = (page: Page) => chat(page).getByRole('textbox', { name: `Message ${PERSON}` });
+const chat = (page: Page) => page.getByRole('region', { name: 'Talk with the people of this run', exact: true });
+const person = (page: Page) => chat(page).getByRole('option', { name: new RegExp(`^${PERSON}, Engineer`) });
+const thread = (page: Page) => chat(page).getByRole('log', { name: new RegExp(`^Conversation with ${PERSON} in `) });
+const input = (page: Page) => chat(page).getByRole('textbox', { name: 'Message to Mira', exact: true });
+/** The line a person's conversation opens under: who they are, and under which leader they lived. */
+const headLine = (page: Page, leader = leaders[0].name) =>
+  chat(page).getByText(`Engineer, Engineering · ${leader}'s colony · Simulated person`, { exact: true });
 
 const FIRST_MESSAGE = 'What did the dust storm do to the habitat?';
 
 /** Opens the person's thread and sends the first message, which the test answers. */
 async function chatOnce(page: Page, chatRequests: Request[]) {
   await person(page).click();
-  await expect(thread(page).getByText(/I lived through this simulation/)).toHaveCount(1);
+  await expect(headLine(page)).toBeVisible();
   await input(page).fill(FIRST_MESSAGE);
   await input(page).press('Enter');
   await expect(thread(page).getByText('Reply 1 from the colony.')).toBeVisible();
@@ -104,10 +110,10 @@ async function chatOnce(page: Page, chatRequests: Request[]) {
   expect(chatRequests[0].postDataJSON().history).toEqual([{ role: 'user', content: FIRST_MESSAGE }]);
 }
 
-/** The person's thread holds the greeting alone, and the next message goes to /chat with no earlier turn. */
+/** The person's thread holds no message, and the next message goes to /chat with no earlier turn. */
 async function expectFreshThread(page: Page, chatRequests: Request[]) {
   await person(page).click();
-  await expect(thread(page).getByText(/I lived through this simulation/)).toHaveCount(1);
+  await expect(headLine(page)).toBeVisible();
   await expect(thread(page).getByText(FIRST_MESSAGE)).toHaveCount(0);
   await expect(thread(page).getByText('Reply 1 from the colony.')).toHaveCount(0);
 
@@ -133,8 +139,8 @@ test.describe('Chat threads per run @chat', () => {
     await page.goto('/sim?tab=sim');
     await openTab(page, 'chat');
 
-    // The first run: the person's thread opens with its greeting, then a message and its reply.
-    await expect(person(page)).toContainText('ANXIOUS');
+    // The first run: the person's thread opens under their name, then a message and its reply.
+    await expect(person(page)).toBeVisible();
     await chatOnce(page, chatRequests);
 
     // The same run handed to the page again after a dropped connection keeps the thread.
@@ -145,7 +151,9 @@ test.describe('Chat threads per run @chat', () => {
 
     // The second run of the same scenario: the same leaders and the same person under a new run key.
     body = runStream('chat-run-second', 'hopeful');
-    await expect(person(page)).toContainText('HOPEFUL');
+    // The new run mounts a fresh panel: nobody is chosen, and the person's thread is gone.
+    await expect(chat(page).getByRole('heading', { name: 'Who do you want to ask?', exact: true })).toBeVisible();
+    await expect(thread(page)).toHaveCount(0);
     await expectFreshThread(page, chatRequests);
   });
 
@@ -163,7 +171,7 @@ test.describe('Chat threads per run @chat', () => {
 
     await page.goto('/sim?tab=sim');
     await openTab(page, 'chat');
-    await expect(person(page)).toContainText('ANXIOUS');
+    await expect(person(page)).toBeVisible();
     await chatOnce(page, chatRequests);
 
     body = runStream('chat-run-elsewhere', 'hopeful', { id: 'atlas-lab', name: 'Atlas Lab' });
@@ -171,7 +179,7 @@ test.describe('Chat threads per run @chat', () => {
     const seen = served;
     await expect.poll(() => served).toBeGreaterThan(seen + 1);
 
-    await expect(person(page)).toContainText('ANXIOUS');
+    await expect(person(page)).toHaveAttribute('aria-selected', 'true');
     await person(page).click();
     await expect(thread(page).getByText(FIRST_MESSAGE)).toBeVisible();
     await expect(thread(page).getByText('Reply 1 from the colony.')).toBeVisible();
@@ -216,15 +224,15 @@ test.describe('Chat threads per run @chat', () => {
     await openTab(page, 'chat');
 
     await restore(/1 turn/);
-    await expect(person(page)).toContainText('ANXIOUS');
+    await expect(chat(page).getByText('Mars Genesis. 1 turn, 2035.', { exact: true })).toBeVisible();
     await chatOnce(page, chatRequests);
 
     await restore(/2 turns/);
-    await expect(person(page)).toContainText('HOPEFUL');
+    await expect(chat(page).getByText('Mars Genesis. 1 turn, 2036.', { exact: true })).toBeVisible();
     await expectFreshThread(page, chatRequests);
   });
 
-  test('a saved session replay closes chat until the visitor starts their own run', async ({ page }) => {
+  test("a saved session replay lists its own people, asks them by the saved run's id, and keeps conversations of its own", async ({ page }) => {
     // A Mars Genesis run restored from the RUN menu, then a saved session of
     // Mars Genesis with the same leaders and person, which the page switches
     // to without a reload, as the browser's Back and Forward buttons do.
@@ -268,8 +276,10 @@ test.describe('Chat threads per run @chat', () => {
     await page.getByRole('region', { name: 'Kept in this browser' })
       .getByRole('listitem').filter({ hasText: /1 turn/ }).getByRole('button', { name: 'Restore' }).first().click();
     await openTab(page, 'chat');
-    await expect(person(page)).toContainText('ANXIOUS');
+    await expect(person(page)).toBeVisible();
     await chatOnce(page, chatRequests);
+    // A run restored from this browser is on no server: the request names no run.
+    expect(chatRequests[0].postDataJSON().run).toBeUndefined();
 
     await page.evaluate(session => {
       const url = new URL(window.location.href);
@@ -277,18 +287,22 @@ test.describe('Chat threads per run @chat', () => {
       window.history.pushState({}, '', url.toString());
       window.dispatchEvent(new PopStateEvent('popstate'));
     }, SESSION);
-    await expect(page.getByText('Start your own run to chat with its characters.', { exact: true })).toBeVisible();
-    await expect(chat(page)).toHaveCount(0);
-    expect(chatRequests).toHaveLength(1);
-
-    await openTab(page, 'settings');
-    const setup = page.waitForResponse(response => new URL(response.url()).pathname === '/setup' && response.request().method() === 'POST');
-    await page.getByRole('button', { name: 'Launch simulation', exact: true }).click();
-    expect((await setup).ok()).toBe(true);
-    await expect.poll(() => new URL(page.url()).searchParams.has('replay')).toBe(false);
-    await openTab(page, 'chat');
-    await expect(chat(page)).toBeVisible();
+    // The saved run's people are listed, and nothing says to start a run first.
+    await expect(person(page)).toBeVisible();
+    await expect(page.getByText('Start your own run to chat with its characters.', { exact: true })).toHaveCount(0);
+    await expect(thread(page)).toHaveCount(0);
+    await person(page).click();
+    await expect(headLine(page)).toBeVisible();
     await expect(thread(page).getByText(FIRST_MESSAGE)).toHaveCount(0);
-    expect(chatRequests).toHaveLength(1);
+    await input(page).fill('How is the colony now?');
+    await input(page).press('Enter');
+    await expect(thread(page).getByText('Reply 2 from the colony.')).toBeVisible();
+    expect(chatRequests).toHaveLength(2);
+    expect(chatRequests[1].postDataJSON()).toMatchObject({
+      run: SESSION,
+      agentId: 'mira-okafor',
+      leader: leaders[0].name,
+      history: [{ role: 'user', content: 'How is the colony now?' }],
+    });
   });
 });

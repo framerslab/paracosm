@@ -66,6 +66,8 @@ const REQUIRED_FILES = [
   'assets/site-header.js',
   'assets/site-header.css',
   'dist/dashboard/dist/landing-replay.json',
+  // The example run Chat lists and talks with when a visitor has no run on screen.
+  'dist/dashboard/dist/chat-example-run.json',
   'assets/fonts/fonts.css',
   'assets/fonts/inter-latin-wght-normal.woff2',
   'assets/diagrams/paracosm-flow.svg',
@@ -97,6 +99,8 @@ const PAGES = [
   // The page below the first screen: its folds, tabs and Copy keys.
   ['/brand/landing-sections.js', 'application/javascript', 'lp-example-list'],
   ['/landing-replay.json', 'application/json', '"leaders"'],
+  // Chat's example run: the record the page reads when it opens with no run.
+  ['/chat-example-run.json', 'application/json', '"systems_snapshot"'],
   ['/sim', 'text/html', '<div id="root">'],
   ['/brand/landing.css', 'text/css', null],
   // The one header of every page: the server writes it into the landing page from this module.

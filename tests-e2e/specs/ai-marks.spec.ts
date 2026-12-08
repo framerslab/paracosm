@@ -13,7 +13,7 @@ const origin = 'http://127.0.0.1:3474';
 const meta = 'meta[name="ai-generated-content"]';
 const mark = '[data-ai-generated="true"]';
 const startNotice = 'The leaders are AI agents. Everything they say is written by a language model and can be wrong.';
-const chatNotice = 'Replies are written by an AI model.';
+const chatNotice = "You are talking with simulated people. An AI model writes each answer from this person's record in the run.";
 const reportNotice = 'Written by AI models in a Paracosm simulation.';
 const iptcSource = 'http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia';
 
@@ -245,19 +245,25 @@ test('generated leaders and successful chat replies carry their own source', asy
   });
 
   await openTab(page, 'chat');
-  const notice = page.getByText(chatNotice, { exact: true });
-  await expect(notice).toHaveCount(0);
-  const actor = page.getByRole('combobox', { name: 'Filter chat agents by lead actor' });
-  await actor.selectOption({ label: (await actor.locator('option').allTextContents()).find(label => label.startsWith('Generated leader ('))! });
-  await page.getByRole('button', { name: /Noor Aziz/ }).first().click();
-  const greeting = page.getByText(/I lived through this simulation/).first();
+  const chat = page.getByRole('region', { name: 'Talk with the people of this run', exact: true });
+  const notice = chat.getByText(chatNotice, { exact: true });
+  const colony = (leader: string) => chat.getByRole('tab', { name: new RegExp(`^${leader}'s colony,`) });
+  const noor = chat.getByRole('option', { name: /^Noor Aziz,/ });
+  // Before anyone is chosen the notice stands once, above the people to start with.
   await expect(notice).toHaveCount(1);
   await expect(notice).toBeVisible();
-  await expect(page.getByRole('textbox', { name: 'Message Noor Aziz' })).toHaveAccessibleDescription(chatNotice);
-  expect((await page.locator('body').innerText()).indexOf(chatNotice))
-    .toBeLessThan((await page.locator('body').innerText()).indexOf((await greeting.innerText()).trim()));
-  await expect(greeting).toBeVisible();
-  await expect(greeting.locator('xpath=ancestor-or-self::*[@data-ai-generated="true"]')).toHaveCount(0);
+  await colony('Generated leader').click();
+  await noor.click();
+  // A conversation opens with the same notice, once, and the field is described by it.
+  await expect(notice).toHaveCount(1);
+  await expect(notice).toBeVisible();
+  const message = chat.getByRole('textbox', { name: 'Message to Noor', exact: true });
+  await expect(message).toHaveAccessibleDescription(chatNotice);
+  // The notice and the head are the page's own words: neither carries the mark.
+  await expect(notice.locator('xpath=ancestor-or-self::*[@data-ai-generated="true"]')).toHaveCount(0);
+  const head = chat.getByText(/ · Generated leader's colony · Simulated person$/);
+  await expect(head).toBeVisible();
+  await expect(head.locator('xpath=ancestor-or-self::*[@data-ai-generated="true"]')).toHaveCount(0);
 
   let releaseReply!: () => void;
   const pending = new Promise<void>(resolve => { releaseReply = resolve; });
@@ -267,24 +273,23 @@ test('generated leaders and successful chat replies carry their own source', asy
     await route.continue();
   };
   await page.route('**/chat', delay);
-  await page.getByRole('textbox', { name: 'Message Noor Aziz' }).fill('Check the reserve, please.');
+  await message.fill('Check the reserve, please.');
   try {
-    await page.getByRole('button', { name: 'Send', exact: true }).click();
-    const typing = page.getByLabel('Noor Aziz is typing');
-    await expect(typing).toBeVisible();
-    await expect(typing.locator('xpath=ancestor-or-self::*[@data-ai-generated="true"]')).toHaveCount(0);
-    const other = (await actor.locator('option').allTextContents()).find(label => label.startsWith('Supplied leader ('))!;
-    await actor.selectOption({ label: other });
-    await page.getByRole('button', { name: /Noor Aziz/ }).first().click();
+    await chat.getByRole('button', { name: 'Send', exact: true }).click();
+    // What stands in the answer's place while it is written is the page's own words too.
+    const answering = chat.getByText('Noor is answering…', { exact: true });
+    await expect(answering).toBeVisible();
+    await expect(answering.locator('xpath=ancestor-or-self::*[@data-ai-generated="true"]')).toHaveCount(0);
+    await colony('Supplied leader').click();
+    await noor.click();
     await expect(notice).toHaveCount(1);
     await expect(notice).toBeVisible();
     releaseReply();
     expect((await replyReceived).ok()).toBe(true);
-    await expect(typing).toHaveCount(0);
+    await expect(answering).toHaveCount(0);
     await expect(page.getByText('The water stores are stable.', { exact: true })).toHaveCount(0);
-    const generated = (await actor.locator('option').allTextContents()).find(label => label.startsWith('Generated leader ('))!;
-    await actor.selectOption({ label: generated });
-    await page.getByRole('button', { name: /Noor Aziz/ }).first().click();
+    await colony('Generated leader').click();
+    await noor.click();
     await expectMark(page.getByText('The water stores are stable.', { exact: true }));
   } finally {
     releaseReply();

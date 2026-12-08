@@ -1,0 +1,107 @@
+/**
+ * What Chat reads from the server beside a run on screen: the example run's
+ * record, and the hour's free messages.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ChatSourceEvent } from './chatRun';
+
+/** The example run's record, as the build ships it at /chat-example-run.json. */
+export interface ChatExampleRecord {
+  scenario: string;
+  settlementNoun?: string;
+  leaders: Array<{ name: string; archetype?: string }>;
+  events: Array<ChatSourceEvent & { leader: string }>;
+}
+
+/** Where the example run's record stands. */
+export type ChatExampleState =
+  | { status: 'idle' | 'loading' | 'failed' }
+  | { status: 'ready'; record: ChatExampleRecord };
+
+function isRecord(value: unknown): value is ChatExampleRecord {
+  const record = value as Partial<ChatExampleRecord> | null;
+  return typeof record === 'object' && record !== null
+    && typeof record.scenario === 'string'
+    && Array.isArray(record.leaders) && record.leaders.length > 0
+    && Array.isArray(record.events) && record.events.length > 0;
+}
+
+// The record does not change while the page is open, so a panel mounted
+// again for another run reads the one already fetched.
+let heldRecord: ChatExampleRecord | null = null;
+
+/**
+ * The example run's record, fetched once it is wanted: when Chat is the
+ * open tab and shows no run of the visitor's. The home page never asks for
+ * it.
+ *
+ * @param wanted Whether Chat needs the example run now.
+ */
+export function useChatExampleRun(wanted: boolean): { state: ChatExampleState; retry: () => void } {
+  const [state, setState] = useState<ChatExampleState>(() => (heldRecord ? { status: 'ready', record: heldRecord } : { status: 'idle' }));
+  // One request at a time: the state it sets must not start a second one.
+  const asking = useRef(false);
+
+  useEffect(() => {
+    if (!wanted || state.status !== 'idle' || asking.current) return;
+    asking.current = true;
+    setState({ status: 'loading' });
+    fetch('/chat-example-run.json')
+      .then(response => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
+      .then((record: unknown) => {
+        if (!isRecord(record)) throw new Error('not a run record');
+        heldRecord = record;
+        setState({ status: 'ready', record });
+      })
+      .catch(() => setState({ status: 'failed' }))
+      .finally(() => { asking.current = false; });
+  }, [wanted, state.status]);
+
+  /** Try again: the next render asks for the record once more. */
+  const retry = useCallback(() => setState({ status: 'idle' }), []);
+  return { state, retry };
+}
+
+/** The hour's free messages of this visitor's address, as the server counts them. */
+export interface ChatAllowance {
+  limit: number;
+  remaining: number;
+  resetAt: number;
+}
+
+/** Reads an allowance out of a `/rate-limit` or `/chat` answer; null where it holds none. */
+export function readAllowance(source: unknown): ChatAllowance | null {
+  const figures = source as Partial<ChatAllowance> | null | undefined;
+  if (typeof figures?.limit !== 'number' || typeof figures.remaining !== 'number' || typeof figures.resetAt !== 'number') return null;
+  return { limit: figures.limit, remaining: figures.remaining, resetAt: figures.resetAt };
+}
+
+/**
+ * The hour's free messages, read from `GET /rate-limit` when Chat opens and
+ * before any question, in a read that spends no message. Null until the
+ * figures arrive, and where the server sets no limit: the screen then shows
+ * no line, never a guessed number. Each answer brings the figures again.
+ *
+ * @param wanted Whether Chat is the open tab.
+ */
+export function useChatAllowance(wanted: boolean): { allowance: ChatAllowance | null; setAllowance: (next: ChatAllowance) => void } {
+  const [allowance, setAllowance] = useState<ChatAllowance | null>(null);
+  const asked = useRef(false);
+
+  useEffect(() => {
+    if (!wanted || asked.current) return;
+    asked.current = true;
+    fetch('/rate-limit')
+      .then(response => (response.ok ? response.json() : null))
+      .then((answer: { chat?: unknown } | null) => {
+        const read = readAllowance(answer?.chat);
+        // An answer that arrived first holds the newer figures.
+        if (read) setAllowance(current => current ?? read);
+      })
+      .catch(() => {
+        // The line stays absent; a refusal brings its own figures.
+      });
+  }, [wanted]);
+
+  return { allowance, setAllowance };
+}

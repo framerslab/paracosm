@@ -1,0 +1,297 @@
+/**
+ * `POST /chat` answers a run it is told by name: the example run, from the
+ * record the dashboard's build ships, and a saved run, by its session id.
+ *
+ * Until this, the route answered a visitor's own live run alone, so the
+ * Chat tab had nobody to talk with on a first visit and on a saved run
+ * (issue #449). Both kinds of run answer for every visitor on one key, so
+ * each conversation is its visitor's own: the agent pool keys an agent by
+ * the visitor and by the conversation's id, and an agent the server let go
+ * is told the conversation so far from the history the request carries.
+ * A person is their id: a part of a name names nobody.
+ *
+ * The example run is the record in the repository
+ * (src/dashboard/src/landing/chat-example-run.json), read through the
+ * server's own option; the session store is empty unless a test fills it.
+ * The agent factory is a stub that keeps one session a pool key, as the
+ * real pool does, so no model is called.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { withVisitors, type RunServerOptions } from './helpers/run-server.js';
+import {
+  buildChatAgentInstructions,
+  chatAgentPoolKey,
+  type ChatAgentOptions,
+  type ColonistMemoryEntry,
+  type ColonistProfile,
+} from '../../src/runtime/agents/chat-agents.js';
+
+const RECORD_PATH = fileURLToPath(new URL('../../src/dashboard/src/landing/chat-example-run.json', import.meta.url));
+const record = JSON.parse(readFileSync(RECORD_PATH, 'utf-8')) as {
+  scenarioId: string;
+  scenario: string;
+  leaders: Array<{ name: string; archetype: string; unit: string }>;
+  events: Array<{ type: string; leader: string; data: Record<string, unknown> }>;
+};
+
+const ARIA = 'Aria Chen';
+const VOSS = 'Dietrich Voss';
+const ERIK = 'col-erik-lindqvist';
+/** Carlos Fernandez has no reaction of his own under Aria Chen, and died at turn 5 there. */
+const CARLOS = 'col-carlos-fernandez';
+
+interface AgentCall { profile: ColonistProfile; memories: ColonistMemoryEntry[]; opts: ChatAgentOptions; key: string }
+
+/** A stub agent factory that keeps one session a pool key and records what each session was sent. */
+function stubAgents() {
+  const calls: AgentCall[] = [];
+  const sent = new Map<string, string[]>();
+  const chatAgent = async (profile: ColonistProfile, memories: ColonistMemoryEntry[], opts: ChatAgentOptions) => {
+    const key = chatAgentPoolKey(profile, opts);
+    calls.push({ profile, memories, opts, key });
+    const isNew = !sent.has(key);
+    if (isNew) sent.set(key, []);
+    return {
+      isNew,
+      model: 'stub-chat',
+      session: {
+        send: async (message: string) => {
+          sent.get(key)!.push(message);
+          return { text: `Stub answer ${sent.get(key)!.length} from ${profile.name}.`, usage: {} };
+        },
+      },
+    };
+  };
+  return { calls, sent, chatAgent, forget: (key: string) => sent.delete(key) };
+}
+
+function serverWith(agents: ReturnType<typeof stubAgents>, more: RunServerOptions = {}): RunServerOptions {
+  return {
+    ...more,
+    extra: { chatAgent: agents.chatAgent, chatExampleRunPath: RECORD_PATH, getDigitalTwinWorld: async () => null, ...more.extra },
+  };
+}
+
+test('the example run answers on an empty session store, as the person the id names', async () => {
+  const agents = stubAgents();
+  await withVisitors(async ({ cookied }) => {
+    // The helper's server opens a session store of its own in a fresh folder: it holds no run.
+    const v = cookied();
+    const res = await v.post('/chat', { run: 'example', agentId: ERIK, leader: ARIA, message: 'What happened to you at turn 2?' });
+    assert.equal(res.status, 200, await res.clone().text());
+    const answer = await res.json() as Record<string, unknown>;
+    assert.equal(answer.reply, 'Stub answer 1 from Erik Lindqvist.');
+    assert.equal(answer.colonist, 'Erik Lindqvist');
+    assert.equal(answer.agentId, ERIK);
+    assert.equal(answer.leader, ARIA);
+    assert.equal(answer.run, 'example');
+    assert.deepEqual(answer.aiAuthorship, { model: 'stub-chat', fields: ['reply'] });
+
+    const call = agents.calls[0];
+    assert.equal(call.profile.name, 'Erik Lindqvist');
+    assert.equal(call.profile.role, 'Senior Structural Engineer');
+    assert.equal(call.opts.leader, ARIA);
+    assert.equal(call.opts.runKey, 'chat:example');
+    assert.equal(call.opts.runEnded, true);
+    assert.equal(call.opts.turns?.length, 6);
+    assert.ok(call.memories.some(m => m.type === 'reaction'), 'his own words are among his records');
+    assert.ok(call.memories.some(m => m.type === 'crisis' && m.text.includes('Perchlorate in the Water Loop')), "his colony's turn 2 is among his records");
+    assert.ok(!call.memories.some(m => m.text.includes('Perchlorate Spike Suspected')), "none of the other colony's turns is");
+    assert.equal(call.opts.roster?.length, 53, "Aria Chen's colony lists 53 people");
+  }, serverWith(agents));
+});
+
+test('a person with no reaction of their own is named and given a role from the roster, and remembers the turns they lived alone', async () => {
+  const agents = stubAgents();
+  await withVisitors(async ({ cookied }) => {
+    const v = cookied();
+    const res = await v.post('/chat', { run: 'example', agentId: CARLOS, leader: ARIA, message: 'What was turn 6 like?' });
+    assert.equal(res.status, 200, await res.clone().text());
+    assert.equal((await res.json() as { colonist: string }).colonist, 'Carlos Fernandez');
+
+    const { profile, memories, opts } = agents.calls[0];
+    assert.equal(profile.name, 'Carlos Fernandez', 'never his id');
+    assert.equal(profile.role, 'Senior Geologist');
+    assert.equal(profile.department, 'engineering');
+    assert.ok(!memories.some(m => m.type === 'reaction'), 'the run holds no words of his under Aria Chen');
+    assert.ok(memories.length > 0, "he answers from the colony's record of his turns");
+    assert.deepEqual([...new Set(memories.map(m => m.turn))].sort(), [1, 2, 3, 4, 5], 'the turns he lived, and not turn 6');
+    assert.deepEqual(opts.lived, { joinedTurn: 1, firstTurn: 1, diedTurn: 5 });
+    const told = buildChatAgentInstructions(profile, opts);
+    assert.match(told, /You died at Turn 5\./);
+    assert.match(told, /did not live what came after/);
+  }, serverWith(agents));
+});
+
+test('a person is their id: a part of a name, and an id the run does not hold, name nobody and spend no message', async () => {
+  const agents = stubAgents();
+  await withVisitors(async ({ cookied }) => {
+    const v = cookied();
+    for (const agentId of ['Erik', 'erik lindqvist', 'col-nobody']) {
+      const res = await v.post('/chat', { run: 'example', agentId, leader: ARIA, message: 'Hello?' });
+      assert.equal(res.status, 404, `${agentId}: ${await res.clone().text()}`);
+      assert.deepEqual(await res.json(), { error: 'That person is not in this run.', code: 'person_not_in_run' });
+    }
+    assert.equal(agents.calls.length, 0, 'no agent is built');
+    const limits = await v.json<{ chat: { limit: number; remaining: number } }>('/rate-limit');
+    assert.equal(limits.chat.remaining, limits.chat.limit, 'none of the hour\'s messages is spent');
+
+    // Nova Ito was born in Aria Chen's colony alone: she is not in Dietrich Voss's.
+    const bornUnderAria = 'col-born-2065-2189';
+    const other = await v.post('/chat', { run: 'example', agentId: bornUnderAria, leader: VOSS, message: 'Hello?' });
+    assert.equal(other.status, 404);
+    assert.equal((await other.json() as { code: string }).code, 'person_not_in_run');
+  }, serverWith(agents, { maxSimsPerDay: 5 }));
+});
+
+test("two visitors who ask the same person keep conversations of their own, and a visitor's two conversations are two", async () => {
+  const agents = stubAgents();
+  await withVisitors(async ({ cookied }) => {
+    const first = cookied();
+    const second = cookied();
+    const ask = (v: typeof first, message: string, conversation: string) =>
+      v.post('/chat', { run: 'example', agentId: ERIK, leader: ARIA, message, conversation });
+
+    assert.equal((await ask(first, 'Remember the word harbour.', 'conv-a')).status, 200);
+    assert.equal((await ask(second, 'What word did I give you?', 'conv-b')).status, 200);
+    assert.equal((await ask(first, 'And what was the word?', 'conv-a')).status, 200);
+    // The same visitor, a new conversation: what Clear leaves the cleared one out of reach with.
+    assert.equal((await ask(first, 'A fresh start.', 'conv-c')).status, 200);
+
+    const [a1, b1, a2, c1] = agents.calls;
+    assert.notEqual(a1.key, b1.key, 'each visitor talks to an agent of their own');
+    assert.equal(a1.key, a2.key, "a visitor's conversation goes on with the same agent");
+    assert.notEqual(a1.key, c1.key, 'a new conversation id is a new agent');
+    assert.deepEqual(agents.sent.get(a1.key), ['Remember the word harbour.', 'And what was the word?']);
+    assert.deepEqual(agents.sent.get(b1.key), ['What word did I give you?'], "the second visitor's agent was sent none of the first's words");
+    assert.deepEqual(agents.sent.get(c1.key), ['A fresh start.']);
+  }, serverWith(agents));
+});
+
+test('a conversation the server let go is told what was said so far, from the history the request carries', async () => {
+  const agents = stubAgents();
+  await withVisitors(async ({ cookied }) => {
+    const v = cookied();
+    const first = 'What happened to you at turn 2?';
+    const one = await v.post('/chat', {
+      run: 'example', agentId: ERIK, leader: ARIA, conversation: 'conv-kept', message: first,
+      history: [{ role: 'user', content: first }],
+    });
+    const reply = (await one.json() as { reply: string }).reply;
+    const key = agents.calls[0].key;
+    assert.deepEqual(agents.sent.get(key), [first], 'a first message goes as it was typed');
+
+    agents.forget(key);
+    const followUp = 'And who was with you?';
+    const two = await v.post('/chat', {
+      run: 'example', agentId: ERIK, leader: ARIA, conversation: 'conv-kept', message: followUp,
+      history: [{ role: 'user', content: first }, { role: 'assistant', content: reply }, { role: 'user', content: followUp }],
+    });
+    assert.equal(two.status, 200, await two.clone().text());
+    const [rebuilt] = agents.sent.get(key)!;
+    assert.ok(rebuilt.includes(`Visitor: ${first}`), 'the earlier question');
+    assert.ok(rebuilt.includes(`Erik Lindqvist: ${reply}`), 'the earlier answer, under his name');
+    assert.ok(rebuilt.endsWith(followUp), 'then the new message');
+    assert.equal(rebuilt.split(followUp).length, 2, 'the new message is said once');
+
+    // The agent is held again: the next message goes as it was typed.
+    const three = await v.post('/chat', {
+      run: 'example', agentId: ERIK, leader: ARIA, conversation: 'conv-kept', message: 'Thank you.',
+      history: [{ role: 'user', content: first }, { role: 'assistant', content: reply }],
+    });
+    assert.equal(three.status, 200);
+    assert.equal(agents.sent.get(key)![1], 'Thank you.');
+  }, serverWith(agents));
+});
+
+test("the hour's free messages come with every answer, and GET /rate-limit reads them without spending one", async () => {
+  const agents = stubAgents();
+  await withVisitors(async ({ cookied }) => {
+    const v = cookied();
+    const before = await v.json<{ chat: { limit: number; remaining: number; resetAt: number } }>('/rate-limit');
+    assert.deepEqual({ limit: before.chat.limit, remaining: before.chat.remaining }, { limit: 3, remaining: 3 });
+    assert.ok(before.chat.resetAt > Date.now());
+    assert.equal((await v.json<{ chat: { remaining: number } }>('/rate-limit')).chat.remaining, 3, 'a read spends none');
+
+    const ask = () => v.post('/chat', { run: 'example', agentId: ERIK, leader: ARIA, conversation: 'conv-limit', message: 'Hello.' });
+    const one = await (await ask()).json() as { limit: number; remaining: number; resetAt: number };
+    assert.deepEqual({ limit: one.limit, remaining: one.remaining }, { limit: 3, remaining: 2 });
+    assert.ok(one.resetAt >= before.chat.resetAt, 'the hour it counts in');
+    assert.equal((await v.json<{ chat: { remaining: number } }>('/rate-limit')).chat.remaining, 2);
+    await ask();
+    await ask();
+    const refused = await ask();
+    assert.equal(refused.status, 429);
+    const refusal = await refused.json() as { code: string; limit: number; remaining: number; resetAt: number };
+    assert.deepEqual({ code: refusal.code, limit: refusal.limit, remaining: refusal.remaining }, { code: 'limit_visitor', limit: 3, remaining: 0 });
+    const after = await v.json<{ chat: { remaining: number; scope?: string } }>('/rate-limit');
+    assert.deepEqual({ remaining: after.chat.remaining, scope: after.chat.scope }, { remaining: 0, scope: 'address' });
+  }, serverWith(agents, { maxSimsPerDay: 5, env: { CHAT_RATE_LIMIT: '3' } }));
+});
+
+test('a saved run answers by its session id, and a run the store does not hold answers that it is gone', async () => {
+  const agents = stubAgents();
+  const sse = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  const frames = [
+    sse('active_scenario', { id: record.scenarioId, name: record.scenario, settlementNoun: 'colony', populationNoun: 'colonists', runKey: 'run-of-the-saved-session', kind: 'pair' }),
+    sse('status', { phase: 'parallel', actors: record.leaders }),
+    ...record.events.map(event => sse('sim', event)),
+    sse('complete', { timestamp: '2026-11-18T18:14:23.123Z' }),
+  ];
+  const SAVED = 'saved-run-of-this-test';
+  const sessionStore = {
+    getSession: async (id: string) => (id === SAVED
+      ? { meta: { id: SAVED, createdAt: 0 }, events: frames.map((frame, i) => ({ ts: i, sse: frame })), owner: null }
+      : null),
+    listSessions: async () => [],
+    existingIds: async () => new Set<string>(),
+    count: async () => 0,
+  };
+  await withVisitors(async ({ cookied }) => {
+    const v = cookied();
+    const res = await v.post('/chat', { run: SAVED, agentId: ERIK, leader: VOSS, message: 'How did it go under Dietrich Voss?' });
+    assert.equal(res.status, 200, await res.clone().text());
+    assert.equal((await res.json() as { run: string }).run, SAVED);
+    const { profile, memories, opts } = agents.calls[0];
+    assert.equal(profile.name, 'Erik Lindqvist');
+    assert.equal(opts.leader, VOSS);
+    assert.equal(opts.runKey, `chat:saved:${SAVED}`);
+    assert.equal(opts.runEnded, true);
+    assert.ok(memories.some(m => m.text.includes('Perchlorate Spike Suspected')), "Dietrich Voss's colony's turns");
+    assert.equal(opts.roster?.length, 55);
+
+    const gone = await v.post('/chat', { run: 'no-such-saved-run', agentId: ERIK, message: 'Hello?' });
+    assert.equal(gone.status, 404);
+    assert.deepEqual(await gone.json(), { error: 'This saved run is gone from the server.', code: 'run_gone' });
+
+    const both = await v.post('/chat', { run: SAVED, runKey: 'some-live-run', agentId: ERIK, message: 'Hello?' });
+    assert.equal(both.status, 400);
+    for (const bad of [{ run: 'not a run id!' }, { run: 'example', conversation: 'has spaces' }, { run: 7 }]) {
+      const res400 = await v.post('/chat', { agentId: ERIK, message: 'Hello?', ...bad });
+      assert.equal(res400.status, 400, JSON.stringify(bad));
+    }
+  }, serverWith(agents, { extra: { sessionStore } }));
+});
+
+test('the record is served to the page, and a copy that ships none says so', async () => {
+  const agents = stubAgents();
+  await withVisitors(async ({ base }) => {
+    const res = await fetch(`${base}/chat-example-run.json`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type') ?? '', /^application\/json/);
+    const served = await res.json() as typeof record;
+    assert.equal(served.scenario, 'Mars Genesis');
+    assert.deepEqual(served.leaders.map(leader => leader.name), [ARIA, VOSS]);
+    assert.equal(served.events.length, record.events.length);
+  }, serverWith(agents));
+
+  await withVisitors(async ({ base, cookied }) => {
+    assert.equal((await fetch(`${base}/chat-example-run.json`)).status, 404);
+    const res = await cookied().post('/chat', { run: 'example', agentId: ERIK, message: 'Hello?' });
+    assert.equal(res.status, 404);
+    assert.deepEqual(await res.json(), { error: 'No example run ships with this copy.', code: 'no_example_run' });
+  }, serverWith(agents, { extra: { chatExampleRunPath: `${RECORD_PATH}.absent` } }));
+});

@@ -866,7 +866,7 @@ The dashboard renders the loaded run on whichever tab `?tab=` named:
 
 - `tab=viz` → `<SwarmViz>` with the loaded `gameState` — the swarm grid, agent trails, and inspector panel populated from the file's events.
 - `tab=reports` → `<ReportView>` against the loaded `verdict` and metrics.
-- `tab=chat` → `<ChatPanel>` keyed to the loaded actors so the viewer can interrogate them.
+- `tab=chat` → `<ChatPanel>` listing the loaded run's people by colony and department. A file loaded from a link is on no server, so its people are listed and a question to them is answered that the server holds no such run; see [Talking with the people of a run](#talking-with-the-people-of-a-run-the-chat-tab-and-post-chat).
 - `tab=sim` → `<SimView>` showing the canonical run dashboard. This is the fallback when `tab=` is missing or invalid.
 
 `?load=` and `?autoload=` are stripped from the address bar after the fetch resolves so a refresh doesn't re-download. `?tab=` is preserved.
@@ -898,6 +898,33 @@ Schemes are whitelisted to `http:` and `https:` in [`useLoadFromUrl.helpers.ts`]
 A run file can carry a `provider_error` event, which restores the provider error banner on load. The banner links only to the provider pages the server sends (`platform.openai.com`, `console.anthropic.com`, see [`providerLinks.ts`](../src/dashboard/src/components/layout/providerLinks.ts)); any other address in the event is shown as text.
 
 ---
+
+## Talking with the people of a run: the Chat tab and `POST /chat`
+
+Chat (`/sim?tab=chat`) always has people. With a run on screen, live or saved, the left column lists that run's people, one colony at a time, in their departments; with none it lists the people of the example run, the Mars Genesis pair run the home page plays, and one line says so beside a link to the Run tab. A small map of the colony stands over the list, a tile a department and a ring a living person. Find narrows the list by name, role or department.
+
+Before anyone is chosen, the place beside the list offers three people to start with, each with one question built from their own turns; one press chooses the person and sends the question. Above them one notice says these are simulated people and that an AI model writes each answer, and one line says how many messages an hour are free. The run's turns stand beside them. Choosing a person opens the conversation: their name, their role, department and colony, one line on what they lived through, then the messages, with the message field and Send on one row.
+
+The same conversation over HTTP, against a server on `localhost:3456`:
+
+```bash
+# The example run: no run of your own and no session store needed.
+curl -s localhost:3456/chat-example-run.json | jq '.leaders[].name'
+
+# Ask Erik Lindqvist as he lived under Aria Chen. `conversation` is an id you make.
+curl -s localhost:3456/chat -H 'Content-Type: application/json' -d '{
+  "run": "example",
+  "agentId": "col-erik-lindqvist",
+  "leader": "Aria Chen",
+  "conversation": "my-first-conversation",
+  "message": "What happened to you at turn 2?"
+}' | jq '{reply, colonist, remaining}'
+
+# The hour's free messages, read without spending one.
+curl -s localhost:3456/rate-limit | jq '.chat'
+```
+
+A saved run answers the same way with its session id in `run` (`GET /sessions` lists them), and a request with no `run` asks the caller's own live run. The person is named by `agentId`, their id in the run's `systems_snapshot` events; two people of one colony can share a name, and an id never does. [`HTTP_API.md`](HTTP_API.md#post-chat) has every field, the limits and the refusals.
 
 ## Manual snapshot + fork: `wm.snapshot` + `wm.fork`
 

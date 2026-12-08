@@ -137,6 +137,37 @@ export interface ChatAgentOptions {
    * the whole run.
    */
   runStopped?: boolean;
+  /**
+   * The visitor the conversation belongs to. The example run and saved runs
+   * answer for every visitor on one key, so the pool keys an agent by its
+   * visitor too: two visitors who ask the same person talk to two agents,
+   * and neither's questions or answers reach the other's.
+   */
+  visitor?: string;
+  /**
+   * The conversation's id, made by the visitor's browser. One visitor's
+   * two conversations with a person are two agents; a cleared conversation
+   * comes back under a new id, so no later question reaches the cleared
+   * one.
+   */
+  conversation?: string;
+  /**
+   * The turns the person lived: the first turn a snapshot holds them and
+   * the last one they were alive in. The character is told when they
+   * joined after the first turn and when they died, so a person who died
+   * at Turn 5 does not speak of Turn 6.
+   */
+  lived?: ChatPersonLife;
+}
+
+/** The turns one person of a run lived, read from its snapshots. */
+export interface ChatPersonLife {
+  /** The first turn a snapshot holds the person. */
+  joinedTurn: number;
+  /** The first turn a snapshot holds them as dead; absent while they live. */
+  diedTurn?: number;
+  /** The run's first turn with a snapshot: someone who joined later was born or arrived during the run. */
+  firstTurn: number;
 }
 
 /** Pool entry for a live chat agent. */
@@ -171,8 +202,9 @@ const pool = new Map<string, PoolEntry>();
 /**
  * The key the pool holds one person's agent under: the person, the
  * provider and the key that pays for it, whether the agent may fall back to
- * another provider, the run, the leader, and whether the run had ended. Two
- * chats with equal keys talk to one agent, made once.
+ * another provider, the run, the leader, whether the run had ended, and the
+ * visitor and conversation the chat belongs to. Two chats with equal keys
+ * talk to one agent, made once.
  *
  * @param colonist The person the agent speaks for.
  * @param opts The factory's options.
@@ -188,6 +220,8 @@ export function chatAgentPoolKey(colonist: ColonistProfile, opts: ChatAgentOptio
     opts.runKey ?? '',
     opts.leader ?? '',
     opts.runEnded ? (opts.runStopped ? 'stopped' : 'ended') : 'running',
+    opts.visitor ?? '',
+    opts.conversation ?? '',
   ].join(':');
 }
 
@@ -375,6 +409,7 @@ export function buildChatAgentInstructions(colonist: ColonistProfile, opts: Chat
     turns: opts.turns,
     ended: opts.runEnded,
     stopped: opts.runStopped,
+    lived: opts.lived,
   });
 }
 
@@ -410,7 +445,7 @@ export function buildInstructions(
   popNoun: string,
   roster: ColonistRosterEntry[],
   labels?: Partial<ScenarioLabels>,
-  run?: { leader?: string; turns?: ChatRunTurn[]; ended?: boolean; stopped?: boolean },
+  run?: { leader?: string; turns?: ChatRunTurn[]; ended?: boolean; stopped?: boolean; lived?: ChatPersonLife },
 ): string {
   const words = scenarioWords(labels);
   const leader = run?.leader?.trim() || undefined;
@@ -454,6 +489,19 @@ export function buildInstructions(
     } else {
       lines.push(ended);
     }
+  }
+
+  // The turns this person lived, where they are not the whole run: someone
+  // born or arrived after the first turn, and someone who died. Without
+  // them a person who died at Turn 5 speaks of Turn 6 as if they saw it.
+  const lived = run?.lived;
+  if (lived && lived.joinedTurn > lived.firstTurn) {
+    lines.push(colonist.marsborn
+      ? `You were born at the ${settlement} at Turn ${lived.joinedTurn}: of earlier turns you know only what others told you.`
+      : `You joined the ${settlement} at Turn ${lived.joinedTurn}: of earlier turns you know only what others told you.`);
+  }
+  if (lived?.diedTurn !== undefined) {
+    lines.push(`You died at Turn ${lived.diedTurn}. You speak from the turns you lived, Turn ${lived.joinedTurn} to Turn ${lived.diedTurn}, and you did not live what came after: say so when asked about a later turn.`);
   }
 
   // HEXACO personality as behavioral descriptors
@@ -553,7 +601,8 @@ export function buildInstructions(
  * Extract memory entries for a colonist from simulation SSE events.
  *
  * Ingests: personal reactions, crises witnessed, department reports
- * from their department, commander decisions, and outcomes.
+ * from their department, commander decisions, and outcomes. The person is
+ * matched by `agentId` alone.
  */
 export function extractColonistMemories(
   agentId: string,
@@ -583,7 +632,8 @@ export function extractColonistMemories(
     if (evt.type === 'agent_reactions') {
       const reactions = (d.reactions as Array<Record<string, unknown>>) || [];
       for (const r of reactions) {
-        if (r.agentId === agentId || String(r.name || '').toLowerCase().includes(agentId.toLowerCase())) {
+        // A person is their id: two people of one colony can share a name.
+        if (r.agentId === agentId) {
           memories.push({
             type: 'reaction',
             turn, time,
@@ -654,6 +704,49 @@ export function extractRunTurns(
     if (typeof turn === 'number' && typeof time === 'number' && !timeOf.has(turn)) timeOf.set(turn, time);
   }
   return [...timeOf].sort((a, b) => a[0] - b[0]).map(([turn, time]) => ({ turn, time }));
+}
+
+/**
+ * The turns one person lived, read from one leader's events: the first turn
+ * a `systems_snapshot` holds them, and the first turn one holds them as
+ * dead. Null when no snapshot holds the person, as in a run that captured
+ * none.
+ *
+ * A run's events can hold fewer snapshots than turns (a fixture, a buffer
+ * that dropped its oldest frames, a run that captured the last one alone).
+ * What the earliest snapshot held says nothing of when a person in it
+ * joined or died, unless that snapshot is the run's first turn: such a
+ * person is taken to have lived from the run's first turn, and a death
+ * first seen there has no known turn.
+ */
+export function extractColonistLife(
+  agentId: string,
+  simEvents: Array<{ type: string; leader: string; data: Record<string, unknown> }>,
+): ChatPersonLife | null {
+  let runFirstTurn: number | undefined;
+  let earliestSnapshot: number | undefined;
+  let joinedTurn: number | undefined;
+  let diedTurn: number | undefined;
+  for (const evt of simEvents) {
+    const turn = evt.data?.turn;
+    if (typeof turn !== 'number') continue;
+    if (evt.type === 'turn_start' && (runFirstTurn === undefined || turn < runFirstTurn)) runFirstTurn = turn;
+    if (evt.type !== 'systems_snapshot' || !Array.isArray(evt.data.agents)) continue;
+    if (earliestSnapshot === undefined || turn < earliestSnapshot) earliestSnapshot = turn;
+    const person = (evt.data.agents as Array<Record<string, unknown>>).find(a => a.agentId === agentId);
+    if (!person) continue;
+    if (joinedTurn === undefined || turn < joinedTurn) joinedTurn = turn;
+    if (person.alive === false && (diedTurn === undefined || turn < diedTurn)) diedTurn = turn;
+  }
+  if (earliestSnapshot === undefined || joinedTurn === undefined) return null;
+  const firstTurn = Math.min(runFirstTurn ?? earliestSnapshot, earliestSnapshot);
+  /** Whether a fact first seen at `turn` is that turn's own, and not only the oldest the events hold. */
+  const known = (turn: number) => turn > earliestSnapshot || earliestSnapshot <= firstTurn;
+  return {
+    joinedTurn: known(joinedTurn) ? joinedTurn : firstTurn,
+    firstTurn,
+    ...(diedTurn !== undefined && known(diedTurn) ? { diedTurn } : {}),
+  };
 }
 
 /**
