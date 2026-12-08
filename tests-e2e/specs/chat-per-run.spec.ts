@@ -10,10 +10,13 @@
  * The stream is served from here, as a pair run of Mars Genesis, and ends
  * after each replay, so the page reconnects and is handed the run again, as a
  * dropped connection is. The second run is the same scenario, the same
- * leaders and the same person under a new run key. A run restored from the
- * page's history is a run of its own too. A saved session replay lists its
- * own people, asks them by the saved run's id and keeps conversations of
- * its own. /chat is answered here, so no model is called.
+ * leaders and the same person under a new run key. A live run is asked by
+ * its key. A run restored from the page's history is a run of its own too,
+ * and the server holds it under no name: its people are listed, and a
+ * question to them is kept and never sent, least of all to another run. A
+ * saved session replay lists its own people, asks them by the saved run's
+ * id and keeps conversations of its own. /chat is answered here, so no
+ * model is called.
  *
  * The streams here hold a person's reactions and no snapshot, so the list
  * is the people who reacted, as it is for a run that captured none.
@@ -98,6 +101,7 @@ const headLine = (page: Page, leader = leaders[0].name) =>
   chat(page).getByText(`Engineer, Engineering · ${leader}'s colony · Simulated person`, { exact: true });
 
 const FIRST_MESSAGE = 'What did the dust storm do to the habitat?';
+const NO_SUCH_RUN = "The server has let this run go, so its people cannot answer. Start a new run, or talk with the example run's people.";
 
 /** Opens the person's thread and sends the first message, which the test answers. */
 async function chatOnce(page: Page, chatRequests: Request[]) {
@@ -108,6 +112,19 @@ async function chatOnce(page: Page, chatRequests: Request[]) {
   await expect(thread(page).getByText('Reply 1 from the colony.')).toBeVisible();
   expect(chatRequests).toHaveLength(1);
   expect(chatRequests[0].postDataJSON().history).toEqual([{ role: 'user', content: FIRST_MESSAGE }]);
+}
+
+/** Asks the person of a run the server holds under no name: the question is kept in the field and nothing is sent. */
+async function askUnsent(page: Page, chatRequests: Request[], question: string) {
+  await person(page).click();
+  await expect(headLine(page)).toBeVisible();
+  await expect(chat(page).getByText(NO_SUCH_RUN, { exact: true })).toHaveCount(0);
+  await expect(input(page)).toHaveValue('');
+  await input(page).fill(question);
+  await input(page).press('Enter');
+  await expect(chat(page).getByText(NO_SUCH_RUN, { exact: true })).toBeVisible();
+  await expect(input(page)).toHaveValue(question);
+  expect(chatRequests).toHaveLength(0);
 }
 
 /** The person's thread holds no message, and the next message goes to /chat with no earlier turn. */
@@ -142,6 +159,9 @@ test.describe('Chat threads per run @chat', () => {
     // The first run: the person's thread opens under their name, then a message and its reply.
     await expect(person(page)).toBeVisible();
     await chatOnce(page, chatRequests);
+    // A live run is asked by its key, and by no run's name.
+    expect(chatRequests[0].postDataJSON()).toMatchObject({ runKey: 'chat-run-first', agentId: 'mira-okafor', leader: leaders[0].name });
+    expect(chatRequests[0].postDataJSON().run).toBeUndefined();
 
     // The same run handed to the page again after a dropped connection keeps the thread.
     const seen = served;
@@ -185,10 +205,10 @@ test.describe('Chat threads per run @chat', () => {
     await expect(thread(page).getByText('Reply 1 from the colony.')).toBeVisible();
   });
 
-  test('a second run restored from the page\'s history starts the same person\'s thread empty and sends no earlier turn', async ({ page }) => {
+  test("a run restored from the page's history lists its people, keeps a question to them and sends it nowhere; the next restored run starts afresh", async ({ page }) => {
     // Two runs of Mars Genesis kept in the browser's history, with the same
-    // leaders and the same person, restored one after the other from Library. Neither has a run key, so each load is a run of its own. The
-    // stream holds no run.
+    // leaders and the same person, restored one after the other from Library. Neither has a run key, so each load is a run of its own, and
+    // the server holds neither. The stream holds no run.
     const entry = (id: number, mood: string, turn: number) => {
       const events = runEvents(mood, turn);
       return {
@@ -225,11 +245,12 @@ test.describe('Chat threads per run @chat', () => {
 
     await restore(/1 turn/);
     await expect(chat(page).getByText('Mars Genesis. 1 turn, 2035.', { exact: true })).toBeVisible();
-    await chatOnce(page, chatRequests);
+    await askUnsent(page, chatRequests, FIRST_MESSAGE);
 
+    // The second restored run mounts a fresh panel: no question and no sentence of the first.
     await restore(/2 turns/);
     await expect(chat(page).getByText('Mars Genesis. 1 turn, 2036.', { exact: true })).toBeVisible();
-    await expectFreshThread(page, chatRequests);
+    await askUnsent(page, chatRequests, 'How is the colony now?');
   });
 
   test("a saved session replay lists its own people, asks them by the saved run's id, and keeps conversations of its own", async ({ page }) => {
@@ -277,9 +298,8 @@ test.describe('Chat threads per run @chat', () => {
       .getByRole('listitem').filter({ hasText: /1 turn/ }).getByRole('button', { name: 'Restore' }).first().click();
     await openTab(page, 'chat');
     await expect(person(page)).toBeVisible();
-    await chatOnce(page, chatRequests);
-    // A run restored from this browser is on no server: the request names no run.
-    expect(chatRequests[0].postDataJSON().run).toBeUndefined();
+    // A run restored from this browser is on no server: its question is kept and never sent.
+    await askUnsent(page, chatRequests, FIRST_MESSAGE);
 
     await page.evaluate(session => {
       const url = new URL(window.location.href);
@@ -294,15 +314,17 @@ test.describe('Chat threads per run @chat', () => {
     await person(page).click();
     await expect(headLine(page)).toBeVisible();
     await expect(thread(page).getByText(FIRST_MESSAGE)).toHaveCount(0);
+    await expect(input(page)).toHaveValue('');
     await input(page).fill('How is the colony now?');
     await input(page).press('Enter');
-    await expect(thread(page).getByText('Reply 2 from the colony.')).toBeVisible();
-    expect(chatRequests).toHaveLength(2);
-    expect(chatRequests[1].postDataJSON()).toMatchObject({
+    await expect(thread(page).getByText('Reply 1 from the colony.')).toBeVisible();
+    expect(chatRequests).toHaveLength(1);
+    expect(chatRequests[0].postDataJSON()).toMatchObject({
       run: SESSION,
       agentId: 'mira-okafor',
       leader: leaders[0].name,
       history: [{ role: 'user', content: 'How is the colony now?' }],
     });
+    expect(chatRequests[0].postDataJSON().runKey).toBeUndefined();
   });
 });

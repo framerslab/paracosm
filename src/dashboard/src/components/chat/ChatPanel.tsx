@@ -57,6 +57,12 @@ interface ChatPanelProps {
   active: boolean;
   /** The saved run on screen, by its session id; null for a live run or none. */
   savedRun: string | null;
+  /**
+   * The key of the run on screen where the server holds it as this
+   * visitor's live run; null for a run loaded from a file or restored from
+   * this browser's history, which the server holds under no name.
+   */
+  liveRunKey: string | null;
   /** Whether the saved run the address names is not on the server. */
   savedRunMissing?: boolean;
   /** Whether the saved run has been read in whole: one that holds nobody then gives way to the example run. */
@@ -73,7 +79,35 @@ interface ChatPanelProps {
 
 const EXAMPLE_RUN = 'example';
 const LIVE_RUN = 'live';
+/** A run on screen the server holds under no name: its people are listed and cannot answer. */
+const DETACHED_RUN = 'detached';
 const NO_COLONIES: ChatColony[] = [];
+
+/** The most earlier messages, and the most bytes of them, `/chat` takes as history (MAX_HISTORY_TURNS and MAX_HISTORY_BYTES in src/server/server-app.ts). */
+const HISTORY_MESSAGES = 32;
+const HISTORY_BYTES = 32_768;
+
+/**
+ * The history a request carries: the conversation's latest messages that
+ * fit the route's limits, with the new message last. The server holds the
+ * whole conversation while its agent is in the pool; the history is what a
+ * rebuilt agent is told, so a long conversation goes on, with its oldest
+ * messages left out of what a rebuilt agent would know.
+ */
+function historyWithin(earlier: readonly ChatMessage[], message: string): Array<{ role: 'user' | 'assistant'; content: string }> {
+  const encoder = new TextEncoder();
+  const history: Array<{ role: 'user' | 'assistant'; content: string }> = [{ role: 'user', content: message }];
+  let bytes = encoder.encode(message).length;
+  for (let index = earlier.length - 1; index >= 0 && history.length < HISTORY_MESSAGES; index--) {
+    const size = encoder.encode(earlier[index].text).length;
+    if (bytes + size > HISTORY_BYTES) break;
+    bytes += size;
+    history.unshift({ role: earlier[index].role === 'user' ? 'user' : 'assistant', content: earlier[index].text });
+  }
+  // A history opens on a question: an answer whose question was left out says nothing a rebuilt agent can use.
+  while (history.length > 1 && history[0].role === 'assistant') history.shift();
+  return history;
+}
 
 /** A conversation's id, made in this browser: what the server keys the visitor's session with a person by. */
 function newConversationId(): string {
@@ -104,7 +138,12 @@ function OutlinedRows({ count, label }: { count: number; label: string }) {
   );
 }
 
-export function ChatPanel({ state, active, savedRun, savedRunMissing = false, savedRunRead = false, onChatUsage, onStartRun }: ChatPanelProps) {
+/**
+ * The Chat tab's panel. It stays mounted behind the other tabs, keyed by
+ * the run on screen, so a conversation survives a look at Watch and a new
+ * run starts with none.
+ */
+export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing = false, savedRunRead = false, onChatUsage, onStartRun }: ChatPanelProps) {
   const scenario = useScenarioContext();
   const phone = useMediaQuery('(max-width: 599.98px)');
   const noticeId = useId();
@@ -142,8 +181,12 @@ export function ChatPanel({ state, active, savedRun, savedRunMissing = false, sa
     : NO_COLONIES), [example]);
 
   const colonies = screenHasPeople ? screenColonies : showsExample ? exampleColonies : NO_COLONIES;
-  /** What `/chat` is told the run is: the example, a saved run's id, or the visitor's live run. */
-  const runId = screenHasPeople ? savedRun ?? LIVE_RUN : EXAMPLE_RUN;
+  /**
+   * What `/chat` is told the run is: the example, a saved run's id, or the
+   * visitor's live run by its key. A run on screen the server holds under
+   * no name is asked nothing.
+   */
+  const runId = screenHasPeople ? savedRun ?? (liveRunKey ? LIVE_RUN : DETACHED_RUN) : EXAMPLE_RUN;
   const isExample = !screenHasPeople && showsExample;
   const settlement = (screenHasPeople
     ? scenario.labels.settlementNoun
@@ -175,10 +218,19 @@ export function ChatPanel({ state, active, savedRun, savedRunMissing = false, sa
   const [notes, setNotes] = useState<Map<string, ThreadNote>>(() => new Map());
   const [pending, setPending] = useState<ReadonlySet<string>>(() => new Set());
   const conversationIds = useRef(new Map<string, string>());
-  const [draft, setDraft] = useState('');
+  // What is typed belongs to the conversation it was typed in.
+  const [drafts, setDrafts] = useState<Map<string, string>>(() => new Map());
   const [transportNotice, setTransportNotice] = useState<string>();
   const threadKey = (leader: string, personId: string) => `${runId}\u0000${leader}\u0000${personId}`;
   const selectedKey = colony && selected ? threadKey(colony.leader, selected.id) : null;
+  const draft = selectedKey ? drafts.get(selectedKey) ?? '' : '';
+  const setDraftOf = (key: string, next: string | ((current: string) => string)) => {
+    setDrafts(previous => {
+      const current = previous.get(key) ?? '';
+      const value = typeof next === 'function' ? next(current) : next;
+      return value === current ? previous : new Map(previous).set(key, value);
+    });
+  };
   const messages = selectedKey ? threads.get(selectedKey) ?? [] : [];
   const note = selectedKey ? notes.get(selectedKey) : undefined;
   const answering = selectedKey !== null && pending.has(selectedKey);
@@ -311,13 +363,19 @@ export function ChatPanel({ state, active, savedRun, savedRunMissing = false, sa
   const ask = async (question: string, toColony: ChatColony, person: ChatPerson) => {
     const message = question.trim();
     const key = threadKey(toColony.leader, person.id);
-    if (!message || pending.has(key) || !maySend()) return;
+    if (!message || pending.has(key)) return;
+    // A run loaded from a file or restored from this browser's history is
+    // on no server: nothing is sent, least of all to another run the server
+    // holds for this visitor. The question is kept.
+    if (runId === DETACHED_RUN) {
+      setNotes(previous => new Map(previous).set(key, { kind: 'let-go' }));
+      setDraftOf(key, current => current || message);
+      return;
+    }
+    if (!maySend()) return;
     const providerKeys = sessionProviderKeys(readTabKeyOverrides());
-
-    const history = [
-      ...(threads.get(key) ?? []).map(entry => ({ role: entry.role === 'user' ? 'user' : 'assistant', content: entry.text })),
-      { role: 'user', content: message },
-    ];
+    const sentTo = runId;
+    const history = historyWithin(threads.get(key) ?? [], message);
     let conversation = conversationIds.current.get(key);
     if (!conversation) {
       conversation = newConversationId();
@@ -343,7 +401,9 @@ export function ChatPanel({ state, active, savedRun, savedRunMissing = false, sa
           message,
           history,
           conversation,
-          ...(runId !== LIVE_RUN ? { run: runId } : {}),
+          // A live run is named by its key, so a page that shows one run is
+          // never answered from another; any other run by its name.
+          ...(sentTo === LIVE_RUN ? { runKey: liveRunKey } : { run: sentTo }),
           ...providerKeys,
         }),
       });
@@ -358,11 +418,12 @@ export function ChatPanel({ state, active, savedRun, savedRunMissing = false, sa
         const model = typeof data.aiAuthorship?.model === 'string' ? data.aiAuthorship.model : undefined;
         setThreads(previous => new Map(previous).set(key, [...(previous.get(key) ?? []), { role: 'person', text: reply, model }]));
         // Bubble the chat turn's token/cost usage up so the footer can
-        // add it to the simulation-cost total.
-        if (data.usage && onChatUsage) {
+        // add it to the simulation-cost total: the run on screen's alone,
+        // never a chat with the example run's people.
+        if (data.usage && onChatUsage && sentTo !== EXAMPLE_RUN) {
           onChatUsage({ totalTokens: data.usage.totalTokens ?? 0, costUSD: data.usage.costUSD ?? 0 });
         }
-      } else if (data.code === 'no_run' || data.code === 'run_cleared') {
+      } else if (data.code === 'no_run' || data.code === 'run_cleared' || data.code === 'not_your_run') {
         unanswered = { kind: 'let-go' };
       } else if (data.code === 'run_gone') {
         unanswered = { kind: 'gone' };
@@ -392,7 +453,7 @@ export function ChatPanel({ state, active, savedRun, savedRunMissing = false, sa
         return new Map(previous).set(key, list);
       });
       setNotes(previous => new Map(previous).set(key, kept));
-      setDraft(current => current || message);
+      setDraftOf(key, current => current || message);
     }
     setPending(previous => {
       const next = new Set(previous);
@@ -402,9 +463,10 @@ export function ChatPanel({ state, active, savedRun, savedRunMissing = false, sa
   };
 
   const sendDraft = () => {
-    if (!colony || !selected || !draft.trim() || answering || !maySend()) return;
+    if (!colony || !selected || !selectedKey || !draft.trim() || answering) return;
+    if (runId !== DETACHED_RUN && !maySend()) return;
     const question = draft;
-    setDraft('');
+    setDraftOf(selectedKey, '');
     void ask(question, colony, selected);
   };
 
@@ -801,7 +863,7 @@ export function ChatPanel({ state, active, savedRun, savedRunMissing = false, sa
                 className={styles.field}
                 rows={1}
                 value={draft}
-                onChange={event => setDraft(event.target.value)}
+                onChange={event => selectedKey && setDraftOf(selectedKey, event.target.value)}
                 onKeyDown={onFieldKey}
                 readOnly={answering}
                 placeholder={words.askPlaceholder(selected)}

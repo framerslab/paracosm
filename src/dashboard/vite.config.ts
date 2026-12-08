@@ -81,6 +81,7 @@ export default defineConfig({
       '/scenarios': 'http://localhost:3456',
       '/setup': 'http://localhost:3456',
       '/chat': 'http://localhost:3456',
+      '/chat-example-run.json': 'http://localhost:3456',
       '/clear': 'http://localhost:3456',
       '/compile': 'http://localhost:3456',
       '/admin-config': 'http://localhost:3456',

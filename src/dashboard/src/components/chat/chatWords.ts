@@ -7,9 +7,14 @@ import { departmentName, firstName, type ChatColony, type ChatPerson } from './c
 
 /** The heading of the people column. */
 export const HEADING = 'Talk with the people of this run';
-/** The example run's sentence, around its Start a run link. */
+/**
+ * The example run's sentence, shown under the run's line while Chat lists
+ * the example run's people. It is one sentence in three parts:
+ * {@link EXAMPLE_LINE}, then the {@link START_A_RUN} link, then
+ * {@link EXAMPLE_LINE_END}.
+ */
 export const EXAMPLE_LINE = 'This is the example run, the one the home page plays.';
-export const EXAMPLE_LINE_START = 'Start a run';
+/** The words after the Start a run link in the example run's sentence; see {@link EXAMPLE_LINE}. */
 export const EXAMPLE_LINE_END = 'of your own and its people answer here.';
 /** The heading over the three people to start with. */
 export const WHO_TO_ASK = 'Who do you want to ask?';
@@ -17,24 +22,34 @@ export const WHO_TO_ASK = 'Who do you want to ask?';
 export const NOTICE = "You are talking with simulated people. An AI model writes each answer from this person's record in the run.";
 /** The two words the conversation's head keeps in view. */
 export const SIMULATED_PERSON = 'Simulated person';
-/** The heading of the run's turns. */
+/** The heading of the run's turns on the first screen, and the key that unfolds them on a phone. */
 export const RUN_TURNS = 'What happened in this run';
+/** Find's placeholder and its name for a screen reader. */
 export const FIND_PLACEHOLDER = 'Find a person…';
+/** The key under Find's no-match line that empties Find. */
 export const CLEAR_SEARCH = 'Clear the search';
+/** The conversation's one filled key, beside the message field. */
 export const SEND = 'Send';
+/** The key after a sentence that says what failed: it asks once more. */
 export const TRY_AGAIN = 'Try again';
-/** The key at the top left of a conversation on a phone. */
+/** The people column's name, and the key at the top left of a conversation on a phone that leads back to it. */
 export const PEOPLE = 'People';
+/** The link to the Run tab, in the example run's sentence and after a failure that a new run mends. */
 export const START_A_RUN = 'Start a run';
+/** The key shown while a live run's first turn is running: it lists the example run's people until that turn ends. */
 export const EXAMPLE_MEANWHILE = "Talk with the example run's people meanwhile";
+/** What the people column says while a live run's first turn is running. */
 export const BEFORE_TURN_ONE = "Turn 1 is running. This run's people answer here when it ends.";
+/** What the people column says, over outlined rows, while a saved run's events are read. */
 export const READING_PEOPLE = "Reading this run's people…";
+/** What the people column says when the example run's record did not load, beside Try again and Start a run. */
 export const EXAMPLE_FAILED = 'The example run could not be loaded.';
+/** The line under the message field while the visitor's own provider key is in use. */
 export const OWN_KEY_LINE = 'On your own key. No hourly limit.';
-/** What the conversation says when the server holds no run to answer from. */
+/** What the conversation says when the server holds no run to answer from: a run it let go, or one loaded into this browser alone. */
 export const RUN_LET_GO = "The server has let this run go, so its people cannot answer. Start a new run, or talk with the example run's people.";
+/** What the conversation says when the saved run on screen is no longer on the server. */
 export const SAVED_RUN_GONE = 'This saved run is gone from the server, so its people cannot answer here.';
-export const PERSON_NOT_IN_RUN = 'That person is not in this run.';
 
 /** The run's line: its scenario, whether it is the example, and its span. */
 export function runLine(scenario: string, example: boolean, span: string): string {

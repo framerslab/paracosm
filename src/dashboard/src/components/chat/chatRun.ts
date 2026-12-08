@@ -28,7 +28,11 @@ export interface ChatPerson {
   joinedKnown: boolean;
   /** Born in the run: first listed after its first turn, and native-born. */
   born: boolean;
-  /** The first turn a snapshot holds the person as dead, where the events say. */
+  /**
+   * The first turn a snapshot holds the person as dead, where the events
+   * say. A run takes a turn's deaths as the turn begins, before its event,
+   * so the last turn the person lived is the one before.
+   */
   diedTurn?: number;
   age?: number;
   /** The turns at which the run holds the person's own words. */
@@ -256,9 +260,13 @@ export function findPeople(people: readonly ChatPerson[], query: string): ChatPe
   });
 }
 
-/** The turns of a colony a person lived: from the turn they joined to the turn they died, or the latest. */
+/**
+ * The turns of a colony a person lived: from the turn they joined to the
+ * latest, or, for someone who died, to the turn before the one they died
+ * at, since a turn's deaths come before its event.
+ */
 export function livedTurns(colony: ChatColony, person: ChatPerson): ChatTurn[] {
-  return colony.turns.filter(turn => turn.turn >= person.joinedTurn && (person.diedTurn === undefined || turn.turn <= person.diedTurn));
+  return colony.turns.filter(turn => turn.turn >= person.joinedTurn && (person.diedTurn === undefined || turn.turn < person.diedTurn));
 }
 
 /** A title without what follows its first colon: the short name of an event. */
@@ -371,19 +379,19 @@ function when(turn: ChatTurn): string {
 /**
  * One line on what a person lived through, from the colony's turns: when
  * they joined or were born and the turns they lived, or, for someone who
- * died, the turns they answer from.
+ * died, the turn they died at and the turns before it they answer from.
  *
  * @param colony The colony the person lives in.
  * @param person The person.
  */
 export function livedLine(colony: ChatColony, person: ChatPerson): string {
   const lived = livedTurns(colony, person);
-  if (lived.length === 0) return '';
+  if (lived.length === 0) return person.diedTurn !== undefined ? `${person.name} died at turn ${person.diedTurn}.` : '';
   const first = lived[0];
   const last = lived[lived.length - 1];
   if (person.diedTurn !== undefined) {
     return first.turn === last.turn
-      ? `${person.name} died at turn ${person.diedTurn} and answers from that turn.`
+      ? `${person.name} died at turn ${person.diedTurn} and answers from turn ${first.turn}.`
       : `${person.name} died at turn ${person.diedTurn} and answers from turns ${first.turn} to ${last.turn}.`;
   }
   const start = person.joinedKnown ? `${person.born ? 'Born' : 'Joined'} at turn ${person.joinedTurn}. ` : '';

@@ -153,9 +153,11 @@ export interface ChatAgentOptions {
   conversation?: string;
   /**
    * The turns the person lived: the first turn a snapshot holds them and
-   * the last one they were alive in. The character is told when they
-   * joined after the first turn and when they died, so a person who died
-   * at Turn 5 does not speak of Turn 6.
+   * the turn they died as it began. The character is told when they joined
+   * after the first turn and when they died, so a person who died at Turn 5
+   * does not speak of Turn 5's event or of Turn 6. The pool keys an agent
+   * by the turn of death too: a person who dies while a run is going gets
+   * an agent that knows it at their next message.
    */
   lived?: ChatPersonLife;
 }
@@ -164,7 +166,11 @@ export interface ChatAgentOptions {
 export interface ChatPersonLife {
   /** The first turn a snapshot holds the person. */
   joinedTurn: number;
-  /** The first turn a snapshot holds them as dead; absent while they live. */
+  /**
+   * The first turn a snapshot holds them as dead; absent while they live.
+   * The kernel takes a turn's deaths as the turn begins, before its event,
+   * so the last turn they lived is the one before.
+   */
   diedTurn?: number;
   /** The run's first turn with a snapshot: someone who joined later was born or arrived during the run. */
   firstTurn: number;
@@ -181,6 +187,8 @@ interface PoolEntry {
   colonistName: string;
   /** The run whose events seeded the agent; clearPool(runKey) closes that run's agents. */
   runKey?: string;
+  /** The visitor a named run's agent belongs to; clearPoolOfVisitor closes theirs. */
+  visitor?: string;
 }
 
 // ============================================================================
@@ -202,9 +210,9 @@ const pool = new Map<string, PoolEntry>();
 /**
  * The key the pool holds one person's agent under: the person, the
  * provider and the key that pays for it, whether the agent may fall back to
- * another provider, the run, the leader, whether the run had ended, and the
- * visitor and conversation the chat belongs to. Two chats with equal keys
- * talk to one agent, made once.
+ * another provider, the run, the leader, whether the run had ended, the
+ * visitor and conversation the chat belongs to, and the turn the person
+ * died. Two chats with equal keys talk to one agent, made once.
  *
  * @param colonist The person the agent speaks for.
  * @param opts The factory's options.
@@ -222,6 +230,7 @@ export function chatAgentPoolKey(colonist: ColonistProfile, opts: ChatAgentOptio
     opts.runEnded ? (opts.runStopped ? 'stopped' : 'ended') : 'running',
     opts.visitor ?? '',
     opts.conversation ?? '',
+    opts.lived?.diedTurn ?? '',
   ].join(':');
 }
 
@@ -351,7 +360,10 @@ export async function getOrCreateChatAgent(
   });
 
   const session = chatAgent.session(key);
-  const entry: PoolEntry = { agent: chatAgent, session, model, lastUsed: Date.now(), activeChats: 0, colonistName: colonist.name, runKey: opts.runKey };
+  const entry: PoolEntry = {
+    agent: chatAgent, session, model, lastUsed: Date.now(), activeChats: 0, colonistName: colonist.name,
+    runKey: opts.runKey, visitor: opts.visitor,
+  };
   pool.set(key, entry);
 
   return useEntry(entry, true);
@@ -501,7 +513,15 @@ export function buildInstructions(
       : `You joined the ${settlement} at Turn ${lived.joinedTurn}: of earlier turns you know only what others told you.`);
   }
   if (lived?.diedTurn !== undefined) {
-    lines.push(`You died at Turn ${lived.diedTurn}. You speak from the turns you lived, Turn ${lived.joinedTurn} to Turn ${lived.diedTurn}, and you did not live what came after: say so when asked about a later turn.`);
+    // A turn's deaths are taken as the turn begins, before its event: the
+    // last turn the person lived is the one before.
+    const lastLived = lived.diedTurn - 1;
+    const livedThrough = lastLived < lived.joinedTurn
+      ? 'You lived none of its turns to their end'
+      : lastLived === lived.joinedTurn
+        ? `You speak from the one turn you lived, Turn ${lastLived}`
+        : `You speak from the turns you lived, Turn ${lived.joinedTurn} to Turn ${lastLived}`;
+    lines.push(`You died as Turn ${lived.diedTurn} began, before its events. ${livedThrough}, and you did not live Turn ${lived.diedTurn} or what came after: say so when asked about it.`);
   }
 
   // HEXACO personality as behavioral descriptors
@@ -820,6 +840,33 @@ function dropPoolEntry(key: string, entry: PoolEntry): void {
   pool.delete(key);
   if (entry.idleTimer !== undefined) clearTimeout(entry.idleTimer);
   try { entry.agent.close(); } catch { /* already closed */ }
+}
+
+/**
+ * Closes one agent by its pool key, as {@link chatAgentPoolKey} gives it.
+ * The chat route closes an agent built for one request of a caller it
+ * cannot tell from any other, so the agent holds nothing after its answer.
+ */
+export function dropChatAgent(key: string): boolean {
+  const entry = pool.get(key);
+  if (!entry) return false;
+  dropPoolEntry(key, entry);
+  return true;
+}
+
+/**
+ * Closes the agents built for one visitor on named runs (the example run
+ * and saved runs), and returns the count. A visitor who forgets their keys
+ * leaves no agent holding one.
+ */
+export function clearPoolOfVisitor(visitor: string): number {
+  let dropped = 0;
+  for (const [key, entry] of pool) {
+    if (entry.visitor !== visitor) continue;
+    dropPoolEntry(key, entry);
+    dropped++;
+  }
+  return dropped;
 }
 
 /** Closes the agents of one run, or every agent if no run is given, and returns the count. */

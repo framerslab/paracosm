@@ -1732,6 +1732,7 @@ function AppContent() {
                   state={gameState}
                   active={activeTab === 'chat'}
                   savedRun={replaySessionId}
+                  liveRunKey={replaySessionId ? null : sse.runKey}
                   savedRunMissing={sse.status === 'replay_not_found'}
                   savedRunRead={sse.replayDone}
                   onChatUsage={handleChatUsage}

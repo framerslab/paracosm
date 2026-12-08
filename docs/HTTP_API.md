@@ -528,13 +528,13 @@ Asks one person of a run a question and answers in that person's voice. The body
 }
 ```
 
-- `run` names a run that answers for every visitor: `"example"`, the example run from the record the dashboard's build ships (see `GET /chat-example-run.json`), or the id of a saved run (`GET /sessions`). Without `run` the request reads the caller's own live run, else, while they have none, the anonymous run they watch; `runKey` may then name only the caller's own current run (403 `Not your run` otherwise). A request that sends both `run` and `runKey` answers 400.
-- `agentId` is the person's id as the run's `systems_snapshot` and `agent_reactions` events carry it. A person is their id: a name, or a part of one, names nobody. In a named run, an id the run does not hold answers **404** `{ "code": "person_not_in_run" }` and spends none of the hour's messages. Everyone in the colony's latest snapshot can be asked: a person with no reaction of their own is named and given their role, department and age from their line in that snapshot.
+- `run` names a run that answers for every visitor: `"example"`, the example run from the record the dashboard's build ships (see `GET /chat-example-run.json`), or the id of a saved run (`GET /sessions`). Without `run` the request reads the caller's own live run, else, while they have none, the anonymous run they watch; `runKey` may then name only that run (403 `not_your_run` otherwise). The dashboard sends the key of the run it shows, so a page that shows one run is never answered from another the server holds for the same visitor, and it sends nothing for a run it loaded from a file or from the browser's history, which the server holds under no name. A request that sends both `run` and `runKey` answers 400.
+- `agentId` is the person's id as the run's `systems_snapshot` and `agent_reactions` events carry it. A person is their id: a name, or a part of one, names nobody. In a named run, an id the run does not hold, or does not hold in the colony of the `leader` named, answers **404** `{ "code": "person_not_in_run" }` and spends none of the hour's messages. Everyone in the colony's latest snapshot can be asked: a person with no reaction of their own is named and given their role, department and age from their line in that snapshot.
 - `leader` is the leader under whom the person lived. A pair run holds one colony of the same people under each leader, and the person answers from that colony's record alone. Without it the route takes the first leader under whom the person reacted, else the first whose latest snapshot lists them. A name that is no leader of the run answers 400.
-- `conversation` is an id the caller makes for one conversation with one person (1 to 64 letters, digits, hyphens or underscores). On a named run each conversation is one visitor's own: the server keys the person's agent by the visitor (the `paracosm_visitor` cookie) and by this id, so two visitors who ask the same person never share a conversation, and a new id starts a conversation that reaches nothing of the old one. A caller that sends neither a cookie nor a `conversation` gets an agent of its own for each request.
+- `conversation` is an id the caller makes for one conversation with one person (1 to 64 letters, digits, hyphens or underscores). On a named run each conversation is one visitor's own: the server keys the person's agent by the visitor (the `paracosm_visitor` cookie) and by this id, so two visitors who ask the same person never share a conversation, and a new id starts a conversation that reaches nothing of the old one. A caller that sends no cookie cannot be told from any other such caller, so each of its requests gets an agent of its own, whatever `conversation` it sends: that agent is told the request's `history` and closed once it has answered.
 - `history` is the conversation so far, oldest first, each entry `{ "role": "user" | "assistant", "content" }`: at most 32 entries and 32,768 bytes, and `message` at most 4,096 bytes (413 past either). The server holds a conversation in memory while its agent is in the pool (50 agents by default, the least recently used going first, and none across a restart). When a request reaches an agent the server has just built, the agent is told the conversation in `history` before the new message, so a conversation outlives the agent that held it.
 
-The person remembers the turns they lived: someone who joined or was born after the first turn is told so, and someone who died at turn 5 holds no record of turn 6 and is told they did not live it.
+The person remembers the turns they lived: someone who joined or was born after the first turn is told so. A run takes a turn's deaths as the turn begins, before its event, so someone the run lists as dead from turn 5 lived turns 1 to 4: they hold no record of turn 5 or of turn 6 and are told they did not live them.
 
 The answer:
 
@@ -561,16 +561,22 @@ A request that is not answered says why in `code`, beside `error`:
 
 | Status | `code` | When |
 |--------|--------|------|
+| 400 | `bad_request` | `agentId` or `message` is missing |
+| 400 | `bad_run` | `run` is neither `"example"` nor an id of letters, digits and hyphens, or the request sends `run` and `runKey` together |
+| 400 | `bad_conversation` | `conversation` is not 1 to 64 letters, digits, hyphens or underscores |
+| 400 | `bad_leader` | `leader` is no leader of the run |
 | 400 | `no_run` | The request named no run and the server holds no live run of the caller's |
+| 403 | `not_your_run` | `runKey` is not the key of the run the request would read |
+| 413 | `too_long` | `message` is over 4,096 bytes, or `history` is over 32 entries or 32,768 bytes |
 | 404 | `no_example_run` | `run` is `"example"` and this copy's build ships no record |
-| 404 | `run_gone` | `run` names a saved run the server does not hold |
+| 404 | `run_gone` | `run` names a saved run the session store does not hold, also one it held when an earlier question was answered |
 | 404 | `person_not_in_run` | The named run holds no person with that id, under any leader or under the `leader` named |
 | 409 | `run_cleared` | The caller's live run was cleared while the request was in flight |
 | 429 | `limit_visitor` | The hour's messages of the caller's address are spent (30 by default, `CHAT_RATE_LIMIT`); `limit`, `remaining` and `resetAt` say when sending opens again |
 | 429 | `limit_demo` | The hour's messages across every address are spent (500 by default, `CHAT_RATE_LIMIT_GLOBAL`) |
 | 429 | `busy` | The server is answering as many chats at once as it allows (4 by default, `CHAT_CONCURRENCY`) |
 
-A request that brings the caller's own provider key (`apiKey` or `anthropicKey`) is not counted against the hour's messages. The hosted demo's rules on keys, on pages of another site and on which provider answers are under [Base URL and gating](#base-url-and-gating).
+A session store that cannot be read answers **500** with no `code`: the request can be sent again, and it spends no message. A request that brings the caller's own provider key (`apiKey` or `anthropicKey`) is not counted against the hour's messages; `POST /forget-keys` closes the agents such a key built for the visitor, on a named run as on their own. The hosted demo's rules on keys, on pages of another site and on which provider answers are under [Base URL and gating](#base-url-and-gating).
 
 ## `GET /chat-example-run.json`
 

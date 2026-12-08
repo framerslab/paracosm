@@ -296,7 +296,7 @@ test('the list finds people by name, tells two who share a name apart, and each 
       await person(page, /^Carlos Fernandez,/).click();
       await expect(chat.getByRole('heading', { name: 'Carlos Fernandez', exact: true })).toBeVisible();
       await expect(chat.getByText("Senior Geologist, Engineering · Aria Chen's colony · Simulated person", { exact: true })).toBeVisible();
-      await expect(chat.getByText('Carlos Fernandez died at turn 5 and answers from turns 1 to 5.', { exact: true })).toBeVisible();
+      await expect(chat.getByText('Carlos Fernandez died at turn 5 and answers from turns 1 to 4.', { exact: true })).toBeVisible();
       await field(page, 'Carlos').fill('What was turn 6 like?');
       await chat.getByRole('button', { name: 'Send', exact: true }).click();
       await expect(chat.getByRole('log').getByText(/^Carlos Fernandez, Senior Geologist, under Aria Chen: \d+ records of chat:example\./)).toBeVisible();

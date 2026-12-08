@@ -57,6 +57,7 @@ import {
   chatHistoryPreamble,
   chatRunOfFrames,
   earlierChatMessages,
+  leadersOfRun,
   personInRun,
   readChatExampleRun,
   type ChatRunSource,
@@ -1207,23 +1208,35 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   // The example run Chat talks with when a visitor has no run on screen:
   // the record the dashboard's build wrote beside itself. It is read once
   // it is there and kept; a copy whose build holds none answers 404.
-  const chatExampleRunPath = options.chatExampleRunPath ?? resolve(__dirname, '../dashboard/dist/chat-example-run.json');
+  // A source checkout that has not built the dashboard (the Vite dev
+  // server beside this one) reads the record the build would copy.
+  const builtExampleRunPath = resolve(__dirname, '../dashboard/dist/chat-example-run.json');
+  const sourceExampleRunPath = resolve(__dirname, '../dashboard/src/landing/chat-example-run.json');
+  const chatExampleRunFile = (): string => options.chatExampleRunPath
+    ?? (regularFileStat(builtExampleRunPath) || !regularFileStat(sourceExampleRunPath) ? builtExampleRunPath : sourceExampleRunPath);
   let heldExampleChatRun: ChatRunSource | null = null;
-  const exampleChatRun = (): ChatRunSource | null => (heldExampleChatRun ??= readChatExampleRun(chatExampleRunPath));
+  const exampleChatRun = (): ChatRunSource | null => (heldExampleChatRun ??= readChatExampleRun(chatExampleRunFile()));
 
   // Saved runs a chat has read, cut to the events a person is built from.
   // A saved run does not change, so the cut is kept by its id; the four
   // read last are held, since one run's cut is a few hundred kilobytes.
+  // The session store says whether a saved run exists: a cut is used only
+  // while the store still holds its session, so a run a wipe or an
+  // eviction let go answers no more. A store that cannot be read rejects,
+  // and the route answers that as a failure to try again, never as a run
+  // that is gone.
   const SAVED_CHAT_RUNS_HELD = 4;
   const savedChatRuns = new Map<string, ChatRunSource>();
   const savedChatRun = async (sessionId: string): Promise<ChatRunSource | null> => {
+    if (!sessionStore) return null;
     const held = savedChatRuns.get(sessionId);
     if (held) {
       savedChatRuns.delete(sessionId);
+      if (!(await sessionStore.existingIds([sessionId])).has(sessionId)) return null;
       savedChatRuns.set(sessionId, held);
       return held;
     }
-    const session = await sessionStore?.getSession(sessionId).catch(() => null);
+    const session = await sessionStore.getSession(sessionId);
     if (!session) return null;
     const read = chatRunOfFrames(sessionId, session.events.map(event => event.sse));
     if (!read) return null;
@@ -3968,7 +3981,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       // shared run they watch, whose agents go and which stays.
       const chatRun = visitorId === ANONYMOUS_VISITOR ? undefined : liveRuns.watched(visitorId);
       const runConfigsDropped = run && (run.config || run.ownKeys) ? 1 : 0;
-      const chatAgentsDropped = chatRun ? chatAgentPool?.clearPool(chatRun.key) ?? 0 : 0;
+      // Agents built for this visitor on the example run or a saved run
+      // hold the key the chat brought as well: they go with the rest.
+      const chatAgentsDropped = (chatRun ? chatAgentPool?.clearPool(chatRun.key) ?? 0 : 0)
+        + (visitorId === ANONYMOUS_VISITOR ? 0 : chatAgentPool?.clearPoolOfVisitor(visitorId) ?? 0);
       if (run) liveRuns.clear(run, 'keys_forgotten');
       res.writeHead(200, { 'Content-Type': 'application/json', ...PER_VISITOR_HEADERS });
       res.end(JSON.stringify({ runConfigsDropped, chatAgentsDropped }));
@@ -3994,7 +4010,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         if (refuseUnencryptedKeys(req, res, clientIpHeader !== null, { apiKey, anthropicKey })) return;
         if (!agentId || !message) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'agentId and message required' }));
+          res.end(JSON.stringify({ error: 'agentId and message required', code: 'bad_request' }));
           return;
         }
         // `run` names a run that answers for every visitor: `example`, the
@@ -4003,18 +4019,18 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         const namedRun = chatRunName === undefined || chatRunName === null ? null : chatRunName;
         if (namedRun !== null && (typeof namedRun !== 'string' || !/^[A-Za-z0-9-]{1,80}$/.test(namedRun))) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'run must be "example" or the id of a saved run' }));
+          res.end(JSON.stringify({ error: 'run must be "example" or the id of a saved run', code: 'bad_run' }));
           return;
         }
         const conversationId = chatConversation === undefined || chatConversation === null ? null : chatConversation;
         if (conversationId !== null && (typeof conversationId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(conversationId))) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'conversation must be 1 to 64 letters, digits, hyphens or underscores' }));
+          res.end(JSON.stringify({ error: 'conversation must be 1 to 64 letters, digits, hyphens or underscores', code: 'bad_conversation' }));
           return;
         }
         if (namedRun !== null && chatRunKey !== undefined && chatRunKey !== null) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'Send run or runKey, not both.' }));
+          res.end(JSON.stringify({ error: 'Send run or runKey, not both.', code: 'bad_run' }));
           return;
         }
         /** The person the chat is with: their id, never a part of their name. */
@@ -4032,13 +4048,13 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         const messageBytes = Buffer.byteLength(String(message), 'utf-8');
         if (messageBytes > MAX_MESSAGE_BYTES) {
           res.writeHead(413, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: `message exceeds ${MAX_MESSAGE_BYTES} bytes (got ${messageBytes})` }));
+          res.end(JSON.stringify({ error: `message exceeds ${MAX_MESSAGE_BYTES} bytes (got ${messageBytes})`, code: 'too_long' }));
           return;
         }
         if (Array.isArray(history)) {
           if (history.length > MAX_HISTORY_TURNS) {
             res.writeHead(413, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ error: `history exceeds ${MAX_HISTORY_TURNS} turns (got ${history.length})` }));
+            res.end(JSON.stringify({ error: `history exceeds ${MAX_HISTORY_TURNS} turns (got ${history.length})`, code: 'too_long' }));
             return;
           }
           let total = 0;
@@ -4046,7 +4062,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             total += Buffer.byteLength(String(h?.content ?? ''), 'utf-8');
             if (total > MAX_HISTORY_BYTES) {
               res.writeHead(413, { 'Content-Type': 'application/json' });
-              res.end(JSON.stringify({ error: `history exceeds ${MAX_HISTORY_BYTES} bytes (cumulative content)` }));
+              res.end(JSON.stringify({ error: `history exceeds ${MAX_HISTORY_BYTES} bytes (cumulative content)`, code: 'too_long' }));
               return;
             }
           }
@@ -4054,13 +4070,15 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
 
         // The run the chat reads: the caller's own current run, else, while
         // they have none, the anonymous run they watch. A `runKey` in the
-        // body may name only the caller's own current run: a key read out
-        // of a public session replay must not reach another visitor's
-        // characters, their memories or their histories.
+        // body may name only that run: a key read out of a public session
+        // replay must not reach another visitor's characters, their
+        // memories or their histories. The dashboard sends the key of the
+        // run it shows, so a page that shows one run is never answered from
+        // another the server holds for the same visitor.
         const chatVisitor = readVisitorId(req);
-        if (chatRunKey !== undefined && chatRunKey !== null && chatRunKey !== liveRuns.current(chatVisitor)?.key) {
+        if (chatRunKey !== undefined && chatRunKey !== null && chatRunKey !== liveRuns.watched(chatVisitor)?.key) {
           res.writeHead(403, { 'Content-Type': 'application/json', ...corsHeaders });
-          res.end(JSON.stringify({ error: 'Not your run' }));
+          res.end(JSON.stringify({ error: 'Not your run', code: 'not_your_run' }));
           return;
         }
         // A named run is nobody's live run: its people answer on the keys
@@ -4107,14 +4125,34 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           return;
         }
 
+        // Concurrency cap: rejects bursts before they can spawn N
+        // parallel LLM calls in flight. Applies even to user-keyed
+        // requests because a single laptop spamming requests with a
+        // valid key still hammers the server's outbound connection
+        // pool and the LLM provider's rate limit. The slot is taken
+        // before a saved run is read from the store, so a burst of
+        // requests for saved runs reads the store no more than the cap
+        // allows at once.
+        if (chatInflight >= chatConcurrencyCap) {
+          res.writeHead(429, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            error: 'Too many concurrent chat requests. Try again in a moment.',
+            code: 'busy',
+          }));
+          return;
+        }
+        chatInflight++;
+        inflightSlot = true;
+
         // Import chat agent system (lazy to avoid startup cost)
         const chatAgents = chatAgentPool ??= await import('../runtime/agents/chat-agents.js');
         const { extractColonistLife, extractColonistMemories, extractColonistRoster, extractRunTurns } = chatAgents;
         const getOrCreateChatAgent = options.chatAgent ?? chatAgents.getOrCreateChatAgent;
 
-        // A named run is read, and its person found, before any limit
-        // counts the request: a run the server does not hold, or a person
-        // who is not in it, spends none of the visitor's messages.
+        // A named run is read, and its leader and person found, before the
+        // hour's limit counts the request: a run the server does not hold,
+        // a leader it does not have, or a person who is not in that
+        // leader's colony, spends none of the visitor's messages.
         let namedSource: ChatRunSource | undefined;
         if (namedRun !== null) {
           const found = namedRun === EXAMPLE_CHAT_RUN ? exampleChatRun() : await savedChatRun(namedRun);
@@ -4125,7 +4163,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
               : { error: 'This saved run is gone from the server.', code: 'run_gone' }));
             return;
           }
-          if (!personInRun(found.events, personId)) {
+          if (chatLeader !== undefined && chatLeader !== null && (typeof chatLeader !== 'string' || !leadersOfRun(found.events).includes(chatLeader))) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: `No leader named ${JSON.stringify(chatLeader)} in this run.`, code: 'bad_leader' }));
+            return;
+          }
+          if (!personInRun(found.events, personId, typeof chatLeader === 'string' ? chatLeader : undefined)) {
             res.writeHead(404, { 'Content-Type': 'application/json', ...corsHeaders });
             res.end(JSON.stringify({ error: 'That person is not in this run.', code: 'person_not_in_run' }));
             return;
@@ -4139,20 +4182,6 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // (same contract as /setup and /compile). 200/hour leaves
         // plenty of headroom for real host-billed users exploring
         // colonist conversations.
-        // Concurrency cap: rejects bursts before they can spawn N
-        // parallel LLM calls in flight. Applies even to user-keyed
-        // requests because a single laptop spamming requests with a
-        // valid key still hammers the server's outbound connection
-        // pool and the LLM provider's rate limit.
-        if (chatInflight >= chatConcurrencyCap) {
-          res.writeHead(429, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({
-            error: 'Too many concurrent chat requests. Try again in a moment.',
-            code: 'busy',
-          }));
-          return;
-        }
-
         // The hour's allowance as this answer leaves it, sent with the
         // answer so the page can say it without a request of its own.
         let chatAllowance: { limit: number; remaining: number; resetAt: number } | undefined;
@@ -4180,8 +4209,6 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           }
           chatAllowance = { limit, remaining, resetAt };
         }
-        chatInflight++;
-        inflightSlot = true;
 
         // The chat route builds agents from the run's event buffer. If there
         // is no run (the visitor has not run one, the buffer went with the
@@ -4219,7 +4246,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         }
         if (chatLeader !== undefined && chatLeader !== null && (typeof chatLeader !== 'string' || !runLeaders.includes(chatLeader))) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: `No leader named ${JSON.stringify(chatLeader)} in this run.` }));
+          res.end(JSON.stringify({ error: `No leader named ${JSON.stringify(chatLeader)} in this run.`, code: 'bad_leader' }));
           return;
         }
         const reactedUnder = (runSimEvents as any[]).find(e =>
@@ -4270,16 +4297,21 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
 
         // Extract simulation memories for this colonist. The nouns are the
         // run's, whatever scenario this visitor has picked since.
-        const runScenario = chatRun?.scenario
-          ?? customScenarioCatalog.get(namedSource ? namedSource.scenarioId : chatRun!.scenarioId)?.scenario
-          ?? marsScenario;
-        const runLabels = runScenario.labels;
+        // A saved run of a scenario the catalog no longer holds keeps the
+        // nouns its own frames recorded and takes neutral words for the
+        // rest ("tick", "leader"), never Mars Genesis's.
+        const runScenario = namedSource
+          ? customScenarioCatalog.get(namedSource.scenarioId)?.scenario
+            ?? (namedSource.scenarioId === marsScenario.id ? marsScenario : undefined)
+          : chatRun!.scenario ?? customScenarioCatalog.get(chatRun!.scenarioId)?.scenario ?? marsScenario;
+        const runLabels = runScenario?.labels;
         // The turns the person lived, where the run's snapshots say: they
-        // remember those turns alone, so someone who died at Turn 5 holds
-        // no memory of Turn 6.
+        // remember those turns alone. A turn's deaths are taken as the turn
+        // begins, before its event, so someone who died at Turn 5 holds no
+        // memory of Turn 5 or of Turn 6.
         const lived = extractColonistLife(personId, simEvents) ?? undefined;
         const memories = extractColonistMemories(personId, simEvents, runLabels?.timeUnitNoun, runLabels)
-          .filter(m => !lived || (m.turn >= lived.joinedTurn && (lived.diedTurn === undefined || m.turn <= lived.diedTurn)));
+          .filter(m => !lived || (m.turn >= lived.joinedTurn && (lived.diedTurn === undefined || m.turn < lived.diedTurn)));
         // The turns this life ran through, each with its year: the character
         // is told these and the leader, which no memory or roster line names.
         const turns = extractRunTurns(simEvents);
@@ -4307,15 +4339,15 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           : resolveProviderFromCredentials(chatRun?.config?.provider, chatCredentials, envDefaultProvider);
         // A named run answers for every visitor, so its conversation is the
         // visitor's own: the pool keys the agent by the visitor and by the
-        // conversation's id. A caller with no cookie and no conversation id
-        // shares the anonymous visitor with every other such caller, so each
-        // of their requests gets an agent of its own, rebuilt from the
-        // history it carries. A live run is one visitor's already; its
-        // agents are keyed by the conversation only when the request names
-        // one.
-        const anonymousOnNamedRun = namedSource !== undefined && chatVisitor === ANONYMOUS_VISITOR && conversationId === null;
+        // conversation's id. A caller with no cookie shares the anonymous
+        // visitor with every other such caller, whatever conversation id
+        // each sends, so each of their requests gets an agent of its own,
+        // told the history it carries and closed once it has answered. A
+        // live run is one visitor's already; its agents are keyed by the
+        // conversation only when the request names one.
+        const anonymousOnNamedRun = namedSource !== undefined && chatVisitor === ANONYMOUS_VISITOR;
         const conversationKey = anonymousOnNamedRun ? randomUUID() : conversationId ?? undefined;
-        const { session, isNew, release, model } = await getOrCreateChatAgent(profile, memories, {
+        const agentOptions: Parameters<typeof getOrCreateChatAgent>[2] = {
           provider,
           apiKey: chatCredentials.apiKey,
           anthropicKey: chatCredentials.anthropicKey,
@@ -4334,7 +4366,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           ...(lived ? { lived } : {}),
           ...(namedSource ? { visitor: chatVisitor } : {}),
           ...(conversationKey !== undefined ? { conversation: conversationKey } : {}),
-        });
+        };
+        const { session, isNew, release, model } = await getOrCreateChatAgent(profile, memories, agentOptions);
 
         // A conversation the server let go (its agent left the pool, or the
         // server restarted) comes back as a new agent with no memory of
@@ -4346,7 +4379,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           : message;
 
         // Send message through the agent session (full history + memory + RAG automatic)
-        const result = await session.send(outgoing).finally(() => release?.());
+        const result = await session.send(outgoing).finally(() => {
+          release?.();
+          if (anonymousOnNamedRun && !options.chatAgent) chatAgents.dropChatAgent(chatAgents.chatAgentPoolKey(profile, agentOptions));
+        });
         const { model: responseModel, modelId } = result as { model?: unknown; modelId?: unknown };
         const reportedModel = responseModel ?? modelId;
         const chatModel = typeof reportedModel === 'string' && reportedModel.trim() ? reportedModel : model;
@@ -5487,9 +5523,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     // no run on screen, written by the dashboard's build beside the digest.
     // The page asks for it only when Chat opens with no run.
     if (pathname === '/chat-example-run.json') {
-      if (regularFileStat(chatExampleRunPath)) {
+      const recordPath = chatExampleRunFile();
+      if (regularFileStat(recordPath)) {
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=300' });
-        res.end(readFileSync(chatExampleRunPath));
+        res.end(readFileSync(recordPath));
       } else {
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('No example run ships with this copy.');

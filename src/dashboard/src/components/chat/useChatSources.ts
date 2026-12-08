@@ -86,22 +86,35 @@ export function readAllowance(source: unknown): ChatAllowance | null {
  */
 export function useChatAllowance(wanted: boolean): { allowance: ChatAllowance | null; setAllowance: (next: ChatAllowance) => void } {
   const [allowance, setAllowance] = useState<ChatAllowance | null>(null);
-  const asked = useRef(false);
+  /** The hour the last read was for: 0 before any, so the first open reads. */
+  const readFor = useRef<number | null>(null);
+  const [hour, setHour] = useState(0);
 
   useEffect(() => {
-    if (!wanted || asked.current) return;
-    asked.current = true;
+    if (!wanted || readFor.current === hour) return;
+    readFor.current = hour;
     fetch('/rate-limit')
       .then(response => (response.ok ? response.json() : null))
       .then((answer: { chat?: unknown } | null) => {
         const read = readAllowance(answer?.chat);
-        // An answer that arrived first holds the newer figures.
-        if (read) setAllowance(current => current ?? read);
+        // Figures of a later hour replace the ones held; within one hour an
+        // answer that arrived first holds the newer count.
+        if (read) setAllowance(current => (current && current.resetAt >= read.resetAt ? current : read));
       })
       .catch(() => {
-        // The line stays absent; a refusal brings its own figures.
+        // The line stays as it was; a refusal brings its own figures.
       });
-  }, [wanted]);
+  }, [wanted, hour]);
+
+  // The count belongs to an hour: once that hour ends the figures are read
+  // again, so a page left open never shows the hour before's count.
+  const resetAt = allowance?.resetAt;
+  useEffect(() => {
+    if (!wanted || resetAt === undefined) return;
+    const wait = Math.max(0, resetAt - Date.now()) + 1_000;
+    const timer = window.setTimeout(() => setHour(resetAt), Math.min(wait, 2_147_000_000));
+    return () => window.clearTimeout(timer);
+  }, [wanted, resetAt]);
 
   return { allowance, setAllowance };
 }

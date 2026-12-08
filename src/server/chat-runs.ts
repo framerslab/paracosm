@@ -130,18 +130,30 @@ export function chatRunOfFrames(sessionId: string, frames: readonly string[]): C
 
 /**
  * Whether a run holds a person: some snapshot lists them, or they reacted,
- * under any leader. The person is their id; a name is never matched.
+ * under the leader named, or under any leader when none is named. The
+ * person is their id; a name is never matched.
  *
  * @param events The run's events.
  * @param personId The person's `agentId`.
+ * @param leader The leader whose colony is read, or undefined for every colony.
  */
-export function personInRun(events: readonly ChatSimEvent[], personId: string): boolean {
+export function personInRun(events: readonly ChatSimEvent[], personId: string, leader?: string): boolean {
   return events.some(event => {
+    if (leader !== undefined && event.leader !== leader) return false;
     const people = event.type === 'systems_snapshot' ? event.data.agents
       : event.type === 'agent_reactions' ? event.data.reactions
       : undefined;
     return Array.isArray(people) && people.some(person => (person as { agentId?: unknown } | null)?.agentId === personId);
   });
+}
+
+/** The leaders of a run, in the order its events first name them. */
+export function leadersOfRun(events: readonly ChatSimEvent[]): string[] {
+  const leaders: string[] = [];
+  for (const event of events) {
+    if (event.leader && !leaders.includes(event.leader)) leaders.push(event.leader);
+  }
+  return leaders;
 }
 
 /** One earlier message of a conversation, as the request's history carries it. */

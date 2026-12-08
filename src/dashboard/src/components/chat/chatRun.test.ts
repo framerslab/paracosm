@@ -109,8 +109,12 @@ test('the line on what a person lived through is built from the turns they lived
   const [erik] = named(aria, 'Erik Lindqvist');
   assert.equal(livedLine(aria, erik), 'Joined at turn 1. Lived through all 6 turns, from Landfall in 2035 to Legacy Assessment in 2075.');
   assert.equal(headLine(erik, 'Aria Chen', 'colony'), "Senior Structural Engineer, Engineering · Aria Chen's colony · Simulated person");
+  // A turn's deaths come before its event: he died at turn 5 and lived turns 1 to 4.
   const [carlos] = named(aria, 'Carlos Fernandez');
-  assert.equal(livedLine(aria, carlos), 'Carlos Fernandez died at turn 5 and answers from turns 1 to 5.');
+  assert.equal(livedLine(aria, carlos), 'Carlos Fernandez died at turn 5 and answers from turns 1 to 4.');
+  const liam = named(aria, 'Liam Nkomo')[0];
+  assert.equal(liam.diedTurn, 2);
+  assert.equal(livedLine(aria, liam), 'Liam Nkomo died at turn 2 and answers from turn 1.');
   const [orion] = named(aria, 'Orion Yamamoto');
   assert.equal(livedLine(aria, orion), 'Born at turn 6. Lived through 1 turn, Legacy Assessment in 2075.');
   assert.equal(firstName('Dr. Yuki Tanaka'), 'Yuki');

@@ -57,6 +57,15 @@ function cellOf(person: ChatPerson): CellSnapshot {
   };
 }
 
+/**
+ * The small map of one colony at the head of Chat's people column. From
+ * 600 px it is a list a keyboard walks (the arrow keys move from ring to
+ * ring, Enter chooses) and a ring takes a press; below, it is a picture
+ * and the rows do the choosing. The chosen person's ring is drawn in the
+ * ink at twice the size with their name beside it; from
+ * {@link MAP_RING_LIMIT} living people only that ring and the rings Find
+ * matches are drawn over the tiles.
+ */
 export function ColonyMap({ colony, colour, chosenId, foundIds, interactive, label, onChoose }: ColonyMapProps) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 300, height: 96 });
@@ -79,7 +88,10 @@ export function ColonyMap({ colony, colour, chosenId, foundIds, interactive, lab
 
   const living = useMemo(() => colony.people.filter(person => person.alive), [colony]);
   const drawn = useMemo(() => {
-    const cells = living.map(cellOf);
+    // The places are computed from the whole roster, the dead included, as
+    // the Visualization tab computes them: a department whose last living
+    // member died keeps its place, and the others keep theirs.
+    const cells = colony.people.map(cellOf);
     const places = computeGridPositions(cells, 'departments', LAYOUT_SIDE, LAYOUT_SIDE);
     const scaleX = size.width / LAYOUT_SIDE;
     const scaleY = size.height / LAYOUT_SIDE;
@@ -97,7 +109,7 @@ export function ColonyMap({ colony, colour, chosenId, foundIds, interactive, lab
       // Left to right, then top to bottom: the order the arrow keys walk.
       .sort((a, b) => a.x - b.x || a.y - b.y);
     return { tiles, rings };
-  }, [living, size.width, size.height]);
+  }, [colony, living, size.width, size.height]);
 
   const ringsForAll = living.length < MAP_RING_LIMIT;
   const shown = drawn.rings.filter(ring => ringsForAll || ring.person.id === chosenId || foundIds?.has(ring.person.id));
