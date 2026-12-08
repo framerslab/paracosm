@@ -66,12 +66,17 @@ function runEvents(mood: string, turn = 1) {
   ];
 }
 
-/** One pair run on the stream, opened by its active_scenario event. */
-function runStream(runKey: string, mood: string, scenario = MARS): string {
+/**
+ * One pair run on the stream, opened by its active_scenario event.
+ *
+ * @param ended Whether the run has ended, as a saved run has: the stream then carries its `complete` frame.
+ */
+function runStream(runKey: string, mood: string, scenario = MARS, ended = false): string {
   return [
     sse('connected', {}),
     sse('active_scenario', { ...scenario, runKey, forkedFrom: null }),
     ...runEvents(mood).map(e => (e.type === 'status' ? sse('status', e.data) : sse('sim', e))),
+    ...(ended ? [sse('complete', { timestamp: '2026-12-01T10:00:00.000Z' })] : []),
     sse('replay_done', {}),
   ].join('');
 }
@@ -284,7 +289,8 @@ test.describe('Chat threads per run @chat', () => {
     await page.route(url => url.pathname === `/sessions/${SESSION}/replay`, route => route.fulfill({
       status: 200,
       headers: { 'Content-Type': 'text/event-stream' },
-      body: runStream('chat-run-saved-session', 'hopeful'),
+      // A saved run is a run that ended: Library restores another run over it without waiting.
+      body: runStream('chat-run-saved-session', 'hopeful', MARS, true),
     }));
     page.on('dialog', dialog => dialog.accept());
     const chatRequests = await answerChat(page);

@@ -616,6 +616,7 @@ A request that is not answered says why in `code`, beside `error`:
 | 404 | `run_gone` | `run` names a saved run the session store does not hold, also one it held when an earlier question was answered |
 | 404 | `person_not_in_run` | The named run holds no person with that id, under any leader or under the `leader` named |
 | 409 | `run_cleared` | The caller's live run was cleared while the request was in flight |
+| 409 | `keys_forgotten` | The caller's keys were forgotten (`POST /forget-keys`) while the agent their key was building was not yet ready; the agent is closed and sent nothing |
 | 429 | `limit_visitor` | The hour's messages of the caller's address are spent (30 by default, `CHAT_RATE_LIMIT`); `limit`, `remaining` and `resetAt` say when sending opens again |
 | 429 | `limit_demo` | The hour's messages across every address are spent (500 by default, `CHAT_RATE_LIMIT_GLOBAL`) |
 | 429 | `busy` | The server is answering as many chats at once as it allows (4 by default, `CHAT_CONCURRENCY`) |

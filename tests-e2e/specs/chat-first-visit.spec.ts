@@ -60,7 +60,6 @@ const person = (page: Page, name: string | RegExp) => chatOf(page).getByRole('op
 const starters = (page: Page) => chatOf(page).getByRole('button', { name: /^Ask / });
 const field = (page: Page, firstName: string) => chatOf(page).getByRole('textbox', { name: `Message to ${firstName}`, exact: true });
 const pxOf = (locator: Locator) => locator.evaluate(element => parseFloat(getComputedStyle(element).fontSize));
-const faceOf = (locator: Locator) => locator.evaluate(element => getComputedStyle(element).fontFamily);
 
 /** No part of the page is wider than the window. */
 async function expectNoSidewaysScroll(page: Page) {
@@ -78,8 +77,8 @@ for (const look of ['dark', 'light'] as const) {
           const heading = chat.getByRole('heading', { name: 'Talk with the people of this run', exact: true });
           await expect(heading).toBeVisible();
           // This screen's headings are Inter at 24 px, never the mono face the dashboard gives its headings.
-          expect(await faceOf(heading)).toMatch(/^"?Inter/);
-          expect(await pxOf(heading)).toBe(24);
+          await expect(heading).toHaveCSS('font-family', /^"?Inter/);
+          await expect(heading).toHaveCSS('font-size', '24px');
           await expect(chat.getByText('Mars Genesis, the example run. 6 turns, 2035 to 2075.', { exact: true })).toBeVisible();
           await expect(chat.getByText(EXAMPLE_LINE, { exact: true })).toBeVisible();
           const aria = chat.getByRole('tab', { name: "Aria Chen's colony, 53 people", exact: true });
@@ -113,7 +112,7 @@ for (const look of ['dark', 'light'] as const) {
         await test.step('the notice, the free messages and three people to start with, and nothing that cannot act', async () => {
           const whoToAsk = chat.getByRole('heading', { name: 'Who do you want to ask?', exact: true });
           await expect(whoToAsk).toBeVisible();
-          expect(await faceOf(whoToAsk)).toMatch(/^"?Inter/);
+          await expect(whoToAsk).toHaveCSS('font-family', /^\"?Inter/);
           await expect(chat.getByText(NOTICE, { exact: true })).toHaveCount(1);
           await expect(chat.getByText(NOTICE, { exact: true })).toBeVisible();
           // The figure is the server's, read from GET /rate-limit before any question is sent.
@@ -185,7 +184,7 @@ for (const look of ['dark', 'light'] as const) {
           await starters(page).nth(0).click();
           const name = chat.getByRole('heading', { name: 'Dr. Yuki Tanaka', exact: true });
           await expect(name).toBeVisible();
-          expect(await faceOf(name)).toMatch(/^"?Inter/);
+          await expect(name).toHaveCSS('font-family', /^\"?Inter/);
           await expect(chat.getByText("Senior Physician, Radiation Medicine, Medical · Aria Chen's colony · Simulated person", { exact: true })).toBeVisible();
           await expect(chat.getByText('Joined at turn 1. Lived through all 6 turns, from Landfall in 2035 to Legacy Assessment in 2075.', { exact: true })).toBeVisible();
           const log = chat.getByRole('log', { name: "Conversation with Dr. Yuki Tanaka in Aria Chen's colony", exact: true });
@@ -342,7 +341,12 @@ test('the list finds people by name, tells two who share a name apart, and each 
       const rings = await map.getByRole('option').evaluateAll(groups => groups.map(group => {
         const circles = group.querySelectorAll('circle');
         const mark = circles[circles.length - 1];
-        return { name: group.getAttribute('aria-label')!, x: Number(mark.getAttribute('cx')), y: Number(mark.getAttribute('cy')) };
+        return {
+          id: group.getAttribute('data-person')!,
+          name: group.getAttribute('aria-label')!,
+          x: Number(mark.getAttribute('cx')),
+          y: Number(mark.getAttribute('cy')),
+        };
       }));
       // The two rings that stand closest together without sharing a centre: each is inside the other's 24 px press area.
       let closest = { a: rings[0], b: rings[1], gap: Number.POSITIVE_INFINITY };
@@ -355,7 +359,9 @@ test('the list finds people by name, tells two who share a name apart, and each 
       expect(closest.gap).toBeLessThan(24);
       for (const ring of [closest.a, closest.b, closest.a]) {
         await page.mouse.click(frame.x + ring.x, frame.y + ring.y);
-        await expect(map.getByRole('option', { name: ring.name, exact: true }).first()).toHaveAttribute('aria-selected', 'true');
+        // By id: two people of the colony share a name, and the ring pressed is one of them.
+        await expect(map.locator(`[role="option"][data-person="${ring.id}"]`)).toHaveAttribute('aria-selected', 'true');
+        await expect(map.locator('[role="option"][aria-selected="true"]')).toHaveCount(1);
         await expect(chat.getByRole('heading', { name: ring.name, exact: true })).toBeVisible();
       }
     });
