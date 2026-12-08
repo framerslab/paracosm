@@ -2834,6 +2834,7 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
   margin-top: 24px;
   align-items: stretch;
 }
+.sp-ways :is(.lp-key, .lp-star, .lp-install) { grid-area: auto; }
 .sp-ways .lp-key { width: 100%; }
 .sp-ways .sp-request { min-width: 88px; padding: 0 12px; }
 .sp-ways .sp-install { grid-column: 1 / -1; width: 100%; margin-inline: 0; }
@@ -2841,7 +2842,7 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
    Copied with its tick. Copy is 88 px wide on a phone from 360 px; under
    360 px the field takes the home page's 308 px from the gutter, as the
    home page's does, and Copy its 54 px. */
-.sp-ways .lp-install-line { flex: 1 1 auto; min-width: 0; overflow-x: auto; }
+.sp-ways .lp-install-line { flex: 1 1 auto; min-width: 0; overflow-x: auto; font: 400 var(--lp-read)/1.4 var(--mono); }
 .sp-ways .lp-copy { flex: 0 0 auto; min-width: 54px; padding: 0 6px; }
 @media (min-width: 360px) and (max-width: 767.98px) { .sp-ways .lp-copy { min-width: 88px; } }
 @media (max-width: 359.98px) {
@@ -2878,6 +2879,7 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
 .lp-sec .sp-figure-note { margin-top: 12px; font: var(--lp-type-body); color: var(--lp-ink); }
 .lp-sec .sp-figure-from { margin-top: 16px; max-width: 72ch; font: 400 var(--lp-small)/1.4 var(--sans); color: var(--lp-quiet); }
 .sp-turns { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.sp-turns > li { min-width: 0; display: grid; }
 .sp-turn, .sp-start { min-width: 0; padding: 12px; border: 1px solid var(--lp-edge); border-radius: 4px; background: var(--lp-panel); }
 .lp-sec .sp-turn-name { font: 600 var(--lp-small)/1.4 var(--sans); color: var(--lp-ink); }
 .lp-sec .sp-decision { margin-top: 4px; font: 400 var(--lp-small)/1.4 var(--sans); color: var(--lp-ink); }
@@ -2889,9 +2891,9 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
 .sp-other { font: 400 var(--lp-small)/1.4 var(--mono); color: var(--lp-quiet); }
 .sp-arms-wide { display: none; }
 .sp-arm-switch { display: flex; gap: 8px; margin: 0 0 12px; padding: 0; border: 0; min-width: 0; }
-.sp-arm-key { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 120px; padding: 0 12px; border: 1px solid var(--lp-edge); border-radius: 4px; cursor: pointer; }
+.sp-arm-key { position: relative; display: inline-flex; flex: 1 1 0; max-width: 200px; align-items: center; justify-content: center; min-height: 44px; min-width: 120px; padding: 4px 12px; border: 1px solid var(--lp-edge); border-radius: 4px; cursor: pointer; }
 .sp-arm-key input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
-.sp-arm-key span { font: 600 var(--lp-small)/1.2 var(--sans); color: var(--lp-ink); white-space: nowrap; }
+.sp-arm-key span { font: 600 var(--lp-small)/1.2 var(--sans); color: var(--lp-ink); text-align: center; overflow-wrap: anywhere; }
 .sp-arm-key:has(input:checked) { background: var(--lp-ground); border-color: var(--lp-ink); }
 .sp-arm-key input:checked + span::before { content: "\2713\00a0"; color: var(--lp-amber); }
 .sp-arm-key:has(input:focus-visible) { outline: 2px solid var(--lp-amber); outline-offset: 2px; }

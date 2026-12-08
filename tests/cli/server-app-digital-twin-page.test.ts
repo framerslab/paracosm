@@ -45,7 +45,6 @@ import { twinRecordingFixture } from '../../tests-e2e/support/twin-recording-fix
 import { writeFileSync } from 'node:fs';
 import { TWIN_REQUEST, TWIN_RESPONSE, TWIN_RUN_TURNS, TWIN_TYPESCRIPT, highlightCode } from '../../src/server/digital-twin-example.js';
 import { DEMO_EXECUTION } from '../../src/cli/sim-config.js';
-import { checkedFirstScreenEvent, countedPageOf } from '../../src/analytics/first-screen-events.js';
 
 const root = resolve(import.meta.dirname, '..', '..');
 const ORIGIN = 'https://paracosm.agentos.sh';
@@ -362,12 +361,6 @@ test('the call shows the request, the 200 response and the TypeScript example, e
 });
 
 test('the page\'s demo-open and copy events count under its own path, the landing page\'s under its own', () => {
-  assert.ok(checkedFirstScreenEvent('lp_demo_open', { from: 'twin_page', state: 'unknown' }), 'twin_page is a from value of the contract');
-  assert.equal(countedPageOf('lp_demo_open', '/digital-twin'), '/digital-twin');
-  assert.equal(countedPageOf('lp_copy', '/digital-twin'), '/digital-twin');
-  assert.equal(countedPageOf('lp_demo_open', '/'), '/');
-  assert.equal(countedPageOf('lp_replay', '/digital-twin'), '/');
-  assert.equal(countedPageOf('lp_demo_open'), '/');
   const demo = countedEvent(JSON.stringify({ n: 'lp_demo_open', u: '/digital-twin', p: { from: 'twin_page', state: 'unknown' } }));
   assert.ok(demo && demo !== 'unlisted');
   assert.equal(demo.url, 'https://paracosm.agentos.sh/digital-twin');
@@ -421,6 +414,18 @@ test('a recording that fails its schema, or whose arms do not match, is treated 
     const one = twinRecordingFixture(2);
     one.arms.control.runId = one.arms.treated.runId;
     assert.equal(readTwinRecording(write('one-run.json', one)), null, 'both arms one run');
+    const otherSeed = twinRecordingFixture(2);
+    otherSeed.arms.control.seed = 12;
+    assert.equal(readTwinRecording(write('other-seed.json', otherSeed)), null, 'a control arm run from another seed');
+    const otherSubject = twinRecordingFixture(2);
+    otherSubject.arms.treated.subjectId = 'persona-other';
+    assert.equal(readTwinRecording(write('other-subject.json', otherSubject)), null, 'an arm of another subject');
+    const unlike = twinRecordingFixture(2);
+    unlike.arms.control.turns[1].measures[0] = { ...unlike.arms.control.turns[1].measures[0], unit: 'days' };
+    assert.equal(readTwinRecording(write('unlike.json', unlike)), null, 'a measure under another unit');
+    const missing = twinRecordingFixture(2);
+    missing.arms.treated.turns[0].measures.pop();
+    assert.equal(readTwinRecording(write('missing.json', missing)), null, 'a turn without one of the start\'s measures');
     const seven = twinRecordingFixture(6);
     seven.arms.treated.turns.push({ ...seven.arms.treated.turns[5], turn: 7 });
     seven.arms.control.turns.push({ ...seven.arms.control.turns[5], turn: 7 });
@@ -441,7 +446,7 @@ test('with a recording, the figure draws every decision and value from it, each 
     assert.equal(wide.match(/role="group" aria-label="Start"/g)?.length, 1);
     const rows = [...wide.matchAll(/<div class="sp-arm-row" role="group" aria-label="([^"]+)">/g)].map((m) => m[1]);
     assert.deepEqual(rows, ['With the change', 'Control']);
-    assert.equal(wide.match(/<li class="sp-turn" role="group" aria-label="Turn \d+">/g)?.length, turns * 2);
+    assert.equal(wide.match(/<li><div class="sp-turn" role="group" aria-label="Turn \d+">/g)?.length, turns * 2, 'each turn a list item holding a group named by its turn');
     // The narrow lists: a radio group of two, then one list an arm.
     const narrow = between(figure, '<div class="sp-arms-narrow">', '<figcaption');
     assert.match(narrow, /<legend class="lp-sr">Arm<\/legend>/);
@@ -473,7 +478,7 @@ test('what a twin run tells you: what it is for, what the seed fixes, the demo\'
   assert.ok(here.includes('A language model writes each turn, so read a difference between the arms as a lead to check. A second pair of runs with another seed is a fair test of it.'));
   assert.ok(here.includes('Runs on this server use its own API keys.'), 'a server that is not the hosted demo');
   const hostedWords = tells(page(`hosted:${PATH}`));
-  assert.ok(hostedWords.includes("In the hosted demo, a twin run on the host's keys is 2 turns and counts against the day's free runs for your address. Your own OpenAI or Anthropic key, entered in Settings, lifts both."));
+  assert.ok(hostedWords.includes("In the hosted demo, a twin run on the host's keys is 2 turns and counts against the day's free runs for your address. With your own OpenAI or Anthropic key, entered in Settings, it does not."));
   assert.ok(!hostedWords.includes('Runs on this server use its own API keys.'));
   assert.ok(here.includes("Run one in the demo's Digital twin tab, or read more in the FAQ and the HTTP API docs. The source is on GitHub and the package on npm."));
   const html = page(PATH);
@@ -486,7 +491,6 @@ test('what a twin run tells you: what it is for, what the seed fixes, the demo\'
     ['GitHub', 'https://github.com/framerslab/paracosm', ''],
     ['npm', 'https://www.npmjs.com/package/paracosm', ''],
   ]);
-  assert.ok(checkedFirstScreenEvent('lp_demo_open', { from: 'twin_page_closing', state: 'unknown' }), 'twin_page_closing is a from value of the contract');
   // No accuracy, parity or prediction figure anywhere on the page.
   assert.doesNotMatch(wordsOf(between(html, '<main', '</main>')), /(accura|parity|predict)[^.]*%|%[^.]*(accura|parity|predict)/i);
 });

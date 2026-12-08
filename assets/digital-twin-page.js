@@ -83,6 +83,8 @@
 
   all(doc, 'main a[href^="#"]').forEach(function (link) {
     link.addEventListener('click', function (event) {
+      // A press with a modifier key, or of another button, is the browser's: a new tab or window.
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       var id = link.getAttribute('href').slice(1);
       if (!doc.getElementById(id)) return;
       event.preventDefault();
@@ -92,7 +94,6 @@
       land(id);
     });
   });
-  if (location.hash) land(decodeURIComponent(location.hash.slice(1)));
 
   // -------------------------------------------------------------------- Copy
 
@@ -123,12 +124,13 @@
       button.classList.remove('lp-copied');
       status.textContent = '';
       status.classList.remove('lp-refused');
+      // Every press is counted when its copy settles; only the latest press changes the key and its line.
       var copied = function () {
+        done('copied');
         if (mine !== press) return;
         button.textContent = 'Copied';
         button.classList.add('lp-copied');
         status.textContent = words.copied;
-        done('copied');
         timer = setTimeout(function () {
           button.textContent = 'Copy';
           button.classList.remove('lp-copied');
@@ -136,11 +138,11 @@
         }, 2000);
       };
       var refused = function () {
+        done('refused');
         if (mine !== press) return;
         status.textContent = words.refused;
         status.classList.add('lp-refused');
         selectText(part);
-        done('refused');
       };
       var clipboard = navigator.clipboard;
       if (!clipboard || typeof clipboard.writeText !== 'function') return refused();
@@ -175,4 +177,12 @@
       send('lp_copy', { what: 'example', result: result }, true);
     });
   });
+
+  // A fragment on arrival lands on its heading, after every Copy key is shown:
+  // a fragment that is not a valid escape is left alone.
+  if (location.hash) {
+    var named = null;
+    try { named = decodeURIComponent(location.hash.slice(1)); } catch (error) { named = null; }
+    if (named) land(named);
+  }
 })();

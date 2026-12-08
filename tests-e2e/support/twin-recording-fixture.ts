@@ -25,6 +25,8 @@ export function twinRecordingFixture(turns: number): TwinRecording {
   }));
   const arm = (which: 'treated' | 'control') => ({
     runId: `test-data-${which}`,
+    seed: 11,
+    subjectId: 'persona-dana',
     turns: Array.from({ length: turns }, (_, i) => ({
       turn: i + 1,
       decision: `Test data, ${which === 'treated' ? 'with the change' : 'control'}: decision of turn ${i + 1}.`,

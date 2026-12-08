@@ -5,7 +5,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RUN_EVENT_LIMITS, checkedRunEvent, countedPageOf } from '../../src/analytics/first-screen-events.js';
+import { RUN_EVENT_LIMITS, checkedFirstScreenEvent, checkedRunEvent, countedPageOf } from '../../src/analytics/first-screen-events.js';
 
 test('a run event with one count and a duration is accepted and copied', () => {
   const fields = { count: 1, duration_ms: 1_200 };
@@ -70,4 +70,17 @@ test('each metric is accepted up to its limit and refused past it', () => {
   assert.equal(ok({ cost_usd: RUN_EVENT_LIMITS.cost_usd + 0.01 }), null);
   assert.notEqual(ok({ tokens: RUN_EVENT_LIMITS.tokens }), null);
   assert.equal(ok({ tokens: RUN_EVENT_LIMITS.tokens + 1 }), null);
+});
+
+test('the digital twin API page sends the landing page\'s demo-open and copy as its own, counted under its address', () => {
+  assert.ok(checkedFirstScreenEvent('lp_demo_open', { from: 'twin_page', state: 'unknown' }), 'twin_page is a from value of the contract');
+  assert.ok(checkedFirstScreenEvent('lp_demo_open', { from: 'twin_page_closing', state: 'unknown' }), 'twin_page_closing, the closing line\'s link, is a from value of the contract');
+  assert.equal(countedPageOf('lp_demo_open', '/digital-twin'), '/digital-twin');
+  assert.equal(countedPageOf('lp_copy', '/digital-twin'), '/digital-twin');
+  // Every other landing event, and a landing event from any other page, counts as the landing page's.
+  assert.equal(countedPageOf('lp_demo_open', '/'), '/');
+  assert.equal(countedPageOf('lp_demo_open', '/about'), '/');
+  assert.equal(countedPageOf('lp_replay', '/digital-twin'), '/');
+  assert.equal(countedPageOf('lp_demo_open'), '/');
+  assert.equal(countedPageOf('qs_view', '/digital-twin'), '/sim');
 });
