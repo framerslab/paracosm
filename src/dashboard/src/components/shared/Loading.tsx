@@ -82,6 +82,9 @@ export function useLoadingPhase(loading: boolean, { key, reveal = key, stallMs =
     lastRestart.current = restart;
     since.current = null;
     if (key !== undefined) loadingSince.delete(key);
+    // The placeholder of the earlier attempt no longer counts: content that
+    // comes before this attempt's placeholder shows lands without a fade.
+    if (reveal !== undefined) revealNext.delete(reveal);
   }
   if (!loading) {
     since.current = null;

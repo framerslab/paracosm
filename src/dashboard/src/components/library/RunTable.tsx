@@ -1,29 +1,63 @@
 import * as React from 'react';
 import styles from './RunTable.module.scss';
+import { PlaceholderFrame, PlaceholderLine, useLoadingPhase, useReveal } from '../shared/Loading.js';
 import type { RunRecord } from '../../../../server/services/run-record.js';
 
 export interface RunTableProps {
   runs: RunRecord[];
   onOpen: (runId: string) => void;
   onReplay: (runId: string) => void;
+  /** True while the runs are being read. */
+  loading?: boolean;
+  /** Library's Retry count: a Retry starts the placeholder's wait again. */
+  restart?: number;
 }
 
-export function RunTable(props: RunTableProps): JSX.Element {
-  const { runs, onOpen, onReplay } = props;
+/** The table's column heads, shared by the table and its placeholder. */
+function TableHead(): JSX.Element {
   return (
-    <div className={styles.wrapper} role="region" aria-label="Runs table" tabIndex={0}>
+    <thead>
+      <tr>
+        <th>Scenario</th>
+        <th>Mode</th>
+        <th>Leader</th>
+        <th>Cost</th>
+        <th>Time</th>
+        <th>Started</th>
+        <th aria-label="Actions"></th>
+      </tr>
+    </thead>
+  );
+}
+
+/** Widths of each placeholder row's cells, one per column. */
+const PLACEHOLDER_CELLS = ['9rem', '6rem', '7rem', '3rem', '2.5rem', '9rem', '6.5rem'];
+
+export function RunTable(props: RunTableProps): JSX.Element {
+  const { runs, onOpen, onReplay, loading = false, restart = 0 } = props;
+  const waiting = loading && runs.length === 0;
+  const phase = useLoadingPhase(waiting, { key: 'tab:LibraryTab', reveal: 'library-runs', stallMs: 0, restart });
+  const reveal = useReveal('library-runs', !waiting);
+  if (waiting) {
+    return (
+      <PlaceholderFrame phase={phase} className={styles.wrapper} data-testid="library-table-placeholder">
+        <table className={styles.table}>
+          <TableHead />
+          <tbody>
+            {Array.from({ length: 8 }, (_, row) => (
+              <tr key={row} className={styles.placeholderRow} data-placeholder-box={`run-row-${row + 1}`}>
+                {PLACEHOLDER_CELLS.map((width, cell) => <td key={cell}><PlaceholderLine width={width} /></td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </PlaceholderFrame>
+    );
+  }
+  return (
+    <div className={[styles.wrapper, reveal].filter(Boolean).join(' ')} role="region" aria-label="Runs table" tabIndex={0}>
       <table className={styles.table}>
-        <thead>
-          <tr>
-            <th>Scenario</th>
-            <th>Mode</th>
-            <th>Leader</th>
-            <th>Cost</th>
-            <th>Time</th>
-            <th>Started</th>
-            <th aria-label="Actions"></th>
-          </tr>
-        </thead>
+        <TableHead />
         <tbody>
           {runs.map(r => (
             <tr

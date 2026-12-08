@@ -346,6 +346,21 @@ test.describe('a failed load shows a status line and Retry', () => {
     });
   }
 
+  test('library: the table view holds a table-shaped placeholder while the runs are slow, and the rows replace it', async ({ page }) => {
+    await page.setViewportSize(WIDE);
+    await page.route(url => url.pathname === '/api/v1/runs', async route => {
+      await new Promise(resolve => setTimeout(resolve, 1_500));
+      await route.fallback();
+    });
+    await page.goto(`${SHARED_RUN_SERVER}${LIBRARY.path}&view=table`);
+    const panel = page.locator(LIBRARY.panel);
+    const placeholder = panel.locator('[data-testid="library-table-placeholder"]');
+    await expect(placeholder).toHaveAttribute('data-loading-phase', 'placeholder', { timeout: 10_000 });
+    await expect(placeholder.locator('tbody tr')).toHaveCount(8);
+    await expect(panel.locator('table tbody tr[data-run-card]').first()).toBeVisible({ timeout: 20_000 });
+    await expect(placeholder).toHaveCount(0);
+  });
+
   test('library: runs and totals that fail to load say so, and Retry loads them', async ({ page }) => {
     await page.setViewportSize(WIDE);
     let failing = true;

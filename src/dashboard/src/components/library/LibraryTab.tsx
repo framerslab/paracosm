@@ -33,11 +33,12 @@ export const RUNS_STALLED = 'The runs are taking longer than usual.';
 export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): JSX.Element {
   const searchRef = React.useRef<HTMLInputElement>(null);
   const { filters, setFilters, runs, total, hasMore, loading, error, refetch } = useRunsList();
-  // A first read that fails, or still waits after the stall time, gives
-  // way to a status line and Retry.
+  // A read that fails, or still waits after the stall time, gives way to a
+  // status line and Retry; a filter or page read counts as much as the first
+  // one, so runs from the earlier result never hide a read that hangs.
   // One Retry reads the runs and the totals again, whichever of them failed.
   const [totalsAttempt, setTotalsAttempt] = React.useState(0);
-  const listPhase = useLoadingPhase(loading && runs.length === 0, { key: 'tab:LibraryTab', reveal: 'library-list', restart: totalsAttempt });
+  const listPhase = useLoadingPhase(loading, { key: 'tab:LibraryTab', reveal: 'library-list', restart: totalsAttempt });
   const retryLibrary = React.useCallback(() => {
     refetch();
     setTotalsAttempt(value => value + 1);
@@ -182,6 +183,8 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
       ) : (
         <RunTable
           runs={runs}
+          loading={loading}
+          restart={totalsAttempt}
           onOpen={(runId) => setSelectedRunId(runId)}
           onReplay={(runId) => setSelectedRunId(runId)}
         />

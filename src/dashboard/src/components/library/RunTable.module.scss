@@ -45,6 +45,11 @@
   }
 }
 
+// A placeholder row holds still: no hover, no pointer.
+.placeholderRow {
+  pointer-events: none;
+}
+
 .modeCell {
   font-size: var(--font-xs);
   letter-spacing: 0.04em;
