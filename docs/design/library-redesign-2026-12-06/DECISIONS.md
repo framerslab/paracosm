@@ -79,10 +79,10 @@ The designer's own reading, which ranks nothing because the designer wrote the b
 
 | # | Decision | Reason |
 |---|---|---|
-| 1 | A row is a run, not a leader record | The issue's spec lists "leaders" as one column of a run; a pair as two rows and 300 leaders as 300 rows cannot be scanned. The gallery already groups them |
+| 1 | A row is a run, not a leader record, named by its run key (the `bundleId` of a run of two leaders and more, the `runId` of a run of one). The list asks for it with `group=run`; without it GET /api/v1/runs keeps answering one row a leader record, as docs/HTTP_API.md documents | The issue's spec lists "leaders" as one column of a run; a pair as two rows and 300 leaders as 300 rows cannot be scanned. The gallery already groups them. Callers of today's route enumerate leader artifacts by `runId` and keep doing so |
 | 2 | Table is the default view, Gallery the second | The issue's spec; in the simulation nobody chose the gallery |
 | 3 | Six columns: Scenario, Leaders, Turns, Date, Cost, Outcome. Mode and Time leave the row | The issue's spec; time stays in the figures and the panel |
-| 4 | Outcome is written in the product's own report words: "Verdict:", "Ranked first:", "Stopped at turn", "Failed at turn", "No verdict", with the run's trajectory line beside it | Reports already calls a pair's result a verdict and a larger run's a ranking; the screen is simulation software, so no word frames a run as a contest. The line is the record's own eight values |
+| 4 | Outcome is written in the product's own report words: "Verdict:", "Ranked first:", "Stopped at turn", "Failed at turn", "No verdict", with the run's trajectory line beside it | Reports already calls a pair's result a verdict and a larger run's a ranking; the screen is simulation software, so no word frames a run as a contest. The line is the record's own values, up to eight, as many as the record holds |
 | 5 | A first visit lists the server's example runs as rows, with one sentence on how a visitor's own runs get there; on desktop and wide the first example is open beside them | "Show a finished example, not a blank."; with one example, rows alone would be one row on an empty screen |
 | 6 | The figures, the control row and the view switch are not drawn until the visitor has a run | Nothing to total, narrow or switch; it also brings the first screen under two thirds of today's counts |
 | 7 | Four figures on one line: runs, spent, the average a run, the total run time; never at zero; they follow the range, the search and the scenario | The issue's spec; "I can't tell where the money goes" asks for totals over a stretch of days |
@@ -145,9 +145,30 @@ Each decision beside the real words for and against it. Links and dates are in `
 
 Nobody quoted is writing about Paracosm. The decisions marked SIMULATED or "none" are the first the pictures and the built page have to test.
 
+## What the review of this round changed
+
+An automated review of the first version of this round (pull request #521, head b3317d2) read the feature list against the server and dashboard code and named fifteen points. Fourteen were checked against the code at master and held; each changed the list as below. The fifteenth is the missing pictures, which this file already records as owed.
+
+| Point | What the code showed | What changed |
+|---|---|---|
+| Example runs could not open | An admin's save writes a session row and no run record; GET /api/v1/runs/:runId reads only run records, under the visitor's scope | The list's opening names two kinds of row; an example opens from GET /sessions/:id and its replay, with Watch, Reports, Compare and Copy link and no Replay, Export or Delete (features 2, 9, 10) |
+| Delete reached every run outside the hosted demo | `runScopeFor` answers "every run" on a local server and under the platform API, which is right for a read | Delete states its reach by mode: the cookie's owner on the hosted demo, the one person's own server locally with a sentence that says so, the admin token under the platform API; a pinned session is never removed (feature 11) |
+| Compare could not mix an own run and an example | Examples leave the list once a visitor has a run, and Compare picked only from the list | The control row stays in use while choosing; "Example runs" lists them; Compare is inactive only when both kinds together are one run (feature 10) |
+| A server can hold no example | The home page plays its run from a digest the build writes, which seeds no session; the server links to it only when the store holds it | Counts: example runs from 0 (a fresh or local server), 1 on the hosted demo; the empty sentence covers it (feature 2) |
+| One run could show as two rows | A browser entry has only a timestamp id; a record learns its session id late or never | The launch's run key is written on each record and on the browser's entry and joins the three (feature 12) |
+| Browser-only runs broke the pages and totals | The server pages and sums its own records; rows added in the browser after paging cannot keep a page of 24 or a total | Runs kept in this browser only stand in their own group above the first page; the pager and the figures count the server's runs (features 6, 7, 12) |
+| Today's API callers would lose leader rows | GET /api/v1/runs is documented as one row a leader artifact, each with its run id | Grouping is opt-in with `group=run`; the route without it is unchanged (feature 1, decision 1) |
+| A day range across a clock change | One UTC offset cannot hold both sides of a change | The address keeps days; the request carries two instants the browser computes for each boundary day (feature 4, with a step on 25 Oct 2026 in London) |
+| Reports after a replay is let go | The Reports tab reads a saved session and stops at "not found" when it is gone | Reports shows the report in the panel from the run's file once the replay is gone (feature 9) |
+| Delete could leave leaders behind | A run of several leaders is several records sharing a `bundleId` | Delete is addressed by the run key and removes every record, file and the shared replay in one step (feature 11) |
+| Visitors arriving by a link were not in the base | `tab_change` is sent only on a tab press | `library_view` is sent when the tab is drawn, however it was reached, and is the base of the first figure |
+| Watch and Reports from the panel were not counted | No event names a key pressed in the panel | `library_panel_key` with a fixed list of keys |
+| The panel's Replay check used another event's name | `simulation_replayed` is a numeric run event for a saved run played back | `library_run_check` with its result; `simulation_replayed` keeps its meaning |
+| A short run's line was named as eight points | The record keeps every point of a run of eight or fewer | The line has as many points as the record holds, and its name says how many; a run with fewer than two draws none (features 1, 8, the prompts) |
+
 ## Events
 
-In `research/analytics.md`: `library_run_open`, `library_compare_open`, `library_run_delete` and `library_run_export`, each with fixed values, beside the existing `simulation_replayed`. A sort, a filter or a page change sends none. The two figures the change should move, each read again 14 days after its step is live: the share of visitors to Library who open a run, and the share of those who go on to Watch, Reports or Compare.
+In `research/analytics.md`: `library_view` (the tab drawn, by a press or a link), `library_run_open`, `library_panel_key` (each key of the panel), `library_run_check` (the panel's Replay check) and `library_run_delete`, each with fixed values and sent through `sendEvent`. `simulation_replayed` keeps its meaning, a saved run played back. A sort, a filter or a page change sends none. The two figures the change should move, each read again 14 days after its step is live: of the visitors who open Library (`library_view`), the share who open a run; and of those, the share who press Watch, Reports or Compare in the panel.
 
 Library is an app screen inside `/sim` and not a page a search result opens on, so this round makes no search decision.
 
@@ -155,8 +176,8 @@ Library is an app screen inside `/sim` and not a page a search result opens on, 
 
 **Owed. No picture of this round exists.**
 
-- `seat missing: codex (weekly limit, resets 2026-12-10 07:27 UTC)`. Probed on 2026-12-08: the tool answered that its usage limit was reached.
-- `seat missing: gemini (weekly quota, resets about 2026-12-12 22:07 UTC)`. Probed on 2026-12-08: every Gemini model of the plan answered "Individual quota reached", and so did the image generator itself when one picture was asked for by hand. No picture came back.
+- `seat missing: codex (weekly limit, resets 2026-12-10 07:27 UTC)`. Probed on 2026-12-08, again at 12:57 UTC: the tool answered that its usage limit was reached until that time.
+- `seat missing: gemini (weekly quota, resets about 2026-12-12 22:07 UTC)`. Probed on 2026-12-08 at 11:00 UTC: every Gemini model of the plan answered "Individual quota reached", and so did the image generator itself when one picture was asked for by hand. No picture came back. Probed again at 12:50 UTC: the same answer, "Resets in 105h16m".
 - No keyed image service was used and nothing was bought. A layout written in words or drawn in code is not a design of this screen, so none stands in for the pictures.
 
 What is ready (`prompts/`, each under 2,500 characters with every word quoted, and `PROVENANCE.md` for the references):
@@ -202,15 +223,15 @@ The contact sheet in `live/contact-sheet.jpg` holds today's four captures, the b
 
 The list's "Short today", as steps. Steps 1 to 9 build to the list and do not wait for the pictures; step 10 does.
 
-1. Server: the runs list answers one row a run, with turns and outcome on the record, and takes `sortBy`, `sortOrder`, `range` or `from` and `to`, `q`, `scenario` and `page`; the totals count runs under the same filters. An end-to-end test first.
-2. Feature 2: the stored example runs are listed to every visitor and shown as rows on a first visit, with the sentence and its link; no figure at zero.
-3. Feature 1: the table as the default view with six columns, and the three-line row under 600 px.
-4. Feature 7: the four figures on one line, drawn from the first run on.
-5. Feature 12: the three lists as one table, the kept line and the foot line.
-6. Features 3, 4, 6 and 5: sort from the headers, the date range, the pager and the control row, each with its address names; the test of the issue's checks 2 and 3 lands here.
-7. Feature 9: the run's panel beside the list in place of the dialog, with Watch, Reports, Replay, Export and Copy link.
-8. Feature 11: one run deleted after its question, through a new route scoped to the visitor's own runs.
-9. Feature 10, then feature 8: two runs side by side and the leaders' comparison in the panel's place; the gallery on the shared order and pager. The events and the docs page land with the step that adds each control.
+1. Server: GET /api/v1/runs and its aggregate take `group=run` (one row a run key, with the leaders' run ids, the leader count, turns, summed cost and outcome), `sortBy`, `sortOrder`, `createdFrom` and `createdBefore`, `q`, `scenario` and `page`; without `group` the route answers as today. Each leader record and the browser's entry carry the launch's run key. An end-to-end test first.
+2. Feature 2: the pinned sessions listed to every visitor as example rows on a first visit, with the sentence and its link, and opened from the session store (facts, living grids, Watch, Reports, Compare, Copy link); "No example run is stored on this server." where none is pinned; no figure at zero.
+3. Feature 1: the table as the default view with six columns, the trajectory line of as many points as the record holds, and the three-line row under 600 px.
+4. Feature 7: the four figures on one line, drawn from the first run on, counting the server's runs.
+5. Feature 12: the three lists as one table joined by the run key, the group of runs kept in this browser only above the first page, the kept line and the foot line.
+6. Features 3, 4, 6 and 5: sort from the headers, the date range (days in the address, instants in the request), the pager and the control row, each with its address names; the test of the issue's checks 2 and 3 lands here.
+7. Feature 9: the run's panel beside the list in place of the dialog, with Watch, Reports (in the panel once a replay was let go), Replay, Export and Copy link, each kind of run read from its own store.
+8. Feature 11: one run deleted whole after its question, through DELETE /api/v1/runs/by-key/:runKey, whose reach is set by the server's mode and never removes a pinned session.
+9. Feature 10, then feature 8: two runs side by side, either of them an example, and the leaders' comparison in the panel's place; the gallery on the shared order and pager. The five events and the docs page land with the step that adds each control.
 10. The picture round, when an engine is back: draw, measure and judge rounds 1 to 3; record the pick here. Then the look's components on the built page, read cold from CI's captures at 390 and 1,440 px in both looks beside the live screen.
 
 ## Hand-off
@@ -220,4 +241,4 @@ The list's "Short today", as steps. Steps 1 to 9 build to the list and do not wa
 
 ## Where it is built
 
-`src/dashboard/src/components/library/` (`LibraryTab`, `RunTable`, `RunGallery`, `RunCard`, `BundleCard`, `HeroStatsStrip`, `SearchBar`, `FilterChips`, `AddFilterPopover`, `EmptyState`, `SavedRuns`, `RecentlyViewedStrip`, `RunDetailDrawer`, `ReplayPanel`, the hooks beside them), `src/dashboard/src/components/compare/`, `src/server/routes/platform-api.ts`, `src/server/stores/sqlite-run-history.ts`, `src/server/stores/session.ts`, `src/server/services/run-record.ts`, `src/analytics/first-screen-events.ts`, `docs/HTTP_API.md`, and `tests-e2e/specs/`.
+`src/dashboard/src/components/library/` (`LibraryTab`, `RunTable`, `RunGallery`, `RunCard`, `BundleCard`, `HeroStatsStrip`, `SearchBar`, `FilterChips`, `AddFilterPopover`, `EmptyState`, `SavedRuns`, `RecentlyViewedStrip`, `RunDetailDrawer`, `ReplayPanel`, the hooks beside them), `src/dashboard/src/components/compare/`, `src/server/routes/platform-api.ts`, `src/server/stores/sqlite-run-history.ts`, `src/server/stores/session.ts`, `src/server/services/run-record.ts`, `src/server/server-app.ts` (the `/setup` insert and the sessions routes), `src/dashboard/src/hooks/useLocalHistory.helpers.ts`, `src/analytics/first-screen-events.ts`, `docs/HTTP_API.md`, and `tests-e2e/specs/`.
