@@ -126,9 +126,11 @@ const PAGES = [
  */
 const ANALYTICS_HOSTS = ['analytics.manic.agency', 'googletagmanager.com', 'clarity.ms', '/brand/consent/'];
 
-/** [path, Location of the redirect] for media and docs served outside the package. */
+/** [path, Location of the redirect] for media, docs and the blog, served outside the package. */
 const REDIRECTS = [
   ['/docs', 'https://docs.agentos.sh/paracosm'],
+  ['/blog', 'https://paracosm.agentos.sh/blog'],
+  ['/blog/digital-twin-playtesting', 'https://paracosm.agentos.sh/blog/digital-twin-playtesting'],
   ['/docs/modules.html', 'https://docs.agentos.sh/paracosm'],
   ['/demo/e2e-2026-12-03.mp4', 'https://paracosm.agentos.sh/demo/e2e-2026-12-03.mp4'],
   ['/demo/calm-2026-12-03.mp4', 'https://paracosm.agentos.sh/demo/calm-2026-12-03.mp4'],

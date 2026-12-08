@@ -101,6 +101,7 @@ import { handlePublicDemoRoute } from './routes/public-demo.js';
 import { siteHeaderHtml, siteLookScript, siteSkipHtml } from '../../assets/site-header.js';
 import { TWIN_RUN_TURNS } from './digital-twin-example.js';
 import { SITE_PAGE_PATHS, missingPageHtml, scenarioPickPageHtml, siteFooterHtml, sitePageAt, sitePageHtml } from './site-pages.js';
+import { BLOG_PATH, HOSTED_BLOG, blogFeedXml, blogIndexHtml, blogPostHtml, blogRequestAt, pageCount, servedPosts } from './blog/blog.js';
 import { handlePlatformApiRoute } from './routes/platform-api.js';
 import { validateForkSetupPreconditions } from './fork-preconditions.js';
 import { fetchSeedFromUrl } from '../cli/fetch-seed-url.js';
@@ -5407,6 +5408,46 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         res.end(siteAnalytics ? withSiteAnalytics(page, analyticsPage(req, '/')) : page);
         return;
       }
+    }
+
+    // The blog (src/server/blog/blog.ts): the list of posts at /blog, a page
+    // of it at /blog?page=N, each post at /blog/<slug> and the Atom feed at
+    // /blog/feed.xml, in the site pages' look. A redirect's address is built
+    // from the blog's own paths and a slug of lower-case words, so nothing
+    // else of the request goes into it. The npm package carries no posts:
+    // an install sends the blog's addresses to the hosted blog, as it sends
+    // /docs to the hosted reference.
+    const blogAsk = blogRequestAt(pathname, (req.url || '').slice(pathname.length));
+    if (blogAsk) {
+      const posts = servedPosts();
+      if (!posts) {
+        const hosted = blogAsk.kind === 'post' && blogAsk.slug ? `${HOSTED_BLOG}/${blogAsk.slug}`
+          : blogAsk.kind === 'feed' ? `${HOSTED_BLOG}/feed.xml` : HOSTED_BLOG;
+        res.writeHead(302, { Location: hosted });
+        res.end();
+        return;
+      }
+      if (blogAsk.kind === 'redirect') {
+        res.writeHead(301, { Location: blogAsk.location });
+        res.end();
+        return;
+      }
+      if (blogAsk.kind === 'feed') {
+        res.writeHead(200, { 'Content-Type': 'application/atom+xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+        res.end(blogFeedXml(posts));
+        return;
+      }
+      const post = blogAsk.kind === 'post' ? posts.find((entry) => entry.slug === blogAsk.slug) : undefined;
+      if ((blogAsk.kind === 'post' && !post) || (blogAsk.kind === 'index' && blogAsk.page > pageCount(posts))) {
+        sendMissingPage(req, res, 'page');
+        return;
+      }
+      const ctx = { version: PARACOSM_VERSION };
+      const markup = post ? blogPostHtml(post, posts, ctx) : blogIndexHtml(posts, blogAsk.kind === 'index' ? blogAsk.page : 1, ctx);
+      const publicPath = post ? `${BLOG_PATH}/${post.slug}` : BLOG_PATH;
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.end(siteAnalytics ? withSiteAnalytics(markup, analyticsPage(req, publicPath)) : markup);
+      return;
     }
 
     // The About, FAQ, Contact, Privacy, Terms and digital twin API pages

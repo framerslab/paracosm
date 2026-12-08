@@ -15,9 +15,9 @@ type Look = typeof LOOKS[number];
  * keys from the last one back move into More's menu, so the row always shows
  * a run of them from Run.
  */
-const ROW_KEYS = ['Run', 'Watch', 'Studio', 'Visualization', 'Library', 'Docs', 'About'] as const;
+const ROW_KEYS = ['Run', 'Watch', 'Studio', 'Visualization', 'Library', 'Docs', 'About', 'Blog'] as const;
 const KEY_IDS: Record<string, string> = {
-  Run: 'quickstart', Watch: 'sim', Studio: 'studio', Visualization: 'viz', Library: 'library', Docs: 'docs', About: 'about',
+  Run: 'quickstart', Watch: 'sim', Studio: 'studio', Visualization: 'viz', Library: 'library', Docs: 'docs', About: 'about', Blog: 'blog',
 };
 
 /**
@@ -27,7 +27,7 @@ const KEY_IDS: Record<string, string> = {
 const GROUPS = [
   { name: 'Dashboard', items: ['Reports', 'Chat', 'Settings'] },
   { name: 'Paracosm', items: ['How it works', 'Features', 'FAQ', 'Contact'] },
-  { name: 'AgentOS', items: ['AgentOS', 'Blog'] },
+  { name: 'AgentOS', items: ['AgentOS'] },
   { name: 'Code', items: ['GitHub', 'npm'] },
 ] as const;
 const GROUP_ITEMS: string[] = GROUPS.flatMap(group => [...group.items]);
@@ -63,8 +63,8 @@ const NPM = 'https://www.npmjs.com/package/paracosm';
  */
 const IN_THE_HEADER = [
   '/', '/sim', '/sim?tab=sim', '/sim?tab=reports', '/sim?tab=studio', '/sim?tab=viz', '/sim?tab=chat',
-  '/sim?tab=library', '/sim?tab=settings', '/about', '/faq', '/contact', '/docs',
-  'https://agentos.sh', 'https://agentos.sh/blog', GITHUB, NPM,
+  '/sim?tab=library', '/sim?tab=settings', '/about', '/faq', '/contact', '/docs', '/blog',
+  'https://agentos.sh', GITHUB, NPM,
 ];
 const IN_THE_DOCS_FOOT = ['https://agentos.sh', 'https://wilds.ai/discord'];
 
@@ -216,11 +216,7 @@ test('the header and footer link to Paracosm, Frame.dev and AgentOS on every pag
             await expect(agent.locator('.sh-item-name')).toHaveText('AgentOS');
             await expect(agent).toHaveAttribute('href', 'https://agentos.sh');
             await expect(agent.locator('.sh-item-line')).not.toBeEmpty();
-            const blog = agentos.getByRole('menuitem').nth(1);
-            await expect(blog.locator('.sh-item-name')).toHaveText('Blog');
-            await expect(blog).toHaveAttribute('href', 'https://agentos.sh/blog');
-            await expect(blog).toHaveJSProperty('target', '');
-            await expect(blog.locator('.sh-item-line')).not.toBeEmpty();
+            await expect(agentos.getByRole('menuitem')).toHaveCount(1);
             // The mark stands in the row at every width, so the menu never repeats the link home.
             await expect(bar.getByRole('menuitem', { name: 'Paracosm home' })).toHaveCount(0);
             await page.keyboard.press('Escape');
@@ -239,8 +235,7 @@ test('the header and footer link to Paracosm, Frame.dev and AgentOS on every pag
             const builtOn = line.getByRole('link', { name: 'AgentOS', exact: true });
             await expect(builtOn).toHaveAttribute('href', 'https://agentos.sh');
             expect(await builtOn.evaluate(link => parseFloat(getComputedStyle(link).fontSize))).toBeGreaterThanOrEqual(15);
-            // The blog is in More, above; the foot holds no group headings and no email address.
-            await expect(foot.getByRole('link', { name: 'Blog', exact: true })).toHaveCount(0);
+            // The foot holds no group headings and no email address.
             await expect(foot.getByRole('heading')).toHaveCount(0);
             expect(await foot.locator('a[href^="mailto:"]').count()).toBe(0);
             const socials = foot.getByRole('list', { name: 'Frame.dev on social media' });

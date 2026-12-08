@@ -106,7 +106,7 @@ async function ready(page: Page): Promise<void> {
 }
 
 /** The row's keys before More, in order: every one at 1,440 px, fewer on a phone. */
-const ROW_KEYS = ['Run', 'Watch', 'Studio', 'Visualization', 'Library', 'Docs', 'About'] as const;
+const ROW_KEYS = ['Run', 'Watch', 'Studio', 'Visualization', 'Library', 'Docs', 'About', 'Blog'] as const;
 
 /**
  * The keys the row shows at a width, then More: every key at 1,440 px; Run,
@@ -164,7 +164,7 @@ for (const viewport of VIEWPORTS) {
           await expect(menu).toBeVisible();
           const names = await menuNames(page);
           // More's groups close the menu; the keys the row does not show stand above them.
-          expect(names.slice(-11)).toEqual(['Reports', 'Chat', 'Settings', 'How it works', 'Features', 'FAQ', 'Contact', 'AgentOS', 'Blog', 'GitHub', 'npm']);
+          expect(names.slice(-10)).toEqual(['Reports', 'Chat', 'Settings', 'How it works', 'Features', 'FAQ', 'Contact', 'AgentOS', 'GitHub', 'npm']);
           expect(names.filter(name => ['FAQ', 'About', 'Contact'].includes(name)))
             .toEqual(viewport.width >= 1440 ? ['FAQ', 'Contact'] : ['About', 'FAQ', 'Contact']);
           expect(await menu.evaluate(el => el.scrollWidth - el.clientWidth), 'the menu does not scroll sideways').toBeLessThanOrEqual(0);

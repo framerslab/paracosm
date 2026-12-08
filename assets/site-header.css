@@ -328,10 +328,11 @@ html.light .sh-moon { display: block; }
    256 px from 600 px: the mark and logotype 136, the two gaps beside the
    keys 24, the GitHub mark and the look switch 44 each with 8 between them.
    So the row holds Run, Watch and Studio in 530 px, and with each key
-   after them 682, 774, 836 and 908 px. The row is the window less 48 px of
-   side padding, and each key after Studio shows from a width that leaves
+   after them 682, 774, 836, 908 and 970 px. The row is the window less 48 px
+   of side padding, and each key after Studio shows from a width that leaves
    26 px or more to spare, for a scrollbar that takes its width from the
    page. Once measured, data-folded controls which keys the row holds. */
+@media (max-width: 1043.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="blog"] { display: none; } }
 @media (max-width: 981.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="about"] { display: none; } }
 @media (max-width: 909.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="docs"] { display: none; } }
 @media (max-width: 847.98px) { .sh-bar:not([data-measured]) .sh-key[data-fold-key="library"] { display: none; } }

@@ -14,6 +14,7 @@ export const FOOT_LINKS = [
   { label: 'Docs', href: '/docs', external: false },
   { label: 'GitHub', href: 'https://github.com/framerslab/paracosm', external: true },
   { label: 'npm', href: 'https://www.npmjs.com/package/paracosm', external: true },
+  { label: 'Blog', href: '/blog', external: false },
   { label: 'About', href: '/about', external: false },
   { label: 'FAQ', href: '/faq', external: false },
   { label: 'Contact', href: '/contact', external: false },
@@ -108,7 +109,7 @@ export async function expectShortFoot(
   // The foot holds none of the links it lost: in-page anchors, the team's address, HTTP API, Cookbook, Wilds.ai and Blog.
   expect(await foot.locator('a[href*="#"]').count(), `no in-page anchor in the foot, ${said}`).toBe(0);
   expect(await foot.locator('a[href^="mailto:"]').count(), `no email address in the foot, ${said}`).toBe(0);
-  for (const gone of ['HTTP API', 'Cookbook', 'Wilds.ai', 'Blog', 'How it works', 'World models', 'Features']) {
+  for (const gone of ['HTTP API', 'Cookbook', 'Wilds.ai', 'How it works', 'World models', 'Features']) {
     await expect(foot.getByRole('link', { name: gone, exact: true }), `${gone} is not in the foot, ${said}`).toHaveCount(0);
   }
   await expect(foot.getByRole('heading'), `the foot has no group headings, ${said}`).toHaveCount(0);

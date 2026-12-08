@@ -464,12 +464,12 @@ const switchLook = (page: Page, look?: Look) => banner(page).getByRole('button',
 });
 const demo = SERVERS.demo + '/sim';
 /** The row's keys before More, in order. */
-const ROW_KEYS = ['Run', 'Watch', 'Studio', 'Visualization', 'Library', 'Docs', 'About'];
+const ROW_KEYS = ['Run', 'Watch', 'Studio', 'Visualization', 'Library', 'Docs', 'About', 'Blog'];
 /**
  * More's four groups' rows, in order: Reports, Chat and Settings; How it
- * works, Features, FAQ and Contact; AgentOS and Blog; GitHub and npm.
+ * works, Features, FAQ and Contact; AgentOS; GitHub and npm.
  */
-const GROUP_ITEMS = ['Reports', 'Chat', 'Settings', 'How it works', 'Features', 'FAQ', 'Contact', 'AgentOS', 'Blog', 'GitHub', 'npm'];
+const GROUP_ITEMS = ['Reports', 'Chat', 'Settings', 'How it works', 'Features', 'FAQ', 'Contact', 'AgentOS', 'GitHub', 'npm'];
 
 /** The words of the keys the row shows, More last. */
 async function rowLabels(page: Page): Promise<string[]> {
@@ -811,7 +811,8 @@ test('feature 2: RUN, by keyboard, saved links and old addresses', async ({ page
   await sectionLink(page, 'Run').click();
   await expect(page).toHaveURL(/[?&]tab=quickstart/);
   await expect(sectionLink(page, 'Run')).toHaveAttribute('aria-current', 'page');
-  await sectionLink(page, 'About').focus();
+  // Blog is the row's last key at 1,440 px, so Tab from it reaches More.
+  await sectionLink(page, 'Blog').focus();
   await page.keyboard.press('Tab');
   await expect(more(page)).toBeFocused();
   await page.keyboard.press('ArrowDown');
