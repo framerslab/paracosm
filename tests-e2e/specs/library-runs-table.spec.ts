@@ -299,6 +299,19 @@ test.describe('the figures row, a visitor with runs', () => {
     const boxes = await cellsOf.evaluateAll(ps => ps.map(p => p.getBoundingClientRect()).map(b => ({ top: Math.round(b.top), height: Math.round(b.height) })));
     expect(new Set(boxes.map(box => box.top)).size).toBe(1);
     for (const box of boxes) expect(box.height).toBeGreaterThanOrEqual(48);
+    // A long list does not squeeze the header: the row ends inside it, and
+    // what follows starts below the row.
+    const edges = await figures(page).evaluate(row => {
+      const header = row.closest('header')!;
+      const next = header.nextElementSibling;
+      return {
+        row: row.getBoundingClientRect().bottom,
+        header: header.getBoundingClientRect().bottom,
+        next: next ? next.getBoundingClientRect().top : Number.POSITIVE_INFINITY,
+      };
+    });
+    expect(edges.header, 'the header holds the figures').toBeGreaterThanOrEqual(edges.row - 1);
+    expect(edges.next, 'nothing starts over the figures').toBeGreaterThanOrEqual(edges.row - 1);
   });
 
   test('feature 7, QA 5: figures of four digits and more are shortened and no cell wraps at 320 px', async ({ page }) => {
