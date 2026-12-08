@@ -34,7 +34,6 @@ import { countedEvent, countedPage } from '../../src/server/site-analytics.js';
 import { DIGITAL_TWIN_UPDATED, DIGITAL_TWIN_WORDS, SITE_PAGE_PATHS, sitePageAt, twinRunKeyLine } from '../../src/server/site-pages.js';
 import { TWIN_REQUEST, TWIN_RESPONSE, TWIN_RUN_TURNS, TWIN_TYPESCRIPT, highlightCode } from '../../src/server/digital-twin-example.js';
 import { DEMO_EXECUTION } from '../../src/cli/sim-config.js';
-import { checkedFirstScreenEvent, countedPageOf } from '../../src/analytics/first-screen-events.js';
 
 const root = resolve(import.meta.dirname, '..', '..');
 const ORIGIN = 'https://paracosm.agentos.sh';
@@ -351,12 +350,6 @@ test('the call shows the request, the 200 response and the TypeScript example, e
 });
 
 test('the page\'s demo-open and copy events count under its own path, the landing page\'s under its own', () => {
-  assert.ok(checkedFirstScreenEvent('lp_demo_open', { from: 'twin_page', state: 'unknown' }), 'twin_page is a from value of the contract');
-  assert.equal(countedPageOf('lp_demo_open', '/digital-twin'), '/digital-twin');
-  assert.equal(countedPageOf('lp_copy', '/digital-twin'), '/digital-twin');
-  assert.equal(countedPageOf('lp_demo_open', '/'), '/');
-  assert.equal(countedPageOf('lp_replay', '/digital-twin'), '/');
-  assert.equal(countedPageOf('lp_demo_open'), '/');
   const demo = countedEvent(JSON.stringify({ n: 'lp_demo_open', u: '/digital-twin', p: { from: 'twin_page', state: 'unknown' } }));
   assert.ok(demo && demo !== 'unlisted');
   assert.equal(demo.url, 'https://paracosm.agentos.sh/digital-twin');

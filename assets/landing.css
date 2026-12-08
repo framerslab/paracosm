@@ -2831,6 +2831,7 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
   margin-top: 24px;
   align-items: stretch;
 }
+.sp-ways :is(.lp-key, .lp-star, .lp-install) { grid-area: auto; }
 .sp-ways .lp-key { width: 100%; }
 .sp-ways .sp-request { min-width: 88px; padding: 0 12px; }
 .sp-ways .sp-install { grid-column: 1 / -1; width: 100%; margin-inline: 0; }
@@ -2838,7 +2839,7 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
    Copied with its tick. Copy is 88 px wide on a phone from 360 px; under
    360 px the field takes the home page's 308 px from the gutter, as the
    home page's does, and Copy its 54 px. */
-.sp-ways .lp-install-line { flex: 1 1 auto; min-width: 0; overflow-x: auto; }
+.sp-ways .lp-install-line { flex: 1 1 auto; min-width: 0; overflow-x: auto; font: 400 var(--lp-read)/1.4 var(--mono); }
 .sp-ways .lp-copy { flex: 0 0 auto; min-width: 54px; padding: 0 6px; }
 @media (min-width: 360px) and (max-width: 767.98px) { .sp-ways .lp-copy { min-width: 88px; } }
 @media (max-width: 359.98px) {
