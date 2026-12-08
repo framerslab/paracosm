@@ -55,7 +55,7 @@ test.describe('Library replay @library', () => {
   test.use({ baseURL: LIBRARY });
 
   test('the Replay match figure follows each replay the page runs', async ({ page, request }) => {
-    await page.goto('/sim?tab=library');
+    await page.goto('/sim?tab=library&view=gallery');
     await expect(card(page, 'Changed run')).toBeVisible();
     await expect(replayMatch(page)).toContainText(await serverReplayMatch(request));
 
@@ -70,7 +70,7 @@ test.describe('Library replay @library', () => {
   });
 
   test('a replay that diverges shows the whole place and both values the server names', async ({ page }) => {
-    await page.goto('/sim?tab=library');
+    await page.goto('/sim?tab=library&view=gallery');
     await openAndReplay(page, 'Changed run');
     // The server names the second between-turn step's morale, recorded value
     // first: "/scenarioExtensions/kernelSnapshotsAfterProgression/1/state/metrics/morale (0.123456789 vs ...)".
@@ -78,14 +78,14 @@ test.describe('Library replay @library', () => {
   });
 
   test('a run replay cannot verify shows the whole reason and what to do', async ({ page }) => {
-    await page.goto('/sim?tab=library');
+    await page.goto('/sim?tab=library&view=gallery');
     await openAndReplay(page, 'Older run');
     await expect(drawer(page)).toContainText('Replay cannot verify this run: it holds no snapshot of the state right after each between-turn step');
     await expect(drawer(page)).toContainText('run the simulation again to get a run replay can verify.');
   });
 
   test('the Replay match figure follows a replay the server counted after the drawer was closed', async ({ page, request }) => {
-    await page.goto('/sim?tab=library');
+    await page.goto('/sim?tab=library&view=gallery');
     await expect(card(page, 'Recorded run')).toBeVisible();
     const before = await serverReplays(request);
     await expect(replayMatch(page)).toContainText(before.figure);
@@ -109,7 +109,7 @@ test.describe('Library replay @library', () => {
   });
 
   test('a new filter set shows none of the last set\'s figures while its own load', async ({ page }) => {
-    await page.goto('/sim?tab=library');
+    await page.goto('/sim?tab=library&view=gallery');
     await expect(replayMatch(page)).toBeVisible();
 
     // Hold the server's answer for the new filter set.

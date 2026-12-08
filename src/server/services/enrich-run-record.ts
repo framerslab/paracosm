@@ -64,5 +64,12 @@ export function enrichRunRecordFromArtifact(base: RunRecord, artifact: RunArtifa
   const summary = extractSummaryTrajectory(artifact, 8);
   if (summary.length > 0) enriched.summaryTrajectory = summary;
 
+  // One trajectory point a completed turn (build-artifact.ts), so the
+  // count of points is the turns this leader completed.
+  const trajectory = artifact.trajectory;
+  const turns = Math.max(trajectory?.points?.length ?? 0, trajectory?.timepoints?.length ?? 0);
+  if (trajectory) enriched.turns = turns;
+  enriched.endState = artifact.providerError ? 'failed' : artifact.aborted ? 'stopped' : 'completed';
+
   return enriched;
 }

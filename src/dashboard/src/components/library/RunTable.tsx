@@ -1,58 +1,148 @@
+/**
+ * The Library's table: one row a run, in six columns (Scenario, Leaders,
+ * Turns, Date, Cost, Outcome). Under 600 px of the tab's width, and beside
+ * an open run, each run is a row of three lines with no column header: the
+ * scenario with its day, the leaders, then turns, cost and outcome.
+ *
+ * A row is one target: pressing it, or Enter, opens the run; the arrow keys
+ * move from row to row. While the first rows load, the table's header
+ * stands over six rows drawn as outlines at their final height.
+ *
+ * @module paracosm/dashboard/library/RunTable
+ */
 import * as React from 'react';
 import styles from './RunTable.module.scss';
 import { PlaceholderFrame, PlaceholderLine, useLoadingPhase, useReveal } from '../shared/Loading.js';
-import type { RunRecord } from '../../../../server/services/run-record.js';
+import { AiWritten } from '../shared/AiWritten.js';
+import { Trajectory } from './Trajectory.js';
+import { costWords, dateWords, leadersWords, outcomeWords, rowName, turnsWords, type LibraryRow } from './libraryRows.js';
 
 export interface RunTableProps {
-  runs: RunRecord[];
-  onOpen: (runId: string) => void;
-  onReplay: (runId: string) => void;
+  rows: LibraryRow[];
+  /** Opens a run: its panel or its detail. */
+  onOpen: (row: LibraryRow) => void;
+  /** The key of the open run: its row carries the accent rule and `aria-current`. */
+  openKey?: string | null;
   /** True while the runs are being read. */
   loading?: boolean;
   /** The Library's read identity (Retry count and filters): a new value starts the placeholder's wait again. */
   restart?: string | number;
+  /** The table's caption, with the count the server gave: "Your runs, 16". */
+  caption: string;
+  /** Three-line rows whatever the width: a run is open beside the list. */
+  compact?: boolean;
+  /** The region's name. */
+  label?: string;
 }
 
-/** The table's column heads, shared by the table and its placeholder. */
-function TableHead(): JSX.Element {
+/** The six columns, in their order. */
+const COLUMNS = ['Scenario', 'Leaders', 'Turns', 'Date', 'Cost', 'Outcome'] as const;
+
+function TableHead() {
   return (
     <thead>
       <tr>
-        <th>Scenario</th>
-        <th>Mode</th>
-        <th>Leader</th>
-        <th>Cost</th>
-        <th>Time</th>
-        <th>Started</th>
-        <th aria-label="Actions"></th>
+        {COLUMNS.map(column => <th key={column} scope="col" className={styles[`col${column}`]}>{column}</th>)}
       </tr>
     </thead>
   );
 }
 
-/** Each placeholder row's data cells, one per column before the keys: the label and the bar's width. */
-const PLACEHOLDER_CELLS: Array<[label: string, width: string]> = [
-  ['Scenario', '9rem'], ['Mode', '6rem'], ['Leader', '7rem'], ['Cost', '3rem'], ['Time', '2.5rem'], ['Started', '9rem'],
+/** Moves focus to the row before or after `from`. */
+function focusSibling(from: HTMLElement, step: 1 | -1): void {
+  const rows = Array.from(from.closest('tbody')?.querySelectorAll<HTMLElement>('tr[data-run-card]') ?? []);
+  const next = rows[rows.indexOf(from) + step];
+  next?.focus();
+}
+
+function LeadersCell({ row }: { row: LibraryRow }) {
+  if (row.leaderCount >= 3 || row.leaders.length === 0) return <>{leadersWords(row)}</>;
+  return (
+    <>
+      {row.leaders.map((leader, index) => (
+        <React.Fragment key={`${leader.name}-${index}`}>
+          {index > 0 && ', '}
+          <AiWritten authored={leader.aiName}>{leader.name}</AiWritten>
+        </React.Fragment>
+      ))}
+    </>
+  );
+}
+
+function Row({ row, open, onOpen }: { row: LibraryRow; open: boolean; onOpen: (row: LibraryRow) => void }) {
+  const date = dateWords(row.createdAt);
+  const turns = turnsWords(row.turns);
+  return (
+    <tr
+      className={styles.row}
+      tabIndex={0}
+      data-run-card
+      data-run-id={row.openId}
+      data-run-key={row.key}
+      data-kind={row.kind}
+      aria-label={rowName(row)}
+      aria-current={open ? 'true' : undefined}
+      onClick={() => onOpen(row)}
+      onKeyDown={event => {
+        // The row acts on these keys itself; the Library's own keys (its
+        // window listener) do not act on them a second time.
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          event.stopPropagation();
+          onOpen(row);
+        } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          event.stopPropagation();
+          focusSibling(event.currentTarget, event.key === 'ArrowDown' ? 1 : -1);
+        }
+      }}
+    >
+      <td className={styles.scenario}>
+        <span className={styles.scenarioName}>{row.scenario}</span>
+        {row.kind === 'example' && <span className={styles.second}>Example run</span>}
+      </td>
+      <td className={styles.leaders}><span className={styles.cut}><LeadersCell row={row} /></span></td>
+      <td className={styles.turns}>
+        <span className={styles.figure}>{turns.figure}</span>
+        {row.turns !== undefined && <span className={styles.unit}>{` ${row.turns === 1 ? 'turn' : 'turns'}`}</span>}
+      </td>
+      <td className={styles.date}>
+        <time dateTime={Number.isFinite(row.createdAt) ? new Date(row.createdAt).toISOString() : undefined}>
+          <span>{date.day}</span>
+          <span className={styles.year}>{` ${date.year}`}</span>
+          <span className={styles.time}>{` ${date.time}`}</span>
+        </time>
+      </td>
+      <td className={styles.cost}>{costWords(row.costUSD)}</td>
+      <td className={styles.outcome}>
+        <span className={styles.outcomeWords}>{outcomeWords(row.outcome)}</span>
+        <Trajectory points={row.trajectory} />
+      </td>
+    </tr>
+  );
+}
+
+/** Each placeholder row's cells: the column and the bar's width. */
+const PLACEHOLDER_CELLS: Array<[column: typeof COLUMNS[number], width: string]> = [
+  ['Scenario', '8rem'], ['Leaders', '10rem'], ['Turns', '1.5rem'], ['Date', '7rem'], ['Cost', '3rem'], ['Outcome', '9rem'],
 ];
 
 export function RunTable(props: RunTableProps): JSX.Element {
-  const { runs, onOpen, onReplay, loading = false, restart = 0 } = props;
-  const waiting = loading && runs.length === 0;
+  const { rows, onOpen, openKey = null, loading = false, restart = 0, caption, compact = false, label = 'Runs table' } = props;
+  const waiting = loading && rows.length === 0;
   const phase = useLoadingPhase(waiting, { key: 'tab:LibraryTab', reveal: 'library-runs', stallMs: 0, restart });
   const reveal = useReveal('library-runs', !waiting);
   if (waiting) {
     return (
-      <PlaceholderFrame phase={phase} className={styles.wrapper} data-testid="library-table-placeholder">
+      <PlaceholderFrame phase={phase} className={styles.wrapper} data-compact={compact ? 'true' : undefined} data-testid="library-table-placeholder">
         <table className={styles.table}>
           <TableHead />
           <tbody>
-            {Array.from({ length: 8 }, (_, row) => (
-              <tr key={row} className={styles.placeholderRow} data-placeholder-box={`run-row-${row + 1}`}>
-                {PLACEHOLDER_CELLS.map(([label, width]) => <td key={label} data-label={label}><PlaceholderLine width={width} /></td>)}
-                <td data-label="Actions" className={styles.actionsCell}>
-                  <span className={styles.placeholderKey}><PlaceholderLine width="2.25rem" /></span>
-                  <span className={styles.placeholderKey}><PlaceholderLine width="3rem" /></span>
-                </td>
+            {Array.from({ length: 6 }, (_, index) => (
+              <tr key={index} className={`${styles.row} ${styles.placeholderRow}`} data-placeholder-box={`run-row-${index + 1}`}>
+                {PLACEHOLDER_CELLS.map(([column, width]) => (
+                  <td key={column} className={styles[column.toLowerCase()]}><PlaceholderLine width={width} /></td>
+                ))}
               </tr>
             ))}
           </tbody>
@@ -61,38 +151,13 @@ export function RunTable(props: RunTableProps): JSX.Element {
     );
   }
   return (
-    <div className={[styles.wrapper, reveal].filter(Boolean).join(' ')} role="region" aria-label="Runs table" tabIndex={0}>
+    <div className={[styles.wrapper, reveal].filter(Boolean).join(' ')} data-compact={compact ? 'true' : undefined}
+      role="region" aria-label={label} tabIndex={0}>
       <table className={styles.table}>
+        <caption className={styles.caption}>{caption}</caption>
         <TableHead />
         <tbody>
-          {runs.map(r => (
-            <tr
-              key={r.runId}
-              onClick={() => onOpen(r.runId)}
-              tabIndex={0}
-              data-run-card
-              data-run-id={r.runId}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  onOpen(r.runId);
-                }
-              }}
-            >
-              <td data-label="Scenario">{r.scenarioId}</td>
-              <td data-label="Mode">
-                <span data-mode={r.mode ?? 'unknown'} className={styles.modeCell}>{r.mode ?? '-'}</span>
-              </td>
-              <td data-label="Leader">{r.actorName ?? '-'}</td>
-              <td data-label="Cost">{r.costUSD != null ? `$${r.costUSD.toFixed(2)}` : '-'}</td>
-              <td data-label="Time">{r.durationMs != null ? `${(r.durationMs / 1000).toFixed(0)}s` : '-'}</td>
-              <td data-label="Started">{r.createdAt.slice(0, 19).replace('T', ' ')}</td>
-              <td data-label="Actions" className={styles.actionsCell}>
-                <button onClick={(e) => { e.stopPropagation(); onOpen(r.runId); }}>Open</button>
-                <button onClick={(e) => { e.stopPropagation(); onReplay(r.runId); }} aria-label="Replay">Replay</button>
-              </td>
-            </tr>
-          ))}
+          {rows.map(row => <Row key={row.key} row={row} open={row.key === openKey} onOpen={onOpen} />)}
         </tbody>
       </table>
     </div>

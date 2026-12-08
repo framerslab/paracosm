@@ -1,0 +1,274 @@
+/**
+ * Library (/sim?tab=library), the design round of 2026-12-06
+ * (docs/design/library-redesign-2026-12-06/FEATURES.md), features 1 and 2:
+ * the runs table as the default view, one row a run in six columns, and a
+ * first visit that lists the server's example runs as rows of the same
+ * table, the first of them open beside them from desktop width.
+ *
+ * Three servers of tests-e2e/support/library-runs-server.ts: a visitor with
+ * sixteen runs (3492), a first visit with one pinned example run (3493),
+ * and a first visit on a server that stores no example (3494).
+ */
+import { test, expect, type Page } from '@playwright/test';
+import { failures, measureText } from '../support/readability.js';
+
+test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stored runs live on local servers of their own.');
+
+const RUNS = 'http://127.0.0.1:3492';
+const EXAMPLES = 'http://127.0.0.1:3493';
+const EMPTY = 'http://127.0.0.1:3494';
+const WIDE = { width: 1440, height: 900 };
+const PHONE = { width: 390, height: 844 };
+
+type Look = 'light' | 'dark';
+
+async function open(page: Page, server: string, size: { width: number; height: number }, look: Look, query = ''): Promise<void> {
+  await page.addInitScript((t) => { window.localStorage.setItem('paracosm-theme', t); }, look);
+  // A browser in London, whose days the fixture's dates are written in.
+  await page.setViewportSize(size);
+  await page.goto(`${server}/sim?tab=library${query}`);
+}
+
+const panel = (page: Page) => page.locator('#tabpanel-library');
+const runsTable = (page: Page) => panel(page).getByRole('region', { name: 'Runs table' });
+const exampleTable = (page: Page) => panel(page).getByRole('region', { name: 'Example runs' });
+const rows = (page: Page) => panel(page).locator('tbody tr[data-run-card]');
+
+/** A row's cells' words, in their order. */
+async function cells(page: Page, index: number): Promise<string[]> {
+  return rows(page).nth(index).locator('td').evaluateAll(tds => tds.map(td => (td as HTMLElement).innerText.replace(/\s+/g, ' ').trim()));
+}
+
+test.use({ timezoneId: 'Europe/London', locale: 'en-GB' });
+
+test.describe('the runs table, a visitor with runs', () => {
+  test('feature 1, QA 1: the table is the default view and its first row is the newest run, in six columns', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light');
+    await expect(runsTable(page)).toBeVisible();
+    await expect(runsTable(page).getByRole('columnheader')).toHaveText(['Scenario', 'Leaders', 'Turns', 'Date', 'Cost', 'Outcome']);
+    expect(await cells(page, 0)).toEqual(['Mars Genesis', 'Aria Chen, Dietrich Voss', '6', '8 Dec 2026 09:14', '$0.34', 'Verdict: Dietrich Voss']);
+    await expect(rows(page).first()).toHaveAccessibleName('Mars Genesis, Aria Chen and Dietrich Voss, 6 turns, 8 December 2026, $0.34, Verdict: Dietrich Voss');
+    await expect(page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Table' })).toHaveAttribute('aria-pressed', 'true');
+    expect(new URL(page.url()).searchParams.get('view')).toBeNull();
+    await expect(runsTable(page).locator('caption')).toHaveText('Your runs, 16');
+    await page.screenshot({ path: 'test-pictures/library-runs-table/runs-1440-light.png' });
+  });
+
+  test('feature 1, QA 2: at 390 px each run is three lines with no column header', async ({ page }) => {
+    await open(page, RUNS, PHONE, 'dark');
+    const first = rows(page).first();
+    await expect(first).toBeVisible();
+    await expect(runsTable(page).getByRole('columnheader').first()).not.toBeInViewport();
+    const box = (await first.boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(88);
+    // Line 1: the scenario and the day; line 2: the leaders; line 3: turns, cost and outcome.
+    const tops = await first.locator('td').evaluateAll(tds => tds.map(td => Math.round(td.getBoundingClientRect().top)));
+    const [scenario, leaders, turns, date, cost, outcome] = tops;
+    expect(date).toBe(scenario);
+    expect(leaders).toBeGreaterThan(scenario);
+    expect(turns).toBeGreaterThan(leaders);
+    expect([cost, outcome]).toEqual([turns, turns]);
+    await expect(first.locator('td').nth(0)).toHaveText('Mars Genesis', { useInnerText: true });
+    await expect(first.locator('td').nth(3)).toHaveText('8 Dec', { useInnerText: true });
+    await expect(first.locator('td').nth(2)).toHaveText('6 turns', { useInnerText: true });
+    await page.screenshot({ path: 'test-pictures/library-runs-table/runs-390-dark.png' });
+  });
+
+  test('feature 1, QA 3: a run of two leaders is one row', async ({ page, request }) => {
+    await open(page, RUNS, WIDE, 'light');
+    await expect(rows(page)).toHaveCount(16);
+    const records = await (await request.get(`${RUNS}/api/v1/runs?limit=500`)).json() as { total: number };
+    expect(records.total).toBeGreaterThan(16);
+  });
+
+  test('feature 1, QA 4: a run of 300 leaders reads "300 leaders" and its first ranking on one line', async ({ page }) => {
+    await page.route(url => url.pathname === '/api/v1/runs' && url.searchParams.get('group') === 'run', async route => {
+      const answer = await (await route.fetch()).json() as { runs: Array<Record<string, unknown>> };
+      answer.runs[0] = {
+        ...answer.runs[0], runKey: 'cohort-300', leaderCount: 300, runIds: ['cohort-300-1'],
+        leaders: [{ runId: 'cohort-300-1', name: 'Dietrich Voss' }, { runId: 'cohort-300-2', name: 'Leader 2' }],
+        outcome: { kind: 'ranked', name: 'Dietrich Voss' },
+      };
+      await route.fulfill({ json: answer });
+    });
+    for (const size of [WIDE, PHONE]) {
+      await open(page, RUNS, size, 'dark');
+      const first = rows(page).first();
+      await expect(first.locator('td').nth(1)).toHaveText('300 leaders');
+      await expect(first.locator('td').nth(5)).toContainText('Ranked first: Dietrich Voss');
+      const words = first.locator('td').nth(5).locator('span').first();
+      const lines = await words.evaluate(el => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
+      expect(lines).toBe(1);
+    }
+  });
+
+  test('feature 1, QA 5: runs that fail to load say so, with Retry', async ({ page }) => {
+    let failing = true;
+    await page.route(url => url.pathname === '/api/v1/runs', async route => {
+      if (failing) await route.fulfill({ status: 500, body: '{}' });
+      else await route.fallback();
+    });
+    await open(page, RUNS, WIDE, 'light');
+    const problem = panel(page).locator('[data-load-problem]').filter({ hasText: 'Your runs did not load.' });
+    await expect(problem).toBeVisible();
+    failing = false;
+    await problem.getByRole('button', { name: 'Retry', exact: true }).click();
+    await expect(rows(page)).toHaveCount(16);
+  });
+
+  for (const look of ['light', 'dark'] as const) {
+    for (const size of [WIDE, PHONE]) {
+      test(`feature 1, QA 6: every text of the table is 15 px or more at its contrast, ${size.width} px, ${look}`, async ({ page }) => {
+        await open(page, RUNS, size, look);
+        await expect(rows(page).first()).toBeVisible();
+        const measured = await measureText(page, runsTable(page));
+        expect(measured.length).toBeGreaterThan(20);
+        expect(failures(measured), JSON.stringify(failures(measured).slice(0, 5))).toEqual([]);
+      });
+    }
+  }
+
+  test('feature 1, QA 7: no sideways scroll from 320 to 768 px, and three lines with nothing cut', async ({ page }) => {
+    for (const width of [320, 360, 390, 430, 480, 768]) {
+      await open(page, RUNS, { width, height: 900 }, 'light');
+      await expect(rows(page).first()).toBeVisible();
+      const overflow = await panel(page).evaluate(el => {
+        const table = el.querySelector('table')!;
+        return Math.max(table.scrollWidth - table.clientWidth, document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      });
+      expect(overflow, `${width} px`).toBeLessThanOrEqual(0);
+      if (width < 600) {
+        // The third line (turns, cost, outcome) is never cut.
+        const cut = await rows(page).first().locator('td').nth(5).evaluate(el => el.scrollWidth > el.clientWidth + 1);
+        expect(cut, `${width} px`).toBe(false);
+      }
+    }
+  });
+
+  test('feature 1, QA 8: without group the route answers leader records; with group=run one row a run', async ({ request }) => {
+    const leaders = await (await request.get(`${RUNS}/api/v1/runs?limit=500`)).json() as { runs: Array<{ runId: string; bundleId?: string }>; total: number };
+    const pair = leaders.runs.filter(run => run.bundleId === 'fixture-run-1');
+    expect(pair.map(run => run.runId).sort()).toEqual(['fixture-run-1-leader-1', 'fixture-run-1-leader-2']);
+    const grouped = await (await request.get(`${RUNS}/api/v1/runs?group=run&limit=500`)).json() as { runs: Array<{ runKey: string; runIds: string[] }>; total: number };
+    expect(grouped.total).toBe(16);
+    expect(grouped.runs.find(run => run.runKey === 'fixture-run-1')?.runIds).toEqual(['fixture-run-1-leader-1', 'fixture-run-1-leader-2']);
+  });
+
+  test('feature 1, QA 9: a run stopped at turn 3 draws a line of 3 points; a failed run draws none', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'dark');
+    const stopped = rows(page).filter({ hasText: 'Stopped at turn 3' });
+    await expect(stopped.getByRole('img')).toHaveAccessibleName(/^Trajectory, 3 points, from 0\.42 to 0\.37$/);
+    const failed = rows(page).filter({ hasText: 'Failed at turn 1' });
+    await expect(failed).toHaveCount(1);
+    await expect(failed.getByRole('img')).toHaveCount(0);
+  });
+});
+
+test.describe('example runs on a first visit', () => {
+  test('feature 2, QA 1 and 2: the sentence, the example row, and the first example open with its two colonies', async ({ page }) => {
+    for (const look of ['light', 'dark'] as const) {
+      await open(page, EXAMPLES, WIDE, look);
+      await expect(panel(page).getByRole('heading', { name: 'Library', level: 2 })).toBeVisible();
+      await expect(panel(page).getByText('Runs you start on the Run tab are kept here. Open one of these to see what a finished run looks like.')).toBeVisible();
+      const row = exampleTable(page).locator('tbody tr').first();
+      const words = await cells(page, 0);
+      expect(words[0]).toBe('Mars Genesis Example run');
+      // The example is open beside the list, so its row is the three-line row.
+      expect(words.slice(1)).toEqual(['Aria Chen, Dietrich Voss', '6 turns', expect.stringMatching(/^\d{1,2} [A-Z][a-z]{2}$/), '$0.35', 'Verdict: Dietrich Voss']);
+      await expect(row).toHaveAttribute('aria-current', 'true');
+      // No figure, search, filter or view switch on a first visit, and nothing at zero.
+      await expect(panel(page).getByRole('group', { name: 'View' })).toHaveCount(0);
+      await expect(panel(page).getByRole('textbox', { name: 'Search runs' })).toHaveCount(0);
+      await expect(panel(page).getByTestId('library-stats')).toHaveCount(0);
+      for (const zero of ['$0.00', 'n/a']) await expect(panel(page).getByText(zero, { exact: true })).toHaveCount(0);
+
+      const run = panel(page).getByRole('region', { name: 'B Engineers Mars into Prosperity' });
+      await expect(run).toBeVisible();
+      await expect(run.getByRole('link', { name: 'Watch', exact: true })).toBeVisible();
+      await expect(run.getByRole('link', { name: 'Reports', exact: true })).toBeVisible();
+      await expect(run.getByTestId('watch-grid-panel')).toHaveCount(2);
+      await expect(run.getByRole('listitem')).toHaveText([/^Aria Chen’s colony at turn 6: \d+ of \d+ alive$/, /^Dietrich Voss’s colony at turn 6: \d+ of \d+ alive$/]);
+      // The table starts within the first 30 per cent of the tab's height.
+      const tab = (await panel(page).boundingBox())!;
+      const first = (await row.boundingBox())!;
+      expect(first.y - tab.y).toBeLessThanOrEqual(tab.height * 0.3);
+      await page.screenshot({ path: `test-pictures/library-runs-table/first-visit-1440-${look}.png` });
+    }
+  });
+
+  test('feature 2, QA 3: at 390 px nothing is open; pressing the row opens the run full width, and Runs goes back', async ({ page }) => {
+    await open(page, EXAMPLES, PHONE, 'light');
+    await expect(exampleTable(page)).toBeVisible();
+    await expect(panel(page).getByTestId('library-run-panel')).toHaveCount(0);
+    await page.screenshot({ path: 'test-pictures/library-runs-table/first-visit-390-light.png' });
+    await rows(page).first().click();
+    const run = panel(page).getByTestId('library-run-panel');
+    await expect(run).toBeVisible();
+    await expect(exampleTable(page)).toHaveCount(0);
+    expect(new URL(page.url()).searchParams.get('runId')).toMatch(/^example:/);
+    await run.getByRole('button', { name: 'Runs' }).click();
+    await expect(exampleTable(page)).toBeVisible();
+    await expect(rows(page).first()).toBeFocused();
+  });
+
+  test('feature 2, QA 4: Watch plays the example on the Watch tab with no key asked for', async ({ page }) => {
+    await open(page, EXAMPLES, WIDE, 'light');
+    const run = panel(page).getByTestId('library-run-panel');
+    await run.getByRole('link', { name: 'Watch', exact: true }).click();
+    await expect(page).toHaveURL(/[?&]tab=sim/);
+    expect(new URL(page.url()).searchParams.get('replay')).toBeTruthy();
+    await expect(page.locator('#tabpanel-sim [data-testid="watch-grid-panel"]').first()).toBeVisible({ timeout: 20_000 });
+  });
+
+  test('feature 2, QA 5: the Run tab link opens the Run tab', async ({ page }) => {
+    await open(page, EXAMPLES, PHONE, 'dark');
+    await panel(page).getByRole('link', { name: 'Run tab', exact: true }).click();
+    await expect(page).toHaveURL(/[?&]tab=quickstart/);
+  });
+
+  test('feature 2, QA 7: an example has no Replay, Export or Delete, and Close leaves the list alone', async ({ page }) => {
+    await open(page, EXAMPLES, WIDE, 'light');
+    const run = panel(page).getByTestId('library-run-panel');
+    await expect(run).toBeVisible();
+    for (const name of ['Replay', 'Export', 'Delete']) await expect(run.getByRole('button', { name, exact: true })).toHaveCount(0);
+    await run.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(run).toHaveCount(0);
+    await expect(rows(page).first()).toBeFocused();
+    // Escape closes it too.
+    await rows(page).first().press('Enter');
+    await expect(run).toBeVisible();
+    await run.getByRole('heading', { level: 3 }).press('Escape');
+    await expect(run).toHaveCount(0);
+  });
+
+  test('feature 2, QA 8: a server that stores no example says so, with the link, and nothing open', async ({ page }) => {
+    for (const size of [WIDE, PHONE]) {
+      await open(page, EMPTY, size, 'dark');
+      await expect(panel(page).getByText('No example run is stored on this server.')).toBeVisible();
+      await expect(panel(page).getByText('Runs you start on the Run tab are kept here.', { exact: true })).toBeVisible();
+      await expect(panel(page).getByRole('link', { name: 'Run tab' })).toBeVisible();
+      await expect(panel(page).getByRole('columnheader')).toHaveCount(0);
+      await expect(panel(page).getByTestId('library-run-panel')).toHaveCount(0);
+      await page.screenshot({ path: `test-pictures/library-runs-table/no-example-${size.width}-dark.png` });
+    }
+  });
+});
+
+test.describe('pictures for review', () => {
+  for (const look of ['light', 'dark'] as const) {
+    for (const size of [WIDE, PHONE]) {
+      test(`the table and the first visit, ${size.width} px, ${look}`, async ({ page }) => {
+        await open(page, RUNS, size, look);
+        await expect(rows(page).first()).toBeVisible();
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        await page.screenshot({ path: `test-pictures/library-runs-table/after-runs-${size.width}-${look}.png` });
+        await open(page, EXAMPLES, size, look);
+        await expect(rows(page).first()).toBeVisible();
+        if (size === WIDE) await expect(panel(page).getByTestId('watch-grid-panel')).toHaveCount(2);
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        await page.waitForTimeout(500);
+        await page.screenshot({ path: `test-pictures/library-runs-table/after-first-visit-${size.width}-${look}.png` });
+      });
+    }
+  }
+});

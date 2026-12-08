@@ -234,6 +234,14 @@ The list's "Short today", as steps. Steps 1 to 9 build to the list and do not wa
 9. Feature 10, then feature 8: two runs side by side, either of them an example, and the leaders' comparison in the panel's place; the gallery on the shared order and pager. The five events and the docs page land with the step that adds each control.
 10. The picture round, when an engine is back: draw, measure and judge rounds 1 to 3; record the pick here. Then the look's components on the built page, read cold from CI's captures at 390 and 1,440 px in both looks beside the live screen.
 
+## Build notes: where the code changed the list
+
+Lines added while steps 1 to 9 were built, each where the code showed the list wrong.
+
+- **Example runs are the pinned sessions and the home page's stored run.** The list reads an example as a session an admin pinned. On the hosted demo the home page's run (session 694fff92) is in the session store unpinned (its GET /sessions/:id answers no `pinned`), so a pinned-only list showed a first visit nothing. `GET /sessions/examples` lists every pinned session and the session the build's replay digest names (`dist/landing-replay.json`, the one the home page already links to) while the store holds it. Its turns, cost and verdict are read from its saved frames, since its record holds no turn count and no cost.
+- **A failed load's key reads Retry.** The list writes "Try again" beside "Your runs did not load." and "The example runs did not load."; the dashboard's one loading rule (`src/dashboard/src/components/shared/Loading.tsx`, merged in #515) gives every failed load a Retry key, and the Library keeps it so the product says one thing.
+- **The open example's figures stand under its grids.** The living grids are the Watch tab's own (`WatchGridPanels`, its report layout); the words "Aria Chen's colony at turn 6: 37 of 53 alive" are a list under them.
+
 ## Hand-off
 
 - **To the build:** `FEATURES.md` at this commit, the features of "Short today" in the order above, each with its controls, states, words, layouts, accessibility lines and integration as written. A test that walks each feature's QA steps comes first. The pictures, when they exist, pick a direction; they are never the specification of a component.

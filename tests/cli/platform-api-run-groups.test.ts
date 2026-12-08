@@ -1,0 +1,258 @@
+/**
+ * GET /api/v1/runs and its totals with `group=run`: one row a run (its run
+ * key, the `bundleId` of two leaders and more, the `runId` of one), sorted
+ * by any of the Library's six columns, narrowed to a range of instants, a
+ * search and a scenario, and paged; without `group`, one row a leader
+ * record as docs/HTTP_API.md documents. Also the example runs a server
+ * lists to a visitor with none of their own, summed up from saved sessions.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { handlePlatformApiRoute } from '../../src/server/routes/platform-api.js';
+import { createSqliteRunHistoryStore } from '../../src/server/stores/sqlite-run-history.js';
+import type { RunRecord } from '../../src/server/services/run-record.js';
+import type { RunGroupRow } from '../../src/server/services/run-groups.js';
+import { createExampleRunsReader, summariseExampleRun } from '../../src/server/services/example-runs.js';
+import { openSessionStore, type TimestampedEvent } from '../../src/server/stores/session.js';
+
+function record(overrides: Partial<RunRecord>): RunRecord {
+  return {
+    runId: `run_${Math.random().toString(36).slice(2, 10)}`,
+    createdAt: '2026-12-08T09:14:00.000Z',
+    scenarioId: 'mars-genesis',
+    scenarioVersion: '0.9.0',
+    actorConfigHash: 'leaders:abc',
+    economicsProfile: 'balanced',
+    sourceMode: 'local_demo',
+    createdBy: 'anonymous',
+    ...overrides,
+  };
+}
+
+interface Answer { statusCode: number; json: Record<string, unknown> }
+
+async function get(store: ReturnType<typeof createSqliteRunHistoryStore>, url: string): Promise<Answer> {
+  const captured = { statusCode: 0, body: '' };
+  const res = {
+    writeHead(code: number) { captured.statusCode = code; },
+    end(payload?: string) { captured.body = payload ?? ''; },
+  } as unknown as ServerResponse;
+  const handled = await handlePlatformApiRoute({ url, method: 'GET' } as IncomingMessage, res, {
+    runHistoryStore: store,
+    corsHeaders: {},
+    paracosmRoutesEnabled: true,
+    scenarioLookup: () => undefined,
+  });
+  assert.equal(handled, true);
+  return { statusCode: captured.statusCode, json: JSON.parse(captured.body) as Record<string, unknown> };
+}
+
+/** A pair run: two leader records under one bundle, as /setup writes them. */
+async function pair(store: ReturnType<typeof createSqliteRunHistoryStore>, key: string, at: string, more: {
+  scenarioId?: string; costs?: [number, number]; turns?: number; durations?: [number, number]; winner?: string;
+  endState?: RunRecord['endState']; names?: [string, string]; trajectory?: number[];
+} = {}): Promise<void> {
+  const names = more.names ?? ['Aria Chen', 'Dietrich Voss'];
+  for (const [index, name] of names.entries()) {
+    await store.insertRun(record({
+      runId: `${key}-${index}`,
+      createdAt: new Date(Date.parse(at) + index * 1000).toISOString(),
+      scenarioId: more.scenarioId ?? 'mars-genesis',
+      bundleId: key,
+      runKey: `launch-${key}`,
+      actorName: name,
+      actorArchetype: index === 0 ? 'The Visionary' : 'The Engineer',
+      costUSD: more.costs?.[index],
+      durationMs: more.durations?.[index],
+      turns: more.turns ?? 6,
+      endState: more.endState ?? 'completed',
+      summaryTrajectory: more.trajectory,
+    }));
+  }
+  if (more.winner !== undefined) await store.recordWinner!(`launch-${key}`, more.winner);
+}
+
+test('without group a pair run is two leader rows; with group=run it is one row naming both', async () => {
+  const store = createSqliteRunHistoryStore({ dbPath: ':memory:' });
+  await pair(store, 'b-1', '2026-12-08T09:14:00.000Z', { costs: [0.16, 0.18], winner: 'Dietrich Voss' });
+
+  const leaders = await get(store, '/api/v1/runs');
+  assert.equal(leaders.statusCode, 200);
+  const leaderRows = leaders.json.runs as RunRecord[];
+  assert.equal(leaderRows.length, 2);
+  assert.deepEqual(leaderRows.map(row => row.runId).sort(), ['b-1-0', 'b-1-1']);
+  assert.equal(leaders.json.total, 2);
+
+  const runs = await get(store, '/api/v1/runs?group=run');
+  const rows = runs.json.runs as RunGroupRow[];
+  assert.equal(runs.json.total, 1);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].runKey, 'b-1');
+  assert.deepEqual(rows[0].runIds, ['b-1-0', 'b-1-1']);
+  assert.equal(rows[0].leaderCount, 2);
+  assert.deepEqual(rows[0].leaders.map(leader => leader.name), ['Aria Chen', 'Dietrich Voss']);
+  assert.equal(rows[0].turns, 6);
+  assert.ok(Math.abs((rows[0].costUSD ?? 0) - 0.34) < 1e-9);
+  assert.deepEqual(rows[0].outcome, { kind: 'verdict', name: 'Dietrich Voss' });
+  assert.equal(rows[0].launchKey, 'launch-b-1');
+  assert.equal(runs.json.sortBy, 'date');
+  assert.equal(runs.json.sortOrder, 'desc');
+});
+
+test('a run of one leader is named by its runId, and a run of three by its count and first ranking', async () => {
+  const store = createSqliteRunHistoryStore({ dbPath: ':memory:' });
+  await store.insertRun(record({ runId: 'solo', createdAt: '2026-12-01T10:00:00.000Z', actorName: 'Aria Chen', turns: 6, endState: 'completed' }));
+  for (let index = 0; index < 3; index++) {
+    await store.insertRun(record({
+      runId: `cohort-${index}`, bundleId: 'cohort', runKey: 'launch-cohort', actorName: `Leader ${index}`,
+      createdAt: `2026-12-02T10:00:0${index}.000Z`, turns: 8, endState: 'completed',
+    }));
+  }
+  await store.recordWinner!('launch-cohort', 'Leader 2');
+  const rows = (await get(store, '/api/v1/runs?group=run')).json.runs as RunGroupRow[];
+  assert.deepEqual(rows.map(row => row.runKey), ['cohort', 'solo']);
+  assert.equal(rows[0].leaderCount, 3);
+  assert.equal(rows[0].leaders.length, 2, 'a run of three names its first two leaders and its count');
+  assert.deepEqual(rows[0].outcome, { kind: 'ranked', name: 'Leader 2' });
+  assert.deepEqual(rows[1].runIds, ['solo']);
+  assert.deepEqual(rows[1].outcome, { kind: 'none' });
+});
+
+test('a stopped run reads the turn it stopped at, a failed one the turn it failed in, a tie a tie', async () => {
+  const store = createSqliteRunHistoryStore({ dbPath: ':memory:' });
+  await pair(store, 'stopped', '2026-12-05T11:27:00.000Z', { turns: 3, endState: 'stopped' });
+  await pair(store, 'failed', '2026-12-04T11:27:00.000Z', { turns: 0, endState: 'failed' });
+  await pair(store, 'tie', '2026-12-03T11:27:00.000Z', { winner: '' });
+  const rows = (await get(store, '/api/v1/runs?group=run')).json.runs as RunGroupRow[];
+  assert.deepEqual(rows.map(row => [row.runKey, row.outcome]), [
+    ['stopped', { kind: 'stopped', turn: 3 }],
+    ['failed', { kind: 'failed', turn: 1 }],
+    ['tie', { kind: 'tie' }],
+  ]);
+});
+
+test('group=run sorts by each of its six columns both ways; another column reads as the date, newest first', async () => {
+  const store = createSqliteRunHistoryStore({ dbPath: ':memory:' });
+  await pair(store, 'mars-8', '2026-12-08T09:14:00.000Z', { costs: [0.16, 0.18], winner: 'Dietrich Voss' });
+  await pair(store, 'mars-7', '2026-12-07T21:40:00.000Z', { costs: [0.15, 0.16], winner: 'Aria Chen' });
+  await pair(store, 'ocean-4', '2026-12-04T19:55:00.000Z', { scenarioId: 'deep-ocean-station', costs: [0.2, 0.22], turns: 8, names: ['Ingrid Halvorsen', 'Takeshi Morimoto'], winner: 'Takeshi Morimoto' });
+  await pair(store, 'mars-fail', '2026-11-20T08:00:00.000Z', { costs: [0.01, 0.01], turns: 0, endState: 'failed' });
+  for (let index = 0; index < 12; index++) {
+    await store.insertRun(record({
+      runId: `lunar-${index}`, bundleId: 'lunar-6', runKey: 'launch-lunar-6', scenarioId: 'lunar-outpost',
+      createdAt: new Date(Date.parse('2026-12-06T16:02:00.000Z') + index * 1000).toISOString(),
+      actorName: index === 0 ? 'Sarah Lindgren' : `Leader ${index}`, costUSD: 0.2, turns: 8, endState: 'completed',
+    }));
+  }
+  await store.recordWinner!('launch-lunar-6', 'Sarah Lindgren');
+
+  const order = async (query: string) => ((await get(store, `/api/v1/runs?group=run&${query}`)).json.runs as RunGroupRow[]).map(row => row.runKey);
+  assert.deepEqual(await order('sortBy=date&sortOrder=desc'), ['mars-8', 'mars-7', 'lunar-6', 'ocean-4', 'mars-fail']);
+  assert.deepEqual(await order('sortBy=date&sortOrder=asc'), ['mars-fail', 'ocean-4', 'lunar-6', 'mars-7', 'mars-8']);
+  assert.deepEqual((await order('sortBy=cost&sortOrder=desc'))[0], 'lunar-6');
+  assert.deepEqual((await order('sortBy=cost&sortOrder=asc'))[0], 'mars-fail');
+  assert.deepEqual((await order('sortBy=leaders&sortOrder=desc'))[0], 'lunar-6');
+  assert.deepEqual((await order('sortBy=turns&sortOrder=asc'))[0], 'mars-fail');
+  assert.deepEqual((await order('sortBy=scenario&sortOrder=asc'))[0], 'ocean-4');
+  // The outcome's words in order: Failed at turn, Ranked first, Verdict: Aria Chen, Verdict: Dietrich Voss, Verdict: Takeshi Morimoto.
+  assert.deepEqual(await order('sortBy=outcome&sortOrder=asc'), ['mars-fail', 'lunar-6', 'mars-7', 'mars-8', 'ocean-4']);
+  assert.deepEqual(await order('sortBy=outcome&sortOrder=desc'), ['ocean-4', 'mars-8', 'mars-7', 'lunar-6', 'mars-fail']);
+
+  const unknown = await get(store, '/api/v1/runs?group=run&sortBy=artifactPath&sortOrder=sideways');
+  assert.equal(unknown.json.sortBy, 'date');
+  assert.equal(unknown.json.sortOrder, 'desc');
+  assert.deepEqual((unknown.json.runs as RunGroupRow[]).map(row => row.runKey), ['mars-8', 'mars-7', 'lunar-6', 'ocean-4', 'mars-fail']);
+});
+
+test('a range of instants holds the runs whose first leader record falls in it, and the totals follow it', async () => {
+  const store = createSqliteRunHistoryStore({ dbPath: ':memory:' });
+  // Europe/London: the clocks go back on 25 Oct 2026, so the local days
+  // 25 and 26 October run from 2026-10-24T23:00Z to 2026-10-27T00:00Z.
+  await pair(store, 'before', '2026-10-24T22:30:00.000Z', { costs: [0.1, 0.1], durations: [60_000, 90_000] });
+  await pair(store, 'first-day', '2026-10-24T23:30:00.000Z', { costs: [0.2, 0.2], durations: [120_000, 60_000] });
+  await pair(store, 'second-day', '2026-10-26T23:30:00.000Z', { costs: [0.3, 0.3], durations: [30_000, 30_000] });
+  const range = 'createdFrom=2026-10-24T23:00:00.000Z&createdBefore=2026-10-27T00:00:00.000Z';
+  const listed = await get(store, `/api/v1/runs?group=run&${range}`);
+  assert.deepEqual((listed.json.runs as RunGroupRow[]).map(row => row.runKey), ['second-day', 'first-day']);
+  assert.equal(listed.json.total, 2);
+
+  const totals = (await get(store, `/api/v1/runs/aggregate?group=run&${range}`)).json;
+  assert.equal(totals.totalRuns, 2);
+  assert.ok(Math.abs((totals.totalCostUSD as number) - 1.0) < 1e-9);
+  // A run's time is its longest leader's: 120 s and 30 s.
+  assert.equal(totals.totalDurationMs, 150_000);
+
+  const leaderTotals = (await get(store, '/api/v1/runs/aggregate')).json;
+  assert.equal(leaderTotals.totalRuns, 6, 'without group the totals count leader records, as before');
+});
+
+test('a search that matches one leader keeps the whole run, and a scenario narrows the list and the totals', async () => {
+  const store = createSqliteRunHistoryStore({ dbPath: ':memory:' });
+  await pair(store, 'mars', '2026-12-08T09:14:00.000Z', { costs: [0.1, 0.1] });
+  await pair(store, 'lunar', '2026-12-06T09:14:00.000Z', { scenarioId: 'lunar-outpost', costs: [0.2, 0.2], names: ['Sarah Lindgren', 'Raj Patel'] });
+  const voss = (await get(store, '/api/v1/runs?group=run&q=voss')).json;
+  assert.equal(voss.total, 1);
+  const row = (voss.runs as RunGroupRow[])[0];
+  assert.equal(row.runKey, 'mars');
+  assert.equal(row.leaderCount, 2, 'the run keeps both its leaders');
+
+  const lunar = (await get(store, '/api/v1/runs?group=run&scenario=lunar-outpost')).json;
+  assert.deepEqual((lunar.runs as RunGroupRow[]).map(r => r.runKey), ['lunar']);
+  const lunarTotals = (await get(store, '/api/v1/runs/aggregate?group=run&scenario=lunar-outpost')).json;
+  assert.equal(lunarTotals.totalRuns, 1);
+  const searched = (await get(store, '/api/v1/runs/aggregate?group=run&q=lunar')).json;
+  assert.equal(searched.totalRuns, 1, 'the totals follow the search');
+});
+
+test('page names a page of runs, and the answer says which page and how many there are', async () => {
+  const store = createSqliteRunHistoryStore({ dbPath: ':memory:' });
+  for (let index = 0; index < 5; index++) {
+    await pair(store, `run-${index}`, new Date(Date.parse('2026-12-01T00:00:00.000Z') + index * 3_600_000).toISOString());
+  }
+  const second = (await get(store, '/api/v1/runs?group=run&limit=2&page=2')).json;
+  assert.deepEqual((second.runs as RunGroupRow[]).map(row => row.runKey), ['run-2', 'run-1']);
+  assert.equal(second.page, 2);
+  assert.equal(second.pageCount, 3);
+  assert.equal(second.total, 5);
+  assert.equal(second.hasMore, true);
+  const last = (await get(store, '/api/v1/runs?group=run&limit=2&page=3')).json;
+  assert.deepEqual((last.runs as RunGroupRow[]).map(row => row.runKey), ['run-0']);
+  assert.equal(last.hasMore, false);
+});
+
+test('an example run reads its leaders, turns, cost, verdict and line from its saved session', () => {
+  const frame = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  const turnDone = (leader: string, turn: number, population: number, cost: number) =>
+    frame('sim', { type: 'turn_done', leader, data: { turn, metrics: { population, morale: 0.8 }, _cost: { totalCostUSD: cost } } });
+  const frames = [
+    turnDone('Aria Chen', 1, 30, 0.05), turnDone('Dietrich Voss', 1, 30, 0.06),
+    turnDone('Aria Chen', 2, 41, 0.12), turnDone('Dietrich Voss', 2, 44, 0.14),
+    turnDone('Aria Chen', 3, 53, 0.17), turnDone('Dietrich Voss', 3, 55, 0.1755),
+    frame('verdict', { winner: 'B', winnerName: 'Dietrich Voss', headline: 'B Engineers Mars into Prosperity' }),
+    frame('complete', { aborted: false }),
+  ];
+  const example = summariseExampleRun({
+    meta: { id: '694fff92', createdAt: Date.parse('2026-11-18T18:14:00Z'), eventCount: frames.length, scenarioId: 'mars-genesis', scenarioName: 'Mars Genesis', leaderA: 'Aria Chen', leaderB: 'Dietrich Voss' },
+    events: frames.map((sse, index) => ({ ts: index, sse })),
+    owner: null,
+  });
+  assert.deepEqual(example.leaders, ['Aria Chen', 'Dietrich Voss']);
+  assert.equal(example.turns, 3);
+  assert.ok(Math.abs((example.costUSD ?? 0) - 0.3455) < 1e-9, 'each leader\'s last cost, added up');
+  assert.deepEqual(example.outcome, { kind: 'verdict', name: 'Dietrich Voss' });
+  assert.deepEqual(example.trajectory, [30, 41, 53]);
+});
+
+test('the example runs are the pinned sessions and the landing page\'s session, while the store holds them', async () => {
+  const store = openSessionStore(':memory:');
+  const events: TimestampedEvent[] = [{ ts: 1, sse: 'event: sim\ndata: {"type":"turn_done","leader":"Aria Chen","data":{"turn":1}}\n\n' }];
+  const owned = await store.saveSession(events, { scenarioName: 'Mars Genesis', leaderA: 'Aria Chen', leaderB: 'Dietrich Voss' }, { owner: 'someone' });
+  const pinned = await store.saveSession(events, { scenarioName: 'Lunar Outpost', leaderA: 'Sarah Lindgren', leaderB: 'Raj Patel' }, { pinned: true });
+  const read = createExampleRunsReader();
+  assert.deepEqual((await read(store, null)).map(example => example.id), [pinned.id]);
+  const both = (await read(store, owned.id)).map(example => example.id).sort();
+  assert.deepEqual(both, [owned.id, pinned.id].sort());
+  assert.deepEqual((await read(store, 'gone')).map(example => example.id), [pinned.id], 'a landing session the store does not hold is no example');
+  await store.close();
+});

@@ -1,0 +1,73 @@
+/**
+ * A saved run read whole from the session store (GET /sessions/:id/replay,
+ * which plays a saved session at once and then ends) and folded with the
+ * Watch tab's own reducer, so a panel can draw its colonies as Watch draws
+ * them, without loading the run into Watch.
+ *
+ * @module paracosm/dashboard/library/hooks/useSavedRun
+ */
+import * as React from 'react';
+import { computeGameState, type GameState } from '../../../hooks/useGameState';
+import { migrateLegacyEventShape } from '../../../hooks/migrateLegacyEventShape';
+import type { SimEvent } from '../../../hooks/useSSE';
+
+/** The run's events from a saved replay's frames: its `sim` events and its `status` events, in order. */
+export function eventsFromFrames(text: string): SimEvent[] {
+  const events: SimEvent[] = [];
+  for (const block of text.split(/\r?\n\r?\n/)) {
+    const lines = block.split(/\r?\n/);
+    const event = lines.find(line => line.startsWith('event: '))?.slice(7).trim();
+    const raw = lines.filter(line => line.startsWith('data: ')).map(line => line.slice(6)).join('\n');
+    if (!event || !raw) continue;
+    try {
+      const data = JSON.parse(raw) as unknown;
+      if (!data || typeof data !== 'object') continue;
+      if (event === 'sim') {
+        events.push(migrateLegacyEventShape([data as never]).events[0] as SimEvent);
+      } else if (event === 'status') {
+        events.push({ type: 'status', leader: '', data: data as Record<string, unknown> });
+      }
+    } catch {
+      // A frame that is not JSON holds no event of the run.
+    }
+  }
+  return events;
+}
+
+export function useSavedRun(sessionId: string | null): {
+  state: GameState | null;
+  loading: boolean;
+  error: string | null;
+  retry: () => void;
+  /** Changes with each Retry, so a loading part starts its count over. */
+  attempt: number;
+} {
+  const [state, setState] = React.useState<GameState | null>(null);
+  const [loading, setLoading] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const [attempt, setAttempt] = React.useState(0);
+
+  React.useEffect(() => {
+    setState(null);
+    if (!sessionId || typeof fetch === 'undefined') return;
+    const ctrl = new AbortController();
+    setLoading(true);
+    setError(null);
+    fetch(`/sessions/${encodeURIComponent(sessionId)}/replay`, { signal: ctrl.signal })
+      .then(r => r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`)))
+      .then(text => {
+        setState(computeGameState(eventsFromFrames(text), true));
+        setLoading(false);
+      })
+      .catch((err: Error) => {
+        if (err.name !== 'AbortError') {
+          setError(err.message);
+          setLoading(false);
+        }
+      });
+    return () => ctrl.abort();
+  }, [sessionId, attempt]);
+
+  const retry = React.useCallback(() => setAttempt(value => value + 1), []);
+  return { state, loading, error, retry, attempt };
+}

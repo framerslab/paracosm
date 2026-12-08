@@ -1,4 +1,5 @@
 import type { RunRecord } from '../services/run-record.js';
+import type { RunGroupRow, RunSortKey, RunSortOrder } from '../services/run-groups.js';
 import type { ParacosmServerMode } from '../server-mode.js';
 
 /**
@@ -38,9 +39,35 @@ export interface ListRunsFilters {
   bundleId?: string;
   /** Whose runs the list, the count and the aggregate hold; absent, every run. */
   scope?: RunScope;
+  /**
+   * The runs made from this instant on (ISO 8601 in UTC). With `group`, a
+   * run counts by its first leader record's time.
+   */
+  createdFrom?: string;
+  /** The runs made before this instant (ISO 8601 in UTC), the end left out. */
+  createdBefore?: string;
+  /**
+   * The column the list is ordered by; date when absent. Without `group`
+   * the list orders by scenario, turns, cost or date, and by date for the
+   * two columns only a run has (leaders and outcome).
+   */
+  sortBy?: RunSortKey;
+  /** Descending when absent. */
+  sortOrder?: RunSortOrder;
   limit?: number;
   offset?: number;
 }
+
+/** What a count of the runs takes: the list's filters without its order and page. */
+export type RunCountFilters = Pick<ListRunsFilters,
+  'mode' | 'sourceMode' | 'scenarioId' | 'actorConfigHash' | 'q' | 'scope' | 'createdFrom' | 'createdBefore'>;
+
+/**
+ * What the totals take: the count's filters, and `group: 'run'` to count
+ * runs (each run key once, its run time its longest leader's) rather than
+ * leader records.
+ */
+export type RunAggregateFilters = RunCountFilters & { group?: 'run' };
 
 export interface RunsAggregate {
   totalRuns: number;
@@ -60,8 +87,22 @@ export interface RunHistoryStore {
    *  members ordered by `created_at ASC` so the first leader is first.
    *  With `scope`, the members that scope reaches. */
   listRunsByBundleId?(bundleId: string, scope?: RunScope): Promise<RunRecord[]>;
-  countRuns?(filters?: Pick<ListRunsFilters, 'mode' | 'sourceMode' | 'scenarioId' | 'actorConfigHash' | 'q' | 'scope'>): Promise<number>;
-  aggregateStats?(filters?: Pick<ListRunsFilters, 'mode' | 'sourceMode' | 'scenarioId' | 'actorConfigHash' | 'scope'>): Promise<RunsAggregate>;
+  countRuns?(filters?: RunCountFilters): Promise<number>;
+  aggregateStats?(filters?: RunAggregateFilters): Promise<RunsAggregate>;
+  /**
+   * One row a run (its run key: the `bundleId` of two leaders and more, the
+   * `runId` of one) over the records the filters reach, a run whose leader
+   * matches `q` with all its leaders, in the order `sortBy` and `sortOrder`
+   * name, one page of `limit` from `offset`.
+   */
+  listRunGroups?(filters?: ListRunsFilters): Promise<RunGroupRow[]>;
+  /** How many runs {@link listRunGroups} holds over every page. */
+  countRunGroups?(filters?: RunCountFilters): Promise<number>;
+  /**
+   * Writes the winner a launch's verdict named on every record of the
+   * launch (`runKey`, the key `/setup` minted); `''` for a pair judged a tie.
+   */
+  recordWinner?(runKey: string, winner: string): Promise<void>;
   recordReplayResult?(runId: string, matches: boolean): Promise<void>;
   /**
    * Backfill the session-store id onto a set of already-inserted runs.
@@ -91,6 +132,9 @@ export function createNoopRunHistoryStore(): RunHistoryStore {
     async aggregateStats() {
       return { totalRuns: 0, totalCostUSD: 0, totalDurationMs: 0, replaysAttempted: 0, replaysMatched: 0 };
     },
+    async listRunGroups() { return []; },
+    async countRunGroups() { return 0; },
+    async recordWinner() {},
     async recordReplayResult() {},
     async linkSessionId() {},
     async wipeAll() { return 0; },
