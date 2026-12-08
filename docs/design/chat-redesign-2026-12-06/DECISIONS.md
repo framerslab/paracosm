@@ -359,3 +359,10 @@ Step 10 (keep, clear and take away):
 - **What a request brings back belongs to the conversation that asked.** Clear gives the conversation a new id, and an answer, a stopped part or a failure of the old one is dropped. On the server, a request still building the conversation's agent when the clear arrives closes it (409 `conversation_cleared`); the clear reaches the visitor's own run alone, and on the hosted demo a request from another site is refused.
 - **A full conversation takes no question from anywhere**: the field, a starting row, a question built from the person's turns or one that waited for a connection. Tab stays among the keys of the sheet More opens.
 
+Step 9, second part (a person's name as a link):
+
+- **A name is a link where the run records the person's id beside it**: beside a person's own words on Watch's event cards and in Reports, and on Visualization's person card. A name the run prints without an id (a promoted department head in a line of text) stays plain words, since a link by name could open the wrong one of two people who share it.
+- **The link's address is Chat's own** (`tab=chat`, `colony`, `agent`), so a press with a modifier key opens the same person in a new tab. In the page it changes the tab in place and Chat reads the address as it opens.
+- **Visualization's card says "Talk with Erik" and passes the person's id and the colony its grid draws.** The link by name (`#chat=Name`) stays for a card that knows no id.
+- **On a phone a linked name's press area is 44 px tall around its line**, drawn by the link itself, so the rows keep their height.
+

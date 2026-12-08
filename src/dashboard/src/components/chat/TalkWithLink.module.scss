@@ -1,0 +1,29 @@
+// A person's name as a link to Chat. It keeps the colour and the face of
+// the words it stands in, and is told by its underline.
+.talkWith {
+  position: relative;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--edge-control);
+  text-underline-offset: 3px;
+  cursor: pointer;
+
+  &:hover { text-decoration-color: currentColor; }
+
+  &:focus-visible {
+    outline: var(--focus-ring-width) solid var(--amber);
+    outline-offset: var(--focus-ring-offset);
+  }
+
+  // On a phone the press area is 44 px tall, reaching above and below the name's line.
+  @media (max-width: 599.98px) {
+    &::after {
+      content: '';
+      position: absolute;
+      inset-inline: 0;
+      inset-block-start: 50%;
+      block-size: 44px;
+      transform: translateY(-50%);
+    }
+  }
+}

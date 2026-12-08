@@ -91,7 +91,8 @@ interface SwarmVizProps {
   playhead?: RunPlayhead;
   stoppedPair?: boolean;
   state: GameState;
-  onNavigateToChat?: (colonistName: string) => void;
+  /** Opens Chat with a person: by id and colony (their place among the run's, from 0) where the card knows them. */
+  onNavigateToChat?: (colonistName: string, agentId?: string, colony?: number) => void;
 }
 
 /** True when a snapshot carries any of the four readings ECOLOGY draws. */
@@ -972,8 +973,8 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     return m;
   }, [state]);
 
-  const handleOpenChat = useCallback((name: string) => {
-    onNavigateToChat?.(name);
+  const handleOpenChat = useCallback((name: string, agentId?: string, colony?: number) => {
+    onNavigateToChat?.(name, agentId, colony);
   }, [onNavigateToChat]);
 
   // Media-query hooks MUST be called unconditionally before any
@@ -1546,7 +1547,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
             startTime={startingColony?.time ?? scenario.setup?.defaultStartTime}
             focusedSide={effectiveFocusedSide}
             onToggleFocus={phone ? undefined : toggleFocus}
-            onOpenChat={handleOpenChat}
+            onOpenChat={(name, agentId) => handleOpenChat(name, agentId, 0)}
             eventFilter={chronicleFilter}
             chronicleHover={hoveredChronicleEvent}
           />
@@ -1590,7 +1591,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
             startTime={startingColony?.time ?? scenario.setup?.defaultStartTime}
             focusedSide={effectiveFocusedSide}
             onToggleFocus={phone ? undefined : toggleFocus}
-            onOpenChat={handleOpenChat}
+            onOpenChat={(name, agentId) => handleOpenChat(name, agentId, 1)}
             eventFilter={chronicleFilter}
             chronicleHover={hoveredChronicleEvent}
           />
