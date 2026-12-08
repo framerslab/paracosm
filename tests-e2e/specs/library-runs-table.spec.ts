@@ -267,6 +267,64 @@ test.describe('example runs on a first visit', () => {
   });
 });
 
+const figures = (page: Page) => panel(page).getByRole('group', { name: 'Totals for the runs listed' });
+
+test.describe('the figures row, a visitor with runs', () => {
+  test('feature 7, QA 1 and 6: four figures on one line at 22 px or less, and the costs of the rows add up to the figure', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light');
+    const row = figures(page);
+    await expect(row.locator('p')).toHaveText(['16 runs', '$13.54 spent', '$0.85 a run', '1 h 45 min run time'], { useInnerText: true });
+    const cellsOf = await row.locator('p').evaluateAll(ps => ps.map(p => {
+      const box = p.getBoundingClientRect();
+      const sizes = Array.from(p.querySelectorAll('span')).filter(span => span.getClientRects().length > 0).map(span => parseFloat(getComputedStyle(span).fontSize));
+      return { top: Math.round(box.top), height: box.height, largest: Math.max(...sizes), smallest: Math.min(...sizes) };
+    }));
+    expect(new Set(cellsOf.map(cell => cell.top)).size, 'one line').toBe(1);
+    for (const cell of cellsOf) {
+      expect(cell.largest).toBeLessThanOrEqual(22);
+      expect(cell.smallest).toBeGreaterThanOrEqual(15);
+    }
+    // The table's Cost cells, added by hand.
+    const costs = await rows(page).locator('td:nth-child(5)').allInnerTexts();
+    const sum = costs.reduce((total, words) => total + Number(words.replace(/[^0-9.]/g, '')), 0);
+    expect(sum.toFixed(2)).toBe('13.54');
+  });
+
+  test('feature 7, QA 2: at 390 px four cells in one row, 48 px tall', async ({ page }) => {
+    await open(page, RUNS, PHONE, 'dark');
+    const cellsOf = figures(page).locator('p');
+    await expect(cellsOf).toHaveCount(4);
+    await expect(cellsOf.nth(3)).toHaveText('1 h 45 run time', { useInnerText: true });
+    const boxes = await cellsOf.evaluateAll(ps => ps.map(p => p.getBoundingClientRect()).map(b => ({ top: Math.round(b.top), height: Math.round(b.height) })));
+    expect(new Set(boxes.map(box => box.top)).size).toBe(1);
+    for (const box of boxes) expect(box.height).toBeGreaterThanOrEqual(48);
+  });
+
+  test('feature 7, QA 5: figures of four digits and more are shortened and no cell wraps at 320 px', async ({ page }) => {
+    await page.route(url => url.pathname === '/api/v1/runs/aggregate', route => route.fulfill({
+      json: { totalRuns: 1248, totalCostUSD: 1098.24, totalDurationMs: 1248 * 400_000, replaysAttempted: 0, replaysMatched: 0 },
+    }));
+    await open(page, RUNS, { width: 320, height: 800 }, 'dark');
+    const cellsOf = figures(page).locator('p');
+    await expect(cellsOf.nth(0)).toHaveText('1.2K runs', { useInnerText: true });
+    await expect(cellsOf.nth(1)).toHaveText('$1.1K spent', { useInnerText: true });
+    const wrapped = await cellsOf.evaluateAll(ps => ps.map(p => {
+      const figure = p.querySelector('span')!;
+      return Math.round(figure.getBoundingClientRect().height / parseFloat(getComputedStyle(figure).lineHeight));
+    }));
+    expect(wrapped).toEqual([1, 1, 1, 1]);
+  });
+
+  test('feature 7, QA 3: a first visit draws no figure and no zero', async ({ page }) => {
+    for (const size of [WIDE, PHONE]) {
+      await open(page, EXAMPLES, size, 'light');
+      await expect(rows(page).first()).toBeVisible();
+      await expect(figures(page)).toHaveCount(0);
+      for (const zero of ['0 runs', '$0.00', 'n/a']) await expect(panel(page).getByText(zero, { exact: true })).toHaveCount(0);
+    }
+  });
+});
+
 test.describe('pictures for review', () => {
   for (const look of ['light', 'dark'] as const) {
     for (const size of [WIDE, PHONE]) {

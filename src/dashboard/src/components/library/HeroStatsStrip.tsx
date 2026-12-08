@@ -1,46 +1,91 @@
+/**
+ * The Library's four figures on one line: runs, spent, the average a run
+ * and the total run time, for the runs the list holds under its search,
+ * scenario and day range (GET /api/v1/runs/aggregate?group=run, which
+ * counts a run once and its time as its longest leader's).
+ *
+ * It is drawn only once the visitor has a run, so no figure ever reads 0.
+ * Each figure stands in a cell of a fixed width, so its placeholder holds
+ * the same box. A figure of four digits and more is shortened ("1.2K runs",
+ * "$1.1K"). A change of filters keeps the figures shown until the new ones
+ * arrive, and says the new ones once.
+ *
+ * @module paracosm/dashboard/library/HeroStatsStrip
+ */
 import * as React from 'react';
 import styles from './HeroStatsStrip.module.scss';
 import { useRunsAggregate } from './hooks/useRunsAggregate.js';
 import { LoadProblem, PlaceholderFrame, PlaceholderLine, useLoadingPhase, useReveal } from '../shared/Loading.js';
 
-/** The names of the five figures, in their order on the strip. */
-const STAT_LABELS = ['Runs', 'Spent', 'Avg / run', 'Total time', 'Replay match'] as const;
-/** What the strip says when its figures did not load, or are slow to. */
-export const STATS_FAILED = 'The run totals did not load.';
-export const STATS_STALLED = 'The run totals are taking longer than usual.';
+/** What the row says when its figures did not load, or are slow to. */
+export const STATS_FAILED = 'The totals did not load.';
+export const STATS_STALLED = 'The totals are taking longer than usual.';
 
 export interface HeroStatsStripProps {
-  filters: { mode?: string; scenario?: string; leader?: string };
-  /** A value that changes when the counters may have moved (a replay was
-   *  counted), so the strip reads them again. */
+  filters: { mode?: string; scenario?: string; leader?: string; q?: string; createdFrom?: string; createdBefore?: string };
+  /** A value that changes when the totals may have moved, so the row reads them again. */
   refreshKey?: number;
-  /** Reads the totals and the Library's runs again; the strip's own read when unset. */
+  /** Reads the totals and the Library's runs again; the row's own read when unset. */
   onRetry?: () => void;
 }
 
-const fmtCurrency = (n: number): string => {
-  if (n >= 1000) return `$${(n / 1000).toFixed(1)}K`;
-  return `$${n.toFixed(2)}`;
-};
+const COUNT_SHORT = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
 
-const fmtDuration = (ms: number): string => {
-  const minutes = ms / 60000;
-  if (minutes >= 60) return `${(minutes / 60).toFixed(1)}h`;
-  if (minutes >= 1) return `${minutes.toFixed(1)}m`;
-  return `${(ms / 1000).toFixed(1)}s`;
-};
+/** A count, shortened from four digits: "16", "1.2K". */
+export function countFigure(n: number): string {
+  return n >= 1000 ? COUNT_SHORT.format(n) : n.toLocaleString();
+}
 
-export function HeroStatsStrip(props: HeroStatsStripProps): JSX.Element {
+/** Dollars and cents, shortened from four digits: "$13.54", "$1.1K". */
+export function moneyFigure(usd: number): string {
+  return new Intl.NumberFormat(undefined, {
+    style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol',
+    ...(usd >= 1000 ? { notation: 'compact', maximumFractionDigits: 1 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+  }).format(usd);
+}
+
+/** A run time: "1 h 45 min", "39 min", "48 s"; `short` drops the "min" after hours ("1 h 45"). */
+export function timeFigure(ms: number, short = false): string {
+  const minutes = Math.round(ms / 60_000);
+  if (minutes >= 60) return `${Math.floor(minutes / 60)} h ${minutes % 60}${short ? '' : ' min'}`;
+  if (minutes >= 1) return `${minutes} min`;
+  return `${Math.max(0, Math.round(ms / 1000))} s`;
+}
+
+/** The four figures with their words, as the row writes and says them. */
+export function figuresOf(stats: { totalRuns: number; totalCostUSD: number; totalDurationMs: number }): Array<{ figure: string; short: string; words: string }> {
+  const runs = stats.totalRuns;
+  return [
+    { figure: countFigure(runs), short: countFigure(runs), words: runs === 1 ? 'run' : 'runs' },
+    { figure: moneyFigure(stats.totalCostUSD), short: moneyFigure(stats.totalCostUSD), words: 'spent' },
+    { figure: moneyFigure(stats.totalCostUSD / Math.max(runs, 1)), short: moneyFigure(stats.totalCostUSD / Math.max(runs, 1)), words: 'a run' },
+    { figure: timeFigure(stats.totalDurationMs), short: timeFigure(stats.totalDurationMs, true), words: 'run time' },
+  ];
+}
+
+export function HeroStatsStrip(props: HeroStatsStripProps): JSX.Element | null {
   const { stats, loading, error, retry } = useRunsAggregate(props.filters, props.refreshKey);
-  // The placeholder only before the first figures arrive: a refresh keeps
-  // the figures on screen until the new ones replace them.
+  // The placeholder only before the first figures arrive: a refresh or a
+  // new filter keeps the figures on screen until the new ones replace them.
   const waiting = loading && !stats && !error;
   const phase = useLoadingPhase(waiting, { key: 'tab:LibraryTab', reveal: 'library-stats', restart: props.refreshKey });
   const reveal = useReveal('library-stats', Boolean(stats));
+  // The new figures are said once, after a change of filters.
+  const [said, setSaid] = React.useState('');
+  const first = React.useRef(true);
+  React.useEffect(() => {
+    if (!stats || loading) return;
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    const [runs, spent] = figuresOf(stats);
+    setSaid(`${runs.figure} ${runs.words}, ${spent.figure} spent`);
+  }, [stats, loading]);
 
   if (error || (waiting && phase === 'stalled')) {
     return (
-      <div className={styles.strip}>
+      <div className={styles.strip} data-state="problem">
         <LoadProblem className={styles.problem} message={error ? STATS_FAILED : STATS_STALLED} onRetry={props.onRetry ?? retry} />
       </div>
     );
@@ -49,46 +94,31 @@ export function HeroStatsStrip(props: HeroStatsStripProps): JSX.Element {
   if (waiting || !stats) {
     return (
       <PlaceholderFrame phase={phase} className={styles.strip} data-testid="library-stats-placeholder">
-        {STAT_LABELS.map((label, index) => (
-          <div key={label} className={styles.stat} data-placeholder-box={`stat-${index + 1}`}>
-            <span className={styles.statLabel}><PlaceholderLine width="45%" /></span>
-            <span className={styles.statValue}><PlaceholderLine width="60%" /></span>
+        {[0, 1, 2, 3].map(index => (
+          <div key={index} className={styles.stat} data-placeholder-box={`stat-${index + 1}`}>
+            <span className={styles.figure}><PlaceholderLine width="3.5rem" /></span>
+            <span className={styles.words}><PlaceholderLine width="3rem" /></span>
           </div>
         ))}
       </PlaceholderFrame>
     );
   }
 
-  const replayPct = stats.replaysAttempted > 0
-    ? Math.round((stats.replaysMatched / stats.replaysAttempted) * 100)
-    : null;
-
-  const replayValueClass =
-    replayPct === null ? styles.neutral :
-    replayPct >= 95 ? styles.ok :
-    replayPct >= 80 ? styles.warn :
-    styles.critical;
+  // No figure ever reads 0: a filter that holds no run draws no figures.
+  if (stats.totalRuns === 0) return null;
 
   return (
-    <div className={[styles.strip, reveal].filter(Boolean).join(' ')} data-testid="library-stats">
-      <Stat label="Runs" value={String(stats.totalRuns)} />
-      <Stat label="Spent" value={fmtCurrency(stats.totalCostUSD)} />
-      <Stat label="Avg / run" value={fmtCurrency(stats.totalCostUSD / Math.max(stats.totalRuns, 1))} />
-      <Stat label="Total time" value={fmtDuration(stats.totalDurationMs)} />
-      <Stat
-        label="Replay match"
-        value={replayPct === null ? 'n/a' : `${replayPct}%`}
-        valueClassName={replayValueClass}
-      />
-    </div>
-  );
-}
-
-function Stat(props: { label: string; value: string; valueClassName?: string }): JSX.Element {
-  return (
-    <div className={styles.stat}>
-      <span className={styles.statLabel}>{props.label}</span>
-      <span className={[styles.statValue, props.valueClassName ?? ''].filter(Boolean).join(' ')}>{props.value}</span>
+    <div className={[styles.strip, reveal].filter(Boolean).join(' ')} data-testid="library-stats" role="group" aria-label="Totals for the runs listed">
+      {figuresOf(stats).map(({ figure, short, words }) => (
+        <p key={words} className={styles.stat}>
+          <span className={styles.figure}>
+            <span className={styles.long}>{figure}</span>
+            <span className={styles.short}>{short}</span>
+          </span>
+          <span className={styles.words}>{` ${words}`}</span>
+        </p>
+      ))}
+      <span className={styles.said} role="status">{said}</span>
     </div>
   );
 }

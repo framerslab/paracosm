@@ -170,6 +170,16 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
       <header className={styles.header}>
         {/* h2: the page's h1 is the sr-only "Paracosm — Library" heading App.tsx renders for the tab. */}
         <h2 className={styles.title}>Library</h2>
+        {/* The four figures: on the title row from desktop width, a row of their own under it below. */}
+        {!firstVisit && (
+          <div className={styles.figures}>
+            <HeroStatsStrip
+              filters={{ mode: filters.mode, scenario: filters.scenarioId, leader: filters.actorConfigHash, q: filters.q }}
+              refreshKey={replayCount + totalsAttempt}
+              onRetry={retryLibrary}
+            />
+          </div>
+        )}
         {!firstVisit && (
           <div className={styles.viewToggle} role="group" aria-label="View">
             <button
@@ -201,12 +211,6 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
       ) : (
         <>
           {savedRuns && <SavedRuns {...savedRuns} />}
-
-          <HeroStatsStrip
-            filters={{ mode: filters.mode, scenario: filters.scenarioId, leader: filters.actorConfigHash }}
-            refreshKey={replayCount + totalsAttempt}
-            onRetry={retryLibrary}
-          />
 
           <SearchBar
             value={filters.q ?? ''}
