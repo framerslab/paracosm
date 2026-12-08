@@ -20,8 +20,8 @@ export interface RunGalleryProps {
   onPageChange: (offset: number) => void;
   currentOffset: number;
   pageSize: number;
-  /** Library's Retry count: a Retry starts the placeholder's wait again. */
-  restart?: number;
+  /** The Library's read identity (Retry count and filters): a new value starts the placeholder's wait again. */
+  restart?: string | number;
 }
 
 export function RunGallery(props: RunGalleryProps): JSX.Element {

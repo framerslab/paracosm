@@ -9,8 +9,8 @@ export interface RunTableProps {
   onReplay: (runId: string) => void;
   /** True while the runs are being read. */
   loading?: boolean;
-  /** Library's Retry count: a Retry starts the placeholder's wait again. */
-  restart?: number;
+  /** The Library's read identity (Retry count and filters): a new value starts the placeholder's wait again. */
+  restart?: string | number;
 }
 
 /** The table's column heads, shared by the table and its placeholder. */

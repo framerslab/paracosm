@@ -181,13 +181,13 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
           currentOffset={filters.offset ?? 0}
           pageSize={filters.limit ?? 24}
           onPageChange={(offset) => setFilters({ ...filters, offset })}
-          restart={totalsAttempt}
+          restart={listRead}
         />
       ) : (
         <RunTable
           runs={runs}
           loading={loading}
-          restart={totalsAttempt}
+          restart={listRead}
           onOpen={(runId) => setSelectedRunId(runId)}
           onReplay={(runId) => setSelectedRunId(runId)}
         />
