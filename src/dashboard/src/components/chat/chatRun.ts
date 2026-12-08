@@ -37,6 +37,35 @@ export interface ChatPerson {
   age?: number;
   /** The turns at which the run holds the person's own words. */
   wordTurns: number[];
+  /** The person's own words at those turns, as the run recorded them. */
+  quotes: ChatQuote[];
+  /** Native-born (true) or come from outside (false), where the run says. */
+  nativeBorn?: boolean;
+  /** The partner's name, where the roster names one it also lists. */
+  partner?: string;
+  /** How many children the roster lists for the person. */
+  children: number;
+  /** The people the person's latest record holds in trust, and in distrust, by name. */
+  trusts: string[];
+  distrusts: string[];
+  /** The six trait scores of the person's latest record, 0 to 1, where the run holds them. */
+  traits?: ChatTraits;
+}
+
+/** A person's own words at one turn. */
+export interface ChatQuote {
+  turn: number;
+  quote: string;
+}
+
+/** The six trait scores a run keeps for a person, by the run's own keys. */
+export interface ChatTraits {
+  HH?: number;
+  Em?: number;
+  E?: number;
+  A?: number;
+  C?: number;
+  O?: number;
 }
 
 /** One turn of a colony. */
@@ -128,7 +157,10 @@ export function buildChatColony(leader: string, archetype: string, events: reado
   };
   const snapshots: Array<{ turn: number; agents: Array<Record<string, unknown>> }> = [];
   const wordTurns = new Map<string, number[]>();
+  const quotes = new Map<string, ChatQuote[]>();
+  /** Each person's first reaction (who they are, where the run holds no snapshot) and latest one (their traits and ties). */
   const reacted = new Map<string, Record<string, unknown>>();
+  const latestReaction = new Map<string, Record<string, unknown>>();
 
   for (const event of events) {
     const data = event.data ?? {};
@@ -169,8 +201,13 @@ export function buildChatColony(leader: string, archetype: string, events: reado
         const id = textOf(reaction.agentId) || textOf(reaction.name);
         if (!id) continue;
         if (!reacted.has(id)) reacted.set(id, reaction);
+        latestReaction.set(id, reaction);
         const turns = wordTurns.get(id) ?? [];
-        if (!turns.includes(turn)) turns.push(turn);
+        if (!turns.includes(turn)) {
+          turns.push(turn);
+          const quote = textOf(reaction.quote).trim();
+          if (quote) quotes.set(id, [...(quotes.get(id) ?? []), { turn, quote }]);
+        }
         wordTurns.set(id, turns);
       }
     }
@@ -207,8 +244,17 @@ export function buildChatColony(leader: string, archetype: string, events: reado
     ? latest.agents.filter(agent => textOf(agent.agentId))
     : [...reacted].map(([id, reaction]) => ({ ...reaction, agentId: id }));
 
+  const nameById = new Map(listed.map(agent => [textOf(agent.agentId), textOf(agent.name)] as const));
   const people = listed.map((agent): ChatPerson => {
     const id = textOf(agent.agentId);
+    const last = latestReaction.get(id);
+    const ties = Array.isArray((last?.memory as { relationships?: unknown } | undefined)?.relationships)
+      ? ((last?.memory as { relationships: Array<{ name?: unknown; sentiment?: unknown }> }).relationships)
+        .filter(tie => typeof tie?.name === 'string' && typeof tie.sentiment === 'number')
+        .map(tie => ({ name: tie.name as string, sentiment: tie.sentiment as number }))
+      : [];
+    const partner = typeof agent.partnerId === 'string' ? nameById.get(agent.partnerId) : undefined;
+    const traits = last?.hexaco && typeof last.hexaco === 'object' ? last.hexaco as ChatTraits : undefined;
     const joinedAt = joined.get(id);
     const joinedKnown = joinedAt !== undefined && known(joinedAt);
     const joinedTurn = joinedAt !== undefined && joinedKnown ? joinedAt : firstTurn;
@@ -226,6 +272,13 @@ export function buildChatColony(leader: string, archetype: string, events: reado
       ...(diedAt !== undefined && known(diedAt) ? { diedTurn: diedAt } : {}),
       ...(age !== undefined ? { age } : {}),
       wordTurns: [...(wordTurns.get(id) ?? [])].sort((a, b) => a - b),
+      quotes: [...(quotes.get(id) ?? [])].sort((a, b) => a.turn - b.turn),
+      ...(typeof agent.marsborn === 'boolean' ? { nativeBorn: agent.marsborn } : {}),
+      ...(partner ? { partner } : {}),
+      children: Array.isArray(agent.childrenIds) ? agent.childrenIds.length : 0,
+      trusts: ties.filter(tie => tie.sentiment > 0).map(tie => tie.name),
+      distrusts: ties.filter(tie => tie.sentiment < 0).map(tie => tie.name),
+      ...(traits ? { traits } : {}),
     };
   });
 
@@ -437,4 +490,73 @@ export function runSpan(colony: ChatColony | undefined): string {
   const count = `${turns.length} ${turns.length === 1 ? 'turn' : 'turns'}`;
   if (!readsAsYear(first.time)) return `${count}.`;
   return first.time === last.time ? `${count}, ${first.time}.` : `${count}, ${first.time} to ${last.time}.`;
+}
+
+/** How a turn ended, in words: "It failed", "It succeeded", or '' where the run holds no outcome. */
+function outcomeWords(outcome: string): string {
+  if (outcome.includes('failure')) return 'It failed';
+  if (outcome.includes('success')) return 'It succeeded';
+  return '';
+}
+
+/**
+ * One line on a turn of a colony, built from its record: what the leader
+ * decided and how it ended, with the turn's deaths and births. '' where the
+ * run holds neither a decision nor an outcome for the turn.
+ *
+ * @param colony The colony the turn is of.
+ * @param turn The turn.
+ */
+export function recordLine(colony: ChatColony, turn: ChatTurn): string {
+  const decided = turn.decision ? `${colony.leader} decided: ${turn.decision.replace(/[.\s]+$/, '')}.` : '';
+  const ended = outcomeWords(turn.outcome);
+  const died = turn.deaths === 0 ? 'nobody died' : `${turn.deaths} died`;
+  const born = turn.births === 0 ? 'nobody was born' : turn.births === 1 ? '1 was born' : `${turn.births} were born`;
+  const counted = turn.deaths > 0 || turn.births > 0 ? `${died}, ${born}` : '';
+  const end = ended && counted ? `${ended}: ${counted}.` : ended ? `${ended}.` : counted ? `${counted.charAt(0).toUpperCase()}${counted.slice(1)}.` : '';
+  return [decided, end].filter(Boolean).join(' ');
+}
+
+/** One row of a compacted line of turns: a turn, or a run of turns folded into one row. */
+export type SpineRow =
+  | { kind: 'turn'; turn: ChatTurn }
+  | { kind: 'gap'; turns: ChatTurn[] };
+
+/** The longest line of turns shown whole; a longer one is compacted. */
+export const SPINE_WHOLE = 10;
+
+/**
+ * The rows of a person's line of turns. Up to 10 turns stand whole. Past
+ * that the line shows the first turn, the latest three and every turn in
+ * `keep` (the opened ones, and later the ones an answer drew on), and each
+ * run of turns between them is one row that opens in place. A run the
+ * reader opened is held by its turns, so they stay rows whatever else
+ * comes to stand among them.
+ *
+ * @param turns The turns the person lived, in order.
+ * @param keep Turns that always stand as rows of their own.
+ * @param revealed The turns of the runs the reader opened.
+ */
+export function spineRows(turns: readonly ChatTurn[], keep: ReadonlySet<number>, revealed: ReadonlySet<number>): SpineRow[] {
+  if (turns.length <= SPINE_WHOLE) return turns.map(turn => ({ kind: 'turn', turn }));
+  const rows: SpineRow[] = [];
+  let gap: ChatTurn[] = [];
+  const closeGap = () => {
+    if (gap.length === 0) return;
+    // A gap of one turn is that turn: a row that says "1 turn" hides nothing worth folding.
+    if (gap.length === 1) rows.push({ kind: 'turn', turn: gap[0] });
+    else rows.push({ kind: 'gap', turns: gap });
+    gap = [];
+  };
+  turns.forEach((turn, index) => {
+    const stands = index === 0 || index >= turns.length - 3 || keep.has(turn.turn) || revealed.has(turn.turn);
+    if (stands) {
+      closeGap();
+      rows.push({ kind: 'turn', turn });
+    } else {
+      gap.push(turn);
+    }
+  });
+  closeGap();
+  return rows;
 }
