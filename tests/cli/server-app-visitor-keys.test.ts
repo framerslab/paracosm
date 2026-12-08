@@ -294,3 +294,42 @@ test('a key reaches the server from a browser on this computer through a contain
     assert.equal(launches.length, 0);
   }, { ...options, env: { PARACOSM_ALLOWED_HOSTS: 'paracosm.example' } });
 });
+
+test("clearing a conversation closes the agent that holds it, and neither the visitor's other conversation nor another visitor's", async t => {
+  t.after(() => clearPool());
+  const record = new URL('../../src/dashboard/src/landing/chat-example-run.json', import.meta.url).pathname;
+  await withProviderWire(async () => {
+    await withVisitors(async ({ cookied, visitor }) => {
+      const first = cookied();
+      const second = cookied();
+      const ask = async (asker: Visitor, conversation: string) => {
+        const response = await asker.post('/chat', {
+          run: 'example', agentId: 'col-erik-lindqvist', leader: 'Aria Chen', conversation, message: 'What happened?', apiKey: KEY,
+        });
+        assert.equal(response.status, 200, await response.clone().text());
+      };
+      await ask(first, 'first-talk');
+      await ask(first, 'second-talk');
+      await ask(second, 'first-talk');
+      assert.equal(getPoolStats().active, 3, 'one agent a conversation a visitor');
+
+      const cleared = await first.post('/chat/forget', { conversation: 'first-talk' });
+      assert.equal(cleared.status, 200, await cleared.clone().text());
+      assert.deepEqual(await cleared.json(), { dropped: 1 });
+      assert.equal(getPoolStats().active, 2, "the visitor's other conversation stays, and the other visitor's under the same id");
+
+      // Nothing is left to close under that id, and a caller with no cookie closes nothing.
+      assert.deepEqual(await (await first.post('/chat/forget', { conversation: 'first-talk' })).json(), { dropped: 0 });
+      assert.deepEqual(await (await visitor().post('/chat/forget', { conversation: 'first-talk' })).json(), { dropped: 0 });
+      assert.equal(getPoolStats().active, 2);
+
+      // A question asked under the cleared id after the clear is answered: only a request still on its way is closed.
+      await ask(first, 'first-talk');
+      assert.equal(getPoolStats().active, 3);
+
+      const bad = await first.post('/chat/forget', { conversation: 'not an id' });
+      assert.equal(bad.status, 400);
+      assert.equal((await bad.json() as { code: string }).code, 'bad_conversation');
+    }, { ...options, extra: { ...options.extra, chatExampleRunPath: decodeURIComponent(record) } });
+  }, () => 'The engineering team kept the power on.');
+});

@@ -354,5 +354,42 @@ export function pageTitle(person: ChatPerson): string {
   return `${person.name}, Chat, Paracosm`;
 }
 
+/** The three keys at the right of a conversation's head, and the key that holds them where the head is narrow. */
+export const COPY = 'Copy';
+export const COPIED = 'Copied';
+export const DOWNLOAD = 'Download';
+export const CLEAR = 'Clear';
+export const MORE = 'More';
+/** The key that closes the sheet More opens. */
+export const CLOSE = 'Close';
+/** The two keys of Clear's question. */
+export const CLEAR_IT = 'Clear it';
+export const KEEP_IT = 'Keep it';
+/** Said once, to a screen reader too, after a conversation is cleared. */
+export const CLEARED = 'Cleared.';
+/** Why each of the three keys is inactive while nothing has been asked. */
+export const NOTHING_TO = { copy: 'Nothing to copy', download: 'Nothing to download', clear: 'Nothing to clear' } as const;
+/** What stands under the head when the clipboard refused the conversation. */
+export const COPY_REFUSED = 'Could not copy. Select the text, or download it.';
+/** What stands under the head, once, when this browser's storage is full or off. */
+export const STORAGE_OFF = 'This browser is not keeping conversations, so a reload starts them empty. Download one to keep it.';
+/** Why Send is inactive in a conversation that has reached the most the route takes. */
+export const CONVERSATION_FULL_REASON = 'this conversation is full';
+
+/** Clear's question: "Clear this conversation with Erik?" */
+export function clearQuestion(person: ChatPerson): string {
+  return `Clear this conversation with ${firstName(person.name)}?`;
+}
+
+/** What a conversation says when it holds as much as the route takes: "This conversation is full. Clear it to go on with Erik." */
+export function conversationFull(person: ChatPerson): string {
+  return `This conversation is full. Clear it to go on with ${firstName(person.name)}.`;
+}
+
+/** The name of the sheet More opens. */
+export function moreName(person: ChatPerson): string {
+  return `The conversation with ${person.name}`;
+}
+
 /** Why Send is inactive while the field is empty. */
 export const NOTHING_TYPED = 'nothing typed yet';

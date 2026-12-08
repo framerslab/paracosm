@@ -198,6 +198,8 @@ interface PoolEntry {
   runKey?: string;
   /** The visitor a named run's agent belongs to; clearPoolOfVisitor closes theirs. */
   visitor?: string;
+  /** The conversation the agent holds; clearPoolOfConversation closes it. */
+  conversation?: string;
 }
 
 // ============================================================================
@@ -371,7 +373,7 @@ export async function getOrCreateChatAgent(
   const session = chatAgent.session(key);
   const entry: PoolEntry = {
     agent: chatAgent, session, model, lastUsed: Date.now(), activeChats: 0, colonistName: colonist.name,
-    runKey: opts.runKey, visitor: opts.visitor,
+    runKey: opts.runKey, visitor: opts.visitor, conversation: opts.conversation,
   };
   pool.set(key, entry);
 
@@ -887,6 +889,30 @@ export function clearPoolOfVisitor(visitor: string): number {
   let dropped = 0;
   for (const [key, entry] of pool) {
     if (entry.visitor !== visitor) continue;
+    dropPoolEntry(key, entry);
+    dropped++;
+  }
+  return dropped;
+}
+
+/**
+ * Closes the agents that hold one conversation, and returns the count: the
+ * ones built for `visitor` on a named run, and the ones of the visitor's
+ * own live run (`runKey`), which carry no visitor. A visitor who clears a
+ * conversation leaves no agent holding what was said in it; another
+ * visitor's conversation under the same id is not theirs to close.
+ *
+ * @param conversation The conversation's id, as the request that built the agent carried it.
+ * @param owner The visitor the conversation belongs to, and the key of their live run where they have one.
+ */
+export function clearPoolOfConversation(conversation: string, owner: { visitor?: string; runKey?: string }): number {
+  let dropped = 0;
+  for (const [key, entry] of pool) {
+    if (entry.conversation !== conversation) continue;
+    const theirs = entry.visitor !== undefined
+      ? entry.visitor === owner.visitor
+      : owner.runKey !== undefined && entry.runKey === owner.runKey;
+    if (!theirs) continue;
     dropPoolEntry(key, entry);
     dropped++;
   }

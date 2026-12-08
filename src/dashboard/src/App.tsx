@@ -1777,6 +1777,7 @@ function AppContent() {
                   savedRunRead={sse.replayDone}
                   savedRunFailed={replayOnScreen !== null && sse.status === 'error'}
                   onRetrySavedRun={sse.reconnect}
+                  feedRead={sse.feedRead}
                   onChatUsage={handleChatUsage}
                   onStartRun={() => setActiveTab('quickstart')}
                   onAddKey={() => {

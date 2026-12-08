@@ -624,6 +624,9 @@ button.link {
 // ----------------------------------------------------- the conversation
 
 .conversation {
+  // The head's keys fold into More by the conversation's own width, whatever stands beside it.
+  container: conversation / inline-size;
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -643,6 +646,82 @@ button.link {
   align-items: center;
   gap: 16px;
   min-inline-size: 0;
+}
+
+// Copy, Download and Clear at the right of the name, from 560 px of conversation.
+.headKeys {
+  display: flex;
+  flex-shrink: 0;
+  gap: 0 20px;
+}
+
+// Below that one key holds the three.
+.moreKey { display: none; flex-shrink: 0; }
+
+// Clear's question, in the keys' place.
+.clearAsk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 20px;
+  color: var(--text-1);
+  font-size: var(--font-read);
+  line-height: 1.4;
+}
+
+.clearKeys {
+  display: flex;
+  flex-shrink: 0;
+  gap: 0 20px;
+}
+
+@container conversation (max-width: 559.98px) {
+  .headRow { flex-wrap: wrap; }
+  .headKeys { display: none; }
+  .moreKey { display: inline-flex; }
+  // The question takes a row of its own under the name.
+  .clearAsk { flex-basis: 100%; }
+}
+
+// The sheet More opens: it fills the conversation's width from its bottom
+// edge and scrolls up and down only.
+.sheetBack {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  background: color-mix(in srgb, var(--bg-deep) 72%, transparent);
+}
+
+.sheet {
+  box-sizing: border-box;
+  display: grid;
+  inline-size: 100%;
+  max-block-size: 80%;
+  overflow: hidden auto;
+  padding: 4px 16px 12px;
+  border-block-start: var(--frame-rule-width) solid var(--chat-edge);
+  background: var(--bg-card);
+  scrollbar-width: thin;
+}
+
+.sheetRow {
+  min-block-size: 48px;
+  padding: 0;
+  border: 0;
+  border-block-end: var(--frame-rule-width) solid var(--chat-edge);
+  background: none;
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--font-read);
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+
+  &:last-child { border-block-end: 0; }
+  &:focus-visible { @include focus-ring; }
+  &:disabled { color: var(--chat-quiet); cursor: default; }
 }
 
 .peopleKey {

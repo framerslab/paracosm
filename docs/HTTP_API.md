@@ -101,6 +101,7 @@ A local server and `platform_api` mode answer every caller that reaches the rout
 | GET    | `/admin-config` | What the dashboard may show: server mode, run caps and bounds, batch concurrency, key presence, the key idle time |
 | GET    | `/leader-prompt` | The exact opening inputs and a sample turn for a written leader in the selected scenario |
 | GET    | `/scenarios` | The scenarios this visitor can run, with their figures, leaders and labels |
+| POST   | `/chat/forget` | Close the chat agents that hold one conversation of this visitor's |
 | POST   | `/forget-keys` | Drop the run and chat agents that hold this visitor's keys |
 | POST   | `/api/event` | Hosted demo only: one page view from the consent bar, or one named dashboard or landing page event, forwarded as the public page it names to the site's Plausible count |
 | GET    | `/landing-replay.json` | The digest of the saved pair run the landing page replays on its first screen |
@@ -646,12 +647,23 @@ A request that is not answered says why in `code`, beside `error`:
 | 404 | `person_not_in_run` | The named run holds no person with that id, under any leader or under the `leader` named |
 | 409 | `run_cleared` | The caller's live run was cleared while the request was in flight |
 | 409 | `keys_forgotten` | The caller's keys were forgotten (`POST /forget-keys`) while the agent their key was building was not yet ready; the agent is closed and sent nothing |
+| 409 | `conversation_cleared` | The caller cleared the conversation (`POST /chat/forget`) while its agent was not yet ready; the agent is closed and sent nothing |
 | 429 | `limit_visitor` | The hour's messages of the caller's address are spent (30 by default, `CHAT_RATE_LIMIT`); `limit`, `remaining` and `resetAt` say when sending opens again |
 | 429 | `limit_demo` | The hour's messages across every address are spent (500 by default, `CHAT_RATE_LIMIT_GLOBAL`) |
 | 429 | `busy` | The server is answering as many chats at once as it allows (4 by default, `CHAT_CONCURRENCY`) |
 | 503 | `host_closed` | On the hosted demo the request brought no key of its own and the host holds no OpenAI key; it spends no message |
 
 A session store that cannot be read answers **500** with no `code`: the request can be sent again, and it spends no message. A request that brings the caller's own provider key (`apiKey` or `anthropicKey`) is not counted against the hour's messages; `POST /forget-keys` closes the agents such a key built for the visitor, on a named run as on their own. The hosted demo's rules on keys, on pages of another site and on which provider answers are under [Base URL and gating](#base-url-and-gating).
+
+## `POST /chat/forget`
+
+Closes the agents that hold one conversation of the caller's, so nothing said in it stays in the server's memory. The body names the conversation by the id the caller's requests to `POST /chat` carried:
+
+```json
+{ "conversation": "3f0c1a52-9d1e-4a57-b1a6-0c1f3e0b7a11" }
+```
+
+It answers `{ "dropped": 1 }` with the count of agents closed: the ones built for this visitor (the `paracosm_visitor` cookie) on the example run or a saved run under that id, and the ones of the visitor's own live run under it. Another visitor's conversation under the same id is not touched, and a caller with no cookie, who holds no agent past its answer, closes none. The run must be the caller's own: the anonymous run a server shares with every browser that watches it is not one visitor's to clear. A request of the caller's that is still building the conversation's agent when this arrives closes that agent and answers **409** `conversation_cleared`. On the hosted demo a request from another site is refused, as for `POST /forget-keys`. An id that is not 1 to 64 letters, digits, hyphens or underscores answers **400** `{ "code": "bad_conversation" }`. The Chat tab's Clear gives the conversation a new id at once, so no later question reaches the cleared one, and calls this when it has a connection; without the call the pool lets the agent go in its own time.
 
 ## `GET /chat-example-run.json`
 

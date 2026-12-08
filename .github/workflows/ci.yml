@@ -287,6 +287,23 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # Keep, clear and take away: a conversation through a change of person
+      # and a reload, Copy and Download under the line that says what they
+      # are, Clear in place with a new conversation id, More under 560 px,
+      # and a conversation that is full.
+      - name: Chat keep end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/chat-keep.spec.ts --project=chromium-desktop
+
+      - name: Upload the Chat keep pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chat-keep-pictures
+          path: test-pictures/chat-keep/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Load link end-to-end test
         run: npx playwright test tests-e2e/specs/load-link.spec.ts --project=chromium-desktop
 
