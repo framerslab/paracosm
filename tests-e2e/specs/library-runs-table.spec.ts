@@ -306,8 +306,9 @@ test.describe('the figures row, a visitor with runs', () => {
     }));
     await open(page, RUNS, { width: 320, height: 800 }, 'dark');
     const cellsOf = figures(page).locator('p');
-    await expect(cellsOf.nth(0)).toHaveText('1.2K runs', { useInnerText: true });
-    await expect(cellsOf.nth(1)).toHaveText('$1.1K spent', { useInnerText: true });
+    // Shortened in the visitor's own locale: en-GB, this test's, writes "1.2k"; en-US writes "1.2K".
+    await expect(cellsOf.nth(0)).toHaveText(/^1\.2k\s+runs$/i, { useInnerText: true });
+    await expect(cellsOf.nth(1)).toHaveText(/^\$1\.1k\s+spent$/i, { useInnerText: true });
     const wrapped = await cellsOf.evaluateAll(ps => ps.map(p => {
       const figure = p.querySelector('span')!;
       return Math.round(figure.getBoundingClientRect().height / parseFloat(getComputedStyle(figure).lineHeight));

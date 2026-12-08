@@ -31,12 +31,12 @@ export interface HeroStatsStripProps {
 
 const COUNT_SHORT = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
 
-/** A count, shortened from four digits: "16", "1.2K". */
+/** A count, shortened from four digits in the visitor's locale: "16", "1.2K" (en-US), "1.2k" (en-GB). */
 export function countFigure(n: number): string {
   return n >= 1000 ? COUNT_SHORT.format(n) : n.toLocaleString();
 }
 
-/** Dollars and cents, shortened from four digits: "$13.54", "$1.1K". */
+/** Dollars and cents, shortened from four digits in the visitor's locale: "$13.54", "$1.1K" (en-US), "$1.1k" (en-GB). */
 export function moneyFigure(usd: number): string {
   return new Intl.NumberFormat(undefined, {
     style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol',
