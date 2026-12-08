@@ -111,8 +111,11 @@ export const ROW_LINKS = Object.freeze([
 /** The FAQ page, which More's Paracosm group always holds. */
 export const FAQ_LINK = Object.freeze({ id: 'faq', label: 'FAQ', href: '/faq', description: 'Answers to the questions people ask first.' });
 
+/** The digital twin API page, which More's Paracosm group holds above the FAQ. */
+export const TWIN_LINK = Object.freeze({ id: 'digital-twin', label: 'Digital twin API', href: '/digital-twin', description: 'One subject, one change, and a control run.' });
+
 /** The pages other than the dashboard that More's menu always holds, so More carries their mark. */
-const MENU_PAGES = Object.freeze(['faq', 'contact']);
+const MENU_PAGES = Object.freeze(['digital-twin', 'faq', 'contact']);
 
 /** Every key of the row before More, in order, by the name its `data-fold-key` carries. */
 export const ROW_KEYS = Object.freeze([...ROW_TABS, ...ROW_LINKS.map((link) => link.id)]);
@@ -138,6 +141,7 @@ export const MORE_GROUPS = Object.freeze([
   Object.freeze({ name: 'Paracosm', items: Object.freeze([
     Object.freeze({ kind: 'how', label: HEADER_WORDS.howItWorks, description: 'How a run goes, turn by turn.' }),
     Object.freeze({ kind: 'section', id: 'features', label: 'Features', hash: '#features', description: 'Seeded runs, grounded compile, forged tools and leader personalities.' }),
+    Object.freeze({ kind: 'link', page: TWIN_LINK.id, label: TWIN_LINK.label, href: TWIN_LINK.href, external: false, description: TWIN_LINK.description }),
     Object.freeze({ kind: 'link', page: FAQ_LINK.id, section: FAQ_LINK.id, label: FAQ_LINK.label, href: FAQ_LINK.href, external: false, description: FAQ_LINK.description }),
     Object.freeze({ kind: 'link', page: 'contact', label: 'Contact', href: '/contact', external: false, description: 'Write to the team at team@frame.dev.' }),
   ]) }),

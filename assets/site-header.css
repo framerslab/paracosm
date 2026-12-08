@@ -505,9 +505,10 @@ footer.ft {
 
 /* The links. Under 900 px two columns, and one column when a label at the
    reader's text size no longer fits half the width (the 8.5em floor); from
-   900 px, where the ten of them fit, one line, which wraps only when enlarged
-   text needs a second. The column's floor is a pixel under half the row less
-   the gap, so two always fit and a third never does. */
+   900 px, where the eleven of them fit, one line, which wraps only when
+   enlarged text needs a second: 16 px apart under 1,100 px, where the line
+   is 852 px wide, and 20 px from 1,100 px. The column's floor is a pixel
+   under half the row less the gap, so two always fit and a third never does. */
 .ft .ft-links { display: block; font-size: inherit; }
 .ft .ft-list {
   display: grid;
@@ -516,7 +517,10 @@ footer.ft {
   font-size: var(--ft-small);
 }
 @media (min-width: 900px) {
-  .ft .ft-list { display: flex; flex-wrap: wrap; gap: 0 20px; }
+  .ft .ft-list { display: flex; flex-wrap: wrap; gap: 0 16px; }
+}
+@media (min-width: 1100px) {
+  .ft .ft-list { gap: 0 20px; }
 }
 .ft .ft-list > li { min-width: 0; }
 /* Analytics choices takes no room until the consent script shows it. */

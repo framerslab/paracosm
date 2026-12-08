@@ -36,6 +36,7 @@ export interface FootLink { readonly label: string; readonly href: string; reado
 export const FOOT_LINKS: readonly FootLink[] = Object.freeze([
   Object.freeze({ label: 'Demo', href: '/sim', external: false }),
   Object.freeze({ label: 'Docs', href: '/docs', external: false }),
+  Object.freeze({ label: 'Digital twin API', href: '/digital-twin', external: false }),
   Object.freeze({ label: 'GitHub', href: GITHUB_HREF, external: true }),
   Object.freeze({ label: 'npm', href: 'https://www.npmjs.com/package/paracosm', external: true }),
   Object.freeze({ label: 'About', href: '/about', external: false }),

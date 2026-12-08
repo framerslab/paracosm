@@ -558,7 +558,10 @@ test('the served landing page leads with the digital twin API and keeps what dif
   assert.equal(html.match(/<meta name="description" content="([^"]*)">/)?.[1], LANDING_DESCRIPTION);
   assert.equal(html.match(/<meta property="og:description" content="([^"]*)">/)?.[1], LANDING_DESCRIPTION);
   assert.equal(html.match(/<meta name="twitter:description" content="([^"]*)">/)?.[1], LANDING_DESCRIPTION);
-  assert.equal(html.match(/<p class="hero-positioning[^"]*"[^>]*>([^<]*)<\/p>/)?.[1].trim(), lead);
+  const leadMarkup = html.match(/<p class="hero-positioning[^"]*"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? '';
+  assert.equal(leadMarkup.replace(/<[^>]+>/g, '').trim(), lead);
+  // The lead's words "digital twin API" lead to the digital twin API page.
+  assert.match(leadMarkup, /open-source <a href="\/digital-twin">digital twin API<\/a>\./);
   // The hosted twin runs only the changed arm and fork and replay need snapshots, so no copy promises both futures from one run or every run's fork and replay.
   assert.doesNotMatch(html, /run both futures|fork any turn|replay any run/);
   const banner = between('<section class="banner">', '</section>');
