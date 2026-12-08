@@ -462,7 +462,8 @@ test.describe('Admin token field @admin', () => {
 
     await openTab(page, 'library');
     await expect(keptRows(page)).toHaveCount(1);
-    await expect(page.getByText('Kept in this browser only, 1', { exact: true })).toBeVisible();
+    // The group's line (its table's caption reads the same for a screen reader).
+    await expect(page.getByText('Kept in this browser only, 1', { exact: true }).first()).toBeVisible();
     // The Library clears nothing: Clear local data, in Settings, does.
     await expect(page.locator('#tabpanel-library').getByRole('button', { name: 'Clear this list' })).toHaveCount(0);
     expect(requests.filter(request => request.method() === 'POST' && new URL(request.url()).pathname === '/clear')).toEqual([]);

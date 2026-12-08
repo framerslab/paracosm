@@ -415,7 +415,8 @@ test.describe('one table, and a run open in a panel beside it', () => {
   test('feature 12: a run only this browser keeps stands in its own group above the list', async ({ page }) => {
     await keepInBrowser(page);
     await open(page, RUNS, WIDE, 'dark');
-    await expect(panel(page).getByText('Kept in this browser only, 1', { exact: true })).toBeVisible();
+    // The group's line (its table's caption reads the same for a screen reader).
+    await expect(panel(page).getByText('Kept in this browser only, 1', { exact: true }).first()).toBeVisible();
     const kept = panel(page).getByRole('region', { name: 'Kept in this browser only', exact: true }).locator('tbody tr');
     await expect(kept).toHaveCount(1);
     const keptBox = (await kept.first().boundingBox())!;
