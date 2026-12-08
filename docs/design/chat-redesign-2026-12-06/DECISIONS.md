@@ -325,3 +325,15 @@ Step 7 (questions from the person's own turns):
 - **A question names only a turn the run shows to be the person's.** Where the run does not say when someone joined, their turns begin at the first snapshot that holds them; someone already dead there, at a turn the run does not date, is asked what they remember of the run. The line of turns follows the same rule.
 - **A long decision is cut at a word, at about 300 characters, for the question that names it**, in its row and in what is sent, and no message passes the 4,096 bytes the route takes, whoever wrote it.
 
+Step 8 (the free messages and the visitor's own key):
+
+- **The limit's sentence is said once, over the field, and holds in every conversation.** The hour belongs to the visitor's address, not to one conversation: the sentence, the inactive Send, the waiting questions and, on the first screen, the waiting people to start with all read one figure, the server's. A sentence written into one conversation's messages would be missing from the next person's.
+- **Send goes inactive when the server says none is left, before a refusal.** The answer to the last free message carries `remaining: 0`, so the sentence stands as soon as that answer does. A message refused because someone else on the network spent the hour stays in the field under the same sentence.
+- **"Add a key in Settings" is a link under the sentence**, 44 px tall on a phone, that opens Settings on the key field; the sentence's own words name the key and are not themselves the link.
+- **The host-key refusal carries a code.** `POST /chat` answered 503 with the server's sentence alone where the hosted demo's host holds no key; it now adds `code: host_closed`, so the screen says it in its own words beside the link to Settings.
+- **The demo-wide limit never shows its own figure.** Its refusal carries the demo's 500 as `limit`; the screen says when to try again and counts nothing as the visitor's.
+- **The people of the visitor's own live run are asked until the server refuses.** A run started on the visitor's keys is answered on those keys, which another tab of the same browser may not hold, and the server alone knows; a refusal holds for its hour.
+- **The answer that takes the hour's last message across every address says so** (`scope: "demo"`), so the page waits with everyone without a refused question first.
+- **A refusal that arrives late, for an hour already past, changes nothing**, and a read made at an hour's end that still shows that hour is made again shortly: a browser's clock can run ahead of the server's.
+- **While the hour is spent, Try again leaves a failed answer's line**: nothing can be sent, and the sentence over the field says when sending opens again. The tab's own key is read when a question is sent, so one that waited for a connection goes out on it also while Chat is behind another tab.
+

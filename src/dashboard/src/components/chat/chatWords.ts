@@ -332,5 +332,15 @@ export function questionsName(person: ChatPerson): string {
   return `Questions from ${firstName(person.name)}'s turns`;
 }
 
+/** The link in a limit's sentence that opens Settings on the key field. */
+export const ADD_A_KEY = 'Add a key in Settings';
+/** What the conversation says when the host's key takes no chat. */
+export const HOST_CLOSED = "Chat on the host's key is closed right now. Add your own key in Settings to talk.";
+
+/** Why Send is inactive while the hour's free messages are spent: "off until 4:05 PM PST". */
+export function offUntil(resetAt: number): string {
+  return `off until ${timeInZone(resetAt)}`;
+}
+
 /** Why Send is inactive while the field is empty. */
 export const NOTHING_TYPED = 'nothing typed yet';

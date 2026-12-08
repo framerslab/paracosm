@@ -884,8 +884,9 @@ button.link {
   cursor: pointer;
 
   &:first-child { border-block-start: var(--frame-rule-width) solid var(--chat-edge); }
-  &:hover { background: var(--bg-card); }
+  &:hover:not(:disabled) { background: var(--bg-card); }
   &:focus-visible { @include focus-ring; }
+  &:disabled { cursor: default; }
 
   .quiet { margin: 0; }
 
@@ -985,6 +986,34 @@ button.link {
 }
 
 .thread > .allowance { margin-block: 8px 0; }
+// The sentence for a spent hour: over the field's row, and on the first screen over the people to start with.
+.limit {
+  max-inline-size: 36em;
+  margin-block-start: 12px;
+
+  .thread > & {
+    box-sizing: border-box;
+    max-inline-size: none;
+    margin: 0;
+    padding: 12px 24px 0;
+    border-block-start: var(--frame-rule-width) solid var(--chat-edge);
+
+    @media (max-width: $phone) { padding: 12px 16px 0; }
+
+    // The rule that opens the field's row is this block's own.
+    + .fieldRow { border-block-start: 0; }
+  }
+}
+
+// A link drawn as a text key: underlined, as a link is.
+.keyLink {
+  text-decoration: underline;
+  text-decoration-color: var(--chat-edge);
+  text-underline-offset: 3px;
+
+  &:hover { text-decoration-color: currentColor; }
+}
+
 // The thread ends 12 px under its last line, whichever that is.
 .thread { padding-block-end: 12px; }
 

@@ -254,6 +254,23 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # The hour's free messages: the line that counts down from 5, the
+      # sentence at the limit with its time and the way on with a key, Send
+      # inactive, and the sentences for the demo-wide limit, the limit on
+      # answers at once and a closed host key, against the real limiter.
+      - name: Chat free messages end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/chat-free-messages.spec.ts --project=chromium-desktop
+
+      - name: Upload the Chat free messages pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chat-free-messages-pictures
+          path: test-pictures/chat-free-messages/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Load link end-to-end test
         run: npx playwright test tests-e2e/specs/load-link.spec.ts --project=chromium-desktop
 

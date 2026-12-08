@@ -628,7 +628,7 @@ curl -sN localhost:3456/chat -H 'Content-Type: application/json' -d '{
 }'
 ```
 
-`limit`, `remaining` and `resetAt` are the hour's chat messages of the caller's internet address after this one, the figures `GET /rate-limit` reads as `chat`; they are absent where the chat ran on the caller's own provider key or the server sets no limit. `run` is present when the request named one.
+`limit`, `remaining` and `resetAt` are the hour's chat messages of the caller's internet address after this one, the figures `GET /rate-limit` reads as `chat`; they are absent where the chat ran on the caller's own provider key or the server sets no limit. Where this answer took the hour's last message across every address, they are that total's figures with `remaining: 0` and `scope: "demo"`, as `GET /rate-limit` then reads them. `run` is present when the request named one.
 
 A request that is not answered says why in `code`, beside `error`:
 
@@ -649,6 +649,7 @@ A request that is not answered says why in `code`, beside `error`:
 | 429 | `limit_visitor` | The hour's messages of the caller's address are spent (30 by default, `CHAT_RATE_LIMIT`); `limit`, `remaining` and `resetAt` say when sending opens again |
 | 429 | `limit_demo` | The hour's messages across every address are spent (500 by default, `CHAT_RATE_LIMIT_GLOBAL`) |
 | 429 | `busy` | The server is answering as many chats at once as it allows (4 by default, `CHAT_CONCURRENCY`) |
+| 503 | `host_closed` | On the hosted demo the request brought no key of its own and the host holds no OpenAI key; it spends no message |
 
 A session store that cannot be read answers **500** with no `code`: the request can be sent again, and it spends no message. A request that brings the caller's own provider key (`apiKey` or `anthropicKey`) is not counted against the hour's messages; `POST /forget-keys` closes the agents such a key built for the visitor, on a named run as on their own. The hosted demo's rules on keys, on pages of another site and on which provider answers are under [Base URL and gating](#base-url-and-gating).
 

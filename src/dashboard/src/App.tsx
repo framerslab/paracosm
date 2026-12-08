@@ -1779,6 +1779,11 @@ function AppContent() {
                   onRetrySavedRun={sse.reconnect}
                   onChatUsage={handleChatUsage}
                   onStartRun={() => setActiveTab('quickstart')}
+                  onAddKey={() => {
+                    // Settings reads the field to focus from the address as it opens.
+                    setActiveTab('settings');
+                    window.history.replaceState(window.history.state, '', createSettingsKeyHref(window.location.href));
+                  }}
                   onOpenWatchTurn={(turn, place) => {
                     // Watch reads the colony a phone shows from the address, and the turn from the run's playhead.
                     window.history.replaceState(window.history.state, '', createWatchPlaceHref(window.location.href, place));

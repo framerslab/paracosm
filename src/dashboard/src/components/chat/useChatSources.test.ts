@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isChatExampleRecord, newerAllowance, readAllowance } from './useChatSources.js';
+import { isChatExampleRecord, newerAllowance, readAllowance, refusedAllowance } from './useChatSources.js';
 
 test("the example run's own record is one the panel can read", () => {
   const record = JSON.parse(readFileSync(new URL('../../landing/chat-example-run.json', import.meta.url), 'utf-8'));
@@ -53,4 +53,13 @@ test('an answer with no figures holds none', () => {
   assert.equal(readAllowance({ reply: 'Yes.' }), null);
   assert.equal(readAllowance(undefined), null);
   assert.deepEqual(readAllowance({ limit: 30, remaining: 29, resetAt: 5, reply: 'Yes.' }), { limit: 30, remaining: 29, resetAt: 5 });
+});
+
+test("a refusal's figures are held as they are, unless they are of an hour already past", () => {
+  const at = (remaining: number, resetAt = 1_000) => ({ limit: 30, remaining, resetAt });
+  // The server's word as it stands: held also where it shows more left than was held.
+  assert.deepEqual(refusedAllowance(at(0), at(3)), at(3));
+  assert.deepEqual(refusedAllowance(null, at(0)), at(0));
+  // A refusal of the hour before, arriving after the new hour's figures, changes nothing.
+  assert.deepEqual(refusedAllowance(at(30, 2_000), at(0, 1_000)), at(30, 2_000));
 });

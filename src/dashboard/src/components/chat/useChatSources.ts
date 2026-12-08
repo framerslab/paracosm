@@ -78,13 +78,20 @@ export interface ChatAllowance {
   limit: number;
   remaining: number;
   resetAt: number;
+  /** Whose hour is spent, on a refusal: this address's, or the whole demo's. Absent while messages are left. */
+  scope?: 'address' | 'demo';
 }
 
 /** Reads an allowance out of a `/rate-limit` or `/chat` answer; null where it holds none. */
 export function readAllowance(source: unknown): ChatAllowance | null {
   const figures = source as Partial<ChatAllowance> | null | undefined;
   if (typeof figures?.limit !== 'number' || typeof figures.remaining !== 'number' || typeof figures.resetAt !== 'number') return null;
-  return { limit: figures.limit, remaining: figures.remaining, resetAt: figures.resetAt };
+  return {
+    limit: figures.limit,
+    remaining: figures.remaining,
+    resetAt: figures.resetAt,
+    ...(figures.scope === 'address' || figures.scope === 'demo' ? { scope: figures.scope } : {}),
+  };
 }
 
 /**
@@ -103,6 +110,19 @@ export function newerAllowance(held: ChatAllowance | null, arrived: ChatAllowanc
   return arrived.remaining <= held.remaining ? arrived : held;
 }
 
+/**
+ * The figures to hold when the server refuses a message. A refusal is the
+ * server's word as it stands, so its figures are held as they are, also
+ * where they show more left than was held. One of an hour already past,
+ * arriving late, says nothing of the hour now held.
+ *
+ * @param held The figures held, or null before any.
+ * @param refused The figures the refusal brought.
+ */
+export function refusedAllowance(held: ChatAllowance | null, refused: ChatAllowance): ChatAllowance {
+  return held && refused.resetAt < held.resetAt ? held : refused;
+}
+
 /** How long after a failed read of the hour's figures the next one is made: 5 s, then twice as long each time, to a minute. */
 function retryAfter(failures: number): number {
   return Math.min(60_000, 5_000 * 2 ** Math.min(failures, 4));
@@ -116,7 +136,7 @@ function retryAfter(failures: number): number {
  *
  * @param wanted Whether Chat is the open tab.
  */
-export function useChatAllowance(wanted: boolean): { allowance: ChatAllowance | null; setAllowance: (next: ChatAllowance) => void } {
+export function useChatAllowance(wanted: boolean): { allowance: ChatAllowance | null; setAllowance: (next: ChatAllowance, refusal?: boolean) => void } {
   const [allowance, hold] = useState<ChatAllowance | null>(null);
   /** The hour the last read that arrived was for: null before any, so the first open reads. */
   const readFor = useRef<number | null>(null);
@@ -124,7 +144,7 @@ export function useChatAllowance(wanted: boolean): { allowance: ChatAllowance | 
   /** Reads that failed in a row: each one puts the next further off. */
   const [failures, setFailures] = useState(0);
   // One rule for every figure that arrives, from a read or with an answer.
-  const setAllowance = useCallback((next: ChatAllowance) => hold(held => newerAllowance(held, next)), []);
+  const setAllowance = useCallback((next: ChatAllowance, refusal = false) => hold(held => (refusal ? refusedAllowance(held, next) : newerAllowance(held, next))), []);
 
   useEffect(() => {
     if (!wanted || readFor.current === hour) return undefined;
@@ -134,10 +154,17 @@ export function useChatAllowance(wanted: boolean): { allowance: ChatAllowance | 
       .then(response => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
       .then((answer: { chat?: unknown } | null) => {
         if (left) return;
+        const read = readAllowance(answer?.chat);
+        // A read made because an hour ended, answered with that same hour's figures: this
+        // browser's clock runs ahead of the server's. It is made again shortly, like a failed
+        // one, so a spent hour does not stay on screen past its end.
+        if (read && hour !== 0 && read.resetAt <= hour) {
+          retry = window.setTimeout(() => setFailures(count => count + 1), retryAfter(failures));
+          return;
+        }
         // The read is done once it has arrived, never before: a failed one is made again.
         readFor.current = hour;
         setFailures(0);
-        const read = readAllowance(answer?.chat);
         if (read) setAllowance(read);
       })
       .catch(() => {
