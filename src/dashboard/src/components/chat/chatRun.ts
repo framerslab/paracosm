@@ -195,7 +195,7 @@ export function buildChatColony(leader: string, archetype: string, events: reado
     const id = textOf(agent.agentId);
     const joinedAt = joined.get(id);
     const joinedKnown = joinedAt !== undefined && known(joinedAt);
-    const joinedTurn = joinedKnown ? joinedAt : firstTurn;
+    const joinedTurn = joinedAt !== undefined && joinedKnown ? joinedAt : firstTurn;
     const diedAt = died.get(id);
     const age = numberOf(agent.age);
     return {

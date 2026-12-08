@@ -4107,17 +4107,6 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           return;
         }
 
-        // Rate-limit chat per IP per hour. Runs against the host's
-        // key unless a session key was provided in the request body,
-        // in which case the caller is paying and the cap is bypassed
-        // (same contract as /setup and /compile). 200/hour leaves
-        // plenty of headroom for real host-billed users exploring
-        // colonist conversations.
-        // Concurrency cap: rejects bursts before they can spawn N
-        // parallel LLM calls in flight. Applies even to user-keyed
-        // requests because a single laptop spamming requests with a
-        // valid key still hammers the server's outbound connection
-        // pool and the LLM provider's rate limit.
         // Import chat agent system (lazy to avoid startup cost)
         const chatAgents = chatAgentPool ??= await import('../runtime/agents/chat-agents.js');
         const { extractColonistLife, extractColonistMemories, extractColonistRoster, extractRunTurns } = chatAgents;
@@ -4144,6 +4133,17 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           namedSource = found;
         }
 
+        // Rate-limit chat per IP per hour. Runs against the host's
+        // key unless a session key was provided in the request body,
+        // in which case the caller is paying and the cap is bypassed
+        // (same contract as /setup and /compile). 200/hour leaves
+        // plenty of headroom for real host-billed users exploring
+        // colonist conversations.
+        // Concurrency cap: rejects bursts before they can spawn N
+        // parallel LLM calls in flight. Applies even to user-keyed
+        // requests because a single laptop spamming requests with a
+        // valid key still hammers the server's outbound connection
+        // pool and the LLM provider's rate limit.
         if (chatInflight >= chatConcurrencyCap) {
           res.writeHead(429, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({
@@ -4204,7 +4204,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         }
 
         // Extract sim events and find colonist profile
-        const runSimEvents = namedSource ? namedSource.events : simEventsOf(chatRun!);
+        const runSimEvents: any[] = namedSource ? namedSource.events : simEventsOf(chatRun!);
         const reactsAs = (r: any) => r.agentId === personId;
 
         // A pair run holds two colonies of the same people, one under each

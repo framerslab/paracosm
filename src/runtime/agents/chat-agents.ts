@@ -739,9 +739,10 @@ export function extractColonistLife(
     if (person.alive === false && (diedTurn === undefined || turn < diedTurn)) diedTurn = turn;
   }
   if (earliestSnapshot === undefined || joinedTurn === undefined) return null;
-  const firstTurn = Math.min(runFirstTurn ?? earliestSnapshot, earliestSnapshot);
+  const earliest = earliestSnapshot;
+  const firstTurn = Math.min(runFirstTurn ?? earliest, earliest);
   /** Whether a fact first seen at `turn` is that turn's own, and not only the oldest the events hold. */
-  const known = (turn: number) => turn > earliestSnapshot || earliestSnapshot <= firstTurn;
+  const known = (turn: number) => turn > earliest || earliest <= firstTurn;
   return {
     joinedTurn: known(joinedTurn) ? joinedTurn : firstTurn,
     firstTurn,
