@@ -577,7 +577,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
             <textarea
               value={subject.profileJson}
               onChange={(e) => setSubject((s) => ({ ...s, profileJson: e.target.value }))}
-              placeholder='{"age": 31, "device": "phone"}'
+              placeholder='{"age": 31, "job": "shift nurse", "device": "phone"}'
               className={`${styles.textarea} ${styles.mono}`}
               rows={5}
               spellCheck={false}
