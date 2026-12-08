@@ -568,11 +568,11 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     let frame = 0;
     const read = () => {
       frame = 0;
-      const window = scroller.getBoundingClientRect();
+      const view = scroller.getBoundingClientRect();
       let seen = -1;
       for (const row of scroller.querySelectorAll<HTMLElement>('[data-answer-keys]')) {
         const box = row.getBoundingClientRect();
-        if (box.bottom > window.top && box.top < window.bottom) seen = Number(row.dataset.answerKeys);
+        if (box.bottom > view.top && box.top < view.bottom) seen = Number(row.dataset.answerKeys);
       }
       setInView(seen);
       setDrawn(tick => tick + 1);
@@ -605,9 +605,9 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     const row = scroller.querySelector<HTMLElement>(`[data-answer-keys="${answerInView}"]`);
     const spine = body.querySelector<HTMLElement>('[data-chat-spine]');
     const rowBox = row?.getBoundingClientRect();
-    const window = scroller.getBoundingClientRect();
+    const view = scroller.getBoundingClientRect();
     const paths: string[] = [];
-    if (row && rowBox && spine && rowBox.bottom > window.top && rowBox.top < window.bottom) {
+    if (row && rowBox && spine && rowBox.bottom > view.top && rowBox.top < view.bottom) {
       const spineBox = spine.getBoundingClientRect();
       const endX = rowBox.left - origin.left - 6;
       const endY = rowBox.top + rowBox.height / 2 - origin.top;
