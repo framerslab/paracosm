@@ -15,7 +15,7 @@ This list states the screen as it is to be built. Each feature's "Exists on mast
 
 **A row is a run.** One row stands for one run: the scenario, its leaders, its turns, the day it was made, what it cost and how it came out. Today's table lists one row a leader record, so a pair shows as two rows and a run of 300 leaders as 300; the gallery already groups them (`groupRunsByBundle.ts`). The list, its count, its figures and its pager all count runs.
 
-**The fixture every picture and test uses.** The example run is the stored run the home page plays (session 694fff92): Mars Genesis, seed 950, 6 turns from 2035, Aria Chen (The Visionary) and Dietrich Voss (The Engineer), saved 18 November 2026, its last recorded cost $0.35 (`_cost.totalCostUSD` 0.3455), its verdict "Dietrich Voss" with the line "Engineer wins on survival and prosperity despite slight morale edge A", its title "B Engineers Mars into Prosperity". Both colonies start from the same 30 people; at turn 6 Aria Chen's lists 53 people, 37 alive, and Dietrich Voss's lists 55, 43 alive. The returning visitor's library holds 16 runs, newest first: 8 Dec 2026 09:14, Mars Genesis, Aria Chen and Dietrich Voss, 6 turns, $0.34, Verdict: Dietrich Voss; 7 Dec 21:40, Mars Genesis, the same pair, 6 turns, $0.31, Verdict: Aria Chen; 6 Dec 16:02, Lunar Outpost, 12 leaders, 8 turns, $2.48, Ranked first: Sarah Lindgren; 5 Dec 11:27, Mars Genesis, the same pair, 3 turns, $0.09, Stopped at turn 3; 4 Dec 19:55, Deep Ocean Station, Ingrid Halvorsen and Takeshi Morimoto, 8 turns, $0.42, Verdict: Takeshi Morimoto; 2 Dec 10:08, Q-Scope Corp, Priya Kapoor and Marcus Reinhardt, 12 turns, $0.58, Verdict: Priya Kapoor; 30 Nov 14:31, Mars Genesis, 40 leaders, 6 turns, $6.20, Ranked first: Dietrich Voss; 28 Nov 08:47, Lunar Outpost, Sarah Lindgren and Raj Patel, 8 turns, $0.41, Verdict: Raj Patel; then eight older runs, each a Mars Genesis pair of 6 turns, of $0.30, $0.33, $0.44, $0.02 (Failed at turn 1), $0.61, $0.32, $0.40 and $0.29. The sixteen costs add up to $13.54, which is $0.85 a run, and the sixteen run times add up to 1 h 45 min. The 7 days preset on 8 December holds the first six runs: $4.22, $0.70 a run, 39 min. The many-runs state holds 1,248 runs, 52 pages of 24, $1.1K spent, $0.88 a run. The largest run has 300 leaders and reads "300 leaders" and "Ranked first: Dietrich Voss".
+**The fixture every picture and test uses.** The example run is the stored run the home page plays (session 694fff92): Mars Genesis, seed 950, 6 turns from 2035, Aria Chen (The Visionary) and Dietrich Voss (The Engineer), saved 18 November 2026, its last recorded cost $0.35 (`_cost.totalCostUSD` 0.3455), its verdict "Dietrich Voss" with the line "Engineer wins on survival and prosperity despite slight morale edge A", its title "B Engineers Mars into Prosperity". Both colonies start from the same 30 people; at turn 6 Aria Chen's lists 53 people, 37 alive, and Dietrich Voss's lists 55, 43 alive. The returning visitor's library holds 16 runs, newest first: 8 Dec 2026 09:14, Mars Genesis, Aria Chen and Dietrich Voss, 6 turns, $0.34, Verdict: Dietrich Voss; 7 Dec 21:40, Mars Genesis, the same pair, 6 turns, $0.31, Verdict: Aria Chen; 6 Dec 16:02, Lunar Outpost, 12 leaders, 8 turns, $2.48, Ranked first: Sarah Lindgren; 5 Dec 11:27, Mars Genesis, the same pair, 3 turns, $0.09, Stopped at turn 3; 4 Dec 19:55, Deep Ocean Station, Ingrid Halvorsen and Takeshi Morimoto, 8 turns, $0.42, Verdict: Takeshi Morimoto; 2 Dec 10:08, Q-Scope Corp, Priya Kapoor and Marcus Reinhardt, 12 turns, $0.58, Verdict: Priya Kapoor; 30 Nov 14:31, Mars Genesis, 40 leaders, 6 turns, $6.20, Ranked first: Dietrich Voss; 28 Nov 08:47, Lunar Outpost, Sarah Lindgren and Raj Patel, 8 turns, $0.41, Verdict: Raj Patel; then eight older runs, each a Mars Genesis pair of 6 turns, of $0.30, $0.33, $0.44, $0.02 (Failed at turn 1), $0.61, $0.32, $0.40 and $0.29. The sixteen costs add up to $13.54, which is $0.85 a run, and the sixteen run times add up to 1 h 45 min. The 7 days preset on 8 December holds the first six runs: $4.22, $0.70 a run, 39 min. The many-runs state holds 1,248 runs, 52 pages of 24, $1.1K spent, $0.88 a run. The largest run has 300 leaders and reads "300 leaders" and "Ranked first: Dietrich Voss". Days, times, money and counts are written here as a reader in the United Kingdom sees them; the built screen formats each with the browser's own locale, and a figure never breaks from its unit across a line.
 
 ## Readability
 - ink: light #1a1208 on #f0e6d2 14.95:1 (--text-1 on --bg-deep) and in a field #1a1208 on #ffffff 18.52:1 (--text-1 on --bg-input); dark #f5f0e4 on #0a0806 17.58:1 (--text-1 on --bg-deep) and in a field #f5f0e4 on #0e0c0a 17.17:1 (--text-1 on --bg-input)
@@ -67,10 +67,10 @@ The widths. Phone is under 600 px of the tab's width, tablet from 600, desktop f
   - contrast: scenario, leaders and outcome #1a1208 on #f0e6d2 14.95:1 and #f5f0e4 on #0a0806 17.58:1; column headers, turns, date and cost #4a3e2c on #f0e6d2 8.41:1 and #d8ccb0 on #0a0806 12.55:1; row edge #6a5c44 on #f0e6d2 5.25:1 and #a89878 on #0a0806 7.07:1; the open row's rule and the trajectory glyph #6b4700 on #f0e6d2 6.71:1 and #e8b44a on #0a0806 10.53:1; ring #6b4700 on #f0e6d2 6.71:1 and #e8b44a on #0a0806 10.53:1. Outcome is always words; the line beside it repeats nothing the words leave out.
   - focus: Tab reaches the first row after the control row, the arrow keys move row to row, Enter opens; the ring is 2 px and the focused row scrolls into view inside the panel, never under the header row or the pager.
   - target size: a row is 88 px tall on a phone and 56 px on desktop, the full width of the list; both over 44 px.
-  - reflow: at 320 px the three-line row holds with no sideways scroll; the scenario and the leaders each cut with an ellipsis on one line and read whole in the panel.
+  - reflow: at 320 px the row has no sideways scroll; the scenario and the leaders each cut with an ellipsis on one line and read whole in the panel; the third line, 43 characters at its longest, wraps to a fourth under 390 px and is never cut.
   - text spacing: at 200 per cent text the phone's row grows to five lines and nothing overlaps; with the spacing overrides the cells wrap inside their columns.
   - motion: none: rows appear without movement, and the open row's rule is drawn at once.
-  - names and roles: a `table` with a caption "Your runs, 16" (the count read from the server); each column header a `columnheader`; each row names itself "Mars Genesis, Aria Chen and Dietrich Voss, 6 turns, 8 December 2026, $0.34, Verdict: Dietrich Voss"; the load, error and offline sentences are `role="status"` and take no focus.
+  - names and roles: the visible heading "Library" is the tab's `h2` under the page's one `h1`, and an open run's title is an `h3`; a `table` with a caption "Your runs, 16" (the count read from the server); each column header a `columnheader`; each row names itself "Mars Genesis, Aria Chen and Dietrich Voss, 6 turns, 8 December 2026, $0.34, Verdict: Dietrich Voss"; the load, error and offline sentences are `role="status"` and take no focus.
   - media: the trajectory line is `role="img"` named "Trajectory, 8 points, from 0.42 to 0.61" with the run's own first and last values; the row's words carry the outcome without it.
   - errors: "Your runs did not load." stands above the list beside the Try again key; a row whose run is gone says so in its panel (feature 9).
 - QA:
@@ -80,7 +80,7 @@ The widths. Phone is under 600 px of the tab's width, tablet from 600, desktop f
   4. Open a store holding a run of 300 leaders -> its row reads "300 leaders" and "Ranked first: Dietrich Voss" on one line, 1440 px and 390 px, dark, a visitor with runs
   5. Fail GET /api/v1/runs -> "Your runs did not load." with Try again above the example rows, 1440 px, light, a visitor with runs
   6. Measure every text in the table -> none under 15 px, ink 12:1 or more, other words 7:1 or more, 390 and 1440 px, both looks, a visitor with runs
-  7. Set the width to 320, 360, 390, 430, 480 and 768 px -> no sideways scroll and no row wraps to a fourth line at 100 per cent text, both looks, a visitor with runs
+  7. Set the width to 320, 360, 390, 430, 480 and 768 px -> no sideways scroll at any; from 390 px no row takes a fourth line at 100 per cent text, and at 320 and 360 px the third line wraps once with nothing cut, both looks, a visitor with runs
 - Competitors: Weights & Biases: "Use the Runs tab to filter, group, and sort your runs", a table that "shows a large number of columns by default" https://docs.coreweave.com/products/wandb/track/project-page | MLflow: a runs table behind a search box https://mlflow.org/docs/latest/ml/search/search-runs/
 
 ## 2. Example runs on a first visit
@@ -99,7 +99,7 @@ The widths. Phone is under 600 px of the tab's width, tablet from 600, desktop f
   - at a limit: none of its own: an example opens with no key and counts against no allowance. The sentence never states the demo's free-run allowance; the Run tab does.
   - signed out: every visitor. Once the visitor has a run of their own the examples leave the list and are reached by the scenario filter's last entry, "Example runs" (feature 5).
 - Integration: the stored sessions through the session store on @framers/sql-storage-adapter at ^0.9.7 (src/server/stores/session.ts, its pinned rows), read by GET /sessions: the build lists the pinned runs to every visitor
-- Words: "Library" / "Runs you start on the Run tab are kept here. These finished runs are examples: open one to see what a run holds." / "Example run" / "No example run is stored on this server." / "The example runs did not load." / "You are offline. Example runs load when you are back online."
+- Words: "Library" / "Runs you start on the Run tab are kept here. Open one of these to see what a finished run looks like." / "Example run" / "No example run is stored on this server." / "The example runs did not load." / "You are offline. Example runs load when you are back online."
 - Layouts: phone the heading, the sentence, then the example rows in the three-line form, nothing open; tablet the same with the six columns; desktop the sentence and the example rows in the left 44 per cent and the first example open at the right; wide the same at 40 and 60 per cent
 - Accessibility:
   - contrast: the sentence #1a1208 on #f0e6d2 14.95:1 and #f5f0e4 on #0a0806 17.58:1; "Example run" #4a3e2c on #f0e6d2 8.41:1 and #d8ccb0 on #0a0806 12.55:1; the link's underline edge #6a5c44 on #f0e6d2 5.25:1 and #a89878 on #0a0806 7.07:1
@@ -126,7 +126,7 @@ The widths. Phone is under 600 px of the tab's width, tablet from 600, desktop f
 - Wanted by: returning run keeper: "so I can use it to sort out different tests" https://www.reddit.com/r/MachineLearning/comments/1r0uzf6/d_how_do_you_track_your_experiments/o4kztxh/ | SIMULATED: agent builder, Tomasz Wren
 - Controls:
   - a column header: rest (the label in the quiet tone); hover; focus (the ring); sorted descending (the label in the ink with a down arrow glyph in the accent, `aria-sort="descending"`); sorted ascending (an up arrow, `aria-sort="ascending"`). Scenario and Outcome sort by their words, Leaders by the count of leaders, Turns and Cost by their numbers, Date by the day made.
-  - Sort by, on a phone: one entry of the Filters sheet (feature 5) listing the six columns; pressing one sorts descending, pressing it again ascending, and its line reads "Date, newest first" or "Date, oldest first" in words for each column.
+  - Sort by, on a phone: one entry of the Filters sheet (feature 5) listing the six columns; pressing one sorts descending, pressing it again ascending, and its line reads "Date, newest first" or "Date, oldest first" in words for each column. An order other than the default shows in the line of what is set, under the control row.
 - States:
   - empty: with one row the headers sort as with many; the order shows in the arrow.
   - loading: the pressed header shows its arrow at once and the rows stay until the new order arrives.
@@ -136,7 +136,7 @@ The widths. Phone is under 600 px of the tab's width, tablet from 600, desktop f
   - signed out: every visitor; the order is kept in the address, not in an account.
 - Integration: GET /api/v1/runs with `sortBy` (scenario, leaders, turns, date, cost, outcome) and `sortOrder` (desc, asc) through the run history store on @framers/sql-storage-adapter at ^0.9.7; the default is date, desc
 - Words: "Scenario" / "Leaders" / "Turns" / "Date" / "Cost" / "Outcome" / "Sort by" / "Date, newest first" / "Date, oldest first" / "Cost, highest first" / "Cost, lowest first" / "The list did not sort. Try again."
-- Layouts: phone no header row; Sort by sits in the Filters sheet and the chosen order shows as words on the Filters key's second line ("Date, newest first"); tablet the header row with its buttons; desktop the same, and when a run is open and the list takes the three-line rows the header row gives way to the same Sort by entry; wide as desktop
+- Layouts: phone no header row; Sort by sits in the Filters sheet and an order other than the default shows as words in the line of what is set under the control row ("Cost, highest first"); tablet the header row with its buttons; desktop the same, and when a run is open and the list takes the three-line rows the header row gives way to the same Sort by entry; wide as desktop
 - Accessibility:
   - contrast: an unsorted header #4a3e2c on #f0e6d2 8.41:1 and #d8ccb0 on #0a0806 12.55:1; the sorted header #1a1208 on #f0e6d2 14.95:1 and #f5f0e4 on #0a0806 17.58:1; the arrow glyph #6b4700 on #f0e6d2 6.71:1 and #e8b44a on #0a0806 10.53:1. The sorted column is told by its arrow and its weight, never by colour alone.
   - focus: the six headers follow the control row in reading order; Enter and Space press; focus stays on the header after the list reorders.
@@ -201,22 +201,23 @@ The widths. Phone is under 600 px of the tab's width, tablet from 600, desktop f
   - the search field: empty (the placeholder in the quiet tone); typing (the list follows 300 ms after the last key); filled (a Clear key at its right end); focus (the ring; Cmd K or Ctrl K puts focus here).
   - the scenario filter: a key reading "All scenarios" or the chosen scenario; its list holds every scenario the visitor has run, read from the server and not from the page in view, with the count of runs beside each ("Mars Genesis, 12"), and "Example runs" as its last entry.
   - a filter carried in an old link (`mode`, `leader`): shown as a line under the control row, "Kind: turn-loop" with a Remove key, so no filter acts unseen.
-  - Filters, on a phone: a key whose second line names what is set ("7 days · Mars Genesis"); the sheet closes by Escape, a press outside and its Close key.
+  - Filters, on a phone: a one-line key that reads "Filters", or "Filters, 2" with the count of what is set; what is set stands as one line of words under the control row ("7 days · Mars Genesis · Cost, highest first"), which is not drawn while nothing is set; the sheet closes by Escape, a press outside and its Close key.
+  - the placeholder: "Search by scenario, leader or archetype…" from 600 px; on a phone, where the field holds about 27 characters of 15 px text, "Search runs…", with the full words in the field's name.
 - States:
-  - empty: a search with no match: the header row over one outlined row and "No run matches "voss 2025"." with the key "Clear search".
+  - empty: a search with no match: the header row over one outlined row and "No run matches “voss 2025”." with the key "Clear search".
   - loading: the field keeps the typed words; rows stay until the new ones arrive.
   - error: "The search did not run. Try again." under the control row.
   - offline: the field and the keys are inactive and say "inactive while offline".
   - at a limit: a search holds 200 characters at most; the field stops there and says "A search holds 200 characters."
   - signed out: every visitor; search and scenario are kept in the address as `q` and `scenario`.
 - Integration: GET /api/v1/runs with `q` and `scenario`, and a list of the visitor's scenarios with their counts, through the run history store on @framers/sql-storage-adapter at ^0.9.7
-- Words: "Search by scenario, leader or archetype" / "Clear" / "All scenarios" / "Example runs" / "Filters" / "Close" / "Remove" / "No run matches "voss 2025"." / "Clear search" / "The search did not run. Try again." / "A search holds 200 characters."
+- Words: "Search by scenario, leader or archetype…" / "Search runs…" / "Filters, 2" / "7 days · Mars Genesis · Cost, highest first" / "Clear" / "All scenarios" / "Example runs" / "Filters" / "Close" / "Remove" / "No run matches “voss 2025”." / "Clear search" / "The search did not run. Try again." / "A search holds 200 characters."
 - Layouts: phone one row: the search field taking the free width and the Filters key 96 px wide; tablet one row: the search field, the range key, the scenario key; desktop the same with the search field at most 480 px wide; wide as desktop
 - Accessibility:
   - contrast: typed words #1a1208 on #ffffff 18.52:1 and #f5f0e4 on #0e0c0a 17.17:1; the placeholder #4a3e2c on #ffffff 10.41:1 and #d8ccb0 on #0e0c0a 12.26:1; key words #1a1208 on #f0e6d2 14.95:1 and #f5f0e4 on #0a0806 17.58:1; field and key edge #6a5c44 on #f0e6d2 5.25:1 and #a89878 on #0a0806 7.07:1
   - focus: the search field, the range key, the scenario key, then the table; the sheet holds focus while open and returns it to the Filters key.
   - target size: the field and each key are 44 px tall on every width; Clear is 44 px square.
-  - reflow: at 320 px the row is the field at 180 px and the Filters key at 96 px with 12 px between, one row, no wrap.
+  - reflow: at 320 px the row is the field at 180 px and the Filters key at 96 px with 12 px between, one row, no wrap; the line of what is set under it is text and wraps to two lines.
   - text spacing: at 200 per cent text the row stays one row: the field narrows to 140 px and the placeholder cuts with an ellipsis, its full words in the field's name.
   - motion: the sheet rises from the foot on a phone in 160 ms; under reduced motion it appears at once.
   - names and roles: the field is a `searchbox` named "Search runs by scenario, leader or archetype"; the scenario key a `button` with `aria-haspopup="listbox"`; after a change a status line says "3 runs match".
@@ -224,7 +225,7 @@ The widths. Phone is under 600 px of the tab's width, tablet from 600, desktop f
   - errors: "A search holds 200 characters." and "The search did not run. Try again." stand under the control row.
 - QA:
   1. Type "lunar" -> two rows, both Lunar Outpost, the address holds q=lunar, 1440 px, light, a visitor with runs
-  2. Type "voss 2025" -> "No run matches "voss 2025"." and "Clear search", which returns the 16, 1440 px, dark, a visitor with runs
+  2. Type "voss 2025" -> "No run matches “voss 2025”." and "Clear search", which returns the 16, 1440 px, dark, a visitor with runs
   3. Choose Mars Genesis in the scenario filter -> every row is Mars Genesis and the key reads "Mars Genesis", 1440 px, light, a visitor with runs
   4. Open /sim?tab=library&mode=turn-loop -> "Kind: turn-loop" with Remove under the control row, 1440 px, light, a visitor with runs
   5. Measure the control row at 320, 360, 390, 430, 480 and 768 px -> one row, every control 44 px tall, no text under 15 px, both looks, a visitor with runs
@@ -274,27 +275,28 @@ The widths. Phone is under 600 px of the tab's width, tablet from 600, desktop f
 - Does: Four figures on one line above the control row: runs, spent, the average a run, and the total run time, for the runs the list holds under its range, search and scenario. It is not drawn until the visitor has a run.
 - Wanted by: agent builder who watches the bill: "Failed runs were about a third of spend and they were invisible, because the run that eventually succeeded looked cheap on its own." https://www.reddit.com/r/AI_Agents/comments/1vkiwun/how_are_you_guys_measuring_your_cost_per_agent_run/p2ugriq/ | SIMULATED: agent builder, Tomasz Wren (the right set) and Noor Haddad (one line)
 - Controls:
-  - none of its own: the row is read, not pressed. It follows the date range, the search and the scenario filter.
+  - the figures: read, not pressed; they follow the date range, the search and the scenario filter.
+  - Try again: drawn only beside the error line; rest, hover, focus, working ("Trying…").
 - States:
   - empty: no run of the visitor's own: the row is not drawn; no figure ever reads 0, $0.00 or n/a.
   - loading: four outlined blocks at the figures' final widths; on a change of range the old figures stay until the new ones arrive.
-  - error: "The totals did not load." beside a warning glyph in the row's place; the list below is not held back.
+  - error: "The totals did not load." beside a warning glyph, with a Try again key on the same line, in the row's place; the list below is not held back.
   - offline: the figures last read stay, with "as of 8 Dec, 09:14" after them.
   - at a limit: none of its own; a server that withholds usage shows the runs and the total time alone, and the Cost column goes with them.
   - signed out: every visitor; the figures are of this browser's runs.
 - Integration: GET /api/v1/runs/aggregate through the run history store on @framers/sql-storage-adapter at ^0.9.7: the build counts runs, not leader records, and takes the list's range, search and scenario
-- Words: "16 runs" / "$13.54 spent" / "$0.85 a run" / "1 h 45 min run time" / "The totals did not load." / "as of 8 Dec, 09:14"
+- Words: "16 runs" / "$13.54 spent" / "$0.85 a run" / "1 h 45 min run time" / "The totals did not load." / "Try again" / "Trying…" / "as of 8 Dec, 09:14"
 - Layouts: phone four cells in one row across the width, each figure at 16 px in the ink over its word at 15 px in the quiet tone ("16" over "runs", "$13.54" over "spent", "$0.85" over "a run", "1 h 45" over "run time"), 48 px tall; tablet one line of four figures at 18 px with their words after them; desktop the same line in the title row between the heading and the view switch, figures at 20 px; wide as desktop
 - Accessibility:
   - contrast: figures #1a1208 on #f0e6d2 14.95:1 and #f5f0e4 on #0a0806 17.58:1; their words #4a3e2c on #f0e6d2 8.41:1 and #d8ccb0 on #0a0806 12.55:1
-  - focus: the row takes no focus: it holds no control.
-  - target size: none: nothing in the row is pressed; a phone cell is 48 px tall for reading.
+  - focus: the row takes no focus while it shows figures; the Try again key of its error line is one stop, before the control row.
+  - target size: the Try again key of the error line is 44 px tall; the figures are not pressed, and a phone cell is 48 px tall for reading.
   - reflow: at 320 px the four cells are 72 px wide each; a figure of four digits and over is shortened ("$1.1K", "1.2K runs") so no cell wraps.
   - text spacing: at 200 per cent text the phone's row becomes two rows of two cells; nothing is cut.
   - motion: none: a figure changes without counting up.
   - names and roles: a `group` named "Totals for the runs listed"; each figure is read with its word ("13 dollars 54 spent"); a change of range announces "6 runs, $4.22 spent" once.
   - media: none: the row holds no image or sound.
-  - errors: "The totals did not load." stands in the row's place.
+  - errors: "The totals did not load." stands in the row's place beside its Try again key.
 - QA:
   1. Open the 16-run fixture -> "16 runs", "$13.54 spent", "$0.85 a run", "1 h 45 min run time" on one line, none over 22 px, 1440 px, light, a visitor with runs
   2. The same -> four cells in one row 48 px tall, 390 px, dark, a visitor with runs
@@ -347,7 +349,7 @@ The widths. Phone is under 600 px of the tab's width, tablet from 600, desktop f
   - Close: at the panel's top right, 44 px; Escape does the same; focus returns to the run's row.
   - Watch: the one filled key; opens the run on the Watch tab. Inactive, with its reason beside it, when the server holds no replay of the run (feature 12).
   - Reports and Compare: plain keys; Reports opens the run's report on the Reports tab, Compare starts feature 10.
-  - Replay: rest; working ("Replaying…", inactive); done, as a sentence under the keys: "Replayed: the same result, step for step." or "Replayed: it differs at turn 4, morale 0.61 then and 0.58 now."; failed: "The replay did not run. Try again."
+  - Replay: rest; working ("Replaying…", inactive); done, as a sentence under the keys: "The replay gave the same result, step for step." or "The replay differs at turn 4, where morale was 0.61 and is now 0.58."; failed: "The replay did not run. Try again."
   - Export: opens a menu of three, "Run file (.json)", "Report (.html)", "Report (.pdf)"; while a file is made the key reads "Preparing…".
   - Copy link: copies the run's link and says "Link copied." or shows the link in a field with "Copy it from here." when the browser refuses.
   - More, on a phone: holds Replay, Export, Copy link and Delete, so the key row stays one row.
@@ -357,10 +359,10 @@ The widths. Phone is under 600 px of the tab's width, tablet from 600, desktop f
   - loading: the panel's frame at once with the row's own facts in it, the grid and the report drawn as outlines.
   - error: "This run's file did not load." beside a warning glyph, with Try again; the row's own facts and the Delete key stay, the other keys are inactive.
   - offline: "You are offline. This run opens when you are back online." unless it was read before, when it shows as read and Replay and Export are inactive.
-  - at a limit: the replay of this run was let go: "The server keeps the last 10 replays for a browser, and this run's was let go. Its record and report are here." with the figure read from the server; Watch is inactive, Reports and Export work.
+  - at a limit: the replay of this run was let go: "The server keeps the last 10 replays for a browser, and this run's replay was let go. Its record and report are here." with the figure read from the server; Watch is inactive, Reports and Export work.
   - signed out: every visitor; an example run shows every key but Delete.
 - Integration: GET /api/v1/runs/:runId, GET /api/v1/runs/:runId/swarm and POST /api/v1/runs/:runId/replay through the run history store on @framers/sql-storage-adapter at ^0.9.7; the living grid is the dashboard's own component drawing the run's last snapshot
-- Words: "Close" / "Watch" / "Reports" / "Compare" / "Replay" / "Replaying…" / "Replayed: the same result, step for step." / "Replayed: it differs at turn 4, morale 0.61 then and 0.58 now." / "The replay did not run. Try again." / "Export" / "Run file (.json)" / "Report (.html)" / "Report (.pdf)" / "Preparing…" / "Copy link" / "Link copied." / "Copy it from here." / "More" / "Find a leader" / "This run is not on this server." / "Back to the list" / "This run's file did not load." / "You are offline. This run opens when you are back online." / "37 of 53 alive" / "43 of 55 alive"
+- Words: "Close" / "Watch" / "Reports" / "Compare" / "Replay" / "Replaying…" / "The replay gave the same result, step for step." / "The replay differs at turn 4, where morale was 0.61 and is now 0.58." / "The replay did not run. Try again." / "Export" / "Run file (.json)" / "Report (.html)" / "Report (.pdf)" / "Preparing…" / "Copy link" / "Link copied." / "Copy it from here." / "More" / "Find a leader" / "This run is not on this server." / "Back to the list" / "This run's file did not load." / "You are offline. This run opens when you are back online." / "37 of 53 alive" / "43 of 55 alive"
 - Layouts: phone the run takes the tab's whole width with "Runs" as a back key at its top left; one grid at a time with a two-key switch naming the leaders, the other leader's figure in the quiet tone under each figure; keys Watch, Reports, Compare, More; tablet the same full width with both grids side by side; desktop the panel is the right 56 per cent, its edge a 1 px rule on the page's ground, both grids side by side, all seven keys in one row; wide the right 60 per cent. From three leaders up the two grids give way to one field of cells, one cell a leader filled to its result, and the leaders list under it.
 - Accessibility:
   - contrast: the title and figures #1a1208 on #f0e6d2 14.95:1 and #f5f0e4 on #0a0806 17.58:1; labels and the other leader's figure #4a3e2c on #f0e6d2 8.41:1 and #d8ccb0 on #0a0806 12.55:1; key and panel edge #6a5c44 on #f0e6d2 5.25:1 and #a89878 on #0a0806 7.07:1; primary key label #faf6ee on #8e2c0c 7.74:1 and primary key label #0a0806 on #e06530 5.78:1; primary key edge #8e2c0c on #f0e6d2 6.74:1 and primary key edge #e06530 on #0a0806 5.78:1; an inactive key's words #4a3e2c on #f0e6d2 8.41:1 and #d8ccb0 on #0a0806 12.55:1 with the reason in words beside it
@@ -377,7 +379,7 @@ The widths. Phone is under 600 px of the tab's width, tablet from 600, desktop f
   2. Press another row with the panel open -> the panel shows that run with no close between, 1440 px, dark, a visitor with runs
   3. Press Escape, then reopen and press Close -> the panel closes each time and focus is on the run's row, 1440 px, light, a visitor with runs
   4. Open a run at 390 px -> the run takes the whole width, "Runs" returns to the list at the same scroll place, and the browser's back key does the same, 390 px, light, a visitor with runs
-  5. Press Replay -> "Replaying…", then "Replayed: the same result, step for step.", 1440 px, dark, a visitor with runs
+  5. Press Replay -> "Replaying…", then "The replay gave the same result, step for step.", 1440 px, dark, a visitor with runs
   6. Press Export, then Run file (.json) -> a .json file downloads that Studio's Open a run file accepts, 1440 px, light, a visitor with runs
   7. Open the 300-leader run -> one field of 300 cells and a leaders list with a find field; typing "voss" leaves the matching lines, 1440 px and 390 px, dark, a visitor with runs
   8. Open /sim?tab=library&runId=run_unknown -> "This run is not on this server." and Back to the list, 1440 px, light, a visitor with runs
@@ -439,7 +441,7 @@ The widths. Phone is under 600 px of the tab's width, tablet from 600, desktop f
   - at a limit: none: any run of the visitor's own can be deleted, one at a time.
   - signed out: every visitor: a run can be deleted only from the browser that made it, which the server knows by its cookie; another browser's request is answered as "not found".
 - Integration: a new DELETE /api/v1/runs/:runId, scoped to the visitor's own runs, through the run history store and the session store on @framers/sql-storage-adapter at ^0.9.7; the browser's own copy is removed through the dashboard's history hook
-- Words: "Delete" / "Delete this run?" / "Mars Genesis, 5 Dec 2026, Aria Chen and Dietrich Voss. Its record, its file and its replay are removed from this server and this browser. A file you exported stays yours." / "Delete this run" / "Keep it" / "Close" / "Deleting…" / "Run deleted." / "The run was not deleted. Try again."
+- Words: "Delete" / "Delete this run?" / "Mars Genesis, 5 Dec 2026, Aria Chen and Dietrich Voss. Deleting removes its record, its file and its replay from this server and this browser. A file you exported stays yours." / "Delete this run" / "Keep it" / "Close" / "Deleting…" / "Run deleted." / "The run was not deleted. Try again."
 - Layouts: phone the question is a sheet at the foot, its two keys full width and stacked, "Keep it" first; tablet a dialog 400 px wide; desktop the same, centred over the panel; wide as desktop
 - Accessibility:
   - contrast: the question and its sentence #1a1208 on #f0e6d2 14.95:1 and #f5f0e4 on #0a0806 17.58:1; key words #1a1208 on #f0e6d2 14.95:1 and #f5f0e4 on #0a0806 17.58:1; dialog and key edge #6a5c44 on #f0e6d2 5.25:1 and #a89878 on #0a0806 7.07:1. "Delete this run" is told from "Keep it" by its words and its place, not by a colour.
@@ -468,16 +470,16 @@ The widths. Phone is under 600 px of the tab's width, tablet from 600, desktop f
 - Controls:
   - the kept line, in the panel: one of three sentences (Words); no control of its own.
   - Watch, for a run kept in this browser only: it restores the browser's copy to the Watch tab; while another run is running it is inactive with "Watch opens once the run on screen ends."; while another finished run is on screen it asks "Replace the run on screen with this one?" with "Replace" and "Keep it", a dialog that closes by Escape, a press outside and its Close key.
-  - "About where runs are kept": a link at the foot of the list to the docs page on Library and saved runs.
+  - "Where runs are kept": a link at the foot of the list to the docs page on Library and saved runs.
 - States:
   - empty: the browser holds no run and the server knows none for it: the first-visit list (feature 2), whose sentence says runs are kept here.
   - loading: the kept line is drawn as an outline until the server answers which it holds.
   - error: the server did not say what it holds: the browser's own runs are listed with "Kept in this browser. The server's list did not load." in each panel.
   - offline: the browser's own runs are listed and open; "You are offline. Runs kept on the server show when you are back online." stands over the list.
   - at a limit: the browser keeps its last 5 runs and the server the last 10 replays for a browser (both figures read from the code and the server, never typed into a sentence); a run past either keeps its record, and its panel says which part was let go.
-  - signed out: every visitor. The foot line reads "Runs are kept for this browser. Clearing its data, or opening Paracosm in another one, shows an empty list. Export a run to keep it as a file."
+  - signed out: every visitor. The foot line reads "Runs are kept for this browser. If you clear its data or use another browser, they are not listed here. Export a run to keep it as a file."
 - Integration: the server's saved replays through the session store and the records through the run history store, both on @framers/sql-storage-adapter at ^0.9.7, joined with the browser's own ring (src/dashboard/src/hooks/useLocalHistory.ts) by the run's session id so that one run is one row
-- Words: "Kept on this server, for this browser." / "Kept in this browser only. Export it to keep a file." / "The server keeps the last 10 replays for a browser, and this run's was let go. Its record and report are here." / "Runs are kept for this browser. Clearing its data, or opening Paracosm in another one, shows an empty list. Export a run to keep it as a file." / "About where runs are kept" / "Watch opens once the run on screen ends." / "Replace the run on screen with this one?" / "Replace" / "Keep it" / "Kept in this browser. The server's list did not load." / "You are offline. Runs kept on the server show when you are back online."
+- Words: "Kept on this server, for this browser." / "Kept in this browser only. Export it to keep a file." / "The server keeps the last 10 replays for a browser, and this run's replay was let go. Its record and report are here." / "Runs are kept for this browser. If you clear its data or use another browser, they are not listed here. Export a run to keep it as a file." / "Where runs are kept" / "Watch opens once the run on screen ends." / "Replace the run on screen with this one?" / "Replace" / "Keep it" / "Kept in this browser. The server's list did not load." / "You are offline. Runs kept on the server show when you are back online."
 - Layouts: phone the kept line under the run's figures and the foot line under the pager, each wrapping to three lines at most; tablet the same on two lines; desktop the kept line in the panel's head under the date, the foot line at the list panel's foot beside the pager's row on its own line; wide as desktop
 - Accessibility:
   - contrast: the kept line and the foot line #4a3e2c on #f0e6d2 8.41:1 and #d8ccb0 on #0a0806 12.55:1; the link's words #1a1208 on #f0e6d2 14.95:1 and #f5f0e4 on #0a0806 17.58:1 with an underline edge #6a5c44 on #f0e6d2 5.25:1 and #a89878 on #0a0806 7.07:1
@@ -493,7 +495,7 @@ The widths. Phone is under 600 px of the tab's width, tablet from 600, desktop f
   1. Make a run, open Library -> one row for it, not one under "Saved runs" and another under "Kept in this browser", and no heading "Saved runs", 1440 px, light, a visitor with one run
   2. Open that run -> "Kept on this server, for this browser." under its date, 1440 px, dark, a visitor with one run
   3. Clear the server's replay of a run the browser holds -> its row stays, its panel reads "Kept in this browser only. Export it to keep a file.", Watch restores it, 1440 px, light, a visitor with runs
-  4. Read the foot of the list -> the three sentences of the foot line and the link "About where runs are kept", which opens the docs page, 1440 and 390 px, light, a visitor with runs
+  4. Read the foot of the list -> the three sentences of the foot line and the link "Where runs are kept", which opens the docs page, 1440 and 390 px, light, a visitor with runs
   5. Open Library in a second browser -> the first-visit list, whose sentence says runs you start are kept here, 1440 px, dark, a first visit
   6. Press Watch on a browser-kept run while a run is running -> the key is inactive with "Watch opens once the run on screen ends.", 1440 px, light, a visitor with runs
 - Competitors: Neptune: "Neptune plans to sunset its platform on March 4." https://siliconangle.com/2025/12/03/openai-acquires-ai-tooling-provider-neptune-enhance-model-training-workflows/ | UNVERIFIED: what any competitor's list says about where runs are kept
