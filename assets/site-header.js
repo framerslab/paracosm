@@ -257,7 +257,7 @@ export function siteSkipHtml(target) {
 
 /**
  * The header's HTML. `page` is `landing`, `about`, `faq`, `contact`, `privacy`,
- * `terms`, `sim`, `docs`, `not-found` or `unsubscribe`; `current` is the
+ * `terms`, `digital-twin`, `sim`, `docs`, `not-found` or `unsubscribe`; `current` is the
  * dashboard's open tab on /sim. The key of the open tab or page carries the
  * page's mark in the row.
  */
