@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { axeFindings, measureReadability, rowsOnOneRow } from '../support/first-screen-measure.js';
 import { ENTRY_SCRIPT, SERVERS, holdScript, lookOf, openTab, routeScenario, scaleText, sectionMenuItem as menuItem } from '../support/frame.js';
+import { keepOnlyInBrowser, keptRows, libraryHeading, openRun, runPanel } from '../support/library.js';
 import { FIGURES, measureText, spacingFaults } from '../support/readability.js';
 import { FOOT_LINKS, expectShortFoot } from '../support/site-foot.js';
 
@@ -168,8 +169,11 @@ async function geometry(page: Page) {
 const runMenu = (page: Page) => page.getByRole('button', { name: 'RUN', exact: true });
 const replayStatus = (page: Page) => page.getByRole('status').filter({ hasText: /^Watching a saved run/i });
 const runStatus = (page: Page) => page.getByRole('region', { name: 'Run status' });
-const savedPair = (page: Page) => page.getByRole('region', { name: 'Saved runs' })
-  .getByRole('link', { name: /(?=.*Aria Chen)(?=.*Dietrich Voss)(?=.*Mars Genesis)/i });
+/** Opens the stored Mars Genesis run of Aria Chen in Library, and answers its Watch key, a link to its saved replay. */
+async function savedPair(page: Page) {
+  await openRun(page, /Mars Genesis, Aria Chen/);
+  return runPanel(page).getByRole('link', { name: 'Watch', exact: true });
+}
 const start = (page: Page) => page.getByRole('button', { name: /^Start\b/i });
 
 test('the RUN menu leaves, and saved runs are in Library', async ({ page }) => {
@@ -178,38 +182,41 @@ test('the RUN menu leaves, and saved runs are in Library', async ({ page }) => {
     await openTab(page, tab);
     await expect(runMenu(page)).toHaveCount(0);
   }
-  await expect(page.getByRole('heading', { name: 'Saved runs', exact: true })).toBeVisible();
-  await expect(savedPair(page)).toBeVisible();
-  const replay = new URL((await savedPair(page).getAttribute('href'))!, page.url());
+  await expect(libraryHeading(page)).toBeVisible();
+  const watch = await savedPair(page);
+  await expect(watch).toBeVisible();
+  const replay = new URL((await watch.getAttribute('href'))!, page.url());
   expect(replay.searchParams.get('replay')).toBeTruthy();
   expect(replay.searchParams.get('tab')).toBe('sim');
-  await savedPair(page).click();
+  await watch.click();
   await expect(page).toHaveURL(replay.href);
   await expect(replayStatus(page)).toBeVisible();
 });
 
 test('runs kept in this browser are in Library', async ({ page }) => {
   await page.goto(SERVERS.replay + '/sim?tab=library');
-  await savedPair(page).click();
+  await (await savedPair(page)).click();
   await expect(runStatus(page).getByRole('status', { name: /^Simulation status: Complete/ })).toBeVisible();
+  // The browser's copy of a run the server has let go of is a row of its own.
+  await keepOnlyInBrowser(page);
   await page.goto(SERVERS.replay + '/sim?tab=library');
-  const local = page.getByRole('region', { name: 'Kept in this browser' });
-  const restore = local.getByRole('button', { name: 'Restore', exact: true }).first();
-  await expect(restore).toBeVisible();
-  await restore.click();
+  await expect(keptRows(page).first()).toBeVisible();
+  await keptRows(page).first().click();
+  await expect(runPanel(page).getByText('Kept in this browser only. Export it to keep a file.')).toBeVisible();
+  await runPanel(page).getByRole('button', { name: 'Watch', exact: true }).click();
   await expect(page).toHaveURL(/[?&]tab=sim/);
   await expect(runStatus(page)).toBeVisible();
+  // With a run on screen, Watch asks first; Keep it leaves the Library as it was.
   await openTab(page, 'library');
-  const question = page.waitForEvent('dialog');
-  const answer = question.then(dialog => dialog.dismiss());
-  await restore.click();
-  expect((await question).message()).toBe('Replace the run on screen with this one?');
-  await answer;
+  await keptRows(page).first().click();
+  await runPanel(page).getByRole('button', { name: 'Watch', exact: true }).click();
+  const question = page.getByRole('alertdialog', { name: 'Replace the run on screen with this one?' });
+  await expect(question).toBeVisible();
+  await expect(question.getByRole('button', { name: 'Keep it', exact: true })).toBeFocused();
+  await question.getByRole('button', { name: 'Keep it', exact: true }).click();
+  await expect(question).toHaveCount(0);
   await expect(page).toHaveURL(/[?&]tab=library/);
   await expect(runStatus(page)).toBeVisible();
-  page.once('dialog', dialog => dialog.accept());
-  await local.getByRole('button', { name: 'Clear this list' }).click();
-  await expect(local).toHaveCount(0);
 });
 
 test('a kept run and a run file wait while a run is live', async ({ page }) => {
@@ -228,10 +235,10 @@ test('a kept run and a run file wait while a run is live', async ({ page }) => {
     await start(page).click();
     await expect(runStatus(page).getByRole('status', { name: /^Simulation status: Running/ })).toBeVisible();
     await openTab(page, 'library');
-    const local = page.getByRole('region', { name: 'Kept in this browser' });
-    // Restoring into a live stream would mix the kept run with the live one.
-    await expect(local.getByRole('button', { name: 'Restore', exact: true })).toBeDisabled();
-    await expect(local.getByText('Restore opens once the run on screen ends.')).toBeVisible();
+    // Watching a kept run into a live stream would mix the kept run with the live one.
+    await keptRows(page).first().click();
+    await expect(runPanel(page).getByRole('button', { name: 'Watch', exact: true })).toBeDisabled();
+    await expect(runPanel(page).getByText('Watch opens once the run on screen ends.')).toBeVisible();
     await openTab(page, 'studio');
     await expect(page.getByRole('main', { name: 'Studio', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Choose a file', exact: true })).toBeEnabled();
@@ -1125,7 +1132,7 @@ test('feature 2: a slow tab shows its shapes, offline says so', async ({ page, c
       await context.setOffline(false);
     }
     if (i === 0) {
-      await expect(page.getByRole('heading', { name: 'Saved runs', exact: true })).toBeVisible();
+      await expect(libraryHeading(page)).toBeVisible();
     } else {
       await expect(page.getByRole('status').filter({ hasText: tabFailure })).toBeVisible();
       const retry = page.getByRole('button', { name: 'Try again', exact: true });
@@ -1159,7 +1166,7 @@ test('feature 2: nothing refused at the day’s limit', async ({ page }, info) =
     await more(page).click();
     await expect(sectionMenu(page)).toBeVisible();
     await menuItem(page, 'Library').click();
-    await expect(page.getByRole('heading', { name: 'Saved runs', exact: true })).toBeVisible();
+    await expect(libraryHeading(page)).toBeVisible();
   }
 });
 
@@ -1462,7 +1469,7 @@ test('feature 2: two tabs that retry while one stylesheet still loads', async ({
   await openTab(page, 'studio');
   await expect(page.getByTestId('tab-loading')).toBeVisible();
   await openTab(page, 'library');
-  await expect(page.getByRole('heading', { name: 'Saved runs', exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(libraryHeading(page)).toBeVisible({ timeout: 20_000 });
   await openTab(page, 'studio');
   await expect(page.getByRole('status').filter({ hasText: tabFailure })).toHaveCount(0);
   await expect(page.getByTestId('tab-loading')).toHaveCount(0, { timeout: 20_000 });
@@ -1489,22 +1496,22 @@ test('Settings opens where the browser refuses local storage', async ({ page }) 
   await expect(page.getByText('Local data cleared', { exact: true })).toBeVisible();
 });
 
-test('a Restore while a started run has sent nothing yet asks first', async ({ page }) => {
+test('Watch of a kept run while a started run has sent nothing yet asks first', async ({ page }) => {
   await page.goto(SERVERS.replay + '/sim?tab=library');
-  await savedPair(page).click();
+  await (await savedPair(page)).click();
   await expect(runStatus(page).getByRole('status', { name: /^Simulation status: Complete/ })).toBeVisible();
+  await keepOnlyInBrowser(page);
   // Start was pressed and the page moved on, and the run's first frame has not come.
   await page.route('**/events', () => undefined);
   await page.evaluate(() => localStorage.setItem('paracosm:launchPending', '1'));
   await page.goto(SERVERS.replay + '/sim?tab=library');
-  const restore = page.getByRole('region', { name: 'Kept in this browser' })
-    .getByRole('button', { name: 'Restore', exact: true }).first();
-  await expect(restore).toBeVisible();
-  const question = page.waitForEvent('dialog', { timeout: 10_000 });
-  const answer = question.then(dialog => dialog.dismiss());
-  await restore.click();
-  expect((await question).message()).toBe('Replace the run on screen with this one?');
-  await answer;
+  await expect(keptRows(page).first()).toBeVisible();
+  await keptRows(page).first().click();
+  await runPanel(page).getByRole('button', { name: 'Watch', exact: true }).click();
+  const question = page.getByRole('alertdialog', { name: 'Replace the run on screen with this one?' });
+  await expect(question).toBeVisible({ timeout: 10_000 });
+  await question.press('Escape');
+  await expect(question).toHaveCount(0);
   await expect(page).toHaveURL(/[?&]tab=library/);
 });
 

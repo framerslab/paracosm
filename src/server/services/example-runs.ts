@@ -107,35 +107,59 @@ export function summariseExampleRun(session: StoredSession): ExampleRun {
 }
 
 /**
+ * Each saved session's summary, read once: a saved session's frames do not
+ * change once saved, so it is summed up the first time it is asked for and
+ * kept while the store holds it.
+ */
+export function createSessionSummaries(): (
+  store: Pick<SessionStore, 'getSession' | 'existingIds'>,
+  ids: readonly string[],
+) => Promise<Map<string, ExampleRun>> {
+  const cache = new Map<string, ExampleRun>();
+  return async (store, ids) => {
+    const out = new Map<string, ExampleRun>();
+    const held = ids.length > 0 ? await store.existingIds(ids) : new Set<string>();
+    for (const id of ids) {
+      if (!held.has(id)) {
+        cache.delete(id);
+        continue;
+      }
+      let summary = cache.get(id);
+      if (!summary) {
+        const session = await store.getSession(id);
+        if (!session) continue;
+        summary = summariseExampleRun(session);
+        cache.set(id, summary);
+      }
+      out.set(id, summary);
+    }
+    return out;
+  };
+}
+
+/**
  * The example runs of a session store: its pinned sessions and the home
  * page's session (`landingSessionId`) while the store holds it, newest
- * first. A saved session's frames do not change once saved, so each is
- * summed up once; its title, which the server writes after the save and
- * an admin may change, is read fresh from the listing each time.
+ * first. Each is summed up once from its frames; its title, which the
+ * server writes after the save and an admin may change, is read fresh
+ * from the listing each time.
  */
 export function createExampleRunsReader(): (
-  store: Pick<SessionStore, 'listSessions' | 'getSession'>,
+  store: Pick<SessionStore, 'listSessions' | 'getSession' | 'existingIds'>,
   landingSessionId: string | null,
 ) => Promise<ExampleRun[]> {
-  const cache = new Map<string, ExampleRun>();
+  const summaries = createSessionSummaries();
   return async (store, landingSessionId) => {
     // Every session's listing (no frames): which are pinned, which the store holds, and their titles.
     const metas = new Map((await store.listSessions()).map(meta => [meta.id, meta]));
     const ids = [...metas.values()].filter(meta => meta.pinned).map(meta => meta.id);
     if (landingSessionId && metas.has(landingSessionId) && !ids.includes(landingSessionId)) ids.push(landingSessionId);
-    for (const id of [...cache.keys()]) if (!metas.has(id)) cache.delete(id);
-    const examples: ExampleRun[] = [];
-    for (const id of ids) {
-      let example = cache.get(id);
-      if (!example) {
-        const session = await store.getSession(id);
-        if (!session) continue;
-        example = summariseExampleRun(session);
-        cache.set(id, example);
-      }
+    const found = await summaries(store, ids);
+    return ids.map(id => {
+      const example = found.get(id);
       const title = metas.get(id)?.title;
-      examples.push(title === undefined ? example : { ...example, title });
-    }
-    return examples.sort((a, b) => b.createdAt - a.createdAt);
+      return example && title !== undefined ? { ...example, title } : example;
+    }).filter((example): example is ExampleRun => example !== undefined)
+      .sort((a, b) => b.createdAt - a.createdAt);
   };
 }

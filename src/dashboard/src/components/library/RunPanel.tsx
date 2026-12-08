@@ -1,15 +1,19 @@
 /**
- * An example run open beside the Library's list: a region (never a dialog)
- * named by the run's title, with what the run was, how it came out, its
- * colonies as the Watch tab's living grids with their figures in words,
- * and one row of keys: Watch (the one filled key), Reports and Copy link.
+ * A run open beside the Library's list: a region (never a dialog) named by
+ * the run's title, with what the run was, where it is kept, how it came
+ * out, one row of keys, and its colonies and report.
  *
- * An example is a saved replay with no run file on this server, so it has
- * no Replay, Export or Delete. Its facts come from its row; its colonies
- * from the saved replay, read with the Watch tab's reducer.
+ * Each kind of row is read from its own store (libraryRows.ts):
+ * - a visitor's own run from its records (GET /api/v1/runs/:runId for each
+ *   leader) and, while the server holds it, its saved replay;
+ * - an example run and a saved replay no record holds from the session
+ *   store (GET /sessions/:id/replay), read with the Watch tab's reducer;
+ * - a run this browser keeps from the browser's copy.
  *
- * Close, and Escape, close it and return focus to its row. On a phone and
- * a tablet it takes the tab's width, with "Runs" as a back key.
+ * Keys: Watch (the one filled key), Reports, Replay, Export and Copy link,
+ * each where the run's kind has what it needs. Close, and Escape, close it
+ * and return focus to its row; on a phone and a tablet it takes the tab's
+ * width with "Runs" as a back key.
  *
  * @module paracosm/dashboard/library/RunPanel
  */
@@ -17,16 +21,41 @@ import * as React from 'react';
 import styles from './RunPanel.module.scss';
 import { WatchGridPanels } from '../sim/WatchGridPanels';
 import { buildVizSnapshots } from '../viz/useVizSnapshots';
+import { computeGameState, type GameState } from '../../hooks/useGameState';
+import type { LocalHistoryEntry } from '../../hooks/useLocalHistory.helpers';
 import { LoadProblem, PlaceholderFrame, Placeholder, useLoadingPhase, useReveal } from '../shared/Loading.js';
+import { downloadRunReport } from '../shared/RunReportDownloads';
+import { ReportViewAdapter } from '../reports/ReportViewAdapter.js';
+import { BatchArtifactView } from '../reports/BatchArtifactView.js';
+import type { MetricSpec } from '../viz/kit/index.js';
+import { SwarmPanel } from './SwarmPanel.js';
 import { useSavedRun } from './hooks/useSavedRun.js';
+import { useRunArtifact } from './hooks/useRunArtifact.js';
+import { SAVED_REPLAYS_A_BROWSER } from '../../../../server/services/run-groups.js';
+import { buildReplayShareUrl } from '../../hooks/shareUrl.helpers';
+import { useShareLink } from '../../hooks/useShareLink';
+import { ShareLinkNote } from '../shared/ShareLinkNote';
+import { AiWritten } from '../shared/AiWritten';
+import type { RunRecord } from '../../../../server/services/run-record.js';
 import { costWords, dateWords, leadersWords, outcomeWords, turnsWords, type LibraryRow } from './libraryRows.js';
 
-/** What the panel says when the example's colonies did not load. */
-export const EXAMPLE_FILE_FAILED = 'This run’s file did not load.';
-/** What the panel says when the colonies are slow to load. */
-export const EXAMPLE_FILE_STALLED = 'This run is taking longer than usual to load.';
+/** What the panel says when the run's file did not load. */
+export const RUN_FILE_FAILED = 'This run’s file did not load.';
+/** What the panel says when the run's colonies are slow to load. */
+export const RUN_FILE_STALLED = 'This run is taking longer than usual to load.';
+/** Where a run is kept, as its panel says it. */
+export const KEPT_ON_SERVER = 'Kept on this server, for this browser.';
+export const KEPT_IN_BROWSER = 'Kept in this browser only. Export it to keep a file.';
+export const REPLAY_LET_GO = `The server keeps the last ${SAVED_REPLAYS_A_BROWSER} replays for a browser, and this run’s replay was let go. Its record and report are here.`;
+/** Why Watch waits while a run is running. */
+export const WATCH_WAITS = 'Watch opens once the run on screen ends.';
+/** The question Watch asks before a kept run replaces a finished run on screen. */
+export const REPLACE_QUESTION = 'Replace the run on screen with this one?';
+/** The words of the Replay key's results. */
+export const REPLAY_SAME = 'The replay gave the same result, step for step.';
+export const REPLAY_FAILED = 'The replay did not run. Try again.';
 
-/** A run time in minutes and seconds, in words: "4 min 9 s". */
+/** A run time in words: "4 min 9 s", "1 h 3 min". */
 function runTimeWords(ms: number | undefined): string | null {
   if (ms === undefined || !Number.isFinite(ms) || ms <= 0) return null;
   const seconds = Math.round(ms / 1000);
@@ -45,8 +74,13 @@ function replayHref(id: string, tab: 'sim' | 'reports'): string {
   return url.toString();
 }
 
-/** The run's own link in the Library: the list with this run open. */
+/**
+ * The run's link, one anyone with it can open: its saved replay's link
+ * (it opens the run on Visualization, as the product's share links do),
+ * else the Library with this run open.
+ */
 function runLink(row: LibraryRow): string {
+  if (row.sessionId) return buildReplayShareUrl(window.location.origin, row.sessionId, 'viz');
   const url = new URL(window.location.href);
   for (const key of [...url.searchParams.keys()]) url.searchParams.delete(key);
   url.searchParams.set('tab', 'library');
@@ -56,68 +90,404 @@ function runLink(row: LibraryRow): string {
 }
 
 /**
- * An example run's panel: its facts, its colonies from the saved replay,
- * and Watch, Reports and Copy link. `takeFocus` moves focus to its title
- * when it opens by a press; an example open on a first visit takes none.
+ * The leader's name and archetype, each marked by its own source: a name a
+ * person gave a generated leader stays outside the archetype's mark, and a
+ * profile a model wrote whole is one marked block.
  */
-export function RunPanel({ row, title, fullWidth, onClose, takeFocus = false }: {
+function LeaderLine({ record }: { record: RunRecord }) {
+  const fields: readonly string[] = Array.isArray(record.aiAuthorship?.fields) ? record.aiAuthorship!.fields : [];
+  const name = record.actorName ?? 'Unnamed leader';
+  const archetype = record.actorArchetype;
+  const nameAuthored = fields.includes('name');
+  const archetypeAuthored = Boolean(archetype) && fields.includes('archetype');
+  if (!archetype || nameAuthored === archetypeAuthored) {
+    return <AiWritten authored={nameAuthored}>{archetype ? `${name} · ${archetype}` : name}</AiWritten>;
+  }
+  return (
+    <>
+      <AiWritten authored={nameAuthored}>{name}</AiWritten>
+      {' · '}
+      <AiWritten authored={archetypeAuthored}>{archetype}</AiWritten>
+    </>
+  );
+}
+
+/**
+ * The replay's divergence in a sentence: "The replay differs at turn 4,
+ * where morale was 0.61 and is now 0.58." when the server's place names a
+ * turn's snapshot and a field, else the place as the server gives it.
+ */
+export function divergenceSentence(divergence: string): string {
+  const match = /kernelSnapshots(?:AfterProgression|PerTurn)\/(\d+)\/.*?([A-Za-z][A-Za-z0-9]*) \(([^ ]+) vs ([^)]+)\)\s*$/.exec(divergence);
+  if (!match) return `The replay differs at ${divergence}.`;
+  const [, index, field, was, now] = match;
+  const words = field!.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+  const figure = (raw: string) => {
+    const n = Number(raw);
+    return Number.isFinite(n) ? n.toLocaleString(undefined, { maximumFractionDigits: 2 }) : raw;
+  };
+  return `The replay differs at turn ${Number(index) + 1}, where ${words} was ${figure(was!)} and is now ${figure(now!)}.`;
+}
+
+type ReplayState =
+  | { kind: 'idle' }
+  | { kind: 'running' }
+  | { kind: 'same' }
+  | { kind: 'differs'; divergence: string }
+  | { kind: 'cannot'; message: string }
+  | { kind: 'failed' };
+
+/** Replays every leader of the run on the server; the same result only when every leader's is. */
+function useReplay(runIds: readonly string[], onReplayed?: () => void) {
+  const [state, setState] = React.useState<ReplayState>({ kind: 'idle' });
+  const key = runIds.join(',');
+  React.useEffect(() => setState({ kind: 'idle' }), [key]);
+  const run = React.useCallback(async () => {
+    setState({ kind: 'running' });
+    try {
+      for (const runId of runIds) {
+        const res = await fetch(`/api/v1/runs/${encodeURIComponent(runId)}/replay`, { method: 'POST' });
+        if (res.status === 422) {
+          const body = await res.json().catch(() => ({})) as { message?: string };
+          setState({ kind: 'cannot', message: body.message || 'Replay cannot verify this run.' });
+          return;
+        }
+        if (!res.ok) {
+          setState({ kind: 'failed' });
+          return;
+        }
+        const body = await res.json() as { matches: boolean; divergence?: string };
+        onReplayed?.();
+        if (!body.matches) {
+          setState({ kind: 'differs', divergence: body.divergence ?? 'an unnamed step' });
+          return;
+        }
+      }
+      setState({ kind: 'same' });
+    } catch {
+      setState({ kind: 'failed' });
+    }
+  }, [key, onReplayed]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { state, run };
+}
+
+/** The Export key's menu: the run's file and its report, as the run's first leader's record holds them. */
+function ExportMenu({ onPick, ready }: { onPick: (format: 'json' | 'html' | 'pdf') => Promise<void>; ready: boolean }) {
+  const [open, setOpen] = React.useState(false);
+  const [working, setWorking] = React.useState(false);
+  const [failed, setFailed] = React.useState(false);
+  const menuId = React.useId();
+  const keyRef = React.useRef<HTMLButtonElement>(null);
+  const boxRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      if (!boxRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [open]);
+  const pick = async (format: 'json' | 'html' | 'pdf') => {
+    setOpen(false);
+    setWorking(true);
+    setFailed(false);
+    try {
+      await onPick(format);
+    } catch {
+      setFailed(true);
+    } finally {
+      setWorking(false);
+      keyRef.current?.focus();
+    }
+  };
+  return (
+    <div className={styles.menuBox} ref={boxRef}
+      onKeyDown={event => {
+        if (event.key === 'Escape' && open) {
+          event.stopPropagation();
+          setOpen(false);
+          keyRef.current?.focus();
+        }
+      }}>
+      <button ref={keyRef} type="button" className={styles.key} aria-haspopup="menu" aria-expanded={open}
+        aria-controls={open ? menuId : undefined} disabled={working || !ready} onClick={() => setOpen(value => !value)}>
+        {working ? 'Preparing…' : 'Export'}
+      </button>
+      {open && (
+        <div id={menuId} role="menu" aria-label="Export" className={styles.menu}>
+          <button type="button" role="menuitem" onClick={() => void pick('json')}>Run file (.json)</button>
+          <button type="button" role="menuitem" onClick={() => void pick('html')}>Report (.html)</button>
+          <button type="button" role="menuitem" onClick={() => void pick('pdf')}>Report (.pdf)</button>
+        </div>
+      )}
+      {failed && <span role="status" className={styles.note}>The file was not made. Try again.</span>}
+    </div>
+  );
+}
+
+/** The question Watch asks before a kept run replaces a finished run on screen. */
+function ReplaceQuestion({ onReplace, onKeep }: { onReplace: () => void; onKeep: () => void }) {
+  const keepRef = React.useRef<HTMLButtonElement>(null);
+  const titleId = React.useId();
+  React.useEffect(() => { keepRef.current?.focus(); }, []);
+  return (
+    <div className={styles.backdrop} onPointerDown={event => { if (event.target === event.currentTarget) onKeep(); }}>
+      <div role="alertdialog" aria-modal="true" aria-labelledby={titleId} className={styles.question}
+        onKeyDown={event => {
+          if (event.key === 'Escape') {
+            event.stopPropagation();
+            onKeep();
+          }
+        }}>
+        <div className={styles.questionHead}>
+          <h4 id={titleId}>{REPLACE_QUESTION}</h4>
+          <button type="button" className={styles.close} aria-label="Close" onClick={onKeep}><span aria-hidden="true">×</span></button>
+        </div>
+        <div className={styles.questionKeys}>
+          <button ref={keepRef} type="button" className={styles.key} onClick={onKeep}>Keep it</button>
+          <button type="button" className={styles.key} onClick={onReplace}>Replace</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The colonies of a run's last turn, as the Watch tab draws them, with their figures in words. */
+function Colonies({ state }: { state: GameState }) {
+  const colonies = React.useMemo(() => {
+    const snapshots = buildVizSnapshots(state);
+    return state.actorIds.map(id => {
+      const last = snapshots[id]?.at(-1);
+      if (!last) return null;
+      const alive = last.cells.filter(cell => cell.alive).length;
+      return { name: state.actors[id]?.leader?.name ?? id, turn: last.turn, alive, people: last.cells.length };
+    }).filter((colony): colony is NonNullable<typeof colony> => colony !== null);
+  }, [state]);
+  return (
+    <>
+      <WatchGridPanels state={state} final layout="report" />
+      <ul className={styles.colonies} aria-label="Colonies at the last turn">
+        {colonies.map(colony => (
+          <li key={colony.name}>{`${colony.name}’s colony at turn ${colony.turn}: ${colony.alive} of ${colony.people} alive`}</li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** A saved replay's colonies, read whole from the session store. */
+function SavedColonies({ sessionId }: { sessionId: string }) {
+  const saved = useSavedRun(sessionId);
+  const waiting = saved.loading && !saved.state;
+  const phase = useLoadingPhase(waiting, { key: 'library-run-panel', restart: saved.attempt });
+  const reveal = useReveal('library-run-panel', Boolean(saved.state));
+  if (saved.error || (waiting && phase === 'stalled')) {
+    return <LoadProblem message={saved.error ? RUN_FILE_FAILED : RUN_FILE_STALLED} onRetry={saved.retry} />;
+  }
+  if (waiting) {
+    return (
+      <PlaceholderFrame phase={phase} className={styles.gridsPlaceholder} data-testid="library-run-panel-placeholder">
+        <Placeholder box="run-panel-grids" fill />
+      </PlaceholderFrame>
+    );
+  }
+  return saved.state ? <div className={reveal}><Colonies state={saved.state} /></div> : null;
+}
+
+/** A visitor's own run's leader: its record, its file's report and its swarm. */
+function LeaderDetail({ runId, onLoaded, onMissing }: {
+  runId: string;
+  onLoaded: (loaded: { artifact: import('../../../../engine/schema/index.js').RunArtifact; verdict: Record<string, unknown> | null }) => void;
+  onMissing: () => void;
+}) {
+  const { record, artifact, verdict, loading, error, status, retry } = useRunArtifact(runId);
+  const reveal = useReveal('library-run-leader', Boolean(artifact && record));
+  React.useEffect(() => {
+    if (artifact) onLoaded({ artifact, verdict: (verdict ?? null) as Record<string, unknown> | null });
+  }, [artifact, verdict, onLoaded]);
+  React.useEffect(() => {
+    if (status === 'not_found') onMissing();
+  }, [status, onMissing]);
+  const metricSpecs: Record<string, MetricSpec> = React.useMemo(() => {
+    if (!artifact) return {};
+    const out: Record<string, MetricSpec> = {};
+    const first = artifact.trajectory?.timepoints?.[0] as { worldSnapshot?: { metrics?: Record<string, number> } } | undefined;
+    for (const id of Object.keys(first?.worldSnapshot?.metrics ?? {})) out[id] = { id, label: id, range: [0, 1] };
+    return out;
+  }, [artifact]);
+  if (loading && !artifact) return <p className={styles.note} role="status">Loading the run…</p>;
+  if (error && status !== 'ok' && status !== 'not_found') return <LoadProblem message={RUN_FILE_FAILED} onRetry={retry} />;
+  if (!artifact || !record) return null;
+  return (
+    <div className={reveal} data-testid="library-run-leader">
+      <p className={styles.leaderLine} data-testid="library-run-leader-line"><LeaderLine record={record} /></p>
+      <SwarmPanel artifact={artifact} />
+      <section className={styles.report} aria-label="Report">
+        {artifact.metadata.mode === 'turn-loop'
+          ? <ReportViewAdapter artifact={artifact} />
+          : <BatchArtifactView artifact={artifact} metricSpecs={metricSpecs} />}
+      </section>
+    </div>
+  );
+}
+
+/** The leaders of a run of three and more, one line a leader, with a find field from 13 up. */
+function LeadersList({ runKey, runIds, chosen, onChoose }: {
+  runKey: string;
+  runIds: readonly string[];
+  chosen?: string;
+  onChoose: (runId: string) => void;
+}) {
+  const [members, setMembers] = React.useState<Array<{ runId: string; actorName?: string; actorArchetype?: string; costUSD?: number }> | null>(null);
+  const [find, setFind] = React.useState('');
+  React.useEffect(() => {
+    const ctrl = new AbortController();
+    fetch(`/api/v1/bundles/${encodeURIComponent(runKey)}`, { signal: ctrl.signal })
+      .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
+      .then((data: { members?: Array<{ runId: string; actorName?: string; actorArchetype?: string; costUSD?: number }> }) => setMembers(data.members ?? []))
+      .catch(() => setMembers(runIds.map(runId => ({ runId }))));
+    return () => ctrl.abort();
+  }, [runKey, runIds]);
+  if (!members) return null;
+  const words = find.trim().toLowerCase();
+  const shown = words ? members.filter(m => `${m.actorName ?? ''} ${m.actorArchetype ?? ''}`.toLowerCase().includes(words)) : members;
+  return (
+    <section className={styles.leaders} aria-label="Leaders">
+      {members.length >= 13 && (
+        <label className={styles.find}>
+          <span>Find a leader</span>
+          <input type="search" value={find} onChange={event => setFind(event.target.value)} placeholder={'Find a leader\u2026'} />
+        </label>
+      )}
+      <ul className={styles.leaderLines}>
+        {shown.map((member, index) => (
+          <li key={member.runId}>
+            <button type="button" aria-pressed={member.runId === chosen} onClick={() => onChoose(member.runId)}>
+              <span>{`${index + 1}. ${member.actorName ?? 'Unnamed leader'}`}</span>
+              <span className={styles.quiet}>{[member.actorArchetype, costWords(member.costUSD)].filter(Boolean).join(' · ')}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export interface RunPanelProps {
   row: LibraryRow;
   /** The run's title: its saved title, else its scenario and leaders. */
   title: string;
   /** True on a phone and a tablet: the run takes the tab's width and "Runs" goes back. */
   fullWidth: boolean;
   onClose: () => void;
-  /** Focus the title as the panel opens. */
+  /** The copy of this run the browser keeps, when it keeps one. */
+  keptCopy?: LocalHistoryEntry;
+  /** Puts the browser's copy of a run on the Watch tab. */
+  onWatchCopy?: (entry: LocalHistoryEntry) => void;
+  /** Saves the browser's copy of a run as a file. */
+  onExportCopy?: (entry: LocalHistoryEntry) => void;
+  /** A run is running: Watch of a kept copy waits until it ends. */
+  runLive?: boolean;
+  /** A finished run is on screen: Watch of a kept copy asks before it replaces it. */
+  runOpen?: boolean;
+  /** The server said this run is not on it. */
+  onMissing?: (row: LibraryRow) => void;
+  /** A replay was counted on the server. */
+  onReplayed?: () => void;
+  /** The leader record an old link named: the panel opens on that leader. */
+  initialRunId?: string;
+  /** Focus the panel's title as it opens: a run opened by a press or a link. */
   takeFocus?: boolean;
-}) {
+}
+
+/**
+ * A run open beside the Library's list (a region, never a dialog): what it
+ * was, where it is kept, how it came out, its keys, its colonies and, for
+ * a visitor's own run, each leader's record and report.
+ */
+export function RunPanel(props: RunPanelProps) {
+  const { row, title, fullWidth, onClose, keptCopy, onWatchCopy, onExportCopy, runLive = false, runOpen = false } = props;
   const titleId = React.useId();
-  const saved = useSavedRun(row.sessionId ?? null);
-  const waiting = saved.loading && !saved.state;
-  const phase = useLoadingPhase(waiting, { key: 'library-run-panel', restart: saved.attempt });
+  const waitsId = React.useId();
+  const keptId = React.useId();
+  const shareLink = useShareLink();
+  const clearShare = shareLink.clear;
+  const [asking, setAsking] = React.useState(false);
+  const [leader, setLeader] = React.useState(() => Math.max(0, (props.row.runIds ?? []).indexOf(props.initialRunId ?? '')));
+  const [missing, setMissing] = React.useState(false);
+  const loaded = React.useRef<{ artifact: import('../../../../engine/schema/index.js').RunArtifact; verdict: Record<string, unknown> | null } | null>(null);
+  const reportRef = React.useRef<HTMLDivElement>(null);
   const headingRef = React.useRef<HTMLHeadingElement>(null);
   React.useEffect(() => {
-    if (takeFocus) headingRef.current?.focus();
-  }, [takeFocus, row.key]);
-  const reveal = useReveal('library-run-panel', Boolean(saved.state));
-  const [copy, setCopy] = React.useState<'idle' | 'copied' | 'refused'>('idle');
-  React.useEffect(() => setCopy('idle'), [row.key]);
+    if (props.takeFocus) headingRef.current?.focus();
+  }, [props.takeFocus, row.key]);
+  React.useEffect(() => {
+    clearShare();
+    setMissing(false);
+    setFileReady(false);
+    loaded.current = null;
+  }, [row.key, clearShare]);
+
+  const own = row.kind === 'own';
+  const runIds = row.runIds ?? (own ? [row.openId] : []);
+  const replay = useReplay(own ? runIds : [], props.onReplayed);
+  // The browser's copy of the run: the row itself, or the copy that joins a run the server holds.
+  const copyEntry = row.kind === 'browser' ? keptCopy : own && !row.sessionId ? keptCopy : undefined;
+  const copyState = React.useMemo(() => (row.kind === 'browser' && keptCopy ? computeGameState(keptCopy.events, true) : null), [row.kind, keptCopy]);
+  const [fileReady, setFileReady] = React.useState(false);
+  const onLoaded = React.useCallback((value: NonNullable<typeof loaded.current>) => {
+    loaded.current = value;
+    setFileReady(true);
+  }, []);
+  const onMissingRef = React.useRef(props.onMissing);
+  onMissingRef.current = props.onMissing;
+  const onMissing = React.useCallback(() => {
+    setMissing(true);
+    onMissingRef.current?.(row);
+  }, [row]);
 
   const date = dateWords(row.createdAt);
   const facts = [
     row.scenario,
-    row.leaderCount >= 3 ? leadersWords(row) : row.leaders.map(leader => leader.name).join(' and '),
+    row.leaderCount >= 3 ? leadersWords(row) : row.leaders.map(l => l.name).join(' and '),
     turnsWords(row.turns).words,
     `${date.day} ${date.year}`,
     costWords(row.costUSD),
     runTimeWords(row.durationMs) ? `${runTimeWords(row.durationMs)} run time` : null,
   ].filter(Boolean) as string[];
+  const kept = row.kind === 'example' ? null
+    : row.kind === 'browser' ? KEPT_IN_BROWSER
+      : row.sessionId ? KEPT_ON_SERVER
+        : copyEntry ? KEPT_IN_BROWSER : REPLAY_LET_GO;
 
-  // Each colony's figures in words, from its last snapshot.
-  const colonies = React.useMemo(() => {
-    if (!saved.state) return [];
-    const snapshots = buildVizSnapshots(saved.state);
-    return saved.state.actorIds.map(id => {
-      const last = snapshots[id]?.at(-1);
-      if (!last) return null;
-      const alive = last.cells.filter(cell => cell.alive).length;
-      return { name: saved.state!.actors[id]?.leader?.name ?? id, turn: last.turn, alive, people: last.cells.length };
-    }).filter((colony): colony is NonNullable<typeof colony> => colony !== null);
-  }, [saved.state]);
-
-  const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(runLink(row));
-      setCopy('copied');
-    } catch {
-      setCopy('refused');
-    }
+  const copyLink = () => shareLink.share(runLink(row));
+  const watchCopy = () => {
+    if (!copyEntry || !onWatchCopy) return;
+    if (runOpen) setAsking(true);
+    else onWatchCopy(copyEntry);
   };
+  const exportOwn = async (format: 'json' | 'html' | 'pdf') => {
+    if (!loaded.current) throw new Error('The run file has not loaded.');
+    await downloadRunReport(loaded.current.artifact, loaded.current.artifact.metadata.runId, loaded.current.verdict, format);
+  };
+
+  if (missing) {
+    return (
+      <section className={styles.panel} role="region" aria-labelledby={titleId} data-testid="library-run-panel" data-full-width={fullWidth ? 'true' : undefined}>
+        <div className={styles.head}>
+          <h3 id={titleId} className={styles.title} tabIndex={-1} ref={headingRef}>{title}</h3>
+        </div>
+        <p className={styles.facts}>This run is not on this server.</p>
+        <div className={styles.keys}><button type="button" className={styles.key} onClick={onClose}>Back to the list</button></div>
+      </section>
+    );
+  }
 
   return (
     <section className={styles.panel} role="region" aria-labelledby={titleId} data-full-width={fullWidth ? 'true' : undefined}
-      data-testid="library-run-panel"
+      data-testid="library-run-panel" data-kind={row.kind}
       onKeyDown={event => {
-        if (event.key === 'Escape') {
+        if (event.key === 'Escape' && !asking) {
           event.stopPropagation();
           onClose();
         }
@@ -132,39 +502,67 @@ export function RunPanel({ row, title, fullWidth, onClose, takeFocus = false }: 
         </button>}
       </div>
       <p className={styles.facts}>{facts.join(' · ')}</p>
+      {kept && <p className={styles.kept} id={keptId}>{kept}</p>}
       <p className={styles.outcome}>{outcomeWords(row.outcome)}</p>
       <div className={styles.keys}>
-        {row.sessionId && <a className={styles.primary} href={replayHref(row.sessionId, 'sim')}>Watch</a>}
-        {row.sessionId && <a className={styles.key} href={replayHref(row.sessionId, 'reports')}>Reports</a>}
-        <button type="button" className={styles.key} onClick={() => void copyLink()}>Copy link</button>
-      </div>
-      <div role="status" className={styles.status}>
-        {copy === 'copied' && 'Link copied.'}
-        {copy === 'refused' && <>
-          <label className={styles.linkField}>
-            <span>Copy it from here.</span>
-            <input readOnly value={runLink(row)} onFocus={event => event.currentTarget.select()} />
-          </label>
-        </>}
-      </div>
-      <div className={styles.grids}>
-        {saved.error || (waiting && phase === 'stalled') ? (
-          <LoadProblem message={saved.error ? EXAMPLE_FILE_FAILED : EXAMPLE_FILE_STALLED} onRetry={saved.retry} />
-        ) : waiting ? (
-          <PlaceholderFrame phase={phase} className={styles.gridsPlaceholder} data-testid="library-run-panel-placeholder">
-            <Placeholder box="run-panel-grids" fill />
-          </PlaceholderFrame>
-        ) : saved.state ? (
-          <div className={reveal}>
-            <WatchGridPanels state={saved.state} final layout="report" />
-            <ul className={styles.colonies} aria-label="Colonies at the last turn">
-              {colonies.map(colony => (
-                <li key={colony.name}>{`${colony.name}’s colony at turn ${colony.turn}: ${colony.alive} of ${colony.people} alive`}</li>
-              ))}
-            </ul>
-          </div>
+        {row.sessionId ? (
+          <a className={styles.primary} href={replayHref(row.sessionId, 'sim')}>Watch</a>
+        ) : copyEntry && onWatchCopy ? (
+          <button type="button" className={styles.primary} disabled={runLive} aria-describedby={runLive ? waitsId : undefined} onClick={watchCopy}>Watch</button>
+        ) : (
+          <button type="button" className={styles.primary} disabled aria-describedby={keptId}>Watch</button>
+        )}
+        {row.sessionId ? (
+          <a className={styles.key} href={replayHref(row.sessionId, 'reports')}>Reports</a>
+        ) : own ? (
+          <button type="button" className={styles.key} aria-label="Reports, shown in this panel"
+            onClick={() => reportRef.current?.scrollIntoView({ block: 'start' })}>Reports</button>
         ) : null}
+        {own && (
+          <button type="button" className={styles.key} disabled={replay.state.kind === 'running'} onClick={() => void replay.run()}>
+            {replay.state.kind === 'running' ? 'Replaying…' : 'Replay'}
+          </button>
+        )}
+        {own && <ExportMenu onPick={exportOwn} ready={fileReady} />}
+        {row.kind === 'browser' && copyEntry && onExportCopy && (
+          <button type="button" className={styles.key} onClick={() => onExportCopy(copyEntry)}>Export</button>
+        )}
+        {row.kind !== 'browser' && <button type="button" className={styles.key} onClick={copyLink}>Copy link</button>}
       </div>
+      {runLive && copyEntry && !row.sessionId && <p id={waitsId} className={styles.note}>{WATCH_WAITS}</p>}
+      <div role="status" className={styles.status}>
+        {replay.state.kind === 'same' && REPLAY_SAME}
+        {replay.state.kind === 'differs' && <>
+          <span>{divergenceSentence(replay.state.divergence)}</span>
+          <span className={styles.place}>{`At ${replay.state.divergence}`}</span>
+        </>}
+        {replay.state.kind === 'cannot' && replay.state.message}
+        {replay.state.kind === 'failed' && REPLAY_FAILED}
+      </div>
+      {shareLink.shared && <ShareLinkNote shared={shareLink.shared} onClose={shareLink.clear} />}
+      {own && runIds.length === 2 && (
+        <div className={styles.leaderSwitch} role="tablist" aria-label="Leaders">
+          {row.leaders.slice(0, 2).map((l, index) => (
+            <button key={`${l.name}-${index}`} type="button" role="tab" aria-selected={leader === index}
+              className={leader === index ? styles.leaderOn : styles.leaderKey} onClick={() => setLeader(index)}>{l.name}</button>
+          ))}
+        </div>
+      )}
+      {own && runIds.length >= 3 && (
+        <LeadersList runKey={row.key} runIds={runIds} chosen={runIds[leader]} onChoose={runId => setLeader(Math.max(0, runIds.indexOf(runId)))} />
+      )}
+      <div className={styles.grids}>
+        {row.sessionId ? <SavedColonies sessionId={row.sessionId} />
+          : copyState ? <Colonies state={copyState} /> : null}
+      </div>
+      {own && runIds[leader] && (
+        <div ref={reportRef}>
+          <LeaderDetail key={runIds[leader]} runId={runIds[leader]!} onLoaded={onLoaded} onMissing={onMissing} />
+        </div>
+      )}
+      {asking && copyEntry && onWatchCopy && (
+        <ReplaceQuestion onKeep={() => setAsking(false)} onReplace={() => { setAsking(false); onWatchCopy(copyEntry); }} />
+      )}
     </section>
   );
 }

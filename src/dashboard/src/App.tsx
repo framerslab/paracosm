@@ -1231,6 +1231,9 @@ function AppContent() {
       verdict: sse.verdict,
       provenance: sse.provenance,
       runFacts: sse.runFacts,
+      // The Library joins the copy with the run's records and saved replay by this key.
+      runKey: sse.runKey,
+      replayId: replaySessionId,
     });
   }, [
     sse.isComplete,
@@ -1684,6 +1687,8 @@ function AppContent() {
                       history.restore(entry, sse.loadEvents);
                       setActiveTab('sim');
                     },
+                    // A run kept in this browser only leaves it as the run file Studio opens.
+                    onExport: (entry) => persistence.save(entry.events, entry.results, entry.verdict ?? null, entry.provenance ?? null),
                     onClear: () => {
                       history.clear();
                       persistence.clearCache();

@@ -170,6 +170,7 @@ import { openTab } from '../support/frame.js';
 import { FIRST_SCREEN, axeFindings, measureReadability, rowsOnOneRow } from '../support/first-screen-measure.js';
 import { spacingFaults } from '../support/readability.js';
 import { FOOT_LINE, FOOT_LINKS, expectShortFoot } from '../support/site-foot.js';
+import { libraryHeading } from '../support/library.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The hosted demo server lives on a local port of its own.');
 
@@ -3580,7 +3581,7 @@ screenTest('one Start', async ({ page }) => {
       const header = page.getByRole('banner');
       await expect(header.getByRole('button', { name: 'RUN', exact: true })).toHaveCount(0);
       await openTab(page, 'library');
-      await expect(page.getByRole('heading', { name: 'Saved runs' })).toBeVisible();
+      await expect(libraryHeading(page)).toBeVisible();
       await openTab(page, 'studio');
       await expect(page.getByRole('button', { name: 'Choose a file' })).toBeVisible();
       // No key of the header opens a tour.

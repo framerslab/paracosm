@@ -103,6 +103,12 @@ export interface RunHistoryStore {
    * launch (`runKey`, the key `/setup` minted); `''` for a pair judged a tie.
    */
   recordWinner?(runKey: string, winner: string): Promise<void>;
+  /**
+   * The session ids and run keys among those given that a record the scope
+   * reaches holds (its `session_id`, its `run_key`): which saved replays
+   * and which runs kept in a browser the list already has a row for.
+   */
+  recordedFor?(query: { sessionIds?: readonly string[]; runKeys?: readonly string[] }, scope?: RunScope): Promise<{ sessionIds: Set<string>; runKeys: Set<string> }>;
   recordReplayResult?(runId: string, matches: boolean): Promise<void>;
   /**
    * Backfill the session-store id onto a set of already-inserted runs.
@@ -135,6 +141,7 @@ export function createNoopRunHistoryStore(): RunHistoryStore {
     async listRunGroups() { return []; },
     async countRunGroups() { return 0; },
     async recordWinner() {},
+    async recordedFor() { return { sessionIds: new Set<string>(), runKeys: new Set<string>() }; },
     async recordReplayResult() {},
     async linkSessionId() {},
     async wipeAll() { return 0; },

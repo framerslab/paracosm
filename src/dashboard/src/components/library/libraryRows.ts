@@ -9,6 +9,8 @@
  * @module paracosm/dashboard/library/libraryRows
  */
 import type { ExampleRun, RunGroupRow, RunOutcome } from '../../../../server/services/run-groups.js';
+import type { StoredSessionMeta } from '../../hooks/useSessions';
+import type { LocalHistoryEntry } from '../../hooks/useLocalHistory.helpers';
 
 /** One leader as a row names them. */
 export interface RowLeader {
@@ -17,11 +19,23 @@ export interface RowLeader {
   aiName: boolean;
 }
 
+/**
+ * Where a row's run is read from: a run record of the visitor's (`own`), a
+ * saved replay every visitor may open (`example`), a saved replay of the
+ * visitor's that no run record holds (`saved`), or a run this browser
+ * keeps and the server does not (`browser`).
+ */
+export type RowKind = 'own' | 'example' | 'saved' | 'browser';
+
 /** One row of the Library's table. */
 export interface LibraryRow {
-  /** The run's key in the list: its run key, or `example:` and the saved session's id. */
+  /**
+   * The run's key in the list and the address: its run key, or `example:`
+   * and the saved session's id, `saved:` and the session's id, or
+   * `browser:` and the browser entry's id.
+   */
   key: string;
-  kind: 'own' | 'example';
+  kind: RowKind;
   scenario: string;
   leaders: RowLeader[];
   leaderCount: number;
@@ -36,6 +50,14 @@ export interface LibraryRow {
   /** The saved replay Watch and Reports open, when the server holds one. */
   sessionId?: string;
   durationMs?: number;
+  /** An own run's leader records, in the order they finished. */
+  runIds?: string[];
+  /** The key `/setup` minted for the launch, shared with the saved replay and the browser's copy. */
+  launchKey?: string;
+  /** A browser-kept run's entry in this browser's ring. */
+  entryId?: number;
+  /** The run's saved title, when it has one. */
+  title?: string;
 }
 
 /** The address key of an example run: `example:` and its saved session's id. */
@@ -69,7 +91,109 @@ export function ownRow(run: RunGroupRow, names: ReadonlyMap<string, string>): Li
     openId: run.runIds[0] ?? run.runKey,
     sessionId: run.sessionId,
     durationMs: run.durationMs,
+    runIds: run.runIds,
+    launchKey: run.launchKey,
   };
+}
+
+/** The address key of a saved replay no record holds. */
+export function savedKey(id: string): string {
+  return `saved:${id}`;
+}
+
+/** The address key of a run this browser keeps. */
+export function browserKey(id: number): string {
+  return `browser:${id}`;
+}
+
+/** The leaders a saved session names: its roster from three up, else its pair. */
+function sessionLeaders(meta: StoredSessionMeta): string[] {
+  if (meta.leaders && meta.leaders.length > 0) return meta.leaders;
+  return [meta.leaderA, meta.leaderB].filter((name): name is string => typeof name === 'string' && name.length > 0);
+}
+
+/** A saved replay of the visitor's that no run record holds, as a row. */
+export function savedRow(meta: StoredSessionMeta, names: ReadonlyMap<string, string>): LibraryRow {
+  const leaders = sessionLeaders(meta);
+  return {
+    key: savedKey(meta.id),
+    kind: 'saved',
+    scenario: meta.scenarioName ?? scenarioName(meta.scenarioId ?? 'run', names),
+    leaders: leaders.slice(0, 2).map(name => ({ name, aiName: false })),
+    leaderCount: leaders.length,
+    turns: meta.turnCount,
+    createdAt: meta.createdAt,
+    costUSD: meta.totalCostUSD,
+    outcome: meta.outcome ?? { kind: 'none' },
+    trajectory: meta.trajectory ?? [],
+    openId: meta.id,
+    sessionId: meta.id,
+    durationMs: meta.durationMs,
+    title: meta.title,
+  };
+}
+
+/** How a kept run's verdict named its winner, if it has one. */
+function outcomeOfEntry(entry: LocalHistoryEntry, leaderCount: number): RunOutcome {
+  const verdict = entry.verdict as { winner?: unknown; winnerName?: unknown; rankings?: unknown } | null | undefined;
+  if (verdict) {
+    if (verdict.winner === 'tie') return { kind: 'tie' };
+    if (typeof verdict.winnerName === 'string' && verdict.winnerName) return { kind: 'verdict', name: verdict.winnerName };
+    const first = Array.isArray(verdict.rankings) ? verdict.rankings[0] as { actorName?: unknown } | undefined : undefined;
+    const name = typeof verdict.winner === 'string' && verdict.winner && leaderCount >= 3 ? verdict.winner
+      : typeof first?.actorName === 'string' ? first.actorName : undefined;
+    if (name) return { kind: 'ranked', name };
+  }
+  const turns = entry.summary.turnCount;
+  if (entry.events.some(event => event.type === 'provider_error')) return { kind: 'failed', turn: turns + 1 };
+  if (entry.events.some(event => event.type === 'sim_aborted')) return { kind: 'stopped', turn: turns };
+  return { kind: 'none' };
+}
+
+/** The first leader's population a turn, up to eight points, from a kept run's events. */
+function trajectoryOfEntry(entry: LocalHistoryEntry): number[] {
+  const first = entry.summary.actorNames[0];
+  const byTurn = new Map<number, number>();
+  for (const event of entry.events) {
+    if (event.type !== 'turn_done' || event.leader !== first) continue;
+    const turn = typeof event.data?.turn === 'number' ? event.data.turn : event.turn;
+    const population = (event.data?.metrics as { population?: unknown } | undefined)?.population;
+    if (typeof turn === 'number' && typeof population === 'number' && Number.isFinite(population)) byTurn.set(turn, population);
+  }
+  const values = [...byTurn.entries()].sort((a, b) => a[0] - b[0]).map(([, value]) => value);
+  if (values.length <= 8) return values;
+  return Array.from({ length: 8 }, (_, i) => values[Math.floor((i / 7) * (values.length - 1))]!);
+}
+
+/** A run this browser keeps and the server does not, as a row. */
+export function browserRow(entry: LocalHistoryEntry, names: ReadonlyMap<string, string>): LibraryRow {
+  const leaders = entry.summary.actorNames ?? [];
+  const facts = entry.runFacts as { scenarioName?: unknown; scenarioId?: unknown } | undefined;
+  const scenario = typeof facts?.scenarioName === 'string' && facts.scenarioName
+    ? facts.scenarioName
+    : scenarioName(typeof facts?.scenarioId === 'string' ? facts.scenarioId : entry.scenarioShortName, names);
+  return {
+    key: browserKey(entry.id),
+    kind: 'browser',
+    scenario,
+    leaders: leaders.slice(0, 2).map(name => ({ name, aiName: false })),
+    leaderCount: leaders.length,
+    turns: entry.summary.turnCount,
+    createdAt: Date.parse(entry.createdAt),
+    costUSD: entry.summary.totalCostUSD,
+    outcome: outcomeOfEntry(entry, leaders.length),
+    trajectory: trajectoryOfEntry(entry),
+    openId: String(entry.id),
+    entryId: entry.id,
+    launchKey: entry.runKey,
+  };
+}
+
+/** Whether a row holds the search's words: its scenario, or one of its leaders' names. */
+export function rowMatches(row: LibraryRow, q: string | undefined): boolean {
+  if (!q) return true;
+  const words = q.toLowerCase();
+  return row.scenario.toLowerCase().includes(words) || row.leaders.some(leader => leader.name.toLowerCase().includes(words));
 }
 
 /** An example run as a row. */
@@ -144,7 +268,7 @@ function leadersSpoken(row: Pick<LibraryRow, 'leaders' | 'leaderCount'>): string
 /** A row's name: "Mars Genesis, Aria Chen and Dietrich Voss, 6 turns, 8 December 2026, $0.34, Verdict: Dietrich Voss". */
 export function rowName(row: LibraryRow): string {
   return [
-    row.kind === 'example' ? 'Example run' : '',
+    row.kind === 'example' ? 'Example run' : row.kind === 'browser' ? 'Kept in this browser only' : '',
     row.scenario,
     leadersSpoken(row),
     turnsWords(row.turns).words,

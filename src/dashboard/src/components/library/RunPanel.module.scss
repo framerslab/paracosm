@@ -171,3 +171,226 @@
   color: var(--forge-quiet);
   font-size: var(--font-read);
 }
+
+// Where the run is kept: one line in the quiet tone under its facts.
+.kept {
+  margin: 0;
+  font-size: var(--font-read);
+  line-height: 1.4;
+  color: var(--forge-quiet);
+}
+
+.note {
+  margin: 0;
+  font-size: var(--font-read);
+  line-height: 1.4;
+  color: var(--forge-quiet);
+}
+
+// The replay's place as the server names it, under its sentence.
+.place {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--forge-quiet);
+  overflow-wrap: anywhere;
+}
+
+// The Export key and its menu of three, under the key, filling its width.
+.menuBox {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.menu {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 14rem;
+  display: flex;
+  flex-direction: column;
+  padding: 0.25rem;
+  background: var(--bg-deep);
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  max-height: 60vh;
+  overflow-y: auto;
+
+  button {
+    min-height: 44px;
+    padding: 0 0.75rem;
+    text-align: left;
+    background: transparent;
+    border: 0;
+    border-radius: 4px;
+    color: var(--text-1);
+    font: 400 var(--font-read)/1.4 var(--sans);
+    cursor: pointer;
+
+    &:hover { background: var(--bg-card); }
+
+    &:focus-visible {
+      outline: 2px solid var(--amber);
+      outline-offset: -2px;
+    }
+  }
+}
+
+.primary:disabled,
+.key:disabled {
+  cursor: not-allowed;
+  background: transparent;
+  border-color: var(--edge-control);
+  color: var(--forge-quiet);
+}
+
+// The two leaders of a pair: a two-key switch over the leader's record.
+.leaderSwitch {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.leaderKey,
+.leaderOn {
+  min-height: 44px;
+  padding: 0 0.75rem;
+  background: transparent;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  font: 600 var(--font-read)/1 var(--sans);
+  color: var(--forge-quiet);
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
+.leaderOn {
+  color: var(--text-1);
+  border-bottom-color: var(--amber);
+}
+
+// The leaders of a run of three and more: one line a leader.
+.leaders {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.find {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: var(--font-read);
+  color: var(--forge-quiet);
+
+  input {
+    min-height: 44px;
+    padding: 0 0.75rem;
+    border: 1px solid var(--edge-control);
+    border-radius: 6px;
+    background: var(--bg-input);
+    color: var(--text-1);
+    font: 400 var(--font-read)/1.4 var(--sans);
+  }
+}
+
+.leaderLines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 22rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+
+  button {
+    width: 100%;
+    min-height: 48px;
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    align-items: center;
+    padding: 0 0.5rem;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--edge-control) 45%, transparent);
+    color: var(--text-1);
+    font: 400 var(--font-read)/1.4 var(--sans);
+    text-align: left;
+    cursor: pointer;
+
+    &[aria-pressed='true'] { box-shadow: inset 4px 0 0 var(--amber); }
+    &:hover { background: var(--bg-card); }
+
+    &:focus-visible {
+      outline: 2px solid var(--amber);
+      outline-offset: -2px;
+    }
+  }
+}
+
+.quiet { color: var(--forge-quiet); }
+
+.report {
+  margin-top: 1rem;
+}
+
+// The question before a kept run replaces the run on screen.
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--bg-deep) 70%, transparent);
+}
+
+.question {
+  width: min(400px, calc(100vw - 2rem));
+  padding: 1rem;
+  background: var(--bg-deep);
+  border: 1px solid var(--edge-control);
+  border-radius: 8px;
+  color: var(--text-1);
+  font-family: var(--sans);
+
+  h4 {
+    margin: 0;
+    font-size: var(--font-read-body);
+    font-weight: 600;
+    line-height: 1.4;
+  }
+}
+
+.questionHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.questionKeys {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 1rem;
+
+  .key { min-width: 120px; }
+}
+
+@container library (max-width: 599px) {
+  .questionKeys {
+    flex-direction: column;
+
+    .key { width: 100%; }
+  }
+}
+
+.leaderLine {
+  margin: 0 0 0.5rem;
+  font-size: var(--font-read);
+  line-height: 1.4;
+  color: var(--text-1);
+}

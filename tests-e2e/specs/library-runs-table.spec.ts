@@ -366,6 +366,141 @@ test.describe('the figures row, a visitor with runs', () => {
   });
 });
 
+const SHARED = 'http://127.0.0.1:3462';
+const runPanel = (page: Page) => page.getByTestId('library-run-panel');
+
+/** One run kept in this browser, as the history ring stores it, launched under `runKey` (none: a run only the browser holds). */
+async function keepInBrowser(page: Page, runKey?: string): Promise<void> {
+  await page.addInitScript(key => {
+    window.localStorage.setItem('paracosm-local-history-v2', JSON.stringify([{
+      id: 1765185240000, createdAt: '2026-12-08T09:20:00.000Z', scenarioShortName: 'mars', results: [], verdict: null,
+      events: [{ type: 'turn_start', leader: 'Aria Chen', data: { turn: 1, time: 2035, title: 'Landfall' } }],
+      summary: { actorNames: ['Aria Chen', 'Dietrich Voss'], turnCount: 1, eventCount: 1 },
+      ...(key ? { runKey: key } : {}),
+    }]));
+  }, runKey ?? null);
+}
+
+test.describe('one table, and a run open in a panel beside it', () => {
+  test('feature 12, QA 1 and 4: one row a run, no list apart, and the foot says where runs are kept', async ({ page }) => {
+    for (const size of [WIDE, PHONE]) {
+      await open(page, RUNS, size, 'light');
+      await expect(rows(page)).toHaveCount(16);
+      await expect(panel(page).getByRole('heading', { name: 'Saved runs' })).toHaveCount(0);
+      await expect(panel(page).getByRole('region', { name: 'Kept in this browser only' })).toHaveCount(0);
+      const foot = panel(page).getByRole('note');
+      await expect(foot).toContainText('Runs are kept for this browser. If you clear its data or use another browser, they are not listed here. Export a run to keep it as a file.');
+      await expect(foot.getByRole('link', { name: 'Where runs are kept' })).toHaveAttribute('href', /docs\/FAQ\.md#where-are-my-runs-kept$/);
+    }
+  });
+
+  test('feature 12, QA 2: a run whose replay the server holds is kept on this server, for this browser', async ({ page }) => {
+    await open(page, SHARED, WIDE, 'dark');
+    await rows(page).filter({ hasText: 'Aria Chen' }).first().click();
+    await expect(runPanel(page).getByText('Kept on this server, for this browser.', { exact: true })).toBeVisible();
+    await expect(runPanel(page).getByRole('link', { name: 'Watch', exact: true })).toHaveAttribute('href', /[?&]replay=/);
+  });
+
+  test('feature 12, QA 3 and 7: a run the browser keeps and the server holds is one row; with no replay, Watch puts the browser\'s copy on screen', async ({ page }) => {
+    await keepInBrowser(page, 'launch-fixture-run-1');
+    await open(page, RUNS, WIDE, 'light');
+    await expect(rows(page)).toHaveCount(16);
+    await expect(panel(page).getByRole('region', { name: 'Kept in this browser only' })).toHaveCount(0);
+    await rows(page).first().click();
+    await expect(runPanel(page).getByText('Kept in this browser only. Export it to keep a file.', { exact: true })).toBeVisible();
+    await runPanel(page).getByRole('button', { name: 'Watch', exact: true }).click();
+    await expect(page).toHaveURL(/[?&]tab=sim/);
+  });
+
+  test('feature 12: a run only this browser keeps stands in its own group above the list', async ({ page }) => {
+    await keepInBrowser(page);
+    await open(page, RUNS, WIDE, 'dark');
+    await expect(panel(page).getByText('Kept in this browser only, 1', { exact: true })).toBeVisible();
+    const kept = panel(page).getByRole('region', { name: 'Kept in this browser only', exact: true }).locator('tbody tr');
+    await expect(kept).toHaveCount(1);
+    const keptBox = (await kept.first().boundingBox())!;
+    const firstRun = (await runsTable(page).locator('tbody tr').first().boundingBox())!;
+    expect(keptBox.y).toBeLessThan(firstRun.y);
+    await expect(runsTable(page).locator('caption')).toHaveText('Your runs, 16');
+    await kept.first().click();
+    await expect(runPanel(page).getByText('Kept in this browser only. Export it to keep a file.', { exact: true })).toBeVisible();
+    await expect(runPanel(page).getByRole('button', { name: 'Export', exact: true })).toBeVisible();
+  });
+
+  test('feature 9, QA 1 to 3: a run opens beside the list, another replaces it, and Escape or Close return to its row', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light');
+    const first = rows(page).first();
+    await first.click();
+    await expect(runPanel(page)).toBeVisible();
+    await expect(runPanel(page)).toHaveAttribute('role', 'region');
+    await expect(first).toHaveAttribute('aria-current', 'true');
+    expect(new URL(page.url()).searchParams.get('runId')).toBe('fixture-run-1');
+    // The list stays in use: the table is beside the panel.
+    const list = (await runsTable(page).boundingBox())!;
+    const panelBox = (await runPanel(page).boundingBox())!;
+    expect(list.x + list.width).toBeLessThanOrEqual(panelBox.x + 1);
+    await expect(runPanel(page).getByRole('heading', { level: 3 })).toHaveText('Mars Genesis, Aria Chen and Dietrich Voss');
+
+    await rows(page).nth(1).click();
+    await expect(rows(page).nth(1)).toHaveAttribute('aria-current', 'true');
+    expect(new URL(page.url()).searchParams.get('runId')).toBe('fixture-run-2');
+
+    await runPanel(page).getByRole('heading', { level: 3 }).press('Escape');
+    await expect(runPanel(page)).toHaveCount(0);
+    await expect(rows(page).nth(1)).toBeFocused();
+    await rows(page).nth(1).press('Enter');
+    await runPanel(page).getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(runPanel(page)).toHaveCount(0);
+    await expect(rows(page).nth(1)).toBeFocused();
+  });
+
+  test('feature 9, QA 4: at 390 px a run takes the width, and Runs returns to the list', async ({ page }) => {
+    await open(page, RUNS, PHONE, 'light');
+    await rows(page).nth(2).click();
+    await expect(runPanel(page)).toBeVisible();
+    await expect(runsTable(page)).toHaveCount(0);
+    await runPanel(page).getByRole('button', { name: 'Runs' }).click();
+    await expect(rows(page).nth(2)).toBeFocused();
+  });
+
+  test('feature 9, QA 6: Export, then Run file (.json), downloads the run\'s file', async ({ page }) => {
+    await open(page, SHARED, WIDE, 'light');
+    await rows(page).filter({ hasText: 'Aria Chen' }).first().click();
+    const exportKey = runPanel(page).getByRole('button', { name: 'Export', exact: true });
+    await expect(exportKey).toBeEnabled();
+    await exportKey.click();
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      runPanel(page).getByRole('menuitem', { name: 'Run file (.json)' }).click(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(/\.json$/);
+  });
+
+  test('feature 9, QA 8: a run the server does not know says so, with Back to the list', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light', '&runId=run_unknown');
+    await expect(runPanel(page).getByText('This run is not on this server.')).toBeVisible();
+    await runPanel(page).getByRole('button', { name: 'Back to the list' }).click();
+    await expect(runPanel(page)).toHaveCount(0);
+    expect(new URL(page.url()).searchParams.get('runId')).toBeNull();
+  });
+
+  test('feature 9, QA 9: Tab leaves the panel for the list; nothing behind it is inert', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light');
+    await rows(page).first().click();
+    await expect(runPanel(page)).toBeVisible();
+    await expect(page.locator('[inert]')).toHaveCount(0);
+    await expect(runPanel(page)).not.toHaveAttribute('aria-modal', 'true');
+  });
+
+  test('feature 9, QA 10: a run whose replay was let go says so, Watch waits, and Reports reads in the panel', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'dark');
+    await rows(page).first().click();
+    await expect(runPanel(page).getByText('The server keeps the last 10 replays for a browser, and this run’s replay was let go. Its record and report are here.')).toBeVisible();
+    await expect(runPanel(page).getByRole('button', { name: 'Watch', exact: true })).toBeDisabled();
+    await expect(runPanel(page).getByRole('button', { name: 'Reports, shown in this panel' })).toBeVisible();
+  });
+});
+
 test.describe('pictures for review', () => {
   for (const look of ['light', 'dark'] as const) {
     for (const size of [WIDE, PHONE]) {

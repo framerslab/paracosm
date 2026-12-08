@@ -23,6 +23,7 @@
  */
 import { test, expect, type Page, type Request } from '@playwright/test';
 import { openTab } from '../support/frame.js';
+import { keptRows, pressWatch } from '../support/library.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stream is served from the test against a local server.');
 test.use({ baseURL: 'http://127.0.0.1:3458' });
@@ -239,8 +240,8 @@ test.describe('Chat threads per run @chat', () => {
     const chatRequests = await answerChat(page);
     const restore = async (turns: RegExp) => {
       await openTab(page, 'library');
-      await page.getByRole('region', { name: 'Kept in this browser' })
-        .getByRole('listitem').filter({ hasText: turns }).getByRole('button', { name: 'Restore' }).first().click();
+      await keptRows(page).and(page.getByRole('row', { name: turns })).first().click();
+      await pressWatch(page);
       await openTab(page, 'chat');
     };
 
@@ -300,8 +301,8 @@ test.describe('Chat threads per run @chat', () => {
     await openTab(page, 'chat');
 
     await openTab(page, 'library');
-    await page.getByRole('region', { name: 'Kept in this browser' })
-      .getByRole('listitem').filter({ hasText: /1 turn/ }).getByRole('button', { name: 'Restore' }).first().click();
+    await keptRows(page).and(page.getByRole('row', { name: /1 turn/ })).first().click();
+    await pressWatch(page);
     await openTab(page, 'chat');
     await expect(person(page)).toBeVisible();
     // A run restored from this browser is on no server: its question is kept and never sent.

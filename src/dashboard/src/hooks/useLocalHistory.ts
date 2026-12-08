@@ -135,6 +135,8 @@ export function useLocalHistory(
       verdict?: Record<string, unknown> | null;
       provenance?: RunProvenance | null;
       runFacts?: RunFacts | null;
+      runKey?: string | null;
+      replayId?: string | null;
     }) => {
       if (!params.events || params.events.length === 0) return;
       const entry: LocalHistoryEntry = {
@@ -145,6 +147,8 @@ export function useLocalHistory(
         verdict: params.verdict ?? null,
         ...(params.provenance ? { provenance: params.provenance } : {}),
         ...(params.runFacts ? { runFacts: params.runFacts } : {}),
+        ...(params.runKey ? { runKey: params.runKey } : {}),
+        ...(params.replayId ? { replayId: params.replayId } : {}),
         scenarioShortName: opts.scenarioShortName,
         summary: summarizeEvents(params.events, params.results),
       };

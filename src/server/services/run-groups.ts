@@ -59,6 +59,13 @@ export interface RunGroupRow {
   mode?: 'turn-loop' | 'batch-trajectory' | 'batch-point';
 }
 
+/**
+ * How many saved replays the server keeps for one browser; past it the
+ * oldest is let go, and the run keeps its record and report. The session
+ * store's ring takes its size from here.
+ */
+export const SAVED_REPLAYS_A_BROWSER = 10;
+
 /** One example run, as `GET /sessions/examples` answers it (example-runs.ts). */
 export interface ExampleRun {
   /** The saved session's id: Watch and Reports open it as `replay=<id>`. */

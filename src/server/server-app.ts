@@ -98,7 +98,7 @@ import {
 import { makeRunProvenance } from '../engine/schema/index.js';
 import { enrichRunRecordFromArtifact } from './services/enrich-run-record.js';
 import { verdictWinner } from './services/run-groups.js';
-import { createExampleRunsReader } from './services/example-runs.js';
+import { createExampleRunsReader, createSessionSummaries } from './services/example-runs.js';
 import { isRunOutputFileName, resolveRunsDir } from './services/run-artifact-file.js';
 import { createNoopRunHistoryStore, type RunHistoryStore } from './stores/run-history.js';
 import { createSqliteRunHistoryStore } from './stores/sqlite-run-history.js';
@@ -2007,8 +2007,21 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
    * cannot be read, none, since no replay link could be checked. Run
    * records are then listed without their session links, never refused.
    */
+  /**
+   * The ids among `ids` of the saved sessions a run record the scope reaches
+   * holds, by the session's id or its run's key; null when the run history
+   * cannot tell.
+   */
+  const recordedSessions = async (ids: readonly string[], scope: RunScope | undefined): Promise<Set<string> | null> => {
+    if (!sessionStore || !runHistoryStore.recordedFor || ids.length === 0) return ids.length === 0 ? new Set() : null;
+    const keys = await sessionStore.runKeysOf(ids);
+    const held = await runHistoryStore.recordedFor({ sessionIds: ids, runKeys: [...keys.values()] }, scope);
+    return new Set(ids.filter(id => held.sessionIds.has(id) || held.runKeys.has(keys.get(id) ?? '')));
+  };
   /** The example runs of the session store, each summed up once (example-runs.ts). */
   const readExampleRuns = createExampleRunsReader();
+  /** A saved session's summary, read once (example-runs.ts). */
+  const summariseSessions = createSessionSummaries();
   const savedSessionIds = async (ids: readonly string[]): Promise<ReadonlySet<string>> => {
     if (!sessionStore) return new Set<string>();
     try {
@@ -2727,6 +2740,29 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           owner: importOwner,
           runScope: runScopeFor(req) ? { owner: importOwner } : undefined,
         });
+      } catch (err) {
+        writeJsonError(res, err);
+      }
+      return;
+    }
+
+    // GET /api/v1/runs/held?keys=k1,k2: which of the launch keys the server
+    // holds for this caller, as a run record or a saved replay. The Library
+    // asks it of the runs its browser keeps, so a run the server holds is
+    // one row, and a run kept in the browser only stands in its own group.
+    if (paracosmRoutesEnabled && req.method === 'GET' && req.url !== undefined && new URL(req.url, 'http://localhost').pathname === '/api/v1/runs/held') {
+      if (perVisitorRunHistory) sendPerVisitor(res);
+      try {
+        const keys = (new URL(req.url, 'http://localhost').searchParams.get('keys') ?? '')
+          .split(',').map(key => key.trim()).filter(key => /^[A-Za-z0-9_.:-]{1,120}$/.test(key)).slice(0, 50);
+        const scope = runScopeFor(req);
+        const recordedKeys = keys.length > 0 && runHistoryStore.recordedFor
+          ? (await runHistoryStore.recordedFor({ runKeys: keys }, scope)).runKeys : new Set<string>();
+        const savedKeys = keys.length > 0 && sessionStore
+          ? await sessionStore.heldRunKeys(keys, serverMode === 'hosted_demo' ? sessionOwner(readVisitorId(req)) : undefined)
+          : new Set<string>();
+        res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders });
+        res.end(JSON.stringify({ held: keys.filter(key => recordedKeys.has(key) || savedKeys.has(key)) }));
       } catch (err) {
         writeJsonError(res, err);
       }
@@ -4831,8 +4867,29 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         const sessions = await sessionStore.listSessions(
           serverMode === 'hosted_demo' ? { owner: sessionOwner(readVisitorId(req)) } : undefined,
         );
+        // Whether a run record holds each session (by its id or its run's
+        // key): the Library lists a saved replay no record holds as a row of
+        // its own, and the rest through their records.
+        const recorded = await recordedSessions(sessions.map(meta => meta.id), runScopeFor(req)).catch(() => null);
+        // A saved replay no record holds carries how it ended and its line,
+        // read once from its frames, since the Library lists it as a row.
+        const unrecorded = recorded ? sessions.filter(meta => !meta.pinned && !recorded.has(meta.id)).map(meta => meta.id) : [];
+        const summaries = unrecorded.length > 0 ? await summariseSessions(sessionStore, unrecorded).catch(() => new Map()) : new Map();
+        const answer = recorded ? sessions.map(meta => {
+          const summary = summaries.get(meta.id);
+          return {
+            ...meta,
+            recorded: recorded.has(meta.id),
+            ...(summary ? {
+              outcome: summary.outcome,
+              trajectory: summary.trajectory,
+              ...(meta.turnCount === undefined && summary.turns !== undefined ? { turnCount: summary.turns } : {}),
+              ...(meta.totalCostUSD === undefined && summary.costUSD !== undefined ? { totalCostUSD: summary.costUSD } : {}),
+            } : {}),
+          };
+        }) : sessions;
         res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders, ...PER_VISITOR_HEADERS });
-        res.end(JSON.stringify({ sessions }));
+        res.end(JSON.stringify({ sessions: answer }));
       } catch (err) {
         res.writeHead(500, { 'Content-Type': 'application/json', ...corsHeaders });
         res.end(JSON.stringify({ error: String(err) }));

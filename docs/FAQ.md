@@ -22,6 +22,7 @@ Words used throughout:
 - [What stops the model from making things up?](#what-stops-the-model-from-making-things-up)
 - [What does replay do?](#what-does-replay-do)
 - [What does a shared link do?](#what-does-a-shared-link-do)
+- [Where are my runs kept?](#where-are-my-runs-kept)
 - [What does a fork reuse, and what does it generate fresh?](#what-does-a-fork-reuse-and-what-does-it-generate-fresh)
 - [Why can two leaders on one seed lose the same people?](#why-can-two-leaders-on-one-seed-lose-the-same-people)
 - [Why did the two demo leaders choose alike, and what makes them differ?](#why-did-the-two-demo-leaders-choose-alike-and-what-makes-them-differ)
@@ -106,6 +107,18 @@ The dashboard reads the `replay` parameter ([`App.tsx`, lines 145 to 164](https:
 The server saves a finished run on its own, unless the run was aborted, hit an error or stopped short of its turns ([`server-app.ts`, lines 1140 to 1260](https://github.com/framerslab/paracosm/blob/063c9ee6843c43c5285ac7f602f3f5790b4874f2/src/server/server-app.ts#L1140-L1260)). It keeps the 10 newest saved runs and deletes the oldest past that ([`stores/session.ts`, lines 29 and 287 to 297](https://github.com/framerslab/paracosm/blob/063c9ee6843c43c5285ac7f602f3f5790b4874f2/src/server/stores/session.ts#L287-L297)). A link to a deleted run shows a "not found" banner.
 
 A link with `?load=<url>` is a different thing: it loads a run saved as a JSON file from that address. When the address is on another site, the dashboard first asks whether to load a run from that site, naming it, and fetches nothing until the visitor chooses Load.
+
+## Where are my runs kept?
+
+Library lists your runs in one table, one row a run, whichever of three places keeps it. Paracosm has no accounts; the server knows a browser by its `paracosm_visitor` cookie.
+
+- **The run's record**, on the server: every leader of a finished run is recorded with its cost, turns, outcome and the path of its run file. The record stays until the run is deleted.
+- **Its saved replay**, on the server: the frames of a finished run, which Watch and Reports play back. The server keeps the last 10 saved replays for a browser and lets the oldest go; a run whose replay was let go keeps its record and report, and its panel in Library says so.
+- **A copy in this browser**: the dashboard keeps the last 5 finished runs in the browser's own storage. A run only this browser keeps stands in its own group, "Kept in this browser only", at the head of the list.
+
+The three are joined by the key the server gives the run when it starts, so one run is one row. If you clear the browser's data or open Library in another browser, the runs that browser and its cookie hold are not listed there. To keep a run, open it in Library and press Export: Run file (.json) is the file Studio's "Open a run file" reads.
+
+The routes behind the table are in [HTTP_API.md](HTTP_API.md#get-apiv1runs): `GET /api/v1/runs?group=run`, `GET /sessions` and `GET /api/v1/runs/held`.
 
 ## What does a fork reuse, and what does it generate fresh?
 

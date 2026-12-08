@@ -38,9 +38,10 @@ import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { RunProvenance } from '../../engine/schema/index.js';
 import { readRunProvenance, recordedFrameProvenance } from '../services/run-record.js';
+import { SAVED_REPLAYS_A_BROWSER } from '../services/run-groups.js';
 
 /** Default ring size of one owner's saved runs — pinned to the spec's "last 10 or so". */
-export const DEFAULT_MAX_SESSIONS = 10;
+export const DEFAULT_MAX_SESSIONS = SAVED_REPLAYS_A_BROWSER;
 
 /**
  * Default bound on the unpinned saved runs of every owner together. Past it
@@ -191,6 +192,13 @@ export interface SessionStore {
   getSession(id: string): Promise<StoredSession | null>;
   /** The ids among `ids` the store holds. */
   existingIds(ids: readonly string[]): Promise<Set<string>>;
+  /**
+   * The run keys among `keys` a saved session holds: every owner's, or with
+   * `owner` (a string) the sessions saved under that owner key alone.
+   */
+  heldRunKeys(keys: readonly string[], owner?: string): Promise<Set<string>>;
+  /** Each of `ids`' run key, for the sessions that have one. */
+  runKeysOf(ids: readonly string[]): Promise<Map<string, string>>;
   /** Number of currently stored sessions. Useful for tests + smoke checks. */
   count(): Promise<number>;
   /**
@@ -465,6 +473,38 @@ export function openSessionStore(
       if (!row) return null;
       const events = JSON.parse(row.events) as TimestampedEvent[];
       return { meta: rowToMeta(row), events, owner: row.owner ?? null };
+    },
+
+    async heldRunKeys(keys, owner) {
+      const found = new Set<string>();
+      const unique = [...new Set(keys)].filter(key => typeof key === 'string' && key.length > 0);
+      if (unique.length === 0) return found;
+      const adapter = await getAdapter();
+      for (let i = 0; i < unique.length; i += 500) {
+        const chunk = unique.slice(i, i + 500);
+        const marks = chunk.map(() => '?').join(', ');
+        const rows = owner === undefined
+          ? await adapter.all<{ runKey: string }>(`SELECT runKey FROM sessions WHERE runKey IN (${marks})`, chunk)
+          : await adapter.all<{ runKey: string }>(`SELECT runKey FROM sessions WHERE owner = ? AND runKey IN (${marks})`, [owner, ...chunk]);
+        for (const row of rows) found.add(row.runKey);
+      }
+      return found;
+    },
+
+    async runKeysOf(ids) {
+      const found = new Map<string, string>();
+      const unique = [...new Set(ids)];
+      if (unique.length === 0) return found;
+      const adapter = await getAdapter();
+      for (let i = 0; i < unique.length; i += 500) {
+        const chunk = unique.slice(i, i + 500);
+        const rows = await adapter.all<{ id: string; runKey: string | null }>(
+          `SELECT id, runKey FROM sessions WHERE id IN (${chunk.map(() => '?').join(', ')})`,
+          chunk,
+        );
+        for (const row of rows) if (row.runKey) found.set(row.id, row.runKey);
+      }
+      return found;
     },
 
     async existingIds(ids) {

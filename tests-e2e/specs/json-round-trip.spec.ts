@@ -29,7 +29,7 @@ test('a legacy turn-loop file opens its recorded decisions after a reload', asyn
   expect(imported).not.toHaveProperty('provenance');
 
   await page.goto(`/sim?tab=library&runId=${encodeURIComponent(runId)}`);
-  const decision = page.getByRole('dialog', { name: 'Run detail' }).getByText('Conserve power', { exact: false });
+  const decision = page.getByTestId('library-run-panel').getByText('Conserve power', { exact: false });
   await expect(decision).toBeVisible();
   await page.reload();
   await expect(decision).toBeVisible();
