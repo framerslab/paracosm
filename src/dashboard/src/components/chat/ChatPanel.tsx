@@ -31,6 +31,7 @@ import { PersonTurns } from './PersonTurns';
 import { AnswerEvents } from './AnswerEvents';
 import { WarningGlyph } from './WarningGlyph';
 import { copyHead, readSources, reportsNamed, type AnswerSource } from './answerEvents';
+import { readAnswerStream } from './answerStream';
 import {
   buildChatColony, departmentsOf, findPeople, livedLine, runSpan, startersOf, turnTag,
   type ChatColony, type ChatPerson, type ChatStarter,
@@ -52,11 +53,15 @@ interface ChatMessage {
   tokens?: number;
   /** What an answer cost in dollars, where it was written on the visitor's own key. */
   cost?: number;
+  /** An answer the visitor stopped: the part that arrived. */
+  stopped?: boolean;
+  /** A question asked more than three hours into a conversation, once: the notice stands above it again. */
+  noticeBefore?: boolean;
 }
 
 /** What stands in a conversation after a question that got no answer. */
 interface ThreadNote {
-  kind: 'failed' | 'let-go' | 'gone' | 'limit' | 'demo' | 'busy';
+  kind: 'failed' | 'let-go' | 'gone' | 'limit' | 'demo' | 'busy' | 'stopped' | 'offline';
   /** When sending opens again, for the two limits. */
   resetAt?: number;
   limit?: number;
@@ -105,6 +110,8 @@ const NO_MESSAGES: ChatMessage[] = [];
 /** The most earlier messages, and the most bytes of them, `/chat` takes as history (MAX_HISTORY_TURNS and MAX_HISTORY_BYTES in src/server/server-app.ts). */
 const HISTORY_MESSAGES = 32;
 const HISTORY_BYTES = 32_768;
+/** A conversation open this long shows the notice once more, above the next question. */
+const NOTICE_AGAIN_MS = 3 * 60 * 60 * 1000;
 
 /**
  * The history a request carries: the conversation's latest messages that
@@ -231,6 +238,19 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   const [threads, setThreads] = useState<Map<string, ChatMessage[]>>(() => new Map());
   const [notes, setNotes] = useState<Map<string, ThreadNote>>(() => new Map());
   const [pending, setPending] = useState<ReadonlySet<string>>(() => new Set());
+  // An answer being written: its words so far, by conversation, and the way to stop it.
+  const [writing, setWriting] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const stops = useRef(new Map<string, AbortController>());
+  // Under reduced motion an answer appears whole: its words are not drawn as they arrive.
+  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const reducedMotionNow = useRef(reducedMotion);
+  reducedMotionNow.current = reducedMotion;
+  // When each conversation's first question was asked, and the ones that have shown the notice a second time.
+  const startedAt = useRef(new Map<string, number>());
+  const noticedAgain = useRef(new Set<string>());
+  // Whether the browser has a connection, and the conversations whose question waits for one.
+  const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
+  const waiting = useRef(new Map<string, { leader: string; personId: string }>());
   const conversationIds = useRef(new Map<string, string>());
   // What is typed belongs to the conversation it was typed in.
   const [drafts, setDrafts] = useState<Map<string, string>>(() => new Map());
@@ -248,6 +268,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   const messages = (selectedKey ? threads.get(selectedKey) : undefined) ?? NO_MESSAGES;
   const note = selectedKey ? notes.get(selectedKey) : undefined;
   const answering = selectedKey !== null && pending.has(selectedKey);
+  const written = selectedKey ? writing.get(selectedKey) ?? '' : '';
 
   // The hour's free messages, the server's figures.
   const { allowance, setAllowance } = useChatAllowance(active);
@@ -266,6 +287,8 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     mounted.current = true;
     return () => {
       mounted.current = false;
+      // The run left the screen: an answer still being written for it is stopped.
+      for (const stop of stops.current.values()) stop.abort();
     };
   }, []);
 
@@ -293,7 +316,8 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   useEffect(() => {
     const scroller = scrollerRef.current;
     if (scroller && pinned.current) scroller.scrollTop = scroller.scrollHeight;
-  }, [messages.length, answering, note, selectedKey]);
+    // An answer being written grows without a new message: its words keep the end in view too.
+  }, [messages.length, answering, note, selectedKey, written]);
 
   // The chosen row stays in view, also when a ring or a link chose it.
   useEffect(() => {
@@ -397,46 +421,87 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
       setDraftOf(key, current => current || message);
       return;
     }
+    // With no connection the question is kept in the field and sent when the connection is back.
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      waiting.current.set(key, { leader: toColony.leader, personId: person.id });
+      setNotes(previous => new Map(previous).set(key, { kind: 'offline' }));
+      setDraftOf(key, current => current || message);
+      return;
+    }
     if (!maySend()) return;
     const providerKeys = sessionProviderKeys(readTabKeyOverrides());
     const sentTo = runId;
     const history = historyWithin(threads.get(key) ?? [], message);
+    const now = Date.now();
+    const started = startedAt.current.get(key);
+    if (started === undefined) startedAt.current.set(key, now);
+    const noticeAgain = started !== undefined && now - started > NOTICE_AGAIN_MS && !noticedAgain.current.has(key);
+    if (noticeAgain) noticedAgain.current.add(key);
     let conversation = conversationIds.current.get(key);
     if (!conversation) {
       conversation = newConversationId();
       conversationIds.current.set(key, conversation);
     }
     pinned.current = true;
-    setThreads(previous => new Map(previous).set(key, [...(previous.get(key) ?? []), { role: 'user', text: message }]));
+    setThreads(previous => new Map(previous).set(key, [
+      ...(previous.get(key) ?? []),
+      { role: 'user', text: message, ...(noticeAgain ? { noticeBefore: true } : {}) },
+    ]));
     setNotes(previous => {
       const next = new Map(previous);
       next.delete(key);
       return next;
     });
     setPending(previous => new Set(previous).add(key));
+    const stop = new AbortController();
+    stops.current.set(key, stop);
 
     let unanswered: ThreadNote | null = null;
+    /** The words of the answer that have arrived so far, drawn at most once a frame. */
+    let arrived = '';
+    let frame = 0;
+    const drawArrived = () => {
+      frame = 0;
+      setWriting(previous => new Map(previous).set(key, arrived));
+    };
     try {
       const response = await fetch('/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: stop.signal,
         body: JSON.stringify({
           agentId: person.id,
           leader: toColony.leader,
           message,
           history,
           conversation,
+          // The answer comes as it is written, and whole in its last event.
+          stream: true,
           // A live run is named by its key, so a page that shows one run is
           // never answered from another; any other run by its name.
           ...(sentTo === LIVE_RUN ? { runKey: liveRunKey } : { run: sentTo }),
           ...providerKeys,
         }),
       });
-      const data = await response.json().catch(() => ({})) as {
+      type Answer = {
         reply?: unknown; code?: unknown; aiAuthorship?: { model?: unknown };
         usage?: { totalTokens?: number; costUSD?: number }; limit?: number; resetAt?: number;
         sources?: unknown; seconds?: unknown;
       };
+      let data: Answer;
+      if (response.ok && response.body && (response.headers.get('content-type') ?? '').includes('text/event-stream')) {
+        const streamed = await readAnswerStream(response.body, soFar => {
+          arrived = soFar;
+          if (!reducedMotionNow.current && !frame) frame = requestAnimationFrame(drawArrived);
+        });
+        // The words arrived and the event that ends the answer did not: the
+        // answer stands as it arrived, without the records it drew on.
+        data = (streamed.answer as Answer | null)
+          ?? (streamed.failed ? { code: streamed.failed.code } : streamed.words ? { reply: streamed.words } : {});
+      } else {
+        // A request refused before the model was asked, and a server that does not stream, answer in JSON.
+        data = await response.json().catch(() => ({})) as Answer;
+      }
       const figures = readAllowance(data);
       if (figures) setAllowance(figures);
       if (response.ok && typeof data.reply === 'string' && data.reply) {
@@ -471,10 +536,33 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
         unanswered = { kind: 'failed' };
       }
     } catch {
-      unanswered = { kind: 'failed' };
+      if (!stop.signal.aborted && arrived) {
+        // The connection dropped after words had arrived: they stand as the
+        // answer, without the records it drew on, as when the stream ends
+        // before its last event.
+        const part = arrived;
+        setThreads(previous => new Map(previous).set(key, [...(previous.get(key) ?? []), { role: 'person', text: part, sources: null }]));
+      } else if (!stop.signal.aborted) {
+        unanswered = { kind: 'failed' };
+      } else if (arrived) {
+        // Stopped: the part that arrived is kept as the answer it is.
+        const part = arrived;
+        setThreads(previous => new Map(previous).set(key, [...(previous.get(key) ?? []), { role: 'person', text: part, stopped: true }]));
+      } else {
+        unanswered = { kind: 'stopped' };
+      }
     }
+    stops.current.delete(key);
+    if (frame) cancelAnimationFrame(frame);
+    setWriting(previous => {
+      if (!previous.has(key)) return previous;
+      const next = new Map(previous);
+      next.delete(key);
+      return next;
+    });
 
     if (unanswered) {
+      if (noticeAgain) noticedAgain.current.delete(key);
       // The question is kept: it leaves the log and goes back to the field,
       // where Try again, or Send, sends it once more.
       const kept = unanswered;
@@ -505,6 +593,59 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     setDraftOf(selectedKey, '');
     void ask(question, colony, selected);
   };
+
+  /** Ends the answer being written where it is. */
+  const stopAnswer = () => {
+    if (selectedKey) stops.current.get(selectedKey)?.abort();
+  };
+  /** Whether Send has nothing to send: said in its name, and it takes no press. */
+  const sendInactive = !answering && !draft.trim();
+
+  // The connection: a question sent without one waits in its field and is
+  // sent when the connection is back.
+  const sendWaiting = useRef<() => void>(() => undefined);
+  sendWaiting.current = () => {
+    for (const [key, kept] of [...waiting.current]) {
+      waiting.current.delete(key);
+      // A conversation's key begins with its run: a question typed to a
+      // person of the example run is never sent to the run that came on
+      // screen since, whoever of that run shares the id.
+      const ofThisRun = key.startsWith(`${runId}\u0000`);
+      const toColony = ofThisRun ? colonies.find(candidate => candidate.leader === kept.leader) : undefined;
+      const person = toColony?.people.find(candidate => candidate.id === kept.personId);
+      const question = drafts.get(key) ?? '';
+      if (!toColony || !person || !question.trim()) {
+        // Nothing waits any more: the sentence that says a question does goes with it.
+        setNotes(previous => {
+          if (previous.get(key)?.kind !== 'offline') return previous;
+          const next = new Map(previous);
+          next.delete(key);
+          return next;
+        });
+        continue;
+      }
+      setDraftOf(key, '');
+      void ask(question, toColony, person);
+    }
+  };
+  useEffect(() => {
+    const onOnline = () => {
+      setOnline(true);
+      sendWaiting.current();
+    };
+    const onOffline = () => setOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  // What is left of the bytes one message may take, said from under 200.
+  const draftBytes = useMemo(() => new TextEncoder().encode(draft).length, [draft]);
+  const bytesLeft = words.MESSAGE_BYTES - draftBytes;
+  const lengthLine = bytesLeft <= 0 ? words.AT_LONGEST : bytesLeft < words.BYTES_LEFT_FROM ? words.bytesLeft(bytesLeft) : '';
 
   const onFieldKey = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
@@ -696,13 +837,15 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
         <p className={styles.notice}>{words.NOTICE}</p>
         {allowanceLine && <p className={styles.quiet} role="status">{allowanceLine}</p>}
         {aloneNote && <p className={styles.quiet} role="status">{aloneNote}</p>}
+        {!online && <p className={styles.quiet} role="status">{words.OFFLINE}</p>}
         <ul className={styles.starters}>
           {starters.map(({ person, question }) => (
             <li key={person.id}>
               <button
                 type="button"
                 className={styles.starter}
-                aria-label={words.starterName(person, question.text)}
+                aria-label={online ? words.starterName(person, question.text) : `${words.starterName(person, question.text)} ${words.OFFLINE}`}
+                disabled={!online}
                 onClick={() => {
                   choose(person, 'log');
                   void ask(question.sent, colony, person);
@@ -873,6 +1016,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
             <p className={styles.findStatus} role="status" aria-live="polite">
               {finding && found.length > 0 ? words.matchCount(found.length) : ''}
             </p>
+            {!online && <p className={styles.quiet} role="status">{words.OFFLINE_LIST}</p>}
 
             <ColonyMap
               colony={colony}
@@ -1028,10 +1172,21 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                 tabIndex={-1}
                 aria-live="polite"
                 aria-relevant="additions"
+                // An answer is heard once, when it is finished, never word by word.
+                aria-busy={answering}
                 aria-label={words.logName(selected, state.actors[colony.leader]?.leader?.name || colony.leader, settlement)}
               >
                 {messages.map((message, index) => (message.role === 'user' ? (
-                  <p key={index} className={styles.asked}>{message.text}</p>
+                  <div key={index} className={styles.askedBlock}>
+                    {message.noticeBefore && <p className={styles.notice}>{words.NOTICE}</p>}
+                    <p className={styles.asked}>{message.text}</p>
+                  </div>
+                ) : message.stopped ? (
+                  <div key={index} className={styles.answer}>
+                    <p className={styles.answerName} translate="no">{selected.name}</p>
+                    <AiWritten as="p" authored className={styles.answerText}>{message.text}</AiWritten>
+                    <p className={styles.answerMeta}>{words.STOPPED}</p>
+                  </div>
                 ) : (
                   <div key={index} className={styles.answer} data-ai-model={message.model}>
                     <p className={styles.answerName} translate="no">{selected.name}</p>
@@ -1059,9 +1214,12 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                   </div>
                 )))}
                 {answering && (
-                  <div className={styles.answer}>
+                  <div className={styles.answer} data-answer-writing>
                     <p className={styles.answerName} translate="no">{selected.name}</p>
-                    <p className={styles.answering}>{words.answering(selected)}</p>
+                    {/* The words as they arrive; before the first one, and for the whole answer under reduced motion, the line that says an answer is coming. */}
+                    {written
+                      ? <AiWritten as="p" authored className={styles.answerText}>{written}</AiWritten>
+                      : <p className={styles.answering}>{words.answering(selected)}</p>}
                   </div>
                 )}
                 {note && (
@@ -1073,6 +1231,8 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                         : note.kind === 'limit' && note.resetAt && note.limit ? words.limitReached(note.limit, note.resetAt)
                         : note.kind === 'demo' && note.resetAt ? words.demoBusy(note.resetAt)
                         : note.kind === 'busy' ? words.ANSWERING_MANY
+                        : note.kind === 'stopped' ? words.STOPPED_EARLY
+                        : note.kind === 'offline' ? words.OFFLINE_KEPT
                         : words.couldNotAnswer(selected)}
                     </p>
                     <p className={styles.keys}>
@@ -1103,15 +1263,20 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                 aria-label={words.fieldName(selected)}
                 aria-describedby={noticeId}
               />
+              {/* One key: Send, and Stop while an answer is being written, so focus stays where the press left it. */}
               <button
                 type="button"
                 className={styles.send}
-                onClick={sendDraft}
-                disabled={answering || !draft.trim()}
+                // Inactive by its state and not by the browser's own switch: the key that
+                // was Stop keeps focus when the answer ends and nothing is typed.
+                onClick={answering ? stopAnswer : sendInactive ? undefined : sendDraft}
+                aria-disabled={sendInactive || undefined}
+                aria-label={answering ? words.STOP : words.sendName(draft.trim() ? '' : words.NOTHING_TYPED)}
               >
-                {words.SEND}
+                {answering ? words.STOP : words.SEND}
               </button>
             </div>
+            <p className={`${styles.quiet} ${styles.lengthLine}`} role="status" aria-live="polite">{lengthLine}</p>
             {allowanceLine && <p className={`${styles.quiet} ${styles.allowance}`} role="status">{allowanceLine}</p>}
             </div>
             {besideMessages && hairlines.length > 0 && (

@@ -475,3 +475,97 @@ test('an answer says which of the records the model was given it drew on, and ne
   }, serverWith(agents));
 });
 
+
+/** A streamed answer's events, in the order they came. */
+async function eventsOf(res: Response): Promise<Array<{ event: string; data: any }>> {
+  return (await res.text()).split('\n\n').filter(Boolean).map(frame => ({
+    event: /^event: (.*)$/m.exec(frame)![1],
+    data: JSON.parse(/^data: (.*)$/m.exec(frame)![1]),
+  }));
+}
+
+/** An agent factory whose session streams its reply in the pieces given, each a part of the model's stream. */
+function streamingAgent(parts: Array<{ type: string; text?: string; error?: Error }>) {
+  const sent: string[] = [];
+  const chatAgent = async () => ({
+    isNew: true,
+    model: 'stub-chat',
+    session: {
+      send: async () => {
+        throw new Error('a session that streams is not asked for a whole reply');
+      },
+      stream: (message: string) => {
+        sent.push(message);
+        return {
+          fullStream: (async function* () {
+            for (const part of parts) yield part;
+          })(),
+          text: Promise.resolve(parts.map(part => part.text ?? '').join('')),
+          usage: Promise.resolve({ totalTokens: 77, costUSD: 0 }),
+          responseModel: Promise.resolve('stub-stream-model'),
+        };
+      },
+    },
+  });
+  return { sent, chatAgent: chatAgent as unknown as ReturnType<typeof stubAgents>['chatAgent'] };
+}
+
+test('an answer asked for as it is written arrives as words and then whole, and the line that names its records is never among the words', async () => {
+  // The naming line arrives split across two pieces of the stream.
+  const streaming = streamingAgent(['We ran ', 'the full cycle anyway.\nIt failed.', '\n\nDrew', ' on: [t2-crisis-1], [t99-crisis-1]'].map(text => ({ type: 'text', text })));
+  await withVisitors(async ({ cookied }) => {
+    const res = await cookied().post('/chat', {
+      run: 'example', agentId: ERIK, leader: ARIA, conversation: 'conv-stream', message: 'What happened to you at turn 2?', stream: true,
+    });
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type') ?? '', /^text\/event-stream/);
+    const events = await eventsOf(res);
+    const words = events.filter(entry => entry.event === 'words').map(entry => entry.data.text as string);
+    assert.ok(words.length >= 2, 'the words arrive in pieces');
+    assert.equal(words.join(''), 'We ran the full cycle anyway.\nIt failed.');
+    assert.deepEqual(events.map(entry => entry.event).filter(name => name !== 'words'), ['answer'], 'one last event carries the whole answer');
+    const answer = events[events.length - 1].data;
+    assert.equal(answer.reply, 'We ran the full cycle anyway.\nIt failed.');
+    assert.deepEqual(answer.sources.filter((source: { named: boolean }) => source.named).map((source: { id: string }) => source.id), ['t2-crisis-1']);
+    assert.deepEqual(answer.aiAuthorship, { model: 'stub-stream-model', fields: ['reply'] });
+    assert.equal(answer.usage.totalTokens, 77);
+    assert.equal(typeof answer.seconds, 'number');
+    assert.equal(answer.remaining, 29, "the hour's allowance rides the last event");
+    assert.equal(askedOf(streaming.sent[0]), 'What happened to you at turn 2?');
+  }, serverWith(stubAgents(), { maxSimsPerDay: 5, env: { CHAT_RATE_LIMIT: '30' }, extra: { chatAgent: streaming.chatAgent } }));
+});
+
+test('a session that cannot stream sends its whole reply as one piece of words', async () => {
+  const agents = stubAgents();
+  agents.replies.push('We ran the full cycle anyway.\nDrew on: [t2-crisis-1]');
+  await withVisitors(async ({ cookied }) => {
+    const res = await cookied().post('/chat', { run: 'example', agentId: ERIK, leader: ARIA, message: 'What happened to you at turn 2?', stream: true });
+    const events = await eventsOf(res);
+    assert.deepEqual(events.map(entry => entry.event), ['words', 'answer']);
+    assert.equal(events[0].data.text, 'We ran the full cycle anyway.');
+    assert.equal(events[1].data.reply, 'We ran the full cycle anyway.');
+  }, serverWith(agents));
+});
+
+test('a streamed answer that fails after its first words ends on an event that says so', async () => {
+  const streaming = streamingAgent([{ type: 'text', text: 'We ran ' }, { type: 'error', error: new Error('the provider hung up') }]);
+  await withVisitors(async ({ cookied }) => {
+    const res = await cookied().post('/chat', { run: 'example', agentId: ERIK, leader: ARIA, message: 'What happened to you at turn 2?', stream: true });
+    assert.equal(res.status, 200, 'the head went out before the model failed');
+    const events = await eventsOf(res);
+    assert.deepEqual(events.map(entry => entry.event), ['words', 'failed']);
+    assert.equal(events[1].data.code, 'failed');
+    assert.match(events[1].data.error, /the provider hung up/);
+  }, serverWith(stubAgents(), { extra: { chatAgent: streaming.chatAgent } }));
+});
+
+test('a request refused before the model is asked is answered in JSON with its status, streamed or not', async () => {
+  const agents = stubAgents();
+  await withVisitors(async ({ cookied }) => {
+    const res = await cookied().post('/chat', { run: 'example', agentId: 'col-nobody', leader: ARIA, message: 'Hello?', stream: true });
+    assert.equal(res.status, 404);
+    assert.match(res.headers.get('content-type') ?? '', /^application\/json/);
+    assert.deepEqual(await res.json(), { error: 'That person is not in this run.', code: 'person_not_in_run' });
+    assert.equal(agents.calls.length, 0);
+  }, serverWith(agents));
+});

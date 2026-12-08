@@ -177,6 +177,41 @@ export function readNamedRecords(reply: string, given: readonly ColonistMemoryEn
 }
 
 /**
+ * How much of a reply still being written may go to the page: all of it
+ * up to the line that names the records ("Drew on: ..."), with the blank
+ * lines before that line. The line is the route's to read, never the
+ * visitor's. The newest line, still being written, is held back from its
+ * first letter while it is, or could yet become, that line. A line already
+ * whole is that line where {@link namesRecords} says so, whatever the model
+ * writes after it (a newline, the rest of a long list of ids, more words):
+ * the answer's last event carries what of it is answer.
+ *
+ * @param soFar The reply as far as the model has written it.
+ * @returns The count of leading characters of `soFar` that are answer.
+ */
+export function answerLengthSoFar(soFar: string): number {
+  const lines = soFar.split('\n');
+  const newest = lines.length - 1;
+  let from = -1;
+  for (let index = newest - 1; index >= 0; index--) {
+    if (namesRecords(lines[index])) {
+      from = index;
+      break;
+    }
+  }
+  if (from === -1) {
+    const line = lines[newest].replace(/^\s*\*{0,2}\s*/, '').toLowerCase();
+    const marker = 'drew on';
+    const couldName = line.length <= marker.length
+      ? marker.startsWith(line)
+      : line.startsWith(marker) && /^\s*(?::|$)/.test(line.slice(marker.length));
+    if (!couldName) return soFar.length;
+    from = newest;
+  }
+  return lines.slice(0, from).join('\n').replace(/\s+$/, '').length;
+}
+
+/**
  * The records an answer carries back: every record the model was given,
  * in the order of their turns, each with its turn's title and marked named
  * or not.

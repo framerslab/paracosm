@@ -63,6 +63,7 @@ import {
   type ChatRunSource,
 } from './chat-runs.js';
 import { questionWithRecords, readNamedRecords, recordsForQuestion, sourcesOf } from './chat-sources.js';
+import { openAnswerStream, replyAsWritten, type ChatSession } from './chat-stream.js';
 import type { QuickstartRefusal } from './routes/quickstart.js';
 import {
   aggregateSchemaRetries,
@@ -4433,10 +4434,19 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
 
         // Send message through the agent session (full history + memory + RAG automatic)
         const askedAt = Date.now();
-        const result = await session.send(outgoing).finally(() => {
+        // A request that carries `stream: true` is answered as it is
+        // written: the head goes out now, the words as the model writes
+        // them, and everything a whole answer carries as the last event.
+        const answerStream = parsed.stream === true ? openAnswerStream(res, corsHeaders) : null;
+        const result = await (answerStream
+          ? replyAsWritten(session as unknown as ChatSession, outgoing, answerStream)
+          : session.send(outgoing)
+        ).finally(() => {
           release?.();
           if (anonymousOnNamedRun && !options.chatAgent) chatAgents.dropChatAgent(chatAgents.chatAgentPoolKey(profile, agentOptions));
         });
+        // The caller went away mid-answer (Stop on the page): nobody is left to write to.
+        if (answerStream?.gone) return;
         const { model: responseModel, modelId } = result as { model?: unknown; modelId?: unknown };
         const reportedModel = responseModel ?? modelId;
         const chatModel = typeof reportedModel === 'string' && reportedModel.trim() ? reportedModel : model;
@@ -4459,8 +4469,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // the cost readout only reflected the simulation pipeline and
         // users racked up chat charges invisibly.
         const usage = (result as { usage?: { totalTokens?: number; costUSD?: number; promptTokens?: number; completionTokens?: number; cacheReadTokens?: number; cacheCreationTokens?: number } }).usage ?? {};
-        res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({
+        const answer = {
           reply: replied.answer,
           ...(chatModel ? { aiAuthorship: { model: chatModel, fields: ['reply'] } } : {}),
           // Every record the model was given for this question, each marked
@@ -4489,9 +4498,21 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             cacheReadTokens: usage.cacheReadTokens ?? 0,
             cacheCreationTokens: usage.cacheCreationTokens ?? 0,
           },
-        }));
+        };
+        if (answerStream) {
+          answerStream.end('answer', answer);
+        } else {
+          res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(answer));
+        }
       } catch (err) {
-        writeJsonError(res, err, 500);
+        if (!res.headersSent) {
+          writeJsonError(res, err, 500);
+        } else if (!res.writableEnded) {
+          // A streamed answer failed after its head went out: the stream says so and ends.
+          res.write(`event: failed\ndata: ${JSON.stringify({ error: String(err), code: 'failed' })}\n\n`);
+          res.end();
+        }
       } finally {
         // Only release if THIS request actually claimed a slot.
         // Early-return paths (validation failures, rate-limit 429s)

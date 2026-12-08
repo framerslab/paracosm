@@ -298,3 +298,34 @@ export function aboutLines(person: ChatPerson, settlement: string): string[] {
 export function traitWords(name: string, score: number): string {
   return `${name} ${score.toFixed(2)}`;
 }
+
+/** The filled key while an answer is being written: it ends the answer where it is. */
+export const STOP = 'Stop';
+/** What stands under an answer the visitor stopped. */
+export const STOPPED = 'Stopped. The part that arrived is kept.';
+/** What stands in the conversation when the visitor stopped an answer before any of it arrived; the question is back in the field. */
+export const STOPPED_EARLY = 'Stopped before any of the answer arrived. Your question is kept.';
+/** What the conversation says when a question is sent with no connection. */
+export const OFFLINE_KEPT = 'You are offline. Your question is kept and sends when you are back.';
+/** What stands under Find while there is no connection. */
+export const OFFLINE_LIST = 'You are offline. The list shows what has arrived.';
+/** What stands beside the people to start with while there is no connection. */
+export const OFFLINE = 'You are offline.';
+/** What stands under the field when a message is as long as the route takes. */
+export const AT_LONGEST = 'This message is at its longest. Send it, or cut it.';
+
+/** Under this many bytes left the field says how many. */
+export const BYTES_LEFT_FROM = 200;
+
+/** How much room a message has left, said from under 200 bytes: "120 bytes left". */
+export function bytesLeft(left: number): string {
+  return left === 1 ? '1 byte left' : `${left} bytes left`;
+}
+
+/** Send's name: the key's word, and while it is inactive, why. */
+export function sendName(reason: string): string {
+  return reason ? `${SEND}, ${reason}` : SEND;
+}
+
+/** Why Send is inactive while the field is empty. */
+export const NOTHING_TYPED = 'nothing typed yet';

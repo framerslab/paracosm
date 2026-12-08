@@ -214,13 +214,14 @@ for (const look of ['dark', 'light'] as const) {
 test('an answer that arrives without its events says so, and the answer stands', async ({ browser }, info) => {
   const { context, page } = await openChat(browser, info, 768, 1024, 'dark');
   try {
-    // The answer reaches the page without the records it drew on.
+    // The answer's words reach the page, and the event that ends the answer with its records does not:
+    // the connection dropped after the last word.
     await page.route('**/chat', async route => {
       if (route.request().method() !== 'POST') return route.fallback();
       const response = await route.fetch();
-      const body = await response.json() as Record<string, unknown>;
-      delete body.sources;
-      await route.fulfill({ response, json: body });
+      const words = (await response.text()).split('\n\n').filter(frame => frame.startsWith('event: words'));
+      expect(words.length).toBeGreaterThan(0);
+      await route.fulfill({ response, body: words.map(frame => `${frame}\n\n`).join('') });
     });
     const chat = chatOf(page);
     const log = chat.getByRole('log');
@@ -231,7 +232,8 @@ test('an answer that arrives without its events says so, and the answer stands',
     // The answer is never hidden by it, and it can still be copied.
     await expect(log.getByText(/^Erik Lindqvist, Senior Structural Engineer, under Aria Chen: /)).toBeVisible();
     await expect(log.getByRole('button', { name: 'Copy answer', exact: true })).toBeVisible();
-    await expect(log.getByText(/^Answered by stub-chat-model in \d+\.\d s, 120 tokens\.$/)).toBeVisible();
+    // The model, the seconds and the tokens came with the event that did not arrive: no line says a part of them.
+    await expect(log.getByText(/^Answered/)).toHaveCount(0);
   } finally {
     await context.close();
   }
