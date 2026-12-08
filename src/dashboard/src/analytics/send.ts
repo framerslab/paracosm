@@ -17,7 +17,7 @@ interface Delivery {
   count: boolean;
   record: boolean;
   dashboard?: boolean;
-  countPath?: '/' | '/sim' | '/404';
+  countPath?: '/' | '/sim' | '/404' | '/digital-twin';
   measure?: boolean;
 }
 

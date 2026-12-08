@@ -23,6 +23,7 @@ import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { AiAuthorshipInputSchema } from '../../engine/ai-authorship.js';
 import { compileFromSeed } from '../../engine/compiler/compile-from-seed.js';
+import { TWIN_RUN_TURNS } from '../digital-twin-example.js';
 import { generateQuickstartActors, QuickstartActorShortfallError } from '../../runtime/world-model/index.js';
 import { WorldModel } from '../../runtime/world-model/index.js';
 import type { ScenarioPackage, ActorConfig, LlmProvider, SimulationModelConfig } from '../../engine/types.js';
@@ -1117,7 +1118,7 @@ export async function handleSimulateIntervention(
   // A host-paid run's caps: the hosted demo's turn cap and its models (the
   // routing's, which hold with the limiter off too), else the limits' turn
   // cap and the economy tier.
-  const maxTurns = Math.min(options.maxTurns ?? 2, calls.maxTurns ?? hostLimits?.maxTurns ?? Number.POSITIVE_INFINITY);
+  const maxTurns = Math.min(options.maxTurns ?? TWIN_RUN_TURNS, calls.maxTurns ?? hostLimits?.maxTurns ?? Number.POSITIVE_INFINITY);
   send('status', {
     phase: 'parallel',
     maxTurns,

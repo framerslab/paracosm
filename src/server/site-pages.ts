@@ -20,6 +20,7 @@
 import { readFileSync } from 'node:fs';
 import { siteHeaderHtml, siteLookScript, siteSkipHtml } from '../../assets/site-header.js';
 import { LEGAL_UPDATED, privacyMain, termsMain } from './legal-pages.js';
+import { TWIN_REQUEST, TWIN_RESPONSE, TWIN_RUN_TURNS, TWIN_TYPESCRIPT, highlightCode } from './digital-twin-example.js';
 import { siteFootHtml } from './site-footer-links.js';
 
 /** The site's address, which every canonical link names. */
@@ -65,9 +66,13 @@ export interface SitePageContext {
   keyIdleMinutes: number;
   /** Whether this server is the hosted demo, whose runs a visitor tries free. */
   hostedDemo: boolean;
+  /** The turns the Digital twin tab's run takes on this server, which the digital twin API page says. */
+  twinTurns: number;
 }
 
 const REPO = 'https://github.com/framerslab/paracosm';
+/** The HTTP API docs' section for the route a twin run goes through. */
+const TWIN_ROUTE_DOCS = `${REPO}/blob/master/docs/HTTP_API.md#post-apiquickstartsimulate-intervention`;
 const NPM = 'https://www.npmjs.com/package/paracosm';
 const TEAM = 'team@frame.dev';
 const SOCIAL_IMAGE = `${SITE_ORIGIN}/brand/social/paracosm-social-1200x630.png`;
@@ -314,17 +319,81 @@ function contactMain(): string {
 </section>`;
 }
 
+/** "2 turns", "1 turn". */
+function turnsWords(turns: number): string {
+  return `${turns} ${turns === 1 ? 'turn' : 'turns'}`;
+}
+
 /**
- * The digital twin API page's first screen: the heading, the lead and the
- * quiet line that says which kind of twin this is (feature 1). The texts
- * are written into the page, so they paint before any script.
+ * The run key's second line: on the hosted demo the free run and its turns,
+ * read from the server, else that the run uses this server's keys.
  */
-function digitalTwinMain(): string {
+export function twinRunKeyLine(ctx: Pick<SitePageContext, 'hostedDemo' | 'twinTurns'>): string {
+  return ctx.hostedDemo ? `A free run, ${turnsWords(ctx.twinTurns)}` : "On this server's keys";
+}
+
+/**
+ * One of the page's code panes: the site's dark pane (`.lp-code`) with its
+ * caption, a Copy key the page's script shows, its status line and the
+ * code as a named region that scrolls inside itself.
+ */
+function codePane(o: { id: string; caption: string; region: string; copy: string; code: string; language: 'json' | 'typescript' }): string {
+  return `<div class="lp-code" tabindex="-1">
+      <div class="lp-code-head"><span class="lp-code-caption" data-text="other">${esc(o.caption)}</span><button type="button" class="lp-code-copy" aria-label="${esc(o.copy)}" hidden>Copy</button></div>
+      <p class="lp-code-status" role="status" aria-label="Copy result"></p>
+      <pre class="lp-code-body" id="${o.id}" tabindex="0" role="region" aria-label="${esc(o.region)}" translate="no"><code>${highlightCode(o.code, o.language)}</code></pre>
+    </div>`;
+}
+
+/**
+ * The digital twin API page (FEATURES.md of its design round): the first
+ * screen's heading, lead and quiet line on which kind of twin this is, and
+ * its row of ways on (features 1 and 2); then the call, the request and the
+ * response over HTTP and the TypeScript example (feature 5). The texts are
+ * written into the page, so they paint before any script; the page's script
+ * (assets/digital-twin-page.js) adds the Copy keys and counts the presses.
+ */
+function digitalTwinMain(ctx: SitePageContext): string {
+  const line = twinRunKeyLine(ctx);
   return `<section class="lp-sec sp-head" aria-labelledby="sp-title">
   <div class="lp-sec-col">
     <h1 class="sp-title" id="sp-title" data-text="heading">${esc(DIGITAL_TWIN_WORDS.h1)}</h1>
     <p class="lp-sec-lead" data-text="body">${esc(DIGITAL_TWIN_WORDS.lead)}</p>
     <p class="sp-kind" data-text="other">${esc(DIGITAL_TWIN_WORDS.kind)}</p>
+    <div class="sp-ways">
+      <a class="lp-key sp-run" href="/sim?tab=quickstart&amp;make=twin" data-lp-demo="twin_page" aria-label="Run a digital twin, ${esc(line.charAt(0).toLowerCase() + line.slice(1))}"><span class="lp-key-label">Run a digital twin</span><span class="lp-key-line">${esc(line)}</span></a>
+      <a class="lp-star sp-request" href="#the-call">API request</a>
+      <div class="lp-install sp-install">
+        <div class="lp-install-field" tabindex="-1">
+          <code class="lp-install-line" tabindex="0" role="region" aria-label="Install command" translate="no">npm install paracosm</code>
+          <button type="button" class="lp-copy" aria-label="Copy the install command" hidden>Copy</button>
+        </div>
+        <p class="lp-copy-status" role="status"></p>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="lp-sec sp-call" aria-labelledby="the-call">
+  <div class="lp-sec-col">
+    <h2 class="lp-h2" id="the-call" tabindex="-1" data-text="heading">The call</h2>
+    <h3 class="lp-h3 sp-call-head" data-text="heading">Over HTTP</h3>
+    <div class="sp-text">
+      <p data-text="body">Send it to a server you run with <code>npx paracosm dashboard</code>, at <code>http://localhost:3456</code>. A run takes 1 to 6 turns, ${TWIN_RUN_TURNS} unless you ask.</p>
+    </div>
+    <div class="sp-panes">
+    ${codePane({ id: 'twin-request', caption: 'POST /api/quickstart/simulate-intervention', region: 'The request', copy: 'Copy the request', code: TWIN_REQUEST, language: 'json' })}
+    ${codePane({ id: 'twin-response', caption: '200 response', region: 'The 200 response', copy: 'Copy the response', code: TWIN_RESPONSE, language: 'json' })}
+    </div>
+    <div class="sp-text">
+      <p data-text="body"><code>artifact</code> is the run's whole <code>RunArtifact</code>, with the subject and the intervention recorded. <a href="${TWIN_ROUTE_DOCS}">Every field and status code</a></p>
+    </div>
+    <h3 class="lp-h3 sp-call-head" data-text="heading">In TypeScript, with the control arm</h3>
+    <div class="sp-text">
+      <p data-text="body">Install with <code>npm install paracosm</code>. It needs Node.js 22 or newer and an OpenAI or Anthropic API key.</p>
+    </div>
+    <div class="sp-panes sp-panes-one">
+    ${codePane({ id: 'twin-typescript', caption: 'TypeScript', region: 'The TypeScript example', copy: 'Copy the TypeScript example', code: TWIN_TYPESCRIPT, language: 'typescript' })}
+    </div>
   </div>
 </section>`;
 }
@@ -353,7 +422,7 @@ export function sitePageHtml(page: SitePage, ctx: SitePageContext): string {
     : page === 'faq' ? faqMain(ctx)
     : page === 'contact' ? contactMain()
     : page === 'privacy' ? privacyMain(ctx)
-    : page === 'digital-twin' ? digitalTwinMain()
+    : page === 'digital-twin' ? digitalTwinMain(ctx)
     : termsMain(ctx);
 
   return `<!DOCTYPE html>
@@ -383,7 +452,7 @@ ${siteLookScript(page)}
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <script type="application/ld+json">${schema}</script>
 ${linkedFrameAssets(ctx.version)}
-</head>
+${page === 'digital-twin' ? `<script src="/brand/digital-twin-page.js?v=${encodeURIComponent(ctx.version)}" defer></script>\n` : ''}</head>
 <body class="sp-body">
 ${siteSkipHtml('sp-title')}
 ${siteHeaderHtml({ page })}

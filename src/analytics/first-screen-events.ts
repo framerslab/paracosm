@@ -38,9 +38,11 @@ const EVENTS = Object.freeze({
   mk_compile: rule(false, { how: ['brief', 'url', 'pdf'], key: ['host', 'own', 'server'] }),
   mk_compiled: rule(false, { result: ['done', 'refused_limit', 'failed', 'timeout'] }),
   mk_start: rule(false, { tab: ['simulation'], key: ['host', 'own', 'server'] }),
-  // The landing page's own events, counted as the landing page's.
+  // The landing page's own events, counted as the landing page's. The
+  // digital twin API page sends its demo key (from twin_page) and its copy
+  // keys as these two events too, counted as its own (countedPageOf).
   lp_demo_open: rule(true, {
-    from: ['hero', 'header', 'closing', 'replay', 'replay_scenario', 'scenario', 'size', 'whatif'],
+    from: ['hero', 'header', 'closing', 'replay', 'replay_scenario', 'scenario', 'size', 'whatif', 'twin_page'],
     state: ['run_left', 'no_run_left', 'unknown'],
   }),
   lp_copy: rule(true, { what: ['install', 'example', 'fork'], result: ['copied', 'refused'] }),
@@ -108,9 +110,23 @@ export function checkedRunEvent(name: unknown, fields: unknown): {
 /** A named first-screen or dashboard frame event. */
 export type FirstScreenEventName = keyof typeof EVENTS;
 
-/** The fixed public address attributed to each named event. */
-export function countedPageOf(name: FirstScreenEventName | RunEventName): '/' | '/sim' | '/404' {
+/**
+ * The pages beside the landing page that send one of its events as their
+ * own, by event: the digital twin API page's demo key and copy keys.
+ */
+const OWN_LANDING_EVENTS: Readonly<Record<string, readonly FirstScreenEventName[]>> = Object.freeze({
+  '/digital-twin': Object.freeze(['lp_demo_open', 'lp_copy'] as const),
+});
+
+/**
+ * The fixed public address attributed to each named event. `sentFrom` is the
+ * page the event says it was sent from: a page that sends a landing event as
+ * its own (the digital twin API page's demo and copy keys) counts it under
+ * its own address; every other landing event counts as the landing page's.
+ */
+export function countedPageOf(name: FirstScreenEventName | RunEventName, sentFrom?: string): '/' | '/sim' | '/404' | '/digital-twin' {
   if (name === 'page_404') return '/404';
+  if (sentFrom === '/digital-twin' && OWN_LANDING_EVENTS[sentFrom].some((own) => own === name)) return sentFrom;
   return name.startsWith('lp_') ? '/' : '/sim';
 }
 
