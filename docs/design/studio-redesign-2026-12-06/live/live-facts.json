@@ -1,0 +1,4622 @@
+[
+ {
+  "look": "light",
+  "w": 390,
+  "version": null,
+  "isLight": true,
+  "bodyBg": "rgb(240, 230, 210)",
+  "bodyColor": "rgb(26, 18, 8)",
+  "bodyFont": "Inter, \"Inter Fallback\", system-ui, -apple-system, sans-serif",
+  "els": [
+   {
+    "tag": "SPAN",
+    "text": "COSM",
+    "fontSize": "18px",
+    "fontFamily": "\"JetBrains Mono\", \"SF Mono\", Menlo, monospace",
+    "weight": "600",
+    "color": "rgb(107, 71, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "‹",
+    "fontSize": "20px",
+    "fontFamily": "Inter, system-ui, -apple-system, sans-serif",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Run",
+    "fontSize": "15px",
+    "fontFamily": "Inter, system-ui, -apple-system, sans-serif",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     79,
+     20,
+     26,
+     15
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Watch",
+    "fontSize": "15px",
+    "fontFamily": "Inter, system-ui, -apple-system, sans-serif",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     115,
+     20,
+     43,
+     15
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Studio",
+    "fontSize": "15px",
+    "fontFamily": "Inter, system-ui, -apple-system, sans-serif",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     168,
+     20,
+     42,
+     15
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Visualization",
+    "fontSize": "15px",
+    "fontFamily": "Inter, system-ui, -apple-system, sans-serif",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Library",
+    "fontSize": "15px",
+    "fontFamily": "Inter, system-ui, -apple-system, sans-serif",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Docs",
+    "fontSize": "15px",
+    "fontFamily": "Inter, system-ui, -apple-system, sans-serif",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "About",
+    "fontSize": "15px",
+    "fontFamily": "Inter, system-ui, -apple-system, sans-serif",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "More",
+    "fontSize": "15px",
+    "fontFamily": "Inter, system-ui, -apple-system, sans-serif",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "›",
+    "fontSize": "20px",
+    "fontFamily": "Inter, system-ui, -apple-system, sans-serif",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "H1",
+    "text": "Studio",
+    "fontSize": "11px",
+    "fontFamily": "\"JetBrains Mono\", \"JetBrains Mono Fallback\", \"SF M",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     -1,
+     55,
+     1,
+     1
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Simulation",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Digital twin",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Mars Genesis · 2 leaders",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Mars Genesis · 2 leaders · 6 turns · about 3½ min",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "Lunar Outpost · A crew at the Moon's south pole. Two commanders decide how hard to push.",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "Mars Genesis · Two leaders decide how a Mars colony uses its people and supplies.",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "Deep Ocean Station · A research station on the sea floor. Two captains weigh discovery aga",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "Atlas Lab · Two lab directors decide whether a new model is ready to release.",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "Q-Scope Corp · Two executives decide when to hire, cut costs and ship products.",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "Dual Superintelligence Council · A council weighs whether to expand the work of two AI sys",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "Riverline Water Rights Negotiation",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "Product launch sprint",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "Mars Colony: Water, Air, and Growth",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "Riverline Dispute",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "The Russian Empire Survives as a Constitutional Monarchy",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "Underground Station Under Strain",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "Saltmere: Council on the Rising Tide",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "The Lamp Room Decision",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "Sealed Greenhouse Waterline",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "Harbor Ledger Probe",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Write your own",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "First permanent Mars colony, 100 colonists in hostile terrain. The Visionary (Aria) bets o",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "LI",
+    "text": "Pick a scenario above, or write your own and press Compile.",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "LI",
+    "text": "Choose who leads.",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "LI",
+    "text": "Press Start, watch the run on Watch, and read the Report.",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "Two runs of this scenario start from the same state and play for 6 turns, and an AI event ",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "100 people, 5 departments, 6 turns, up to 2 events a turn",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "100 people",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "·",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "5 departments",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "·",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "6 turns",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "·",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "up to 2 events a turn",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "The demo runs 30 of 100 colonists and 3 of 5 departments for 6 turns.",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "H2",
+    "text": "Make or choose a scenario",
+    "fontSize": "20px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "Mars Genesis is loaded. The brief shows its text: Start runs it, and an edit makes it your",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Ready",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Write",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Link",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "PDF",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "H3",
+    "text": "Examples",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Hurricane evacuation",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "A $14 middle plan",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "A frontier model six weeks early",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "A fuel leak in year 18",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Congestion pricing",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "LABEL",
+    "text": "Brief",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "TEXTAREA",
+    "text": "First permanent Mars colony, 100 colonists in hostile terrain. The Visionary (Aria) bets o",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "195 / 50,000",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"JetBrains Mono Fallback\", \"SF M",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "LABEL",
+    "text": "Industry or domain (optional)",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "The compile adds this to your brief as a hint when it drafts the scenario: its names, depa",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Compile",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(46, 36, 24)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Clear the brief",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(46, 36, 24)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "5 compiles left today on the free demo.",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "Compiling does not use your free run.",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "TURN 0",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"JetBrains Mono Fallback\", \"SF M",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "5 key people",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "Both colonies start with the same 30 people, these 5 among them. Each leader’s decisions m",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Department",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Person",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Featured person",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "LEADERS",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"JetBrains Mono Fallback\", \"SF M",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "2 leaders",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "A free run has 2 leaders. With your own API key, a run can have up to 300.",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "Leaders are fictional characters.",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "1",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"JetBrains Mono Fallback\", \"SF M",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Aria Chen",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   }
+  ],
+  "tokens": {
+   "--bg-deep": "#f0e6d2",
+   "--bg-primary": "#f0e6d2",
+   "--bg-panel": "#f3eada",
+   "--bg-card": "#f8f0e0",
+   "--bg-elevated": "#f8f0e0",
+   "--text-1": "#1a1208",
+   "--text-2": "#2e2418",
+   "--text-3": "#4a3e2c",
+   "--text-primary": "#1a1208",
+   "--text-secondary": "#2e2418",
+   "--text-muted": "#4a3e2c",
+   "--amber": "#6b4700",
+   "--border": "#b8a888",
+   "--rust": "#8e2c0c",
+   "--green": "#305a10",
+   "--teal": "#186060",
+   "--font-mono": "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \"Liberation Mono\", \"Courier New\", monospace",
+   "--font-sans": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", \"Noto Sans\", Arial, sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", \"Noto Color Emoji\"",
+   "--mono": "\"JetBrains Mono\", \"JetBrains Mono Fallback\", \"SF Mono\", Menlo, \"Cascadia Code\", monospace",
+   "--sans": "\"Inter\", \"Inter Fallback\", system-ui, -apple-system, sans-serif"
+  },
+  "scrollH": 844,
+  "innerH": 844
+ },
+ {
+  "look": "light",
+  "w": 1440,
+  "version": null,
+  "isLight": true,
+  "bodyBg": "rgb(240, 230, 210)",
+  "bodyColor": "rgb(26, 18, 8)",
+  "bodyFont": "Inter, \"Inter Fallback\", system-ui, -apple-system, sans-serif",
+  "els": [
+   {
+    "tag": "SPAN",
+    "text": "COSM",
+    "fontSize": "18px",
+    "fontFamily": "\"JetBrains Mono\", \"SF Mono\", Menlo, monospace",
+    "weight": "600",
+    "color": "rgb(107, 71, 0)",
+    "box": [
+     207,
+     16,
+     49,
+     23
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "‹",
+    "fontSize": "20px",
+    "fontFamily": "Inter, system-ui, -apple-system, sans-serif",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "RUN",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"SF Mono\", Menlo, monospace",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     280,
+     20,
+     30,
+     15
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "WATCH",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"SF Mono\", Menlo, monospace",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     332,
+     20,
+     50,
+     15
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "STUDIO",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"SF Mono\", Menlo, monospace",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     404,
+     20,
+     60,
+     15
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "VISUALIZATION",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"SF Mono\", Menlo, monospace",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     486,
+     20,
+     130,
+     15
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "LIBRARY",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"SF Mono\", Menlo, monospace",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     638,
+     20,
+     70,
+     15
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "DOCS",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"SF Mono\", Menlo, monospace",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     730,
+     20,
+     40,
+     15
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "ABOUT",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"SF Mono\", Menlo, monospace",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     792,
+     20,
+     50,
+     15
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "MORE",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"SF Mono\", Menlo, monospace",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     864,
+     20,
+     40,
+     15
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "›",
+    "fontSize": "20px",
+    "fontFamily": "Inter, system-ui, -apple-system, sans-serif",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "H1",
+    "text": "Studio",
+    "fontSize": "14px",
+    "fontFamily": "\"JetBrains Mono\", \"JetBrains Mono Fallback\", \"SF M",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     -1,
+     55,
+     1,
+     1
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Simulation",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Digital twin",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Mars Genesis · 2 leaders",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Mars Genesis · 2 leaders · 6 turns · about 3½ min",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Write your own",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "First permanent Mars colony, 100 colonists in hostile terrain. The Visionary (Aria) bets o",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "LI",
+    "text": "Pick a scenario above, or write your own and press Compile.",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "LI",
+    "text": "Choose who leads.",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "LI",
+    "text": "Press Start, watch the run on Watch, and read the Report.",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "Two runs of this scenario start from the same state and play for 6 turns, and an AI event ",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "100 people, 5 departments, 6 turns, up to 2 events a turn",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "100 people",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "·",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "5 departments",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "·",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "6 turns",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "·",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "up to 2 events a turn",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "The demo runs 30 of 100 colonists and 3 of 5 departments for 6 turns.",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "H2",
+    "text": "Make or choose a scenario",
+    "fontSize": "20px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "Mars Genesis is loaded. The brief shows its text: Start runs it, and an edit makes it your",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Ready",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Write",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Link",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "PDF",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "H3",
+    "text": "Examples",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Hurricane evacuation",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "A $14 middle plan",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "A frontier model six weeks early",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "A fuel leak in year 18",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Congestion pricing",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "LABEL",
+    "text": "Brief",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "TEXTAREA",
+    "text": "First permanent Mars colony, 100 colonists in hostile terrain. The Visionary (Aria) bets o",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "195 / 50,000",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"JetBrains Mono Fallback\", \"SF M",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "LABEL",
+    "text": "Industry or domain (optional)",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "The compile adds this to your brief as a hint when it drafts the scenario: its names, depa",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Compile",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(46, 36, 24)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Clear the brief",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(46, 36, 24)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "5 compiles left today on the free demo.",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "Compiling does not use your free run.",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "TURN 0",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"JetBrains Mono Fallback\", \"SF M",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "5 key people",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "Both colonies start with the same 30 people, these 5 among them. Each leader’s decisions m",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Department",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Person",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Featured person",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "LEADERS",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"JetBrains Mono Fallback\", \"SF M",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "2 leaders",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "A free run has 2 leaders. With your own API key, a run can have up to 300.",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "Leaders are fictional characters.",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "1",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"JetBrains Mono Fallback\", \"SF M",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Leader 1",
+    "fontSize": "14px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "H2",
+    "text": "Aria Chen",
+    "fontSize": "20px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "The Visionary",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "SCORES",
+    "fontSize": "18px",
+    "fontFamily": "\"JetBrains Mono\", \"JetBrains Mono Fallback\", \"SF M",
+    "weight": "600",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "Middle band 0.35 to 0.65",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Openness",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": ",",
+    "fontSize": "14px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "0.95",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Conscien­tiousness",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": ",",
+    "fontSize": "14px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "0.35",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Extraversion",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": ",",
+    "fontSize": "14px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "0.85",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Agreeableness",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": ",",
+    "fontSize": "14px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(26, 18, 8)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "0.55",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(74, 62, 44)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   }
+  ],
+  "tokens": {
+   "--bg-deep": "#f0e6d2",
+   "--bg-primary": "#f0e6d2",
+   "--bg-panel": "#f3eada",
+   "--bg-card": "#f8f0e0",
+   "--bg-elevated": "#f8f0e0",
+   "--text-1": "#1a1208",
+   "--text-2": "#2e2418",
+   "--text-3": "#4a3e2c",
+   "--text-primary": "#1a1208",
+   "--text-secondary": "#2e2418",
+   "--text-muted": "#4a3e2c",
+   "--amber": "#6b4700",
+   "--border": "#b8a888",
+   "--rust": "#8e2c0c",
+   "--green": "#305a10",
+   "--teal": "#186060",
+   "--font-mono": "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \"Liberation Mono\", \"Courier New\", monospace",
+   "--font-sans": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", \"Noto Sans\", Arial, sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", \"Noto Color Emoji\"",
+   "--mono": "\"JetBrains Mono\", \"JetBrains Mono Fallback\", \"SF Mono\", Menlo, \"Cascadia Code\", monospace",
+   "--sans": "\"Inter\", \"Inter Fallback\", system-ui, -apple-system, sans-serif"
+  },
+  "scrollH": 900,
+  "innerH": 900
+ },
+ {
+  "look": "dark",
+  "w": 390,
+  "version": null,
+  "isLight": false,
+  "bodyBg": "rgb(10, 8, 6)",
+  "bodyColor": "rgb(245, 240, 228)",
+  "bodyFont": "Inter, \"Inter Fallback\", system-ui, -apple-system, sans-serif",
+  "els": [
+   {
+    "tag": "SPAN",
+    "text": "COSM",
+    "fontSize": "18px",
+    "fontFamily": "\"JetBrains Mono\", \"SF Mono\", Menlo, monospace",
+    "weight": "600",
+    "color": "rgb(232, 180, 74)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "‹",
+    "fontSize": "20px",
+    "fontFamily": "Inter, system-ui, -apple-system, sans-serif",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Run",
+    "fontSize": "15px",
+    "fontFamily": "Inter, system-ui, -apple-system, sans-serif",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     79,
+     20,
+     26,
+     15
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Watch",
+    "fontSize": "15px",
+    "fontFamily": "Inter, system-ui, -apple-system, sans-serif",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     115,
+     20,
+     43,
+     15
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Studio",
+    "fontSize": "15px",
+    "fontFamily": "Inter, system-ui, -apple-system, sans-serif",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     168,
+     20,
+     42,
+     15
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Visualization",
+    "fontSize": "15px",
+    "fontFamily": "Inter, system-ui, -apple-system, sans-serif",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Library",
+    "fontSize": "15px",
+    "fontFamily": "Inter, system-ui, -apple-system, sans-serif",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Docs",
+    "fontSize": "15px",
+    "fontFamily": "Inter, system-ui, -apple-system, sans-serif",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "About",
+    "fontSize": "15px",
+    "fontFamily": "Inter, system-ui, -apple-system, sans-serif",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "More",
+    "fontSize": "15px",
+    "fontFamily": "Inter, system-ui, -apple-system, sans-serif",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "›",
+    "fontSize": "20px",
+    "fontFamily": "Inter, system-ui, -apple-system, sans-serif",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "H1",
+    "text": "Studio",
+    "fontSize": "11px",
+    "fontFamily": "\"JetBrains Mono\", \"JetBrains Mono Fallback\", \"SF M",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     -1,
+     55,
+     1,
+     1
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Simulation",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Digital twin",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Mars Genesis · 2 leaders",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Mars Genesis · 2 leaders · 6 turns · about 3½ min",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "Lunar Outpost · A crew at the Moon's south pole. Two commanders decide how hard to push.",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "Mars Genesis · Two leaders decide how a Mars colony uses its people and supplies.",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "Deep Ocean Station · A research station on the sea floor. Two captains weigh discovery aga",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "Atlas Lab · Two lab directors decide whether a new model is ready to release.",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "Q-Scope Corp · Two executives decide when to hire, cut costs and ship products.",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "Dual Superintelligence Council · A council weighs whether to expand the work of two AI sys",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "Riverline Water Rights Negotiation",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "Product launch sprint",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "Mars Colony: Water, Air, and Growth",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "Riverline Dispute",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "The Russian Empire Survives as a Constitutional Monarchy",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "Underground Station Under Strain",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "Saltmere: Council on the Rising Tide",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "The Lamp Room Decision",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "Sealed Greenhouse Waterline",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "OPTION",
+    "text": "Harbor Ledger Probe",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Write your own",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "First permanent Mars colony, 100 colonists in hostile terrain. The Visionary (Aria) bets o",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "LI",
+    "text": "Pick a scenario above, or write your own and press Compile.",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "LI",
+    "text": "Choose who leads.",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "LI",
+    "text": "Press Start, watch the run on Watch, and read the Report.",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "Two runs of this scenario start from the same state and play for 6 turns, and an AI event ",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "100 people, 5 departments, 6 turns, up to 2 events a turn",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "100 people",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "·",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "5 departments",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "·",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "6 turns",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "·",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "up to 2 events a turn",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "The demo runs 30 of 100 colonists and 3 of 5 departments for 6 turns.",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "H2",
+    "text": "Make or choose a scenario",
+    "fontSize": "20px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "Mars Genesis is loaded. The brief shows its text: Start runs it, and an edit makes it your",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Ready",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Write",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Link",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "PDF",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "H3",
+    "text": "Examples",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Hurricane evacuation",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "A $14 middle plan",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "A frontier model six weeks early",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "A fuel leak in year 18",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Congestion pricing",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "LABEL",
+    "text": "Brief",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "TEXTAREA",
+    "text": "First permanent Mars colony, 100 colonists in hostile terrain. The Visionary (Aria) bets o",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "195 / 50,000",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"JetBrains Mono Fallback\", \"SF M",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "LABEL",
+    "text": "Industry or domain (optional)",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "The compile adds this to your brief as a hint when it drafts the scenario: its names, depa",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Compile",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Clear the brief",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "5 compiles left today on the free demo.",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "Compiling does not use your free run.",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "TURN 0",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"JetBrains Mono Fallback\", \"SF M",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "5 key people",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "Both colonies start with the same 30 people, these 5 among them. Each leader’s decisions m",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Department",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Person",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Featured person",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "LEADERS",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"JetBrains Mono Fallback\", \"SF M",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "2 leaders",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "A free run has 2 leaders. With your own API key, a run can have up to 300.",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "Leaders are fictional characters.",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "1",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"JetBrains Mono Fallback\", \"SF M",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Aria Chen",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   }
+  ],
+  "tokens": {
+   "--bg-deep": "#0a0806",
+   "--bg-primary": "#0a0806",
+   "--bg-panel": "#14110e",
+   "--bg-card": "#1c1915",
+   "--bg-elevated": "#242018",
+   "--text-1": "#f5f0e4",
+   "--text-2": "#d8ccb0",
+   "--text-3": "#a89878",
+   "--text-primary": "#f5f0e4",
+   "--text-secondary": "#d8ccb0",
+   "--text-muted": "#a89878",
+   "--amber": "#e8b44a",
+   "--border": "#302a22",
+   "--rust": "#e06530",
+   "--green": "#6aad48",
+   "--teal": "#4ca8a8",
+   "--font-mono": "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \"Liberation Mono\", \"Courier New\", monospace",
+   "--font-sans": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", \"Noto Sans\", Arial, sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", \"Noto Color Emoji\"",
+   "--mono": "\"JetBrains Mono\", \"JetBrains Mono Fallback\", \"SF Mono\", Menlo, \"Cascadia Code\", monospace",
+   "--sans": "\"Inter\", \"Inter Fallback\", system-ui, -apple-system, sans-serif"
+  },
+  "scrollH": 844,
+  "innerH": 844
+ },
+ {
+  "look": "dark",
+  "w": 1440,
+  "version": null,
+  "isLight": false,
+  "bodyBg": "rgb(10, 8, 6)",
+  "bodyColor": "rgb(245, 240, 228)",
+  "bodyFont": "Inter, \"Inter Fallback\", system-ui, -apple-system, sans-serif",
+  "els": [
+   {
+    "tag": "SPAN",
+    "text": "COSM",
+    "fontSize": "18px",
+    "fontFamily": "\"JetBrains Mono\", \"SF Mono\", Menlo, monospace",
+    "weight": "600",
+    "color": "rgb(232, 180, 74)",
+    "box": [
+     207,
+     16,
+     49,
+     23
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "‹",
+    "fontSize": "20px",
+    "fontFamily": "Inter, system-ui, -apple-system, sans-serif",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "RUN",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"SF Mono\", Menlo, monospace",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     280,
+     20,
+     30,
+     15
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "WATCH",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"SF Mono\", Menlo, monospace",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     332,
+     20,
+     50,
+     15
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "STUDIO",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"SF Mono\", Menlo, monospace",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     404,
+     20,
+     60,
+     15
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "VISUALIZATION",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"SF Mono\", Menlo, monospace",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     486,
+     20,
+     130,
+     15
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "LIBRARY",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"SF Mono\", Menlo, monospace",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     638,
+     20,
+     70,
+     15
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "DOCS",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"SF Mono\", Menlo, monospace",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     730,
+     20,
+     40,
+     15
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "ABOUT",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"SF Mono\", Menlo, monospace",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     792,
+     20,
+     50,
+     15
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "MORE",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"SF Mono\", Menlo, monospace",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     864,
+     20,
+     40,
+     15
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "›",
+    "fontSize": "20px",
+    "fontFamily": "Inter, system-ui, -apple-system, sans-serif",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "H1",
+    "text": "Studio",
+    "fontSize": "14px",
+    "fontFamily": "\"JetBrains Mono\", \"JetBrains Mono Fallback\", \"SF M",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     -1,
+     55,
+     1,
+     1
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Simulation",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Digital twin",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Mars Genesis · 2 leaders",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Mars Genesis · 2 leaders · 6 turns · about 3½ min",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Write your own",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "First permanent Mars colony, 100 colonists in hostile terrain. The Visionary (Aria) bets o",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "LI",
+    "text": "Pick a scenario above, or write your own and press Compile.",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "LI",
+    "text": "Choose who leads.",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "LI",
+    "text": "Press Start, watch the run on Watch, and read the Report.",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "Two runs of this scenario start from the same state and play for 6 turns, and an AI event ",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "100 people, 5 departments, 6 turns, up to 2 events a turn",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "100 people",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "·",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "5 departments",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "·",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "6 turns",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "·",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "up to 2 events a turn",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "The demo runs 30 of 100 colonists and 3 of 5 departments for 6 turns.",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "H2",
+    "text": "Make or choose a scenario",
+    "fontSize": "20px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "Mars Genesis is loaded. The brief shows its text: Start runs it, and an edit makes it your",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Ready",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Write",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Link",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "PDF",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "H3",
+    "text": "Examples",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Hurricane evacuation",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "A $14 middle plan",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "A frontier model six weeks early",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "A fuel leak in year 18",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Congestion pricing",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "LABEL",
+    "text": "Brief",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "TEXTAREA",
+    "text": "First permanent Mars colony, 100 colonists in hostile terrain. The Visionary (Aria) bets o",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "195 / 50,000",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"JetBrains Mono Fallback\", \"SF M",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "LABEL",
+    "text": "Industry or domain (optional)",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "The compile adds this to your brief as a hint when it drafts the scenario: its names, depa",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Compile",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "BUTTON",
+    "text": "Clear the brief",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "5 compiles left today on the free demo.",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "Compiling does not use your free run.",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "TURN 0",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"JetBrains Mono Fallback\", \"SF M",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "5 key people",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "Both colonies start with the same 30 people, these 5 among them. Each leader’s decisions m",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Department",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Person",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Featured person",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "LEADERS",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"JetBrains Mono Fallback\", \"SF M",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "2 leaders",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "A free run has 2 leaders. With your own API key, a run can have up to 300.",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "Leaders are fictional characters.",
+    "fontSize": "18px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "1",
+    "fontSize": "15px",
+    "fontFamily": "\"JetBrains Mono\", \"JetBrains Mono Fallback\", \"SF M",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Leader 1",
+    "fontSize": "14px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "H2",
+    "text": "Aria Chen",
+    "fontSize": "20px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "The Visionary",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "SCORES",
+    "fontSize": "18px",
+    "fontFamily": "\"JetBrains Mono\", \"JetBrains Mono Fallback\", \"SF M",
+    "weight": "600",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "P",
+    "text": "Middle band 0.35 to 0.65",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Openness",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": ",",
+    "fontSize": "14px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "0.95",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Conscien­tiousness",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": ",",
+    "fontSize": "14px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "0.35",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Extraversion",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": ",",
+    "fontSize": "14px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "0.85",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "Agreeableness",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": ",",
+    "fontSize": "14px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(245, 240, 228)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "tag": "SPAN",
+    "text": "0.55",
+    "fontSize": "15px",
+    "fontFamily": "Inter, \"Inter Fallback\", system-ui, -apple-system,",
+    "weight": "400",
+    "color": "rgb(216, 204, 176)",
+    "box": [
+     0,
+     0,
+     0,
+     0
+    ]
+   }
+  ],
+  "tokens": {
+   "--bg-deep": "#0a0806",
+   "--bg-primary": "#0a0806",
+   "--bg-panel": "#14110e",
+   "--bg-card": "#1c1915",
+   "--bg-elevated": "#242018",
+   "--text-1": "#f5f0e4",
+   "--text-2": "#d8ccb0",
+   "--text-3": "#a89878",
+   "--text-primary": "#f5f0e4",
+   "--text-secondary": "#d8ccb0",
+   "--text-muted": "#a89878",
+   "--amber": "#e8b44a",
+   "--border": "#302a22",
+   "--rust": "#e06530",
+   "--green": "#6aad48",
+   "--teal": "#4ca8a8",
+   "--font-mono": "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \"Liberation Mono\", \"Courier New\", monospace",
+   "--font-sans": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", \"Noto Sans\", Arial, sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", \"Noto Color Emoji\"",
+   "--mono": "\"JetBrains Mono\", \"JetBrains Mono Fallback\", \"SF Mono\", Menlo, \"Cascadia Code\", monospace",
+   "--sans": "\"Inter\", \"Inter Fallback\", system-ui, -apple-system, sans-serif"
+  },
+  "scrollH": 900,
+  "innerH": 900
+ }
+]
