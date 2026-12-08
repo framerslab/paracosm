@@ -130,7 +130,7 @@ export function readNamedRecords(reply: string, given: readonly ColonistMemoryEn
   const lines = reply.replace(/\s+$/, '').split('\n');
   let at = -1;
   for (let index = lines.length - 1; index >= 0; index--) {
-    if (/^\s*(?:\*\*)?drew on\b/i.test(lines[index])) {
+    if (/^\s*(?:\*\*)?drew on\s*:/i.test(lines[index])) {
       at = index;
       break;
     }
