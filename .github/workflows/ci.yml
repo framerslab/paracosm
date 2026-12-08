@@ -178,6 +178,22 @@ jobs:
         if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
         run: npx playwright test tests-e2e/specs/chat-first-visit.spec.ts --project=chromium-desktop
 
+      # The chosen person's line of turns: beside the messages from 1,100 px
+      # and behind a disclosure below, a turn opened to the colony's record
+      # and the person's own words, About, and a turn opened on Watch.
+      - name: Chat person turns end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/chat-person-turns.spec.ts --project=chromium-desktop
+
+      - name: Upload the Chat person turns pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chat-person-turns-pictures
+          path: test-pictures/chat-person-turns/
+          if-no-files-found: ignore
+          retention-days: 14
+
       # The pictures that spec takes of the first visit and of a conversation.
       - name: Upload the Chat first visit pictures
         if: always()

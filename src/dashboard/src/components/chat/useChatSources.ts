@@ -7,6 +7,8 @@ import type { ChatSourceEvent } from './chatRun';
 
 /** The example run's record, as the build ships it at /chat-example-run.json. */
 export interface ChatExampleRecord {
+  /** The saved session the record was cut from: where the server holds it, the run opens on Watch. */
+  session?: string;
   scenario: string;
   settlementNoun?: string;
   leaders: Array<{ name: string; archetype?: string }>;
@@ -117,4 +119,26 @@ export function useChatAllowance(wanted: boolean): { allowance: ChatAllowance | 
   }, [wanted, resetAt]);
 
   return { allowance, setAllowance };
+}
+
+/**
+ * Whether this server holds a saved run, asked once for each id: the
+ * example run's turns link to Watch only where its saved session can be
+ * replayed there. False until the server answers, and for no id.
+ *
+ * @param sessionId The saved run's id, or null to ask nothing.
+ */
+export function useSavedRunHeld(sessionId: string | null): boolean {
+  const [held, setHeld] = useState<{ id: string; held: boolean } | null>(null);
+  const asked = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!sessionId || asked.current === sessionId) return;
+    asked.current = sessionId;
+    fetch(`/sessions/${encodeURIComponent(sessionId)}`)
+      .then(response => setHeld({ id: sessionId, held: response.ok }))
+      .catch(() => setHeld({ id: sessionId, held: false }));
+  }, [sessionId]);
+
+  return held !== null && held.id === sessionId && held.held;
 }
