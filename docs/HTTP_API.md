@@ -102,6 +102,7 @@ A local server and `platform_api` mode answer every caller that reaches the rout
 | POST   | `/forget-keys` | Drop the run and chat agents that hold this visitor's keys |
 | POST   | `/api/event` | Hosted demo only: one page view from the consent bar, or one named dashboard or landing page event, forwarded as the public page it names to the site's Plausible count |
 | GET    | `/landing-replay.json` | The digest of the saved pair run the landing page replays on its first screen |
+| GET    | `/sessions/examples` | The example runs every visitor may open: each saved session an admin pinned, and the one the landing page replays while the session store holds it. Each answers `{ id, scenarioId, scenarioName, title, createdAt, leaders, turns, costUSD, durationMs, outcome, trajectory }`, read from its saved frames; `outcome` is shaped as in `GET /api/v1/runs?group=run`. Watch and Reports open one as `?replay=<id>` |
 
 ---
 
@@ -118,9 +119,17 @@ List runs newest-first with optional filters.
 | `scenario` | string | Filter by `scenarioId` |
 | `leader` | string | Filter by `actorConfigHash` |
 | `bundleId` | string | Scope to one Quickstart submission |
-| `q` | string | Full-text match on actor name and scenario id |
+| `q` | string | Full-text match on actor name, archetype and scenario id |
+| `createdFrom` | ISO 8601 instant | Runs made at or after it. With `group=run`, a run counts by its first leader record |
+| `createdBefore` | ISO 8601 instant | Runs made before it, the instant itself left out |
+| `sortBy` | `date` \| `scenario` \| `turns` \| `cost` (and with `group=run`, `leaders` \| `outcome`) | Default `date`; any other value reads as `date` |
+| `sortOrder` | `desc` \| `asc` | Default `desc` |
+| `group` | `run` | One row a run instead of one row a leader record (below) |
 | `limit` | number | Default 50, clamped to `[1, 500]` |
+| `page` | number | A page of `limit` rows, from 1; when given it wins over `offset` |
 | `offset` | number | Default 0, clamped to `[0, ∞)` |
+
+Without `group`, each row is one leader record, as below.
 
 **200 response**
 
@@ -150,13 +159,48 @@ List runs newest-first with optional filters.
 }
 ```
 
+**With `group=run`.** One row a run: the leader records of one launch taken together, named by the run key, which is the `bundleId` of a run of two leaders and more and the `runId` of a run of one. `total` counts runs, a search that matches one leader keeps the whole run, and the answer says the page, the page count and the order its rows are in (an unknown `sortBy` reads as `date`).
+
+```json
+{
+  "runs": [
+    {
+      "runKey": "8b1e...",
+      "runIds": ["mars-genesis-the-visionary-1765185240000", "mars-genesis-the-engineer-1765185241000"],
+      "leaderCount": 2,
+      "leaders": [{ "runId": "mars-genesis-the-visionary-1765185240000", "name": "Aria Chen" }, { "runId": "mars-genesis-the-engineer-1765185241000", "name": "Dietrich Voss" }],
+      "scenarioId": "mars-genesis",
+      "createdAt": "2026-12-08T09:14:00.000Z",
+      "turns": 6,
+      "costUSD": 0.34,
+      "durationMs": 248976,
+      "outcome": { "kind": "verdict", "name": "Dietrich Voss" },
+      "trajectory": [30, 34, 39, 44, 49, 55],
+      "sessionId": "694fff92-...",
+      "launchKey": "c2f4...",
+      "mode": "turn-loop"
+    }
+  ],
+  "total": 16,
+  "hasMore": false,
+  "page": 1,
+  "pageCount": 1,
+  "pageSize": 24,
+  "sortBy": "date",
+  "sortOrder": "desc",
+  "sortKeys": ["scenario", "leaders", "turns", "date", "cost", "outcome"]
+}
+```
+
+`leaders` names the first two leaders; a run of three and more is read by `leaderCount`, and `GET /api/v1/bundles/:bundleId` lists them all. `outcome.kind` is `verdict` (a pair's winner), `tie`, `ranked` (the first of a ranking of three leaders and more), `stopped` or `failed` (with the `turn`), or `none`. `costUSD` adds up every leader's cost, `durationMs` is the longest leader's, `trajectory` is the winner's summary trajectory (else the first leader's), and `launchKey` is the key `/setup` minted, which the saved replay keeps as its `runKey`.
+
 Note: `artifactPath` is stripped from the public projection of every record, including bundle members. Artifacts in run answers, `/simulate`, `/api/quickstart/simulate-intervention`, `/results` and SSE `result` frames (including saved-session and held-run replay) omit `scenarioExtensions.outputPath`. Use `GET /api/v1/runs/:runId` to load the artifact JSON.
 
 ## `GET /api/v1/runs/aggregate`
 
 Rollup counters across the filtered set.
 
-**Query parameters:** `mode`, `sourceMode`, `scenario`, `leader` (same semantics as `/runs`).
+**Query parameters:** `mode`, `sourceMode`, `scenario`, `leader`, `q`, `createdFrom` and `createdBefore` (same semantics as `/runs`), and `group=run` to count runs rather than leader records: each run once, its cost every leader's, its time its longest leader's.
 
 **200 response**
 

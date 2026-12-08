@@ -17,7 +17,8 @@ import { createDatabase, type StorageAdapter, type DatabaseOptions } from '@fram
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { RunRecord } from '../services/run-record.js';
-import type { InsertRunOptions, ListRunsFilters, RunHistoryStore, RunScope, RunsAggregate } from './run-history.js';
+import { runOutcome, type RunGroupRow, type RunSortKey, type RunSortOrder } from '../services/run-groups.js';
+import type { InsertRunOptions, ListRunsFilters, RunAggregateFilters, RunCountFilters, RunHistoryStore, RunScope, RunsAggregate } from './run-history.js';
 
 export interface SqliteRunHistoryStoreOptions {
   /** SQLite database path, opened unless `databaseOptions` is given. */
@@ -35,7 +36,7 @@ const MAX_LIMIT = 500;
 
 function clampLimit(raw: number | undefined): number {
   if (raw === undefined || !Number.isFinite(raw) || raw <= 0) return DEFAULT_LIMIT;
-  return Math.min(MAX_LIMIT, Math.floor(raw));
+  return Math.min(MAX_LIMIT, Math.max(1, Math.floor(raw)));
 }
 
 function clampOffset(raw: number | undefined): number {
@@ -64,6 +65,10 @@ interface RunRow {
   replay_attempts: number | null;
   replay_matches: number | null;
   session_id: string | null;
+  run_key?: string | null;
+  turns?: number | null;
+  end_state?: string | null;
+  winner?: string | null;
 }
 
 function rowToRecord(row: RunRow): RunRecord {
@@ -93,6 +98,10 @@ function rowToRecord(row: RunRow): RunRecord {
   }
   if (row.bundle_id !== null) record.bundleId = row.bundle_id;
   if (row.session_id !== null) record.sessionId = row.session_id;
+  if (row.run_key != null) record.runKey = row.run_key;
+  if (row.turns != null) record.turns = Number(row.turns);
+  if (row.end_state === 'completed' || row.end_state === 'stopped' || row.end_state === 'failed') record.endState = row.end_state;
+  if (row.winner != null) record.winner = row.winner;
   if (row.summary_trajectory !== null) {
     try {
       const parsed = JSON.parse(row.summary_trajectory) as unknown;
@@ -170,6 +179,13 @@ async function ensureRunsColumns(adapter: StorageAdapter): Promise<void> {
     // NULL for a run recorded before the column and for a run no visitor
     // owns.
     ['owner', 'TEXT'],
+    // The launch's run key, the turns the leader completed, how it ended
+    // and the winner its launch's verdict named (RunRecord). NULL for a
+    // record written before the columns.
+    ['run_key', 'TEXT'],
+    ['turns', 'INTEGER'],
+    ['end_state', 'TEXT'],
+    ['winner', 'TEXT'],
   ];
   for (const [name, type] of newCols) {
     try {
@@ -190,6 +206,10 @@ async function ensureRunsOwnerColumnOnPostgres(adapter: StorageAdapter): Promise
   if (adapter.kind !== 'postgres' && adapter.kind !== 'supabase-postgres') return;
   await adapter.exec('ALTER TABLE runs ADD COLUMN IF NOT EXISTS owner TEXT');
   await adapter.exec('ALTER TABLE runs ADD COLUMN IF NOT EXISTS ai_authorship TEXT');
+  await adapter.exec('ALTER TABLE runs ADD COLUMN IF NOT EXISTS run_key TEXT');
+  await adapter.exec('ALTER TABLE runs ADD COLUMN IF NOT EXISTS turns INTEGER');
+  await adapter.exec('ALTER TABLE runs ADD COLUMN IF NOT EXISTS end_state TEXT');
+  await adapter.exec('ALTER TABLE runs ADD COLUMN IF NOT EXISTS winner TEXT');
 }
 
 async function bootstrapSchema(adapter: StorageAdapter): Promise<void> {
@@ -215,7 +235,11 @@ async function bootstrapSchema(adapter: StorageAdapter): Promise<void> {
       bundle_id           TEXT,
       summary_trajectory  TEXT,
       session_id          TEXT,
-      owner               TEXT
+      owner               TEXT,
+      run_key             TEXT,
+      turns               INTEGER,
+      end_state           TEXT,
+      winner              TEXT
     );
   `);
   await adapter.exec(`CREATE INDEX IF NOT EXISTS idx_runs_created_at        ON runs (created_at DESC);`);
@@ -234,6 +258,7 @@ async function bootstrapSchema(adapter: StorageAdapter): Promise<void> {
     `CREATE INDEX IF NOT EXISTS idx_runs_sim_mode_created  ON runs (mode, created_at DESC);`,
     `CREATE INDEX IF NOT EXISTS idx_runs_bundle_created    ON runs (bundle_id, created_at ASC);`,
     `CREATE INDEX IF NOT EXISTS idx_runs_owner_created     ON runs (owner, created_at DESC);`,
+    `CREATE INDEX IF NOT EXISTS idx_runs_run_key           ON runs (run_key);`,
   ]) {
     try {
       await adapter.exec(indexSql);
@@ -264,6 +289,10 @@ function buildInsertParams(run: RunRecord, options: InsertRunOptions | undefined
     summaryTrajectory: run.summaryTrajectory ? JSON.stringify(run.summaryTrajectory) : null,
     sessionId: run.sessionId ?? null,
     owner: options?.owner ?? null,
+    runKey: run.runKey ?? null,
+    turns: run.turns ?? null,
+    endState: run.endState ?? null,
+    winner: run.winner ?? null,
   };
 }
 
@@ -272,15 +301,38 @@ const INSERT_RUN_SQL = `
     (run_id, created_at, scenario_id, scenario_version, actor_config_hash,
      economics_profile, source_mode, created_by,
      artifact_path, cost_usd, duration_ms, mode, actor_name, actor_archetype, ai_authorship,
-     bundle_id, summary_trajectory, session_id, owner)
+     bundle_id, summary_trajectory, session_id, owner, run_key, turns, end_state, winner)
   VALUES
     (@runId, @createdAt, @scenarioId, @scenarioVersion, @actorConfigHash,
      @economicsProfile, @sourceMode, @createdBy,
      @artifactPath, @costUSD, @durationMs, @mode, @actorName, @actorArchetype, @aiAuthorship,
-     @bundleId, @summaryTrajectory, @sessionId, @owner)
+     @bundleId, @summaryTrajectory, @sessionId, @owner, @runKey, @turns, @endState, @winner)
 `;
 
-function buildWhere(filters: ListRunsFilters | undefined): { where: string; params: Record<string, string> } {
+/** The filters a WHERE clause is built from. */
+type WhereFilters = Omit<ListRunsFilters, 'limit' | 'offset' | 'sortBy' | 'sortOrder'>;
+
+/** A run's key: the `bundleId` of a run of two leaders and more, the `runId` of a run of one. */
+const RUN_KEY_SQL = 'COALESCE(bundle_id, run_id)';
+/** The search over a leader record: its scenario, its leader's name and archetype. */
+const SEARCH_SQL = '(scenario_id LIKE @q OR actor_name LIKE @q OR actor_archetype LIKE @q)';
+
+/**
+ * The clauses each filter adds. `grouped` keeps a run whole: the search,
+ * the mode, the scenario, the leader and the bundle pick the runs one of
+ * whose leaders the caller's scope reaches and matches, every leader of
+ * such a run is counted, and the day range is the run's own (the grouped
+ * query's HAVING), never a leader's.
+ */
+function whereClauses(filters: WhereFilters | undefined, grouped = false): { clauses: string[]; params: Record<string, string> } {
+  if (grouped) {
+    const member = whereClauses({ ...filters, createdFrom: undefined, createdBefore: undefined });
+    const scope = whereClauses({ scope: filters?.scope });
+    const picks = member.clauses.length > scope.clauses.length;
+    const clauses = [...scope.clauses];
+    if (picks) clauses.push(`${RUN_KEY_SQL} IN (SELECT ${RUN_KEY_SQL} FROM runs WHERE ${member.clauses.join(' AND ')})`);
+    return { clauses, params: { ...member.params, ...scope.params } };
+  }
   const clauses: string[] = [];
   const params: Record<string, string> = {};
   if (filters?.mode) {
@@ -300,12 +352,20 @@ function buildWhere(filters: ListRunsFilters | undefined): { where: string; para
     params.actorConfigHash = filters.actorConfigHash;
   }
   if (filters?.q) {
-    clauses.push('(scenario_id LIKE @q OR actor_name LIKE @q OR actor_archetype LIKE @q)');
+    clauses.push(SEARCH_SQL);
     params.q = `%${filters.q}%`;
   }
   if (filters?.bundleId) {
     clauses.push('bundle_id = @bundleId');
     params.bundleId = filters.bundleId;
+  }
+  if (filters?.createdFrom) {
+    clauses.push('created_at >= @createdFrom');
+    params.createdFrom = filters.createdFrom;
+  }
+  if (filters?.createdBefore) {
+    clauses.push('created_at < @createdBefore');
+    params.createdBefore = filters.createdBefore;
   }
   if (filters?.scope) {
     if (filters.scope.owner === null) {
@@ -316,10 +376,173 @@ function buildWhere(filters: ListRunsFilters | undefined): { where: string; para
       params.owner = filters.scope.owner;
     }
   }
+  return { clauses, params };
+}
+
+function buildWhere(filters: WhereFilters | undefined): { where: string; params: Record<string, string> } {
+  const { clauses, params } = whereClauses(filters);
   return {
     where: clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '',
     params,
   };
+}
+
+/** The leader-record list's order: scenario, turns, cost or date, then the newest first. */
+function recordOrder(sortBy: RunSortKey | undefined, sortOrder: RunSortOrder | undefined): string {
+  const dir = sortOrder === 'asc' ? 'ASC' : 'DESC';
+  switch (sortBy) {
+    case 'scenario': return `scenario_id ${dir}, created_at DESC, run_id DESC`;
+    case 'turns': return `(turns IS NULL) ASC, turns ${dir}, created_at DESC, run_id DESC`;
+    case 'cost': return `(cost_usd IS NULL) ASC, cost_usd ${dir}, created_at DESC, run_id DESC`;
+    default: return `created_at ${dir}, run_id ${dir}`;
+  }
+}
+
+/**
+ * The runs the filters reach, one row a run key, with what the list,
+ * its count and its totals read. The day range is the run's, by its
+ * first leader record.
+ */
+function groupedRunsSql(filters: WhereFilters | undefined): { sql: string; params: Record<string, string> } {
+  const { clauses, params } = whereClauses(filters, true);
+  const having: string[] = [];
+  if (filters?.createdFrom) {
+    having.push('MIN(created_at) >= @createdFrom');
+    params.createdFrom = filters.createdFrom;
+  }
+  if (filters?.createdBefore) {
+    having.push('MIN(created_at) < @createdBefore');
+    params.createdBefore = filters.createdBefore;
+  }
+  const sql = `
+    SELECT
+      ${RUN_KEY_SQL}                       AS group_key,
+      MIN(created_at)                      AS created_at,
+      MIN(scenario_id)                     AS scenario_id,
+      COUNT(*)                             AS leader_count,
+      MAX(turns)                           AS turns,
+      SUM(cost_usd)                        AS cost_usd,
+      MAX(duration_ms)                     AS duration_ms,
+      MAX(winner)                          AS winner,
+      MIN(CASE WHEN end_state = 'failed' THEN COALESCE(turns, 0) + 1 END) AS failed_at,
+      MAX(CASE WHEN end_state = 'stopped' THEN COALESCE(turns, 0) END)    AS stopped_at,
+      MAX(session_id)                      AS session_id,
+      MAX(run_key)                         AS launch_key,
+      MAX(mode)                            AS mode,
+      SUM(COALESCE(replay_attempts, 0))    AS replay_attempts,
+      SUM(COALESCE(replay_matches, 0))     AS replay_matches
+    FROM runs
+    ${clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : ''}
+    GROUP BY ${RUN_KEY_SQL}
+    ${having.length > 0 ? `HAVING ${having.join(' AND ')}` : ''}
+  `;
+  return { sql, params };
+}
+
+/**
+ * The outcome's words in the order they sort: "Failed at turn", "No
+ * verdict", "Ranked first:", "Stopped at turn", "Verdict:", so a sort by
+ * outcome reads in the order of its words, and turns in number order.
+ */
+const OUTCOME_RANK_SQL = `CASE
+  WHEN winner IS NOT NULL AND winner <> '' AND leader_count >= 3 THEN 3
+  WHEN winner IS NOT NULL THEN 5
+  WHEN failed_at IS NOT NULL THEN 1
+  WHEN stopped_at IS NOT NULL THEN 4
+  ELSE 2
+END`;
+
+/** The run list's order for `sortBy` and `sortOrder`, the newest first among equals. */
+function groupOrder(sortBy: RunSortKey | undefined, sortOrder: RunSortOrder | undefined): string {
+  const dir = sortOrder === 'asc' ? 'ASC' : 'DESC';
+  const ties = 'created_at DESC, group_key DESC';
+  switch (sortBy) {
+    case 'scenario': return `scenario_id ${dir}, ${ties}`;
+    case 'leaders': return `leader_count ${dir}, ${ties}`;
+    case 'turns': return `(turns IS NULL) ASC, turns ${dir}, ${ties}`;
+    case 'cost': return `(cost_usd IS NULL) ASC, cost_usd ${dir}, ${ties}`;
+    case 'outcome': return `outcome_rank ${dir}, outcome_name ${dir}, outcome_turn ${dir}, ${ties}`;
+    default: return `created_at ${dir}, group_key ${dir}`;
+  }
+}
+
+interface GroupRow {
+  group_key: string;
+  created_at: string;
+  scenario_id: string;
+  leader_count: number;
+  turns: number | null;
+  cost_usd: number | null;
+  duration_ms: number | null;
+  winner: string | null;
+  failed_at: number | null;
+  stopped_at: number | null;
+  session_id: string | null;
+  launch_key: string | null;
+  mode: string | null;
+}
+
+interface MemberRow {
+  run_id: string;
+  group_key: string;
+  actor_name: string | null;
+  ai_authorship: string | null;
+  summary_trajectory: string | null;
+}
+
+function parseTrajectory(raw: string | null): number[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) && parsed.every(n => typeof n === 'number') ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function parseAuthorship(raw: string | null): RunRecord['aiAuthorship'] | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed.model === 'string' && Array.isArray(parsed.fields) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A run's row from its grouped figures and its leaders' records, in the order they finished. */
+function groupRowOf(row: GroupRow, members: MemberRow[]): RunGroupRow {
+  const leaderCount = Number(row.leader_count);
+  const winner = row.winner;
+  const line = (winner ? members.find(m => m.actor_name === winner) : undefined) ?? members[0];
+  const out: RunGroupRow = {
+    runKey: row.group_key,
+    runIds: members.map(m => m.run_id),
+    leaderCount,
+    leaders: members.slice(0, 2).map(m => {
+      const leader: RunGroupRow['leaders'][number] = { runId: m.run_id };
+      if (m.actor_name !== null) leader.name = m.actor_name;
+      const authorship = parseAuthorship(m.ai_authorship);
+      if (authorship) leader.aiAuthorship = authorship;
+      return leader;
+    }),
+    scenarioId: row.scenario_id,
+    createdAt: row.created_at,
+    outcome: runOutcome({
+      leaderCount,
+      winner,
+      failedAt: row.failed_at === null ? null : Number(row.failed_at),
+      stoppedAt: row.stopped_at === null ? null : Number(row.stopped_at),
+    }),
+    trajectory: parseTrajectory(line?.summary_trajectory ?? null),
+  };
+  if (row.turns !== null) out.turns = Number(row.turns);
+  if (row.cost_usd !== null) out.costUSD = Number(row.cost_usd);
+  if (row.duration_ms !== null) out.durationMs = Number(row.duration_ms);
+  if (row.session_id !== null) out.sessionId = row.session_id;
+  if (row.launch_key !== null) out.launchKey = row.launch_key;
+  if (row.mode === 'turn-loop' || row.mode === 'batch-trajectory' || row.mode === 'batch-point') out.mode = row.mode;
+  return out;
 }
 
 /**
@@ -363,7 +586,8 @@ export function createSqliteRunHistoryStore(options: SqliteRunHistoryStoreOption
       const { where, params } = buildWhere(filters);
       const limit = clampLimit(filters?.limit);
       const offset = clampOffset(filters?.offset);
-      const sql = `SELECT * FROM runs ${where} ORDER BY created_at DESC LIMIT @__limit OFFSET @__offset`;
+      const order = recordOrder(filters?.sortBy, filters?.sortOrder);
+      const sql = `SELECT * FROM runs ${where} ORDER BY ${order} LIMIT @__limit OFFSET @__offset`;
       const rows = await adapter.all<RunRow>(sql, { ...params, __limit: limit, __offset: offset });
       return rows.map(rowToRecord);
     },
@@ -392,25 +616,43 @@ export function createSqliteRunHistoryStore(options: SqliteRunHistoryStoreOption
       return rows.map(rowToRecord);
     },
 
-    async countRuns(filters?: Pick<ListRunsFilters, 'mode' | 'sourceMode' | 'scenarioId' | 'actorConfigHash' | 'q' | 'scope'>): Promise<number> {
+    async countRuns(filters?: RunCountFilters): Promise<number> {
       const adapter = await getAdapter();
       const { where, params } = buildWhere(filters);
       const row = await adapter.get<{ n: number }>(`SELECT COUNT(*) AS n FROM runs ${where}`, params);
       return row?.n ?? 0;
     },
 
-    async aggregateStats(filters?: Pick<ListRunsFilters, 'mode' | 'sourceMode' | 'scenarioId' | 'actorConfigHash' | 'scope'>): Promise<RunsAggregate> {
+    async aggregateStats(filters?: RunAggregateFilters): Promise<RunsAggregate> {
       const adapter = await getAdapter();
-      const { where, params } = buildWhere(filters);
-      const sql = `
-        SELECT
-          COUNT(*)                          AS total_runs,
-          COALESCE(SUM(cost_usd), 0)        AS total_cost_usd,
-          COALESCE(SUM(duration_ms), 0)     AS total_duration_ms,
-          COALESCE(SUM(replay_attempts), 0) AS replays_attempted,
-          COALESCE(SUM(replay_matches), 0)  AS replays_matched
-        FROM runs ${where}
-      `;
+      let sql: string;
+      let params: Record<string, string>;
+      if (filters?.group === 'run') {
+        // A run counts once, its run time its longest leader's.
+        const grouped = groupedRunsSql(filters);
+        params = grouped.params;
+        sql = `
+          SELECT
+            COUNT(*)                         AS total_runs,
+            COALESCE(SUM(cost_usd), 0)       AS total_cost_usd,
+            COALESCE(SUM(duration_ms), 0)    AS total_duration_ms,
+            COALESCE(SUM(replay_attempts), 0) AS replays_attempted,
+            COALESCE(SUM(replay_matches), 0)  AS replays_matched
+          FROM (${grouped.sql}) g
+        `;
+      } else {
+        const built = buildWhere(filters);
+        params = built.params;
+        sql = `
+          SELECT
+            COUNT(*)                          AS total_runs,
+            COALESCE(SUM(cost_usd), 0)        AS total_cost_usd,
+            COALESCE(SUM(duration_ms), 0)     AS total_duration_ms,
+            COALESCE(SUM(replay_attempts), 0) AS replays_attempted,
+            COALESCE(SUM(replay_matches), 0)  AS replays_matched
+          FROM runs ${built.where}
+        `;
+      }
       const row = await adapter.get<{
         total_runs: number;
         total_cost_usd: number;
@@ -425,6 +667,55 @@ export function createSqliteRunHistoryStore(options: SqliteRunHistoryStoreOption
         replaysAttempted: Number(row?.replays_attempted ?? 0),
         replaysMatched: Number(row?.replays_matched ?? 0),
       };
+    },
+
+    async listRunGroups(filters?: ListRunsFilters): Promise<RunGroupRow[]> {
+      const adapter = await getAdapter();
+      const grouped = groupedRunsSql(filters);
+      const limit = clampLimit(filters?.limit);
+      const offset = clampOffset(filters?.offset);
+      const sql = `
+        SELECT g.*,
+          ${OUTCOME_RANK_SQL} AS outcome_rank,
+          COALESCE(winner, '') AS outcome_name,
+          COALESCE(failed_at, stopped_at, 0) AS outcome_turn
+        FROM (${grouped.sql}) g
+        ORDER BY ${groupOrder(filters?.sortBy, filters?.sortOrder)}
+        LIMIT @__limit OFFSET @__offset
+      `;
+      const rows = await adapter.all<GroupRow>(sql, { ...grouped.params, __limit: limit, __offset: offset });
+      if (rows.length === 0) return [];
+      // The page's leaders, each run's in the order they finished.
+      const keyParams: Record<string, string> = {};
+      rows.forEach((row, index) => { keyParams[`__k${index}`] = row.group_key; });
+      const scope = whereClauses({ scope: filters?.scope });
+      const memberSql = `
+        SELECT run_id, ${RUN_KEY_SQL} AS group_key, actor_name, ai_authorship, summary_trajectory
+        FROM runs
+        WHERE ${RUN_KEY_SQL} IN (${rows.map((_, index) => `@__k${index}`).join(', ')})
+        ${scope.clauses.length > 0 ? `AND ${scope.clauses.join(' AND ')}` : ''}
+        ORDER BY created_at ASC, run_id ASC
+      `;
+      const members = await adapter.all<MemberRow>(memberSql, { ...keyParams, ...scope.params });
+      const byKey = new Map<string, MemberRow[]>();
+      for (const member of members) {
+        const list = byKey.get(member.group_key) ?? [];
+        list.push(member);
+        byKey.set(member.group_key, list);
+      }
+      return rows.map(row => groupRowOf(row, byKey.get(row.group_key) ?? []));
+    },
+
+    async countRunGroups(filters?: RunCountFilters): Promise<number> {
+      const adapter = await getAdapter();
+      const grouped = groupedRunsSql(filters);
+      const row = await adapter.get<{ n: number }>(`SELECT COUNT(*) AS n FROM (${grouped.sql}) g`, grouped.params);
+      return Number(row?.n ?? 0);
+    },
+
+    async recordWinner(runKey: string, winner: string): Promise<void> {
+      const adapter = await getAdapter();
+      await adapter.run(`UPDATE runs SET winner = ? WHERE run_key = ?`, [winner, runKey]);
     },
 
     async recordReplayResult(runId: string, matches: boolean): Promise<void> {

@@ -2836,6 +2836,8 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
 }
 .sp-ways :is(.lp-key, .lp-star, .lp-install) { grid-area: auto; }
 .sp-ways .lp-key { width: 100%; }
+/* The two keys read as keys, not links: the section's link underline stays off them. */
+.sp-ways :is(a.lp-key, a.lp-star) { text-decoration: none; }
 .sp-ways .sp-request { min-width: 88px; padding: 0 12px; }
 .sp-ways .sp-install { grid-column: 1 / -1; width: 100%; margin-inline: 0; }
 /* The line gives Copy its room and scrolls inside itself while Copy reads
