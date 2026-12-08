@@ -92,6 +92,8 @@ const LIVE_RUN = 'live';
 /** A run on screen the server holds under no name: its people are listed and cannot answer. */
 const DETACHED_RUN = 'detached';
 const NO_COLONIES: ChatColony[] = [];
+/** A conversation with nothing asked: one array, so what is read from it stays the same between renders. */
+const NO_MESSAGES: ChatMessage[] = [];
 
 /** The most earlier messages, and the most bytes of them, `/chat` takes as history (MAX_HISTORY_TURNS and MAX_HISTORY_BYTES in src/server/server-app.ts). */
 const HISTORY_MESSAGES = 32;
@@ -247,7 +249,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
       return value === current ? previous : new Map(previous).set(key, value);
     });
   };
-  const messages = selectedKey ? threads.get(selectedKey) ?? [] : [];
+  const messages = (selectedKey ? threads.get(selectedKey) : undefined) ?? NO_MESSAGES;
   const note = selectedKey ? notes.get(selectedKey) : undefined;
   const answering = selectedKey !== null && pending.has(selectedKey);
 
