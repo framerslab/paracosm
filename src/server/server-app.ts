@@ -2750,7 +2750,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     // holds for this caller, as a run record or a saved replay. The Library
     // asks it of the runs its browser keeps, so a run the server holds is
     // one row, and a run kept in the browser only stands in its own group.
-    if (paracosmRoutesEnabled && req.method === 'GET' && req.url !== undefined && new URL(req.url, 'http://localhost').pathname === '/api/v1/runs/held') {
+    if (paracosmRoutesEnabled && req.method === 'GET' && (req.url === '/api/v1/runs/held' || req.url?.startsWith('/api/v1/runs/held?'))) {
       if (perVisitorRunHistory) sendPerVisitor(res);
       try {
         const keys = (new URL(req.url, 'http://localhost').searchParams.get('keys') ?? '')

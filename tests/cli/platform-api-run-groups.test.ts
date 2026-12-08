@@ -318,6 +318,9 @@ test('an example\'s title is read fresh, after the save and after a rename', asy
   assert.equal((await read(store, null))[0].title ?? null, null);
   await store.updateTitle(id, 'B Engineers Mars into Prosperity');
   assert.equal((await read(store, null))[0].title, 'B Engineers Mars into Prosperity');
+  await store.close();
+});
+
 test('the run history says which saved sessions and launch keys a record holds, within the caller\'s scope', async () => {
   const store = createSqliteRunHistoryStore({ dbPath: ':memory:' });
   await store.insertRun(record({ runId: 'a', runKey: 'launch-a', sessionId: 'session-a' }), { owner: 'visitor-1' });
