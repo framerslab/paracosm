@@ -2759,7 +2759,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         const recordedKeys = keys.length > 0 && runHistoryStore.recordedFor
           ? (await runHistoryStore.recordedFor({ runKeys: keys }, scope)).runKeys : new Set<string>();
         const savedKeys = keys.length > 0 && sessionStore
-          ? await sessionStore.heldRunKeys(keys, serverMode === 'hosted_demo' ? sessionOwner(readVisitorId(req)) : undefined)
+          // The saved sessions the same scope reaches: every one, or the caller's own (none for a caller with no visitor).
+          ? await sessionStore.heldRunKeys(keys, scope === undefined ? undefined : scope.owner ?? '\u0000no-visitor')
           : new Set<string>();
         res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders });
         res.end(JSON.stringify({ held: keys.filter(key => recordedKeys.has(key) || savedKeys.has(key)) }));
