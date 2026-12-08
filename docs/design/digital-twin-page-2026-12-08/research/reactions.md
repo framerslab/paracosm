@@ -11,7 +11,7 @@ The page does not exist, so the people met what a searcher meets today in its pl
 - `about-1440-light.png`, `about-390-light.png`, `faq-390-light.png`: the small-page template the new page shares.
 - The address `/digital-twin` itself, which answers "This page is not here".
 
-Seats: one session played all twelve, in turn, since this machine could start no second agent on the day; `paracosm: not run (the first-week run makes model calls on a key this unit was not given)`; `persona panel: not run (it calls a keyed model, and this round used subscription seats alone)`.
+Seats: one session played all twelve, in turn, since this machine could start no second agent on the day; `paracosm: not run (the first-week run makes model calls on a key this round was not given)`; `persona panel: not run (it calls a keyed model, and this round used subscription seats alone)`.
 
 ## The walks
 

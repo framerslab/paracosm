@@ -132,7 +132,7 @@ What people type into a search, read from Google's results page for each query o
 | LLM digital twin of a person API | Can a digital twin be a person? Can I create a digital twin of myself? | Human digital twin AI; Human digital twin examples; Generative AI digital twin |
 | synthetic users API | What is a synthetic user? What are synthetic AI personas? | Synthetic users pricing; Synthetic personas market research; Synthetic consumers |
 
-The site's own search data (Search Console's non-branded queries, Bing's AI Performance report) was not read: this unit holds no access to either. `analytics.md` says so and names the read as the first thing the next round does.
+The site's own search data (Search Console's non-branded queries, Bing's AI Performance report) was not read: this round held no access to either. `analytics.md` says so and names the read as the first thing the next round does.
 
 ## What every persona shares
 

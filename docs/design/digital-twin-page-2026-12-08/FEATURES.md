@@ -114,7 +114,8 @@ One worked example runs through the page, the same one `README.md` and `docs/HTT
 - Does: Shows the product working: a short silent clip of the worked example run in the demo's Digital twin tab, with its poster shown until a visitor presses play.
 - Wanted by: the searcher who means machines: "I guess I'm waiting for someone to point at something and say this is my digital twin." https://www.reddit.com/r/digitaltwin/comments/rgnpyo/i_get_what_a_digital_twin_is_but_i_dont_know_what/honuuzi/ | SIMULATED: Wren Achebe, Noor Haddad, Jonah Pike (S5)
 - Controls:
-  - the clip (the browser's own video player with its controls: play and pause, the time bar, full screen): poster before play; playing; paused; ended, back on the poster; focus, the ring around the player
+  - Play the clip (a key in the row under the picture, never over it): rest; hover; pressed; focus, the ring; while the clip plays it reads Pause the clip
+  - the clip (the browser's own player, whose own controls show only once it plays): the poster before play, with no control drawn over it; playing; paused; ended, back on the poster
   - What the clip shows (a fold under the clip that opens in place): closed; open, the clip's caption lines as a list; focus, the ring
 - States:
   - empty: a build with no clip file shows the poster as a plain picture with its caption and no player
@@ -124,26 +125,27 @@ One worked example runs through the page, the same one `README.md` and `docs/HTT
   - at a limit: none: the clip is a file and no allowance counts it
   - signed out: the site has no sign-in; every visitor gets the same clip
 - Integration: none on the page; the clip and its poster are made by the demo video workflow (.github/workflows/demo-video.yml, scripts/remotion/record-demo.mjs) from the live Digital twin tab
-- Words: "A twin run in the demo's Digital twin tab: the subject and the change go in, the turns arrive, the result opens." / "What the clip shows" / "The clip did not load. The picture shows the same run's result." / the fold's lines are the clip's own caption lines, in order
-- Layouts: phone the clip the full column width at 16 to 9, under the key rows, the first 120 px of it inside the first 844 px; tablet the full column width; desktop the clip in the right half of the first screen beside the texts and keys, 560 px wide, or under them at the column's width, as the picked picture shows; wide as desktop, at most 640 px wide beside the texts
+- Words: "A twin run in the demo's Digital twin tab: the subject and the change go in, the turns arrive, the result opens." / "Play the clip" / "Pause the clip" / "What the clip shows" / "The clip did not load. The picture shows the same run's result." / the fold's lines are the clip's own caption lines, in order
+- Layouts: phone the clip the full column width at 16 to 9, under the key rows, the first 120 px of it inside the first 844 px, then the caption, then Play the clip and the fold's title on one row; tablet the full column width; desktop the clip in the right half of the first screen beside the texts and keys, 560 px wide, or under them at the column's width, as the picked picture shows; wide as desktop, at most 640 px wide beside the texts
 - Accessibility:
   - contrast: the caption and the error sentence light #4a3e2c on #f0e6d2 8.41:1, dark #d8ccb0 on #0a0806 12.55:1; the fold's title in the ink, light #1a1208 on #f0e6d2 14.95:1, dark #f5f0e4 on #0a0806 17.58:1; the clip's frame edge light #6a5c44 on #f0e6d2 5.25:1, dark edge #a89878 on #0a0806 7.07:1
-  - focus: after Copy: the player, then the fold; the ring around the whole player; Space and Enter play and pause
-  - target size: the player's play control at least 44 px at the phone width; the fold's title row 48 px tall
+  - focus: after Copy: Play the clip, then the fold; once the clip plays, the player is a stop too; Space and Enter on the key play and pause
+  - target size: Play the clip 44 px tall and at least 120 px wide at the phone width; the fold's title row 48 px tall
   - reflow: at 320 px the clip is 288 px wide at 16 to 9 with no sideways scroll
   - text spacing: at 200 per cent text the caption wraps under the clip and the fold's lines wrap; nothing is cut
   - motion: nothing plays without a press, for every visitor, so reduced motion and full motion show the same poster; the clip has no flashing frame
-  - names and roles: the player is named "A twin run in the demo's Digital twin tab"; the fold is a disclosure whose state, open or closed, is announced
+  - names and roles: a button named "Play the clip", then "Pause the clip", with its pressed state announced; the player is named "A twin run in the demo's Digital twin tab"; the fold is a disclosure whose state, open or closed, is announced
   - media: the clip is silent, with its captions burned in and the same lines as a captions track; the fold gives the lines as text; the poster's text equivalent is the caption
   - errors: "The clip did not load. The picture shows the same run's result." in text under the poster
 - QA:
   1. Open the page and wait -> the poster shows and nothing plays, 1440 px, light, any visitor
   2. Read the network log before any press -> no more than the clip's metadata was fetched, 390 px, dark, any visitor
-  3. Press play -> the clip plays with captions visible; press again -> it pauses, 1440 px, dark, keyboard only
+  3. Press Play the clip -> the clip plays with captions visible and the key reads "Pause the clip"; press it again -> the clip pauses, 1440 px, dark, keyboard only
   4. Set the system to reduced motion and open the page -> the poster until a press, 390 px, light, any visitor
-  5. Block the clip's address and press play -> "The clip did not load. The picture shows the same run's result." under the poster, 1440 px, light, any visitor
+  5. Block the clip's address and press Play the clip -> "The clip did not load. The picture shows the same run's result." under the poster, 1440 px, light, any visitor
   6. Open What the clip shows -> the caption lines as a list, in place, with no dialog, 390 px, light, screen reader
   7. Look at the poster -> the Digital twin tab with the subject "Dana Okafor" and the intervention "Three-step setup", no patient and no clinical measure, 1440 px, both looks, any visitor
+  8. Look at the poster before any press -> no key, glyph or bar is drawn over it; Play the clip and What the clip shows share one row under the caption at 320, 390 and 1440 px, both looks, any visitor
 - Competitors: neuroflash: a panel of pre-made answers a visitor switches between, labelled "Pre-produced Digital Twins responses" https://neuroflash.com/digital-twins-api/ | Synthetic Users, Artificial Societies: no run shown on the page read https://www.syntheticusers.com/ https://societies.io/
 
 ## 4. One run, two arms: the figure

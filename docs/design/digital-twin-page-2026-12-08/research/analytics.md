@@ -15,7 +15,7 @@ The page does not exist, so nothing counts it today. What exists around it, read
 
 ## The figures
 
-None was read for this round. This unit holds no reader for the site's count, Search Console or Bing Webmaster Tools, and a page that does not exist has no figures of its own. What would have been read, and is the first thing the next round reads:
+None was read for this round. This round held no reader for the site's count, Search Console or Bing Webmaster Tools, and a page that does not exist has no figures of its own. What would have been read, and is the first thing the next round reads:
 
 | Question | Where | State |
 |---|---|---|
