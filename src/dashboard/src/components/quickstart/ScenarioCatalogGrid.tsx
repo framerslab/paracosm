@@ -21,6 +21,7 @@ import { useEffect, useState } from 'react';
 import { useScenarioContext, useScenarioReady } from '../../App';
 import { ScenarioDetailDrawer } from './ScenarioDetailDrawer';
 import styles from './ScenarioCatalogGrid.module.scss';
+import { LoadProblem, PlaceholderFrame, PlaceholderLine, useLoadingPhase, useRetry, useReveal } from '../shared/Loading';
 
 void React;
 
@@ -121,6 +122,13 @@ export function ScenarioCatalogGrid(props: ScenarioCatalogGridProps): JSX.Elemen
   const [actorCount, setActorCount] = useState<number>(2);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  // A press of Retry after a failed or stalled read reads the catalog again.
+  const [attempt, setAttempt] = useState(0);
+  const retryCatalog = () => {
+    setLoading(true);
+    setError(null);
+    setAttempt(value => value + 1);
+  };
   // Search query is debounced via a delayed setter below so a fast
   // typist doesn't re-filter the grid on every keystroke. The raw
   // input value drives the controlled <input>; the debounced value
@@ -168,13 +176,16 @@ export function ScenarioCatalogGrid(props: ScenarioCatalogGridProps): JSX.Elemen
       cancelled = true;
       if (timer) clearInterval(timer);
     };
-  }, []);
+  }, [attempt]);
 
-  if (loading && scenarios.length === 0) {
+  const waiting = loading && scenarios.length === 0;
+  // The catalog fades in over its placeholder when the placeholder showed.
+  const reveal = useReveal('scenario-catalog', !waiting && scenarios.length >= 2);
+  if (waiting) {
     return (
       <section className={styles.section} aria-labelledby="scenario-catalog-heading">
         <h3 className={styles.heading} id="scenario-catalog-heading">All scenarios</h3>
-        <p className={styles.statusLine}>Loading catalog…</p>
+        <CatalogPlaceholder onRetry={retryCatalog} />
       </section>
     );
   }
@@ -182,9 +193,7 @@ export function ScenarioCatalogGrid(props: ScenarioCatalogGridProps): JSX.Elemen
     return (
       <section className={styles.section} aria-labelledby="scenario-catalog-heading">
         <h3 className={styles.heading} id="scenario-catalog-heading">All scenarios</h3>
-        <p className={`${styles.statusLine} ${styles.error}`} role="alert">
-          Failed to load catalog: {error}
-        </p>
+        <LoadProblem className={styles.statusLine} message={CATALOG_FAILED} onRetry={retryCatalog} />
       </section>
     );
   }
@@ -265,7 +274,7 @@ export function ScenarioCatalogGrid(props: ScenarioCatalogGridProps): JSX.Elemen
   ];
 
   return (
-    <section className={styles.section} aria-labelledby="scenario-catalog-heading">
+    <section className={[styles.section, reveal].filter(Boolean).join(' ')} aria-labelledby="scenario-catalog-heading">
       <header className={styles.header}>
         <h3 className={styles.heading} id="scenario-catalog-heading">
           All scenarios{' '}
@@ -451,5 +460,26 @@ export function ScenarioCatalogGrid(props: ScenarioCatalogGridProps): JSX.Elemen
         }}
       />
     </section>
+  );
+}
+
+/** What the catalog says when it did not load, or is slow to. */
+export const CATALOG_FAILED = 'The scenario catalog did not load.';
+export const CATALOG_STALLED = 'The scenario catalog is taking longer than usual.';
+
+/**
+ * The catalog's lines while it loads, under the dashboard's loading rule:
+ * nothing for the first moment, then still lines where the scenarios go,
+ * and after the stall time a status line with Retry.
+ */
+function CatalogPlaceholder({ onRetry }: { onRetry: () => void }) {
+  const [restart, retry] = useRetry(onRetry);
+  const phase = useLoadingPhase(true, { key: 'scenario-catalog', restart });
+  if (phase === 'stalled') return <LoadProblem className={styles.statusLine} message={CATALOG_STALLED} onRetry={retry} />;
+  return (
+    <PlaceholderFrame phase={phase} className={styles.statusLine} data-testid="scenario-catalog-placeholder">
+      <PlaceholderLine width="60%" />
+      <PlaceholderLine width="45%" />
+    </PlaceholderFrame>
   );
 }

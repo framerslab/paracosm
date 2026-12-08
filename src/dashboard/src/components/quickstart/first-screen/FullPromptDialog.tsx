@@ -6,6 +6,7 @@ import { BrokenLinkMark } from './marks';
 import { scoreFigure, TRAIT_ORDER } from './ScoreRows';
 import type { PromptLoad, PromptSelection } from './useLeaderPrompt';
 import { FULL_PROMPT as words, TRAIT_NAMES } from './words';
+import { PlaceholderFrame, PlaceholderLine, useLoadingPhase } from '../../shared/Loading';
 import styles from './FullPromptDialog.module.scss';
 
 const parts = [
@@ -57,6 +58,8 @@ function PromptPart({ part, id, phone, pending, text, notes }: {
   notes?: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(part.key === 'system');
+  // The dashboard's loading rule: the part's box at once, its lines after the delay.
+  const phase = useLoadingPhase(pending && text === undefined, { key: 'full-prompt', stallMs: 0 });
   const headingId = id + '-heading';
   return (
     <section className={styles.part} id={id} aria-labelledby={headingId}>
@@ -74,9 +77,11 @@ function PromptPart({ part, id, phone, pending, text, notes }: {
             <blockquote className={styles.quote} data-text="body" translate="no" tabIndex={0}>{text}</blockquote>
           </>
         ) : pending ? (
-          <div className={styles.skeleton} data-testid="prompt-skeleton" aria-hidden="true">
-            <span /><span /><span />
-          </div>
+          <PlaceholderFrame phase={phase} className={styles.skeleton} data-testid="prompt-skeleton">
+            <PlaceholderLine />
+            <PlaceholderLine width="75%" />
+            <PlaceholderLine width="50%" />
+          </PlaceholderFrame>
         ) : null}
       </div>
     </section>

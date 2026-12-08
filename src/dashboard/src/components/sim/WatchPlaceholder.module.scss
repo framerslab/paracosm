@@ -1,0 +1,48 @@
+// The run bar's placeholder: the bar's own box and padding, one row.
+.barControls {
+  display: flex;
+  align-items: center;
+  gap: calc(2 * var(--frame-gap));
+
+  > :last-child { flex: 1 1 auto; }
+}
+
+// The verdict's own fade belongs to the verdict; its placeholder holds still.
+.still {
+  animation: none;
+}
+
+// The verdict's outcome line: the outcome's own size.
+.outcome {
+  font: 600 var(--font-3xl)/1.4 var(--sans);
+}
+
+// The colony's key under each card, at a key's height.
+.key {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--frame-target-size);
+  font: 400 var(--font-read)/1.4 var(--sans);
+}
+
+// A colony card's head: the leader's row at a key's height, then the
+// people line, as the card's own head wraps them.
+.headKey {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  min-block-size: var(--frame-target-size);
+  font: 600 var(--font-read-body)/1.55 var(--sans);
+}
+
+.headQuiet {
+  flex: 1 0 100%;
+  font: 400 var(--font-read)/1.4 var(--sans);
+}
+
+// The card's field, at the living field's own least height.
+.field {
+  display: flex;
+  flex: 1 1 auto;
+  min-block-size: calc(var(--watch-colony-height) - var(--frame-target-size) - 2 * var(--frame-rule-width));
+}

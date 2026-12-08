@@ -68,7 +68,7 @@ import type { SettingsPanelProps } from './components/settings/SettingsPanel';
 import type { StudioTabProps } from './components/studio/StudioTab';
 // The About tab has no panel here: setActiveTab sends it to the landing page at /
 import { PageFoot } from './components/layout/PageFoot';
-import { RunStatusBar } from './components/layout/RunStatusBar';
+import { RunStatusBar, RunStatusBarPlaceholder } from './components/layout/RunStatusBar';
 import { ToastProvider, useToast } from './components/shared/Toast';
 import { ShortcutsOverlay } from './components/shared/ShortcutsOverlay';
 import { HowItWorksCard } from './components/quickstart/first-screen/HowItWorksCard';
@@ -1556,6 +1556,8 @@ function AppContent() {
                     sseStatus={sse.status}
                     feedRead={sse.feedRead}
                     scenarioRetrying={scenarioFailed}
+                    feedFailed={sse.status === 'error'}
+                    retryFeed={sse.reconnect}
                     runStarting={runStarting}
                     openReportTurn={openReportTurn}
                     playhead={playhead}
@@ -1633,7 +1635,8 @@ function AppContent() {
                   }} verdict={ownVerdict ?? sse.verdict} shownRun={shownRun} runFacts={sse.runFacts}
                     replay={replaySessionId} onSave={handleSave} onWatch={pairReturn ? seePairVerdict : undefined}
                     provenance={sse.provenance} reportSections={scenario.ui.reportSections} feedRead={sse.feedRead}
-                    scenarioRetrying={scenarioFailed} runStarting={runStarting} />
+                    scenarioRetrying={scenarioFailed} feedFailed={sse.status === 'error'} retryFeed={sse.reconnect}
+                    runStarting={runStarting} />
                 </section>
               )}
 
@@ -1732,6 +1735,12 @@ function AppContent() {
             </main>
             <PageFoot />
           </div>
+          {/* A saved run on Watch or Reports brings the run status line with
+              it: while the run loads, the line's box holds its place, so the
+              panel above keeps its height when the run arrives. */}
+          {!runExists && replaySessionId !== null && sse.status !== 'replay_not_found' && sse.status !== 'error' && !sse.feedRead &&
+            (activeTab === 'sim' || activeTab === 'reports') &&
+            <RunStatusBarPlaceholder tab={activeTab === 'sim' ? 'SimView' : 'ReportView'} />}
           {runExists && <RunStatusBar
             progress={{
               gameState: showsDigitalTwin ? interventionState : gameState,

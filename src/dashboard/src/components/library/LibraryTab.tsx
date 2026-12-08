@@ -23,11 +23,29 @@ import { CompareModal } from '../compare/CompareModal.js';
 import { EmptyState } from './EmptyState.js';
 
 import { SavedRuns, type SavedRunsProps } from './SavedRuns.js';
+import { LoadProblem, useLoadingPhase } from '../shared/Loading.js';
+
+/** What the Library says when its runs did not load, or are slow to. */
+export const RUNS_FAILED = 'The runs did not load.';
+export const RUNS_STALLED = 'The runs are taking longer than usual.';
 
 /** Browses saved replays and run records. */
 export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): JSX.Element {
   const searchRef = React.useRef<HTMLInputElement>(null);
-  const { filters, setFilters, runs, total, hasMore, loading, error } = useRunsList();
+  const { filters, setFilters, runs, total, hasMore, loading, error, refetch } = useRunsList();
+  // A read that fails, or still waits after the stall time, gives way to a
+  // status line and Retry; a filter or page read counts as much as the first
+  // one, so runs from the earlier result never hide a read that hangs.
+  // One Retry reads the runs and the totals again, whichever of them failed.
+  const [totalsAttempt, setTotalsAttempt] = React.useState(0);
+  // The stall clock starts over for each read asked for: a Retry, or a new
+  // filter or page (the earlier read is dropped when the filters change).
+  const listRead = `${totalsAttempt}:${JSON.stringify(filters)}`;
+  const listPhase = useLoadingPhase(loading, { key: 'tab:LibraryTab', reveal: 'library-list', restart: listRead });
+  const retryLibrary = React.useCallback(() => {
+    refetch();
+    setTotalsAttempt(value => value + 1);
+  }, [refetch]);
   const { records: recentRecords, push: pushRecent, remove: removeRecent } = useRecentlyViewed();
   // Each replay the drawer runs is counted on the server; the stats strip
   // reads the counters again when this moves.
@@ -126,7 +144,8 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
 
       <HeroStatsStrip
         filters={{ mode: filters.mode, scenario: filters.scenarioId, leader: filters.actorConfigHash }}
-        refreshKey={replayCount}
+        refreshKey={replayCount + totalsAttempt}
+        onRetry={retryLibrary}
       />
 
       <SearchBar
@@ -143,8 +162,8 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
 
       <RecentlyViewedStrip onSelect={(runId) => setSelectedRunId(runId)} />
 
-      {error ? (
-        <div className={styles.error}>Failed to load runs: {error}</div>
+      {error || listPhase === 'stalled' ? (
+        <LoadProblem className={styles.error} message={error ? RUNS_FAILED : RUNS_STALLED} onRetry={retryLibrary} />
       ) : !loading && runs.length === 0 ? (
         <EmptyState
           filtersActive={filtersActive}
@@ -162,10 +181,13 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
           currentOffset={filters.offset ?? 0}
           pageSize={filters.limit ?? 24}
           onPageChange={(offset) => setFilters({ ...filters, offset })}
+          restart={listRead}
         />
       ) : (
         <RunTable
           runs={runs}
+          loading={loading}
+          restart={listRead}
           onOpen={(runId) => setSelectedRunId(runId)}
           onReplay={(runId) => setSelectedRunId(runId)}
         />

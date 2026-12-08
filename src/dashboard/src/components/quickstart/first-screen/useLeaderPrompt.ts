@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { LeaderPromptAnswer } from '../../../../../api/leader-prompt.js';
 import type { Payer } from './effectiveLaunch';
 import { useOnline } from './useOnline';
+import { LOAD_STALL_MS } from '../../shared/Loading';
 
 type Retryable = 'failed' | 'offline' | 'limited';
 
@@ -41,11 +42,22 @@ export function useLeaderPrompt(selection: PromptSelection | null, payer: Payer)
 
     const controller = new AbortController();
     const finish = (state: PromptLoad) => {
-      if (!controller.signal.aborted) setResult({ selection, payer, attempt, state });
+      if (controller.signal.aborted) return;
+      clearTimeout(deadline);
+      setResult({ selection, payer, attempt, state });
     };
+    // A request still open after the stall time counts as failed, so the
+    // dialog offers its status line and Retry; its late answer is dropped.
+    const deadline = setTimeout(() => {
+      finish({ status: 'failed' });
+      controller.abort();
+    }, LOAD_STALL_MS);
     if (navigator.onLine === false) {
       finish({ status: 'offline' });
-      return () => controller.abort();
+      return () => {
+        clearTimeout(deadline);
+        controller.abort();
+      };
     }
     const query = new URLSearchParams({ scenario: selection.scenarioId, place: String(selection.place) });
     void (async () => {
@@ -68,7 +80,10 @@ export function useLeaderPrompt(selection: PromptSelection | null, payer: Payer)
         finish({ status: navigator.onLine ? 'failed' : 'offline' });
       }
     })();
-    return () => controller.abort();
+    return () => {
+      clearTimeout(deadline);
+      controller.abort();
+    };
   }, [selection, payer, attempt]);
 
   const matching = result?.selection === selection && result.payer === payer ? result : null;

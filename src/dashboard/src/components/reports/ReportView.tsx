@@ -43,6 +43,7 @@ import { collectMetricSeries, collectMetricSeriesCohort, collectRunStripData } f
 import { getActorColorVar } from '../../hooks/useGameState';
 import { EmptyTab } from '../layout/EmptyTab';
 import { TabLoading } from '../layout/lazyTab';
+import { useReveal } from '../shared/Loading';
 import { runTabStart } from '../layout/runTabStart';
 import { useOnline } from '../quickstart/first-screen/useOnline';
 import styles from './ReportView.module.scss';
@@ -87,6 +88,10 @@ interface ReportViewProps {
   feedRead: boolean;
   /** The page is retrying its scenario request. */
   scenarioRetrying?: boolean;
+  /** The run's feed has failed and is being retried (useSSE's status 'error'). */
+  feedFailed?: boolean;
+  /** Opens the run's feed again: the loading view's Retry key. */
+  retryFeed?: () => void;
   /** The feed identified a run and reported its starting phase. */
   runStarting?: boolean;
 }
@@ -229,7 +234,7 @@ function buildSideTurnMap(
   return map;
 }
 
-export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave, onWatch, provenance, reportSections, feedRead, scenarioRetrying, runStarting }: ReportViewProps) {
+export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave, onWatch, provenance, reportSections, feedRead, scenarioRetrying, feedFailed = false, retryFeed, runStarting }: ReportViewProps) {
   const desktop = useMediaQuery('(width >= 1024px)');
   const [selectedTurn, setSelectedTurn] = useState<number | null>(null);
   const focusedTurn = useRef<string | null>(null);
@@ -508,8 +513,11 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
     }
   }, [state.isRunning, turns.length]);
   const online = useOnline();
+  const noEvents = !(sideA?.events.length ?? 0) && !(sideB?.events.length ?? 0);
+  // The report fades in over the placeholder when the placeholder showed.
+  const reveal = useReveal('tab:ReportView', !noEvents);
 
-  if (!(sideA?.events.length ?? 0) && !(sideB?.events.length ?? 0)) {
+  if (noEvents) {
     // Differentiate "never ran" from "currently running, no events
     // yet": during the launch + research window the SSE stream is
     // already flowing but the first turn-event hasn't arrived. Showing
@@ -528,7 +536,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
     }
     // Before the page has read its source it does not know whether a run
     // is on its way: the empty state drawn then was replaced by the run.
-    if (runTabStart({ runDrawn: false, feedRead, online }) === 'loading') return <TabLoading tab="ReportView" scenarioRetrying={scenarioRetrying} />;
+    if (runTabStart({ runDrawn: false, feedRead, online }) === 'loading') return <TabLoading tab="ReportView" scenarioRetrying={scenarioRetrying} failed={feedFailed} onRetry={retryFeed} />;
     return <EmptyTab kind="reports" />;
   }
 
@@ -583,7 +591,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   });
 
   return (
-    <div className={`reports-layout ${styles.layout}`}>
+    <div className={['reports-layout', styles.layout, reveal].filter(Boolean).join(' ')}>
       <div
         ref={scrollRef}
         onScroll={onScroll}

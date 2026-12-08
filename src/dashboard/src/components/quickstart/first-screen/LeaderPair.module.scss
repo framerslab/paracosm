@@ -5,7 +5,6 @@
 // underline and the shown card's left rule alone.
 @use './shape' as *;
 
-@include loading-shape-keyframes;
 
 .leaders {
   display: flex;

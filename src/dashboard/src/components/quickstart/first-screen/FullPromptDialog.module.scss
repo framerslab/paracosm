@@ -217,15 +217,6 @@
   padding: var(--prompt-inset);
   border-inline-start: var(--prompt-edge) solid var(--edge-control);
   background: var(--bg-input);
-
-  span {
-    display: block;
-    block-size: 1em;
-    background: color-mix(in srgb, var(--edge-control) 25%, var(--bg-input));
-
-    &:nth-child(2) { inline-size: 75%; }
-    &:last-child { inline-size: 50%; }
-  }
 }
 
 @media (min-width: 1100px) {

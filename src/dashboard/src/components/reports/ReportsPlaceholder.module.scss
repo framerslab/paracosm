@@ -1,0 +1,24 @@
+// The Downloads menu and one key of the report's row, at their sizes.
+.download {
+  flex: 0 1 260px;
+  block-size: 44px;
+}
+
+.key {
+  flex: 0 0 8.5rem;
+  block-size: 44px;
+}
+
+// The verdict's panel, about as tall as a pair's verdict.
+.panel {
+  block-size: 24rem;
+}
+
+// A contents link, at a link's height.
+.link {
+  display: flex;
+  align-items: center;
+  min-block-size: 44px;
+  padding-inline: 12px;
+  font-size: var(--font-read);
+}
