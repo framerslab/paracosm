@@ -73,13 +73,16 @@ export function HeroStatsStrip(props: HeroStatsStripProps): JSX.Element | null {
   // The placeholder only before the first figures arrive: a refresh or a
   // new filter keeps the figures on screen until the new ones replace them.
   const waiting = loading && !stats && !error;
-  const phase = useLoadingPhase(waiting, { key: 'tab:LibraryTab', reveal: 'library-stats', restart: props.refreshKey });
+  // The stall count starts over on a Retry and on a new filter set, whose
+  // read has only just begun (a string, so a render alone restarts nothing).
+  const restart = `${props.refreshKey ?? 0}|${JSON.stringify(props.filters)}`;
+  const phase = useLoadingPhase(waiting, { key: 'tab:LibraryTab', reveal: 'library-stats', restart });
   // A later read (a new filter, a refresh) keeps the earlier figures shown,
   // but not past the stall time: a read that takes that long says so and
   // offers Retry, so figures for other runs never stand over the list. Its
   // count has no key and no reveal: the figures on screen do not fade.
   const refreshing = loading && Boolean(stats) && !error;
-  const refreshPhase = useLoadingPhase(refreshing, { restart: props.refreshKey });
+  const refreshPhase = useLoadingPhase(refreshing, { restart });
   const reveal = useReveal('library-stats', Boolean(stats));
   // The new figures are said once, after a change of filters.
   const [said, setSaid] = React.useState('');

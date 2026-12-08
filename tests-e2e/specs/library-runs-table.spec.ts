@@ -284,10 +284,11 @@ test.describe('the figures row, a visitor with runs', () => {
       expect(cell.largest).toBeLessThanOrEqual(22);
       expect(cell.smallest).toBeGreaterThanOrEqual(15);
     }
-    // The table's Cost cells, added by hand.
-    const costs = await rows(page).locator('td:nth-child(5)').allInnerTexts();
-    const sum = costs.reduce((total, words) => total + Number(words.replace(/[^0-9.]/g, '')), 0);
-    expect(sum.toFixed(2)).toBe('13.54');
+    // The table's Cost cells, added by hand once the rows have loaded.
+    await expect.poll(async () => {
+      const costs = await rows(page).locator('td:nth-child(5)').allInnerTexts();
+      return costs.reduce((total, words) => total + Number(words.replace(/[^0-9.]/g, '')), 0).toFixed(2);
+    }).toBe('13.54');
   });
 
   test('feature 7, QA 2: at 390 px four cells in one row, 48 px tall', async ({ page }) => {
