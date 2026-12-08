@@ -328,6 +328,23 @@ jobs:
         if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
         run: npx playwright test tests-e2e/specs/chat-events.spec.ts --project=chromium-desktop
 
+      # The same question again: Ask the same… under an answer, the other
+      # leader's answer or someone else's beside the first where the messages
+      # are 720 px wide, one at a time below that, the head's switch on a
+      # phone, a half that fails, and what asking again uses.
+      - name: Chat ask the same end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/chat-ask-same.spec.ts --project=chromium-desktop
+
+      - name: Upload the Chat ask the same pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chat-ask-same-pictures
+          path: test-pictures/chat-ask-same/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Load link end-to-end test
         run: npx playwright test tests-e2e/specs/load-link.spec.ts --project=chromium-desktop
 

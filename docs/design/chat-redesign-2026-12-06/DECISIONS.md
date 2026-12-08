@@ -379,3 +379,15 @@ Step 9, third part (the five named events):
 - **The Privacy page names the Chat events** in its own paragraph, with what they carry and that a recording is never sent their names, and the guide's table of events (`docs/HTTP_API.md`, `POST /api/event`) lists the five with their fixed values.
 - **An answer whose end never arrived is counted as failed**, though its words stand on the screen; a question that waited for a connection keeps how it was asked unless it was edited meanwhile; a message is the first by the conversation itself, not by what of it still fits the route; and a turn's link opened with the middle key is counted as a press is.
 
+Step 11 (the same question again):
+
+- **Side by side is decided by the width of the messages, not of the conversation.** The list asks for two answers side by side where the conversation is 720 px wide; beside a 260 px line of turns that would leave each half 230 px. The two stand side by side where the messages themselves are 720 px wide or more (from about 1,440 px), and one at a time below that, under a switch, each with the first line of the other.
+- **The second answer is a message of its own conversation.** Asking the same under Dietrich Voss puts the question and its answer into the conversation with that person in that colony, as the server holds it, and the first answer points to it; the other colony's tab shows it, and Back to one answer removes only the pairing.
+- **The second answer's turns stand under it at every width.** The line of turns beside the messages is the chosen person's in the colony on screen; the turns the other answer drew on are another life's, or another person's, and are not lit on it.
+- **From 3 colonies the menu lists each other leader the person lives under**, in a list that scrolls, until the picker with its search is built with the large run.
+- **The menu stands under the row of keys, in the page's flow**, at the row's width, so it is never cut by the messages' own scroller on a phone.
+- **A person who lives in one colony alone is said to be born there in the line on what they lived through**: "Born in Aria Chen's colony at turn 2. Lived through 5 turns, ...".
+- **The second answer is the answer to the asking that made the pairing.** The pairing names the place its question took in the other conversation, so an earlier or a later answer to the same words never stands in for it. A pairing whose second answer that conversation no longer holds (it was cleared, or left storage) is over, and the first answer stands alone.
+- **The second half says what the other conversation says**: the answer being written, with its words and a Stop of its own; a stopped answer as the part that arrived; a refusal in its own sentence, with Try again where asking again can work.
+- **A question asked again never sends another conversation's draft.** With no connection it waits as itself; words already in that conversation's field stay there, unsent. Where that conversation is still answering, or is full, the row says so and nothing is asked.
+

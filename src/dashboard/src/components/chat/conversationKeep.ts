@@ -22,6 +22,8 @@ export interface KeptMessage {
   cost?: number;
   stopped?: boolean;
   noticeBefore?: boolean;
+  /** The conversation the answer's question was put to again, whose answer stands beside this one. */
+  beside?: { thread: string; leader: string; personId: string; at?: number };
 }
 
 /** One conversation as session storage holds it. */

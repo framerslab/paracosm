@@ -15,7 +15,7 @@
  *
  * Design: docs/design/chat-redesign-2026-12-06, FEATURES.md feature 7.
  */
-import { useEffect, useId, useState, type MouseEvent } from 'react';
+import { useEffect, useId, useState, type MouseEvent, type ReactNode } from 'react';
 import { AiWritten } from '../shared/AiWritten';
 import { recordLine, turnTag, type ChatColony, type ChatPerson } from './chatRun';
 import {
@@ -53,6 +53,8 @@ interface AnswerEventsProps {
   onOpenWatch?: (turn: number) => void;
   /** Marks the row of keys, so the hairlines know where the answer's row is. */
   rowMark: string;
+  /** The row's further keys, after Copy answer: Ask the same…, or Back to one answer. */
+  children?: ReactNode;
 }
 
 /** Shown in the Copy key for two seconds after a copy, and announced. */
@@ -67,7 +69,7 @@ const COPIED_MS = 2_000;
  * `rowMark` names the row for the hairlines that end on it.
  */
 export function AnswerEvents({
-  colony, person, question, answer, sources, model, seconds, tokens, cost, open, onToggle, turnsHere, copyHead, watchHref, onOpenWatch, rowMark,
+  colony, person, question, answer, sources, model, seconds, tokens, cost, open, onToggle, turnsHere, copyHead, watchHref, onOpenWatch, rowMark, children,
 }: AnswerEventsProps) {
   const listId = useId();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -173,7 +175,7 @@ export function AnswerEvents({
 
   return (
     <div className={styles.answerFoot}>
-      <p className={styles.answerKeys} data-answer-keys={rowMark}>
+      <div className={styles.answerKeys} data-answer-keys={rowMark}>
         {sources !== null && (named.length > 0 ? (
           <button type="button" className={styles.textKey} aria-expanded={open} aria-controls={listId} onClick={onToggle}>
             {drewOn(events.length)}
@@ -191,7 +193,8 @@ export function AnswerEvents({
         <button type="button" className={styles.textKey} onClick={() => void copy()}>
           {copied === 'yes' ? 'Copied' : 'Copy answer'}
         </button>
-      </p>
+        {children}
+      </div>
       {/* The line needs something to say: an answer whose last event did not arrive carries none of the three. */}
       {(model !== undefined || seconds !== undefined || tokens !== undefined) && (
         <p className={styles.answerMeta}>{answeredBy(model, seconds, tokens, cost)}</p>
