@@ -51,6 +51,23 @@ export interface RunRecord {
    * Library row's "Copy viz share link" button — enabled when set.
    */
   sessionId?: string;
+  /**
+   * The key `/setup` minted for the launch (`launchRunKey`), which the
+   * saved replay keeps as its `runKey` and the browser's copy keeps too,
+   * so the three name one run alike. Absent on records written before it.
+   */
+  runKey?: string;
+  /** The turns this leader completed: one trajectory point a turn. */
+  turns?: number;
+  /** How this leader's run ended: whole, stopped by its visitor, or failed on a provider error. */
+  endState?: 'completed' | 'stopped' | 'failed';
+  /**
+   * The leader the launch's verdict named, the first of its ranking from
+   * three leaders up, or `''` for a pair judged a tie. Written when the
+   * verdict comes, on every record of the launch; absent until then and
+   * for a run that got none.
+   */
+  winner?: string;
 }
 
 export function createRunRecord(input: Omit<RunRecord, 'runId' | 'createdAt'>): RunRecord {

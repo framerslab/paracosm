@@ -1,10 +1,17 @@
-@use '../../theme/typography' as typo;
+// The Library's runs table (RunTable.tsx). Six columns from 600 px of the
+// tab's width; under 600 px, and beside an open run, a row of three lines.
+// The tab is the size container (`library`, LibraryTab.module.scss).
+// Words: the ink for the scenario, the leaders and the outcome; the quiet
+// tone (--forge-quiet: --text-2 dark, --text-3 light) for the headers,
+// turns, date, cost and the second lines; the accent for the trajectory
+// line, the open row's rule and the focus ring. Nothing under 15 px.
 
 .wrapper {
   width: 100%;
   max-width: 100%;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
+  // Clip, never scroll: the row reflows rather than scroll sideways.
+  overflow-x: clip;
+  border-radius: 2px;
 
   &:focus-visible {
     outline: 2px solid var(--amber);
@@ -15,33 +22,67 @@
 .table {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--font-md);
-  font-family: var(--mono);
+  table-layout: fixed;
+  font-family: var(--sans);
+  font-size: var(--font-read);
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-1);
 
   th {
-    @include typo.field-label;
+    height: 44px;
+    padding: 0 0.75rem;
     text-align: left;
-    color: var(--text-3);
-    padding: 0.5rem;
-    border-bottom: 1px solid var(--glass-border);
+    font-weight: 600;
+    font-size: var(--font-read);
+    color: var(--forge-quiet);
+    border-bottom: 1px solid var(--edge-control);
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--bg-deep);
+    white-space: nowrap;
   }
 
   td {
-    color: var(--text-2);
-    padding: 0.5rem;
-    border-bottom: 1px solid rgba(48, 42, 34, 0.3);
+    padding: 0 0.75rem;
+    vertical-align: middle;
+    border-bottom: 1px solid color-mix(in srgb, var(--edge-control) 45%, transparent);
+    overflow: hidden;
+  }
+}
+
+// Visually hidden: the caption names the table for a screen reader.
+.caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.colScenario,
+.colLeaders,
+.colOutcome { width: auto; }
+.colTurns { width: 88px; }
+.colDate { width: 176px; }
+.colCost { width: 112px; }
+
+.row {
+  height: 56px;
+  cursor: pointer;
+
+  &:hover td { background: var(--bg-card); }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: -2px;
   }
 
-  tr {
-    cursor: pointer;
-    transition: background-color 150ms ease;
-
-    &:hover { background: rgba(232, 180, 74, 0.04); }
-
-    &:focus-visible {
-      outline: 2px solid var(--amber);
-      outline-offset: -2px;
-    }
+  // The open run: a 4 px rule in the accent down its left edge.
+  &[aria-current='true'] td:first-child {
+    box-shadow: inset 4px 0 0 var(--amber);
   }
 }
 
@@ -50,66 +91,61 @@
   pointer-events: none;
 }
 
-.modeCell {
-  font-size: var(--font-xs);
-  letter-spacing: 0.04em;
-
-  &[data-mode="turn-loop"]        { color: var(--teal); }
-  &[data-mode="batch-trajectory"] { color: var(--amber); }
-  &[data-mode="batch-point"]      { color: var(--rust); }
+.scenario {
+  font-size: 16px;
 }
 
-.actionsCell {
-  display: flex;
-  gap: 0.35rem;
-
-  // A placeholder key takes a key's box, so the row keeps its height when the keys land.
-  .placeholderKey {
-    display: inline-flex;
-    align-items: center;
-    border: 1px solid var(--glass-border);
-    border-radius: 4px;
-    padding: 0.2rem 0.5rem;
-    font-size: var(--font-sm);
-    font-family: var(--sans);
-    line-height: normal;
-  }
-
-  button {
-    background: var(--bg-card);
-    border: 1px solid var(--glass-border);
-    border-radius: 4px;
-    color: var(--text-2);
-    padding: 0.2rem 0.5rem;
-    cursor: pointer;
-    font-size: var(--font-sm);
-    font-family: var(--sans);
-
-    &:hover {
-      border-color: var(--amber);
-      color: var(--amber);
-    }
-  }
+.scenarioName,
+.cut {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-@media (max-width: 720px) {
-  .wrapper {
-    overflow-x: visible;
-  }
+.second {
+  display: block;
+  font-size: var(--font-read);
+  color: var(--forge-quiet);
+}
 
-  .table,
-  .table thead,
-  .table tbody,
-  .table tr,
-  .table td {
-    display: block;
-  }
+.turns,
+.date,
+.cost {
+  color: var(--forge-quiet);
+  white-space: nowrap;
+}
 
-  .table {
-    border-collapse: separate;
-    border-spacing: 0;
-  }
+// The table writes the turns as a figure under its header; the phone's line says "6 turns".
+.unit { display: none; }
 
+.outcome {
+  white-space: nowrap;
+}
+
+.outcomeWords {
+  display: inline-block;
+  max-width: calc(100% - 76px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+
+.trajectory {
+  display: inline-block;
+  margin-left: 0.75rem;
+  vertical-align: middle;
+  color: var(--amber);
+}
+
+// Tablet: the six columns, the trajectory line dropped.
+@container library (max-width: 1099px) {
+  .trajectory { display: none; }
+  .outcomeWords { max-width: 100%; }
+}
+
+// The phone's row, and the list beside an open run: three lines, no header.
+@mixin three-lines {
   .table thead {
     position: absolute;
     width: 1px;
@@ -119,47 +155,99 @@
     white-space: nowrap;
   }
 
-  .table tr {
-    margin-bottom: 0.75rem;
-    border: 1px solid var(--glass-border);
-    border-radius: 8px;
-    background: var(--bg-card);
-    overflow: hidden;
+  .table,
+  .table tbody {
+    display: block;
   }
 
-  .table td {
-    display: grid;
-    grid-template-columns: minmax(76px, 0.38fr) minmax(0, 1fr);
-    gap: 0.75rem;
-    align-items: center;
-    min-height: 40px;
-    padding: 0.6rem 0.75rem;
-    overflow-wrap: anywhere;
-  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    height: auto;
+    min-height: 88px;
+    padding: 0.75rem 0.75rem;
+    border-bottom: 1px solid color-mix(in srgb, var(--edge-control) 45%, transparent);
+    column-gap: 0;
+    row-gap: 0.15rem;
+    box-sizing: border-box;
 
-  .table td::before {
-    content: attr(data-label);
-    color: var(--text-4);
-    font-family: var(--sans);
-    font-size: var(--font-xs);
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-  }
-
-  .actionsCell {
-    display: flex !important;
-    justify-content: flex-end;
-    gap: 0.5rem;
-
-    &::before {
-      content: none;
+    &[aria-current='true'] {
+      box-shadow: inset 4px 0 0 var(--amber);
     }
 
-    button,
-    .placeholderKey {
-      min-height: 40px;
-      padding: 0.45rem 0.75rem;
-    }
+    &[aria-current='true'] td:first-child { box-shadow: none; }
+
+    &:hover { background: var(--bg-card); }
+    &:hover td { background: transparent; }
   }
+
+  .row td {
+    display: block;
+    padding: 0;
+    border: 0;
+    overflow: visible;
+  }
+
+  .scenario {
+    order: 1;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .scenarioName { color: var(--text-1); }
+
+  .date {
+    order: 2;
+    margin-left: 0.75rem;
+    flex: 0 0 auto;
+  }
+
+  .year,
+  .time { display: none; }
+
+  .leaders {
+    order: 3;
+    flex: 0 0 100%;
+    min-width: 0;
+  }
+
+  .turns,
+  .cost,
+  .outcome {
+    order: 4;
+    flex: 0 1 auto;
+    color: var(--forge-quiet);
+    white-space: normal;
+  }
+
+  .cost { order: 5; }
+  .outcome { order: 6; }
+
+  .cost::before,
+  .outcome::before {
+    content: '\00a0·\00a0';
+  }
+
+  .unit { display: inline; }
+  .figure { display: inline; }
+
+  .outcomeWords {
+    display: inline;
+    max-width: none;
+    overflow: visible;
+    color: var(--forge-quiet);
+  }
+
+  .trajectory { display: none; }
+
+  .placeholderRow td:not(.scenario):not(.leaders):not(.turns) { display: none; }
+}
+
+@container library (max-width: 599px) {
+  @include three-lines;
+}
+
+.wrapper[data-compact='true'] {
+  @include three-lines;
 }

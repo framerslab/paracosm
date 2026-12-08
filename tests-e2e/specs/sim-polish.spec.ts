@@ -236,7 +236,8 @@ for (const width of [390, 1440]) {
 
       test('Library overlays dismiss three ways and return focus', async ({ page }) => {
         test.skip(!!phase);
-        await page.goto(library + '/sim?tab=library');
+        // The gallery's cards carry an Open key (the table's rows open by a press).
+        await page.goto(library + '/sim?tab=library&view=gallery');
         const filter = page.getByRole('button', { name: '+ Filter', exact: true });
         await dismissEachWay(page, filter, page.getByRole('dialog', { name: 'Add filter' }), 'Close');
         const runId = await page.locator('[data-run-id]').first().getAttribute('data-run-id');

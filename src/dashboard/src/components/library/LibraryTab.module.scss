@@ -1,6 +1,11 @@
-@use '../../theme/typography' as typo;
+// The Library tab (LibraryTab.tsx). The tab is the size container the
+// table's layouts follow (`library`): phone under 600 px of its width,
+// tablet from 600, desktop from 1,100, wide from 1,440. Words in Inter,
+// sentence case, the ink and the quiet tone (--forge-quiet); the accent
+// only for the chosen view's underline, the open run's rule and focus.
 
 .tab {
+  container: library / inline-size;
   display: flex;
   flex-direction: column;
   gap: 1rem;
@@ -8,56 +13,133 @@
   background: var(--bg-deep);
   flex: 1;
   overflow-y: auto;
+  scrollbar-width: thin;
   min-height: 0;
+  font-family: var(--sans);
+  color: var(--text-1);
 }
 
 .header {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 1rem;
+  min-height: 44px;
 }
 
 .title {
-  @include typo.page-title;
-  color: var(--amber);
   margin: 0;
+  font-family: var(--sans);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-1);
 }
 
+// The view switch: two keys, the chosen one in the ink over a 3 px accent underline.
 .viewToggle {
   display: flex;
   gap: 0.25rem;
-  background: var(--bg-card);
-  border: 1px solid var(--glass-border);
-  border-radius: 8px;
-  padding: 0.25rem;
 }
 
 .viewBtn,
 .viewActive {
+  min-height: 44px;
+  min-width: 72px;
+  padding: 0 0.75rem;
   background: transparent;
   border: 0;
-  padding: 0.4rem 0.85rem;
-  border-radius: 6px;
+  border-bottom: 3px solid transparent;
   cursor: pointer;
-  color: var(--text-3);
-  font-size: var(--font-md);
-  font-family: var(--sans);
-  transition: color 200ms ease, background 200ms ease;
-}
+  font: 600 var(--font-read)/1 var(--sans);
+  color: var(--forge-quiet);
 
-.viewBtn:hover {
-  color: var(--text-1);
+  &:hover { color: var(--text-1); }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
 }
 
 .viewActive {
-  background: var(--bg-elevated);
   color: var(--text-1);
+  border-bottom-color: var(--amber);
 }
 
 // A failed or slow read of the runs: its line and Retry key in a box.
 .error {
   background: var(--bg-card);
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--edge-control);
   border-radius: 8px;
   padding: 1rem;
+}
+
+// A first visit: the sentence and the example rows, and from desktop width
+// the first example open beside them (44 and 56 per cent; 40 and 60 wide).
+.firstVisit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+  min-height: 0;
+}
+
+@container library (min-width: 1100px) {
+  .firstVisit[data-open='true'] {
+    grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
+  }
+}
+
+@container library (min-width: 1440px) {
+  .firstVisit[data-open='true'] {
+    grid-template-columns: minmax(0, 40fr) minmax(0, 60fr);
+  }
+}
+
+.listColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.sentence {
+  margin: 0;
+  max-width: 72ch;
+  font-size: var(--font-read-body);
+  line-height: 1.55;
+  color: var(--text-1);
+}
+
+// The link in the sentence: underlined in the ink, 44 px tall on a phone.
+.link {
+  color: var(--text-1);
+  text-decoration: underline;
+  text-decoration-color: var(--edge-control);
+  text-underline-offset: 3px;
+
+  &:hover { text-decoration-color: var(--text-1); }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
+@container library (max-width: 599px) {
+  .link {
+    display: inline-block;
+    padding: 12px 0;
+    line-height: 20px;
+  }
+}
+
+.none {
+  margin: 0;
+  font-size: var(--font-read);
+  line-height: 1.4;
+  color: var(--text-1);
 }
