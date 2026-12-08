@@ -1,7 +1,7 @@
 /** Types of assets/site-header.js, the one header of every page Paracosm serves. */
 
-/** A page the header stands over: the landing page, the About, FAQ, Contact, Privacy and Terms pages, the dashboard, the API docs, a missing page or an email link. */
-export type SiteHeaderPage = 'landing' | 'about' | 'faq' | 'contact' | 'privacy' | 'terms' | 'sim' | 'docs' | 'not-found' | 'unsubscribe';
+/** A page the header stands over: the landing page, the About, FAQ, Contact, Privacy, Terms and digital twin API pages, the dashboard, the API docs, a missing page or an email link. */
+export type SiteHeaderPage = 'landing' | 'about' | 'faq' | 'contact' | 'privacy' | 'terms' | 'digital-twin' | 'sim' | 'docs' | 'not-found' | 'unsubscribe';
 
 /** A dashboard tab. */
 export type SiteHeaderTab = 'quickstart' | 'sim' | 'reports' | 'studio' | 'viz' | 'chat' | 'library' | 'settings' | 'about';
