@@ -127,6 +127,7 @@ const PLACEHOLDER_CELLS: Array<[column: typeof COLUMNS[number], width: string]> 
   ['Scenario', '8rem'], ['Leaders', '10rem'], ['Turns', '1.5rem'], ['Date', '7rem'], ['Cost', '3rem'], ['Outcome', '9rem'],
 ];
 
+/** The Library's table of runs, or while its first rows load, the header over six outlined rows. */
 export function RunTable(props: RunTableProps): JSX.Element {
   const { rows, onOpen, openKey = null, loading = false, restart = 0, caption, compact = false, label = 'Runs table' } = props;
   const waiting = loading && rows.length === 0;

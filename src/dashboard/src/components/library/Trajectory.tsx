@@ -8,6 +8,7 @@
 import styles from './RunTable.module.scss';
 import { trajectoryName } from './libraryRows.js';
 
+/** A run's line, `role="img"` named by its count of points and its first and last values; none under two points. */
 export function Trajectory({ points, width = 64, height = 20 }: { points: readonly number[]; width?: number; height?: number }) {
   if (points.length < 2) return null;
   const min = Math.min(...points);

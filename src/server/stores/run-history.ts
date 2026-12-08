@@ -60,7 +60,7 @@ export interface ListRunsFilters {
 
 /** What a count of the runs takes: the list's filters without its order and page. */
 export type RunCountFilters = Pick<ListRunsFilters,
-  'mode' | 'sourceMode' | 'scenarioId' | 'actorConfigHash' | 'q' | 'scope' | 'createdFrom' | 'createdBefore'>;
+  'mode' | 'sourceMode' | 'scenarioId' | 'actorConfigHash' | 'q' | 'bundleId' | 'scope' | 'createdFrom' | 'createdBefore'>;
 
 /**
  * What the totals take: the count's filters, and `group: 'run'` to count

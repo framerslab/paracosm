@@ -36,7 +36,7 @@ const MAX_LIMIT = 500;
 
 function clampLimit(raw: number | undefined): number {
   if (raw === undefined || !Number.isFinite(raw) || raw <= 0) return DEFAULT_LIMIT;
-  return Math.min(MAX_LIMIT, Math.floor(raw));
+  return Math.min(MAX_LIMIT, Math.max(1, Math.floor(raw)));
 }
 
 function clampOffset(raw: number | undefined): number {
@@ -318,11 +318,21 @@ const RUN_KEY_SQL = 'COALESCE(bundle_id, run_id)';
 const SEARCH_SQL = '(scenario_id LIKE @q OR actor_name LIKE @q OR actor_archetype LIKE @q)';
 
 /**
- * The clauses each filter adds. `grouped` keeps a run whole: the search
- * picks the runs one of whose leaders matches, and the day range is the
- * run's own (the grouped query's HAVING), never a leader's.
+ * The clauses each filter adds. `grouped` keeps a run whole: the search,
+ * the mode, the scenario, the leader and the bundle pick the runs one of
+ * whose leaders the caller's scope reaches and matches, every leader of
+ * such a run is counted, and the day range is the run's own (the grouped
+ * query's HAVING), never a leader's.
  */
 function whereClauses(filters: WhereFilters | undefined, grouped = false): { clauses: string[]; params: Record<string, string> } {
+  if (grouped) {
+    const member = whereClauses({ ...filters, createdFrom: undefined, createdBefore: undefined });
+    const scope = whereClauses({ scope: filters?.scope });
+    const picks = member.clauses.length > scope.clauses.length;
+    const clauses = [...scope.clauses];
+    if (picks) clauses.push(`${RUN_KEY_SQL} IN (SELECT ${RUN_KEY_SQL} FROM runs WHERE ${member.clauses.join(' AND ')})`);
+    return { clauses, params: { ...member.params, ...scope.params } };
+  }
   const clauses: string[] = [];
   const params: Record<string, string> = {};
   if (filters?.mode) {
@@ -342,18 +352,18 @@ function whereClauses(filters: WhereFilters | undefined, grouped = false): { cla
     params.actorConfigHash = filters.actorConfigHash;
   }
   if (filters?.q) {
-    clauses.push(grouped ? `${RUN_KEY_SQL} IN (SELECT ${RUN_KEY_SQL} FROM runs WHERE ${SEARCH_SQL})` : SEARCH_SQL);
+    clauses.push(SEARCH_SQL);
     params.q = `%${filters.q}%`;
   }
   if (filters?.bundleId) {
     clauses.push('bundle_id = @bundleId');
     params.bundleId = filters.bundleId;
   }
-  if (!grouped && filters?.createdFrom) {
+  if (filters?.createdFrom) {
     clauses.push('created_at >= @createdFrom');
     params.createdFrom = filters.createdFrom;
   }
-  if (!grouped && filters?.createdBefore) {
+  if (filters?.createdBefore) {
     clauses.push('created_at < @createdBefore');
     params.createdBefore = filters.createdBefore;
   }

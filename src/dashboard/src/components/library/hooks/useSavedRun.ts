@@ -34,6 +34,10 @@ export function eventsFromFrames(text: string): SimEvent[] {
   return events;
 }
 
+/**
+ * A saved replay read whole and folded into the Watch tab's game state;
+ * null `sessionId` reads nothing. `attempt` changes on each Retry.
+ */
 export function useSavedRun(sessionId: string | null): {
   state: GameState | null;
   loading: boolean;

@@ -45,6 +45,7 @@ export const RUNS_FAILED = 'Your runs did not load.';
 export const RUNS_STALLED = 'The runs are taking longer than usual.';
 /** What a first visit says when the example runs did not load. */
 export const EXAMPLES_FAILED = 'The example runs did not load.';
+export const EXAMPLES_STALLED = 'The example runs are taking longer than usual.';
 /** The address prefix of an open example run. */
 const EXAMPLE_PREFIX = 'example:';
 
@@ -308,6 +309,8 @@ function FirstVisit({ examples, names, selectedKey, closed, onOpen, onClose, sav
   const fullWidth = Boolean(open) && !wide;
   const runTabHref = createDashboardTabHref(window.location.href, 'quickstart');
   const none = examples.examples !== null && rows.length === 0;
+  // A read of the examples that waits past the stall time gives way to Retry.
+  const examplesPhase = useLoadingPhase(examples.examples === null && !examples.error, { key: 'library-examples', restart: examples.attempt });
   const closeAndReturn = () => {
     const key = open?.key;
     onClose();
@@ -327,8 +330,8 @@ function FirstVisit({ examples, names, selectedKey, closed, onOpen, onClose, sav
               navigate('quickstart');
             }}>Run tab</a>{' '}are kept here.{rows.length > 0 ? ' Open one of these to see what a finished run looks like.' : ''}
           </p>
-          {examples.error ? (
-            <LoadProblem className={styles.error} message={EXAMPLES_FAILED} onRetry={examples.retry} />
+          {examples.error || examplesPhase === 'stalled' ? (
+            <LoadProblem className={styles.error} message={examples.error ? EXAMPLES_FAILED : EXAMPLES_STALLED} onRetry={examples.retry} />
           ) : none ? (
             <p className={styles.none}>No example run is stored on this server.</p>
           ) : (
@@ -352,6 +355,7 @@ function FirstVisit({ examples, names, selectedKey, closed, onOpen, onClose, sav
           title={openExample?.title || `${open.scenario}, ${open.leaders.map(leader => leader.name).join(' and ')}`}
           fullWidth={fullWidth}
           onClose={closeAndReturn}
+          takeFocus={selectedKey !== null}
         />
       )}
     </div>

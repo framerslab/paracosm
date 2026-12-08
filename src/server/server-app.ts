@@ -4574,8 +4574,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders });
         res.end(JSON.stringify({ examples }));
       } catch (err) {
+        console.warn('[sessions] the example runs were not read:', err);
         res.writeHead(500, { 'Content-Type': 'application/json', ...corsHeaders });
-        res.end(JSON.stringify({ error: String(err) }));
+        res.end(JSON.stringify({ error: 'examples_unavailable' }));
       }
       return;
     }

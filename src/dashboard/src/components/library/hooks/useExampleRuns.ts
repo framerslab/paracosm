@@ -7,6 +7,10 @@
 import * as React from 'react';
 import type { ExampleRun } from '../../../../../server/services/run-groups.js';
 
+/**
+ * The server's example runs, read once `enabled` turns true. `attempt`
+ * changes on each Retry, so a loading part restarts its stall count.
+ */
 export function useExampleRuns(enabled: boolean): {
   examples: ExampleRun[] | null;
   loading: boolean;

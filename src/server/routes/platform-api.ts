@@ -16,7 +16,8 @@ function clampLimit(raw: string | null): number {
   if (raw === null) return DEFAULT_LIMIT;
   const n = Number(raw);
   if (!Number.isFinite(n) || n <= 0) return DEFAULT_LIMIT;
-  return Math.min(MAX_LIMIT, Math.floor(n));
+  // A fraction under one is one row, never a page of none.
+  return Math.min(MAX_LIMIT, Math.max(1, Math.floor(n)));
 }
 
 function clampOffset(raw: string | null): number {
@@ -196,6 +197,7 @@ export async function handlePlatformApiRoute(
         scenarioId: filters.scenarioId,
         actorConfigHash: filters.actorConfigHash,
         q: filters.q,
+        bundleId: filters.bundleId,
         scope: filters.scope,
         createdFrom: filters.createdFrom,
         createdBefore: filters.createdBefore,

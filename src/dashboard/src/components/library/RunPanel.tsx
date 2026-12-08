@@ -23,6 +23,8 @@ import { costWords, dateWords, leadersWords, outcomeWords, turnsWords, type Libr
 
 /** What the panel says when the example's colonies did not load. */
 export const EXAMPLE_FILE_FAILED = 'This run’s file did not load.';
+/** What the panel says when the colonies are slow to load. */
+export const EXAMPLE_FILE_STALLED = 'This run is taking longer than usual to load.';
 
 /** A run time in minutes and seconds, in words: "4 min 9 s". */
 function runTimeWords(ms: number | undefined): string | null {
@@ -53,18 +55,29 @@ function runLink(row: LibraryRow): string {
   return url.toString();
 }
 
-export function RunPanel({ row, title, fullWidth, onClose }: {
+/**
+ * An example run's panel: its facts, its colonies from the saved replay,
+ * and Watch, Reports and Copy link. `takeFocus` moves focus to its title
+ * when it opens by a press; an example open on a first visit takes none.
+ */
+export function RunPanel({ row, title, fullWidth, onClose, takeFocus = false }: {
   row: LibraryRow;
   /** The run's title: its saved title, else its scenario and leaders. */
   title: string;
   /** True on a phone and a tablet: the run takes the tab's width and "Runs" goes back. */
   fullWidth: boolean;
   onClose: () => void;
+  /** Focus the title as the panel opens. */
+  takeFocus?: boolean;
 }) {
   const titleId = React.useId();
   const saved = useSavedRun(row.sessionId ?? null);
   const waiting = saved.loading && !saved.state;
-  const phase = useLoadingPhase(waiting, { key: 'library-run-panel', stallMs: 0, restart: saved.attempt });
+  const phase = useLoadingPhase(waiting, { key: 'library-run-panel', restart: saved.attempt });
+  const headingRef = React.useRef<HTMLHeadingElement>(null);
+  React.useEffect(() => {
+    if (takeFocus) headingRef.current?.focus();
+  }, [takeFocus, row.key]);
   const reveal = useReveal('library-run-panel', Boolean(saved.state));
   const [copy, setCopy] = React.useState<'idle' | 'copied' | 'refused'>('idle');
   React.useEffect(() => setCopy('idle'), [row.key]);
@@ -113,7 +126,7 @@ export function RunPanel({ row, title, fullWidth, onClose }: {
         {fullWidth && <button type="button" className={styles.back} onClick={onClose}>
           <span aria-hidden="true">‹</span> Runs
         </button>}
-        <h3 id={titleId} className={styles.title} tabIndex={-1}>{title}</h3>
+        <h3 id={titleId} className={styles.title} tabIndex={-1} ref={headingRef}>{title}</h3>
         {!fullWidth && <button type="button" className={styles.close} onClick={onClose} aria-label="Close">
           <span aria-hidden="true">×</span>
         </button>}
@@ -135,8 +148,8 @@ export function RunPanel({ row, title, fullWidth, onClose }: {
         </>}
       </div>
       <div className={styles.grids}>
-        {saved.error ? (
-          <LoadProblem message={EXAMPLE_FILE_FAILED} onRetry={saved.retry} />
+        {saved.error || (waiting && phase === 'stalled') ? (
+          <LoadProblem message={saved.error ? EXAMPLE_FILE_FAILED : EXAMPLE_FILE_STALLED} onRetry={saved.retry} />
         ) : waiting ? (
           <PlaceholderFrame phase={phase} className={styles.gridsPlaceholder} data-testid="library-run-panel-placeholder">
             <Placeholder box="run-panel-grids" fill />

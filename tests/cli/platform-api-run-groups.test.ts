@@ -256,3 +256,67 @@ test('the example runs are the pinned sessions and the landing page\'s session, 
   assert.deepEqual((await read(store, 'gone')).map(example => example.id), [pinned.id], 'a landing session the store does not hold is no example');
   await store.close();
 });
+
+test('a grouped search and a leader filter look at the caller\'s own records, and keep a run whole', async () => {
+  const store = createSqliteRunHistoryStore({ dbPath: ':memory:' });
+  // Two visitors whose imports share a bundle key; only visitor 2's record names Voss.
+  await store.insertRun(record({ runId: 'a-1', bundleId: 'shared', actorName: 'Aria Chen', actorConfigHash: 'leaders:aria' }), { owner: 'visitor-1' });
+  await store.insertRun(record({ runId: 'a-2', bundleId: 'shared', actorName: 'Raj Patel', actorConfigHash: 'leaders:raj', costUSD: 0.2 }), { owner: 'visitor-1' });
+  await store.insertRun(record({ runId: 'b-1', bundleId: 'shared', actorName: 'Dietrich Voss' }), { owner: 'visitor-2' });
+  const scope = { owner: 'visitor-1' };
+  assert.equal(await store.countRunGroups!({ q: 'voss', scope }), 0, 'another visitor\'s record matches nothing of mine');
+  assert.equal((await store.aggregateStats!({ q: 'voss', scope, group: 'run' })).totalRuns, 0);
+  const byLeader = await store.listRunGroups!({ actorConfigHash: 'leaders:aria', scope });
+  assert.equal(byLeader.length, 1);
+  assert.equal(byLeader[0].leaderCount, 2, 'a leader filter picks the run and counts all its leaders');
+  assert.ok(Math.abs((byLeader[0].costUSD ?? 0) - 0.2) < 1e-9);
+});
+
+test('a bundle filter counts that bundle alone, and a limit under one is one row', async () => {
+  const store = createSqliteRunHistoryStore({ dbPath: ':memory:' });
+  await pair(store, 'one', '2026-12-08T09:00:00.000Z');
+  await pair(store, 'two', '2026-12-07T09:00:00.000Z');
+  const bundle = (await get(store, '/api/v1/runs?group=run&bundleId=one')).json;
+  assert.equal(bundle.total, 1);
+  assert.equal(bundle.pageCount, 1);
+  const tiny = (await get(store, '/api/v1/runs?group=run&limit=0.5')).json;
+  assert.equal(tiny.pageSize, 1);
+  assert.equal((tiny.runs as RunGroupRow[]).length, 1);
+  assert.equal(tiny.pageCount, 2);
+});
+
+test('a failed example counts the turns it played, and an older example\'s frames still give its line', () => {
+  const frame = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  const failed = summariseExampleRun({
+    meta: { id: 'f', createdAt: 1, eventCount: 4, leaderA: 'Aria Chen', leaderB: 'Dietrich Voss' },
+    events: [
+      frame('sim', { type: 'turn_done', leader: 'Aria Chen', data: { turn: 1, metrics: { population: 30 } } }),
+      frame('sim', { type: 'provider_error', leader: 'Aria Chen', data: { kind: 'quota' } }),
+      frame('sim', { type: 'turn_done', leader: 'Aria Chen', data: { turn: 2, metrics: { population: 30 } } }),
+      frame('sim', { type: 'turn_done', leader: 'Aria Chen', data: { turn: 3, metrics: { population: 30 } } }),
+    ].map((sse, ts) => ({ ts, sse })),
+    owner: null,
+  });
+  assert.equal(failed.turns, 1);
+  assert.deepEqual(failed.outcome, { kind: 'failed', turn: 2 });
+  const older = summariseExampleRun({
+    meta: { id: 'o', createdAt: 1, eventCount: 2, leaderA: 'Aria Chen', leaderB: 'Dietrich Voss' },
+    events: [
+      frame('turn_done', { leader: 'Aria Chen', turn: 1, colony: { population: 30 } }),
+      frame('turn_done', { leader: 'Aria Chen', turn: 2, colony: { population: 33 } }),
+    ].map((sse, ts) => ({ ts, sse })),
+    owner: null,
+  });
+  assert.equal(older.turns, 2);
+  assert.deepEqual(older.trajectory, [30, 33]);
+});
+
+test('an example\'s title is read fresh, after the save and after a rename', async () => {
+  const store = openSessionStore(':memory:');
+  const { id } = await store.saveSession([{ ts: 1, sse: 'event: complete\ndata: {}\n\n' }], { leaderA: 'Aria Chen', leaderB: 'Dietrich Voss' }, { pinned: true });
+  const read = createExampleRunsReader();
+  assert.equal((await read(store, null))[0].title ?? null, null);
+  await store.updateTitle(id, 'B Engineers Mars into Prosperity');
+  assert.equal((await read(store, null))[0].title, 'B Engineers Mars into Prosperity');
+  await store.close();
+});

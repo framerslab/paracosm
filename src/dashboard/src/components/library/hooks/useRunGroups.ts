@@ -51,7 +51,17 @@ export function useRunGroups(filters: RunsListFilters, version: number): {
     setLoading(true);
     setError(null);
     fetch(`/api/v1/runs?${query}`, { signal: ctrl.signal })
-      .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
+      .then(async r => {
+        if (r.ok) return r.json();
+        // A server that keeps its run history private (the hosted demo's
+        // default) lists none: the Library shows its examples, as on a
+        // first visit, rather than a failure.
+        const body = await r.json().catch(() => null) as { error?: unknown } | null;
+        if (r.status === 403 && body?.error === 'run_history_routes_disabled') {
+          return { runs: [], total: 0, hasMore: false, page: 1, pageCount: 1 };
+        }
+        throw new Error(`HTTP ${r.status}`);
+      })
       .then((data: RunGroupsAnswer) => {
         setAnswer(data);
         setLoading(false);

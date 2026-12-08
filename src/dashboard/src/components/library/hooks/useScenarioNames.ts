@@ -7,6 +7,7 @@
  */
 import * as React from 'react';
 
+/** The names of the scenarios this visitor can run, by id; empty until GET /scenarios answers. */
 export function useScenarioNames(): ReadonlyMap<string, string> {
   const [names, setNames] = React.useState<ReadonlyMap<string, string>>(() => new Map());
   React.useEffect(() => {

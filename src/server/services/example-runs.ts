@@ -60,17 +60,21 @@ export function summariseExampleRun(session: StoredSession): ExampleRun {
     const named = verdictWinner(event, data);
     if (named !== undefined) winner = named;
     if (event === 'complete' && data.aborted === true) aborted = true;
-    if (event !== 'sim') continue;
-    const type = data.type;
+    // A run's event comes wrapped in a `sim` frame; a run saved before the
+    // wrapping sent it as a frame of its own name.
+    const wrapped = event === 'sim';
+    const type = wrapped ? data.type : event;
     const leader = typeof data.leader === 'string' ? data.leader : '';
-    const inner = (data.data && typeof data.data === 'object' ? data.data : {}) as Record<string, unknown>;
+    const inner = (wrapped ? (data.data && typeof data.data === 'object' ? data.data : {}) : data) as Record<string, unknown>;
     const cost = (inner._cost as { totalCostUSD?: unknown } | undefined)?.totalCostUSD;
     if (leader && typeof cost === 'number' && Number.isFinite(cost)) costByLeader.set(leader, cost);
     if (type === 'sim_aborted') aborted = true;
     if (type === 'provider_error' && failedAt === undefined) failedAt = maxTurn + 1;
-    if (type === 'turn_done' && typeof inner.turn === 'number') {
+    // A turn after a provider failure is the runner's placeholder, never a turn played.
+    if (type === 'turn_done' && typeof inner.turn === 'number' && failedAt === undefined) {
       maxTurn = Math.max(maxTurn, inner.turn);
-      const metrics = (inner.metrics ?? inner.systems) as Record<string, unknown> | undefined;
+      // Older runs kept the colony's figures under `colony`.
+      const metrics = (inner.metrics ?? inner.systems ?? inner.colony) as Record<string, unknown> | undefined;
       const population = metrics?.population;
       if (leader === firstLeader && typeof population === 'number' && Number.isFinite(population)) {
         populationByTurn.set(inner.turn, population);
@@ -105,25 +109,23 @@ export function summariseExampleRun(session: StoredSession): ExampleRun {
 /**
  * The example runs of a session store: its pinned sessions and the home
  * page's session (`landingSessionId`) while the store holds it, newest
- * first. A saved session does not change once saved, so each is read and
- * summed up once, and after that only whether the store still holds it.
+ * first. A saved session's frames do not change once saved, so each is
+ * summed up once; its title, which the server writes after the save and
+ * an admin may change, is read fresh from the listing each time.
  */
 export function createExampleRunsReader(): (
-  store: Pick<SessionStore, 'listSessions' | 'getSession' | 'existingIds'>,
+  store: Pick<SessionStore, 'listSessions' | 'getSession'>,
   landingSessionId: string | null,
 ) => Promise<ExampleRun[]> {
   const cache = new Map<string, ExampleRun>();
   return async (store, landingSessionId) => {
-    // With no owner the store lists the pinned sessions alone.
-    const pinned = (await store.listSessions({ owner: null })).filter(meta => meta.pinned).map(meta => meta.id);
-    const ids = landingSessionId && !pinned.includes(landingSessionId) ? [...pinned, landingSessionId] : pinned;
-    const held = ids.length > 0 ? await store.existingIds(ids) : new Set<string>();
+    // Every session's listing (no frames): which are pinned, which the store holds, and their titles.
+    const metas = new Map((await store.listSessions()).map(meta => [meta.id, meta]));
+    const ids = [...metas.values()].filter(meta => meta.pinned).map(meta => meta.id);
+    if (landingSessionId && metas.has(landingSessionId) && !ids.includes(landingSessionId)) ids.push(landingSessionId);
+    for (const id of [...cache.keys()]) if (!metas.has(id)) cache.delete(id);
     const examples: ExampleRun[] = [];
     for (const id of ids) {
-      if (!held.has(id)) {
-        cache.delete(id);
-        continue;
-      }
       let example = cache.get(id);
       if (!example) {
         const session = await store.getSession(id);
@@ -131,7 +133,8 @@ export function createExampleRunsReader(): (
         example = summariseExampleRun(session);
         cache.set(id, example);
       }
-      examples.push(example);
+      const title = metas.get(id)?.title;
+      examples.push(title === undefined ? example : { ...example, title });
     }
     return examples.sort((a, b) => b.createdAt - a.createdAt);
   };
