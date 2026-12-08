@@ -99,6 +99,7 @@ import { handleUnsubscribeRoute } from './routes/unsubscribe.js';
 import { mailDbPath } from './stores/mail-suppression.js';
 import { handlePublicDemoRoute } from './routes/public-demo.js';
 import { siteHeaderHtml, siteLookScript, siteSkipHtml } from '../../assets/site-header.js';
+import { TWIN_RUN_TURNS } from './digital-twin-example.js';
 import { SITE_PAGE_PATHS, missingPageHtml, scenarioPickPageHtml, siteFooterHtml, sitePageAt, sitePageHtml } from './site-pages.js';
 import { handlePlatformApiRoute } from './routes/platform-api.js';
 import { validateForkSetupPreconditions } from './fork-preconditions.js';
@@ -5408,7 +5409,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       }
     }
 
-    // The About, FAQ, Contact, Privacy and Terms pages
+    // The About, FAQ, Contact, Privacy, Terms and digital twin API pages
     // (src/server/site-pages.ts), in the landing page's look under the one
     // header and over the one foot. The FAQ page reads its questions from
     // the landing page's source.
@@ -5430,6 +5431,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         landingHtml: sitePage === 'faq' && existsSync(landingPath) ? readFileSync(landingPath, 'utf-8') : null,
         keyIdleMinutes: visitorKeyIdleMinutes,
         hostedDemo: serverMode === 'hosted_demo',
+        // The turns the Digital twin tab's run takes here: the route's own
+        // figure, capped on the hosted demo by the demo's turn cap.
+        twinTurns: serverMode === 'hosted_demo' ? Math.min(TWIN_RUN_TURNS, DEMO_EXECUTION.maxTurns) : TWIN_RUN_TURNS,
       });
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
       res.end(siteAnalytics ? withSiteAnalytics(markup, analyticsPage(req, SITE_PAGE_PATHS[sitePage])) : markup);

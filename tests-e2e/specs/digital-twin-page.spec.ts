@@ -16,6 +16,20 @@
  * - feature 8: the title, description, canonical link, Open Graph tags and
  *   TechArticle structured data the server serves, and the served sitemap's
  *   dated entry for the page;
+ * - feature 2: Run a digital twin opens the demo's Digital twin tab; API
+ *   request lands on "The call" with focus on its heading; Copy copies
+ *   "npm install paracosm" and reads Copied for two seconds, and a refused
+ *   copy says so under the row and selects the line; the run key and API
+ *   request share one row with the install line under them from 320 to
+ *   480 px and all three stand in one row at 768 px, each 44 px tall or
+ *   more; the keyboard order and its ring; "On this server's keys" here and
+ *   "A free run, 2 turns" on the hosted demo; the demo-open and copy events
+ *   the page sends, counted under its own path;
+ * - feature 5: the request, the 200 response and the TypeScript example in
+ *   the site's code panes, each Copy shown without pointing at it; a copy
+ *   of the request, and a refused copy of the TypeScript example said in
+ *   its pane; the docs link; the request and the response side by side at
+ *   1,440 px and stacked at 390 and 768 px;
  * - no page error.
  *
  * It writes a picture of the page at each width and look, at 2x, into
@@ -23,6 +37,7 @@
  */
 import { test, expect, type Browser, type BrowserContextOptions, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
+import { TWIN_REQUEST, TWIN_RESPONSE, TWIN_TYPESCRIPT } from '../../src/server/digital-twin-example.js';
 import { failures, measureText, saidOf, spacingFaults } from '../support/readability.js';
 import { footOf } from '../support/site-foot.js';
 import { scaleText } from '../support/frame.js';
@@ -30,6 +45,11 @@ import { scaleText } from '../support/frame.js';
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The page is read from the local server this suite starts.');
 
 const BASE = 'http://127.0.0.1:3456';
+/** The hosted demo's server with its analytics on (tests-e2e/support/consent-server.ts) and its count sink. */
+const HOSTED = 'http://127.0.0.1:3464';
+const SINK = 'http://127.0.0.1:3465';
+/** The analytics vendors' own scripts answer empty: the page's load waits on no outside host. */
+const VENDOR_HOSTS = (url: URL) => /(^|\.)(googletagmanager\.com|google-analytics\.com|clarity\.ms|plausible\.io|analytics\.manic\.agency|posthog\.com)$/.test(url.hostname);
 const ORIGIN = 'https://paracosm.agentos.sh';
 const PATH = '/digital-twin';
 const OUT = 'test-pictures/digital-twin-page';
@@ -46,8 +66,18 @@ const KIND = 'A twin here is a person, a team or a market, and it models decisio
 /** The h1's lines at each width (FEATURES.md, feature 1, QA step 2). */
 const H1_LINES: ReadonlyArray<readonly [number, number]> = [[1440, 2], [1100, 2], [768, 2], [390, 3], [320, 4]];
 
-async function open(browser: Browser, look: Look, options: BrowserContextOptions): Promise<{ page: Page; errors: string[]; close: () => Promise<void> }> {
-  const context = await browser.newContext({ baseURL: BASE, deviceScaleFactor: 2, reducedMotion: 'reduce', ...options });
+async function open(browser: Browser, look: Look, options: BrowserContextOptions & { base?: string; refuseCopy?: boolean; route?: (url: URL) => boolean }): Promise<{ page: Page; errors: string[]; close: () => Promise<void> }> {
+  const { base = BASE, refuseCopy = false, route, ...contextOptions } = options;
+  const context = await browser.newContext({ baseURL: base, deviceScaleFactor: 2, reducedMotion: 'reduce', ...contextOptions });
+  if (route) await context.route(route, answer => answer.fulfill({ contentType: 'text/javascript', body: '' }));
+  if (refuseCopy) {
+    // A browser that refuses the clipboard: every write is turned down.
+    await context.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new DOMException('refused', 'NotAllowedError')) } });
+    });
+  } else {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+  }
   await context.addInitScript((chosen) => {
     try { localStorage.setItem('paracosm-theme', chosen); } catch { /* storage refused: the look stays the default */ }
   }, look);
@@ -88,6 +118,41 @@ function linesOf(part: Locator): Promise<string[]> {
     }
     return lines.sort((a, b) => a.top - b.top).map(l => l.words.join(' '));
   });
+}
+
+/** The contrast of the filled key's label against the key. */
+function keyLabelRatio(key: Locator): Promise<number> {
+  return key.evaluate((el) => {
+    const lum = (rgb: string) => {
+      const [r, g, b] = (rgb.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number).map(v => v / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const a = lum(getComputedStyle(el.querySelector('.lp-key-label') as HTMLElement).color);
+    const b = lum(getComputedStyle(el).backgroundColor);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  });
+}
+
+/** The boxes of the run key, API request and the install field. */
+function rowBoxes(page: Page): Promise<Array<{ name: string; top: number; bottom: number; left: number; right: number; height: number }>> {
+  return page.locator('main .sp-ways').evaluate((row) => [
+    ['run', row.querySelector('.sp-run')],
+    ['request', row.querySelector('.sp-request')],
+    ['install', row.querySelector('.lp-install-field')],
+    ['copy', row.querySelector('.lp-copy')],
+  ].map(([name, el]) => {
+    const box = (el as HTMLElement).getBoundingClientRect();
+    return { name: name as string, top: box.top, bottom: box.bottom, left: box.left, right: box.right, height: box.height };
+  }));
+}
+
+/** Whether two boxes share a row. */
+const sameRow = (a: { top: number; bottom: number }, b: { top: number; bottom: number }) => Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 4;
+
+/** The count events the hosted server forwarded for one browser, by its user agent. */
+async function forwarded(agent: string): Promise<Array<{ name?: string; url?: string; props?: Record<string, string> }>> {
+  const all = await (await fetch(`${SINK}/received`)).json() as Array<{ body: { name?: string; url?: string; props?: Record<string, string> }; userAgent: string | null }>;
+  return all.filter(event => event.userAgent === agent).map(event => event.body);
 }
 
 /** Whether the header's controls stand in one row. */
@@ -154,7 +219,9 @@ for (const viewport of VIEWPORTS) {
         expect(measured.some(m => m.role === 'body'), 'the page marks its body text').toBe(true);
         expect(measured.some(m => m.role === 'heading'), 'the page marks its heading').toBe(true);
         expect(measured.some(m => m.role === 'other'), 'the quiet line is other words').toBe(true);
-        expect(failures(measured).map(saidOf), `words under their floors at ${viewport.width} px, ${look}`).toEqual([]);
+        // The filled key's label is the page's named exception, held to 4.5 to 1 below, as on the home page.
+        expect(failures(measured).filter(word => !/lp-key/.test(word.selector)).map(saidOf), `words under their floors at ${viewport.width} px, ${look}`).toEqual([]);
+        expect(await keyLabelRatio(page.locator('main a.lp-key')), 'the run key\'s label holds 4.5 to 1').toBeGreaterThanOrEqual(4.5);
         expect(failures(await measureText(page, page.locator('footer'))).map(saidOf), 'the foot\'s words under their floors').toEqual([]);
 
         // QA step 5: no small uppercase word above a heading.
@@ -184,9 +251,35 @@ for (const viewport of VIEWPORTS) {
 
         // QA step 6: at 200 per cent text no word of the three texts is cut or over another.
         await scaleText(page, 2);
-        const faults = await spacingFaults(page.locator('main .sp-head'));
-        expect(faults.cut, 'no word cut at 200 per cent text').toEqual([]);
-        expect(faults.overlaps, 'no word over another at 200 per cent text').toEqual([]);
+        for (const text of [h1, page.locator('main .sp-head .lp-sec-lead'), kind]) {
+          const faults = await spacingFaults(text);
+          expect(faults.cut, 'no word cut at 200 per cent text').toEqual([]);
+          expect(faults.overlaps, 'no word over another at 200 per cent text').toEqual([]);
+        }
+        // The install command scrolls inside its own box at that size (feature 2), and the box stays clear of Copy.
+        const [line, copyKey] = await Promise.all([page.locator('main .sp-ways .lp-install-line').boundingBox(), page.locator('main .sp-ways .lp-copy').boundingBox()]);
+        expect(line && copyKey, 'the install command and Copy are drawn').toBeTruthy();
+        expect(line!.x + line!.width, 'the install command\'s box ends before Copy').toBeLessThanOrEqual(copyKey!.x + 1);
+        expect(await page.locator('main .sp-ways .lp-install-line').evaluate(el => getComputedStyle(el).overflowX), 'the command scrolls inside its box').toBe('auto');
+        // Two lines of one text never meet: each line height is at least its type, and each line stands under the one before.
+        for (const part of [h1, page.locator('main .sp-head .lp-sec-lead'), kind]) {
+          const type = await typeOf(part);
+          expect(parseFloat(type.line), 'the line height is at least the type').toBeGreaterThanOrEqual(parseFloat(type.size));
+          const boxes = await part.evaluate((el) => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            const rows: Array<{ top: number; bottom: number }> = [];
+            for (const rect of Array.from(range.getClientRects())) {
+              if (rect.width === 0) continue;
+              const row = rows.find(r => Math.abs(r.top - rect.top) < 2);
+              if (row) row.bottom = Math.max(row.bottom, rect.bottom); else rows.push({ top: rect.top, bottom: rect.bottom });
+            }
+            return rows.sort((a, b) => a.top - b.top);
+          });
+          for (let i = 1; i < boxes.length; i += 1) {
+            expect(boxes[i].top, `line ${i + 1} stands under line ${i}`).toBeGreaterThanOrEqual(boxes[i - 1].bottom - 1);
+          }
+        }
         expect(errors).toEqual([]);
       } finally {
         await close();
@@ -257,4 +350,260 @@ test('the page\'s head carries its title, description, canonical link, Open Grap
   const slashed = await request.get(BASE + PATH + '/', { maxRedirects: 0 });
   expect(slashed.status()).toBe(301);
   expect(slashed.headers().location).toBe(PATH);
+});
+
+test('Run a digital twin opens the demo\'s Digital twin tab, and its second line says this server\'s keys', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'light', { viewport: { width: 1440, height: 900 } });
+  try {
+    await page.goto(PATH);
+    await ready(page);
+    const key = page.getByRole('link', { name: "Run a digital twin, on this server's keys", exact: true });
+    await expect(key).toBeVisible();
+    await expect(key.locator('.lp-key-line')).toHaveText("On this server's keys");
+    await key.click();
+    await expect(page).toHaveURL(BASE + '/sim?tab=quickstart&make=twin');
+    await expect(page.getByRole('button', { name: 'Run digital twin' })).toBeVisible({ timeout: 20_000 });
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+test('on the hosted demo the run key says a free run of 2 turns, and the page counts its demo-open and copy under its own path', async ({ browser }) => {
+  const agent = `paracosm-twin-page-e2e/${Math.random().toString(36).slice(2, 10)}`;
+  const { page, errors, close } = await open(browser, 'light', { base: HOSTED, viewport: { width: 1440, height: 900 }, userAgent: agent, route: VENDOR_HOSTS });
+  try {
+    await page.goto(PATH);
+    await ready(page);
+    const consent = page.getByRole('region', { name: 'Analytics choices' });
+    await consent.getByRole('button', { name: 'Accept all', exact: true }).click();
+    await expect(consent).toBeHidden();
+    const key = page.getByRole('link', { name: 'Run a digital twin, a free run, 2 turns', exact: true });
+    await expect(key.locator('.lp-key-line')).toHaveText('A free run, 2 turns');
+    await page.locator('main .sp-ways').getByRole('button', { name: 'Copy the install command' }).click();
+    await expect(page.locator('main .sp-ways .lp-copy')).toHaveText('Copied');
+    await key.click();
+    await expect(page).toHaveURL(HOSTED + '/sim?tab=quickstart&make=twin');
+    await expect.poll(() => forwarded(agent), { timeout: 10_000 }).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'lp_demo_open', url: 'https://paracosm.agentos.sh/digital-twin', props: { from: 'twin_page', state: 'unknown' } }),
+      expect.objectContaining({ name: 'lp_copy', url: 'https://paracosm.agentos.sh/digital-twin', props: { what: 'install', result: 'copied' } }),
+    ]));
+    const sent = (await forwarded(agent)).filter(event => event.name === 'lp_demo_open' || event.name === 'lp_copy');
+    expect(sent, 'one demo-open and one copy').toHaveLength(2);
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+test('API request lands on "The call" with focus on its heading', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'dark', { viewport: { width: 390, height: 844 } });
+  try {
+    await page.goto(PATH);
+    await ready(page);
+    await page.getByRole('link', { name: 'API request', exact: true }).click();
+    const heading = page.getByRole('heading', { level: 2, name: 'The call', exact: true });
+    await expect(heading).toBeFocused();
+    await expect(page).toHaveURL(BASE + PATH + '#the-call');
+    const box = (await heading.boundingBox())!;
+    expect(box.y, 'the heading is in view').toBeGreaterThanOrEqual(0);
+    expect(box.y, 'the heading stands near the top of the view').toBeLessThan(200);
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+test('Copy on the install line copies the command without its prompt and reads Copied for two seconds', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'dark', { viewport: { width: 1440, height: 900 } });
+  try {
+    await page.goto(PATH);
+    await ready(page);
+    const copy = page.locator('main .sp-ways').getByRole('button', { name: 'Copy the install command', exact: true });
+    await expect(copy).toBeVisible();
+    expect(await copy.evaluate(el => getComputedStyle(el).opacity), 'Copy is shown at rest').toBe('1');
+    await copy.click();
+    await expect(copy).toHaveText('Copied');
+    await expect(page.locator('main .sp-ways .lp-copy-status')).toHaveText('The line was copied.');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('npm install paracosm');
+    await expect(copy).toHaveText('Copy', { timeout: 3_500 });
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+test('a refused copy of the install line says so under the row and selects the line', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'light', { viewport: { width: 390, height: 844 }, refuseCopy: true });
+  try {
+    await page.goto(PATH);
+    await ready(page);
+    await page.locator('main .sp-ways').getByRole('button', { name: 'Copy the install command', exact: true }).click();
+    const status = page.locator('main .sp-ways .lp-copy-status');
+    await expect(status).toHaveText('The browser did not copy the line. Select it and copy it.');
+    await expect(status).toBeVisible();
+    expect(await page.evaluate(() => String(window.getSelection()))).toBe('npm install paracosm');
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+test('the run key and API request share a row with the install line under them on a phone, and the three stand in one row at 768 px', async ({ browser }) => {
+  for (const look of LOOKS) {
+    for (const width of [320, 360, 390, 430, 480, 768]) {
+      const { page, errors, close } = await open(browser, look, { viewport: { width, height: 900 } });
+      try {
+        await page.goto(PATH);
+        await ready(page);
+        const [run, request, install, copy] = await rowBoxes(page);
+        for (const control of [run, request, install, copy]) {
+          expect(control.height, `${control.name} is 44 px tall or more at ${width} px`).toBeGreaterThanOrEqual(44);
+        }
+        expect(sameRow(run, request), `the run key and API request share a row at ${width} px`).toBe(true);
+        expect(request.left, `API request stands after the run key, clear of it, at ${width} px`).toBeGreaterThanOrEqual(run.right);
+        if (width < 768) {
+          expect(install.top, `the install line stands under the keys at ${width} px`).toBeGreaterThanOrEqual(Math.max(run.bottom, request.bottom));
+          expect(request.right - request.left, `API request is 88 px wide or more at ${width} px`).toBeGreaterThanOrEqual(88);
+        } else {
+          expect(sameRow(run, install), 'the three stand in one row at 768 px').toBe(true);
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `nothing scrolls sideways at ${width} px`).toBeLessThanOrEqual(1);
+        expect(errors).toEqual([]);
+      } finally {
+        await close();
+      }
+    }
+  }
+});
+
+test('the keyboard goes from the heading to the run key, API request, the install line and Copy, each with its ring', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'light', { viewport: { width: 1440, height: 900 } });
+  try {
+    await page.goto(PATH);
+    await ready(page);
+    await page.locator('h1').evaluate((el) => { (el as HTMLElement).tabIndex = -1; (el as HTMLElement).focus(); });
+    const order: Array<{ name: string; ring: boolean }> = [];
+    for (let i = 0; i < 4; i += 1) {
+      await page.keyboard.press('Tab');
+      order.push(await page.evaluate(() => {
+        const el = document.activeElement as HTMLElement;
+        const cs = getComputedStyle(el);
+        return { name: el.getAttribute('aria-label') ?? el.textContent?.trim() ?? '', ring: cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 2 };
+      }));
+    }
+    expect(order.map(o => o.name)).toEqual(["Run a digital twin, on this server's keys", 'API request', 'Install command', 'Copy the install command']);
+    for (const stop of order) expect(stop.ring, `${stop.name} shows its ring`).toBe(true);
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+for (const viewport of VIEWPORTS) {
+  for (const look of LOOKS) {
+    test(`the call holds the docs' request, response and TypeScript example, each Copy shown at rest, at ${viewport.width} px in the ${look} look`, async ({ browser }) => {
+      const { page, errors, close } = await open(browser, look, { viewport });
+      try {
+        await page.goto(PATH);
+        await ready(page);
+        const call = page.locator('main section.sp-call');
+        await expect(call.getByRole('heading', { level: 2 })).toHaveText('The call');
+        expect(await call.getByRole('heading', { level: 3 }).allTextContents()).toEqual(['Over HTTP', 'In TypeScript, with the control arm']);
+        const panes = [
+          { region: 'The request', copy: 'Copy the request', code: TWIN_REQUEST },
+          { region: 'The 200 response', copy: 'Copy the response', code: TWIN_RESPONSE },
+          { region: 'The TypeScript example', copy: 'Copy the TypeScript example', code: TWIN_TYPESCRIPT },
+        ];
+        for (const pane of panes) {
+          const region = call.getByRole('region', { name: pane.region, exact: true });
+          expect(await region.evaluate(el => el.textContent), `${pane.region} is the docs' own`).toBe(pane.code);
+          const copy = call.getByRole('button', { name: pane.copy, exact: true });
+          await expect(copy).toBeVisible();
+          expect(await copy.evaluate(el => getComputedStyle(el).opacity), `${pane.copy} is shown without pointing at it`).toBe('1');
+          const box = (await copy.boundingBox())!;
+          expect(box.height).toBeGreaterThanOrEqual(44);
+          expect(box.width).toBeGreaterThanOrEqual(88);
+          expect(await region.evaluate(el => el.getBoundingClientRect().height), `${pane.region} is 480 px tall or less`).toBeLessThanOrEqual(481);
+        }
+        await expect(call.getByRole('link', { name: 'Every field and status code', exact: true })).toHaveAttribute('href', 'https://github.com/framerslab/paracosm/blob/master/docs/HTTP_API.md#post-apiquickstartsimulate-intervention');
+        const [request, response] = await Promise.all(['The request', 'The 200 response'].map(name => call.getByRole('region', { name, exact: true }).boundingBox()));
+        expect(request && response, 'both panes are drawn').toBeTruthy();
+        const span = (box: { y: number; height: number }) => ({ top: box.y, bottom: box.y + box.height });
+        if (viewport.width >= 1440) expect(sameRow(span(request!), span(response!)), 'the request and the response stand side by side').toBe(true);
+        else expect(response!.y, 'the response stands under the request').toBeGreaterThanOrEqual(request!.y + request!.height);
+        const measured = await measureText(page, call);
+        expect(failures(measured).map(saidOf), `words under their floors in the call at ${viewport.width} px, ${look}`).toEqual([]);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'the page does not scroll sideways').toBeLessThanOrEqual(1);
+        expect(errors).toEqual([]);
+      } finally {
+        await close();
+      }
+    });
+  }
+}
+
+test('the panes stack at 768 px and the page does not scroll sideways at 320 px', async ({ browser }) => {
+  for (const width of [320, 768]) {
+    const { page, errors, close } = await open(browser, 'dark', { viewport: { width, height: 900 } });
+    try {
+      await page.goto(PATH);
+      await ready(page);
+      const call = page.locator('main section.sp-call');
+      const [request, response] = await Promise.all(['The request', 'The 200 response'].map(name => call.getByRole('region', { name, exact: true }).boundingBox()));
+      expect(response!.y, `the response stands under the request at ${width} px`).toBeGreaterThanOrEqual(request!.y + request!.height);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `the page does not scroll sideways at ${width} px`).toBeLessThanOrEqual(1);
+      expect(errors).toEqual([]);
+    } finally {
+      await close();
+    }
+  }
+});
+
+test('Copy on the request copies the whole request and reads Copied for two seconds', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'dark', { viewport: { width: 1440, height: 900 } });
+  try {
+    await page.goto(PATH);
+    await ready(page);
+    const copy = page.getByRole('button', { name: 'Copy the request', exact: true });
+    await copy.click();
+    await expect(copy).toHaveText('Copied');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(TWIN_REQUEST);
+    await expect(copy).toHaveText('Copy', { timeout: 3_500 });
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+test('a refused copy of the TypeScript example is said in its pane\'s status line', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'light', { viewport: { width: 390, height: 844 }, refuseCopy: true });
+  try {
+    await page.goto(PATH);
+    await ready(page);
+    await page.getByRole('button', { name: 'Copy the TypeScript example', exact: true }).click();
+    const pane = page.locator('main section.sp-call .lp-code').filter({ has: page.getByRole('region', { name: 'The TypeScript example', exact: true }) });
+    await expect(pane.locator('.lp-code-status')).toHaveText('The browser did not copy the code. Select it and copy it.');
+    await expect(pane.locator('.lp-code-status')).toBeVisible();
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+test('a fragment that is no valid escape leaves every Copy key shown and working', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'light', { viewport: { width: 1440, height: 900 } });
+  try {
+    await page.goto(PATH + '#%E0');
+    await ready(page);
+    for (const name of ['Copy the install command', 'Copy the request', 'Copy the response', 'Copy the TypeScript example']) {
+      await expect(page.getByRole('button', { name, exact: true }), `${name} is shown`).toBeVisible();
+    }
+    const copy = page.getByRole('button', { name: 'Copy the request', exact: true });
+    await copy.click();
+    await expect(copy).toHaveText('Copied');
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
 });

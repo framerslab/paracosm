@@ -63,6 +63,7 @@ const REQUIRED_FILES = [
   'assets/landing.css',
   'assets/landing-replay.js',
   'assets/landing-sections.js',
+  'assets/digital-twin-page.js',
   'assets/site-header.js',
   'assets/site-header.css',
   'dist/dashboard/dist/landing-replay.json',
@@ -96,6 +97,9 @@ const PAGES = [
   ['/brand/landing-replay.js', 'application/javascript', '/landing-replay.json'],
   // The page below the first screen: its folds, tabs and Copy keys.
   ['/brand/landing-sections.js', 'application/javascript', 'lp-example-list'],
+  // The digital twin API page, its run key, and the script that adds its Copy keys and counts its presses.
+  ['/digital-twin', 'text/html', 'data-lp-demo="twin_page"'],
+  ['/brand/digital-twin-page.js', 'application/javascript', 'twin'],
   ['/landing-replay.json', 'application/json', '"leaders"'],
   ['/sim', 'text/html', '<div id="root">'],
   ['/brand/landing.css', 'text/css', null],

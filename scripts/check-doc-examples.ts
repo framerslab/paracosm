@@ -1,7 +1,7 @@
 #!/usr/bin/env npx tsx
 /**
- * Type-check TypeScript examples from the landing page and Quickstart
- * against the local paracosm package.
+ * Type-check TypeScript examples from the landing page, Quickstart and the
+ * digital twin API page against the local paracosm package.
  *
  * Catches doc/code drift before publish: if a public-facing example
  * imports from a removed subpath, calls a renamed method, or uses an
@@ -14,6 +14,7 @@ import { execSync } from 'node:child_process';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderTsRecipe } from '../src/dashboard/src/components/quickstart/view-as-code.js';
+import { TWIN_TYPESCRIPT } from '../src/server/digital-twin-example.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '..');
@@ -55,6 +56,10 @@ const tsBlocks = blocks.filter((b) => {
   return hasImportFrom || hasMethodCall;
 });
 
+// The digital twin API page's TypeScript example, the README's own
+// (src/server/digital-twin-example.ts holds the two equal).
+tsBlocks.push({ id: 'digital-twin-page', text: TWIN_TYPESCRIPT });
+
 tsBlocks.push({
   id: 'quickstart-24-leaders',
   text: renderTsRecipe({
@@ -79,6 +84,7 @@ declare const myLeader: any;
 declare const seedText: string;
 declare const subject: any;
 declare const intervention: any;
+declare const scenarioJson: any;
 `;
 
 for (const b of tsBlocks) {

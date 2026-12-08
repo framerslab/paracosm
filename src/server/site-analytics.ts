@@ -234,7 +234,7 @@ export function countedEvent(body: string, isDocsPage?: (path: string) => boolea
   if (typeof u !== 'string' || /[\\\s]|%(?![0-9a-f]{2})/i.test(u)) return null;
   const url = parsedCountUrl(u);
   if (!url || url.origin !== `https://${PLAUSIBLE_DOMAIN}`) return null;
-  const page = countedPageOf(event.name);
+  const page = countedPageOf(event.name, countedPage(url.pathname) ?? undefined);
   if (page === '/404' ? u !== page : countedPage(url.pathname) !== page) return 'unlisted';
   return { name: event.name, url: `https://${PLAUSIBLE_DOMAIN}${page}`, domain: PLAUSIBLE_DOMAIN, props: event.fields };
 }
