@@ -18,6 +18,11 @@
  * that tab's draft in this browser tab, so a reload or Back keeps them, and
  * it tells the tab row whether it holds a draft and when a launch is pending.
  *
+ * Its empty fields' hints are the docs' worked example, a person and a
+ * product change (Dana Okafor and "Three-step setup", README.md and
+ * docs/HTTP_API.md), so a visitor sent from the digital twin API page meets
+ * no patient before choosing an example.
+ *
  * An address that names a twin scenario (`twin=t2d-glp1-protocol`, the home
  * page's Run key for T2D + GLP-1 Care) opens the card with that scenario's
  * example chosen and its fields filled, in place of any kept draft; the
@@ -543,7 +548,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
               type="text"
               value={subject.id}
               onChange={(e) => setSubject((s) => ({ ...s, id: e.target.value }))}
-              placeholder="patient-001"
+              placeholder="persona-dana"
               className={styles.input}
             />
           </label>
@@ -553,7 +558,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
               type="text"
               value={subject.name}
               onChange={(e) => setSubject((s) => ({ ...s, name: e.target.value }))}
-              placeholder="Maria Chen"
+              placeholder="Dana Okafor"
               className={styles.input}
             />
           </label>
@@ -572,7 +577,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
             <textarea
               value={subject.profileJson}
               onChange={(e) => setSubject((s) => ({ ...s, profileJson: e.target.value }))}
-              placeholder='{"age": 58, "bmi": 31}'
+              placeholder='{"age": 31, "device": "phone"}'
               className={`${styles.textarea} ${styles.mono}`}
               rows={5}
               spellCheck={false}
@@ -583,7 +588,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
             <textarea
               value={signalsJson}
               onChange={(e) => setSignalsJson(e.target.value)}
-              placeholder='[{"label":"HbA1c","value":7.8,"unit":"%"}]'
+              placeholder='[{"label":"sessions a week","value":4}]'
               className={`${styles.textarea} ${styles.mono}`}
               rows={4}
               spellCheck={false}
@@ -599,7 +604,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
               type="text"
               value={intervention.id}
               onChange={(e) => setIntervention((iv) => ({ ...iv, id: e.target.value }))}
-              placeholder="semaglutide-12wk"
+              placeholder="three-step-setup"
               className={styles.input}
             />
           </label>
@@ -609,7 +614,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
               type="text"
               value={intervention.name}
               onChange={(e) => setIntervention((iv) => ({ ...iv, name: e.target.value }))}
-              placeholder="12-week semaglutide protocol"
+              placeholder="Three-step setup"
               className={styles.input}
             />
           </label>
@@ -618,7 +623,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
             <textarea
               value={intervention.description}
               onChange={(e) => setIntervention((iv) => ({ ...iv, description: e.target.value }))}
-              placeholder="What is being applied, by whom, with what monitoring."
+              placeholder="First use asks three questions in place of twelve and offers a worked example."
               className={styles.textarea}
               rows={5}
             />
