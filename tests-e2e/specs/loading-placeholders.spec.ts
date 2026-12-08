@@ -357,7 +357,8 @@ test.describe('a failed load shows a status line and Retry', () => {
     const panel = page.locator(LIBRARY.panel);
     const placeholder = panel.locator('[data-testid="library-table-placeholder"]');
     await expect(placeholder).toHaveAttribute('data-loading-phase', 'placeholder', { timeout: 10_000 });
-    await expect(placeholder.locator('tbody tr')).toHaveCount(8);
+    // The table's header over six rows drawn at their final height.
+    await expect(placeholder.locator('tbody tr')).toHaveCount(6);
     await expect(panel.locator('table tbody tr[data-run-card]').first()).toBeVisible({ timeout: 20_000 });
     await expect(placeholder).toHaveCount(0);
   });

@@ -58,16 +58,20 @@ test.describe('the runs table, a visitor with runs', () => {
     await open(page, RUNS, PHONE, 'dark');
     const first = rows(page).first();
     await expect(first).toBeVisible();
-    await expect(runsTable(page).getByRole('columnheader').first()).not.toBeInViewport();
+    // No column header shows: the header row is there for a screen reader alone.
+    const headerHeight = await runsTable(page).locator('thead').evaluate(el => el.getBoundingClientRect().height);
+    expect(headerHeight).toBeLessThanOrEqual(1);
     const box = (await first.boundingBox())!;
     expect(box.height).toBeGreaterThanOrEqual(88);
     // Line 1: the scenario and the day; line 2: the leaders; line 3: turns, cost and outcome.
     const tops = await first.locator('td').evaluateAll(tds => tds.map(td => Math.round(td.getBoundingClientRect().top)));
-    const [scenario, leaders, turns, date, cost, outcome] = tops;
-    expect(date).toBe(scenario);
-    expect(leaders).toBeGreaterThan(scenario);
-    expect(turns).toBeGreaterThan(leaders);
-    expect([cost, outcome]).toEqual([turns, turns]);
+    const [scenario, leaders, turns, date, cost, outcome] = tops as [number, number, number, number, number, number];
+    // One line within 2 px: the day and the scenario share the first line at their own sizes.
+    expect(Math.abs(date - scenario)).toBeLessThanOrEqual(2);
+    expect(leaders).toBeGreaterThan(scenario + 2);
+    expect(turns).toBeGreaterThan(leaders + 2);
+    expect(Math.abs(cost - turns)).toBeLessThanOrEqual(2);
+    expect(Math.abs(outcome - turns)).toBeLessThanOrEqual(2);
     await expect(first.locator('td').nth(0)).toHaveText('Mars Genesis', { useInnerText: true });
     await expect(first.locator('td').nth(3)).toHaveText('8 Dec', { useInnerText: true });
     await expect(first.locator('td').nth(2)).toHaveText('6 turns', { useInnerText: true });
