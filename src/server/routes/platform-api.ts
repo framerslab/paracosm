@@ -7,6 +7,7 @@ import { WorldModel, WorldModelReplayError } from '../../runtime/world-model/ind
 import type { RunArtifact } from '../../engine/schema/index.js';
 import { artifactPathInsideRunsDir, readRunArtifactFile } from '../services/run-artifact-file.js';
 import type { RunScope } from '../stores/run-history.js';
+import { parseInstant, parseRunSort, RUN_SORT_KEYS } from '../services/run-groups.js';
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 500;
@@ -15,7 +16,8 @@ function clampLimit(raw: string | null): number {
   if (raw === null) return DEFAULT_LIMIT;
   const n = Number(raw);
   if (!Number.isFinite(n) || n <= 0) return DEFAULT_LIMIT;
-  return Math.min(MAX_LIMIT, Math.floor(n));
+  // A fraction under one is one row, never a page of none.
+  return Math.min(MAX_LIMIT, Math.max(1, Math.floor(n)));
 }
 
 function clampOffset(raw: string | null): number {
@@ -23,6 +25,18 @@ function clampOffset(raw: string | null): number {
   const n = Number(raw);
   if (!Number.isFinite(n) || n < 0) return 0;
   return Math.floor(n);
+}
+
+/** A page number of 1 or more, or null when the request names none or one no page has. */
+function parsePage(raw: string | null): number | null {
+  if (raw === null || !/^\d+$/.test(raw.trim())) return null;
+  const n = Number(raw);
+  return Number.isSafeInteger(n) && n >= 1 ? n : null;
+}
+
+/** The modes a list or its totals may be narrowed to. */
+function parseMode(raw: string | null): 'turn-loop' | 'batch-trajectory' | 'batch-point' | undefined {
+  return raw === 'turn-loop' || raw === 'batch-trajectory' || raw === 'batch-point' ? raw : undefined;
 }
 
 /** The most a replay-result body ({"matches": boolean}) may hold. */
@@ -148,35 +162,70 @@ export async function handlePlatformApiRoute(
   }
 
   try {
-    // GET /api/v1/runs — list with filters + pagination
+    // GET /api/v1/runs — list with filters + pagination. Without `group`,
+    // one row a leader record (docs/HTTP_API.md); with `group=run`, one row
+    // a run, named by its run key, as the Library lists them.
     if (url.pathname === '/api/v1/runs' && req.method === 'GET') {
-      const modeParam = url.searchParams.get('mode');
-      const sourceModeParam = url.searchParams.get('sourceMode');
+      const params = url.searchParams;
+      const sourceModeParam = params.get('sourceMode');
+      const grouped = params.get('group') === 'run';
+      const sort = parseRunSort(params.get('sortBy'), params.get('sortOrder'));
+      const limit = clampLimit(params.get('limit'));
+      const page = parsePage(params.get('page'));
       const filters: ListRunsFilters = {
-        mode: (modeParam === 'turn-loop' || modeParam === 'batch-trajectory' || modeParam === 'batch-point')
-          ? modeParam
-          : undefined,
+        mode: parseMode(params.get('mode')),
         sourceMode: sourceModeParam ? (sourceModeParam as ParacosmServerMode) : undefined,
-        scenarioId: url.searchParams.get('scenario') ?? undefined,
-        actorConfigHash: url.searchParams.get('leader') ?? undefined,
-        q: url.searchParams.get('q') ?? undefined,
+        scenarioId: params.get('scenario') || undefined,
+        actorConfigHash: params.get('leader') || undefined,
+        q: params.get('q') || undefined,
         // Filter by Quickstart bundle. The CompareModal uses
         // /api/v1/bundles/:id directly; this filter is for Library tab
         // breadcrumbs and ad-hoc URLs that scope a list to one bundle.
-        bundleId: url.searchParams.get('bundleId') ?? undefined,
+        bundleId: params.get('bundleId') ?? undefined,
+        createdFrom: parseInstant(params.get('createdFrom')),
+        createdBefore: parseInstant(params.get('createdBefore')),
+        sortBy: params.has('sortBy') ? sort.sortBy : undefined,
+        sortOrder: params.has('sortOrder') ? sort.sortOrder : undefined,
         scope: options.runScope,
-        limit: clampLimit(url.searchParams.get('limit')),
-        offset: clampOffset(url.searchParams.get('offset')),
+        limit,
+        // A page, when named, wins over an offset.
+        offset: page !== null ? (page - 1) * limit : clampOffset(params.get('offset')),
       };
-      const runs = await options.runHistoryStore.listRuns(filters);
       const countFilters = {
         mode: filters.mode,
         sourceMode: filters.sourceMode,
         scenarioId: filters.scenarioId,
         actorConfigHash: filters.actorConfigHash,
         q: filters.q,
+        bundleId: filters.bundleId,
         scope: filters.scope,
+        createdFrom: filters.createdFrom,
+        createdBefore: filters.createdBefore,
       };
+      if (grouped) {
+        const store = options.runHistoryStore;
+        const rows = store.listRunGroups ? await store.listRunGroups(filters) : [];
+        const total = store.countRunGroups ? await store.countRunGroups(countFilters) : rows.length;
+        const offset = filters.offset ?? 0;
+        // A run whose saved replay the server let go is answered without its link.
+        const linked = await withSavedSessionLinks(rows, options.savedSessionIds);
+        res.writeHead(200, { 'Content-Type': 'application/json', ...options.corsHeaders });
+        res.end(JSON.stringify({
+          runs: linked,
+          total,
+          hasMore: offset + rows.length < total,
+          page: Math.floor(offset / limit) + 1,
+          pageCount: Math.max(1, Math.ceil(total / limit)),
+          pageSize: limit,
+          // The order the rows are in: a column the list does not sort by
+          // reads as the default, so the caller can correct its address.
+          sortBy: sort.sortBy,
+          sortOrder: sort.sortOrder,
+          sortKeys: RUN_SORT_KEYS,
+        }));
+        return true;
+      }
+      const runs = await options.runHistoryStore.listRuns(filters);
       const total = options.runHistoryStore.countRuns
         ? await options.runHistoryStore.countRuns(countFilters)
         : runs.length;
@@ -191,16 +240,20 @@ export async function handlePlatformApiRoute(
     }
 
     // GET /api/v1/runs/aggregate — must precede the :runId match below.
+    // With `group=run` a run counts once and its run time is its longest
+    // leader's; the search and the day range narrow it as they narrow the list.
     if (url.pathname === '/api/v1/runs/aggregate' && req.method === 'GET') {
-      const modeParam = url.searchParams.get('mode');
-      const sourceModeParam = url.searchParams.get('sourceMode');
+      const params = url.searchParams;
+      const sourceModeParam = params.get('sourceMode');
       const aggFilters = {
-        mode: (modeParam === 'turn-loop' || modeParam === 'batch-trajectory' || modeParam === 'batch-point')
-          ? (modeParam as 'turn-loop' | 'batch-trajectory' | 'batch-point')
-          : undefined,
+        mode: parseMode(params.get('mode')),
         sourceMode: sourceModeParam ? (sourceModeParam as ParacosmServerMode) : undefined,
-        scenarioId: url.searchParams.get('scenario') ?? undefined,
-        actorConfigHash: url.searchParams.get('leader') ?? undefined,
+        scenarioId: params.get('scenario') || undefined,
+        actorConfigHash: params.get('leader') || undefined,
+        q: params.get('q') || undefined,
+        createdFrom: parseInstant(params.get('createdFrom')),
+        createdBefore: parseInstant(params.get('createdBefore')),
+        group: params.get('group') === 'run' ? 'run' as const : undefined,
         scope: options.runScope,
       };
       const stats = options.runHistoryStore.aggregateStats

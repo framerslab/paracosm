@@ -41,7 +41,8 @@ export function useRunsAggregate(filters: { mode?: string; scenario?: string; le
     }
     setLoading(true);
     setError(null);
-    const qs = new URLSearchParams();
+    // A run counts once, whatever its number of leaders, as the table lists it.
+    const qs = new URLSearchParams({ group: 'run' });
     if (filters.mode) qs.set('mode', filters.mode);
     if (filters.scenario) qs.set('scenario', filters.scenario);
     if (filters.leader) qs.set('leader', filters.leader);
