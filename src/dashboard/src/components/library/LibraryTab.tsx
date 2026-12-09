@@ -81,10 +81,6 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     setTotalsAttempt(value => value + 1);
   }, [refetch]);
   const { records: recentRecords, push: pushRecent, remove: removeRecent } = useRecentlyViewed();
-  // Each replay the drawer runs is counted on the server; the stats strip
-  // reads the counters again when this moves.
-  const [replayCount, setReplayCount] = React.useState(0);
-  const onReplayed = React.useCallback(() => setReplayCount(n => n + 1), []);
 
   React.useEffect(() => {
     const url = new URL(window.location.href);
@@ -170,6 +166,16 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
       <header className={styles.header}>
         {/* h2: the page's h1 is the sr-only "Paracosm — Library" heading App.tsx renders for the tab. */}
         <h2 className={styles.title}>Library</h2>
+        {/* The four figures: on the title row from desktop width, a row of their own under it below. */}
+        {!firstVisit && (
+          <div className={styles.figures}>
+            <HeroStatsStrip
+              filters={{ mode: filters.mode, scenario: filters.scenarioId, leader: filters.actorConfigHash, q: filters.q }}
+              refreshKey={totalsAttempt}
+              onRetry={retryLibrary}
+            />
+          </div>
+        )}
         {!firstVisit && (
           <div className={styles.viewToggle} role="group" aria-label="View">
             <button
@@ -201,12 +207,6 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
       ) : (
         <>
           {savedRuns && <SavedRuns {...savedRuns} />}
-
-          <HeroStatsStrip
-            filters={{ mode: filters.mode, scenario: filters.scenarioId, leader: filters.actorConfigHash }}
-            refreshKey={replayCount + totalsAttempt}
-            onRetry={retryLibrary}
-          />
 
           <SearchBar
             value={filters.q ?? ''}
@@ -265,7 +265,6 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
         // Drop it from the recently-viewed cache so the ghost card stops
         // surfacing on the next load.
         onRunMissing={removeRecent}
-        onReplayed={onReplayed}
       />
 
       {/* CompareModal mounts above the LibraryTab when a bundle is

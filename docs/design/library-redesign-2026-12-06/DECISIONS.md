@@ -243,6 +243,7 @@ Lines added while steps 1 to 9 were built, each where the code showed the list w
 - **A server that keeps its run history private shows its examples.** The run history routes are off by default on a hosted demo (`PARACOSM_ENABLE_RUN_HISTORY_ROUTES`), and the list's request answers 403 there; Library reads that answer as no run of the visitor's and shows the first visit's example runs, which come from the session store, rather than a failure.
 - **A filter picks whole runs.** The search, the scenario, the kind and the leader pick the runs one of whose leaders matches, inside the caller's own records, and every leader of such a run is counted in its row and its figures.
 - **The open example's figures stand under its grids.** The living grids are the Watch tab's own (`WatchGridPanels`, its report layout); the words "Aria Chen's colony at turn 6: 37 of 53 alive" are a list under them.
+- **A shortened figure is written in the visitor's own locale.** The list writes "1.2K runs" and "$1.1K"; the figures shorten through `Intl.NumberFormat` in the visitor's locale, as the table's dates and costs do, so a British visitor reads "1.2k runs" and "$1.1k" and an American one "1.2K runs" and "$1.1K". The list's spelling is the en-US one.
 
 ## Hand-off
 

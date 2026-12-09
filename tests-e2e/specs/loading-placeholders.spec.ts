@@ -101,7 +101,8 @@ const LIBRARY: View = {
   path: '/sim?tab=library',
   panel: '#tabpanel-library',
   content: {
-    ...Object.fromEntries([1, 2, 3, 4, 5].map(place => [`stat-${place}`, `[data-testid="library-stats"] > :nth-child(${place})`])),
+    // The four figures on one line: each lands in its placeholder's cell.
+    ...Object.fromEntries([1, 2, 3, 4].map(place => [`stat-${place}`, `[data-testid="library-stats"] > :nth-child(${place})`])),
     // The table is the Library's first view: its first row lands in the placeholder's first row.
     'run-row-1': '#tabpanel-library [data-run-card]',
   },
@@ -373,7 +374,7 @@ test.describe('a failed load shows a status line and Retry', () => {
     await page.goto(`${SHARED_RUN_SERVER}${LIBRARY.path}`);
     const panel = page.locator(LIBRARY.panel);
     await expect(panel.getByText('Your runs did not load.', { exact: true })).toBeVisible({ timeout: 20_000 });
-    await expect(panel.getByText('The run totals did not load.', { exact: true })).toBeVisible();
+    await expect(panel.getByText('The totals did not load.', { exact: true })).toBeVisible();
     await expect(panel.locator('[data-loading-phase="placeholder"]')).toHaveCount(0);
     await page.screenshot({ path: `${PICTURES}/library-failed-1440.png` });
 

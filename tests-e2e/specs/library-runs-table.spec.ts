@@ -267,6 +267,105 @@ test.describe('example runs on a first visit', () => {
   });
 });
 
+const figures = (page: Page) => panel(page).getByRole('group', { name: 'Totals for the runs listed' });
+
+test.describe('the figures row, a visitor with runs', () => {
+  test('feature 7, QA 1 and 6: four figures on one line at 22 px or less, and the costs of the rows add up to the figure', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light');
+    const row = figures(page);
+    await expect(row.locator('p')).toHaveText(['16 runs', '$13.54 spent', '$0.85 a run', '1 h 45 min run time'], { useInnerText: true });
+    const cellsOf = await row.locator('p').evaluateAll(ps => ps.map(p => {
+      const box = p.getBoundingClientRect();
+      const sizes = Array.from(p.querySelectorAll('span')).filter(span => span.getClientRects().length > 0).map(span => parseFloat(getComputedStyle(span).fontSize));
+      return { top: Math.round(box.top), height: box.height, largest: Math.max(...sizes), smallest: Math.min(...sizes) };
+    }));
+    expect(new Set(cellsOf.map(cell => cell.top)).size, 'one line').toBe(1);
+    for (const cell of cellsOf) {
+      expect(cell.largest).toBeLessThanOrEqual(22);
+      expect(cell.smallest).toBeGreaterThanOrEqual(15);
+    }
+    // The table's Cost cells, added by hand once the rows have loaded.
+    await expect.poll(async () => {
+      const costs = await rows(page).locator('td:nth-child(5)').allInnerTexts();
+      return costs.reduce((total, words) => total + Number(words.replace(/[^0-9.]/g, '')), 0).toFixed(2);
+    }).toBe('13.54');
+  });
+
+  test('feature 7, QA 2: at 390 px four cells in one row, 48 px tall', async ({ page }) => {
+    await open(page, RUNS, PHONE, 'dark');
+    const cellsOf = figures(page).locator('p');
+    await expect(cellsOf).toHaveCount(4);
+    await expect(cellsOf.nth(3)).toHaveText('1 h 45 run time', { useInnerText: true });
+    const boxes = await cellsOf.evaluateAll(ps => ps.map(p => p.getBoundingClientRect()).map(b => ({ top: Math.round(b.top), height: Math.round(b.height) })));
+    expect(new Set(boxes.map(box => box.top)).size).toBe(1);
+    for (const box of boxes) expect(box.height).toBeGreaterThanOrEqual(48);
+    // A long list does not squeeze the header: the row ends inside it, and
+    // what follows starts below the row.
+    const edges = await figures(page).evaluate(row => {
+      const header = row.closest('header')!;
+      const next = header.nextElementSibling;
+      return {
+        row: row.getBoundingClientRect().bottom,
+        header: header.getBoundingClientRect().bottom,
+        next: next ? next.getBoundingClientRect().top : Number.POSITIVE_INFINITY,
+      };
+    });
+    expect(edges.header, 'the header holds the figures').toBeGreaterThanOrEqual(edges.row - 1);
+    expect(edges.next, 'nothing starts over the figures').toBeGreaterThanOrEqual(edges.row - 1);
+  });
+
+  test('feature 7, QA 5: figures of four digits and more are shortened and no cell wraps at 320 px', async ({ page }) => {
+    await page.route(url => url.pathname === '/api/v1/runs/aggregate', route => route.fulfill({
+      json: { totalRuns: 1248, totalCostUSD: 1098.24, totalDurationMs: 1248 * 400_000, replaysAttempted: 0, replaysMatched: 0 },
+    }));
+    await open(page, RUNS, { width: 320, height: 800 }, 'dark');
+    const cellsOf = figures(page).locator('p');
+    // Shortened in the visitor's own locale: en-GB, this test's, writes "1.2k"; en-US writes "1.2K".
+    await expect(cellsOf.nth(0)).toHaveText(/^1\.2k\s+runs$/i, { useInnerText: true });
+    await expect(cellsOf.nth(1)).toHaveText(/^\$1\.1k\s+spent$/i, { useInnerText: true });
+    const wrapped = await cellsOf.evaluateAll(ps => ps.map(p => {
+      const figure = p.querySelector('span')!;
+      return Math.round(figure.getBoundingClientRect().height / parseFloat(getComputedStyle(figure).lineHeight));
+    }));
+    expect(wrapped).toEqual([1, 1, 1, 1]);
+  });
+
+  test('feature 7: a new filter whose totals stall shows Retry in place of the earlier figures', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light');
+    await expect(figures(page).locator('p').first()).toHaveText('16 runs', { useInnerText: true });
+    // The filtered totals never answer.
+    await page.route(url => url.pathname === '/api/v1/runs/aggregate' && url.searchParams.has('q'), () => new Promise<void>(() => undefined));
+    await panel(page).getByLabel(/^Search runs/).fill('Aria');
+    await expect(panel(page).getByText('The totals are taking longer than usual.')).toBeVisible({ timeout: 25_000 });
+    await expect(figures(page)).toHaveCount(0);
+    await expect(panel(page).getByRole('button', { name: 'Retry' }).first()).toBeVisible();
+  });
+
+  test('feature 7: a filter that holds no run leaves no empty row in the header', async ({ page }) => {
+    await page.route(url => url.pathname === '/api/v1/runs/aggregate' && url.searchParams.has('q'), route => route.fulfill({
+      json: { totalRuns: 0, totalCostUSD: 0, totalDurationMs: 0, replaysAttempted: 0, replaysMatched: 0 },
+    }));
+    for (const size of [PHONE, WIDE]) {
+      await open(page, RUNS, size, 'dark');
+      await expect(figures(page)).toBeVisible();
+      await panel(page).getByLabel(/^Search runs/).fill('no such run');
+      await expect(figures(page)).toHaveCount(0);
+      const empty = await panel(page).locator('header').first().evaluate(header => Array.from(header.children)
+        .filter(child => getComputedStyle(child).display !== 'none' && child.getBoundingClientRect().height === 0).length);
+      expect(empty, 'no laid-out empty child in the header').toBe(0);
+    }
+  });
+
+  test('feature 7, QA 3: a first visit draws no figure and no zero', async ({ page }) => {
+    for (const size of [WIDE, PHONE]) {
+      await open(page, EXAMPLES, size, 'light');
+      await expect(rows(page).first()).toBeVisible();
+      await expect(figures(page)).toHaveCount(0);
+      for (const zero of ['0 runs', '$0.00', 'n/a']) await expect(panel(page).getByText(zero, { exact: true })).toHaveCount(0);
+    }
+  });
+});
+
 test.describe('pictures for review', () => {
   for (const look of ['light', 'dark'] as const) {
     for (const size of [WIDE, PHONE]) {

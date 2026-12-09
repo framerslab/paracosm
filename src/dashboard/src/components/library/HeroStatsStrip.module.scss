@@ -1,52 +1,84 @@
-@use '../../theme/typography' as typo;
+// The Library's four figures (HeroStatsStrip.tsx): one line of four cells
+// of one width each, so a placeholder holds the box its figure lands in.
+// Desktop and wide: on the title row, figures at 20 px with their words
+// after them. Tablet: a line of its own, figures at 18 px. Phone: four
+// cells across the width, each figure at 16 px over its word at 15 px,
+// 48 px tall. Figures in the ink, words in the quiet tone (--forge-quiet);
+// no capitals, no boxes.
 
 .strip {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 0.75rem;
+  grid-template-columns: repeat(4, minmax(0, 11rem));
+  column-gap: 1rem;
+  align-items: baseline;
+  margin: 0;
+  font-family: var(--sans);
+  font-variant-numeric: tabular-nums;
+  position: relative;
 }
 
 .stat {
-  background: var(--bg-card);
-  border: 1px solid var(--glass-border);
-  border-radius: 8px;
-  padding: 1rem;
   display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  min-height: 80px;
+  align-items: baseline;
+  gap: 0.35rem;
+  min-width: 0;
+  margin: 0;
+  white-space: nowrap;
+  min-height: 28px;
 }
 
-.statLabel {
-  @include typo.section-label;
-  color: var(--text-3);
-}
-
-.statValue {
-  @include typo.metric-value;
-  font-size: var(--font-3xl); // 24px hero variant
-  // Intentionally lighter than metric-value's 700; the 24px hero size
-  // already carries the visual weight, and 600 keeps the strip from
-  // reading as too dense across five tiles.
+.figure {
+  font-size: 20px;
   font-weight: 600;
+  line-height: 1.3;
   color: var(--text-1);
 }
 
-.ok       { color: var(--metric-ok, #4ca8a8); }
-.warn     { color: var(--metric-warn, #e8b44a); }
-.critical { color: var(--metric-critical, #e06530); }
-.neutral  { color: var(--text-3); }
-
-// A failed or slow read: one line and its Retry key, at the strip's height.
-.problem {
-  grid-column: 1 / -1;
-  min-height: 80px;
-  padding-inline: 1rem;
-  background: var(--bg-card);
-  border: 1px solid var(--glass-border);
-  border-radius: 8px;
+.words {
+  font-size: var(--font-read);
+  line-height: 1.4;
+  color: var(--forge-quiet);
 }
 
-@media (max-width: 768px) {
-  .strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.short { display: none; }
+
+// Said once, after a change of filters: read by a screen reader, not drawn.
+.said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+// A failed or slow read: its line and Retry key, in the row's place.
+.problem {
+  grid-column: 1 / -1;
+}
+
+@container library (max-width: 1099px) {
+  .strip {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .figure { font-size: 18px; }
+}
+
+@container library (max-width: 599px) {
+  .strip {
+    column-gap: 0.5rem;
+  }
+
+  .stat {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+    min-height: 48px;
+  }
+
+  .figure { font-size: 16px; line-height: 1.4; }
+
+  .long { display: none; }
+  .short { display: inline; }
 }
