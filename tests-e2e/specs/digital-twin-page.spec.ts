@@ -40,6 +40,11 @@
  * - feature 6: what a twin run is for, "Runs on this server use its own
  *   API keys." here, the closing sentence's five links, 18 px text at 1.55
  *   and at most 72 characters a line;
+ * - feature 7: More's row "Digital twin API" with its line above the FAQ,
+ *   the menu closing by Escape and by a press outside, More and the row
+ *   marked on the page at 390 and 1,440 px in both looks, the header in one
+ *   row at 360, 430 and 480 px, the foot's link after Docs, the home page's
+ *   lead link, the FAQ answer's link and the llms files' line;
  * - no page error.
  *
  * It writes a picture of the page at each width and look, at 2x, into
@@ -772,6 +777,125 @@ test('the last block\'s paragraphs are 18 px at 1.55 and at most 72 characters a
     } finally {
       await close();
     }
+  }
+});
+
+// Feature 7: the ways in and back.
+
+test('More holds Digital twin API with its line above the FAQ, and the menu closes by Escape and by a press outside', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'light', { viewport: { width: 1440, height: 900 } });
+  try {
+    await page.goto('/');
+    await ready(page);
+    const more = page.locator('.sh-bar .sh-more');
+    await more.click();
+    const menu = page.locator('#sh-menu');
+    await expect(menu).toBeVisible();
+    const paracosm = menu.getByRole('group', { name: 'Paracosm', exact: true });
+    await expect(paracosm.locator('.sh-item-name')).toHaveText(['How it works', 'Features', 'Digital twin API', 'FAQ', 'Contact']);
+    const row = menu.locator('a.sh-item[href="/digital-twin"]');
+    await expect(row).toContainText('Digital twin API');
+    await expect(row).toContainText('One subject, one change, and a control run.');
+    expect((await row.boundingBox())!.height, 'the row is 48 px tall or more').toBeGreaterThanOrEqual(48);
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(more).toBeFocused();
+    await more.click();
+    await expect(menu).toBeVisible();
+    await page.locator('#lp-title').click({ position: { x: 4, y: 4 } });
+    await expect(menu).toBeHidden();
+    await more.click();
+    await row.click();
+    await expect(page).toHaveURL(BASE + PATH);
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+for (const viewport of VIEWPORTS) {
+  for (const look of LOOKS) {
+    test(`on /digital-twin More carries the page's mark and its row is the current page at ${viewport.width} px in the ${look} look`, async ({ browser }) => {
+      const { page, errors, close } = await open(browser, look, { viewport });
+      try {
+        await page.goto(PATH);
+        await ready(page);
+        const more = page.locator('.sh-bar .sh-more');
+        await expect(more).toHaveAttribute('aria-current', 'page');
+        await more.click();
+        await expect(page.locator('#sh-menu a.sh-item[href="/digital-twin"]')).toHaveAttribute('aria-current', 'page');
+        await page.keyboard.press('Escape');
+        expect(errors).toEqual([]);
+      } finally {
+        await close();
+      }
+    });
+  }
+}
+
+test('the header stays one row on /digital-twin at 360, 430 and 480 px', async ({ browser }) => {
+  for (const look of LOOKS) {
+    for (const width of [360, 430, 480]) {
+      const { page, errors, close } = await open(browser, look, { viewport: { width, height: 900 } });
+      try {
+        await page.goto(PATH);
+        await ready(page);
+        expect(await headerInOneRow(page), `the header is one row at ${width} px, ${look}`).toBe(true);
+        expect(await page.locator('.sh-bar .sh-keys > .sh-key').evaluateAll(keys => keys.filter(k => k.getClientRects().length > 0).length), 'more than one control in the row').toBeGreaterThan(1);
+        expect(errors).toEqual([]);
+      } finally {
+        await close();
+      }
+    }
+  }
+});
+
+test('the foot of /about links Digital twin API after Docs', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'light', { viewport: { width: 1440, height: 900 } });
+  try {
+    await page.goto('/about');
+    await ready(page);
+    const names = await page.getByRole('contentinfo').getByRole('navigation', { name: 'Footer', exact: true }).getByRole('link').allTextContents();
+    expect(names.slice(0, 3).map(n => n.trim())).toEqual(['Demo', 'Docs', 'Digital twin API']);
+    await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Digital twin API', exact: true })).toHaveAttribute('href', '/digital-twin');
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+test('the words "digital twin API" in the home page\'s lead open /digital-twin', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'dark', { viewport: { width: 390, height: 844 } });
+  try {
+    await page.goto('/');
+    await ready(page);
+    const link = page.locator('.lp-lead').getByRole('link', { name: 'digital twin API', exact: true });
+    await expect(link).toBeVisible();
+    await link.click();
+    await expect(page).toHaveURL(BASE + PATH);
+    await expect(page.locator('h1')).toHaveText(H1);
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+test('the FAQ\'s digital twin answer links the page, and the llms files list it with its line', async ({ browser, request }) => {
+  const { page, errors, close } = await open(browser, 'light', { viewport: { width: 1440, height: 900 } });
+  try {
+    await page.goto('/faq');
+    await ready(page);
+    const answer = page.locator('article.sp-qa').filter({ has: page.locator('h3#q-twin') });
+    await expect(answer.getByRole('link', { name: 'digital twin API page', exact: true })).toHaveAttribute('href', '/digital-twin');
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+  const line = 'Digital twin API: one subject, one intervention and a control arm with the same seed, with the request and response of POST /api/quickstart/simulate-intervention: https://paracosm.agentos.sh/digital-twin';
+  for (const file of ['/llms.txt', '/llms-full.txt']) {
+    const res = await request.get(BASE + file);
+    expect(res.status(), `${file} answers 200`).toBe(200);
+    expect(await res.text(), `${file} lists the page with its line`).toContain(line);
   }
 });
 

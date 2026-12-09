@@ -467,9 +467,10 @@ const demo = SERVERS.demo + '/sim';
 const ROW_KEYS = ['Run', 'Watch', 'Studio', 'Visualization', 'Library', 'Docs', 'About'];
 /**
  * More's four groups' rows, in order: Reports, Chat and Settings; How it
- * works, Features, FAQ and Contact; AgentOS and Blog; GitHub and npm.
+ * works, Features, Digital twin API, FAQ and Contact; AgentOS and Blog;
+ * GitHub and npm.
  */
-const GROUP_ITEMS = ['Reports', 'Chat', 'Settings', 'How it works', 'Features', 'FAQ', 'Contact', 'AgentOS', 'Blog', 'GitHub', 'npm'];
+const GROUP_ITEMS = ['Reports', 'Chat', 'Settings', 'How it works', 'Features', 'Digital twin API', 'FAQ', 'Contact', 'AgentOS', 'Blog', 'GitHub', 'npm'];
 
 /** The words of the keys the row shows, More last. */
 async function rowLabels(page: Page): Promise<string[]> {
@@ -816,7 +817,7 @@ test('feature 2: RUN, by keyboard, saved links and old addresses', async ({ page
   await expect(more(page)).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(menuItem(page, 'Reports')).toBeFocused();
-  for (const name of ['Chat', 'Settings', 'How it works', 'Features', 'FAQ']) {
+  for (const name of ['Chat', 'Settings', 'How it works', 'Features', 'Digital twin API', 'FAQ']) {
     await page.keyboard.press('ArrowDown');
     await expect(menuItem(page, name)).toBeFocused();
   }

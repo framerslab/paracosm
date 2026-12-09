@@ -144,6 +144,8 @@ Same shape applies to:
 
 Counterfactual semantics: Kirfel et al, AI & Ethics 2025.
 
+- Digital twin API: one subject, one intervention and a control arm with the same seed, with the request and response of POST /api/quickstart/simulate-intervention: https://paracosm.agentos.sh/digital-twin
+
 ## Public API surfaces
 
 - `WorldModel.fromPrompt(prompt | brief | url) → WorldModel`

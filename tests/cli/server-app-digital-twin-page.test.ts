@@ -524,3 +524,27 @@ test('what a twin run tells you: what it is for, what the seed fixes, the demo\'
   // No accuracy, parity or prediction figure anywhere on the page.
   assert.doesNotMatch(wordsOf(between(html, '<main', '</main>')), /(accura|parity|predict)[^.]*%|%[^.]*(accura|parity|predict)/i);
 });
+
+test('the ways in: the header\'s More row, the foot, the home page\'s lead, the FAQ, the README, the HTTP API docs and the llms files link the page', () => {
+  const html = page(PATH);
+  // The foot, the same on every page, links the page after Docs.
+  const foot = between(page('/about'), FOOT_OPEN, '</footer>');
+  const footLinks = [...foot.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => `${m[2]} ${m[1]}`);
+  assert.deepEqual(footLinks.slice(0, 3), ['Demo /sim', 'Docs /docs', 'Digital twin API /digital-twin']);
+  assert.equal(between(html, FOOT_OPEN, '</footer>'), foot);
+  // The home page's lead names the digital twin API as a link to the page.
+  assert.match(page('/'), /<p class="hero-positioning lp-lead" data-text="body">Paracosm is an open-source <a href="\/digital-twin">digital twin API<\/a>\./);
+  // The README's Digital twins section and the HTTP API docs' section for the route.
+  const sentence = 'The [digital twin API page](https://paracosm.agentos.sh/digital-twin) shows the request, the response and how to run the control arm.';
+  const readme = readFileSync(join(root, 'README.md'), 'utf-8');
+  const twins = readme.slice(readme.indexOf('## Digital twins: subjects and interventions'), readme.indexOf('## Forking Paths'));
+  assert.ok(twins.includes(sentence), 'the README\'s Digital twins section links the page');
+  const http = readFileSync(join(root, 'docs', 'HTTP_API.md'), 'utf-8');
+  const route = http.slice(http.indexOf('## `POST /api/quickstart/simulate-intervention`'), http.indexOf('**Request body**', http.indexOf('## `POST /api/quickstart/simulate-intervention`')));
+  assert.ok(route.includes(sentence), 'the HTTP API docs\' section links the page');
+  // The llms files list the page with its line.
+  const line = '- Digital twin API: one subject, one intervention and a control arm with the same seed, with the request and response of POST /api/quickstart/simulate-intervention: https://paracosm.agentos.sh/digital-twin';
+  for (const file of ['llms.txt', 'llms-full.txt']) {
+    assert.ok(readFileSync(join(root, 'src', 'dashboard', 'public', file), 'utf-8').includes(line), `${file} lists the page`);
+  }
+});

@@ -1733,6 +1733,9 @@ html.light { color-scheme: light; }
 .lp-trust li { flex: 0 0 100%; }
 .lp-trust li.lp-trust-join { flex: 0 0 auto; }
 .lp-trust li.lp-trust-join + li.lp-trust-join::before { content: "\00a0\00b7\00a0"; }
+/* The lead's link to the digital twin API page, in the ink with the site's underline. */
+.lp-first .lp-lead a { color: var(--lp-ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.lp-first .lp-lead a:hover { text-decoration-thickness: 2px; }
 .lp-trust a { color: var(--lp-quiet); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; display: inline-flex; align-items: center; min-height: 44px; }
 .lp-trust a:hover { color: var(--lp-ink); text-decoration-thickness: 2px; }
 .lp-trust a:active { background: var(--lp-panel); }

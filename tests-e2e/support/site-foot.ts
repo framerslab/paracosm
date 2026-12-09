@@ -12,6 +12,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 export const FOOT_LINKS = [
   { label: 'Demo', href: '/sim', external: false },
   { label: 'Docs', href: '/docs', external: false },
+  { label: 'Digital twin API', href: '/digital-twin', external: false },
   { label: 'GitHub', href: 'https://github.com/framerslab/paracosm', external: true },
   { label: 'npm', href: 'https://www.npmjs.com/package/paracosm', external: true },
   { label: 'About', href: '/about', external: false },
@@ -69,8 +70,8 @@ async function listControls(page: Page): Promise<Shown[]> {
 
 /**
  * The foot at one width, the same on every page:
- * - one navigation named Footer whose links are Demo, Docs, GitHub, npm,
- *   About, FAQ, Contact, Privacy and Terms, in that order, each with its
+ * - one navigation named Footer whose links are Demo, Docs, Digital twin
+ *   API, GitHub, npm, About, FAQ, Contact, Privacy and Terms, in that order, each with its
  *   address, GitHub and npm opening in a new tab;
  * - Analytics choices after them where the page runs the consent bar
  *   (`choices`), and no key otherwise;

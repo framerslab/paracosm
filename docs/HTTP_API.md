@@ -912,7 +912,7 @@ minutes and can resume the same job within its ten-minute window.
 
 ## `POST /api/quickstart/simulate-intervention`
 
-Run a digital twin with one subject, one intervention and one leader. The endpoint streams turns to the dashboard like `/setup` and returns the `RunArtifact` when the run ends. For the TypeScript equivalent, see [`DigitalTwin.intervene()`](../README.md#digital-twins-subjects-and-interventions).
+Run a digital twin with one subject, one intervention and one leader. The endpoint streams turns to the dashboard like `/setup` and returns the `RunArtifact` when the run ends. For the TypeScript equivalent, see [`DigitalTwin.intervene()`](../README.md#digital-twins-subjects-and-interventions). The [digital twin API page](https://paracosm.agentos.sh/digital-twin) shows the request, the response and how to run the control arm.
 
 **Request body**
 
