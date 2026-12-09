@@ -275,7 +275,7 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   React.useEffect(() => {
     const count = groups.answer?.pageCount;
     if (!count || gallery || examplesChosen || groups.loading || page <= count) return;
-    setPastLast({ page: count, words: `There are ${count.toLocaleString()} ${count === 1 ? 'page' : 'pages'}. Showing page ${count.toLocaleString()}.` });
+    setPastLast({ page: count, words: count === 1 ? 'There is 1 page. Showing page 1.' : `There are ${count.toLocaleString()} pages. Showing page ${count.toLocaleString()}.` });
     setFilters({ ...filters, offset: (count - 1) * PAGE_SIZE }, { replace: true });
   }, [groups.answer, groups.loading, page]); // eslint-disable-line react-hooks/exhaustive-deps
   const onSort = React.useCallback((by: RunSortKey) => {
