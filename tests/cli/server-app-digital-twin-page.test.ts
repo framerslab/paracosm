@@ -477,6 +477,29 @@ test('with a recording, the figure draws every decision and value from it, each 
   }
 });
 
+test('a value shows as the recording holds it, so near values keep their difference and their order', () => {
+  const recording = twinRecordingFixture(1);
+  // Pairs a rounding would merge or turn round: [with the change, control].
+  const pairs = [[10004, 10004.9], [50.001, 50.002], [0.45, 0.4]] as const;
+  pairs.forEach(([treated, control], i) => {
+    recording.arms.treated.turns[0].measures[i] = { ...recording.arms.treated.turns[0].measures[i], value: treated };
+    recording.arms.control.turns[0].measures[i] = { ...recording.arms.control.turns[0].measures[i], value: control };
+  });
+  const figure = between(pageWith(recording), '<figure class="sp-figure"', '</figure>');
+  const wide = between(figure, '<div class="sp-arms-wide">', '<div class="sp-arms-narrow">');
+  const treatedRow = between(wide, '<div class="sp-arm-row" role="group" aria-label="With the change">', '</ol>');
+  const controlRow = between(wide, '<div class="sp-arm-row" role="group" aria-label="Control">', '</ol>');
+  const texts = (row: string, kind: 'value' | 'other') => [...row.matchAll(new RegExp(`<span class="sp-${kind}" data-text="other">([^<]+)</span>`, 'g'))].map((m) => m[1]);
+  assert.deepEqual(texts(treatedRow, 'value'), ['10004%', '50.001', '0.45']);
+  assert.deepEqual(texts(treatedRow, 'other'), ['Control 10004.9%', 'Control 50.002', 'Control 0.4']);
+  assert.deepEqual(texts(controlRow, 'value'), ['10004.9%', '50.002', '0.4']);
+  assert.deepEqual(texts(controlRow, 'other'), ['With the change 10004%', 'With the change 50.001', 'With the change 0.45']);
+  // The phone lists show the same texts.
+  const narrow = between(figure, '<div class="sp-arms-narrow">', '<figcaption');
+  const controlList = between(narrow, '<ol class="sp-turns sp-arm-list" data-arm="control"', '</ol>');
+  assert.deepEqual(texts(controlList, 'value'), ['10004.9%', '50.002', '0.4']);
+});
+
 test('what a twin run tells you: what it is for, what the seed fixes, the demo\'s limits from the server, and the ways on', () => {
   const tells = (html: string) => wordsOf(between(html, '<section class="lp-sec" aria-labelledby="sp-tells">', '</section>'));
   const here = tells(page(PATH));

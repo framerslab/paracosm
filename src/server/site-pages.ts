@@ -348,9 +348,14 @@ function codePane(o: { id: string; caption: string; region: string; copy: string
     </div>`;
 }
 
-/** A measure's value as a figure shows it: whole, or to four significant figures, so near values stay apart, with its unit. */
+/**
+ * A measure's value as the figure shows it: the number exactly as the
+ * recording holds it, with its unit. Nothing is rounded here, so two values
+ * the recording keeps apart stay apart and in their order (10004 and 10004.9,
+ * 50.001 and 50.002); the recording sets the precision its values carry.
+ */
 function measureValue(measure: { value: number; unit?: string }): string {
-  const figure = Number.isInteger(measure.value) ? String(measure.value) : String(Number(measure.value.toPrecision(4)));
+  const figure = String(measure.value);
   return measure.unit ? `${figure}${/^[%°]/.test(measure.unit) ? '' : ' '}${measure.unit}` : figure;
 }
 
