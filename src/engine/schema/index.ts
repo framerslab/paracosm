@@ -58,6 +58,25 @@ export { makeRunProvenance } from './provenance.js';
 export { StreamEventSchema, STREAM_EVENT_TYPES } from './stream.js';
 export type { StreamEventType } from './stream.js';
 
+// The scenario file an author writes, checked the same way in Studio's
+// creator and on the server's store and compile routes.
+export {
+  ScenarioSourceSchema,
+  checkScenarioSource,
+  scenarioSourceTies,
+  scenarioSourceDigest,
+  canonicalScenarioJson,
+  SCENARIO_KNOWLEDGE_FILES,
+  SCENARIO_SOURCE_LIMITS,
+  SCENARIO_LEADER_TRAITS,
+} from './scenario-source.js';
+export type {
+  ScenarioSource,
+  ScenarioSourceCheck,
+  ScenarioSourceProblem,
+  ScenarioKnowledgeFile,
+} from './scenario-source.js';
+
 // ---------------------------------------------------------------------------
 // TypeScript type aliases (no runtime cost for type-only consumers)
 // ---------------------------------------------------------------------------

@@ -52,6 +52,7 @@ import {
   type PersistedCompiledMeta,
 } from '../cli/persisted-compiled-scenarios.js';
 import { IpRateLimiter, readLimitFromEnv, readClientIpHeader } from './rate-limiter.js';
+import { checkScenarioSource } from '../engine/schema/scenario-source.js';
 import {
   EXAMPLE_CHAT_RUN,
   chatHistoryPreamble,
@@ -598,6 +599,25 @@ function namesPlatformApiRoute(url: string | undefined): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Answers 422 when `scenario` breaks the scenario source schema
+ * (src/engine/schema/scenario-source.ts), the check Studio's creator runs in
+ * the page: the error, and every problem with its path in the file and its
+ * rule in words. True when it answered, so the caller keeps nothing.
+ */
+function refuseScenarioSource(res: ServerResponse, scenario: unknown, route: string): boolean {
+  const check = checkScenarioSource(scenario);
+  if (check.ok) return false;
+  const count = check.problems.length;
+  console.warn(`[scenarios] ${route} refused: the scenario breaks the scenario schema (${count} ${count === 1 ? 'problem' : 'problems'})`);
+  res.writeHead(422, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({
+    error: `The scenario breaks Paracosm's scenario schema: ${count} ${count === 1 ? 'problem' : 'problems'}.`,
+    problems: check.problems.map(({ path, message }) => ({ path, message })),
+  }));
+  return true;
 }
 
 function writeJsonError(res: ServerResponse, error: unknown, fallbackStatus = 400): void {
@@ -3252,6 +3272,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             res.end(JSON.stringify({ error: `Invalid scenario id for a disk write: ${SCENARIO_ID_RULE}.` }));
             return;
           }
+          // The file is checked as Studio's creator checks it: a store keeps
+          // only a scenario that breaks no rule of the scenario source schema.
+          if (refuseScenarioSource(res, scenarioJson, 'scenario disk write')) return;
           const { writeFileSync, mkdirSync } = await import('node:fs');
           mkdirSync(scenarioStoreDir, { recursive: true });
           writeFileSync(diskPath, JSON.stringify(scenarioJson, null, 2));
@@ -3294,6 +3317,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             refuse(413, `A scenario held in memory is at most ${MEMORY_SCENARIO_MAX_BYTES / 1024} KiB of JSON.`, 'over the size held in memory');
             return;
           }
+          if (refuseScenarioSource(res, scenarioJson, 'scenario store')) return;
           // The counts below are of what is still held: a scenario past the idle time goes first.
           dropIdleMemoryScenarios();
           const visitorId = readVisitorId(req);
@@ -3748,6 +3772,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           res.end(JSON.stringify({ error: scenarioIdTakenMessage(sourceId) }));
           return;
         }
+        // The scenario a compile prepares is the file as its author wrote
+        // it, checked as Studio's creator checks it, before the day's
+        // compile count moves. What the compile writes, the hooks above all,
+        // is checked at its output (isRunnableScenarioPackage).
+        if (refuseScenarioSource(res, scenarioJson, 'compile')) return;
 
         // Rate-limit compile against its own daily bucket. Each compile
         // costs ~$0.10 against the host's API key, so even 10 uncontrolled

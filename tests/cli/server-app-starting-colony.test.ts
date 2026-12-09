@@ -135,7 +135,7 @@ test('accepted rosters stay with their owner and run through a scenario overwrit
     return {
       ...marsScenario,
       id,
-      presets: [{ ...original, leaders: original.leaders.slice(0, 1), personnel: original.personnel.map((person, index) =>
+      presets: [{ ...original, leaders: original.leaders, personnel: original.personnel.map((person, index) =>
         index === 0 ? { ...person, name } : person) }],
     };
   }

@@ -525,14 +525,16 @@ export async function compileScenario(
     knowledge = mergeKnowledgeBundles(knowledge, seedBundle);
   }
 
-  // Build world schema from metrics if not already structured
-  const world = json.world ?? {
+  // The world's five tables. A scenario file may hold only the tables it
+  // uses (the scenario source schema asks for its measures alone); each
+  // table it leaves out starts empty.
+  const world = withDefaults(json.world, {
     metrics: {},
     capacities: {},
     statuses: {},
     politics: {},
     environment: {},
-  };
+  });
 
   // Build effects array
   const effects = Array.isArray(json.effects)
@@ -585,8 +587,13 @@ export async function compileScenario(
       actorNounPlural: 'actors',
       ...(json.labels ?? {}),
     },
-    theme: json.theme ?? { primaryColor: '#6366f1', accentColor: '#818cf8', cssVariables: {} },
-    setup: json.setup ?? { defaultTurns: 8, defaultSeed: 100, defaultStartTime: 2040, defaultPopulation: 50, configurableSections: ['actors', 'departments', 'models'] },
+    // A theme, a setup and policies the file holds are kept; a part of
+    // each it leaves out takes its default, as the scenario source schema
+    // lets a file leave them out.
+    theme: withDefaults(json.theme, { primaryColor: '#6366f1', accentColor: '#818cf8', cssVariables: {} }),
+    setup: json.setup
+      ? withDefaults(json.setup, { configurableSections: ['actors', 'departments', 'models'] })
+      : { defaultTurns: 8, defaultSeed: 100, defaultStartTime: 2040, defaultPopulation: 50, configurableSections: ['actors', 'departments', 'models'] },
     world,
     departments: json.departments ?? [],
     metrics: json.metrics ?? [],
@@ -594,18 +601,32 @@ export async function compileScenario(
     effects,
     ui,
     knowledge,
-    policies: json.policies ?? {
+    policies: withDefaults(json.policies, {
       toolForging: { enabled: true },
       liveSearch: { enabled: false, mode: 'off' as const },
       bulletin: { enabled: true },
       characterChat: { enabled: true },
       sandbox: { timeoutMs: 10000, memoryMB: 128 },
-    },
+    }),
     presets: json.presets ?? [],
     hooks,
   } as ScenarioPackage;
   recordHookSources(hooks, { schemaVersion: COMPILE_SCHEMA_VERSION, model, hooks: sources });
   return scenario;
+}
+
+/**
+ * A part of a scenario file with its defaults filled in: every key the file
+ * gives is kept, in the file's order, and each default the file leaves out
+ * is added after them. With no part given, the defaults whole.
+ */
+function withDefaults(given: unknown, defaults: Record<string, unknown>): Record<string, any> {
+  if (!given || typeof given !== 'object' || Array.isArray(given)) return { ...defaults };
+  const filled: Record<string, any> = { ...(given as Record<string, unknown>) };
+  for (const [key, value] of Object.entries(defaults)) {
+    if (filled[key] === undefined) filled[key] = value;
+  }
+  return filled;
 }
 
 /** Merge two knowledge bundles, combining topics and category mappings. */
