@@ -592,6 +592,11 @@ test.describe('pictures for review', () => {
         await expect(rows(page).first()).toBeVisible();
         await page.evaluate(() => document.fonts.ready.then(() => undefined));
         await page.screenshot({ path: `test-pictures/library-runs-table/after-runs-${size.width}-${look}.png` });
+        // A run of the visitor's open in its panel: beside the list at 1,440 px, the tab's width at 390.
+        await rows(page).first().click();
+        await expect(runPanel(page)).toBeVisible();
+        await page.waitForTimeout(500);
+        await page.screenshot({ path: `test-pictures/library-runs-table/after-panel-${size.width}-${look}.png` });
         await open(page, EXAMPLES, size, look);
         await expect(rows(page).first()).toBeVisible();
         if (size === WIDE) await expect(panel(page).getByTestId('watch-grid-panel')).toHaveCount(2);
