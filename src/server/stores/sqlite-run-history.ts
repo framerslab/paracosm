@@ -359,6 +359,11 @@ function whereClauses(filters: WhereFilters | undefined, grouped = false): { cla
     clauses.push('bundle_id = @bundleId');
     params.bundleId = filters.bundleId;
   }
+  if (filters?.runKey) {
+    // A run's key, or one of its leader records' ids (an old link).
+    clauses.push(`(${RUN_KEY_SQL} = @runKey OR run_id = @runKey)`);
+    params.runKey = filters.runKey;
+  }
   if (filters?.createdFrom) {
     clauses.push('created_at >= @createdFrom');
     params.createdFrom = filters.createdFrom;

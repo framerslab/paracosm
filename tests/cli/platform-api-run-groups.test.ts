@@ -285,6 +285,27 @@ test('a bundle filter counts that bundle alone, and a limit under one is one row
   assert.equal(tiny.pageCount, 2);
 });
 
+test('runKey names one run whole: by its key, by one of its leader records, or a run of one by its runId', async () => {
+  const store = createSqliteRunHistoryStore({ dbPath: ':memory:' });
+  await pair(store, 'old', '2026-11-01T09:00:00.000Z');
+  for (let i = 0; i < 3; i++) await pair(store, `new-${i}`, `2026-12-0${i + 1}T09:00:00.000Z`);
+  await store.insertRun(record({ runId: 'solo', createdAt: '2026-10-01T09:00:00.000Z' }));
+  // The newest page of one does not hold the old pair; its key or a leader's record reads it whole.
+  assert.notEqual(((await get(store, '/api/v1/runs?group=run&limit=1')).json.runs as RunGroupRow[])[0]?.runKey, 'old');
+  for (const key of ['old', 'old-1']) {
+    const answer = (await get(store, `/api/v1/runs?group=run&limit=1&runKey=${key}`)).json;
+    assert.equal(answer.total, 1, key);
+    const rows = answer.runs as RunGroupRow[];
+    assert.equal(rows[0]?.runKey, 'old', key);
+    assert.deepEqual(rows[0]?.runIds, ['old-0', 'old-1'], key);
+  }
+  const solo = (await get(store, '/api/v1/runs?group=run&runKey=solo')).json;
+  assert.deepEqual((solo.runs as RunGroupRow[]).map(row => row.runKey), ['solo']);
+  const none = (await get(store, '/api/v1/runs?group=run&runKey=nothing')).json;
+  assert.equal(none.total, 0);
+  assert.deepEqual(none.runs, []);
+});
+
 test('a failed example counts the turns it played, and an older example\'s frames still give its line', () => {
   const frame = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
   const failed = summariseExampleRun({
@@ -363,5 +384,29 @@ test('a saved session is summed up once, and forgotten once the store lets it go
   await summaries(counting, [id]);
   assert.equal(reads, 1, 'read once');
   assert.equal((await summaries(counting, ['gone'])).size, 0);
+  await store.close();
+});
+
+test('a reader keeps its count of summaries, the one asked for least lately going first', async () => {
+  const store = openSessionStore(':memory:');
+  const frame = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  const ids: string[] = [];
+  for (const name of ['Aria Chen', 'Dietrich Voss', 'Mira Okafor']) {
+    const events: TimestampedEvent[] = [frame('sim', { type: 'turn_done', leader: name, data: { turn: 1, metrics: { population: 30 } } })]
+      .map((sse, ts) => ({ ts, sse }));
+    ids.push((await store.saveSession(events, { leaderA: name })).id);
+  }
+  const reads: string[] = [];
+  const counting = { existingIds: store.existingIds.bind(store), getSession: async (sessionId: string) => { reads.push(sessionId); return store.getSession(sessionId); } };
+  const summaries = createSessionSummaries(2);
+  await summaries(counting, [ids[0]!, ids[1]!]);
+  await summaries(counting, [ids[0]!]);
+  await summaries(counting, [ids[2]!]);
+  assert.deepEqual(reads, [ids[0], ids[1], ids[2]], 'each read once so far');
+  // Two are kept: the second, asked for least lately, made way for the third.
+  await summaries(counting, [ids[0]!, ids[2]!]);
+  assert.equal(reads.length, 3, 'the first and the third are kept');
+  await summaries(counting, [ids[1]!]);
+  assert.deepEqual(reads.slice(3), [ids[1]], 'the second is read again');
   await store.close();
 });

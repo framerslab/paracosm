@@ -182,6 +182,9 @@ export async function handlePlatformApiRoute(
         // /api/v1/bundles/:id directly; this filter is for Library tab
         // breadcrumbs and ad-hoc URLs that scope a list to one bundle.
         bundleId: params.get('bundleId') ?? undefined,
+        // One run by its key or a leader record's id: a link to a run the
+        // Library's page does not hold.
+        runKey: params.get('runKey') || undefined,
         createdFrom: parseInstant(params.get('createdFrom')),
         createdBefore: parseInstant(params.get('createdBefore')),
         sortBy: params.has('sortBy') ? sort.sortBy : undefined,
@@ -198,6 +201,7 @@ export async function handlePlatformApiRoute(
         actorConfigHash: filters.actorConfigHash,
         q: filters.q,
         bundleId: filters.bundleId,
+        runKey: filters.runKey,
         scope: filters.scope,
         createdFrom: filters.createdFrom,
         createdBefore: filters.createdBefore,

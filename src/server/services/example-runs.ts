@@ -107,14 +107,25 @@ export function summariseExampleRun(session: StoredSession): ExampleRun {
 }
 
 /**
+ * How many session summaries one reader keeps: a session the store let go
+ * that nobody asks for again is never seen to be gone, so the summaries
+ * asked for least lately make way past this count.
+ */
+export const SESSION_SUMMARIES_KEPT = 500;
+
+/**
  * Each saved session's summary, read once: a saved session's frames do not
  * change once saved, so it is summed up the first time it is asked for and
- * kept while the store holds it.
+ * kept while the store holds it, up to `kept` summaries, the one asked for
+ * least lately going first.
+ *
+ * @param kept How many summaries to keep ({@link SESSION_SUMMARIES_KEPT}).
  */
-export function createSessionSummaries(): (
+export function createSessionSummaries(kept = SESSION_SUMMARIES_KEPT): (
   store: Pick<SessionStore, 'getSession' | 'existingIds'>,
   ids: readonly string[],
 ) => Promise<Map<string, ExampleRun>> {
+  // A Map keeps its insertion order: the first key is the one asked for least lately.
   const cache = new Map<string, ExampleRun>();
   return async (store, ids) => {
     const out = new Map<string, ExampleRun>();
@@ -125,12 +136,15 @@ export function createSessionSummaries(): (
         continue;
       }
       let summary = cache.get(id);
-      if (!summary) {
+      if (summary) {
+        cache.delete(id);
+      } else {
         const session = await store.getSession(id);
         if (!session) continue;
         summary = summariseExampleRun(session);
-        cache.set(id, summary);
       }
+      cache.set(id, summary);
+      while (cache.size > Math.max(1, kept)) cache.delete(cache.keys().next().value!);
       out.set(id, summary);
     }
     return out;

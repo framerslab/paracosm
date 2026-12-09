@@ -123,6 +123,7 @@ List runs newest-first with optional filters.
 | `scenario` | string | Filter by `scenarioId` |
 | `leader` | string | Filter by `actorConfigHash` |
 | `bundleId` | string | Scope to one Quickstart submission |
+| `runKey` | string | The one run with this run key, or the run one of whose leader records has this `runId` |
 | `q` | string | Full-text match on actor name, archetype and scenario id |
 | `createdFrom` | ISO 8601 instant | Runs made at or after it. With `group=run`, a run counts by its first leader record |
 | `createdBefore` | ISO 8601 instant | Runs made before it, the instant itself left out |
@@ -503,7 +504,7 @@ The body holds exactly `n`, `u` and `p`. `n` names an event in the table. `u` is
 | `library_view` | Library is drawn, by a tab press or by an address that opens on it | `from`: `tab`, `link` | No |
 | `library_run_open` | A run opens in Library's panel | `kind`: `own`, `example`, `browser`. `from`: `table`, `gallery`, `link` | Yes |
 | `library_panel_key` | A key of the open run's panel takes a press | `key`: `watch`, `reports`, `compare`, `export_json`, `export_html`, `export_pdf`, `copy_link` | No |
-| `library_run_check` | The panel's Replay check answers | `result`: `same`, `differs`, `failed` | Yes |
+| `library_run_check` | The panel's Replay check answers | `result`: `same`, `differs`, `failed`, `refused` (the run's file lacks what a replay needs) | Yes |
 | `library_run_delete` | A run is deleted from its panel | `kept`: `server`, `browser` | Yes |
 | `lp_demo_open` | The landing page's Run a what-if key, the header's Run key on the landing page, the replay's link to the demo, its Read the whole scenario link or a scenario row's Run this scenario key opens `/sim`, or Run this what-if sends the visitor's own what-if to Quickstart (the text is never in the event); on the digital twin API page, its Run a digital twin key or its closing line's link opens the Digital twin tab, counted under `/digital-twin` | `from`: `hero`, `header`, `closing`, `replay`, `replay_scenario`, `scenario`, `size`, `whatif`, `twin_page`, `twin_page_closing`. `state`: `run_left`, `no_run_left`, `unknown` | Yes |
 | `lp_copy` | A press of a copy key on the landing page, or on the digital twin API page, counted under `/digital-twin` | `what`: `install`, `example`, `fork`. `result`: `copied`, `refused` | Yes |

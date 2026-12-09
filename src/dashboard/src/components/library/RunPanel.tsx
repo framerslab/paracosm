@@ -151,6 +151,7 @@ function useReplay(runIds: readonly string[], onReplayed?: () => void) {
         if (res.status === 422) {
           const body = await res.json().catch(() => ({})) as { message?: string };
           setState({ kind: 'cannot', message: body.message || 'Replay cannot verify this run.' });
+          sendEvent('library_run_check', { result: 'refused' });
           return;
         }
         if (!res.ok) {
@@ -176,22 +177,57 @@ function useReplay(runIds: readonly string[], onReplayed?: () => void) {
   return { state, run };
 }
 
-/** The Export key's menu: the run's file and its report, as the run's first leader's record holds them. */
+/** The Export menu's width (RunPanel.module.scss's `.menu`, 14rem) and the room it keeps from the window's edge. */
+const MENU_WIDTH = 224;
+const MENU_EDGE = 8;
+
+/**
+ * The Export key's menu: the run's file and its report, as the run's
+ * leader's record holds them. The menu stands over the panel, placed from
+ * its key, since the row of keys scrolls sideways and would hide a menu
+ * hung inside it; a scroll or a resize that moves the key closes it.
+ */
 function ExportMenu({ onPick, ready }: { onPick: (format: 'json' | 'html' | 'pdf') => Promise<void>; ready: boolean }) {
   const [open, setOpen] = React.useState(false);
+  const [place, setPlace] = React.useState<React.CSSProperties>({});
   const [working, setWorking] = React.useState(false);
   const [failed, setFailed] = React.useState(false);
   const menuId = React.useId();
   const keyRef = React.useRef<HTMLButtonElement>(null);
   const boxRef = React.useRef<HTMLDivElement>(null);
+  const menuRef = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
     if (!open) return;
     const outside = (event: PointerEvent) => {
       if (!boxRef.current?.contains(event.target as Node)) setOpen(false);
     };
+    const moved = (event: Event) => {
+      if (!menuRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const resized = () => setOpen(false);
     document.addEventListener('pointerdown', outside);
-    return () => document.removeEventListener('pointerdown', outside);
+    window.addEventListener('scroll', moved, true);
+    window.addEventListener('resize', resized);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      window.removeEventListener('scroll', moved, true);
+      window.removeEventListener('resize', resized);
+    };
   }, [open]);
+  const toggle = () => {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    const box = keyRef.current?.getBoundingClientRect();
+    if (box) {
+      const left = Math.max(MENU_EDGE, Math.min(box.left, window.innerWidth - MENU_WIDTH - MENU_EDGE));
+      // Below the key while the window has room for the menu's three lines, else above it.
+      const below = window.innerHeight - box.bottom >= 180;
+      setPlace(below ? { top: box.bottom + 4, left } : { bottom: window.innerHeight - box.top + 4, left });
+    }
+    setOpen(true);
+  };
   const pick = async (format: 'json' | 'html' | 'pdf') => {
     sendEvent('library_panel_key', { key: `export_${format}` });
     setOpen(false);
@@ -216,11 +252,11 @@ function ExportMenu({ onPick, ready }: { onPick: (format: 'json' | 'html' | 'pdf
         }
       }}>
       <button ref={keyRef} type="button" className={styles.key} aria-haspopup="menu" aria-expanded={open}
-        aria-controls={open ? menuId : undefined} disabled={working || !ready} onClick={() => setOpen(value => !value)}>
+        aria-controls={open ? menuId : undefined} disabled={working || !ready} onClick={toggle}>
         {working ? 'Preparing…' : 'Export'}
       </button>
       {open && (
-        <div id={menuId} role="menu" aria-label="Export" className={styles.menu}>
+        <div id={menuId} ref={menuRef} role="menu" aria-label="Export" className={styles.menu} style={place}>
           <button type="button" role="menuitem" onClick={() => void pick('json')}>Run file (.json)</button>
           <button type="button" role="menuitem" onClick={() => void pick('html')}>Report (.html)</button>
           <button type="button" role="menuitem" onClick={() => void pick('pdf')}>Report (.pdf)</button>
@@ -243,6 +279,20 @@ function ReplaceQuestion({ onReplace, onKeep }: { onReplace: () => void; onKeep:
           if (event.key === 'Escape') {
             event.stopPropagation();
             onKeep();
+            return;
+          }
+          // Tab and Shift+Tab go round the question's own keys, never to the page behind it.
+          if (event.key !== 'Tab') return;
+          const keys = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled])')];
+          const first = keys[0];
+          const last = keys[keys.length - 1];
+          if (!first || !last) return;
+          if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last.focus();
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first.focus();
           }
         }}>
         <div className={styles.questionHead}>
@@ -427,12 +477,15 @@ export function RunPanel(props: RunPanelProps) {
   React.useEffect(() => {
     if (props.takeFocus) headingRef.current?.focus();
   }, [props.takeFocus, row.key]);
+  // A run that comes to stand for the key (a link's run read whole once the
+  // list loads) is read afresh: its leaders and whether it is on the server.
+  const leaderKey = (props.row.runIds ?? []).join(',');
   React.useEffect(() => {
     clearShare();
     setMissing(false);
     setFileReady(false);
     loaded.current = null;
-  }, [row.key, clearShare]);
+  }, [row.key, leaderKey, clearShare]);
 
   const own = row.kind === 'own';
   const runIds = row.runIds ?? (own ? [row.openId] : []);
@@ -445,6 +498,18 @@ export function RunPanel(props: RunPanelProps) {
     loaded.current = value;
     setFileReady(true);
   }, []);
+  // Another leader's file is another file: Export waits for it, never
+  // saving the leader shown before under the new one's name.
+  const chooseLeader = (index: number) => {
+    if (index === leader) return;
+    loaded.current = null;
+    setFileReady(false);
+    setLeader(index);
+  };
+  // A run going live while the question is open closes it: Watch waits.
+  React.useEffect(() => {
+    if (runLive) setAsking(false);
+  }, [runLive]);
   const onMissingRef = React.useRef(props.onMissing);
   onMissingRef.current = props.onMissing;
   const onMissing = React.useCallback(() => {
@@ -555,12 +620,12 @@ export function RunPanel(props: RunPanelProps) {
         <div className={styles.leaderSwitch} role="tablist" aria-label="Leaders">
           {row.leaders.slice(0, 2).map((l, index) => (
             <button key={`${l.name}-${index}`} type="button" role="tab" aria-selected={leader === index}
-              className={leader === index ? styles.leaderOn : styles.leaderKey} onClick={() => setLeader(index)}>{l.name}</button>
+              className={leader === index ? styles.leaderOn : styles.leaderKey} onClick={() => chooseLeader(index)}>{l.name}</button>
           ))}
         </div>
       )}
       {own && runIds.length >= 3 && (
-        <LeadersList runKey={row.key} runIds={runIds} chosen={runIds[leader]} onChoose={runId => setLeader(Math.max(0, runIds.indexOf(runId)))} />
+        <LeadersList runKey={row.key} runIds={runIds} chosen={runIds[leader]} onChoose={runId => chooseLeader(Math.max(0, runIds.indexOf(runId)))} />
       )}
       <div className={styles.grids}>
         {row.sessionId ? <SavedColonies sessionId={row.sessionId} />
@@ -572,7 +637,10 @@ export function RunPanel(props: RunPanelProps) {
         </div>
       )}
       {asking && copyEntry && onWatchCopy && (
-        <ReplaceQuestion onKeep={() => setAsking(false)} onReplace={() => { setAsking(false); onWatchCopy(copyEntry); }} />
+        <ReplaceQuestion onKeep={() => setAsking(false)} onReplace={() => {
+          setAsking(false);
+          if (!runLive) onWatchCopy(copyEntry);
+        }} />
       )}
     </section>
   );

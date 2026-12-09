@@ -58,6 +58,12 @@ export interface LibraryRow {
   entryId?: number;
   /** The run's saved title, when it has one. */
   title?: string;
+  /**
+   * Every leader's name and archetype the browser knows, for the search of
+   * a row the browser filters (a saved replay, a run kept in this browser):
+   * the row itself names two leaders only.
+   */
+  searchLeaders?: string[];
 }
 
 /** The address key of an example run: `example:` and its saved session's id. */
@@ -121,6 +127,7 @@ export function savedRow(meta: StoredSessionMeta, names: ReadonlyMap<string, str
     scenario: meta.scenarioName ?? scenarioName(meta.scenarioId ?? 'run', names),
     leaders: leaders.slice(0, 2).map(name => ({ name, aiName: false })),
     leaderCount: leaders.length,
+    searchLeaders: leaders,
     turns: meta.turnCount,
     createdAt: meta.createdAt,
     costUSD: meta.totalCostUSD,
@@ -165,6 +172,20 @@ function trajectoryOfEntry(entry: LocalHistoryEntry): number[] {
   return Array.from({ length: 8 }, (_, i) => values[Math.floor((i / 7) * (values.length - 1))]!);
 }
 
+/** The leaders' archetypes a kept run's roster frame names. */
+function archetypesOfEntry(entry: LocalHistoryEntry): string[] {
+  const out: string[] = [];
+  for (const event of entry.events) {
+    const data = event.data as { phase?: unknown; actors?: unknown } | undefined;
+    if (event.type !== 'status' || data?.phase !== 'parallel' || !Array.isArray(data.actors)) continue;
+    for (const actor of data.actors as Array<{ archetype?: unknown } | null>) {
+      if (typeof actor?.archetype === 'string' && actor.archetype) out.push(actor.archetype);
+    }
+    break;
+  }
+  return out;
+}
+
 /** A run this browser keeps and the server does not, as a row. */
 export function browserRow(entry: LocalHistoryEntry, names: ReadonlyMap<string, string>): LibraryRow {
   const leaders = entry.summary.actorNames ?? [];
@@ -178,6 +199,7 @@ export function browserRow(entry: LocalHistoryEntry, names: ReadonlyMap<string, 
     scenario,
     leaders: leaders.slice(0, 2).map(name => ({ name, aiName: false })),
     leaderCount: leaders.length,
+    searchLeaders: [...leaders, ...archetypesOfEntry(entry)],
     turns: entry.summary.turnCount,
     createdAt: Date.parse(entry.createdAt),
     costUSD: entry.summary.totalCostUSD,
@@ -189,11 +211,15 @@ export function browserRow(entry: LocalHistoryEntry, names: ReadonlyMap<string, 
   };
 }
 
-/** Whether a row holds the search's words: its scenario, or one of its leaders' names. */
+/**
+ * Whether a row holds the search's words: its scenario, or one of its
+ * leaders' names or archetypes, as far as the browser knows them.
+ */
 export function rowMatches(row: LibraryRow, q: string | undefined): boolean {
   if (!q) return true;
   const words = q.toLowerCase();
-  return row.scenario.toLowerCase().includes(words) || row.leaders.some(leader => leader.name.toLowerCase().includes(words));
+  const leaders = row.searchLeaders ?? row.leaders.map(leader => leader.name);
+  return row.scenario.toLowerCase().includes(words) || leaders.some(name => name.toLowerCase().includes(words));
 }
 
 /** An example run as a row. */

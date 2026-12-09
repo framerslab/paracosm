@@ -8,6 +8,19 @@
  */
 import * as React from 'react';
 
+/**
+ * Asks the server which of the browser's launch keys it holds.
+ *
+ * @param keys The launch keys of the runs this browser keeps (order does not matter).
+ * @param version Changes when the server's runs may have changed (a run saved
+ *   or deleted, a Retry): the question is asked again.
+ * @returns `held`, the keys the server holds, null until its first answer (the
+ *   Library lists no kept run until then, so none shows twice); and `failed`,
+ *   true when the question went unanswered, in which case every kept run is
+ *   listed as the browser's own and the Library says the server's list did
+ *   not load. A server that keeps its run history private (the hosted demo's
+ *   default, `403 run_history_routes_disabled`) holds none and has not failed.
+ */
 export function useHeldKeys(keys: readonly string[], version = 0): {
   /** The keys the server holds; null until it has answered. */
   held: ReadonlySet<string> | null;
@@ -27,7 +40,12 @@ export function useHeldKeys(keys: readonly string[], version = 0): {
     }
     const ctrl = new AbortController();
     fetch(`/api/v1/runs/held?keys=${encodeURIComponent(query)}`, { signal: ctrl.signal })
-      .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
+      .then(async r => {
+        if (r.ok) return r.json();
+        const body = await r.json().catch(() => null) as { error?: unknown } | null;
+        if (r.status === 403 && body?.error === 'run_history_routes_disabled') return { held: [] };
+        throw new Error(`HTTP ${r.status}`);
+      })
       .then((data: { held?: string[] }) => {
         setHeld(new Set(data.held ?? []));
         setFailed(false);

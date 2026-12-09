@@ -1687,8 +1687,10 @@ function AppContent() {
                       history.restore(entry, sse.loadEvents);
                       setActiveTab('sim');
                     },
-                    // A run kept in this browser only leaves it as the run file Studio opens.
-                    onExport: (entry) => persistence.save(entry.events, entry.results, entry.verdict ?? null, entry.provenance ?? null),
+                    // A run kept in this browser only leaves it as the run file Studio opens,
+                    // stamped with the scenario on screen only when the run was made under it.
+                    onExport: (entry) => persistence.save(entry.events, entry.results, entry.verdict ?? null, entry.provenance ?? null,
+                      entry.scenarioShortName === scenario.labels.shortName ? undefined : null),
                     onClear: () => {
                       history.clear();
                       persistence.clearCache();

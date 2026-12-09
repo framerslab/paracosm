@@ -201,12 +201,13 @@
   flex: 0 0 auto;
 }
 
+// Placed from the Export key by ExportMenu (RunPanel.tsx): the row of keys
+// scrolls sideways, so a menu hung inside it would be cut off.
 .menu {
-  position: absolute;
-  z-index: 5;
-  top: calc(100% + 4px);
-  left: 0;
+  position: fixed;
+  z-index: 30;
   min-width: 14rem;
+  width: 14rem;
   display: flex;
   flex-direction: column;
   padding: 0.25rem;

@@ -37,6 +37,12 @@ export interface ListRunsFilters {
   q?: string;
   /** Filter to runs sharing a bundle (one Quickstart submission). */
   bundleId?: string;
+  /**
+   * The one run with this run key (a run of two leaders and more's
+   * `bundleId`, a run of one's `runId`), or the run one of whose leader
+   * records has this id: the Library opens a link to a run off its page.
+   */
+  runKey?: string;
   /** Whose runs the list, the count and the aggregate hold; absent, every run. */
   scope?: RunScope;
   /**
@@ -60,7 +66,7 @@ export interface ListRunsFilters {
 
 /** What a count of the runs takes: the list's filters without its order and page. */
 export type RunCountFilters = Pick<ListRunsFilters,
-  'mode' | 'sourceMode' | 'scenarioId' | 'actorConfigHash' | 'q' | 'bundleId' | 'scope' | 'createdFrom' | 'createdBefore'>;
+  'mode' | 'sourceMode' | 'scenarioId' | 'actorConfigHash' | 'q' | 'bundleId' | 'runKey' | 'scope' | 'createdFrom' | 'createdBefore'>;
 
 /**
  * What the totals take: the count's filters, and `group: 'run'` to count

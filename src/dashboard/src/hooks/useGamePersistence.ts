@@ -70,7 +70,14 @@ export function useGamePersistence(
   scenarioShortName: string,
   scenarioStamp?: SavedScenarioStamp,
 ) {
-  const save = useCallback((events: SimEvent[], results: unknown[], verdict?: Record<string, unknown> | null, provenance?: RunProvenance | null) => {
+  /**
+   * Downloads a run file. `stamp` names the scenario the run was made
+   * under when it is not the one on screen (a run the browser keeps);
+   * `null` writes the file with no stamp, as older saves have, when the
+   * run's scenario is not known well enough to stamp it.
+   */
+  const save = useCallback((events: SimEvent[], results: unknown[], verdict?: Record<string, unknown> | null, provenance?: RunProvenance | null, stamp?: SavedScenarioStamp | null) => {
+    const fileStamp = stamp === undefined ? scenarioStamp : stamp ?? undefined;
     const data: GameData = {
       config: null,
       provenance: exportProvenance(provenance, verdict),
@@ -82,9 +89,9 @@ export function useGamePersistence(
       // Shared with parseFile's migration chain so bumping the version
       // here and in schemaMigration.ts stays a single edit.
       schemaVersion: CURRENT_SCHEMA_VERSION,
-      ...(scenarioStamp ? { scenario: scenarioStamp } : {}),
+      ...(fileStamp ? { scenario: fileStamp } : {}),
     };
-    downloadJson(JSON.stringify(data, null, 2), `${scenarioShortName}-${events.length}events.json`);
+    downloadJson(JSON.stringify(data, null, 2), `${fileStamp?.shortName ?? scenarioShortName}-${events.length}events.json`);
   }, [scenarioShortName, scenarioStamp]);
 
   /**

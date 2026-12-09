@@ -4870,8 +4870,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         );
         // Whether a run record holds each session (by its id or its run's
         // key): the Library lists a saved replay no record holds as a row of
-        // its own, and the rest through their records.
-        const recorded = await recordedSessions(sessions.map(meta => meta.id), runScopeFor(req)).catch(() => null);
+        // its own, and the rest through their records. A server that keeps
+        // its run history private lists no record to a visitor, so there
+        // every saved replay is a row of its own.
+        const recorded = paracosmRoutesEnabled
+          ? await recordedSessions(sessions.map(meta => meta.id), runScopeFor(req)).catch(() => null)
+          : new Set<string>();
         // A saved replay no record holds carries how it ended and its line,
         // read once from its frames, since the Library lists it as a row.
         const unrecorded = recorded ? sessions.filter(meta => !meta.pinned && !recorded.has(meta.id)).map(meta => meta.id) : [];
