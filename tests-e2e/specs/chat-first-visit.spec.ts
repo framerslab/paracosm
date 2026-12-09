@@ -337,7 +337,6 @@ test('the list finds people by name, tells two who share a name apart, and each 
 
     await test.step('a press on a ring chooses the ring whose centre is nearest, also where two stand within one press area', async () => {
       const map = chat.getByRole('listbox', { name: "Aria Chen's colony at turn 6, 37 people alive", exact: true });
-      const frame = (await map.locator('svg').boundingBox())!;
       const rings = await map.getByRole('option').evaluateAll(groups => groups.map(group => {
         const circles = group.querySelectorAll('circle');
         const mark = circles[circles.length - 1];
@@ -358,6 +357,9 @@ test('the list finds people by name, tells two who share a name apart, and each 
       }
       expect(closest.gap).toBeLessThan(24);
       for (const ring of [closest.a, closest.b, closest.a]) {
+        // Choosing a person scrolls their row into view, which moves the map: it is brought back and measured for each press.
+        await map.scrollIntoViewIfNeeded();
+        const frame = (await map.locator('svg').boundingBox())!;
         await page.mouse.click(frame.x + ring.x, frame.y + ring.y);
         // By id: two people of the colony share a name, and the ring pressed is one of them.
         await expect(map.locator(`[role="option"][data-person="${ring.id}"]`)).toHaveAttribute('aria-selected', 'true');
