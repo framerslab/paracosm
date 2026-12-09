@@ -287,19 +287,7 @@ function ReplaceQuestion({ onReplace, onKeep }: { onReplace: () => void; onKeep:
             onKeep();
             return;
           }
-          // Tab and Shift+Tab go round the question's own keys, never to the page behind it.
-          if (event.key !== 'Tab') return;
-          const keys = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled])')];
-          const first = keys[0];
-          const last = keys[keys.length - 1];
-          if (!first || !last) return;
-          if (event.shiftKey && document.activeElement === first) {
-            event.preventDefault();
-            last.focus();
-          } else if (!event.shiftKey && document.activeElement === last) {
-            event.preventDefault();
-            first.focus();
-          }
+          keepKeysInside(event);
         }}>
         <div className={styles.questionHead}>
           <h4 id={titleId}>{REPLACE_QUESTION}</h4>
@@ -318,20 +306,49 @@ function ReplaceQuestion({ onReplace, onKeep }: { onReplace: () => void; onKeep:
 export const DELETE_QUESTION = 'Delete this run?';
 export const DELETE_LOCAL = 'This server is yours: deleting removes the run for everyone who uses it.';
 export const DELETE_FAILED = 'The run was not deleted. Try again.';
+export const DELETE_RUNNING = 'This run is still running or being saved. Delete it once it ends.';
 
-/** Whether this server is one person's own (a local server): its delete reaches every run on it. */
-function useLocalServer(asked: boolean): boolean {
-  const [local, setLocal] = React.useState(false);
+/**
+ * Whether this server is one person's own (a local server), whose delete
+ * reaches every run on it: null while the server has not said. A server
+ * that does not say is taken to be one, so the question never leaves out
+ * its line about everyone who uses it.
+ */
+function useLocalServer(asked: boolean): boolean | null {
+  const [local, setLocal] = React.useState<boolean | null>(asked ? null : false);
   React.useEffect(() => {
     if (!asked || typeof fetch === 'undefined') return;
     const ctrl = new AbortController();
     fetch('/admin-config', { signal: ctrl.signal })
-      .then(r => r.ok ? r.json() : null)
-      .then((data: { serverMode?: unknown } | null) => setLocal(data?.serverMode === 'local_demo'))
-      .catch(() => undefined);
+      .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
+      .then((data: { serverMode?: unknown }) => setLocal(data?.serverMode === 'local_demo'))
+      .catch((err: Error) => { if (err.name !== 'AbortError') setLocal(true); });
     return () => ctrl.abort();
   }, [asked]);
   return local;
+}
+
+/**
+ * Keys pressed in a question stay in it: Tab and Shift+Tab go round its
+ * own keys, and no key reaches the Library's shortcuts behind it.
+ */
+function keepKeysInside(event: React.KeyboardEvent<HTMLElement>): void {
+  event.stopPropagation();
+  if (event.key !== 'Tab') return;
+  const keys = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled])')];
+  const first = keys[0];
+  const last = keys[keys.length - 1];
+  if (!first || !last) {
+    event.preventDefault();
+    return;
+  }
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
 }
 
 /**
@@ -340,11 +357,13 @@ function useLocalServer(asked: boolean): boolean {
  * neither coloured as danger. Escape, a press outside and Close mean Keep it.
  * On a phone it is a sheet at the foot with its keys stacked.
  */
-function DeleteQuestion({ named, browserOnly, working, failed, onDelete, onKeep }: {
+function DeleteQuestion({ named, browserOnly, working, failed, running, onDelete, onKeep }: {
   named: string;
   browserOnly: boolean;
   working: boolean;
   failed: boolean;
+  /** The server said the run is still running or saving. */
+  running: boolean;
   onDelete: () => void;
   onKeep: () => void;
 }) {
@@ -360,7 +379,9 @@ function DeleteQuestion({ named, browserOnly, working, failed, onDelete, onKeep 
           if (event.key === 'Escape') {
             event.stopPropagation();
             if (!working) onKeep();
+            return;
           }
+          keepKeysInside(event);
         }}>
         <div className={styles.questionHead}>
           <h4 id={titleId}>{DELETE_QUESTION}</h4>
@@ -372,10 +393,11 @@ function DeleteQuestion({ named, browserOnly, working, failed, onDelete, onKeep 
             : `${named}. Deleting removes its record, its file and its replay from this server and this browser. A file you exported stays yours.`}
           {local && !browserOnly ? ` ${DELETE_LOCAL}` : ''}
         </p>
-        {failed && <p className={styles.questionWords} role="status">{DELETE_FAILED}</p>}
+        {failed && <p className={styles.questionWords} role="status">{running ? DELETE_RUNNING : DELETE_FAILED}</p>}
         <div className={styles.questionKeys}>
           <button ref={keepRef} type="button" className={styles.key} disabled={working} onClick={onKeep}>Keep it</button>
-          <button type="button" className={styles.key} disabled={working} onClick={onDelete}>{working ? 'Deleting\u2026' : 'Delete this run'}</button>
+          {/* Delete waits until the server has said whether the run goes for everyone who uses it. */}
+          <button type="button" className={styles.key} disabled={working || local === null} onClick={onDelete}>{working ? 'Deleting\u2026' : 'Delete this run'}</button>
         </div>
       </div>
     </div>
@@ -530,6 +552,8 @@ export interface RunPanelProps {
   takeFocus?: boolean;
   /** Removes the browser's copy of a run. */
   onRemoveCopy?: (entry: LocalHistoryEntry) => void;
+  /** The copies this browser keeps of the run's saved replay, written as it was watched: they go with the run. */
+  replayCopies?: LocalHistoryEntry[];
   /** The run was deleted: the list follows. */
   onDeleted?: (row: LibraryRow) => void;
 }
@@ -547,7 +571,7 @@ export function RunPanel(props: RunPanelProps) {
   const shareLink = useShareLink();
   const clearShare = shareLink.clear;
   const [asking, setAsking] = React.useState(false);
-  const [deleting, setDeleting] = React.useState<'no' | 'asking' | 'working' | 'failed'>('no');
+  const [deleting, setDeleting] = React.useState<'no' | 'asking' | 'working' | 'failed' | 'running'>('no');
   const deleteKeyRef = React.useRef<HTMLButtonElement>(null);
   const [leader, setLeader] = React.useState(() => Math.max(0, (props.row.runIds ?? []).indexOf(props.initialRunId ?? '')));
   const [missing, setMissing] = React.useState(false);
@@ -637,9 +661,14 @@ export function RunPanel(props: RunPanelProps) {
       if (row.kind !== 'browser') {
         const key = row.kind === 'saved' ? row.sessionId ?? row.openId : row.key;
         const res = await fetch(`/api/v1/runs/by-key/${encodeURIComponent(key)}`, { method: 'DELETE' });
+        if (res.status === 409) {
+          setDeleting('running');
+          return;
+        }
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
       }
       if (browserCopy) props.onRemoveCopy?.(browserCopy);
+      for (const copy of props.replayCopies ?? []) if (copy !== browserCopy) props.onRemoveCopy?.(copy);
       sendEvent('library_run_delete', { kept: row.kind === 'browser' ? 'browser' : 'server' });
       setDeleting('no');
       props.onDeleted?.(row);
@@ -762,7 +791,7 @@ export function RunPanel(props: RunPanelProps) {
       )}
       {deleting !== 'no' && (
         <DeleteQuestion named={deleteNamed} browserOnly={row.kind === 'browser'} working={deleting === 'working'}
-          failed={deleting === 'failed'} onDelete={() => void deleteRun()} onKeep={keepRun} />
+          failed={deleting === 'failed' || deleting === 'running'} running={deleting === 'running'} onDelete={() => void deleteRun()} onKeep={keepRun} />
       )}
       {asking && copyEntry && onWatchCopy && (
         <ReplaceQuestion onKeep={keepRun} onReplace={() => {

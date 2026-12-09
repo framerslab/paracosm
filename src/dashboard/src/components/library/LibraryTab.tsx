@@ -380,6 +380,7 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
       initialRunId={selectedKey ?? undefined}
       takeFocus={selectedKey !== null}
       onRemoveCopy={savedRuns?.onRemove}
+      replayCopies={row.sessionId ? history.filter(entry => entry.replayId === row.sessionId) : undefined}
       onDeleted={onDeleted}
     />
   );
@@ -392,23 +393,28 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     const timer = setTimeout(() => setDeletedSaid(false), 6_000);
     return () => clearTimeout(timer);
   }, [deletedSaid]);
+  // The rows of the list in their order, whether or not the list is drawn
+  // (on a phone the open run takes its place), so a delete knows the next row.
+  const listOrder = React.useRef<string[]>([]);
+  listOrder.current = [...headBrowser, ...headSaved, ...ownRows].map(row => row.key);
   const onDeleted = React.useCallback((row: LibraryRow) => {
-    const rowsNow = Array.from(document.querySelectorAll<HTMLElement>('#tabpanel-library tbody tr[data-run-card]'));
-    const at = rowsNow.findIndex(el => el.getAttribute('data-run-key') === row.key);
-    const nextKey = (rowsNow[at + 1] ?? rowsNow[at - 1])?.getAttribute('data-run-key') ?? null;
+    const order = listOrder.current;
+    const at = order.indexOf(row.key);
+    const nextKey = at < 0 ? null : order[at + 1] ?? order[at - 1] ?? null;
     setSelectedKey(null);
     refetch();
     sessions.refresh();
     setTotalsAttempt(value => value + 1);
     setDeletedSaid(true);
-    if (nextKey) {
-      const focusNext = (tries: number) => {
-        const next = document.querySelector<HTMLElement>(`tr[data-run-key="${CSS.escape(nextKey)}"]`);
-        if (next) next.focus();
-        else if (tries > 0) setTimeout(() => focusNext(tries - 1), 100);
-      };
-      requestAnimationFrame(() => focusNext(20));
-    }
+    // Focus goes to the next row (a table row or a gallery card) once the
+    // list is drawn again; with no row left, to the search.
+    const focusNext = (tries: number) => {
+      const next = nextKey ? document.querySelector<HTMLElement>(`#tabpanel-library [data-run-key="${CSS.escape(nextKey)}"]`) : null;
+      if (next) next.focus();
+      else if (nextKey && tries > 0) setTimeout(() => focusNext(tries - 1), 100);
+      else searchRef.current?.focus();
+    };
+    requestAnimationFrame(() => focusNext(20));
   }, [refetch, sessions]);
   const fullWidth = selected !== null && !wide;
   const linkOpen = React.useRef(new URLSearchParams(window.location.search).get('runId'));

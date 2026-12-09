@@ -189,7 +189,8 @@ export default defineConfig({
           command: `PORT=${port} LIBRARY_FIXTURE=${fixture} npx tsx tests-e2e/support/library-runs-server.ts`,
           url: `http://127.0.0.1:${port}/health`,
           timeout: 180_000,
-          reuseExistingServer: !process.env.CI,
+          // A delete server's runs go as the spec deletes them: each run of the spec starts it afresh.
+          reuseExistingServer: fixture === 'delete' ? false : !process.env.CI,
           stdout: 'pipe' as const,
           stderr: 'pipe' as const,
         })),

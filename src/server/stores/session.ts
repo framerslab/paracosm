@@ -500,12 +500,13 @@ export function openSessionStore(
 
     async deleteSession(id, owner) {
       const adapter = await getAdapter();
-      const row = owner === undefined
-        ? await adapter.get<{ id: string }>('SELECT id FROM sessions WHERE id = ? AND pinned = 0', [id])
-        : await adapter.get<{ id: string }>('SELECT id FROM sessions WHERE id = ? AND pinned = 0 AND owner = ?', [id, owner]);
-      if (!row) return false;
-      await adapter.run('DELETE FROM sessions WHERE id = ? AND pinned = 0', [id]);
-      return true;
+      // One statement: true only when this call removed the row, so two
+      // deletes of one replay, or a delete that meets the ring's eviction,
+      // count it once.
+      const result = owner === undefined
+        ? await adapter.run('DELETE FROM sessions WHERE id = ? AND pinned = 0', [id])
+        : await adapter.run('DELETE FROM sessions WHERE id = ? AND pinned = 0 AND owner = ?', [id, owner]);
+      return result.changes > 0;
     },
 
     async idsForRunKeys(keys) {

@@ -1183,6 +1183,31 @@ test.describe('delete a run', () => {
     await expect(runPanel(page).getByText('This run is not on this server.')).toBeVisible();
   });
 
+  test('feature 11: Tab and Shift+Tab stay in the question, and no key reaches the list behind it', async ({ page }) => {
+    await open(page, DELETE_A, WIDE, 'dark');
+    await rows(page).first().click();
+    await runPanel(page).getByRole('button', { name: 'Delete', exact: true }).click();
+    const question = page.getByRole('alertdialog', { name: 'Delete this run?' });
+    await expect(question.getByRole('button', { name: 'Keep it' })).toBeFocused();
+    for (const key of ['Tab', 'Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
+      await page.keyboard.press(key);
+      expect(await question.evaluate(box => box.contains(document.activeElement)), key).toBe(true);
+    }
+    await page.keyboard.press('Escape');
+    await expect(question).toHaveCount(0);
+  });
+
+  test('feature 11: at 390 px a delete returns to the list, with focus on the next row', async ({ page }) => {
+    await open(page, DELETE_A, PHONE, 'light');
+    const before = await rows(page).count();
+    await rows(page).nth(1).click();
+    await expect(rows(page)).toHaveCount(0);
+    await runPanel(page).getByRole('button', { name: 'Delete', exact: true }).click();
+    await page.getByRole('alertdialog', { name: 'Delete this run?' }).getByRole('button', { name: 'Delete this run' }).click();
+    await expect(rows(page)).toHaveCount(before - 1);
+    await expect(page.locator('#tabpanel-library [data-run-key]:focus')).toHaveCount(1);
+  });
+
   test('feature 11, QA 8: a run of 12 leaders goes whole: its records, their files and its replay', async ({ page, request }) => {
     const dir = libraryDeleteDir(3497);
     const files = () => existsSync(join(dir, 'runs')) ? readdirSync(join(dir, 'runs')).filter(name => name.includes('fixture-run-3-')) : [];
