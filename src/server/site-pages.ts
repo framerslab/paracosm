@@ -21,6 +21,7 @@ import { readFileSync } from 'node:fs';
 import { siteHeaderHtml, siteLookScript, siteSkipHtml } from '../../assets/site-header.js';
 import { LEGAL_UPDATED, privacyMain, termsMain } from './legal-pages.js';
 import { TWIN_REQUEST, TWIN_RESPONSE, TWIN_RUN_TURNS, TWIN_TYPESCRIPT, highlightCode } from './digital-twin-example.js';
+import type { TwinRecording } from './digital-twin-recording.js';
 import { siteFootHtml } from './site-footer-links.js';
 
 /** The site's address, which every canonical link names. */
@@ -68,6 +69,8 @@ export interface SitePageContext {
   hostedDemo: boolean;
   /** The turns the Digital twin tab's run takes on this server, which the digital twin API page says. */
   twinTurns: number;
+  /** The recording of the worked example the digital twin API page draws, or null when the build holds none. */
+  twinRecording: TwinRecording | null;
 }
 
 const REPO = 'https://github.com/framerslab/paracosm';
@@ -346,10 +349,98 @@ function codePane(o: { id: string; caption: string; region: string; copy: string
 }
 
 /**
+ * A measure's value as the figure shows it: the number exactly as the
+ * recording holds it, with its unit. Nothing is rounded here, so two values
+ * the recording keeps apart stay apart and in their order (10004 and 10004.9,
+ * 50.001 and 50.002); the recording sets the precision its values carry.
+ */
+function measureValue(measure: { value: number; unit?: string }): string {
+  const figure = String(measure.value);
+  return measure.unit ? `${figure}${/^[%°]/.test(measure.unit) ? '' : ' '}${measure.unit}` : figure;
+}
+
+/** The two arms' names, as the figure and its switch say them. */
+const ARM_NAMES = { treated: 'With the change', control: 'Control' } as const;
+type Arm = keyof typeof ARM_NAMES;
+
+/**
+ * One turn of one arm: its number, the decision in one line, and each
+ * measure's value with the other arm's value for the same turn under it.
+ */
+function turnCell(recording: TwinRecording, arm: Arm, index: number): string {
+  const other: Arm = arm === 'treated' ? 'control' : 'treated';
+  const turn = recording.arms[arm].turns[index];
+  const twin = recording.arms[other].turns[index];
+  const measures = turn.measures.map((measure) => {
+    const across = twin.measures.find((m) => m.id === measure.id);
+    return `<div class="sp-measure"><dt data-text="other">${esc(measure.label)}</dt><dd><span class="sp-value" data-text="other">${esc(measureValue(measure))}</span>${across ? `<span class="sp-other" data-text="other">${ARM_NAMES[other]} ${esc(measureValue(across))}</span>` : ''}</dd></div>`;
+  }).join('');
+  return `<li><div class="sp-turn" role="group" aria-label="Turn ${turn.turn}">
+          <p class="sp-turn-name" data-text="other">Turn ${turn.turn}</p>
+          <p class="sp-decision" data-text="other">${esc(turn.decision)}</p>
+          <dl class="sp-measures">${measures}</dl>
+        </div></li>`;
+}
+
+/**
+ * The worked example's two arms (feature 4). From 1,100 px: the shared start
+ * once at the left, then With the change over Control, a turn of one arm
+ * over the same turn of the other. Under 1,100 px: a switch of two radios,
+ * then the chosen arm's turns as a list; the radios work with scripts off.
+ * With no recording in the build: the frame, the two arm names and one
+ * sentence.
+ */
+function armsFigure(recording: TwinRecording | null): string {
+  const name = 'The worked example, turn by turn, with the change and as the control';
+  if (!recording) {
+    return `<figure class="sp-figure sp-figure-empty" aria-label="${name}">
+      <div class="sp-arm-names">
+        <p class="sp-arm-name" data-text="other">${ARM_NAMES.treated}</p>
+        <p class="sp-arm-name" data-text="other">${ARM_NAMES.control}</p>
+      </div>
+      <p class="sp-figure-note" data-text="body">The recorded run is not in this build.</p>
+    </figure>`;
+  }
+  const turns = recording.arms.treated.turns.length;
+  const start = recording.start.map((m) => `<div class="sp-measure"><dt data-text="other">${esc(m.label)}</dt><dd><span class="sp-value" data-text="other">${esc(measureValue(m))}</span></dd></div>`).join('');
+  const row = (arm: Arm) => `<div class="sp-arm-row" role="group" aria-label="${ARM_NAMES[arm]}">
+        <p class="sp-arm-name" data-text="other">${ARM_NAMES[arm]}</p>
+        <ol class="sp-turns">${recording.arms[arm].turns.map((_, i) => turnCell(recording, arm, i)).join('')}</ol>
+      </div>`;
+  const list = (arm: Arm) => `<ol class="sp-turns sp-arm-list" data-arm="${arm}" aria-label="${ARM_NAMES[arm]}">${recording.arms[arm].turns.map((_, i) => turnCell(recording, arm, i)).join('')}</ol>`;
+  return `<figure class="sp-figure" aria-label="${name}" style="--sp-turns: ${turns}" data-turns="${turns}">
+      <div class="sp-arms-wide">
+        <div class="sp-start" role="group" aria-label="Start"><p class="sp-turn-name" data-text="other">Start, both arms</p><dl class="sp-measures">${start}</dl></div>
+        ${row('treated')}
+        ${row('control')}
+      </div>
+      <div class="sp-arms-narrow">
+        <fieldset class="sp-arm-switch">
+          <legend class="lp-sr">Arm</legend>
+          <label class="sp-arm-key"><input type="radio" name="sp-arm" value="treated" checked><span data-text="other">${ARM_NAMES.treated}</span></label>
+          <label class="sp-arm-key"><input type="radio" name="sp-arm" value="control"><span data-text="other">${ARM_NAMES.control}</span></label>
+        </fieldset>
+        ${list('treated')}
+        ${list('control')}
+      </div>
+      <figcaption class="sp-figure-from" data-text="other">${esc(recording.subject.name)} and ${esc(recording.intervention.name)}, led by ${esc(recording.leader.name)}, seed ${recording.seed}, in ${esc(recording.scenario.name)}. Recorded from real runs on ${recording.recordedAt} with Paracosm ${esc(recording.version)}.</figcaption>
+    </figure>`;
+}
+
+/** The demo's limits on a twin run, said in the last block (feature 6). */
+function twinLimits(ctx: SitePageContext): string {
+  return ctx.hostedDemo
+    ? `In the hosted demo, a twin run on the host's keys is ${turnsWords(ctx.twinTurns)} and counts against the day's free runs for your address. With your own OpenAI or Anthropic key, entered in Settings, it does not.`
+    : 'Runs on this server use its own API keys.';
+}
+
+/**
  * The digital twin API page (FEATURES.md of its design round): the first
  * screen's heading, lead and quiet line on which kind of twin this is, and
  * its row of ways on (features 1 and 2); then the call, the request and the
- * response over HTTP and the TypeScript example (feature 5). The texts are
+ * response over HTTP and the TypeScript example (feature 5); one run's two
+ * arms, drawn from the recording of the worked example (feature 4); and
+ * what a twin run tells you, with the demo's limits (feature 6). The texts are
  * written into the page, so they paint before any script; the page's script
  * (assets/digital-twin-page.js) adds the Copy keys and counts the presses.
  */
@@ -395,7 +486,20 @@ function digitalTwinMain(ctx: SitePageContext): string {
     ${codePane({ id: 'twin-typescript', caption: 'TypeScript', region: 'The TypeScript example', copy: 'Copy the TypeScript example', code: TWIN_TYPESCRIPT, language: 'typescript' })}
     </div>
   </div>
-</section>`;
+</section>
+${band('sp-arms', 'One run, two arms', `<div class="sp-text">
+      <p data-text="body">A twin run takes one subject and one change, which the API calls an intervention. Run it, then run the control arm: the same subject, the same leader and the same seed, with no change. The kernel is seeded, so both arms start alike.</p>
+    </div>
+    ${armsFigure(ctx.twinRecording)}
+    <div class="sp-text">
+      <p data-text="body">Over HTTP and in the demo's tab, a run is the arm with the change. The control arm runs from TypeScript with <code>twin.simulate()</code>.</p>
+    </div>`)}
+${band('sp-tells', 'What a twin run tells you', `<div class="sp-text">
+      <p data-text="body">A twin run is a simulation. Its people are written by a language model from the profile you give, and no real person is asked anything. Use it before research, to find the objections and edge cases worth testing with real people.</p>
+      <p data-text="body">The kernel and the seed are fixed, so both arms start alike. A language model writes each turn, so read a difference between the arms as a lead to check. A second pair of runs with another seed is a fair test of it.</p>
+      <p data-text="body">${esc(twinLimits(ctx))}</p>
+    </div>
+    <p class="sp-next" data-text="body">Run one in <a href="/sim?tab=quickstart&amp;make=twin" data-lp-demo="twin_page_closing">the demo's Digital twin tab</a>, or read more in <a href="/faq">the FAQ</a> and <a href="${TWIN_ROUTE_DOCS}">the HTTP API docs</a>. The source is on <a href="${REPO}">GitHub</a> and the package on <a href="${NPM}">npm</a>.</p>`)}`;
 }
 
 /** The whole page at a site page's address. */

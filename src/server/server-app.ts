@@ -100,6 +100,7 @@ import { mailDbPath } from './stores/mail-suppression.js';
 import { handlePublicDemoRoute } from './routes/public-demo.js';
 import { siteHeaderHtml, siteLookScript, siteSkipHtml } from '../../assets/site-header.js';
 import { TWIN_RUN_TURNS } from './digital-twin-example.js';
+import { buildTwinRecording } from './digital-twin-recording.js';
 import { SITE_PAGE_PATHS, missingPageHtml, scenarioPickPageHtml, siteFooterHtml, sitePageAt, sitePageHtml } from './site-pages.js';
 import { handlePlatformApiRoute } from './routes/platform-api.js';
 import { validateForkSetupPreconditions } from './fork-preconditions.js';
@@ -5434,6 +5435,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // The turns the Digital twin tab's run takes here: the route's own
         // figure, capped on the hosted demo by the demo's turn cap.
         twinTurns: serverMode === 'hosted_demo' ? Math.min(TWIN_RUN_TURNS, DEMO_EXECUTION.maxTurns) : TWIN_RUN_TURNS,
+        // The worked example's recording, which only the digital twin API page draws.
+        twinRecording: sitePage === 'digital-twin' ? buildTwinRecording() : null,
       });
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
       res.end(siteAnalytics ? withSiteAnalytics(markup, analyticsPage(req, SITE_PAGE_PATHS[sitePage])) : markup);

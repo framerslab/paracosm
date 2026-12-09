@@ -30,6 +30,16 @@
  *   of the request, and a refused copy of the TypeScript example said in
  *   its pane; the docs link; the request and the response side by side at
  *   1,440 px and stacked at 390 and 768 px;
+ * - feature 4: "One run, two arms" and where each arm runs; this build,
+ *   which holds no recording, shows the figure's frame, the two arm names
+ *   and "The recorded run is not in this build."; the page written with a
+ *   recording of test data at 1, 2 and 6 turns draws With the change over
+ *   Control with a turn over the same turn at 1,440 px, and at 390 px a
+ *   switch of two radios that the arrow keys move, each value with the
+ *   other arm's under it, with no sideways scroll;
+ * - feature 6: what a twin run is for, "Runs on this server use its own
+ *   API keys." here, the closing sentence's five links, 18 px text at 1.55
+ *   and at most 72 characters a line;
  * - no page error.
  *
  * It writes a picture of the page at each width and look, at 2x, into
@@ -38,6 +48,8 @@
 import { test, expect, type Browser, type BrowserContextOptions, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { TWIN_REQUEST, TWIN_RESPONSE, TWIN_TYPESCRIPT } from '../../src/server/digital-twin-example.js';
+import { sitePageHtml } from '../../src/server/site-pages.js';
+import { twinRecordingFixture } from '../support/twin-recording-fixture.js';
 import { failures, measureText, saidOf, spacingFaults } from '../support/readability.js';
 import { footOf } from '../support/site-foot.js';
 import { scaleText } from '../support/frame.js';
@@ -588,6 +600,178 @@ test('a refused copy of the TypeScript example is said in its pane\'s status lin
     expect(errors).toEqual([]);
   } finally {
     await close();
+  }
+});
+
+/** Serves /digital-twin written with a recording of test data, its assets from the real server. */
+async function withRecording(page: Page, turns: number): Promise<void> {
+  const version = await page.evaluate(async (base) => {
+    const html = await (await fetch(base + '/about')).text();
+    return html.match(/landing\.css\?v=([^"]+)"/)?.[1] ?? 'test';
+  }, BASE);
+  await page.route(BASE + PATH, route => route.fulfill({
+    contentType: 'text/html; charset=utf-8',
+    body: sitePageHtml('digital-twin', { version: decodeURIComponent(version), landingHtml: null, keyIdleMinutes: 30, hostedDemo: false, twinTurns: 2, twinRecording: twinRecordingFixture(turns) }),
+  }));
+}
+
+test('one run, two arms says where each arm runs, and this build shows the figure\'s empty state', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'light', { viewport: { width: 1440, height: 900 } });
+  try {
+    await page.goto(PATH);
+    await ready(page);
+    const section = page.locator('main section').filter({ has: page.getByRole('heading', { level: 2, name: 'One run, two arms', exact: true }) });
+    await expect(section).toContainText("Over HTTP and in the demo's tab, a run is the arm with the change. The control arm runs from TypeScript with twin.simulate().");
+    const figure = section.getByRole('figure', { name: 'The worked example, turn by turn, with the change and as the control' });
+    await expect(figure).toBeVisible();
+    await expect(figure).toContainText('With the change');
+    await expect(figure).toContainText('Control');
+    await expect(figure).toContainText('The recorded run is not in this build.');
+    expect(failures(await measureText(page, section)).map(saidOf)).toEqual([]);
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+for (const look of LOOKS) {
+  test(`with a recording, With the change stands over Control, a turn over the same turn, at 1,440 px in the ${look} look`, async ({ browser }) => {
+    for (const turns of [1, 2, 6]) {
+      const { page, errors, close } = await open(browser, look, { viewport: { width: 1440, height: 900 } });
+      try {
+        await page.goto('/about');
+        await withRecording(page, turns);
+        await page.goto(PATH);
+        await ready(page);
+        const figure = page.getByRole('figure', { name: 'The worked example, turn by turn, with the change and as the control' });
+        const wide = figure.locator('.sp-arms-wide');
+        await expect(wide).toBeVisible();
+        await expect(figure.locator('.sp-arms-narrow')).toBeHidden();
+        const rows = wide.locator('.sp-arm-row');
+        await expect(rows).toHaveCount(2);
+        await expect(rows.nth(0).locator('.sp-arm-name')).toHaveText('With the change');
+        await expect(rows.nth(1).locator('.sp-arm-name')).toHaveText('Control');
+        const treated = await rows.nth(0).locator('.sp-turn').evaluateAll(cells => cells.map(c => c.getBoundingClientRect()).map(b => ({ left: Math.round(b.left), top: b.top, width: b.width })));
+        const control = await rows.nth(1).locator('.sp-turn').evaluateAll(cells => cells.map(c => c.getBoundingClientRect()).map(b => ({ left: Math.round(b.left), top: b.top, width: b.width })));
+        expect(treated).toHaveLength(turns);
+        expect(control).toHaveLength(turns);
+        for (let i = 0; i < turns; i += 1) {
+          expect(control[i].left, `turn ${i + 1} of Control stands under turn ${i + 1} of With the change`).toBe(treated[i].left);
+          expect(control[i].top).toBeGreaterThan(treated[i].top);
+        }
+        expect(new Set(treated.map(c => Math.round(c.top))).size, `the ${turns} turns stand in one row`).toBe(1);
+        expect(await wide.getByRole('group', { name: 'Turn 1' }).count()).toBe(2);
+        expect(failures(await measureText(page, figure)).map(saidOf), `figure words under their floors at ${turns} turns`).toEqual([]);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'nothing scrolls sideways').toBeLessThanOrEqual(1);
+        if (turns === 2) {
+          mkdirSync(OUT, { recursive: true });
+          await figure.screenshot({ path: `${OUT}/figure-test-data-1440-${look}.png` });
+        }
+        expect(errors).toEqual([]);
+      } finally {
+        await close();
+      }
+    }
+  });
+}
+
+test('on a phone the arm switch is a radio group the arrow keys move, and each value carries the other arm\'s', async ({ browser }) => {
+  for (const turns of [1, 6]) {
+    for (const look of LOOKS) {
+      const { page, errors, close } = await open(browser, look, { viewport: { width: 390, height: 844 } });
+      try {
+        await page.goto('/about');
+        await withRecording(page, turns);
+        await page.goto(PATH);
+        await ready(page);
+        const figure = page.getByRole('figure', { name: 'The worked example, turn by turn, with the change and as the control' });
+        await expect(figure.locator('.sp-arms-wide')).toBeHidden();
+        const group = figure.getByRole('group', { name: 'Arm' });
+        const withChange = group.getByRole('radio', { name: 'With the change' });
+        const controlArm = group.getByRole('radio', { name: 'Control' });
+        await expect(withChange).toBeChecked();
+        const treatedList = figure.locator('.sp-arm-list[data-arm="treated"]');
+        const controlList = figure.locator('.sp-arm-list[data-arm="control"]');
+        await expect(treatedList).toBeVisible();
+        await expect(controlList).toBeHidden();
+        await expect(treatedList.locator('.sp-turn')).toHaveCount(turns);
+        // Press Control: the list shows the control arm, each value with the other arm's under it.
+        await figure.locator('.sp-arm-key').filter({ hasText: 'Control' }).click();
+        await expect(controlArm).toBeChecked();
+        await expect(controlList).toBeVisible();
+        await expect(treatedList).toBeHidden();
+        await expect(controlList.locator('.sp-turn').first().locator('.sp-other').first()).toHaveText(/^With the change /);
+        // The arrow keys move the choice inside the group.
+        await controlArm.focus();
+        await page.keyboard.press('ArrowLeft');
+        await expect(withChange).toBeChecked();
+        await expect(withChange).toBeFocused();
+        await expect(treatedList).toBeVisible();
+        for (const key of await group.locator('.sp-arm-key').all()) {
+          const box = (await key.boundingBox())!;
+          expect(box.height).toBeGreaterThanOrEqual(44);
+          expect(box.width).toBeGreaterThanOrEqual(120);
+        }
+        expect(failures(await measureText(page, figure)).map(saidOf), `figure words under their floors at ${turns} turns, ${look}`).toEqual([]);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'nothing scrolls sideways').toBeLessThanOrEqual(1);
+        if (turns === 6) {
+          mkdirSync(OUT, { recursive: true });
+          await figure.screenshot({ path: `${OUT}/figure-test-data-390-${look}.png` });
+        }
+        expect(errors).toEqual([]);
+      } finally {
+        await close();
+      }
+    }
+  }
+});
+
+test('what a twin run tells you: what it is for, this server\'s keys, and the five ways on', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'dark', { viewport: { width: 390, height: 844 } });
+  try {
+    await page.goto(PATH);
+    await ready(page);
+    const section = page.locator('main section').filter({ has: page.getByRole('heading', { level: 2, name: 'What a twin run tells you', exact: true }) });
+    await expect(section).toContainText('Use it before research, to find the objections and edge cases worth testing with real people.');
+    await expect(section).toContainText('Runs on this server use its own API keys.');
+    const links = section.locator('.sp-next a');
+    expect(await links.evaluateAll(as => as.map(a => [a.textContent, a.getAttribute('href')]))).toEqual([
+      ["the demo's Digital twin tab", '/sim?tab=quickstart&make=twin'],
+      ['the FAQ', '/faq'],
+      ['the HTTP API docs', 'https://github.com/framerslab/paracosm/blob/master/docs/HTTP_API.md#post-apiquickstartsimulate-intervention'],
+      ['GitHub', 'https://github.com/framerslab/paracosm'],
+      ['npm', 'https://www.npmjs.com/package/paracosm'],
+    ]);
+    await section.getByRole('link', { name: 'the FAQ', exact: true }).click();
+    await expect(page).toHaveURL(BASE + '/faq');
+    await page.goBack();
+    await section.getByRole('link', { name: "the demo's Digital twin tab", exact: true }).click();
+    await expect(page).toHaveURL(BASE + '/sim?tab=quickstart&make=twin');
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+test('the last block\'s paragraphs are 18 px at 1.55 and at most 72 characters a line at 1,440 px', async ({ browser }) => {
+  for (const look of LOOKS) {
+    const { page, errors, close } = await open(browser, look, { viewport: { width: 1440, height: 900 } });
+    try {
+      await page.goto(PATH);
+      await ready(page);
+      const section = page.locator('main section').filter({ has: page.getByRole('heading', { level: 2, name: 'What a twin run tells you', exact: true }) });
+      for (const paragraph of await section.locator('p').all()) {
+        const type = await typeOf(paragraph);
+        expect(type.size).toBe('18px');
+        expect(parseFloat(type.line) / 18).toBeCloseTo(1.55, 2);
+        const longest = Math.max(...(await linesOf(paragraph)).map(line => line.length));
+        expect(longest, 'at most 72 characters a line').toBeLessThanOrEqual(72);
+      }
+      expect(failures(await measureText(page, section)).map(saidOf)).toEqual([]);
+      expect(errors).toEqual([]);
+    } finally {
+      await close();
+    }
   }
 });
 

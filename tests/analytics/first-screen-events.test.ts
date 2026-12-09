@@ -74,6 +74,7 @@ test('each metric is accepted up to its limit and refused past it', () => {
 
 test('the digital twin API page sends the landing page\'s demo-open and copy as its own, counted under its address', () => {
   assert.ok(checkedFirstScreenEvent('lp_demo_open', { from: 'twin_page', state: 'unknown' }), 'twin_page is a from value of the contract');
+  assert.ok(checkedFirstScreenEvent('lp_demo_open', { from: 'twin_page_closing', state: 'unknown' }), 'twin_page_closing, the closing line\'s link, is a from value of the contract');
   assert.equal(countedPageOf('lp_demo_open', '/digital-twin'), '/digital-twin');
   assert.equal(countedPageOf('lp_copy', '/digital-twin'), '/digital-twin');
   // Every other landing event, and a landing event from any other page, counts as the landing page's.
