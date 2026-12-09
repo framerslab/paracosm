@@ -169,6 +169,25 @@ jobs:
       - name: Chat threads per run end-to-end test
         run: npx playwright test tests-e2e/specs/chat-per-run.spec.ts --project=chromium-desktop
 
+      # Chat on a first visit: the example run's people by colony and
+      # department, the notice, the hour's free messages and three people to
+      # start with, then a first answer one press away, from the real /chat
+      # route with an agent that calls no model; a saved run's people asked
+      # by its id. At 390 and 1440 in both looks.
+      - name: Chat first visit end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/chat-first-visit.spec.ts --project=chromium-desktop
+
+      # The pictures that spec takes of the first visit and of a conversation.
+      - name: Upload the Chat first visit pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chat-first-visit-pictures
+          path: test-pictures/chat-first-visit/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Load link end-to-end test
         run: npx playwright test tests-e2e/specs/load-link.spec.ts --project=chromium-desktop
 

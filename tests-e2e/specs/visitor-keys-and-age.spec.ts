@@ -221,8 +221,10 @@ test('Settings, Terms, Privacy, the start path, footer and share help show the a
 
   await note.getByRole('button', { name: 'Close', exact: true }).click();
   await openTab(page, 'chat');
-  await expect(page.getByText('Start your own run to chat with its characters.', { exact: true })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Agent chat', exact: true })).toHaveCount(0);
+  // On a saved run Chat is the same screen as on any other, with nothing
+  // that says to start a run first; opening the tab asks nobody anything.
+  await expect(page.getByRole('region', { name: 'Talk with the people of this run', exact: true })).toBeVisible();
+  await expect(page.getByText('Start your own run to chat with its characters.', { exact: true })).toHaveCount(0);
   expect(chats).toEqual([]);
 });
 
@@ -262,7 +264,7 @@ function expectNoVisitorKey(requests: Request[]): void {
 }
 
 const againButton = (page: Page) => page.getByRole('button', { name: /Run again with seed/ });
-const chatRegion = (page: Page) => page.getByRole('region', { name: 'Agent chat' });
+const chatRegion = (page: Page) => page.getByRole('region', { name: 'Talk with the people of this run', exact: true });
 
 async function enterVisitorKey(page: Page): Promise<void> {
   await openTab(page, 'settings');
@@ -277,8 +279,8 @@ async function saveLastLaunch(page: Page): Promise<void> {
 
 async function typeChat(page: Page): Promise<void> {
   await openTab(page, 'chat');
-  await chatRegion(page).getByRole('button', { name: /Lena Ortiz/ }).first().click();
-  await chatRegion(page).getByRole('textbox', { name: 'Message Lena Ortiz' }).fill('How is the greenhouse?');
+  await chatRegion(page).getByRole('option', { name: /^Lena Ortiz,/ }).first().click();
+  await chatRegion(page).getByRole('textbox', { name: 'Message to Lena', exact: true }).fill('How is the greenhouse?');
 }
 
 test('network HTTP keeps the visitor key in Settings through Start, Run again and chat', async ({ page }) => {

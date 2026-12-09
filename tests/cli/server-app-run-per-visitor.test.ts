@@ -590,7 +590,7 @@ test("a run named by key reads for anyone; another visitor's key reaches neither
     const a = cookied();
     const chat = await a.post('/chat', { runKey: key, agentId: 'col-1', message: 'hello' });
     assert.equal(chat.status, 403);
-    assert.deepEqual(await chat.json(), { error: 'Not your run' });
+    assert.deepEqual(await chat.json(), { error: 'Not your run', code: 'not_your_run' });
     const clear = await a.post('/clear', { runKey: key });
     assert.equal(clear.status, 403);
     assert.deepEqual(await clear.json(), { error: 'Not your run' });

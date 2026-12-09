@@ -1,447 +1,773 @@
-// Migrated from inline `style={{}}` per the no-inline-styles convention.
-// Mood color, sentiment, valence, and HEXACO threshold colors flow in
-// via CSS custom properties set on the consuming element.
+// The Chat tab: the people of a colony at the left, the conversation at the
+// right. Design: docs/design/chat-redesign-2026-12-06 (FEATURES.md,
+// "Readability"; DECISIONS.md, "Build rules for the look").
+//
+// Type: Inter at 18 px for running text and names, 15 px for every other
+// word; JetBrains Mono for a turn's tag alone. The accent sets no word: it
+// is the chosen tab's underline, the chosen row's rule, the focus ring and
+// the map's tiles. Quiet words are --text-2 on the dark grounds and
+// --text-3 on the light, 8.41:1 and up. Surfaces are told apart by tone.
+
+$phone: 599.98px;
+$tablet: 600px;
+$desktop: 1100px;
+$wide: 1440px;
+
+@mixin focus-ring {
+  outline: var(--focus-ring-width) solid var(--amber);
+  outline-offset: var(--focus-ring-offset);
+}
 
 .layout {
+  --chat-quiet: var(--text-2);
+  --chat-edge: var(--edge-control);
+
   display: flex;
-  height: 100%;
-  gap: 1px;
-  background: var(--border);
-
-  // Phone / narrow portrait: stack sidebar above the chat area so the
-  // 240px sidebar doesn't squeeze the chat to ~150px of usable width
-  // (unreadable on iPhone 12 portrait). Sidebar caps at 45% viewport
-  // height so the message area + input row remain primary, with
-  // internal scroll for the agent list. Two filter dropdowns + the
-  // agent buttons all stay reachable via the bounded scroll surface.
-  @media (max-width: 600px) {
-    flex-direction: column;
-  }
-}
-
-.sidebar {
-  width: 240px;
-  background: var(--bg-panel);
-  overflow-y: auto;
-  padding: 12px;
-  flex-shrink: 0;
-
-  @media (max-width: 600px) {
-    width: 100%;
-    max-height: 45dvh;
-    // Lift the bottom edge with a hairline so the sidebar→chat
-    // transition reads as two surfaces rather than one block.
-    border-bottom: 1px solid var(--border);
-    padding: 10px 12px;
-  }
-}
-
-.sidebarHeading {
-  font-size: var(--font-lg);
-  color: var(--amber);
-  font-family: var(--mono);
-  margin: 0 0 6px 0;
-}
-
-.sidebarLead {
-  font-size: var(--font-2xs);
-  color: var(--text-3);
-  margin-bottom: 10px;
-  line-height: 1.5;
-}
-
-.actorFilter {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 12px;
-  padding: 8px 10px;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-
-  // Phone: stack the label above the select so the chevron stays
-  // tappable when two filters render back-to-back. The select stretches
-  // full-width which dovetails with the 16px font-size auto-zoom dodge.
-  @media (max-width: 480px) {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 4px;
-    padding: 8px;
-  }
-}
-
-.actorFilterLabel {
-  font-family: var(--mono);
-  font-size: var(--font-3xs);
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--amber);
-  white-space: nowrap;
-}
-
-.actorFilterSelect {
   flex: 1;
+  min-height: 0;
   min-width: 0;
-  font-family: var(--mono);
-  font-size: var(--font-xs);
-  padding: 4px 6px;
   background: var(--bg-deep);
   color: var(--text-1);
-  border: 1px solid var(--border);
-  border-radius: 4px;
+  font-family: var(--sans);
+  font-size: var(--font-read-body);
+  line-height: 1.55;
 
-  &:focus-visible {
-    outline: 2px solid var(--amber);
-    outline-offset: 1px;
-  }
-
-  // Phone: bump tap target to clear the WCAG 2.5.5 44px guideline and
-  // raise font size to 16px so iOS Safari doesn't auto-zoom the page
-  // when the user opens the dropdown.
-  @media (max-width: 480px) {
-    padding: 10px 8px;
-    font-size: 16px;
+  // A phone shows one screen at a time: the people, or the conversation.
+  @media (max-width: $phone) {
+    flex-direction: column;
+    overflow-y: auto;
   }
 }
 
-.agentBtn {
-  width: 100%;
-  text-align: left;
-  padding: 8px 10px;
-  border-radius: 6px;
-  cursor: pointer;
-  margin-bottom: 4px;
-  font-size: var(--font-sm);
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text-1);
-  display: block;
+:global(.light) .layout {
+  --chat-quiet: var(--text-3);
 }
 
-.agentBtn.selected {
-  border-color: var(--amber);
-  background: var(--bg-card);
+.people {
+  box-sizing: border-box;
+  inline-size: 300px;
+  flex-shrink: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px;
+  background: var(--bg-panel);
+  border-inline-end: var(--frame-rule-width) solid var(--chat-edge);
+  scrollbar-width: thin;
+
+  @media (min-width: $desktop) { inline-size: 320px; }
+  @media (min-width: $wide) { inline-size: 340px; }
+
+  @media (max-width: $phone) {
+    inline-size: 100%;
+    overflow: visible;
+    border-inline-end: 0;
+
+    .layout[data-view='conversation'] & { display: none; }
+  }
 }
 
-.agentName { font-weight: 700; }
-
-.agentMeta {
-  color: var(--text-3);
-  font-size: var(--font-2xs);
-}
-
-.agentMood {
-  font-size: var(--font-2xs);
-  font-weight: 700;
-  margin-top: 2px;
-  // --mood-color set inline from moodColors lookup.
-  color: var(--mood-color, var(--text-3));
-}
-
-.chatArea {
+.place {
+  display: flex;
   flex: 1;
+  flex-direction: column;
   min-width: 0;
   min-height: 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg-deep);
-}
 
-.chatNotice {
-  margin: 0;
-  padding: 8px 16px;
-  color: var(--text-2);
-  font-size: var(--font-xs);
-  line-height: 1.5;
-}
-
-.memoryBar {
-  padding: 6px 16px;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg-panel);
-  font-size: var(--font-2xs);
-}
-
-.memoryLabel {
-  font-weight: 700;
-  color: var(--text-3);
-  font-family: var(--mono);
-  letter-spacing: 0.5px;
-}
-
-.memoryBelief {
-  color: var(--text-2);
-  margin-right: 8px;
-}
-
-.memoryStance {
-  margin-right: 8px;
-  // --stance-color set inline based on value sign.
-  color: var(--stance-color, var(--text-3));
-}
-
-.hexacoStrip {
-  padding: 6px 16px;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg-panel);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  font-family: var(--mono);
-  font-size: var(--font-2xs);
-}
-
-.hexacoLabel {
-  font-weight: 700;
-  color: var(--text-3);
-  letter-spacing: 0.5px;
-}
-
-.hexacoTrait { color: var(--amber); }
-.hexacoBar { color: var(--text-2); }
-
-.healthSignal {
-  // --signal-color set inline based on threshold.
-  color: var(--signal-color, var(--text-3));
-}
-
-.messages {
-  flex: 1;
-  overflow-y: auto;
-  padding: 16px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-
-  @media (max-width: 480px) {
-    padding: 12px 12px;
-    gap: 8px;
+  @media (max-width: $phone) {
+    .layout[data-view='people'] & { display: none; }
   }
 }
 
-.emptyState {
-  color: var(--text-3);
-  text-align: center;
-  padding: 30px 20px;
-}
+// ---------------------------------------------------------------- words
 
-.emptyTitle {
-  font-size: var(--font-lg);
-  margin-bottom: 10px;
-}
-
-.emptyCopy {
-  font-size: var(--font-xs);
-  line-height: 1.6;
-  max-width: 400px;
-  margin: 0 auto;
-}
-
-.eventCtx {
-  padding: 8px 14px;
-  border-radius: 6px;
-  font-size: var(--font-2xs);
-  line-height: 1.5;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  margin-bottom: 4px;
-}
-
-.eventGroup { margin-bottom: 8px; }
-.eventGroupLast { margin-bottom: 0; }
-
-.eventGroupLabel {
-  font-weight: 700;
-  font-family: var(--mono);
-  font-size: var(--font-3xs);
-  letter-spacing: 0.08em;
-  margin-bottom: 4px;
-  // --group-color rust/amber/teal depending on group.
-  color: var(--group-color, var(--amber));
-}
-
-.eventRow {
-  display: flex;
-  gap: 6px;
-  margin-bottom: 2px;
-}
-
-.eventTurn {
-  font-family: var(--mono);
-  color: var(--text-3);
-  flex-shrink: 0;
-  min-width: 45px;
-}
-
-.eventTitle {
-  color: var(--text-1);
+// The dashboard sets its headings in the mono face; this screen's are Inter.
+.heading {
+  margin: 0;
+  font-family: var(--sans);
+  letter-spacing: normal;
+  font-size: 24px;
   font-weight: 600;
-}
-
-.eventCategory {
-  color: var(--text-3);
-  font-family: var(--mono);
-}
-
-.memoryItem {
-  color: var(--text-2);
-  padding-left: 6px;
-  // --valence-border set inline based on valence string.
-  border-left: 2px solid var(--valence-border, var(--border));
-  margin-bottom: 2px;
-}
-
-.memoryTime {
-  font-family: var(--mono);
-  color: var(--text-3);
-}
-
-.relationshipsRow {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.relationshipChip {
-  // --rel-color set inline based on sentiment sign.
-  color: var(--rel-color, var(--text-3));
-}
-
-.bubbleWrap {
-  max-width: 80%;
-}
-
-.bubbleWrap.fromUser {
-  align-self: flex-end;
-}
-
-.bubbleWrap.fromAgent {
-  align-self: flex-start;
-}
-
-.bubbleName {
-  font-size: var(--font-2xs);
-  color: var(--amber);
-  font-weight: 700;
-  margin-bottom: 4px;
-}
-
-.bubble {
-  padding: 10px 14px;
-  border-radius: 8px;
-  font-size: var(--font-md);
-  line-height: 1.6;
+  line-height: 1.25;
+  text-wrap: balance;
   color: var(--text-1);
-  box-shadow: var(--card-shadow);
-  background: var(--bg-card);
-  border: 1px solid var(--border);
 }
 
-.bubble.user {
-  background: rgba(232, 180, 74, 0.12);
-  border-color: var(--amber-dim);
+.body {
+  margin: 0;
+  font-size: var(--font-read-body);
+  line-height: 1.55;
+  color: var(--text-1);
 }
 
-.typingBubble {
-  padding: 10px 14px;
-  border-radius: 8px;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  color: var(--text-3);
+.name {
+  font-size: var(--font-read-body);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-1);
+}
+
+.quiet {
+  margin: 0;
+  font-size: var(--font-read);
+  line-height: 1.4;
+  color: var(--chat-quiet);
+}
+
+p.quiet { margin-block-start: 4px; }
+
+.count {
+  flex-shrink: 0;
+  font-size: var(--font-read);
+  line-height: 1.4;
+  color: var(--chat-quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.question {
+  font-size: var(--font-read);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-1);
+}
+
+.notice {
+  margin: 0;
+  max-inline-size: 36em;
+  font-size: var(--font-read);
+  line-height: 1.4;
+  color: var(--chat-quiet);
+}
+
+.exampleLine {
+  margin: 8px 0 0;
+  font-size: var(--font-read-body);
+  line-height: 1.55;
+  color: var(--text-1);
+}
+
+.link {
+  color: var(--text-1);
+  text-decoration: underline;
+  text-decoration-color: var(--chat-edge);
+  text-underline-offset: 3px;
+
+  &:hover { text-decoration-color: currentColor; }
+  &:focus-visible { @include focus-ring; }
+}
+
+// A text key is words: underlined on hover and focus, 44 px tall on a
+// phone, never a small outlined box.
+.textKey {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  box-shadow: var(--card-shadow);
-}
-
-.typingLabel {
-  font-size: var(--font-xs);
-  font-style: italic;
-}
-
-@keyframes chat-dot-bounce {
-  0%, 60%, 100% { opacity: 0.2; transform: translateY(0); }
-  30%           { opacity: 1;   transform: translateY(-2px); }
-}
-
-.dot {
-  display: inline-block;
-  font-weight: 800;
-  font-size: var(--font-lg);
-  line-height: 1;
-  color: var(--amber);
-  animation: chat-dot-bounce 1s ease-in-out infinite;
-  // --dot-delay set inline (0ms / 160ms / 320ms).
-  animation-delay: var(--dot-delay, 0ms);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dot {
-    animation: none;
-    opacity: 0.6;
-  }
-}
-
-.inputRow {
-  display: flex;
-  gap: 8px;
-  padding: 12px 16px;
-  background: var(--bg-panel);
-  border-top: 1px solid var(--border);
-
-  @media (max-width: 480px) {
-    padding: 8px 10px;
-    gap: 6px;
-    // Sticky-anchor on phone so the input row doesn't drift below the
-    // viewport when the keyboard opens. dvh accounts for mobile chrome.
-    position: sticky;
-    bottom: 0;
-    z-index: 4;
-  }
-}
-
-.inputField {
-  flex: 1;
-  background: var(--bg-card);
+  min-block-size: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--text-1);
-  border: 1px solid var(--border);
-  padding: 10px 14px;
-  border-radius: 6px;
-  font-size: var(--font-lg);
-  font-family: var(--sans);
-
-  &:disabled { opacity: 0.5; }
-
-  @media (max-width: 480px) {
-    // Match the dropdown rule: 16px font-size dodges iOS Safari's
-    // focus-zoom and 10px vertical padding keeps the WCAG 2.5.5 44px
-    // tap-target hit area without ballooning row height.
-    font-size: 16px;
-    padding: 10px 12px;
-  }
-}
-
-.sendBtn {
-  background: linear-gradient(135deg, var(--rust), #c44a1e);
-  color: white;
-  border: none;
-  padding: 10px 20px;
-  border-radius: 6px;
-  font-size: var(--font-md);
-  font-weight: 700;
+  font: inherit;
+  font-size: var(--font-read);
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: start;
   cursor: pointer;
 
-  &:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
+  &:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
+  &:focus-visible { @include focus-ring; text-decoration: underline; text-underline-offset: 3px; }
+  &:disabled { color: var(--chat-quiet); cursor: default; }
+
+  @media (max-width: $phone) { min-block-size: 44px; }
+}
+
+.warning {
+  flex-shrink: 0;
+  margin-inline-end: 8px;
+  color: var(--amber);
+  vertical-align: -4px;
+}
+
+.problem {
+  margin: 0;
+  font-size: var(--font-read-body);
+  line-height: 1.55;
+  color: var(--text-1);
+}
+
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 24px;
+  margin: 4px 0 0;
+  font-size: var(--font-read);
+
+  &:empty { display: none; }
+}
+
+.stateBlock {
+  margin-block-start: 16px;
+  max-inline-size: 36em;
+}
+
+.outlinedRows {
+  display: grid;
+  gap: 8px;
+  margin-block-start: 16px;
+}
+
+.outlinedRow {
+  box-sizing: border-box;
+  block-size: 56px;
+  border: var(--frame-rule-width) solid var(--chat-edge);
+  border-radius: var(--radius-md);
+  opacity: 0.5;
+}
+
+// ----------------------------------------------------------- the people
+
+.tabs {
+  display: flex;
+  margin-block-start: 16px;
+  border-block-end: var(--frame-rule-width) solid var(--chat-edge);
+}
+
+// Two lines a tab, the leader over the count, so two tabs stand in one row
+// from 320 px.
+.tab {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  justify-content: center;
+  min-inline-size: 0;
+  min-block-size: 56px;
+  padding: 4px 4px 6px;
+  border: 0;
+  border-block-end: var(--mark-underline) solid transparent;
+  margin-block-end: calc(-1 * var(--frame-rule-width));
+  background: none;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+
+  &[aria-selected='true'] { border-block-end-color: var(--amber); }
+  &:focus-visible { @include focus-ring; }
+  &:disabled { cursor: default; }
+}
+
+.tabName {
+  overflow: hidden;
+  font-size: var(--font-read-body);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--chat-quiet);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  .tab[aria-selected='true'] & { color: var(--text-1); }
+  .tab:hover:not(:disabled) & { color: var(--text-1); }
+}
+
+.tabCount {
+  font-size: var(--font-read);
+  line-height: 1.4;
+  color: var(--chat-quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.colonyPick {
+  display: grid;
+  gap: 4px;
+  margin-block-start: 16px;
+}
+
+.select,
+.find,
+.field {
+  box-sizing: border-box;
+  border: var(--frame-rule-width) solid var(--chat-edge);
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  color: var(--text-1);
+  font-family: var(--sans);
+  font-size: var(--font-read-body);
+  line-height: 1.4;
+
+  &::placeholder { color: var(--chat-quiet); opacity: 1; }
+  &:focus-visible { @include focus-ring; }
+}
+
+.select {
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding: 0 8px;
+}
+
+.find {
+  inline-size: 100%;
+  min-block-size: 44px;
+  margin-block-start: 16px;
+  padding: 0 12px;
+}
+
+.findStatus {
+  min-block-size: 0;
+  margin: 4px 0 0;
+  font-size: var(--font-read);
+  line-height: 1.4;
+  color: var(--chat-quiet);
+  font-variant-numeric: tabular-nums;
+
+  &:empty { margin: 0; }
+}
+
+// The colony drawn small: no frame round it at any width.
+.map {
+  block-size: 96px;
+  margin-block-start: 12px;
+  overflow: hidden;
+
+  &:focus-visible { @include focus-ring; }
+
+  svg { display: block; }
+
+  @media (max-width: $phone) { block-size: 72px; }
+}
+
+.mapTile {
+  fill: var(--map-colour, var(--amber));
+}
+
+.mapRing { cursor: pointer; }
+.mapHit { fill: transparent; }
+.mapHalo { fill: var(--bg-panel); }
+
+.mapMark {
+  fill: var(--bg-panel);
+  stroke: var(--chat-edge);
+  stroke-width: 1.5;
+}
+
+.mapRingQuiet { opacity: 0.35; }
+
+.mapRingFound .mapMark,
+.mapRing:hover .mapMark,
+.mapRingActive .mapMark {
+  stroke: var(--text-1);
+}
+
+// The chosen ring: the ink at twice the size inside a halo of the ground,
+// so it is never told by colour alone.
+.mapRingChosen .mapMark {
+  stroke: var(--text-1);
+  stroke-width: 2;
+}
+
+.mapRingActive .mapHalo {
+  stroke: var(--amber);
+  stroke-width: 2;
+}
+
+.mapName {
+  fill: var(--text-1);
+  stroke: var(--bg-panel);
+  stroke-width: 4;
+  paint-order: stroke;
+  font-family: var(--sans);
+  font-size: var(--font-read);
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.mapLine {
+  margin: 8px 0 0;
+  font-size: var(--font-read);
+  line-height: 1.4;
+  color: var(--chat-quiet);
+}
+
+.list {
+  margin-block-start: 8px;
+
+  &:focus-visible { outline: none; }
+  &:focus-visible .rowActive,
+  &:focus-visible:not(:has(.rowActive)) .rowChosen { @include focus-ring; }
+  &:focus-visible:not(:has(.rowActive)):not(:has(.rowChosen)) { @include focus-ring; }
+}
+
+.department { margin-block-start: 16px; }
+
+.departmentHead {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-block: 4px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-block-size: 56px;
+  padding: 6px 8px 6px 12px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+
+  &:hover { background: var(--bg-card); }
+}
+
+// The chosen row: the 4 px rule down its left edge, on a surface one tone up.
+.rowChosen {
+  background: var(--bg-card);
+  box-shadow: inset var(--mark-chosen-rule) 0 0 var(--amber);
+}
+
+.rowWords {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.died {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-read);
+  line-height: 1.4;
+  color: var(--chat-quiet);
+}
+
+.diedRing {
+  flex-shrink: 0;
+  color: var(--chat-edge);
+}
+
+.noMatch {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin-block-start: 16px;
+
+  .outlinedRow { inline-size: 100%; }
+}
+
+// ------------------------------------------------------ the first screen
+
+.first {
+  display: grid;
+  align-content: start;
+  gap: 32px;
+  min-height: 0;
+  padding: 24px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+
+  // On a phone the three people stand in the people column, between the
+  // map and the list, and the page is the one scroller.
+  @media (max-width: $phone) {
+    gap: 16px;
+    margin-block-start: 24px;
+    padding: 0;
+    overflow: visible;
   }
 
-  @media (max-width: 480px) {
-    padding: 10px 14px;
-    font-size: var(--font-sm);
-    min-width: 64px;
+  // From 1,100 px the run's turns stand at the left of the three people.
+  @media (min-width: $desktop) {
+    grid-template-columns: 240px minmax(0, 760px);
+    gap: 40px;
+  }
+
+  @media (min-width: $wide) {
+    grid-template-columns: 300px minmax(0, 760px);
   }
 }
+
+.firstAsk {
+  min-inline-size: 0;
+
+  .notice { margin-block-start: 8px; }
+
+  @media (min-width: $desktop) {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+
+.firstTurns {
+  min-inline-size: 0;
+
+  @media (min-width: $desktop) {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}
+
+.starters {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+// A starting row is words and a chevron.
+.starter {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  inline-size: 100%;
+  min-block-size: 64px;
+  padding: 12px 4px;
+  border: 0;
+  border-block-end: var(--frame-rule-width) solid var(--chat-edge);
+  background: none;
+  color: var(--text-1);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+
+  &:hover { background: var(--bg-card); }
+  &:focus-visible { @include focus-ring; }
+}
+
+.starterWords {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.chevron {
+  flex-shrink: 0;
+  color: var(--chat-edge);
+}
+
+.turnsHeading {
+  @media (max-width: $phone) { display: none; }
+}
+
+.turnsToggle {
+  @media (min-width: $tablet) { display: none; }
+}
+
+.turns {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+
+  @media (max-width: $phone) {
+    &[data-open='false'] { display: none; }
+  }
+}
+
+// One mark a turn, flat, on the spine's 1 px line.
+.turn {
+  position: relative;
+  display: grid;
+  padding: 0 0 20px 28px;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset-block: 14px -6px;
+    inset-inline-start: 5px;
+    inline-size: var(--frame-rule-width);
+    background: var(--chat-edge);
+  }
+
+  &:last-child { padding-block-end: 0; }
+  &:last-child::before { display: none; }
+}
+
+.turnMark {
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline-start: 0;
+  inline-size: 11px;
+  block-size: 11px;
+  border-radius: 50%;
+  background: var(--chat-edge);
+}
+
+.turnTag {
+  font-family: var(--mono);
+  font-size: var(--font-read);
+  line-height: 1.4;
+  color: var(--chat-quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.turnTitle {
+  font-size: var(--font-read-body);
+  line-height: 1.4;
+  color: var(--text-1);
+}
+
+// ----------------------------------------------------- the conversation
+
+.conversation {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.head {
+  padding: 16px 24px 12px;
+  border-block-end: var(--frame-rule-width) solid var(--chat-edge);
+
+  @media (max-width: $phone) { padding: 8px 16px 12px; }
+}
+
+.headRow {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-inline-size: 0;
+}
+
+.peopleKey {
+  flex-shrink: 0;
+
+  @media (min-width: $tablet) { display: none; }
+}
+
+.personName {
+  flex: 1;
+  min-inline-size: 0;
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--sans);
+  letter-spacing: normal;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scroller {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 24px;
+  scrollbar-width: thin;
+
+  @media (max-width: $phone) { padding: 16px; }
+}
+
+.log {
+  display: grid;
+  gap: 16px;
+  max-inline-size: 760px;
+  margin-block-start: 16px;
+
+  // A starting row pressed by a key moves focus here: the ring shows where it went.
+  &:focus-visible { @include focus-ring; }
+}
+
+// The question sits in a quiet box, told by tone, with no edge.
+.asked {
+  margin: 0;
+  max-inline-size: 36em;
+  padding: 12px 16px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-card);
+  color: var(--text-1);
+  font-size: var(--font-read-body);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+// The answer is what the screen is for: the ink at 18 px, with no box.
+.answer {
+  max-inline-size: 36em;
+}
+
+.answerName {
+  margin: 0 0 4px;
+  font-size: var(--font-read);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--chat-quiet);
+}
+
+.answerText {
+  margin: 0;
+  color: var(--text-1);
+  font-size: var(--font-read-body);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.answering {
+  margin: 0;
+  padding: 12px 16px;
+  border: var(--frame-rule-width) solid var(--chat-edge);
+  border-radius: var(--radius-lg);
+  color: var(--chat-quiet);
+  font-size: var(--font-read-body);
+  line-height: 1.55;
+}
+
+// The message field and Send share one row at every width.
+.fieldRow {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  padding: 12px 24px 0;
+  border-block-start: var(--frame-rule-width) solid var(--chat-edge);
+
+  @media (max-width: $phone) { padding: 12px 16px 0; }
+}
+
+.conversation > .problem { padding: 8px 24px; }
+
+.field {
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 48px;
+  max-block-size: 160px;
+  padding: 10px 12px;
+  resize: none;
+  field-sizing: content;
+}
+
+// The screen's one filled key.
+.send {
+  flex-shrink: 0;
+  min-inline-size: 72px;
+  min-block-size: 48px;
+  padding: 0 20px;
+  border: var(--frame-rule-width) solid var(--rust);
+  border-radius: var(--radius-lg);
+  background: var(--rust);
+  color: var(--text-contrast);
+  font-family: var(--sans);
+  font-size: var(--font-read);
+  font-weight: 600;
+  cursor: pointer;
+
+  &:focus-visible { @include focus-ring; }
+
+  &:disabled {
+    border-color: var(--chat-edge);
+    background: var(--bg-card);
+    color: var(--chat-quiet);
+    cursor: default;
+  }
+}
+
+.allowance {
+  padding: 0 24px;
+
+  @media (max-width: $phone) { padding: 0 16px; }
+}
+
+.conversation > .allowance { margin-block: 8px 12px; }
+.fieldRow:last-child { padding-block-end: 12px; }

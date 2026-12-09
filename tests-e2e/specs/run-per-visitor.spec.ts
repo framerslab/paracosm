@@ -174,14 +174,16 @@ test.describe('Run per visitor @runs', () => {
     }
   });
 
-  test("a person's chat opens with their greeting, as the leader they lived under", async ({ browser }) => {
+  test("a person's chat opens under their name, as the leader they lived under", async ({ browser }) => {
     const a = await visit(browser);
     try {
       await pressRun(a.page);
       await expectComplete(a.page);
       await openTab(a.page, 'chat');
-      await a.page.getByRole('button', { name: /Lena Ortiz/ }).first().click();
-      await expect(shown(a.page, 'I lived through this simulation').first()).toBeVisible();
+      const chat = a.page.getByRole('region', { name: 'Talk with the people of this run', exact: true });
+      await chat.getByRole('option', { name: /^Lena Ortiz,/ }).first().click();
+      await expect(chat.getByRole('heading', { name: 'Lena Ortiz', exact: true })).toBeVisible();
+      await expect(chat.getByText(/^Botanist, Agriculture · .+'s colony · Simulated person$/)).toBeVisible();
     } finally {
       await a.context.close();
     }
