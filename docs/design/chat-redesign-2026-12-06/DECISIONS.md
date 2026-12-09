@@ -405,3 +405,8 @@ Step 12 (the large run):
 - **The picker under an answer stands in the page's flow**, as the menu does; over the people and in a phone's head it stands over what follows its key.
 - **Two answers at a time, at every width**: side by side from 720 px of messages, one at a time below that (step 11). Three side by side on a wide screen is not built: a third asking takes the second's place beside the first, and every other colony's answer is in that colony's own conversation, one press away in the picker.
 - **All N turns draws the whole line of turns.** A run has at most 100 turns, a turn's row opens to its record at a height of its own, and a window of rows needs one height; 100 rows cost nothing to draw. The line scrolls inside the conversation's own column.
+
+Step 13 (the guides read whole against the finished screen):
+
+- **`docs/COOKBOOK.md` and `docs/HTTP_API.md` held what the screen and the route do**: every quoted sentence, figure and refusal code was read against `chatWords.ts`, `answerEvents.ts`, `TalkWithLink.tsx` and the route. The Cookbook gains the state a live run's first turn shows ("Turn 1 is running. This run's people answer here when it ends.").
+- **`docs/ARCHITECTURE.md` said the Chat tab opens once a run's first turn is done.** Chat always has people now: until that turn ends it offers the example run's. The section also gains where the rest of the conversation lives: the stream, the kept conversations and Clear, the address, the large run's picker and windows, and the named events.
