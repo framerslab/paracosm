@@ -22,7 +22,7 @@ import { handleSimulate, type SimulateDeps } from './routes/simulate.js';
 import { buildWrittenLeaderPrompt, PROMPT_MODE_HEADER, writtenLeaderCount } from './routes/leader-prompt.js';
 import { compileScenario as compileScenarioReal } from '../engine/compiler/index.js';
 import { marsScenario } from '../engine/scenarios/index.js';
-import { lunarScenario } from '../engine/scenarios/index.js';
+import { lunarScenario, BUILTIN_SCENARIO_SOURCES, SCENARIO_KNOWLEDGE_BUNDLES } from '../engine/scenarios/index.js';
 import type { ScenarioPackage } from '../engine/types.js';
 import { clipOrderText, MAX_ORDER_CHARS } from '../engine/presets/fill-instructions.js';
 import {
@@ -52,7 +52,13 @@ import {
   type PersistedCompiledMeta,
 } from '../cli/persisted-compiled-scenarios.js';
 import { IpRateLimiter, readLimitFromEnv, readClientIpHeader } from './rate-limiter.js';
-import { checkScenarioSource } from '../engine/schema/scenario-source.js';
+import {
+  checkScenarioSource,
+  recordScenarioSourceDigest,
+  scenarioSourceDigest,
+  scenarioSourceDigestOf,
+  SCENARIO_KNOWLEDGE_FILES,
+} from '../engine/schema/scenario-source.js';
 import {
   EXAMPLE_CHAT_RUN,
   chatHistoryPreamble,
@@ -601,6 +607,57 @@ function namesPlatformApiRoute(url: string | undefined): boolean {
   }
 }
 
+/** A JSON object, not an array. */
+function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * The scenario files in `dirs` by their ids, as each file reads: the
+ * source a person copies and edits. Knowledge files and files that do not
+ * parse or carry no id are left out; a later folder's file wins, as the
+ * catalog's does.
+ */
+function readScenarioFileSources(dirs: readonly string[]): Map<string, Record<string, unknown>> {
+  const sources = new Map<string, Record<string, unknown>>();
+  for (const dir of dirs) {
+    if (!existsSync(dir)) continue;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
+      if ((SCENARIO_KNOWLEDGE_FILES as readonly string[]).includes(entry.name)) continue;
+      try {
+        const parsed: unknown = JSON.parse(readFileSync(resolve(dir, entry.name), 'utf-8'));
+        if (isJsonObject(parsed) && typeof parsed.id === 'string' && parsed.id.length > 0) sources.set(parsed.id, parsed);
+      } catch {
+        // A file that does not read or parse is not a source.
+      }
+    }
+  }
+  return sources;
+}
+
+/** A prepared package less its hooks, as JSON reads it: the source of a scenario no file was kept for. */
+function packageLessHooks(scenario: ScenarioPackage): Record<string, unknown> {
+  const { hooks: _hooks, ...rest } = scenario as unknown as Record<string, unknown>;
+  return JSON.parse(JSON.stringify(rest)) as Record<string, unknown>;
+}
+
+/**
+ * The scenario a compile is given for a file that names its knowledge by
+ * `knowledgeRef`: the file with the knowledge bundle the reference names in
+ * its place, since the compiler reads `knowledge` alone. Any other file is
+ * given as it is.
+ */
+function withReferencedKnowledge(scenario: Record<string, unknown>): Record<string, unknown> {
+  const ref = scenario.knowledgeRef;
+  if (typeof ref !== 'string' || !Object.hasOwn(SCENARIO_KNOWLEDGE_BUNDLES, ref)) return scenario;
+  const { knowledgeRef: _ref, ...rest } = scenario;
+  return { ...rest, knowledge: structuredClone(SCENARIO_KNOWLEDGE_BUNDLES[ref]) };
+}
+
+/** The answer to a save or a Studio preparation from a request with no visitor cookie. */
+const NO_VISITOR_ERROR = 'no_visitor';
+
 /**
  * Answers 422 when `scenario` breaks the scenario source schema
  * (src/engine/schema/scenario-source.ts), the check Studio's creator runs in
@@ -1019,6 +1076,29 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   const privateCompiledIds = new Set<string>();
   const canReadCompiled = (id: string, req: IncomingMessage): boolean =>
     !privateCompiledIds.has(id) || compiledBriefOwners.get(id) === readVisitorId(req);
+  // A Studio preparation (POST /compile with `"studio": true`) opens for any
+  // visitor who names its id and is listed to its maker alone: the maker
+  // prepares it again under the same id, and no one else takes the id.
+  /** The visitor whose Studio preparation made each Studio-prepared scenario. */
+  const studioMakers = new Map<string, string>();
+  /** The source each scenario prepared through POST /compile was sent, and its digest. */
+  const preparedSources = new Map<string, { source: Record<string, unknown>; digest: string; preparedAt: number }>();
+  /** The Studio preparations compiling now, by id, and the visitor preparing each. */
+  const studioPreparing = new Map<string, string>();
+  /** Whether GET /scenarios lists the compiled entry `id` to this request's visitor. */
+  const listedTo = (id: string, req: IncomingMessage): boolean =>
+    canReadCompiled(id, req) && (!studioMakers.has(id) || studioMakers.get(id) === readVisitorId(req));
+  /** Answers 403 `no_visitor` when the request carries no visitor cookie; true when it answered. */
+  const refuseNoVisitor = (req: IncomingMessage, res: ServerResponse, route: string): boolean => {
+    if (readVisitorId(req) !== ANONYMOUS_VISITOR) return false;
+    console.warn(`[scenarios] ${route} refused: the request carries no visitor cookie`);
+    res.writeHead(403, { 'Content-Type': 'application/json', ...PER_VISITOR_HEADERS });
+    res.end(JSON.stringify({
+      error: NO_VISITOR_ERROR,
+      message: 'This browser sends no visitor cookie, so nothing can be saved or prepared for it. Download keeps your work.',
+    }));
+    return true;
+  };
   /**
    * The brief a compiled scenario came from, for this request: on the hosted
    * demo only the visitor whose compile installed it reads it (a caller with
@@ -1509,6 +1589,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     address: string;
     /** When it was last stored, read by its id or run. */
     usedAt: number;
+    /** When it was last stored: the edit time Studio's Your scenarios shows. */
+    savedAt: number;
   }
   const memoryScenarios = new Map<string, Map<string, MemoryScenario>>();
   let memoryScenarioCount = 0;
@@ -1603,9 +1685,18 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
    * (lookupScenario reads the catalog first), so a stored copy would be
    * hidden and would still count toward its visitor's and the store's caps.
    */
-  const enterCatalog = (id: string, entry: CustomScenarioEntry): void => {
+  const enterCatalog = (id: string, entry: CustomScenarioEntry, keepDraftOf?: string): void => {
     customScenarioCatalog.set(id, entry);
+    // A Studio preparation keeps its maker's own draft of the id beside it:
+    // the draft is what they edit next, the preparation what runs.
+    const kept = keepDraftOf !== undefined ? memoryScenarios.get(keepDraftOf)?.get(id) : undefined;
     dropFromEveryMemoryStore(id);
+    if (kept && keepDraftOf !== undefined) {
+      const own = memoryScenarios.get(keepDraftOf) ?? new Map<string, MemoryScenario>();
+      memoryScenarios.set(keepDraftOf, own);
+      own.set(id, kept);
+      memoryScenarioCount += 1;
+    }
   };
 
   /** The saved drafts that folder clean-up must keep. */
@@ -1613,13 +1704,18 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     customScenarioCatalog.get(id)?.source === 'compiled' || hydratingScenarioIds.has(id);
 
   /** Removes one compiled entry or waiting draft and retires its id. */
-  const evictCompiled = (id: string): void => {
+  const evictCompiled = (id: string): void => retireCompiled(id, `to keep it at ${COMPILED_SCENARIOS_CAP} compiled scenarios`);
+  /** Removes one compiled entry or waiting draft, retires its id and logs why. */
+  const retireCompiled = (id: string, why: string): void => {
     const entry = customScenarioCatalog.get(id);
     if (entry?.source === 'compiled') customScenarioCatalog.delete(id);
     hydratingScenarioIds.delete(id);
     compiledScenarioMeta.delete(id);
     compiledBriefOwners.delete(id);
-    const privateCompile = privateCompiledIds.delete(id);
+    // A Studio preparation is never persisted, as a private compile is not.
+    const studioPrepared = studioMakers.delete(id);
+    preparedSources.delete(id);
+    const privateCompile = privateCompiledIds.delete(id) || studioPrepared;
     groundingCitationsByScenarioId.delete(id);
     compiledEntryInfo.delete(id);
     if (!privateCompile) deletePersistedCompiledScenario(scenarioDir, id);
@@ -1628,7 +1724,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     retiredScenarioIds.delete(digest);
     retiredScenarioIds.set(digest, Date.now());
     if (entry?.source === 'compiled') endFinishedJobsOf(entry.scenario);
-    if (!privateCompile) console.log(`[scenarios] ${JSON.stringify(id)} left the catalog to keep it at ${COMPILED_SCENARIOS_CAP} compiled scenarios`);
+    if (!privateCompile) console.log(`[scenarios] ${JSON.stringify(id)} left the catalog ${why}`);
+    else if (studioPrepared) console.log(`[scenarios] a Studio preparation left the catalog ${why}`);
   };
 
   /** Makes room after a compile, preserving the new entry and every run's scenario. */
@@ -1684,6 +1781,85 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       if (holder !== visitorId && own.has(id)) return true;
     }
     return false;
+  };
+
+  /**
+   * Whether `id` is taken for a compile by `visitorId`: as
+   * {@link scenarioIdTaken} says, except that a Studio preparation's maker
+   * prepares it again under its own id, the earlier preparation answering
+   * until the new one is done.
+   */
+  const compileIdTaken = (visitorId: string, id: string, studio: boolean): boolean => {
+    if (studio && studioMakers.get(id) === visitorId && customScenarioCatalog.get(id)?.source === 'compiled') return false;
+    return scenarioIdTaken(visitorId, id);
+  };
+
+  // The files of the scenarios on disk, by id, read once at boot: a
+  // built-in's or a curated scenario's own file, which GET /scenario/source
+  // answers and a copy is made from. The two built-ins come from the
+  // engine's own copies of their files, so they answer on any server.
+  const scenarioFileSources = readScenarioFileSources(scenarioStoreDir !== scenarioDir ? [scenarioDir, scenarioStoreDir] : [scenarioDir]);
+  for (const [id, source] of Object.entries(BUILTIN_SCENARIO_SOURCES)) scenarioFileSources.set(id, source);
+
+  /**
+   * The source a catalog entry was made from, whoever asks: the file a
+   * POST /compile was sent, a built-in's or a disk scenario's own file, or
+   * for any other prepared scenario (a Write your own compile, a scenario
+   * restored at boot) the package less its hooks.
+   */
+  const catalogSource = (id: string, entry: CustomScenarioEntry): { kind: string; source: Record<string, unknown>; digest?: string } => {
+    const prepared = preparedSources.get(id);
+    if (prepared && entry.source === 'compiled') {
+      return { kind: studioMakers.has(id) ? 'studio' : 'compiled', source: prepared.source, digest: prepared.digest };
+    }
+    const file = scenarioFileSources.get(id);
+    if (file && (entry.source === 'builtin' || entry.source === 'disk')) return { kind: entry.source, source: file };
+    return { kind: entry.source, source: packageLessHooks(entry.scenario) };
+  };
+
+  /**
+   * The file GET /scenario/source answers for `id` to this request: the
+   * visitor's own saved draft, else the catalog entry's source, else a
+   * scenario file on disk that is in no catalog (T2D + GLP-1 Care). A
+   * scenario another visitor keeps to themselves answers `private`.
+   */
+  const scenarioSourceFor = (req: IncomingMessage, id: string):
+    | { kind: string; source: Record<string, unknown>; digest?: string }
+    | { private: true }
+    | { loading: true }
+    | null => {
+    const visitorId = readVisitorId(req);
+    if (visitorId !== ANONYMOUS_VISITOR) {
+      const draft = ownMemoryScenarios(req)?.get(id);
+      if (draft && isJsonObject(draft.scenario)) return { kind: 'draft', source: draft.scenario };
+    }
+    const entry = customScenarioCatalog.get(id);
+    if (entry) return canReadCompiled(id, req) ? catalogSource(id, entry) : { private: true };
+    if (hydratingScenarioIds.has(id)) return { loading: true };
+    const file = scenarioFileSources.get(id);
+    return file ? { kind: 'file', source: file } : null;
+  };
+
+  /**
+   * Records, for the scenario a run plays, the digest of the source it was
+   * made from, so the run's file names the version it played
+   * (`metadata.scenario.sourceDigest`). The digest is the one GET
+   * /scenario/source answers for a catalog entry. Best effort: a run never
+   * waits on a failure here.
+   */
+  const noteRunSourceDigest = async (scenario: ScenarioPackage): Promise<void> => {
+    if (scenarioSourceDigestOf(scenario)) return;
+    try {
+      // A catalog entry's source as GET /scenario/source answers it; a
+      // scenario a visitor stored is its own source, the JSON as stored.
+      const entry = customScenarioCatalog.get(scenario.id);
+      const answer = entry && entry.scenario === scenario
+        ? catalogSource(scenario.id, entry)
+        : { source: scenario as unknown as Record<string, unknown>, digest: undefined };
+      recordScenarioSourceDigest(scenario, answer.digest ?? await scenarioSourceDigest(answer.source));
+    } catch (err) {
+      console.warn('[scenarios] the source digest of a run\'s scenario was not recorded:', err);
+    }
   };
 
   // Boot-time restore of persisted compile-from-seed scenarios, in the
@@ -2881,6 +3057,118 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     // pick, else the server's default. The dashboard never sends ?id=; its
     // Run controls stay disabled until this answers 200, so a 503 while the
     // pick re-compiles after a restart makes the page wait and try again.
+    // GET /scenario/source?id= answers the file a scenario was made from,
+    // with its digest (scenarioSourceFor): the file Studio's creator opens a
+    // copy of, a Download saves, and Edit this scenario compares with a
+    // run's digest. GET /scenario?id= keeps answering Run's projection,
+    // which leaves out the world, the events, the effects and more.
+    if (req.method === 'GET' && (req.url === '/scenario/source' || req.url?.startsWith('/scenario/source?'))) {
+      const headers = { 'Content-Type': 'application/json', ...PER_VISITOR_HEADERS };
+      let id = '';
+      try {
+        id = new URL(req.url, 'http://localhost').searchParams.get('id') ?? '';
+      } catch {
+        id = '';
+      }
+      if (!id.trim()) {
+        res.writeHead(400, headers);
+        res.end(JSON.stringify({ error: 'id required' }));
+        return;
+      }
+      const found = scenarioSourceFor(req, id);
+      if (!found) {
+        res.writeHead(404, headers);
+        res.end(JSON.stringify({ error: `Unknown scenario: ${id}` }));
+        return;
+      }
+      if ('private' in found) {
+        res.writeHead(403, headers);
+        res.end(JSON.stringify({ error: 'private', message: 'The visitor who made this scenario keeps it to themselves.' }));
+        return;
+      }
+      if ('loading' in found) {
+        res.writeHead(503, { ...headers, 'Retry-After': '5' });
+        res.end(JSON.stringify({ error: `Scenario ${id} is still loading after a restart. Try again in a few seconds.` }));
+        return;
+      }
+      const digest = found.digest ?? await scenarioSourceDigest(found.source);
+      res.writeHead(200, headers);
+      res.end(JSON.stringify({ id, kind: found.kind, digest, source: found.source }));
+      return;
+    }
+
+    // GET /scenarios/mine lists this visitor's own scenarios: the drafts they
+    // saved (POST /scenario/store) and their Studio preparations, each once,
+    // newest edit first. A request with no visitor cookie owns none.
+    if (req.method === 'GET' && (req.url === '/scenarios/mine' || req.url?.startsWith('/scenarios/mine?'))) {
+      const visitorId = readVisitorId(req);
+      interface MineRow { id: string; name: string; draft: boolean; prepared: boolean; savedAt?: string; preparedAt?: string; editedAt: number }
+      const rows = new Map<string, MineRow>();
+      if (visitorId !== ANONYMOUS_VISITOR) {
+        for (const [id, held] of ownMemoryScenarios(req) ?? new Map<string, MemoryScenario>()) {
+          const labels = isJsonObject(held.scenario) && isJsonObject(held.scenario.labels) ? held.scenario.labels : {};
+          const name = typeof labels.name === 'string' && labels.name.length > 0 ? labels.name : id;
+          rows.set(id, { id, name, draft: true, prepared: false, savedAt: new Date(held.savedAt).toISOString(), editedAt: held.savedAt });
+        }
+        for (const [id, maker] of studioMakers) {
+          const entry = customScenarioCatalog.get(id);
+          if (maker !== visitorId || !entry) continue;
+          const preparedAt = preparedSources.get(id)?.preparedAt ?? compiledEntryInfo.get(id)?.enteredAt ?? 0;
+          const row = rows.get(id) ?? { id, name: entry.scenario.labels?.name || id, draft: false, prepared: false, editedAt: 0 };
+          rows.set(id, { ...row, prepared: true, preparedAt: new Date(preparedAt).toISOString(), editedAt: Math.max(row.editedAt, preparedAt) });
+        }
+      }
+      const scenarios = [...rows.values()]
+        .sort((a, b) => b.editedAt - a.editedAt)
+        .map(({ editedAt: _editedAt, ...row }) => row);
+      res.writeHead(200, { 'Content-Type': 'application/json', ...PER_VISITOR_HEADERS });
+      res.end(JSON.stringify({
+        visitor: visitorId !== ANONYMOUS_VISITOR,
+        limit: MEMORY_SCENARIOS_PER_VISITOR,
+        drafts: scenarios.filter(row => row.draft).length,
+        scenarios,
+      }));
+      return;
+    }
+
+    // DELETE /scenarios/mine?id= deletes this visitor's own saved draft and
+    // own Studio preparation of that id, retiring the id as an eviction does,
+    // and nothing another visitor keeps. Refused while that preparation is
+    // compiling or a run the server holds plays it.
+    if (req.method === 'DELETE' && (req.url === '/scenarios/mine' || req.url?.startsWith('/scenarios/mine?'))) {
+      const headers = { 'Content-Type': 'application/json', ...PER_VISITOR_HEADERS };
+      let id = '';
+      try {
+        id = new URL(req.url, 'http://localhost').searchParams.get('id') ?? '';
+      } catch {
+        id = '';
+      }
+      if (!id.trim()) {
+        res.writeHead(400, headers);
+        res.end(JSON.stringify({ error: 'id required' }));
+        return;
+      }
+      if (refuseNoVisitor(req, res, 'scenario delete')) return;
+      const visitorId = readVisitorId(req);
+      const ownsPreparation = studioMakers.get(id) === visitorId && customScenarioCatalog.get(id)?.source === 'compiled';
+      if (studioPreparing.get(id) === visitorId || (ownsPreparation && liveRuns.scenarioIdsInRuns().has(id))) {
+        res.writeHead(409, headers);
+        res.end(JSON.stringify({ error: 'in_use', message: 'This scenario is being prepared or a run is playing it. Delete it once that ends.' }));
+        return;
+      }
+      dropIdleMemoryScenarios();
+      const draft = dropMemoryScenario(visitorId, id);
+      if (ownsPreparation) retireCompiled(id, 'at its maker\'s delete');
+      if (!draft && !ownsPreparation) {
+        res.writeHead(404, headers);
+        res.end(JSON.stringify({ error: 'not_found', message: `You hold no scenario under the id ${id}.` }));
+        return;
+      }
+      res.writeHead(200, headers);
+      res.end(JSON.stringify({ deleted: id, draft, prepared: ownsPreparation }));
+      return;
+    }
+
     if ((req.url === '/scenario' || req.url?.startsWith('/scenario?')) && req.method === 'GET') {
       let namedId: string | undefined;
       if (req.url?.includes('?')) {
@@ -2971,7 +3259,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       };
       const entries: ScenarioListEntry[] = [];
       for (const [id, entry] of customScenarioCatalog) {
-        if (!canReadCompiled(id, req)) continue;
+        if (!listedTo(id, req)) continue;
         const sc = entry.scenario;
         const meta = compiledScenarioMeta.get(id);
         entries.push({
@@ -3253,10 +3541,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           res.end(JSON.stringify({ error: 'scenario with id required' }));
           return;
         }
-        const refuse = (status: number, error: string, log: string): void => {
+        // Each refusal of a limit carries its figure beside its sentence.
+        const refuse = (status: number, error: string, log: string, figures: Record<string, number> = {}): void => {
           console.warn(`[scenarios] scenario store refused: ${log}`);
           res.writeHead(status, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error }));
+          res.end(JSON.stringify({ error, ...figures }));
         };
         const switchable = isRunnableScenarioPackage(scenarioJson);
         let savedToDisk = false;
@@ -3290,6 +3579,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             compiledScenarioMeta.delete(scenarioJson.id);
             compiledBriefOwners.delete(scenarioJson.id);
             privateCompiledIds.delete(scenarioJson.id);
+            studioMakers.delete(scenarioJson.id);
+            preparedSources.delete(scenarioJson.id);
             compiledEntryInfo.delete(scenarioJson.id);
             if (!switchable) {
               if (customScenarioCatalog.get(scenarioJson.id)?.source === 'compiled') customScenarioCatalog.delete(scenarioJson.id);
@@ -3309,26 +3600,33 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             refuse(400, 'The scenario id must be a string.', 'an id that is not a string');
             return;
           }
-          if (customScenarioCatalog.has(id) || hydratingScenarioIds.has(id)) {
+          const visitorId = readVisitorId(req);
+          // A visitor saves a draft beside their own Studio preparation of
+          // the same id; every other id the catalog holds is refused.
+          const ownPreparation = visitorId !== ANONYMOUS_VISITOR && studioMakers.get(id) === visitorId;
+          if ((customScenarioCatalog.has(id) && !ownPreparation) || hydratingScenarioIds.has(id)) {
             refuse(409, `"${id}" is the id of a scenario every visitor sees. Give your copy an id of its own.`, 'an id the shared catalog holds');
             return;
           }
+          // A request with no visitor cookie is the one anonymous visitor every
+          // such request shares, so nothing is saved for it.
+          if (refuseNoVisitor(req, res, 'scenario store')) return;
           if (Buffer.byteLength(JSON.stringify(scenarioJson)) > MEMORY_SCENARIO_MAX_BYTES) {
-            refuse(413, `A scenario held in memory is at most ${MEMORY_SCENARIO_MAX_BYTES / 1024} KiB of JSON.`, 'over the size held in memory');
+            refuse(413, `A scenario held in memory is at most ${MEMORY_SCENARIO_MAX_BYTES / 1024} KiB of JSON.`, 'over the size held in memory', { limitBytes: MEMORY_SCENARIO_MAX_BYTES });
             return;
           }
           if (refuseScenarioSource(res, scenarioJson, 'scenario store')) return;
           // The counts below are of what is still held: a scenario past the idle time goes first.
           dropIdleMemoryScenarios();
-          const visitorId = readVisitorId(req);
           const own = memoryScenarios.get(visitorId) ?? new Map<string, MemoryScenario>();
           const held = own.get(id);
           if (held) {
             held.scenario = scenarioJson;
             held.usedAt = Date.now();
+            held.savedAt = held.usedAt;
           } else {
             if (own.size >= MEMORY_SCENARIOS_PER_VISITOR) {
-              refuse(507, `This server holds at most ${MEMORY_SCENARIOS_PER_VISITOR} scenarios in memory for one visitor. Store over one of yours.`, 'the visitor holds the most scenarios in memory');
+              refuse(507, `This server holds at most ${MEMORY_SCENARIOS_PER_VISITOR} scenarios in memory for one visitor. Store over one of yours.`, 'the visitor holds the most scenarios in memory', { limit: MEMORY_SCENARIOS_PER_VISITOR });
               return;
             }
             const address = IpRateLimiter.getIp(req, clientIpHeader);
@@ -3339,19 +3637,20 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
               }
             }
             if (atAddress >= MEMORY_SCENARIOS_PER_ADDRESS) {
-              refuse(507, `This server holds at most ${MEMORY_SCENARIOS_PER_ADDRESS} scenarios in memory for one address. Store over one of yours.`, 'the address holds the most scenarios in memory');
+              refuse(507, `This server holds at most ${MEMORY_SCENARIOS_PER_ADDRESS} scenarios in memory for one address. Store over one of yours.`, 'the address holds the most scenarios in memory', { limit: MEMORY_SCENARIOS_PER_ADDRESS });
               return;
             }
             if (memoryScenarioCount >= MEMORY_SCENARIOS_CAP) {
               const idle = memoryScenarioIdleMs >= 3_600_000
                 ? `${Math.round(memoryScenarioIdleMs / 3_600_000)} hours`
                 : `${Math.round(memoryScenarioIdleMs / 1000)} seconds`;
-              refuse(507, `This server holds at most ${MEMORY_SCENARIOS_CAP} scenarios in memory, every visitor's together, and it is full. It drops a stored scenario that goes unused for ${idle}, so try again later.`, 'the memory store is full');
+              refuse(507, `This server holds at most ${MEMORY_SCENARIOS_CAP} scenarios in memory, every visitor's together, and it is full. It drops a stored scenario that goes unused for ${idle}, so try again later.`, 'the memory store is full', { limit: MEMORY_SCENARIOS_CAP, idleMs: memoryScenarioIdleMs });
               return;
             }
             memoryScenarios.set(visitorId, own);
             memoryScenarioCount += 1;
-            own.set(id, { scenario: scenarioJson, address, usedAt: Date.now() });
+            const now = Date.now();
+            own.set(id, { scenario: scenarioJson, address, usedAt: now, savedAt: now });
           }
         }
 
@@ -3721,7 +4020,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     if (req.url === '/compile' && req.method === 'POST') {
       try {
         const body = JSON.parse(await readBody(req, maxRequestBodyBytes));
-        const { scenario: scenarioJson, provider: requestedProvider, model: requestedModel, seedText, seedUrl, webSearch, maxSearches, apiKey, anthropicKey } = body;
+        const { scenario: scenarioJson, provider: requestedProvider, model: requestedModel, seedText, seedUrl, webSearch, maxSearches, apiKey, anthropicKey, studio } = body;
+        // `"studio": true` makes a Studio preparation: its maker is recorded,
+        // it is listed to them alone and opened by anyone who names its id,
+        // and its maker prepares it again under the same id.
+        const studioPreparation = studio === true;
         if (refuseUnencryptedKeys(req, res, clientIpHeader !== null, { apiKey, anthropicKey })) return;
         if (!scenarioJson || typeof scenarioJson !== 'object') {
           res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -3765,8 +4068,15 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // for anyone else (scenarioIdTaken). Refused here, before the stream
         // opens, the compiler runs or the day's compile count moves.
         const compileVisitor = readVisitorId(req);
+        if (studioPreparation && refuseNoVisitor(req, res, 'Studio preparation')) return;
         const sourceId: unknown = (scenarioJson as { id?: unknown }).id;
-        if (typeof sourceId === 'string' && scenarioIdTaken(compileVisitor, sourceId)) {
+        if (studioPreparation && typeof sourceId === 'string' && studioPreparing.has(sourceId)) {
+          console.warn('[scenarios] Studio preparation refused: the same id is being prepared');
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: `"${sourceId}" is being prepared already. Wait for that preparation to end.` }));
+          return;
+        }
+        if (typeof sourceId === 'string' && compileIdTaken(compileVisitor, sourceId, studioPreparation)) {
           console.warn('[scenarios] compile refused: its id is taken');
           res.writeHead(409, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: scenarioIdTakenMessage(sourceId) }));
@@ -3889,7 +4199,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           snapshot: () => baseCompileTelemetry.snapshot(),
         };
 
-        const compiled = await runCompileScenario(scenarioJson, {
+        // A file that names its knowledge by `knowledgeRef` is compiled with
+        // that bundle in its place; the file as sent is what GET
+        // /scenario/source answers.
+        const compileInput = withReferencedKnowledge(scenarioJson as Record<string, unknown>);
+        if (studioPreparation && typeof sourceId === 'string') studioPreparing.set(sourceId, compileVisitor);
+        const compiled = await runCompileScenario(compileInput, {
           provider,
           model,
           cache: true,
@@ -3904,27 +4219,41 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           onProgress(hookName: string, status: string) {
             res.write(`event: progress\ndata: ${JSON.stringify({ hook: hookName, status })}\n\n`);
           },
+        }).finally(() => {
+          if (studioPreparation && typeof sourceId === 'string' && studioPreparing.get(sourceId) === compileVisitor) studioPreparing.delete(sourceId);
         });
 
         // Checked again under the compiled id: the compile took a while, and
         // another compile or a store may have taken the id since.
-        if (scenarioIdTaken(compileVisitor, compiled.id)) {
+        if (compileIdTaken(compileVisitor, compiled.id, studioPreparation)) {
           console.warn('[scenarios] compile not kept: its id was taken while it ran');
           res.write(`event: error\ndata: ${JSON.stringify({ error: scenarioIdTakenMessage(compiled.id) })}\n\n`);
           res.end();
           return;
         }
 
+        // The digest of the file as sent, read before the package enters the
+        // catalog so nothing awaits between its entry and its marks.
+        const preparedDigest = await scenarioSourceDigest(scenarioJson);
+
         // Into the catalog only, where it leaves its visitor's memory store
-        // if they had stored it. The response is a stream whose headers went
-        // out before the compile, so it cannot carry a cookie; the editor
-        // that compiled it posts /scenario/switch with the id from
-        // `complete`, which makes it that visitor's pick.
-        enterCatalog(compiled.id, { scenario: compiled, source: 'compiled' });
+        // if they had stored it (a Studio preparation keeps its maker's own
+        // draft). The response is a stream whose headers went out before the
+        // compile, so it cannot carry a cookie; the editor that compiled it
+        // posts /scenario/switch with the id from `complete`, which makes it
+        // that visitor's pick.
+        enterCatalog(compiled.id, { scenario: compiled, source: 'compiled' }, studioPreparation ? compileVisitor : undefined);
         compiledEntryInfo.set(compiled.id, {
           enteredAt: Date.now(),
           address: serverMode === 'hosted_demo' ? IpRateLimiter.getIp(req, clientIpHeader) : null,
         });
+        // The file as sent, its digest and, for a Studio preparation, its
+        // maker: GET /scenario/source answers the file, a run of the package
+        // records the digest, and GET /scenarios lists it to its maker alone.
+        preparedSources.set(compiled.id, { source: scenarioJson as Record<string, unknown>, digest: preparedDigest, preparedAt: Date.now() });
+        recordScenarioSourceDigest(compiled, preparedDigest);
+        if (studioPreparation) studioMakers.set(compiled.id, compileVisitor);
+        else studioMakers.delete(compiled.id);
         makeRoomAfter(compiled.id);
 
         // Snapshot compile telemetry into the ring buffer so /retry-stats
@@ -4729,6 +5058,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       const metaDeleted = compiledScenarioMeta.delete(id);
       compiledEntryInfo.delete(id);
       compiledBriefOwners.delete(id);
+      studioMakers.delete(id);
+      preparedSources.delete(id);
       groundingCitationsByScenarioId.delete(id);
       const memoryDeleted = dropFromMemory();
       if (!privateCompile) console.log(`[scenarios] admin deleted ${id} (file=${fileDeleted} catalog=${catalogDeleted} meta=${metaDeleted} memory=${memoryDeleted})`);
@@ -5998,7 +6329,13 @@ if (bar) mountSiteHeader(bar);
           ));
           return;
         }
-        if (cookie) headers['Set-Cookie'] = cookie;
+        if (cookie) {
+          // The id rides in the address beside the cookie, so the Run tab can
+          // say which scenario the link named in a browser that keeps no cookie.
+          asked.searchParams.set('pick', named);
+          headers.Location = `/sim${asked.search}`;
+          headers['Set-Cookie'] = cookie;
+        }
         res.writeHead(302, headers);
         res.end();
         return;
@@ -6134,6 +6471,8 @@ if (bar) mountSiteHeader(bar);
           // hooks + content. Fork path (Spec 2B) dispatches to
           // runForkSimulation instead of the pair runner when the
           // config carries a forkFrom reference.
+          // The run's file names the version of the scenario it played.
+          await noteRunSourceDigest(runScenario);
           if (config.forkFrom) {
             await startFork(config, runBroadcast, signal, runScenario, hooks?.onArtifact, { outputDir: runsDir, searchEnv: hooks?.searchEnv });
           } else if (config.actors.length >= 3) {

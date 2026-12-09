@@ -53,6 +53,8 @@ export interface BuildArtifactInputs {
   provenance: RunProvenance;
   scenarioId: string;
   scenarioName: string;
+  /** The digest of the scenario source the run played, when one was recorded (`scenarioSourceDigestOf`). */
+  scenarioSourceDigest?: string;
   seed?: number;
   mode: SimulationMode;
   startedAt: string;
@@ -246,7 +248,11 @@ export function buildRunArtifact(inputs: BuildArtifactInputs): RunArtifact {
   const artifact: RunArtifact = {
     metadata: {
       runId: inputs.runId,
-      scenario: { id: inputs.scenarioId, name: inputs.scenarioName },
+      scenario: {
+        id: inputs.scenarioId,
+        name: inputs.scenarioName,
+        ...(inputs.scenarioSourceDigest ? { sourceDigest: inputs.scenarioSourceDigest } : {}),
+      },
       seed: inputs.seed,
       mode: inputs.mode,
       startedAt: inputs.startedAt,

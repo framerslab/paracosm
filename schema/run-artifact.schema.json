@@ -22,6 +22,9 @@
             },
             "version": {
               "type": "string"
+            },
+            "sourceDigest": {
+              "type": "string"
             }
           },
           "required": [

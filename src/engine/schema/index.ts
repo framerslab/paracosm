@@ -65,6 +65,8 @@ export {
   checkScenarioSource,
   scenarioSourceTies,
   scenarioSourceDigest,
+  scenarioSourceDigestOf,
+  recordScenarioSourceDigest,
   canonicalScenarioJson,
   SCENARIO_KNOWLEDGE_FILES,
   SCENARIO_SOURCE_LIMITS,

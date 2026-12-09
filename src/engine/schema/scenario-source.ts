@@ -479,3 +479,22 @@ export async function scenarioSourceDigest(source: unknown): Promise<string> {
   const hash = new Uint8Array(await subtle.digest('SHA-256', bytes));
   return `sha256:${Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('')}`;
 }
+
+/**
+ * The digest of the source each scenario this process holds was made
+ * from, by the scenario object: the server records it when it prepares or
+ * starts a run of a scenario, and the run's file names it
+ * (`metadata.scenario.sourceDigest`). Nothing here is serialised with the
+ * scenario.
+ */
+const digestsByScenario = new WeakMap<object, string>();
+
+/** Records the digest of the source `scenario` was made from. */
+export function recordScenarioSourceDigest(scenario: object, digest: string): void {
+  digestsByScenario.set(scenario, digest);
+}
+
+/** The digest recorded for `scenario`, or undefined when none was. */
+export function scenarioSourceDigestOf(scenario: object): string | undefined {
+  return digestsByScenario.get(scenario);
+}

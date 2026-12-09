@@ -227,7 +227,8 @@ test('GET /sim/scenario/<id> picks that scenario for the visitor and redirects t
   try {
     const picked = await fetch(`${base}/sim/scenario/lunar-outpost`, { redirect: 'manual' });
     assert.equal(picked.status, 302);
-    assert.equal(picked.headers.get('location'), '/sim?tab=quickstart');
+    // The id rides in the address beside the cookie it sets.
+    assert.equal(picked.headers.get('location'), '/sim?tab=quickstart&pick=lunar-outpost');
     const cookie = picked.headers.get('set-cookie') ?? '';
     assert.match(cookie, /^paracosm_scenario=lunar-outpost;/, 'the visitor\'s pick must be the named scenario');
     const scenario = await (await fetch(`${base}/scenario`, { headers: { cookie: cookie.split(';')[0] } })).json() as { id?: string };
@@ -235,7 +236,7 @@ test('GET /sim/scenario/<id> picks that scenario for the visitor and redirects t
 
     // The rest of the query stays.
     const kept = await fetch(`${base}/sim/scenario/lunar-outpost?size=2`, { redirect: 'manual' });
-    assert.equal(kept.headers.get('location'), '/sim?size=2&tab=quickstart');
+    assert.equal(kept.headers.get('location'), '/sim?size=2&tab=quickstart&pick=lunar-outpost');
 
     // An id no scenario has leaves the pick alone.
     const unknown = await fetch(`${base}/sim/scenario/no-such-scenario`, { redirect: 'manual' });
@@ -486,11 +487,9 @@ test('POST /scenario/store makes a custom scenario switchable through the live c
   const port = typeof address === 'object' && address ? address.port : 0;
 
   try {
-    const stored = await fetch(`http://127.0.0.1:${port}/scenario/store`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ scenario: customScenario, saveToDisk: false }),
-    });
+    // A store is kept for the visitor its cookie names.
+    const author = visitor(`http://127.0.0.1:${port}`, { paracosm_visitor: crypto.randomUUID() });
+    const stored = await author.post('/scenario/store', { scenario: customScenario, saveToDisk: false });
     assert.equal(stored.status, 200);
     assert.deepEqual(await stored.json(), {
       stored: true,
@@ -500,12 +499,10 @@ test('POST /scenario/store makes a custom scenario switchable through the live c
       switchable: true,
     });
 
-    const catalog = await fetch(`http://127.0.0.1:${port}/scenarios`);
-    const catalogJson = await catalog.json();
+    const catalogJson = await author.json<{ scenarios: Array<{ id: string }> }>('/scenarios');
     assert.ok(catalogJson.scenarios.some((scenario: any) => scenario.id === customScenario.id));
 
     // The switch makes it this visitor's pick, carried by its cookie.
-    const author = visitor(`http://127.0.0.1:${port}`);
     const switched = await author.post('/scenario/switch', { id: customScenario.id });
     assert.equal(switched.status, 200);
     assert.deepEqual(await switched.json(), {
@@ -533,11 +530,8 @@ test('POST /scenario/store keeps non-runnable draft JSON out of the switchable c
   const port = typeof address === 'object' && address ? address.port : 0;
 
   try {
-    const stored = await fetch(`http://127.0.0.1:${port}/scenario/store`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ scenario: draftScenario, saveToDisk: false }),
-    });
+    const author = visitor(`http://127.0.0.1:${port}`, { paracosm_visitor: crypto.randomUUID() });
+    const stored = await author.post('/scenario/store', { scenario: draftScenario, saveToDisk: false });
     assert.equal(stored.status, 200);
     assert.deepEqual(await stored.json(), {
       stored: true,
@@ -547,15 +541,10 @@ test('POST /scenario/store keeps non-runnable draft JSON out of the switchable c
       switchable: false,
     });
 
-    const catalog = await fetch(`http://127.0.0.1:${port}/scenarios`);
-    const catalogJson = await catalog.json();
+    const catalogJson = await author.json<{ scenarios: Array<{ id: string }> }>('/scenarios');
     assert.equal(catalogJson.scenarios.some((scenario: any) => scenario.id === draftScenario.id), false);
 
-    const switched = await fetch(`http://127.0.0.1:${port}/scenario/switch`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: draftScenario.id }),
-    });
+    const switched = await author.post('/scenario/switch', { id: draftScenario.id });
     assert.equal(switched.status, 400);
     assert.match((await switched.json()).error, /stored but not runnable/i);
   } finally {

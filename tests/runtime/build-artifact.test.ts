@@ -257,3 +257,13 @@ test('buildRunArtifact: finalState.politics/statuses/environment undefined when 
   assert.equal(artifact.finalState!.statuses, undefined);
   assert.equal(artifact.finalState!.environment, undefined);
 });
+
+test('buildRunArtifact names the digest of the scenario source the run played, when one was recorded', () => {
+  const digest = `sha256:${'ab'.repeat(32)}`;
+  const recorded = buildRunArtifact({ ...baseInputs, mode: 'turn-loop', scenarioSourceDigest: digest });
+  assert.equal(recorded.metadata.scenario.sourceDigest, digest);
+  assert.equal(RunArtifactSchema.safeParse(recorded).success, true);
+
+  const none = buildRunArtifact({ ...baseInputs, mode: 'turn-loop' });
+  assert.equal(Object.hasOwn(none.metadata.scenario, 'sourceDigest'), false, 'a run with no recorded source names none');
+});

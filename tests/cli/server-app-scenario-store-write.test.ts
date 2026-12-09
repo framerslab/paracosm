@@ -174,11 +174,14 @@ test('a disk write on a server with ADMIN_WRITE off is refused, the token notwit
 test('an in-memory store needs no credential and writes no file', async () => {
   await withSandbox(ADMIN_ENV, async ({ root, api }) => {
     const before = filesUnder(root);
-    const res = await store(api.base, { scenario: oceanStation, saveToDisk: false });
+    // The store is kept for the visitor its cookie names, and listed to them.
+    const cookie = `paracosm_visitor=${crypto.randomUUID()}`;
+    const res = await store(api.base, { scenario: oceanStation, saveToDisk: false }, { Cookie: cookie });
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), { stored: true, id: oceanStation.id, savedToDisk: false, adminWrite: true, switchable: true });
     assert.deepEqual(filesUnder(root), before, 'no file was written');
-    assert.ok((await catalogIds(api.base)).includes(oceanStation.id));
+    const listed = await (await fetch(`${api.base}/scenarios`, { headers: { Cookie: cookie } })).json() as { scenarios: Array<{ id: string }> };
+    assert.ok(listed.scenarios.some(row => row.id === oceanStation.id));
   });
 });
 
