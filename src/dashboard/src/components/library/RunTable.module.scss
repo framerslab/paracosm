@@ -155,6 +155,10 @@
     white-space: nowrap;
   }
 
+  // The header is not drawn, so its sort keys take no Tab stop: Sort by is
+  // in the control row beside an open run, and in the Filters sheet on a phone.
+  .table thead .sortKey { visibility: hidden; }
+
   .table,
   .table tbody {
     display: block;

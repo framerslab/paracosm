@@ -78,6 +78,23 @@
   flex: 0 0 auto;
 }
 
+// The scenario key gives way first: a long name ends in "…", and its whole name is its title.
+.anchorShrinks {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 18rem;
+
+  .key { max-width: 100%; }
+}
+
+.keyWords {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .key,
 .filters {
   min-height: 44px;
@@ -114,12 +131,11 @@
 
 .caret { color: var(--forge-quiet); }
 
-// A popover under its key, 320 px wide, filling its width and scrolling only downward.
+// A popover under its key, 320 px wide, filling its width and scrolling only
+// downward; ControlRow.tsx places it over the page from its key.
 .popover {
-  position: absolute;
-  z-index: 20;
-  top: calc(100% + 4px);
-  left: 0;
+  position: fixed;
+  z-index: 30;
   width: 320px;
   max-height: min(70vh, 32rem);
   overflow-y: auto;

@@ -92,7 +92,11 @@ export function rangeInstants(range: DateRange, now = new Date()): { createdFrom
     case '7d': return { createdFrom: startOfDay(day, -6).toISOString(), createdBefore: before };
     case '30d': return { createdFrom: startOfDay(day, -29).toISOString(), createdBefore: before };
     case '90d': return { createdFrom: startOfDay(day, -89).toISOString(), createdBefore: before };
-    case '12m': return { createdFrom: new Date(day.y - 1, day.m - 1, day.d + 1).toISOString(), createdBefore: before };
+    // The day after this day a year ago: from 29 February, the day after 28 February of a year that has none.
+    case '12m': {
+      const lastYearDay = Math.min(day.d, new Date(day.y - 1, day.m, 0).getDate());
+      return { createdFrom: new Date(day.y - 1, day.m - 1, lastYearDay + 1).toISOString(), createdBefore: before };
+    }
     case 'year': return { createdFrom: new Date(day.y, 0, 1).toISOString(), createdBefore: before };
     default: return {};
   }

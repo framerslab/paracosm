@@ -145,7 +145,9 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   const phone = useMediaQuery('(max-width: 599px)');
   const range: DateRange = filters.range ?? { kind: 'preset', preset: 'all' };
   const sort: { by: RunSortKey; order: RunSortOrder } = { by: filters.sortBy ?? 'date', order: filters.sortOrder ?? 'desc' };
-  const instants = React.useMemo(() => rangeInstants(range), [JSON.stringify(range)]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The bounds follow the range and the local day, so a preset read after midnight is the new day's everywhere.
+  const day = new Date().toDateString();
+  const instants = React.useMemo(() => rangeInstants(range), [JSON.stringify(range), day]); // eslint-disable-line react-hooks/exhaustive-deps
   const filtersActive = Boolean(filters.q || filters.mode || filters.scenarioId || filters.actorConfigHash || rangeActive(range));
 
   // The runs this browser keeps: those the server holds too are rows of the
@@ -174,7 +176,7 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     if (instants.createdBefore && !(row.createdAt < Date.parse(instants.createdBefore))) return false;
     if (!filters.scenarioId) return true;
     return row.scenario.toLowerCase() === scenarioName(filters.scenarioId, names).toLowerCase();
-  }).sort((a, b) => compareRows(a, b, sort.by) * (sort.order === 'asc' ? 1 : -1)), [filters, names, instants, examplesChosen, sort.by, sort.order]);
+  }).sort((a, b) => compareRows(a, b, sort.by, sort.order)), [filters, names, instants, examplesChosen, sort.by, sort.order]);
   const page = pageOf(filters);
   const headBrowser = page === 1 ? filterHead(browserRows) : [];
   const headSaved = page === 1 ? filterHead(savedRows) : [];
@@ -236,6 +238,12 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     else url.searchParams.delete('runId');
     window.history.replaceState({}, '', url.toString());
   }, [selectedKey]);
+  // The back key restores the open run the address names, as it restores the list.
+  React.useEffect(() => {
+    const onPop = () => setSelectedKey(new URLSearchParams(window.location.search).get('runId'));
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
 
   React.useEffect(() => {
     const url = new URL(window.location.href);
@@ -244,11 +252,32 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     window.history.replaceState({}, '', url.toString());
   }, [compareBundleId]);
 
-  // Every scenario the visitor has run, from the server, with its count of runs.
-  const scenarios = React.useMemo(() => counts.map(item => ({ id: item.scenarioId, name: scenarioName(item.scenarioId, names), runs: item.runs })), [counts, names]);
+  // Every scenario the visitor has run, from the server, with its count of
+  // runs; while the server's count has not come (or did not), the scenarios
+  // of the rows the list holds. The scenarios of runs only the browser or
+  // the saved replays hold are added with their own counts.
+  const scenarios = React.useMemo(() => {
+    const byId = new Map<string, number>();
+    if (counts) for (const item of counts) byId.set(item.scenarioId, item.runs);
+    else for (const run of groups.answer?.runs ?? []) byId.set(run.scenarioId, (byId.get(run.scenarioId) ?? 0) + 1);
+    const extra = new Map<string, number>();
+    for (const row of [...browserRows, ...savedRows]) {
+      if (row.scenarioId && !byId.has(row.scenarioId)) extra.set(row.scenarioId, (extra.get(row.scenarioId) ?? 0) + 1);
+    }
+    return [...byId.entries(), ...extra.entries()].map(([id, runs]) => ({ id, name: scenarioName(id, names), runs }));
+  }, [counts, groups.answer, browserRows, savedRows, names]);
   // A change of the list's order, range, search, scenario or page starts again from page 1, except the page itself.
   const change = React.useCallback((next: Partial<RunsListFilters>) => setFilters({ ...filters, ...next, offset: 0 }), [filters, setFilters]);
   const [sortSaid, setSortSaid] = React.useState('');
+  // A page past the last (an old link, or runs deleted since): the list goes
+  // to the last page, in place in the address, and says so while it is there.
+  const [pastLast, setPastLast] = React.useState<{ page: number; words: string } | null>(null);
+  React.useEffect(() => {
+    const count = groups.answer?.pageCount;
+    if (!count || gallery || examplesChosen || groups.loading || page <= count) return;
+    setPastLast({ page: count, words: `There are ${count.toLocaleString()} ${count === 1 ? 'page' : 'pages'}. Showing page ${count.toLocaleString()}.` });
+    setFilters({ ...filters, offset: (count - 1) * PAGE_SIZE }, { replace: true });
+  }, [groups.answer, groups.loading, page]); // eslint-disable-line react-hooks/exhaustive-deps
   const onSort = React.useCallback((by: RunSortKey) => {
     const order: RunSortOrder = sort.by === by && sort.order === 'desc' ? 'asc' : 'desc';
     change({ sortBy: by, sortOrder: order });
@@ -290,6 +319,12 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   // its key or by one of its leader records (an old link), read from the
   // server once the list has answered without it.
   const exampleRows = React.useMemo(() => (examples.examples ?? []).map(example => exampleRow(example, names)), [examples.examples, names]);
+  // "Example runs" chosen: the examples follow the search, the range and the order, in the browser.
+  const shownExamples = React.useMemo(() => exampleRows.filter(row => {
+    if (!rowMatches(row, filters.q)) return false;
+    if (instants.createdFrom && !(row.createdAt >= Date.parse(instants.createdFrom))) return false;
+    return !(instants.createdBefore && !(row.createdAt < Date.parse(instants.createdBefore)));
+  }).sort((a, b) => compareRows(a, b, sort.by, sort.order)), [exampleRows, filters.q, instants, sort.by, sort.order]);
   const knownRows = [...browserRows, ...savedRows, ...ownRows, ...exampleRows];
   const opens = (row: LibraryRow | null, key: string) => row !== null && (row.key === key || row.runIds?.includes(key) === true);
   const listed = selectedKey === null ? null : knownRows.find(row => opens(row, selectedKey)) ?? null;
@@ -351,7 +386,8 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
         {/* h2: the page's h1 is the sr-only "Paracosm — Library" heading App.tsx renders for the tab. */}
         <h2 className={styles.title}>Library</h2>
         {/* The four figures: on the title row from desktop width, a row of their own under it below. */}
-        {!firstVisit && (
+        {/* The figures count the visitor's own runs: not drawn while the list shows the examples. */}
+        {!firstVisit && !examplesChosen && (
           <div className={styles.figures}>
             <HeroStatsStrip
               filters={{ mode: serverFilters.mode, scenario: serverFilters.scenarioId, leader: serverFilters.actorConfigHash, q: serverFilters.q, ...instants }}
@@ -423,15 +459,20 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
                 </div>
               )}
 
-              {listError || listPhase === 'stalled' ? (
-                <LoadProblem className={styles.error} message={listError ? RUNS_FAILED : RUNS_STALLED} onRetry={retryLibrary} />
-              ) : examplesChosen ? (
+              {examplesChosen ? (
+                // The examples come from a read of their own: the visitor's own list failing does not hide them.
                 examples.error ? <LoadProblem className={styles.error} message={EXAMPLES_FAILED} onRetry={examples.retry} />
                   : examples.examples !== null && exampleRows.length === 0
                     ? <p className={styles.none}>No example run is stored on this server.</p>
-                    : <RunTable rows={exampleRows} loading={examples.examples === null} restart={`examples:${examples.attempt}`}
-                      caption={`Example runs, ${exampleRows.length.toLocaleString()}`} label="Example runs"
-                      openKey={selected?.key ?? null} compact={Boolean(selected)} onOpen={openRow} />
+                    : examples.examples !== null && shownExamples.length === 0
+                      ? <NoMatch words={filters.q ? `No run matches \u201c${filters.q}\u201d.` : 'No run was made in this range.'}
+                        keyWords={filters.q ? 'Clear search' : 'Show all runs'}
+                        onKey={() => change(filters.q ? { q: undefined } : { range: undefined })} />
+                      : <RunTable rows={shownExamples} loading={examples.examples === null} restart={`examples:${examples.attempt}`}
+                        caption={`Example runs, ${shownExamples.length.toLocaleString()}`} label="Example runs"
+                        openKey={selected?.key ?? null} compact={Boolean(selected)} onOpen={openRow} sort={sort} onSort={onSort} />
+              ) : listError || listPhase === 'stalled' ? (
+                <LoadProblem className={styles.error} message={listError ? RUNS_FAILED : RUNS_STALLED} onRetry={retryLibrary} />
               ) : !listLoading && (gallery ? runs.length === 0 : ownRows.length === 0) ? (
                 // Rows of the browser's own groups that match stand above: no "nothing matches" under them.
                 filtersActive && headBrowser.length === 0 && headSaved.length === 0 ? (
@@ -468,6 +509,7 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
                   onSort={onSort}
                 />
               )}
+              {pastLast && pastLast.page === page && <p className={styles.said} role="status">{pastLast.words}</p>}
               {!gallery && !examplesChosen && groups.answer && (
                 <Pager page={page} count={groups.answer.pageCount} total={groups.answer.total} pageSize={filters.limit ?? PAGE_SIZE}
                   phone={phone} onPage={(n) => setFilters({ ...filters, offset: (n - 1) * (filters.limit ?? PAGE_SIZE) })} />
@@ -496,15 +538,35 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
 }
 
 /** Two rows in the order of one column, ascending. */
-function compareRows(a: LibraryRow, b: LibraryRow, by: RunSortKey): number {
-  const n = (x: number | undefined) => x ?? Number.NEGATIVE_INFINITY;
+/** The outcomes in the order a sort by outcome reads them, as the server orders its own rows. */
+const OUTCOME_RANK: Record<LibraryRow['outcome']['kind'], number> = { failed: 1, none: 2, ranked: 3, stopped: 4, verdict: 5, tie: 5 };
+
+/**
+ * Two rows of the browser's own groups in the list's order, as the server
+ * orders its rows: a figure the run does not record last in either
+ * direction, an outcome by its kind, its name and its turn, and the newest
+ * first among equals.
+ */
+function compareRows(a: LibraryRow, b: LibraryRow, by: RunSortKey, order: RunSortOrder): number {
+  const dir = order === 'asc' ? 1 : -1;
+  const ties = b.createdAt - a.createdAt;
+  const figures = (x: number | undefined, y: number | undefined) => {
+    if (x === undefined || y === undefined) return x === y ? ties : x === undefined ? 1 : -1;
+    return dir * (x - y) || ties;
+  };
   switch (by) {
-    case 'scenario': return a.scenario.localeCompare(b.scenario);
-    case 'leaders': return a.leaderCount - b.leaderCount;
-    case 'turns': return n(a.turns) - n(b.turns);
-    case 'cost': return n(a.costUSD) - n(b.costUSD);
-    case 'outcome': return JSON.stringify(a.outcome).localeCompare(JSON.stringify(b.outcome));
-    default: return a.createdAt - b.createdAt;
+    case 'scenario': return dir * a.scenario.localeCompare(b.scenario) || ties;
+    case 'leaders': return dir * (a.leaderCount - b.leaderCount) || ties;
+    case 'turns': return figures(a.turns, b.turns);
+    case 'cost': return figures(a.costUSD, b.costUSD);
+    case 'outcome': {
+      const name = (outcome: LibraryRow['outcome']) => ('name' in outcome ? outcome.name : '');
+      const turn = (outcome: LibraryRow['outcome']) => ('turn' in outcome ? outcome.turn : 0);
+      return dir * ((OUTCOME_RANK[a.outcome.kind] ?? 2) - (OUTCOME_RANK[b.outcome.kind] ?? 2)
+        || name(a.outcome).localeCompare(name(b.outcome))
+        || turn(a.outcome) - turn(b.outcome)) || ties;
+    }
+    default: return dir * (a.createdAt - b.createdAt);
   }
 }
 

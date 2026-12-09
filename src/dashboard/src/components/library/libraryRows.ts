@@ -58,6 +58,8 @@ export interface LibraryRow {
   entryId?: number;
   /** The run's saved title, when it has one. */
   title?: string;
+  /** The scenario's id, when the row's store names it (the scenario filter matches by it). */
+  scenarioId?: string;
   /**
    * Every leader's name and archetype the browser knows, for the search of
    * a row the browser filters (a saved replay, a run kept in this browser):
@@ -124,6 +126,7 @@ export function savedRow(meta: StoredSessionMeta, names: ReadonlyMap<string, str
   return {
     key: savedKey(meta.id),
     kind: 'saved',
+    ...(meta.scenarioId ? { scenarioId: meta.scenarioId } : {}),
     scenario: meta.scenarioName ?? scenarioName(meta.scenarioId ?? 'run', names),
     leaders: leaders.slice(0, 2).map(name => ({ name, aiName: false })),
     leaderCount: leaders.length,
@@ -216,6 +219,7 @@ export function browserRow(entry: LocalHistoryEntry, names: ReadonlyMap<string, 
   return {
     key: browserKey(entry.id),
     kind: 'browser',
+    ...(typeof facts?.scenarioId === 'string' && facts.scenarioId ? { scenarioId: facts.scenarioId } : {}),
     scenario,
     leaders: leaders.slice(0, 2).map(name => ({ name, aiName: false })),
     leaderCount: leaders.length,

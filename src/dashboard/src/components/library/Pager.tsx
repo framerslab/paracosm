@@ -12,7 +12,13 @@
 import * as React from 'react';
 import styles from './Pager.module.scss';
 
-/** The page keys to draw: page numbers, with null for a gap. */
+/**
+ * The page keys to draw: the first, the last, the current and one each
+ * side of it, in order, with null where pages are left out between two.
+ *
+ * @param page The current page, from 1.
+ * @param count How many pages there are.
+ */
 export function pageKeys(page: number, count: number): Array<number | null> {
   const wanted = new Set([1, count, page - 1, page, page + 1].filter(n => n >= 1 && n <= count));
   const sorted = [...wanted].sort((a, b) => a - b);
@@ -24,6 +30,12 @@ export function pageKeys(page: number, count: number): Array<number | null> {
   return out;
 }
 
+/**
+ * The pager under the list. Not drawn for one page. Its keys stand on one
+ * row at every width; the sentence a jump says ("There are 52 pages.
+ * Showing page 52.") stands on a line of its own under them, so it never
+ * widens the row.
+ */
 export function Pager({ page, count, total, pageSize, onPage, phone }: {
   page: number;
   count: number;
@@ -63,7 +75,8 @@ export function Pager({ page, count, total, pageSize, onPage, phone }: {
     }
   };
   return (
-    <nav className={styles.pager} aria-label="Pages" data-phone={phone ? 'true' : undefined}>
+    <nav className={styles.box} aria-label="Pages">
+      <div className={styles.pager} data-phone={phone ? 'true' : undefined}>
       <button type="button" className={styles.key} aria-label={page <= 1 ? 'Previous page, inactive' : 'Previous page'}
         disabled={page <= 1} onClick={() => onPage(page - 1)}>{phone ? '‹' : 'Previous'}</button>
       {!phone && (
@@ -89,7 +102,8 @@ export function Pager({ page, count, total, pageSize, onPage, phone }: {
         <button type="submit" className={styles.key}>Go</button>
       </form>
       <span className={styles.where}>{phone ? `${page.toLocaleString()} of ${count.toLocaleString()}` : `Page ${page.toLocaleString()} of ${count.toLocaleString()}`}</span>
-      {note && <span className={styles.note} role="status">{note}</span>}
+      </div>
+      {note && <p className={styles.note} role="status">{note}</p>}
       <span className={styles.hidden} role="status">{said}</span>
     </nav>
   );

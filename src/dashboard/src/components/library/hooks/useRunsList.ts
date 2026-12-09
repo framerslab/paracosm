@@ -38,9 +38,13 @@ function readFiltersFromUrl(): { filters: RunsListFilters; corrected: boolean } 
   const mode = (modeRaw === 'turn-loop' || modeRaw === 'batch-trajectory' || modeRaw === 'batch-point')
     ? modeRaw
     : undefined;
-  const limit = Math.min(500, Number(p.get('limit')) || PAGE_SIZE);
+  // A page holds PAGE_SIZE runs whatever an old link's `limit` said: the
+  // address keeps only the page, so its first run is read on the page that
+  // holds it, the same on the first read and after a reload.
+  const limit = PAGE_SIZE;
   const pageRaw = Number(p.get('page'));
-  const offset = Number.isSafeInteger(pageRaw) && pageRaw >= 1 ? (pageRaw - 1) * limit : Math.max(0, Number(p.get('offset')) || 0);
+  const oldFirst = Math.max(0, Number(p.get('offset')) || 0);
+  const offset = Number.isSafeInteger(pageRaw) && pageRaw >= 1 ? (pageRaw - 1) * limit : Math.floor(oldFirst / limit) * limit;
   const sortRaw = p.get('sortBy');
   const sortBy = sortRaw === null ? undefined : (RUN_SORT_KEYS as readonly string[]).includes(sortRaw) ? sortRaw as RunSortKey : 'date';
   const orderRaw = p.get('sortOrder');
@@ -104,7 +108,8 @@ function buildQueryString(f: RunsListFilters): string {
  */
 export function useRunsList(enabled = true): {
   filters: RunsListFilters;
-  setFilters: (f: RunsListFilters) => void;
+  /** A new list state; `replace` corrects the address in place, with no new entry for the back key. */
+  setFilters: (f: RunsListFilters, options?: { replace?: boolean }) => void;
   runs: RunRecord[];
   total: number;
   hasMore: boolean;
@@ -169,12 +174,12 @@ export function useRunsList(enabled = true): {
    * key returns to the list before it. Every other parameter (the replay,
    * the tab, the open run, the view) stays.
    */
-  const setFilters = React.useCallback((next: RunsListFilters) => {
+  const setFilters = React.useCallback((next: RunsListFilters, options: { replace?: boolean } = {}) => {
     setFiltersState(next);
     const before = window.location.href;
     writeFilters(next);
     const after = window.location.href;
-    if (after !== before) {
+    if (after !== before && !options.replace) {
       window.history.replaceState({}, '', before);
       window.history.pushState({}, '', after);
     }

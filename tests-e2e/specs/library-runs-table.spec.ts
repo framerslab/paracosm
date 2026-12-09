@@ -46,7 +46,12 @@ test.describe('the runs table, a visitor with runs', () => {
   test('feature 1, QA 1: the table is the default view and its first row is the newest run, in six columns', async ({ page }) => {
     await open(page, RUNS, WIDE, 'light');
     await expect(runsTable(page)).toBeVisible();
-    await expect(runsTable(page).getByRole('columnheader')).toHaveText(['Scenario', 'Leaders', 'Turns', 'Date', 'Cost', 'Outcome']);
+    // Each header by its name: the sorted column's arrow is drawn beside its word, hidden from a screen reader.
+    const headers = runsTable(page).getByRole('columnheader');
+    await expect(headers).toHaveCount(6);
+    for (const [index, name] of ['Scenario', 'Leaders', 'Turns', 'Date', 'Cost', 'Outcome'].entries()) {
+      await expect(headers.nth(index)).toHaveAccessibleName(name);
+    }
     expect(await cells(page, 0)).toEqual(['Mars Genesis', 'Aria Chen, Dietrich Voss', '6', '8 Dec 2026 09:14', '$0.34', 'Verdict: Dietrich Voss']);
     await expect(rows(page).first()).toHaveAccessibleName('Mars Genesis, Aria Chen and Dietrich Voss, 6 turns, 8 December 2026, $0.34, Verdict: Dietrich Voss');
     await expect(page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Table' })).toHaveAttribute('aria-pressed', 'true');
@@ -741,7 +746,8 @@ test.describe('the date range', () => {
   });
 
   test('feature 4, QA 4 and 5: a range with no run says so, Show all runs returns them, and the sheet lists eight presets 48 px tall', async ({ page }) => {
-    await onEighthOfDecember(page);
+    // 10 December: the fixture's newest run is on the 8th, so Today holds none.
+    await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
     for (const width of [390, 320]) {
       await open(page, RUNS, { width, height: 800 }, width === 390 ? 'light' : 'dark', '');
       await panel(page).getByRole('button', { name: /^Filters/ }).click();
@@ -858,6 +864,59 @@ test.describe('the pager', () => {
     await open(page, RUNS, WIDE, 'light');
     await expect(rows(page)).toHaveCount(16);
     await expect(pager(page)).toHaveCount(0);
+  });
+});
+
+test.describe('the list\'s state through links, the back key and the example runs', () => {
+  test('feature 6: a link to a page past the last opens the last page, says so, and keeps it in the address', async ({ page }) => {
+    await open(page, MANY, WIDE, 'light', '&page=60');
+    await expect(pager(page).getByText('Page 52 of 52')).toBeVisible();
+    await expect(panel(page).getByText('There are 52 pages. Showing page 52.')).toBeVisible();
+    expect(param(page, 'page')).toBe('52');
+  });
+
+  test('feature 6: an old link\'s offset and limit open the page that holds its first run, the same after a reload', async ({ page }) => {
+    await open(page, MANY, WIDE, 'dark', '&limit=50&offset=100');
+    // Run 101 is on page 5 of 24 runs a page.
+    await expect(pager(page).getByText('Page 5 of 52')).toBeVisible();
+    expect(param(page, 'page')).toBe('5');
+    expect(param(page, 'limit')).toBeNull();
+    const first = await cells(page, 0);
+    await page.reload();
+    await expect(pager(page).getByText('Page 5 of 52')).toBeVisible();
+    expect(await cells(page, 0)).toEqual(first);
+  });
+
+  test('feature 9: the back key closes a run opened after a search, with the list the address names', async ({ page }) => {
+    await open(page, RUNS, PHONE, 'light');
+    await panel(page).getByLabel(/^Search runs/).fill('lunar');
+    await expect(rows(page)).toHaveCount(2);
+    await rows(page).first().click();
+    await expect(runPanel(page)).toBeVisible();
+    await page.goBack();
+    await expect(runPanel(page)).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(16);
+  });
+
+  test('feature 4: on a phone the Filters sheet takes focus and Tab stays in it', async ({ page }) => {
+    await open(page, RUNS, PHONE, 'dark');
+    await panel(page).getByRole('button', { name: /^Filters/ }).click();
+    const sheet = page.getByRole('dialog', { name: 'Filters' });
+    await expect(sheet.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    expect(await sheet.evaluate(box => box.contains(document.activeElement))).toBe(true);
+    for (let i = 0; i < 40; i++) await page.keyboard.press('Tab');
+    expect(await sheet.evaluate(box => box.contains(document.activeElement))).toBe(true);
+  });
+
+  test('feature 5: Example runs lists the examples while the visitor\'s own list fails, with no figures, and a search narrows them', async ({ page }) => {
+    await page.route(url => url.pathname === '/api/v1/runs' && url.searchParams.get('group') === 'run', route => route.fulfill({ status: 500, body: '{}' }));
+    await open(page, RUNS, WIDE, 'light', '&scenario=example-runs');
+    await expect(exampleTable(page).locator('tbody tr')).toHaveCount(1);
+    await expect(panel(page).getByText('Your runs did not load.')).toHaveCount(0);
+    await expect(panel(page).getByRole('group', { name: 'Totals for the runs listed' })).toHaveCount(0);
+    await panel(page).getByLabel(/^Search runs/).fill('lunar');
+    await expect(panel(page).getByText('No run matches \u201clunar\u201d.')).toBeVisible();
   });
 });
 

@@ -39,3 +39,15 @@ test('the address keeps a preset as range and a custom range as from and to; a d
   rangeToParams({ kind: 'preset', preset: 'all' }, params);
   assert.equal(params.toString(), 'tab=library');
 });
+
+test('12 months on 29 February start on 1 March a year before, and on any other day the day after that day a year before', () => {
+  const zone = process.env.TZ;
+  process.env.TZ = 'Europe/London';
+  try {
+    assert.equal(rangeInstants({ kind: 'preset', preset: '12m' }, new Date('2028-02-29T12:00:00Z')).createdFrom, '2027-03-01T00:00:00.000Z');
+    assert.equal(rangeInstants({ kind: 'preset', preset: '12m' }, new Date('2026-12-08T12:00:00Z')).createdFrom, '2025-12-09T00:00:00.000Z');
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
+});

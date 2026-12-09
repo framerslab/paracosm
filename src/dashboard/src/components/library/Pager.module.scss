@@ -101,8 +101,17 @@
   font-variant-numeric: tabular-nums;
 }
 
+// The pager and, under its row, the sentence a jump says.
+.box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
 .note {
-  white-space: nowrap;
+  margin: 0;
+  overflow-wrap: anywhere;
   color: var(--text-1);
 }
 

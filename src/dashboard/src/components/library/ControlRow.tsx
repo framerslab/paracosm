@@ -42,6 +42,59 @@ export interface ControlRowProps {
   inputRef?: React.RefObject<HTMLInputElement | null>;
 }
 
+/** A popover's width, and the room it keeps from the window's edge. */
+const POPOVER_WIDTH = 320;
+const EDGE = 8;
+
+/**
+ * A popover's place over the page, from its key: under it, moved left as
+ * far as its width needs to stay in the window, and no taller than the
+ * room under the key. The list column scrolls inside itself, so a popover
+ * hung inside it would be cut off at its edge. A scroll or a resize that
+ * moves the key closes it.
+ */
+function usePlace(open: boolean, close: () => void, box: React.RefObject<HTMLElement | null>, key: React.RefObject<HTMLElement | null>): React.CSSProperties {
+  const [place, setPlace] = React.useState<React.CSSProperties>({});
+  React.useLayoutEffect(() => {
+    if (!open || !key.current) return;
+    const rect = key.current.getBoundingClientRect();
+    const width = Math.min(POPOVER_WIDTH, window.innerWidth - 2 * EDGE);
+    const left = Math.max(EDGE, Math.min(rect.left, window.innerWidth - width - EDGE));
+    const top = rect.bottom + 4;
+    setPlace({ top, left, width, maxHeight: Math.max(160, Math.min(window.innerHeight * 0.7, window.innerHeight - top - EDGE)) });
+  }, [open, key]);
+  React.useEffect(() => {
+    if (!open) return;
+    const moved = (event: Event) => {
+      if (!box.current?.contains(event.target as Node)) close();
+    };
+    window.addEventListener('scroll', moved, true);
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('scroll', moved, true);
+      window.removeEventListener('resize', close);
+    };
+  }, [open, close, box]);
+  return place;
+}
+
+/** Tab and Shift+Tab go round a modal's own keys and fields, never to the page behind it. */
+function keepTabInside(event: React.KeyboardEvent<HTMLElement>): void {
+  if (event.key !== 'Tab') return;
+  const stops = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled])')]
+    .filter(el => el.offsetParent !== null);
+  const first = stops[0];
+  const last = stops[stops.length - 1];
+  if (!first || !last) return;
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
 /** Closes a popover on a press outside `box` or on Escape, and gives focus back to `key`. */
 function useDismiss(open: boolean, close: () => void, box: React.RefObject<HTMLElement | null>, key: React.RefObject<HTMLElement | null>) {
   React.useEffect(() => {
@@ -160,6 +213,7 @@ function RangeControl({ range, onRange }: Pick<ControlRowProps, 'range' | 'onRan
   const box = React.useRef<HTMLDivElement>(null);
   const close = React.useCallback(() => setOpen(false), []);
   useDismiss(open, close, box, key);
+  const place = usePlace(open, close, box, key);
   const words = rangeWords(range);
   return (
     <div className={styles.anchor}>
@@ -173,7 +227,7 @@ function RangeControl({ range, onRange }: Pick<ControlRowProps, 'range' | 'onRan
         {words}<span className={styles.caret} aria-hidden="true">▾</span>
       </button>
       {open && (
-        <div ref={box} role="dialog" aria-label="Date range" className={styles.popover}>
+        <div ref={box} role="dialog" aria-label="Date range" className={styles.popover} style={place}>
           <div className={styles.popoverHead}>
             <span>Date range</span>
             <button type="button" className={styles.close} aria-label="Close" onClick={() => { close(); key.current?.focus(); }}>
@@ -214,16 +268,17 @@ function ScenarioControl(props: Pick<ControlRowProps, 'scenario' | 'onScenario' 
   const box = React.useRef<HTMLDivElement>(null);
   const close = React.useCallback(() => setOpen(false), []);
   useDismiss(open, close, box, key);
+  const place = usePlace(open, close, box, key);
   const words = props.scenario === EXAMPLES_FILTER ? 'Example runs'
     : props.scenario ? props.scenarios.find(item => item.id === props.scenario)?.name ?? props.scenario : 'All scenarios';
   return (
-    <div className={styles.anchor}>
+    <div className={styles.anchorShrinks}>
       <button ref={key} type="button" className={styles.key} aria-haspopup="listbox" aria-expanded={open}
-        onClick={() => setOpen(value => !value)}>
-        {words}<span className={styles.caret} aria-hidden="true">▾</span>
+        title={words} onClick={() => setOpen(value => !value)}>
+        <span className={styles.keyWords}>{words}</span><span className={styles.caret} aria-hidden="true">▾</span>
       </button>
       {open && (
-        <div ref={box} className={styles.popover}>
+        <div ref={box} className={styles.popover} style={place}>
           <ScenarioChoices {...props} onDone={() => { close(); key.current?.focus(); }} />
         </div>
       )}
@@ -255,6 +310,7 @@ function SortControl({ sort, onSort }: Pick<ControlRowProps, 'sort' | 'onSort'>)
   const box = React.useRef<HTMLDivElement>(null);
   const close = React.useCallback(() => setOpen(false), []);
   useDismiss(open, close, box, key);
+  const place = usePlace(open, close, box, key);
   return (
     <div className={styles.anchor}>
       <button ref={key} type="button" className={styles.key} aria-haspopup="dialog" aria-expanded={open}
@@ -262,7 +318,7 @@ function SortControl({ sort, onSort }: Pick<ControlRowProps, 'sort' | 'onSort'>)
         Sort by<span className={styles.caret} aria-hidden="true">▾</span>
       </button>
       {open && (
-        <div ref={box} role="dialog" aria-label="Sort by" className={styles.popover}>
+        <div ref={box} role="dialog" aria-label="Sort by" className={styles.popover} style={place}>
           <SortChoices sort={sort} onSort={onSort} />
         </div>
       )}
@@ -278,6 +334,10 @@ function FiltersSheet(props: ControlRowProps & { setCount: number }) {
   const close = React.useCallback(() => setOpen(false), []);
   useDismiss(open, close, box, key);
   const done = () => { close(); key.current?.focus(); };
+  // The sheet takes focus as it opens (its Close key), and Tab stays in it.
+  React.useEffect(() => {
+    if (open) box.current?.querySelector<HTMLElement>('button')?.focus();
+  }, [open]);
   return (
     <>
       <button ref={key} type="button" className={styles.filters} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
@@ -285,7 +345,7 @@ function FiltersSheet(props: ControlRowProps & { setCount: number }) {
       </button>
       {open && (
         <div className={styles.sheetBackdrop}>
-          <div ref={box} role="dialog" aria-modal="true" aria-label="Filters" className={styles.sheet}>
+          <div ref={box} role="dialog" aria-modal="true" aria-label="Filters" className={styles.sheet} onKeyDown={keepTabInside}>
             <div className={styles.popoverHead}>
               <span>Filters</span>
               <button type="button" className={styles.close} aria-label="Close" onClick={done}><span aria-hidden="true">×</span></button>
@@ -309,6 +369,12 @@ function FiltersSheet(props: ControlRowProps & { setCount: number }) {
   );
 }
 
+/**
+ * The control row: the search, the date range and the scenario filter on
+ * one row from 600 px (and Sort by while a run is open beside the list);
+ * on a phone the search and the Filters key. Under it, what is set (on a
+ * phone) and each filter an old link carries, with its Remove.
+ */
 export function ControlRow(props: ControlRowProps) {
   const sortSet = props.sort.by !== 'date' || props.sort.order !== 'desc';
   const setWords = [
