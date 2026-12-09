@@ -105,7 +105,7 @@ The seed fixes the kernel's population, its dice and its starting values in both
 
 ### Over HTTP
 
-A `paracosm dashboard` server answers `POST /api/quickstart/simulate-intervention` with the arm that has the change and returns its `RunArtifact`. The control arm runs from TypeScript with `twin.simulate()`, as above. The [HTTP API reference](https://github.com/framerslab/paracosm/blob/master/docs/HTTP_API.md#post-apiquickstartsimulate-intervention) gives the request body.
+A `paracosm dashboard` server answers `POST /api/quickstart/simulate-intervention` with the arm that has the change and returns its `RunArtifact`. Its body is narrower than the TypeScript call. It takes the player as `leader`, and it drops a subject's `personality` and `conditions` and an intervention's `category`, `mechanism` and `targetBehaviors`. To run the shapes in the listing above whole, and to run the control arm, use TypeScript. The [HTTP API reference](https://github.com/framerslab/paracosm/blob/master/docs/HTTP_API.md#post-apiquickstartsimulate-intervention) gives the route's body.
 
 ## What the Drug Wars: 1984 study found
 

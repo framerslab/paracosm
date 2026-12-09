@@ -10,7 +10,8 @@
  * hosted reference.
  *
  * Each page is the site's other pages' look: the landing page's stylesheet
- * (assets/landing.css) and the blog's own (assets/blog.css), under the one
+ * (assets/landing.css) and the blog's own (assets/blog.css), with one small
+ * script that sorts a post's tables (assets/blog.js), under the one
  * header (assets/site-header.js) and over the one foot
  * (src/server/site-footer-links.ts). A post's head carries its title,
  * description, canonical link, Open Graph and Twitter cards, and
@@ -61,8 +62,8 @@ export const BLOG_WORDS = Object.freeze({
   feed: 'Atom feed',
 });
 
-/** A link to a related post on another site, from a post's `further` list. */
-export interface FurtherLink { title: string; href: string }
+/** A link to a related post on another site, from a post's `further` list, with the site's host name. */
+export interface FurtherLink { title: string; href: string; host: string }
 
 /** One post, read from its file. */
 export interface BlogPost {
@@ -90,6 +91,13 @@ export interface BlogPost {
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Whether a day is written YYYY-MM-DD and is a day of the calendar (no 31 April, no 29 February outside a leap year). */
+export function isDay(value: string): boolean {
+  if (!DAY.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 function text(value: string | string[] | undefined): string {
@@ -115,13 +123,17 @@ export function parsePost(slug: string, source: string): BlogPost {
   const updated = text(data.updated) || date;
   if (!title) throw new Error(`blog: ${slug}: no title`);
   if (!description) throw new Error(`blog: ${slug}: no description`);
-  if (!DAY.test(date)) throw new Error(`blog: ${slug}: date ${date || '(none)'} is not YYYY-MM-DD`);
-  if (!DAY.test(updated) || updated < date) throw new Error(`blog: ${slug}: updated ${updated} is not a day on or after ${date}`);
+  if (!isDay(date)) throw new Error(`blog: ${slug}: date ${date || '(none)'} is not a day written YYYY-MM-DD`);
+  if (!isDay(updated) || updated < date) throw new Error(`blog: ${slug}: updated ${updated} is not a day on or after ${date}`);
   const further = list(data.further).map((entry) => {
     const at = entry.lastIndexOf('|');
     const href = at === -1 ? '' : entry.slice(at + 1).trim();
-    if (!/^https:\/\//.test(href)) throw new Error(`blog: ${slug}: further "${entry}" is not "Title | https://address"`);
-    return { title: entry.slice(0, at).trim(), href };
+    let url: URL | null = null;
+    try { url = new URL(href); } catch { url = null; }
+    if (!url || url.protocol !== 'https:' || !url.hostname.includes('.') || !entry.slice(0, at).trim()) {
+      throw new Error(`blog: ${slug}: further "${entry}" is not "Title | https://address"`);
+    }
+    return { title: entry.slice(0, at).trim(), href: url.href, host: url.hostname };
   });
   const rendered = renderMarkdown(body, { origin: BLOG_ORIGIN });
   return {
@@ -226,8 +238,9 @@ export function blogRequestAt(pathname: string, search: string): BlogRequest | n
     const asked = new URLSearchParams(search).get('page');
     if (asked === null) return { kind: 'index', page: 1 };
     const page = /^\d{1,4}$/.test(asked) ? Number(asked) : NaN;
-    if (!Number.isFinite(page) || page < 1) return { kind: 'redirect', location: BLOG_PATH };
-    if (page === 1) return { kind: 'redirect', location: BLOG_PATH };
+    if (!Number.isFinite(page) || page <= 1) return { kind: 'redirect', location: BLOG_PATH };
+    // A page written with leading zeros answers the page's one address.
+    if (asked !== String(page)) return { kind: 'redirect', location: pageHref(page) };
     return { kind: 'index', page };
   }
   const rest = pathname.slice(BLOG_PATH.length + 1);
@@ -280,7 +293,8 @@ function assetLinks(version: string): string {
 <script type="module">
   import { mountSiteHeader } from '/brand/site-header.js?v=${v}';
   const bar = document.querySelector('.sh-bar'); if (bar) mountSiteHeader(bar);
-</script>`;
+</script>
+<script type="module" src="/brand/blog.js?v=${v}"></script>`;
 }
 
 interface Head {
@@ -460,7 +474,7 @@ export function blogPostHtml(post: BlogPost, posts: readonly BlogPost[], ctx: Bl
   const related = post.related.map((slug) => posts.find((other) => other.slug === slug)).filter((other): other is BlogPost => !!other);
   const relatedItems = [
     ...related.map((other) => `<li data-text="body"><a href="${BLOG_PATH}/${other.slug}">${escapeHtml(other.title)}</a></li>`),
-    ...post.further.map((link) => `<li data-text="body"><a href="${escapeHtml(link.href)}" target="_blank" rel="noopener">${escapeHtml(link.title)}</a> <span class="bl-site" data-text="other">${escapeHtml(new URL(link.href).hostname)}</span></li>`),
+    ...post.further.map((link) => `<li data-text="body"><a href="${escapeHtml(link.href)}" target="_blank" rel="noopener">${escapeHtml(link.title)}</a> <span class="bl-site" data-text="other">${escapeHtml(link.host)}</span></li>`),
   ];
   const tags = post.tags.length > 0
     ? `<ul class="bl-tags" role="list" aria-label="Tags">${post.tags.map((tag) => `<li data-text="other">${escapeHtml(tag)}</li>`).join('')}</ul>`
@@ -552,7 +566,7 @@ export function blogFeedXml(posts: readonly BlogPost[]): string {
     <updated>${post.updated}T00:00:00Z</updated>
     <author><name>${xml(post.author)}</name></author>
     <summary>${xml(post.description)}</summary>
-    <content type="html">${xml(post.html)}</content>
+    <content type="html" xml:base="${url}">${xml(post.html)}</content>
 ${post.tags.map((tag) => `    <category term="${xml(tag)}"/>\n`).join('')}  </entry>`;
   }).join('\n');
   return `<?xml version="1.0" encoding="utf-8"?>
@@ -567,4 +581,18 @@ ${post.tags.map((tag) => `    <category term="${xml(tag)}"/>\n`).join('')}  </en
 ${entries}
 </feed>
 `;
+}
+
+/**
+ * Whether a path is a page of the blog the site counts a visit to: the list
+ * at /blog, or a post that exists. The feed, a page of the list past the
+ * first (counted as /blog by its own address's path), and an address that
+ * names no post are not.
+ */
+export function isBlogPage(pathname: string, posts: readonly BlogPost[] | null = servedPosts()): boolean {
+  if (!posts) return false;
+  if (pathname === BLOG_PATH) return true;
+  if (!pathname.startsWith(`${BLOG_PATH}/`)) return false;
+  const slug = pathname.slice(BLOG_PATH.length + 1);
+  return posts.some((post) => post.slug === slug);
 }

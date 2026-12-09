@@ -190,7 +190,17 @@ const FIGURE = /^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)\s*$/;
 export interface RenderOptions {
   /** The site's address: a link to it opens in the same tab. */
   origin: string;
+  /**
+   * Ids a heading may not take, and every id the body has given so far: the
+   * page's own ids around the post, and the headings already written,
+   * including those inside a quotation. A body rendered on its own starts
+   * from RESERVED_IDS.
+   */
+  usedIds?: Set<string>;
 }
+
+/** The ids the post page gives its own parts, which no heading of a post may take. */
+export const RESERVED_IDS: readonly string[] = Object.freeze(['main-content', 'sp-title', 'bl-toc-title', 'bl-more-title', 'bl-jump-page']);
 
 /**
  * A post's body as markup. A `#` heading is written as an h2, so the page's
@@ -203,15 +213,18 @@ export function renderMarkdown(body: string, options: RenderOptions): Rendered {
   const lines = body.replace(/\r\n?/g, '\n').split('\n');
   const out: string[] = [];
   const headings: Heading[] = [];
-  const ids = new Map<string, number>();
+  const used = options.usedIds ?? new Set<string>(RESERVED_IDS);
   let words = 0;
   let firstParagraph = '';
   const inline = (text: string) => renderInline(text, options);
+  // A heading's id is its words' slug, or the slug with the first number
+  // from 2 up that no heading and no part of the page has taken.
   const idFor = (text: string): string => {
     const base = slugOf(text);
-    const seen = ids.get(base) ?? 0;
-    ids.set(base, seen + 1);
-    return seen === 0 ? base : `${base}-${seen + 1}`;
+    let id = base;
+    for (let n = 2; used.has(id); n++) id = `${base}-${n}`;
+    used.add(id);
+    return id;
   };
 
   let i = 0;
@@ -256,7 +269,7 @@ export function renderMarkdown(body: string, options: RenderOptions): Rendered {
     if (line.startsWith('>')) {
       const quoted: string[] = [];
       while (i < lines.length && lines[i].startsWith('>')) quoted.push(lines[i++].replace(/^>\s?/, ''));
-      const inner = renderMarkdown(quoted.join('\n'), options);
+      const inner = renderMarkdown(quoted.join('\n'), { ...options, usedIds: used });
       words += inner.words;
       out.push(`<blockquote class="bl-quote">${inner.html}</blockquote>`);
       continue;

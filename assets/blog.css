@@ -122,6 +122,31 @@
 .bl-table th, .bl-table td { padding: 10px 12px; border-bottom: 1px solid var(--lp-rule); text-align: left; vertical-align: top; }
 .bl-table th { font-weight: 600; background: var(--lp-panel); white-space: nowrap; }
 .bl-table tbody tr:last-child td { border-bottom: 0; }
+/* A header's sort key (assets/blog.js), which fills its cell: the header's
+   words, then a mark for the order, a quiet both-ways mark until a press. */
+.bl-table th[aria-sort] { padding: 0; }
+.bl-sort {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  background: none;
+  border: 0;
+  color: var(--lp-ink);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.bl-sort:hover { text-decoration: underline; }
+.bl-sort:focus-visible { outline: 2px solid var(--lp-amber); outline-offset: -2px; }
+.bl-sort::after { content: "\2195" / ""; color: var(--lp-quiet); }
+th[aria-sort="ascending"] .bl-sort::after { content: "\25B2" / ""; color: var(--lp-ink); }
+th[aria-sort="descending"] .bl-sort::after { content: "\25BC" / ""; color: var(--lp-ink); }
 
 /* Figures: the picture at the column's width, its caption under it. */
 .bl-figure { display: grid; gap: 8px; margin: 0; }

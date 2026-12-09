@@ -10,8 +10,9 @@
  * - Blog carries the page's mark on the blog's pages: its key where the row
  *   shows it, otherwise More and the menu's row for it;
  * - the header stays one row, and nothing scrolls the page sideways;
- * - a post's pictures load with their width and height, and its code and
- *   tables scroll inside their own boxes;
+ * - a post's pictures load with their width and height, its code and
+ *   tables scroll inside their own boxes, and a table sorts both ways from
+ *   a header's key;
  * - body text and headings are 18 px at 12:1 or more and every other word
  *   15 px at 7:1 or more, in the page and its foot;
  * - no page error.
@@ -149,6 +150,20 @@ for (const viewport of VIEWPORTS) {
         }
         for (const table of await page.locator('main .bl-table').all()) {
           expect(await table.evaluate(el => el.getBoundingClientRect().right <= document.documentElement.clientWidth + 1), 'a table box stays in the column').toBe(true);
+        }
+        // A table sorts both ways from a header's key: ascending, then descending.
+        if (viewport.width === 1440 && look === 'dark') {
+          const table = page.locator('main .bl-table table').first();
+          const header = table.locator('thead th').first();
+          const firstColumn = () => table.locator('tbody tr td:first-child').allTextContents();
+          const written = await firstColumn();
+          await header.getByRole('button').click();
+          await expect(header).toHaveAttribute('aria-sort', 'ascending');
+          const ascending = await firstColumn();
+          await header.getByRole('button').click();
+          await expect(header).toHaveAttribute('aria-sort', 'descending');
+          expect(await firstColumn()).toEqual([...ascending].reverse());
+          expect([...ascending].sort()).toEqual([...written].sort());
         }
         // A long post has its table of contents, and each of its links names a heading on the page.
         const toc = page.locator('nav.bl-toc a');

@@ -101,7 +101,7 @@ import { handlePublicDemoRoute } from './routes/public-demo.js';
 import { siteHeaderHtml, siteLookScript, siteSkipHtml } from '../../assets/site-header.js';
 import { TWIN_RUN_TURNS } from './digital-twin-example.js';
 import { SITE_PAGE_PATHS, missingPageHtml, scenarioPickPageHtml, siteFooterHtml, sitePageAt, sitePageHtml } from './site-pages.js';
-import { BLOG_PATH, HOSTED_BLOG, blogFeedXml, blogIndexHtml, blogPostHtml, blogRequestAt, pageCount, servedPosts } from './blog/blog.js';
+import { BLOG_ORIGIN, BLOG_PATH, HOSTED_BLOG, blogFeedXml, blogIndexHtml, blogPostHtml, blogRequestAt, pageCount, pageHref, servedPosts } from './blog/blog.js';
 import { handlePlatformApiRoute } from './routes/platform-api.js';
 import { validateForkSetupPreconditions } from './fork-preconditions.js';
 import { fetchSeedFromUrl } from '../cli/fetch-seed-url.js';
@@ -5421,8 +5421,13 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     if (blogAsk) {
       const posts = servedPosts();
       if (!posts) {
-        const hosted = blogAsk.kind === 'post' && blogAsk.slug ? `${HOSTED_BLOG}/${blogAsk.slug}`
-          : blogAsk.kind === 'feed' ? `${HOSTED_BLOG}/feed.xml` : HOSTED_BLOG;
+        // The hosted blog's address for what was asked, built from the
+        // checked request: a post, the feed, a page of the list or the
+        // address a redirect names.
+        const hosted = blogAsk.kind === 'post' ? (blogAsk.slug ? `${HOSTED_BLOG}/${blogAsk.slug}` : HOSTED_BLOG)
+          : blogAsk.kind === 'feed' ? `${HOSTED_BLOG}/feed.xml`
+          : blogAsk.kind === 'redirect' ? `${BLOG_ORIGIN}${blogAsk.location}`
+          : `${BLOG_ORIGIN}${pageHref(blogAsk.page)}`;
         res.writeHead(302, { Location: hosted });
         res.end();
         return;
@@ -5437,8 +5442,15 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         res.end(blogFeedXml(posts));
         return;
       }
+      // A page of the list past the last answers the last page's address, so
+      // a saved link still lands on the list when posts are fewer.
+      if (blogAsk.kind === 'index' && blogAsk.page > pageCount(posts)) {
+        res.writeHead(301, { Location: pageHref(pageCount(posts)) });
+        res.end();
+        return;
+      }
       const post = blogAsk.kind === 'post' ? posts.find((entry) => entry.slug === blogAsk.slug) : undefined;
-      if ((blogAsk.kind === 'post' && !post) || (blogAsk.kind === 'index' && blogAsk.page > pageCount(posts))) {
+      if (blogAsk.kind === 'post' && !post) {
         sendMissingPage(req, res, 'page');
         return;
       }

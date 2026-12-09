@@ -29,15 +29,18 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createMarsServer } from '../../src/server/server-app.js';
 import {
-  BLOG_WORDS, POSTS_PER_PAGE, blogFeedXml, blogIndexHtml, blogRequestAt, pagerHtml, parsePost, pictureSize, readPosts, tocHtml,
-  type BlogPost,
+  BLOG_WORDS, POSTS_PER_PAGE, blogFeedXml, blogIndexHtml, blogRequestAt, isBlogPage, isDay, pageCount, pageHref, pagerHtml, parsePost, pictureSize,
+  readPosts, tocHtml, type BlogPost,
 } from '../../src/server/blog/blog.js';
 import { renderMarkdown, splitFrontMatter } from '../../src/server/blog/markdown.js';
+import { countedPage } from '../../src/server/site-analytics.js';
 import { FOOT_LINKS } from '../../src/server/site-footer-links.js';
 
 const root = resolve(import.meta.dirname, '..', '..');
 const ORIGIN = 'https://paracosm.agentos.sh';
 const POSTS = readPosts(join(root, 'src', 'server', 'blog', 'posts'));
+/** A page of the list past the last, whatever the number of posts. */
+const PAST_LAST = `/blog?page=${pageCount(POSTS ?? []) + 1}`;
 
 let site = '';
 let closeServer: () => Promise<void> = async () => {};
@@ -57,7 +60,7 @@ before(async () => {
   };
   site = `http://127.0.0.1:${port}`;
   const paths = [
-    '/blog', '/blog/', '/blog?page=1', '/blog?page=2', '/blog?page=zero', '/blog/feed.xml', '/blog/no-such-post', '/blog/Bad_Slug',
+    '/blog', '/blog/', '/blog?page=1', PAST_LAST, '/blog?page=zero', '/blog/feed.xml', '/blog/no-such-post', '/blog/Bad_Slug',
     ...(POSTS ?? []).flatMap((post) => [`/blog/${post.slug}`, `/blog/${post.slug}/`]),
   ];
   for (const path of paths) {
@@ -129,6 +132,15 @@ test('the Markdown subset escapes every character and keeps one h1 for the page'
   assert.match(firstParagraph, /^Text with <script>/);
 });
 
+test('every heading id on a post page is its own: repeated words, a numbered heading, a quoted heading and the page\'s ids', () => {
+  const { headings } = renderMarkdown(['## Results', '## Results', '## Results 2', '> ## Results', '## SP title', '## Main content'].join('\n\n'), { origin: ORIGIN });
+  const ids = headings.map((h) => h.id);
+  assert.deepEqual(ids, ['results', 'results-2', 'results-2-2', 'sp-title-2', 'main-content-2']);
+  const all = renderMarkdown(['## Results', '## Results', '## Results 2', '> ## Results'].join('\n\n'), { origin: ORIGIN }).html;
+  const written = [...all.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(written).size, written.length, `ids ${written.join(', ')} are all different`);
+});
+
 test('front matter reads quoted values, lists on one line and lists of lines', () => {
   const { data, body } = splitFrontMatter('---\ntitle: "A: title"\ntags: [a, b]\nfurther:\n  - "One | https://a.example"\n---\nBody\n');
   assert.deepEqual(data, { title: 'A: title', tags: ['a', 'b'], further: ['One | https://a.example'] });
@@ -141,6 +153,14 @@ test('a post without a title, a description or a day fails with its name and the
   assert.throws(() => parsePost('a-post', '---\ntitle: "t"\ndescription: "d"\ndate: 8 Dec\n---\nx'), /a-post: date 8 Dec/);
   assert.throws(() => parsePost('A_Post', '---\ntitle: "t"\ndescription: "d"\ndate: 2026-12-08\n---\nx'), /file name/);
   assert.throws(() => parsePost('a-post', '---\ntitle: "t"\ndescription: "d"\ndate: 2026-12-08\nfurther:\n  - "No address"\n---\nx'), /further/);
+  assert.throws(() => parsePost('a-post', '---\ntitle: "t"\ndescription: "d"\ndate: 2026-12-08\nfurther:\n  - "A site | https://"\n---\nx'), /further/);
+  assert.throws(() => parsePost('a-post', '---\ntitle: "t"\ndescription: "d"\ndate: 2026-13-08\n---\nx'), /a-post: date 2026-13-08/);
+  assert.throws(() => parsePost('a-post', '---\ntitle: "t"\ndescription: "d"\ndate: 2026-12-08\nupdated: 2026-02-30\n---\nx'), /a-post: updated 2026-02-30/);
+  assert.equal(isDay('2028-02-29'), true);
+  assert.equal(isDay('2026-02-29'), false);
+  assert.equal(isDay('2026-04-31'), false);
+  const linked = parsePost('a-post', '---\ntitle: "t"\ndescription: "d"\ndate: 2026-12-08\nfurther:\n  - "A post | https://agentos.sh/blog/a"\n---\nx');
+  assert.deepEqual(linked.further, [{ title: 'A post', href: 'https://agentos.sh/blog/a', host: 'agentos.sh' }]);
 });
 
 test('an address under /blog names the list, a page of it, a post, the feed or a redirect', () => {
@@ -148,6 +168,8 @@ test('an address under /blog names the list, a page of it, a post, the feed or a
   assert.deepEqual(blogRequestAt('/blog', '?page=3'), { kind: 'index', page: 3 });
   assert.deepEqual(blogRequestAt('/blog', '?page=1'), { kind: 'redirect', location: '/blog' });
   assert.deepEqual(blogRequestAt('/blog', '?page=-2'), { kind: 'redirect', location: '/blog' });
+  assert.deepEqual(blogRequestAt('/blog', '?page=02'), { kind: 'redirect', location: '/blog?page=2' });
+  assert.deepEqual(blogRequestAt('/blog', '?page=12345'), { kind: 'redirect', location: '/blog' });
   assert.deepEqual(blogRequestAt('/blog/', ''), { kind: 'redirect', location: '/blog' });
   assert.deepEqual(blogRequestAt('/blog/a-post', ''), { kind: 'post', slug: 'a-post' });
   assert.deepEqual(blogRequestAt('/blog/a-post/', ''), { kind: 'redirect', location: '/blog/a-post' });
@@ -221,9 +243,10 @@ test('/blog answers 200 with one h1, its canonical link, its posts newest first 
   const [blog] = structuredData(body);
   assert.equal(blog['@type'], 'Blog');
   const listed = [...body.matchAll(/<h2 class="bl-item-title" id="post-([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(listed, POSTS!.map((post) => post.slug));
-  // Two posts: no pager yet.
-  assert.doesNotMatch(body, /class="bl-pager"/);
+  assert.deepEqual(listed, POSTS!.slice(0, POSTS_PER_PAGE).map((post) => post.slug));
+  // The pager shows only once there are more posts than one page holds.
+  if (POSTS!.length > POSTS_PER_PAGE) assert.match(body, /class="bl-pager"/);
+  else assert.doesNotMatch(body, /class="bl-pager"/);
   assert.match(body, /<header class="sh-bar" role="banner" data-page="blog"/);
 });
 
@@ -258,12 +281,13 @@ test('each post answers 200 as one article with its head, its structured data an
   }
 });
 
-test('the blog\'s other addresses redirect to the one address, and a page or post that is not there answers 404', () => {
+test('the blog\'s other addresses redirect to the one address, and a post that is not there answers 404', () => {
   assert.equal(answer('/blog/').status, 301);
   assert.equal(answer('/blog/').location, '/blog');
   assert.equal(answer('/blog?page=1').location, '/blog');
   assert.equal(answer('/blog?page=zero').location, '/blog');
-  assert.equal(answer('/blog?page=2').status, 404);
+  assert.equal(answer(PAST_LAST).status, 301, 'a page past the last answers the last page\'s address');
+  assert.equal(answer(PAST_LAST).location, pageHref(pageCount(POSTS!)));
   assert.equal(answer('/blog/no-such-post').status, 404);
   assert.equal(answer('/blog/Bad_Slug').status, 404);
 });
@@ -273,7 +297,11 @@ test('/blog/feed.xml is an Atom feed with an entry for each post', () => {
   assert.equal(status, 200);
   assert.match(type, /^application\/atom\+xml/);
   assert.match(body, /^<\?xml version="1.0" encoding="utf-8"\?>\n<feed xmlns="http:\/\/www.w3.org\/2005\/Atom">/);
-  for (const post of POSTS!) assert.ok(body.includes(`<id>${ORIGIN}/blog/${post.slug}</id>`), post.slug);
+  for (const post of POSTS!.slice(0, 20)) {
+    assert.ok(body.includes(`<id>${ORIGIN}/blog/${post.slug}</id>`), post.slug);
+    // A reader resolves the post's links and pictures against the post's own address.
+    assert.ok(body.includes(`<content type="html" xml:base="${ORIGIN}/blog/${post.slug}">`), `${post.slug}: xml:base`);
+  }
   assert.equal(blogFeedXml(POSTS!), body);
 });
 
@@ -285,4 +313,14 @@ test('the header carries Blog after About and the foot links Blog before About',
   const labelsInFoot = FOOT_LINKS.map((link) => link.label);
   assert.equal(labelsInFoot.indexOf('Blog') + 1, labelsInFoot.indexOf('About'));
   assert.equal(FOOT_LINKS.find((link) => link.label === 'Blog')?.href, '/blog');
+});
+
+test('a visit to the blog\'s list or to a post counts under its own path; the feed and an unknown post do not', () => {
+  const first = POSTS![0];
+  assert.equal(isBlogPage('/blog', POSTS), true);
+  assert.equal(countedPage('/blog'), '/blog');
+  assert.equal(countedPage(`/blog/${first.slug}`), `/blog/${first.slug}`);
+  for (const path of ['/blog/feed.xml', '/blog/no-such-post', '/blog/', '/blogs']) assert.equal(countedPage(path), null, path);
+  // An install with no posts counts none of the blog's paths: it sends them to the hosted blog.
+  assert.equal(isBlogPage('/blog', null), false);
 });

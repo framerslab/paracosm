@@ -54,6 +54,8 @@ Paracosm compiles a JSON scenario draft (or a prompt, or an extracted document) 
 
 For simulations that revolve around a single subject under an intervention, paracosm exposes a `DigitalTwin` subpath plus `SubjectConfig` and `InterventionConfig` as first-class input primitives. The subject can be a persona: a person with a HEXACO personality, a profile and conditions, with a product change as the intervention.
 
+For game playtests with player personas, the method, its known biases and one study's results are in [Digital twin playtesting](https://paracosm.agentos.sh/blog/digital-twin-playtesting) on the Paracosm blog.
+
 ```typescript
 import { DigitalTwin } from 'paracosm/digital-twin';
 import { SubjectConfigSchema, InterventionConfigSchema } from 'paracosm/schema';

@@ -131,6 +131,8 @@ const REDIRECTS = [
   ['/docs', 'https://docs.agentos.sh/paracosm'],
   ['/blog', 'https://paracosm.agentos.sh/blog'],
   ['/blog/digital-twin-playtesting', 'https://paracosm.agentos.sh/blog/digital-twin-playtesting'],
+  ['/blog/digital-twin-playtesting/', 'https://paracosm.agentos.sh/blog/digital-twin-playtesting'],
+  ['/blog?page=2', 'https://paracosm.agentos.sh/blog?page=2'],
   ['/docs/modules.html', 'https://docs.agentos.sh/paracosm'],
   ['/demo/e2e-2026-12-03.mp4', 'https://paracosm.agentos.sh/demo/e2e-2026-12-03.mp4'],
   ['/demo/calm-2026-12-03.mp4', 'https://paracosm.agentos.sh/demo/calm-2026-12-03.mp4'],
