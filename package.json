@@ -49,6 +49,7 @@
     "scenarios/corporate-quarterly.json",
     "scenarios/dual-superintelligence-council.json",
     "scenarios/submarine.json",
+    "scenarios/product-first-week.json",
     "config/actors.example.json",
     "config/actors.json",
     "assets/favicons/",

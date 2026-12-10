@@ -85,6 +85,7 @@ const REQUIRED_FILES = [
   'scenarios/corporate-quarterly.json',
   'scenarios/dual-superintelligence-council.json',
   'scenarios/submarine.json',
+  'scenarios/product-first-week.json',
 ];
 
 /** The home page's Run keys that pick a scenario: /sim/scenario/<id> must make each the visitor's pick. */

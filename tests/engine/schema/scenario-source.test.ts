@@ -103,7 +103,7 @@ test("the schema's bounds are the run's own", () => {
 
 test('every scenario file in scenarios/ passes the source schema and fails the prepared check', () => {
   const files = scenarioFiles();
-  assert.equal(files.length, 7, `the seven built-in scenarios: ${files.join(', ')}`);
+  assert.equal(files.length, 8, `the eight built-in scenarios: ${files.join(', ')}`);
   for (const file of files) {
     const source = readJson(new URL(file, SCENARIOS));
     assert.deepEqual(problemsOf(source), [], `${file} passes the source schema`);

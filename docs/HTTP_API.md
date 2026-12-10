@@ -940,6 +940,7 @@ Run a digital twin with one subject, one intervention and one leader. The endpoi
     "duration": { "value": 7, "unit": "days" },
     "adherenceProfile": { "expected": 0.9, "risks": ["skips the worked example"] }
   },
+  "scenarioId": "product-first-week",
   "options": { "maxTurns": 2, "seed": 11, "costPreset": "economy" }
 }
 ```
@@ -948,7 +949,7 @@ Run a digital twin with one subject, one intervention and one leader. The endpoi
 - `intervention` (required): `id` (1 to 80 characters), `name` (1 to 120), `description` (1 to 600), optional `duration` (`{value, unit}`) and optional `adherenceProfile` (`{expected` from 0 to 1, `risks?}`).
 - The route keeps only these fields. Any other field is dropped before the run, including a subject's `personality` and `conditions` and an intervention's `category`, `mechanism` and `targetBehaviors`. `DigitalTwin.intervene()` in TypeScript accepts those fields.
 - `leader` (optional): `name`, `archetype`, the six HEXACO scores from 0 to 1 in `hexaco`, and optional `unit`, `instructions` and `description` ([Leader orders](#leader-orders-on-simulation-requests)). Absent, the run is led by a cautious, methodical evaluator.
-- `scenarioId` (optional, 3 to 80 characters): a scenario on this server. Absent, the run is in the Digital Twin's world, compiled from `scenarios/t2d-glp1-protocol.json` ([Base URL and gating](#base-url-and-gating) says who pays for that compile).
+- `scenarioId` (optional, 3 to 80 characters): a scenario on this server. The example names `product-first-week`, the bundled scenario of one person's first week with a tool (`scenarios/product-first-week.json`), whose measures are setup done, minutes to a first result, sessions a week, minutes a session, the return the next day, confidence, frustration, sessions cut short and the chance of quitting. The server reads it from `scenarios/` with no model call. Absent, the run is in the Digital Twin's world, compiled from `scenarios/t2d-glp1-protocol.json`, whose measures are a patient's ([Base URL and gating](#base-url-and-gating) says who pays for that compile).
 - `runKey` (optional, 8 to 64 of `A-Z`, `a-z`, `0-9`, `_`, `-`): the key the run opens with, so a page can tell its own run on the stream. Absent, the server makes one.
 - `options` (optional): `maxTurns` from 1 to 6 (default 2), `seed` (an integer, default 11) and `costPreset` (`economy` or `quality`, default `economy`). A host-paid run on the hosted demo runs the smaller of `maxTurns` and the demo's turn cap, on the demo's models and the `economy` preset whatever `options` names, so the default of 2 turns stays 2 under a cap of 6.
 - `apiKey` and `anthropicKey` (optional): the caller's own provider keys, routed as [Base URL and gating](#base-url-and-gating) says.

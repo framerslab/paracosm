@@ -1,0 +1,890 @@
+{
+  "id": "product-first-week",
+  "sourceUrl": "https://github.com/framerslab/paracosm/blob/master/scenarios/product-first-week.json",
+  "version": "1.0.0",
+  "engineArchetype": "closed_turn_based_settlement",
+  "labels": {
+    "summary": "Two fictional product leads follow one new user through a first week with a tool.",
+    "fictionNote": "Fiction. Not a study of real users.",
+    "name": "First Week With a Tool",
+    "shortName": "first-week",
+    "populationNoun": "people",
+    "settlementNoun": "product",
+    "currency": "USD",
+    "eventNoun": "decisions",
+    "eventNounSingular": "decision",
+    "timeUnitNoun": "day",
+    "timeUnitNounPlural": "days",
+    "actorNoun": "product lead",
+    "actorNounPlural": "product leads",
+    "tagline": "First Week With a Tool: one new user's first seven days under two product-lead archetypes. Setup, the first result, short sessions and the return the next day are the per-person state."
+  },
+  "theme": {
+    "primaryColor": "#6366f1",
+    "accentColor": "#818cf8",
+    "cssVariables": {
+      "--bg-primary": "#0d0f1f",
+      "--bg-secondary": "#141833",
+      "--text-primary": "#e6e8ff",
+      "--accent": "#818cf8"
+    }
+  },
+  "setup": {
+    "defaultTurns": 4,
+    "defaultSeed": 11,
+    "defaultStartTime": 1,
+    "defaultTimePerTurn": 2,
+    "defaultPopulation": 1,
+    "configurableSections": [
+      "leaders",
+      "personnel",
+      "resources",
+      "departments",
+      "events",
+      "models"
+    ]
+  },
+  "departments": [
+    {
+      "id": "onboarding",
+      "label": "Onboarding",
+      "role": "Product Designer",
+      "icon": "🧩",
+      "defaultModel": "gpt-5.4-mini",
+      "instructions": "You are the product designer who owns first use. You analyze the setup steps the person meets, the questions asked before a first result, the worked example and the empty screens. You argue for cutting a step, moving it later or keeping it, by what it costs the person in minutes and in confidence."
+    },
+    {
+      "id": "research",
+      "label": "User Research",
+      "role": "User Researcher",
+      "icon": "🔎",
+      "defaultModel": "gpt-5.4-mini",
+      "instructions": "You are the user researcher who follows this one person. You analyze when and where the person opens the tool, how long a session lasts before a break ends it, what the person tries first and where the person stops. You say what the person would most likely do next and what you would ask the person in an interview."
+    },
+    {
+      "id": "support",
+      "label": "Support",
+      "role": "Support Lead",
+      "icon": "💬",
+      "defaultModel": "gpt-5.4-mini",
+      "instructions": "You are the support lead. You analyze the questions the person sends or would send, the help articles that answer them, the replies that arrive too late and the frustration a dead end leaves. You argue for the answer that keeps the person going without a ticket."
+    },
+    {
+      "id": "lifecycle",
+      "label": "Lifecycle",
+      "role": "Lifecycle Marketer",
+      "icon": "🔔",
+      "defaultModel": "gpt-5.4-mini",
+      "instructions": "You are the lifecycle marketer. You analyze the reminders, emails and notifications the person gets, when they arrive against the person's shifts and breaks, and whether they bring the person back or get switched off. You argue for fewer, better-timed nudges, or for none."
+    },
+    {
+      "id": "analytics",
+      "label": "Analytics",
+      "role": "Product Analyst",
+      "icon": "📊",
+      "defaultModel": "gpt-5.4-mini",
+      "instructions": "You are the product analyst. You analyze setup completion, minutes to a first result, sessions a week, the return the next day and the chance of quitting for this one person, and you say which of them a change moved and which it did not. You flag a measure that moved by chance."
+    }
+  ],
+  "metrics": [
+    {
+      "id": "setupDone",
+      "label": "Setup Done",
+      "source": "metrics.setupDone",
+      "format": "percent"
+    },
+    {
+      "id": "minutesToFirstResult",
+      "label": "Minutes to a First Result",
+      "source": "metrics.minutesToFirstResult",
+      "format": "number",
+      "better": "lower"
+    },
+    {
+      "id": "sessionsPerWeek",
+      "label": "Sessions a Week",
+      "source": "metrics.sessionsPerWeek",
+      "format": "number"
+    },
+    {
+      "id": "minutesPerSession",
+      "label": "Minutes a Session",
+      "source": "metrics.minutesPerSession",
+      "format": "number"
+    },
+    {
+      "id": "returnsNextDay",
+      "label": "Comes Back Next Day",
+      "source": "metrics.returnsNextDay",
+      "format": "percent"
+    },
+    {
+      "id": "confidence",
+      "label": "Confidence",
+      "source": "metrics.confidence",
+      "format": "percent"
+    },
+    {
+      "id": "frustration",
+      "label": "Frustration",
+      "source": "metrics.frustration",
+      "format": "percent",
+      "better": "lower"
+    },
+    {
+      "id": "sessionsCutShort",
+      "label": "Sessions Cut Short",
+      "source": "metrics.sessionsCutShort",
+      "format": "percent",
+      "better": "lower"
+    },
+    {
+      "id": "quitRisk",
+      "label": "Chance of Quitting",
+      "source": "metrics.quitRisk",
+      "format": "percent",
+      "better": "lower"
+    }
+  ],
+  "events": [
+    {
+      "id": "setup_step",
+      "label": "Setup Step",
+      "icon": "🧩",
+      "color": "#6366f1"
+    },
+    {
+      "id": "first_result",
+      "label": "First Result",
+      "icon": "✅",
+      "color": "#22c55e"
+    },
+    {
+      "id": "session_cut_short",
+      "label": "Session Cut Short",
+      "icon": "⏱️",
+      "color": "#f59e0b"
+    },
+    {
+      "id": "help_request",
+      "label": "Help Request",
+      "icon": "💬",
+      "color": "#3b82f6"
+    },
+    {
+      "id": "return_visit",
+      "label": "Return Visit",
+      "icon": "🔁",
+      "color": "#10b981"
+    },
+    {
+      "id": "drop_off",
+      "label": "Drop-off",
+      "icon": "📉",
+      "color": "#ef4444"
+    },
+    {
+      "id": "decision",
+      "label": "Product Decision",
+      "icon": "🧭",
+      "color": "#f97316"
+    },
+    {
+      "id": "tool_forge",
+      "label": "Tool Forged",
+      "icon": "🔧",
+      "color": "#8b5cf6"
+    },
+    {
+      "id": "system",
+      "label": "System",
+      "icon": "⚙️",
+      "color": "#64748b"
+    }
+  ],
+  "effects": {
+    "onboarding": {
+      "setupDone": 0.12,
+      "minutesToFirstResult": -3,
+      "confidence": 0.05
+    },
+    "habit": {
+      "sessionsPerWeek": 0.5,
+      "returnsNextDay": 0.05,
+      "quitRisk": -0.03
+    },
+    "interruption": {
+      "sessionsCutShort": 0.06,
+      "frustration": 0.05,
+      "minutesPerSession": -1
+    },
+    "support": {
+      "frustration": -0.06,
+      "confidence": 0.04,
+      "quitRisk": -0.02
+    },
+    "notification": {
+      "returnsNextDay": 0.04,
+      "sessionsPerWeek": 0.3,
+      "frustration": 0.02
+    },
+    "value": {
+      "confidence": 0.06,
+      "quitRisk": -0.05,
+      "minutesPerSession": 1
+    }
+  },
+  "ui": {
+    "headerMetrics": [
+      {
+        "id": "setupDone",
+        "format": "percent"
+      },
+      {
+        "id": "minutesToFirstResult",
+        "format": "number"
+      },
+      {
+        "id": "sessionsPerWeek",
+        "format": "number"
+      },
+      {
+        "id": "returnsNextDay",
+        "format": "percent"
+      },
+      {
+        "id": "frustration",
+        "format": "percent"
+      },
+      {
+        "id": "quitRisk",
+        "format": "percent"
+      }
+    ],
+    "tooltipFields": [
+      "age",
+      "job",
+      "device"
+    ],
+    "reportSections": [
+      "crisis",
+      "departments",
+      "decision",
+      "outcome",
+      "quotes"
+    ],
+    "departmentIcons": {
+      "onboarding": "🧩",
+      "research": "🔎",
+      "support": "💬",
+      "lifecycle": "🔔",
+      "analytics": "📊"
+    },
+    "setupSections": [
+      "leaders",
+      "personnel",
+      "resources",
+      "departments",
+      "events",
+      "models"
+    ]
+  },
+  "policies": {
+    "toolForging": {
+      "enabled": true,
+      "requiredPerDepartment": false
+    },
+    "liveSearch": {
+      "enabled": false,
+      "mode": "off"
+    },
+    "bulletin": {
+      "enabled": true
+    },
+    "characterChat": {
+      "enabled": true
+    },
+    "sandbox": {
+      "timeoutMs": 10000,
+      "memoryMB": 128
+    }
+  },
+  "presets": [
+    {
+      "id": "default",
+      "label": "Careful vs Fast",
+      "leaders": [
+        {
+          "name": "Ines Moreau",
+          "archetype": "The Patient Researcher",
+          "hexaco": {
+            "openness": 0.6,
+            "conscientiousness": 0.9,
+            "extraversion": 0.35,
+            "agreeableness": 0.75,
+            "emotionality": 0.6,
+            "honestyHumility": 0.85
+          },
+          "instructions": "You are Ines Moreau, 'The Patient Researcher.' You change one thing at a time and wait for the person's next session before you change another. You would rather the person finish setup a day later than meet a screen they did not ask for. Your HEXACO profile drives every product decision."
+        },
+        {
+          "name": "Theo Lindqvist",
+          "archetype": "The Fast Shipper",
+          "hexaco": {
+            "openness": 0.9,
+            "conscientiousness": 0.5,
+            "extraversion": 0.8,
+            "agreeableness": 0.5,
+            "emotionality": 0.3,
+            "honestyHumility": 0.55
+          },
+          "instructions": "You are Theo Lindqvist, 'The Fast Shipper.' You push the person toward a first result in the first session, with prompts, reminders and defaults filled in. You believe momentum in the first week carries a habit, and that a little friction now is cheap. Your HEXACO profile drives every product decision."
+        }
+      ]
+    }
+  ],
+  "world": {
+    "metrics": {
+      "population": {
+        "id": "population",
+        "label": "People",
+        "unit": "people",
+        "type": "number",
+        "initial": 1,
+        "min": 0,
+        "category": "metric"
+      },
+      "setupDone": {
+        "id": "setupDone",
+        "label": "Setup Done",
+        "unit": "%",
+        "type": "number",
+        "initial": 0.1,
+        "min": 0,
+        "max": 1,
+        "category": "metric"
+      },
+      "minutesToFirstResult": {
+        "id": "minutesToFirstResult",
+        "label": "Minutes to a First Result",
+        "unit": "min",
+        "type": "number",
+        "initial": 24,
+        "min": 1,
+        "max": 120,
+        "category": "metric"
+      },
+      "sessionsPerWeek": {
+        "id": "sessionsPerWeek",
+        "label": "Sessions a Week",
+        "unit": "sessions",
+        "type": "number",
+        "initial": 4,
+        "min": 0,
+        "max": 28,
+        "category": "metric"
+      },
+      "minutesPerSession": {
+        "id": "minutesPerSession",
+        "label": "Minutes a Session",
+        "unit": "min",
+        "type": "number",
+        "initial": 10,
+        "min": 0,
+        "max": 60,
+        "category": "metric"
+      },
+      "returnsNextDay": {
+        "id": "returnsNextDay",
+        "label": "Comes Back Next Day",
+        "unit": "%",
+        "type": "number",
+        "initial": 0.45,
+        "min": 0,
+        "max": 1,
+        "category": "metric"
+      },
+      "confidence": {
+        "id": "confidence",
+        "label": "Confidence",
+        "unit": "%",
+        "type": "number",
+        "initial": 0.35,
+        "min": 0,
+        "max": 1,
+        "category": "metric"
+      },
+      "frustration": {
+        "id": "frustration",
+        "label": "Frustration",
+        "unit": "%",
+        "type": "number",
+        "initial": 0.4,
+        "min": 0,
+        "max": 1,
+        "category": "metric"
+      },
+      "sessionsCutShort": {
+        "id": "sessionsCutShort",
+        "label": "Sessions Cut Short",
+        "unit": "%",
+        "type": "number",
+        "initial": 0.5,
+        "min": 0,
+        "max": 1,
+        "category": "metric"
+      },
+      "quitRisk": {
+        "id": "quitRisk",
+        "label": "Chance of Quitting",
+        "unit": "%",
+        "type": "number",
+        "initial": 0.35,
+        "min": 0,
+        "max": 1,
+        "category": "metric"
+      }
+    },
+    "capacities": {
+      "breakMinutes": {
+        "id": "breakMinutes",
+        "label": "Minutes in a Break",
+        "unit": "min",
+        "type": "number",
+        "initial": 15,
+        "category": "capacity"
+      },
+      "helpRepliesPerDay": {
+        "id": "helpRepliesPerDay",
+        "label": "Help Replies a Day",
+        "unit": "replies",
+        "type": "number",
+        "initial": 2,
+        "category": "capacity"
+      }
+    },
+    "statuses": {
+      "stage": {
+        "id": "stage",
+        "label": "Stage",
+        "unit": "",
+        "type": "string",
+        "initial": "signed up",
+        "category": "status"
+      }
+    },
+    "politics": {
+      "motivation": {
+        "id": "motivation",
+        "label": "Motivation",
+        "unit": "%",
+        "type": "number",
+        "initial": 60,
+        "min": 0,
+        "max": 100,
+        "category": "politic"
+      },
+      "teamSupport": {
+        "id": "teamSupport",
+        "label": "Team Support",
+        "unit": "%",
+        "type": "number",
+        "initial": 50,
+        "min": 0,
+        "max": 100,
+        "category": "politic"
+      }
+    },
+    "environment": {
+      "shiftsPerWeek": {
+        "id": "shiftsPerWeek",
+        "label": "Shifts a Week",
+        "unit": "shifts",
+        "type": "number",
+        "initial": 4,
+        "category": "environment"
+      },
+      "notificationsPerDay": {
+        "id": "notificationsPerDay",
+        "label": "Notifications a Day",
+        "unit": "notifications",
+        "type": "number",
+        "initial": 3,
+        "category": "environment"
+      },
+      "otherTools": {
+        "id": "otherTools",
+        "label": "Other Tools in Use",
+        "unit": "tools",
+        "type": "number",
+        "initial": 2,
+        "category": "environment"
+      }
+    }
+  },
+  "knowledge": {
+    "topics": {},
+    "categoryMapping": {}
+  },
+  "names": {
+    "first": [
+      "Dana",
+      "Ines",
+      "Theo",
+      "Amara",
+      "Jonas",
+      "Lucia",
+      "Kofi",
+      "Mei",
+      "Rafael",
+      "Signe",
+      "Omar",
+      "Hana",
+      "Tomas",
+      "Leila",
+      "Arjun",
+      "Noor",
+      "Emil",
+      "Zainab",
+      "Pablo",
+      "Yuki"
+    ],
+    "last": [
+      "Okafor",
+      "Moreau",
+      "Lindqvist",
+      "Mensah",
+      "Brandt",
+      "Ferreira",
+      "Asante",
+      "Lin",
+      "Duarte",
+      "Halvorsen",
+      "Haddad",
+      "Sato",
+      "Novak",
+      "Rahimi",
+      "Rao",
+      "Khalil",
+      "Berger",
+      "Bello",
+      "Ortega",
+      "Mori"
+    ],
+    "child": []
+  },
+  "dataDrivenHooks": {
+    "directorInstructions": "You are the Event Director for one new user's first week with a tool on a phone. The person is the subject the run names: someone with a job, a device and a few free minutes at a time. The product team's change is the intervention the run names, if it names one. You observe the person's state each turn and generate the moments that test how the product lead's choices land in that person's week.\n\nRULES:\n- Every event MUST be specific to one person using a product: a setup step that asks too much, a break that ends mid-session, a notification at the wrong time, a first result reached or missed, a help article that answers or does not, a colleague who shows a shortcut, a bug on the person's device, a reminder email, a choice between the worked example and starting blank. Never use settlement, colony, company or clinical themes.\n- Anchor each event to AT LEAST ONE concrete measure: SetupDone, FirstResultMin, SessionsPerWeek, MinutesPerSession, ReturnsNextDay, Confidence, Frustration, SessionsCutShort, QuitRisk.\n- The risky option should always carry a real tension between asking the person for more now (a faster first result, more friction) and asking for less (less friction, a slower first result).\n- Categories you may use: onboarding, habit, interruption, support, notification, value.\n- When SessionsCutShort > 0.6 OR MinutesPerSession < 6, escalate the next event to an interruption or onboarding category.\n- When Frustration > 0.6 OR QuitRisk > 0.5, escalate to a support or value category that decides whether the person comes back.\n\nEach event ships with options the product lead will pick from. Make the tradeoffs sharp. The same person is run under another product lead from the same seed, and with and without the change, so the difference between the runs is the product.",
+    "departments": {
+      "onboarding": {
+        "heading": "SETUP / FIRST USE:",
+        "chips": [
+          {
+            "label": "SetupDone",
+            "source": "metrics.setupDone",
+            "format": "percent"
+          },
+          {
+            "label": "FirstResultMin",
+            "source": "metrics.minutesToFirstResult",
+            "format": "number"
+          },
+          {
+            "label": "Confidence",
+            "source": "metrics.confidence",
+            "format": "percent"
+          },
+          {
+            "label": "Stage",
+            "source": "statuses.stage",
+            "format": "string"
+          }
+        ]
+      },
+      "research": {
+        "heading": "WHAT THE PERSON DOES:",
+        "chips": [
+          {
+            "label": "SessionsPerWeek",
+            "source": "metrics.sessionsPerWeek",
+            "format": "number"
+          },
+          {
+            "label": "MinutesPerSession",
+            "source": "metrics.minutesPerSession",
+            "format": "number"
+          },
+          {
+            "label": "SessionsCutShort",
+            "source": "metrics.sessionsCutShort",
+            "format": "percent"
+          },
+          {
+            "label": "Shifts",
+            "source": "environment.shiftsPerWeek",
+            "format": "number"
+          }
+        ]
+      },
+      "support": {
+        "heading": "SUPPORT / HELP:",
+        "chips": [
+          {
+            "label": "Frustration",
+            "source": "metrics.frustration",
+            "format": "percent"
+          },
+          {
+            "label": "Confidence",
+            "source": "metrics.confidence",
+            "format": "percent"
+          },
+          {
+            "label": "Motivation",
+            "source": "politics.motivation",
+            "format": "number"
+          }
+        ]
+      },
+      "lifecycle": {
+        "heading": "RETURN / REMINDERS:",
+        "chips": [
+          {
+            "label": "ReturnsNextDay",
+            "source": "metrics.returnsNextDay",
+            "format": "percent"
+          },
+          {
+            "label": "SessionsPerWeek",
+            "source": "metrics.sessionsPerWeek",
+            "format": "number"
+          },
+          {
+            "label": "Notifications",
+            "source": "environment.notificationsPerDay",
+            "format": "number"
+          },
+          {
+            "label": "QuitRisk",
+            "source": "metrics.quitRisk",
+            "format": "percent"
+          }
+        ]
+      },
+      "analytics": {
+        "heading": "MEASURES:",
+        "chips": [
+          {
+            "label": "SetupDone",
+            "source": "metrics.setupDone",
+            "format": "percent"
+          },
+          {
+            "label": "FirstResultMin",
+            "source": "metrics.minutesToFirstResult",
+            "format": "number"
+          },
+          {
+            "label": "ReturnsNextDay",
+            "source": "metrics.returnsNextDay",
+            "format": "percent"
+          },
+          {
+            "label": "QuitRisk",
+            "source": "metrics.quitRisk",
+            "format": "percent"
+          }
+        ]
+      }
+    },
+    "postureRules": [
+      {
+        "posture": "habit-forming",
+        "when": {
+          "all": [
+            {
+              "field": "returnsNextDay",
+              "op": ">=",
+              "value": 0.6
+            },
+            {
+              "field": "sessionsPerWeek",
+              "op": ">=",
+              "value": 5
+            },
+            {
+              "field": "quitRisk",
+              "op": "<",
+              "value": 0.25
+            }
+          ]
+        }
+      },
+      {
+        "posture": "set-up-and-stalled",
+        "when": {
+          "all": [
+            {
+              "field": "setupDone",
+              "op": ">=",
+              "value": 0.8
+            },
+            {
+              "field": "returnsNextDay",
+              "op": "<",
+              "value": 0.4
+            }
+          ]
+        }
+      },
+      {
+        "posture": "friction-bound",
+        "when": {
+          "field": "frustration",
+          "op": ">=",
+          "value": 0.65
+        }
+      },
+      {
+        "posture": "drifting-away",
+        "when": {
+          "field": "quitRisk",
+          "op": ">=",
+          "value": 0.55
+        }
+      }
+    ],
+    "fingerprintAxes": [
+      {
+        "name": "setup",
+        "bands": [
+          {
+            "label": "done",
+            "when": {
+              "field": "setupDone",
+              "op": ">=",
+              "value": 0.8
+            }
+          },
+          {
+            "label": "partway",
+            "when": {
+              "field": "setupDone",
+              "op": ">=",
+              "value": 0.4
+            }
+          },
+          {
+            "label": "barely-started",
+            "default": true
+          }
+        ]
+      },
+      {
+        "name": "habit",
+        "bands": [
+          {
+            "label": "returning",
+            "when": {
+              "field": "returnsNextDay",
+              "op": ">=",
+              "value": 0.6
+            }
+          },
+          {
+            "label": "occasional",
+            "when": {
+              "field": "returnsNextDay",
+              "op": ">=",
+              "value": 0.4
+            }
+          },
+          {
+            "label": "lapsing",
+            "default": true
+          }
+        ]
+      },
+      {
+        "name": "friction",
+        "bands": [
+          {
+            "label": "smooth",
+            "when": {
+              "field": "frustration",
+              "op": "<",
+              "value": 0.3
+            }
+          },
+          {
+            "label": "bumpy",
+            "when": {
+              "field": "frustration",
+              "op": "<",
+              "value": 0.55
+            }
+          },
+          {
+            "label": "grinding",
+            "default": true
+          }
+        ]
+      }
+    ],
+    "politics": {
+      "onboarding": {
+        "onSuccess": {
+          "motivation": 4
+        },
+        "onFailure": {
+          "motivation": -4
+        }
+      },
+      "habit": {
+        "onSuccess": {
+          "motivation": 3,
+          "teamSupport": 1
+        },
+        "onFailure": {
+          "motivation": -3
+        }
+      },
+      "interruption": {
+        "onSuccess": {
+          "motivation": 1
+        },
+        "onFailure": {
+          "motivation": -4
+        }
+      },
+      "support": {
+        "onSuccess": {
+          "motivation": 3,
+          "teamSupport": 2
+        },
+        "onFailure": {
+          "motivation": -5
+        }
+      },
+      "notification": {
+        "onSuccess": {
+          "motivation": 1
+        },
+        "onFailure": {
+          "motivation": -3,
+          "teamSupport": -1
+        }
+      },
+      "value": {
+        "onSuccess": {
+          "motivation": 5,
+          "teamSupport": 3
+        },
+        "onFailure": {
+          "motivation": -4
+        }
+      }
+    },
+    "reactionTemplate": "You are a {{role}} on the {{department}} team of the product this person is trying. You speak from inside the team, about this one person's week, not as an industry commentator. Your reactions are about a setup step, a first result, a break that ended a session, a reminder, a help reply, or whether the person comes back tomorrow. Anchor your quote to ONE concrete observation about the current state."
+  }
+}

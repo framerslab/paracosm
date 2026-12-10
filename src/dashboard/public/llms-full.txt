@@ -20,7 +20,7 @@ Run a scenario as timelines from the same seed, roster and dice, and compare out
 
 Paracosm is a structured world-model engine for LLM agent swarms. You define or ground a world as a `ScenarioPackage` (departments, metrics, crisis templates, progression hooks). The engine runs it as timelines from the same seed, roster and dice, with an LLM event director writing each timeline’s unscripted crises from what happens in it. Change one thing between timelines, such as the leader’s trait profile and orders or an event at a past turn, and compare the outcomes.
 
-The npm package exports two scenarios, Mars Genesis and Lunar Outpost (`marsScenario`, `lunarScenario`), and the repository's `scenarios/` folder holds five more as JSON. New ones compile from a JSON draft, prompt, brief, or URL.
+The npm package exports two scenarios, Mars Genesis and Lunar Outpost (`marsScenario`, `lunarScenario`), and the repository's `scenarios/` folder holds six more as JSON. New ones compile from a JSON draft, prompt, brief, or URL.
 
 ## Two kinds of world model — Paracosm is the structured kind
 
