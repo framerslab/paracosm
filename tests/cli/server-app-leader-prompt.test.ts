@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -331,15 +331,7 @@ function getWithBody(base: string, path: string, visitor: Visitor, body: object)
   });
 }
 
-test('prompt refusals, visitor changes and the minute limit leave the run path untouched', async (t) => {
-  // The built-in scenarios, and a scenario on disk whose preset names no leaders.
-  const emptyRosterDir = await mkdtemp(join(tmpdir(), 'paracosm-empty-roster-'));
-  const scenariosDir = new URL('../../scenarios/', import.meta.url);
-  for (const file of await readdir(scenariosDir)) {
-    if (file.endsWith('.json')) await writeFile(join(emptyRosterDir, file), await readFile(new URL(file, scenariosDir)));
-  }
-  await writeFile(join(emptyRosterDir, 'empty-prompt-roster.json'), JSON.stringify({ ...marsScenario, id: 'empty-prompt-roster', presets: [] }));
-  t.after(() => rm(emptyRosterDir, { recursive: true, force: true }));
+test('prompt refusals, visitor changes and the minute limit leave the run path untouched', async () => {
   await withProviderWire(async calls => {
     await withVisitors(async api => {
       const visitor = api.cookied(clientAddress(30));
@@ -366,18 +358,19 @@ test('prompt refusals, visitor changes and the minute limit leave the run path u
       assert.equal(stalePastEnd.status, 409);
       assert.equal((await readPrompt(visitor, lunar.id)).name, lunar.presets[0].leaders[0].name);
 
-      // A scenario that names no leaders cannot be stored (the scenario
-      // source schema asks for two); one can still stand on disk. The store
-      // goes under an id of its own, since an id the disk holds answers 409.
-      const refused = await visitor.post('/scenario/store', { scenario: { ...marsScenario, id: 'empty-roster-stored', presets: [] } });
-      assert.equal(refused.status, 422);
-      await select(visitor, 'empty-prompt-roster');
+      // A scenario that names no leaders is stored: Run writes its leaders
+      // at the start. One that names a single leader is refused (the
+      // scenario source schema asks for the two a run starts with).
+      const lone = await visitor.post('/scenario/store', { scenario: { ...marsScenario, id: 'lone-prompt-roster', presets: [{ leaders: [marsScenario.presets[0].leaders![0]] }] } });
+      assert.equal(lone.status, 422);
+      assert.deepEqual(((await lone.json()) as { problems: unknown[] }).problems, [{ path: 'presets.0.leaders', message: 'a run needs 2 leaders' }]);
+      await storeAndSelect(visitor, 'empty-prompt-roster', []);
       const empty = await visitor.get('/leader-prompt?scenario=empty-prompt-roster&place=300');
       assert.equal(empty.status, 404);
       assertPromptHeaders(empty);
       assert.equal(api.launches.length, 0);
       assert.equal(calls.length, 0);
-    }, { env: trustedAddress, scenarioDir: emptyRosterDir });
+    }, { env: trustedAddress });
 
     await withVisitors(async api => {
       const visitor = api.cookied(clientAddress(31));

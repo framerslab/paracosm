@@ -601,21 +601,32 @@ function namesPlatformApiRoute(url: string | undefined): boolean {
   }
 }
 
+/** Most problems a refusal of a scenario lists; its count is of all of them. */
+const SCENARIO_PROBLEMS_LISTED = 100;
+
+/** Problems a refusal of a scenario names in its error, for a reader that shows the error alone. */
+const SCENARIO_PROBLEMS_NAMED = 3;
+
 /**
  * Answers 422 when `scenario` breaks the scenario source schema
  * (src/engine/schema/scenario-source.ts), the check Studio's creator runs in
- * the page: the error, and every problem with its path in the file and its
- * rule in words. True when it answered, so the caller keeps nothing.
+ * the page: the error, which names the first problems, the count of all of
+ * them and the first hundred, each with its path in the file and its rule
+ * in words. True when it answered, so the caller keeps nothing.
  */
 function refuseScenarioSource(res: ServerResponse, scenario: unknown, route: string): boolean {
   const check = checkScenarioSource(scenario);
   if (check.ok) return false;
   const count = check.problems.length;
+  const problems = check.problems.slice(0, SCENARIO_PROBLEMS_LISTED).map(({ path, message }) => ({ path, message }));
+  const named = problems.slice(0, SCENARIO_PROBLEMS_NAMED).map(({ path, message }) => `${path || 'the scenario'}: ${message}`).join('; ');
+  const more = count > SCENARIO_PROBLEMS_NAMED ? `; and ${count - SCENARIO_PROBLEMS_NAMED} more` : '';
   console.warn(`[scenarios] ${route} refused: the scenario breaks the scenario schema (${count} ${count === 1 ? 'problem' : 'problems'})`);
   res.writeHead(422, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify({
-    error: `The scenario breaks Paracosm's scenario schema: ${count} ${count === 1 ? 'problem' : 'problems'}.`,
-    problems: check.problems.map(({ path, message }) => ({ path, message })),
+    error: `The scenario breaks Paracosm's scenario schema: ${count} ${count === 1 ? 'problem' : 'problems'}. ${named}${more}.`,
+    problemCount: count,
+    problems,
   }));
   return true;
 }

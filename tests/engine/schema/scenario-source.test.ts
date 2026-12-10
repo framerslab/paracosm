@@ -9,8 +9,10 @@
  * scenarios/ carries. Here every scenario file in scenarios/, the template
  * beside the schema and the package the compiler writes less its hooks
  * each pass the source schema and fail the prepared check; the package
- * the compiler makes from the template passes the prepared check; and each
- * kind of problem the creator lists is named by its path and its rule.
+ * the compiler makes from the template passes the prepared check; a
+ * scenario written on Run's Write your own, as a server saved one, passes
+ * with its line of theme, no seed and no leaders; and each kind of problem
+ * the creator lists is named by its path and its rule.
  *
  * No model is called: the compile runs on a stand-in that answers every
  * hook with text that is no hook, so each hook takes the compiler's own
@@ -180,6 +182,126 @@ test("the engine's own Mars Genesis and Lunar Outpost packages pass the source s
   }
 });
 
+test("a scenario written on Run's Write your own passes the source schema as the server saved it", () => {
+  // The recording of 12 November 2026 (tests/fixtures/compiler/README.md):
+  // its theme is a line of text, it names no seed and no leaders.
+  const { _persistMeta: _meta, ...saved } = readJson(new URL('../../fixtures/compiler/persisted/compiled/saltmere-delta-council.json', import.meta.url));
+  assert.equal(typeof saved.theme, 'string');
+  assert.equal(saved.setup.defaultSeed, undefined);
+  assert.deepEqual(saved.presets, []);
+  assert.deepEqual(problemsOf(saved), [], 'the saved scenario passes the source schema');
+  assert.deepEqual(problemsOf({ ...saved, id: 'saltmere-delta-council-copy' }), [], 'and so does a copy under an id of its own');
+  assert.equal(withScenarioSourceDefaults(saved).theme, saved.theme, 'a line of theme is kept as it is');
+
+  const noPresets = template();
+  delete noPresets.presets;
+  assert.deepEqual(problemsOf(noPresets), [], 'a file with no presets passes: Run writes the leaders');
+  const noLeaders = template();
+  noLeaders.presets[0].leaders = [];
+  assert.deepEqual(problemsOf(noLeaders), [], 'a preset that names no leaders passes too');
+  const noSeed = template();
+  delete noSeed.setup.defaultSeed;
+  assert.deepEqual(problemsOf(noSeed), [], 'a file with no seed passes: Run gives the run one');
+});
+
+test('a part a run reads one way only is held to it', () => {
+  const textMeasure = template();
+  textMeasure.world.metrics.morale.initial = 'high';
+  assertProblem(textMeasure, 'world.metrics.morale.initial', 'a number');
+
+  const textCapacity = template();
+  textCapacity.world.capacities.berths = { label: 'Berths', initial: true };
+  assertProblem(textCapacity, 'world.capacities.berths.initial', 'a number');
+
+  const numberStatus = template();
+  numberStatus.world.statuses.alert = { label: 'Alert', initial: 3 };
+  assertProblem(numberStatus, 'world.statuses.alert.initial', 'text, true or false');
+
+  const anyKind = template();
+  anyKind.world.politics.mandate = { label: 'Mandate', initial: 'contested' };
+  anyKind.world.environment.season = { label: 'Dry season', initial: true };
+  anyKind.world.statuses.alert = { label: 'Alert', initial: 'calm' };
+  assert.deepEqual(problemsOf(anyKind), []);
+
+  const typed = template();
+  typed.world.politics.mandate = { label: 'Mandate', type: 'number', initial: 'contested' };
+  assert.deepEqual(problemsOf(typed), [{ path: 'world.politics.mandate.initial', message: 'a number, as its type says' }]);
+
+  // The header reads a run's figures by id: a status or a score's id shows none.
+  const statusHeader = template();
+  statusHeader.world.statuses.alert = { label: 'Alert', initial: 'calm' };
+  statusHeader.ui.headerMetrics.push({ id: 'alert', format: 'number' });
+  assertProblem(statusHeader, 'ui.headerMetrics.3.id', 'names alert, which no measure has');
+  const scoreHeader = template();
+  scoreHeader.metrics.push({ id: 'reach', source: 'metrics.supplies', format: 'number' });
+  scoreHeader.ui.headerMetrics.push({ id: 'reach', format: 'number' });
+  assertProblem(scoreHeader, 'ui.headerMetrics.3.id', 'names reach, which no measure has');
+  const capacityHeader = template();
+  capacityHeader.world.capacities.berths = { label: 'Berths', initial: 4 };
+  capacityHeader.ui.headerMetrics.push({ id: 'berths', format: 'number' });
+  assert.deepEqual(problemsOf(capacityHeader), []);
+
+  // A run reads the first effects table alone.
+  const table = { storm: { morale: -0.1 } };
+  const entry = { id: 'category_effects', type: 'category_outcome', label: 'Category Outcome Effects', categoryDefaults: table };
+  const oneTable = template();
+  oneTable.effects = [entry];
+  assert.deepEqual(problemsOf(oneTable), []);
+  const twoTables = template();
+  twoTables.effects = [entry, { ...entry, id: 'later' }];
+  assert.deepEqual(problemsOf(twoTables), [{ path: 'effects', message: 'one table: a run reads the first alone' }]);
+  const textEffect = template();
+  textEffect.effects = { storm: { morale: 'down' } };
+  assert.deepEqual(problemsOf(textEffect), [{ path: 'effects.storm.morale', message: 'a number, not text' }]);
+  const noEffects = template();
+  noEffects.effects = 7;
+  assert.deepEqual(problemsOf(noEffects), [{ path: 'effects', message: 'a table of kinds of event, or the list a prepared scenario holds' }]);
+
+  // The roster is built from a key person's age, department and role.
+  const nameOnly = template();
+  nameOnly.presets[0].personnel = [{ name: 'Mara Okonkwo' }];
+  assert.deepEqual(problemsOf(nameOnly).sort((a, b) => a.path.localeCompare(b.path)), [
+    { path: 'presets.0.personnel.0.age', message: 'the person has no age' },
+    { path: 'presets.0.personnel.0.department', message: 'the person has no department' },
+    { path: 'presets.0.personnel.0.role', message: 'the person has no role' },
+  ]);
+  const whole = template();
+  whole.presets[0].personnel = [{ name: 'Mara Okonkwo', department: 'supply', role: 'Quartermaster', specialization: 'Stores', age: 41, featured: true }];
+  assert.deepEqual(problemsOf(whole), []);
+
+  // A run reads a topic's facts and counterpoints as lists.
+  const facts = template();
+  facts.knowledge = { topics: { weather: { canonicalFacts: 'Storms come in autumn.' } }, categoryMapping: { storm: ['weather'] } };
+  assert.deepEqual(problemsOf(facts), [{ path: 'knowledge.topics.weather.canonicalFacts', message: 'a list of facts' }]);
+  const listed = template();
+  listed.knowledge = { topics: { weather: { canonicalFacts: [{ claim: 'Storms come in autumn.', source: 'Harbour log', url: 'https://example.org/log' }] } }, categoryMapping: { storm: ['weather'] } };
+  assert.deepEqual(problemsOf(listed), []);
+
+  // The server builds a file's hooks from its block: an empty one holds none of the parts.
+  const emptyBlock = template();
+  emptyBlock.dataDrivenHooks = {};
+  assert.deepEqual(problemsOf(emptyBlock).map(p => p.path).sort(), [
+    'dataDrivenHooks.departments',
+    'dataDrivenHooks.directorInstructions',
+    'dataDrivenHooks.fingerprintAxes',
+    'dataDrivenHooks.politics',
+    'dataDrivenHooks.postureRules',
+    'dataDrivenHooks.reactionTemplate',
+  ]);
+  assertProblem(emptyBlock, 'dataDrivenHooks.postureRules', 'the block has no postureRules');
+
+  // What the prepared check asks for is not empty where the file gives it.
+  const emptyColour = template();
+  emptyColour.theme.primaryColor = '';
+  assert.deepEqual(problemsOf(emptyColour), [{ path: 'theme.primaryColor', message: 'a colour, not empty' }]);
+  const numberTheme = template();
+  numberTheme.theme = 7;
+  assert.deepEqual(problemsOf(numberTheme), [{ path: 'theme', message: 'a JSON object of colours, or a line of text' }]);
+  const emptyVersion = template();
+  emptyVersion.version = '';
+  assert.deepEqual(problemsOf(emptyVersion), [{ path: 'version', message: 'a version, not empty' }]);
+});
+
 test('each problem is named by its path and its rule in words', () => {
   const turns = template();
   turns.setup.defaultTurns = 101;
@@ -273,16 +395,28 @@ test('a hooks object is allowed and never asked for, and the ties are checked wh
   assert.deepEqual(paths, ['departments.1.id', 'setup.defaultTurns']);
 });
 
-test("a scenario's source digest is the same for the same scenario and changes with any value", async () => {
+test("a scenario's source digest is the same for the same file however it is spaced, and changes with a value, a key or an order", async () => {
   const source = template();
   const digest = await scenarioSourceDigest(source);
   assert.match(digest, /^sha256:[0-9a-f]{64}$/);
 
-  const reordered = Object.fromEntries(Object.entries(source).reverse());
-  assert.equal(await scenarioSourceDigest(JSON.parse(JSON.stringify(reordered, null, 4))), digest, 'key order and spacing do not change it');
-  assert.equal(canonicalScenarioJson(reordered), canonicalScenarioJson(source));
+  assert.equal(await scenarioSourceDigest(JSON.parse(JSON.stringify(source, null, 4))), digest, 'spacing does not change it');
+  assert.equal(canonicalScenarioJson(JSON.parse(JSON.stringify(source, null, '\t'))), canonicalScenarioJson(source));
 
   const changed = template();
   changed.setup.defaultTurns = 7;
   assert.notEqual(await scenarioSourceDigest(changed), digest, 'a changed value changes it');
+
+  // A run draws the measures in the file's order and reads the first and
+  // the last kind of event the knowledge maps, so an order is part of the file.
+  const reordered = template();
+  reordered.world.metrics = Object.fromEntries(Object.entries(reordered.world.metrics).reverse());
+  assert.notEqual(await scenarioSourceDigest(reordered), digest, 'a changed order changes it');
+
+  // A key JSON reads as an own "__proto__" is part of the text digested.
+  const plain = JSON.parse('{"id":"proto-check","labels":{"name":"Proto"}}');
+  const withKey = JSON.parse('{"id":"proto-check","labels":{"name":"Proto","__proto__":{"x":1}}}');
+  const otherValue = JSON.parse('{"id":"proto-check","labels":{"name":"Proto","__proto__":{"x":2}}}');
+  assert.notEqual(await scenarioSourceDigest(withKey), await scenarioSourceDigest(plain));
+  assert.notEqual(await scenarioSourceDigest(withKey), await scenarioSourceDigest(otherValue));
 });

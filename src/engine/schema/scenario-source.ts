@@ -24,9 +24,19 @@
  * (MAX_SIMULATION_TURNS and MAX_SIMULATION_POPULATION, src/cli/sim-config.ts),
  * 2 to 8 departments and up to 12 measures (`DraftScenarioSchema`,
  * src/engine/compiler/compile-from-seed.ts), and 2 to 300 leaders
- * (MIN_SIMULATION_ACTORS and MAX_SIMULATION_ACTORS). A measure's `better`
+ * (MIN_SIMULATION_ACTORS and MAX_SIMULATION_ACTORS) where a file names its
+ * leaders. A file may name none, as every scenario written on Run's Write
+ * your own does: Run writes the leaders at the start. A measure's `better`
  * is the engine's own two values, `higher` and `lower`
  * (`MetricDefinition.better`, src/engine/types.ts).
+ *
+ * Where a run reads a part one way only, the schema holds the file to it:
+ * a measure and a capacity start at a number and a status at text or a
+ * true or false (the kernel keeps nothing else of them), a header entry
+ * names a measure or a capacity, an effects list holds one table (a run
+ * reads the first alone), each key person has the age, department and role
+ * the roster is built from, each research topic holds lists, and a
+ * `dataDrivenHooks` block holds the parts the hook builder maps over.
  *
  * Each message is the rule in words ("at most 100"), so the page and the
  * server say the same thing about the same value.
@@ -62,7 +72,7 @@ export const SCENARIO_SOURCE_LIMITS = {
   minMeasures: 2,
   /** Most measures. */
   maxMeasures: 12,
-  /** Leaders a run starts with (MIN_SIMULATION_ACTORS). */
+  /** Leaders a run starts with (MIN_SIMULATION_ACTORS): the fewest a file names, when it names any. */
   minLeaders: 2,
   /** Most leaders a scenario's default preset names (MAX_SIMULATION_ACTORS). */
   maxLeaders: 300,
@@ -77,6 +87,9 @@ export const SCENARIO_LEADER_TRAITS = [
   'emotionality',
   'honestyHumility',
 ] as const;
+
+/** A world field's type in the words a problem uses. */
+const TYPE_WORDS = { number: 'a number', string: 'text', boolean: 'true or false' } as const;
 
 /** The message for a part a scenario needs and does not hold. */
 const NEEDED = 'a scenario needs one';
@@ -104,21 +117,40 @@ function text(min: number, max: number, needed: string = NEEDED) {
     .max(max, `${max.toLocaleString('en-US')} characters at most`);
 }
 
-/** A field of the world: a measure, a capacity, a status, a political or an environmental value. */
-const WorldFieldSchema = z.looseObject({
-  id: z.string(kind(TEXT)).optional(),
-  label: text(1, 80, 'each measure needs a name'),
-  unit: z.string(kind(TEXT)).max(16, '16 characters at most').optional(),
-  type: z.enum(['number', 'string', 'boolean'], { error: 'number, string or boolean' }).optional(),
-  initial: z.union([z.number(), z.string(), z.boolean()], kind('a number, text, true or false', 'each measure needs a starting value')),
-  min: z.number(kind(NUMBER)).optional(),
-  max: z.number(kind(NUMBER)).optional(),
-  category: z.enum(['metric', 'capacity', 'status', 'politic', 'environment'], { error: 'metric, capacity, status, politic or environment' }).optional(),
-  sustains: z.boolean(kind('true or false')).optional(),
-}, kind('a measure is a JSON object'));
+const NEEDS_START = 'each measure needs a starting value';
+
+/**
+ * A field of the world, with the starting value its table takes. The
+ * kernel keeps a measure and a capacity only when they start at a number,
+ * and a status only when it starts at text or a true or false
+ * (src/engine/core/kernel.ts); a political or an environmental value may be
+ * any of the three.
+ */
+function worldField(initial: z.ZodType) {
+  return z.looseObject({
+    id: z.string(kind(TEXT)).optional(),
+    label: text(1, 80, 'each measure needs a name'),
+    unit: z.string(kind(TEXT)).max(16, '16 characters at most').optional(),
+    type: z.enum(['number', 'string', 'boolean'], { error: 'number, string or boolean' }).optional(),
+    initial,
+    min: z.number(kind(NUMBER)).optional(),
+    max: z.number(kind(NUMBER)).optional(),
+    category: z.enum(['metric', 'capacity', 'status', 'politic', 'environment'], { error: 'metric, capacity, status, politic or environment' }).optional(),
+    sustains: z.boolean(kind('true or false')).optional(),
+  }, kind('a measure is a JSON object'));
+}
 
 /** A table of world fields by their id. */
-const WorldTableSchema = z.record(z.string(), WorldFieldSchema, kind('a table of fields by id'));
+function worldTable(initial: z.ZodType) {
+  return z.record(z.string(), worldField(initial), kind('a table of fields by id'));
+}
+
+/** Measures and capacities: each starts at a number. */
+const NumberTableSchema = worldTable(z.number(kind('a number', NEEDS_START)));
+/** Statuses: each starts at text or a true or false. */
+const StatusTableSchema = worldTable(z.union([z.string(), z.boolean()], kind('text, true or false', NEEDS_START)));
+/** Political and environmental values: a number, text, or a true or false. */
+const AnyTableSchema = worldTable(z.union([z.number(), z.string(), z.boolean()], kind('a number, text, true or false', NEEDS_START)));
 
 /** A department of the scenario. */
 const DepartmentSchema = z.looseObject({
@@ -150,13 +182,17 @@ const EventSchema = z.looseObject({
 /** What each kind of event brings: kinds of event to measures to changes. */
 const EffectTableSchema = z.record(z.string(), z.record(z.string(), z.number(kind(NUMBER))));
 
-/** The list a prepared package holds: one entry carrying the table as its `categoryDefaults`. */
+/**
+ * The list a prepared package holds: one entry carrying the table as its
+ * `categoryDefaults`. A run reads the first entry alone
+ * (`EffectRegistry.forScenario`), so a second is refused, not ignored.
+ */
 const EffectListSchema = z.array(z.looseObject({
   id: z.string(kind(TEXT)),
   type: z.string(kind(TEXT)),
   label: z.string(kind(TEXT)),
   categoryDefaults: EffectTableSchema,
-}));
+}, kind('a JSON object with a table of kinds of event'))).max(1, 'one table: a run reads the first alone');
 
 /** A leader a run starts with. */
 const LeaderSchema = z.looseObject({
@@ -169,22 +205,85 @@ const LeaderSchema = z.looseObject({
   instructions: z.string(kind(TEXT)).optional(),
 }, kind('a leader is a JSON object'));
 
+/**
+ * A key person a run starts with. The roster is built from the age, the
+ * department and the role (src/engine/core/agent-generator.ts), so each
+ * person has all three.
+ */
+const KeyPersonSchema = z.looseObject({
+  name: text(1, 80, 'the person has no name'),
+  department: text(1, 48, 'the person has no department'),
+  role: text(1, 80, 'the person has no role'),
+  specialization: z.string(kind(TEXT)).optional(),
+  age: z.number(kind('a number of years', 'the person has no age')).min(0, 'at least 0').max(150, 'at most 150'),
+  featured: z.boolean(kind('true or false')).optional(),
+}, kind('a person is a JSON object'));
+
 /** A preset: a pair of leaders and the key people a run starts with. */
 const PresetSchema = z.looseObject({
   id: z.string(kind(TEXT)).optional(),
   label: z.string(kind(TEXT)).optional(),
   leaders: z.array(LeaderSchema, kind('a list of leaders')).optional(),
   actors: z.array(LeaderSchema, kind('a list of leaders')).optional(),
-  personnel: z.array(z.looseObject({ name: text(1, 80, 'the person has no name') }), kind('a list of people')).optional(),
+  personnel: z.array(KeyPersonSchema, kind('a list of people')).optional(),
 }, kind('a preset is a JSON object'));
 
 /** Run's own policies; each is optional, and the compiler gives an absent one its default. */
 const PolicySchema = z.looseObject({ enabled: z.boolean(kind('true or false')) }, kind('a JSON object with enabled'));
 
+/** A fact or a counterpoint of a research topic. */
+const CitationSchema = z.looseObject({
+  claim: z.string(kind(TEXT, 'the entry has no claim')),
+  source: z.string(kind(TEXT)).optional(),
+  url: z.string(kind(TEXT)).optional(),
+  doi: z.string(kind(TEXT)).optional(),
+}, kind('a JSON object with a claim'));
+
+/**
+ * A research topic. A run reads its facts and counterpoints as lists
+ * (src/runtime/research/scenario-research.ts): a topic may leave one out,
+ * and one it holds is a list.
+ */
+const TopicSchema = z.looseObject({
+  canonicalFacts: z.array(CitationSchema, kind('a list of facts')).optional(),
+  counterpoints: z.array(CitationSchema, kind('a list of counterpoints')).optional(),
+  departmentNotes: z.record(z.string(), z.string(kind(TEXT)), kind('a table of notes by department')).optional(),
+}, kind('a topic is a JSON object'));
+
+/**
+ * The block the server builds a file's hooks from when it loads the file
+ * from its scenarios folder (`buildDataDrivenHooksFromJson`). The builder
+ * maps over the rules, the axes and each axis's bands, so a block holds
+ * them; what each rule tests is the builder's own to read.
+ */
+const DataDrivenHooksSchema = z.looseObject({
+  directorInstructions: z.string(kind(TEXT, 'the block has no directorInstructions')),
+  departments: z.record(z.string(), z.unknown(), kind('a table by department', 'the block has no departments')),
+  postureRules: z.array(z.looseObject({
+    posture: z.string(kind(TEXT, 'the rule names no posture')),
+    when: z.record(z.string(), z.unknown(), kind('a JSON object', 'the rule has no when')),
+  }, kind('a rule is a JSON object')), kind('a list of rules', 'the block has no postureRules')),
+  fingerprintAxes: z.array(z.looseObject({
+    name: z.string(kind(TEXT, 'the axis has no name')),
+    bands: z.array(z.looseObject({ label: z.string(kind(TEXT, 'the band has no label')) }, kind('a band is a JSON object')), kind('a list of bands', 'the axis has no bands')),
+  }, kind('an axis is a JSON object')), kind('a list of axes', 'the block has no fingerprintAxes')),
+  politics: z.record(z.string(), z.unknown(), kind('a table by kind of event', 'the block has no politics')),
+  reactionTemplate: z.union([z.string(), z.record(z.string(), z.unknown())], kind('text or a JSON object', 'the block has no reactionTemplate')),
+  progressionPhysics: z.string(kind(TEXT)).optional(),
+  milestones: z.array(z.record(z.string(), z.unknown(), kind('a milestone is a JSON object')), kind('a list of milestones')).optional(),
+}, kind('a JSON object'));
+
+/** A theme's colours. One the file gives is not empty: the prepared check asks for each. */
+const ThemeColoursSchema = z.looseObject({
+  primaryColor: z.string(kind(TEXT)).min(1, 'a colour, not empty').optional(),
+  accentColor: z.string(kind(TEXT)).min(1, 'a colour, not empty').optional(),
+  cssVariables: z.record(z.string(), z.string(kind(TEXT))).optional(),
+}, kind('a JSON object of colours'));
+
 /** The shape every scenario file is checked against, before the checks that tie its parts together. */
 const ScenarioSourceShape = z.looseObject({
   id: z.string(kind(ID_RULE)).regex(/^[a-z0-9-]{3,64}$/, ID_RULE),
-  version: z.string(kind(TEXT)).optional(),
+  version: z.string(kind(TEXT)).min(1, 'a version, not empty').optional(),
   engineArchetype: z.literal('closed_turn_based_settlement', { error: 'closed_turn_based_settlement, the one kind a run plays' }).optional(),
   sourceUrl: z.string(kind(TEXT)).optional(),
   labels: z.looseObject({
@@ -203,11 +302,10 @@ const ScenarioSourceShape = z.looseObject({
     eventNoun: text(2, 32).optional(),
     eventNounSingular: text(2, 32).optional(),
   }, kind('a JSON object of names')),
-  theme: z.looseObject({
-    primaryColor: z.string(kind(TEXT)).optional(),
-    accentColor: z.string(kind(TEXT)).optional(),
-    cssVariables: z.record(z.string(), z.string(kind(TEXT))).optional(),
-  }, kind('a JSON object of colours')).optional(),
+  // A scenario written on Run's Write your own carries its theme as a line
+  // of text (`DraftScenarioSchema`), which the compiler keeps; a file
+  // written by hand carries its colours.
+  theme: z.union([ThemeColoursSchema, z.string().max(2000, '2,000 characters at most')], { error: 'a JSON object of colours, or a line of text' }).optional(),
   setup: z.looseObject({
     defaultTurns: z.number(kind(WHOLE))
       .int('a whole number')
@@ -217,7 +315,9 @@ const ScenarioSourceShape = z.looseObject({
       .int(POPULATION_RULE)
       .min(SCENARIO_SOURCE_LIMITS.minPopulation, POPULATION_RULE)
       .max(SCENARIO_SOURCE_LIMITS.maxPopulation, POPULATION_RULE),
-    defaultSeed: z.number(kind(WHOLE)).int('a whole number'),
+    // Run gives a run its seed where the scenario names none, as it does
+    // for a scenario written on Write your own.
+    defaultSeed: z.number(kind(WHOLE)).int('a whole number').optional(),
     defaultStartTime: z.number(kind(NUMBER)),
     defaultTimePerTurn: z.number(kind(NUMBER)).positive('more than 0').optional(),
     yearsPerTimeUnit: z.number(kind(NUMBER)).positive('more than 0').optional(),
@@ -226,11 +326,11 @@ const ScenarioSourceShape = z.looseObject({
     configurableSections: z.array(z.string(kind(TEXT)), kind('a list of words')).optional(),
   }, kind('a JSON object of settings')),
   world: z.looseObject({
-    metrics: WorldTableSchema,
-    capacities: WorldTableSchema.optional(),
-    statuses: WorldTableSchema.optional(),
-    politics: WorldTableSchema.optional(),
-    environment: WorldTableSchema.optional(),
+    metrics: NumberTableSchema,
+    capacities: NumberTableSchema.optional(),
+    statuses: StatusTableSchema.optional(),
+    politics: AnyTableSchema.optional(),
+    environment: AnyTableSchema.optional(),
   }, kind('a JSON object of tables')),
   departments: z.array(DepartmentSchema, kind('a list of departments'))
     .min(SCENARIO_SOURCE_LIMITS.minDepartments, `${SCENARIO_SOURCE_LIMITS.minDepartments} departments at least`)
@@ -259,16 +359,16 @@ const ScenarioSourceShape = z.looseObject({
       memoryMB: z.number(kind(NUMBER)).positive('more than 0'),
     }, kind('a JSON object with timeoutMs and memoryMB')).optional(),
   }, kind('a JSON object of policies')).optional(),
-  presets: z.array(PresetSchema, kind('a list of presets')),
+  presets: z.array(PresetSchema, kind('a list of presets')).optional(),
   knowledge: z.looseObject({
-    topics: z.record(z.string(), z.unknown(), kind('a table of topics')),
+    topics: z.record(z.string(), TopicSchema, kind('a table of topics')),
     categoryMapping: z.record(z.string(), z.array(z.string(kind(TEXT))), kind('a table of kinds of event to topics')),
   }, kind('a JSON object of topics')).optional(),
   knowledgeRef: z.enum(SCENARIO_KNOWLEDGE_FILES, {
     error: (issue: { input?: unknown }) => `names ${typeof issue.input === 'string' ? issue.input : 'a file'}, which this server does not hold`,
   }).optional(),
   names: z.record(z.string(), z.unknown(), kind('a JSON object of name lists')).optional(),
-  dataDrivenHooks: z.record(z.string(), z.unknown(), kind('a JSON object')).optional(),
+  dataDrivenHooks: DataDrivenHooksSchema.optional(),
   hooks: z.unknown().optional(),
 }, kind('a scenario is a JSON object'));
 
@@ -314,8 +414,8 @@ function defaultPresetLeaders(presets: unknown): { index: number; key: 'leaders'
  * The checks that tie a file's parts together, read from the raw value so
  * they run whatever else the file breaks: two parts under one id, a count
  * of measures or leaders out of bounds, a header entry naming no measure, a
- * measure's start outside its own range, and knowledge given both inline
- * and by reference.
+ * measure's start outside its own range or of another kind than its type,
+ * and knowledge given both inline and by reference.
  */
 export function scenarioSourceTies(value: unknown): ScenarioSourceProblem[] {
   const found: ScenarioSourceProblem[] = [];
@@ -351,7 +451,11 @@ export function scenarioSourceTies(value: unknown): ScenarioSourceProblem[] {
       if (!isRecord(fields)) continue;
       for (const [id, field] of Object.entries(fields)) {
         if (!isRecord(field)) continue;
-        const { min, max, initial } = field;
+        const { min, max, initial, type } = field;
+        // A field that names its type starts at a value of that type.
+        if ((type === 'number' || type === 'string' || type === 'boolean') && initial !== undefined && initial !== null && typeof initial !== type) {
+          found.push(problem(['world', bag, id, 'initial'], `${TYPE_WORDS[type]}, as its type says`));
+        }
         const hasMin = typeof min === 'number' && Number.isFinite(min);
         const hasMax = typeof max === 'number' && Number.isFinite(max);
         if (hasMin && hasMax && (min as number) > (max as number)) {
@@ -365,18 +469,17 @@ export function scenarioSourceTies(value: unknown): ScenarioSourceProblem[] {
     }
   }
 
-  // A header entry names a field of the world, a score, or one of the two
-  // values the engine keeps itself.
+  // A header entry names a figure a run keeps: a measure, a capacity, or
+  // one of the two the engine keeps itself. The header reads the run's
+  // figures by that id (StatsBar), so an id that is only a score's or a
+  // status's would show no figure.
   const ui = isRecord(value.ui) ? value.ui : null;
   if (ui && Array.isArray(ui.headerMetrics)) {
     const known = new Set<string>(['population', 'morale']);
     if (world) {
-      for (const bag of Object.values(world)) {
+      for (const bag of [world.metrics, world.capacities]) {
         if (isRecord(bag)) for (const id of Object.keys(bag)) known.add(id);
       }
-    }
-    if (Array.isArray(value.metrics)) {
-      for (const score of value.metrics) if (isRecord(score) && typeof score.id === 'string') known.add(score.id);
     }
     ui.headerMetrics.forEach((entry, i) => {
       if (isRecord(entry) && typeof entry.id === 'string' && entry.id !== '' && !known.has(entry.id)) {
@@ -389,10 +492,13 @@ export function scenarioSourceTies(value: unknown): ScenarioSourceProblem[] {
     found.push(problem(['knowledgeRef'], 'a file holds its knowledge or a knowledgeRef, never both'));
   }
 
-  if (Array.isArray(value.presets)) {
-    const pair = defaultPresetLeaders(value.presets);
-    const at = pair ? ['presets', pair.index, pair.key] : ['presets'];
-    const leaders = pair?.leaders ?? [];
+  // A file that names no leaders passes: Run writes the leaders at the
+  // start, as it does for every scenario written on Write your own. A file
+  // that names leaders names the two a run starts with, and 300 at most.
+  const pair = defaultPresetLeaders(value.presets);
+  if (pair && pair.leaders.length > 0) {
+    const at = ['presets', pair.index, pair.key];
+    const { leaders } = pair;
     if (leaders.length < SCENARIO_SOURCE_LIMITS.minLeaders) {
       found.push(problem(at, `a run needs ${SCENARIO_SOURCE_LIMITS.minLeaders} leaders`));
     } else if (leaders.length > SCENARIO_SOURCE_LIMITS.maxLeaders) {
@@ -439,12 +545,40 @@ export function checkScenarioSource(value: unknown): ScenarioSourceCheck {
     seen.add(key);
     problems.push(found);
   };
-  for (const issue of result.error.issues) {
-    const segments = issue.path.map(part => (typeof part === 'number' ? part : String(part)));
-    add(problem(segments, issue.message));
-  }
+  for (const found of flattenIssues(result.error.issues as unknown as ShapeIssue[], [])) add(found);
   for (const tie of scenarioSourceTies(value)) add(tie);
   return { ok: false, problems };
+}
+
+/** The parts of a Zod issue the check reads. */
+interface ShapeIssue {
+  code?: string;
+  path: PropertyKey[];
+  message: string;
+  /** A union's issues, one list a form it takes. */
+  errors?: ShapeIssue[][];
+}
+
+/**
+ * Each issue as a problem with its whole path. Where a part takes two
+ * forms (a theme as colours or text, effects as a table or a list) and the
+ * value is of one form's kind, the problems are that form's own, each at
+ * its field; otherwise the part is named once with both forms.
+ */
+function flattenIssues(issues: readonly ShapeIssue[], base: Array<string | number>): ScenarioSourceProblem[] {
+  const found: ScenarioSourceProblem[] = [];
+  for (const issue of issues) {
+    const segments = [...base, ...issue.path.map(part => (typeof part === 'number' ? part : String(part)))];
+    if (issue.code === 'invalid_union' && Array.isArray(issue.errors)) {
+      const ofItsKind = issue.errors.filter(form => form.length > 0 && !form.some(inner => inner.path.length === 0 && inner.code === 'invalid_type'));
+      if (ofItsKind.length === 1) {
+        found.push(...flattenIssues(ofItsKind[0], segments));
+        continue;
+      }
+    }
+    found.push(problem(segments, issue.message));
+  }
+  return found;
 }
 
 /**
@@ -473,8 +607,8 @@ export const SCENARIO_SOURCE_DEFAULTS = {
  * them. The schema lets a file leave these parts out, and the prepared
  * check (`isRunnableScenarioPackage`) asks for all of them, so the server
  * fills a file this way before `POST /compile` prepares it. The file
- * itself is never changed, and a part that is not a JSON object is left as
- * it is for the schema to name.
+ * itself is never changed, and a part that is not a JSON object (a theme
+ * given as a line of text) is left as it is.
  */
 export function withScenarioSourceDefaults<T extends Record<string, unknown>>(source: T): T {
   const filled: Record<string, unknown> = { ...source };
@@ -500,18 +634,16 @@ function copyJson<V>(value: V): V {
 }
 
 /**
- * The scenario as JSON with every object's keys in sorted order and no
- * spaces: the same text for the same scenario however its file is
- * indented or its keys ordered. Values JSON leaves out (`undefined`, a
+ * The scenario as JSON with no spaces and every key in the file's own
+ * order: the same text for the same file however it is indented. The order
+ * of a file's keys is part of the scenario (a run draws the measures in
+ * the order `world.metrics` holds them, and reads the first and the last
+ * kind of event `knowledge.categoryMapping` names), so two files that
+ * differ in it differ here. Values JSON leaves out (`undefined`, a
  * function) are left out here too.
  */
 export function canonicalScenarioJson(value: unknown): string {
-  return JSON.stringify(value, (_key, entry: unknown) => {
-    if (!isRecord(entry)) return entry;
-    const sorted: Record<string, unknown> = {};
-    for (const key of Object.keys(entry).sort()) sorted[key] = entry[key];
-    return sorted;
-  }) ?? 'null';
+  return JSON.stringify(value) ?? 'null';
 }
 
 /** The one part of the Web Crypto API the digest uses, typed here so no DOM library is needed. */
@@ -522,8 +654,9 @@ interface WebDigest {
 /**
  * The digest of a scenario's source: `sha256:` and the hex SHA-256 of its
  * {@link canonicalScenarioJson}. Two files that hold the same scenario
- * share it whatever their spacing or key order; any changed value changes
- * it. Computed with the Web Crypto API, which Node and the browser share.
+ * share it whatever their spacing; a changed value, a changed key or a
+ * changed order changes it. Computed with the Web Crypto API, which Node
+ * and the browser share.
  */
 export async function scenarioSourceDigest(source: unknown): Promise<string> {
   const bytes = new TextEncoder().encode(canonicalScenarioJson(source));
