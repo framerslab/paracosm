@@ -758,7 +758,8 @@ test.describe('the date range', () => {
       const sheet = page.getByRole('dialog', { name: 'Filters' });
       const presets = sheet.getByRole('radiogroup', { name: 'Date range' }).getByRole('radio');
       await expect(presets).toHaveCount(8);
-      for (const height of await presets.evaluateAll(lines => lines.map(line => line.getBoundingClientRect().height))) expect(height).toBeGreaterThanOrEqual(48);
+      // Heights to the pixel: a line laid out at 48 px can measure 47.99997.
+      for (const height of await presets.evaluateAll(lines => lines.map(line => line.getBoundingClientRect().height))) expect(Math.round(height)).toBeGreaterThanOrEqual(48);
       await presets.filter({ hasText: 'Today' }).click();
       await sheet.getByRole('button', { name: 'Close', exact: true }).click();
       await expect(panel(page).getByText('No run was made in this range.')).toBeVisible();
