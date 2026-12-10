@@ -17,6 +17,9 @@
  *   saved by an admin (pinned), its verdict naming Dietrich Voss, its cost
  *   $0.35.
  * - `empty`: a first visit on a server that stores no example run.
+ * - `two-examples`: a first visit with two example runs: the one of
+ *   `examples` and the same run saved again two days later, so a first
+ *   visit can set two examples side by side.
  * - `delete`: the sixteen runs of `runs` and the example, with a file for
  *   each of the 12 leaders of the Lunar Outpost run and a saved replay of
  *   it, in the folder libraryDeleteDir names, for the spec that deletes runs.
@@ -75,6 +78,18 @@ if (fixture !== 'empty') {
     totalCostUSD: 0.3455,
   }, { pinned: true });
   await sessionStore.updateTitle(id, 'B Engineers Mars into Prosperity');
+  if (fixture === 'two-examples') {
+    const later = events.map(event => ({ ts: event.ts + 2 * 86_400_000, sse: event.sse }));
+    const second = await sessionStore.saveSession(later, {
+      scenarioId: marsScenario.id,
+      scenarioName: marsScenario.labels.name,
+      leaderA: ARIA.name,
+      leaderB: DIETRICH.name,
+      turnCount: 6,
+      totalCostUSD: 0.3455,
+    }, { pinned: true });
+    await sessionStore.updateTitle(second.id, 'Mars Genesis, saved again');
+  }
 }
 
 /** One run of the fixture: its day, scenario, leaders, turns, cost and how it ended. */

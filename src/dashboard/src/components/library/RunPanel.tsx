@@ -554,6 +554,12 @@ export interface RunPanelProps {
   /** True on a phone and a tablet: the run takes the tab's width and "Runs" goes back. */
   fullWidth: boolean;
   onClose: () => void;
+  /**
+   * Escape inside the panel, when it does more than close: while a second
+   * run is picked, Escape ends the picking and the panel stays. Close
+   * when not given.
+   */
+  onEscape?: () => void;
   /** The copy of this run the browser keeps, when it keeps one. */
   keptCopy?: LocalHistoryEntry;
   /** Puts the browser's copy of a run on the Watch tab. */
@@ -750,7 +756,7 @@ export function RunPanel(props: RunPanelProps) {
       onKeyDown={event => {
         if (event.key === 'Escape' && !asking && deleting === 'no') {
           event.stopPropagation();
-          onClose();
+          (props.onEscape ?? onClose)();
         }
       }}>
       <div className={styles.head}>

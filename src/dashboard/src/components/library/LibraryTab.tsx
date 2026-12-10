@@ -322,37 +322,44 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     ...(filters.actorConfigHash ? [{ words: `Leader: ${filters.actorConfigHash.slice(0, 20)}`, onRemove: () => change({ actorConfigHash: undefined }) }] : []),
   ];
 
+  // While a second run is picked, a row's key sets that run beside the first.
+  const pick = (key: string) => {
+    if (!choosing || key === choosing.key) return;
+    setWithKey(key);
+    setSelectedKey(choosing.key);
+    setChoosing(null);
+  };
+  // Escape ends the choosing first, then the comparison, then the run:
+  // from the list and from inside the open run's panel alike.
+  const stagedEscape = () => {
+    if (choosing) setChoosing(null);
+    else if (withKey) setWithKey(null);
+    // With no run open, Escape leaves focus where it is.
+    else if (selectedKey !== null || exampleOpenByItself) closeRun();
+  };
   useKeyboardNav({
     enabled: true,
     cardSelector: '[data-run-card]',
     searchInputRef: searchRef,
     onOpenFocused: (el) => {
       const key = el.getAttribute('data-run-key') ?? el.getAttribute('data-run-id');
-      if (key) setSelectedKey(key);
+      if (!key) return;
+      if (choosing) pick(key);
+      else setSelectedKey(key);
     },
-    // Escape ends the choosing first, then the comparison, then the run;
-    // with no run open it leaves focus where it is.
-    onClose: () => {
-      if (choosing) setChoosing(null);
-      else if (withKey) setWithKey(null);
-      else if (selectedKey !== null || exampleOpenByItself) closeRun();
-    },
+    onClose: stagedEscape,
   });
 
   const ownRows = React.useMemo(() => (groups.answer?.runs ?? []).map(run => ownRow(run, names)), [groups.answer, names]);
-  const openRow = React.useCallback((row: LibraryRow) => {
-    // While a second run is picked, a press sets that run beside the first.
+  const openRow = (row: LibraryRow, from: 'table' | 'gallery' = 'table') => {
     if (choosing) {
-      if (row.key === choosing.key) return;
-      setWithKey(row.key);
-      setSelectedKey(choosing.key);
-      setChoosing(null);
+      pick(row.key);
       return;
     }
-    sendEvent('library_run_open', { kind: eventKind(row), from: 'table' });
+    sendEvent('library_run_open', { kind: eventKind(row), from });
     setWithKey(null);
     setSelectedKey(row.key);
-  }, [choosing]);
+  };
   // The tab drawn: by a tab press, or by an address that opens on it.
   React.useEffect(() => {
     sendEvent('library_view', { from: openedByLink ? 'link' : 'tab' });
@@ -395,6 +402,35 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     : null;
   // The example a first visit at desktop width opens by itself, named by no key.
   const exampleOpenByItself = firstVisit && wide && !examplesClosed && selectedKey === null && exampleRows.length > 0;
+  // The run found under the open key, not the one record that says a run is not on this server.
+  const selectedFound = listed ?? looked ?? rememberedRow;
+
+  // The run beside it (`with`): found as the open run is, by the list, by
+  // the row it was while a page, a search or a filter takes it away, or by
+  // the server for a link to a run the list does not hold.
+  const rememberedPartner = React.useRef<LibraryRow | null>(null);
+  const partnerListed = withKey === null ? null : knownRows.find(row => opens(row, withKey)) ?? null;
+  const partnerRemembered = withKey !== null && opens(rememberedPartner.current, withKey) ? rememberedPartner.current : null;
+  const partnerLookupKey = withKey !== null && !partnerListed && !partnerRemembered && listAnswered && !/^(example|saved|browser):/.test(withKey) ? withKey : null;
+  const partnerLookup = useRunByKey(partnerLookupKey);
+  const partnerLooked = partnerLookup.status === 'found' ? ownRow(partnerLookup.run, names) : null;
+  const partner = partnerListed ?? partnerRemembered ?? partnerLooked;
+  if (partner) rememberedPartner.current = partner;
+  // A run beside it that no source holds once each has answered: the
+  // comparison gives way to the open run's panel, and the address follows.
+  const partnerGone = withKey !== null && partner === null && (
+    partnerLookupKey !== null ? partnerLookup.status === 'none' || partnerLookup.status === 'failed'
+      : withKey.startsWith(EXAMPLE_PREFIX) ? examples.examples !== null || Boolean(examples.error)
+        : withKey.startsWith('saved:') ? sessionsRead || sessions.status === 'error'
+          : withKey.startsWith('browser:'));
+  React.useEffect(() => { if (partnerGone) setWithKey(null); }, [partnerGone]);
+  const comparing = selectedFound !== null && partner !== null;
+  // Compare needs a second run among them all, whatever the filters leave
+  // in view: the visitor's own runs as the server counts them across every
+  // scenario, the browser's and the saved ones, and the examples. While
+  // that count has not come and a filter is on, Compare stays usable.
+  const ownRunsAll = counts !== null ? counts.reduce((sum, entry) => sum + entry.runs, 0) : filtersActive ? null : groups.answer?.total ?? 0;
+  const compareInactive = ownRunsAll !== null && ownRunsAll + browserRows.length + savedRows.length + (examples.examples?.length ?? 0) <= 1;
   const keptCopyOf = (row: LibraryRow): LocalHistoryEntry | undefined => row.kind === 'browser'
     ? history.find(entry => entry.id === row.entryId)
     : row.launchKey ? history.find(entry => entry.runKey === row.launchKey) : undefined;
@@ -419,8 +455,27 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
       replayCopies={row.sessionId ? history.filter(entry => entry.replayId === row.sessionId) : undefined}
       onDeleted={onDeleted}
       onCompare={() => setChoosing(row)}
-      compareInactive={(groups.answer?.total ?? 0) + browserRows.length + savedRows.length + (examples.examples?.length ?? 0) <= 1}
+      onEscape={stagedEscape}
+      compareInactive={compareInactive}
     />
+  );
+  // The open run, or while a run is set beside it, the two side by side.
+  const renderOpen = (row: LibraryRow, fullWidth: boolean) => comparing && partner && row.key === selectedFound?.key ? (
+    <RunComparison first={row} second={partner} phone={phone}
+      onSwap={() => {
+        remembered.current = partner;
+        rememberedPartner.current = row;
+        setSelectedKey(partner.key);
+        setWithKey(row.key);
+      }}
+      onClose={() => setWithKey(null)} />
+  ) : panelFor(row, fullWidth);
+  // While a second run is picked: the line over the list, with its Cancel.
+  const choosingLine = choosing && (
+    <div className={styles.choosing}>
+      <p ref={choosingRef} tabIndex={-1} role="status">{`Pick a run to set beside ${choosing.scenario}, ${dateWordsOf(choosing)}.`}</p>
+      <button type="button" className={styles.showAll} onClick={() => setChoosing(null)}>Cancel</button>
+    </div>
   );
   // A run deleted: the panel closes, the list, the figures and the saved
   // replays are read again, "Run deleted." shows for 6 seconds, and focus
@@ -454,7 +509,6 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     };
     requestAnimationFrame(() => focusNext(20));
   }, [refetch, sessions]);
-  const partner = withKey ? knownRows.find(row => row.key === withKey) ?? null : null;
   // On a phone and a tablet the open run takes the width; while a second run is picked, the list does.
   const fullWidth = selected !== null && !wide && !choosing;
   const linkOpen = React.useRef(new URLSearchParams(window.location.search).get('runId'));
@@ -500,7 +554,9 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
           problem={lookupProblem}
           closed={examplesClosed}
           onOpen={openRow}
-          panelFor={panelFor}
+          choosing={choosing}
+          choosingLine={choosingLine}
+          renderOpen={renderOpen}
         />
       ) : (
         <div className={styles.split} data-open={selected ? 'true' : undefined}>
@@ -522,12 +578,7 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
                 inputRef={searchRef}
               />
               <p className={styles.said} role="status">{sortSaid ? `${sortSaid}, ${(groups.answer?.total ?? 0).toLocaleString()} runs` : ''}</p>
-              {choosing && (
-                <div className={styles.choosing}>
-                  <p ref={choosingRef} tabIndex={-1} role="status">{`Pick a run to set beside ${choosing.scenario}, ${dateWordsOf(choosing)}.`}</p>
-                  <button type="button" className={styles.showAll} onClick={() => setChoosing(null)}>Cancel</button>
-                </div>
-              )}
+              {choosingLine}
 
               {sessions.status === 'error' && (
                 <LoadProblem className={styles.error} message={SAVED_FAILED} onRetry={sessions.refresh} />
@@ -580,10 +631,7 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
                   restart={listRead}
                   openKey={selected?.key ?? null}
                   compact={Boolean(selected)}
-                  onOpen={(row) => {
-                    if (!choosing) sendEvent('library_run_open', { kind: eventKind(row), from: 'gallery' });
-                    openRow(row);
-                  }}
+                  onOpen={(row) => openRow(row, 'gallery')}
                 />
               ) : (
                 <RunTable
@@ -611,11 +659,7 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
               </p>
             </div>
           )}
-          {selected && !(choosing && !wide) && (partner
-            ? <RunComparison first={selected} second={partner} phone={phone}
-              onSwap={() => { setSelectedKey(partner.key); setWithKey(selected.key); }}
-              onClose={() => setWithKey(null)} />
-            : panelFor(selected, fullWidth))}
+          {selected && !(choosing && !wide) && renderOpen(selected, fullWidth)}
         </div>
       )}
 
@@ -677,7 +721,7 @@ function NoMatch({ words, keyWords, onKey }: { words: string; keyWords: string; 
  * (or the one opened) open beside them. On a phone and a tablet nothing is
  * open until a row is pressed, and then the run takes the tab's width.
  */
-function FirstVisit({ wide, examples, rows, selectedKey, explicit, problem, closed, onOpen, panelFor }: {
+function FirstVisit({ wide, examples, rows, selectedKey, explicit, problem, closed, onOpen, choosing, choosingLine, renderOpen }: {
   /** The tab is wide enough to show a run beside the list. */
   wide: boolean;
   examples: ReturnType<typeof useExampleRuns>;
@@ -689,12 +733,18 @@ function FirstVisit({ wide, examples, rows, selectedKey, explicit, problem, clos
   problem: React.ReactNode;
   closed: boolean;
   onOpen: (row: LibraryRow) => void;
-  panelFor: (row: LibraryRow, fullWidth: boolean) => JSX.Element;
+  /** The first run while a second is picked. */
+  choosing: LibraryRow | null;
+  /** The line over the list while a second run is picked. */
+  choosingLine: React.ReactNode;
+  /** The open run's panel, or the two runs side by side. */
+  renderOpen: (row: LibraryRow, fullWidth: boolean) => JSX.Element;
 }) {
   const navigate = useDashboardNavigation();
   const openKey = selectedKey ?? (wide && !closed ? rows[0]?.key ?? null : null);
   const open = explicit ?? rows.find(row => row.key === openKey) ?? null;
-  const fullWidth = Boolean(open) && !wide;
+  // While a second run is picked the list takes the width on a phone and a tablet.
+  const fullWidth = Boolean(open) && !wide && !choosing;
   const runTabHref = createDashboardTabHref(window.location.href, 'quickstart');
   const none = examples.examples !== null && rows.length === 0;
   // A read of the examples that waits past the stall time gives way to Retry.
@@ -718,6 +768,8 @@ function FirstVisit({ wide, examples, rows, selectedKey, explicit, problem, clos
           ) : none ? (
             <p className={styles.none}>No example run is stored on this server.</p>
           ) : (
+            <>
+            {choosingLine}
             <RunTable
               rows={rows}
               loading={examples.examples === null}
@@ -727,11 +779,13 @@ function FirstVisit({ wide, examples, rows, selectedKey, explicit, problem, clos
               openKey={open?.key ?? null}
               compact={Boolean(open)}
               onOpen={onOpen}
+              firstKey={choosing?.key ?? null}
             />
+            </>
           )}
         </div>
       )}
-      {open && panelFor(open, fullWidth)}
+      {open && !(choosing && !wide) && renderOpen(open, fullWidth)}
     </div>
   );
 }

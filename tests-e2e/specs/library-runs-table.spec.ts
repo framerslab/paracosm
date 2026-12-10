@@ -1333,6 +1333,7 @@ test.describe('delete a run', () => {
 });
 
 const comparison = (page: Page) => page.getByTestId('library-comparison');
+const TWO_EXAMPLES = 'http://127.0.0.1:3499';
 
 test.describe('compare two runs', () => {
   test('feature 10, QA 1, 2 and 7: Compare, then a row, sets two runs side by side; Swap changes sides; Escape ends each step', async ({ page }) => {
@@ -1406,9 +1407,138 @@ test.describe('compare two runs', () => {
     await expect(comparison(page)).toBeVisible();
     expect(param(page, 'with')).toMatch(/^example:/);
   });
+
+  test('feature 10: Escape inside the first run\'s panel while a second is picked ends the picking, and the run stays open', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light');
+    await rows(page).first().click();
+    await runPanel(page).getByRole('button', { name: 'Compare', exact: true }).click();
+    const line = panel(page).getByText('Pick a run to set beside Mars Genesis, 8 Dec.');
+    await expect(line).toBeVisible();
+    await runPanel(page).getByRole('button', { name: 'Close', exact: true }).focus();
+    await page.keyboard.press('Escape');
+    await expect(line).toHaveCount(0);
+    await expect(runPanel(page)).toBeVisible();
+    expect(param(page, 'runId')).toBe('fixture-run-1');
+  });
+
+  test('feature 10: a search that leaves one run in view keeps Compare in use, and clearing it finds the second run', async ({ page }) => {
+    // No example on this server: the visitor's own runs alone make the second run.
+    await page.route(url => url.pathname === '/sessions/examples', route => route.fulfill({ json: { examples: [] } }));
+    await open(page, RUNS, WIDE, 'light');
+    await panel(page).getByLabel(/^Search runs/).fill('Priya');
+    await expect(rows(page)).toHaveCount(1);
+    await rows(page).first().click();
+    const compare = runPanel(page).getByRole('button', { name: 'Compare', exact: true });
+    await expect(compare).toBeEnabled();
+    await expect(runPanel(page).getByText('Compare needs a second run.')).toHaveCount(0);
+    await compare.click();
+    await panel(page).getByLabel(/^Search runs/).fill('');
+    await expect(rows(page)).toHaveCount(16);
+    await rows(page).first().click();
+    await expect(comparison(page)).toHaveAccessibleName(/, 2 Dec, beside Mars Genesis, 8 Dec$/);
+  });
+
+  test('feature 10: a second run picked on another page sets both runs whole, and the link to them opens both', async ({ page }) => {
+    await open(page, MANY, WIDE, 'light');
+    await rows(page).first().click();
+    await runPanel(page).getByRole('button', { name: 'Compare', exact: true }).click();
+    await pager(page).getByRole('button', { name: 'Next page' }).click();
+    await expect(rows(page).first()).toHaveAttribute('data-run-key', 'many-25');
+    await rows(page).first().click();
+    const heads = comparison(page).locator('thead th');
+    await expect(heads.nth(1)).toContainText('8 Dec 2026');
+    await expect(heads.nth(2)).toContainText('7 Dec 2026');
+    expect([param(page, 'runId'), param(page, 'with')]).toEqual(['many-1', 'many-25']);
+    // A page that holds neither run keeps both whole.
+    await pager(page).getByRole('button', { name: 'Next page' }).click();
+    await expect(rows(page).first()).toHaveAttribute('data-run-key', 'many-49');
+    await expect(heads.nth(1)).toContainText('8 Dec 2026');
+    await expect(heads.nth(2)).toContainText('7 Dec 2026');
+    // The link opens both, though the list's first page holds only one of them.
+    await page.goto(`${MANY}/sim?tab=library&runId=many-1&with=many-25`);
+    await expect(heads.nth(1)).toContainText('8 Dec 2026');
+    await expect(heads.nth(2)).toContainText('7 Dec 2026');
+    // A link whose second run is on no source opens the first run's panel, and the address follows.
+    await page.goto(`${MANY}/sim?tab=library&runId=many-1&with=no-such-run`);
+    await expect(runPanel(page)).toBeVisible();
+    await expect(comparison(page)).toHaveCount(0);
+    await expect.poll(() => param(page, 'with')).toBeNull();
+  });
+
+  test('feature 10: on a phone two runs of one day are told apart by their time, and the arrow keys move between them', async ({ page }) => {
+    await open(page, MANY, PHONE, 'light');
+    await rows(page).first().click();
+    await runPanel(page).getByRole('button', { name: 'Compare', exact: true }).click();
+    await rows(page).nth(1).click();
+    const tabs = comparison(page).getByRole('tablist', { name: 'Runs compared' }).getByRole('tab');
+    await expect(tabs).toHaveText([/^8 Dec 2026, \d\d:\d\d$/, /^8 Dec 2026, \d\d:\d\d$/]);
+    const [a, b] = await tabs.allInnerTexts();
+    expect(a).not.toBe(b);
+    await expect(comparison(page).getByRole('tabpanel')).toHaveAccessibleName(a!);
+    await tabs.first().focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(tabs.nth(1)).toBeFocused();
+    await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+    await expect(comparison(page).getByRole('tabpanel')).toHaveAccessibleName(b!);
+    await page.keyboard.press('Home');
+    await expect(tabs.first()).toBeFocused();
+    await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('feature 10: a second run whose file did not load says so in its column, and Retry reads it again', async ({ page }) => {
+    let failing = true;
+    await page.route(url => /^\/sessions\/[^/]+\/replay$/.test(url.pathname), route => failing ? route.abort() : route.fallback());
+    await open(page, RUNS, WIDE, 'light');
+    await rows(page).first().click();
+    await runPanel(page).getByRole('button', { name: 'Compare', exact: true }).click();
+    await panel(page).getByRole('button', { name: /^All scenarios/ }).click();
+    await page.getByRole('listbox', { name: 'Scenario' }).getByRole('option', { name: 'Example runs' }).click();
+    await exampleTable(page).locator('tbody tr').first().click();
+    const colonies = comparison(page).getByRole('row', { name: /^Colonies at the last turn/ });
+    await expect(colonies).toContainText('The second run\'s file did not load.');
+    failing = false;
+    await colonies.getByRole('button', { name: 'Retry' }).click();
+    await expect(colonies).not.toContainText('did not load');
+    await expect(colonies).toContainText(/\d+ of \d+ alive/);
+  });
+
+  test('feature 10: on a first visit with two example runs, Compare sets them side by side at 1440 and at 390 px', async ({ page }) => {
+    for (const size of [WIDE, PHONE]) {
+      await open(page, TWO_EXAMPLES, size, 'light');
+      const examples = exampleTable(page).locator('tbody tr');
+      await expect(examples).toHaveCount(2);
+      if (size === PHONE) await examples.first().click();
+      await runPanel(page).getByRole('button', { name: 'Compare', exact: true }).click();
+      await expect(panel(page).getByText(/^Pick a run to set beside /)).toBeFocused();
+      await examples.nth(1).click();
+      await expect(comparison(page)).toBeVisible();
+      expect(param(page, 'runId')).toMatch(/^example:/);
+      expect(param(page, 'with')).toMatch(/^example:/);
+      expect(param(page, 'with')).not.toBe(param(page, 'runId'));
+    }
+  });
 });
 
 test.describe('the gallery', () => {
+  test('feature 8: a card pressed counts one run opened, from the gallery', async ({ page }) => {
+    // Counting allowed, as the consent bar's Accept all would: each named event posts to /api/event.
+    await page.addInitScript(() => {
+      (window as unknown as { paracosmConsent: unknown }).paracosmConsent = { ready: true, allows: () => true };
+    });
+    const opened: unknown[] = [];
+    await page.route(url => url.pathname === '/api/event', async route => {
+      const body = route.request().postDataJSON() as { n: string; p: unknown };
+      if (body.n === 'library_run_open') opened.push(body.p);
+      await route.fulfill({ status: 204, body: '' });
+    });
+    await open(page, RUNS, WIDE, 'light', '&view=gallery');
+    await panel(page).getByRole('list', { name: 'Runs' }).locator('[data-run-card]').first().click();
+    await expect(runPanel(page)).toBeVisible();
+    await expect.poll(() => opened.slice()).toEqual([{ kind: 'own', from: 'gallery' }]);
+    await page.waitForTimeout(500);
+    expect(opened).toEqual([{ kind: 'own', from: 'gallery' }]);
+  });
+
   test('feature 8, QA 1 to 3: the gallery lists the table\'s runs in its order, one card a run, and follows its sort', async ({ page }) => {
     await open(page, RUNS, WIDE, 'light');
     await panel(page).getByRole('group', { name: 'View' }).getByRole('button', { name: 'Gallery' }).click();
