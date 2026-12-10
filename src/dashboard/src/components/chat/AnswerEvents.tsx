@@ -19,7 +19,7 @@ import { useEffect, useId, useState, type MouseEvent } from 'react';
 import { AiWritten } from '../shared/AiWritten';
 import { recordLine, turnTag, type ChatColony, type ChatPerson } from './chatRun';
 import {
-  DEPARTMENT_REPORT, EVENTS_UNREAD, FROM_COLONY_RECORD, answeredBy, copyText, drewOn, eventsOf, givenLine, moreGiven, recordsGiven,
+  DEPARTMENT_REPORT, EVENTS_UNREAD, FROM_COLONY_RECORD, answeredBy, copyText, drewOn, eventsOf, givenLine, moreGiven, ownWordsAt, recordsGiven,
   type AnswerEvent, type AnswerSource,
 } from './answerEvents';
 import { WarningGlyph } from './WarningGlyph';
@@ -46,8 +46,9 @@ interface AnswerEventsProps {
   turnsHere: boolean;
   /** The first line of the copied text: it says the answer is a simulated person's, and whose. */
   copyHead: string;
-  /** The address that opens a turn on Watch, or null where the run cannot be opened there. */
+  /** The address that opens a turn on Watch, or null where no address opens this run there. */
   watchHref: ((turn: number) => string) | null;
+  /** Opens a turn on Watch inside the page; with no address it is a key. */
   onOpenWatch?: (turn: number) => void;
   /** Marks the row of keys, so the hairlines know where the answer's row is. */
   rowMark: string;
@@ -108,8 +109,7 @@ export function AnswerEvents({
       {list.map(event => {
         const turn = colony.turns.find(candidate => candidate.turn === event.turn);
         const fromColony = event.records.some(record => record.kind !== 'reaction');
-        const own = event.records.find(record => record.kind === 'reaction');
-        const quote = own ? person.quotes.find(entry => entry.turn === event.turn)?.quote ?? own.words : '';
+        const quotes = ownWordsAt(event, person.quotes.find(entry => entry.turn === event.turn)?.quote);
         const record = turn ? recordLine(colony, turn) : '';
         return (
           <li key={event.turn} className={styles.answerTurn} data-unlit={lit ? undefined : true}>
@@ -132,16 +132,20 @@ export function AnswerEvents({
                 <AiWritten className={styles.quiet} authored>{record.words}</AiWritten>
               </span>
             ))}
-            {lit && quote && (
-              <span className={styles.answerRecord}>
+            {lit && quotes.map((quote, index) => (
+              <span key={index} className={styles.answerRecord}>
                 <span className={styles.quiet}>{wordsThatTurn(person)}</span>
                 <AiWritten className={styles.spineQuote} authored>{quote}</AiWritten>
               </span>
-            )}
-            {watchHref && (
+            ))}
+            {watchHref ? (
               <a className={styles.link} href={watchHref(event.turn)} onClick={click => followWatch(click, event.turn)}>
                 {openOnWatch(event.turn)}
               </a>
+            ) : onOpenWatch && (
+              <button type="button" className={styles.link} onClick={() => onOpenWatch(event.turn)}>
+                {openOnWatch(event.turn)}
+              </button>
             )}
           </li>
         );

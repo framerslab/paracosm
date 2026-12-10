@@ -30,9 +30,9 @@ interface PersonTurnsProps {
   show: { turns: boolean; about: boolean };
   /** Whether About is a disclosure at the line's foot (from 1,100 px) or already opened by the head's own key. */
   aboutAtFoot: boolean;
-  /** The address that opens a turn on Watch, or null where this run cannot be opened there. */
+  /** The address that opens a turn on Watch, or null where no address opens this run there. */
   watchHref: ((turn: number) => string) | null;
-  /** Opens a turn on Watch inside the page, for a run on screen; without it the link is followed. */
+  /** Opens a turn on Watch inside the page, for a run on screen; without it the link is followed. With no address it is a key. */
   onOpenWatch?: (turn: number) => void;
   /** Chooses a person of the colony named under Trusts or Distrusts. */
   onChoosePerson: (person: ChatPerson) => void;
@@ -40,6 +40,8 @@ interface PersonTurnsProps {
   lit?: ReadonlySet<number>;
   /** Whether the lit turns stand open: the answer in view's events are unfolded. */
   litOpen?: boolean;
+  /** Which answer the lit turns are of, as its place in the conversation: two answers can name the same turns. */
+  litAnswer?: number;
   /** The departments' reports the answer in view named, by turn, in their own words. */
   litReports?: ReadonlyMap<number, readonly string[]>;
 }
@@ -56,7 +58,7 @@ const NO_TURNS: ReadonlySet<number> = new Set();
  * view drew on are lit, and stand open while that answer's events are
  * unfolded. About lists the person's age, family, ties and trait scores.
  */
-export function PersonTurns({ colony, person, settlement, show, aboutAtFoot, watchHref, onOpenWatch, onChoosePerson, lit = NO_TURNS, litOpen = false, litReports }: PersonTurnsProps) {
+export function PersonTurns({ colony, person, settlement, show, aboutAtFoot, watchHref, onOpenWatch, onChoosePerson, lit = NO_TURNS, litOpen = false, litAnswer = -1, litReports }: PersonTurnsProps) {
   const id = useId();
   const lived = useMemo(() => livedTurns(colony, person), [colony, person]);
   const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set());
@@ -92,7 +94,9 @@ export function PersonTurns({ colony, person, settlement, show, aboutAtFoot, wat
   // an open turn closes it either way: a lit turn the reader closed stays
   // closed until another answer comes into view.
   const [closedLit, setClosedLit] = useState<ReadonlySet<number>>(() => new Set());
-  const litKey = [...lit].sort((a, b) => a - b).join(',');
+  // Another answer that names the same turns is another answer: what the
+  // reader closed under the one before opens again under it.
+  const litKey = `${litAnswer}:${[...lit].sort((a, b) => a - b).join(',')}`;
   useEffect(() => setClosedLit(current => (current.size ? new Set() : current)), [litKey]);
   const opens = (turn: number) => open.has(turn) || (lit.has(turn) && litOpen && !closedLit.has(turn));
   const toggle = (turn: number) => {
@@ -225,10 +229,14 @@ export function PersonTurns({ colony, person, settlement, show, aboutAtFoot, wat
                       ) : (
                         <p className={styles.quiet}>{words.noWordsThatTurn(person)}</p>
                       )}
-                      {watchHref && (
+                      {watchHref ? (
                         <a className={styles.link} href={watchHref(turn.turn)} onClick={event => followWatch(event, turn.turn)}>
                           {words.openOnWatch(turn.turn)}
                         </a>
+                      ) : onOpenWatch && (
+                        <button type="button" className={styles.link} onClick={() => onOpenWatch(turn.turn)}>
+                          {words.openOnWatch(turn.turn)}
+                        </button>
                       )}
                     </div>
                   )}

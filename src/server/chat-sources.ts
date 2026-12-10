@@ -63,7 +63,9 @@ function turnsNamed(question: string, memories: readonly ColonistMemoryEntry[]):
  *
  * A record scores for the turn the question names, for each word it shares
  * with the question, and for its kind: the turn's event first, then the
- * leader's decision and the person's own words, then the reports. With no word in
+ * leader's decision and the person's own words, then the reports; a record
+ * that bears on the question by its turn or a word comes before every
+ * record that scores by its kind alone. With no word in
  * common and no turn named, the person's latest records stand in, their own
  * words first, so a question such as "How are you?" still rests on
  * something. The choice is by rule, so the same question about the same
@@ -91,10 +93,11 @@ export function recordsForQuestion(
   });
   // A record bears on the question by its turn or by a word, whatever its
   // kind: one report that shares one word is given, not passed over for
-  // the latest turns.
+  // the latest turns, nor for a turn's event that shares no word with the
+  // question and scores by its kind alone.
   const bearing = scored.some(entry => entry.bears);
   const ranked = [...scored].sort((a, b) => (bearing
-    ? b.score - a.score || b.memory.turn - a.memory.turn || a.index - b.index
+    ? Number(b.bears) - Number(a.bears) || b.score - a.score || b.memory.turn - a.memory.turn || a.index - b.index
     // Nothing bears on the question: the latest turns, the person's own words first.
     : Number(b.memory.type === 'reaction') - Number(a.memory.type === 'reaction') || b.memory.turn - a.memory.turn || a.index - b.index));
   return ranked.slice(0, Math.max(0, limit)).sort((a, b) => a.index - b.index).map(entry => entry.memory);

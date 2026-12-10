@@ -155,6 +155,17 @@ p.quiet { margin-block-start: 4px; }
   &:focus-visible { @include focus-ring; }
 }
 
+// A link that acts inside the page alone, for a run no address names: a
+// key drawn as the link is.
+button.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
 // A text key is words: underlined on hover and focus, 44 px tall on a
 // phone, never a small outlined box.
 .textKey {

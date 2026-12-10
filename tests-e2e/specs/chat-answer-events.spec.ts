@@ -54,7 +54,7 @@ async function askErik(page: Page, question: string) {
   const field = chat.getByRole('textbox', { name: 'Message to Erik', exact: true });
   await field.fill(question);
   await field.press('Enter');
-  await expect(chat.getByRole('log').getByText(new RegExp(`You asked: ${question.replace(/[?]/g, '\\?')}$`))).toBeVisible();
+  await expect(chat.getByRole('log').getByText(new RegExp(`You asked: ${question.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`))).toBeVisible();
 }
 
 for (const look of ['dark', 'light'] as const) {
@@ -150,6 +150,23 @@ for (const look of ['dark', 'light'] as const) {
         await expect(chat.getByTestId('chat-hairlines')).toHaveCount(0);
         // The first answer's events stay as the visitor left them: opened by its own key.
         await expect(log.getByRole('button', { name: 'Drew on 2 events', exact: true })).toHaveAttribute('aria-expanded', 'true');
+      });
+
+      await test.step('a lit turn closed under one answer opens again under the next answer that names it', async () => {
+        const field = chat.getByRole('textbox', { name: 'Message to Erik', exact: true });
+        const drew = log.getByRole('button', { name: 'Drew on 2 events', exact: true });
+        const turn2 = turnsOf(page).getByRole('button', { name: /^Turn 2, 2043, .*, in the last answer$/ });
+        await field.fill(QUESTION);
+        await field.press('Enter');
+        await expect(drew).toHaveCount(2);
+        await expect(turn2).toHaveAttribute('aria-expanded', 'true');
+        await turn2.click();
+        await expect(turn2).toHaveAttribute('aria-expanded', 'false');
+        // The same question again: its answer names the same two turns, and is another answer.
+        await field.fill(QUESTION);
+        await field.press('Enter');
+        await expect(drew).toHaveCount(3);
+        await expect(turn2).toHaveAttribute('aria-expanded', 'true');
       });
     } finally {
       await context.close();

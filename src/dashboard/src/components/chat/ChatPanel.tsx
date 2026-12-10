@@ -658,8 +658,14 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     setHairlines(current => (current.length === paths.length && current.every((path, index) => path === paths[index]) ? current : paths));
   }, [drawn, answerInView, litTurns, litOpen, besideMessages, messages.length]);
 
-  /** The address that opens a turn of the colony on screen on Watch; null where the run cannot be opened there. */
-  const watchHref: ((turn: number) => string) | null = !isExample
+  /**
+   * The address that opens a turn of the colony on screen on Watch; null
+   * where the run cannot be opened there by an address. A run loaded from a
+   * file or restored from this browser's history has no address of its own
+   * (the page's address can still name the saved run it replaced), so its
+   * turns open on Watch inside the page alone, by a key.
+   */
+  const watchHref: ((turn: number) => string) | null = !isExample && runId !== DETACHED_RUN
     ? turn => createWatchTurnHref(createWatchPlaceHref(createDashboardTabHref(window.location.href, 'sim'), colonyIndex), turn)
     : exampleSession && exampleOnWatch
       ? turn => `/sim?replay=${encodeURIComponent(exampleSession)}&tab=sim&watchPlace=${colonyIndex === 1 ? 2 : 1}&watchTurn=${turn}`
@@ -677,6 +683,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
       onChoosePerson={other => choose(other)}
       lit={litTurns}
       litOpen={litOpen}
+      litAnswer={answerInView}
       litReports={litReports}
     />
   );

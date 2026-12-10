@@ -38,6 +38,9 @@ test('a question is given the records that bear on it, at most five, in the orde
   assert.deepEqual(idsFor('What happened in 2043?'), idsFor('What happened to you at turn 2?'));
   // Words shared with a record bring it in, across turns.
   assert.deepEqual(idsFor('What did the perchlorate do to the water loop?'), ['t2-crisis-1', 't3-crisis-1', 't3-department-3', 't4-crisis-1', 't5-crisis-1']);
+  // A report that shares a word with the question comes before a turn's
+  // event that shares none: the two reports that name Arcadia are given.
+  assert.deepEqual(idsFor('Arcadia?'), ['t1-department-1', 't1-department-2', 't4-crisis-1', 't5-crisis-1', 't6-crisis-1']);
   // Nothing bears on the question: the person's own words, then the latest turn.
   assert.deepEqual(idsFor('How are you?'), ['t5-reaction-1', 't6-crisis-1', 't6-department-1', 't6-department-2', 't6-reaction-1']);
   assert.deepEqual(idsFor('What happened to you at turn 2?'), idsFor('What happened to you at turn 2?'), 'the same question is given the same records');

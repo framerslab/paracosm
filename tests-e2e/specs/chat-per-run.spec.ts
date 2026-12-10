@@ -350,5 +350,14 @@ test.describe('Chat threads per run @chat', () => {
     await expect(chat(page).getByText(NO_SUCH_RUN, { exact: true })).toBeVisible();
     await expect(input(page)).toHaveValue('And the restored run?');
     expect(chatRequests).toHaveLength(1);
+
+    // Its turns open on Watch inside the page, by a key: the address names
+    // the saved session, not this run, so no link carries that address.
+    const turns = chat(page).getByRole('list', { name: `Turns ${PERSON} lived through`, exact: true });
+    await turns.getByRole('button', { name: /^Turn 1, / }).click();
+    await expect(turns.getByRole('link', { name: 'Open turn 1 on Watch', exact: true })).toHaveCount(0);
+    await turns.getByRole('button', { name: 'Open turn 1 on Watch', exact: true }).click();
+    await expect(page).toHaveURL(/[?&]tab=sim(&|$)/);
+    await expect(chat(page)).toBeHidden();
   });
 });
