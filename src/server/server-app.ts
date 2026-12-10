@@ -1799,8 +1799,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
    * Whether `id` already names a scenario for someone other than
    * `visitorId` alone: the catalog holds it (a built-in, a curated or a
    * compiled scenario, which any visitor may have picked), boot is still
-   * re-compiling it, it names a scenario file this package ships (T2D +
-   * GLP-1 Care is in no catalog, and its row opens that file), another visitor is
+   * re-compiling it, it names a scenario file this package ships that this
+   * server read (T2D + GLP-1 Care is in no catalog, and its row opens that
+   * file), another visitor is
    * preparing it in Studio, its retired digest is held for a recent eviction
    * or another visitor's delete, or another visitor holds it in memory. A
    * compile never lands under such an id, so it never changes what an id
@@ -1838,12 +1839,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   // engine's own copies of their files, so they answer on any server.
   const scenarioFileSources = readScenarioFileSources(scenarioStoreDir !== scenarioDir ? [scenarioDir, scenarioStoreDir] : [scenarioDir]);
   for (const [id, source] of Object.entries(BUILTIN_SCENARIO_SOURCES)) scenarioFileSources.set(id, source);
-  // The ids of the scenario files this package ships, whichever folder the
-  // server reads: no visitor's store or compile takes one, so Studio's row
-  // for a built-in always opens the built-in's own file, a file no catalog
-  // holds (T2D + GLP-1 Care) included.
+  // The ids of the scenario files this package ships that this server read
+  // at boot: no compile takes one, so Studio's row for a built-in opens the
+  // built-in's own file for every visitor, a file no catalog holds (T2D +
+  // GLP-1 Care) included. A visitor's own stored copy under the id stays
+  // theirs alone, as before.
+  const shippedFiles = readScenarioFileSources([resolve(__dirname, '..', '..', 'scenarios')]);
   const shippedScenarioIds = new Set([
-    ...readScenarioFileSources([resolve(__dirname, '..', '..', 'scenarios')]).keys(),
+    ...[...shippedFiles.keys()].filter(id => scenarioFileSources.has(id)),
     ...Object.keys(BUILTIN_SCENARIO_SOURCES),
   ]);
 
@@ -3654,7 +3657,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           // A visitor saves a draft beside their own Studio preparation of
           // the same id; every other id the catalog holds is refused.
           const ownPreparation = visitorId !== ANONYMOUS_VISITOR && studioMakers.get(id) === visitorId;
-          if ((customScenarioCatalog.has(id) && !ownPreparation) || hydratingScenarioIds.has(id) || shippedScenarioIds.has(id)) {
+          if ((customScenarioCatalog.has(id) && !ownPreparation) || hydratingScenarioIds.has(id)) {
             refuse(409, `"${id}" is the id of a scenario every visitor sees. Give your copy an id of its own.`, 'an id the shared catalog holds');
             return;
           }
