@@ -18,6 +18,7 @@
  * @module paracosm/dashboard/library/RunPanel
  */
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import styles from './RunPanel.module.scss';
 import { WatchGridPanels } from '../sim/WatchGridPanels';
 import { buildVizSnapshots } from '../viz/useVizSnapshots';
@@ -278,7 +279,9 @@ function ReplaceQuestion({ onReplace, onKeep }: { onReplace: () => void; onKeep:
   const keepRef = React.useRef<HTMLButtonElement>(null);
   const titleId = React.useId();
   React.useEffect(() => { keepRef.current?.focus(); }, []);
-  return (
+  // Over the whole window, not inside the Library: the tab is a size
+  // container, which holds a fixed backdrop inside its own box.
+  return createPortal(
     <div className={styles.backdrop} onPointerDown={event => { if (event.target === event.currentTarget) onKeep(); }}>
       <div role="alertdialog" aria-modal="true" aria-labelledby={titleId} className={styles.question}
         onKeyDown={event => {
@@ -298,7 +301,8 @@ function ReplaceQuestion({ onReplace, onKeep }: { onReplace: () => void; onKeep:
           <button type="button" className={styles.key} onClick={onReplace}>Replace</button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -372,7 +376,8 @@ function DeleteQuestion({ named, browserOnly, working, failed, running, onDelete
   const wordsId = React.useId();
   const local = useLocalServer(!browserOnly);
   React.useEffect(() => { keepRef.current?.focus(); }, []);
-  return (
+  // Over the whole window, as the Replace question is.
+  return createPortal(
     <div className={styles.backdrop} data-sheet="true" onPointerDown={event => { if (event.target === event.currentTarget && !working) onKeep(); }}>
       <div role="alertdialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={wordsId} className={styles.question}
         onKeyDown={event => {
@@ -400,7 +405,8 @@ function DeleteQuestion({ named, browserOnly, working, failed, running, onDelete
           <button type="button" className={styles.key} disabled={working || local === null} onClick={onDelete}>{working ? 'Deleting\u2026' : 'Delete this run'}</button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
