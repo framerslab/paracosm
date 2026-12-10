@@ -220,7 +220,8 @@ const ROWS: Row[] = [
   { id: 'dual-superintelligence-council', label: 'the Dual Superintelligence Council', scenario: council, shape: hosted(council), floors: { declared: 58 } },
   { id: 't2d-glp1-protocol', label: 'the Digital Twin', scenario: twin, shape: hosted(twin), floors: { declared: 58 } },
   // One person's first week with a tool, the world the digital twin's worked
-  // example runs in: 1 person and 4 turns, as hosted.
+  // example runs in: 1 person and 4 turns, as hosted. A declared score 61 of
+  // 61, no death (CI run 48578131993, job 149264096676, on commit 1e2101a4).
   { id: 'product-first-week', label: 'First Week With a Tool', scenario: firstWeek, shape: hosted(firstWeek), floors: { declared: 58 } },
   // Lunar Outpost and the deep-ocean station mark the supplies that sustain
   // their crews and keep one death die for a life. At their own population

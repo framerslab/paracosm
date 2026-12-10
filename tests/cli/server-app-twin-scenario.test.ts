@@ -75,16 +75,13 @@ test('a twin request that names product-first-week runs in that scenario\'s worl
     ranIn.push(this.scenario.id);
     return { metadata: { runId: 'twin-first-week', mode: 'turn-loop' }, finalState: { metrics: {} } } as unknown as RunArtifact;
   });
-  let defaultWorldAsked = false;
   const appDir = mkdtempSync(join(tmpdir(), 'paracosm-twin-scenario-'));
   const server = createMarsServer({
     env: { ...process.env, APP_DIR: appDir, PARACOSM_HOSTED_DEMO: '' },
     maxSimsPerDay: 0,
     runHistoryStore: createNoopRunHistoryStore(),
-    getDigitalTwinWorld: async () => {
-      defaultWorldAsked = true;
-      return null;
-    },
+    // The server warms its default twin world at boot; this request must not run in it.
+    getDigitalTwinWorld: async () => null,
   });
   try {
     server.listen(0);
@@ -97,7 +94,6 @@ test('a twin request that names product-first-week runs in that scenario\'s worl
     });
     assert.equal(res.status, 200, await res.clone().text());
     assert.deepEqual(ranIn, [TWIN_SCENARIO_ID], 'the run is in the scenario the request names');
-    assert.equal(defaultWorldAsked, false, 'the default twin world is not prepared');
   } finally {
     if (server.listening) {
       server.closeAllConnections();
