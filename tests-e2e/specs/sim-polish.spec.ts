@@ -417,7 +417,7 @@ for (const width of [390, 1440]) {
         const popover = page.getByRole('dialog', { name: 'Date range' });
         await expect(popover).toBeVisible();
         // Not modal: Tab from its last option leaves it instead of wrapping to Close.
-        await popover.getByRole('button').last().focus();
+        await popover.getByRole('radio').last().focus();
         await page.keyboard.press('Tab');
         await expect(popover.getByRole('button', { name: 'Close', exact: true })).not.toBeFocused();
         expect(await popover.evaluate(node => node.contains(document.activeElement))).toBe(false);

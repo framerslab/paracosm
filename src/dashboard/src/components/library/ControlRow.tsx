@@ -102,7 +102,12 @@ function useDismiss(open: boolean, close: () => void, box: React.RefObject<HTMLE
     const outside = (event: PointerEvent) => {
       if (box.current?.contains(event.target as Node) || key.current?.contains(event.target as Node)) return;
       close();
-      key.current?.focus();
+      // The press moves focus after this event: once it has, focus goes back
+      // to the key, unless the press put it on a control of its own.
+      setTimeout(() => {
+        const active = document.activeElement;
+        if (!active || active === document.body || !active.isConnected) key.current?.focus();
+      }, 0);
     };
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;

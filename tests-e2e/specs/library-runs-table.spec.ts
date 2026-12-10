@@ -10,7 +10,7 @@
  * and a first visit on a server that stores no example (3494).
  */
 import { test, expect, type Page } from '@playwright/test';
-import { failures, measureText } from '../support/readability.js';
+import { FIGURES, failures, measureText } from '../support/readability.js';
 import { keptRows } from '../support/library.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stored runs live on local servers of their own.');
@@ -133,7 +133,11 @@ test.describe('the runs table, a visitor with runs', () => {
         await expect(rows(page).first()).toBeVisible();
         const measured = await measureText(page, runsTable(page));
         expect(measured.length).toBeGreaterThan(20);
-        expect(failures(measured), JSON.stringify(failures(measured).slice(0, 5))).toEqual([]);
+        // A character with no letter or digit (the sorted column's arrow, in the accent) is a glyph: it reads at the glyphs' figure.
+        const glyph = (text: string) => !/[\p{L}\p{N}]/u.test(text);
+        const words = measured.filter(t => !glyph(t.text));
+        expect(failures(words), JSON.stringify(failures(words).slice(0, 5))).toEqual([]);
+        expect(measured.filter(t => glyph(t.text) && t.ratio < FIGURES.glyphRatio)).toEqual([]);
       });
     }
   }
@@ -816,22 +820,22 @@ test.describe('search and the scenario filter', () => {
 test.describe('the pager', () => {
   test('feature 6, QA 1, 2 and 5: Next, a jump and the back key move the list, the address and the page line together', async ({ page }) => {
     await open(page, MANY, { width: 1280, height: 800 }, 'light');
-    await expect(pager(page).getByText('Page 1 of 52')).toBeVisible();
+    await expect(pager(page).getByText('Page 1 of 52', { exact: true })).toBeVisible();
     await pager(page).getByRole('button', { name: 'Next page' }).click();
-    await expect(pager(page).getByText('Page 2 of 52')).toBeVisible();
+    await expect(pager(page).getByText('Page 2 of 52', { exact: true })).toBeVisible();
     expect(param(page, 'page')).toBe('2');
     await expect(rows(page).first()).toHaveAttribute('data-run-key', 'many-25');
     await pager(page).getByRole('textbox', { name: 'Page number' }).fill('7');
     await pager(page).getByRole('textbox', { name: 'Page number' }).press('Enter');
-    await expect(pager(page).getByText('Page 7 of 52')).toBeVisible();
+    await expect(pager(page).getByText('Page 7 of 52', { exact: true })).toBeVisible();
     await expect(rows(page).first()).toHaveAttribute('data-run-key', 'many-145');
     await expect(rows(page).last()).toHaveAttribute('data-run-key', 'many-168');
     await expect(pager(page).getByRole('button', { name: 'Page 7' })).toHaveAttribute('aria-current', 'page');
     expect(param(page, 'page')).toBe('7');
     await page.reload();
-    await expect(pager(page).getByText('Page 7 of 52')).toBeVisible();
+    await expect(pager(page).getByText('Page 7 of 52', { exact: true })).toBeVisible();
     await page.goBack();
-    await expect(pager(page).getByText('Page 2 of 52')).toBeVisible();
+    await expect(pager(page).getByText('Page 2 of 52', { exact: true })).toBeVisible();
     expect(param(page, 'page')).toBe('2');
     await expect(rows(page).first()).toHaveAttribute('data-run-key', 'many-25');
   });
@@ -841,12 +845,12 @@ test.describe('the pager', () => {
     await pager(page).getByRole('textbox', { name: 'Page number' }).fill('99');
     await pager(page).getByRole('button', { name: 'Go' }).click();
     await expect(pager(page).getByText('There are 52 pages. Showing page 52.')).toBeVisible();
-    await expect(pager(page).getByText('52 of 52')).toBeVisible();
+    await expect(pager(page).getByText('52 of 52', { exact: true })).toBeVisible();
     await page.setViewportSize({ width: 320, height: 800 });
     await pager(page).getByRole('textbox', { name: 'Page number' }).fill('abc');
     await pager(page).getByRole('button', { name: 'Go' }).click();
     await expect(pager(page).getByText('Showing page 1.')).toBeVisible();
-    await expect(pager(page).getByText('1 of 52')).toBeVisible();
+    await expect(pager(page).getByText('1 of 52', { exact: true })).toBeVisible();
   });
 
   test('feature 6, QA 6 and 7: the pager is one row with Previous and Next at every width, numbers from desktop; one page draws none', async ({ page }) => {
@@ -870,7 +874,7 @@ test.describe('the pager', () => {
 test.describe('the list\'s state through links, the back key and the example runs', () => {
   test('feature 6: a link to a page past the last opens the last page, says so, and keeps it in the address', async ({ page }) => {
     await open(page, MANY, WIDE, 'light', '&page=60');
-    await expect(pager(page).getByText('Page 52 of 52')).toBeVisible();
+    await expect(pager(page).getByText('Page 52 of 52', { exact: true })).toBeVisible();
     await expect(panel(page).getByText('There are 52 pages. Showing page 52.')).toBeVisible();
     expect(param(page, 'page')).toBe('52');
   });
@@ -878,12 +882,12 @@ test.describe('the list\'s state through links, the back key and the example run
   test('feature 6: an old link\'s offset and limit open the page that holds its first run, the same after a reload', async ({ page }) => {
     await open(page, MANY, WIDE, 'dark', '&limit=50&offset=100');
     // Run 101 is on page 5 of 24 runs a page.
-    await expect(pager(page).getByText('Page 5 of 52')).toBeVisible();
+    await expect(pager(page).getByText('Page 5 of 52', { exact: true })).toBeVisible();
     expect(param(page, 'page')).toBe('5');
     expect(param(page, 'limit')).toBeNull();
     const first = await cells(page, 0);
     await page.reload();
-    await expect(pager(page).getByText('Page 5 of 52')).toBeVisible();
+    await expect(pager(page).getByText('Page 5 of 52', { exact: true })).toBeVisible();
     expect(await cells(page, 0)).toEqual(first);
   });
 
