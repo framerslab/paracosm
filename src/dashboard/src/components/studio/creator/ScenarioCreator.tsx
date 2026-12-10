@@ -239,29 +239,28 @@ export function ScenarioCreator({ initialText, filename, onClose }: ScenarioCrea
         data-problems-first={(phone && count > 0) || undefined}
         style={view === 'both' ? ({ '--split': `${split}%` } as React.CSSProperties) : undefined}
       >
-        {showsForm && (
-          <div className={styles.formPane} data-testid="form-pane">
-            {view === 'form' && problemsList}
-            <ScenarioForm
-              text={text}
-              root={root}
-              check={check}
-              syntaxLine={syntaxLine}
-              onEdit={setText}
-              onTie={setTiedPath}
-              caret={caret}
-              onGoTo={target => withJson(() => {
-                if ('line' in target) {
-                  goToLine(target.line);
-                  return;
-                }
-                const place = lastRead.current?.places.get(pathKey(target.path));
-                if (place) goToLine(place.line);
-              })}
-              phone={phone}
-            />
-          </div>
-        )}
+        {/* Both panes stay in the page, so a change of view keeps each one's place: its open sections, its caret and its scroll. */}
+        <div className={styles.formPane} data-testid="form-pane" hidden={!showsForm}>
+          {view === 'form' && problemsList}
+          <ScenarioForm
+            text={text}
+            root={root}
+            check={check}
+            syntaxLine={syntaxLine}
+            onEdit={setText}
+            onTie={setTiedPath}
+            caret={caret}
+            onGoTo={target => withJson(() => {
+              if ('line' in target) {
+                goToLine(target.line);
+                return;
+              }
+              const place = lastRead.current?.places.get(pathKey(target.path));
+              if (place) goToLine(place.line);
+            })}
+            phone={phone}
+          />
+        </div>
         {view === 'both' && (
           <div
             role="separator"
@@ -290,13 +289,11 @@ export function ScenarioCreator({ initialText, filename, onClose }: ScenarioCrea
             }}
           />
         )}
-        {showsJson && (
-          <div className={styles.jsonPane}>
-            {phone && count > 0 && problemsList}
-            <JsonPane ref={pane} text={text} onChange={setText} check={check} phone={phone} tied={tied} onCaret={setCaretOffset} fill={wide} />
-            {!(phone && count > 0) && problemsList}
-          </div>
-        )}
+        <div className={styles.jsonPane} hidden={!showsJson}>
+          {showsJson && phone && count > 0 && problemsList}
+          <JsonPane ref={pane} text={text} onChange={setText} check={check} phone={phone} tied={tied} onCaret={setCaretOffset} fill={wide} />
+          {showsJson && !(phone && count > 0) && problemsList}
+        </div>
       </div>
     </div>
   );

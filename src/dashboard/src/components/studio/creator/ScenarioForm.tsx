@@ -45,8 +45,11 @@ function textOf(value: unknown): string {
 
 /** An id made from words: lowercase letters, digits and hyphens, 64 at most. */
 export function slugOf(words: string): string {
-  // A letter with a mark keeps its letter: "Café" is "cafe".
-  return words.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64).replace(/-+$/, '');
+  // A letter with a mark keeps its letter: "Café" is "cafe". Every run of
+  // other characters is one hyphen, so at most one stands at each end.
+  const joined = words.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-');
+  const trimmed = (text: string) => text.slice(text.startsWith('-') ? 1 : 0, text.endsWith('-') ? text.length - 1 : text.length);
+  return trimmed(trimmed(joined).slice(0, 64));
 }
 
 /** `base`, or `base-2`, `base-3`, the first no entry of `taken` holds. */

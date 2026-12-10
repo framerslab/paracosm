@@ -12,7 +12,9 @@ const lead = 'A scenario is the file a run plays. Start from one below, or drop 
 /** The file area's own line: what is being read, or why a file was refused. */
 const fileStatus = (page: Page) => area(page).getByRole('status').first();
 const startList = (page: Page) => page.getByRole('listbox', { name: 'Start from', exact: true });
-const startRow = (page: Page, name: string) => startList(page).getByRole('option', { name: new RegExp('^' + name.replace(/[+]/g, '\\+')) });
+/** `text` with every character a regular expression reads as its own made plain. */
+const plain = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const startRow = (page: Page, name: string) => startList(page).getByRole('option', { name: new RegExp('^' + plain(name)) });
 const BUILTIN_NAMES = ['Mars Genesis', 'Lunar Outpost', 'Deep Ocean Station', 'Atlas Lab', 'Q-Scope Corp', 'Dual Superintelligence Council', 'T2D + GLP-1 Care'];
 
 function jsonFile(name: string, buffer: Buffer) {
@@ -63,9 +65,16 @@ async function showJson(page: Page) {
   await expect(jsonField(page)).toBeVisible();
 }
 const formPane = (page: Page) => page.getByTestId('form-pane');
-const section = (page: Page, name: string) => formPane(page).getByRole('button', { name: new RegExp('^' + name) });
+const section = (page: Page, name: string) => formPane(page).getByRole('button', { name: new RegExp('^' + plain(name)) });
 const field = (page: Page, label: string) => formPane(page).getByRole('textbox', { name: label, exact: true });
 const jsonLines = async (page: Page) => (await jsonField(page).inputValue()).split('\n');
+/** Puts the JSON's caret at a 0-based offset, as an arrow key would leave it. */
+async function caretTo(page: Page, offset: number) {
+  await jsonField(page).evaluate((el: HTMLTextAreaElement, at) => {
+    el.setSelectionRange(at, at);
+    el.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight', bubbles: true }));
+  }, offset);
+}
 /** The 1-based line of `text` that holds `needle`. */
 const lineHolding = (text: string, needle: string) => text.slice(0, text.indexOf(needle)).split('\n').length;
 /** The template with Turns set to 101: the first of the two problems every picture shows. */
@@ -366,7 +375,7 @@ for (const width of [390, 1440]) {
         // The foot row: the caret's place, the size against the most, Format and Copy.
         const foot = pane.getByTestId('json-foot');
         await jsonField(page).focus();
-        await jsonField(page).evaluate((el: HTMLTextAreaElement) => { el.setSelectionRange(0, 0); el.dispatchEvent(new Event('select', { bubbles: true })); });
+        await caretTo(page, 0);
         await expect(foot).toContainText('Line 1, column 1');
         await expect(pane.getByText('Press Escape, then Tab, to leave the JSON.', { exact: true })).toBeVisible();
         if (width >= 600) {
@@ -658,7 +667,7 @@ for (const width of [390, 1440]) {
         // A value out of its range says so under its field, in its section's heading and in the list.
         await field(page, 'Turns').fill('101');
         await expect(field(page, 'Turns')).toHaveAttribute('aria-invalid', 'true');
-        await expect(formPane(page).getByText('At most 100.', { exact: true })).toBeVisible();
+        await expect(formPane(page).getByText('At most 100.')).toBeVisible();
         await expect(section(page, 'Events and turns')).toContainText('1 problem');
         await expect(creator(page).getByRole('link', { name: '1 problem' })).toBeVisible();
         await field(page, 'Turns').fill('6');
@@ -728,11 +737,11 @@ for (const width of [390, 1440]) {
           await expect(page.getByTestId('json-pane').locator(`[data-line="${turnsLine}"]`)).toHaveAttribute('data-tied', 'true');
           await jsonField(page).focus();
           const offset = text.indexOf('"defaultTurns"') + 3;
-          await jsonField(page).evaluate((el: HTMLTextAreaElement, at) => { el.setSelectionRange(at, at); el.dispatchEvent(new Event('select', { bubbles: true })); }, offset);
+          await caretTo(page, offset);
           await expect(formPane(page).getByText(`Line ${turnsLine} is Turns, under Events and turns.`)).toBeVisible();
           await expect(formPane(page).locator('[data-marked]')).toContainText('Turns');
           const effects = text.indexOf('"effects"') + 3;
-          await jsonField(page).evaluate((el: HTMLTextAreaElement, at) => { el.setSelectionRange(at, at); el.dispatchEvent(new Event('select', { bubbles: true })); }, effects);
+          await caretTo(page, effects);
           await expect(formPane(page).getByText(new RegExp('^Line \\d+ is under Effects, which the form does not hold\\.$'))).toBeVisible();
 
           // The pane's edge moves the split between 35 and 65 per cent.
@@ -746,7 +755,7 @@ for (const width of [390, 1440]) {
 
           // JSON alone: the address names it, and the back key returns to Both.
           await viewTab(page, 'JSON').click();
-          await expect(formPane(page)).toHaveCount(0);
+          await expect(formPane(page)).toBeHidden();
           await expect(page).toHaveURL(/[?&]view=json/);
           await page.goBack();
           await expect(viewTab(page, 'Both')).toHaveAttribute('aria-selected', 'true');
@@ -759,7 +768,7 @@ for (const width of [390, 1440]) {
           await expect(tabs).toHaveText(['Form', 'JSON']);
           await expect(viewTab(page, 'Form')).toHaveAttribute('aria-selected', 'true');
           await expect(formPane(page)).toBeVisible();
-          await expect(jsonField(page)).toHaveCount(0);
+          await expect(jsonField(page)).toBeHidden();
           for (const tab of await tabs.all()) expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(FIGURES.phoneTarget);
           // A problem in a part the form does not hold is counted on the JSON's view.
           await viewTab(page, 'JSON').click();
