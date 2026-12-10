@@ -8,6 +8,13 @@ on:
         description: The Paracosm host to record, with https://
         required: true
         default: https://paracosm.agentos.sh
+      clip:
+        description: "demo: the five-part demo. twin: the digital twin API page's clip of the worked example in the Digital twin tab"
+        type: choice
+        options:
+          - demo
+          - twin
+        default: demo
 
 permissions:
   contents: read
@@ -19,6 +26,7 @@ concurrency:
 jobs:
   record:
     name: Record and edit the demo
+    if: ${{ inputs.clip != 'twin' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -65,3 +73,44 @@ jobs:
             scripts/remotion/output/demo/raw.webm
           if-no-files-found: ignore
           retention-days: 3
+
+  # The digital twin API page's clip: the worked example run in the live
+  # Digital twin tab, with its poster and captions track
+  # (scripts/remotion/record-twin-clip.mjs). A run that does not reach its
+  # result fails the job and leaves no clip.
+  twin:
+    name: Record the digital twin clip
+    if: ${{ inputs.clip == 'twin' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DEMO_HOST: ${{ inputs.host }}
+    defaults:
+      run:
+        working-directory: scripts/remotion
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ffmpeg fonts-dejavu-core
+      - name: Install the recorder
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Record the worked example on the live site
+        run: |
+          case "$DEMO_HOST" in https://*) ;; *) echo "host must start with https://"; exit 1 ;; esac
+          node record-twin-clip.mjs --host "$DEMO_HOST" --out output/twin
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: twin-clip
+          path: scripts/remotion/output/twin/
+          if-no-files-found: warn
+          retention-days: 14
