@@ -59,6 +59,19 @@ export function eventsOf(records: readonly AnswerSource[]): AnswerEvent[] {
   return [...byTurn.values()].sort((a, b) => a.turn - b.turn);
 }
 
+/**
+ * The person's own words an answer drew on at one of its turns, each as the
+ * record the answer named holds them: a turn can hold two reactions of one
+ * person, and the one named is the one shown. A record that came without
+ * its words takes the person's quote at that turn (`quoteAtTurn`).
+ */
+export function ownWordsAt(event: AnswerEvent, quoteAtTurn = ''): string[] {
+  return event.records
+    .filter(record => record.kind === 'reaction')
+    .map(record => record.words || quoteAtTurn)
+    .filter(Boolean);
+}
+
 /** The first key under an answer: "Drew on 2 events", "Drew on 1 event", or, where the model named none, "Drew on no event of this run". */
 export function drewOn(events: number): string {
   if (events === 0) return 'Drew on no event of this run';

@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  FROM_COLONY_RECORD, answeredBy, copyHead, copyText, drewOn, eventsOf, givenLine, moreGiven, readSources, recordsGiven,
+  FROM_COLONY_RECORD, answeredBy, copyHead, copyText, drewOn, eventsOf, givenLine, moreGiven, ownWordsAt, readSources, recordsGiven,
   type AnswerSource,
 } from './answerEvents.js';
 import type { ChatPerson } from './chatRun.js';
@@ -35,6 +35,18 @@ test('the records an answer named are grouped into the turns they belong to', ()
     [2, ['t2-crisis-1', 't2-decision-1']],
     [5, ['t5-reaction-1']],
   ]);
+});
+
+test("a turn's own words are the words of the reaction the answer named, not the person's first quote of that turn", () => {
+  // Two reactions of Erik at turn 3; the answer named the second.
+  const [turn3] = eventsOf([source('t3-reaction-2', 3, 'reaction', true), source('t3-crisis-1', 3, 'crisis', true)]);
+  assert.deepEqual(ownWordsAt(turn3, 'Words of t3-reaction-1'), ['Words of t3-reaction-2']);
+  // A record that came without its words takes the quote at that turn; a turn with no reaction has none.
+  const [bare] = eventsOf([{ ...source('t4-reaction-1', 4, 'reaction', true), words: '' }]);
+  assert.deepEqual(ownWordsAt(bare, 'The quote at turn 4.'), ['The quote at turn 4.']);
+  assert.deepEqual(ownWordsAt(bare), []);
+  const [crisisOnly] = eventsOf([source('t2-crisis-1', 2, 'crisis', true)]);
+  assert.deepEqual(ownWordsAt(crisisOnly, 'Unused.'), []);
 });
 
 test('the words under an answer', () => {
