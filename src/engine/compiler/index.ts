@@ -25,6 +25,7 @@
 
 import type { ScenarioPackage, ScenarioHooks, LlmProvider } from '../types.js';
 import type { CompileOptions, GenerateTextFn } from './types.js';
+import { CompileStoppedError } from './types.js';
 import { resolveProviderWithFallback } from '../provider/resolver.js';
 import {
   apiKeyForProvider,
@@ -55,6 +56,7 @@ import type { MilestoneEventDef } from '../types.js';
 
 export type { CompileOptions, GenerateTextFn };
 export type { CompileMilestone, CompileStepStatus, SeedSearchProgress } from './types.js';
+export { CompileStoppedError };
 export type { CompiledHookSources } from './hook-sources.js';
 export { ingestSeed, ingestFromUrl } from './seed-ingestion.js';
 export type { SeedIngestionOptions } from './seed-ingestion.js';
@@ -402,6 +404,8 @@ export async function compileScenario(
       }
     }
 
+    // A stopped compile writes no further part.
+    if (options.signal?.aborted) throw new CompileStoppedError();
     onProgress?.(hookName, 'generating');
     // A generated source is kept, and cached, unless it is the fallback's.
     let fellBack = false;

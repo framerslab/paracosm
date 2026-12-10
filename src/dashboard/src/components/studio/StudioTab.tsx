@@ -19,7 +19,11 @@ import { setSubTabUrlParam } from '../../tab-routing.js';
 import { parseStudioValue, type StudioInput } from './parseStudioInput.js';
 import { ScenarioCreator } from './creator/ScenarioCreator.js';
 import { StartList } from './creator/StartList.js';
+import { YourScenarios, type YourRow } from './creator/YourScenarios.js';
 import { BUILTIN_STARTS, copyOfScenario, scenarioText } from './creator/startScenarios.js';
+import { freeId, keptScenario, readKept, type KeptScenario } from './creator/creatorStore.js';
+import { scenarioFromHref } from './creator/creatorView.js';
+import { setJsonValue } from './creator/jsonEdit.js';
 import { looksLikeScenario } from './creator/scenarioShape.js';
 import { studioArrivalFrom } from './studioArrival.js';
 import { sendEvent } from '../../analytics/send.js';
@@ -89,8 +93,68 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
     setSubTabUrlParam(next === 'author' ? null : next);
   }, []);
   const [loaded, setLoaded] = React.useState<LoadedState | null>(null);
-  /** The scenario file open in the creator: its text as read and its file's name. */
-  const [scenario, setScenario] = React.useState<{ text: string; filename: string } | null>(null);
+  /** The scenario open in the creator: its text, what its head shows until it has a title, and the browser's copy when it opened from one. */
+  const [scenario, setScenario] = React.useState<{ text: string; filename: string; kept?: KeptScenario | null; opened: number } | null>(null);
+  /** The id an address named that neither this browser nor this server holds. */
+  const [notFound, setNotFound] = React.useState<string | null>(null);
+
+  /**
+   * Opens a new scenario in the creator. Its id is its own: where this
+   * browser already keeps a scenario under the id, the new one takes the
+   * next free id, so no scenario kept here is written over.
+   */
+  const openNew = React.useCallback((opened: { text: string; filename: string }) => {
+    let text = opened.text;
+    try {
+      const id = (JSON.parse(text) as { id?: unknown }).id;
+      const taken = new Set(Object.keys(readKept()));
+      if (typeof id === 'string' && id && taken.has(id)) text = setJsonValue(text, ['id'], freeId(id, taken)) ?? text;
+    } catch {
+      // Text that does not parse opens as it is, with its syntax problem listed.
+    }
+    setNotFound(null);
+    setScenario({ text, filename: opened.filename, kept: null, opened: Date.now() });
+  }, []);
+
+  /** Opens a scenario of the visitor's own: from this browser's copy, or by its id from the server. */
+  const openYours = React.useCallback(async (id: string, title: string): Promise<boolean> => {
+    const kept = keptScenario(id);
+    if (kept) {
+      setNotFound(null);
+      setScenario({ text: kept.text, filename: kept.title, kept, opened: Date.now() });
+      return true;
+    }
+    try {
+      const res = await fetch(`/scenario/source?${new URLSearchParams({ id })}`);
+      if (!res.ok) return false;
+      const answer = await res.json() as { kind?: string; source?: unknown };
+      if (typeof answer.source !== 'object' || answer.source === null) return false;
+      const own = answer.kind === 'draft' || answer.kind === 'studio';
+      // The visitor's own scenario opens as itself; any other opens as their copy.
+      const source = own ? answer.source : copyOfScenario(answer.source as Record<string, unknown>);
+      const text = scenarioText(source);
+      if (!own) {
+        openNew({ text, filename: `${title} copy` });
+        return true;
+      }
+      const at = Date.now();
+      setNotFound(null);
+      setScenario({ text, filename: title, kept: { id, title, text, editedAt: at, problems: 0, saved: { text, at } }, opened: at });
+      return true;
+    } catch {
+      return false;
+    }
+  }, [openNew]);
+
+  // An address that names a scenario opens it: a reload, the back key from Run, a copied address.
+  React.useEffect(() => {
+    const named = scenarioFromHref(window.location.href);
+    if (!named || subTab !== 'author') return;
+    void openYours(named, named).then((found) => {
+      if (!found) setNotFound(named);
+    });
+    // The address is read once, when the tab opens.
+  }, []);
   const [compareOpen, setCompareOpen] = React.useState(false);
   const promote = useStudioPromote();
 
@@ -130,7 +194,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
       // A built-in's own file opens as the visitor's copy, as its row does:
       // its id is the built-in's, which no one else can save under.
       const builtin = BUILTIN_STARTS.some(({ id }) => id === (value as { id?: unknown }).id);
-      setScenario(builtin
+      openNew(builtin
         ? { text: scenarioText(copyOfScenario(value as Record<string, unknown>)), filename: file.name }
         : { text, filename: file.name });
       return;
@@ -214,10 +278,22 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
       <div id="studio-panel-author" role="tabpanel" aria-labelledby="studio-tab-author" hidden={subTab !== 'author'}>
         {subTab === 'author' && scenario && (
           <ScenarioCreator
-            key={scenario.filename + scenario.text.length}
+            key={scenario.opened}
             initialText={scenario.text}
             filename={scenario.filename}
+            kept={scenario.kept}
             onClose={() => setScenario(null)}
+            onDuplicate={(text) => {
+              let copy = text;
+              try {
+                const parsed = JSON.parse(text) as Record<string, unknown>;
+                copy = scenarioText(copyOfScenario(parsed));
+              } catch {
+                // Duplicate is offered only for text that parses.
+              }
+              sendEvent('studio_create', { from: 'yours' });
+              openNew({ text: copy, filename: scenario.filename });
+            }}
           />
         )}
         {subTab === 'author' && !scenario && !loaded && (
@@ -229,21 +305,45 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
             message={openingRun ? 'Opening the run on Watch…' : undefined}
             note={runLive ? 'A run opens once the run on screen ends.' : undefined}
           >
+            {notFound && (
+              <p className={styles.notFound} role="status">
+                {`No scenario with the id ${notFound} is in this browser or on this server. Start from one below, or drop its file.`}
+              </p>
+            )}
             <div className={styles.startColumns}>
               <StartList
                 onOpen={(opened, from) => {
                   sendEvent('studio_create', { from });
-                  setScenario(opened);
+                  openNew(opened);
                 }}
               />
-              <aside className={styles.filesLine} aria-label="Files this tab opens">
-                <ul>
-                  {FILE_KINDS.map(({ name, rest }) => (
-                    <li key={name}><strong>{name}</strong>{` · ${rest}`}</li>
-                  ))}
-                </ul>
-                <p>A file is read in this page.</p>
-              </aside>
+              <div className={styles.startSide}>
+                <YourScenarios
+                  onOpen={(row: YourRow) => {
+                    sendEvent('studio_create', { from: 'yours' });
+                    void openYours(row.id, row.title);
+                  }}
+                  onDuplicate={(row: YourRow) => {
+                    if (!row.kept) return;
+                    let copy = row.kept.text;
+                    try {
+                      copy = scenarioText(copyOfScenario(JSON.parse(row.kept.text) as Record<string, unknown>));
+                    } catch {
+                      // A kept scenario whose text does not parse is copied as it is.
+                    }
+                    sendEvent('studio_create', { from: 'yours' });
+                    openNew({ text: copy, filename: row.title });
+                  }}
+                />
+                <aside className={styles.filesLine} aria-label="Files this tab opens">
+                  <ul>
+                    {FILE_KINDS.map(({ name, rest }) => (
+                      <li key={name}><strong>{name}</strong>{` · ${rest}`}</li>
+                    ))}
+                  </ul>
+                  <p>A file is read in this page. Saving a scenario sends it to this server.</p>
+                </aside>
+              </div>
             </div>
           </FileDropArea>
         )}

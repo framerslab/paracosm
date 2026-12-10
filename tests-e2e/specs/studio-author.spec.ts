@@ -64,6 +64,9 @@ async function showJson(page: Page) {
   if (!(await jsonField(page).isVisible())) await viewTab(page, 'JSON').click();
   await expect(jsonField(page)).toBeVisible();
 }
+/** The server whose compile calls no model and whose runner is scripted: a scenario is saved, prepared and run on it end to end. */
+const STUDIO_RUN_SERVER = 'http://127.0.0.1:3495';
+const keys = (page: Page) => page.getByRole('group', { name: 'Save and run', exact: true });
 const formPane = (page: Page) => page.getByTestId('form-pane');
 const section = (page: Page, name: string) => formPane(page).getByRole('button', { name: new RegExp('^' + plain(name)) });
 const field = (page: Page, label: string) => formPane(page).getByRole('textbox', { name: label, exact: true });
@@ -803,6 +806,139 @@ for (const width of [390, 1440]) {
         // Leaving the creator leaves no view in the address.
         await creator(page).getByRole('button', { name: 'All scenarios' }).click();
         await expect(page).not.toHaveURL(/[?&]view=/);
+      });
+
+      // Issue #453's done-when: a scenario made in the creator from a template saves, opens on the
+      // Run tab chosen with its brief filled, and starts a run; an invalid edit shows its field and
+      // line, and Save stays off until it is fixed.
+      test('a scenario made from the Template saves, runs from the creator, and comes back by the back key', async ({ page }) => {
+        test.setTimeout(120_000);
+        await page.goto(STUDIO_RUN_SERVER + studio);
+        await startRow(page, 'Template').click();
+        await expect(creator(page).getByRole('heading', { name: 'My scenario', level: 2, exact: true })).toBeVisible();
+        const save = keys(page).getByRole('button', { name: 'Save', exact: true });
+        const run = keys(page).getByRole('button', { name: 'Run', exact: true });
+        await expect(save).toBeVisible();
+        await expect(creator(page)).toContainText('Draft · kept in this browser');
+        // One row of keys at every width: Save, Run and More share it, Run the one filled key.
+        const [saveBox, runBox] = [(await save.boundingBox())!, (await run.boundingBox())!];
+        expect(Math.abs(saveBox.y - runBox.y)).toBeLessThan(2);
+        expect(saveBox.height).toBeGreaterThanOrEqual(FIGURES.phoneTarget);
+        await expect(run).toHaveCSS('background-color', look === 'light' ? 'rgb(142, 44, 12)' : 'rgb(224, 101, 48)');
+
+        // A title and id of this test's own, so no other visitor of the server holds the id.
+        const title = `Harbour Evacuation ${width} ${look}`;
+        const id = `harbour-evacuation-${width}-${look}`;
+        if (width < 1100) await viewTab(page, 'Form').click().catch(() => undefined);
+        await field(page, 'Title').fill(title);
+        await expect(field(page, 'Id')).toHaveValue(id);
+        await expect(page).toHaveURL(new RegExp(`[?&]scenario=${id}(&|$)`));
+
+        // An invalid edit shows its field and line, and Save and Run stay off until it is fixed.
+        if (width < 600) await section(page, 'Events and turns').click();
+        await field(page, 'Turns').fill('101');
+        await expect(problems(page).getByRole('status')).toHaveText('1 problem');
+        await expect(problemRows(page).first()).toContainText(/^Turns \(line \d+\): at most 100/);
+        await expect(save).toHaveAttribute('aria-disabled', 'true');
+        await expect(run).toHaveAttribute('aria-disabled', 'true');
+        await expect(creator(page).locator('..')).toContainText('Fix 1 problem to run.');
+        await save.click();
+        await expect(creator(page)).not.toContainText('Saved');
+        await field(page, 'Turns').fill('6');
+        await expect(problems(page).getByRole('status')).toHaveText('No problems');
+        await expect(save).toHaveAttribute('aria-disabled', 'false');
+
+        // Save stores it as the visitor's own, and it stands in Your scenarios.
+        const stored = page.waitForResponse(response => new URL(response.url()).pathname === '/scenario/store' && response.request().method() === 'POST');
+        await save.click();
+        expect((await stored).status()).toBe(200);
+        await expect(creator(page)).toContainText('Saved just now');
+        const mine = await (await page.request.get(STUDIO_RUN_SERVER + '/scenarios/mine')).json();
+        expect(mine.scenarios.map((row: { id: string }) => row.id)).toContain(id);
+
+        // Run prepares it, makes it the visitor's chosen scenario and opens the Run tab with it chosen and its brief filled.
+        await expect(page.getByText('Run prepares this scenario first.')).toBeVisible();
+        const prepared = page.waitForResponse(response => new URL(response.url()).pathname === '/compile' && response.request().method() === 'POST');
+        await run.click();
+        expect((await prepared).status()).toBe(200);
+        await expect(page).toHaveURL(new RegExp(`/sim\\?tab=quickstart&pick=${id}$`), { timeout: 30_000 });
+        await expect(page.getByRole('heading', { name: title, level: 1, exact: true })).toBeVisible();
+        const brief = JSON.parse(templateText).labels.tagline as string;
+        await expect(page.getByText(brief.slice(0, 60), { exact: false }).first()).toBeVisible();
+        // It is listed to its maker, and Start starts a run of it.
+        const listed = await (await page.request.get(STUDIO_RUN_SERVER + '/scenarios')).json();
+        expect(listed.scenarios.map((row: { id: string }) => row.id)).toContain(id);
+        expect(listed.active).toBe(id);
+        const started = page.waitForResponse(response => new URL(response.url()).pathname === '/setup' && response.request().method() === 'POST');
+        await page.getByRole('button', { name: /^Start/ }).first().click();
+        expect((await started).status()).toBe(200);
+        await expect(page.getByRole('main', { name: 'Watch', exact: true })).toBeVisible({ timeout: 30_000 });
+      });
+
+      test('a saved scenario opens again from its address and from Your scenarios, and Delete asks first', async ({ page }) => {
+        await page.goto(STUDIO_RUN_SERVER + studio);
+        // With nothing saved, one outlined row stands where a saved scenario will.
+        const yours = page.getByRole('region', { name: /^Your scenarios/ });
+        await expect(yours.getByText('Nothing saved in this browser. A scenario you save shows here.', { exact: true })).toBeVisible();
+        await startRow(page, 'Template').click();
+        const title = `Kept Scenario ${width} ${look}`;
+        const id = `kept-scenario-${width}-${look}`;
+        if (width < 1100) await viewTab(page, 'Form').click().catch(() => undefined);
+        await field(page, 'Title').fill(title);
+        await expect(field(page, 'Id')).toHaveValue(id);
+        await keys(page).getByRole('button', { name: 'Save', exact: true }).click();
+        await expect(creator(page)).toContainText('Saved just now');
+        await field(page, 'One-line summary').fill('A summary changed after the save.');
+        await expect(creator(page)).toContainText('Unsaved changes · kept in this browser');
+
+        // A reload of the address opens the same scenario with the change the browser kept.
+        await expect(page).toHaveURL(new RegExp(`[?&]scenario=${id}(&|$)`));
+        await page.waitForTimeout(500);
+        await page.reload();
+        await expect(creator(page).getByRole('heading', { name: title, level: 2, exact: true })).toBeVisible();
+        if (width < 1100) await viewTab(page, 'Form').click().catch(() => undefined);
+        await expect(field(page, 'One-line summary')).toHaveValue('A summary changed after the save.');
+        await expect(creator(page)).toContainText('Unsaved changes · kept in this browser');
+
+        // Discard changes asks first, and goes back to the saved version.
+        await keys(page).getByRole('button', { name: 'More', exact: true }).click();
+        await page.getByRole('menu', { name: 'More for this scenario', exact: true }).getByRole('menuitem', { name: /^Discard changes/ }).click();
+        const dialog = page.getByRole('dialog');
+        await expect(dialog).toContainText('Discard the changes since your last save?');
+        await page.keyboard.press('Escape');
+        await expect(dialog).toBeHidden();
+        await expect(field(page, 'One-line summary')).toHaveValue('A summary changed after the save.');
+        await keys(page).getByRole('button', { name: 'More', exact: true }).click();
+        await page.getByRole('menuitem', { name: /^Discard changes/ }).click();
+        await dialog.getByRole('button', { name: 'Discard', exact: true }).click();
+        await expect(field(page, 'One-line summary')).not.toHaveValue('A summary changed after the save.');
+        await expect(creator(page)).toContainText(/Saved (just now|\d+ minutes? ago)/);
+
+        // All scenarios asks nothing; the scenario stands in Your scenarios and opens from there.
+        await creator(page).getByRole('button', { name: 'All scenarios' }).click();
+        await expect(page).not.toHaveURL(/[?&]scenario=/);
+        const row = yours.getByRole('option', { name: new RegExp('^' + plain(title)) });
+        await expect(row).toContainText(/Draft · edited/);
+        await row.click();
+        await expect(creator(page).getByRole('heading', { name: title, level: 2, exact: true })).toBeVisible();
+
+        // Delete asks first, then removes it from the server and from this browser.
+        await keys(page).getByRole('button', { name: 'More', exact: true }).click();
+        await page.getByRole('menuitem', { name: /^Delete/ }).click();
+        await expect(dialog).toContainText(`Delete ${title} from this server and this browser?`);
+        await dialog.getByRole('button', { name: 'Keep it', exact: true }).click();
+        await expect(creator(page)).toBeVisible();
+        await keys(page).getByRole('button', { name: 'More', exact: true }).click();
+        await page.getByRole('menuitem', { name: /^Delete/ }).click();
+        await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+        await expect(area(page).getByRole('button', { name: 'Choose a file', exact: true })).toBeVisible();
+        await expect(yours.getByRole('option', { name: new RegExp('^' + plain(title)) })).toHaveCount(0);
+        const mine = await (await page.request.get(STUDIO_RUN_SERVER + '/scenarios/mine')).json();
+        expect(mine.scenarios.map((entry: { id: string }) => entry.id)).not.toContain(id);
+
+        // An address that names a scenario nothing holds opens the start with its sentence.
+        await page.goto(STUDIO_RUN_SERVER + studio + '&scenario=nothing-here');
+        await expect(page.getByText('No scenario with the id nothing-here is in this browser or on this server. Start from one below, or drop its file.', { exact: true })).toBeVisible();
       });
 
       test('captures Studio Author @studio-author-picture', async ({ page }) => {

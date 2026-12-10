@@ -50,6 +50,7 @@ import { sizeBucket } from '../../../../../analytics/first-screen-events.js';
 import { sendEvent, sendRunEvent } from '../../../analytics/send';
 import { VISITOR_KEY_TRANSPORT_REFUSAL } from '../../../../../engine/provider/credentials.js';
 import { useScenarioContext, useScenarioLoad, useScenarioReady } from '../../../App';
+import { studioRunAccepted } from '../../../analytics/studioRun';
 import { createSettingsKeyHref } from '../../../tab-routing';
 import { buildReplayHref } from '../../layout/LoadMenu.helpers';
 import { estimateQuickstartCostUSD } from '../SeedInput.helpers';
@@ -639,6 +640,7 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
           outcome.accepted = true;
           if (who !== 'server') sendEvent('run_started', { key: who });
           sendRunEvent('simulation_started', performance.now() - started);
+          studioRunAccepted(scenario.id, who);
         },
       });
     } catch {

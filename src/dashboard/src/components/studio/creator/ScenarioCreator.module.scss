@@ -82,6 +82,15 @@
   }
 }
 
+.deleteNote {
+  margin: 0;
+  font: 400 var(--font-read-body) / 1.55 var(--sans);
+
+  > span {
+    color: var(--rust);
+  }
+}
+
 // The view switch: a row of two or three, the chosen one under the accent's rule.
 .views {
   display: flex;

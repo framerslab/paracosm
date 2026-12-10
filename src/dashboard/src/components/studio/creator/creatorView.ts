@@ -66,3 +66,20 @@ export function keepView(width: WidthClass, view: CreatorView): void {
     // A browser that blocks storage keeps the choice for the page alone.
   }
 }
+
+/** The address parameter that names the scenario open in the creator. */
+export const SCENARIO_PARAM = 'scenario';
+
+/** The id of the scenario an address names, or null. */
+export function scenarioFromHref(href: string): string | null {
+  const named = new URL(href).searchParams.get(SCENARIO_PARAM);
+  return named && named.trim() ? named : null;
+}
+
+/** The address with the scenario `id` named, or with none when `id` is null; every other part stays. */
+export function hrefWithScenario(href: string, id: string | null): string {
+  const url = new URL(href);
+  if (id) url.searchParams.set(SCENARIO_PARAM, id);
+  else url.searchParams.delete(SCENARIO_PARAM);
+  return url.toString();
+}

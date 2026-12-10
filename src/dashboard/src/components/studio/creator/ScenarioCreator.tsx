@@ -15,13 +15,19 @@ import * as React from 'react';
 import styles from './ScenarioCreator.module.scss';
 import { useMediaQuery } from '../../viz/grid/useMediaQuery.js';
 import { sendEvent } from '../../../analytics/send.js';
+import { ConfirmDialog } from './ConfirmDialog.js';
+import { KeysLines, KeysRow } from './CreatorKeys.js';
+import { keepScenario, dropKept, whenWords, type KeepResult, type KeptScenario } from './creatorStore.js';
+import { setJsonValue } from './jsonEdit.js';
+import { deleteMine } from './scenarioServer.js';
+import { useSaveAndRun } from './useSaveAndRun.js';
 import { JsonPane, type JsonPaneHandle } from './JsonPane.js';
 import { ProblemsList } from './ProblemsList.js';
 import { ScenarioForm, sectionOf } from './ScenarioForm.js';
 import { pathKey, pathOfOffset, placeOfOffset, readJson, type JsonPath, type ReadJson } from './jsonLines.js';
 import { checkScenarioText, problemCount, type ScenarioCheck, type ScenarioProblem } from './scenarioCheck.js';
 import { scenarioTitleOf } from './scenarioShape.js';
-import { CREATOR_VIEWS, REST_VIEW, hrefWithView, keptView, keepView, viewFromHref, type CreatorView, type WidthClass } from './creatorView.js';
+import { CREATOR_VIEWS, REST_VIEW, hrefWithScenario, hrefWithView, keptView, keepView, viewFromHref, type CreatorView, type WidthClass } from './creatorView.js';
 
 /** How long after the last change the check runs. */
 export const CHECK_DELAY_MS = 300;
@@ -48,10 +54,14 @@ export interface ScenarioCreatorProps {
   filename: string;
   /** Leaves the creator for the tab's start. */
   onClose: () => void;
+  /** What this browser kept of the scenario, when it opens from the browser's copy. */
+  kept?: KeptScenario | null;
+  /** Opens a copy of the scenario in hand under an id of its own. */
+  onDuplicate: (text: string) => void;
 }
 
 /** The scenario creator, open on one scenario file. */
-export function ScenarioCreator({ initialText, filename, onClose }: ScenarioCreatorProps): JSX.Element {
+export function ScenarioCreator({ initialText, filename, onClose, kept = null, onDuplicate }: ScenarioCreatorProps): JSX.Element {
   const [text, setTextState] = React.useState(initialText);
   const [check, setCheck] = React.useState<ScenarioCheck>(() => checkScenarioText(initialText));
   const [inHand, setInHand] = React.useState<ScenarioProblem | null>(null);
@@ -72,6 +82,8 @@ export function ScenarioCreator({ initialText, filename, onClose }: ScenarioCrea
   // the text field knows nothing of a change the form made, so the creator
   // keeps the steps itself and answers the system's undo and redo keys.
   const history = React.useRef({ steps: [initialText], at: 0, pushedAt: 0 });
+  /** When the scenario was last changed here. */
+  const editedAt = React.useRef(kept?.editedAt ?? Date.now());
   const setText = React.useCallback((next: string) => {
     const kept = history.current;
     if (next === kept.steps[kept.at]) return;
@@ -85,6 +97,7 @@ export function ScenarioCreator({ initialText, filename, onClose }: ScenarioCrea
       kept.at = kept.steps.length - 1;
     }
     kept.pushedAt = now;
+    editedAt.current = Date.now();
     setTextState(next);
   }, []);
   const step = (by: -1 | 1) => {
@@ -94,6 +107,7 @@ export function ScenarioCreator({ initialText, filename, onClose }: ScenarioCrea
     const [from, next] = [kept.steps[kept.at], kept.steps[to]];
     kept.at = to;
     kept.pushedAt = 0;
+    editedAt.current = Date.now();
     setTextState(next);
     // The caret goes to where the two versions first differ.
     let at = 0;
@@ -196,6 +210,90 @@ export function ScenarioCreator({ initialText, filename, onClose }: ScenarioCrea
 
   const count = check.problems.length;
   const title = scenarioTitleOf(root, filename);
+  const scenarioId = typeof (root as { id?: unknown } | undefined)?.id === 'string' ? (root as { id: string }).id : '';
+
+  // --- Save and Run ---
+  const [serverHolds, setServerHolds] = React.useState<{ saved?: { text: string; at: number }; preparedDigest?: string }>(
+    () => ({ saved: kept?.saved, preparedDigest: kept?.preparedDigest }),
+  );
+  const saveRun = useSaveAndRun({
+    text,
+    scenario: read.ok ? read.value : undefined,
+    id: scenarioId,
+    title,
+    problems: count,
+    initial: kept,
+    setId: next => setText(setJsonValue(text, ['id'], next) ?? text),
+    onKept: setServerHolds,
+  });
+
+  // --- The browser's copy: the scenario as typed, kept under its id after each check. ---
+  const keptAs = React.useRef<string | undefined>(kept?.id);
+  const deleted = React.useRef(false);
+  const [room, setRoom] = React.useState<KeepResult>('kept');
+  React.useEffect(() => {
+    if (deleted.current) return;
+    const id = scenarioId || 'untitled';
+    setRoom(keepScenario({ id, title, text: checkedText.current, editedAt: editedAt.current, problems: count, ...serverHolds }, keptAs.current));
+    keptAs.current = id;
+    // The check is what settles a version worth keeping.
+  }, [check, serverHolds]);
+
+  // The address names the scenario in hand, so a reload and the back key open it again.
+  React.useEffect(() => {
+    const named = hrefWithScenario(window.location.href, scenarioId || null);
+    if (named !== window.location.href) window.history.replaceState(window.history.state, '', named);
+  }, [scenarioId]);
+  React.useEffect(() => () => {
+    const cleaned = hrefWithScenario(window.location.href, null);
+    if (cleaned !== window.location.href) window.history.replaceState(window.history.state, '', cleaned);
+  }, []);
+
+  // The status line: one of the screen's sentences on where the latest version is kept.
+  const [, tick] = React.useState(0);
+  React.useEffect(() => {
+    const timer = window.setInterval(() => tick(n => n + 1), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const savedNow = saveRun.saved !== null && saveRun.saved.text === text;
+  const keptWords = room === 'kept' ? 'kept in this browser' : room === 'no_room' ? 'this browser has no room left to keep drafts' : 'this browser keeps no drafts';
+  const statusWords = saveRun.saving ? 'Saving…'
+    : savedNow ? `Saved ${whenWords(saveRun.saved!.at)}`
+      : saveRun.saved ? `Unsaved changes · ${keptWords}`
+        : `Draft · ${keptWords}`;
+
+  // --- More: Duplicate, Discard changes, Delete; the last two ask first. ---
+  const [asking, setAsking] = React.useState<'discard' | 'delete' | null>(null);
+  const [deleteNote, setDeleteNote] = React.useState<string | null>(null);
+  const more = [
+    { label: 'Duplicate', inactive: read.ok ? undefined : 'Fix the syntax problem first.', onChoose: () => onDuplicate(text) },
+    {
+      label: 'Discard changes',
+      inactive: !saveRun.saved ? 'Nothing is saved yet.' : savedNow ? 'No changes since your last save.' : undefined,
+      onChoose: () => setAsking('discard'),
+    },
+    {
+      label: 'Delete',
+      inactive: saveRun.preparing ? 'Run is preparing this scenario.' : !saveRun.online ? 'You are offline. Delete comes back with the connection.' : undefined,
+      onChoose: () => setAsking('delete'),
+    },
+  ];
+  const confirmDelete = async () => {
+    setAsking(null);
+    const id = scenarioId || 'untitled';
+    const outcome = saveRun.saved || serverHolds.preparedDigest ? await deleteMine(id) : 'deleted';
+    if (outcome === 'deleted') {
+      // The browser's copy goes before the creator leaves, and leaving keeps none.
+      deleted.current = true;
+      dropKept(id);
+      onClose();
+      return;
+    }
+    setDeleteNote(outcome === 'in_use'
+      ? `${title} is being prepared or a run is playing it. Delete it once that ends.`
+      : `The server did not answer, so it may not have deleted ${title}. It is kept in this browser. Try again.`);
+  };
+  const lineId = React.useId();
   // A view that holds a problem carries its count: the form's own fields, and for the JSON every other part.
   const inForm = check.problems.filter(problem => problem.kind === 'field' && sectionOf(problem.segments) !== null).length;
   const countOf = (which: CreatorView) => (which === 'form' ? inForm : which === 'json' ? count - inForm : 0);
@@ -247,7 +345,7 @@ export function ScenarioCreator({ initialText, filename, onClose }: ScenarioCrea
               >
                 <span aria-hidden="true">⚠ </span>{problemCount(count)}
               </a>
-            ) : problemCount(0)}
+            ) : statusWords}
           </p>
         </div>
         <div role="tablist" aria-label="View" className={styles.views}>
@@ -279,7 +377,14 @@ export function ScenarioCreator({ initialText, filename, onClose }: ScenarioCrea
             );
           })}
         </div>
+        {!phone && <KeysRow state={saveRun} problems={count} broken={!read.ok} phone={false} more={more} lineId={lineId} />}
       </section>
+      <KeysLines state={saveRun} title={title} problems={count} broken={!read.ok} lineId={lineId} />
+      {deleteNote && (
+        <p className={styles.deleteNote} role="status">
+          <span aria-hidden="true">⚠ </span>{deleteNote}
+        </p>
+      )}
 
       <div
         id="creator-panes"
@@ -346,6 +451,28 @@ export function ScenarioCreator({ initialText, filename, onClose }: ScenarioCrea
           {showsJson && !(phone && count > 0) && problemsList}
         </div>
       </div>
+      {phone && <KeysRow state={saveRun} problems={count} broken={!read.ok} phone more={more} lineId={lineId} />}
+      {asking === 'discard' && (
+        <ConfirmDialog
+          question="Discard the changes since your last save?"
+          confirm="Discard"
+          keep="Keep editing"
+          onKeep={() => setAsking(null)}
+          onConfirm={() => {
+            setAsking(null);
+            if (saveRun.saved) setText(saveRun.saved.text);
+          }}
+        />
+      )}
+      {asking === 'delete' && (
+        <ConfirmDialog
+          question={`Delete ${title} from this server and this browser?`}
+          confirm="Delete"
+          keep="Keep it"
+          onKeep={() => setAsking(null)}
+          onConfirm={() => { void confirmDelete(); }}
+        />
+      )}
     </div>
   );
 }

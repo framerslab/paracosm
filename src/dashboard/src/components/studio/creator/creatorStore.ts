@@ -1,0 +1,131 @@
+/**
+ * The scenarios Studio's creator keeps in this browser: each scenario in
+ * hand as it is typed, so a reload, a closed tab or a server that
+ * restarted loses nothing, with when it was last saved to the server and
+ * which version Run last prepared.
+ *
+ * One entry a scenario id, in localStorage. A browser that blocks storage,
+ * or has no room left, keeps the scenario for the page alone, and the
+ * creator says so.
+ *
+ * @module paracosm/dashboard/studio/creator/creatorStore
+ */
+
+/** A scenario this browser keeps. */
+export interface KeptScenario {
+  /** The id its file carries. */
+  id: string;
+  /** Its title, for the list. */
+  title: string;
+  /** The file's text as last typed. */
+  text: string;
+  /** When it was last changed here, in milliseconds. */
+  editedAt: number;
+  /** How many problems its last check found. */
+  problems: number;
+  /** The text the server last saved, and when; absent for a scenario never saved. */
+  saved?: { text: string; at: number };
+  /** The digest of the version Run last prepared; absent for one never prepared. */
+  preparedDigest?: string;
+}
+
+const STORE_KEY = 'paracosm:studioScenarios';
+
+/** What a write to the browser's store answers. */
+export type KeepResult = 'kept' | 'no_room' | 'blocked';
+
+function storage(): Storage | null {
+  try {
+    return typeof window === 'undefined' ? null : window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function isKept(value: unknown): value is KeptScenario {
+  if (typeof value !== 'object' || value === null) return false;
+  const entry = value as Record<string, unknown>;
+  return typeof entry.id === 'string' && typeof entry.text === 'string' && typeof entry.editedAt === 'number';
+}
+
+/** Every scenario this browser keeps, by id. An unreadable store reads as empty. */
+export function readKept(): Record<string, KeptScenario> {
+  const store = storage();
+  if (!store) return {};
+  try {
+    const parsed: unknown = JSON.parse(store.getItem(STORE_KEY) ?? '{}');
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
+    const out: Record<string, KeptScenario> = {};
+    for (const [id, entry] of Object.entries(parsed)) {
+      if (isKept(entry) && entry.id === id) {
+        out[id] = { ...entry, title: typeof entry.title === 'string' ? entry.title : id, problems: typeof entry.problems === 'number' ? entry.problems : 0 };
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/** The scenario this browser keeps under `id`, or null. */
+export function keptScenario(id: string): KeptScenario | null {
+  return Object.hasOwn(readKept(), id) ? readKept()[id] : null;
+}
+
+function write(all: Record<string, KeptScenario>): KeepResult {
+  const store = storage();
+  if (!store) return 'blocked';
+  try {
+    store.setItem(STORE_KEY, JSON.stringify(all));
+    return 'kept';
+  } catch (err) {
+    return err instanceof DOMException && (err.name === 'QuotaExceededError' || err.name === 'NS_ERROR_DOM_QUOTA_REACHED') ? 'no_room' : 'blocked';
+  }
+}
+
+/**
+ * Keeps a scenario under its id. When its id changed since it was last
+ * kept, `was` names the earlier id, whose entry leaves with this write.
+ */
+export function keepScenario(entry: KeptScenario, was?: string): KeepResult {
+  const all = readKept();
+  if (was !== undefined && was !== entry.id) delete all[was];
+  all[entry.id] = entry;
+  return write(all);
+}
+
+/** Lets go of the scenario kept under `id`. */
+export function dropKept(id: string): void {
+  const all = readKept();
+  if (!Object.hasOwn(all, id)) return;
+  delete all[id];
+  write(all);
+}
+
+/** The scenarios this browser keeps, newest edit first. */
+export function listKept(): KeptScenario[] {
+  return Object.values(readKept()).sort((a, b) => b.editedAt - a.editedAt);
+}
+
+/** `id`, or `id-2`, `id-3`: the first id no entry of `taken` holds, 64 characters at most. */
+export function freeId(id: string, taken: ReadonlySet<string>): string {
+  if (!taken.has(id)) return id;
+  for (let n = 2; ; n += 1) {
+    const suffix = `-${n}`;
+    const next = `${id.slice(0, 64 - suffix.length)}${suffix}`;
+    if (!taken.has(next)) return next;
+  }
+}
+
+/** When a scenario was last changed or saved, in the visitor's own words and zone: "12 minutes ago", "yesterday at 4:10 PM". */
+export function whenWords(at: number, now: number = Date.now(), locale?: string): string {
+  const seconds = Math.round((at - now) / 1000);
+  const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+  const abs = Math.abs(seconds);
+  if (abs < 45) return 'just now';
+  if (abs < 3600) return relative.format(Math.round(seconds / 60), 'minute');
+  if (abs < 86_400) return relative.format(Math.round(seconds / 3600), 'hour');
+  const time = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(at);
+  if (abs < 2 * 86_400) return `${relative.format(Math.round(seconds / 86_400), 'day')} at ${time}`;
+  return `${new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(at)} at ${time}`;
+}
