@@ -12,7 +12,9 @@ const lead = 'A scenario is the file a run plays. Start from one below, or drop 
 /** The file area's own line: what is being read, or why a file was refused. */
 const fileStatus = (page: Page) => area(page).getByRole('status').first();
 const startList = (page: Page) => page.getByRole('listbox', { name: 'Start from', exact: true });
-const startRow = (page: Page, name: string) => startList(page).getByRole('option', { name: new RegExp('^' + name.replace(/[+]/g, '\\+')) });
+/** `text` with every character a regular expression reads as its own made plain. */
+const plain = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const startRow = (page: Page, name: string) => startList(page).getByRole('option', { name: new RegExp('^' + plain(name)) });
 const BUILTIN_NAMES = ['Mars Genesis', 'Lunar Outpost', 'Deep Ocean Station', 'Atlas Lab', 'Q-Scope Corp', 'Dual Superintelligence Council', 'T2D + GLP-1 Care'];
 
 function jsonFile(name: string, buffer: Buffer) {
