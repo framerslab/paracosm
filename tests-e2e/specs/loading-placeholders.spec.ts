@@ -32,8 +32,14 @@ const PICTURES = 'test-pictures/loading-placeholders';
 const DELAY_MS = 400;
 /** How far a placeholder box may lie from its content box, and how much the panel may change. */
 const TOLERANCE = 8;
-/** How far the observer's view of a load's start may trail the start itself. */
-const CLOCK_SLACK_MS = 10;
+/**
+ * How far the observer's view of a load's start may trail the start itself.
+ * The page starts its clock when React renders the loading part; the
+ * observer sees the part when React commits it to the document. On a busy
+ * CI runner that gap measured 12 and 21 ms, so the slack is 30 ms: still
+ * under one 50 ms frame step.
+ */
+const CLOCK_SLACK_MS = 30;
 /** One recorded frame every this many milliseconds. */
 const STEP_MS = 50;
 const WIDE = { width: 1440, height: 900 };
@@ -253,8 +259,8 @@ function expectDelayRule(recording: Recording, view: View, label: string): void 
   const { ticks, mountAt } = recording;
   if (mountAt === null) return;
   const shown = ticks.filter(tick => Object.keys(tick.placeholders).length > 0);
-  // The observer sees the loading view in the same task as the render that
-  // starts its clock: a few milliseconds of slack, never a frame step.
+  // The observer sees the loading view when React commits the render that
+  // started its clock: CLOCK_SLACK_MS of slack, never a frame step.
   expect(shown.filter(tick => tick.at < mountAt + DELAY_MS - CLOCK_SLACK_MS).map(tick => Math.round(tick.at - mountAt)),
     `${label}: no placeholder in the first ${DELAY_MS} ms\n${said(recording)}`).toEqual([]);
   const first = Object.keys(view.content)[0];
