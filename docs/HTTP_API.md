@@ -800,7 +800,7 @@ Studio's creator reads a scenario's file here, to open it as the visitor's copy,
 - the catalog's `source` with the package less its hooks, for a scenario written on Run's Write your own or restored at boot;
 - `file`: a scenario file in the scenarios folder that no catalog holds (T2D + GLP-1 Care).
 
-The answer carries `Cache-Control: no-store` and `Vary: Cookie`.
+With `shipped=1` the route skips this visitor's own draft and answers the scenario every visitor sees; Studio's rows of the built-ins read it so. The answer carries `Cache-Control: no-store` and `Vary: Cookie`.
 
 **Status codes**
 

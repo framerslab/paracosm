@@ -58,13 +58,25 @@ const DrawnLine = React.memo(function DrawnLine({ text, mark }: { text: string; 
       parts.push({ text: text.slice(cuts[n], cuts[n + 1]), key, fault });
     }
   };
-  // A key is a string that a colon follows.
-  const keys = /"(?:[^"\\]|\\.)*"(?=\s*:)/g;
+  // A key is a string that a colon follows: found in one pass over the line.
   let at = 0;
-  for (let match = keys.exec(text); match; match = keys.exec(text)) {
-    push(at, match.index, false);
-    push(match.index, match.index + match[0].length, true);
-    at = match.index + match[0].length;
+  let i = 0;
+  while (i < text.length) {
+    if (text[i] !== '"') {
+      i += 1;
+      continue;
+    }
+    let j = i + 1;
+    while (j < text.length && text[j] !== '"') j += text[j] === '\\' ? 2 : 1;
+    const end = Math.min(j + 1, text.length);
+    let k = end;
+    while (k < text.length && (text[k] === ' ' || text[k] === '\t')) k += 1;
+    if (text[k] === ':') {
+      push(at, i, false);
+      push(i, end, true);
+      at = end;
+    }
+    i = end;
   }
   push(at, text.length, false);
   return (
@@ -164,7 +176,8 @@ export const JsonPane = React.forwardRef<JsonPaneHandle, JsonPaneProps>(function
     event.preventDefault();
     const area = event.currentTarget;
     const { selectionStart: start, selectionEnd: end, value } = area;
-    const firstLine = value.lastIndexOf('\n', start - 1) + 1;
+    // The first line's start: the text's start when the selection starts there.
+    const firstLine = start === 0 ? 0 : value.lastIndexOf('\n', start - 1) + 1;
     if (start === end && !event.shiftKey) {
       insert(area, start, end, INDENT, [start + INDENT.length, start + INDENT.length]);
       return;

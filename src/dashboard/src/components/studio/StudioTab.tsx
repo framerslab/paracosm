@@ -241,6 +241,8 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
             <div className={styles.startColumns}>
               <StartList
                 onOpen={(opened, from) => {
+                  // A file still being read opens nothing over the scenario chosen here.
+                  beginFile();
                   sendEvent('studio_create', { from });
                   setScenario(opened);
                 }}

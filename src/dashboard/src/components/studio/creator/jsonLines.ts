@@ -83,6 +83,15 @@ class Reader {
     return { line: this.line, column: this.i - this.lineStart + 1 };
   }
 
+  /** Drops the places and lists of a part and of every part under it. */
+  private forget(path: Array<string | number>): void {
+    const key = pathKey(path);
+    const under = `${key.slice(0, -1)},`;
+    for (const map of [this.places, this.children] as Array<Map<string, unknown>>) {
+      for (const held of [...map.keys()]) if (held === key || held.startsWith(under)) map.delete(held);
+    }
+  }
+
   private fail(message: string): never {
     throw Object.assign(new Error(message), { at: this.place() });
   }
@@ -146,6 +155,7 @@ class Reader {
   private object(path: Array<string | number>): Record<string, unknown> {
     const out: Record<string, unknown> = {};
     const keys: string[] = [];
+    const seen = new Set<string>();
     this.children.set(pathKey(path), keys);
     this.i += 1;
     this.space();
@@ -163,12 +173,17 @@ class Reader {
       this.i += 1;
       this.space();
       const childPath = [...path, key];
+      // A key written twice keeps its last value, as JSON.parse does: the earlier member's places go.
+      if (seen.has(key)) this.forget(childPath);
       const valuePlace = this.here();
       const value = this.value(childPath);
       // `__proto__` is kept as an own key, as JSON.parse keeps it.
       Object.defineProperty(out, key, { value, enumerable: true, writable: true, configurable: true });
       // A key written twice keeps its last value, as JSON.parse does, and its last place.
-      if (!keys.includes(key)) keys.push(key);
+      if (!seen.has(key)) {
+        seen.add(key);
+        keys.push(key);
+      }
       this.places.set(pathKey(childPath), this.placed(keyPlace, valuePlace));
       this.space();
       const next = this.text[this.i];
@@ -315,33 +330,56 @@ export function placeOfOffset(text: string, offset: number): TextPlace {
 }
 
 /**
- * The text laid out with two spaces a level, changing only the spaces and
- * line breaks between its parts: each number keeps the figure as written
- * (a number past 2^53 or `1e999` is not rounded), and each object its keys
- * in the file's order. A key written twice keeps its last value, as
- * `JSON.parse` does. Answers `null` for text that does not parse.
+ * The text laid out with two spaces a level, from its own tokens: only the
+ * spaces and line breaks between parts change. Each number keeps the
+ * figure as written (a number past 2^53, `1e999`), each string and key its
+ * escapes, and each object every member in the file's order, a key written
+ * twice included. Answers `null` for text that does not parse.
  */
 export function formatJson(text: string): string | null {
-  const read = readJson(text);
-  if (!read.ok) return null;
-  const pad = (depth: number) => '  '.repeat(depth);
-  const write = (value: unknown, path: Array<string | number>, depth: number): string => {
-    if (typeof value === 'number') {
-      const place = read.places.get(pathKey(path));
-      return place ? text.slice(place.valueStart, place.end) : JSON.stringify(value);
+  if (!readJson(text).ok) return null;
+  const SPACE = ' \t\n\r';
+  let out = '';
+  let depth = 0;
+  const pad = () => `\n${'  '.repeat(depth)}`;
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (SPACE.includes(ch)) {
+      i += 1;
+    } else if (ch === '"') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== '"') j += text[j] === '\\' ? 2 : 1;
+      out += text.slice(i, j + 1);
+      i = j + 1;
+    } else if (ch === '{' || ch === '[') {
+      let k = i + 1;
+      while (k < text.length && SPACE.includes(text[k])) k += 1;
+      const close = ch === '{' ? '}' : ']';
+      if (text[k] === close) {
+        out += ch + close;
+        i = k + 1;
+      } else {
+        depth += 1;
+        out += ch + pad();
+        i += 1;
+      }
+    } else if (ch === '}' || ch === ']') {
+      depth -= 1;
+      out += pad() + ch;
+      i += 1;
+    } else if (ch === ',') {
+      out += `,${pad()}`;
+      i += 1;
+    } else if (ch === ':') {
+      out += ': ';
+      i += 1;
+    } else {
+      let j = i;
+      while (j < text.length && !(SPACE + ',:{}[]"').includes(text[j])) j += 1;
+      out += text.slice(i, j);
+      i = j;
     }
-    if (Array.isArray(value)) {
-      if (value.length === 0) return '[]';
-      const rows = value.map((entry, index) => pad(depth + 1) + write(entry, [...path, index], depth + 1));
-      return `[\n${rows.join(',\n')}\n${pad(depth)}]`;
-    }
-    if (value !== null && typeof value === 'object') {
-      const keys: Array<string | number> = read.children.get(pathKey(path)) ?? Object.keys(value);
-      if (keys.length === 0) return '{}';
-      const rows = keys.map(key => `${pad(depth + 1)}${JSON.stringify(String(key))}: ${write((value as Record<string, unknown>)[key], [...path, key], depth + 1)}`);
-      return `{\n${rows.join(',\n')}\n${pad(depth)}}`;
-    }
-    return JSON.stringify(value);
-  };
-  return write(read.value, [], 0);
+  }
+  return out;
 }

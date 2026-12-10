@@ -546,9 +546,9 @@ export class LiveRunRegistry {
     return new Set([...this.runs.values()].map(run => run.scenarioId));
   }
 
-  /** Scenario ids named by the runs still in flight. */
+  /** Scenario ids named by the runs whose runner has not settled, a run its visitor dropped included. */
   scenarioIdsInFlight(): Set<string> {
-    return new Set([...this.runs.values()].filter(run => run.inFlight).map(run => run.scenarioId));
+    return new Set([...this.unsettled].map(run => run.scenarioId));
   }
 
   heldBytes(): number {

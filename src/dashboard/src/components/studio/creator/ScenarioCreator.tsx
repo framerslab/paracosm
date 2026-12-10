@@ -36,7 +36,9 @@ export interface ScenarioCreatorProps {
 }
 
 /** The scenario creator, open on one scenario file. */
-export function ScenarioCreator({ initialText, filename, onClose }: ScenarioCreatorProps): JSX.Element {
+export function ScenarioCreator({ initialText: opened, filename, onClose }: ScenarioCreatorProps): JSX.Element {
+  // A file with CR-only line ends opens with LF ones, so the field, the drawn lines and the check read one text.
+  const initialText = opened.replace(/\r(?!\n)/g, '\n');
   const [text, setText] = React.useState(initialText);
   const [check, setCheck] = React.useState<ScenarioCheck>(() => checkScenarioText(initialText));
   const [inHand, setInHand] = React.useState<ScenarioProblem | null>(null);

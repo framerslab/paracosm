@@ -263,6 +263,8 @@ test('the id of a scenario file the package ships is no visitor\'s to compile or
     // A visitor's own stored copy under the id is theirs alone.
     assert.equal((await v.post('/scenario/store', { scenario: templateScenario(id), saveToDisk: false })).status, 200);
     assert.equal((await v.json<SourceAnswer>(`/scenario/source?id=${id}`)).kind, 'draft');
+    // Studio's row of the built-in asks for the file every visitor sees, past the visitor's own draft.
+    assert.deepEqual((await v.json<SourceAnswer>(`/scenario/source?id=${id}&shipped=1`)).source, scenarioFile('t2d-glp1-protocol.json'));
     assert.deepEqual((await other.json<SourceAnswer>(`/scenario/source?id=${id}`)).source, scenarioFile('t2d-glp1-protocol.json'));
   }, { compileScenario: compileStub(handed) });
 });

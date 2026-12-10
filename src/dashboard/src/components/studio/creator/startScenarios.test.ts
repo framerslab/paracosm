@@ -95,6 +95,7 @@ test('Format changes only the spaces between parts: each figure keeps its digits
     '{\n  "id": "a-b-c",\n  "big": 12345678901234567890123,\n  "far": 1e999,\n  "half": 1.50,\n  "2": 0,\n  "list": [\n    1,\n    {}\n  ],\n  "none": []\n}',
   );
   assert.equal(formatJson('{"a":'), null, 'text that does not parse is not formatted');
+  assert.equal(formatJson('{"a":1,"a":2,"k":"\\u00e9\\/"}'), '{\n  "a": 1,\n  "a": 2,\n  "k": "\\u00e9\\/"\n}', 'a key written twice and each escape stay as written');
 });
 
 test('a number of any length reads as JSON.parse reads it', () => {
@@ -103,6 +104,14 @@ test('a number of any length reads as JSON.parse reads it', () => {
   assert.ok(read.ok, 'a 502-character number parses');
   assert.equal((read.value as { x: number }).x, JSON.parse(long));
   assert.equal(readJson(`{"x": ${long}a}`).ok, false, 'a letter after it is still a problem');
+});
+
+test('a key written twice keeps the places of its last value alone', () => {
+  const read = readJson('{"setup":{"defaultTurns":101},"setup":{}}');
+  assert.ok(read.ok);
+  assert.equal(read.places.get(pathKey(['setup', 'defaultTurns'])), undefined, 'the discarded value has no place');
+  assert.deepEqual(read.children.get(pathKey(['setup'])), []);
+  assert.deepEqual(read.children.get(''), ['setup']);
 });
 
 test('two paths never share a place, whatever characters a key holds', () => {

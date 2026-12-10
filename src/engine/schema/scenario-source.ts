@@ -685,6 +685,11 @@ export function recordScenarioSourceDigest(scenario: object, digest: string): vo
   digestsByScenario.set(scenario, digest);
 }
 
+/** Forgets the digest recorded for `scenario`, after a change to it (a rename). */
+export function forgetScenarioSourceDigest(scenario: object): void {
+  digestsByScenario.delete(scenario);
+}
+
 /** The digest recorded for `scenario`, or undefined when none was. */
 export function scenarioSourceDigestOf(scenario: object): string | undefined {
   return digestsByScenario.get(scenario);

@@ -59,6 +59,7 @@ import {
   scenarioSourceDigestOf,
   withScenarioSourceDefaults,
   SCENARIO_KNOWLEDGE_FILES,
+  forgetScenarioSourceDigest,
 } from '../engine/schema/scenario-source.js';
 import {
   EXAMPLE_CHAT_RUN,
@@ -1872,7 +1873,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
    * scenario file on disk that is in no catalog (T2D + GLP-1 Care). A
    * scenario another visitor keeps to themselves answers `private`.
    */
-  const scenarioSourceFor = (req: IncomingMessage, id: string):
+  const scenarioSourceFor = (req: IncomingMessage, id: string, shipped = false):
     | { kind: string; source: Record<string, unknown>; digest?: string }
     | { private: true }
     | { loading: true }
@@ -1880,7 +1881,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     const visitorId = readVisitorId(req);
     if (visitorId !== ANONYMOUS_VISITOR) {
       const draft = ownMemoryScenarios(req)?.get(id);
-      if (draft && isJsonObject(draft.scenario)) return { kind: 'draft', source: draft.scenario };
+      if (!shipped && draft && isJsonObject(draft.scenario)) {
+        // A read is a use: the draft stays past the idle time while its maker opens it.
+        draft.usedAt = Date.now();
+        return { kind: 'draft', source: draft.scenario };
+      }
     }
     const entry = customScenarioCatalog.get(id);
     if (entry) return canReadCompiled(id, req) ? catalogSource(id, entry) : { private: true };
@@ -3162,7 +3167,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         res.end(JSON.stringify({ error: 'id required' }));
         return;
       }
-      const found = scenarioSourceFor(req, id);
+      // `shipped=1` asks for the scenario every visitor sees, past this visitor's own draft: Studio's rows of the built-ins.
+      let shipped = false;
+      try {
+        shipped = new URL(req.url, 'http://localhost').searchParams.get('shipped') === '1';
+      } catch {
+        shipped = false;
+      }
+      const found = scenarioSourceFor(req, id, shipped);
       if (!found) {
         res.writeHead(404, headers);
         res.end(JSON.stringify({ error: `Unknown scenario: ${id}` }));
@@ -3472,6 +3484,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       // back into the engine's frozen scenario builtins by accident.
       const sc = entry.scenario;
       sc.labels = { ...sc.labels, name: sanitized };
+      // The source changed: the next run reads its digest again.
+      forgetScenarioSourceDigest(sc);
       // Re-persist so the rename survives a server restart. The
       // existing seedText metadata is preserved across the write —
       // we re-read the meta map so the on-disk file never loses the
@@ -3657,8 +3671,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           mkdirSync(scenarioStoreDir, { recursive: true });
           writeFileSync(diskPath, JSON.stringify(scenarioJson, null, 2));
           savedToDisk = true;
-          // GET /scenario/source and the digest a run records read the file as now saved.
-          scenarioFileSources.set(scenarioJson.id, scenarioJson as Record<string, unknown>);
+          // GET /scenario/source and the digest a run records read the file as now saved, when it is
+          // the package that runs: a save that is not runnable leaves the catalog's package and its file.
+          if (switchable || !customScenarioCatalog.has(scenarioJson.id)) scenarioFileSources.set(scenarioJson.id, scenarioJson as Record<string, unknown>);
           // The saved file takes the id from a compiled scenario or a draft
           // boot is re-compiling, runnable or not: its saved draft goes, so
           // a restart never brings the compiled scenario back. A save that
@@ -3940,6 +3955,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           // through the broadcast bound to it, so a late event of a twin its
           // visitor has since replaced is discarded.
           openRun: (scenario, runKey, calls, costPreset) => {
+            noteRunSourceDigest(scenario);
             // A twin on the caller's own key skips the day limit, as a /setup
             // run on one does, so its address holds all but one of the run
             // slots; and it has no config to hold its keys, so the run keeps

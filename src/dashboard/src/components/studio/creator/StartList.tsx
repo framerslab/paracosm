@@ -50,7 +50,7 @@ export function resetStartSourcesForTest(): void {
 async function readSource(id: string, signal?: AbortSignal): Promise<Record<string, unknown>> {
   const cached = sourceCache.get(id);
   if (cached) return cached;
-  const response = await fetch(`/scenario/source?${new URLSearchParams({ id })}`, { signal });
+  const response = await fetch(`/scenario/source?${new URLSearchParams({ id, shipped: '1' })}`, { signal });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const answer = await response.json() as { source?: unknown };
   if (typeof answer.source !== 'object' || answer.source === null || Array.isArray(answer.source)) throw new Error('no source');
