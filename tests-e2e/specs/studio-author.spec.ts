@@ -512,6 +512,7 @@ for (const width of [390, 1440]) {
         const text = JSON.stringify(typed, null, 2);
         await choose(page, jsonFile('typed-events.json', Buffer.from(text)));
         await expect(creator(page)).toBeFocused();
+        await showJson(page);
         await expect(jsonField(page)).toHaveValue(text);
         const edited = text.replace('"defaultTurns": 6', '"defaultTurns": 7');
         expect(edited).not.toBe(text);
