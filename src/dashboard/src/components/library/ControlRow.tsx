@@ -95,6 +95,9 @@ function keepTabInside(event: React.KeyboardEvent<HTMLElement>): void {
   }
 }
 
+/** What a press gives focus to by itself: a key, a link, a field, a row of the list. */
+const OWN_FOCUS = 'a[href], button, input, select, textarea, summary, [contenteditable="true"], [role="button"], [role="link"], [role="option"], [role="radio"], [role="tab"], [data-run-card]';
+
 /** Closes a popover on a press outside `box` or on Escape, and gives focus back to `key`. */
 function useDismiss(open: boolean, close: () => void, box: React.RefObject<HTMLElement | null>, key: React.RefObject<HTMLElement | null>) {
   React.useEffect(() => {
@@ -102,12 +105,12 @@ function useDismiss(open: boolean, close: () => void, box: React.RefObject<HTMLE
     const outside = (event: PointerEvent) => {
       if (box.current?.contains(event.target as Node) || key.current?.contains(event.target as Node)) return;
       close();
-      // The press moves focus after this event: once it has, focus goes back
-      // to the key, unless the press put it on a control of its own.
-      setTimeout(() => {
-        const active = document.activeElement;
-        if (!active || active === document.body || !active.isConnected) key.current?.focus();
-      }, 0);
+      // A press on a control (a key, a field, a row) gives focus to it; any
+      // other press gives it back to the key, once the press's own focus
+      // change (to the page, or to a panel that holds focus) has happened.
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest(OWN_FOCUS)) return;
+      setTimeout(() => key.current?.focus(), 0);
     };
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
