@@ -17,7 +17,10 @@ const oceanStation = {
   theme: { primaryColor: '#2563eb', accentColor: '#38bdf8', cssVariables: {} },
   setup: { defaultTurns: 6, defaultSeed: 321, defaultStartTime: 2048, defaultPopulation: 40, configurableSections: ['leaders'] },
   world: {
-    metrics: { pressure: { id: 'pressure', label: 'Hull Pressure', unit: 'bar', type: 'number', initial: 1, min: 0, max: 5, category: 'metric' } },
+    metrics: {
+      pressure: { id: 'pressure', label: 'Hull Pressure', unit: 'bar', type: 'number', initial: 1, min: 0, max: 5, category: 'metric' },
+      morale: { id: 'morale', label: 'Morale', unit: '%', type: 'number', initial: 0.8, min: 0, max: 1, category: 'metric' },
+    },
     capacities: {}, statuses: {}, politics: {}, environment: {},
   },
   departments: [
@@ -27,7 +30,15 @@ const oceanStation = {
   metrics: [{ id: 'pressure', label: 'Hull Pressure', source: 'metrics.pressure', format: 'number' }],
   events: [{ id: 'breach', label: 'Hull Breach', icon: '!', color: '#2563eb' }],
   effects: [{ id: 'ocean-category-effects', type: 'category_outcome', label: 'Ocean Category Effects', categoryDefaults: {} }],
-  presets: [],
+  // Two leaders and two measures: what the scenario source schema asks of a stored or compiled scenario.
+  presets: [{
+    id: 'default',
+    label: 'Default pair',
+    leaders: [
+      { name: 'Captain Ada Reyes', archetype: 'The Planner', hexaco: {}, instructions: '' },
+      { name: 'Captain Sam Okafor', archetype: 'The Improviser', hexaco: {}, instructions: '' },
+    ],
+  }],
   ui: { headerMetrics: [{ id: 'population', format: 'number' }], tooltipFields: [], reportSections: ['crisis'], departmentIcons: {}, eventRenderers: {}, setupSections: ['leaders'] },
   knowledge: { topics: {}, categoryMapping: {} },
   policies: {
@@ -312,9 +323,9 @@ test("a compile during boot's re-compile keeps the folder and the catalog at 50"
 test('a rename whose scenario leaves while its body is read writes nothing', async () => {
   await withCatalog(async ({ api, scenarioDir }) => {
     const v = api.cookied();
-    await compile(v, 'x');
+    await compile(v, 'x-0');
     const body = JSON.stringify({ name: 'New name' });
-    const req = request(`${api.base}/scenarios/x/rename`, { method: 'POST', headers: {
+    const req = request(`${api.base}/scenarios/x-0/rename`, { method: 'POST', headers: {
       'X-Admin-Token': TOKEN, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body),
     } });
     const response = new Promise<{ status: number | undefined; body: unknown }>((resolve, reject) => {
@@ -334,9 +345,9 @@ test('a rename whose scenario leaves while its body is read writes nothing', asy
       req.end(body.slice(1));
       const res = await response;
       assert.equal(res.status, 404);
-      assert.deepEqual(res.body, { error: 'scenario_not_found', id: 'x' });
-      assert.equal(existsSync(join(scenarioDir, 'compiled', 'x.json')), false);
-      assert.ok(!(await compiledIds(v)).includes('x'));
+      assert.deepEqual(res.body, { error: 'scenario_not_found', id: 'x-0' });
+      assert.equal(existsSync(join(scenarioDir, 'compiled', 'x-0.json')), false);
+      assert.ok(!(await compiledIds(v)).includes('x-0'));
     } finally { req.destroy(); }
   }, { env: ADMIN_ENV });
 });

@@ -56,7 +56,10 @@ const oceanStation = {
   theme: { primaryColor: '#2563eb', accentColor: '#38bdf8', cssVariables: {} },
   setup: { defaultTurns: 6, defaultSeed: 321, defaultStartTime: 2048, defaultPopulation: 40, configurableSections: ['leaders'] },
   world: {
-    metrics: { pressure: { id: 'pressure', label: 'Hull Pressure', unit: 'bar', type: 'number', initial: 1, min: 0, max: 5, category: 'metric' } },
+    metrics: {
+      pressure: { id: 'pressure', label: 'Hull Pressure', unit: 'bar', type: 'number', initial: 1, min: 0, max: 5, category: 'metric' },
+      morale: { id: 'morale', label: 'Morale', unit: '%', type: 'number', initial: 0.8, min: 0, max: 1, category: 'metric' },
+    },
     capacities: {}, statuses: {}, politics: {}, environment: {},
   },
   departments: [
@@ -66,7 +69,15 @@ const oceanStation = {
   metrics: [{ id: 'pressure', label: 'Hull Pressure', source: 'metrics.pressure', format: 'number' }],
   events: [{ id: 'breach', label: 'Hull Breach', icon: '!', color: '#2563eb' }],
   effects: [{ id: 'ocean-category-effects', type: 'category_outcome', label: 'Ocean Category Effects', categoryDefaults: {} }],
-  presets: [],
+  // Two leaders and two measures: what the scenario source schema asks of a stored or compiled scenario.
+  presets: [{
+    id: 'default',
+    label: 'Default pair',
+    leaders: [
+      { name: 'Captain Ada Reyes', archetype: 'The Planner', hexaco: {}, instructions: '' },
+      { name: 'Captain Sam Okafor', archetype: 'The Improviser', hexaco: {}, instructions: '' },
+    ],
+  }],
   ui: { headerMetrics: [{ id: 'population', format: 'number' }], tooltipFields: [], reportSections: ['crisis'], departmentIcons: {}, eventRenderers: {}, setupSections: ['leaders'] },
   knowledge: { topics: {}, categoryMapping: {} },
   policies: {
@@ -114,9 +125,10 @@ async function withCatalog(body: (box: Sandbox) => Promise<void>, options: Sandb
   }
   const now = Math.floor(Date.now() / 1000);
   for (const { id, name, ageSeconds } of options.drafts ?? []) {
+    // A draft an older compile saved: it names no leaders.
     const { hooks: _hooks, ...draft } = station(id, name);
     const file = join(scenarioDir, 'compiled', `${id}.json`);
-    writeFileSync(file, JSON.stringify({ ...draft, _persistMeta: { compiledAt: '2026-11-02T00:00:00.000Z', seedText: null } }));
+    writeFileSync(file, JSON.stringify({ ...draft, presets: [], _persistMeta: { compiledAt: '2026-11-02T00:00:00.000Z', seedText: null } }));
     utimesSync(file, now - ageSeconds, now - ageSeconds);
   }
   const compiles: string[] = [];
@@ -243,7 +255,7 @@ test('catalog facts follow the resolved visitor row', async () => {
     const first = lunar.presets[0].leaders[0];
     const variants = [
       { visitor: a, name: 'Northern station', summary: 'Northern crew.', fictionNote: 'A fictional station.', turns: 4, leaders: ['North One', 'North Two'] },
-      { visitor: b, name: 'Southern station', summary: 123, fictionNote: 'Another fictional station.', turns: 7, leaders: ['South One'] },
+      { visitor: b, name: 'Southern station', summary: undefined, fictionNote: 'Another fictional station.', turns: 7, leaders: ['South One', 'South Two', 'South Three'] },
     ];
     for (const row of variants) {
       const own = station(id, row.name);
@@ -251,10 +263,23 @@ test('catalog facts follow the resolved visitor row', async () => {
         ...own,
         labels: { ...own.labels, summary: row.summary, fictionNote: row.fictionNote },
         setup: { ...own.setup, defaultTurns: row.turns },
-        presets: [{ leaders: [...row.leaders.map(name => ({ ...first, name })), { ...first, name: 0 }] }],
+        presets: [{ leaders: row.leaders.map(name => ({ ...first, name })) }],
       });
       assert.equal(response.status, 200);
     }
+    // A summary that is not text, or a leader with no name, is refused by
+    // the scenario source schema and changes nothing either visitor sees.
+    const malformed = station(id, 'Malformed station');
+    const refused = await store(b, {
+      ...malformed,
+      labels: { ...malformed.labels, summary: 123 },
+      presets: [{ leaders: [{ ...first, name: 'South One' }, { ...first, name: 0 }] }],
+    });
+    assert.equal(refused.status, 422);
+    assert.deepEqual(
+      ((await refused.json()) as { problems: Array<{ path: string }> }).problems.map(p => p.path).sort(),
+      ['labels.summary', 'presets.0.leaders.1.name'],
+    );
     assert.equal((await a.post('/scenario/switch', { id })).status, 200);
     for (const expected of variants) {
       const response = await expected.visitor.get('/scenarios');

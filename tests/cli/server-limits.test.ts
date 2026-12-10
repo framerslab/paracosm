@@ -37,6 +37,7 @@ import { fetchSeedFromUrl, type WebSearchModule } from '../../src/cli/fetch-seed
 import { fetchPublicUrl, htmlTitle, htmlToText } from '../../src/engine/compiler/public-url-fetch.js';
 import { marsScenario } from '../../src/engine/scenarios/index.js';
 import type { WorldModel } from '../../src/runtime/world-model/index.js';
+import { templateScenario } from './helpers/scenario-template.js';
 
 const mars = JSON.parse(readFileSync(new URL('../../scenarios/mars.json', import.meta.url), 'utf-8')) as {
   presets: Array<{ leaders: Array<Record<string, unknown>> }>;
@@ -303,7 +304,7 @@ test('/compile on the hosted demo bounds the searches a compile runs, with or wi
   }, async base => {
     for (let i = 0; i < 7; i++) {
       const res = await post(base, '/compile', {
-        scenario: { id: `limits-compiled-${i}`, departments: [] },
+        scenario: templateScenario(`limits-compiled-${i}`),
         apiKey: i === 0 ? undefined : 'sk-caller-own-key',
         seedText: `brief ${i}`,
         maxSearches: 200,
@@ -440,12 +441,12 @@ test('a hosted /compile with no seed to search for uses none of the caller\'s se
     },
   }, async base => {
     for (let i = 0; i < 6; i++) {
-      const res = await post(base, '/compile', { scenario: { id: `seedless-${i}`, departments: [] }, apiKey: 'sk-caller-own-key' });
+      const res = await post(base, '/compile', { scenario: templateScenario(`seedless-${i}`), apiKey: 'sk-caller-own-key' });
       await res.text();
       assert.equal(res.status, 200);
     }
     const seeded = await post(base, '/compile', {
-      scenario: { id: 'seeded', departments: [] },
+      scenario: templateScenario('seeded'),
       apiKey: 'sk-caller-own-key',
       seedText: 'A brief worth a search.',
     });
@@ -496,7 +497,7 @@ test('a hosted /compile from a seed URL on the caller\'s own model key counts ag
     const statuses: number[] = [];
     for (let i = 0; i < 6; i++) {
       const res = await post(base, '/compile', {
-        scenario: { id: `from-url-${i}`, departments: [] },
+        scenario: templateScenario(`from-url-${i}`),
         apiKey: 'sk-caller-own-key',
         seedUrl: `https://example.com/brief-${i}`,
         webSearch: false,

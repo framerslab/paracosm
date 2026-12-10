@@ -11,6 +11,7 @@ import type { RunHistoryStore } from '../../src/server/stores/run-history.js';
 import { resolveEconomicsProfile } from '../../src/runtime/economics/economics-profile.js';
 import { mars, settingsBody, waitFor, withVisitors } from './helpers/run-server.js';
 import { visitor } from './helpers/visitor.js';
+import { templateScenario } from './helpers/scenario-template.js';
 
 // A server that names no APP_DIR keeps its state under it: the runs it holds
 // (.live-runs/), its rate-limit file, its stores. The tests below that name
@@ -84,6 +85,7 @@ const customScenario = {
         max: 5,
         category: 'metric',
       },
+      morale: { id: 'morale', label: 'Morale', unit: '%', type: 'number', initial: 0.8, min: 0, max: 1, category: 'metric' },
     },
     capacities: {},
     statuses: {},
@@ -97,7 +99,15 @@ const customScenario = {
   metrics: [{ id: 'pressure', label: 'Hull Pressure', source: 'metrics.pressure', format: 'number' }],
   events: [{ id: 'breach', label: 'Hull Breach', icon: '!' , color: '#2563eb' }],
   effects: [{ id: 'ocean-category-effects', type: 'category_outcome', label: 'Ocean Category Effects', categoryDefaults: {} }],
-  presets: [],
+  // Two leaders and two measures: what the scenario source schema asks of a stored or compiled scenario.
+  presets: [{
+    id: 'default',
+    label: 'Default pair',
+    leaders: [
+      { name: 'Captain Ada Reyes', archetype: 'The Planner', hexaco: {}, instructions: '' },
+      { name: 'Captain Sam Okafor', archetype: 'The Improviser', hexaco: {}, instructions: '' },
+    ],
+  }],
   ui: {
     headerMetrics: [{ id: 'population', format: 'number' }],
     tooltipFields: [],
@@ -117,14 +127,11 @@ const customScenario = {
   hooks: {},
 };
 
+// A draft: it passes the scenario source schema and holds no hooks, so it
+// is not a prepared package and no run can switch to it.
 const draftScenario = {
-  id: 'draft-ocean-station',
-  labels: {
-    name: 'Draft Ocean Station',
-  },
-  departments: [
-    { id: 'operations', label: 'Operations' },
-  ],
+  ...templateScenario('draft-ocean-station'),
+  labels: { ...templateScenario().labels, name: 'Draft Ocean Station' },
 };
 
 test('hosted admin settings match the runner', async () => {
@@ -709,7 +716,7 @@ test('POST /compile persists the compiled scenario for later switching and forwa
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        scenario: { id: compiledScenario.id, departments: [] },
+        scenario: templateScenario(compiledScenario.id),
         provider: 'anthropic',
         model: 'claude-sonnet-5-5',
         seedUrl: 'https://example.com/ocean-station',

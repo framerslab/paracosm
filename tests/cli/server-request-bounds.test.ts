@@ -33,6 +33,7 @@ import { createSqliteRunHistoryStore } from '../../src/server/stores/sqlite-run-
 import type { SessionStore } from '../../src/server/stores/session.js';
 import { readCache, writeCache } from '../../src/engine/compiler/cache.js';
 import { marsScenario } from '../../src/engine/scenarios/index.js';
+import { templateScenario } from './helpers/scenario-template.js';
 
 const mars = JSON.parse(readFileSync(new URL('../../scenarios/mars.json', import.meta.url), 'utf-8')) as {
   presets: Array<{ leaders: Array<Record<string, unknown>> }>;
@@ -274,7 +275,7 @@ test('a scenario name with a line break stays on one log line', async () => {
       maxSimsPerDay: 10,
       compileScenario: async () => ({ ...marsScenario, id: 'forge-a', labels: { ...marsScenario.labels, name: `x\n${forged}` } }) as never,
     }, async ({ base }) => {
-      const compiled = await post(base, '/compile', { scenario: { id: 'forge-a', labels: { name: `x\n${forged}` }, departments: [] } });
+      const compiled = await post(base, '/compile', { scenario: { ...templateScenario('forge-a'), labels: { ...templateScenario().labels, name: `x\n${forged}` } } });
       await compiled.text();
       const res = await post(base, '/setup', { scenarioId: 'forge-a', actors: mars.presets[0].leaders, turns: 1 });
       await res.text();
