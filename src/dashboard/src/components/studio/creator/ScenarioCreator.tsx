@@ -47,6 +47,7 @@ const SPLIT = { min: 35, max: 65, rest: 50, step: 5 } as const;
 
 const VIEW_WORDS: Record<CreatorView, string> = { form: 'Form', both: 'Both', json: 'JSON' };
 
+/** The scenario file the creator opens with, its name and how it is closed. */
 export interface ScenarioCreatorProps {
   /** The scenario file's text as it was opened. */
   initialText: string;

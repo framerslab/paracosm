@@ -16,7 +16,7 @@
  */
 import * as React from 'react';
 import styles from './JsonPane.module.scss';
-import { pathAt, placeOfOffset, readJson, type TextPlace } from './jsonLines.js';
+import { formatJson, pathAt, placeOfOffset, readJson, type TextPlace } from './jsonLines.js';
 import { SCENARIO_MAX_BYTES, sizeWords, type ScenarioCheck } from './scenarioCheck.js';
 
 /** What a screen reader is told about leaving the field, and the line under it on first focus. */
@@ -27,6 +27,7 @@ export const FORMAT_NEEDS_SYNTAX = 'Fix the syntax problem to format.';
 
 const INDENT = '  ';
 
+/** What the creator may ask of the JSON pane: to show a line of the file. */
 export interface JsonPaneHandle {
   /** Puts the caret on a 1-based line, selects it and brings it into view. */
   goToLine: (line: number) => void;
@@ -36,6 +37,7 @@ export interface JsonPaneHandle {
   caretTo: (offset: number) => void;
 }
 
+/** The text the JSON pane shows, its last check and where a change of the text goes. */
 export interface JsonPaneProps {
   /** The scenario file's text. */
   text: string;
@@ -208,8 +210,8 @@ export const JsonPane = React.forwardRef<JsonPaneHandle, JsonPaneProps>(function
     if (!area || !parses) return;
     const before = readJson(area.value);
     if (!before.ok) return;
-    const formatted = JSON.stringify(before.value, null, 2);
-    if (formatted === area.value) return;
+    const formatted = formatJson(area.value);
+    if (formatted === null || formatted === area.value) return;
     // The caret keeps its value: it goes to the same part of the formatted text.
     const path = pathAt(before.places, area.selectionStart);
     const after = readJson(formatted);

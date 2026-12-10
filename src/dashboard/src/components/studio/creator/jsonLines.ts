@@ -39,12 +39,13 @@ export interface ValuePlace extends TextPlace {
 export type JsonPath = ReadonlyArray<string | number>;
 
 /**
- * The key a path's place is kept under. A key of the file may hold any
- * character, a dot included, so the parts are joined by a character no key
- * is written with; the root's key is `''`.
+ * The key a path's place is kept under: its parts as a JSON list of text,
+ * so no two paths share a key whatever characters a file's keys hold (a
+ * dot, a NUL). An index and the same figure as text give one key, as one
+ * parent is a list or an object, never both. The root's key is `''`.
  */
 export function pathKey(path: JsonPath): string {
-  return path.length === 0 ? '' : `\u0000${path.join('\u0000')}`;
+  return path.length === 0 ? '' : JSON.stringify(path.map(String));
 }
 
 /** What the reader answers for text that parses. */
@@ -65,6 +66,9 @@ export interface JsonSyntaxProblem {
   /** What belongs at that place, in words: "a comma or a closing brace belongs here". */
   message: string;
 }
+
+/** A JSON number, read at a given offset (sticky). */
+const NUMBER = /-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?/y;
 
 class Reader {
   private i = 0;
@@ -246,7 +250,9 @@ class Reader {
   }
 
   private number(): number {
-    const match = /^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?/.exec(this.text.slice(this.i, this.i + 400));
+    // Read where the number stands, however long, with no copy of the rest of the text.
+    NUMBER.lastIndex = this.i;
+    const match = NUMBER.exec(this.text);
     if (!match) this.fail('a number belongs here');
     this.i += match[0].length;
     const next = this.text[this.i];
@@ -306,6 +312,38 @@ export function placeOfOffset(text: string, offset: number): TextPlace {
   let line = 1;
   for (let at = upTo.indexOf('\n'); at >= 0; at = upTo.indexOf('\n', at + 1)) line += 1;
   return { line, column: upTo.length - lastBreak };
+}
+
+/**
+ * The text laid out with two spaces a level, changing only the spaces and
+ * line breaks between its parts: each number keeps the figure as written
+ * (a number past 2^53 or `1e999` is not rounded), and each object its keys
+ * in the file's order. A key written twice keeps its last value, as
+ * `JSON.parse` does. Answers `null` for text that does not parse.
+ */
+export function formatJson(text: string): string | null {
+  const read = readJson(text);
+  if (!read.ok) return null;
+  const pad = (depth: number) => '  '.repeat(depth);
+  const write = (value: unknown, path: Array<string | number>, depth: number): string => {
+    if (typeof value === 'number') {
+      const place = read.places.get(pathKey(path));
+      return place ? text.slice(place.valueStart, place.end) : JSON.stringify(value);
+    }
+    if (Array.isArray(value)) {
+      if (value.length === 0) return '[]';
+      const rows = value.map((entry, index) => pad(depth + 1) + write(entry, [...path, index], depth + 1));
+      return `[\n${rows.join(',\n')}\n${pad(depth)}]`;
+    }
+    if (value !== null && typeof value === 'object') {
+      const keys: Array<string | number> = read.children.get(pathKey(path)) ?? Object.keys(value);
+      if (keys.length === 0) return '{}';
+      const rows = keys.map(key => `${pad(depth + 1)}${JSON.stringify(String(key))}: ${write((value as Record<string, unknown>)[key], [...path, key], depth + 1)}`);
+      return `{\n${rows.join(',\n')}\n${pad(depth)}}`;
+    }
+    return JSON.stringify(value);
+  };
+  return write(read.value, [], 0);
 }
 
 /**

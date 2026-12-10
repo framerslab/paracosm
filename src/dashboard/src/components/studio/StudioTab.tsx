@@ -76,13 +76,20 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
   // The way this visit reached the tab, read once when the tab mounts.
   const [arrivedFrom] = React.useState(() => studioArrivalFrom(openedByAddress));
   // An arrival is counted once each time the Author tab comes into view:
-  // when the tab opens on it, or the first time it is chosen after the tab
-  // opened on Branches. A change inside the tab sends no second one.
+  // when the tab opens on it, and each time it is chosen again after
+  // Branches. The first says how the visit reached the tab; a return from
+  // Branches is a press of the tab row. A change inside the tab sends none.
   const arrivalSent = React.useRef(false);
+  const arrivedBefore = React.useRef(false);
   React.useEffect(() => {
-    if (subTab !== 'author' || arrivalSent.current) return;
+    if (subTab !== 'author') {
+      arrivalSent.current = false;
+      return;
+    }
+    if (arrivalSent.current) return;
     arrivalSent.current = true;
-    sendEvent('studio_arrive', { from: arrivedFrom });
+    sendEvent('studio_arrive', { from: arrivedBefore.current ? 'tab' : arrivedFrom });
+    arrivedBefore.current = true;
   }, [subTab, arrivedFrom]);
   // Persist the sub-tab choice in the URL so a page refresh or shared
   // link lands the user back on the same Branches / Author panel.
@@ -175,17 +182,6 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
       sendEvent('studio_file_open', { kind: 'refused' });
       return input.message;
     }
-    // Scenario definitions also have an events array. Saved runs contain
-    // recorded frames with a type, rather than entries in an event catalog.
-    if (
-      value && typeof value === 'object' && 'events' in value && Array.isArray(value.events) &&
-      value.events.some((event: unknown) =>
-        event !== null && typeof event === 'object' && 'type' in event && typeof event.type === 'string'
-      )
-    ) {
-      sendEvent('studio_file_open', { kind: 'run' });
-      return openRun(file);
-    }
     // A file is a scenario by what it holds, never by the scenario schema:
     // one with problems opens in the creator, where they are listed.
     if (looksLikeScenario(value)) {
@@ -198,6 +194,18 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
         ? { text: scenarioText(copyOfScenario(value as Record<string, unknown>)), filename: file.name }
         : { text, filename: file.name });
       return;
+    }
+    // A file of recorded frames, each with a type, is a saved run. It is
+    // read after the scenario's shape: a scenario's own events may carry a
+    // type too.
+    if (
+      value && typeof value === 'object' && 'events' in value && Array.isArray(value.events) &&
+      value.events.some((event: unknown) =>
+        event !== null && typeof event === 'object' && 'type' in event && typeof event.type === 'string'
+      )
+    ) {
+      sendEvent('studio_file_open', { kind: 'run' });
+      return openRun(file);
     }
     sendEvent('studio_file_open', { kind: 'refused' });
     return NOT_A_STUDIO_FILE;
@@ -276,7 +284,8 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
         {subTab === 'branches' && <BranchesTab />}
       </div>
       <div id="studio-panel-author" role="tabpanel" aria-labelledby="studio-tab-author" hidden={subTab !== 'author'}>
-        {subTab === 'author' && scenario && (
+        {/* The creator stays while Branches is shown, so its text and history wait for the return. */}
+        {scenario && (
           <ScenarioCreator
             key={scenario.opened}
             initialText={scenario.text}

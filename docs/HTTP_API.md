@@ -91,7 +91,10 @@ A local server and `platform_api` mode answer every caller that reaches the rout
 | POST   | `/api/v1/library/import` | Import an externally-produced RunArtifact |
 | GET    | `/api/v1/demo/status` | Public-demo capability flags (always reachable) |
 | POST   | `/scenario/store` | Store a scenario in this visitor's memory; with `saveToDisk`, write it to the scenarios folder and the shared catalog instead (admin credential) |
-| POST   | `/compile` | Compile a scenario JSON into the shared catalog under an id that names nothing yet |
+| POST   | `/compile` | Compile a scenario JSON into the shared catalog under an id that names nothing yet; with `"studio": true`, a Studio preparation listed to its maker alone |
+| GET    | `/scenario/source?id=` | The file a scenario was made from, as Studio's creator opens it, and its digest |
+| GET    | `/scenarios/mine` | This visitor's saved drafts and Studio preparations |
+| DELETE | `/scenarios/mine?id=` | Delete this visitor's own draft and Studio preparation of an id |
 | POST   | `/api/quickstart/compile-from-seed` | Start or resume compilation from a brief |
 | POST   | `/api/quickstart/compile-from-seed/status` | Read a job's status and result |
 | POST   | `/api/quickstart/simulate-intervention` | Run a subject under an intervention and return its `RunArtifact` |
@@ -753,7 +756,7 @@ All responses carry `Content-Type: application/json`, `Cache-Control: no-store` 
 
 ## `GET /sim/scenario/:id`
 
-The home page's Run this scenario keys. The address makes the scenario `:id` the visitor's pick, as `POST /scenario/switch` does, and answers **302** to `/sim?tab=quickstart` with the rest of the query kept, so the Run tab opens on that scenario. An id no scenario has, or a stored scenario that is not runnable yet (a source JSON that still needs Compile), is dropped: the answer is the same redirect with no pick, and the visitor's existing pick stays as it was. A stored scenario still loading after a restart answers **503** with `Retry-After: 5` and a page that asks again by itself after 5 seconds, so the address is kept and no other scenario opens. A scenario whose id percent-encodes to more than 1024 bytes cannot be held as a pick: the address answers **400** with a page that says so and asks for the scenario to be stored again under a shorter id, since `POST /scenario/switch` refuses that id too. The Digital Twin's row links to `/sim?tab=quickstart&make=twin&twin=t2d-glp1-protocol`, the Run tab's Digital twin side, since its world is not a scenario a visitor picks: `twin=t2d-glp1-protocol` opens the side with that scenario's example chosen and its subject and intervention filled, and leaves the address once applied.
+The home page's Run this scenario keys. The address makes the scenario `:id` the visitor's pick, as `POST /scenario/switch` does, and answers **302** to `/sim?tab=quickstart` with the rest of the query kept and `pick=<id>` added beside its `Set-Cookie`, so the Run tab opens on that scenario and the page knows the scenario the link named in a browser that keeps no cookie. An id no scenario has, or a stored scenario that is not runnable yet (a source JSON that still needs Compile), is dropped: the answer is the same redirect with no pick, and the visitor's existing pick stays as it was. A stored scenario still loading after a restart answers **503** with `Retry-After: 5` and a page that asks again by itself after 5 seconds, so the address is kept and no other scenario opens. A scenario whose id percent-encodes to more than 1024 bytes cannot be held as a pick: the address answers **400** with a page that says so and asks for the scenario to be stored again under a shorter id, since `POST /scenario/switch` refuses that id too. The Digital Twin's row links to `/sim?tab=quickstart&make=twin&twin=t2d-glp1-protocol`, the Run tab's Digital twin side, since its world is not a scenario a visitor picks: `twin=t2d-glp1-protocol` opens the side with that scenario's example chosen and its subject and intervention filled, and leaves the address once applied.
 
 ## `GET /scenarios`
 
@@ -785,6 +788,55 @@ Lists the scenarios this visitor can run, and `active`, the visitor's pick. A ho
 - A compiled row carries `compiledAt`. On the hosted demo its brief (`seedText`) goes only to the visitor who compiled it. `runCount` counts the scenario's recorded runs where the server keeps run history.
 - The list joins the shared catalog and the runnable scenarios this visitor stored with [`POST /scenario/store`](#post-scenariostore). Another visitor's stored scenarios and pick never appear in it. The answer carries `Cache-Control: no-store` and `Vary: Cookie`.
 
+## `GET /scenario/source`
+
+Studio's creator reads a scenario's file here, to open it as the visitor's copy, or as itself when it is the visitor's own. `?id=` names the scenario. The answer is `{ "id", "kind", "digest", "source" }`: `source` is the file, `digest` its `scenarioSourceDigest` (`sha256:` and 64 hexadecimal characters, of the file's JSON with no spaces and its keys in the file's order), and `kind` where the file came from, the first that holds the id:
+
+- `draft`: this visitor's own saved draft (`POST /scenario/store`);
+- `studio`: a Studio preparation's file as sent, or `compiled`: the file another `POST /compile` was sent;
+- `builtin` or `disk`: a built-in's or a scenarios-folder scenario's own file, as the server last read or saved it (Mars Genesis and Lunar Outpost from the engine's own copies, so any server answers them);
+- the catalog's `source` with the package less its hooks, for a scenario written on Run's Write your own or restored at boot;
+- `file`: a scenario file in the scenarios folder that no catalog holds (T2D + GLP-1 Care).
+
+The answer carries `Cache-Control: no-store` and `Vary: Cookie`.
+
+**Status codes**
+
+- `200`: the answer above
+- `400 id required`: no `id`
+- `403 private`: a compiled scenario its maker keeps to themselves
+- `404`: no scenario has the id
+- `503`: a scenario still loading after a restart, with `Retry-After: 5`
+
+## `GET /scenarios/mine`
+
+Lists this visitor's own scenarios: the drafts they saved and their Studio preparations, each id once, the newest edit first. A request with no visitor cookie owns none.
+
+```json
+{
+  "visitor": true,
+  "limit": 10,
+  "drafts": 1,
+  "scenarios": [
+    { "id": "harbour-evacuation", "name": "Harbour Evacuation", "draft": true, "prepared": true, "savedAt": "2026-12-10T17:20:00.000Z", "preparedAt": "2026-12-10T17:21:00.000Z" }
+  ]
+}
+```
+
+`visitor` is `false` for a request with no visitor cookie. `limit` is the drafts a visitor keeps at most (`MEMORY_SCENARIOS_PER_VISITOR`) and `drafts` how many they keep. The answer carries `Cache-Control: no-store` and `Vary: Cookie`.
+
+## `DELETE /scenarios/mine`
+
+`?id=` names the scenario. Deletes this visitor's own saved draft and own Studio preparation of that id, and nothing another visitor keeps. A deleted preparation leaves the catalog as one that leaves to make room does: a request that names it answers as for an unknown id, and for 31 days, or until the server restarts, its id is no other visitor's to compile or prepare; its maker may prepare it again. The answer is `{ "deleted": "<id>", "draft": true, "prepared": false }`, saying which of the two it deleted.
+
+**Status codes**
+
+- `200`: deleted
+- `400 id required`: no `id`
+- `403 no_visitor`: a request with no visitor cookie
+- `404 not_found`: this visitor holds neither a draft nor a preparation of the id
+- `409 in_use`: the preparation is compiling, or a run in flight plays it; a finished run keeps its own copy of the scenario and does not hold the delete
+
 ## `POST /forget-keys`
 
 Settings uses this endpoint when the visitor selects **Forget my keys**. It needs no request body. The server drops the run held for this visitor's dashboard cookie, stops it if it is running, and closes its pooled chat agents. On a local server, a visitor with no run of their own chats on the shared run they watch: its chat agents are closed and the run stays. A Digital Twin run's engine takes no stop signal, so a twin run in flight runs to its end, as it does after Clear. The response reports `runConfigsDropped` and `chatAgentsDropped`. Saved replays and run history remain available.
@@ -793,9 +845,9 @@ Model and search keys entered in Settings are kept for the current browser tab, 
 
 ## `POST /scenario/store`
 
-The dashboard's scenario editor route. Any visitor can store a scenario JSON in memory. The stored scenario is the visitor's own: the visitor is the `paracosm_visitor` cookie the dashboard gives a browser, and every caller that sends no such cookie is one visitor, the anonymous one. A `paracosm_visitor` cookie whose value is not a UUID counts as no cookie, so that caller is the anonymous visitor too. When the JSON is a runnable scenario package, that visitor's `GET /scenarios` lists it with `source: "memory"`, and their `GET /scenarios/:id`, `POST /scenario/switch`, `GET /scenario?id=`, `POST /setup` and the Quickstart routes take its id. No other visitor lists, reads or runs it, and `GET /admin-config` lists each visitor's own stored ids under `memoryScenarios`.
+The dashboard's scenario editor route. Any visitor can store a scenario JSON in memory. The stored scenario is the visitor's own: the visitor is the `paracosm_visitor` cookie the dashboard gives a browser, and a caller that sends no such cookie, or one whose value is not a UUID, is answered `403` with `{ "error": "no_visitor" }` and nothing is kept for it, since every such caller would share one store. When the JSON is a runnable scenario package, that visitor's `GET /scenarios` lists it with `source: "memory"`, and their `GET /scenarios/:id`, `POST /scenario/switch`, `GET /scenario?id=`, `POST /setup` and the Quickstart routes take its id. No other visitor lists, reads or runs it, and `GET /admin-config` lists each visitor's own stored ids under `memoryScenarios`.
 
-A memory store never takes an id the shared catalog holds (a built-in such as `mars-genesis`, a scenario from the scenarios folder, or a compiled one), nor the id of a saved compiled draft the server is still re-compiling after a restart: the server answers `409` and the visitor gives their copy an id of its own.
+A memory store never takes an id the shared catalog holds (a built-in such as `mars-genesis`, a scenario from the scenarios folder, or a compiled one), nor the id of a saved compiled draft the server is still re-compiling after a restart, nor the id of a scenario file this package ships (`t2d-glp1-protocol` is in no catalog, and Studio's row for it opens that file), nor an id another visitor is preparing in Studio: the server answers `409` and the visitor gives their copy an id of its own. A visitor's own Studio preparation is the exception: they save a draft beside it under its id, and `GET /scenario/source` answers them that draft.
 
 The memory store holds a scenario of at most 256 KiB of JSON (`MEMORY_SCENARIO_MAX_BYTES`), at most 10 scenarios a visitor (`MEMORY_SCENARIOS_PER_VISITOR`), at most 20 for one address, every visitor id that address sends together (`MEMORY_SCENARIOS_PER_ADDRESS`; the address is the one the rate limiter keys on), and at most 100 in all (`MEMORY_SCENARIOS_CAP`). A visitor at any of those counts can still store over an id of their own. A stored scenario leaves the store:
 
@@ -827,7 +879,8 @@ The dashboard sends the header from the token an operator enters in Settings, in
 - `200` — stored (and written, when `savedToDisk` is `true`)
 - `400 scenario with id required` — no `scenario` or no `scenario.id`
 - `400 The scenario id must be a string.` — a memory store whose id is not a string
-- `409` — a memory store under an id the shared catalog holds, or the id of a saved compiled draft still re-compiling after a restart
+- `403 no_visitor` — a memory store from a request with no visitor cookie; nothing is kept
+- `409` — a memory store under an id the shared catalog holds (other than the caller's own Studio preparation), the id of a saved compiled draft still re-compiling after a restart, the id of a scenario file this package ships, or an id another visitor is preparing in Studio
 - `400 Invalid scenario id for a disk write` — `saveToDisk` with an id outside the pattern above (a path separator, a dot, a percent sign, a null byte, over 128 characters, or not a string)
 - `401 Invalid or missing X-Admin-Token header` — `saveToDisk` without the header or with a wrong token
 - `403 ADMIN_WRITE not enabled on this server` — `saveToDisk` on a server started without `ADMIN_WRITE=true`
@@ -845,11 +898,17 @@ The shared catalog holds at most 50 compiled scenarios (`COMPILED_SCENARIOS_CAP`
 
 The scenario editor's compile route. It compiles the scenario JSON in `scenario` and puts the result in the shared catalog under the JSON's `id`, with `source: "compiled"`, where every visitor's `GET /scenarios` lists it. It becomes nobody's pick: the editor that compiled it posts `/scenario/switch` with the id. The catalog holds at most 50 compiled scenarios; past that one leaves, as the boot paragraph under [`POST /scenario/store`](#post-scenariostore) says.
 
+With `"studio": true` the compile is a Studio preparation, as Studio's Run sends it. It needs a visitor cookie (`403 no_visitor` without one). `GET /scenarios` lists it to its maker alone, and any visitor who names its id opens it (`GET /scenario?id=`, `POST /scenario/switch`, `GET /sim/scenario/:id`). Its maker prepares it again under the same id, the earlier preparation answering until the new one is done; a second preparation of the id while one compiles answers `409`. A preparation is held in memory and never written to disk, so a restart drops it. The file as sent and its digest are kept for [`GET /scenario/source`](#get-scenariosource), and a run of it records that digest as `metadata.scenario.sourceDigest`.
+
+A file that names its knowledge by `knowledgeRef` (`mars-knowledge.json` or `lunar-knowledge.json`) is compiled with that bundle in its place, Studio preparation or not.
+
 A compile never replaces a scenario. The server answers `409` when the id is taken, which is any of:
 
-- the shared catalog holds it: a built-in, a scenario from the scenarios folder, or a compiled scenario, whoever compiled it, the caller included;
+- the shared catalog holds it: a built-in, a scenario from the scenarios folder, or a compiled scenario, whoever compiled it, the caller included, except a Studio preparation its own maker prepares again;
 - it is the id of a saved compiled draft the server is still re-compiling after a restart;
-- it is the id of a compiled scenario that left the catalog to make room, for 31 days after it left or until the server restarts;
+- it is the id of a scenario file this package ships, in a catalog or not (`t2d-glp1-protocol`);
+- another visitor is preparing it in Studio;
+- it is the id of a compiled scenario that left the catalog to make room, or of a Studio preparation another visitor deleted, for 31 days after it left or until the server restarts (a visitor who deleted their own preparation prepares its id again);
 - another visitor holds it in memory (`POST /scenario/store`).
 
 The refusal comes before the stream starts, before the compiler runs and before the request counts toward the day's compiles. To change a compiled scenario, compile it under a new id. An id that only the caller stored in memory is free: the compiled scenario lands in the catalog and the stored copy leaves the memory store.
@@ -864,7 +923,7 @@ The Quickstart compile (`POST /api/quickstart/compile-from-seed`) picks the scen
 { "scenario": { "id": "deep-ocean-station", "...": "..." }, "seedText": "optional grounding text", "webSearch": true }
 ```
 
-Optional fields: `provider`, `model`, `seedText`, `seedUrl`, `webSearch` (default `true`), `maxSearches`, `apiKey`, `anthropicKey`.
+Optional fields: `provider`, `model`, `seedText`, `seedUrl`, `webSearch` (default `true`), `maxSearches`, `apiKey`, `anthropicKey`, `studio` (a Studio preparation, as above).
 
 **200 response**
 
@@ -875,6 +934,7 @@ A `text/event-stream`: `status`, one `progress` event per hook, a `compile_valid
 - `200`: the stream above
 - `400 scenario JSON object required`: no `scenario` object in the body
 - `413 A scenario sent to /compile is at most 256 KiB of JSON.`: the `scenario` is over 256 KiB (262,144 bytes) of JSON; refused before the 409 check, the stream and the day's compiles
+- `403 no_visitor`: a Studio preparation from a request with no visitor cookie
 - `403 cross_site_refused`: on the hosted demo, a request from a page on another site with no key of its own, or with a seed the host's search or scraping keys would read
 - `409 "<id>" is taken on this server. Give your scenario an id of its own.`: the id is taken, as above
 - `429`: on the hosted demo, the address is past its compiles for the day and the request carries no API key of its own

@@ -335,11 +335,11 @@ for (const width of [390, 1440]) {
         expect(copy.knowledgeRef).toBe('mars-knowledge.json');
         await creator(page).getByRole('button', { name: 'All scenarios' }).click();
 
-        // The file itself, chosen, opens as that copy too.
+        // The file itself, chosen, opens as a copy too. This browser keeps the first copy, so the second takes the next free id.
         await choose(page, jsonFile('mars.json', readFileSync(new URL('../../scenarios/mars.json', import.meta.url))));
         await expect(creator(page).getByRole('heading', { name: 'Mars Genesis copy', level: 2, exact: true })).toBeVisible();
         await showJson(page);
-        expect(JSON.parse(await jsonField(page).inputValue()).id).toBe('mars-genesis-copy');
+        expect(JSON.parse(await jsonField(page).inputValue()).id).toBe('mars-genesis-copy-2');
       });
 
       test('a built-in whose file does not load says so, and Try again loads it', async ({ page }) => {
@@ -503,6 +503,23 @@ for (const width of [390, 1440]) {
         }
         await choose(page, bundle(12), 'Choose another file');
         await expect(page.getByRole('button', { name: 'Promote bundle (12)' })).toBeVisible();
+      });
+
+      test('a scenario whose kinds of event carry a type opens in the creator, and its edits wait while Branches is shown', async ({ page }) => {
+        await page.goto(studio);
+        const typed = JSON.parse(templateText) as { events: Array<Record<string, unknown>> };
+        typed.events = typed.events.map(event => ({ ...event, type: 'crisis' }));
+        const text = JSON.stringify(typed, null, 2);
+        await choose(page, jsonFile('typed-events.json', Buffer.from(text)));
+        await expect(creator(page)).toBeFocused();
+        await expect(jsonField(page)).toHaveValue(text);
+        const edited = text.replace('"defaultTurns": 6', '"defaultTurns": 7');
+        expect(edited).not.toBe(text);
+        await jsonField(page).fill(edited);
+        await page.getByRole('tab', { name: 'Branches', exact: true }).click();
+        await expect(creator(page)).toBeHidden();
+        await page.getByRole('tab', { name: 'Author', exact: true }).click();
+        await expect(jsonField(page)).toHaveValue(edited);
       });
 
       test('a scenario file opens in the creator and is checked as it is typed', async ({ page }) => {
@@ -842,7 +859,8 @@ for (const width of [390, 1440]) {
         await expect(save).toHaveAttribute('aria-disabled', 'true');
         await expect(run).toHaveAttribute('aria-disabled', 'true');
         await expect(creator(page).locator('..')).toContainText('Fix 1 problem to run.');
-        await save.click();
+        // A press while it is off saves nothing (forced: the key is off to Playwright too).
+        await save.click({ force: true });
         await expect(creator(page)).not.toContainText('Saved');
         await field(page, 'Turns').fill('6');
         await expect(problems(page).getByRole('status')).toHaveText('No problems');
