@@ -258,6 +258,7 @@ export function ScenarioCreator({ initialText, filename, onClose, kept = null, o
   const [serverHolds, setServerHolds] = React.useState<{ saved?: { text: string; at: number }; preparedDigest?: string; preparedAt?: number }>(
     () => ({ saved: kept?.saved, preparedDigest: kept?.preparedDigest, preparedAt: kept?.preparedAt }),
   );
+  const keepNow = React.useRef<(holds: { saved?: { text: string; at: number }; preparedDigest?: string; preparedAt?: number }) => void>(() => {});
   const saveRun = useSaveAndRun({
     text,
     scenario: read.ok ? read.value : undefined,
@@ -266,7 +267,13 @@ export function ScenarioCreator({ initialText, filename, onClose, kept = null, o
     problems: count,
     initial: kept,
     setId: next => setText(setJsonValue(text, ['id'], next) ?? text),
-    onKept: setServerHolds,
+    // What the server now holds is kept in this browser at once: Run leaves
+    // for the Run tab before an effect would write it, and the back key
+    // reopens the scenario from this copy.
+    onKept: (holds) => {
+      setServerHolds(holds);
+      keepNow.current(holds);
+    },
     grounding,
   });
 
@@ -274,6 +281,12 @@ export function ScenarioCreator({ initialText, filename, onClose, kept = null, o
   const keptAs = React.useRef<string | undefined>(kept?.id);
   const deleted = React.useRef(false);
   const [room, setRoom] = React.useState<KeepResult>('kept');
+  keepNow.current = (holds) => {
+    if (deleted.current) return;
+    const id = scenarioId || 'untitled';
+    setRoom(keepScenario({ id, title, text: checkedText.current, editedAt: editedAt.current, problems: count, ...holds }, keptAs.current));
+    keptAs.current = id;
+  };
   React.useEffect(() => {
     if (deleted.current) return;
     const id = scenarioId || 'untitled';
