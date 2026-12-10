@@ -855,7 +855,7 @@ Model and search keys entered in Settings are kept for the current browser tab, 
 
 The dashboard's scenario editor route. Any visitor can store a scenario JSON in memory. The stored scenario is the visitor's own: the visitor is the `paracosm_visitor` cookie the dashboard gives a browser, and a caller that sends no such cookie, or one whose value is not a UUID, is answered `403` with `{ "error": "no_visitor" }` and nothing is kept for it, since every such caller would share one store. When the JSON is a runnable scenario package, that visitor's `GET /scenarios` lists it with `source: "memory"`, and their `GET /scenarios/:id`, `POST /scenario/switch`, `GET /scenario?id=`, `POST /setup` and the Quickstart routes take its id. No other visitor lists, reads or runs it, and `GET /admin-config` lists each visitor's own stored ids under `memoryScenarios`.
 
-A memory store never takes an id the shared catalog holds (a built-in such as `mars-genesis`, a scenario from the scenarios folder, or a compiled one), nor the id of a saved compiled draft the server is still re-compiling after a restart, nor the id of a scenario file this package ships (`t2d-glp1-protocol` is in no catalog, and Studio's row for it opens that file), nor an id another visitor is preparing in Studio: the server answers `409` and the visitor gives their copy an id of its own. A visitor's own Studio preparation is the exception: they save a draft beside it under its id, and `GET /scenario/source` answers them that draft.
+A memory store never takes an id the shared catalog holds (a built-in such as `mars-genesis`, a scenario from the scenarios folder, or a compiled one), nor the id of a saved compiled draft the server is still re-compiling after a restart, nor an id another visitor is preparing in Studio: the server answers `409` and the visitor gives their copy an id of its own. A visitor's own Studio preparation is the exception: they save a draft beside it under its id, and `GET /scenario/source` answers them that draft.
 
 The memory store holds a scenario of at most 256 KiB of JSON (`MEMORY_SCENARIO_MAX_BYTES`), at most 10 scenarios a visitor (`MEMORY_SCENARIOS_PER_VISITOR`), at most 20 for one address, every visitor id that address sends together (`MEMORY_SCENARIOS_PER_ADDRESS`; the address is the one the rate limiter keys on), and at most 100 in all (`MEMORY_SCENARIOS_CAP`). A visitor at any of those counts can still store over an id of their own. A stored scenario leaves the store:
 
@@ -888,7 +888,7 @@ The dashboard sends the header from the token an operator enters in Settings, in
 - `400 scenario with id required` — no `scenario` or no `scenario.id`
 - `400 The scenario id must be a string.` — a memory store whose id is not a string
 - `403 no_visitor` — a memory store from a request with no visitor cookie; nothing is kept
-- `409` — a memory store under an id the shared catalog holds (other than the caller's own Studio preparation), the id of a saved compiled draft still re-compiling after a restart, the id of a scenario file this package ships, or an id another visitor is preparing in Studio
+- `409` — a memory store under an id the shared catalog holds (other than the caller's own Studio preparation), the id of a saved compiled draft still re-compiling after a restart, or an id another visitor is preparing in Studio
 - `400 Invalid scenario id for a disk write` — `saveToDisk` with an id outside the pattern above (a path separator, a dot, a percent sign, a null byte, over 128 characters, or not a string)
 - `401 Invalid or missing X-Admin-Token header` — `saveToDisk` without the header or with a wrong token
 - `403 ADMIN_WRITE not enabled on this server` — `saveToDisk` on a server started without `ADMIN_WRITE=true`
@@ -914,7 +914,7 @@ A compile never replaces a scenario. The server answers `409` when the id is tak
 
 - the shared catalog holds it: a built-in, a scenario from the scenarios folder, or a compiled scenario, whoever compiled it, the caller included, except a Studio preparation its own maker prepares again;
 - it is the id of a saved compiled draft the server is still re-compiling after a restart;
-- it is the id of a scenario file this package ships, in a catalog or not (`t2d-glp1-protocol`);
+- it is the id of a scenario file this package ships that the server read, in a catalog or not (`t2d-glp1-protocol`, whose Studio row opens that file for every visitor);
 - another visitor is preparing it in Studio;
 - it is the id of a compiled scenario that left the catalog to make room, or of a Studio preparation another visitor deleted, for 31 days after it left or until the server restarts (a visitor who deleted their own preparation prepares its id again);
 - another visitor holds it in memory (`POST /scenario/store`).
