@@ -682,7 +682,7 @@ export function RunPanel(props: RunPanelProps) {
       setDeleting('failed');
     }
   };
-  const keepRun = () => {
+  const keepDelete = () => {
     setDeleting('no');
     requestAnimationFrame(() => deleteKeyRef.current?.focus());
   };
@@ -797,7 +797,7 @@ export function RunPanel(props: RunPanelProps) {
       )}
       {deleting !== 'no' && (
         <DeleteQuestion named={deleteNamed} browserOnly={row.kind === 'browser'} working={deleting === 'working'}
-          failed={deleting === 'failed' || deleting === 'running'} running={deleting === 'running'} onDelete={() => void deleteRun()} onKeep={keepRun} />
+          failed={deleting === 'failed' || deleting === 'running'} running={deleting === 'running'} onDelete={() => void deleteRun()} onKeep={keepDelete} />
       )}
       {asking && copyEntry && onWatchCopy && (
         <ReplaceQuestion onKeep={keepRun} onReplace={() => {
