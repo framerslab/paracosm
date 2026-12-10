@@ -215,6 +215,10 @@ test('pair, help and frame count each changed selection once', async ({ browser 
     await row.getByRole('link', { name: 'Studio', exact: true }).press('Enter');
     // Studio opens on its Author tab, which counts the arrival by the way in.
     expected.push(tab('studio'), event('studio_arrive', { from: 'tab' }));
+    // Branches and back: the Author tab comes into view again, by a press of the tab row.
+    await page.getByRole('tab', { name: 'Branches', exact: true }).click();
+    await page.getByRole('tab', { name: 'Author', exact: true }).click();
+    expected.push(event('studio_arrive', { from: 'tab' }));
     for (const section of ['viz', 'chat', 'library'] as const) {
       await openTab(page, section);
       expected.push(tab(section));

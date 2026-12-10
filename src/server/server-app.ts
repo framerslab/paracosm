@@ -1686,11 +1686,15 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   const compiledEntryInfo = new Map<string, { enteredAt: number; address: string | null }>();
   // Digests keep each retired id the same size, regardless of its length.
   const retiredScenarioIds = new Map<string, number>();
+  // The maker of each id retired at its maker's delete, by the id's digest:
+  // the id stays theirs to prepare again, and no one else's for the month.
+  const retiredByMaker = new Map<string, string>();
   const pruneRetiredScenarioIds = (): void => {
     const now = Date.now();
     for (const [digest, retiredAt] of retiredScenarioIds) {
       if (now - retiredAt < RETIRED_SCENARIO_ID_MS) break;
       retiredScenarioIds.delete(digest);
+      retiredByMaker.delete(digest);
     }
   };
 
@@ -1728,8 +1732,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
 
   /** Removes one compiled entry or waiting draft and retires its id. */
   const evictCompiled = (id: string): void => retireCompiled(id, `to keep it at ${COMPILED_SCENARIOS_CAP} compiled scenarios`);
-  /** Removes one compiled entry or waiting draft, retires its id and logs why. */
-  const retireCompiled = (id: string, why: string): void => {
+  /**
+   * Removes one compiled entry or waiting draft, retires its id and logs
+   * why. `maker` names the visitor whose own delete retired it, for whom
+   * alone the id stays free.
+   */
+  const retireCompiled = (id: string, why: string, maker?: string): void => {
     const entry = customScenarioCatalog.get(id);
     if (entry?.source === 'compiled') customScenarioCatalog.delete(id);
     hydratingScenarioIds.delete(id);
@@ -1746,6 +1754,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     const digest = createHash('sha256').update(id).digest('hex');
     retiredScenarioIds.delete(digest);
     retiredScenarioIds.set(digest, Date.now());
+    if (maker !== undefined) retiredByMaker.set(digest, maker);
+    else retiredByMaker.delete(digest);
     if (entry?.source === 'compiled') endFinishedJobsOf(entry.scenario);
     if (!privateCompile) console.log(`[scenarios] ${JSON.stringify(id)} left the catalog ${why}`);
     else if (studioPrepared) console.log(`[scenarios] a Studio preparation left the catalog ${why}`);
@@ -1789,16 +1799,21 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
    * Whether `id` already names a scenario for someone other than
    * `visitorId` alone: the catalog holds it (a built-in, a curated or a
    * compiled scenario, which any visitor may have picked), boot is still
-   * re-compiling it, its retired digest is held for a recent eviction, or
-   * another visitor holds it in memory. A compile never
-   * lands under such an id, so it never changes what an id already names
-   * for another visitor.
+   * re-compiling it, it names a scenario file this package ships (T2D +
+   * GLP-1 Care is in no catalog, and its row opens that file), another visitor is
+   * preparing it in Studio, its retired digest is held for a recent eviction
+   * or another visitor's delete, or another visitor holds it in memory. A
+   * compile never lands under such an id, so it never changes what an id
+   * already names for another visitor.
    */
   const scenarioIdTaken = (visitorId: string, id: string): boolean => {
-    if (customScenarioCatalog.has(id) || hydratingScenarioIds.has(id)) return true;
+    if (customScenarioCatalog.has(id) || hydratingScenarioIds.has(id) || shippedScenarioIds.has(id)) return true;
+    const preparing = studioPreparing.get(id);
+    if (preparing !== undefined && preparing !== visitorId) return true;
     pruneRetiredScenarioIds();
-    const retiredAt = retiredScenarioIds.get(createHash('sha256').update(id).digest('hex'));
-    if (retiredAt !== undefined && Date.now() - retiredAt < RETIRED_SCENARIO_ID_MS) return true;
+    const digest = createHash('sha256').update(id).digest('hex');
+    const retiredAt = retiredScenarioIds.get(digest);
+    if (retiredAt !== undefined && Date.now() - retiredAt < RETIRED_SCENARIO_ID_MS && retiredByMaker.get(digest) !== visitorId) return true;
     dropIdleMemoryScenarios();
     for (const [holder, own] of memoryScenarios) {
       if (holder !== visitorId && own.has(id)) return true;
@@ -1823,6 +1838,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   // engine's own copies of their files, so they answer on any server.
   const scenarioFileSources = readScenarioFileSources(scenarioStoreDir !== scenarioDir ? [scenarioDir, scenarioStoreDir] : [scenarioDir]);
   for (const [id, source] of Object.entries(BUILTIN_SCENARIO_SOURCES)) scenarioFileSources.set(id, source);
+  // The ids of the scenario files this package ships, whichever folder the
+  // server reads: no visitor's store or compile takes one, so Studio's row
+  // for a built-in always opens the built-in's own file, a file no catalog
+  // holds (T2D + GLP-1 Care) included.
+  const shippedScenarioIds = new Set([
+    ...readScenarioFileSources([resolve(__dirname, '..', '..', 'scenarios')]).keys(),
+    ...Object.keys(BUILTIN_SCENARIO_SOURCES),
+  ]);
 
   /**
    * The source a catalog entry was made from, whoever asks: the file a
@@ -3155,9 +3178,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     }
 
     // DELETE /scenarios/mine?id= deletes this visitor's own saved draft and
-    // own Studio preparation of that id, retiring the id as an eviction does,
-    // and nothing another visitor keeps. Refused while that preparation is
-    // compiling or a run the server holds plays it.
+    // own Studio preparation of that id, retiring the id for every other
+    // visitor as an eviction does (its maker may prepare it again), and
+    // nothing another visitor keeps. Refused while that preparation is
+    // compiling or a run in flight plays it.
     if (req.method === 'DELETE' && (req.url === '/scenarios/mine' || req.url?.startsWith('/scenarios/mine?'))) {
       const headers = { 'Content-Type': 'application/json', ...PER_VISITOR_HEADERS };
       let id = '';
@@ -3174,14 +3198,15 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       if (refuseNoVisitor(req, res, 'scenario delete')) return;
       const visitorId = readVisitorId(req);
       const ownsPreparation = studioMakers.get(id) === visitorId && customScenarioCatalog.get(id)?.source === 'compiled';
-      if (studioPreparing.get(id) === visitorId || (ownsPreparation && liveRuns.scenarioIdsInRuns().has(id))) {
+      // A finished run keeps its own copy of the scenario, so only a run in flight holds the delete.
+      if (studioPreparing.get(id) === visitorId || (ownsPreparation && liveRuns.scenarioIdsInFlight().has(id))) {
         res.writeHead(409, headers);
         res.end(JSON.stringify({ error: 'in_use', message: 'This scenario is being prepared or a run is playing it. Delete it once that ends.' }));
         return;
       }
       dropIdleMemoryScenarios();
       const draft = dropMemoryScenario(visitorId, id);
-      if (ownsPreparation) retireCompiled(id, 'at its maker\'s delete');
+      if (ownsPreparation) retireCompiled(id, 'at its maker\'s delete', visitorId);
       if (!draft && !ownsPreparation) {
         res.writeHead(404, headers);
         res.end(JSON.stringify({ error: 'not_found', message: `You hold no scenario under the id ${id}.` }));
@@ -3591,6 +3616,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           mkdirSync(scenarioStoreDir, { recursive: true });
           writeFileSync(diskPath, JSON.stringify(scenarioJson, null, 2));
           savedToDisk = true;
+          // GET /scenario/source and the digest a run records read the file as now saved.
+          scenarioFileSources.set(scenarioJson.id, scenarioJson as Record<string, unknown>);
           // The saved file takes the id from a compiled scenario or a draft
           // boot is re-compiling, runnable or not: its saved draft goes, so
           // a restart never brings the compiled scenario back. A save that
@@ -3627,8 +3654,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           // A visitor saves a draft beside their own Studio preparation of
           // the same id; every other id the catalog holds is refused.
           const ownPreparation = visitorId !== ANONYMOUS_VISITOR && studioMakers.get(id) === visitorId;
-          if ((customScenarioCatalog.has(id) && !ownPreparation) || hydratingScenarioIds.has(id)) {
+          if ((customScenarioCatalog.has(id) && !ownPreparation) || hydratingScenarioIds.has(id) || shippedScenarioIds.has(id)) {
             refuse(409, `"${id}" is the id of a scenario every visitor sees. Give your copy an id of its own.`, 'an id the shared catalog holds');
+            return;
+          }
+          // An id another visitor is preparing in Studio is theirs until that preparation ends.
+          const preparing = studioPreparing.get(id);
+          if (preparing !== undefined && preparing !== visitorId) {
+            refuse(409, scenarioIdTakenMessage(id), 'an id another visitor is preparing');
             return;
           }
           // A request with no visitor cookie is the one anonymous visitor every

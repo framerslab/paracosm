@@ -27,6 +27,7 @@ import {
 /** How a scenario reached the creator from this list, as `studio_create` names it. */
 export type StartFrom = 'blank' | 'template' | 'builtin';
 
+/** What the start list tells Studio's Author tab when a row is opened. */
 export interface StartListProps {
   /** Opens a scenario's text in the creator. */
   onOpen: (scenario: { text: string; filename: string }, from: StartFrom) => void;
@@ -125,6 +126,16 @@ export function StartList({ onOpen }: StartListProps): JSX.Element {
   ];
   const anyFailed = online && BUILTIN_STARTS.some(({ id: scenarioId }) => sources[scenarioId]?.state === 'failed');
 
+  // A built-in's file read after the list has gone (another file opened,
+  // the tab left) opens nothing: the person has moved on.
+  const mounted = React.useRef(true);
+  React.useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
   const open = async (row: Row) => {
     if (opening) return;
     if (row.key === 'blank') return onOpen({ text: BLANK_SCENARIO_TEXT, filename: 'Blank' }, 'blank');
@@ -134,12 +145,13 @@ export function StartList({ onOpen }: StartListProps): JSX.Element {
     setOpening(builtin.id);
     try {
       const source = await readSource(builtin.id);
+      if (!mounted.current) return;
       setSources(prev => ({ ...prev, [builtin.id]: { state: 'ready', source } }));
       onOpen({ text: scenarioText(copyOfScenario(source)), filename: `${builtin.name} copy` }, 'builtin');
     } catch {
-      setNotOpened(builtin.id);
+      if (mounted.current) setNotOpened(builtin.id);
     } finally {
-      setOpening(null);
+      if (mounted.current) setOpening(null);
     }
   };
 

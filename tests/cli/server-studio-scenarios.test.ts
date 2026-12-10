@@ -20,7 +20,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { mars, settingsBody, waitFor, withVisitors } from './helpers/run-server.js';
+import { heldRun, mars, settingsBody, waitFor, withVisitors } from './helpers/run-server.js';
 import { templateScenario } from './helpers/scenario-template.js';
 import { scenarioSourceDigest, scenarioSourceDigestOf } from '../../src/engine/schema/index.js';
 import type { ScenarioPackage } from '../../src/engine/types.js';
@@ -248,4 +248,77 @@ test('a run starts at once: the digest is read without a wait', async () => {
     assert.equal(launches.length, 1);
     assert.match(String(scenarioSourceDigestOf(launches[0].scenario as object)), /^sha256:[0-9a-f]{64}$/);
   });
+});
+
+test('the id of a scenario file the package ships is no visitor\'s to save or prepare, so its row opens the shipped file', async () => {
+  const handed: Json[] = [];
+  await withVisitors(async ({ cookied }) => {
+    const v = cookied();
+    // T2D + GLP-1 Care is in no catalog: its row in the start list opens its file.
+    const id = 't2d-glp1-protocol';
+    assert.equal((await v.post('/scenario/store', { scenario: templateScenario(id), saveToDisk: false })).status, 409);
+    assert.equal((await prepare(v, templateScenario(id))).status, 409);
+    assert.equal((await v.post('/compile', { scenario: templateScenario(id), webSearch: false })).status, 409);
+    for (const reader of [v, cookied()]) {
+      assert.deepEqual((await reader.json<SourceAnswer>(`/scenario/source?id=${id}`)).source, scenarioFile('t2d-glp1-protocol.json'));
+    }
+    assert.equal(handed.length, 0, 'nothing was compiled');
+  }, { compileScenario: compileStub(handed) });
+});
+
+test('an id a visitor is preparing in Studio is theirs until it is done: another visitor\'s store and compile of it answer 409', async () => {
+  const handed: Json[] = [];
+  let finish = () => {};
+  const finished = new Promise<void>(resolve => { finish = resolve; });
+  await withVisitors(async ({ cookied }) => {
+    const maker = cookied();
+    const other = cookied();
+    const id = 'held-while-preparing';
+    const first = prepare(maker, templateScenario(id));
+    await waitFor(() => handed.length === 1, 'the preparation to start');
+    assert.equal((await other.post('/scenario/store', { scenario: templateScenario(id), saveToDisk: false })).status, 409, 'a store');
+    assert.equal((await other.post('/compile', { scenario: templateScenario(id), webSearch: false })).status, 409, 'a compile');
+    finish();
+    const done = await first;
+    assert.equal(done.status, 200);
+    assert.match(done.text, /event: complete/, 'the preparation keeps its id');
+    assert.equal(handed.length, 1, 'only the maker\'s preparation compiled');
+    assert.deepEqual((await other.json<MineAnswer>('/scenarios/mine')).scenarios, []);
+  }, {
+    compileScenario: async (json: Record<string, unknown>) => {
+      handed.push(json as Json);
+      await finished;
+      return { ...json, hooks: {} } as unknown as ScenarioPackage;
+    },
+  });
+});
+
+test('a maker\'s delete waits only for a run in flight, and the id stays theirs to prepare again', async () => {
+  const handed: Json[] = [];
+  const held = heldRun();
+  await withVisitors(async ({ cookied }) => {
+    const maker = cookied();
+    const other = cookied();
+    const id = 'deleted-then-prepared-again';
+    assert.equal((await prepare(maker, templateScenario(id))).status, 200);
+    const run = await maker.post('/setup', { ...settingsBody(mars), scenarioId: id });
+    assert.equal(run.status, 200, await run.text());
+    const launch = await waitFor(() => held.runs[0], 'the run');
+    assert.equal((await maker.get(`/scenarios/mine?id=${id}`, { method: 'DELETE' })).status, 409, 'a run in flight holds the delete');
+
+    launch.release();
+    await waitFor(() => launch.settled, 'the run to end');
+    // The finished run stays held for its visitor; it does not hold the delete.
+    const gone = await waitFor(async () => {
+      const res = await maker.get(`/scenarios/mine?id=${id}`, { method: 'DELETE' });
+      return res.status === 200 ? res : null;
+    }, 'the delete once the run ended');
+    assert.deepEqual(await gone.json(), { deleted: id, draft: false, prepared: true });
+
+    assert.equal((await other.post('/compile', { scenario: templateScenario(id), webSearch: false })).status, 409, 'the id is no one else\'s for the month');
+    assert.equal((await prepare(other, templateScenario(id))).status, 409);
+    const again = await prepare(maker, templateScenario(id));
+    assert.equal(again.status, 200, 'its maker prepares it again');
+    assert.match(again.text, /event: complete/);
+  }, { compileScenario: compileStub(handed), runner: held.runner });
 });

@@ -546,6 +546,11 @@ export class LiveRunRegistry {
     return new Set([...this.runs.values()].map(run => run.scenarioId));
   }
 
+  /** Scenario ids named by the runs still in flight. */
+  scenarioIdsInFlight(): Set<string> {
+    return new Set([...this.runs.values()].filter(run => run.inFlight).map(run => run.scenarioId));
+  }
+
   heldBytes(): number {
     let n = 0;
     for (const run of this.runs.values()) if (!run.inFlight) n += run.bytes;

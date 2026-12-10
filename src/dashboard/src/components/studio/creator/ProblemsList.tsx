@@ -13,6 +13,7 @@ import { MAX_PROBLEM_ROWS, problemCount, type ScenarioProblem } from './scenario
 /** The line that names what the scenario was checked against. */
 export const CHECKED_AGAINST = "Checked against Paracosm's scenario schema.";
 
+/** The problems list's check of the file and what a press of a problem asks the creator. */
 export interface ProblemsListProps {
   /** Every problem, in the list's order. */
   problems: readonly ScenarioProblem[];

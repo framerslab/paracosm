@@ -25,6 +25,7 @@ export const CHECK_DELAY_MS = 300;
 /** Below this width the problems list folds under its heading and stands first while a problem stands. */
 const PHONE_QUERY = '(max-width: 599.98px)';
 
+/** The scenario file the creator opens with, its name and how it is closed. */
 export interface ScenarioCreatorProps {
   /** The scenario file's text as it was opened. */
   initialText: string;

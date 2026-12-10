@@ -479,6 +479,23 @@ for (const width of [390, 1440]) {
         await expect(page.getByRole('button', { name: 'Promote bundle (12)' })).toBeVisible();
       });
 
+      test('a scenario whose kinds of event carry a type opens in the creator, and its edits wait while Branches is shown', async ({ page }) => {
+        await page.goto(studio);
+        const typed = JSON.parse(templateText) as { events: Array<Record<string, unknown>> };
+        typed.events = typed.events.map(event => ({ ...event, type: 'crisis' }));
+        const text = JSON.stringify(typed, null, 2);
+        await choose(page, jsonFile('typed-events.json', Buffer.from(text)));
+        await expect(creator(page)).toBeFocused();
+        await expect(jsonField(page)).toHaveValue(text);
+        const edited = text.replace('"defaultTurns": 6', '"defaultTurns": 7');
+        expect(edited).not.toBe(text);
+        await jsonField(page).fill(edited);
+        await page.getByRole('tab', { name: 'Branches', exact: true }).click();
+        await expect(creator(page)).toBeHidden();
+        await page.getByRole('tab', { name: 'Author', exact: true }).click();
+        await expect(jsonField(page)).toHaveValue(edited);
+      });
+
       test('a scenario file opens in the creator and is checked as it is typed', async ({ page }) => {
         await page.goto(studio);
         await choose(page, jsonFile('my-scenario.json', Buffer.from(templateText)));

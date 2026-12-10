@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { checkScenarioText } from './scenarioCheck.js';
-import { pathAt, pathKey, placeOfOffset, readJson } from './jsonLines.js';
+import { formatJson, pathAt, pathKey, placeOfOffset, readJson } from './jsonLines.js';
 import {
   BLANK_SCENARIO_TEXT,
   BUILTIN_STARTS,
@@ -86,4 +86,29 @@ test('the reader knows the part a caret stands in and the place of an offset', (
   const tooMany = text.replace('6', '101');
   const [problem] = checkScenarioText(tooMany).problems.filter(found => found.path === 'setup.defaultTurns');
   assert.equal(problem.quote.slice(problem.mark!.from, problem.mark!.to), '101');
+});
+
+test('Format changes only the spaces between parts: each figure keeps its digits, each object its keys in the file\'s order', () => {
+  const text = '{"id":"a-b-c","big":12345678901234567890123,"far":1e999,"half":1.50,"2":0,"list":[1,{}],"none":[]}';
+  assert.equal(
+    formatJson(text),
+    '{\n  "id": "a-b-c",\n  "big": 12345678901234567890123,\n  "far": 1e999,\n  "half": 1.50,\n  "2": 0,\n  "list": [\n    1,\n    {}\n  ],\n  "none": []\n}',
+  );
+  assert.equal(formatJson('{"a":'), null, 'text that does not parse is not formatted');
+});
+
+test('a number of any length reads as JSON.parse reads it', () => {
+  const long = `0.${'1'.repeat(500)}`;
+  const read = readJson(`{"x": ${long}}`);
+  assert.ok(read.ok, 'a 502-character number parses');
+  assert.equal((read.value as { x: number }).x, JSON.parse(long));
+  assert.equal(readJson(`{"x": ${long}a}`).ok, false, 'a letter after it is still a problem');
+});
+
+test('two paths never share a place, whatever characters a key holds', () => {
+  assert.notEqual(pathKey(['a\u0000b']), pathKey(['a', 'b']));
+  assert.equal(pathKey(['list', 0]), pathKey(['list', '0']), 'an index and its figure as text are one part');
+  const read = readJson('{"a":{"b":1},"a\\u0000b":2}');
+  assert.ok(read.ok);
+  assert.equal(read.places.get(pathKey(['a', 'b']))?.valueColumn, 11, 'the nested field keeps its own place');
 });

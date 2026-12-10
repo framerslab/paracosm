@@ -315,3 +315,24 @@ test('admin saves use the configured state directory and reload alongside bundle
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('after an authorised overwrite, GET /scenario/source answers the file as now saved', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'paracosm-store-write-'));
+  const scenarioDir = join(root, 'scenarios');
+  mkdirSync(scenarioDir);
+  writeFileSync(join(scenarioDir, `${oceanStation.id}.json`), JSON.stringify(oceanStation, null, 2));
+  let api: RunServer | undefined;
+  try {
+    api = await startServer({ env: ADMIN_ENV, scenarioDir });
+    const source = async () => (await (await fetch(`${api!.base}/scenario/source?id=${oceanStation.id}`)).json()) as { source: Record<string, unknown> };
+    assert.deepEqual((await source()).source, oceanStation, 'the file read at boot');
+    const revised = { ...oceanStation, labels: { ...oceanStation.labels, name: 'Deep Ocean Station, revised' } };
+    const res = await store(api.base, { scenario: revised, saveToDisk: true }, { 'X-Admin-Token': TOKEN });
+    assert.equal(res.status, 200);
+    assert.deepEqual((await source()).source, revised, 'the file as the overwrite saved it, not the one read at boot');
+  } finally {
+    await api?.close();
+    if (api) rmSync(api.appDir, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true });
+  }
+});

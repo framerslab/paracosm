@@ -165,11 +165,13 @@ export function checkScenarioText(text: string): ScenarioCheck {
     });
   }
 
+  // The file's lines, split once: a file with thousands of problems reads each quote at once.
+  const lines = text.split('\n');
   const fields = checkScenarioSource(read.value).problems.map((found: ScenarioSourceProblem): ScenarioProblem => {
     const place = placeOf(read, found.segments);
     const field = fieldNameOf(found.path);
     const rule = withOrdinal(found.message, found.segments);
-    const quote = lineOf(text, place.line);
+    const quote = (lines[place.line - 1] ?? '').replace(/\r$/, '');
     // The value at fault is marked where the file holds it on the row's own line.
     const exact = read.places.get(pathKey(found.segments));
     const mark = exact && exact.valueLine === place.line
