@@ -998,13 +998,14 @@ for (const width of [390, 1440]) {
         expect(readFileSync(await second.path(), 'utf8')).toContain('"defaultTurns": 101');
       });
 
-      test('Copy link waits for Run to prepare the scenario, copies the address, and a browser that keeps no cookie is told which scenario it opens', async ({ page, context, browser }) => {
+      test('Copy link waits for Run to prepare the scenario, copies the address, and a browser that keeps no cookie is told which scenario it opens', async ({ page, context, browser }, testInfo) => {
         test.setTimeout(120_000);
         await context.grantPermissions(['clipboard-read', 'clipboard-write']);
         await page.goto(STUDIO_RUN_SERVER + studio);
         await startRow(page, 'Template').click();
-        const title = `Linked Scenario ${width} ${look}`;
-        const id = `linked-scenario-${width}-${look}`;
+        // An id of each attempt's own: a retry is another visitor, and the id an earlier attempt prepared is that visitor's.
+        const title = `Linked Scenario ${width} ${look} ${testInfo.retry}`;
+        const id = `linked-scenario-${width}-${look}-${testInfo.retry}`;
         if (width < 1100) await viewTab(page, 'Form').click().catch(() => undefined);
         await field(page, 'Title').fill(title);
         await expect(field(page, 'Id')).toHaveValue(id);
@@ -1017,7 +1018,8 @@ for (const width of [390, 1440]) {
         await expect(page).toHaveURL(/[?&]tab=quickstart/, { timeout: 30_000 });
         await page.goBack();
         await expect(creator(page).getByRole('heading', { name: title, level: 2, exact: true })).toBeVisible();
-        await expect(page.getByTestId('link-line')).toHaveCount(0);
+        await expect(page.getByTestId('link-line')).not.toHaveText('A link works once Run has prepared this scenario.');
+        if (width >= 600) await expect(keys(page).getByRole('button', { name: 'Copy link', exact: true })).toHaveAttribute('aria-disabled', 'false');
         if (width < 600) {
           await keys(page).getByRole('button', { name: 'More', exact: true }).click();
           await page.getByRole('menuitem', { name: /^Copy link/ }).click();
