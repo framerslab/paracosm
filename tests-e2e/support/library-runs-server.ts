@@ -178,9 +178,11 @@ if (fixture === 'many') {
 }
 
 if (fixture === 'delete') {
-  // The run of 12 leaders keeps a saved replay under its launch key.
-  await sessionStore.saveSession([{ ts: Date.parse('2026-12-06T16:10:00.000Z'), sse: 'event: complete\ndata: {}\n\n' }],
+  // The run of 12 leaders keeps a saved replay under its launch key, which
+  // its records link, as a save links them once it commits.
+  const replay = await sessionStore.saveSession([{ ts: Date.parse('2026-12-06T16:10:00.000Z'), sse: 'event: complete\ndata: {}\n\n' }],
     { scenarioId: 'lunar-outpost', scenarioName: 'Lunar Outpost', turnCount: 8 }, { runKey: 'launch-fixture-run-3' });
+  await runHistoryStore.linkSessionId?.(Array.from({ length: 12 }, (_, i) => `fixture-run-3-leader-${i + 1}`), replay.id);
 }
 
 const server = createMarsServer({
