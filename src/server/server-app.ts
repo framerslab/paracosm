@@ -2009,14 +2009,15 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
    */
   /**
    * The ids among `ids` of the saved sessions a run record the scope reaches
-   * holds, by the session's id or its run's key; null when the run history
-   * cannot tell.
+   * links (its `sessionId`); null when the run history cannot tell. A record
+   * that shares only the session's run key does not count: until its link is
+   * written the Library reaches the replay through its own row, so a link
+   * that never lands leaves the replay in reach.
    */
   const recordedSessions = async (ids: readonly string[], scope: RunScope | undefined): Promise<Set<string> | null> => {
     if (!sessionStore || !runHistoryStore.recordedFor || ids.length === 0) return ids.length === 0 ? new Set() : null;
-    const keys = await sessionStore.runKeysOf(ids);
-    const held = await runHistoryStore.recordedFor({ sessionIds: ids, runKeys: [...keys.values()] }, scope);
-    return new Set(ids.filter(id => held.sessionIds.has(id) || held.runKeys.has(keys.get(id) ?? '')));
+    const held = await runHistoryStore.recordedFor({ sessionIds: ids, runKeys: [] }, scope);
+    return new Set(ids.filter(id => held.sessionIds.has(id)));
   };
   /** The example runs of the session store, each summed up once (example-runs.ts). */
   const readExampleRuns = createExampleRunsReader();
@@ -4868,9 +4869,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         const sessions = await sessionStore.listSessions(
           serverMode === 'hosted_demo' ? { owner: sessionOwner(readVisitorId(req)) } : undefined,
         );
-        // Whether a run record holds each session (by its id or its run's
-        // key): the Library lists a saved replay no record holds as a row of
-        // its own, and the rest through their records. A server that keeps
+        // Whether a run record links each session (by the session's id):
+        // the Library lists a saved replay no record links as a row of its
+        // own, and the rest through their records. A server that keeps
         // its run history private lists no record to a visitor, so there
         // every saved replay is a row of its own.
         const recorded = paracosmRoutesEnabled

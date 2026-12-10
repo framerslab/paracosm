@@ -1233,12 +1233,14 @@ function AppContent() {
       runFacts: sse.runFacts,
       // The Library joins the copy with the run's records and saved replay by this key.
       runKey: sse.runKey,
-      replayId: replaySessionId,
+      // The saved replay on screen: none for a file opened over a replay, whose address still names it.
+      replayId: replayOnScreen,
     });
   }, [
     sse.isComplete,
     sse.runKey,
     replaySessionId,
+    replayOnScreen,
     sse.provenance,
     sse.isAborted,
     sse.events,

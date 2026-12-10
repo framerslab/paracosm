@@ -8,6 +8,9 @@
  */
 import * as React from 'react';
 
+/** How long the question waits for its answer before it counts as unanswered. */
+export const HELD_KEYS_WAIT_MS = 15_000;
+
 /**
  * Asks the server which of the browser's launch keys it holds.
  *
@@ -16,7 +19,8 @@ import * as React from 'react';
  *   or deleted, a Retry): the question is asked again.
  * @returns `held`, the keys the server holds, null until its first answer (the
  *   Library lists no kept run until then, so none shows twice); and `failed`,
- *   true when the question went unanswered, in which case every kept run is
+ *   true when the question went unanswered (an error, or no answer within
+ *   {@link HELD_KEYS_WAIT_MS}), in which case every kept run is
  *   listed as the browser's own and the Library says the server's list did
  *   not load. A server that keeps its run history private (the hosted demo's
  *   default, `403 run_history_routes_disabled`) holds none and has not failed.
@@ -39,6 +43,12 @@ export function useHeldKeys(keys: readonly string[], version = 0): {
       return;
     }
     const ctrl = new AbortController();
+    // An answer that never comes would hide every kept run: past the wait it counts as unanswered.
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      ctrl.abort();
+    }, HELD_KEYS_WAIT_MS);
     fetch(`/api/v1/runs/held?keys=${encodeURIComponent(query)}`, { signal: ctrl.signal })
       .then(async r => {
         if (r.ok) return r.json();
@@ -51,11 +61,16 @@ export function useHeldKeys(keys: readonly string[], version = 0): {
         setFailed(false);
       })
       .catch((err: Error) => {
-        if (err.name === 'AbortError') return;
+        // An abort by the cleanup is a question no longer asked; one by the wait went unanswered.
+        if (err.name === 'AbortError' && !timedOut) return;
         setHeld(new Set());
         setFailed(true);
-      });
-    return () => ctrl.abort();
+      })
+      .finally(() => clearTimeout(timer));
+    return () => {
+      clearTimeout(timer);
+      ctrl.abort();
+    };
   }, [query, version]);
 
   return { held, failed };

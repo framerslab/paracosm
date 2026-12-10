@@ -246,6 +246,16 @@ test.describe('example runs on a first visit', () => {
     await expect(run).toHaveCount(0);
   });
 
+  test('feature 9: on a first visit a link to a run not on the server opens its panel, which says so, in place of the example', async ({ page }) => {
+    await open(page, EXAMPLES, WIDE, 'light', '&runId=no-such-run');
+    await expect(runPanel(page).getByText('This run is not on this server.')).toBeVisible();
+    await expect(exampleTable(page).locator('tbody tr')).toHaveCount(1);
+    // Escape closes it, as it closes any run's panel.
+    await runPanel(page).getByRole('button', { name: 'Back to the list' }).focus();
+    await page.keyboard.press('Escape');
+    await expect(runPanel(page).getByText('This run is not on this server.')).toHaveCount(0);
+  });
+
   test('a server whose run history is private still shows its example runs', async ({ page }) => {
     await page.route(url => url.pathname === '/api/v1/runs' || url.pathname === '/api/v1/runs/aggregate', route => route.fulfill({
       status: 403, json: { error: 'run_history_routes_disabled' },
@@ -556,6 +566,43 @@ test.describe('a run open while the list changes, and the rows the browser keeps
       // A leader's record opens on that leader.
       await expect(leaders.getByRole('tab', { selected: true })).toHaveText(runId.endsWith('-2') ? 'Dietrich Voss' : 'Aria Chen');
     }
+  });
+
+  test('feature 9: a link whose run could not be read says so with Retry, and Retry opens it', async ({ page }) => {
+    let failing = true;
+    await page.route(url => url.pathname === '/api/v1/runs' && url.searchParams.has('runKey'),
+      route => failing ? route.fulfill({ status: 500, json: { error: 'unavailable' } }) : route.fallback());
+    await open(page, RUNS, WIDE, 'light', '&q=lunar&runId=fixture-run-1');
+    const problem = panel(page).locator('[data-load-problem]').filter({ hasText: 'This run did not load.' });
+    await expect(problem).toBeVisible();
+    await expect(runPanel(page)).toHaveCount(0);
+    failing = false;
+    await problem.getByRole('button', { name: 'Retry', exact: true }).click();
+    await expect(runPanel(page).getByRole('heading', { level: 3 })).toHaveText('Mars Genesis, Aria Chen and Dietrich Voss');
+  });
+
+  test('feature 9: a run off the list whose replay was linked since opens with its Watch', async ({ page }) => {
+    // The list answers the run without its replay; the lookup a filter
+    // brings about, once the row is off the list, answers it linked.
+    await page.route(url => url.pathname === '/api/v1/runs' && url.searchParams.has('runKey'), async route => {
+      const answer = await route.fetch();
+      const body = await answer.json() as { runs: Array<Record<string, unknown>> };
+      await route.fulfill({ status: answer.status(), json: { ...body, runs: body.runs.map(run => ({ ...run, sessionId: 'linked-since' })) } });
+    });
+    await open(page, RUNS, WIDE, 'light');
+    await rows(page).first().click();
+    await expect(runPanel(page).getByRole('button', { name: 'Watch', exact: true })).toBeDisabled();
+    await panel(page).getByLabel(/^Search runs/).fill('lunar');
+    await expect(runPanel(page).getByRole('link', { name: 'Watch', exact: true })).toHaveAttribute('href', /replay=linked-since/);
+  });
+
+  test('Escape with no run open leaves focus where it is', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light');
+    await expect(rows(page).first()).toBeVisible();
+    const table = panel(page).getByRole('group', { name: 'View' }).getByRole('button', { name: 'Table' });
+    await table.focus();
+    await page.keyboard.press('Escape');
+    await expect(table).toBeFocused();
   });
 
   test('feature 12: a search that matches a kept run\'s third leader lists it, with no line that nothing matches', async ({ page }) => {

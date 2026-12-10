@@ -23,9 +23,10 @@ export type RunByKey =
  * Reads the run a key names, once a key is given; `null` asks nothing.
  *
  * @param key A run key or a leader record's id, or null.
+ * @param attempt Changes on a Retry: the run is read again.
  * @returns The lookup's state: loading, the run found, none, or failed.
  */
-export function useRunByKey(key: string | null): RunByKey {
+export function useRunByKey(key: string | null, attempt = 0): RunByKey {
   const [state, setState] = React.useState<{ key: string | null; answer: RunByKey }>({ key: null, answer: { status: 'idle' } });
 
   React.useEffect(() => {
@@ -42,7 +43,7 @@ export function useRunByKey(key: string | null): RunByKey {
         if (err.name !== 'AbortError') setState({ key, answer: { status: 'failed' } });
       });
     return () => ctrl.abort();
-  }, [key]);
+  }, [key, attempt]);
 
   if (key === null) return { status: 'idle' };
   return state.key === key ? state.answer : { status: 'loading' };

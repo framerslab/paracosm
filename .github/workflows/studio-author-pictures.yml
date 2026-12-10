@@ -40,7 +40,10 @@ jobs:
           node-version: '24'
       - name: Use the same capture spec at the base and head
         if: matrix.phase == 'before'
-        run: cp tests-e2e/specs/studio-author.spec.ts before/tests-e2e/specs/
+        # The spec's Library helper too: a base without it would stop the spec loading.
+        run: |
+          cp tests-e2e/specs/studio-author.spec.ts before/tests-e2e/specs/
+          cp tests-e2e/support/library.ts before/tests-e2e/support/
       - name: Install the dashboard and browser
         working-directory: ${{ matrix.phase == 'before' && 'before' || '.' }}
         run: |

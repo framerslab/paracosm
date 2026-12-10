@@ -683,6 +683,35 @@ for (const [routes, recorded] of [['private', false], ['open', true]] as const) 
   });
 }
 
+test('a saved replay whose record never got its link stays a row of its own, so the Library still reaches it', async () => {
+  // The record shares the replay's run key, but the write of its session
+  // link fails every time: the replay is not marked recorded, so the
+  // Library lists it as a saved replay rather than through a record whose
+  // Watch has nothing to open.
+  const titles = titleStub();
+  const store = createSqliteRunHistoryStore({ dbPath: ':memory:', databaseOptions: { type: 'memory' } });
+  const unlinked = { ...store, linkSessionId: async () => { throw new Error('link refused'); } };
+  await withVisitors(async ({ cookied }) => {
+    const a = cookied();
+    const saved = await finishRun(a);
+    assert.equal(saved.status, 'saved', JSON.stringify(saved));
+    const { sessions } = await (await a.get('/sessions')).json() as { sessions: Array<{ id: string; recorded?: boolean }> };
+    assert.deepEqual(sessions.map(s => [s.id, s.recorded]), [[saved.id, false]]);
+    const { runs } = await (await a.get('/api/v1/runs?group=run')).json() as { runs: Array<{ sessionId?: string }> };
+    assert.equal(runs.length, 1, 'the run\'s record is listed');
+    assert.equal(runs[0]!.sessionId, undefined, 'and holds no link to the replay');
+  }, {
+    env: { ...HOSTED, PARACOSM_ENABLE_RUN_HISTORY_ROUTES: 'true' },
+    extra: {
+      ...NO_TWIN,
+      generateText: titles.generateText,
+      sessionStore: memoryStore(),
+      runHistoryStore: unlinked,
+      runPairSimulations: pairWithArtifacts([]),
+    },
+  });
+});
+
 const BRIEF = `Private board brief, do not share. ${'Detail line. '.repeat(10)}`;
 const ownerKey = (visitorId: string) => createHash('sha256').update(`paracosm-session-owner:${visitorId}`).digest('hex');
 const frameOf = (event: string, data: unknown, ts: number): TimestampedEvent => ({ ts, sse: `event: ${event}\ndata: ${JSON.stringify(data)}\n\n` });

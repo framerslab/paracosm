@@ -140,10 +140,29 @@ export function savedRow(meta: StoredSessionMeta, names: ReadonlyMap<string, str
   };
 }
 
+/**
+ * The turn a kept run failed at: the turns done before its first provider
+ * error, plus one. The runner writes placeholder turns after the error,
+ * which a count of every turn would take for turns run.
+ */
+function failedTurn(entry: LocalHistoryEntry): number | null {
+  let done = 0;
+  for (const event of entry.events) {
+    if (event.type === 'provider_error') return done + 1;
+    if (event.type !== 'turn_done') continue;
+    const turn = typeof event.data?.turn === 'number' ? event.data.turn : event.turn;
+    if (typeof turn === 'number' && Number.isFinite(turn)) done = Math.max(done, turn);
+  }
+  return null;
+}
+
 /** How a kept run's verdict named its winner, if it has one. */
 function outcomeOfEntry(entry: LocalHistoryEntry, leaderCount: number): RunOutcome {
   const verdict = entry.verdict as { winner?: unknown; winnerName?: unknown; rankings?: unknown } | null | undefined;
-  if (verdict) {
+  // A fork of one leader ends with no verdict of its own: the one it keeps
+  // is its parent's, for Reports and a saved file, never the fork's outcome.
+  const forkOfOne = leaderCount === 1 && (entry.results ?? []).some(result => (result as { forkedFrom?: unknown }).forkedFrom != null);
+  if (verdict && !forkOfOne) {
     if (verdict.winner === 'tie') return { kind: 'tie' };
     if (typeof verdict.winnerName === 'string' && verdict.winnerName) return { kind: 'verdict', name: verdict.winnerName };
     const first = Array.isArray(verdict.rankings) ? verdict.rankings[0] as { actorName?: unknown } | undefined : undefined;
@@ -152,7 +171,8 @@ function outcomeOfEntry(entry: LocalHistoryEntry, leaderCount: number): RunOutco
     if (name) return { kind: 'ranked', name };
   }
   const turns = entry.summary.turnCount;
-  if (entry.events.some(event => event.type === 'provider_error')) return { kind: 'failed', turn: turns + 1 };
+  const failed = failedTurn(entry);
+  if (failed !== null) return { kind: 'failed', turn: failed };
   if (entry.events.some(event => event.type === 'sim_aborted')) return { kind: 'stopped', turn: turns };
   return { kind: 'none' };
 }

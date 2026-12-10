@@ -53,6 +53,8 @@ export const EXAMPLES_FAILED = 'The example runs did not load.';
 export const EXAMPLES_STALLED = 'The example runs are taking longer than usual.';
 /** What the Library says when the visitor's saved replays did not load. */
 export const SAVED_FAILED = 'Your saved replays did not load.';
+/** What the Library says when the run a link names could not be read (the server did not answer). */
+export const RUN_FAILED = 'This run did not load.';
 /** The foot of the list: where runs are kept, and the link that says more. */
 export const KEPT_FOOT = 'Runs are kept for this browser. If you clear its data or use another browser, they are not listed here. Export a run to keep it as a file.';
 export const WHERE_RUNS_ARE_KEPT = 'Where runs are kept';
@@ -148,7 +150,9 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     .map(entry => browserRow(entry, names)), [history, held.held, sessionsKnown, listedReplays, names]);
   // Saved replays of the visitor's that no run record holds.
   const savedRows = React.useMemo(() => sessions.sessions
-    .filter(meta => !meta.pinned && meta.recorded === false)
+    // A saved replay a record links is listed through its record; one the
+    // server could not place (no `recorded` in its answer) stays a row of its own.
+    .filter(meta => !meta.pinned && meta.recorded !== true)
     .map(meta => savedRow(meta, names)), [sessions.sessions, names]);
   // The head groups follow the search and the scenario, in the browser.
   const filterHead = React.useCallback((rows: LibraryRow[]) => rows.filter(row => {
@@ -252,7 +256,10 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
       const key = el.getAttribute('data-run-key') ?? el.getAttribute('data-run-id');
       if (key) setSelectedKey(key);
     },
-    onClose: closeRun,
+    // Escape closes an open run; with none open it leaves focus where it is.
+    onClose: () => {
+      if (selectedKey !== null || exampleOpenByItself) closeRun();
+    },
   });
 
   const ownRows = React.useMemo(() => (groups.answer?.runs ?? []).map(run => ownRow(run, names)), [groups.answer, names]);
@@ -277,16 +284,25 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   const remembered = React.useRef<LibraryRow | null>(null);
   const rememberedRow = selectedKey !== null && opens(remembered.current, selectedKey) ? remembered.current : null;
   const listAnswered = !groups.loading && (groups.answer !== null || groups.error !== null);
-  const lookupKey = selectedKey !== null && !listed && !rememberedRow && listAnswered && !/^(example|saved|browser):/.test(selectedKey) ? selectedKey : null;
-  const lookup = useRunByKey(lookupKey);
+  // An open run off the list is read again from the server, so a row it
+  // was (whose replay may have been linked since) gives way to the fresh one.
+  const lookupKey = selectedKey !== null && !listed && listAnswered && !/^(example|saved|browser):/.test(selectedKey) ? selectedKey : null;
+  const [lookupAttempt, setLookupAttempt] = React.useState(0);
+  const lookup = useRunByKey(lookupKey, lookupAttempt);
   const looked = lookup.status === 'found' ? ownRow(lookup.run, names) : null;
-  const selected: LibraryRow | null = selectedKey === null ? null : listed ?? rememberedRow ?? looked ?? (
+  const selected: LibraryRow | null = selectedKey === null ? null : listed ?? looked ?? rememberedRow ?? (
     // A key the server holds no run under opens on its one record, which says the run is not on this server.
-    lookupKey !== null && (lookup.status === 'none' || lookup.status === 'failed') ? {
+    lookupKey !== null && lookup.status === 'none' ? {
       key: selectedKey, kind: 'own', scenario: 'Run', leaders: [], leaderCount: 1, createdAt: Number.NaN,
       outcome: { kind: 'none' }, trajectory: [], openId: selectedKey, runIds: [selectedKey],
     } : null);
   if (listed || looked) remembered.current = listed ?? looked;
+  // A lookup that did not answer is not a run missing: it says so, with Retry.
+  const lookupProblem = selected === null && lookupKey !== null && lookup.status === 'failed'
+    ? <LoadProblem className={styles.error} message={RUN_FAILED} onRetry={() => setLookupAttempt(value => value + 1)} />
+    : null;
+  // The example a first visit at desktop width opens by itself, named by no key.
+  const exampleOpenByItself = firstVisit && wide && !examplesClosed && selectedKey === null && exampleRows.length > 0;
   const keptCopyOf = (row: LibraryRow): LocalHistoryEntry | undefined => row.kind === 'browser'
     ? history.find(entry => entry.id === row.entryId)
     : row.launchKey ? history.find(entry => entry.runKey === row.launchKey) : undefined;
@@ -348,6 +364,8 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
           examples={examples}
           rows={exampleRows}
           selectedKey={selectedKey?.startsWith(EXAMPLE_PREFIX) ? selectedKey : null}
+          explicit={selectedKey !== null && !selectedKey.startsWith(EXAMPLE_PREFIX) ? selected : null}
+          problem={lookupProblem}
           closed={examplesClosed}
           onOpen={openRow}
           panelFor={panelFor}
@@ -371,6 +389,7 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
               {sessions.status === 'error' && (
                 <LoadProblem className={styles.error} message={SAVED_FAILED} onRetry={sessions.refresh} />
               )}
+              {lookupProblem}
               {headBrowser.length > 0 && (
                 <div className={styles.group}>
                   <p className={styles.groupLine}>{`Kept in this browser only, ${headBrowser.length.toLocaleString()}`}</p>
@@ -448,19 +467,23 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
  * (or the one opened) open beside them. On a phone and a tablet nothing is
  * open until a row is pressed, and then the run takes the tab's width.
  */
-function FirstVisit({ wide, examples, rows, selectedKey, closed, onOpen, panelFor }: {
+function FirstVisit({ wide, examples, rows, selectedKey, explicit, problem, closed, onOpen, panelFor }: {
   /** The tab is wide enough to show a run beside the list. */
   wide: boolean;
   examples: ReturnType<typeof useExampleRuns>;
   rows: LibraryRow[];
   selectedKey: string | null;
+  /** A run a link names that is not an example: it opens in place of the example a first visit opens by itself. */
+  explicit: LibraryRow | null;
+  /** A link's run that did not load, said over the examples with its Retry. */
+  problem: React.ReactNode;
   closed: boolean;
   onOpen: (row: LibraryRow) => void;
   panelFor: (row: LibraryRow, fullWidth: boolean) => JSX.Element;
 }) {
   const navigate = useDashboardNavigation();
   const openKey = selectedKey ?? (wide && !closed ? rows[0]?.key ?? null : null);
-  const open = rows.find(row => row.key === openKey) ?? null;
+  const open = explicit ?? rows.find(row => row.key === openKey) ?? null;
   const fullWidth = Boolean(open) && !wide;
   const runTabHref = createDashboardTabHref(window.location.href, 'quickstart');
   const none = examples.examples !== null && rows.length === 0;
@@ -479,6 +502,7 @@ function FirstVisit({ wide, examples, rows, selectedKey, closed, onOpen, panelFo
               navigate('quickstart');
             }}>Run tab</a>{' '}are kept here.{rows.length > 0 ? ' Open one of these to see what a finished run looks like.' : ''}
           </p>
+          {problem}
           {examples.error || examplesPhase === 'stalled' ? (
             <LoadProblem className={styles.error} message={examples.error ? EXAMPLES_FAILED : EXAMPLES_STALLED} onRetry={examples.retry} />
           ) : none ? (

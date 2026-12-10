@@ -142,36 +142,42 @@ type ReplayState =
 function useReplay(runIds: readonly string[], onReplayed?: () => void) {
   const [state, setState] = React.useState<ReplayState>({ kind: 'idle' });
   const key = runIds.join(',');
+  // The leaders a replay under way checks: a check whose leaders have changed
+  // since (a leader joined the run) says nothing about the run now.
+  const current = React.useRef(key);
+  current.current = key;
   React.useEffect(() => setState({ kind: 'idle' }), [key]);
   const run = React.useCallback(async () => {
+    const asked = key;
+    const said = (next: ReplayState): boolean => {
+      if (current.current !== asked) return false;
+      setState(next);
+      return true;
+    };
     setState({ kind: 'running' });
     try {
       for (const runId of runIds) {
         const res = await fetch(`/api/v1/runs/${encodeURIComponent(runId)}/replay`, { method: 'POST' });
+        if (current.current !== asked) return;
         if (res.status === 422) {
           const body = await res.json().catch(() => ({})) as { message?: string };
-          setState({ kind: 'cannot', message: body.message || 'Replay cannot verify this run.' });
-          sendEvent('library_run_check', { result: 'refused' });
+          if (said({ kind: 'cannot', message: body.message || 'Replay cannot verify this run.' })) sendEvent('library_run_check', { result: 'refused' });
           return;
         }
         if (!res.ok) {
-          setState({ kind: 'failed' });
-          sendEvent('library_run_check', { result: 'failed' });
+          if (said({ kind: 'failed' })) sendEvent('library_run_check', { result: 'failed' });
           return;
         }
         const body = await res.json() as { matches: boolean; divergence?: string };
         onReplayed?.();
         if (!body.matches) {
-          setState({ kind: 'differs', divergence: body.divergence ?? 'an unnamed step' });
-          sendEvent('library_run_check', { result: 'differs' });
+          if (said({ kind: 'differs', divergence: body.divergence ?? 'an unnamed step' })) sendEvent('library_run_check', { result: 'differs' });
           return;
         }
       }
-      setState({ kind: 'same' });
-      sendEvent('library_run_check', { result: 'same' });
+      if (said({ kind: 'same' })) sendEvent('library_run_check', { result: 'same' });
     } catch {
-      setState({ kind: 'failed' });
-      sendEvent('library_run_check', { result: 'failed' });
+      if (said({ kind: 'failed' })) sendEvent('library_run_check', { result: 'failed' });
     }
   }, [key, onReplayed]); // eslint-disable-line react-hooks/exhaustive-deps
   return { state, run };
@@ -480,11 +486,12 @@ export function RunPanel(props: RunPanelProps) {
   // A run that comes to stand for the key (a link's run read whole once the
   // list loads) is read afresh: its leaders and whether it is on the server.
   const leaderKey = (props.row.runIds ?? []).join(',');
+  // The loaded file stays: it is the shown leader's, which a leader joining
+  // the run does not change. Choosing another leader lets it go
+  // (chooseLeader), and another run is another panel (keyed by its row).
   React.useEffect(() => {
     clearShare();
     setMissing(false);
-    setFileReady(false);
-    loaded.current = null;
   }, [row.key, leaderKey, clearShare]);
 
   const own = row.kind === 'own';
@@ -536,6 +543,12 @@ export function RunPanel(props: RunPanelProps) {
     shareLink.share(runLink(row));
   };
   const pressed = (key: 'watch' | 'reports') => () => sendEvent('library_panel_key', { key });
+  // The Watch key that asked the Replace question takes focus back when the question closes on Keep it.
+  const watchRef = React.useRef<HTMLButtonElement>(null);
+  const keepRun = () => {
+    setAsking(false);
+    requestAnimationFrame(() => watchRef.current?.focus());
+  };
   const watchCopy = () => {
     if (!copyEntry || !onWatchCopy) return;
     pressed('watch')();
@@ -549,7 +562,14 @@ export function RunPanel(props: RunPanelProps) {
 
   if (missing) {
     return (
-      <section className={styles.panel} role="region" aria-labelledby={titleId} data-testid="library-run-panel" data-full-width={fullWidth ? 'true' : undefined}>
+      <section className={styles.panel} role="region" aria-labelledby={titleId} data-testid="library-run-panel" data-full-width={fullWidth ? 'true' : undefined}
+        onKeyDown={event => {
+          // Escape closes it, as it closes the panel of a run that is here.
+          if (event.key === 'Escape') {
+            event.stopPropagation();
+            onClose();
+          }
+        }}>
         <div className={styles.head}>
           <h3 id={titleId} className={styles.title} tabIndex={-1} ref={headingRef}>{title}</h3>
         </div>
@@ -584,7 +604,7 @@ export function RunPanel(props: RunPanelProps) {
         {row.sessionId ? (
           <a className={styles.primary} href={replayHref(row.sessionId, 'sim')} onClick={pressed('watch')}>Watch</a>
         ) : copyEntry && onWatchCopy ? (
-          <button type="button" className={styles.primary} disabled={runLive} aria-describedby={runLive ? waitsId : undefined} onClick={watchCopy}>Watch</button>
+          <button ref={watchRef} type="button" className={styles.primary} disabled={runLive} aria-describedby={runLive ? waitsId : undefined} onClick={watchCopy}>Watch</button>
         ) : (
           <button type="button" className={styles.primary} disabled aria-describedby={keptId}>Watch</button>
         )}
@@ -637,7 +657,7 @@ export function RunPanel(props: RunPanelProps) {
         </div>
       )}
       {asking && copyEntry && onWatchCopy && (
-        <ReplaceQuestion onKeep={() => setAsking(false)} onReplace={() => {
+        <ReplaceQuestion onKeep={keepRun} onReplace={() => {
           setAsking(false);
           if (!runLive) onWatchCopy(copyEntry);
         }} />
