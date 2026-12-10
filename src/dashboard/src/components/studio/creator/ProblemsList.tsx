@@ -54,14 +54,15 @@ export function ProblemsList({ problems, inHand, onGo, folds }: ProblemsListProp
     list.current?.querySelector<HTMLElement>(`[data-row="${index}"]`)?.scrollIntoView({ block: 'nearest' });
   };
 
+  // The count and the schema's line share the heading's row with the key that folds the rows.
   const heading = (
-    <>
+    <span className={styles.problemsHeadWords}>
       <span className={styles.problemCount} data-problems={problems.length}>
         {problems.length > 0 && <span aria-hidden="true">⚠ </span>}
         <span role="status" aria-live="polite" aria-atomic="true">{count}</span>
       </span>
       <span className={styles.checkedAgainst}>{CHECKED_AGAINST}</span>
-    </>
+    </span>
   );
 
   return (

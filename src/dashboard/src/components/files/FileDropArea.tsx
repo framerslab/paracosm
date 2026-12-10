@@ -107,14 +107,16 @@ export function FileDropArea({ heading, lead, onPick, onOpen, message, note, chi
       </div>
       <p className={styles.lead}>{lead}</p>
       <div role="status" aria-live="polite" aria-atomic="true" className={styles.status}>
-        {dragging && 'Drop to open.'}
-        {!dragging && reading && `Reading ${status.filename}…`}
-        {!dragging && refused && <><span aria-hidden="true" className={styles.glyph}>⚠ </span>{status.reason}</>}
-        {!dragging && !status && message}
+        {reading && `Reading ${status.filename}…`}
+        {refused && <><span aria-hidden="true" className={styles.glyph}>⚠ </span>{status.reason}</>}
+        {!status && message}
       </div>
       {note && <p className={styles.note}>{note}</p>}
       {children}
-      {dragging && <p className={styles.dropNote} aria-hidden="true">Drop to open.</p>}
+      {/* The sentence stands at the centre, over the tab, so nothing under it moves. */}
+      <p className={styles.dropNote} role="status" aria-live="polite" data-shown={dragging || undefined}>
+        {dragging && 'Drop to open.'}
+      </p>
     </section>
   );
 }

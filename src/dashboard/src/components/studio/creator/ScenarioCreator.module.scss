@@ -85,56 +85,7 @@
 }
 
 .jsonPane {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
   min-inline-size: 0;
-}
-
-.problemsSlot {
-  order: -1;
-}
-
-.jsonPane {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-inline-size: 0;
-}
-
-.jsonLabel {
-  font: 600 var(--font-read) / 1.4 var(--sans);
-}
-
-.jsonField {
-  box-sizing: border-box;
-  inline-size: 100%;
-  block-size: clamp(240px, 52dvh, 880px);
-  padding: 12px;
-  border: 1px solid var(--edge-control);
-  border-radius: 6px;
-  background: var(--bg-input);
-  color: var(--text-1);
-  font: 400 var(--font-read) / 1.5 var(--mono);
-  tab-size: 2;
-  // A long line wraps inside the pane, which never scrolls sideways.
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  overflow-x: hidden;
-  overflow-y: auto;
-  resize: none;
-
-  &:focus-visible {
-    outline: 2px solid var(--amber);
-    outline-offset: 2px;
-  }
-}
-
-.jsonFoot {
-  margin: 0;
-  color: var(--creator-quiet);
-  font: 400 var(--font-read) / 1.4 var(--sans);
-  font-variant-numeric: tabular-nums;
 }
 
 .problemsSlot {
@@ -152,19 +103,27 @@
 
 .problemsHead {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 4px 12px;
+  gap: 12px;
   box-sizing: border-box;
   min-block-size: 48px;
   padding: 6px 12px;
 }
 
+.problemsHeadWords {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  min-inline-size: 0;
+}
+
 // Below 600 px the heading's row carries the key that opens and shuts the rows.
 .problemsFold {
   min-block-size: var(--frame-target-size);
+  flex: none;
   min-inline-size: 64px;
-  margin-inline-start: auto;
   padding: 6px 12px;
   border: 1px solid var(--edge-control);
   border-radius: 6px;

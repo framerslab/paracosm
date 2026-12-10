@@ -267,7 +267,7 @@ for (const width of [390, 1440]) {
           return data;
         });
         await box.dispatchEvent('dragover', { dataTransfer: transfer });
-        await expect(fileStatus(page)).toHaveText('Drop to open.');
+        await expect(box.getByText('Drop to open.', { exact: true })).toBeVisible();
         await expect(box).toHaveCSS('border-top-color', light ? 'rgb(107, 71, 0)' : 'rgb(232, 180, 74)');
         expect(await box.boundingBox()).toEqual(before);
         await transfer.dispose();

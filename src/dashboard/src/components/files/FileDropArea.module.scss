@@ -105,4 +105,8 @@
   font: 600 var(--font-read-body) / 1.4 var(--sans);
   transform: translate(-50%, -50%);
   pointer-events: none;
+
+  &:not([data-shown]) {
+    display: none;
+  }
 }
