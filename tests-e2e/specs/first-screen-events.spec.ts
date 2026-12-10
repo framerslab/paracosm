@@ -213,7 +213,8 @@ test('pair, help and frame count each changed selection once', async ({ browser 
     // At 1,440 px the row holds Studio's key: a press by keyboard counts as a press does.
     const row = page.getByRole('navigation', { name: 'Sections', exact: true });
     await row.getByRole('link', { name: 'Studio', exact: true }).press('Enter');
-    expected.push(tab('studio'));
+    // Studio opens on its Author tab, which counts the arrival by the way in.
+    expected.push(tab('studio'), event('studio_arrive', { from: 'tab' }));
     for (const section of ['viz', 'chat', 'library'] as const) {
       await openTab(page, section);
       expected.push(tab(section));
@@ -649,7 +650,7 @@ const BODY_LEADS = [
 const NAMED_EVENTS: readonly FirstScreenEventName[] = [
   'qs_view', 'qs_start', 'run_started', 'run_failed', 'qs_how_open',
   'qs_no_run_left_view', 'qs_no_run_left_action', 'qs_pair_switch', 'qs_prompt_open', 'tab_change',
-  'mk_tab', 'mk_start', 'github_open',
+  'mk_tab', 'mk_start', 'github_open', 'studio_arrive', 'studio_file_open', 'studio_create',
 ];
 /** WCAG 1.4.12's text spacing, as the W3C's bookmarklet sets it, on the Privacy page's text. */
 const PRIVACY_TEXT_SPACING = [
@@ -907,7 +908,7 @@ test('the Privacy page shows at once and reads whole under reduced motion', asyn
   }
 });
 
-test('the API guide names the thirteen dashboard events the count route takes', () => {
+test('the API guide names the sixteen dashboard events the count route takes', () => {
   const guide = readFileSync(new URL('../../docs/HTTP_API.md', import.meta.url), 'utf8');
   const start = guide.indexOf('## `POST /api/event`');
   expect(start, 'the guide has a section for the count route').toBeGreaterThan(-1);
@@ -921,6 +922,7 @@ test('the API guide names the thirteen dashboard events the count route takes', 
   expect(section, 'the 404 event accepts only the fixed page kinds').toContain('| `page_404` | A missing page is displayed while counting is enabled | `kind`: `page`, `docs` | No |');
   expect(section, 'the social keys event').toContain('| `lp_social_open` | One of Frame.dev\'s social keys in the landing page\'s foot takes a press | `network`: `x`, `linkedin`, `github`, `discord` | Yes |');
   expect(section, 'the GitHub key event').toContain('| `github_open` | The header\'s GitHub key takes a press in the dashboard | `from`: `header` | No |');
+  expect(section, 'the Studio arrival event').toContain('| `studio_arrive` | Studio\'s Author tab comes into view, by any way in | `from`: `tab`, `address`, `history`, `edit` | No |');
   expect(section, 'the page view body').toContain('{ "n": "pageview", "u": "/sim" }');
 });
 

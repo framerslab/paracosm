@@ -506,12 +506,17 @@ The body holds exactly `n`, `u` and `p`. `n` names an event in the table. `u` is
 | `lp_social_open` | One of Frame.dev's social keys in the landing page's foot takes a press | `network`: `x`, `linkedin`, `github`, `discord` | Yes |
 | `page_404` | A missing page is displayed while counting is enabled | `kind`: `page`, `docs` | No |
 | `github_open` | The header's GitHub key takes a press in the dashboard | `from`: `header` | No |
+| `studio_arrive` | Studio's Author tab comes into view, by any way in | `from`: `tab`, `address`, `history`, `edit` | No |
+| `studio_file_open` | A file is dropped or chosen on Studio's Author tab | `kind`: `scenario`, `run`, `bundle`, `refused` | No |
+| `studio_create` | A scenario opens in Studio's scenario creator | `from`: `blank`, `template`, `builtin`, `file`, `yours`, `watch`, `reports`, `run`, `settings` | No |
 
 The prompt event records one open. `left` is the first written card and `right` the second, including on the narrow switch. Closing, retrying and moving between parts send no additional event.
 
 `size` gives the number of leaders as a range: 2, 3 to 8, 9 to 24, 25 to 100, or 101 to 300.
 
 `mk_tab` records one choice of the other tab on the Run screen. A press of the tab already chosen, a tab the address opens, a tab the page restores and a press while a run starts send none. `mk_start` goes out with each `qs_start`, once a press: `tab` is the Run tab Start was pressed on, and `key` is who pays for the run, the host's keys (`host`), the visitor's own key (`own`) or the keys of the server the dashboard runs on (`server`).
+
+`studio_arrive` goes out once each time Studio's Author tab comes into view: `tab` for a press in the header's section row, `address` for a page loaded or reloaded on an address that names the tab, `history` for the browser's back or forward key onto one, and `edit` for a link that opens a scenario in the creator. A change inside the tab sends none. `studio_file_open` names the kind of file by what it holds, and `studio_create` the way a scenario reached the creator; neither carries a file's name, a title, an id or a typed word.
 
 `qs_view` and `qs_no_run_left_view` count the Simulation tab's first screen when it shows. A page opened on Digital twin sends them once Simulation is chosen, and a return to Simulation along the row sends no second one, nor does the first screen a failed compile brings back; leaving Run for another section and coming back counts a new view, `from_tab`.
 

@@ -110,8 +110,9 @@ export const ForgedToolSummarySchema = z.object({
  * generated hook sources.
  *
  * - 9: run and stream provenance (model roles and AI-written fields).
+ * - 10: `metadata.scenario.sourceDigest`, the digest of the scenario source the run played.
  */
-export const RUN_ARTIFACT_SCHEMA_VERSION = 9;
+export const RUN_ARTIFACT_SCHEMA_VERSION = 10;
 
 export const RunArtifactSchema = z.object({
   /** Required. Identifies the run + scenario + mode. */

@@ -220,6 +220,9 @@ const namedEvents = [
   ['mk_compile', { how: 'url', key: 'own' }],
   ['mk_compiled', { result: 'refused_limit' }],
   ['mk_start', { tab: 'simulation', key: 'own' }],
+  ['studio_arrive', { from: 'address' }],
+  ['studio_file_open', { kind: 'scenario' }],
+  ['studio_create', { from: 'file' }],
 ] as const;
 const pairEvent = { n: 'qs_pair_switch', u: '/sim', p: { to: '2' } };
 

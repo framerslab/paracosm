@@ -59,6 +59,11 @@ const EVENTS = Object.freeze({
   lp_social_open: rule(true, { network: ['x', 'linkedin', 'github', 'discord'] }),
   // The header's GitHub key, pressed in the dashboard.
   github_open: rule(false, { from: ['header'] }),
+  // Studio's Author tab: an arrival by any way in, a file dropped or chosen
+  // on it, and a scenario opened in the creator.
+  studio_arrive: rule(false, { from: ['tab', 'address', 'history', 'edit'] }),
+  studio_file_open: rule(false, { kind: ['scenario', 'run', 'bundle', 'refused'] }),
+  studio_create: rule(false, { from: ['blank', 'template', 'builtin', 'file', 'yours', 'watch', 'reports', 'run', 'settings'] }),
 });
 
 const RUN_EVENTS = [
