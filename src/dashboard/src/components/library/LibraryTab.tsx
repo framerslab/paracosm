@@ -99,7 +99,7 @@ const BESIDE_FROM = 1100;
  * own content width, as the split's container query reads it, never the
  * window's, which the dashboard's padding makes wider.
  */
-function useWide(ref: React.RefObject<HTMLElement>): boolean {
+function useWide(ref: React.RefObject<HTMLElement | null>): boolean {
   const [wide, setWide] = React.useState(() => typeof window !== 'undefined' && window.innerWidth >= BESIDE_FROM);
   React.useLayoutEffect(() => {
     const el = ref.current;
