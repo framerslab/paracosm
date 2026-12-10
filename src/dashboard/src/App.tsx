@@ -53,6 +53,7 @@ import { useToolRegistry, ToolRegistryContext } from './hooks/useToolRegistry';
 import { ForgeViewProvider } from './components/forge/ForgeViewProvider';
 import { runActionsAnchor, TopBar } from './components/layout/TopBar';
 import { ServerFactsProvider } from './components/quickstart/first-screen/useServerFacts';
+import { editScenarioHref } from './components/studio/editScenario';
 import { TAB_NAMES } from './components/layout/frameWords';
 import { lazyTab } from './components/layout/lazyTab';
 import { ProviderErrorBanner } from './components/layout/ProviderErrorBanner';
@@ -1452,6 +1453,13 @@ function AppContent() {
             onRunActionsOpen={handleRunActionsOpen}
             onWatchStop={canStop && action !== 'stop' && phoneHead && sse.runFacts?.payer !== 'own' ? askStop : undefined}
             onRunDetails={showRunHead && sse.runKey ? () => openRunHeadPanel('details') : undefined}
+            onEditScenario={(activeTab === 'sim' || activeTab === 'reports') && sse.runFacts?.scenarioId
+              ? () => window.location.assign(editScenarioHref({
+                id: sse.runFacts!.scenarioId!,
+                from: activeTab === 'reports' ? 'reports' : 'watch',
+                played: sse.runFacts!.sourceDigest ?? null,
+              }))
+              : undefined}
             onHowItWorks={toggleHowItWorks}
             howItWorksOpen={howItWorksOpen}
             howItWorksKeyRef={howItWorksKeyRef}

@@ -251,6 +251,10 @@ Lines added while building, where the code asked for something the spec did not 
 - **Build step 13, a saved run.** A run file the run schema reads (`parseStudioInput.ts`) opens in Studio's viewer with Promote and Compare, as on master, so its kind line says "Opening it in Studio…"; a file of recorded frames opens on Watch and says "Opening it on Watch…". The loaded bar names it "Saved run" and its key reads "Open another file".
 - **Build step 13, a file that is none of the three.** The sentence names what it lacks of each kind (an id, events, runs) and the first three keys it holds, so a file that holds `labels` alone says so.
 
+- **Build step 14, two pull requests.** Edit this scenario from Watch, Reports and Run, with its arrival line, ships first. Settings' editor becomes one link in a second pull request, since it carries the administrator's Save to Disk and the compile's Ground it fields, which move into the creator's More with their tests.
+- **Build step 14, the version a live run played.** The digest a run records was written to its file alone, so a page watching a live run could not read it. The run's first frame (`active_scenario`) now carries `sourceDigest`, recorded before the frame is sent, and Edit this scenario hands it to the creator in its address (`played=`, or `none` for a run that records none).
+- **Build step 14, whose scenario it is.** The source route answers a Studio preparation as `studio` to any visitor who names it, so the creator asks `GET /scenarios/mine` (or this browser's copy) whether the scenario is the visitor's own before it opens it as itself; any other opens as the visitor's copy.
+
 ## What the review of this round changed
 
 The automated reviews on pull request #523 raised 15 findings against this round's first push and 14 threads against the fold of those (rows 16 to 29). Each was checked against the code at master 3b3ea61, the base of this branch, whose own commits touch this folder alone, or against `FEATURES.md`. All 29 hold, one of them in part. Each row gives the finding, the line that decides it and what changed in this folder.

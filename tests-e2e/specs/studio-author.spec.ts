@@ -1101,6 +1101,24 @@ for (const width of [390, 1440]) {
         await expect(page.getByRole('button', { name: 'Open another file', exact: true })).toBeVisible();
       });
 
+      test('Edit this scenario opens a built-in as the visitor\'s copy and says so; a second press offers the copy this browser keeps', async ({ page }) => {
+        await page.goto('/sim?tab=studio&edit=mars-genesis&from=watch&played=none');
+        await expect(creator(page).getByRole('heading', { name: 'Mars Genesis copy', level: 2, exact: true })).toBeVisible();
+        await expect(page.getByTestId('kind-line')).toContainText(
+          "Mars Genesis is built in. This is your copy, under the id mars-genesis-copy. This run's file does not say which version of Mars Genesis it played. This is the version the server holds now.",
+        );
+        await expect(page).not.toHaveURL(/[?&]edit=/);
+        await page.goto('/sim?tab=studio&edit=mars-genesis&from=run');
+        await expect(page.getByTestId('kind-line')).toContainText(/^You have a copy of Mars Genesis from /);
+        await page.getByTestId('kind-line').getByRole('button', { name: 'Open it', exact: true }).click();
+        await expect(creator(page).getByRole('heading', { name: 'Mars Genesis copy', level: 2, exact: true })).toBeVisible();
+        await showJson(page);
+        expect(JSON.parse(await jsonField(page).inputValue()).id).toBe('mars-genesis-copy');
+        // A scenario the server holds no more, that this browser never kept.
+        await page.goto('/sim?tab=studio&edit=harbour-evacuation-gone&from=reports&played=none');
+        await expect(page.getByText('This run played harbour-evacuation-gone, which this server holds no more and this browser never kept. Drop its file, or start from a built-in.', { exact: true })).toBeVisible();
+      });
+
       test('a saved scenario opens again from its address and from Your scenarios, and Delete asks first', async ({ page }) => {
         await page.goto(STUDIO_RUN_SERVER + studio);
         // With nothing saved, one outlined row stands where a saved scenario will.

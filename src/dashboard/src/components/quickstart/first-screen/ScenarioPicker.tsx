@@ -69,6 +69,7 @@ import {
   scenarioKeySpoken,
   trying as TRYING,
 } from './words';
+import { editScenarioHref } from '../../studio/editScenario';
 import styles from './ScenarioPicker.module.scss';
 
 /** The bundled scenarios that lead the list, in this order: the space and ocean ones. */
@@ -263,8 +264,10 @@ export function ScenarioPickerShape({ headingClassName, shapeClassName, words, s
 }
 
 /** Full scenario text in the same place as its preview. */
-function ScenarioReader({ id, name, prompt, fictionNote, onDetails, onClose }: {
+function ScenarioReader({ id, scenarioId, name, prompt, fictionNote, onDetails, onClose }: {
   id: string;
+  /** The scenario's own id, for Edit this scenario. */
+  scenarioId: string;
   name: string;
   prompt: ScenarioPrompt;
   fictionNote?: string;
@@ -283,6 +286,7 @@ function ScenarioReader({ id, name, prompt, fictionNote, onDetails, onClose }: {
       <div className={styles.readerHead}>
         <h2 id={`${id}-title`} ref={title} tabIndex={-1} className={styles.readerTitle} data-text="heading">{name}</h2>
         {onDetails && <button type="button" className={styles.readerKey} onClick={onDetails}>{DETAILS}</button>}
+        <a className={styles.readerKey} href={editScenarioHref({ id: scenarioId, from: 'run' })}>Edit this scenario</a>
       </div>
       <p className={styles.readerSource} data-testid="scenario-reader-source">
         {prompt.from === 'brief' ? FROM_COMPILED_BRIEF : FROM_SCENARIO_FILE}
@@ -668,6 +672,7 @@ export function ScenarioPicker({ headingClassName, locked = false, onWrite, onLo
       {reading && prompt && (
         <ScenarioReader
           id={`${id}-reader`}
+          scenarioId={scenario.id}
           name={name}
           prompt={prompt}
           fictionNote={fictionNote}

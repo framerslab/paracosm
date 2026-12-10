@@ -31,6 +31,8 @@ interface TopBarProps {
   onRunActionsOpen?: () => void;
   onWatchStop?: () => void;
   onRunDetails?: () => void;
+  /** Opens the run's scenario in Studio's creator; absent for a run whose record names no scenario. */
+  onEditScenario?: () => void;
   /**
    * Opens and closes the How it works card, anchored to More.
    */
@@ -64,7 +66,7 @@ export function runActionsAnchor(): HTMLElement | null {
  */
 export function TopBar({
   activeTab, onTabChange, scenario, hasEvents, onSave, onClear, onWipeServer, onRunActionsOpen,
-  onWatchStop, onRunDetails, onHowItWorks, howItWorksOpen = false, howItWorksKeyRef, onCopy, onShareViz, runExists,
+  onWatchStop, onRunDetails, onEditScenario, onHowItWorks, howItWorksOpen = false, howItWorksKeyRef, onCopy, onShareViz, runExists,
 }: TopBarProps) {
   const { setTheme } = useTheme();
   const host = useRef<HTMLDivElement>(null);
@@ -218,6 +220,12 @@ export function TopBar({
             <button role="menuitem" type="button" className={styles.overflowItem}
               onClick={() => { setOverflowOpen(false); onRunDetails(); }}>
               Run details
+            </button>
+          )}
+          {onEditScenario && (
+            <button role="menuitem" type="button" className={styles.overflowItem}
+              onClick={() => { setOverflowOpen(false); onEditScenario(); }}>
+              Edit this scenario
             </button>
           )}
           {hasEvents && onSave && (

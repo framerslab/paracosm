@@ -32,6 +32,12 @@ by the service, `own` for a visitor-key run and `server` for a server-paid
 run. A missing value means the payer is unknown. Reconnecting reads the
 same run facts.
 
+The frame also carries `sourceDigest`, the digest of the scenario source the
+run plays (`sha256:` and 64 hexadecimal characters, as `GET /scenario/source`
+answers it and the run's file records as `metadata.scenario.sourceDigest`),
+when the server recorded one. Studio's Edit this scenario compares it with
+the digest the source route answers now.
+
 For an accepted pair, `active_scenario.startingColony` can carry the shared
 turn-zero roster. It contains `scenarioId`, `seed`, `turn: 0`, `time`, `agents`,
 the initial population, morale and world metrics, `births`, `deaths`,

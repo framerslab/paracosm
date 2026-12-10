@@ -23,6 +23,8 @@ export interface RunFacts {
   estimate?: number;
   /** The run's scenario, as its first frame names it. */
   scenarioId?: string;
+  /** The digest of the scenario's source the run played, as its first frame names it; absent for a run that records none. */
+  sourceDigest?: string;
   /** The run's scenario's fiction line, as its first frame carries it. */
   fictionNote?: string;
   /** The accepted pair roster, when this run recorded a starting colony. */
@@ -75,6 +77,7 @@ function readRunFacts(data: Record<string, unknown> | null): RunFacts {
     startedAt: typeof data?.startedAt === 'number' && Number.isFinite(new Date(data.startedAt).getTime()) ? data.startedAt : undefined,
     estimate: payer === 'own' && leaders ? estimateQuickstartCostUSD(leaders) : undefined,
     scenarioId: typeof data?.id === 'string' ? data.id : undefined,
+    sourceDigest: typeof data?.sourceDigest === 'string' && /^sha256:[0-9a-f]{64}$/.test(data.sourceDigest) ? data.sourceDigest : undefined,
     startingColony: readStartingColony(data?.startingColony, data?.id),
     headerMetrics: readHeaderMetrics(data?.headerMetrics),
     fictionNote: typeof data?.fictionNote === 'string' && data.fictionNote.trim() ? data.fictionNote.trim() : undefined,
