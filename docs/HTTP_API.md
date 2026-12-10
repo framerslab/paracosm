@@ -509,12 +509,18 @@ The body holds exactly `n`, `u` and `p`. `n` names an event in the table. `u` is
 | `studio_arrive` | Studio's Author tab comes into view, by any way in | `from`: `tab`, `address`, `history`, `edit` | No |
 | `studio_file_open` | A file is dropped or chosen on Studio's Author tab | `kind`: `scenario`, `run`, `bundle`, `refused` | No |
 | `studio_create` | A scenario opens in Studio's scenario creator | `from`: `blank`, `template`, `builtin`, `file`, `yours`, `watch`, `reports`, `run`, `settings` | No |
+| `studio_view` | A visitor chooses another view of the scenario creator | `to`: `form`, `both`, `json`, `preview` | No |
+| `studio_save` | Save takes a press in the scenario creator | `result`: `saved`, `refused_size`, `refused_limit`, `offline`, `failed` | No |
+| `studio_run` | Run takes a press in the scenario creator | `result`: `opened`, `prepared`, `refused_limit`, `failed`. `key`: `host`, `own`, `server` | No |
+| `studio_run_started` | The Run tab accepts a run of the scenario Studio handed to it | `key`: `host`, `own`, `server` | No |
 
 The prompt event records one open. `left` is the first written card and `right` the second, including on the narrow switch. Closing, retrying and moving between parts send no additional event.
 
 `size` gives the number of leaders as a range: 2, 3 to 8, 9 to 24, 25 to 100, or 101 to 300.
 
 `mk_tab` records one choice of the other tab on the Run screen. A press of the tab already chosen, a tab the address opens, a tab the page restores and a press while a run starts send none. `mk_start` goes out with each `qs_start`, once a press: `tab` is the Run tab Start was pressed on, and `key` is who pays for the run, the host's keys (`host`), the visitor's own key (`own`) or the keys of the server the dashboard runs on (`server`).
+
+`studio_run` with `prepared` means the scenario was prepared on this press and the Run tab opened, and `opened` that an earlier preparation was still the version in hand. `studio_run_started` goes out once when Run accepts a run of the scenario the creator handed over, matched by an id this browser tab keeps and never sends; a run of another scenario sends none.
 
 `studio_arrive` goes out once each time Studio's Author tab comes into view: `tab` for a press in the header's section row, `address` for a page loaded or reloaded on an address that names the tab, `history` for the browser's back or forward key onto one, and `edit` for a link that opens a scenario in the creator. A change inside the tab sends none. `studio_file_open` names the kind of file by what it holds, and `studio_create` the way a scenario reached the creator; neither carries a file's name, a title, an id or a typed word.
 

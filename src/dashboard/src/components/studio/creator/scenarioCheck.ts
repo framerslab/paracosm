@@ -25,6 +25,8 @@ export const MAX_PROBLEM_ROWS = 50;
 export interface ScenarioProblem {
   /** The field's place in the file, dot-joined; `''` for the syntax and the size. */
   path: string;
+  /** The same place as keys and indexes; empty for the syntax and the size. */
+  segments: ReadonlyArray<string | number>;
   /** The field's name in the form's words: "Turns". */
   field: string;
   /** The rule it broke in words: "at most 100". */
@@ -148,7 +150,7 @@ export function checkScenarioText(text: string): ScenarioCheck {
     return {
       syntax: { line: read.line, column: read.column },
       bytes,
-      problems: [{ path: '', field: 'Syntax', rule: read.message, line: read.line, sentence, quote: lineOf(text, read.line), kind: 'syntax' }],
+      problems: [{ path: '', segments: [], field: 'Syntax', rule: read.message, line: read.line, sentence, quote: lineOf(text, read.line), kind: 'syntax' }],
     };
   }
 
@@ -156,6 +158,7 @@ export function checkScenarioText(text: string): ScenarioCheck {
   if (bytes > SCENARIO_MAX_BYTES) {
     problems.push({
       path: '',
+      segments: [],
       field: 'Size',
       rule: 'too large to save',
       line: 1,
@@ -177,6 +180,7 @@ export function checkScenarioText(text: string): ScenarioCheck {
       : undefined;
     return {
       path: found.path,
+      segments: found.segments,
       field,
       rule,
       line: place.line,
@@ -197,4 +201,10 @@ export function checkScenarioText(text: string): ScenarioCheck {
 export function problemCount(count: number): string {
   if (count === 0) return 'No problems';
   return count === 1 ? '1 problem' : `${count} problems`;
+}
+
+/** A rule as the line under a form's field says it: "At most 100." */
+export function fieldSentence(rule: string): string {
+  const sentence = rule.charAt(0).toUpperCase() + rule.slice(1);
+  return /[.!?]$/.test(sentence) ? sentence : `${sentence}.`;
 }

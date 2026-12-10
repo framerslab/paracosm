@@ -1,29 +1,51 @@
 /**
- * Studio's scenario creator: a scenario file open for editing, checked
- * against Paracosm's scenario schema as the person types.
+ * Studio's scenario creator: a scenario file open for editing as a form
+ * and as JSON, the two tied field to line, checked against Paracosm's
+ * scenario schema as the person types.
  *
- * This is the creator's first part (FEATURES.md, features 5 and 6 of the
- * round in docs/design/studio-redesign-2026-12-06): the JSON pane and the
- * problems list under it. The check runs in the page 300 ms after the last
- * change, with the schema the server checks a save and a compile with, and
- * lists each problem by its field, its line and that line quoted. A press
- * on a problem puts the caret on its line.
+ * The parts are the round's own (docs/design/studio-redesign-2026-12-06,
+ * FEATURES.md): the head row with the view switch (feature 11), the form
+ * (feature 3), the JSON pane (feature 5) and the problems list (feature
+ * 6). The check runs in the page 300 ms after the last change, with the
+ * schema the server checks a save and a compile with.
  *
  * @module paracosm/dashboard/studio/creator/ScenarioCreator
  */
 import * as React from 'react';
 import styles from './ScenarioCreator.module.scss';
 import { useMediaQuery } from '../../viz/grid/useMediaQuery.js';
+import { sendEvent } from '../../../analytics/send.js';
+import { ConfirmDialog } from './ConfirmDialog.js';
+import { KeysLines, KeysRow } from './CreatorKeys.js';
+import { keepScenario, dropKept, whenWords, type KeepResult, type KeptScenario } from './creatorStore.js';
+import { setJsonValue } from './jsonEdit.js';
+import { deleteMine } from './scenarioServer.js';
+import { useSaveAndRun } from './useSaveAndRun.js';
 import { JsonPane, type JsonPaneHandle } from './JsonPane.js';
 import { ProblemsList } from './ProblemsList.js';
+import { ScenarioForm, sectionOf } from './ScenarioForm.js';
+import { pathKey, pathOfOffset, placeOfOffset, readJson, type JsonPath, type ReadJson } from './jsonLines.js';
 import { checkScenarioText, problemCount, type ScenarioCheck, type ScenarioProblem } from './scenarioCheck.js';
 import { scenarioTitleOf } from './scenarioShape.js';
+import { CREATOR_VIEWS, REST_VIEW, hrefWithScenario, hrefWithView, keptView, keepView, viewFromHref, type CreatorView, type WidthClass } from './creatorView.js';
 
 /** How long after the last change the check runs. */
 export const CHECK_DELAY_MS = 300;
 
 /** Below this width the problems list folds under its heading and stands first while a problem stands. */
 const PHONE_QUERY = '(max-width: 599.98px)';
+/** From this width the form and the JSON stand side by side. */
+const WIDE_QUERY = '(min-width: 1100px)';
+
+/** Changes closer together than this are one step of the history: a word typed, not each of its letters. */
+const HISTORY_BURST_MS = 600;
+/** The most steps the history keeps. */
+const HISTORY_STEPS = 200;
+
+/** The split between the two panes: the form's share of the width, in per cent. */
+const SPLIT = { min: 35, max: 65, rest: 50, step: 5 } as const;
+
+const VIEW_WORDS: Record<CreatorView, string> = { form: 'Form', both: 'Both', json: 'JSON' };
 
 export interface ScenarioCreatorProps {
   /** The scenario file's text as it was opened. */
@@ -32,18 +54,73 @@ export interface ScenarioCreatorProps {
   filename: string;
   /** Leaves the creator for the tab's start. */
   onClose: () => void;
+  /** What this browser kept of the scenario, when it opens from the browser's copy. */
+  kept?: KeptScenario | null;
+  /** Opens a copy of the scenario in hand under an id of its own. */
+  onDuplicate: (text: string) => void;
 }
 
 /** The scenario creator, open on one scenario file. */
-export function ScenarioCreator({ initialText, filename, onClose }: ScenarioCreatorProps): JSX.Element {
-  const [text, setText] = React.useState(initialText);
+export function ScenarioCreator({ initialText, filename, onClose, kept = null, onDuplicate }: ScenarioCreatorProps): JSX.Element {
+  const [text, setTextState] = React.useState(initialText);
   const [check, setCheck] = React.useState<ScenarioCheck>(() => checkScenarioText(initialText));
   const [inHand, setInHand] = React.useState<ScenarioProblem | null>(null);
+  const [tiedPath, setTiedPath] = React.useState<JsonPath | null>(null);
+  const [caretOffset, setCaretOffset] = React.useState<number | null>(null);
+  const [split, setSplit] = React.useState<number>(SPLIT.rest);
   const pane = React.useRef<JsonPaneHandle>(null);
   const head = React.useRef<HTMLElement>(null);
+  const panes = React.useRef<HTMLDivElement>(null);
   const problemsAnchor = React.useRef<HTMLDivElement>(null);
   const phone = useMediaQuery(PHONE_QUERY);
+  const wide = useMediaQuery(WIDE_QUERY);
+  const widthClass: WidthClass = wide ? 'wide' : phone ? 'phone' : 'mid';
   const checkedText = React.useRef(initialText);
+
+  // One history for both panes: an undo takes back the last change wherever
+  // it was made, in the form or in the JSON. The browser's own history of
+  // the text field knows nothing of a change the form made, so the creator
+  // keeps the steps itself and answers the system's undo and redo keys.
+  const history = React.useRef({ steps: [initialText], at: 0, pushedAt: 0 });
+  /** When the scenario was last changed here. */
+  const editedAt = React.useRef(kept?.editedAt ?? Date.now());
+  const setText = React.useCallback((next: string) => {
+    const kept = history.current;
+    if (next === kept.steps[kept.at]) return;
+    const now = performance.now();
+    kept.steps.length = kept.at + 1;
+    if (kept.at > 0 && now - kept.pushedAt < HISTORY_BURST_MS) {
+      kept.steps[kept.at] = next;
+    } else {
+      kept.steps.push(next);
+      if (kept.steps.length > HISTORY_STEPS) kept.steps.shift();
+      kept.at = kept.steps.length - 1;
+    }
+    kept.pushedAt = now;
+    editedAt.current = Date.now();
+    setTextState(next);
+  }, []);
+  const step = (by: -1 | 1) => {
+    const kept = history.current;
+    const to = kept.at + by;
+    if (to < 0 || to >= kept.steps.length) return;
+    const [from, next] = [kept.steps[kept.at], kept.steps[to]];
+    kept.at = to;
+    kept.pushedAt = 0;
+    editedAt.current = Date.now();
+    setTextState(next);
+    // The caret goes to where the two versions first differ.
+    let at = 0;
+    while (at < from.length && at < next.length && from[at] === next[at]) at += 1;
+    pane.current?.caretTo(at);
+  };
+
+  // The text as read now, for the form: a field shows what was typed at once.
+  const read = React.useMemo(() => readJson(text), [text]);
+  const lastRead = React.useRef<ReadJson | null>(null);
+  if (read.ok) lastRead.current = read;
+  const root = lastRead.current?.value;
+  const syntaxLine = read.ok ? null : read.line;
 
   // The check follows the text by 300 ms, so it never runs on each key.
   React.useEffect(() => {
@@ -61,19 +138,196 @@ export function ScenarioCreator({ initialText, filename, onClose }: ScenarioCrea
     head.current?.focus({ preventScroll: true });
   }, []);
 
-  const goTo = React.useCallback((problem: ScenarioProblem) => {
-    setInHand(problem);
-    pane.current?.goToLine(problem.line);
+  // --- The view: Form, Both or JSON, kept in this browser a width class and in the address. ---
+  const views = CREATOR_VIEWS[widthClass];
+  const rest = REST_VIEW[widthClass];
+  // The address names the view while a scenario is open, and none for the
+  // width's view at rest; a scenario opens in the view this browser last
+  // chose at this width, which the address then names too.
+  const [chosen, setChosen] = React.useState<CreatorView | null>(() => viewFromHref(window.location.href) ?? keptView(widthClass));
+  const view: CreatorView = chosen && views.includes(chosen) ? chosen : rest;
+  React.useEffect(() => {
+    const named = view === rest ? null : view;
+    if (viewFromHref(window.location.href) !== named) {
+      window.history.replaceState(window.history.state, '', hrefWithView(window.location.href, named));
+    }
+    const sync = () => setChosen(viewFromHref(window.location.href));
+    window.addEventListener('popstate', sync);
+    return () => window.removeEventListener('popstate', sync);
+    // The address is brought in step once, when the creator opens.
   }, []);
+  const chooseView = (next: CreatorView) => {
+    if (next === view) return;
+    keepView(widthClass, next);
+    setChosen(next);
+    window.history.pushState(window.history.state, '', hrefWithView(window.location.href, next === rest ? null : next));
+    sendEvent('studio_view', { to: next });
+  };
+  // Leaving the creator leaves no view in the address.
+  React.useEffect(() => () => {
+    const cleaned = hrefWithView(window.location.href, null);
+    if (cleaned !== window.location.href) window.history.replaceState(window.history.state, '', cleaned);
+  }, []);
+  const showsForm = view !== 'json';
+  const showsJson = view !== 'form';
+
+  const goToLine = React.useCallback((line: number) => {
+    pane.current?.goToLine(line);
+  }, []);
+  /** The JSON is brought forward first where the view in hand does not show it. */
+  const withJson = (then: () => void) => {
+    if (showsJson) {
+      then();
+      return;
+    }
+    chooseView('json');
+    window.requestAnimationFrame(() => window.requestAnimationFrame(then));
+  };
+  const goTo = (problem: ScenarioProblem) => {
+    setInHand(problem);
+    withJson(() => goToLine(problem.line));
+  };
+
+  // --- The tie, form to JSON: the field in hand bands its lines. ---
+  const tied = React.useMemo(() => {
+    if (!tiedPath || !read.ok) return null;
+    const place = read.places.get(pathKey(tiedPath));
+    return place ? { from: place.line, to: place.endLine } : null;
+  }, [tiedPath, read]);
+  // Only a change of the field in hand moves the JSON; typing in the field does not.
+  const tiedLine = React.useRef<number | null>(null);
+  tiedLine.current = tied?.from ?? null;
+  React.useEffect(() => {
+    if (tiedLine.current !== null) pane.current?.showLine(tiedLine.current);
+  }, [tiedPath]);
+
+  // --- The tie, JSON to form: the caret's part marks its field. ---
+  const caret = React.useMemo(() => {
+    if (caretOffset === null || !read.ok) return null;
+    const path = pathOfOffset(read, caretOffset);
+    return { key: pathKey(path), path, line: placeOfOffset(text, caretOffset).line };
+  }, [caretOffset, read, text]);
 
   const count = check.problems.length;
-  const title = scenarioTitleOf(check.value, filename);
+  const title = scenarioTitleOf(root, filename);
+  const scenarioId = typeof (root as { id?: unknown } | undefined)?.id === 'string' ? (root as { id: string }).id : '';
+
+  // --- Save and Run ---
+  const [serverHolds, setServerHolds] = React.useState<{ saved?: { text: string; at: number }; preparedDigest?: string }>(
+    () => ({ saved: kept?.saved, preparedDigest: kept?.preparedDigest }),
+  );
+  const saveRun = useSaveAndRun({
+    text,
+    scenario: read.ok ? read.value : undefined,
+    id: scenarioId,
+    title,
+    problems: count,
+    initial: kept,
+    setId: next => setText(setJsonValue(text, ['id'], next) ?? text),
+    onKept: setServerHolds,
+  });
+
+  // --- The browser's copy: the scenario as typed, kept under its id after each check. ---
+  const keptAs = React.useRef<string | undefined>(kept?.id);
+  const deleted = React.useRef(false);
+  const [room, setRoom] = React.useState<KeepResult>('kept');
+  React.useEffect(() => {
+    if (deleted.current) return;
+    const id = scenarioId || 'untitled';
+    setRoom(keepScenario({ id, title, text: checkedText.current, editedAt: editedAt.current, problems: count, ...serverHolds }, keptAs.current));
+    keptAs.current = id;
+    // The check is what settles a version worth keeping.
+  }, [check, serverHolds]);
+
+  // The address names the scenario in hand, so a reload and the back key open it again.
+  React.useEffect(() => {
+    const named = hrefWithScenario(window.location.href, scenarioId || null);
+    if (named !== window.location.href) window.history.replaceState(window.history.state, '', named);
+  }, [scenarioId]);
+  React.useEffect(() => () => {
+    const cleaned = hrefWithScenario(window.location.href, null);
+    if (cleaned !== window.location.href) window.history.replaceState(window.history.state, '', cleaned);
+  }, []);
+
+  // The status line: one of the screen's sentences on where the latest version is kept.
+  const [, tick] = React.useState(0);
+  React.useEffect(() => {
+    const timer = window.setInterval(() => tick(n => n + 1), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const savedNow = saveRun.saved !== null && saveRun.saved.text === text;
+  const keptWords = room === 'kept' ? 'kept in this browser' : room === 'no_room' ? 'this browser has no room left to keep drafts' : 'this browser keeps no drafts';
+  const statusWords = saveRun.saving ? 'Saving…'
+    : savedNow ? `Saved ${whenWords(saveRun.saved!.at)}`
+      : saveRun.saved ? `Unsaved changes · ${keptWords}`
+        : `Draft · ${keptWords}`;
+
+  // --- More: Duplicate, Discard changes, Delete; the last two ask first. ---
+  const [asking, setAsking] = React.useState<'discard' | 'delete' | null>(null);
+  const [deleteNote, setDeleteNote] = React.useState<string | null>(null);
+  const more = [
+    { label: 'Duplicate', inactive: read.ok ? undefined : 'Fix the syntax problem first.', onChoose: () => onDuplicate(text) },
+    {
+      label: 'Discard changes',
+      inactive: !saveRun.saved ? 'Nothing is saved yet.' : savedNow ? 'No changes since your last save.' : undefined,
+      onChoose: () => setAsking('discard'),
+    },
+    {
+      label: 'Delete',
+      inactive: saveRun.preparing ? 'Run is preparing this scenario.' : !saveRun.online ? 'You are offline. Delete comes back with the connection.' : undefined,
+      onChoose: () => setAsking('delete'),
+    },
+  ];
+  const confirmDelete = async () => {
+    setAsking(null);
+    const id = scenarioId || 'untitled';
+    const outcome = saveRun.saved || serverHolds.preparedDigest ? await deleteMine(id) : 'deleted';
+    if (outcome === 'deleted') {
+      // The browser's copy goes before the creator leaves, and leaving keeps none.
+      deleted.current = true;
+      dropKept(id);
+      onClose();
+      return;
+    }
+    setDeleteNote(outcome === 'in_use'
+      ? `${title} is being prepared or a run is playing it. Delete it once that ends.`
+      : `The server did not answer, so it may not have deleted ${title}. It is kept in this browser. Try again.`);
+  };
+  const lineId = React.useId();
+  // A view that holds a problem carries its count: the form's own fields, and for the JSON every other part.
+  const inForm = check.problems.filter(problem => problem.kind === 'field' && sectionOf(problem.segments) !== null).length;
+  const countOf = (which: CreatorView) => (which === 'form' ? inForm : which === 'json' ? count - inForm : 0);
+
+  const moveSplit = (next: number) => setSplit(Math.max(SPLIT.min, Math.min(SPLIT.max, Math.round(next))));
+  const dragSplit = (event: React.PointerEvent<HTMLDivElement>) => {
+    const box = panes.current?.getBoundingClientRect();
+    if (!box || box.width === 0) return;
+    moveSplit(((event.clientX - box.left) / box.width) * 100);
+  };
+
+  const problemsList = (
+    <div id="scenario-problems" ref={problemsAnchor} className={styles.problemsSlot}>
+      <ProblemsList problems={check.problems} inHand={inHand} onGo={goTo} folds={phone} />
+    </div>
+  );
 
   return (
-    <div className={styles.creator} data-problems={count}>
+    <div
+      className={styles.creator}
+      data-problems={count}
+      data-view={view}
+      onKeyDown={(event) => {
+        if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+        const key = event.key.toLowerCase();
+        const redo = (key === 'z' && event.shiftKey) || (key === 'y' && !event.shiftKey);
+        if (key !== 'z' && !redo) return;
+        event.preventDefault();
+        step(redo ? 1 : -1);
+      }}
+    >
       <section className={styles.head} aria-label="Scenario in the creator" tabIndex={-1} ref={head}>
-        <button type="button" className={styles.back} onClick={onClose}>
-          <span aria-hidden="true">← </span>All scenarios
+        <button type="button" className={styles.back} onClick={onClose} aria-label="All scenarios">
+          <span aria-hidden="true">←</span><span className={styles.backWords}> All scenarios</span>
         </button>
         <div className={styles.titleBlock}>
           <h2 className={styles.title} translate="no">{title}</h2>
@@ -91,19 +345,134 @@ export function ScenarioCreator({ initialText, filename, onClose }: ScenarioCrea
               >
                 <span aria-hidden="true">⚠ </span>{problemCount(count)}
               </a>
-            ) : problemCount(0)}
+            ) : statusWords}
           </p>
         </div>
-      </section>
-
-      <div className={styles.work} data-problems-first={(phone && count > 0) || undefined}>
-        <div className={styles.jsonPane}>
-          <JsonPane ref={pane} text={text} onChange={setText} check={check} phone={phone} />
+        <div role="tablist" aria-label="View" className={styles.views}>
+          {views.map((which, index) => {
+            const held = countOf(which);
+            return (
+              <button
+                key={which}
+                type="button"
+                role="tab"
+                id={`creator-view-${which}`}
+                aria-selected={which === view}
+                aria-controls="creator-panes"
+                aria-label={held > 0 ? `${VIEW_WORDS[which]}, ${problemCount(held).toLowerCase()}` : VIEW_WORDS[which]}
+                tabIndex={which === view ? 0 : -1}
+                className={styles.viewKey}
+                onClick={() => chooseView(which)}
+                onKeyDown={(event) => {
+                  const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+                  if (!step) return;
+                  event.preventDefault();
+                  const next = views[(index + step + views.length) % views.length];
+                  chooseView(next);
+                  window.requestAnimationFrame(() => document.getElementById(`creator-view-${next}`)?.focus());
+                }}
+              >
+                {VIEW_WORDS[which]}{held > 0 && ` · ${held}`}
+              </button>
+            );
+          })}
         </div>
-        <div id="scenario-problems" ref={problemsAnchor} className={styles.problemsSlot}>
-          <ProblemsList problems={check.problems} inHand={inHand} onGo={goTo} folds={phone} />
+        {!phone && <KeysRow state={saveRun} problems={count} broken={!read.ok} phone={false} more={more} lineId={lineId} />}
+      </section>
+      <KeysLines state={saveRun} title={title} problems={count} broken={!read.ok} lineId={lineId} />
+      {deleteNote && (
+        <p className={styles.deleteNote} role="status">
+          <span aria-hidden="true">⚠ </span>{deleteNote}
+        </p>
+      )}
+
+      <div
+        id="creator-panes"
+        ref={panes}
+        role="tabpanel"
+        aria-labelledby={`creator-view-${view}`}
+        className={styles.work}
+        data-problems-first={(phone && count > 0) || undefined}
+        style={view === 'both' ? ({ '--split': `${split}%` } as React.CSSProperties) : undefined}
+      >
+        {/* Both panes stay in the page, so a change of view keeps each one's place: its open sections, its caret and its scroll. */}
+        <div className={styles.formPane} data-testid="form-pane" hidden={!showsForm}>
+          {view === 'form' && problemsList}
+          <ScenarioForm
+            text={text}
+            root={root}
+            check={check}
+            syntaxLine={syntaxLine}
+            onEdit={setText}
+            onTie={setTiedPath}
+            caret={caret}
+            onGoTo={target => withJson(() => {
+              if ('line' in target) {
+                goToLine(target.line);
+                return;
+              }
+              const place = lastRead.current?.places.get(pathKey(target.path));
+              if (place) goToLine(place.line);
+            })}
+            phone={phone}
+          />
+        </div>
+        {view === 'both' && (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="The split between the form and the JSON"
+            aria-valuemin={SPLIT.min}
+            aria-valuemax={SPLIT.max}
+            aria-valuenow={split}
+            tabIndex={0}
+            className={styles.edge}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowLeft') moveSplit(split - SPLIT.step);
+              else if (event.key === 'ArrowRight') moveSplit(split + SPLIT.step);
+              else if (event.key === 'Home') moveSplit(SPLIT.min);
+              else if (event.key === 'End') moveSplit(SPLIT.max);
+              else return;
+              event.preventDefault();
+            }}
+            onDoubleClick={() => setSplit(SPLIT.rest)}
+            onPointerDown={(event) => {
+              event.currentTarget.setPointerCapture(event.pointerId);
+              dragSplit(event);
+            }}
+            onPointerMove={(event) => {
+              if (event.currentTarget.hasPointerCapture(event.pointerId)) dragSplit(event);
+            }}
+          />
+        )}
+        <div className={styles.jsonPane} hidden={!showsJson}>
+          {showsJson && phone && count > 0 && problemsList}
+          <JsonPane ref={pane} text={text} onChange={setText} check={check} phone={phone} tied={tied} onCaret={setCaretOffset} fill={wide} />
+          {showsJson && !(phone && count > 0) && problemsList}
         </div>
       </div>
+      {phone && <KeysRow state={saveRun} problems={count} broken={!read.ok} phone more={more} lineId={lineId} />}
+      {asking === 'discard' && (
+        <ConfirmDialog
+          question="Discard the changes since your last save?"
+          confirm="Discard"
+          keep="Keep editing"
+          onKeep={() => setAsking(null)}
+          onConfirm={() => {
+            setAsking(null);
+            if (saveRun.saved) setText(saveRun.saved.text);
+          }}
+        />
+      )}
+      {asking === 'delete' && (
+        <ConfirmDialog
+          question={`Delete ${title} from this server and this browser?`}
+          confirm="Delete"
+          keep="Keep it"
+          onKeep={() => setAsking(null)}
+          onConfirm={() => { void confirmDelete(); }}
+        />
+      )}
     </div>
   );
 }

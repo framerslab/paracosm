@@ -249,3 +249,44 @@ test('a run starts at once: the digest is read without a wait', async () => {
     assert.match(String(scenarioSourceDigestOf(launches[0].scenario as object)), /^sha256:[0-9a-f]{64}$/);
   });
 });
+
+test('a compile whose request is cut is told to stop and is not kept', async () => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let handedSignal: AbortSignal | undefined;
+  let started!: () => void;
+  const compiling = new Promise<void>((resolve) => { started = resolve; });
+  await withVisitors(async ({ cookied }) => {
+    const v = cookied();
+    const id = 'stopped-preparation';
+    const cut = new AbortController();
+    // Stop in Studio's creator ends the request while the compile is at work.
+    const request = v.get('/compile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scenario: templateScenario(id), studio: true, webSearch: false }),
+      signal: cut.signal,
+    }).then(res => res.text()).catch(() => undefined);
+    await compiling;
+    cut.abort();
+    await request;
+    await waitFor(() => handedSignal?.aborted, 'the compile to be told to stop');
+    release();
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal((await v.get(`/scenario?id=${id}`)).status, 404, 'what was compiled is not kept');
+    assert.deepEqual((await v.json<MineAnswer>('/scenarios/mine')).scenarios, []);
+    // The id is free again: its maker prepares it afresh, and this time it is kept.
+    assert.equal((await prepare(v, templateScenario(id))).status, 200);
+    assert.equal((await v.get(`/scenario?id=${id}`)).status, 200);
+  }, {
+    compileScenario: async (json, options) => {
+      const signal = (options as { signal?: AbortSignal }).signal;
+      if (handedSignal === undefined) {
+        handedSignal = signal;
+        started();
+        await held;
+      }
+      return { ...json, hooks: {} } as unknown as ScenarioPackage;
+    },
+  });
+});

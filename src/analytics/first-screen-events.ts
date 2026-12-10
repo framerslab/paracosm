@@ -64,6 +64,12 @@ const EVENTS = Object.freeze({
   studio_arrive: rule(false, { from: ['tab', 'address', 'history', 'edit'] }),
   studio_file_open: rule(false, { kind: ['scenario', 'run', 'bundle', 'refused'] }),
   studio_create: rule(false, { from: ['blank', 'template', 'builtin', 'file', 'yours', 'watch', 'reports', 'run', 'settings'] }),
+  // The creator's view switch.
+  studio_view: rule(false, { to: ['form', 'both', 'json', 'preview'] }),
+  // Save and Run in the creator, and the run Studio handed to the Run tab once Run accepts it.
+  studio_save: rule(false, { result: ['saved', 'refused_size', 'refused_limit', 'offline', 'failed'] }),
+  studio_run: rule(false, { result: ['opened', 'prepared', 'refused_limit', 'failed'], key: ['host', 'own', 'server'] }),
+  studio_run_started: rule(false, { key: ['host', 'own', 'server'] }),
 });
 
 const RUN_EVENTS = [
