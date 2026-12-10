@@ -367,8 +367,9 @@ test('prompt refusals, visitor changes and the minute limit leave the run path u
       assert.equal((await readPrompt(visitor, lunar.id)).name, lunar.presets[0].leaders[0].name);
 
       // A scenario that names no leaders cannot be stored (the scenario
-      // source schema asks for two); one can still stand on disk.
-      const refused = await visitor.post('/scenario/store', { scenario: { ...marsScenario, id: 'empty-prompt-roster', presets: [] } });
+      // source schema asks for two); one can still stand on disk. The store
+      // goes under an id of its own, since an id the disk holds answers 409.
+      const refused = await visitor.post('/scenario/store', { scenario: { ...marsScenario, id: 'empty-roster-stored', presets: [] } });
       assert.equal(refused.status, 422);
       await select(visitor, 'empty-prompt-roster');
       const empty = await visitor.get('/leader-prompt?scenario=empty-prompt-roster&place=300');

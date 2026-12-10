@@ -52,7 +52,7 @@ import {
   type PersistedCompiledMeta,
 } from '../cli/persisted-compiled-scenarios.js';
 import { IpRateLimiter, readLimitFromEnv, readClientIpHeader } from './rate-limiter.js';
-import { checkScenarioSource } from '../engine/schema/scenario-source.js';
+import { checkScenarioSource, withScenarioSourceDefaults } from '../engine/schema/scenario-source.js';
 import {
   EXAMPLE_CHAT_RUN,
   chatHistoryPreamble,
@@ -3889,7 +3889,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           snapshot: () => baseCompileTelemetry.snapshot(),
         };
 
-        const compiled = await runCompileScenario(scenarioJson, {
+        // The file may leave out a part the schema does not ask for (the
+        // theme's colours, a policy, a world table, the setup's sections);
+        // each takes its default here, so the package passes the prepared
+        // check. A scenario the server restores at boot never comes this
+        // way and loads as it was saved.
+        const compiled = await runCompileScenario(withScenarioSourceDefaults(scenarioJson), {
           provider,
           model,
           cache: true,

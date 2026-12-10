@@ -25,9 +25,12 @@ import {
   canonicalScenarioJson,
   scenarioSourceDigest,
   ScenarioSourceSchema,
+  withScenarioSourceDefaults,
   SCENARIO_KNOWLEDGE_FILES,
+  SCENARIO_SOURCE_DEFAULTS,
   SCENARIO_SOURCE_LIMITS,
 } from '../../../src/engine/schema/index.js';
+import { lunarScenario, marsScenario } from '../../../src/engine/scenarios/index.js';
 import { isRunnableScenarioPackage } from '../../../src/cli/custom-scenarios.js';
 import { compileScenario } from '../../../src/engine/compiler/index.js';
 import type { GenerateTextFn } from '../../../src/engine/compiler/types.js';
@@ -130,16 +133,51 @@ test('the package the compiler writes, less its hooks, passes the source schema 
   assert.equal(isRunnableScenarioPackage(source), false, 'with no hooks it is not a prepared package');
 });
 
-test('a file that leaves out the theme, the policies, a world table and the setup sections still prepares into a prepared package', async () => {
+test('a file that leaves out a colour, a policy, a world table and the setup sections is filled before it is prepared, and the file is not changed', async () => {
   const source = template();
-  delete source.theme;
-  delete source.policies;
+  delete source.theme.accentColor;
+  delete source.policies.sandbox;
   delete source.ui;
   delete source.world.capacities;
   delete source.world.environment;
   delete source.setup.configurableSections;
-  assert.deepEqual(problemsOf(source), []);
-  assert.equal(isRunnableScenarioPackage(await prepare(source)), true);
+  assert.deepEqual(problemsOf(source), [], 'the schema asks for none of these');
+  const asWritten = JSON.stringify(source);
+
+  const filled = withScenarioSourceDefaults(source);
+  assert.equal(JSON.stringify(source), asWritten, 'the file itself is not changed');
+  assert.deepEqual(problemsOf(filled), [], 'the filled file passes the source schema');
+  assert.equal(filled.theme.primaryColor, source.theme.primaryColor, 'a colour the file gives is kept');
+  assert.equal(filled.theme.accentColor, SCENARIO_SOURCE_DEFAULTS.theme.accentColor);
+  assert.deepEqual(filled.policies.sandbox, SCENARIO_SOURCE_DEFAULTS.policies.sandbox);
+  assert.deepEqual(filled.policies.toolForging, source.policies.toolForging, 'a policy the file gives is kept');
+  assert.deepEqual(filled.world.metrics, source.world.metrics, 'the measures are kept');
+  assert.deepEqual(filled.world.capacities, {});
+  assert.deepEqual(filled.world.environment, {});
+  assert.deepEqual(filled.setup.configurableSections, SCENARIO_SOURCE_DEFAULTS.setup.configurableSections);
+  assert.equal(filled.setup.defaultTurns, source.setup.defaultTurns);
+  assert.equal(isRunnableScenarioPackage(await prepare(filled)), true, 'the filled file prepares into a prepared package');
+
+  // Two filled files never share a default.
+  filled.world.capacities.berths = { label: 'Berths', initial: 4 };
+  assert.deepEqual(withScenarioSourceDefaults(source).world.capacities, {});
+
+  const bare = template();
+  delete bare.theme;
+  delete bare.policies;
+  assert.deepEqual(problemsOf(bare), []);
+  assert.equal(isRunnableScenarioPackage(await prepare(withScenarioSourceDefaults(bare))), true, 'a file with no theme and no policies at all prepares too');
+
+  const whole = template();
+  assert.deepEqual(withScenarioSourceDefaults(whole), whole, 'a file that holds every part is filled with nothing');
+});
+
+test("the engine's own Mars Genesis and Lunar Outpost packages pass the source schema as JSON reads them", () => {
+  for (const pkg of [marsScenario, lunarScenario]) {
+    const source = JSON.parse(JSON.stringify(pkg)) as Json;
+    assert.deepEqual(problemsOf(source), [], `${pkg.id} passes the source schema`);
+    assert.deepEqual(problemsOf({ ...source, id: `${pkg.id}-copy` }), [], `${pkg.id} passes under an id of its own`);
+  }
 });
 
 test('each problem is named by its path and its rule in words', () => {

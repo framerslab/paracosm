@@ -82,6 +82,21 @@ test('a compile of a scenario that breaks the schema is answered 422 before it c
     assert.equal(prepared.length, 1);
     assert.equal(prepared[0].id, 'template-compile');
     assert.equal(isRunnableScenarioPackage(prepared[0]), true, 'the package compiled from the template passes the prepared check');
+
+    // A file may leave out a part the schema does not ask for; the server
+    // gives each its default before the compile, so the package passes too.
+    const short = template('short-compile');
+    delete short.theme.accentColor;
+    delete short.policies.sandbox;
+    delete short.world.capacities;
+    delete short.setup.configurableSections;
+    const filled = await v.post('/compile', { scenario: short, webSearch: false });
+    assert.equal(filled.status, 200);
+    assert.match(await filled.text(), /event: complete/);
+    assert.equal(prepared.length, 2);
+    assert.equal(prepared[1].id, 'short-compile');
+    assert.equal(isRunnableScenarioPackage(prepared[1]), true, 'the package compiled from a file that left parts out passes the prepared check');
+    assert.equal(prepared[1].theme.primaryColor, short.theme.primaryColor, 'a colour the file gives is kept');
   }, {
     compileScenario: async (json, options) => {
       const pkg = await compileScenario(json, { ...options, cache: false, generateText: noHooks });

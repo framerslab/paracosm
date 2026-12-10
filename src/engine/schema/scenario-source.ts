@@ -448,6 +448,58 @@ export function checkScenarioSource(value: unknown): ScenarioSourceCheck {
 }
 
 /**
+ * What preparing gives each part a scenario file may leave out: the theme's
+ * colours, the setup's sections, the world's five tables and Run's
+ * policies. They are the values the compiler gives a file that holds none
+ * of a part (src/engine/compiler/index.ts).
+ */
+export const SCENARIO_SOURCE_DEFAULTS = {
+  theme: { primaryColor: '#6366f1', accentColor: '#818cf8', cssVariables: {} },
+  setup: { configurableSections: ['actors', 'departments', 'models'] },
+  world: { metrics: {}, capacities: {}, statuses: {}, politics: {}, environment: {} },
+  policies: {
+    toolForging: { enabled: true },
+    liveSearch: { enabled: false, mode: 'off' },
+    bulletin: { enabled: true },
+    characterChat: { enabled: true },
+    sandbox: { timeoutMs: 10000, memoryMB: 128 },
+  },
+} as const;
+
+/**
+ * A copy of a scenario file with every part of {@link SCENARIO_SOURCE_DEFAULTS}
+ * it leaves out filled in, ready to prepare: each key the file gives is
+ * kept, in the file's order, and each default it lacks is added after
+ * them. The schema lets a file leave these parts out, and the prepared
+ * check (`isRunnableScenarioPackage`) asks for all of them, so the server
+ * fills a file this way before `POST /compile` prepares it. The file
+ * itself is never changed, and a part that is not a JSON object is left as
+ * it is for the schema to name.
+ */
+export function withScenarioSourceDefaults<T extends Record<string, unknown>>(source: T): T {
+  const filled: Record<string, unknown> = { ...source };
+  for (const [part, defaults] of Object.entries(SCENARIO_SOURCE_DEFAULTS)) {
+    const given = filled[part];
+    if (given === undefined || given === null) {
+      filled[part] = copyJson(defaults);
+      continue;
+    }
+    if (!isRecord(given)) continue;
+    const merged: Record<string, unknown> = { ...given };
+    for (const [key, value] of Object.entries(defaults)) {
+      if (merged[key] === undefined) merged[key] = copyJson(value);
+    }
+    filled[part] = merged;
+  }
+  return filled as T;
+}
+
+/** A deep copy of a JSON value, so a filled file never shares a default with another. */
+function copyJson<V>(value: V): V {
+  return JSON.parse(JSON.stringify(value)) as V;
+}
+
+/**
  * The scenario as JSON with every object's keys in sorted order and no
  * spaces: the same text for the same scenario however its file is
  * indented or its keys ordered. Values JSON leaves out (`undefined`, a

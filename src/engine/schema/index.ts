@@ -66,7 +66,9 @@ export {
   scenarioSourceTies,
   scenarioSourceDigest,
   canonicalScenarioJson,
+  withScenarioSourceDefaults,
   SCENARIO_KNOWLEDGE_FILES,
+  SCENARIO_SOURCE_DEFAULTS,
   SCENARIO_SOURCE_LIMITS,
   SCENARIO_LEADER_TRAITS,
 } from './scenario-source.js';

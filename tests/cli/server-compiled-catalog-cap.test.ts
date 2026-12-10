@@ -323,9 +323,9 @@ test("a compile during boot's re-compile keeps the folder and the catalog at 50"
 test('a rename whose scenario leaves while its body is read writes nothing', async () => {
   await withCatalog(async ({ api, scenarioDir }) => {
     const v = api.cookied();
-    await compile(v, 'x');
+    await compile(v, 'x-0');
     const body = JSON.stringify({ name: 'New name' });
-    const req = request(`${api.base}/scenarios/x/rename`, { method: 'POST', headers: {
+    const req = request(`${api.base}/scenarios/x-0/rename`, { method: 'POST', headers: {
       'X-Admin-Token': TOKEN, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body),
     } });
     const response = new Promise<{ status: number | undefined; body: unknown }>((resolve, reject) => {
@@ -345,9 +345,9 @@ test('a rename whose scenario leaves while its body is read writes nothing', asy
       req.end(body.slice(1));
       const res = await response;
       assert.equal(res.status, 404);
-      assert.deepEqual(res.body, { error: 'scenario_not_found', id: 'x' });
-      assert.equal(existsSync(join(scenarioDir, 'compiled', 'x.json')), false);
-      assert.ok(!(await compiledIds(v)).includes('x'));
+      assert.deepEqual(res.body, { error: 'scenario_not_found', id: 'x-0' });
+      assert.equal(existsSync(join(scenarioDir, 'compiled', 'x-0.json')), false);
+      assert.ok(!(await compiledIds(v)).includes('x-0'));
     } finally { req.destroy(); }
   }, { env: ADMIN_ENV });
 });
