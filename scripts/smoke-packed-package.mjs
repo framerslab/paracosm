@@ -89,7 +89,7 @@ const REQUIRED_FILES = [
 ];
 
 /** The home page's Run keys that pick a scenario: /sim/scenario/<id> must make each the visitor's pick. */
-const SCENARIO_PICKS = ['mars-genesis', 'lunar-outpost', 'atlas-lab', 'dual-superintelligence-council', 'corporate-quarterly', 'deep-ocean-station', 'product-first-week'];
+const SCENARIO_PICKS = ['mars-genesis', 'lunar-outpost', 'atlas-lab', 'dual-superintelligence-council', 'corporate-quarterly', 'deep-ocean-station'];
 
 /** [path, content type prefix, text the body must contain (or null)] */
 const PAGES = [

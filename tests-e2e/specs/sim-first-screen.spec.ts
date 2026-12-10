@@ -5052,8 +5052,14 @@ const BUNDLED: Map<string, BundledScenario> = new Map(readdirSync(new URL('../..
     turns: scenario.setup?.defaultTurns,
   }]));
 
-/** The scenario the home page's T2D + GLP-1 Care row opens on the Digital twin side. */
-const TWIN_SCENARIO = 't2d-glp1-protocol';
+/**
+ * The scenarios whose home page rows open the Digital twin side, each with the example the row chooses and the
+ * fields it fills: T2D + GLP-1 Care, and First Week With a Tool, the docs' worked example.
+ */
+const TWIN_ROWS: Record<string, { example: string; subjectId: string; subjectName: string; intervention: string }> = {
+  't2d-glp1-protocol': { example: 'Patient · treatment', subjectId: 'patient-maria-2026', subjectName: 'Maria Chen', intervention: '12-week semaglutide + lifestyle protocol' },
+  'product-first-week': { example: 'Person · product change', subjectId: 'persona-dana', subjectName: 'Dana Okafor', intervention: 'Three-step setup' },
+};
 
 screenTest('the notice beside Start: the day’s count with its reset time and what comes after, said once on the page', async ({ page }) => {
   test.setTimeout(120_000);
@@ -5170,16 +5176,17 @@ screenTest('each of the home page’s eight Run keys opens its scenario with the
       const turns = Number(stated![3]);
       expect(turns, `${row.name}: the row's turns are the scenario's own`).toBe(bundled.turns);
 
-      if (row.id === TWIN_SCENARIO) {
+      const twin = Object.hasOwn(TWIN_ROWS, row.id) ? TWIN_ROWS[row.id] : undefined;
+      if (twin) {
         // The Digital twin side, with this scenario's example chosen and its subject and intervention filled.
-        const example = page.getByRole('button', { name: 'Patient · treatment', exact: true });
+        const example = page.getByRole('button', { name: twin.example, exact: true });
         await expect(example).toHaveAttribute('aria-pressed', 'true');
         await expect(page.getByTestId('twin-example-blurb')).toContainText(bundled.name);
         const subject = page.getByRole('group', { name: 'Subject', exact: true });
         const intervention = page.getByRole('group', { name: 'Intervention', exact: true });
-        await expect(subject.getByRole('textbox', { name: 'ID', exact: true })).toHaveValue('patient-maria-2026');
-        await expect(subject.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Maria Chen');
-        await expect(intervention.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('12-week semaglutide + lifestyle protocol');
+        await expect(subject.getByRole('textbox', { name: 'ID', exact: true })).toHaveValue(twin.subjectId);
+        await expect(subject.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(twin.subjectName);
+        await expect(intervention.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(twin.intervention);
         await expect(intervention.getByRole('textbox', { name: 'Description', exact: true })).not.toHaveValue('');
         await expect(page.getByRole('button', { name: 'Run digital twin', exact: true })).toBeEnabled();
         // The twin runs fewer turns than the row names: one line under the example says how many of them, in the row's words.

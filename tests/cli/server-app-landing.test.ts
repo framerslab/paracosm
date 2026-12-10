@@ -244,11 +244,13 @@ test('Bring your own what-if is a form that opens Quickstart with its text, befo
 });
 
 /**
- * The Digital Twin's world is compiled from this file for the Run tab's
- * Digital twin side (POST /api/quickstart/simulate-intervention); it is not
- * a scenario a visitor picks.
+ * The scenarios whose rows open the Run tab's Digital twin side with their
+ * example filled (POST /api/quickstart/simulate-intervention): the Digital
+ * Twin's world, compiled from its file, is not a scenario a visitor picks,
+ * and First Week With a Tool is one person, the world of the docs' worked
+ * example.
  */
-const DIGITAL_TWIN_SCENARIO = 't2d-glp1-protocol';
+const TWIN_ROW_SCENARIOS = new Set(['t2d-glp1-protocol', 'product-first-week']);
 
 test('each scenario row carries a Run this scenario key that opens /sim on that scenario, outside its summary, with no SCENARIO tag', async () => {
   const scenarios = section('scenarios');
@@ -264,7 +266,7 @@ test('each scenario row carries a Run this scenario key that opens /sim on that 
     assert.doesNotMatch(summary, /<a\b/, `${id}: a link inside the summary would open the row instead of the demo`);
     const key = body.match(/<a class="lp-scn-run" href="([^"]+)" data-lp-demo="scenario">Run<span class="lp-scn-run-more"> this scenario<\/span><span class="lp-sr">: ([^<]+)<\/span><\/a>/);
     assert.ok(key, `${id}: the row must carry its Run this scenario key`);
-    if (id === DIGITAL_TWIN_SCENARIO) {
+    if (TWIN_ROW_SCENARIOS.has(id)) {
       assert.equal(key[1], `/sim?tab=quickstart&amp;make=twin&amp;twin=${id}`, `${id}: the key must open the Run tab's Digital twin side on this scenario`);
     } else {
       assert.equal(key[1], `/sim/scenario/${id}`, `${id}: the key must open the Run tab on this scenario`);

@@ -380,7 +380,7 @@ test('Run a digital twin opens the demo\'s Digital twin tab with the worked exam
     await expect(key).toBeVisible();
     await expect(key.locator('.lp-key-line')).toHaveText("On this server's keys");
     await expect(key).toHaveAttribute('href', '/sim?tab=quickstart&make=twin&twin=product-first-week');
-    let posted: { scenarioId?: string; subject?: { id?: string; name?: string; profile?: Record<string, unknown>; signals?: unknown }; intervention?: { id?: string; name?: string; duration?: unknown } } | undefined;
+    let posted: { scenarioId?: string; subject?: unknown; intervention?: unknown } | undefined;
     await page.route('**/api/quickstart/simulate-intervention', async (route) => {
       posted = route.request().postDataJSON();
       await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Held by the test.' }) });
@@ -402,12 +402,12 @@ test('Run a digital twin opens the demo\'s Digital twin tab with the worked exam
     expect(filled).not.toMatch(/patient|hba1c|glucose|semaglutide|bmi/i);
     await run.click();
     await expect.poll(() => posted?.scenarioId, { message: 'the run names the worked example\'s scenario' }).toBe('product-first-week');
-    expect(posted?.subject?.id).toBe('persona-dana');
-    expect(posted?.subject?.name).toBe('Dana Okafor');
-    expect(posted?.subject?.profile).toEqual({ age: 31, job: 'shift nurse', device: 'phone' });
-    expect(posted?.subject?.signals).toEqual([{ label: 'sessions a week', value: 4 }]);
-    expect(posted?.intervention?.id).toBe('three-step-setup');
-    expect(posted?.intervention?.duration).toEqual({ value: 7, unit: 'days' });
+    // The tab's run sends the docs' example whole: the request the page shows, with the tab's own run key and keys.
+    const shown = JSON.parse(TWIN_REQUEST) as { subject: unknown; intervention: unknown; scenarioId: string; options: unknown };
+    expect(posted?.subject).toEqual(shown.subject);
+    expect(posted?.intervention).toEqual(shown.intervention);
+    expect(posted?.scenarioId).toBe(shown.scenarioId);
+    expect((posted as { options?: unknown } | undefined)?.options).toEqual(shown.options);
     expect(errors).toEqual([]);
   } finally {
     await close();

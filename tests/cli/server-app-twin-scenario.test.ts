@@ -47,6 +47,9 @@ test('the worked example names the bundled scenario of a person trying a product
   assert.equal(TWIN_TAB_HREF, '/sim?tab=quickstart&make=twin&twin=product-first-week');
   const draft = JSON.parse(readFileSync(join(scenariosDir, `${TWIN_SCENARIO_ID}.json`), 'utf-8')) as { id: string };
   assert.equal(draft.id, TWIN_SCENARIO_ID, 'the file holds the id the example names');
+  // The Digital twin tab's worked example names the same scenario, so the page's key fills it and its run names it.
+  const card = readFileSync(join(root, 'src', 'dashboard', 'src', 'components', 'digital-twin', 'InterventionDemoCard.tsx'), 'utf-8');
+  assert.match(card, new RegExp(`scenario: \\{ id: '${TWIN_SCENARIO_ID}', name: 'First Week With a Tool'`), 'the tab\'s worked example is drawn from the scenario');
 });
 
 test('scenarios/product-first-week.json lifts with no model call, for one person over a week, with measures of a person trying a product', () => {

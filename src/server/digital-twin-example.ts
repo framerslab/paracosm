@@ -59,7 +59,7 @@ export const TWIN_REQUEST = `{
     "duration": { "value": 7, "unit": "days" },
     "adherenceProfile": { "expected": 0.9, "risks": ["skips the worked example"] }
   },
-  "scenarioId": "product-first-week",
+  "scenarioId": "${TWIN_SCENARIO_ID}",
   "options": { "maxTurns": 2, "seed": 11, "costPreset": "economy" }
 }`;
 

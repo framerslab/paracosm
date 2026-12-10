@@ -110,6 +110,10 @@ interface Preset {
    * file states them, so the card can say how many of its turns a twin runs.
    */
   scenario?: { id: string; name: string; people: number; noun: { one: string; many: string }; turns: number };
+  /** The markers the example's subject carries, as its docs give them; the form has no field for them. */
+  markers?: Array<{ id: string; value: boolean | number | string }>;
+  /** The risks to the intervention the example names; the form has no field for them. */
+  risks?: string[];
   subject: SubjectForm;
   intervention: InterventionForm;
   signalsJson: string;
@@ -138,6 +142,8 @@ const PRESETS: Record<string, Preset> = {
     blurb: 'First Week With a Tool: a shift nurse new to the tool meets a three-step setup in short breaks on a phone.',
     // As scenarios/product-first-week.json states them (setup.defaultPopulation, labels.populationNoun, setup.defaultTurns).
     scenario: { id: 'product-first-week', name: 'First Week With a Tool', people: 1, noun: { one: 'person', many: 'people' }, turns: 4 },
+    markers: [{ id: 'new-to-tool', value: true }],
+    risks: ['skips the worked example'],
     subject: {
       id: 'persona-dana',
       name: 'Dana Okafor',
@@ -447,6 +453,8 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
     if (transportError) return;
     const profile = safeParseJson(subject.profileJson, {}) as Record<string, unknown>;
     const signals = safeParseJson(signalsJson, []) as Array<Record<string, unknown>>;
+    // What the chosen example carries beyond the form's fields: its subject's markers and its intervention's risks.
+    const example = activePreset ? PRESETS[activePreset] : undefined;
     const subjectPayload = {
       id: subject.id.trim(),
       name: subject.name.trim(),
@@ -454,7 +462,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
         ? { ...profile, description: subject.description.trim() }
         : profile,
       signals,
-      markers: [],
+      markers: example?.markers ?? [],
     };
     const scenarioId = runScenarioId(activePreset);
     const durationValueNum = Number(intervention.durationValue);
@@ -467,7 +475,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
         ? { value: durationValueNum, unit: intervention.durationUnit.trim() || 'weeks' }
         : undefined,
       adherenceProfile: Number.isFinite(adherenceNum)
-        ? { expected: Math.max(0, Math.min(1, adherenceNum)) }
+        ? { expected: Math.max(0, Math.min(1, adherenceNum)), ...(example?.risks ? { risks: example.risks } : {}) }
         : undefined,
     };
 
