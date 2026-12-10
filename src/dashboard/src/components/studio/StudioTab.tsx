@@ -24,6 +24,7 @@ import { BUILTIN_STARTS, copyOfScenario, scenarioText } from './creator/startSce
 import { freeId, keptScenario, readKept, type KeptScenario } from './creator/creatorStore.js';
 import { scenarioFromHref } from './creator/creatorView.js';
 import { setJsonValue } from './creator/jsonEdit.js';
+import { kindLine, notAStudioFile } from './fileKind.js';
 import { looksLikeScenario } from './creator/scenarioShape.js';
 import { studioArrivalFrom } from './studioArrival.js';
 import { sendEvent } from '../../analytics/send.js';
@@ -47,8 +48,6 @@ const FILE_KINDS = [
 export const START_HEADING = 'Make a scenario';
 export const START_LEAD = 'A scenario is the file a run plays. Start from one below, or drop a file.';
 
-/** What the file area answers for JSON that is none of the three. */
-export const NOT_A_STUDIO_FILE = 'This JSON is not a run, a bundle of runs or a scenario.';
 
 interface LoadedState {
   input: Extract<StudioInput, { kind: 'single' | 'bundle' }>;
@@ -163,6 +162,8 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
     // The address is read once, when the tab opens.
   }, []);
   const [compareOpen, setCompareOpen] = React.useState(false);
+  /** The kind line: what the last file read was and where it opens, until the next file or its close key. */
+  const [kind, setKind] = React.useState<string | null>(null);
   const promote = useStudioPromote();
 
   const loadedBar = React.useRef<HTMLElement>(null);
@@ -172,9 +173,11 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
   }, [loadedInput]);
 
   async function openFile(value: unknown, file: File, text: string): Promise<string | void> {
+    setKind(null);
     const input = parseStudioValue(value, file.size);
     if (input.kind !== 'error') {
       sendEvent('studio_file_open', { kind: input.kind === 'bundle' ? 'bundle' : 'run' });
+      setKind(input.kind === 'bundle' ? kindLine(file.name, 'bundle', input.artifacts.length) : kindLine(file.name, 'run_studio'));
       setLoaded({ input, filename: file.name, promote: null });
       return;
     }
@@ -190,6 +193,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
       // A built-in's own file opens as the visitor's copy, as its row does:
       // its id is the built-in's, which no one else can save under.
       const builtin = BUILTIN_STARTS.some(({ id }) => id === (value as { id?: unknown }).id);
+      setKind(kindLine(file.name, 'scenario'));
       openNew(builtin
         ? { text: scenarioText(copyOfScenario(value as Record<string, unknown>)), filename: file.name }
         : { text, filename: file.name });
@@ -205,10 +209,11 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
       )
     ) {
       sendEvent('studio_file_open', { kind: 'run' });
+      setKind(kindLine(file.name, 'run_watch'));
       return openRun(file);
     }
     sendEvent('studio_file_open', { kind: 'refused' });
-    return NOT_A_STUDIO_FILE;
+    return notAStudioFile(file.name, value);
   }
 
   const onPromoteSingle = React.useCallback(async () => {
@@ -284,6 +289,16 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
         {subTab === 'branches' && <BranchesTab />}
       </div>
       <div id="studio-panel-author" role="tabpanel" aria-labelledby="studio-tab-author" hidden={subTab !== 'author'}>
+        <div role="status" className={styles.kindSlot}>
+          {kind && (
+            <p className={styles.kindLine} data-testid="kind-line">
+              <span>{kind}</span>
+              <button type="button" className={styles.kindClose} aria-label="Dismiss" onClick={() => setKind(null)}>
+                <span aria-hidden="true">×</span>
+              </button>
+            </p>
+          )}
+        </div>
         {/* The creator stays while Branches is shown, so its text and history wait for the return. */}
         {scenario && (
           <ScenarioCreator
@@ -365,15 +380,15 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
               <span>
                 <strong>{loaded.filename}</strong>
                 {' · '}
-                {loaded.input.kind === 'single' ? 'single artifact' : `bundle of ${loaded.input.artifacts.length}`}
+                {loaded.input.kind === 'single' ? 'Saved run' : `bundle of ${loaded.input.artifacts.length}`}
                 {loaded.promote && (loaded.promote.kind === 'single'
                   ? loaded.promote.alreadyExisted
                     ? ' · already in Library'
                     : ' · added to Library'
                   : ` · added to Library (${loaded.promote.runIds.length} runs)`)}
               </span>
-              <button type="button" className={styles.bundleDrillBack} onClick={reset}>
-                Drop another
+              <button type="button" className={styles.bundleDrillBack} onClick={() => { reset(); setKind(null); }}>
+                Open another file
               </button>
             </section>
             {promote.error && (

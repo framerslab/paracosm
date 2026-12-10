@@ -203,7 +203,7 @@ for (const newerBundle of [false, true]) {
 
     if (newerBundle) {
       await choose(page, bundle(12));
-      await page.getByRole('button', { name: 'Drop another', exact: true }).click();
+      await page.getByRole('button', { name: 'Open another file', exact: true }).click();
     }
     finished = true;
     await expect(waiting).toBeHidden();
@@ -492,7 +492,8 @@ for (const width of [390, 1440]) {
         await page.goto(studio);
         const cases = [
           [jsonFile('notes.json', Buffer.from('These are notes.')), 'notes.json is not JSON: line 1, column 1.'],
-          [jsonFile('notes-object.json', Buffer.from(JSON.stringify({ title: 'Notes', lines: ['one', 'two'] }))), 'This JSON is not a run, a bundle of runs or a scenario.'],
+          [jsonFile('notes-object.json', Buffer.from(JSON.stringify({ title: 'Notes', lines: ['one', 'two'] }))), 'notes-object.json is not a scenario, a saved run or a bundle: it holds no id, no events and no runs. It holds title and lines.'],
+          [jsonFile('labels-only.json', Buffer.from(JSON.stringify({ labels: { name: 'Only labels' } }))), 'labels-only.json is not a scenario, a saved run or a bundle: it holds no id, no events and no runs. It holds labels.'],
           [bundle(64), 'A bundle holds 50 runs at most; this one holds 64.'],
           [padTo14MB(bundle(12)), 'This file is 14 MB; the most is 10 MB.'],
         ] as const;
@@ -1040,6 +1041,64 @@ for (const width of [390, 1440]) {
         } finally {
           await bare.close();
         }
+      });
+
+      test('the leaders stand side by side with their traits, a Gap column and the widest gap marked; a trait steps by 0.05', async ({ page }) => {
+        await page.goto(studio);
+        await startRow(page, 'Mars Genesis').click();
+        await expect(creator(page).getByRole('heading', { name: 'Mars Genesis copy', level: 2, exact: true })).toBeVisible();
+        if (width < 1100) await viewTab(page, 'Form').click().catch(() => undefined);
+        if (width < 600) await section(page, 'Leaders').click();
+        await expect(section(page, 'Leaders')).toContainText('Leaders · 2');
+        const trait = (name: string, leader: string) => formPane(page).getByRole('textbox', { name: `${name}, ${leader}`, exact: true });
+        if (width >= 600) {
+          await expect(formPane(page).getByRole('columnheader', { name: 'Aria Chen', exact: true })).toBeVisible();
+          await expect(formPane(page).getByRole('columnheader', { name: 'Dietrich Voss', exact: true })).toBeVisible();
+          await expect(trait('Openness', 'Aria Chen')).toHaveValue('0.95');
+          await expect(trait('Openness', 'Dietrich Voss')).toHaveValue('0.25');
+          const openness = formPane(page).getByRole('row', { name: /^Openness/ });
+          await expect(openness).toContainText('0.70 · widest');
+          // A change of one figure moves the widest gap, and changes that line of the JSON alone.
+          await trait('Openness', 'Aria Chen').fill('0.5');
+          await expect(openness).toContainText('0.25');
+          await expect(openness).not.toContainText('widest');
+          await expect(formPane(page).getByRole('row', { name: /^Conscien/ })).toContainText('0.62 · widest');
+          await showJson(page);
+          expect(await jsonField(page).inputValue()).toContain('"conscientiousness": 0.97');
+          // Down and Up step by 0.05 and stop at 1.
+          if (width < 1100) await viewTab(page, 'Form').click();
+          await trait('Conscientiousness', 'Dietrich Voss').focus();
+          await page.keyboard.press('ArrowDown');
+          await expect(trait('Conscientiousness', 'Dietrich Voss')).toHaveValue('0.92');
+          for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowUp');
+          await expect(trait('Conscientiousness', 'Dietrich Voss')).toHaveValue('1');
+          // Each leader's orders open under the table.
+          await formPane(page).getByRole('button', { name: "Aria Chen's orders", exact: true }).click();
+          await expect(formPane(page).getByRole('textbox', { name: "Aria Chen's orders", exact: true })).toBeVisible();
+          await expect(formPane(page).getByText('What this leader is told before the first turn.')).toBeVisible();
+        } else {
+          // Below 600 px one leader is in view behind a switch of two names, the other's figure and the gap under each trait.
+          const leaderSwitch = formPane(page).getByRole('tablist', { name: 'Leader in view', exact: true });
+          await expect(leaderSwitch.getByRole('tab')).toHaveText(['Aria Chen', 'Dietrich Voss']);
+          await expect(trait('Openness', 'Aria Chen')).toHaveValue('0.95');
+          await expect(formPane(page).getByText('Dietrich Voss 0.25 · gap 0.70 · widest', { exact: true })).toBeVisible();
+          await leaderSwitch.getByRole('tab', { name: 'Dietrich Voss' }).click();
+          await expect(trait('Openness', 'Dietrich Voss')).toHaveValue('0.25');
+          await expect(formPane(page).getByText('Aria Chen 0.95 · gap 0.70 · widest', { exact: true })).toBeVisible();
+        }
+      });
+
+      test('a file read on the tab says what it is: a scenario opens in the creator, a bundle in Studio', async ({ page }) => {
+        await page.goto(studio);
+        await choose(page, jsonFile('lunar.json', readFileSync(new URL('../../scenarios/lunar.json', import.meta.url))));
+        await expect(page.getByTestId('kind-line')).toContainText('lunar.json is a scenario. It opens here to edit.');
+        await expect(creator(page).getByRole('heading', { name: 'Lunar Outpost copy', level: 2, exact: true })).toBeVisible();
+        await page.getByTestId('kind-line').getByRole('button', { name: 'Dismiss', exact: true }).click();
+        await expect(page.getByTestId('kind-line')).toHaveCount(0);
+        await creator(page).getByRole('button', { name: 'All scenarios' }).click();
+        await choose(page, bundle(12));
+        await expect(page.getByTestId('kind-line')).toContainText('is a bundle of 12 runs. Opening it in Studio…');
+        await expect(page.getByRole('button', { name: 'Open another file', exact: true })).toBeVisible();
       });
 
       test('a saved scenario opens again from its address and from Your scenarios, and Delete asks first', async ({ page }) => {
