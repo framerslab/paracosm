@@ -36,6 +36,18 @@ export interface StoredSessionMeta {
    *  and on rows saved before the multi-actor leaders column landed —
    *  consumers should fall back to leaderA / leaderB in that case. */
   leaders?: string[];
+  /** True for a session an admin saved: an example run every visitor may open. */
+  pinned?: boolean;
+  /**
+   * Whether a run record holds this session (by its id or its run's key).
+   * False: a saved replay the Library lists as a row of its own. Absent
+   * when the server cannot tell.
+   */
+  recorded?: boolean;
+  /** How the run ended, read from its frames; on a session no record holds. */
+  outcome?: import('../../../server/services/run-groups.js').RunOutcome;
+  /** Its first leader's population a turn, up to 8 points; on a session no record holds. */
+  trajectory?: number[];
 }
 
 export type SessionsStatus = 'loading' | 'ready' | 'unavailable' | 'error';

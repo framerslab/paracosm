@@ -105,9 +105,10 @@
   padding: 1rem;
 }
 
-// A first visit: the sentence and the example rows, and from desktop width
-// the first example open beside them (44 and 56 per cent; 40 and 60 wide).
-.firstVisit {
+// The list, and from desktop width the open run beside it (44 and 56 per
+// cent; 40 and 60 wide). On a phone and a tablet the open run takes the
+// tab's width and the list waits behind its "Runs" key.
+.split {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 1.5rem;
@@ -116,13 +117,13 @@
 }
 
 @container library (min-width: 1100px) {
-  .firstVisit[data-open='true'] {
+  .split[data-open='true'] {
     grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
   }
 }
 
 @container library (min-width: 1440px) {
-  .firstVisit[data-open='true'] {
+  .split[data-open='true'] {
     grid-template-columns: minmax(0, 40fr) minmax(0, 60fr);
   }
 }
@@ -170,4 +171,36 @@
   font-size: var(--font-read);
   line-height: 1.4;
   color: var(--text-1);
+}
+
+// A group at the head of the first page: runs kept in this browser only,
+// saved replays no record holds. Its line names it and counts it.
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.groupLine {
+  margin: 0;
+  font-size: var(--font-read);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-1);
+}
+
+.note {
+  margin: 0;
+  font-size: var(--font-read);
+  line-height: 1.4;
+  color: var(--forge-quiet);
+}
+
+// The foot of the list: where runs are kept, and the link to the page that says more.
+.foot {
+  margin: 0;
+  max-width: 72ch;
+  font-size: var(--font-read);
+  line-height: 1.4;
+  color: var(--forge-quiet);
 }
