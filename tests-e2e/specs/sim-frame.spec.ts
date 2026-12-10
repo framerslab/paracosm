@@ -331,7 +331,7 @@ test('the run actions leave the idle page and stay in Settings', async ({ page }
   expect(questions[1]).toMatch(/^Delete server data\?/);
 
   await page.goto(SERVERS.replay + '/sim?tab=library');
-  await savedPair(page).click();
+  await (await savedPair(page)).click();
   await expect(runStatus(page)).toBeVisible();
   await actions.click();
   for (const name of ['Save', 'Share viz link', 'Copy', 'Clear local data']) {
@@ -1172,7 +1172,7 @@ test('feature 2: nothing refused at the day’s limit', async ({ page }, info) =
 
 test('legal L8: the run screen’s event label reads 4.5 to 1', async ({ page }) => {
   await page.goto(SERVERS.replay + '/sim?tab=library');
-  const href = await savedPair(page).getAttribute('href');
+  const href = await (await savedPair(page)).getAttribute('href');
   expect(href).toBeTruthy();
   for (const width of [390, 1440]) {
     for (const look of LOOKS) {

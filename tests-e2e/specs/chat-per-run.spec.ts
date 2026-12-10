@@ -338,8 +338,8 @@ test.describe('Chat threads per run @chat', () => {
     // now. The address still names the saved session, and its people are not
     // that session's: a question to them is kept and sent to no run.
     await openTab(page, 'library');
-    await page.getByRole('region', { name: 'Kept in this browser' })
-      .getByRole('listitem').filter({ hasText: /1 turn/ }).getByRole('button', { name: 'Restore' }).first().click();
+    await keptRows(page).and(page.getByRole('row', { name: /1 turn/ })).first().click();
+    await pressWatch(page);
     await openTab(page, 'chat');
     await expect(person(page)).toBeVisible();
     await person(page).click();

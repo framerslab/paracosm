@@ -251,7 +251,8 @@ for (const width of [390, 1440]) {
         await expect(panel).toHaveCount(0);
         await expect(row).toBeFocused();
         await row.press('Enter');
-        await panel.getByRole('button', { name: 'Close', exact: true }).click();
+        // On a phone the run takes the tab's width, and its back key, Runs, closes it.
+        await panel.getByRole('button', { name: width === 390 ? 'Runs' : 'Close', exact: true }).click();
         await expect(panel).toHaveCount(0);
         await expect(row).toBeFocused();
       });

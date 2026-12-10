@@ -199,11 +199,11 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   const closeRun = React.useCallback(() => {
     setSelectedKey(current => {
       if (current === null || current.startsWith(EXAMPLE_PREFIX)) setExamplesClosed(true);
-      if (current) {
-        const key = current;
-        // Focus goes back to the run's row.
-        requestAnimationFrame(() => document.querySelector<HTMLElement>(`tr[data-run-key="${CSS.escape(key)}"]`)?.focus());
-      }
+      // Focus goes back to the run's row; the example a first visit opens
+      // by itself, named by no key, is the first row.
+      requestAnimationFrame(() => (current
+        ? document.querySelector<HTMLElement>(`#tabpanel-library tr[data-run-key="${CSS.escape(current)}"]`)
+        : document.querySelector<HTMLElement>('#tabpanel-library tbody tr[data-run-card]'))?.focus());
       return null;
     });
   }, []);

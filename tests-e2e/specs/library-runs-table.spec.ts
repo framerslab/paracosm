@@ -332,12 +332,27 @@ test.describe('the figures row, a visitor with runs', () => {
   });
 
   test('feature 7: a new filter whose totals stall shows Retry in place of the earlier figures', async ({ page }) => {
+    // Each totals read the page asks for, and whether it answered, so a failure says what the row waited on.
+    const asked: string[] = [];
+    page.on('request', request => {
+      const url = new URL(request.url());
+      if (url.pathname === '/api/v1/runs/aggregate') asked.push(`${url.search} asked`);
+    });
+    page.on('requestfinished', request => {
+      const url = new URL(request.url());
+      if (url.pathname === '/api/v1/runs/aggregate') asked.push(`${url.search} answered`);
+    });
     await open(page, RUNS, WIDE, 'light');
     await expect(figures(page).locator('p').first()).toHaveText('16 runs', { useInnerText: true });
     // The filtered totals never answer.
     await page.route(url => url.pathname === '/api/v1/runs/aggregate' && url.searchParams.has('q'), () => new Promise<void>(() => undefined));
     await panel(page).getByLabel(/^Search runs/).fill('Aria');
-    await expect(panel(page).getByText('The totals are taking longer than usual.')).toBeVisible({ timeout: 25_000 });
+    try {
+      await expect(panel(page).getByText('The totals are taking longer than usual.')).toBeVisible({ timeout: 25_000 });
+    } catch (error) {
+      const header = await panel(page).locator('header').first().innerText().catch(() => '(no header)');
+      throw new Error(`${(error as Error).message}\nTotals reads: ${asked.join('; ')}\nHeader: ${header}\nAddress: ${page.url()}`);
+    }
     await expect(figures(page)).toHaveCount(0);
     await expect(panel(page).getByRole('button', { name: 'Retry' }).first()).toBeVisible();
   });
