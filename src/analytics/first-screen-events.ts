@@ -64,6 +64,8 @@ const EVENTS = Object.freeze({
   studio_arrive: rule(false, { from: ['tab', 'address', 'history', 'edit'] }),
   studio_file_open: rule(false, { kind: ['scenario', 'run', 'bundle', 'refused'] }),
   studio_create: rule(false, { from: ['blank', 'template', 'builtin', 'file', 'yours', 'watch', 'reports', 'run', 'settings'] }),
+  // The creator's view switch.
+  studio_view: rule(false, { to: ['form', 'both', 'json', 'preview'] }),
 });
 
 const RUN_EVENTS = [

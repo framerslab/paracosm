@@ -650,7 +650,7 @@ const BODY_LEADS = [
 const NAMED_EVENTS: readonly FirstScreenEventName[] = [
   'qs_view', 'qs_start', 'run_started', 'run_failed', 'qs_how_open',
   'qs_no_run_left_view', 'qs_no_run_left_action', 'qs_pair_switch', 'qs_prompt_open', 'tab_change',
-  'mk_tab', 'mk_start', 'github_open', 'studio_arrive', 'studio_file_open', 'studio_create',
+  'mk_tab', 'mk_start', 'github_open', 'studio_arrive', 'studio_file_open', 'studio_create', 'studio_view',
 ];
 /** WCAG 1.4.12's text spacing, as the W3C's bookmarklet sets it, on the Privacy page's text. */
 const PRIVACY_TEXT_SPACING = [
@@ -908,7 +908,7 @@ test('the Privacy page shows at once and reads whole under reduced motion', asyn
   }
 });
 
-test('the API guide names the sixteen dashboard events the count route takes', () => {
+test('the API guide names the seventeen dashboard events the count route takes', () => {
   const guide = readFileSync(new URL('../../docs/HTTP_API.md', import.meta.url), 'utf8');
   const start = guide.indexOf('## `POST /api/event`');
   expect(start, 'the guide has a section for the count route').toBeGreaterThan(-1);

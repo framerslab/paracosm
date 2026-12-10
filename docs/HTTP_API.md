@@ -509,6 +509,7 @@ The body holds exactly `n`, `u` and `p`. `n` names an event in the table. `u` is
 | `studio_arrive` | Studio's Author tab comes into view, by any way in | `from`: `tab`, `address`, `history`, `edit` | No |
 | `studio_file_open` | A file is dropped or chosen on Studio's Author tab | `kind`: `scenario`, `run`, `bundle`, `refused` | No |
 | `studio_create` | A scenario opens in Studio's scenario creator | `from`: `blank`, `template`, `builtin`, `file`, `yours`, `watch`, `reports`, `run`, `settings` | No |
+| `studio_view` | A visitor chooses another view of the scenario creator | `to`: `form`, `both`, `json`, `preview` | No |
 
 The prompt event records one open. `left` is the first written card and `right` the second, including on the narrow switch. Closing, retrying and moving between parts send no additional event.
 

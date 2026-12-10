@@ -223,6 +223,7 @@ const namedEvents = [
   ['studio_arrive', { from: 'address' }],
   ['studio_file_open', { kind: 'scenario' }],
   ['studio_create', { from: 'file' }],
+  ['studio_view', { to: 'json' }],
 ] as const;
 const pairEvent = { n: 'qs_pair_switch', u: '/sim', p: { to: '2' } };
 
