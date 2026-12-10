@@ -18,6 +18,8 @@ import { BranchesTab } from '../branches/BranchesTab.js';
 import { setSubTabUrlParam } from '../../tab-routing.js';
 import { parseStudioValue, type StudioInput } from './parseStudioInput.js';
 import { ScenarioCreator } from './creator/ScenarioCreator.js';
+import { StartList } from './creator/StartList.js';
+import { BUILTIN_STARTS, copyOfScenario, scenarioText } from './creator/startScenarios.js';
 import { looksLikeScenario } from './creator/scenarioShape.js';
 import { studioArrivalFrom } from './studioArrival.js';
 import { sendEvent } from '../../analytics/send.js';
@@ -30,14 +32,16 @@ const STUDIO_SUB_TABS = [
   { id: 'branches' as const, label: 'Branches' },
 ];
 
+/** The kinds of file the tab opens, and where each opens. */
 const FILE_KINDS = [
-  { name: 'Saved run', destination: 'Opens on Watch' },
-  { name: 'Bundle of runs', destination: 'Opens in Studio' },
-  { name: 'Scenario file', destination: 'Opens in the creator' },
+  { name: 'Scenario', rest: 'opens here to edit' },
+  { name: 'Saved run', rest: 'opens on Watch' },
+  { name: 'Bundle of runs', rest: 'up to 50 runs, 10 MB · opens in Studio' },
 ];
 
-/** What the file area says it opens. */
-export const FILE_INSTRUCTION = 'Drop a saved run, a bundle of runs or a scenario file. Bundles can be up to 10 MB.';
+/** The start's heading and the line under it. */
+export const START_HEADING = 'Make a scenario';
+export const START_LEAD = 'A scenario is the file a run plays. Start from one below, or drop a file.';
 
 /** What the file area answers for JSON that is none of the three. */
 export const NOT_A_STUDIO_FILE = 'This JSON is not a run, a bundle of runs or a scenario.';
@@ -96,7 +100,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
     if (loadedInput) loadedBar.current?.focus({ preventScroll: true });
   }, [loadedInput]);
 
-  async function openFile(value: unknown, file: File): Promise<string | void> {
+  async function openFile(value: unknown, file: File, text: string): Promise<string | void> {
     const input = parseStudioValue(value, file.size);
     if (input.kind !== 'error') {
       sendEvent('studio_file_open', { kind: input.kind === 'bundle' ? 'bundle' : 'run' });
@@ -121,10 +125,14 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
     // A file is a scenario by what it holds, never by the scenario schema:
     // one with problems opens in the creator, where they are listed.
     if (looksLikeScenario(value)) {
-      const text = await file.text();
       sendEvent('studio_file_open', { kind: 'scenario' });
       sendEvent('studio_create', { from: 'file' });
-      setScenario({ text, filename: file.name });
+      // A built-in's own file opens as the visitor's copy, as its row does:
+      // its id is the built-in's, which no one else can save under.
+      const builtin = BUILTIN_STARTS.some(({ id }) => id === (value as { id?: unknown }).id);
+      setScenario(builtin
+        ? { text: scenarioText(copyOfScenario(value as Record<string, unknown>)), filename: file.name }
+        : { text, filename: file.name });
       return;
     }
     sendEvent('studio_file_open', { kind: 'refused' });
@@ -214,13 +222,30 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
         )}
         {subTab === 'author' && !scenario && !loaded && (
           <FileDropArea
-            instruction={FILE_INSTRUCTION}
-            fileKinds={FILE_KINDS}
+            heading={START_HEADING}
+            lead={START_LEAD}
             onPick={beginFile}
             onOpen={openFile}
             message={openingRun ? 'Opening the run on Watch…' : undefined}
             note={runLive ? 'A run opens once the run on screen ends.' : undefined}
-          />
+          >
+            <div className={styles.startColumns}>
+              <StartList
+                onOpen={(opened, from) => {
+                  sendEvent('studio_create', { from });
+                  setScenario(opened);
+                }}
+              />
+              <aside className={styles.filesLine} aria-label="Files this tab opens">
+                <ul>
+                  {FILE_KINDS.map(({ name, rest }) => (
+                    <li key={name}><strong>{name}</strong>{` · ${rest}`}</li>
+                  ))}
+                </ul>
+                <p>A file is read in this page.</p>
+              </aside>
+            </div>
+          </FileDropArea>
         )}
         {subTab === 'author' && !scenario && loaded && (
           <>

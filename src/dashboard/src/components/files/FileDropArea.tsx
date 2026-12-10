@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { hasFilesDragPayload } from '../../hooks/useDashboardDropZone.helpers.js';
+import { readJson } from '../studio/creator/jsonLines.js';
 import styles from './FileDropArea.module.scss';
 
 type FileStatus =
@@ -7,16 +8,25 @@ type FileStatus =
   | { kind: 'refused'; reason: string };
 
 interface FileDropAreaProps {
-  instruction: string;
-  fileKinds: ReadonlyArray<{ name: string; destination: string }>;
+  /** The heading of the place a file is dropped on. */
+  heading: string;
+  /** One line under the heading on what the place is for. */
+  lead: string;
   onPick?: (opener?: HTMLButtonElement) => () => boolean;
-  onOpen: (value: unknown, file: File) => string | void | Promise<string | void>;
+  /** Opens a file's parsed JSON; answers a sentence when it refuses the file. `text` is the file as read. */
+  onOpen: (value: unknown, file: File, text: string) => string | void | Promise<string | void>;
   message?: string;
   note?: string;
+  /** What stands under the heading's row: the lists a file is dropped over. */
+  children?: React.ReactNode;
 }
 
-/** A single picker and drop target for JSON files, with status and refusal feedback. */
-export function FileDropArea({ instruction, fileKinds, onPick, onOpen, message, note }: FileDropAreaProps): JSX.Element {
+/**
+ * The place a JSON file is opened from: a heading with Choose a file in its
+ * row, a line that says what is being read or why a file was refused, and
+ * whatever stands under them. The whole of it takes a dropped file.
+ */
+export function FileDropArea({ heading, lead, onPick, onOpen, message, note, children }: FileDropAreaProps): JSX.Element {
   const input = React.useRef<HTMLInputElement>(null);
   const chooseButton = React.useRef<HTMLButtonElement>(null);
   const busy = React.useRef(false);
@@ -40,13 +50,16 @@ export function FileDropArea({ instruction, fileKinds, onPick, onOpen, message, 
       try {
         value = JSON.parse(text);
       } catch {
-        setStatus({ kind: 'refused', reason: 'This file is not JSON.' });
+        // Text that is not JSON is refused by the line and column of its first fault.
+        const read = readJson(text);
+        const at = read.ok ? { line: 1, column: 1 } : read;
+        setStatus({ kind: 'refused', reason: `${file.name} is not JSON: line ${at.line}, column ${at.column}.` });
         return;
       }
-      const reason = await onOpen(value, file);
+      const reason = await onOpen(value, file, text);
       setStatus(reason ? { kind: 'refused', reason } : undefined);
     } catch {
-      setStatus({ kind: 'refused', reason: 'This file could not be read.' });
+      setStatus({ kind: 'refused', reason: `${file.name} could not be read.` });
     } finally {
       busy.current = false;
     }
@@ -75,20 +88,11 @@ export function FileDropArea({ instruction, fileKinds, onPick, onOpen, message, 
         if (file) void open(file);
       }}
     >
-      <div className={styles.surface}>
-        {!status && !message && (
-          <p className={styles.instruction}>{dragging ? 'Drop to open' : instruction}</p>
-        )}
-        <div role="status" aria-live="polite" aria-atomic="true" className={styles.status}>
-          {reading && `Reading ${status.filename}…`}
-          {refused && <><span aria-hidden="true">⚠ </span>{status.reason}</>}
-          {!status && message}
-        </div>
-        {reading && <p className={styles.steps}>Read · Check · Open</p>}
+      <div className={styles.headRow}>
+        <h2 className={styles.heading}>{heading}</h2>
         <button ref={chooseButton} type="button" className={styles.choose} disabled={reading} onClick={() => input.current?.click()}>
           {refused ? 'Choose another file' : 'Choose a file'}
         </button>
-        {note && <p className={styles.steps}>{note}</p>}
         <input
           ref={input}
           type="file"
@@ -101,14 +105,16 @@ export function FileDropArea({ instruction, fileKinds, onPick, onOpen, message, 
           }}
         />
       </div>
-      <dl className={styles.kinds}>
-        {fileKinds.map(({ name, destination }) => (
-          <div key={name}>
-            <dt>{name}</dt>
-            <dd>{destination}</dd>
-          </div>
-        ))}
-      </dl>
+      <p className={styles.lead}>{lead}</p>
+      <div role="status" aria-live="polite" aria-atomic="true" className={styles.status}>
+        {dragging && 'Drop to open.'}
+        {!dragging && reading && `Reading ${status.filename}…`}
+        {!dragging && refused && <><span aria-hidden="true" className={styles.glyph}>⚠ </span>{status.reason}</>}
+        {!dragging && !status && message}
+      </div>
+      {note && <p className={styles.note}>{note}</p>}
+      {children}
+      {dragging && <p className={styles.dropNote} aria-hidden="true">Drop to open.</p>}
     </section>
   );
 }

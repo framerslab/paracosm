@@ -91,6 +91,17 @@
   min-inline-size: 0;
 }
 
+.problemsSlot {
+  order: -1;
+}
+
+.jsonPane {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-inline-size: 0;
+}
+
 .jsonLabel {
   font: 600 var(--font-read) / 1.4 var(--sans);
 }

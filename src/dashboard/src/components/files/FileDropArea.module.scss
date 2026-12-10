@@ -1,12 +1,21 @@
+// The place a JSON file is opened from: the Author tab's start. The whole
+// of it takes a drop; while a file is held over it, it carries a dashed
+// edge in the accent and one sentence at its centre.
+
 .area {
-  --file-edge: var(--edge-control);
+  --file-edge: transparent;
+  // The quiet tone of both looks: --text-2 on the dark grounds, --text-3 on the light ones.
+  --file-quiet: var(--forge-quiet);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-sizing: border-box;
   inline-size: 100%;
-  max-inline-size: 720px;
   min-inline-size: 0;
-  margin-inline: auto;
+  padding: 12px;
   border: 2px dashed var(--file-edge);
   border-radius: 8px;
-  background: var(--bg-panel);
   color: var(--text-1);
 
   &[data-dragging] {
@@ -14,41 +23,47 @@
   }
 }
 
-.surface {
+// The heading and Choose a file share one row at every width.
+.headRow {
   display: flex;
-  flex-direction: column;
-  justify-content: center;
   align-items: center;
-  gap: 10px;
-  box-sizing: border-box;
-  min-block-size: 156px;
+  gap: 12px;
   min-inline-size: 0;
-  padding: 12px;
-  text-align: center;
 }
 
-.instruction,
+.heading {
+  flex: 1;
+  min-inline-size: 0;
+  margin: 0;
+  font: 600 24px / 1.25 var(--sans);
+  text-wrap: balance;
+}
+
+.lead,
 .status {
   margin: 0;
-  font-size: var(--font-read-body);
-  line-height: 1.4;
+  font: 400 var(--font-read-body) / 1.55 var(--sans);
   overflow-wrap: anywhere;
 }
 
 .status:empty {
-  position: absolute;
+  display: none;
 }
 
-.steps {
+.glyph {
+  color: var(--rust);
+}
+
+.note {
   margin: 0;
-  font-size: var(--font-read);
-  line-height: 1.4;
+  color: var(--file-quiet);
+  font: 400 var(--font-read) / 1.4 var(--sans);
 }
 
 .choose {
+  flex: none;
   min-block-size: var(--frame-target-size);
-  min-inline-size: 160px;
-  max-inline-size: 100%;
+  min-inline-size: 132px;
   padding: 6px 16px;
   border: 1px solid var(--edge-control);
   border-radius: 6px;
@@ -65,70 +80,29 @@
     background: var(--bg-input);
   }
 
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+
   &:disabled {
     cursor: wait;
   }
 }
 
-.kinds {
-  display: none;
+// "Drop to open." at the centre while a file is held over the tab.
+.dropNote {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  z-index: 2;
   margin: 0;
-  font-size: var(--font-read);
-  line-height: 1.4;
-
-  dt { font-weight: 600; }
-  dd { margin: 2px 0 0; }
-}
-
-@media (min-width: 600px) {
-  .surface {
-    min-block-size: 196px;
-    padding: 20px;
-  }
-}
-
-@media (min-width: 1100px) {
-  .area {
-    display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-    align-items: center;
-    gap: 24px;
-    border: 0;
-    background: transparent;
-  }
-
-  .surface {
-    min-block-size: 200px;
-    border: 2px dashed var(--file-edge);
-    border-radius: 8px;
-    background: var(--bg-panel);
-  }
-
-  .kinds {
-    display: grid;
-    gap: 16px;
-  }
-}
-
-@media (min-width: 1440px) {
-  .area {
-    max-inline-size: 960px;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-    border: 2px dashed var(--file-edge);
-    background: var(--bg-panel);
-  }
-
-  .surface {
-    min-block-size: 152px;
-    border: 0;
-  }
-
-  .kinds {
-    // One column a kind of file the area opens.
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    padding: 16px 24px;
-    border-block-start: 1px solid var(--edge-control);
-  }
+  padding: 10px 18px;
+  border: 1px solid var(--amber);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  color: var(--text-1);
+  font: 600 var(--font-read-body) / 1.4 var(--sans);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
 }

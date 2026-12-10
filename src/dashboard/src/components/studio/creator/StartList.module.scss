@@ -1,0 +1,151 @@
+// The Start from list of Studio's Author tab: one list, one tab stop, each
+// row two lines and 64 px tall or taller across its whole width.
+
+.start {
+  // The quiet tone of both looks: --text-2 on the dark grounds, --text-3 on the light ones.
+  --start-quiet: var(--forge-quiet);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-inline-size: 0;
+  color: var(--text-1);
+}
+
+.heading {
+  margin: 0;
+  font: 600 var(--font-read-body) / 1.4 var(--sans);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  border-block: 1px solid var(--edge-control);
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
+.row {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  box-sizing: border-box;
+  min-block-size: 64px;
+  padding: 8px 12px;
+  cursor: pointer;
+
+  // One hairline between two rows.
+  & + &,
+  .groupHead + & {
+    border-block-start: 1px solid var(--edge-control);
+  }
+
+  &:hover {
+    background: var(--bg-card);
+  }
+
+  &:active {
+    background: var(--bg-input);
+  }
+
+  &[aria-busy='true'] {
+    cursor: progress;
+  }
+}
+
+// The row in hand carries the accent's 3 px rule at its left edge while
+// the list holds the focus.
+.list:focus-visible .row[aria-selected='true'] {
+  box-shadow: inset 3px 0 0 var(--amber);
+}
+
+.name,
+.groupName {
+  font: 600 var(--font-read-body) / 1.4 var(--sans);
+  overflow-wrap: anywhere;
+}
+
+.second {
+  color: var(--start-quiet);
+  font: 400 var(--font-read) / 1.4 var(--sans);
+  overflow-wrap: anywhere;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  border-block-start: 1px solid var(--edge-control);
+}
+
+.groupHead {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 12px 8px;
+}
+
+// A row's second line and figures as outlines, at their final size, while its file loads.
+.outlines {
+  display: grid;
+  gap: 6px;
+  padding-block: 4px;
+
+  > span {
+    block-size: 12px;
+    border: 1px solid var(--edge-control);
+    border-radius: 3px;
+
+    &:first-child {
+      inline-size: min(100%, 420px);
+    }
+
+    &:last-child {
+      inline-size: min(70%, 260px);
+    }
+  }
+}
+
+.listStatus {
+  margin: 0;
+  font: 400 var(--font-read-body) / 1.55 var(--sans);
+
+  &:empty {
+    display: none;
+  }
+}
+
+.glyph {
+  color: var(--rust);
+}
+
+.again {
+  min-block-size: var(--frame-target-size);
+  padding: 6px 14px;
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  background: var(--bg-card);
+  color: var(--text-1);
+  font: 600 var(--font-read) / 1.4 var(--sans);
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--amber);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
+// From 1,100 px the list scrolls inside itself.
+@media (min-width: 1100px) {
+  .list {
+    max-block-size: max(320px, calc(100dvh - 340px));
+    overflow-y: auto;
+  }
+}

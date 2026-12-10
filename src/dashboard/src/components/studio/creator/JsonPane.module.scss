@@ -1,0 +1,257 @@
+// The JSON pane of Studio's scenario creator. The text field and the drawn
+// copy of its lines share one face, size, line height, width and wrapping,
+// so each drawn line stands exactly under the text the field holds.
+
+.pane {
+  // The quiet tone of both looks (see ScenarioCreator.module.scss).
+  --pane-quiet: var(--forge-quiet);
+  // The gutter holds the line numbers and a problem's glyph: 44 px at least.
+  --gutter: max(44px, calc(var(--digits, 2) * 1ch + 30px));
+  --line: 22px;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text-1);
+  font: 400 var(--font-read) / var(--line) var(--mono);
+
+  // The focus ring stands round the whole pane.
+  &[data-focused] {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
+.scroller {
+  block-size: clamp(260px, 54dvh, 900px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  border-radius: 6px 6px 0 0;
+}
+
+.sheet {
+  position: relative;
+  min-block-size: 100%;
+}
+
+.drawn {
+  padding-block: 8px;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: var(--gutter) minmax(0, 1fr);
+
+  // The caret's line stands on a band of the panel tone.
+  &[data-in-hand] {
+    background: var(--bg-panel);
+  }
+}
+
+.gutter {
+  position: relative;
+  box-sizing: border-box;
+  padding-inline-end: 10px;
+  color: var(--pane-quiet);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  user-select: none;
+}
+
+.glyph {
+  color: var(--rust);
+}
+
+.gutter .glyph {
+  position: absolute;
+  inset-inline-start: 6px;
+}
+
+.code,
+.field {
+  font: inherit;
+  font-variant-ligatures: none;
+  letter-spacing: normal;
+  tab-size: 2;
+  // A long line wraps inside the pane, which never scrolls sideways.
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.code {
+  min-inline-size: 0;
+  padding-inline-end: 12px;
+  color: var(--text-1);
+}
+
+// Keys in the quiet tone, values in the ink: no hue.
+.key {
+  color: var(--pane-quiet);
+}
+
+// A value at fault carries a wavy line; the gutter's glyph and the list's
+// words say it too, so nothing rests on colour.
+.code [data-fault] {
+  text-decoration: underline wavy var(--rust);
+  text-decoration-skip-ink: none;
+  text-underline-offset: 3px;
+}
+
+.field {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: var(--gutter);
+  box-sizing: border-box;
+  inline-size: calc(100% - var(--gutter));
+  block-size: 100%;
+  margin: 0;
+  padding: 8px 12px 8px 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  // The drawn copy under the field shows the text; the field shows its caret and its selection.
+  color: transparent;
+  caret-color: var(--text-1);
+  line-height: var(--line);
+  overflow: hidden;
+  resize: none;
+
+  &::selection {
+    background: color-mix(in srgb, var(--amber) 34%, transparent);
+    color: transparent;
+  }
+}
+
+// Said to a screen reader always, and shown under the field from its first focus.
+.leave {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+
+  &[data-shown] {
+    position: static;
+    inline-size: auto;
+    block-size: auto;
+    margin: 0;
+    padding: 6px 12px 0;
+    overflow: visible;
+    clip-path: none;
+    background: var(--bg-panel);
+    color: var(--pane-quiet);
+    font: 400 var(--font-read) / 1.4 var(--sans);
+    white-space: normal;
+    border-block-start: 1px solid var(--edge-control);
+  }
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+  min-block-size: 56px;
+  box-sizing: border-box;
+  padding: 6px 12px;
+  border-radius: 0 0 6px 6px;
+  background: var(--bg-panel);
+  color: var(--pane-quiet);
+  font: 400 var(--font-read) / 1.4 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.foot {
+  border-block-start: 1px solid var(--edge-control);
+}
+
+// The line shown from the first focus stands over the foot row, under one rule.
+.leave[data-shown] ~ .foot {
+  border-block-start: 0;
+}
+
+.place {
+  min-inline-size: 0;
+
+  // A syntax problem's place is drawn in the ink beside the warning glyph.
+  &[data-syntax] {
+    color: var(--text-1);
+  }
+}
+
+.size[data-over] {
+  color: var(--text-1);
+}
+
+.footKeys {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.formatNote {
+  color: var(--pane-quiet);
+}
+
+.footKey {
+  min-block-size: var(--frame-target-size);
+  min-inline-size: 72px;
+  padding: 6px 14px;
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  background: var(--bg-card);
+  color: var(--text-1);
+  font: 600 var(--font-read) / 1.4 var(--sans);
+  cursor: pointer;
+
+  &:hover:not([aria-disabled='true']) {
+    border-color: var(--amber);
+  }
+
+  &:active:not([aria-disabled='true']) {
+    background: var(--bg-input);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+
+  // Inactive while the text does not parse: the quiet tone, and the reason beside it.
+  &[aria-disabled='true'] {
+    color: var(--pane-quiet);
+    cursor: not-allowed;
+  }
+}
+
+// More, on a phone: the size, Format and Copy, over the foot row.
+.more {
+  position: absolute;
+  inset-block-end: calc(100% + 6px);
+  inset-inline-end: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  inline-size: max-content;
+  min-inline-size: 220px;
+  max-inline-size: min(288px, 80vw);
+  padding: 10px;
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  background: var(--bg-card);
+}
+
+.moreLine {
+  margin: 0;
+  color: var(--pane-quiet);
+  font: 400 var(--font-read) / 1.4 var(--sans);
+}

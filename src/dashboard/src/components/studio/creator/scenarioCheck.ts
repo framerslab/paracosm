@@ -36,6 +36,8 @@ export interface ScenarioProblem {
   /** That line of the JSON, as written. */
   quote: string;
   kind: 'syntax' | 'size' | 'field';
+  /** Where the value at fault stands on that line, as 0-based columns, when the file holds it there. */
+  mark?: { from: number; to: number };
 }
 
 /** What a check of the text answers. */
@@ -164,18 +166,25 @@ export function checkScenarioText(text: string): ScenarioCheck {
     });
   }
 
-  const fields = checkScenarioSource(read.value).problems.map((found: ScenarioSourceProblem) => {
+  const fields = checkScenarioSource(read.value).problems.map((found: ScenarioSourceProblem): ScenarioProblem => {
     const place = placeOf(read.places, found.segments);
     const field = fieldNameOf(found.path);
     const rule = withOrdinal(found.message, found.segments);
+    const quote = lineOf(text, place.line);
+    // The value at fault is marked where the file holds it on the row's own line.
+    const exact = read.places.get(found.segments.join('.'));
+    const mark = exact && exact.valueLine === place.line
+      ? { from: exact.valueColumn - 1, to: exact.endLine === place.line ? exact.valueColumn - 1 + (exact.end - exact.valueStart) : quote.length }
+      : undefined;
     return {
       path: found.path,
       field,
       rule,
       line: place.line,
       sentence: `${field} (line ${place.line}): ${rule}`,
-      quote: lineOf(text, place.line),
-      kind: 'field' as const,
+      quote,
+      kind: 'field',
+      ...(mark && mark.to > mark.from ? { mark } : {}),
     };
   });
   // The id first, then the file's order; problems on one line keep the schema's order.

@@ -17,10 +17,22 @@ export interface TextPlace {
   column: number;
 }
 
-/** A value's place: where its key starts (or the value, for an array entry and the root) and where the value ends. */
+/**
+ * A value's place: where its key starts (or the value, for an array entry
+ * and the root), where the value itself starts, and where it ends.
+ */
 export interface ValuePlace extends TextPlace {
   /** The line its value ends on. */
   endLine: number;
+  /** The 0-based offset of its key (or its value, for an array entry and the root) in the text. */
+  start: number;
+  /** The 0-based offset of the value's first character. */
+  valueStart: number;
+  /** The line the value starts on, and its column there. */
+  valueLine: number;
+  valueColumn: number;
+  /** The 0-based offset just past the value's last character. */
+  end: number;
 }
 
 /** What the reader answers for text that parses. */
@@ -68,11 +80,29 @@ class Reader {
     }
   }
 
+  /** The place of a part whose key (or value) starts at `at` and whose value starts at `valueAt`, read up to here. */
+  private placed(at: TextPlace & { offset: number }, valueAt: TextPlace & { offset: number }): ValuePlace {
+    return {
+      line: at.line,
+      column: at.column,
+      start: at.offset,
+      valueStart: valueAt.offset,
+      valueLine: valueAt.line,
+      valueColumn: valueAt.column,
+      endLine: this.line,
+      end: this.i,
+    };
+  }
+
+  private here(): TextPlace & { offset: number } {
+    return { ...this.place(), offset: this.i };
+  }
+
   read(): unknown {
     this.space();
-    const start = this.place();
+    const start = this.here();
     const value = this.value('');
-    this.places.set('', { ...start, endLine: this.line });
+    this.places.set('', this.placed(start, start));
     this.space();
     if (this.i < this.text.length) this.fail('the file ends after its one value');
     return value;
@@ -109,17 +139,18 @@ class Reader {
     for (;;) {
       this.space();
       if (this.text[this.i] !== '"') this.fail(this.text[this.i] === '}' ? 'a key belongs here, after the comma' : 'a key in double quotes belongs here');
-      const keyPlace = this.place();
+      const keyPlace = this.here();
       const key = this.string();
       this.space();
       if (this.text[this.i] !== ':') this.fail('a colon belongs here');
       this.i += 1;
       this.space();
       const childPath = this.child(path, key);
+      const valuePlace = this.here();
       const value = this.value(childPath);
       // `__proto__` is kept as an own key, as JSON.parse keeps it.
       Object.defineProperty(out, key, { value, enumerable: true, writable: true, configurable: true });
-      this.places.set(childPath, { ...keyPlace, endLine: this.line });
+      this.places.set(childPath, this.placed(keyPlace, valuePlace));
       this.space();
       const next = this.text[this.i];
       if (next === ',') {
@@ -145,10 +176,10 @@ class Reader {
     for (;;) {
       this.space();
       const childPath = this.child(path, out.length);
-      const start = this.place();
+      const start = this.here();
       if (this.text[this.i] === ']') this.fail('a value belongs here, after the comma');
       out.push(this.value(childPath));
-      this.places.set(childPath, { ...start, endLine: this.line });
+      this.places.set(childPath, this.placed(start, start));
       this.space();
       const next = this.text[this.i];
       if (next === ',') {
@@ -231,4 +262,30 @@ export function lineOf(text: string, line: number): string {
   }
   const end = text.indexOf('\n', start);
   return text.slice(start, end < 0 ? text.length : end).replace(/\r$/, '');
+}
+
+/**
+ * The path of the innermost part of the text that holds the 0-based
+ * `offset`, or `''` (the root) when none does.
+ */
+export function pathAt(places: Map<string, ValuePlace>, offset: number): string {
+  let found = '';
+  let size = Infinity;
+  for (const [path, place] of places) {
+    if (path === '' || offset < place.start || offset > place.end) continue;
+    if (place.end - place.start < size) {
+      found = path;
+      size = place.end - place.start;
+    }
+  }
+  return found;
+}
+
+/** The 1-based line and column of a 0-based `offset` in `text`. */
+export function placeOfOffset(text: string, offset: number): TextPlace {
+  const upTo = text.slice(0, Math.max(0, Math.min(offset, text.length)));
+  const lastBreak = upTo.lastIndexOf('\n');
+  let line = 1;
+  for (let at = upTo.indexOf('\n'); at >= 0; at = upTo.indexOf('\n', at + 1)) line += 1;
+  return { line, column: upTo.length - lastBreak };
 }
