@@ -82,6 +82,45 @@ function runStream(runKey: string, mood: string, scenario = MARS, ended = false)
   ].join('');
 }
 
+/**
+ * One run of three colonies on the stream, two turns long, with the person
+ * reacting in the first colony at both turns. The run is live: it has no
+ * `complete` frame.
+ */
+function cohortStream(runKey: string): string {
+  const cohort = [...leaders, { name: 'Kaya Mendes', archetype: 'The Steward' }];
+  const titles = ['Dust storm over the landing site', 'The water ration is cut'];
+  const events = [
+    { type: 'status', leader: '', data: { phase: 'starting', maxTurns: 3, customEvents: [] } },
+    { type: 'status', leader: '', data: { phase: 'parallel', actors: cohort } },
+    ...[1, 2].flatMap(turn => cohort.flatMap(leader => [
+      {
+        type: 'turn_start',
+        leader: leader.name,
+        data: { turn, time: 2034 + turn, title: titles[turn - 1], category: 'environmental', crisis: '', births: 0, deaths: 0, metrics: {} },
+      },
+      ...(leader.name === cohort[0].name ? [{
+        type: 'agent_reactions',
+        leader: leader.name,
+        data: {
+          turn,
+          time: 2034 + turn,
+          reactions: [{
+            name: PERSON, role: 'Engineer', department: 'engineering', mood: 'steady', age: 34,
+            marsborn: false, agentId: 'mira-okafor', memory: null,
+          }],
+        },
+      }] : []),
+    ])),
+  ];
+  return [
+    sse('connected', {}),
+    sse('active_scenario', { ...MARS, runKey, forkedFrom: null }),
+    ...events.map(e => (e.type === 'status' ? sse('status', e.data) : sse('sim', e))),
+    sse('replay_done', {}),
+  ].join('');
+}
+
 /** Answers each /chat POST here and keeps its request. */
 async function answerChat(page: Page): Promise<Request[]> {
   const chatRequests: Request[] = [];
@@ -148,6 +187,22 @@ async function expectFreshThread(page: Page, chatRequests: Request[]) {
     { role: 'user', content: 'How is the colony now?' },
   ]);
 }
+
+test('a turn of a run of three colonies opens on Watch at that turn\'s row', async ({ page }) => {
+  const body = cohortStream('chat-run-cohort');
+  await page.route('**/events', route => route.fulfill({ status: 200, headers: { 'Content-Type': 'text/event-stream' }, body }));
+  await page.goto('/sim?tab=sim');
+  await openTab(page, 'chat');
+  await person(page).click();
+  const turns = chat(page).getByRole('list', { name: `Turns ${PERSON} lived through`, exact: true });
+  await turns.getByRole('button', { name: /^Turn 1, / }).click();
+  await turns.getByRole('link', { name: 'Open turn 1 on Watch', exact: true }).click();
+  await expect(page).toHaveURL(/[?&]tab=sim(&|$)/);
+  await expect(chat(page)).toBeHidden();
+  // Such a run has no playhead: Watch's grid shows every turn, and the one asked for is brought into view with focus on its heading.
+  await expect(page.locator('#turn-row-1-h')).toBeFocused();
+  await expect(page.locator('#turn-row-1')).toBeInViewport();
+});
 
 test.describe('Chat threads per run @chat', () => {
   test('a second run of the same scenario starts the same person\'s thread empty and sends no earlier turn', async ({ page }) => {

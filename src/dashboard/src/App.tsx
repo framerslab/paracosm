@@ -229,6 +229,24 @@ function useReplaySessionId(): string | null {
   return id;
 }
 
+/**
+ * Brings a turn's row of Watch's grid into view and moves focus to its
+ * heading, for a run of three colonies or more: such a run has no playhead,
+ * and its grid draws every turn. Watch draws the grid when its tab opens, so
+ * the row is looked for over the next frames.
+ */
+function showWatchTurnRow(turn: number, frames = 10): void {
+  requestAnimationFrame(() => {
+    const heading = document.getElementById(`turn-row-${turn}-h`);
+    if (!heading || heading.getClientRects().length === 0) {
+      if (frames > 0) showWatchTurnRow(turn, frames - 1);
+      return;
+    }
+    document.getElementById(`turn-row-${turn}`)?.scrollIntoView({ block: 'start' });
+    heading.focus({ preventScroll: true });
+  });
+}
+
 /** The events of a page that holds no run of its own in another scenario. */
 const NO_EVENTS: SimEvent[] = [];
 /** A failed read of /admin-config for the server data gate is asked again after this long, then at twice the gap each time. */
@@ -1777,7 +1795,9 @@ function AppContent() {
                   onOpenWatchTurn={(turn, place) => {
                     // Watch reads the colony a phone shows from the address, and the turn from the run's playhead.
                     window.history.replaceState(window.history.state, '', createWatchPlaceHref(window.location.href, place));
-                    playhead.select(turn);
+                    if (pairWatch) playhead.select(turn);
+                    // A run of three colonies or more has no playhead: its grid shows the turn's row.
+                    else showWatchTurnRow(turn);
                     setActiveTab('sim');
                   }}
                 />
