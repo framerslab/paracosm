@@ -57,7 +57,7 @@ const jsonField = (page: Page) => page.getByRole('textbox', { name: 'Scenario as
 const problems = (page: Page) => page.getByRole('region', { name: 'Problems of this scenario', exact: true });
 const problemRows = (page: Page) => page.getByRole('listbox', { name: 'Problems', exact: true }).getByRole('option');
 const checkedAgainst = "Checked against Paracosm's scenario schema.";
-const viewTab = (page: Page, name: 'Form' | 'Both' | 'JSON') => page.getByRole('tablist', { name: 'View', exact: true }).getByRole('tab', { name: new RegExp('^' + name) });
+const viewTab = (page: Page, name: 'Form' | 'Both' | 'JSON' | 'Preview') => page.getByRole('tablist', { name: 'View', exact: true }).getByRole('tab', { name: new RegExp('^' + name) });
 /** Brings the JSON forward where the width's view at rest is the form alone. */
 async function showJson(page: Page) {
   await expect(creator(page)).toBeVisible();
@@ -802,7 +802,8 @@ for (const width of [390, 1440]) {
           await expect(viewTab(page, 'Form')).toHaveAttribute('aria-selected', 'true');
           await expect(page).toHaveURL(/[?&]view=form/);
         } else {
-          await expect(tabs).toHaveText(['Form', 'JSON']);
+          // Below 600 px the preview is the third view.
+          await expect(tabs).toHaveText(['Form', 'JSON', 'Preview']);
           await expect(viewTab(page, 'Form')).toHaveAttribute('aria-selected', 'true');
           await expect(formPane(page)).toBeVisible();
           await expect(jsonField(page)).toBeHidden();
@@ -879,7 +880,8 @@ for (const width of [390, 1440]) {
         const prepared = page.waitForResponse(response => new URL(response.url()).pathname === '/compile' && response.request().method() === 'POST');
         await run.click();
         expect((await prepared).status()).toBe(200);
-        await expect(page).toHaveURL(new RegExp(`/sim\\?tab=quickstart&pick=${id}$`), { timeout: 30_000 });
+        // The Run tab reads pick= and then takes it out of the address.
+        await expect(page).toHaveURL(new RegExp(`/sim\\?tab=quickstart(&pick=${id})?$`), { timeout: 30_000 });
         await expect(page.getByRole('heading', { name: title, level: 1, exact: true })).toBeVisible();
         const brief = JSON.parse(templateText).labels.tagline as string;
         await expect(page.getByText(brief.slice(0, 60), { exact: false }).first()).toBeVisible();
@@ -891,6 +893,152 @@ for (const width of [390, 1440]) {
         await page.getByRole('button', { name: /^Start/ }).first().click();
         expect((await started).status()).toBe(200);
         await expect(page.getByRole('main', { name: 'Watch', exact: true })).toBeVisible({ timeout: 30_000 });
+      });
+
+      test('the preview draws the scenario in hand as Run shows it, follows each valid change and goes to the part pressed', async ({ page }) => {
+        await page.goto(studio);
+        await startRow(page, 'Mars Genesis').click();
+        await expect(creator(page).getByRole('heading', { name: 'Mars Genesis copy', level: 2, exact: true })).toBeVisible();
+        const shown = page.getByRole('region', { name: 'On Run this shows as', exact: true });
+        const openPreview = async () => {
+          if (width < 600) await viewTab(page, 'Preview').click();
+          await expect(shown).toBeVisible();
+        };
+        const editJson = async (change: (scenario: Record<string, any>) => void) => {
+          if (width < 600) await viewTab(page, 'JSON').click();
+          const scenario = JSON.parse(await jsonField(page).inputValue());
+          change(scenario);
+          await jsonField(page).fill(JSON.stringify(scenario, null, 2));
+          await openPreview();
+        };
+        await openPreview();
+        await expect(shown.getByRole('button', { name: 'Mars Genesis copy', exact: true })).toBeVisible();
+        await expect(shown.getByTestId('preview-figures')).toHaveText('100 people · 5 departments · 6 turns · up to 2 events a turn');
+        await expect(shown.getByRole('listbox', { name: 'Key people', exact: true }).getByRole('option')).toHaveCount(5);
+        await expect(shown.getByTestId('colony-figures')).toHaveText('5 key people');
+        await expect(shown.getByRole('img', { name: '6 turns, then a verdict', exact: true })).toBeVisible();
+        await expect(shown.getByTestId('run-end')).toHaveText('Verdict');
+        if (width >= 1440) {
+          // A column of its own at the right of the two panes.
+          const [box, panes] = [(await shown.boundingBox())!, (await page.locator('#creator-panes').boundingBox())!];
+          expect(box.x).toBeGreaterThanOrEqual(panes.x + panes.width);
+          expect(Math.round(box.width)).toBe(300);
+        }
+
+        // Each valid change shows within a second.
+        await editJson(scenario => { scenario.setup.defaultPopulation = 480; });
+        await expect(shown.getByTestId('preview-figures')).toHaveText('480 people · 5 departments · 6 turns · up to 2 events a turn', { timeout: 1500 });
+        // A problem: the last version with no problems stays, and the preview says so.
+        await editJson(scenario => { scenario.setup.defaultTurns = 101; });
+        await expect(shown.getByTestId('preview-stale')).toHaveText('From the last version with no problems.');
+        await expect(shown.getByRole('img', { name: '6 turns, then a verdict', exact: true })).toBeVisible();
+        await editJson(scenario => { scenario.setup.defaultTurns = 40; });
+        await expect(shown.getByRole('img', { name: '40 turns, then a verdict', exact: true })).toBeVisible();
+        await expect(shown.getByTestId('run-ruler')).toBeVisible();
+        await expect(shown.getByTestId('preview-stale')).toHaveText('');
+        await editJson(scenario => {
+          const preset = scenario.presets.find((entry: { id: string }) => entry.id === 'default') ?? scenario.presets[0];
+          preset.personnel.pop();
+        });
+        await expect(shown.getByRole('listbox', { name: 'Key people', exact: true }).getByRole('option')).toHaveCount(4);
+        await expect(shown.getByTestId('colony-figures')).toHaveText('4 key people');
+
+        // A figure goes to its field in the form.
+        await shown.getByTestId('preview-figures').getByRole('button', { name: /^40\sturns$/ }).click();
+        await expect(field(page, 'Turns')).toBeFocused();
+        await expect(field(page, 'Turns')).toHaveValue('40');
+        // A key person goes to their place in the JSON, by the arrow keys and Enter.
+        await openPreview();
+        const people = shown.getByRole('listbox', { name: 'Key people', exact: true });
+        await people.focus();
+        await people.press('ArrowDown');
+        await expect(people.getByRole('option').nth(1)).toHaveAttribute('aria-selected', 'true');
+        await people.press('Enter');
+        await expect(jsonField(page)).toBeFocused();
+      });
+
+      test('the preview of Blank and of a scenario that names no key people', async ({ page }) => {
+        await page.goto(studio);
+        await startRow(page, 'Blank').click();
+        if (width < 600) await viewTab(page, 'Preview').click();
+        const shown = page.getByRole('region', { name: 'On Run this shows as', exact: true });
+        await expect(shown.getByRole('button', { name: 'Untitled scenario', exact: true })).toBeVisible();
+        await expect(shown.getByTestId('preview-figures')).toHaveText('0 people · 0 departments · 0 turns');
+        await creator(page).getByRole('button', { name: 'All scenarios' }).click();
+        await startRow(page, 'Atlas Lab').click();
+        if (width < 600) await viewTab(page, 'Preview').click();
+        await expect(shown.getByTestId('colony-empty')).toHaveText('This scenario names no key people. Its colony is drawn when the run starts.');
+      });
+
+      test('Download saves the JSON pane\'s text as a file named by its id, problems or not', async ({ page }) => {
+        await page.goto(studio);
+        await startRow(page, 'Mars Genesis').click();
+        await expect(creator(page).getByRole('heading', { name: 'Mars Genesis copy', level: 2, exact: true })).toBeVisible();
+        await showJson(page);
+        const text = await jsonField(page).inputValue();
+        const pressDownload = async () => {
+          const downloaded = page.waitForEvent('download');
+          if (width < 600) {
+            await keys(page).getByRole('button', { name: 'More', exact: true }).click();
+            await page.getByRole('menuitem', { name: /^Download/ }).click();
+          } else {
+            await keys(page).getByRole('button', { name: 'Download', exact: true }).click();
+          }
+          return downloaded;
+        };
+        const file = await pressDownload();
+        expect(file.suggestedFilename()).toBe('mars-genesis-copy.json');
+        expect(readFileSync(await file.path(), 'utf8')).toBe(`${text}\n`);
+        await expect(creator(page)).toContainText('Downloaded mars-genesis-copy.json');
+        // With a problem in it, it downloads all the same.
+        await jsonField(page).fill(text.replace(/"defaultTurns": \d+/, '"defaultTurns": 101'));
+        await expect(problems(page).getByRole('status')).toHaveText('1 problem');
+        const second = await pressDownload();
+        expect(readFileSync(await second.path(), 'utf8')).toContain('"defaultTurns": 101');
+      });
+
+      test('Copy link waits for Run to prepare the scenario, copies the address, and a browser that keeps no cookie is told which scenario it opens', async ({ page, context, browser }) => {
+        test.setTimeout(120_000);
+        await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+        await page.goto(STUDIO_RUN_SERVER + studio);
+        await startRow(page, 'Template').click();
+        const title = `Linked Scenario ${width} ${look}`;
+        const id = `linked-scenario-${width}-${look}`;
+        if (width < 1100) await viewTab(page, 'Form').click().catch(() => undefined);
+        await field(page, 'Title').fill(title);
+        await expect(field(page, 'Id')).toHaveValue(id);
+        // Before any Run the key is off, and the line under the row says what makes the link work.
+        await expect(page.getByTestId('link-line')).toHaveText('A link works once Run has prepared this scenario.');
+        if (width >= 600) await expect(keys(page).getByRole('button', { name: 'Copy link', exact: true })).toHaveAttribute('aria-disabled', 'true');
+
+        // Run prepares it and opens the Run tab; the back key brings the creator back with the link working.
+        await keys(page).getByRole('button', { name: 'Run', exact: true }).click();
+        await expect(page).toHaveURL(/[?&]tab=quickstart/, { timeout: 30_000 });
+        await page.goBack();
+        await expect(creator(page).getByRole('heading', { name: title, level: 2, exact: true })).toBeVisible();
+        await expect(page.getByTestId('link-line')).toHaveCount(0);
+        if (width < 600) {
+          await keys(page).getByRole('button', { name: 'More', exact: true }).click();
+          await page.getByRole('menuitem', { name: /^Copy link/ }).click();
+        } else {
+          const copy = keys(page).getByRole('button', { name: 'Copy link', exact: true });
+          await copy.click();
+          await expect(keys(page).getByRole('button', { name: 'Link copied', exact: true })).toBeVisible();
+        }
+        const address = `${STUDIO_RUN_SERVER}/sim/scenario/${id}`;
+        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(address);
+        await expect(creator(page)).toContainText(address.replace(/^http:\/\//, ''));
+
+        // A browser that keeps no cookie loads the server's default: the Run tab says so, and the address loses pick=.
+        const bare = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: look });
+        try {
+          const other = await bare.newPage();
+          await other.goto(`${STUDIO_RUN_SERVER}/sim?tab=quickstart&pick=${id}`);
+          await expect(other.getByTestId('linked-scenario-note')).toHaveText(new RegExp(`^This link opens ${plain(title)} in a browser that keeps cookies\\. This browser keeps none, so Run shows .+\\.$`));
+          await expect(other).not.toHaveURL(/[?&]pick=/);
+        } finally {
+          await bare.close();
+        }
       });
 
       test('a saved scenario opens again from its address and from Your scenarios, and Delete asks first', async ({ page }) => {

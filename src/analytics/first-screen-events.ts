@@ -70,6 +70,9 @@ const EVENTS = Object.freeze({
   studio_save: rule(false, { result: ['saved', 'refused_size', 'refused_limit', 'offline', 'failed'] }),
   studio_run: rule(false, { result: ['opened', 'prepared', 'refused_limit', 'failed'], key: ['host', 'own', 'server'] }),
   studio_run_started: rule(false, { key: ['host', 'own', 'server'] }),
+  // Download and Copy link in the creator.
+  studio_download: rule(false, { result: ['downloaded', 'failed'] }),
+  studio_copy_link: rule(false, { result: ['copied', 'refused'] }),
 });
 
 const RUN_EVENTS = [

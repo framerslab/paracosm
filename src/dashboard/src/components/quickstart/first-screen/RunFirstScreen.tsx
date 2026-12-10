@@ -17,6 +17,7 @@ import { StartBand, type RunEntry, type RunImpressions, type StartRun } from './
 import { useServerFacts } from './useServerFacts';
 import { useRunSetup } from './useRunSetup';
 import { countOf, leadersCount, minutesFigure } from './words';
+import { LinkedScenarioNote } from './LinkedScenarioNote';
 import styles from './RunFirstScreen.module.scss';
 
 /** The shortest draft the paste form takes: a draft this long holds Start. */
@@ -130,6 +131,7 @@ const FirstScreen = memo(function FirstScreen({ entry, onStart, onStarting, onDr
 
   return (
     <div className={styles.screen} data-testid="run-first-screen">
+      <LinkedScenarioNote />
       <ScenarioLine size={runSize} locked={starting} onWrite={() => goToDraft.current()} onLoaded={setLoaded} onChosen={onChosen} />
       <BriefCompiler brief={draft} own={own} loaded={scenarioReady ? loaded : null} link={link} payer={who} size={runSize} locked={starting}
         onBrief={setBrief} onLink={setLink} onBusy={setCompiling} goToDraft={goToDraft}

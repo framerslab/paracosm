@@ -10,7 +10,7 @@ import { createDashboardTabHref } from '../../../tab-routing.js';
 test('each width class has its views and the one it shows at rest', () => {
   assert.deepEqual(CREATOR_VIEWS.wide, ['form', 'both', 'json']);
   assert.deepEqual(CREATOR_VIEWS.mid, ['form', 'json']);
-  assert.deepEqual(CREATOR_VIEWS.phone, ['form', 'json']);
+  assert.deepEqual(CREATOR_VIEWS.phone, ['form', 'json', 'preview'], 'below 600 px the preview is the third view');
   assert.deepEqual(REST_VIEW, { phone: 'form', mid: 'form', wide: 'both' });
   for (const width of ['phone', 'mid', 'wide'] as const) assert.ok(CREATOR_VIEWS[width].includes(REST_VIEW[width]));
 });

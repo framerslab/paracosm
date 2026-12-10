@@ -53,6 +53,14 @@ export function demoCapLine(o: { noun: string; one?: string; people: CappedFigur
   return `The demo runs ${who}${among} for ${of(o.turns, turnUnit)}.`;
 }
 
+/**
+ * The Run tab's line for a scenario link opened in a browser that keeps no
+ * cookie: which scenario the link opens, and which one Run shows instead.
+ */
+export function linkedScenarioLine(linked: string, shown: string): string {
+  return `This link opens ${linked} in a browser that keeps cookies. This browser keeps none, so Run shows ${shown}.`;
+}
+
 /** The line under the figures when the hosted demo runs the scenario as it is written. */
 export const DEMO_RUNS_WHOLE = 'The demo runs this scenario in full.';
 

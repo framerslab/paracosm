@@ -24,6 +24,7 @@ import {
   PREPARED_PARTS,
   chooseScenario,
   prepareScenario,
+  readMine,
   saveScenario,
   type PartState,
   type SaveOutcome,
@@ -57,6 +58,8 @@ export interface SaveAndRun {
   preparing: PreparingState | null;
   /** True when the version in hand is the version Run last prepared. */
   prepared: boolean;
+  /** When Run last prepared this scenario, for its link: null when it was never prepared, or the server holds no preparation of it. */
+  preparedAt: number | null;
   payer: PreparePayer;
   /** The day's free preparations on the host's key, when the server says them. */
   free: { remaining: number; limit: number; resetAt: number } | null;
@@ -75,11 +78,11 @@ export interface SaveAndRunInput {
   title: string;
   problems: number;
   /** What this browser kept of the scenario when it opened. */
-  initial: { saved?: { text: string; at: number }; preparedDigest?: string } | null;
+  initial: { saved?: { text: string; at: number }; preparedDigest?: string; preparedAt?: number } | null;
   /** Sets the file's id (for an id the server holds already). */
   setId: (id: string) => void;
   /** Says what the server now holds, so the browser's copy keeps it. */
-  onKept: (kept: { saved?: { text: string; at: number }; preparedDigest?: string }) => void;
+  onKept: (kept: { saved?: { text: string; at: number }; preparedDigest?: string; preparedAt?: number }) => void;
 }
 
 function resetWords(at: number): string {
@@ -94,14 +97,42 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
   const [saving, setSaving] = React.useState(false);
   const [preparing, setPreparing] = React.useState<PreparingState | null>(null);
   const [preparedDigest, setPreparedDigest] = React.useState<string | null>(initial?.preparedDigest ?? null);
+  const [preparedAt, setPreparedAt] = React.useState<number | null>(initial?.preparedDigest ? initial.preparedAt ?? null : null);
   const [digest, setDigest] = React.useState<string | null>(null);
   const [note, setNote] = React.useState<CreatorNote | null>(null);
   const [hosted, setHosted] = React.useState<boolean | null>(null);
   const [free, setFree] = React.useState<SaveAndRun['free']>(null);
   const stopper = React.useRef<AbortController | null>(null);
   // What the handlers read at the moment they run.
-  const now = React.useRef({ text, scenario, id, title, problems, saved, preparedDigest });
-  now.current = { text, scenario, id, title, problems, saved, preparedDigest };
+  const now = React.useRef({ text, scenario, id, title, problems, saved, preparedDigest, preparedAt });
+  now.current = { text, scenario, id, title, problems, saved, preparedDigest, preparedAt };
+
+  // Whether the server still holds a preparation of this id, and from when: a
+  // restart drops them, and then the link opens nothing and Run prepares again.
+  React.useEffect(() => {
+    if (!id) return undefined;
+    const controller = new AbortController();
+    // Read once the id has stood still a moment: an id that follows a title being typed changes on each key.
+    const timer = window.setTimeout(() => void readMine(controller.signal).then((mine) => {
+      if (!mine || !mine.visitor || controller.signal.aborted) return;
+      const row = mine.rows.find(entry => entry.id === id);
+      if (row?.prepared) {
+        const at = row.preparedAt ? Date.parse(row.preparedAt) : NaN;
+        if (Number.isFinite(at)) setPreparedAt(at);
+        return;
+      }
+      if (now.current.preparedDigest !== null) {
+        setPreparedDigest(null);
+        setPreparedAt(null);
+        onKept({ saved: now.current.saved ?? undefined });
+      }
+    }), 600);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+    // Read once a scenario id: the handlers keep it in step after that.
+  }, [id]);
 
   React.useEffect(() => {
     const on = () => setOnline(true);
@@ -182,7 +213,7 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
     if (outcome.kind === 'saved') {
       const kept = { text: at.text, at: Date.now() };
       setSaved(kept);
-      onKept({ saved: kept, preparedDigest: now.current.preparedDigest ?? undefined });
+      onKept({ saved: kept, preparedDigest: now.current.preparedDigest ?? undefined, preparedAt: now.current.preparedAt ?? undefined });
       sendEvent('studio_save', { result: 'saved' });
       return true;
     }
@@ -243,8 +274,10 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
         sendEvent('studio_run', { result: outcome.kind === 'limit' ? 'refused_limit' : 'failed', key });
         return;
       }
+      const at = Date.now();
       setPreparedDigest(versionDigest);
-      onKept({ saved: now.current.saved ?? undefined, preparedDigest: versionDigest });
+      setPreparedAt(at);
+      onKept({ saved: now.current.saved ?? undefined, preparedDigest: versionDigest, preparedAt: at });
       result = 'prepared';
     }
     if (!(await chooseScenario(scenarioId))) {
@@ -265,6 +298,7 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
     saving,
     preparing,
     prepared: digest !== null && digest === preparedDigest,
+    preparedAt: preparedDigest !== null ? preparedAt ?? 0 : null,
     payer,
     free,
     note,

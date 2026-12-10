@@ -5,9 +5,10 @@
  *
  * The parts are the round's own (docs/design/studio-redesign-2026-12-06,
  * FEATURES.md): the head row with the view switch (feature 11), the form
- * (feature 3), the JSON pane (feature 5) and the problems list (feature
- * 6). The check runs in the page 300 ms after the last change, with the
- * schema the server checks a save and a compile with.
+ * (feature 3), the JSON pane (feature 5), the problems list (feature 6),
+ * the preview (feature 7), and Download and Copy link (feature 10). The
+ * check runs in the page 300 ms after the last change, with the schema
+ * the server checks a save and a compile with.
  *
  * @module paracosm/dashboard/studio/creator/ScenarioCreator
  */
@@ -16,7 +17,8 @@ import styles from './ScenarioCreator.module.scss';
 import { useMediaQuery } from '../../viz/grid/useMediaQuery.js';
 import { sendEvent } from '../../../analytics/send.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
-import { KeysLines, KeysRow } from './CreatorKeys.js';
+import { KeysLines, KeysRow, linkOff, scenarioLink, staleLinkLine } from './CreatorKeys.js';
+import { ScenarioPreview, type PreviewPlace } from './ScenarioPreview.js';
 import { keepScenario, dropKept, whenWords, type KeepResult, type KeptScenario } from './creatorStore.js';
 import { setJsonValue } from './jsonEdit.js';
 import { deleteMine } from './scenarioServer.js';
@@ -36,6 +38,8 @@ export const CHECK_DELAY_MS = 300;
 const PHONE_QUERY = '(max-width: 599.98px)';
 /** From this width the form and the JSON stand side by side. */
 const WIDE_QUERY = '(min-width: 1100px)';
+/** From this width the preview is a column of its own beside the panes. */
+const PREVIEW_COLUMN_QUERY = '(min-width: 1440px)';
 
 /** Changes closer together than this are one step of the history: a word typed, not each of its letters. */
 const HISTORY_BURST_MS = 600;
@@ -45,7 +49,7 @@ const HISTORY_STEPS = 200;
 /** The split between the two panes: the form's share of the width, in per cent. */
 const SPLIT = { min: 35, max: 65, rest: 50, step: 5 } as const;
 
-const VIEW_WORDS: Record<CreatorView, string> = { form: 'Form', both: 'Both', json: 'JSON' };
+const VIEW_WORDS: Record<CreatorView, string> = { form: 'Form', both: 'Both', json: 'JSON', preview: 'Preview' };
 
 /** The scenario file the creator opens with, its name and how it is closed. */
 export interface ScenarioCreatorProps {
@@ -75,6 +79,7 @@ export function ScenarioCreator({ initialText, filename, onClose, kept = null, o
   const problemsAnchor = React.useRef<HTMLDivElement>(null);
   const phone = useMediaQuery(PHONE_QUERY);
   const wide = useMediaQuery(WIDE_QUERY);
+  const previewColumn = useMediaQuery(PREVIEW_COLUMN_QUERY);
   const widthClass: WidthClass = wide ? 'wide' : phone ? 'phone' : 'mid';
   const checkedText = React.useRef(initialText);
 
@@ -169,8 +174,8 @@ export function ScenarioCreator({ initialText, filename, onClose, kept = null, o
     const cleaned = hrefWithView(window.location.href, null);
     if (cleaned !== window.location.href) window.history.replaceState(window.history.state, '', cleaned);
   }, []);
-  const showsForm = view !== 'json';
-  const showsJson = view !== 'form';
+  const showsForm = view === 'form' || view === 'both';
+  const showsJson = view === 'json' || view === 'both';
 
   const goToLine = React.useCallback((line: number) => {
     pane.current?.goToLine(line);
@@ -211,11 +216,32 @@ export function ScenarioCreator({ initialText, filename, onClose, kept = null, o
 
   const count = check.problems.length;
   const title = scenarioTitleOf(root, filename);
+
+  // --- The preview: the last version with no problems, or the file as it reads until there is one. ---
+  const lastGood = React.useRef<unknown>(undefined);
+  if (count === 0 && check.value !== undefined) lastGood.current = check.value;
+  const previewPlace: PreviewPlace = phone ? 'view' : previewColumn ? 'column' : 'band';
+  const [reach, setReach] = React.useState<{ path: JsonPath; n: number } | null>(null);
+  const preview = (
+    <ScenarioPreview
+      value={lastGood.current !== undefined ? lastGood.current : root}
+      stale={count > 0 && lastGood.current !== undefined}
+      place={previewPlace}
+      onField={(path) => {
+        if (!showsForm) chooseView(widthClass === 'wide' ? 'both' : 'form');
+        setReach(prev => ({ path, n: (prev?.n ?? 0) + 1 }));
+      }}
+      onJson={(path) => withJson(() => {
+        const place = lastRead.current?.places.get(pathKey(path));
+        if (place) goToLine(place.line);
+      })}
+    />
+  );
   const scenarioId = typeof (root as { id?: unknown } | undefined)?.id === 'string' ? (root as { id: string }).id : '';
 
   // --- Save and Run ---
-  const [serverHolds, setServerHolds] = React.useState<{ saved?: { text: string; at: number }; preparedDigest?: string }>(
-    () => ({ saved: kept?.saved, preparedDigest: kept?.preparedDigest }),
+  const [serverHolds, setServerHolds] = React.useState<{ saved?: { text: string; at: number }; preparedDigest?: string; preparedAt?: number }>(
+    () => ({ saved: kept?.saved, preparedDigest: kept?.preparedDigest, preparedAt: kept?.preparedAt }),
   );
   const saveRun = useSaveAndRun({
     text,
@@ -263,10 +289,68 @@ export function ScenarioCreator({ initialText, filename, onClose, kept = null, o
       : saveRun.saved ? `Unsaved changes · ${keptWords}`
         : `Draft · ${keptWords}`;
 
+  // --- Download and Copy link: the file is made in the page, and the address built in it. ---
+  const [passing, setPassing] = React.useState<string | null>(null);
+  const passingTimer = React.useRef(0);
+  const say = (words: string) => {
+    window.clearTimeout(passingTimer.current);
+    setPassing(words);
+    passingTimer.current = window.setTimeout(() => setPassing(null), 4000);
+  };
+  React.useEffect(() => () => window.clearTimeout(passingTimer.current), []);
+  const download = () => {
+    const name = `${scenarioId || 'scenario'}.json`;
+    try {
+      const url = URL.createObjectURL(new Blob([`${text.replace(/\n+$/, '')}\n`], { type: 'application/json' }));
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = name;
+      document.body.append(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      say(`Downloaded ${name}`);
+      sendEvent('studio_download', { result: 'downloaded' });
+    } catch {
+      say('The browser blocked the download. Copy keeps the text.');
+      sendEvent('studio_download', { result: 'failed' });
+    }
+  };
+  const copyOff = linkOff(scenarioId, saveRun.preparedAt);
+  const [copied, setCopied] = React.useState(false);
+  const [linkField, setLinkField] = React.useState<string | null>(null);
+  const linkInput = React.useRef<HTMLInputElement>(null);
+  React.useLayoutEffect(() => {
+    if (linkField) linkInput.current?.select();
+  }, [linkField]);
+  const copyLink = async () => {
+    if (copyOff) return;
+    const address = scenarioLink(window.location.origin, scenarioId);
+    try {
+      await navigator.clipboard.writeText(address);
+      setLinkField(null);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+      say(address.replace(/^[a-z]+:\/\//, ''));
+      sendEvent('studio_copy_link', { result: 'copied' });
+    } catch {
+      setLinkField(address);
+      sendEvent('studio_copy_link', { result: 'refused' });
+    }
+  };
+  const linkLine = copyOff
+    ?? (saveRun.preparedAt !== null && !saveRun.prepared && saveRun.saved !== null && saveRun.saved.text === text ? staleLinkLine(saveRun.preparedAt) : null);
+  const linkKeys = { onDownload: download, onCopy: () => { void copyLink(); }, copyOff, copied };
+
   // --- More: Duplicate, Discard changes, Delete; the last two ask first. ---
   const [asking, setAsking] = React.useState<'discard' | 'delete' | null>(null);
   const [deleteNote, setDeleteNote] = React.useState<string | null>(null);
   const more = [
+    // Below 600 px Download and Copy link stand in More.
+    ...(phone ? [
+      { label: 'Download', onChoose: download },
+      { label: copied ? 'Link copied' : 'Copy link', inactive: copyOff, onChoose: () => { void copyLink(); } },
+    ] : []),
     { label: 'Duplicate', inactive: read.ok ? undefined : 'Fix the syntax problem first.', onChoose: () => onDuplicate(text) },
     {
       label: 'Discard changes',
@@ -332,8 +416,8 @@ export function ScenarioCreator({ initialText, filename, onClose, kept = null, o
         </button>
         <div className={styles.titleBlock}>
           <h2 className={styles.title} translate="no">{title}</h2>
-          <p className={styles.statusLine}>
-            {count > 0 ? (
+          <p className={styles.statusLine} aria-live="polite">
+            {passing ?? (count > 0 ? (
               <a
                 href="#scenario-problems"
                 className={styles.statusLink}
@@ -346,7 +430,7 @@ export function ScenarioCreator({ initialText, filename, onClose, kept = null, o
               >
                 <span aria-hidden="true">⚠ </span>{problemCount(count)}
               </a>
-            ) : statusWords}
+            ) : statusWords)}
           </p>
         </div>
         <div role="tablist" aria-label="View" className={styles.views}>
@@ -378,15 +462,23 @@ export function ScenarioCreator({ initialText, filename, onClose, kept = null, o
             );
           })}
         </div>
-        {!phone && <KeysRow state={saveRun} problems={count} broken={!read.ok} phone={false} more={more} lineId={lineId} />}
+        {!phone && <KeysRow state={saveRun} problems={count} broken={!read.ok} phone={false} more={more} lineId={lineId} link={linkKeys} />}
       </section>
-      <KeysLines state={saveRun} title={title} problems={count} broken={!read.ok} lineId={lineId} />
+      <KeysLines state={saveRun} title={title} problems={count} broken={!read.ok} lineId={lineId} linkLine={linkLine} />
+      {linkField && (
+        <p className={styles.linkField}>
+          <input ref={linkInput} readOnly value={linkField} aria-label="The scenario's link" className={styles.linkInput} onFocus={event => event.currentTarget.select()} />
+          <span>Copy it from here.</span>
+        </p>
+      )}
+      {previewPlace === 'band' && preview}
       {deleteNote && (
         <p className={styles.deleteNote} role="status">
           <span aria-hidden="true">⚠ </span>{deleteNote}
         </p>
       )}
 
+      <div className={styles.workRow} data-preview-column={previewPlace === 'column' || undefined}>
       <div
         id="creator-panes"
         ref={panes}
@@ -416,6 +508,7 @@ export function ScenarioCreator({ initialText, filename, onClose, kept = null, o
               if (place) goToLine(place.line);
             })}
             phone={phone}
+            reach={reach}
           />
         </div>
         {view === 'both' && (
@@ -451,6 +544,13 @@ export function ScenarioCreator({ initialText, filename, onClose, kept = null, o
           <JsonPane ref={pane} text={text} onChange={setText} check={check} phone={phone} tied={tied} onCaret={setCaretOffset} fill={wide} />
           {showsJson && !(phone && count > 0) && problemsList}
         </div>
+        {previewPlace === 'view' && (
+          <div className={styles.previewPane} hidden={view !== 'preview'}>
+            {view === 'preview' && preview}
+          </div>
+        )}
+      </div>
+      {previewPlace === 'column' && <div className={styles.previewColumn}>{preview}</div>}
       </div>
       {phone && <KeysRow state={saveRun} problems={count} broken={!read.ok} phone more={more} lineId={lineId} />}
       {asking === 'discard' && (
