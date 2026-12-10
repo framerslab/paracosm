@@ -9,7 +9,7 @@
  *   pages of their own;
  * - Start from a scenario is one column at 320, 390 and 1,440 px in both
  *   looks: Bring your own what-if first, its field and its Run this what-if
- *   key on one row, then the seven scenarios spanning the column; the key
+ *   key on one row, then the eight scenarios spanning the column; the key
  *   opens Quickstart with the field's text, and an empty field stays on the
  *   page and says so;
  * - the field holds 4,000 characters at most and says so: a counter near
@@ -79,7 +79,7 @@ const SECTIONS = [
   {
     id: 'scenarios',
     heading: 'Start from a scenario',
-    lead: 'The engine ships with 7 scenarios, each one JSON file. All 7 scenario files on GitHub',
+    lead: 'The engine ships with 8 scenarios, each one JSON file. All 8 scenario files on GitHub',
   },
   {
     id: 'use-cases',
@@ -96,7 +96,7 @@ const SECTIONS = [
 ] as const;
 
 const SCENARIO_ROWS = [
-  'Mars Genesis', 'Lunar Outpost', 'Atlas Lab', 'Dual Superintelligence Council', 'Q-Scope Corp', 'Deep Ocean Station', 'T2D + GLP-1 Care',
+  'Mars Genesis', 'Lunar Outpost', 'Atlas Lab', 'Dual Superintelligence Council', 'Q-Scope Corp', 'Deep Ocean Station', 'T2D + GLP-1 Care', 'First Week With a Tool',
 ];
 /** A what-if a visitor writes into Bring your own what-if. */
 /** The T2D + GLP-1 Care row's key: the Run tab's Digital twin side with that scenario's example filled. */
@@ -225,7 +225,7 @@ for (const viewport of VIEWPORTS) {
 
         // Start from a scenario: Bring your own what-if first, its field and its key, then seven rows, each with its file's summary and a key that runs it; no written what-ifs.
         const scenarios = section(page, 'scenarios');
-        expect(await scenarios.locator('h3').allTextContents()).toEqual(['Bring your own what-if', 'Or start from one of the 7 scenarios']);
+        expect(await scenarios.locator('h3').allTextContents()).toEqual(['Bring your own what-if', 'Or start from one of the 8 scenarios']);
         await expect(scenarios.getByLabel('Your what-if', { exact: true })).toHaveAttribute('placeholder', OWN_WHAT_IF);
         await expect(scenarios.getByRole('button', { name: 'Run this what-if', exact: true })).toBeVisible();
         expect(await scenarios.locator('.lp-scn-name').allTextContents()).toEqual(SCENARIO_ROWS);

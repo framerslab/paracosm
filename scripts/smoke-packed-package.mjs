@@ -85,10 +85,11 @@ const REQUIRED_FILES = [
   'scenarios/corporate-quarterly.json',
   'scenarios/dual-superintelligence-council.json',
   'scenarios/submarine.json',
+  'scenarios/product-first-week.json',
 ];
 
 /** The home page's Run keys that pick a scenario: /sim/scenario/<id> must make each the visitor's pick. */
-const SCENARIO_PICKS = ['mars-genesis', 'lunar-outpost', 'atlas-lab', 'dual-superintelligence-council', 'corporate-quarterly', 'deep-ocean-station'];
+const SCENARIO_PICKS = ['mars-genesis', 'lunar-outpost', 'atlas-lab', 'dual-superintelligence-council', 'corporate-quarterly', 'deep-ocean-station', 'product-first-week'];
 
 /** [path, content type prefix, text the body must contain (or null)] */
 const PAGES = [

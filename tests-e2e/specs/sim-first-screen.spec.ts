@@ -5132,7 +5132,7 @@ screenTest('the Start bar is one height held or resting while the whole notice s
   }
 });
 
-screenTest('each of the home page’s seven Run keys opens its scenario with the brief or twin fields filled, and the Run tab’s figures agree with the row', async ({ page }) => {
+screenTest('each of the home page’s eight Run keys opens its scenario with the brief or twin fields filled, and the Run tab’s figures agree with the row', async ({ page }) => {
   test.setTimeout(300_000);
   await page.setViewportSize(WIDE);
   await useLook(page, 'dark');
@@ -5144,7 +5144,7 @@ screenTest('each of the home page’s seven Run keys opens its scenario with the
     size: (item.querySelector('.lp-scn-size')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
   })));
   expect(rows.map((row) => row.id).sort()).toEqual([...BUNDLED.keys()].sort());
-  expect(rows).toHaveLength(7);
+  expect(rows).toHaveLength(8);
   const config = await (await page.request.get(`${SERVER}/admin-config`)).json() as { demoCaps?: { maxPopulation?: number; maxActiveDepartments?: number; maxTurns?: number } };
   const day: { turns?: number } = await page.evaluate(async () => (await fetch('/rate-limit', { cache: 'no-store' })).json());
   const capPeople = config.demoCaps?.maxPopulation ?? Infinity;

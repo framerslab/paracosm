@@ -3,9 +3,9 @@
  * that drives the digital-twin run on the Quickstart input phase. The
  * form starts empty and the user fills in any subject (patient, market,
  * jurisdiction, vehicle, ...) plus any intervention (treatment, launch,
- * ordinance, mission profile, ...). Three preset buttons (medical,
- * policy, product) load example payloads for users who want a starting
- * point.
+ * ordinance, mission profile, ...). Four preset buttons (the docs' worked
+ * example of a person and a product change, medical, policy, product) load
+ * example payloads for users who want a starting point.
  *
  * Click hits POST /api/quickstart/simulate-intervention with the
  * dynamically-built SubjectConfig + InterventionConfig and a run key the
@@ -24,9 +24,17 @@
  * no patient before choosing an example.
  *
  * An address that names a twin scenario (`twin=t2d-glp1-protocol`, the home
- * page's Run key for T2D + GLP-1 Care) opens the card with that scenario's
- * example chosen and its fields filled, in place of any kept draft; the
- * parameter then leaves the address, so a reload keeps the visitor's edits.
+ * page's Run key for T2D + GLP-1 Care, or `twin=product-first-week`, the
+ * digital twin API page's Run a digital twin) opens the card with that
+ * scenario's example chosen and its fields filled, in place of any kept
+ * draft; the parameter then leaves the address, so a reload keeps the
+ * visitor's edits.
+ *
+ * A run of an example drawn from a scenario the server holds in its catalog
+ * names that scenario (`scenarioId`), so it runs in that scenario's world and
+ * reads its measures: the docs' worked example runs in First Week With a
+ * Tool (scenarios/product-first-week.json). A run that names none runs in the
+ * world the server compiles from scenarios/t2d-glp1-protocol.json.
  *
  * Who pays for a run is that run's own: the card reads it from the provider
  * keys its request posts, hands it to the parent with the run's key as the
@@ -124,6 +132,28 @@ const EMPTY_INTERVENTION: InterventionForm = {
 };
 
 const PRESETS: Record<string, Preset> = {
+  // The docs' worked example (README.md, docs/HTTP_API.md, the digital twin API page), in the scenario its request names.
+  person: {
+    label: 'Person · product change',
+    blurb: 'First Week With a Tool: a shift nurse new to the tool meets a three-step setup in short breaks on a phone.',
+    // As scenarios/product-first-week.json states them (setup.defaultPopulation, labels.populationNoun, setup.defaultTurns).
+    scenario: { id: 'product-first-week', name: 'First Week With a Tool', people: 1, noun: { one: 'person', many: 'people' }, turns: 4 },
+    subject: {
+      id: 'persona-dana',
+      name: 'Dana Okafor',
+      description: '',
+      profileJson: JSON.stringify({ age: 31, job: 'shift nurse', device: 'phone' }, null, 2),
+    },
+    intervention: {
+      id: 'three-step-setup',
+      name: 'Three-step setup',
+      description: 'First use asks three questions in place of twelve and offers a worked example.',
+      durationValue: '7',
+      durationUnit: 'days',
+      adherence: '0.9',
+    },
+    signalsJson: JSON.stringify([{ label: 'sessions a week', value: 4 }], null, 2),
+  },
   medical: {
     label: 'Patient · treatment',
     blurb: 'T2D + GLP-1 Care: a type 2 diabetes patient on a 12-week semaglutide and lifestyle protocol.',
@@ -228,6 +258,19 @@ const PRESETS: Record<string, Preset> = {
 
 /** The address parameter that names a twin scenario to open the card on. */
 const TWIN_SCENARIO_PARAM = 'twin';
+
+/**
+ * The scenario the server's own twin world is compiled from when a run names
+ * none (src/server/server-app.ts). It is not in the server's catalog, so a run
+ * of its example names no scenario.
+ */
+const TWIN_DEFAULT_SCENARIO = 't2d-glp1-protocol';
+
+/** The scenario a run of the chosen example names: its own, unless it is the server's default twin world. */
+function runScenarioId(preset: string | null): string | undefined {
+  const id = preset ? PRESETS[preset]?.scenario?.id : undefined;
+  return id && id !== TWIN_DEFAULT_SCENARIO ? id : undefined;
+}
 
 /** The turns a twin run takes: the request asks for them, and the card says them. */
 const TWIN_TURNS = 2;
@@ -413,6 +456,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
       signals,
       markers: [],
     };
+    const scenarioId = runScenarioId(activePreset);
     const durationValueNum = Number(intervention.durationValue);
     const adherenceNum = Number(intervention.adherence);
     const interventionPayload = {
@@ -466,6 +510,8 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
         body: JSON.stringify({
           subject: subjectPayload,
           intervention: interventionPayload,
+          // The chosen example's world, where the server holds it.
+          ...(scenarioId ? { scenarioId } : {}),
           runKey,
           options: { maxTurns: TWIN_TURNS, seed: 11, costPreset: 'economy' },
           // The visitor's own provider key from Settings: the run is on it.

@@ -204,6 +204,7 @@ const station = fromDisk('deep-ocean-station');
 const atlasLab = fromDisk('atlas-lab');
 const corporate = fromDisk('corporate-quarterly');
 const council = fromDisk('dual-superintelligence-council');
+const firstWeek = fromDisk('product-first-week');
 
 // The counts beside the rows at the hosted shape were read in CI run
 // 43060543910 (job 130661614497), on the scenarios and kernel of master
@@ -218,6 +219,9 @@ const ROWS: Row[] = [
   { id: 'corporate-quarterly', label: 'Q-Scope Corp', scenario: corporate, shape: hosted(corporate), floors: { declared: 58 } },
   { id: 'dual-superintelligence-council', label: 'the Dual Superintelligence Council', scenario: council, shape: hosted(council), floors: { declared: 58 } },
   { id: 't2d-glp1-protocol', label: 'the Digital Twin', scenario: twin, shape: hosted(twin), floors: { declared: 58 } },
+  // One person's first week with a tool, the world the digital twin's worked
+  // example runs in: 1 person and 4 turns, as hosted.
+  { id: 'product-first-week', label: 'First Week With a Tool', scenario: firstWeek, shape: hosted(firstWeek), floors: { declared: 58 } },
   // Lunar Outpost and the deep-ocean station mark the supplies that sustain
   // their crews and keep one death die for a life. At their own population
   // and turns (50 people, 8 one-year turns) the death records differ on 23
