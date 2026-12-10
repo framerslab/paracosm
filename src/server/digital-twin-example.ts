@@ -10,8 +10,29 @@
  * a change to the example is made here and in the docs together.
  *
  * The subject is Dana Okafor (`persona-dana`) and the intervention
- * "Three-step setup": a person and a product change, not a patient.
+ * "Three-step setup": a person and a product change, not a patient. The
+ * request names the bundled scenario it runs in, {@link TWIN_SCENARIO_ID}.
  */
+
+/**
+ * The bundled scenario the worked example runs in,
+ * scenarios/product-first-week.json: one person's first week with a tool,
+ * measured in setup done, minutes to a first result, sessions a week,
+ * minutes a session, the return the next day, confidence, frustration,
+ * sessions cut short and the chance of quitting. The server lifts it from
+ * scenarios/ at boot with no model call. A twin request that names no
+ * scenario runs in the world compiled from scenarios/t2d-glp1-protocol.json,
+ * whose measures are a patient's.
+ */
+export const TWIN_SCENARIO_ID = 'product-first-week';
+
+/**
+ * The demo's Digital twin tab with the worked example chosen and its fields
+ * filled: the tab reads `twin` from its address for an example drawn from a
+ * bundled scenario (src/dashboard/src/components/digital-twin/InterventionDemoCard.tsx),
+ * then drops it from the address.
+ */
+export const TWIN_TAB_HREF = `/sim?tab=quickstart&make=twin&twin=${TWIN_SCENARIO_ID}`;
 
 /**
  * The turns a digital twin run takes when its request names none
@@ -38,6 +59,7 @@ export const TWIN_REQUEST = `{
     "duration": { "value": 7, "unit": "days" },
     "adherenceProfile": { "expected": 0.9, "risks": ["skips the worked example"] }
   },
+  "scenarioId": "${TWIN_SCENARIO_ID}",
   "options": { "maxTurns": 2, "seed": 11, "costPreset": "economy" }
 }`;
 

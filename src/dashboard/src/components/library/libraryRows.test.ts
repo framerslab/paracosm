@@ -1,0 +1,51 @@
+/**
+ * How a run kept in this browser reads as a row's outcome: the turn a
+ * failed run failed at, and the verdict a fork of one leader keeps from
+ * its parent, which is not the fork's own.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { browserRow } from './libraryRows.js';
+import type { LocalHistoryEntry } from '../../hooks/useLocalHistory.helpers';
+import type { SimEvent } from '../../hooks/useSSE';
+
+const turnDone = (turn: number, leader = 'Aria Chen'): SimEvent => ({ type: 'turn_done', leader, turn, data: { turn } } as SimEvent);
+const event = (type: string): SimEvent => ({ type, leader: 'Aria Chen', data: {} } as SimEvent);
+
+function entry(over: Partial<LocalHistoryEntry>): LocalHistoryEntry {
+  return {
+    id: 1,
+    createdAt: '2026-12-08T09:14:00.000Z',
+    events: [],
+    results: [],
+    scenarioShortName: 'mars',
+    summary: { actorNames: ['Aria Chen', 'Dietrich Voss'], turnCount: 0, eventCount: 0 },
+    ...over,
+  };
+}
+
+test('a run that failed says the turn it failed at, not the placeholder turns written after the error', () => {
+  const failed = entry({
+    events: [turnDone(1), event('provider_error'), turnDone(2), turnDone(3)],
+    summary: { actorNames: ['Aria Chen', 'Dietrich Voss'], turnCount: 3, eventCount: 4 },
+  });
+  assert.deepEqual(browserRow(failed, new Map()).outcome, { kind: 'failed', turn: 2 });
+});
+
+test('a run that failed before its first turn ended failed at turn 1', () => {
+  assert.deepEqual(browserRow(entry({ events: [event('provider_error')] }), new Map()).outcome, { kind: 'failed', turn: 1 });
+});
+
+test('a fork of one leader shows no verdict of its own, though it keeps its parent\'s for Reports', () => {
+  const fork = entry({
+    summary: { actorNames: ['Aria Chen'], turnCount: 6, eventCount: 6 },
+    verdict: { winner: 'B', winnerName: 'Dietrich Voss' },
+    results: [{ leader: 'Aria Chen', forkedFrom: { parentRunId: 'run-1', atTurn: 3 } }],
+  });
+  assert.deepEqual(browserRow(fork, new Map()).outcome, { kind: 'none' });
+});
+
+test('a pair run keeps its own verdict as its outcome', () => {
+  const pair = entry({ verdict: { winner: 'B', winnerName: 'Dietrich Voss' } });
+  assert.deepEqual(browserRow(pair, new Map()).outcome, { kind: 'verdict', name: 'Dietrich Voss' });
+});

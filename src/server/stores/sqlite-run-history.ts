@@ -359,6 +359,11 @@ function whereClauses(filters: WhereFilters | undefined, grouped = false): { cla
     clauses.push('bundle_id = @bundleId');
     params.bundleId = filters.bundleId;
   }
+  if (filters?.runKey) {
+    // A run's key, or one of its leader records' ids (an old link).
+    clauses.push(`(${RUN_KEY_SQL} = @runKey OR run_id = @runKey)`);
+    params.runKey = filters.runKey;
+  }
   if (filters?.createdFrom) {
     clauses.push('created_at >= @createdFrom');
     params.createdFrom = filters.createdFrom;
@@ -711,6 +716,31 @@ export function createSqliteRunHistoryStore(options: SqliteRunHistoryStoreOption
       const grouped = groupedRunsSql(filters);
       const row = await adapter.get<{ n: number }>(`SELECT COUNT(*) AS n FROM (${grouped.sql}) g`, grouped.params);
       return Number(row?.n ?? 0);
+    },
+
+    async recordedFor(query: { sessionIds?: readonly string[]; runKeys?: readonly string[] }, scope?: RunScope): Promise<{ sessionIds: Set<string>; runKeys: Set<string> }> {
+      const out = { sessionIds: new Set<string>(), runKeys: new Set<string>() };
+      if (scope && scope.owner === null) return out;
+      const adapter = await getAdapter();
+      const scoped = whereClauses({ scope });
+      const tail = scoped.clauses.length > 0 ? ` AND ${scoped.clauses.join(' AND ')}` : '';
+      for (const [column, values, into] of [
+        ['session_id', query.sessionIds ?? [], out.sessionIds],
+        ['run_key', query.runKeys ?? [], out.runKeys],
+      ] as const) {
+        const unique = [...new Set(values)].filter(value => typeof value === 'string' && value.length > 0);
+        for (let i = 0; i < unique.length; i += 400) {
+          const chunk = unique.slice(i, i + 400);
+          const params: Record<string, string> = { ...scoped.params };
+          chunk.forEach((value, index) => { params[`__v${index}`] = value; });
+          const rows = await adapter.all<{ v: string }>(
+            `SELECT DISTINCT ${column} AS v FROM runs WHERE ${column} IN (${chunk.map((_, index) => `@__v${index}`).join(', ')})${tail}`,
+            params,
+          );
+          for (const row of rows) into.add(row.v);
+        }
+      }
+      return out;
     },
 
     async recordWinner(runKey: string, winner: string): Promise<void> {

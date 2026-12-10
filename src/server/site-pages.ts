@@ -20,7 +20,7 @@
 import { readFileSync } from 'node:fs';
 import { siteHeaderHtml, siteLookScript, siteSkipHtml } from '../../assets/site-header.js';
 import { LEGAL_UPDATED, privacyMain, termsMain } from './legal-pages.js';
-import { TWIN_REQUEST, TWIN_RESPONSE, TWIN_RUN_TURNS, TWIN_TYPESCRIPT, highlightCode } from './digital-twin-example.js';
+import { TWIN_REQUEST, TWIN_RESPONSE, TWIN_RUN_TURNS, TWIN_TAB_HREF, TWIN_TYPESCRIPT, highlightCode } from './digital-twin-example.js';
 import type { TwinRecording } from './digital-twin-recording.js';
 import { siteFootHtml } from './site-footer-links.js';
 
@@ -254,7 +254,7 @@ function aboutMain(ctx: SitePageContext): string {
 ${band('sp-what', 'What it does', `<div class="sp-text">
       <p data-text="body">Paracosm compiles a scenario draft, a prompt or a document into a runnable multi-agent world: departments, metrics, crisis templates and progression hooks in one typed <code>ScenarioPackage</code>. It runs that world as timelines from the same seed, roster and dice. The kernel is deterministic; a language model writes the events the scenario does not fix, the department reports and each leader's choices.</p>
       <p data-text="body">Change one thing between timelines, such as who leads, a leader's HEXACO personality or an event at a past turn, and compare where each one ends up. Snapshot any turn and fork it with a different actor, seed or event. A dashboard run takes 2 to 300 actors.</p>
-      <p data-text="body">The npm package exports two scenarios, Mars Genesis and Lunar Outpost, and the repository's <code>scenarios/</code> folder holds five more.</p>
+      <p data-text="body">The npm package exports two scenarios, Mars Genesis and Lunar Outpost, and the repository's <code>scenarios/</code> folder holds six more.</p>
     </div>`)}
 ${band('sp-who', 'Who builds it', `<div class="sp-text">
       <p data-text="body">Paracosm is built by <a href="https://frame.dev">Frame.dev</a>, the team behind <a href="https://agentos.sh">AgentOS</a>, the agent runtime it runs on. AgentOS carries its agent orchestration, model calls, tool forging and memory.</p>
@@ -452,7 +452,7 @@ function digitalTwinMain(ctx: SitePageContext): string {
     <p class="lp-sec-lead" data-text="body">${esc(DIGITAL_TWIN_WORDS.lead)}</p>
     <p class="sp-kind" data-text="other">${esc(DIGITAL_TWIN_WORDS.kind)}</p>
     <div class="sp-ways">
-      <a class="lp-key sp-run" href="/sim?tab=quickstart&amp;make=twin" data-lp-demo="twin_page" aria-label="Run a digital twin, ${esc(line.charAt(0).toLowerCase() + line.slice(1))}"><span class="lp-key-label">Run a digital twin</span><span class="lp-key-line">${esc(line)}</span></a>
+      <a class="lp-key sp-run" href="${esc(TWIN_TAB_HREF)}" data-lp-demo="twin_page" aria-label="Run a digital twin, ${esc(line.charAt(0).toLowerCase() + line.slice(1))}"><span class="lp-key-label">Run a digital twin</span><span class="lp-key-line">${esc(line)}</span></a>
       <a class="lp-star sp-request" href="#the-call">API request</a>
       <div class="lp-install sp-install">
         <div class="lp-install-field" tabindex="-1">
@@ -499,7 +499,7 @@ ${band('sp-tells', 'What a twin run tells you', `<div class="sp-text">
       <p data-text="body">The kernel and the seed are fixed, so both arms start alike. A language model writes each turn, so read a difference between the arms as a lead to check. A second pair of runs with another seed is a fair test of it.</p>
       <p data-text="body">${esc(twinLimits(ctx))}</p>
     </div>
-    <p class="sp-next" data-text="body">Run one in <a href="/sim?tab=quickstart&amp;make=twin" data-lp-demo="twin_page_closing">the demo's Digital twin tab</a>, or read more in <a href="/faq">the FAQ</a> and <a href="${TWIN_ROUTE_DOCS}">the HTTP API docs</a>. The source is on <a href="${REPO}">GitHub</a> and the package on <a href="${NPM}">npm</a>.</p>`)}`;
+    <p class="sp-next" data-text="body">Run one in <a href="${esc(TWIN_TAB_HREF)}" data-lp-demo="twin_page_closing">the demo's Digital twin tab</a>, or read more in <a href="/faq">the FAQ</a> and <a href="${TWIN_ROUTE_DOCS}">the HTTP API docs</a>. The source is on <a href="${REPO}">GitHub</a> and the package on <a href="${NPM}">npm</a>.</p>`)}`;
 }
 
 /** The whole page at a site page's address. */

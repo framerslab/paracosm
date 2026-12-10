@@ -6,6 +6,7 @@ import { PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { settle } from '../support/readability.js';
 import { openTab } from '../support/frame.js';
+import { exportRun, runPanel } from '../support/library.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The marking spec uses a writable fixture server.');
 
@@ -333,22 +334,16 @@ test('a selected run downloads readable HTML and PDF with the same provenance', 
   expect(response.status()).toBe(201);
   const { runId } = await response.json();
   await page.goto(origin + '/sim?tab=library&runId=' + encodeURIComponent(runId));
-  const dialog = page.getByRole('dialog', { name: 'Run detail' });
+  const dialog = runPanel(page);
 
   await expectMark(dialog.locator(mark).filter({ hasText: choice }));
   await expectQuietPage(page);
-  const [jsonDownload] = await Promise.all([
-    page.waitForEvent('download'),
-    dialog.getByRole('button', { name: 'Download JSON' }).click(),
-  ]);
+  const jsonDownload = await exportRun(page, 'json');
   const run = JSON.parse(readFileSync(await jsonDownload.path(), 'utf8'));
   expect(run.provenance).toEqual(provenance);
   expect(run.decisions[0]).toMatchObject({ choice, aiWrittenFields: ['choice'] });
 
-  const [htmlDownload] = await Promise.all([
-    page.waitForEvent('download'),
-    dialog.getByRole('button', { name: 'Download HTML' }).click(),
-  ]);
+  const htmlDownload = await exportRun(page, 'html');
   const html = readFileSync(await htmlDownload.path(), 'utf8');
   const parsed = await page.evaluate(source => {
     const dom = new DOMParser().parseFromString(source, 'text/html');
@@ -365,10 +360,7 @@ test('a selected run downloads readable HTML and PDF with the same provenance', 
   expect(parsed.body!.split(reportNotice)).toHaveLength(2);
   expect(html).not.toContain('<h2>Verdict</h2>');
 
-  const [pdfDownload] = await Promise.all([
-    page.waitForEvent('download'),
-    dialog.getByRole('button', { name: 'Download PDF' }).click(),
-  ]);
+  const pdfDownload = await exportRun(page, 'pdf');
   const pdfBytes = readFileSync(await pdfDownload.path());
   const pdf = await PDFDocument.load(pdfBytes);
   const stream = pdf.catalog.lookup(PDFName.of('Metadata'), PDFRawStream);
@@ -421,21 +413,15 @@ test('a run with no model-written passage downloads HTML and PDF without the AI 
   expect(response.status()).toBe(201);
   const { runId } = await response.json();
   await page.goto(origin + '/sim?tab=library&runId=' + encodeURIComponent(runId));
-  const dialog = page.getByRole('dialog', { name: 'Run detail' });
+  const dialog = runPanel(page);
 
-  const [htmlDownload] = await Promise.all([
-    page.waitForEvent('download'),
-    dialog.getByRole('button', { name: 'Download HTML' }).click(),
-  ]);
+  const htmlDownload = await exportRun(page, 'html');
   const html = readFileSync(await htmlDownload.path(), 'utf8');
   expect(html).toContain('<h2>Decision</h2>');
   expect(html).not.toContain('data-ai-generated="true"');
   expect(html).not.toContain(reportNotice);
 
-  const [pdfDownload] = await Promise.all([
-    page.waitForEvent('download'),
-    dialog.getByRole('button', { name: 'Download PDF' }).click(),
-  ]);
+  const pdfDownload = await exportRun(page, 'pdf');
   const pdfBytes = readFileSync(await pdfDownload.path());
   const dashboardRequire = createRequire(new URL('../../src/dashboard/package.json', import.meta.url));
   const pdfJs = await import(pathToFileURL(dashboardRequire.resolve('pdfjs-dist/legacy/build/pdf.mjs')).href);
@@ -556,12 +542,9 @@ test('Library reports include the saved verdict and its model for the selected a
     return Boolean(runId);
   }).toBe(true);
   await page.goto(origin + '/sim?tab=library&runId=' + encodeURIComponent(runId!));
-  const dialog = page.getByRole('dialog', { name: 'Run detail' });
+  const dialog = runPanel(page);
   const save = async (format: 'HTML' | 'PDF') => {
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      dialog.getByRole('button', { name: 'Download ' + format }).click(),
-    ]);
+    const download = await exportRun(page, format === 'HTML' ? 'html' : 'pdf');
     return readFileSync(await download.path());
   };
 
@@ -949,17 +932,14 @@ test('a run saved before field-level source marks its model passages and leaves 
   for (const [actor, authored] of [['Legacy leader', true], ['Legacy fallback leader', false]] as const) {
     const runId = await libraryRunId(page, actor);
     await page.goto(origin + '/sim?tab=library&runId=' + encodeURIComponent(runId));
-    const dialog = page.getByRole('dialog', { name: 'Run detail' });
+    const dialog = runPanel(page);
     if (authored) {
       await expectMark(dialog.locator('[data-ai-generated="true"]').filter({ hasText: 'Keep a reserve of water.' }));
       await expectMark(dialog.locator('[data-ai-generated="true"]').filter({ hasText: 'The next harvest needs a cushion.' }));
     } else {
       await expectUnmarked(dialog.getByText(fallbackDecision, { exact: false }));
     }
-    const [pdfDownload] = await Promise.all([
-      page.waitForEvent('download'),
-      dialog.getByRole('button', { name: 'Download PDF' }).click(),
-    ]);
+    const pdfDownload = await exportRun(page, 'pdf');
     const dashboardRequire = createRequire(new URL('../../src/dashboard/package.json', import.meta.url));
     const pdfJs = await import(pathToFileURL(dashboardRequire.resolve('pdfjs-dist/legacy/build/pdf.mjs')).href);
     const rendering = pdfJs.getDocument({ data: Uint8Array.from(readFileSync(await pdfDownload.path())), disableFontFace: true });
@@ -1016,7 +996,7 @@ test('the Library marks a generated archetype apart from the name a person gave 
   await openPair(page, 'light');
   const runId = await libraryRunId(page, 'Renamed leader');
   await page.goto(origin + '/sim?tab=library&runId=' + encodeURIComponent(runId));
-  const summary = page.getByRole('dialog', { name: 'Run detail' }).locator('section', { has: page.locator('h2') }).first();
+  const summary = runPanel(page).getByTestId('library-run-leader-line');
   await expectUnmarked(summary.getByText('Renamed leader', { exact: true }));
   await expectMark(summary.getByText('Engineer', { exact: true }));
   await expectQuietPage(page);

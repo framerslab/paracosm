@@ -297,9 +297,10 @@ function paneCode(html: string, id: string): string {
 test('under the texts stands one row: the run key to the Digital twin tab, API request to the call, and the install line with its Copy', () => {
   const html = page(PATH);
   const row = between(html, '<div class="sp-ways">', '<section class="lp-sec sp-call"');
-  // The run key: the page's one filled key, to the demo's Digital twin tab, counted by its own from value.
+  // The run key: the page's one filled key, to the demo's Digital twin tab with the worked example filled in
+  // (twin=product-first-week), counted by its own from value.
   assert.equal(html.match(/class="lp-key[ "]/g)?.length, 1, 'one filled key on the page');
-  assert.match(row, /<a class="lp-key sp-run" href="\/sim\?tab=quickstart&amp;make=twin" data-lp-demo="twin_page" aria-label="Run a digital twin, on this server&#39;s keys"><span class="lp-key-label">Run a digital twin<\/span><span class="lp-key-line">On this server&#39;s keys<\/span><\/a>/);
+  assert.match(row, /<a class="lp-key sp-run" href="\/sim\?tab=quickstart&amp;make=twin&amp;twin=product-first-week" data-lp-demo="twin_page" aria-label="Run a digital twin, on this server&#39;s keys"><span class="lp-key-label">Run a digital twin<\/span><span class="lp-key-line">On this server&#39;s keys<\/span><\/a>/);
   // API request, outlined, to the page's own section.
   assert.match(row, /<a class="lp-star sp-request" href="#the-call">API request<\/a>/);
   assert.match(html, /<h2 class="lp-h2" id="the-call" tabindex="-1" data-text="heading">The call<\/h2>/);
@@ -515,7 +516,7 @@ test('what a twin run tells you: what it is for, what the seed fixes, the demo\'
   const closing = between(html, '<p class="sp-next" data-text="body">Run one in', '</p>');
   const links = [...closing.matchAll(/<a href="([^"]+)"([^>]*)>([^<]+)<\/a>/g)].map((m) => [m[3], m[1], m[2].trim()]);
   assert.deepEqual(links, [
-    ["the demo's Digital twin tab", '/sim?tab=quickstart&amp;make=twin', 'data-lp-demo="twin_page_closing"'],
+    ["the demo's Digital twin tab", '/sim?tab=quickstart&amp;make=twin&amp;twin=product-first-week', 'data-lp-demo="twin_page_closing"'],
     ['the FAQ', '/faq', ''],
     ['the HTTP API docs', 'https://github.com/framerslab/paracosm/blob/master/docs/HTTP_API.md#post-apiquickstartsimulate-intervention', ''],
     ['GitHub', 'https://github.com/framerslab/paracosm', ''],

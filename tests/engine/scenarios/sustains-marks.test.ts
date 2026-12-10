@@ -38,6 +38,7 @@ const MARKS: Record<string, string[]> = {
   'atlas-lab': [],
   'corporate-quarterly': [],
   'dual-superintelligence-council': [],
+  'product-first-week': [],
   't2d-glp1-protocol': [],
 };
 

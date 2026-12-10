@@ -16,7 +16,9 @@
  * - feature 8: the title, description, canonical link, Open Graph tags and
  *   TechArticle structured data the server serves, and the served sitemap's
  *   dated entry for the page;
- * - feature 2: Run a digital twin opens the demo's Digital twin tab; API
+ * - feature 2: Run a digital twin opens the demo's Digital twin tab with the
+ *   worked example chosen and filled in (Dana Okafor, Three-step setup), and
+ *   a run from it names the example's scenario, product-first-week; API
  *   request lands on "The call" with focus on its heading; Copy copies
  *   "npm install paracosm" and reads Copied for two seconds, and a refused
  *   copy says so under the row and selects the line; the run key and API
@@ -369,7 +371,7 @@ test('the page\'s head carries its title, description, canonical link, Open Grap
   expect(slashed.headers().location).toBe(PATH);
 });
 
-test('Run a digital twin opens the demo\'s Digital twin tab, and its second line says this server\'s keys', async ({ browser }) => {
+test('Run a digital twin opens the demo\'s Digital twin tab with the worked example filled in, its run names the example\'s scenario, and its second line says this server\'s keys', async ({ browser }) => {
   const { page, errors, close } = await open(browser, 'light', { viewport: { width: 1440, height: 900 } });
   try {
     await page.goto(PATH);
@@ -377,9 +379,35 @@ test('Run a digital twin opens the demo\'s Digital twin tab, and its second line
     const key = page.getByRole('link', { name: "Run a digital twin, on this server's keys", exact: true });
     await expect(key).toBeVisible();
     await expect(key.locator('.lp-key-line')).toHaveText("On this server's keys");
+    await expect(key).toHaveAttribute('href', '/sim?tab=quickstart&make=twin&twin=product-first-week');
+    let posted: { scenarioId?: string; subject?: unknown; intervention?: unknown } | undefined;
+    await page.route('**/api/quickstart/simulate-intervention', async (route) => {
+      posted = route.request().postDataJSON();
+      await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Held by the test.' }) });
+    });
     await key.click();
+    // The tab reads the worked example from the address, then drops the parameter, so a reload keeps the visitor's edits.
     await expect(page).toHaveURL(BASE + '/sim?tab=quickstart&make=twin');
-    await expect(page.getByRole('button', { name: 'Run digital twin' })).toBeVisible({ timeout: 20_000 });
+    const run = page.getByRole('button', { name: 'Run digital twin' });
+    await expect(run).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('button', { name: 'Person · product change', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('twin-example-blurb')).toHaveText('First Week With a Tool: a shift nurse new to the tool meets a three-step setup in short breaks on a phone.');
+    const subject = page.getByRole('group', { name: 'Subject', exact: true });
+    await expect(subject.getByLabel('ID', { exact: true })).toHaveValue('persona-dana');
+    await expect(subject.getByLabel('Name', { exact: true })).toHaveValue('Dana Okafor');
+    const change = page.getByRole('group', { name: 'Intervention', exact: true });
+    await expect(change.getByLabel('Name', { exact: true })).toHaveValue('Three-step setup');
+    // No patient and no clinical measure is in the filled fields.
+    const filled = await page.locator('[class*="formGrid"]').first().evaluate((root) => [...root.querySelectorAll('input, textarea')].map((field) => (field as HTMLInputElement).value).join(' '));
+    expect(filled).not.toMatch(/patient|hba1c|glucose|semaglutide|bmi/i);
+    await run.click();
+    await expect.poll(() => posted?.scenarioId, { message: 'the run names the worked example\'s scenario' }).toBe('product-first-week');
+    // The tab's run sends the docs' example whole: the request the page shows, with the tab's own run key and keys.
+    const shown = JSON.parse(TWIN_REQUEST) as { subject: unknown; intervention: unknown; scenarioId: string; options: unknown };
+    expect(posted?.subject).toEqual(shown.subject);
+    expect(posted?.intervention).toEqual(shown.intervention);
+    expect(posted?.scenarioId).toBe(shown.scenarioId);
+    expect((posted as { options?: unknown } | undefined)?.options).toEqual(shown.options);
     expect(errors).toEqual([]);
   } finally {
     await close();
@@ -741,7 +769,7 @@ test('what a twin run tells you: what it is for, this server\'s keys, and the fi
     await expect(section).toContainText('Runs on this server use its own API keys.');
     const links = section.locator('.sp-next a');
     expect(await links.evaluateAll(as => as.map(a => [a.textContent, a.getAttribute('href')]))).toEqual([
-      ["the demo's Digital twin tab", '/sim?tab=quickstart&make=twin'],
+      ["the demo's Digital twin tab", '/sim?tab=quickstart&make=twin&twin=product-first-week'],
       ['the FAQ', '/faq'],
       ['the HTTP API docs', 'https://github.com/framerslab/paracosm/blob/master/docs/HTTP_API.md#post-apiquickstartsimulate-intervention'],
       ['GitHub', 'https://github.com/framerslab/paracosm'],

@@ -313,6 +313,7 @@ test('every bundled score that improves as it falls says so', async () => {
     'atlas-lab': ['specGamingRate', 'burnRate'],
     'corporate-quarterly': ['burnRate'],
     'dual-superintelligence-council': ['deceptionIndex', 'deploymentRisk'],
+    'product-first-week': ['minutesToFirstResult', 'frustration', 'sessionsCutShort', 'quitRisk'],
     't2d-glp1-protocol': ['hba1c', 'fastingGlucose', 'weight', 'bmi', 'mortalityRisk', 'sideEffectBurden'],
   };
   for (const file of readdirSync(resolve(repoRoot, 'scenarios')).filter(f => f.endsWith('.json'))) {
