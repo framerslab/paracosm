@@ -18,13 +18,15 @@
   .grid:not([data-compact='true']) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
+// Each narrower width names both kinds of grid, so its rule outweighs the
+// wider widths' `:not([data-compact])` rule, which matches here too.
 @container library (max-width: 1099px) {
-  .grid,
+  .grid:not([data-compact='true']),
   .grid[data-compact='true'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @container library (max-width: 599px) {
-  .grid,
+  .grid:not([data-compact='true']),
   .grid[data-compact='true'] { grid-template-columns: minmax(0, 1fr); }
 }
 
