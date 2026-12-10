@@ -298,10 +298,10 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
         sendEvent('studio_run', { result: outcome.kind === 'limit' ? 'refused_limit' : 'failed', key });
         return;
       }
-      const at = Date.now();
+      const preparedNow = Date.now();
       setPreparedDigest(versionDigest);
-      setPreparedAt(at);
-      onKept({ saved: now.current.saved ?? undefined, preparedDigest: versionDigest, preparedAt: at });
+      setPreparedAt(preparedNow);
+      onKept({ saved: now.current.saved ?? undefined, preparedDigest: versionDigest, preparedAt: preparedNow });
       result = 'prepared';
     }
     if (!(await chooseScenario(scenarioId))) {
