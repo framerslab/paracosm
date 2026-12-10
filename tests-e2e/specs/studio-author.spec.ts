@@ -7,7 +7,7 @@ const capture = process.env.STUDIO_AUTHOR_CAPTURE;
 const studio = '/sim?tab=studio';
 const area = (page: Page) => page.getByRole('region', { name: 'Open a file', exact: true });
 const confirmLoad = /^(Load|Load anyway|Replace current simulation)$/;
-const instruction = 'Drop a saved run or a bundle of runs. Bundles can be up to 10 MB.';
+const instruction = 'Drop a saved run, a bundle of runs or a scenario file. Bundles can be up to 10 MB.';
 
 function jsonFile(name: string, buffer: Buffer) {
   return { name, mimeType: 'application/json', buffer };
@@ -41,6 +41,26 @@ const watchHeading = (page: Page) => page.getByRole('main', { name: 'Watch', exa
   .getByRole('heading', { name: 'Watch', level: 1, exact: true });
 
 const savedRun = readFileSync(new URL('../../tests/fixtures/mars-pair-chat-2026-11-11.json', import.meta.url));
+
+// The scenario creator: a scenario file opened from the file area.
+const templateText = readFileSync(new URL('../../src/engine/schema/template.json', import.meta.url), 'utf8');
+const creator = (page: Page) => page.getByRole('region', { name: 'Scenario in the creator', exact: true });
+const jsonField = (page: Page) => page.getByRole('textbox', { name: 'Scenario JSON', exact: true });
+const problems = (page: Page) => page.getByRole('region', { name: 'Problems of this scenario', exact: true });
+const problemRows = (page: Page) => page.getByRole('listbox', { name: 'Problems', exact: true }).getByRole('option');
+const checkedAgainst = "Checked against Paracosm's scenario schema.";
+/** The 1-based line of `text` that holds `needle`. */
+const lineHolding = (text: string, needle: string) => text.slice(0, text.indexOf(needle)).split('\n').length;
+/** The template with Turns set to 101: the first of the two problems every picture shows. */
+const turnsTooMany = templateText.replace(/"defaultTurns": \d+/, '"defaultTurns": 101');
+/** And with the second department's id removed: the second. */
+function twoProblems() {
+  const scenario = JSON.parse(turnsTooMany);
+  const second = scenario.departments[1];
+  delete second.id;
+  const text = JSON.stringify(scenario, null, 2);
+  return { text, label: second.label as string };
+}
 
 test('a delayed run link cannot change the destination of a Studio preview', async ({ page, baseURL }) => {
   const linkedRunUrl = new URL('/linked-run.json', baseURL).href;
@@ -263,7 +283,7 @@ for (const width of [390, 1440]) {
         await page.goto(studio);
         const cases = [
           [jsonFile('notes.json', Buffer.from('These are notes.')), 'This file is not JSON.'],
-          [jsonFile('mars.json', readFileSync(new URL('../../scenarios/mars.json', import.meta.url))), 'This JSON is not a run or a bundle of runs.'],
+          [jsonFile('notes-object.json', Buffer.from(JSON.stringify({ title: 'Notes', lines: ['one', 'two'] }))), 'This JSON is not a run, a bundle of runs or a scenario.'],
           [bundle(64), 'A bundle holds 50 runs at most; this one holds 64.'],
           [padTo14MB(bundle(12)), 'This file is 14 MB; the most is 10 MB.'],
         ] as const;
@@ -276,12 +296,135 @@ for (const width of [390, 1440]) {
         await expect(page.getByRole('button', { name: 'Promote bundle (12)' })).toBeVisible();
       });
 
+      test('a scenario file opens in the creator and is checked as it is typed', async ({ page }) => {
+        await page.goto(studio);
+        await choose(page, jsonFile('my-scenario.json', Buffer.from(templateText)));
+        await expect(creator(page)).toBeFocused();
+        await expect(creator(page).getByRole('heading', { name: 'My scenario', level: 2, exact: true })).toBeVisible();
+        await expect(jsonField(page)).toHaveValue(templateText);
+        const status = problems(page).getByRole('status');
+        await expect(status).toHaveText('No problems');
+        await expect(problems(page).getByText(checkedAgainst, { exact: true })).toBeVisible();
+        await expect(problemRows(page)).toHaveCount(0);
+        await expect(jsonField(page)).toHaveAttribute('aria-invalid', 'false');
+
+        // Turns set to 101: within a second one row names the field, its line and its rule over the line quoted.
+        await jsonField(page).fill(turnsTooMany);
+        const turnsLine = lineHolding(turnsTooMany, '"defaultTurns": 101');
+        await expect(status).toHaveText('1 problem', { timeout: 1_000 });
+        await expect(problemRows(page)).toHaveCount(1);
+        await expect(problemRows(page).first()).toHaveAccessibleName(`Turns, line ${turnsLine}, at most 100`);
+        await expect(problemRows(page).first()).toContainText(`Turns (line ${turnsLine}): at most 100`);
+        await expect(problemRows(page).first().locator('code')).toHaveText('"defaultTurns": 101,');
+        await expect(jsonField(page)).toHaveAttribute('aria-invalid', 'true');
+        await expect(creator(page).getByRole('link', { name: '1 problem' })).toBeVisible();
+
+        // The second department's id removed: a second row, in the file's order.
+        const two = twoProblems();
+        await jsonField(page).fill(two.text);
+        await expect(status).toHaveText('2 problems', { timeout: 1_000 });
+        const departmentLine = lineHolding(two.text, `"label": ${JSON.stringify(two.label)}`);
+        await expect(problemRows(page).nth(1)).toContainText(`Departments (line ${departmentLine}): the second department has no id`);
+        await expect(problemRows(page).nth(1).locator('code')).toHaveText(`"label": ${JSON.stringify(two.label)},`);
+
+        // A press on the second row puts the caret on its line.
+        await problemRows(page).nth(1).click();
+        await expect(jsonField(page)).toBeFocused();
+        const lineStart = two.text.split('\n').slice(0, departmentLine - 1).join('\n').length + 1;
+        expect(await jsonField(page).evaluate((el: HTMLTextAreaElement) => el.selectionStart)).toBe(lineStart);
+        await expect(problemRows(page).nth(1)).toHaveAttribute('data-in-hand', 'true');
+
+        // The list is one tab stop: the arrow keys move and Enter goes to the line.
+        const list = page.getByRole('listbox', { name: 'Problems', exact: true });
+        await list.focus();
+        await list.press('Home');
+        await list.press('Enter');
+        await expect(jsonField(page)).toBeFocused();
+        const turnsStart = two.text.split('\n').slice(0, lineHolding(two.text, '"defaultTurns": 101') - 1).join('\n').length + 1;
+        expect(await jsonField(page).evaluate((el: HTMLTextAreaElement) => el.selectionStart)).toBe(turnsStart);
+
+        // Text that does not parse is one row with its line and column.
+        await jsonField(page).fill(two.text.replace(/\}\s*$/, ''));
+        await expect(status).toHaveText('1 problem', { timeout: 1_000 });
+        await expect(problemRows(page).first()).toContainText(/^Line \d+, column \d+: a comma or a closing brace belongs here/);
+
+        // Every problem fixed: the list says so again.
+        await jsonField(page).fill(templateText);
+        await expect(status).toHaveText('No problems', { timeout: 1_000 });
+        await expect(problemRows(page)).toHaveCount(0);
+
+        // Open another file leaves the creator for the file area.
+        await creator(page).getByRole('button', { name: 'Open another file' }).click();
+        await expect(area(page).getByRole('button', { name: 'Choose a file', exact: true })).toBeVisible();
+      });
+
+      test('the creator reads at the screen\'s sizes and holds its width', async ({ page }) => {
+        await page.goto(studio);
+        const two = twoProblems();
+        await choose(page, jsonFile('two-problems.json', Buffer.from(two.text)));
+        await expect(problems(page).getByRole('status')).toHaveText('2 problems');
+        const light = look === 'light';
+        const row = problemRows(page).first();
+        const sentence = row.locator('span').first();
+        await expect(sentence).toHaveCSS('font-size', '18px');
+        await expect(sentence).toHaveCSS('color', light ? 'rgb(26, 18, 8)' : 'rgb(245, 240, 228)');
+        const [body] = await measureText(page, sentence, { unroundedContrast: true });
+        expect(body?.ratio).toBeGreaterThanOrEqual(12);
+        const quote = row.locator('code');
+        await expect(quote).toHaveCSS('font-size', '15px');
+        await expect(quote).toHaveCSS('font-family', /JetBrains Mono/);
+        const [quoted] = await measureText(page, quote, { unroundedContrast: true });
+        expect(quoted?.ratio).toBeGreaterThanOrEqual(12);
+        const quiet = problems(page).getByText(checkedAgainst, { exact: true });
+        await expect(quiet).toHaveCSS('font-size', '15px');
+        const [quietText] = await measureText(page, quiet, { unroundedContrast: true });
+        expect(quietText?.ratio).toBeGreaterThanOrEqual(7);
+        await expect(jsonField(page)).toHaveCSS('font-size', '15px');
+        await expect(jsonField(page)).toHaveCSS('font-family', /JetBrains Mono/);
+        expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(64);
+        const back = creator(page).getByRole('button', { name: 'Open another file' });
+        expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(FIGURES.phoneTarget);
+        // The head is one row: the key and the title share it.
+        const title = creator(page).getByRole('heading', { level: 2 });
+        const [backBox, titleBox] = [(await back.boundingBox())!, (await title.boundingBox())!];
+        expect(titleBox.x).toBeGreaterThanOrEqual(backBox.x + backBox.width);
+        expect(titleBox.y).toBeLessThan(backBox.y + backBox.height);
+        // On a phone the list stands first while a problem stands, under a heading that opens and shuts it.
+        const [listBox, fieldBox] = [(await problems(page).boundingBox())!, (await jsonField(page).boundingBox())!];
+        if (width < 600) {
+          expect(listBox.y).toBeLessThan(fieldBox.y);
+          const hide = problems(page).getByRole('button', { name: 'Hide the problems', exact: true });
+          expect((await hide.boundingBox())!.height).toBeGreaterThanOrEqual(FIGURES.phoneTarget);
+          await hide.click();
+          await expect(problemRows(page)).toHaveCount(0);
+          await expect(problems(page).getByRole('status')).toHaveText('2 problems');
+          await problems(page).getByRole('button', { name: 'Show the problems', exact: true }).click();
+          await expect(problemRows(page)).toHaveCount(2);
+        } else {
+          expect(listBox.y).toBeGreaterThan(fieldBox.y);
+        }
+        const overflowing = await page.locator('html, body, #root, main, #tabpanel-studio')
+          .evaluateAll(elements => elements.filter(el => el.scrollWidth > el.clientWidth).map(el => el.tagName));
+        expect(overflowing).toEqual([]);
+      });
+
       test('captures Studio Author @studio-author-picture', async ({ page }) => {
         test.skip(!capture, 'Capture workflow only');
         await page.goto(studio);
         await expect(area(page).getByRole('button', { name: 'Choose a file', exact: true })).toBeVisible();
         await page.evaluate(() => document.fonts.ready);
         await page.screenshot({ path: `test-pictures/studio-author/${capture}-${width}-${look}.png` });
+      });
+
+      test('captures a scenario file with two problems @studio-author-picture', async ({ page }) => {
+        test.skip(!capture, 'Capture workflow only');
+        await page.goto(studio);
+        await choose(page, jsonFile('two-problems.json', Buffer.from(twoProblems().text)));
+        // Before this change the file area refused a scenario file; after it the creator lists its problems.
+        if (capture === 'before') await expect(area(page).getByRole('status')).toHaveText(/^⚠ /);
+        else await expect(problems(page).getByRole('status')).toHaveText('2 problems');
+        await page.evaluate(() => document.fonts.ready);
+        await page.screenshot({ path: `test-pictures/studio-author/${capture}-scenario-${width}-${look}.png` });
       });
     });
   }

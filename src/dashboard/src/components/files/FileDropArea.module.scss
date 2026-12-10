@@ -125,7 +125,9 @@
   }
 
   .kinds {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    // One column a kind of file the area opens.
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     padding: 16px 24px;
     border-block-start: 1px solid var(--edge-control);
   }
