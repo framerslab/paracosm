@@ -99,8 +99,11 @@ const SCENARIO_ROWS = [
   'Mars Genesis', 'Lunar Outpost', 'Atlas Lab', 'Dual Superintelligence Council', 'Q-Scope Corp', 'Deep Ocean Station', 'T2D + GLP-1 Care', 'First Week With a Tool',
 ];
 /** A what-if a visitor writes into Bring your own what-if. */
-/** The T2D + GLP-1 Care row's key: the Run tab's Digital twin side with that scenario's example filled. */
-const TWIN_KEY = '/sim?tab=quickstart&make=twin&twin=t2d-glp1-protocol';
+/** The keys of the rows that run on the Run tab's Digital twin side, each with its own scenario's example filled: T2D + GLP-1 Care and First Week With a Tool. */
+const TWIN_KEYS = [
+  '/sim?tab=quickstart&make=twin&twin=t2d-glp1-protocol',
+  '/sim?tab=quickstart&make=twin&twin=product-first-week',
+];
 const OWN_WHAT_IF = 'What if a port city closes its harbour for a week?';
 /** The most the field sends in the address: Quickstart reads the prompt with no limit of its own. */
 const OWN_MOST = 4000;
@@ -223,7 +226,7 @@ for (const viewport of VIEWPORTS) {
           if (lead) expect(words(await section(page, id).locator('.lp-sec-lead').first().textContent()), `#${id}'s lead`).toBe(lead);
         }
 
-        // Start from a scenario: Bring your own what-if first, its field and its key, then seven rows, each with its file's summary and a key that runs it; no written what-ifs.
+        // Start from a scenario: Bring your own what-if first, its field and its key, then eight rows, each with its file's summary and a key that runs it; no written what-ifs.
         const scenarios = section(page, 'scenarios');
         expect(await scenarios.locator('h3').allTextContents()).toEqual(['Bring your own what-if', 'Or start from one of the 8 scenarios']);
         await expect(scenarios.getByLabel('Your what-if', { exact: true })).toHaveAttribute('placeholder', OWN_WHAT_IF);
@@ -240,11 +243,13 @@ for (const viewport of VIEWPORTS) {
           await expect(key, 'each scenario has a visible key that runs it').toBeVisible();
           const href = (await key.getAttribute('href')) ?? '';
           hrefs.push(href);
-          expect(href === TWIN_KEY || /^\/sim\/scenario\/[a-z0-9-]+$/.test(href), `a key opens a scenario or the Digital twin side on its scenario, not ${href}`).toBe(true);
+          expect(TWIN_KEYS.includes(href) || /^\/sim\/scenario\/[a-z0-9-]+$/.test(href), `a key opens a scenario or the Digital twin side on its scenario, not ${href}`).toBe(true);
           const box = await key.boundingBox();
           expect(box && box.height >= 44, 'the key is at least 44 px tall').toBe(true);
         }
-        expect(hrefs.filter(href => href === TWIN_KEY), 'one key opens the Digital twin side').toHaveLength(1);
+        for (const twinKey of TWIN_KEYS) {
+          expect(hrefs.filter(href => href === twinKey), `one key opens the Digital twin side at ${twinKey}`).toHaveLength(1);
+        }
         if (viewport.width >= 760) {
           // The key reads "Run this scenario": on screen its two parts stand apart, never "Runthis".
           const gaps = await runKeys.evaluateAll(keys => keys.map(key => {
