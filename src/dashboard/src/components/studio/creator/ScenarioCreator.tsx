@@ -25,7 +25,7 @@ import { deleteMine } from './scenarioServer.js';
 import { useSaveAndRun } from './useSaveAndRun.js';
 import { JsonPane, type JsonPaneHandle } from './JsonPane.js';
 import { ProblemsList } from './ProblemsList.js';
-import { ScenarioForm, sectionOf } from './ScenarioForm.js';
+import { ScenarioForm, sectionOf, type FormSection } from './ScenarioForm.js';
 import { pathKey, pathOfOffset, placeOfOffset, readJson, type JsonPath, type ReadJson } from './jsonLines.js';
 import { checkScenarioText, problemCount, type ScenarioCheck, type ScenarioProblem } from './scenarioCheck.js';
 import { scenarioTitleOf } from './scenarioShape.js';
@@ -63,10 +63,22 @@ export interface ScenarioCreatorProps {
   kept?: KeptScenario | null;
   /** Opens a copy of the scenario in hand under an id of its own. */
   onDuplicate: (text: string) => void;
+  /** A form section to show at once: the reference's Edit this part in Studio. */
+  initialSection?: FormSection | null;
 }
 
+/** A part of each form section, for the section to open on. */
+const SECTION_PARTS: Readonly<Record<FormSection, JsonPath>> = {
+  Basics: ['labels', 'name'],
+  Setting: ['labels', 'populationNoun'],
+  People: ['setup', 'defaultPopulation'],
+  Leaders: ['presets'],
+  Measures: ['world', 'metrics'],
+  'Events and turns': ['setup', 'defaultTurns'],
+};
+
 /** The scenario creator, open on one scenario file. */
-export function ScenarioCreator({ initialText, filename, onClose, kept = null, onDuplicate }: ScenarioCreatorProps): JSX.Element {
+export function ScenarioCreator({ initialText, filename, onClose, kept = null, onDuplicate, initialSection = null }: ScenarioCreatorProps): JSX.Element {
   const [text, setTextState] = React.useState(initialText);
   const [check, setCheck] = React.useState<ScenarioCheck>(() => checkScenarioText(initialText));
   const [inHand, setInHand] = React.useState<ScenarioProblem | null>(null);
@@ -221,7 +233,7 @@ export function ScenarioCreator({ initialText, filename, onClose, kept = null, o
   const lastGood = React.useRef<unknown>(undefined);
   if (count === 0 && check.value !== undefined) lastGood.current = check.value;
   const previewPlace: PreviewPlace = phone ? 'view' : previewColumn ? 'column' : 'band';
-  const [reach, setReach] = React.useState<{ path: JsonPath; n: number } | null>(null);
+  const [reach, setReach] = React.useState<{ path: JsonPath; n: number } | null>(() => (initialSection ? { path: SECTION_PARTS[initialSection], n: 1 } : null));
   const preview = (
     <ScenarioPreview
       value={lastGood.current !== undefined ? lastGood.current : root}

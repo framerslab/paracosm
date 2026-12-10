@@ -21,7 +21,9 @@ import { ScenarioCreator } from './creator/ScenarioCreator.js';
 import { StartList } from './creator/StartList.js';
 import { YourScenarios, type YourRow } from './creator/YourScenarios.js';
 import { BUILTIN_STARTS, copyOfScenario, scenarioText } from './creator/startScenarios.js';
-import { freeId, keptScenario, readKept, whenWords, type KeptScenario } from './creator/creatorStore.js';
+import { freeId, keptScenario, listKept, readKept, whenWords, type KeptScenario } from './creator/creatorStore.js';
+import { SCENARIO_REFERENCE, sectionFromHref } from './creator/scenarioReference.js';
+import type { FormSection } from './creator/ScenarioForm.js';
 import { scenarioFromHref } from './creator/creatorView.js';
 import { setJsonValue } from './creator/jsonEdit.js';
 import { kindLine, notAStudioFile } from './fileKind.js';
@@ -109,6 +111,8 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
   const [scenario, setScenario] = React.useState<{ text: string; filename: string; kept?: KeptScenario | null; opened: number } | null>(null);
   /** The id an address named that neither this browser nor this server holds. */
   const [notFound, setNotFound] = React.useState<string | null>(null);
+  /** The form section the reference's Edit this part in Studio asked to show. */
+  const [section, setSection] = React.useState<FormSection | null>(null);
   /** The start view's sentence for a scenario Edit this scenario could not open. */
   const [startNote, setStartNote] = React.useState<string | null>(null);
 
@@ -238,6 +242,20 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
     }
     openCopy();
   }, [openYours]);
+  // The reference's Edit this part in Studio: the scenario last open here, with that section in view.
+  React.useEffect(() => {
+    const asked = sectionFromHref(window.location.href);
+    if (!asked) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('section');
+    window.history.replaceState(window.history.state, '', url.toString());
+    if (scenarioFromHref(window.location.href) || editRequestFrom(window.location.href)) return;
+    const last = listKept()[0];
+    if (!last) return;
+    setSection(asked);
+    setScenario({ text: last.text, filename: last.title, kept: last, opened: Date.now() });
+    // The address is read once, when the tab opens.
+  }, []);
   React.useEffect(() => {
     const request = editRequestFrom(window.location.href);
     if (!request) return;
@@ -394,7 +412,11 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
             initialText={scenario.text}
             filename={scenario.filename}
             kept={scenario.kept}
-            onClose={() => setScenario(null)}
+            initialSection={section}
+            onClose={() => {
+              setSection(null);
+              setScenario(null);
+            }}
             onDuplicate={(text) => {
               let copy = text;
               try {
@@ -455,6 +477,9 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
                     ))}
                   </ul>
                   <p>A file is read in this page. Saving a scenario sends it to this server.</p>
+                  <p>
+                    <a href={SCENARIO_REFERENCE} target="_blank" rel="noopener noreferrer" aria-label="Scenario file reference, opens in a new tab">Scenario file reference</a>
+                  </p>
                 </aside>
               </div>
             </div>

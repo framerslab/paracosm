@@ -381,3 +381,15 @@ test('a run\'s first frame names the digest of the scenario source it plays, as 
     assert.equal(replay[0].data.sourceDigest, digest);
   }, { compileScenario: compileStub(handed), runner: held.runner });
 });
+
+test('GET /schema/scenario-source.json answers the scenario source schema as a JSON Schema file', async () => {
+  await withVisitors(async ({ visitor }) => {
+    const res = await visitor().get('/schema/scenario-source.json');
+    assert.equal(res.status, 200);
+    assert.match(String(res.headers.get('content-type')), /^application\/schema\+json/);
+    const schema = await res.json() as { title?: string; required?: string[] };
+    assert.equal(schema.title, 'Paracosm scenario file');
+    assert.ok(schema.required?.includes('id'));
+  });
+});
+

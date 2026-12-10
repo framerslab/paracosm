@@ -274,3 +274,25 @@
   color: var(--pane-quiet);
   font: 400 var(--font-read) / 1.4 var(--sans);
 }
+
+// The scenario file reference: a link at the end of the foot row, 44 px tall.
+.footLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: var(--frame-target-size);
+  padding: 6px 4px;
+  color: var(--text-1);
+  font: 600 var(--font-read) / 1.4 var(--sans);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+
+  &[aria-disabled='true'] {
+    text-decoration: none;
+  }
+}

@@ -1119,6 +1119,29 @@ for (const width of [390, 1440]) {
         await expect(page.getByText('This run played harbour-evacuation-gone, which this server holds no more and this browser never kept. Drop its file, or start from a built-in.', { exact: true })).toBeVisible();
       });
 
+      test('the scenario file reference opens from the start, the JSON pane\'s foot row and each section, and opens the creator at a section', async ({ page }) => {
+        await page.goto(studio);
+        const named = 'Scenario file reference, opens in a new tab';
+        await expect(page.getByRole('link', { name: named, exact: true })).toHaveAttribute('href', /docs\/SCENARIO_FILE\.md$/);
+        await startRow(page, 'Template').click();
+        await showJson(page);
+        const foot = page.getByTestId('json-foot');
+        if (width < 600) await foot.getByRole('button', { name: 'More', exact: true }).click();
+        const link = foot.getByRole(width < 600 ? 'menuitem' : 'link', { name: named, exact: true });
+        await expect(link).toHaveAttribute('href', /docs\/SCENARIO_FILE\.md$/);
+        await expect(link).toHaveAttribute('target', '_blank');
+        if (width < 600) await page.keyboard.press('Escape');
+        // Each section's help glyph opens the reference at that section.
+        if (width < 1100) await viewTab(page, 'Form').click();
+        await expect(formPane(page).getByRole('link', { name: 'About Measures in the reference, opens in a new tab', exact: true }))
+          .toHaveAttribute('href', /docs\/SCENARIO_FILE\.md#measures$/);
+        // The reference's Edit this part in Studio opens the scenario last open here, with that section in view.
+        await page.goto(`${studio}&section=measures`);
+        await expect(creator(page).getByRole('heading', { name: 'My scenario', level: 2, exact: true })).toBeVisible();
+        await expect(section(page, 'Measures')).toHaveAttribute('aria-expanded', 'true');
+        await expect(page).not.toHaveURL(/[?&]section=/);
+      });
+
       test('a saved scenario opens again from its address and from Your scenarios, and Delete asks first', async ({ page }) => {
         await page.goto(STUDIO_RUN_SERVER + studio);
         // With nothing saved, one outlined row stands where a saved scenario will.
