@@ -250,19 +250,20 @@ test('a run starts at once: the digest is read without a wait', async () => {
   });
 });
 
-test('the id of a scenario file the package ships is no visitor\'s to save or prepare, so its row opens the shipped file', async () => {
+test('the id of a scenario file the package ships is no visitor\'s to compile or prepare, so its row opens the shipped file for everyone', async () => {
   const handed: Json[] = [];
   await withVisitors(async ({ cookied }) => {
     const v = cookied();
+    const other = cookied();
     // T2D + GLP-1 Care is in no catalog: its row in the start list opens its file.
     const id = 't2d-glp1-protocol';
-    assert.equal((await v.post('/scenario/store', { scenario: templateScenario(id), saveToDisk: false })).status, 409);
     assert.equal((await prepare(v, templateScenario(id))).status, 409);
     assert.equal((await v.post('/compile', { scenario: templateScenario(id), webSearch: false })).status, 409);
-    for (const reader of [v, cookied()]) {
-      assert.deepEqual((await reader.json<SourceAnswer>(`/scenario/source?id=${id}`)).source, scenarioFile('t2d-glp1-protocol.json'));
-    }
     assert.equal(handed.length, 0, 'nothing was compiled');
+    // A visitor's own stored copy under the id is theirs alone.
+    assert.equal((await v.post('/scenario/store', { scenario: templateScenario(id), saveToDisk: false })).status, 200);
+    assert.equal((await v.json<SourceAnswer>(`/scenario/source?id=${id}`)).kind, 'draft');
+    assert.deepEqual((await other.json<SourceAnswer>(`/scenario/source?id=${id}`)).source, scenarioFile('t2d-glp1-protocol.json'));
   }, { compileScenario: compileStub(handed) });
 });
 
