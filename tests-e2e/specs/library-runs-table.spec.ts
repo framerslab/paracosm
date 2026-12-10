@@ -554,6 +554,21 @@ async function keepEntry(page: Page, entry: Record<string, unknown>): Promise<vo
 }
 
 test.describe('a run open while the list changes, and the rows the browser keeps', () => {
+  test('feature 12: a kept run whose server answer did not come says so with Retry, and Retry joins it to its row', async ({ page }) => {
+    let failing = true;
+    await page.route(url => url.pathname === '/api/v1/runs/held',
+      route => failing ? route.fulfill({ status: 500, json: { error: 'unavailable' } }) : route.fallback());
+    await keepEntry(page, { runKey: 'launch-fixture-run-1' });
+    await open(page, RUNS, WIDE, 'light');
+    const note = panel(page).locator('[data-load-problem]').filter({ hasText: 'Kept in this browser. The server’s list did not load.' });
+    await expect(note).toBeVisible();
+    await expect(keptRows(page)).toHaveCount(1);
+    failing = false;
+    await note.getByRole('button', { name: 'Retry', exact: true }).click();
+    await expect(keptRows(page)).toHaveCount(0);
+    await expect(note).toHaveCount(0);
+  });
+
   test('feature 9: an open run stays open while a search takes its row off the list', async ({ page }) => {
     await open(page, RUNS, WIDE, 'light');
     await rows(page).first().click();

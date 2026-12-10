@@ -30,9 +30,12 @@ export function useHeldKeys(keys: readonly string[], version = 0): {
   held: ReadonlySet<string> | null;
   /** True when the server's answer did not come: every kept run is listed as the browser's own. */
   failed: boolean;
+  /** Asks the question again, after it went unanswered. */
+  retry: () => void;
 } {
   const [held, setHeld] = React.useState<ReadonlySet<string> | null>(null);
   const [failed, setFailed] = React.useState(false);
+  const [attempt, setAttempt] = React.useState(0);
   const query = [...keys].sort().join(',');
 
   React.useEffect(() => {
@@ -71,7 +74,8 @@ export function useHeldKeys(keys: readonly string[], version = 0): {
       clearTimeout(timer);
       ctrl.abort();
     };
-  }, [query, version]);
+  }, [query, version, attempt]);
 
-  return { held, failed };
+  const retry = React.useCallback(() => setAttempt(value => value + 1), []);
+  return { held, failed, retry };
 }

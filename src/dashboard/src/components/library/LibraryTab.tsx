@@ -446,7 +446,7 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
               {headBrowser.length > 0 && (
                 <div className={styles.group}>
                   <p className={styles.groupLine}>{`Kept in this browser only, ${headBrowser.length.toLocaleString()}`}</p>
-                  {held.failed && <p className={styles.note}>{'Kept in this browser. The server’s list did not load.'}</p>}
+                  {held.failed && <LoadProblem className={styles.note} message={'Kept in this browser. The server’s list did not load.'} onRetry={held.retry} live={false} />}
                   <RunTable rows={headBrowser} caption={`Kept in this browser only, ${headBrowser.length}`} label="Kept in this browser only"
                     openKey={selected?.key ?? null} compact={Boolean(selected)} onOpen={openRow} />
                 </div>
