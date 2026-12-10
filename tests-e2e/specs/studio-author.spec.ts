@@ -1142,6 +1142,24 @@ for (const width of [390, 1440]) {
         await expect(page).not.toHaveURL(/[?&]section=/);
       });
 
+      test('Settings says where scenarios are made, and Ground it holds what a preparation reads besides the file', async ({ page }) => {
+        await page.goto('/sim?tab=settings');
+        const line = page.getByTestId('settings-scenarios-line');
+        await expect(line).toHaveText('Scenarios are made and edited in Studio. Open Studio');
+        await expect(page.getByRole('textbox', { name: 'Scenario JSON editor' })).toHaveCount(0);
+        await line.getByRole('link', { name: 'Open Studio', exact: true }).click();
+        await expect(page.getByRole('tab', { name: 'Author', exact: true })).toHaveAttribute('aria-selected', 'true');
+        await startRow(page, 'Template').click();
+        await keys(page).getByRole('button', { name: 'More', exact: true }).click();
+        await page.getByRole('menuitem', { name: /^Ground it/ }).click();
+        const ground = page.getByRole('region', { name: 'Ground it', exact: true });
+        await ground.getByRole('textbox', { name: 'Brief', exact: true }).fill('A harbour town floods every spring.');
+        await ground.getByRole('checkbox', { name: 'Search the web' }).check();
+        await expect(ground.getByRole('textbox', { name: 'Searches, at most', exact: true })).toHaveValue('5');
+        await ground.getByRole('button', { name: 'Close Ground it', exact: true }).click();
+        await expect(ground).toHaveCount(0);
+      });
+
       test('a saved scenario opens again from its address and from Your scenarios, and Delete asks first', async ({ page }) => {
         await page.goto(STUDIO_RUN_SERVER + studio);
         // With nothing saved, one outlined row stands where a saved scenario will.

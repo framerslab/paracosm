@@ -19,6 +19,7 @@ import { parseRateLimit } from '../../quickstart/first-screen/useServerFacts.js'
 import { buildScenarioCompileRequest } from '../../settings/scenarioCompileRequest.js';
 import { hasSessionProviderKey, sessionProviderKeys } from '../../settings/sessionProviderKeys.js';
 import { freeId } from './creatorStore.js';
+import { ADMIN_TOKEN_HEADER, ADMIN_TOKEN_WHERE, clearAdminToken, dropUnsendableAdminToken, readAdminToken } from '../../../admin-token.js';
 import { sizeWords, SCENARIO_MAX_BYTES } from './scenarioCheck.js';
 import {
   PREPARED_PARTS,
@@ -39,6 +40,8 @@ export interface CreatorNote {
   of: 'save' | 'run';
   /** The sentence, in the screen's words. */
   text: string;
+  /** True for an outcome that went as asked: said with no warning glyph. */
+  ok?: boolean;
   /** A key in that line: its words and what it does. */
   action?: { label: string; run: () => void } | { label: string; href: string };
 }
@@ -66,9 +69,24 @@ export interface SaveAndRun {
   note: CreatorNote | null;
   save: () => Promise<boolean>;
   run: () => Promise<void>;
+  /** True where the server takes an administrator's disk save (`adminWrite` in GET /admin-config). */
+  adminWrite: boolean;
+  /** Saves the scenario to the server's scenarios folder with the administrator's token. */
+  saveToDisk: () => Promise<void>;
   stop: () => void;
   dismissNote: () => void;
 }
+
+/** What grounds a preparation in facts: a brief, a link the server reads, and a web search with its most searches. */
+export interface Grounding {
+  seedText: string;
+  seedUrl: string;
+  webSearch: boolean;
+  maxSearches: string;
+}
+
+/** No grounding: the scenario's own words alone. */
+export const NO_GROUNDING: Grounding = { seedText: '', seedUrl: '', webSearch: false, maxSearches: '5' };
 
 export interface SaveAndRunInput {
   text: string;
@@ -81,6 +99,8 @@ export interface SaveAndRunInput {
   initial: { saved?: { text: string; at: number }; preparedDigest?: string; preparedAt?: number } | null;
   /** Sets the file's id (for an id the server holds already). */
   setId: (id: string) => void;
+  /** What grounds Run's preparation: a brief, a link and a web search, as Settings' editor sent them. */
+  grounding?: Grounding;
   /** Says what the server now holds, so the browser's copy keeps it. */
   onKept: (kept: { saved?: { text: string; at: number }; preparedDigest?: string; preparedAt?: number }) => void;
 }
@@ -90,7 +110,7 @@ function resetWords(at: number): string {
 }
 
 /** Save and Run for the scenario in hand. */
-export function useSaveAndRun({ text, scenario, id, title, problems, initial, setId, onKept }: SaveAndRunInput): SaveAndRun {
+export function useSaveAndRun({ text, scenario, id, title, problems, initial, setId, onKept, grounding = NO_GROUNDING }: SaveAndRunInput): SaveAndRun {
   const [online, setOnline] = React.useState(() => typeof navigator === 'undefined' || navigator.onLine !== false);
   const [cookies, setCookies] = React.useState(() => typeof navigator === 'undefined' || navigator.cookieEnabled !== false);
   const [saved, setSaved] = React.useState<{ text: string; at: number } | null>(initial?.saved ?? null);
@@ -101,6 +121,9 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
   const [digest, setDigest] = React.useState<string | null>(null);
   const [note, setNote] = React.useState<CreatorNote | null>(null);
   const [hosted, setHosted] = React.useState<boolean | null>(null);
+  const [adminWrite, setAdminWrite] = React.useState(false);
+  const groundingNow = React.useRef(grounding);
+  groundingNow.current = grounding;
   const [free, setFree] = React.useState<SaveAndRun['free']>(null);
   const stopper = React.useRef<AbortController | null>(null);
   // What the handlers read at the moment they run.
@@ -147,8 +170,9 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
 
   // Who pays, and the day's count: the server's own figures, never typed into a sentence.
   const readFacts = React.useCallback(() => {
-    void fetch('/admin-config', { cache: 'no-store' }).then(res => res.json()).then((body: { hostedDemo?: unknown }) => {
+    void fetch('/admin-config', { cache: 'no-store' }).then(res => res.json()).then((body: { hostedDemo?: unknown; adminWrite?: unknown }) => {
       setHosted(body.hostedDemo === true);
+      setAdminWrite(body.adminWrite === true);
     }).catch(() => setHosted(null));
     void fetch('/rate-limit', { cache: 'no-store' }).then(res => res.json()).then((body: unknown) => {
       setFree(parseRateLimit(body).answer?.compile ?? null);
@@ -247,7 +271,7 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
       const parts: Record<string, PartState> = Object.fromEntries(PREPARED_PARTS.map(part => [part.hook, 'waiting' as PartState]));
       setPreparing({ parts: { ...parts }, done: 0 });
       const request = {
-        ...buildScenarioCompileRequest({ scenario: at.scenario as Record<string, unknown>, seedText: '', seedUrl: '', webSearch: false, maxSearches: '' }),
+        ...buildScenarioCompileRequest({ scenario: at.scenario as Record<string, unknown>, ...groundingNow.current }),
         ...sessionProviderKeys(readTabKeyOverrides()),
       };
       const outcome = await prepareScenario(request, (hook, state) => {
@@ -291,9 +315,49 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
     // The handlers read `now`, so the callback follows the server's facts alone.
   }, [save, hosted, free, readFacts]);
 
+  const saveToDisk = React.useCallback(async () => {
+    const at = now.current;
+    if (at.problems > 0 || at.scenario === undefined) return;
+    // The disk write takes the administrator's token, entered in Settings
+    // (admin-token.ts). A stored token a header cannot carry is dropped here.
+    const sent = readAdminToken();
+    const unsendable = dropUnsendableAdminToken(sent);
+    if (unsendable) {
+      setNote({ of: 'save', text: unsendable });
+      return;
+    }
+    try {
+      const res = await fetch('/scenario/store', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(sent ? { [ADMIN_TOKEN_HEADER]: sent } : {}) },
+        body: JSON.stringify({ scenario: at.scenario, saveToDisk: true }),
+      });
+      const data = await res.json().catch(() => ({})) as { savedToDisk?: boolean; switchable?: boolean; id?: string; error?: string };
+      if (data.savedToDisk) {
+        setNote({
+          of: 'save',
+          ok: true,
+          text: data.switchable
+            ? `Saved "${data.id}" to disk at scenarios/${data.id}.json and loaded it into the live scenario catalog.`
+            : `Saved "${data.id}" draft JSON to disk at scenarios/${data.id}.json. Run prepares it to make it runnable.`,
+        });
+      } else if (res.status === 401) {
+        // A refused token is dropped, as the other admin calls drop it; one entered since is not the refused one.
+        clearAdminToken(sent);
+        setNote({ of: 'save', text: `Disk write refused: the admin token is missing or wrong. ${ADMIN_TOKEN_WHERE}` });
+      } else {
+        setNote({ of: 'save', text: data.error || `Disk write refused (HTTP ${res.status})` });
+      }
+    } catch (err) {
+      setNote({ of: 'save', text: `Disk write failed: ${String(err)}` });
+    }
+  }, []);
+
   return {
     online,
     cookies,
+    adminWrite,
+    saveToDisk,
     saved,
     saving,
     preparing,

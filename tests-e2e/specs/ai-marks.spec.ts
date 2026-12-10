@@ -598,8 +598,7 @@ test('Library reports include the saved verdict and its model for the selected a
   }
 });
 
-test('the Scenario Editor exports only the recorded compiler role for a generated scenario', async ({ page }) => {
-  await page.goto(origin + '/sim?tab=settings');
+test('Studio downloads a copy of a generated scenario with only the recorded compiler role', async ({ page }) => {
   const draft = JSON.parse(readFileSync(new URL('../../scenarios/mars.json', import.meta.url), 'utf8'));
   const id = 'marks-compiler-' + Date.now();
   const compiled = await page.request.post(origin + '/compile', { data: {
@@ -607,13 +606,14 @@ test('the Scenario Editor exports only the recorded compiler role for a generate
   } });
   expect(compiled.ok()).toBe(true);
   expect(await compiled.text()).toContain('event: complete');
-  expect((await page.request.post(origin + '/scenario/switch', { data: { id } })).ok()).toBe(true);
-  await page.reload();
+  // Edit this scenario opens it in Studio's creator as this visitor's copy, with the compiler's mark.
+  await page.goto(`${origin}/sim?tab=studio&edit=${id}&from=run`);
+  await expect(page.getByRole('region', { name: 'Scenario in the creator', exact: true })).toBeVisible();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    page.getByRole('button', { name: 'Export as JSON file' }).click(),
+    page.getByRole('group', { name: 'Save and run', exact: true }).getByRole('button', { name: 'Download', exact: true }).click(),
   ]);
-  expect(download.suggestedFilename()).toBe(id + '.json');
+  expect(download.suggestedFilename()).toBe(`${id}-copy.json`);
   const scenario = JSON.parse(readFileSync(await download.path(), 'utf8'));
   expect(scenario.provenance).toEqual({
     aiGenerated: true, generator: 'paracosm', models: { compiler: 'test-compiler' },

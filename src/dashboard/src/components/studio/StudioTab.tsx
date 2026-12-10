@@ -183,7 +183,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
   const openEdit = React.useCallback(async (request: EditRequest) => {
     setStartNote(null);
     setKind({ text: `Opening ${request.id}…` });
-    let answer: { kind?: string; digest?: string; source?: unknown } | null = null;
+    let answer: { kind?: string; digest?: string; source?: unknown; provenance?: unknown } | null = null;
     let status = 0;
     try {
       const res = await fetch(`/scenario/source?${new URLSearchParams({ id: request.id })}`, { cache: 'no-store' });
@@ -218,7 +218,8 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
       return;
     }
     const builtin = answer.kind === 'builtin' || BUILTIN_STARTS.some(start => start.id === request.id);
-    const copy = copyOfScenario(source);
+    // A copy of a scenario a model compiled keeps the compiler's mark.
+    const copy = { ...copyOfScenario(source), ...(answer.provenance ? { provenance: answer.provenance } : {}) };
     const taken = new Set(Object.keys(readKept()));
     const copyId = freeId(String(copy.id), taken);
     const openCopy = () => {

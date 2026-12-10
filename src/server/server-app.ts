@@ -3152,8 +3152,13 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         return;
       }
       const digest = found.digest ?? scenarioSourceDigestNow(found.source);
+      // A scenario a model compiled carries the compiler's mark, as Run's
+      // projection does, so a copy made from it keeps the mark.
+      const entry = found.kind === 'draft' ? undefined : customScenarioCatalog.get(id);
+      const sources = entry ? hookSourcesOf(entry.scenario) : null;
+      const provenance = sources && Object.keys(sources.hooks).length > 0 ? makeRunProvenance({ compiler: sources.model }) : undefined;
       res.writeHead(200, headers);
-      res.end(JSON.stringify({ id, kind: found.kind, digest, source: found.source }));
+      res.end(JSON.stringify({ id, kind: found.kind, digest, source: found.source, ...(provenance ? { provenance } : {}) }));
       return;
     }
 
