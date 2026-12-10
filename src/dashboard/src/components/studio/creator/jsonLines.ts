@@ -35,12 +35,26 @@ export interface ValuePlace extends TextPlace {
   end: number;
 }
 
+/** A part's path in the file: its keys and indexes from the root down. */
+export type JsonPath = ReadonlyArray<string | number>;
+
+/**
+ * The key a path's place is kept under. A key of the file may hold any
+ * character, a dot included, so the parts are joined by a character no key
+ * is written with; the root's key is `''`.
+ */
+export function pathKey(path: JsonPath): string {
+  return path.length === 0 ? '' : `\u0000${path.join('\u0000')}`;
+}
+
 /** What the reader answers for text that parses. */
 export interface ReadJson {
   ok: true;
   value: unknown;
-  /** Each part's place, by its path joined with dots (`setup.defaultTurns`, `departments.1.id`); the root is `''`. */
+  /** Each part's place, by its {@link pathKey}. */
   places: Map<string, ValuePlace>;
+  /** The keys of each object and the indexes of each list, in the file's order, by the container's {@link pathKey}. */
+  children: Map<string, Array<string | number>>;
 }
 
 /** What the reader answers for text that does not parse. */
@@ -57,6 +71,7 @@ class Reader {
   private line = 1;
   private lineStart = 0;
   readonly places = new Map<string, ValuePlace>();
+  readonly children = new Map<string, Array<string | number>>();
 
   constructor(private readonly text: string) {}
 
@@ -101,14 +116,14 @@ class Reader {
   read(): unknown {
     this.space();
     const start = this.here();
-    const value = this.value('');
+    const value = this.value([]);
     this.places.set('', this.placed(start, start));
     this.space();
     if (this.i < this.text.length) this.fail('the file ends after its one value');
     return value;
   }
 
-  private value(path: string): unknown {
+  private value(path: Array<string | number>): unknown {
     const ch = this.text[this.i];
     if (ch === '{') return this.object(path);
     if (ch === '[') return this.array(path);
@@ -124,12 +139,10 @@ class Reader {
     this.fail('a value belongs here');
   }
 
-  private child(path: string, key: string | number): string {
-    return path === '' ? String(key) : `${path}.${key}`;
-  }
-
-  private object(path: string): Record<string, unknown> {
+  private object(path: Array<string | number>): Record<string, unknown> {
     const out: Record<string, unknown> = {};
+    const keys: string[] = [];
+    this.children.set(pathKey(path), keys);
     this.i += 1;
     this.space();
     if (this.text[this.i] === '}') {
@@ -145,12 +158,14 @@ class Reader {
       if (this.text[this.i] !== ':') this.fail('a colon belongs here');
       this.i += 1;
       this.space();
-      const childPath = this.child(path, key);
+      const childPath = [...path, key];
       const valuePlace = this.here();
       const value = this.value(childPath);
       // `__proto__` is kept as an own key, as JSON.parse keeps it.
       Object.defineProperty(out, key, { value, enumerable: true, writable: true, configurable: true });
-      this.places.set(childPath, this.placed(keyPlace, valuePlace));
+      // A key written twice keeps its last value, as JSON.parse does, and its last place.
+      if (!keys.includes(key)) keys.push(key);
+      this.places.set(pathKey(childPath), this.placed(keyPlace, valuePlace));
       this.space();
       const next = this.text[this.i];
       if (next === ',') {
@@ -165,8 +180,10 @@ class Reader {
     }
   }
 
-  private array(path: string): unknown[] {
+  private array(path: Array<string | number>): unknown[] {
     const out: unknown[] = [];
+    const indexes: number[] = [];
+    this.children.set(pathKey(path), indexes);
     this.i += 1;
     this.space();
     if (this.text[this.i] === ']') {
@@ -175,11 +192,12 @@ class Reader {
     }
     for (;;) {
       this.space();
-      const childPath = this.child(path, out.length);
+      const childPath = [...path, out.length];
       const start = this.here();
       if (this.text[this.i] === ']') this.fail('a value belongs here, after the comma');
+      indexes.push(out.length);
       out.push(this.value(childPath));
-      this.places.set(childPath, this.placed(start, start));
+      this.places.set(pathKey(childPath), this.placed(start, start));
       this.space();
       const next = this.text[this.i];
       if (next === ',') {
@@ -245,7 +263,7 @@ export function readJson(text: string): ReadJson | JsonSyntaxProblem {
   const reader = new Reader(text);
   try {
     const value = reader.read();
-    return { ok: true, value, places: reader.places };
+    return { ok: true, value, places: reader.places, children: reader.children };
   } catch (err) {
     const at = (err as { at?: TextPlace }).at ?? { line: 1, column: 1 };
     return { ok: false, line: at.line, column: at.column, message: (err as Error).message };
@@ -265,8 +283,8 @@ export function lineOf(text: string, line: number): string {
 }
 
 /**
- * The path of the innermost part of the text that holds the 0-based
- * `offset`, or `''` (the root) when none does.
+ * The {@link pathKey} of the innermost part of the text that holds the
+ * 0-based `offset`, or `''` (the root) when none does.
  */
 export function pathAt(places: Map<string, ValuePlace>, offset: number): string {
   let found = '';

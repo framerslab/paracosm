@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { checkScenarioText } from './scenarioCheck.js';
-import { pathAt, placeOfOffset, readJson } from './jsonLines.js';
+import { pathAt, pathKey, placeOfOffset, readJson } from './jsonLines.js';
 import {
   BLANK_SCENARIO_TEXT,
   BUILTIN_STARTS,
@@ -73,12 +73,12 @@ test('the reader knows the part a caret stands in and the place of an offset', (
   const text = '{\n  "id": "a-b-c",\n  "setup": {\n    "defaultTurns": 6\n  }\n}';
   const read = readJson(text);
   assert.ok(read.ok);
-  assert.equal(pathAt(read.places, text.indexOf('6')), 'setup.defaultTurns');
-  assert.equal(pathAt(read.places, text.indexOf('"a-b-c"') + 2), 'id');
+  assert.equal(pathAt(read.places, text.indexOf('6')), pathKey(['setup', 'defaultTurns']));
+  assert.equal(pathAt(read.places, text.indexOf('"a-b-c"') + 2), pathKey(['id']));
   assert.equal(pathAt(read.places, 0), '');
   assert.deepEqual(placeOfOffset(text, text.indexOf('"defaultTurns"')), { line: 4, column: 5 });
   assert.deepEqual(placeOfOffset(text, 0), { line: 1, column: 1 });
-  const turns = read.places.get('setup.defaultTurns');
+  const turns = read.places.get(pathKey(['setup', 'defaultTurns']));
   assert.equal(text.slice(turns!.valueStart, turns!.end), '6');
   assert.equal(turns!.valueLine, 4);
 

@@ -13,7 +13,7 @@
  * @module paracosm/dashboard/studio/creator/scenarioCheck
  */
 import { checkScenarioSource, type ScenarioSourceProblem } from '../../../../../engine/schema/scenario-source.js';
-import { lineOf, readJson, type ValuePlace } from './jsonLines.js';
+import { lineOf, pathKey, readJson, type ReadJson, type ValuePlace } from './jsonLines.js';
 
 /** The most a saved scenario holds, as the server holds it (MEMORY_SCENARIO_MAX_BYTES). */
 export const SCENARIO_MAX_BYTES = 256 * 1024;
@@ -44,8 +44,8 @@ export interface ScenarioProblem {
 export interface ScenarioCheck {
   /** The parsed value when the text parses. */
   value?: unknown;
-  /** The parts' places when the text parses. */
-  places?: Map<string, ValuePlace>;
+  /** The text as read, with each part's place, when it parses. */
+  read?: ReadJson;
   /** The syntax problem's place when it does not. */
   syntax?: { line: number; column: number };
   /** Every problem, in the list's order. */
@@ -116,22 +116,21 @@ function withOrdinal(rule: string, segments: ReadonlyArray<string | number>): st
  * should hold it ("label": "Engineering" for a department with no id), or
  * that part's own line when it holds nothing.
  */
-function placeOf(places: Map<string, ValuePlace>, segments: ReadonlyArray<string | number>): ValuePlace {
-  const exact = places.get(segments.join('.'));
+function placeOf(read: ReadJson, segments: ReadonlyArray<string | number>): ValuePlace {
+  const exact = read.places.get(pathKey(segments));
   if (exact) return exact;
   for (let n = segments.length - 1; n >= 0; n -= 1) {
-    const parentPath = segments.slice(0, n).join('.');
-    const parent = places.get(parentPath);
+    const parentPath = segments.slice(0, n);
+    const parent = read.places.get(pathKey(parentPath));
     if (!parent) continue;
-    const prefix = parentPath === '' ? '' : `${parentPath}.`;
     let first: ValuePlace | undefined;
-    for (const [path, place] of places) {
-      if (!path.startsWith(prefix) || path === parentPath || path.slice(prefix.length).includes('.')) continue;
-      if (!first || place.line < first.line) first = place;
+    for (const child of read.children.get(pathKey(parentPath)) ?? []) {
+      const place = read.places.get(pathKey([...parentPath, child]));
+      if (place && (!first || place.line < first.line)) first = place;
     }
     return first && first.line > parent.line ? first : parent;
   }
-  return { line: 1, column: 1, endLine: 1 };
+  return { line: 1, column: 1, endLine: 1, start: 0, valueStart: 0, valueLine: 1, valueColumn: 1, end: 0 };
 }
 
 /** The size in the list's words: "301 KB". */
@@ -167,12 +166,12 @@ export function checkScenarioText(text: string): ScenarioCheck {
   }
 
   const fields = checkScenarioSource(read.value).problems.map((found: ScenarioSourceProblem): ScenarioProblem => {
-    const place = placeOf(read.places, found.segments);
+    const place = placeOf(read, found.segments);
     const field = fieldNameOf(found.path);
     const rule = withOrdinal(found.message, found.segments);
     const quote = lineOf(text, place.line);
     // The value at fault is marked where the file holds it on the row's own line.
-    const exact = read.places.get(found.segments.join('.'));
+    const exact = read.places.get(pathKey(found.segments));
     const mark = exact && exact.valueLine === place.line
       ? { from: exact.valueColumn - 1, to: exact.endLine === place.line ? exact.valueColumn - 1 + (exact.end - exact.valueStart) : quote.length }
       : undefined;
@@ -191,7 +190,7 @@ export function checkScenarioText(text: string): ScenarioCheck {
   const rank = (problem: ScenarioProblem) => (problem.path === 'id' ? 0 : 1);
   fields.sort((a, b) => rank(a) - rank(b) || a.line - b.line);
   problems.push(...fields);
-  return { value: read.value, places: read.places, problems, bytes };
+  return { value: read.value, read, problems, bytes };
 }
 
 /** "No problems", "1 problem", "2 problems". */

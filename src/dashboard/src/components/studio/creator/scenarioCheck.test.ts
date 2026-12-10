@@ -10,7 +10,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { checkScenarioText, fieldNameOf, problemCount, sizeWords, SCENARIO_MAX_BYTES } from './scenarioCheck.js';
-import { lineOf, readJson } from './jsonLines.js';
+import { lineOf, pathKey, readJson } from './jsonLines.js';
 import { looksLikeScenario, scenarioTitleOf } from './scenarioShape.js';
 
 const templateText = readFileSync(new URL('../../../../../engine/schema/template.json', import.meta.url), 'utf-8');
@@ -34,8 +34,8 @@ test('the template has no problem, and its parts are found on their own lines', 
   const read = readJson(templateText);
   assert.ok(read.ok);
   assert.deepEqual(read.value, JSON.parse(templateText), 'the reader answers what JSON.parse answers');
-  assert.equal(read.places.get('setup.defaultTurns')?.line, lineHolding(templateText, '"defaultTurns"'));
-  assert.equal(read.places.get('departments.1.id')?.line, lineHolding(templateText, `"id": "${template().departments[1].id}"`));
+  assert.equal(read.places.get(pathKey(['setup', 'defaultTurns']))?.line, lineHolding(templateText, '"defaultTurns"'));
+  assert.equal(read.places.get(pathKey(['departments', 1, 'id']))?.line, lineHolding(templateText, `"id": "${template().departments[1].id}"`));
 });
 
 test('a value out of its range is one row: the field in the form\'s words, its line, its rule and the line quoted', () => {
