@@ -13,6 +13,14 @@ export function useRunExportProvenance(): RunProvenance {
   return useMemo(() => exportProvenance(provenance), [provenance]);
 }
 
+/** Downloads a run's file (.json) or its report (.html, .pdf), marked with its provenance. */
+export async function downloadRunReport(artifact: RunArtifact, filename: string, verdict: Record<string, unknown> | null | undefined, format: 'json' | 'html' | 'pdf'): Promise<void> {
+  const marked = { ...artifact, provenance: exportProvenance(artifact.provenance) };
+  if (format === 'json') downloadJson(JSON.stringify(marked, null, 2), `${filename}.json`);
+  if (format === 'html') downloadBlob(new Blob([makeRunReportHtml(marked, verdict)], { type: 'text/html;charset=utf-8' }), `${filename}.html`);
+  if (format === 'pdf') downloadBlob(new Blob([await makeRunReportPdf(marked, verdict)], { type: 'application/pdf' }), `${filename}.pdf`);
+}
+
 export function RunReportDownloads({ artifact, filename, verdict }: {
   artifact: RunArtifact;
   filename: string;
@@ -25,10 +33,7 @@ export function RunReportDownloads({ artifact, filename, verdict }: {
     setProcessing(true);
     setError(false);
     try {
-      const marked = { ...artifact, provenance: exportProvenance(artifact.provenance) };
-      if (format === 'json') downloadJson(JSON.stringify(marked, null, 2), `${filename}.json`);
-      if (format === 'html') downloadBlob(new Blob([makeRunReportHtml(marked, verdict)], { type: 'text/html;charset=utf-8' }), `${filename}.html`);
-      if (format === 'pdf') downloadBlob(new Blob([await makeRunReportPdf(marked, verdict)], { type: 'application/pdf' }), `${filename}.pdf`);
+      await downloadRunReport(artifact, filename, verdict, format);
     } catch {
       setError(true);
     } finally {

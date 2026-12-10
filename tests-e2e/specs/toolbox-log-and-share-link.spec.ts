@@ -10,7 +10,7 @@
  *   from the tool's row in the Reports tab's toolbox and in the Sim tab's
  *   toolbox dialog, opens the Event Log filtered to that tool's forge and
  *   use events, as the guided tour says it does.
- * - "Share viz link", in a run's drawer and in the run actions menu, shows the
+ * - Copy link, in a run's Library panel, and "Share viz link" in the run actions menu, show the
  *   link, says whether it was copied, and says who can open it; a refused or
  *   unanswered clipboard says what failed and leaves the link to copy by hand.
  *   The Library card's Share key does the same, also where the page has no
@@ -137,13 +137,13 @@ async function expectShareNote(page: Page, id: string, result: string | RegExp):
   await expect(note.getByText(WHO_CAN_OPEN, { exact: true })).toBeVisible();
 }
 
+/** Opens Aria Chen's run in Library and presses Copy link in its panel: the run's saved replay's link. */
 async function openDrawerAndShare(page: Page): Promise<void> {
-  await page.goto('/sim?tab=library&view=gallery');
-  // Exact: the card's Share key is named "Copy a deep link that opens this run ...".
-  await page.getByRole('article', { name: 'Run mars-genesis by Aria Chen' }).getByRole('button', { name: 'Open', exact: true }).click();
-  const drawer = page.getByRole('dialog', { name: 'Run detail' });
-  await expect(drawer.getByRole('heading', { name: 'Mars Genesis' })).toBeVisible();
-  await drawer.getByText('Share viz link', { exact: true }).click();
+  await page.goto('/sim?tab=library');
+  await page.locator('#tabpanel-library tbody tr[data-run-card]').filter({ hasText: 'Aria Chen' }).first().click();
+  const panel = page.getByTestId('library-run-panel');
+  await expect(panel.getByRole('heading', { level: 3 })).toBeVisible();
+  await panel.getByRole('button', { name: 'Copy link', exact: true }).click();
 }
 
 const shareNote = (page: Page) => page.getByRole('status', { name: 'Share link' });
@@ -340,7 +340,7 @@ for (const size of WIDTHS) {
         await page.screenshot({ path: `${PICTURES}/${size.width}-${look}-show-in-event-log-opens-event-log.png` });
       });
 
-      test('"Share viz link" in a run\'s drawer shows the copied link and who can open it', async ({ page, context, request }) => {
+      test('Copy link in a run\'s panel shows the copied link and who can open it', async ({ page, context, request }) => {
         const id = await storedSessionId(request);
         await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: SERVER });
         await useLook(page, look);
@@ -361,7 +361,7 @@ for (const size of WIDTHS) {
         await pictureOfPress(page, `${PICTURES}/${size.width}-${look}-library-card-share-no-clipboard.png`);
         await expectShareNote(page, id, 'The browser refused to copy the link. Select the link and copy it.');
         // The press made the note, not the run's drawer.
-        await expect(page.getByRole('dialog', { name: 'Run detail' })).toHaveCount(0);
+        await expect(page.getByTestId('library-run-panel')).toHaveCount(0);
       });
 
       test('clearing an Event Log filter keeps the replay, tab and sub view, and a refresh reopens them with the filter', async ({ page, request }) => {
@@ -707,7 +707,7 @@ test.describe('when the copy does not happen', () => {
     // Closing the note leaves the Library as it was.
     await shareNote(page).getByRole('button', { name: 'Close' }).click();
     await expect(shareNote(page)).toHaveCount(0);
-    await expect(page.getByRole('dialog', { name: 'Run detail' })).toHaveCount(0);
+    await expect(page.getByTestId('library-run-panel')).toHaveCount(0);
   });
 
   test('the Library card\'s Share key on a refused clipboard says so', async ({ page, request }) => {

@@ -223,6 +223,8 @@ test('pair, help and frame count each changed selection once', async ({ browser 
       await openTab(page, section);
       expected.push(tab(section));
     }
+    // Library counts its own drawing too, after the tab change that drew it.
+    expected.push(event('library_view', { from: 'tab' }));
     // Settings stands in More's menu at every width.
     await moreKey(page).focus();
     await moreKey(page).press('Enter');

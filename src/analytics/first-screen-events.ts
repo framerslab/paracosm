@@ -64,6 +64,14 @@ const EVENTS = Object.freeze({
   studio_arrive: rule(false, { from: ['tab', 'address', 'history', 'edit'] }),
   studio_file_open: rule(false, { kind: ['scenario', 'run', 'bundle', 'refused'] }),
   studio_create: rule(false, { from: ['blank', 'template', 'builtin', 'file', 'yours', 'watch', 'reports', 'run', 'settings'] }),
+  // Library: the tab drawn (by a tab press or an address that opens on it),
+  // a run opened in its panel, a key of the panel, the panel's Replay check
+  // answered (refused: the run's file lacks what a replay needs), and a run deleted. A sort, a filter or a page change sends none.
+  library_view: rule(false, { from: ['tab', 'link'] }),
+  library_run_open: rule(true, { kind: ['own', 'example', 'browser'], from: ['table', 'gallery', 'link'] }),
+  library_panel_key: rule(false, { key: ['watch', 'reports', 'compare', 'export_json', 'export_html', 'export_pdf', 'copy_link'] }),
+  library_run_check: rule(true, { result: ['same', 'differs', 'failed', 'refused'] }),
+  library_run_delete: rule(true, { kept: ['server', 'browser'] }),
 });
 
 const RUN_EVENTS = [

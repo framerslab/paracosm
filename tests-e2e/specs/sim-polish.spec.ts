@@ -240,10 +240,21 @@ for (const width of [390, 1440]) {
         await page.goto(library + '/sim?tab=library&view=gallery');
         const filter = page.getByRole('button', { name: '+ Filter', exact: true });
         await dismissEachWay(page, filter, page.getByRole('dialog', { name: 'Add filter' }), 'Close');
-        const runId = await page.locator('[data-run-id]').first().getAttribute('data-run-id');
-        expect(runId).toBeTruthy();
-        const run = page.locator(`[data-run-id="${runId}"]`).getByRole('button', { name: 'Open', exact: true });
-        await dismissEachWay(page, run, page.getByRole('dialog', { name: 'Run detail' }), 'Close detail', true);
+        // A run opens in a panel beside the list, not an overlay: Escape and
+        // its Close key close it, and a press outside leaves it open.
+        const row = page.locator('#tabpanel-library tbody tr[data-run-card]').first();
+        await page.goto(library + '/sim?tab=library');
+        await row.click();
+        const panel = page.getByTestId('library-run-panel');
+        await expect(panel).toBeVisible();
+        await panel.getByRole('heading', { level: 3 }).press('Escape');
+        await expect(panel).toHaveCount(0);
+        await expect(row).toBeFocused();
+        await row.press('Enter');
+        // On a phone the run takes the tab's width, and its back key, Runs, closes it.
+        await panel.getByRole('button', { name: width === 390 ? 'Runs' : 'Close', exact: true }).click();
+        await expect(panel).toHaveCount(0);
+        await expect(row).toBeFocused();
       });
 
       test('Viz overlays dismiss three ways and return focus', async ({ page }) => {

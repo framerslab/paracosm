@@ -20,7 +20,8 @@ test.describe.configure({ mode: 'default', retries: 0 });
 const LIBRARY = 'http://127.0.0.1:3460';
 
 const card = (page: Page, leader: string) => page.getByRole('article', { name: `Run mars-genesis by ${leader}` });
-const drawer = (page: Page) => page.getByRole('dialog', { name: 'Run detail' });
+/** The open run's panel beside the list. */
+const drawer = (page: Page) => page.getByTestId('library-run-panel');
 /** The Library's four figures. */
 const figures = (page: Page) => page.getByRole('group', { name: 'Totals for the runs listed' });
 
@@ -34,12 +35,12 @@ async function serverReplays(request: APIRequestContext): Promise<{ attempted: n
 
 async function openAndReplay(page: Page, leader: string): Promise<void> {
   await card(page, leader).getByRole('button', { name: 'Open' }).click();
-  await expect(drawer(page).getByRole('heading', { name: 'Mars Genesis' })).toBeVisible();
+  await expect(drawer(page).getByRole('heading', { name: 'Mars Genesis', level: 3 })).toBeVisible();
   await drawer(page).getByRole('button', { name: 'Replay', exact: true }).click();
 }
 
 async function closeDrawer(page: Page): Promise<void> {
-  await drawer(page).getByRole('button', { name: 'Close detail' }).click();
+  await drawer(page).getByRole('button', { name: 'Close', exact: true }).click();
   await expect(drawer(page)).toHaveCount(0);
 }
 
@@ -52,12 +53,12 @@ test.describe('Library replay @library', () => {
     const before = await serverReplays(request);
 
     await openAndReplay(page, 'Changed run');
-    await expect(drawer(page)).toContainText('Diverged at');
+    await expect(drawer(page)).toContainText('The replay differs at turn 2, where morale was 0.12 and is now');
     await expect.poll(async () => (await serverReplays(request)).attempted).toBe(before.attempted + 1);
     await closeDrawer(page);
 
     await openAndReplay(page, 'Recorded run');
-    await expect(drawer(page)).toContainText('Kernel deterministic');
+    await expect(drawer(page)).toContainText('The replay gave the same result, step for step.');
     await expect.poll(async () => (await serverReplays(request)).matched).toBe(before.matched + 1);
   });
 

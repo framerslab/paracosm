@@ -1234,11 +1234,16 @@ function AppContent() {
       verdict: sse.verdict,
       provenance: sse.provenance,
       runFacts: sse.runFacts,
+      // The Library joins the copy with the run's records and saved replay by this key.
+      runKey: sse.runKey,
+      // The saved replay on screen: none for a file opened over a replay, whose address still names it.
+      replayId: replayOnScreen,
     });
   }, [
     sse.isComplete,
     sse.runKey,
     replaySessionId,
+    replayOnScreen,
     sse.provenance,
     sse.isAborted,
     sse.events,
@@ -1687,6 +1692,10 @@ function AppContent() {
                       history.restore(entry, sse.loadEvents);
                       setActiveTab('sim');
                     },
+                    // A run kept in this browser only leaves it as the run file Studio opens,
+                    // stamped with the scenario on screen only when the run was made under it.
+                    onExport: (entry) => persistence.save(entry.events, entry.results, entry.verdict ?? null, entry.provenance ?? null,
+                      entry.scenarioShortName === scenario.labels.shortName ? undefined : null),
                     onClear: () => {
                       history.clear();
                       persistence.clearCache();

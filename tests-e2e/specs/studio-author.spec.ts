@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type FileChooser, type Page } from '@playwright/test';
 import { lookOf, openTab, SERVERS } from '../support/frame.js';
 import { FIGURES, measureText } from '../support/readability.js';
+import { openRun, runPanel } from '../support/library.js';
 
 const capture = process.env.STUDIO_AUTHOR_CAPTURE;
 const studio = '/sim?tab=studio';
@@ -420,8 +421,8 @@ for (const width of [390, 1440]) {
       test('opens a run saved from Watch and focuses its heading', async ({ page }, testInfo) => {
         await page.goto(SERVERS.replay + studio);
         await openTab(page, 'library');
-        await page.getByRole('region', { name: 'Saved runs' })
-          .getByRole('link', { name: /(?=.*Aria Chen)(?=.*Dietrich Voss)(?=.*Mars Genesis)/i }).click();
+        await openRun(page, /Mars Genesis, Aria Chen/);
+        await runPanel(page).getByRole('link', { name: 'Watch', exact: true }).click();
         const watch = page.getByRole('main', { name: 'Watch', exact: true });
         await expect(watch).toBeVisible();
         await expect(page.getByRole('region', { name: 'Run status', exact: true })
