@@ -5,6 +5,7 @@ import { watchPairForkableResult, watchPairReplay, type WatchPhase } from '../su
 import { pressStart } from '../support/start-run.js';
 import { axeFindings, rowsOnOneRow } from '../support/first-screen-measure.js';
 import { FIGURES, firstScreen, measureGlyphs, measureText, saidOf, settle } from '../support/readability.js';
+import { keepOnlyInBrowser, keptRows, pressWatch } from '../support/library.js';
 
 const host = 'http://127.0.0.1:3476';
 const base = 'http://127.0.0.1:3478';
@@ -2224,10 +2225,10 @@ test('a pair restored from this browser keeps its starting colony, fiction note 
     const ended = await watchOfRun();
     // The server forgets the run: the copy kept in this browser is all that is left.
     await page.request.post('/clear');
+    await keepOnlyInBrowser(page);
     await page.goto('/sim?tab=library');
-    page.on('dialog', dialog => void dialog.accept());
-    await page.getByRole('region', { name: 'Kept in this browser' })
-      .getByRole('button', { name: 'Restore', exact: true }).first().click();
+    await keptRows(page).first().click();
+    await pressWatch(page);
     await expect(page).toHaveURL(/[?&]tab=sim\b/);
     expect(await watchOfRun()).toEqual(ended);
   } finally {

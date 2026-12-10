@@ -17,6 +17,7 @@ import { test, expect, type Browser, type Page } from '@playwright/test';
 import { openDemoReplay, runReplayLink, waitForRunCompletion } from '../../scripts/remotion/demo-controls.mjs';
 import { openTab } from '../support/frame.js';
 import { failures, measureText, saidOf, settle } from '../support/readability.js';
+import { openRun, runPanel } from '../support/library.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stored run lives on a local server of its own.');
 
@@ -51,7 +52,8 @@ test('a saved run picked in Library opens its replay', async ({ page }) => {
 
   await page.goto('/sim?tab=sim');
   await openTab(page, 'library');
-  await page.getByRole('region', { name: 'Saved runs' }).getByRole('link', { name: /Aria Chen/ }).click();
+  await openRun(page, /Aria Chen/);
+  await runPanel(page).getByRole('link', { name: 'Watch', exact: true }).click();
 
   await page.waitForURL(url => url.searchParams.get('replay') === id);
   expect(new URL(page.url()).searchParams.get('tab')).toBe('sim');

@@ -38,6 +38,7 @@ import { createEmergentEngine } from '../../src/runtime/orchestrator/emergent-se
 import { openSessionStore } from '../../src/server/stores/session.js';
 import { mars, settingsBody, waitFor, withVisitors, type RunServer, type RunServerOptions } from './helpers/run-server.js';
 import { OVERLOADED, describeCalls, modelCalls, setHostKeys, withProviderWire, type WireCall, type WireReply } from './helpers/provider-wire.js';
+import { templateScenario } from './helpers/scenario-template.js';
 
 const HOST_OPENAI_KEY = 'host-openai-key-for-this-test';
 const HOST_ANTHROPIC_KEY = 'host-anthropic-key-for-this-test';
@@ -774,8 +775,7 @@ test('a host-paid /compile on the hosted demo compiles on OpenAI with the demo c
   const compiles: Array<Record<string, unknown>> = [];
   await hosted(async api => {
     const page = api.cookied();
-    const active = await page.json<Record<string, unknown>>('/scenario');
-    const res = await page.post('/compile', { scenario: { ...active, id: 'host-paid-compile' }, provider: 'anthropic', webSearch: false });
+    const res = await page.post('/compile', { scenario: templateScenario('host-paid-compile'), provider: 'anthropic', webSearch: false });
     await res.text();
 
     assert.equal(compiles.length, 1);
@@ -796,8 +796,7 @@ test('a host-paid /compile on a hosted demo with no host OpenAI key is refused a
   let compiles = 0;
   await hosted(async api => {
     const page = api.cookied();
-    const active = await page.json<Record<string, unknown>>('/scenario');
-    const res = await page.post('/compile', { scenario: { ...active, id: 'host-paid-compile' }, webSearch: false });
+    const res = await page.post('/compile', { scenario: templateScenario('host-paid-compile'), webSearch: false });
     assert.equal(res.status, 503, 'refused: a host-paid compile runs on OpenAI only');
     assert.match(String((await res.json() as { error?: string }).error), /OpenAI/);
     assert.equal(compiles, 0, 'nothing was compiled');

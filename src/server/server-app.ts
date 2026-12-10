@@ -52,6 +52,7 @@ import {
   type PersistedCompiledMeta,
 } from '../cli/persisted-compiled-scenarios.js';
 import { IpRateLimiter, readLimitFromEnv, readClientIpHeader } from './rate-limiter.js';
+import { checkScenarioSource, withScenarioSourceDefaults } from '../engine/schema/scenario-source.js';
 import {
   EXAMPLE_CHAT_RUN,
   chatHistoryPreamble,
@@ -98,7 +99,7 @@ import {
 import { makeRunProvenance } from '../engine/schema/index.js';
 import { enrichRunRecordFromArtifact } from './services/enrich-run-record.js';
 import { verdictWinner } from './services/run-groups.js';
-import { createExampleRunsReader } from './services/example-runs.js';
+import { createExampleRunsReader, createSessionSummaries } from './services/example-runs.js';
 import { isRunOutputFileName, resolveRunsDir } from './services/run-artifact-file.js';
 import { createNoopRunHistoryStore, type RunHistoryStore } from './stores/run-history.js';
 import { createSqliteRunHistoryStore } from './stores/sqlite-run-history.js';
@@ -598,6 +599,36 @@ function namesPlatformApiRoute(url: string | undefined): boolean {
   } catch {
     return false;
   }
+}
+
+/** Most problems a refusal of a scenario lists; its count is of all of them. */
+const SCENARIO_PROBLEMS_LISTED = 100;
+
+/** Problems a refusal of a scenario names in its error, for a reader that shows the error alone. */
+const SCENARIO_PROBLEMS_NAMED = 3;
+
+/**
+ * Answers 422 when `scenario` breaks the scenario source schema
+ * (src/engine/schema/scenario-source.ts), the check Studio's creator runs in
+ * the page: the error, which names the first problems, the count of all of
+ * them and the first hundred, each with its path in the file and its rule
+ * in words. True when it answered, so the caller keeps nothing.
+ */
+function refuseScenarioSource(res: ServerResponse, scenario: unknown, route: string): boolean {
+  const check = checkScenarioSource(scenario);
+  if (check.ok) return false;
+  const count = check.problems.length;
+  const problems = check.problems.slice(0, SCENARIO_PROBLEMS_LISTED).map(({ path, message }) => ({ path, message }));
+  const named = problems.slice(0, SCENARIO_PROBLEMS_NAMED).map(({ path, message }) => `${path || 'the scenario'}: ${message}`).join('; ');
+  const more = count > SCENARIO_PROBLEMS_NAMED ? `; and ${count - SCENARIO_PROBLEMS_NAMED} more` : '';
+  console.warn(`[scenarios] ${route} refused: the scenario breaks the scenario schema (${count} ${count === 1 ? 'problem' : 'problems'})`);
+  res.writeHead(422, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({
+    error: `The scenario breaks Paracosm's scenario schema: ${count} ${count === 1 ? 'problem' : 'problems'}. ${named}${more}.`,
+    problemCount: count,
+    problems,
+  }));
+  return true;
 }
 
 function writeJsonError(res: ServerResponse, error: unknown, fallbackStatus = 400): void {
@@ -2007,8 +2038,22 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
    * cannot be read, none, since no replay link could be checked. Run
    * records are then listed without their session links, never refused.
    */
+  /**
+   * The ids among `ids` of the saved sessions a run record the scope reaches
+   * links (its `sessionId`); null when the run history cannot tell. A record
+   * that shares only the session's run key does not count: until its link is
+   * written the Library reaches the replay through its own row, so a link
+   * that never lands leaves the replay in reach.
+   */
+  const recordedSessions = async (ids: readonly string[], scope: RunScope | undefined): Promise<Set<string> | null> => {
+    if (!sessionStore || !runHistoryStore.recordedFor || ids.length === 0) return ids.length === 0 ? new Set() : null;
+    const held = await runHistoryStore.recordedFor({ sessionIds: ids, runKeys: [] }, scope);
+    return new Set(ids.filter(id => held.sessionIds.has(id)));
+  };
   /** The example runs of the session store, each summed up once (example-runs.ts). */
   const readExampleRuns = createExampleRunsReader();
+  /** A saved session's summary, read once (example-runs.ts). */
+  const summariseSessions = createSessionSummaries();
   const savedSessionIds = async (ids: readonly string[]): Promise<ReadonlySet<string>> => {
     if (!sessionStore) return new Set<string>();
     try {
@@ -2733,6 +2778,30 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       return;
     }
 
+    // GET /api/v1/runs/held?keys=k1,k2: which of the launch keys the server
+    // holds for this caller, as a run record or a saved replay. The Library
+    // asks it of the runs its browser keeps, so a run the server holds is
+    // one row, and a run kept in the browser only stands in its own group.
+    if (paracosmRoutesEnabled && req.method === 'GET' && (req.url === '/api/v1/runs/held' || req.url?.startsWith('/api/v1/runs/held?'))) {
+      if (perVisitorRunHistory) sendPerVisitor(res);
+      try {
+        const keys = (new URL(req.url, 'http://localhost').searchParams.get('keys') ?? '')
+          .split(',').map(key => key.trim()).filter(key => /^[A-Za-z0-9_.:-]{1,120}$/.test(key)).slice(0, 50);
+        const scope = runScopeFor(req);
+        const recordedKeys = keys.length > 0 && runHistoryStore.recordedFor
+          ? (await runHistoryStore.recordedFor({ runKeys: keys }, scope)).runKeys : new Set<string>();
+        const savedKeys = keys.length > 0 && sessionStore
+          // The saved sessions the same scope reaches: every one, or the caller's own (none for a caller with no visitor).
+          ? await sessionStore.heldRunKeys(keys, scope === undefined ? undefined : scope.owner ?? '\u0000no-visitor')
+          : new Set<string>();
+        res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders });
+        res.end(JSON.stringify({ held: keys.filter(key => recordedKeys.has(key) || savedKeys.has(key)) }));
+      } catch (err) {
+        writeJsonError(res, err);
+      }
+      return;
+    }
+
     // Compare-runs UI: bundle endpoints. /api/v1/bundles/:id and
     // /api/v1/bundles/:id/aggregate are read-only views over the
     // RunHistoryStore. Same gating as platform-api routes below.
@@ -3252,6 +3321,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             res.end(JSON.stringify({ error: `Invalid scenario id for a disk write: ${SCENARIO_ID_RULE}.` }));
             return;
           }
+          // The file is checked as Studio's creator checks it: a store keeps
+          // only a scenario that breaks no rule of the scenario source schema.
+          if (refuseScenarioSource(res, scenarioJson, 'scenario disk write')) return;
           const { writeFileSync, mkdirSync } = await import('node:fs');
           mkdirSync(scenarioStoreDir, { recursive: true });
           writeFileSync(diskPath, JSON.stringify(scenarioJson, null, 2));
@@ -3294,6 +3366,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             refuse(413, `A scenario held in memory is at most ${MEMORY_SCENARIO_MAX_BYTES / 1024} KiB of JSON.`, 'over the size held in memory');
             return;
           }
+          if (refuseScenarioSource(res, scenarioJson, 'scenario store')) return;
           // The counts below are of what is still held: a scenario past the idle time goes first.
           dropIdleMemoryScenarios();
           const visitorId = readVisitorId(req);
@@ -3748,6 +3821,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           res.end(JSON.stringify({ error: scenarioIdTakenMessage(sourceId) }));
           return;
         }
+        // The scenario a compile prepares is the file as its author wrote
+        // it, checked as Studio's creator checks it, before the day's
+        // compile count moves. What the compile writes, the hooks above all,
+        // is checked at its output (isRunnableScenarioPackage).
+        if (refuseScenarioSource(res, scenarioJson, 'compile')) return;
 
         // Rate-limit compile against its own daily bucket. Each compile
         // costs ~$0.10 against the host's API key, so even 10 uncontrolled
@@ -3860,7 +3938,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           snapshot: () => baseCompileTelemetry.snapshot(),
         };
 
-        const compiled = await runCompileScenario(scenarioJson, {
+        // The file may leave out a part the schema does not ask for (the
+        // theme's colours, a policy, a world table, the setup's sections);
+        // each takes its default here, so the package passes the prepared
+        // check. A scenario the server restores at boot never comes this
+        // way and loads as it was saved.
+        const compiled = await runCompileScenario(withScenarioSourceDefaults(scenarioJson), {
           provider,
           model,
           cache: true,
@@ -4831,8 +4914,33 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         const sessions = await sessionStore.listSessions(
           serverMode === 'hosted_demo' ? { owner: sessionOwner(readVisitorId(req)) } : undefined,
         );
+        // Whether a run record links each session (by the session's id):
+        // the Library lists a saved replay no record links as a row of its
+        // own, and the rest through their records. A server that keeps
+        // its run history private lists no record to a visitor, so there
+        // every saved replay is a row of its own.
+        const recorded = paracosmRoutesEnabled
+          ? await recordedSessions(sessions.map(meta => meta.id), runScopeFor(req)).catch(() => null)
+          : new Set<string>();
+        // A saved replay no record holds carries how it ended and its line,
+        // read once from its frames, since the Library lists it as a row.
+        const unrecorded = recorded ? sessions.filter(meta => !meta.pinned && !recorded.has(meta.id)).map(meta => meta.id) : [];
+        const summaries = unrecorded.length > 0 ? await summariseSessions(sessionStore, unrecorded).catch(() => new Map()) : new Map();
+        const answer = recorded ? sessions.map(meta => {
+          const summary = summaries.get(meta.id);
+          return {
+            ...meta,
+            recorded: recorded.has(meta.id),
+            ...(summary ? {
+              outcome: summary.outcome,
+              trajectory: summary.trajectory,
+              ...(meta.turnCount === undefined && summary.turns !== undefined ? { turnCount: summary.turns } : {}),
+              ...(meta.totalCostUSD === undefined && summary.costUSD !== undefined ? { totalCostUSD: summary.costUSD } : {}),
+            } : {}),
+          };
+        }) : sessions;
         res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders, ...PER_VISITOR_HEADERS });
-        res.end(JSON.stringify({ sessions }));
+        res.end(JSON.stringify({ sessions: answer }));
       } catch (err) {
         res.writeHead(500, { 'Content-Type': 'application/json', ...corsHeaders });
         res.end(JSON.stringify({ error: String(err) }));

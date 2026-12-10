@@ -4,6 +4,7 @@ import { request, type IncomingHttpHeaders } from 'node:http';
 import { rmSync } from 'node:fs';
 import { marsScenario } from '../../src/engine/scenarios/index.js';
 import { mars, settingsBody, startServer, type RunServer, type RunServerOptions } from './helpers/run-server.js';
+import { templateScenario } from './helpers/scenario-template.js';
 
 const crossSiteHeaders = {
   Origin: 'https://elsewhere.example',
@@ -88,7 +89,7 @@ test('a keyless /setup from a page on another site opens no run and sets no cook
 test('keyless /compile, compile-from-seed, /chat and /scenario/switch from a page on another site spend nothing on the hosted demo', async t => {
   await withServer(async (api, calls) => {
     const cases: Array<[string, unknown]> = [
-      ['/compile', { scenario: { id: 'cross-site-compile', departments: [] } }],
+      ['/compile', { scenario: templateScenario('cross-site-compile') }],
       ['/api/quickstart/compile-from-seed', { seedText: 'Request site checks: a river town plans shared reservoirs, farms and a new water council. '.repeat(3).slice(0, 240) }],
       ['/chat', { agentId: 'a', message: 'hello' }],
       ['/scenario/switch', { id: 'lunar-outpost' }],
@@ -102,9 +103,9 @@ test('keyless /compile, compile-from-seed, /chat and /scenario/switch from a pag
     await t.test('the hourly chat and daily compile limits count none of them', async () => {
       const refused: number[] = [];
       for (let i = 0; i < 5; i++) {
-        refused.push((await send(api, '/compile', { scenario: { id: `cross-site-limit-${i}`, departments: [] } }, crossSiteHeaders)).status);
+        refused.push((await send(api, '/compile', { scenario: templateScenario(`cross-site-limit-${i}`) }, crossSiteHeaders)).status);
       }
-      const compile = await send(api, '/compile', { scenario: { id: 'no-origin-compile', departments: [] } });
+      const compile = await send(api, '/compile', { scenario: templateScenario('no-origin-compile') });
       const chat = await send(api, '/chat', { agentId: 'a', message: 'hello' });
       assert.deepEqual({ refused, compile: compile.status, chat: chat.status }, { refused: [403, 403, 403, 403, 403], compile: 200, chat: 400 });
     });
@@ -116,7 +117,7 @@ test('an own-key /compile with a seed from a page on another site is refused on 
     const seeds = ['a short brief', ['a short brief'], '   '];
     for (const [i, seedText] of seeds.entries()) await t.test(['text seed', 'array seed', 'blank seed'][i], async () => {
       const before = calls.compile;
-      const answer = await send(api, '/compile', { scenario: { id: `own-seed-${i}`, departments: [] }, apiKey: 'sk-test', seedText }, crossSiteHeaders);
+      const answer = await send(api, '/compile', { scenario: templateScenario(`own-seed-${i}`), apiKey: 'sk-test', seedText }, crossSiteHeaders);
       assert.deepEqual({ ...refusal(answer), compileCalls: calls.compile - before }, { ...hostedRefusal, compileCalls: 0 });
     });
   }, { maxSimsPerDay: 1 });
@@ -194,7 +195,7 @@ test("with origins listed, the listed origin, a null Origin from the demo's own 
 test("an own-key /compile from a page on another site compiles when it uses none of the host's keys", async () => {
   await withServer(async (api, calls) => {
     for (const [i, seed] of [{}, { seedText: 'a short brief', webSearch: false }].entries()) {
-      const answer = await send(api, '/compile', { scenario: { id: `own-compile-${i}`, departments: [] }, apiKey: 'sk-test', ...seed }, crossSiteHeaders);
+      const answer = await send(api, '/compile', { scenario: templateScenario(`own-compile-${i}`), apiKey: 'sk-test', ...seed }, crossSiteHeaders);
       assert.equal(answer.status, 200);
       assert.match(answer.headers['content-type'] ?? '', /text\/event-stream/);
       assert.equal(calls.compile, i + 1);

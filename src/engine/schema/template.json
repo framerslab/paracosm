@@ -1,0 +1,372 @@
+{
+  "id": "my-scenario",
+  "version": "1.0.0",
+  "engineArchetype": "closed_turn_based_settlement",
+  "labels": {
+    "name": "My scenario",
+    "shortName": "mine",
+    "summary": "Two leaders decide how a small settlement uses its supplies.",
+    "tagline": "A small settlement of 30 people with one store of supplies. The Planner (Ada) rations and builds ahead; the Improviser (Sam) spends now and adapts as things happen.",
+    "populationNoun": "settlers",
+    "settlementNoun": "settlement",
+    "currency": "credits",
+    "eventNoun": "events",
+    "eventNounSingular": "event",
+    "timeUnitNoun": "year",
+    "timeUnitNounPlural": "years",
+    "actorNoun": "leader",
+    "actorNounPlural": "leaders"
+  },
+  "theme": {
+    "primaryColor": "#8e2c0c",
+    "accentColor": "#e8b44a",
+    "cssVariables": {}
+  },
+  "setup": {
+    "defaultTurns": 6,
+    "maxEventsPerTurn": 2,
+    "defaultSeed": 42,
+    "mortalityDice": "life",
+    "defaultStartTime": 2040,
+    "defaultTimePerTurn": 1,
+    "defaultPopulation": 30,
+    "configurableSections": [
+      "leaders",
+      "departments",
+      "models"
+    ]
+  },
+  "departments": [
+    {
+      "id": "supply",
+      "label": "Supply",
+      "role": "Quartermaster",
+      "icon": "",
+      "defaultModel": "gpt-5.4-mini",
+      "instructions": "You keep the settlement's store of supplies. Say what each choice costs or adds to it, and how long the store lasts."
+    },
+    {
+      "id": "community",
+      "label": "Community",
+      "role": "Community Lead",
+      "icon": "",
+      "defaultModel": "gpt-5.4-mini",
+      "instructions": "You speak for the settlers. Say how each choice lands with them and what it does to their morale."
+    }
+  ],
+  "metrics": [
+    {
+      "id": "supplies",
+      "label": "Supplies",
+      "source": "metrics.supplies",
+      "format": "number"
+    },
+    {
+      "id": "morale",
+      "label": "Morale",
+      "source": "metrics.morale",
+      "format": "percent"
+    }
+  ],
+  "events": [
+    {
+      "id": "crisis",
+      "label": "Crisis",
+      "icon": "⚠️",
+      "color": "#ef4444"
+    },
+    {
+      "id": "decision",
+      "label": "Decision",
+      "icon": "⚡",
+      "color": "#f59e0b"
+    },
+    {
+      "id": "birth",
+      "label": "Birth",
+      "icon": "👶",
+      "color": "#22c55e"
+    },
+    {
+      "id": "death",
+      "label": "Death",
+      "icon": "💀",
+      "color": "#6b7280"
+    },
+    {
+      "id": "tool_forge",
+      "label": "Tool Forged",
+      "icon": "🔧",
+      "color": "#8b5cf6"
+    },
+    {
+      "id": "system",
+      "label": "System",
+      "icon": "⚙️",
+      "color": "#64748b"
+    }
+  ],
+  "effects": {
+    "resource": {
+      "supplies": 6,
+      "morale": -0.02
+    },
+    "social": {
+      "morale": 0.04,
+      "supplies": -3
+    },
+    "infrastructure": {
+      "supplies": 4,
+      "morale": 0.02
+    }
+  },
+  "world": {
+    "metrics": {
+      "supplies": {
+        "id": "supplies",
+        "label": "Supplies",
+        "unit": "crates",
+        "type": "number",
+        "initial": 100,
+        "min": 0,
+        "category": "metric",
+        "sustains": true
+      },
+      "morale": {
+        "id": "morale",
+        "label": "Morale",
+        "unit": "%",
+        "type": "number",
+        "initial": 0.8,
+        "min": 0,
+        "max": 1,
+        "category": "metric"
+      }
+    },
+    "capacities": {},
+    "statuses": {},
+    "politics": {},
+    "environment": {}
+  },
+  "ui": {
+    "headerMetrics": [
+      {
+        "id": "population",
+        "format": "number"
+      },
+      {
+        "id": "supplies",
+        "format": "number"
+      },
+      {
+        "id": "morale",
+        "format": "percent"
+      }
+    ],
+    "tooltipFields": [
+      "psychScore"
+    ],
+    "reportSections": [
+      "crisis",
+      "departments",
+      "decision",
+      "outcome",
+      "quotes"
+    ],
+    "departmentIcons": {
+      "supply": "📦",
+      "community": "🤝"
+    },
+    "setupSections": [
+      "leaders",
+      "departments",
+      "models"
+    ]
+  },
+  "policies": {
+    "toolForging": {
+      "enabled": true,
+      "requiredPerDepartment": false
+    },
+    "liveSearch": {
+      "enabled": false,
+      "mode": "off"
+    },
+    "bulletin": {
+      "enabled": true
+    },
+    "characterChat": {
+      "enabled": true
+    },
+    "sandbox": {
+      "timeoutMs": 10000,
+      "memoryMB": 128
+    }
+  },
+  "presets": [
+    {
+      "id": "default",
+      "label": "The Planner and the Improviser",
+      "leaders": [
+        {
+          "name": "Ada Reyes",
+          "archetype": "The Planner",
+          "hexaco": {
+            "openness": 0.4,
+            "conscientiousness": 0.9,
+            "extraversion": 0.35,
+            "agreeableness": 0.6,
+            "emotionality": 0.55,
+            "honestyHumility": 0.75
+          },
+          "instructions": "You are Ada Reyes, \"The Planner.\" You ration the supplies, build ahead and keep a reserve for the bad year. You explain each choice in numbers. Your HEXACO profile drives your leadership style."
+        },
+        {
+          "name": "Sam Okafor",
+          "archetype": "The Improviser",
+          "hexaco": {
+            "openness": 0.9,
+            "conscientiousness": 0.35,
+            "extraversion": 0.8,
+            "agreeableness": 0.5,
+            "emotionality": 0.3,
+            "honestyHumility": 0.55
+          },
+          "instructions": "You are Sam Okafor, \"The Improviser.\" You spend the supplies when it helps now and trust the settlers to adapt. You decide fast and change course as things happen. Your HEXACO profile drives your leadership style."
+        }
+      ]
+    }
+  ],
+  "knowledge": {
+    "topics": {},
+    "categoryMapping": {
+      "resource": [],
+      "social": [],
+      "infrastructure": []
+    }
+  },
+  "names": {
+    "first": [
+      "Aria",
+      "Dietrich",
+      "Yuki",
+      "Marcus",
+      "Elena",
+      "Kwame",
+      "Sofia",
+      "Jin",
+      "Amara",
+      "Liam",
+      "Priya",
+      "Omar",
+      "Mei",
+      "Carlos",
+      "Ingrid",
+      "Tariq",
+      "Nadia",
+      "Henrik",
+      "Aisha",
+      "Pavel",
+      "Luna",
+      "Ravi",
+      "Zara",
+      "Felix",
+      "Anya",
+      "Diego",
+      "Kira",
+      "Hassan",
+      "Signe",
+      "Jamal",
+      "Mila",
+      "Chen",
+      "Fatima",
+      "Anders",
+      "Keiko",
+      "David",
+      "Olga",
+      "Kofi",
+      "Leila",
+      "Sven",
+      "Rosa",
+      "Idris",
+      "Hana",
+      "Bruno",
+      "Daria",
+      "Emeka",
+      "Yara",
+      "Tomas",
+      "Nia",
+      "Viktor"
+    ],
+    "last": [
+      "Chen",
+      "Voss",
+      "Tanaka",
+      "Webb",
+      "Kowalski",
+      "Okafor",
+      "Petrov",
+      "Kim",
+      "Santos",
+      "Johansson",
+      "Patel",
+      "Al-Rashid",
+      "Nakamura",
+      "Fernandez",
+      "Berg",
+      "Ibrahim",
+      "Volkov",
+      "Singh",
+      "Torres",
+      "Andersen",
+      "Müller",
+      "Zhang",
+      "Osei",
+      "Larsson",
+      "Ahmad",
+      "Costa",
+      "Ivanova",
+      "Park",
+      "Eriksson",
+      "Diallo",
+      "Sato",
+      "Rivera",
+      "Lindqvist",
+      "Mensah",
+      "Kato",
+      "Morales",
+      "Holm",
+      "Yusuf",
+      "Takahashi",
+      "Reyes",
+      "Nkomo",
+      "Li",
+      "Herrera",
+      "Bakker",
+      "Ito",
+      "Mendez",
+      "Dahl",
+      "Owusu",
+      "Yamamoto",
+      "Cruz"
+    ],
+    "child": [
+      "Nova",
+      "Kai",
+      "Sol",
+      "Tera",
+      "Eos",
+      "Zan",
+      "Lyra",
+      "Orion",
+      "Vega",
+      "Juno",
+      "Atlas",
+      "Iris",
+      "Clio",
+      "Pax",
+      "Io",
+      "Thea"
+    ]
+  }
+}

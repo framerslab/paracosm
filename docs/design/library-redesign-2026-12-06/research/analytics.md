@@ -26,7 +26,7 @@ The issue's spec fixes this: opening, replaying, comparing and deleting a run se
 | The Library tab drawn, by a tab press or by an address that opens on it | `library_view` | `from`: tab, link |
 | A run opened in the panel | `library_run_open` | `kind`: own, example, browser; `from`: table, gallery, link |
 | A key of the open run's panel pressed | `library_panel_key` | `key`: watch, reports, compare, export_json, export_html, export_pdf, copy_link |
-| The panel's Replay check answered | `library_run_check` | `result`: same, differs, failed |
+| The panel's Replay check answered | `library_run_check` | `result`: same, differs, failed, refused |
 | Delete confirmed | `library_run_delete` | `kept`: server, browser |
 
 `library_view` is sent once each time the tab is drawn, from the tab's own mount, so a visitor who lands on `/sim?tab=library` from a shared link is counted as one who opened Library; `tab_change` is sent only when a tab is pressed (`changeFrameTab` in `src/dashboard/src/App.tsx`) so it cannot count the visitors who arrive by a link. `simulation_replayed` keeps its meaning, a saved run played back, and is sent as today when Watch plays a run from the panel. None of the five events exists at master; the build adds them to the fixed list with the step that adds each control.

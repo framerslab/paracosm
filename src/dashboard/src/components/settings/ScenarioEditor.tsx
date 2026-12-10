@@ -1,4 +1,5 @@
 import type { RunProvenance } from '../../../../engine/schema/index.js';
+import scenarioTemplate from '../../../../engine/schema/template.json' with { type: 'json' };
 import { useState, useCallback, useEffect, useRef, type CSSProperties } from 'react';
 import { downloadJson } from '../../download';
 import { emitScenarioUpdated, markScenarioSwitched, subscribeScenarioUpdates } from '../../scenario-sync';
@@ -18,23 +19,13 @@ interface CompileProgress {
   status: string;
 }
 
-const EXAMPLE_SCENARIO = {
-  id: 'my-scenario',
-  version: '1.0.0',
-  engineArchetype: 'closed_turn_based_settlement',
-  labels: { name: 'My Scenario', shortName: 'custom', populationNoun: 'agents', settlementNoun: 'settlement', currency: 'credits' },
-  theme: { primaryColor: '#6366f1', accentColor: '#818cf8' },
-  setup: { defaultTurns: 8, defaultSeed: 100, defaultStartTime: 2040, defaultPopulation: 50, configurableSections: ['actors', 'departments', 'models'] },
-  departments: [
-    { id: 'operations', label: 'Operations', role: 'Operations Lead', icon: '', defaultModel: 'gpt-5.4-mini', instructions: 'You analyze operations.' },
-    { id: 'research', label: 'Research', role: 'Head of Research', icon: '', defaultModel: 'gpt-5.4-mini', instructions: 'You analyze research.' },
-  ],
-  metrics: [{ id: 'population', label: 'Population', source: 'metrics.population', format: 'number' }],
-  effects: { environmental: { morale: 0.08 }, resource: { morale: 0.05 } },
-  ui: { headerMetrics: [{ id: 'population', format: 'number' }], tooltipFields: [], reportSections: ['crisis'], departmentIcons: {}, setupSections: ['actors'] },
-  policies: { toolForging: { enabled: true }, liveSearch: { enabled: false, mode: 'off' }, bulletin: { enabled: true }, characterChat: { enabled: true }, sandbox: { timeoutMs: 10000, memoryMB: 128 } },
-  presets: [],
-};
+/**
+ * The scenario Template loads: the template beside the scenario schema,
+ * the one file Studio's Template row, the schema test and the store and
+ * compile tests open, so a press on Template and then Compile passes the
+ * check the server runs.
+ */
+const EXAMPLE_SCENARIO = scenarioTemplate;
 
 /** The compile result the editor shows again after the reload that follows a compile. */
 const COMPILE_RESULT_KEY = 'paracosm:editorCompileResult';

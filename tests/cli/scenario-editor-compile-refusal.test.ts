@@ -14,6 +14,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mars, withVisitors } from './helpers/run-server.js';
+import { templateScenario } from './helpers/scenario-template.js';
 import { buildScenarioCompileRequest } from '../../src/dashboard/src/components/settings/scenarioCompileRequest.js';
 import { compileRefusal } from '../../src/dashboard/src/components/settings/compileRefusal.js';
 import type { ScenarioPackage } from '../../src/engine/types.js';
@@ -35,8 +36,18 @@ test("the editor's compile of the scenario it opens on, a built-in, reads the se
     assert.equal(await compileRefusal(refused), `"${mars.id}" is taken on this server. Give your scenario an id of its own.`);
     assert.equal(compiles, 0, 'the compiler was not called');
 
-    // A compile the server takes is a stream, which the editor reads itself.
-    const taken = await page.post('/compile', editorRequest({ ...active, id: 'editor-own-scenario' }));
+    // The scenario it opens on is Run's display of it, which leaves out the
+    // world, the events and each department's instructions: under an id of
+    // its own the server refuses it by the scenario source schema, and the
+    // editor shows that refusal too.
+    const projection = await page.post('/compile', editorRequest({ ...active, id: 'editor-own-scenario' }));
+    assert.equal(projection.status, 422);
+    assert.match(String(await compileRefusal(projection)), /Paracosm's scenario schema/);
+    assert.equal(compiles, 0, 'the compiler was not called');
+
+    // A compile the server takes is a stream, which the editor reads itself:
+    // the Template the editor loads passes the schema.
+    const taken = await page.post('/compile', editorRequest(templateScenario('editor-own-scenario')));
     assert.equal(await compileRefusal(taken), null);
     assert.equal(taken.bodyUsed, false, 'the stream is left for the editor to read');
     assert.match(await taken.text(), /event: complete/);

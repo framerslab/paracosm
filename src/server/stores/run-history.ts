@@ -37,6 +37,12 @@ export interface ListRunsFilters {
   q?: string;
   /** Filter to runs sharing a bundle (one Quickstart submission). */
   bundleId?: string;
+  /**
+   * The one run with this run key (a run of two leaders and more's
+   * `bundleId`, a run of one's `runId`), or the run one of whose leader
+   * records has this id: the Library opens a link to a run off its page.
+   */
+  runKey?: string;
   /** Whose runs the list, the count and the aggregate hold; absent, every run. */
   scope?: RunScope;
   /**
@@ -60,7 +66,7 @@ export interface ListRunsFilters {
 
 /** What a count of the runs takes: the list's filters without its order and page. */
 export type RunCountFilters = Pick<ListRunsFilters,
-  'mode' | 'sourceMode' | 'scenarioId' | 'actorConfigHash' | 'q' | 'bundleId' | 'scope' | 'createdFrom' | 'createdBefore'>;
+  'mode' | 'sourceMode' | 'scenarioId' | 'actorConfigHash' | 'q' | 'bundleId' | 'runKey' | 'scope' | 'createdFrom' | 'createdBefore'>;
 
 /**
  * What the totals take: the count's filters, and `group: 'run'` to count
@@ -103,6 +109,12 @@ export interface RunHistoryStore {
    * launch (`runKey`, the key `/setup` minted); `''` for a pair judged a tie.
    */
   recordWinner?(runKey: string, winner: string): Promise<void>;
+  /**
+   * The session ids and run keys among those given that a record the scope
+   * reaches holds (its `session_id`, its `run_key`): which saved replays
+   * and which runs kept in a browser the list already has a row for.
+   */
+  recordedFor?(query: { sessionIds?: readonly string[]; runKeys?: readonly string[] }, scope?: RunScope): Promise<{ sessionIds: Set<string>; runKeys: Set<string> }>;
   recordReplayResult?(runId: string, matches: boolean): Promise<void>;
   /**
    * Backfill the session-store id onto a set of already-inserted runs.
@@ -135,6 +147,7 @@ export function createNoopRunHistoryStore(): RunHistoryStore {
     async listRunGroups() { return []; },
     async countRunGroups() { return 0; },
     async recordWinner() {},
+    async recordedFor() { return { sessionIds: new Set<string>(), runKeys: new Set<string>() }; },
     async recordReplayResult() {},
     async linkSessionId() {},
     async wipeAll() { return 0; },
