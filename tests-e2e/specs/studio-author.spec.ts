@@ -673,6 +673,23 @@ for (const width of [390, 1440]) {
         await field(page, 'Turns').fill('6');
         await expect(field(page, 'Turns')).toHaveAttribute('aria-invalid', 'false');
 
+        // One history for both panes: the system's undo in the JSON takes back a change made in the form.
+        if (width >= 1100) {
+          await page.waitForTimeout(700);
+          await field(page, 'People at the start').fill('120');
+          await expect(jsonField(page)).toHaveValue(/"defaultPopulation": 120,/);
+          await page.waitForTimeout(700);
+          await jsonField(page).focus();
+          await jsonField(page).press('ControlOrMeta+z');
+          await expect(field(page, 'People at the start')).toHaveValue('100');
+          await expect(jsonField(page)).toHaveValue(/"defaultPopulation": 100,/);
+          await expect(field(page, 'Turns')).toHaveValue('6');
+          await jsonField(page).press('ControlOrMeta+Shift+z');
+          await expect(field(page, 'People at the start')).toHaveValue('120');
+          await jsonField(page).press('ControlOrMeta+z');
+          await expect(field(page, 'People at the start')).toHaveValue('100');
+        }
+
         // Better when writes the direction on the measure's score entry; People need it to live on its world entry.
         const morale = formPane(page).getByRole('listitem').filter({ has: page.getByRole('radiogroup', { name: 'Better when, Morale', exact: true }) });
         await expect(morale.getByRole('radio', { name: 'Higher', exact: true })).toBeChecked();
@@ -712,7 +729,7 @@ for (const width of [390, 1440]) {
         // The parts the form does not hold are named at its foot, each a way into the JSON.
         await formPane(page).getByRole('button', { name: 'Key people (5)', exact: true }).click();
         await expect(jsonField(page)).toBeFocused();
-        const personnelLine = whole.split('\n').findIndex(line => line.includes('"personnel"'));
+        const personnelLine = whole.split('\n').findIndex(line => /^\s*"personnel": \[/.test(line));
         const start = whole.split('\n').slice(0, personnelLine).join('\n').length + 1;
         expect(await jsonField(page).evaluate((el: HTMLTextAreaElement) => el.selectionStart)).toBe(start);
         const overflowing = await page.locator('html, body, #root, main, #tabpanel-studio')

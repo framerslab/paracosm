@@ -31,6 +31,11 @@ const PHONE_QUERY = '(max-width: 599.98px)';
 /** From this width the form and the JSON stand side by side. */
 const WIDE_QUERY = '(min-width: 1100px)';
 
+/** Changes closer together than this are one step of the history: a word typed, not each of its letters. */
+const HISTORY_BURST_MS = 600;
+/** The most steps the history keeps. */
+const HISTORY_STEPS = 200;
+
 /** The split between the two panes: the form's share of the width, in per cent. */
 const SPLIT = { min: 35, max: 65, rest: 50, step: 5 } as const;
 
@@ -47,7 +52,7 @@ export interface ScenarioCreatorProps {
 
 /** The scenario creator, open on one scenario file. */
 export function ScenarioCreator({ initialText, filename, onClose }: ScenarioCreatorProps): JSX.Element {
-  const [text, setText] = React.useState(initialText);
+  const [text, setTextState] = React.useState(initialText);
   const [check, setCheck] = React.useState<ScenarioCheck>(() => checkScenarioText(initialText));
   const [inHand, setInHand] = React.useState<ScenarioProblem | null>(null);
   const [tiedPath, setTiedPath] = React.useState<JsonPath | null>(null);
@@ -61,6 +66,40 @@ export function ScenarioCreator({ initialText, filename, onClose }: ScenarioCrea
   const wide = useMediaQuery(WIDE_QUERY);
   const widthClass: WidthClass = wide ? 'wide' : phone ? 'phone' : 'mid';
   const checkedText = React.useRef(initialText);
+
+  // One history for both panes: an undo takes back the last change wherever
+  // it was made, in the form or in the JSON. The browser's own history of
+  // the text field knows nothing of a change the form made, so the creator
+  // keeps the steps itself and answers the system's undo and redo keys.
+  const history = React.useRef({ steps: [initialText], at: 0, pushedAt: 0 });
+  const setText = React.useCallback((next: string) => {
+    const kept = history.current;
+    if (next === kept.steps[kept.at]) return;
+    const now = performance.now();
+    kept.steps.length = kept.at + 1;
+    if (kept.at > 0 && now - kept.pushedAt < HISTORY_BURST_MS) {
+      kept.steps[kept.at] = next;
+    } else {
+      kept.steps.push(next);
+      if (kept.steps.length > HISTORY_STEPS) kept.steps.shift();
+      kept.at = kept.steps.length - 1;
+    }
+    kept.pushedAt = now;
+    setTextState(next);
+  }, []);
+  const step = (by: -1 | 1) => {
+    const kept = history.current;
+    const to = kept.at + by;
+    if (to < 0 || to >= kept.steps.length) return;
+    const [from, next] = [kept.steps[kept.at], kept.steps[to]];
+    kept.at = to;
+    kept.pushedAt = 0;
+    setTextState(next);
+    // The caret goes to where the two versions first differ.
+    let at = 0;
+    while (at < from.length && at < next.length && from[at] === next[at]) at += 1;
+    pane.current?.caretTo(at);
+  };
 
   // The text as read now, for the form: a field shows what was typed at once.
   const read = React.useMemo(() => readJson(text), [text]);
@@ -175,7 +214,19 @@ export function ScenarioCreator({ initialText, filename, onClose }: ScenarioCrea
   );
 
   return (
-    <div className={styles.creator} data-problems={count} data-view={view}>
+    <div
+      className={styles.creator}
+      data-problems={count}
+      data-view={view}
+      onKeyDown={(event) => {
+        if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+        const key = event.key.toLowerCase();
+        const redo = (key === 'z' && event.shiftKey) || (key === 'y' && !event.shiftKey);
+        if (key !== 'z' && !redo) return;
+        event.preventDefault();
+        step(redo ? 1 : -1);
+      }}
+    >
       <section className={styles.head} aria-label="Scenario in the creator" tabIndex={-1} ref={head}>
         <button type="button" className={styles.back} onClick={onClose} aria-label="All scenarios">
           <span aria-hidden="true">←</span><span className={styles.backWords}> All scenarios</span>

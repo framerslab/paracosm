@@ -32,6 +32,8 @@ export interface JsonPaneHandle {
   goToLine: (line: number) => void;
   /** Brings a 1-based line into view and leaves the caret and the focus where they are. */
   showLine: (line: number) => void;
+  /** Puts the caret at a 0-based offset once the text in hand is drawn, when the field holds the focus. */
+  caretTo: (offset: number) => void;
 }
 
 export interface JsonPaneProps {
@@ -143,6 +145,18 @@ export const JsonPane = React.forwardRef<JsonPaneHandle, JsonPaneProps>(function
       showLine(line);
     },
     showLine,
+    caretTo(offset: number) {
+      window.requestAnimationFrame(() => {
+        const area = field.current;
+        if (!area || document.activeElement !== area) return;
+        const at = Math.min(offset, area.value.length);
+        area.setSelectionRange(at, at);
+        const place = placeOfOffset(area.value, at);
+        setCaret(place);
+        onCaret?.(at);
+        showLine(place.line);
+      });
+    },
   }), [showLine, onCaret]);
 
   /** Replaces the selection through the browser's own editing, so undo holds it; falls back to a plain change. */
