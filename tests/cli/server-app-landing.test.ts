@@ -271,7 +271,7 @@ test('each scenario row carries a Run this scenario key that opens /sim on that 
       // Followed on the server, the key makes this scenario the visitor's pick.
       const picked = await fetch(`${localSite}${key[1]}`, { redirect: 'manual' });
       assert.equal(picked.status, 302, `${id}: the key's address must redirect to the Run tab`);
-      assert.equal(picked.headers.get('location'), '/sim?tab=quickstart', `${id}: the redirect must open the Run tab`);
+      assert.equal(picked.headers.get('location'), `/sim?tab=quickstart&pick=${encodeURIComponent(id)}`, `${id}: the redirect must open the Run tab, naming the scenario it picked`);
       assert.match(picked.headers.getSetCookie().join('\n'), new RegExp(`paracosm_scenario=${encodeURIComponent(id)};`), `${id}: the key must pick this scenario`);
     }
     assert.equal(key[2], name, `${id}: the key's hidden words must name the scenario`);

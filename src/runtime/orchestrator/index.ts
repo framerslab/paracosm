@@ -5,6 +5,7 @@ import { writeRunOutput } from '../io/output-writer.js';
 import { buildRunArtifact } from '../io/build-artifact.js';
 import { makeRunProvenance } from '../../engine/schema/provenance.js';
 import { hookSourcesOf } from '../../engine/compiler/hook-sources.js';
+import { scenarioSourceDigestOf } from '../../engine/schema/scenario-source.js';
 import type {
   Decision,
   InterventionConfig,
@@ -2141,6 +2142,7 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
     runId: `${sc.labels.shortName}-${archetypeSlug}-${Date.now()}`,
     scenarioId: sc.id,
     scenarioName: sc.labels.name,
+    scenarioSourceDigest: scenarioSourceDigestOf(sc),
     seed: opts.seed,
     mode: 'turn-loop',
     startedAt: startedAtIso,
