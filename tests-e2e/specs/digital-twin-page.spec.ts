@@ -637,6 +637,11 @@ test('feature 3, QA 4 and 5: under reduced motion the poster stands until a pres
     const frame = await clip(page).locator('.sp-clip-frame').boundingBox();
     const said = await clip(page).locator('.sp-clip-error').boundingBox();
     expect(frame && said && said.y >= frame.y + frame.height).toBe(true);
+    // A second press tries the clip again and says so again.
+    await playKey(page).click();
+    await expect(clip(page).locator('.sp-clip-error')).toBeVisible();
+    await expect(playKey(page)).toHaveText('Play the clip');
+    await expect(playKey(page)).toHaveAttribute('aria-pressed', 'false');
     expect(errors).toEqual([]);
   } finally {
     await close();

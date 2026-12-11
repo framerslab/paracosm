@@ -207,7 +207,10 @@
       if (target && target.tagName === 'TRACK') return;
       failed();
     }, true);
-    video.addEventListener('play', function () { error.hidden = true; showing(true); });
+    video.addEventListener('play', function () { showing(true); });
+    // The error line goes only once frames play: a press on a clip with no
+    // source left fires play and then nothing more.
+    video.addEventListener('playing', function () { error.hidden = true; });
     video.addEventListener('pause', function () { showing(false); });
     video.addEventListener('ended', function () {
       video.removeAttribute('controls');
@@ -221,6 +224,9 @@
         return;
       }
       video.controls = true;
+      // A clip whose every source failed waits for a new one; a fresh load
+      // tries them again, so a second press fails (or plays) again too.
+      if (video.networkState === 3) video.load();
       var started;
       try { started = video.play(); } catch (problem) { failed(); return; }
       if (started && typeof started.catch === 'function') started.catch(function (problem) {
