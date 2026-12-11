@@ -90,6 +90,13 @@ export function AskSame({ leaders, onUnder, onSomeoneElse, inactive, note }: Ask
         aria-label={inactive ? `${words.ASK_THE_SAME}, ${inactive}` : undefined}
         disabled={inactive !== ''}
         onClick={() => setOpen(current => !current)}
+        // Escape on the key closes what it has open too, as on a row of the menu; focus stays on the key.
+        onKeyDown={event => {
+          if (event.key !== 'Escape' || !open) return;
+          event.preventDefault();
+          event.stopPropagation();
+          setOpen(false);
+        }}
       >
         {words.ASK_THE_SAME}
       </button>

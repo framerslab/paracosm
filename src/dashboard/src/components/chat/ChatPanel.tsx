@@ -86,6 +86,8 @@ interface ChatMessage {
 interface ThreadNote {
   /** `limit`: the hour's free messages are spent; the sentence for it stands over the field of every conversation. */
   kind: 'failed' | 'let-go' | 'gone' | 'limit' | 'busy' | 'stopped' | 'offline' | 'host-closed';
+  /** The asking the note is about: two answers side by side show a refusal of their own asking alone. */
+  asking?: string;
 }
 
 interface ChatPanelProps {
@@ -315,7 +317,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   const noticedAgain = useRef(new Set<string>());
   // Whether the browser has a connection, and the conversations whose question waits for one.
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
-  const waiting = useRef(new Map<string, { leader: string; personId: string; how: 'typed' | 'question'; text: string; fromField: boolean }>());
+  const waiting = useRef(new Map<string, { leader: string; personId: string; how: 'typed' | 'question'; text: string; fromField: boolean; asking?: string }>());
   const conversationIds = useRef(new Map<string, string>());
   // What is typed belongs to the conversation it was typed in.
   const [drafts, setDrafts] = useState<Map<string, string>>(() => new Map());
@@ -508,7 +510,8 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     focusNext.current = null;
     if (target === 'field') fieldRef.current?.focus();
     else if (target === 'log') logRef.current?.focus();
-    else listRef.current?.focus();
+    // The list, or Find where Find's words match nobody and no list is drawn.
+    else (listRef.current ?? findRef.current)?.focus();
   }, [focusTick, selectedId, phoneView, colonyIndex]);
 
   // The messages follow the newest one unless the visitor scrolled up to read.
@@ -641,6 +644,8 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
       // The example run, asked for by name while another run is on screen, or left for it.
       if (screenHasPeople && (place.run === EXAMPLE_RUN) !== exampleAsked) {
         setExampleAsked(place.run === EXAMPLE_RUN);
+        // The person is read once the other run's people are drawn; a back or forward step stays one then.
+        if (fromHistory) historyBrought.current = true;
         return;
       }
       // A run that was another browser's own live run: the example run's people stand in, and the address says so.
@@ -648,6 +653,8 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
         // Until the page has read its feed it cannot tell: the visitor's own live run may be on its way, and
         // the address is left as it is for that run's people to read.
         if (!feedRead) return;
+        // This browser's own live run, whose people have not arrived: the address waits for them.
+        if (place.run === LIVE_RUN && liveRunKey && !screenHasPeople && !state.isComplete) return;
         setOtherBrowser(true);
         setPersonMissing(false);
         setSelectedId(null);
@@ -664,7 +671,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
       const named = place.colony !== null && colonies[place.colony]?.people.length ? place.colony : null;
       // A person named in a run that is not the one shown, or in a colony this run does not
       // hold, is not looked for elsewhere: someone else of the same id could answer to the name.
-      if (place.agent !== null && ((place.colony !== null && named === null) || (place.run !== null && place.run !== runInAddress))) {
+      if (place.agent !== null && ((place.colony !== null && named === null) || place.badColony === true || (place.run !== null && place.run !== runInAddress))) {
         // A link that found nobody is spent: a later choice is not counted as its own.
         if (!fromHistory) takeLinkOrigin();
         setSelectedId(null);
@@ -702,8 +709,10 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
       setPhoneView('people');
       setPersonMissing(true);
     };
-    read(historyBrought.current);
+    // Taken before the read, which can keep it for the next one.
+    const brought = historyBrought.current;
     historyBrought.current = false;
+    read(brought);
     // The back key can bring another tab's address before the page has changed tabs: it is that tab's, and is left as it is.
     const onHistory = () => {
       if (getDashboardTabFromHref(window.location.href) === 'chat') read(true);
@@ -782,16 +791,23 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     return !transportError;
   };
 
-  const ask = async (question: string, toColony: ChatColony, person: ChatPerson, how: 'typed' | 'question' = 'typed', asking = newConversationId()) => {
+  /**
+   * Puts a question to a person. `paired` is the asking of a question put
+   * again beside another answer (Ask the same…): it waits for a connection
+   * as itself, apart from that conversation's field, and keeps its id.
+   */
+  const ask = async (question: string, toColony: ChatColony, person: ChatPerson, how: 'typed' | 'question' = 'typed', paired?: string) => {
     // No message passes what the route takes, whoever wrote it: the field, or a question built from the run's own words.
     const message = words.withinBytes(question.trim());
     const key = threadKey(toColony.leader, person.id);
     if (!message || pending.has(key)) return;
+    // Each asking has an id of its own; a question put beside another answer keeps the one its pairing holds.
+    const asking = paired ?? newConversationId();
     // A run loaded from a file or restored from this browser's history is
     // on no server: nothing is sent, least of all to another run the server
     // holds for this visitor. The question is kept.
     if (runId === DETACHED_RUN) {
-      setNotes(previous => new Map(previous).set(key, { kind: 'let-go' }));
+      setNotes(previous => new Map(previous).set(key, { kind: 'let-go', asking }));
       setDraftOf(key, current => current || message);
       return;
     }
@@ -806,10 +822,15 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       // A question asked for a conversation whose field already holds other words waits as itself:
       // those words are a draft nobody chose to send.
+      // So does a question put beside another answer, which is not that conversation's to edit: it keeps its asking.
       const held = (drafts.get(key) ?? '').trim();
-      waiting.current.set(key, { leader: toColony.leader, personId: person.id, how, text: message, fromField: held === '' || held === message });
-      setNotes(previous => new Map(previous).set(key, { kind: 'offline' }));
-      setDraftOf(key, current => current || message);
+      waiting.current.set(key, {
+        leader: toColony.leader, personId: person.id, how, text: message,
+        fromField: paired === undefined && (held === '' || held === message),
+        ...(paired !== undefined ? { asking: paired } : {}),
+      });
+      setNotes(previous => new Map(previous).set(key, { kind: 'offline', asking }));
+      if (paired === undefined) setDraftOf(key, current => current || message);
       return;
     }
     // A conversation that holds as much as the route takes is cleared to go on, whoever asks: the
@@ -1008,7 +1029,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
         return new Map(previous).set(key, list);
       });
       // A spent hour is said once, over the field of every conversation, from the server's figures.
-      if (kept.kind !== 'limit') setNotes(previous => new Map(previous).set(key, kept));
+      if (kept.kind !== 'limit') setNotes(previous => new Map(previous).set(key, { ...kept, asking }));
       setDraftOf(key, current => current || message);
     }
     setPending(previous => {
@@ -1049,11 +1070,14 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   const sheet = useRef<HTMLDivElement>(null);
   /** Where focus returns once Clear's question or the sheet has gone. */
   const focusBack = useRef(false);
+  /** The conversation a copy still on its way was asked from: another one chosen, or a Clear, lets its result go. */
+  const copyingFor = useRef<string | null>(null);
   useEffect(() => {
     setClearAsked(false);
     setMoreOpen(false);
     setCopiedAll('no');
     setSaid('');
+    copyingFor.current = null;
   }, [selectedKey]);
   useEffect(() => {
     if (clearAsked) keepKey.current?.focus();
@@ -1081,12 +1105,17 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   } : null);
   const copyConversation = async () => {
     const head = takeAwayHead();
-    if (!head) return;
+    if (!head || !selectedKey) return;
+    const from = selectedKey;
+    copyingFor.current = from;
     try {
       await navigator.clipboard.writeText(conversationText(head, messages));
+      // Said only where the conversation it was asked from is still the one shown.
+      if (copyingFor.current !== from) return;
       setCopiedAll('yes');
       setSaid(words.COPIED);
     } catch {
+      if (copyingFor.current !== from) return;
       setCopiedAll('refused');
     }
   };
@@ -1140,6 +1169,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     setEventsToggled(previous => new Map([...previous].filter(([at]) => !at.startsWith(`${key}#`))));
     setClearAsked(false);
     setCopiedAll('no');
+    copyingFor.current = null;
     setSaid(words.CLEARED);
     focusNext.current = 'field';
     setFocusTick(tick => tick + 1);
@@ -1207,7 +1237,8 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
       if (!toColony || !person || !question.trim()) continue;
       if (kept.fromField) setDraftOf(key, '');
       // A question from the person's turns that waited as it was is still that question; one edited meanwhile was typed.
-      void ask(question, toColony, person, kept.how === 'question' && question.trim() === kept.text ? 'question' : 'typed');
+      // A question put beside another answer goes as the same asking, so its pairing finds the answer.
+      void ask(question, toColony, person, kept.how === 'question' && question.trim() === kept.text ? 'question' : 'typed', kept.asking);
     }
   };
   useEffect(() => {
@@ -1460,8 +1491,10 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     const asked = at >= 0;
     if (asked && list[at + 1]?.role === 'person') return { state: 'answered', message: list[at + 1] };
     if (asked && pending.has(beside.thread)) return { state: 'answering' };
+    // A refusal stands beside the answer only where it is of the paired asking: another question's
+    // refusal there, after a Clear or asked straight in that conversation, is not this pairing's.
     const why = notes.get(beside.thread);
-    return why ? { state: 'unanswered', kind: why.kind } : { state: 'gone' };
+    return why && (beside.asking === undefined || why.asking === beside.asking) ? { state: 'unanswered', kind: why.kind } : { state: 'gone' };
   };
   /** Said beside Ask the same… when the question could not be put: the other conversation is busy, or full. */
   const [besideNote, setBesideNote] = useState<{ at: string; text: string } | null>(null);
@@ -1481,6 +1514,11 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
       setBesideNote({ at: `${from}#${index}`, text: pending.has(thread) ? words.stillAnswering(person) : words.otherFull(person) });
       return false;
     }
+    // A send the page would not make now records no pairing: the hour's free
+    // messages spent on the host's key, or a visitor's own key over plain
+    // HTTP. The sentence that says why stands as it does for any question.
+    if (spent && !hasSessionProviderKey(readTabKeyOverrides())) return false;
+    if (runId !== DETACHED_RUN && !maySend()) return false;
     setBesideNote(null);
     // The pairing is bound to this asking, by its own id.
     const asking = newConversationId();
@@ -1543,8 +1581,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     }
     // Someone else: a press on the person already in the conversation asks nobody.
     if (person.id === selected.id) return;
-    askBeside(askingElse, colonyIndex, person);
-    showHalf(askingElse, 1);
+    if (askBeside(askingElse, colonyIndex, person)) showHalf(askingElse, 1);
     setAskingElse(null);
     setPhoneView('conversation');
     focusNext.current = 'log';
@@ -1785,6 +1822,12 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
               onChange={event => {
                 setQuery(event.target.value);
                 setActiveRowId(null);
+              }}
+              onKeyDown={event => {
+                // Escape gives the choice of someone else up from Find too, where no list is drawn to take it.
+                if (event.key !== 'Escape' || askingElse === null) return;
+                event.preventDefault();
+                giveUpAskingElse();
               }}
               placeholder={words.FIND_PLACEHOLDER}
               aria-label={words.FIND_PLACEHOLDER}

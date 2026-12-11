@@ -89,6 +89,12 @@ export interface ChatPlace {
   run: string | null;
   /** The colony's place among the run's colonies, from 0 (`colony=1` is the first); null where the address names none. */
   colony: number | null;
+  /**
+   * Set where the address names a colony that is no colony (`colony=0`,
+   * `colony=two`): such an address names a place no person stands in, and
+   * is not read as one that names no colony.
+   */
+  badColony?: true;
   /** The person's id; null where nobody is chosen. */
   agent: string | null;
 }
@@ -102,9 +108,11 @@ export interface ChatPlace {
 export function readChatPlace(href: string): ChatPlace {
   const params = new URL(href).searchParams;
   const colony = params.get('colony') ?? '';
+  const named = /^[1-9]\d{0,3}$/.test(colony);
   return {
     run: params.get('run') || null,
-    colony: /^[1-9]\d{0,3}$/.test(colony) ? Number(colony) - 1 : null,
+    colony: named ? Number(colony) - 1 : null,
+    ...(colony !== '' && !named ? { badColony: true as const } : {}),
     agent: params.get('agent') || null,
   };
 }

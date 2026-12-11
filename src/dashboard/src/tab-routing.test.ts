@@ -208,7 +208,11 @@ test('an address that names no place, or names one badly, reads as none', () => 
   assert.deepEqual(readChatPlace('https://paracosm.test/sim?tab=chat&run=&colony=&agent='), { run: null, colony: null, agent: null });
   for (const colony of ['0', '-1', 'two', '1.5', '1e3', '99999']) {
     assert.equal(readChatPlace(`https://paracosm.test/sim?tab=chat&colony=${colony}`).colony, null, colony);
+    // A colony named badly is not a colony left unnamed: nobody is looked for in another.
+    assert.equal(readChatPlace(`https://paracosm.test/sim?tab=chat&colony=${colony}`).badColony, true, colony);
   }
+  assert.equal(readChatPlace('https://paracosm.test/sim?tab=chat&agent=col-erik-lindqvist').badColony, undefined);
+  assert.equal(readChatPlace('https://paracosm.test/sim?tab=chat&colony=').badColony, undefined);
   assert.equal(readChatPlace('https://paracosm.test/sim?tab=chat&colony=300').colony, 299);
   // A person's id is read as it was written.
   assert.equal(readChatPlace('https://paracosm.test/sim?tab=chat&agent=col-born-2066-8807').agent, 'col-born-2066-8807');
