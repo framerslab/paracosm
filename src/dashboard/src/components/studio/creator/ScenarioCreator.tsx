@@ -19,10 +19,11 @@ import { sendEvent } from '../../../analytics/send.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 import { KeysLines, KeysRow, linkOff, scenarioLink, staleLinkLine } from './CreatorKeys.js';
 import { ScenarioPreview, type PreviewPlace } from './ScenarioPreview.js';
+import { personPathNow } from './previewFacts.js';
 import { keepScenario, dropKept, idOfText, keptByAnother, whenWords, type KeepResult, type KeptScenario } from './creatorStore.js';
 import { setJsonValue } from './jsonEdit.js';
 import { deleteMine } from './scenarioServer.js';
-import { useSaveAndRun } from './useSaveAndRun.js';
+import { useSaveAndRun, type ServerHolds } from './useSaveAndRun.js';
 import { JsonPane, type JsonPaneHandle } from './JsonPane.js';
 import { ProblemsList } from './ProblemsList.js';
 import { ScenarioForm, sectionOf } from './ScenarioForm.js';
@@ -225,17 +226,22 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
   if (count === 0 && check.value !== undefined) lastGood.current = check.value;
   const previewPlace: PreviewPlace = phone ? 'view' : previewColumn ? 'column' : 'band';
   const [reach, setReach] = React.useState<{ path: JsonPath; n: number } | null>(null);
+  const previewStale = count > 0 && lastGood.current !== undefined;
   const preview = (
     <ScenarioPreview
       value={lastGood.current !== undefined ? lastGood.current : root}
-      stale={count > 0 && lastGood.current !== undefined}
+      stale={previewStale}
       place={previewPlace}
       onField={(path) => {
         if (!showsForm) chooseView(widthClass === 'wide' ? 'both' : 'form');
         setReach(prev => ({ path, n: (prev?.n ?? 0) + 1 }));
       }}
-      onJson={(path) => withJson(() => {
-        const place = lastRead.current?.places.get(pathKey(path));
+      onJson={(path, person) => withJson(() => {
+        // While a problem stands the people drawn are an earlier version's:
+        // the person is looked for where the file holds them now, and the
+        // list is the place when the file holds them no more, or twice.
+        const now = previewStale && person !== undefined && lastRead.current ? personPathNow(lastRead.current.value, path, person) : path;
+        const place = lastRead.current?.places.get(pathKey(now));
         if (place) goToLine(place.line);
       })}
     />
@@ -243,12 +249,12 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
   const scenarioId = typeof (root as { id?: unknown } | undefined)?.id === 'string' ? (root as { id: string }).id : '';
 
   // --- Save and Run ---
-  const [serverHolds, setServerHolds] = React.useState<{ saved?: { text: string; at: number }; preparedDigest?: string; preparedAt?: number }>(
-    () => ({ saved: kept?.saved, preparedDigest: kept?.preparedDigest, preparedAt: kept?.preparedAt }),
+  const [serverHolds, setServerHolds] = React.useState<ServerHolds>(
+    () => ({ saved: kept?.saved, preparedDigest: kept?.preparedDigest, preparedAt: kept?.preparedAt, preparedId: kept?.preparedId }),
   );
   /** The id this browser keeps the scenario under, once it keeps it. */
   const keptAs = React.useRef<string | undefined>(kept?.id);
-  const keepNow = React.useRef<(holds: { saved?: { text: string; at: number }; preparedDigest?: string; preparedAt?: number }) => void>(() => {});
+  const keepNow = React.useRef<(holds: ServerHolds) => void>(() => {});
   /** Puts the Id field in hand: in the form where it shows, else on the id's line of the JSON. */
   const changeId = () => {
     const inForm = () => panes.current?.querySelector<HTMLElement>(`[data-field-path="${CSS.escape(fieldDomKey(['id']))}"] input`);
@@ -296,7 +302,7 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
    * of the Id field: the version stays under the id this scenario was kept
    * under, until a save over the other makes the id this scenario's own.
    */
-  const keepVersion = (version: string, problems: number, holds: typeof serverHolds): KeepResult | 'shared_id' => {
+  const keepVersion = (version: string, problems: number, holds: ServerHolds): KeepResult | 'shared_id' => {
     const parsed = readJson(version);
     const value = parsed.ok ? parsed.value : lastRead.current?.value;
     const carried = typeof (value as { id?: unknown } | undefined)?.id === 'string' ? (value as { id: string }).id : '';
@@ -412,8 +418,12 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
       sendEvent('studio_copy_link', { result: 'refused' });
     }
   };
-  const linkLine = copyOff
-    ?? (saveRun.preparedAt !== null && !saveRun.prepared && saveRun.saved !== null && saveRun.saved.text === text ? staleLinkLine(saveRun.preparedAt) : null);
+  // The line stands while the saved version is newer than the prepared one, a change in hand or not: the link opens the same older version either way.
+  const linkLine = copyOff ?? (saveRun.linkStale && saveRun.preparedAt !== null ? staleLinkLine(saveRun.preparedAt) : null);
+  // An address shown for the clipboard is the id's own: it leaves when the id changes.
+  React.useEffect(() => {
+    setLinkField(null);
+  }, [scenarioId]);
   const linkKeys = { onDownload: download, onCopy: () => { void copyLink(); }, copyOff, copied };
 
   // --- More: Duplicate, Discard changes, Delete; the last two ask first. ---

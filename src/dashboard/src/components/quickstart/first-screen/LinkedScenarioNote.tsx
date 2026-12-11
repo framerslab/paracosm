@@ -42,16 +42,24 @@ export function LinkedScenarioNote() {
       setLinked(null);
       return undefined;
     }
-    // The linked scenario's name: any visitor who names its id reads it.
+    // The linked scenario's name: any visitor who names its id reads it. An
+    // id the server answers no scenario for (one deleted since, or never
+    // there) is no link that opens anywhere, and a read that failed says
+    // nothing of it, so the line stands only for a scenario the server holds.
     let current = true;
     void fetch(`/scenario?${new URLSearchParams({ id: pick })}`, { cache: 'no-store' })
       .then(res => (res.ok ? res.json() : null))
       .then((body: { labels?: { name?: unknown } } | null) => {
-        const name = body?.labels?.name;
-        if (current) setLinked(typeof name === 'string' && name.trim() ? name.trim() : pick);
+        if (!current) return;
+        if (!body) {
+          setLinked(null);
+          return;
+        }
+        const name = body.labels?.name;
+        setLinked(typeof name === 'string' && name.trim() ? name.trim() : pick);
       })
       .catch(() => {
-        if (current) setLinked(pick);
+        if (current) setLinked(null);
       });
     return () => {
       current = false;

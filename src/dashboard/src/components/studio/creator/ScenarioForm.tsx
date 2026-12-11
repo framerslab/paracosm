@@ -390,7 +390,8 @@ export function ScenarioForm({ text, root, check, syntaxLine, onEdit, onTie, car
 
         <Section name="People" problems={problemsIn('People')} open={open.People} onToggle={() => toggle('People')}>
           <NumberField path={['setup', 'defaultPopulation']} label="People at the start" hint="1 to 2,000." />
-          <div className={styles.listHead}>
+          {/* The list's head is where the preview's departments figure goes: it takes the scroll, and Add a department the focus. */}
+          <div className={styles.listHead} data-field-path={fieldDomKey(['departments'])}>
             <h4 className={styles.listName}>Departments · {departments.length}</h4>
             <AddKey
               label="Add a department"

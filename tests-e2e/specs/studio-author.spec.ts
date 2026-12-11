@@ -982,6 +982,28 @@ for (const width of [390, 1440]) {
         await expect(people.getByRole('option').nth(1)).toHaveAttribute('aria-selected', 'true');
         await people.press('Enter');
         await expect(jsonField(page)).toBeFocused();
+
+        // The departments figure goes to the list of departments: its head takes the scroll, and Add a department the focus.
+        await openPreview();
+        await shown.getByTestId('preview-figures').getByRole('button', { name: /^5\sdepartments$/ }).click();
+        await expect(formPane(page).getByRole('button', { name: 'Add a department', exact: true })).toBeFocused();
+
+        // While a problem stands the people drawn are an earlier version's: a person is found where the file holds them now.
+        await editJson((scenario) => {
+          const preset = scenario.presets.find((entry: { id: string }) => entry.id === 'default') ?? scenario.presets[0];
+          preset.personnel.shift();
+          scenario.setup.defaultTurns = 101;
+        });
+        await expect(shown.getByTestId('preview-stale')).toHaveText('From the last version with no problems.');
+        await expect(people.getByRole('option')).toHaveCount(4);
+        const second = people.getByRole('option').nth(1);
+        const secondName = (await second.locator('span').first().textContent())!;
+        await second.click();
+        await expect(jsonField(page)).toBeFocused();
+        // The caret stands on the line that opens that person, who is now the first of three.
+        const fromCaret = await jsonField(page).evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.value.indexOf('}', el.selectionStart) + 1));
+        expect(fromCaret.trimStart().startsWith('{')).toBe(true);
+        expect(fromCaret).toContain(`"name": ${JSON.stringify(secondName)}`);
       });
 
       test('the preview of Blank and of a scenario that names no key people', async ({ page }) => {
@@ -1056,16 +1078,46 @@ for (const width of [390, 1440]) {
           await expect(keys(page).getByRole('button', { name: 'Link copied', exact: true })).toBeVisible();
         }
         const address = `${STUDIO_RUN_SERVER}/sim/scenario/${id}`;
-        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(address);
+        const copied = await page.evaluate(() => navigator.clipboard.readText());
+        expect(copied).toBe(address);
         await expect(creator(page)).toContainText(address.replace(/^http:\/\//, ''));
 
-        // A browser that keeps no cookie loads the server's default: the Run tab says so, and the address loses pick=.
+        // The copied address in another browser that keeps cookies: the link's answer gives it its pick, and Run opens the scenario.
+        const fresh = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: look });
+        try {
+          const reader = await fresh.newPage();
+          await reader.goto(copied);
+          await expect(reader.getByRole('heading', { name: title, level: 1, exact: true })).toBeVisible({ timeout: 30_000 });
+          await expect(reader).not.toHaveURL(/[?&]pick=/);
+          await expect(reader.getByTestId('linked-scenario-note')).toHaveCount(0);
+        } finally {
+          await fresh.close();
+        }
+
+        // The same address in a browser that keeps no cookie. The link's answer sets the pick as a cookie and names it
+        // in the address it sends the browser to; that browser arrives there with no cookie, and loads the server's
+        // default: the Run tab says so, and the address loses pick=.
         const bare = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: look });
         try {
+          const answer = await bare.request.get(copied, { maxRedirects: 0 });
+          expect(answer.status()).toBe(302);
+          const to = answer.headers().location;
+          expect(to).toBe(`/sim?tab=quickstart&pick=${id}`);
+          const cookies = answer.headersArray().filter(header => header.name.toLowerCase() === 'set-cookie').map(header => header.value).join('\n');
+          expect(cookies).toMatch(new RegExp(`paracosm_scenario=${id};`));
+          await bare.clearCookies();
           const other = await bare.newPage();
-          await other.goto(`${STUDIO_RUN_SERVER}/sim?tab=quickstart&pick=${id}`);
+          await other.goto(STUDIO_RUN_SERVER + to);
           await expect(other.getByTestId('linked-scenario-note')).toHaveText(new RegExp(`^This link opens ${plain(title)} in a browser that keeps cookies\\. This browser keeps none, so Run shows .+\\.$`));
           await expect(other).not.toHaveURL(/[?&]pick=/);
+
+          // An address that names a scenario the server holds none of says nothing of a link: Run shows its default alone.
+          const gone = `no-such-scenario-${width}-${look}`;
+          const asked = other.waitForResponse(response => new URL(response.url()).pathname === '/scenario' && new URL(response.url()).searchParams.get('id') === gone);
+          await other.goto(`${STUDIO_RUN_SERVER}/sim?tab=quickstart&pick=${gone}`);
+          expect((await asked).status()).toBe(404);
+          await expect(other).not.toHaveURL(/[?&]pick=/);
+          await expect(other.getByTestId('linked-scenario-note')).toHaveCount(0);
         } finally {
           await bare.close();
         }

@@ -72,12 +72,12 @@ export interface ScenarioPreviewProps {
   place: PreviewPlace;
   /** Puts the form on the field a part comes from. */
   onField: (path: JsonPath) => void;
-  /** Puts the JSON's caret on a part. */
-  onJson: (path: JsonPath) => void;
+  /** Puts the JSON's caret on a part; for a key person, with the name the preview shows them under. */
+  onJson: (path: JsonPath, person?: string) => void;
 }
 
 /** The key people as one list, one tab stop: the arrow keys move person to person and Enter goes to them in the JSON. */
-function KeyPeople({ people, onJson }: { people: ReturnType<typeof previewFactsOf>['keyPeople']; onJson: (path: JsonPath) => void }): JSX.Element | null {
+function KeyPeople({ people, onJson }: { people: ReturnType<typeof previewFactsOf>['keyPeople']; onJson: (path: JsonPath, person?: string) => void }): JSX.Element | null {
   const [active, setActive] = React.useState(0);
   const id = React.useId();
   const list = React.useRef<HTMLUListElement>(null);
@@ -101,7 +101,7 @@ function KeyPeople({ people, onJson }: { people: ReturnType<typeof previewFactsO
         else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') move(at - 1);
         else if (event.key === 'Home') move(0);
         else if (event.key === 'End') move(people.length - 1);
-        else if (event.key === 'Enter' || event.key === ' ') onJson(people[at].path);
+        else if (event.key === 'Enter' || event.key === ' ') onJson(people[at].path, people[at].name);
         else return;
         event.preventDefault();
       }}
@@ -116,7 +116,7 @@ function KeyPeople({ people, onJson }: { people: ReturnType<typeof previewFactsO
           className={styles.person}
           onClick={() => {
             setActive(index);
-            onJson(person.path);
+            onJson(person.path, person.name);
           }}
         >
           <span className={styles.personName} translate="no">{person.name}</span>

@@ -63,9 +63,18 @@ export function scenarioLink(origin: string, id: string): string {
 /** The most bytes a scenario's id takes in its link, percent-encoded, as the server's pick takes it. */
 export const LINK_ID_MAX_BYTES = 1024;
 
-/** Why Copy link is off: a scenario never prepared, or an id too long to link; undefined when a link works. */
+/** What Copy link says of an id no address can carry: JSON may write half of a character pair, which nothing encodes. */
+export const LINK_ID_UNWRITABLE = 'This id holds a character no link can carry.';
+
+/** Why Copy link is off: a scenario never prepared, or an id no link can carry or too long to link; undefined when a link works. */
 export function linkOff(id: string, preparedAt: number | null): string | undefined {
-  const bytes = encodeURIComponent(id).length;
+  let bytes: number;
+  try {
+    bytes = encodeURIComponent(id).length;
+  } catch {
+    // The file parses, so the creator still draws it with its problems listed, and Download still saves it.
+    return LINK_ID_UNWRITABLE;
+  }
   if (bytes > LINK_ID_MAX_BYTES) return `This id is too long to link: ${bytes.toLocaleString('en-US')} bytes; ${LINK_ID_MAX_BYTES.toLocaleString('en-US')} at most.`;
   if (preparedAt === null) return 'A link works once Run has prepared this scenario.';
   return undefined;

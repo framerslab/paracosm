@@ -13,6 +13,7 @@
  */
 import type { ScenarioClientPayload } from '../../../hooks/useScenario.js';
 import { figureParts, scenarioFigures, type LaunchScenario } from '../../quickstart/first-screen/effectiveLaunch.js';
+import { SCENARIO_SOURCE_LIMITS } from '../../../../../engine/schema/scenario-source.js';
 import type { JsonPath } from './jsonLines.js';
 
 /** The preview's heading, and the name of its region. */
@@ -52,7 +53,12 @@ export interface PreviewFacts {
   noun: string;
   /** Each figure of the figures line with its field, or null when the file names none. */
   figures: PreviewPart[] | null;
-  /** The turns the track draws. */
+  /**
+   * The turns the track draws: the file's count when a run can play it (a
+   * whole number from 1 to the most turns a scenario holds), else 0, so a
+   * file that has never been without a problem draws no mark for a count
+   * no run takes.
+   */
   turns: number;
   /** The scenario as Run's own readers take it: the figures, the demo's line and the colony. */
   launch: LaunchScenario & Pick<ScenarioClientPayload, 'presets'>;
@@ -73,10 +79,30 @@ function countOf(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
-/** The index of the preset a run starts with: the one whose id is `default`, else the first. */
+/**
+ * The index of the preset a run starts with, among the presets the file
+ * writes as objects: the one whose id is `default`, else the first of
+ * them; -1 for a file with none.
+ */
 function startingPreset(presets: unknown[]): number {
-  const index = presets.findIndex(preset => isObject(preset) && preset.id === 'default');
-  return index >= 0 ? index : 0;
+  const named = presets.findIndex(preset => isObject(preset) && preset.id === 'default');
+  return named >= 0 ? named : presets.findIndex(isObject);
+}
+
+/** A key person's own words and figures, each of the kind the colony draws; a part of another kind is left out. */
+function personOf(person: Json): Json {
+  const out: Json = {};
+  for (const key of ['name', 'department', 'role', 'specialization'] as const) {
+    if (typeof person[key] === 'string') out[key] = person[key];
+  }
+  if (typeof person.age === 'number' && Number.isFinite(person.age)) out.age = person.age;
+  if (typeof person.featured === 'boolean') out.featured = person.featured;
+  return out;
+}
+
+/** The track's count for a file's turns: the count itself when a run can play it, else 0. */
+function trackTurns(turns: number | null): number {
+  return turns !== null && Number.isInteger(turns) && turns >= 1 && turns <= SCENARIO_SOURCE_LIMITS.maxTurns ? turns : 0;
 }
 
 /** Reads what the preview draws from a scenario file's parsed JSON. */
@@ -108,7 +134,13 @@ export function previewFactsOf(value: unknown): PreviewFacts {
       role: String(department.role ?? ''),
       icon: String(department.icon ?? ''),
     })),
-    presets: presets.filter(isObject) as unknown as ScenarioClientPayload['presets'],
+    // The preview draws a file as it reads, problems or not, so the colony's
+    // own reader is given presets it can read: the object presets, each with
+    // the key people it writes as objects and no other.
+    presets: presets.filter(isObject).map(preset => ({
+      ...preset,
+      personnel: (Array.isArray(preset.personnel) ? preset.personnel : []).filter(isObject).map(personOf),
+    })) as unknown as ScenarioClientPayload['presets'],
   } as LaunchScenario & Pick<ScenarioClientPayload, 'presets'>;
 
   // Run's own figures from the file's own numbers, each tied to its field.
@@ -126,13 +158,13 @@ export function previewFactsOf(value: unknown): PreviewFacts {
   }
 
   const presetIndex = startingPreset(presets);
-  const preset = isObject(presets[presetIndex]) ? presets[presetIndex] as Json : {};
+  const preset = presetIndex >= 0 ? presets[presetIndex] as Json : {};
   const labelOf = new Map(departments.map(department => [String(department.id ?? ''), textOf(department.label)]));
   const keyPeople: PreviewPerson[] = (Array.isArray(preset.personnel) ? preset.personnel : [])
     .map((person, index) => ({ person, index }))
     .filter((entry): entry is { person: Json; index: number } => isObject(entry.person))
     .map(({ person, index }) => {
-      const department = String(person.department ?? '');
+      const department = typeof person.department === 'string' ? person.department : '';
       return {
         name: textOf(person.name) ?? `Key person ${index + 1}`,
         department: labelOf.get(department) ?? department,
@@ -145,10 +177,30 @@ export function previewFactsOf(value: unknown): PreviewFacts {
     brief,
     noun: textOf(labels.populationNoun) ?? 'people',
     figures,
-    turns: turns ?? 0,
+    turns: trackTurns(turns),
     launch,
     keyPeople,
   };
+}
+
+/**
+ * Where a key person the preview lists stands in the file as it reads now.
+ * The preview draws the last version with no problems, so while a problem
+ * stands its people are an earlier version's: the person at `path` may
+ * have moved or left since. Their place is `path` while the file still
+ * holds their name there, else the one place in the same list that holds
+ * the name, else the list itself.
+ */
+export function personPathNow(value: unknown, path: JsonPath, name: string): JsonPath {
+  const list = path.slice(0, -1);
+  let at: unknown = value;
+  for (const key of list) at = isObject(at) || Array.isArray(at) ? (at as Record<string | number, unknown>)[key] : undefined;
+  if (!Array.isArray(at)) return list;
+  const named = (entry: unknown) => isObject(entry) && entry.name === name;
+  const index = path[path.length - 1];
+  if (typeof index === 'number' && named(at[index])) return path;
+  const places = at.flatMap((entry, n) => (named(entry) ? [n] : []));
+  return places.length === 1 ? [...list, places[0]] : list;
 }
 
 /** The turn track's words for a screen reader: "6 turns, then a verdict". */

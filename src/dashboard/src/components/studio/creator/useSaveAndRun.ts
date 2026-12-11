@@ -45,6 +45,18 @@ export interface CreatorNote {
   second?: { label: string; run: () => void };
 }
 
+/** What the server holds of the scenario in hand, as this browser's copy keeps it. */
+export interface ServerHolds {
+  /** The text the server last saved, and when. */
+  saved?: { text: string; at: number };
+  /** The digest of the version Run last prepared. */
+  preparedDigest?: string;
+  /** When that preparation was made. */
+  preparedAt?: number;
+  /** The id it was prepared under, which the Id field may have left since: a link opens that id and no other. */
+  preparedId?: string;
+}
+
 /** A preparation at work: each part's state, and how many are written. */
 export interface PreparingState {
   parts: Record<string, PartState>;
@@ -62,7 +74,13 @@ export interface SaveAndRun {
   preparing: PreparingState | null;
   /** True when the version in hand is the version Run last prepared. */
   prepared: boolean;
-  /** When Run last prepared this scenario, for its link: null when it was never prepared, or the server holds no preparation of it. */
+  /** True when the link opens a prepared version older than the version last saved. */
+  linkStale: boolean;
+  /**
+   * When Run last prepared the scenario under the id in hand, for its link:
+   * null when no preparation of this id is known, from this browser's own
+   * record or from the server's list. 0 for one whose time is not known.
+   */
   preparedAt: number | null;
   payer: PreparePayer;
   /** The day's free preparations on the host's key, when the server says them. */
@@ -85,7 +103,7 @@ export interface SaveAndRunInput {
   title: string;
   problems: number;
   /** What this browser kept of the scenario when it opened. */
-  initial: { saved?: { text: string; at: number }; preparedDigest?: string; preparedAt?: number } | null;
+  initial: ServerHolds | null;
   /** Sets the file's id (for an id the server holds already). */
   setId: (id: string) => void;
   /** True when this browser keeps another scenario under `id`. */
@@ -93,7 +111,7 @@ export interface SaveAndRunInput {
   /** Puts the Id field in hand. */
   changeId: () => void;
   /** Says what the server now holds, so the browser's copy keeps it. */
-  onKept: (kept: { saved?: { text: string; at: number }; preparedDigest?: string; preparedAt?: number }) => void;
+  onKept: (kept: ServerHolds) => void;
 }
 
 function resetWords(at: number): string {
@@ -110,7 +128,12 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
   const [preparing, setPreparing] = React.useState<PreparingState | null>(null);
   const [preparedDigest, setPreparedDigest] = React.useState<string | null>(initial?.preparedDigest ?? null);
   const [preparedAt, setPreparedAt] = React.useState<number | null>(initial?.preparedDigest ? initial.preparedAt ?? null : null);
+  // The id the known preparation was made under: a copy kept before the id was recorded was prepared under the id it opens with.
+  const [preparedId, setPreparedId] = React.useState<string | null>(initial?.preparedDigest ? initial.preparedId ?? id : null);
   const [digest, setDigest] = React.useState<string | null>(null);
+  const [savedDigest, setSavedDigest] = React.useState<string | null>(null);
+  /** Counts the preparations made here, so a list the server was asked for before one of them is not read as newer than it. */
+  const preparations = React.useRef(0);
   const [note, setNote] = React.useState<CreatorNote | null>(null);
   const [hosted, setHosted] = React.useState<boolean | null>(null);
   const [free, setFree] = React.useState<SaveAndRun['free']>(null);
@@ -128,8 +151,18 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
     initial?.saved ? idOfText(initial.saved.text) ?? id : initial?.preparedDigest ? id : undefined,
   );
   // What the handlers read at the moment they run.
-  const now = React.useRef({ text, scenario, id, title, problems, saved, preparedDigest, preparedAt });
-  now.current = { text, scenario, id, title, problems, saved, preparedDigest, preparedAt };
+  const now = React.useRef({ text, scenario, id, title, problems, saved, preparedDigest, preparedAt, preparedId });
+  now.current = { text, scenario, id, title, problems, saved, preparedDigest, preparedAt, preparedId };
+  /** What the server holds now, with the parts `over` changes; a part given as undefined is let go. */
+  const holdsNow = (over: ServerHolds = {}): ServerHolds => ({
+    saved: now.current.saved ?? undefined,
+    preparedDigest: now.current.preparedDigest ?? undefined,
+    preparedAt: now.current.preparedAt ?? undefined,
+    preparedId: now.current.preparedId ?? undefined,
+    ...over,
+  });
+  /** Lets go of the preparation this browser recorded. */
+  const NO_PREPARATION: ServerHolds = { preparedDigest: undefined, preparedAt: undefined, preparedId: undefined };
   // The creator's own handlers as the latest render gave them: a key in a
   // note is pressed long after the render that wrote the note.
   const calls = React.useRef({ setId, sharedId, changeId, onKept });
@@ -161,32 +194,43 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
       if (row?.draft || now.current.saved !== opened.saved) return;
       setSaved(null);
       setLetGo(true);
-      calls.current.onKept({ preparedDigest: now.current.preparedDigest ?? undefined, preparedAt: now.current.preparedAt ?? undefined });
+      calls.current.onKept(holdsNow({ saved: undefined }));
     });
     return () => controller.abort();
     // Read once, when the scenario opens.
   }, []);
 
-  // Whether the server still holds a preparation of this id, and from when: a
-  // restart drops them, and then the link opens nothing and Run prepares again.
+  // Whether the server holds a preparation of the id in hand, and from when:
+  // the link opens that id. A restart drops a preparation, and then the link
+  // opens nothing and Run prepares again; a browser that lost its own record
+  // learns here of a preparation the server still holds.
   React.useEffect(() => {
     if (!id) return undefined;
     const controller = new AbortController();
     // Read once the id has stood still a moment: an id that follows a title being typed changes on each key.
-    const timer = window.setTimeout(() => void readMine(controller.signal).then((mine) => {
-      if (!mine || !mine.visitor || controller.signal.aborted) return;
-      const row = mine.rows.find(entry => entry.id === id);
-      if (row?.prepared) {
-        const at = row.preparedAt ? Date.parse(row.preparedAt) : NaN;
-        if (Number.isFinite(at)) setPreparedAt(at);
-        return;
-      }
-      if (now.current.preparedDigest !== null) {
-        setPreparedDigest(null);
-        setPreparedAt(null);
-        calls.current.onKept({ saved: now.current.saved ?? undefined });
-      }
-    }), 600);
+    const timer = window.setTimeout(() => {
+      const asked = preparations.current;
+      void readMine(controller.signal).then((mine) => {
+        if (!mine || !mine.visitor || controller.signal.aborted) return;
+        // A preparation made here since the list was asked for is newer than the list.
+        if (asked !== preparations.current) return;
+        const row = mine.rows.find(entry => entry.id === id);
+        if (row?.prepared) {
+          const at = row.preparedAt ? Date.parse(row.preparedAt) : NaN;
+          setPreparedId(id);
+          if (Number.isFinite(at)) setPreparedAt(at);
+          return;
+        }
+        // The server holds none under this id: a record of one under it is let go. A record
+        // under another id (the Id field was changed since) is that id's, and stays.
+        if (now.current.preparedId === id) {
+          setPreparedDigest(null);
+          setPreparedAt(null);
+          setPreparedId(null);
+          calls.current.onKept(holdsNow(NO_PREPARATION));
+        }
+      });
+    }, 600);
     return () => {
       window.clearTimeout(timer);
       controller.abort();
@@ -230,6 +274,25 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
       current = false;
     };
   }, [scenario]);
+
+  // The digest of the version the server last saved: a link whose preparation is older than it says so.
+  React.useEffect(() => {
+    let current = true;
+    setSavedDigest(null);
+    if (!saved) return undefined;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(saved.text);
+    } catch {
+      return undefined;
+    }
+    void scenarioSourceDigest(parsed).then((value) => {
+      if (current) setSavedDigest(value);
+    }).catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [saved]);
 
   const ownKey = hasSessionProviderKey(readTabKeyOverrides());
   const payer: PreparePayer = ownKey ? 'own' : hosted === true ? 'host' : 'server';
@@ -297,7 +360,7 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
         heldAs.current = at.id;
         setSaved(kept);
         setLetGo(false);
-        calls.current.onKept({ saved: kept, preparedDigest: now.current.preparedDigest ?? undefined, preparedAt: now.current.preparedAt ?? undefined });
+        calls.current.onKept(holdsNow({ saved: kept }));
         sendEvent('studio_save', { result: 'saved' });
         return true;
       }
@@ -342,7 +405,8 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
         if (now.current.preparedDigest === versionDigest) {
           setPreparedDigest(null);
           setPreparedAt(null);
-          calls.current.onKept({ saved: now.current.saved ?? undefined, preparedDigest: undefined });
+          setPreparedId(null);
+          calls.current.onKept(holdsNow(NO_PREPARATION));
         }
         const controller = new AbortController();
         stopper.current = controller;
@@ -379,10 +443,12 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
           return;
         }
         const preparedNow = Date.now();
+        preparations.current += 1;
         heldAs.current = scenarioId;
         setPreparedDigest(versionDigest);
         setPreparedAt(preparedNow);
-        calls.current.onKept({ saved: now.current.saved ?? undefined, preparedDigest: versionDigest, preparedAt: preparedNow });
+        setPreparedId(scenarioId);
+        calls.current.onKept(holdsNow({ preparedDigest: versionDigest, preparedAt: preparedNow, preparedId: scenarioId }));
         result = 'prepared';
         // A scenario changed while it was prepared stays on screen: the Run tab would open the
         // version of the press, and the change in hand would be left behind it.
@@ -408,6 +474,8 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
     // The handlers read `now`, so the callback follows the server's facts alone.
   }, [save, hosted, free, readFacts]);
 
+  const linkAt = preparedId !== null && preparedId === id ? preparedAt ?? 0 : null;
+
   return {
     online,
     cookies,
@@ -416,7 +484,9 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
     saving,
     preparing,
     prepared: digest !== null && digest === preparedDigest,
-    preparedAt: preparedDigest !== null ? preparedAt ?? 0 : null,
+    // The link opens the id a preparation was made under: one known for another id is no link of this one.
+    preparedAt: linkAt,
+    linkStale: linkAt !== null && preparedDigest !== null && savedDigest !== null && savedDigest !== preparedDigest,
     payer,
     free,
     note,

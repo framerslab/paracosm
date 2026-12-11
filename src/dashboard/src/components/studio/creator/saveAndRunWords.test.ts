@@ -1,11 +1,11 @@
 /**
- * The words of Save, Run and Your scenarios in Studio's creator: why a key
- * is off, what Run will do and on whose key, a kept scenario's line, and
- * the two lists of a visitor's scenarios as one.
+ * The words of Save, Run, Copy link and Your scenarios in Studio's creator:
+ * why a key is off, what Run will do and on whose key, what a link opens, a
+ * kept scenario's line, and the two lists of a visitor's scenarios as one.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { offReason, runLine } from './CreatorKeys.js';
+import { LINK_ID_UNWRITABLE, linkOff, offReason, runLine, scenarioLink, staleLinkLine } from './CreatorKeys.js';
 import { freeId, whenWords, type KeptScenario } from './creatorStore.js';
 import { mergeYours, rowWords } from './YourScenarios.js';
 
@@ -66,4 +66,17 @@ test('Your scenarios lists each scenario once, the browser\'s copy first, newest
   assert.equal(rowWords(rows[0], now), 'Ready to run · 2 problems · edited 12 minutes ago');
   assert.equal(rowWords(rows[3], 1_000 + 20_000), 'Draft · edited just now');
   assert.equal(rowWords({ id: 'x', title: 'X', editedAt: 0, ready: false, problems: 1 }), 'Draft · 1 problem');
+});
+
+test('Copy link works once Run has prepared the scenario, for an id short enough to link', () => {
+  assert.equal(scenarioLink('https://paracosm.agentos.sh', 'harbour-evacuation'), 'https://paracosm.agentos.sh/sim/scenario/harbour-evacuation');
+  assert.equal(linkOff('harbour-evacuation', null), 'A link works once Run has prepared this scenario.');
+  assert.equal(linkOff('harbour-evacuation', 0), undefined);
+  assert.equal(linkOff('é'.repeat(186), Date.now()), 'This id is too long to link: 1,116 bytes; 1,024 at most.');
+  // A file's JSON may write half of a character pair (`"\\ud800"`), which no address carries: the key is off, and nothing fails.
+  assert.equal(linkOff('harbour-\ud800', Date.now()), LINK_ID_UNWRITABLE);
+  assert.equal(linkOff('harbour-\ud800', null), LINK_ID_UNWRITABLE);
+  const at = new Date(2026, 11, 10, 16, 10).getTime();
+  assert.equal(staleLinkLine(at), 'The link opens the version Run last prepared, from 4:10 PM. Press Run to bring it up to date.');
+  assert.equal(staleLinkLine(0), 'The link opens the version Run last prepared. Press Run to bring it up to date.');
 });
