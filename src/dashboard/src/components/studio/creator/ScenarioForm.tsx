@@ -130,6 +130,8 @@ export interface ScenarioFormProps {
   onGoTo: (target: { path: JsonPath } | { line: number }) => void;
   /** Below 600 px the first section is open and the rest are shut. */
   phone: boolean;
+  /** A part to put the form on, from a press in the preview: its section opens and its field takes the focus. `n` tells one press from the next. */
+  reach?: { path: JsonPath; n: number } | null;
 }
 
 /** One section: a heading that opens and shuts it, with its count and its problems. */
@@ -163,7 +165,7 @@ function Section({ name, count, problems, open, onToggle, children }: {
 }
 
 /** The scenario's form. */
-export function ScenarioForm({ text, root, check, syntaxLine, onEdit, onTie, caret, onGoTo, phone }: ScenarioFormProps): JSX.Element {
+export function ScenarioForm({ text, root, check, syntaxLine, onEdit, onTie, caret, onGoTo, phone, reach = null }: ScenarioFormProps): JSX.Element {
   const readOnly = syntaxLine !== null;
   // The id follows the title as it is typed until the id is changed by hand.
   const idFollowsTitle = React.useRef<boolean | null>(null);
@@ -283,6 +285,25 @@ export function ScenarioForm({ text, root, check, syntaxLine, onEdit, onTie, car
 
   const others = OTHER_PARTS.map(part => ({ part, path: part.path(root) })).filter((entry): entry is { part: typeof OTHER_PARTS[number]; path: JsonPath } => entry.path !== null);
   const toggle = (name: FormSection) => setOpen(prev => ({ ...prev, [name]: !prev[name] }));
+
+  // A press in the preview: the part's section opens, then its field takes the focus with the rule beside it.
+  React.useEffect(() => {
+    if (!reach) return undefined;
+    const section = sectionOf(reach.path);
+    if (section) setOpen(prev => (prev[section] ? prev : { ...prev, [section]: true }));
+    let second = 0;
+    const first = window.requestAnimationFrame(() => {
+      second = window.requestAnimationFrame(() => {
+        const field = nearestField(reach.path);
+        field?.scrollIntoView({ block: 'center' });
+        field?.querySelector<HTMLElement>('input, textarea, select, button')?.focus({ preventScroll: true });
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(first);
+      window.cancelAnimationFrame(second);
+    };
+  }, [reach]);
   const timeUnit = textOf(valueAt(root, ['labels', 'timeUnitNounPlural'])) || (textOf(valueAt(root, ['labels', 'timeUnitNoun'])) ? `${textOf(valueAt(root, ['labels', 'timeUnitNoun']))}s` : '');
 
   // The caret's line, said at the form's head while the JSON holds the focus.

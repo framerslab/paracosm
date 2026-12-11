@@ -227,6 +227,8 @@ const namedEvents = [
   ['studio_save', { result: 'saved' }],
   ['studio_run', { result: 'prepared', key: 'host' }],
   ['studio_run_started', { key: 'server' }],
+  ['studio_download', { result: 'downloaded' }],
+  ['studio_copy_link', { result: 'refused' }],
 ] as const;
 const pairEvent = { n: 'qs_pair_switch', u: '/sim', p: { to: '2' } };
 
