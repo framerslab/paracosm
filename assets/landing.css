@@ -2887,12 +2887,15 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
 .sp-clip-row { --sp-clip-key: 120px; --sp-clip-gap: 16px; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; column-gap: var(--sp-clip-gap); margin-top: 12px; }
 @media (max-width: 359.98px) { .sp-clip-row { --sp-clip-gap: 8px; } }
 /* The key wears .lp-star, whose grid-area names the first screen's grid; here it takes the row's first column. */
-.sp-clip-row .sp-clip-play { grid-area: auto; box-sizing: border-box; min-height: 44px; width: var(--sp-clip-key); padding: 0 8px; }
+.sp-clip-row .sp-clip-play { grid-area: auto; box-sizing: border-box; min-height: 48px; width: var(--sp-clip-key); padding: 0 8px; }
 .sp-clip-row .sp-clip-play[hidden] { display: none; }
 .sp-clip-play[hidden] + .sp-clip-lines { grid-column: 1 / -1; }
 .sp-clip-lines { min-width: 0; }
-.lp-sec .sp-clip-lines > summary { display: list-item; list-style: disclosure-closed inside; padding: 12px 0; font: 600 var(--lp-small)/24px var(--sans); color: var(--lp-ink); cursor: pointer; }
-.lp-sec .sp-clip-lines[open] > summary { list-style-type: disclosure-open; }
+/* The fold's title row is as tall as Play the clip (48 px) and centres its words, so the key and the title stay on one line of sight when the title wraps to two lines at 320 px. */
+.lp-sec .sp-clip-lines > summary { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 2px 0; box-sizing: border-box; list-style: none; font: 600 var(--lp-small)/22px var(--sans); color: var(--lp-ink); cursor: pointer; touch-action: manipulation; }
+.lp-sec .sp-clip-lines > summary::-webkit-details-marker { display: none; }
+.lp-sec .sp-clip-lines > summary::before { content: ''; flex: 0 0 auto; width: 7px; height: 7px; margin-inline: 3px 2px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); }
+.lp-sec .sp-clip-lines[open] > summary::before { transform: rotate(45deg); }
 .lp-sec .sp-clip-list { margin: 0; padding-inline-start: 1.5em; font: 400 var(--lp-small)/1.5 var(--sans); color: var(--lp-ink); }
 .sp-clip-play:not([hidden]) + .sp-clip-lines .sp-clip-list { margin-inline-start: calc(-1 * (var(--sp-clip-key) + var(--sp-clip-gap))); width: calc(100% + var(--sp-clip-key) + var(--sp-clip-gap)); box-sizing: border-box; }
 
