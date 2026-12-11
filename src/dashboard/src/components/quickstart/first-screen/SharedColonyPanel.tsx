@@ -18,10 +18,15 @@
  * no key people keeps the frame and says the colony is drawn when the run
  * starts; no canvas mounts.
  *
+ * Studio's preview draws the same panel for the scenario in its creator:
+ * given a scenario, the panel draws that one in place of the one Run has
+ * chosen.
+ *
  * @module paracosm/dashboard/quickstart/first-screen/SharedColonyPanel
  */
 import { useMemo, type CSSProperties } from 'react';
 import { useScenarioContext, useScenarioReady } from '../../../App';
+import type { ScenarioClientPayload } from '../../../hooks/useScenario';
 import { LivingSwarmGrid } from '../../viz/grid/LivingSwarmGrid';
 import { effectivePeople, payer, readLaunchSettings, safeLocalStorage } from './effectiveLaunch';
 import { keyPeopleOf, keyPeopleSnapshot } from './startingColony';
@@ -80,14 +85,23 @@ function ColonyKey() {
   );
 }
 
+/** The parts of a scenario the panel reads. */
+export type ColonyScenario = Pick<ScenarioClientPayload, 'id' | 'setup' | 'departments' | 'presets'>;
+
+/** How many leaders the run takes, and the scenario to draw when it is not the one Run has chosen. */
 export interface SharedColonyPanelProps {
   /** How many leaders the run takes: a pair says "Both colonies", 3 to 300 say how many. */
   size?: number;
+  /** A scenario to draw in place of Run's chosen one: Studio's scenario in hand. */
+  scenario?: ColonyScenario;
 }
 
-export function SharedColonyPanel({ size = 2 }: SharedColonyPanelProps) {
-  const scenario = useScenarioContext();
-  const ready = useScenarioReady();
+/** The colony every leader starts with, drawn once at turn 0. */
+export function SharedColonyPanel({ size = 2, scenario: given }: SharedColonyPanelProps) {
+  const chosen = useScenarioContext();
+  const chosenReady = useScenarioReady();
+  const scenario: ColonyScenario = given ?? chosen;
+  const ready = given !== undefined || chosenReady;
   const facts = useServerFacts();
 
   // Read on each render: the Settings tab may have saved a key since.

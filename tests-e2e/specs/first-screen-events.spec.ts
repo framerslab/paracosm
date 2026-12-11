@@ -657,7 +657,7 @@ const NAMED_EVENTS: readonly FirstScreenEventName[] = [
   'qs_view', 'qs_start', 'run_started', 'run_failed', 'qs_how_open',
   'qs_no_run_left_view', 'qs_no_run_left_action', 'qs_pair_switch', 'qs_prompt_open', 'tab_change',
   'mk_tab', 'mk_start', 'github_open', 'studio_arrive', 'studio_file_open', 'studio_create', 'studio_view',
-  'studio_save', 'studio_run', 'studio_run_started',
+  'studio_save', 'studio_run', 'studio_run_started', 'studio_download', 'studio_copy_link',
 ];
 /** WCAG 1.4.12's text spacing, as the W3C's bookmarklet sets it, on the Privacy page's text. */
 const PRIVACY_TEXT_SPACING = [

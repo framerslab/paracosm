@@ -1,0 +1,18 @@
+// The Run tab's line for a scenario link a browser that keeps no cookie opened.
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  background: var(--bg-card);
+  color: var(--text-1);
+  font: 400 var(--font-read-body) / 1.5 var(--sans);
+}
+
+.glyph {
+  flex: none;
+  margin-block-start: 3px;
+}

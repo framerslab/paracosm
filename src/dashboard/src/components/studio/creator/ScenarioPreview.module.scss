@@ -1,0 +1,249 @@
+// The creator's preview. Every colour, size and face is one of the
+// product's own tokens (theme/tokens.css), as Run's first screen draws them.
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-inline-size: 0;
+  padding: 16px;
+  border: 1px solid var(--edge-control);
+  border-radius: 8px;
+  background: var(--bg-card);
+  color: var(--text-1);
+}
+
+.heading {
+  margin: 0;
+  font: 600 var(--font-read-body) / 1.4 var(--sans);
+}
+
+// Below 1,440 px the heading is the key that folds the band to its first line.
+.fold {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  inline-size: 100%;
+  min-block-size: 48px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
+.chevron {
+  font-size: 20px;
+}
+
+.stale {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font: 400 var(--font-read) / 1.4 var(--sans);
+
+  &:empty {
+    display: none;
+  }
+}
+
+.glyph {
+  flex: none;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-inline-size: 0;
+}
+
+.firstLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  min-inline-size: 0;
+
+  .title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.words,
+.facts,
+.run {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-inline-size: 0;
+}
+
+// A part of the preview is a key to its field: plain words until a pointer or the focus is on it.
+%part {
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
+.title {
+  @extend %part;
+  max-inline-size: 100%;
+  font: 600 24px / 1.3 var(--sans);
+  overflow-wrap: break-word;
+
+  &[data-empty] {
+    color: var(--creator-quiet, var(--text-2));
+  }
+}
+
+.brief {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.briefText {
+  @extend %part;
+}
+
+// The brief, cut at two lines as Run cuts it.
+.briefWords {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font: 400 var(--font-read-body) / 1.55 var(--sans);
+  overflow-wrap: break-word;
+
+  &[data-whole] {
+    display: block;
+    -webkit-line-clamp: unset;
+  }
+}
+
+.readWhole {
+  @extend %part;
+  align-self: flex-start;
+  min-block-size: 44px;
+  color: var(--amber);
+  font: 600 var(--font-read) / 1.4 var(--sans);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 4px;
+  margin: 0;
+  color: var(--creator-quiet, var(--text-2));
+  font: 400 var(--font-read) / 1.4 var(--sans);
+}
+
+.figure {
+  @extend %part;
+  min-block-size: 44px;
+}
+
+.dot {
+  padding-inline: 2px;
+}
+
+.demo {
+  margin: 0;
+  font: 400 var(--font-read) / 1.5 var(--sans);
+}
+
+.people {
+  display: flex;
+  flex-direction: column;
+  max-block-size: 12rem;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  list-style: none;
+  scrollbar-width: thin;
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
+.person {
+  min-block-size: 44px;
+  display: flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font: 400 var(--font-read) / 1.4 var(--sans);
+  cursor: pointer;
+
+  &[aria-selected='true'] {
+    box-shadow: inset 3px 0 0 var(--amber);
+  }
+
+  &:hover {
+    background: var(--bg-input);
+  }
+}
+
+.personName {
+  font-weight: 600;
+}
+
+.personDepartment {
+  color: var(--creator-quiet, var(--text-2));
+}
+
+.track {
+  min-inline-size: 0;
+}
+
+// A band over the panes from 600 px: at most 168 px tall on a desktop, the words at the left, the run at the right.
+@media (min-width: 1100px) and (max-width: 1439.98px) {
+  .preview[data-place='band'] .body {
+    display: grid;
+    grid-template-columns: minmax(0, 560px) minmax(0, 1fr) minmax(276px, 1fr);
+    gap: 16px;
+    max-block-size: 168px;
+    overflow-y: auto;
+  }
+}
+
+// From 1,440 px a column of 300 px beside the panes, scrolling inside itself.
+.preview[data-place='column'] {
+  overflow-y: auto;
+  scrollbar-width: thin;
+}

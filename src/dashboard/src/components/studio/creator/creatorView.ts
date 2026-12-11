@@ -1,6 +1,6 @@
 /**
  * The scenario creator's views: the form and the JSON side by side, the
- * form alone or the JSON alone. The choice is kept in this browser a width
+ * form alone or the JSON alone, and below 600 px the preview alone. The choice is kept in this browser a width
  * class and written in the address as `view=`, left out for the width's
  * own view at rest.
  *
@@ -8,14 +8,14 @@
  */
 
 /** A view of the creator. */
-export type CreatorView = 'form' | 'both' | 'json';
+export type CreatorView = 'form' | 'both' | 'json' | 'preview';
 
 /** A class of widths that has its own views: below 600 px, 600 to 1,099 px, and from 1,100 px. */
 export type WidthClass = 'phone' | 'mid' | 'wide';
 
 /** The views each width class has, in the switch's order. */
 export const CREATOR_VIEWS: Readonly<Record<WidthClass, readonly CreatorView[]>> = {
-  phone: ['form', 'json'],
+  phone: ['form', 'json', 'preview'],
   mid: ['form', 'json'],
   wide: ['form', 'both', 'json'],
 };
@@ -26,7 +26,7 @@ export const REST_VIEW: Readonly<Record<WidthClass, CreatorView>> = { phone: 'fo
 /** The address parameter that names the view. */
 export const VIEW_PARAM = 'view';
 
-const ALL_VIEWS: readonly string[] = ['form', 'both', 'json'];
+const ALL_VIEWS: readonly string[] = ['form', 'both', 'json', 'preview'];
 
 function isView(value: string | null | undefined): value is CreatorView {
   return !!value && ALL_VIEWS.includes(value);

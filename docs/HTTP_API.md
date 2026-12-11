@@ -524,6 +524,8 @@ The body holds exactly `n`, `u` and `p`. `n` names an event in the table. `u` is
 | `studio_save` | Save takes a press in the scenario creator | `result`: `saved`, `refused_size`, `refused_limit`, `offline`, `failed` | No |
 | `studio_run` | Run takes a press in the scenario creator | `result`: `opened`, `prepared`, `refused_limit`, `failed`. `key`: `host`, `own`, `server` | No |
 | `studio_run_started` | The Run tab accepts a run of the scenario Studio handed to it | `key`: `host`, `own`, `server` | No |
+| `studio_download` | Download takes a press in the scenario creator | `result`: `downloaded`, `failed` | No |
+| `studio_copy_link` | Copy link takes a press in the scenario creator | `result`: `copied`, `refused` | No |
 
 The prompt event records one open. `left` is the first written card and `right` the second, including on the narrow switch. Closing, retrying and moving between parts send no additional event.
 
