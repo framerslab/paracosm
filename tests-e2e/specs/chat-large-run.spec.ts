@@ -421,10 +421,17 @@ test.describe('Chat at the largest runs @chat', () => {
             await expect(list).toBeFocused();
             expect(await list.getAttribute('aria-activedescendant')).toBeNull();
             await expect(list.locator('[aria-selected="true"]')).toHaveCount(0);
-            const ring = await list.evaluate(node => {
+            const readRing = () => list.evaluate(node => {
               const style = getComputedStyle(node);
               return { shown: node.matches(':focus-visible'), line: style.outlineStyle, width: parseFloat(style.outlineWidth), offset: parseFloat(style.outlineOffset) };
             });
+            // Under reduced motion every property still moves, over 0.01 ms: the ring's width and offset are read
+            // once that move has ended, not in the frame focus arrived (where they still read 3 px and 0).
+            await expect.poll(async () => {
+              const settled = await readRing();
+              return settled.width > 0 && settled.offset <= -settled.width;
+            }).toBe(true);
+            const ring = await readRing();
             expect(ring.shown).toBe(true);
             expect(ring.line).toBe('solid');
             expect(ring.width).toBeGreaterThan(0);
