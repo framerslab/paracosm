@@ -73,7 +73,7 @@ const chooseErik = (page: Page) => chatOf(page).getByRole('option', { name: /^Er
 async function ask(page: Page, question: string) {
   await fieldOf(page).fill(question);
   await fieldOf(page).press('Enter');
-  await expect(chatOf(page).getByRole('log').getByText(new RegExp(`You asked: ${question.replace(/[?.]/g, '\\$&')}$`))).toBeVisible();
+  await expect(chatOf(page).getByRole('log').getByText(new RegExp(`You asked: ${question.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}$`))).toBeVisible();
 }
 
 for (const look of ['dark', 'light'] as const) {

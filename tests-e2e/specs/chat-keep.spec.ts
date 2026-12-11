@@ -64,7 +64,7 @@ const key = (page: Page, name: string | RegExp) => chatOf(page).getByRole('butto
 async function ask(page: Page, question: string, firstName = 'Erik') {
   await fieldOf(page, firstName).fill(question);
   await fieldOf(page, firstName).press('Enter');
-  await expect(chatOf(page).getByRole('log').getByText(new RegExp(`You asked: ${question.replace(/[?.]/g, '\\$&')}$`))).toBeVisible();
+  await expect(chatOf(page).getByRole('log').getByText(new RegExp(`You asked: ${question.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}$`))).toBeVisible();
 }
 
 for (const look of ['dark', 'light'] as const) {
