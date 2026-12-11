@@ -1476,13 +1476,23 @@ test.describe('compare two runs', () => {
   });
 
   test('feature 10: a leader opened from the leaders compared holds Export until that leader\'s file has come', async ({ page }) => {
+    // This fixture keeps no file for the run's leaders: each leader's read is
+    // answered with a file of its own, until the reads are held.
+    let holding = false;
+    await page.route(url => /^\/api\/v1\/runs\/fixture-run-3-leader-\d+$/.test(url.pathname), async route => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      if (holding) return;
+      const runId = decodeURIComponent(new URL(route.request().url()).pathname.split('/').pop()!);
+      const body = await (await route.fetch()).json() as Record<string, unknown>;
+      await route.fulfill({ status: 200, json: { ...body, artifact: { metadata: { runId, scenario: { id: 'lunar-outpost', name: 'Lunar Outpost' }, mode: 'turn-loop' } }, verdict: null } });
+    });
     await open(page, RUNS, WIDE, 'dark');
     await rows(page).filter({ hasText: '12 leaders' }).click();
     const exportKey = runPanel(page).getByRole('button', { name: 'Export', exact: true });
     await expect(exportKey).toBeEnabled();
-    await runPanel(page).getByRole('button', { name: 'Compare', exact: true }).click();
     // Every leader's file asked from here waits.
-    await page.route(url => url.pathname.startsWith('/api/v1/runs/fixture-run-3-leader-'), () => undefined);
+    holding = true;
+    await runPanel(page).getByRole('button', { name: 'Compare', exact: true }).click();
     const opens = runPanel(page).getByRole('button', { name: /^Open .* details$/ });
     await expect(opens.nth(1)).toBeVisible();
     // Two leaders opened, one of them another than the leader shown.
