@@ -2873,6 +2873,32 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
 .sp-call .lp-code-body { box-sizing: border-box; white-space: pre; overflow-wrap: normal; overflow: auto; max-height: 480px; }
 .sp-call .lp-code:not(:hover):not(:focus-within) .lp-code-copy:not(.lp-copied) { opacity: 1; pointer-events: auto; }
 
+/* The clip of the worked example under the keys (feature 3, direction d1):
+   the column's width at 16 to 9 in the edge tone's frame, nothing drawn over
+   the poster, the caption in the quiet tone, then Play the clip and What the
+   clip shows on one row. Play the clip is 44 px tall and 120 px wide; the
+   fold's title row is 48 px tall, and its lines open in place under the row
+   at the row's width. Under 360 px the gap between the two is 8 px, so the
+   fold's title stays one line at 320 px. */
+.lp-sec .sp-clip { margin: 24px 0 0; min-width: 0; }
+.sp-clip-frame { aspect-ratio: 16 / 9; border: 1px solid var(--lp-edge); border-radius: 6px; overflow: hidden; background: var(--lp-panel); }
+.sp-clip-frame :is(video, img) { display: block; width: 100%; height: 100%; object-fit: contain; }
+.lp-sec .sp-clip-caption, .lp-sec .sp-clip-error { margin-top: 8px; max-width: 72ch; font: 400 var(--lp-small)/1.4 var(--sans); color: var(--lp-quiet); }
+.sp-clip-row { --sp-clip-key: 120px; --sp-clip-gap: 16px; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; column-gap: var(--sp-clip-gap); margin-top: 12px; }
+@media (max-width: 359.98px) { .sp-clip-row { --sp-clip-gap: 8px; } }
+/* The key wears .lp-star, whose grid-area names the first screen's grid; here it takes the row's first column. */
+.sp-clip-row .sp-clip-play { grid-area: auto; box-sizing: border-box; min-height: 48px; width: var(--sp-clip-key); padding: 4px 8px; white-space: normal; overflow-wrap: anywhere; line-height: 1.2; text-align: center; }
+.sp-clip-row .sp-clip-play[hidden] { display: none; }
+.sp-clip-play[hidden] + .sp-clip-lines { grid-column: 1 / -1; }
+.sp-clip-lines { min-width: 0; }
+/* The fold's title row is as tall as Play the clip (48 px) and centres its words, so the key and the title stay on one line of sight when the title wraps to two lines at 320 px. */
+.lp-sec .sp-clip-lines > summary { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 2px 0; box-sizing: border-box; list-style: none; font: 600 var(--lp-small)/22px var(--sans); color: var(--lp-ink); cursor: pointer; touch-action: manipulation; }
+.lp-sec .sp-clip-lines > summary::-webkit-details-marker { display: none; }
+.lp-sec .sp-clip-lines > summary::before { content: ''; flex: 0 0 auto; width: 7px; height: 7px; margin-inline: 3px 2px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); }
+.lp-sec .sp-clip-lines[open] > summary::before { transform: rotate(45deg); }
+.lp-sec .sp-clip-list { margin: 0; padding-inline-start: 1.5em; font: 400 var(--lp-small)/1.5 var(--sans); color: var(--lp-ink); }
+.sp-clip-play:not([hidden]) + .sp-clip-lines .sp-clip-list { margin-inline-start: calc(-1 * (var(--sp-clip-key) + var(--sp-clip-gap))); width: calc(100% + var(--sp-clip-key) + var(--sp-clip-gap)); box-sizing: border-box; }
+
 /* One run, two arms: the worked example's figure. Its cells are the panel
    ground with the edge tone, values in the monospace, the other arm's value
    under each in the quiet tone. From 1,100 px the shared start stands once

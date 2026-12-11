@@ -10,7 +10,7 @@
 /**
  * Every link of master's sections below the first screen, Privacy and Terms aside (their text is unchanged), read from src/dashboard/landing.html at d734f064.
  * The five written what-ifs (/sim?tab=quickstart&prompt=...) left the page on 1 Dec 2026: Bring your own what-if is a field and a key that open the same address with the visitor's own text.
- * Five links left the page when Privacy and Terms became pages of their own and the foot became the one short foot of every page: the Privacy text's links to Plausible's data policy and Clarity's terms, the team's plain mailto address, the blog and Wilds.ai. MOVED_LINKS and BLOG_IN_MORE below say where each is served now; the foot no longer links Wilds.ai, and its Discord key still opens wilds.ai/discord.
+ * Five links left the page when Privacy and Terms became pages of their own and the foot became the one short foot of every page: the Privacy text's links to Plausible's data policy and Clarity's terms, the team's plain mailto address, the blog and Wilds.ai. MOVED_LINKS below says where each is served now, and the AgentOS blog gave way to the site's own blog (BLOG_IN_HEADER); the foot no longer links Wilds.ai, and its Discord key still opens wilds.ai/discord.
  */
 export const MASTER_LINKS: readonly string[] = [
   "/docs",
@@ -81,8 +81,8 @@ export const MOVED_LINKS: ReadonlyArray<{ href: string; on: string }> = [
   { href: 'mailto:team@frame.dev', on: '/privacy' },
   { href: 'mailto:team@frame.dev', on: '/contact' },
 ];
-/** The blog's address, which the header's More menu links on every page. */
-export const BLOG_IN_MORE = 'https://agentos.sh/blog';
+/** The site's own blog, which the header's Blog key (in the row, or in More's menu where the row folds it) and the foot link on every page. */
+export const BLOG_IN_HEADER = '/blog';
 
 
 /** Every code sample of those sections, by its element id on master, as its text reads. */

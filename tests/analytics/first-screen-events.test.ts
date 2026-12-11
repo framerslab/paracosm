@@ -84,3 +84,25 @@ test('the digital twin API page sends the landing page\'s demo-open and copy as 
   assert.equal(countedPageOf('lp_demo_open'), '/');
   assert.equal(countedPageOf('qs_view', '/digital-twin'), '/sim');
 });
+
+test("Chat's five events take their fixed values alone, are counted and measured, and are never named to a recording", () => {
+  const accepted: Array<[string, Record<string, string>]> = [
+    ['chat_open', { from: 'address' }],
+    ['chat_person_choose', { from: 'reports' }],
+    ['chat_message_send', { how: 'question', turn: 'first' }],
+    ['chat_answer', { result: 'limit_visitor' }],
+    ['chat_source_follow', { where: 'spine' }],
+  ];
+  for (const [name, fields] of accepted) {
+    assert.deepEqual(checkedFirstScreenEvent(name, fields), { name, fields, record: false, count: true, measure: true }, name);
+    assert.equal(countedPageOf(name as Parameters<typeof countedPageOf>[0]), '/sim');
+  }
+  // A value off its list, a person's name or id, a typed word, a missing or an extra field: none is taken.
+  assert.equal(checkedFirstScreenEvent('chat_person_choose', { from: 'Erik Lindqvist' }), null);
+  assert.equal(checkedFirstScreenEvent('chat_person_choose', { from: 'list', agent: 'col-erik-lindqvist' }), null);
+  assert.equal(checkedFirstScreenEvent('chat_message_send', { how: 'typed' }), null);
+  assert.equal(checkedFirstScreenEvent('chat_message_send', { how: 'typed', turn: 'first', message: 'What happened?' }), null);
+  assert.equal(checkedFirstScreenEvent('chat_answer', { result: 'ok' }), null);
+  assert.equal(checkedFirstScreenEvent('chat_source_follow', { where: 'turn 2' }), null);
+  assert.equal(checkedFirstScreenEvent('chat_open', {}), null);
+});

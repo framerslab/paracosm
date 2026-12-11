@@ -156,14 +156,14 @@ test.describe('the one header', () => {
             .map(key => (key.querySelector('.sh-label')?.textContent ?? '').trim()));
           const wide = width >= 1440;
           expect(rowLabels).toEqual(wide
-            ? ['Run', 'Watch', 'Studio', 'Visualization', 'Library', 'Docs', 'About', 'More']
+            ? ['Run', 'Watch', 'Studio', 'Visualization', 'Library', 'Docs', 'About', 'Blog', 'More']
             : ['Run', 'Watch', 'Studio', 'More']);
           await bar.locator('.sh-more').click();
           const menu = bar.getByRole('menu', { name: 'Sections' });
           await expect(menu).toBeVisible();
           const names = (await menu.locator('.sh-item-name').allTextContents()).map(name => name.trim());
-          // On a phone the keys the row does not show lead the menu, Docs and About last of them.
-          if (!wide) expect(names.slice(0, 4)).toEqual(['Visualization', 'Library', 'Docs', 'About']);
+          // On a phone the keys the row does not show lead the menu, Docs, About and Blog last of them.
+          if (!wide) expect(names.slice(0, 5)).toEqual(['Visualization', 'Library', 'Docs', 'About', 'Blog']);
           await expect(menu.getByRole('group', { name: 'Paracosm', exact: true }).locator('.sh-item-name'))
             .toHaveText(['How it works', 'Features', 'Digital twin API', 'FAQ', 'Contact']);
           expect(errors).toEqual([]);

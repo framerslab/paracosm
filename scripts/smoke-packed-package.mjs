@@ -64,6 +64,8 @@ const REQUIRED_FILES = [
   'assets/landing-replay.js',
   'assets/landing-sections.js',
   'assets/digital-twin-page.js',
+  // The recorded worked example the digital twin page draws as its figure of two arms.
+  'assets/digital-twin-recording.json',
   'assets/site-header.js',
   'assets/site-header.css',
   'dist/dashboard/dist/landing-replay.json',
@@ -80,6 +82,9 @@ const REQUIRED_FILES = [
   'assets/demo/calm-2026-12-03.vtt',
   'assets/demo/e2e-2026-12-03-chapters.vtt',
   'assets/demo/calm-2026-12-03-chapters.vtt',
+  // The digital twin API page's clip: its poster and captions track (the clip's address goes to the hosted copy).
+  'assets/demo/digital-twin-first-week-poster.jpg',
+  'assets/demo/digital-twin-first-week.vtt',
   // The home page's scenario rows: each Run key picks one of these.
   'scenarios/atlas-lab.json',
   'scenarios/corporate-quarterly.json',
@@ -102,6 +107,8 @@ const PAGES = [
   ['/brand/landing-sections.js', 'application/javascript', 'lp-example-list'],
   // The digital twin API page, its run key, and the script that adds its Copy keys and counts its presses.
   ['/digital-twin', 'text/html', 'data-lp-demo="twin_page"'],
+  // An installed copy draws the recorded run, never the figure's empty state.
+  ['/digital-twin', 'text/html', '<figure class="sp-figure" aria-label='],
   ['/brand/digital-twin-page.js', 'application/javascript', 'twin'],
   ['/landing-replay.json', 'application/json', '"leaders"'],
   // Chat's example run: the record the page reads when it opens with no run.
@@ -131,9 +138,13 @@ const PAGES = [
  */
 const ANALYTICS_HOSTS = ['analytics.manic.agency', 'googletagmanager.com', 'clarity.ms', '/brand/consent/'];
 
-/** [path, Location of the redirect] for media and docs served outside the package. */
+/** [path, Location of the redirect] for media, docs and the blog, served outside the package. */
 const REDIRECTS = [
   ['/docs', 'https://docs.agentos.sh/paracosm'],
+  ['/blog', 'https://paracosm.agentos.sh/blog'],
+  ['/blog/digital-twin-playtesting', 'https://paracosm.agentos.sh/blog/digital-twin-playtesting'],
+  ['/blog/digital-twin-playtesting/', 'https://paracosm.agentos.sh/blog/digital-twin-playtesting'],
+  ['/blog?page=2', 'https://paracosm.agentos.sh/blog?page=2'],
   ['/docs/modules.html', 'https://docs.agentos.sh/paracosm'],
   ['/demo/e2e-2026-12-03.mp4', 'https://paracosm.agentos.sh/demo/e2e-2026-12-03.mp4'],
   ['/demo/calm-2026-12-03.mp4', 'https://paracosm.agentos.sh/demo/calm-2026-12-03.mp4'],

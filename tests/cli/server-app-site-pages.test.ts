@@ -217,8 +217,8 @@ for (const { path, page: name, title, h1 } of PAGES) {
     const header = between(html, '<header class="sh-bar"', '</header>');
     const row = between(header, '<div class="sh-keys"', '</div>');
     const labels = [...row.matchAll(/<span class="sh-label"[^>]*>([^<]*)<\/span>/g)].map((m) => m[1]);
-    // The row's seven keys, then More, which reads More on every page.
-    assert.deepEqual(labels, ['Run', 'Watch', 'Studio', 'Visualization', 'Library', 'Docs', 'About', 'More']);
+    // The row's eight keys, then More, which reads More on every page.
+    assert.deepEqual(labels, ['Run', 'Watch', 'Studio', 'Visualization', 'Library', 'Docs', 'About', 'Blog', 'More']);
     assert.doesNotMatch(row, /<button type="button" class="sh-key sh-more"[^>]* aria-label=/);
     // The open page is marked once: About by its key in the row, FAQ and
     // Contact, which the row has no key for, by More. Privacy and Terms are
@@ -271,6 +271,7 @@ test('the foot is one short list of links, the same on the landing page and the 
     'Digital twin API /digital-twin',
     'GitHub https://github.com/framerslab/paracosm',
     'npm https://www.npmjs.com/package/paracosm',
+    'Blog /blog',
     'About /about',
     'FAQ /faq',
     'Contact /contact',

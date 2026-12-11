@@ -37,7 +37,7 @@
   &nbsp;·&nbsp;
   <a href="https://paracosm.agentos.sh/demo/calm-2026-12-03-hero.mp4">▶ 22-second hero loop</a>
   &nbsp;·&nbsp;
-  <a href="https://paracosm.agentos.sh/demo/digital-twin-maria-2-hero.mp4">▶ Digital twin</a>
+  <a href="https://paracosm.agentos.sh/demo/digital-twin-first-week.mp4">▶ Digital twin</a>
 </p>
 
 ---
@@ -53,6 +53,8 @@ Paracosm compiles a JSON scenario draft (or a prompt, or an extracted document) 
 ## Digital twins: subjects and interventions
 
 For simulations that revolve around a single subject under an intervention, paracosm exposes a `DigitalTwin` subpath plus `SubjectConfig` and `InterventionConfig` as first-class input primitives. The subject can be a persona: a person with a HEXACO personality, a profile and conditions, with a product change as the intervention.
+
+For game playtests with player personas, the method, its known biases and one study's results are in [Digital twin playtesting](https://paracosm.agentos.sh/blog/digital-twin-playtesting) on the Paracosm blog.
 
 ```typescript
 import { DigitalTwin } from 'paracosm/digital-twin';
@@ -89,7 +91,7 @@ const baseline = await twin.simulate({ subject, actor, maxTurns: 4, seed: 11 });
 
 `DigitalTwin` is an alias of `WorldModel`. The subpath names the use case in the import path. The run's departments read the subject and the intervention in their system text, the actor in each decision request (its session keeps the block once, and a later decision prompt names them in one line) and the Event Director in each prompt it is sent; the run's start (the actor's system text, its opening message and the promotions) reads neither, so both arms start alike. `RunArtifact.subject` and `RunArtifact.intervention` record them, and `scenarioExtensions.paracosmInternal.twinContext` holds the block the models were sent. A fork applies only the subject and intervention its own call passes.
 
-Over HTTP, `POST /api/quickstart/simulate-intervention` on a `paracosm dashboard` server runs the twin with its intervention and returns the run's `RunArtifact` ([HTTP API](docs/HTTP_API.md#post-apiquickstartsimulate-intervention)). The example's request names `"scenarioId": "product-first-week"`, the bundled scenario of one person's first week with a tool ([`scenarios/product-first-week.json`](scenarios/product-first-week.json)), so its measures are setup, minutes to a first result, sessions and the return the next day. Run the control arm, the same subject, actor and seed with no intervention, with `twin.simulate()` as above. [Watch a twin run](https://paracosm.agentos.sh/demo/digital-twin-maria-2-hero.mp4). The [digital twin API page](https://paracosm.agentos.sh/digital-twin) shows the request, the response and how to run the control arm.
+Over HTTP, `POST /api/quickstart/simulate-intervention` on a `paracosm dashboard` server runs the twin with its intervention and returns the run's `RunArtifact` ([HTTP API](docs/HTTP_API.md#post-apiquickstartsimulate-intervention)). The example's request names `"scenarioId": "product-first-week"`, the bundled scenario of one person's first week with a tool ([`scenarios/product-first-week.json`](scenarios/product-first-week.json)), so its measures are setup, minutes to a first result, sessions and the return the next day. Run the control arm, the same subject, actor and seed with no intervention, with `twin.simulate()` as above. [Watch a twin run](https://paracosm.agentos.sh/demo/digital-twin-first-week.mp4). The [digital twin API page](https://paracosm.agentos.sh/digital-twin) shows the request, the response and how to run the control arm.
 
 ---
 

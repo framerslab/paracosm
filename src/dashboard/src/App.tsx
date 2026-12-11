@@ -64,6 +64,8 @@ import { useOnline } from './components/quickstart/first-screen/useOnline';
 import { useMediaQuery } from './components/viz/grid/useMediaQuery';
 import type { RunArtifact } from '../../engine/schema/index.js';
 import { ChatPanel } from './components/chat/ChatPanel';
+import { ChatLinksContext, type ChatLinks } from './components/chat/TalkWithLink';
+import { noteLinkOrigin } from './components/chat/chatEvents';
 import type { SettingsPanelProps } from './components/settings/SettingsPanel';
 import type { StudioTabProps } from './components/studio/StudioTab';
 // The About tab has no panel here: setActiveTab sends it to the landing page at /
@@ -75,6 +77,7 @@ import { HowItWorksCard } from './components/quickstart/first-screen/HowItWorksC
 import { RunTurnsProvider } from './components/quickstart/first-screen/runTurns';
 import {
   createDashboardTabHref,
+  createChatPlaceHref,
   createRunSectionHref,
   createSettingsKeyHref,
   createToolLogHref,
@@ -420,6 +423,19 @@ function AppContent() {
     setActiveTabState(tab);
     const href = createDashboardTabHref(window.location.href, tab);
     window.history.replaceState(window.history.state, '', tab === 'quickstart' && runSectionRef.current === 'twin' ? createRunSectionHref(href, 'twin') : href);
+  }, []);
+  // The back and forward keys can reach an entry another tab wrote (Chat
+  // keeps one an opened person): the tab follows the address, which is left
+  // as it is for that tab to read. Only the browser's own steps count; the
+  // page's own nudges after it rewrote the replay leave the tab as it is.
+  useEffect(() => {
+    const onHistory = (event: PopStateEvent) => {
+      if (!event.isTrusted) return;
+      const { tab } = getDashboardTabAndSubFromHref(window.location.href);
+      if (tab !== 'about') setActiveTabState(tab);
+    };
+    window.addEventListener('popstate', onHistory);
+    return () => window.removeEventListener('popstate', onHistory);
   }, []);
   const openReportTurn = useCallback((href: string) => {
     setActiveTabState('reports');
@@ -940,10 +956,44 @@ function AppContent() {
   // ChatPanel can read it on mount or on hashchange, then switches
   // tabs. Hash survives the tab switch so preselection works even
   // though ChatPanel re-renders when the chat tab becomes active.
-  const navigateToChat = useCallback((colonistName: string) => {
+  // A person's name on Watch, in Reports and on Visualization's person card
+  // opens Chat with that person chosen. The address names the colony and the
+  // person, as choosing them in Chat does; Chat reads it as it becomes the
+  // open tab. A saved run keeps the name it was opened by, and the visitor's
+  // own live run is named `live`.
+  const chatRunName = replaySessionId ? null : sse.runKey ? 'live' : null;
+  // A run loaded from a file or restored from this browser's history has no
+  // address of its own, and the address may still name the replay it
+  // replaced: its names open Chat in the page, and are no links to open
+  // elsewhere, where another run would answer to the same id.
+  const chatRunDetached = replayOnScreen === null && (replaySessionId !== null || !sse.runKey);
+  const chatLinks = useMemo<ChatLinks>(() => {
+    const placeOf = (agentId: string, colony: number) => createChatPlaceHref(window.location.href, { run: chatRunName, colony, agent: agentId });
+    return {
+      hrefFor: (agentId, colony) => (chatRunDetached ? null : placeOf(agentId, colony)),
+      open: (agentId, colony) => {
+        window.history.replaceState(window.history.state, '', placeOf(agentId, colony));
+        setActiveTab('chat');
+      },
+      leaderOf: colony => {
+        const id = gameState.actorIds[colony];
+        return id === undefined ? undefined : gameState.actors[id]?.leader?.name || id;
+      },
+      settlement: scenario.labels.settlementNoun || 'colony',
+    };
+  }, [chatRunName, chatRunDetached, gameState.actorIds, gameState.actors, scenario.labels.settlementNoun, setActiveTab]);
+
+  // Visualization's person card: by the person's id and colony where the
+  // card knows them, else by name, the link older runs carry.
+  const navigateToChat = useCallback((colonistName: string, agentId?: string, colony?: number) => {
+    noteLinkOrigin('viz');
+    if (agentId && colony !== undefined) {
+      chatLinks.open(agentId, colony);
+      return;
+    }
     window.location.hash = `chat=${encodeURIComponent(colonistName)}`;
     setActiveTab('chat');
-  }, [setActiveTab]);
+  }, [chatLinks, setActiveTab]);
 
   const handleCopySummary = useCallback(() => {
     // Generalised to N actors. Pair runs render the existing two-actor
@@ -1453,6 +1503,7 @@ function AppContent() {
     <DashboardNavigationContext.Provider value={navigateTab}>
      <RunStartContext.Provider value={showNewRun}>
       <ScenarioContext.Provider value={scenario}>
+      <ChatLinksContext.Provider value={chatLinks}>
       <ScenarioReadyContext.Provider value={scenarioReady}>
       <ScenarioLoadContext.Provider value={scenarioLoad}>
        <CitationRegistryContext.Provider value={citationRegistry}>
@@ -1801,8 +1852,14 @@ function AppContent() {
                   savedRunRead={sse.replayDone}
                   savedRunFailed={replayOnScreen !== null && sse.status === 'error'}
                   onRetrySavedRun={sse.reconnect}
+                  feedRead={sse.feedRead}
                   onChatUsage={handleChatUsage}
                   onStartRun={() => setActiveTab('quickstart')}
+                  onAddKey={() => {
+                    // Settings reads the field to focus from the address as it opens.
+                    setActiveTab('settings');
+                    window.history.replaceState(window.history.state, '', createSettingsKeyHref(window.location.href));
+                  }}
                   onOpenWatchTurn={(turn, place) => {
                     // Watch reads the colony a phone shows from the address, and the turn from the run's playhead.
                     window.history.replaceState(window.history.state, '', createWatchPlaceHref(window.location.href, place));
@@ -1892,6 +1949,7 @@ function AppContent() {
        </CitationRegistryContext.Provider>
       </ScenarioLoadContext.Provider>
       </ScenarioReadyContext.Provider>
+      </ChatLinksContext.Provider>
       </ScenarioContext.Provider>
      </RunStartContext.Provider>
     </DashboardNavigationContext.Provider>

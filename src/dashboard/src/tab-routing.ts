@@ -54,6 +54,8 @@ export function getDashboardTabAndSubFromHref(href: string): { tab: DashboardTab
 
 /** The views Studio's scenario creator names in the address (`view=`), which another tab's `view` (Library's gallery) is not. */
 const STUDIO_CREATOR_VIEWS: ReadonlySet<string> = new Set(['form', 'both', 'json', 'preview']);
+/** The address parameters that name who Chat shows: the run, the colony by its place, the person by their id. */
+const CHAT_PLACE_PARAMS = ['run', 'colony', 'agent'] as const;
 
 export function createDashboardTabHref(currentHref: string, tab: Exclude<DashboardTab, 'about'>): string {
   const url = new URL(currentHref);
@@ -75,7 +77,68 @@ export function createDashboardTabHref(currentHref: string, tab: Exclude<Dashboa
     url.searchParams.delete('scenario');
     if (STUDIO_CREATOR_VIEWS.has(url.searchParams.get('view') ?? '')) url.searchParams.delete('view');
   }
+  // Who Chat shows is Chat's alone.
+  if (tab !== 'chat') for (const name of CHAT_PLACE_PARAMS) url.searchParams.delete(name);
   url.hash = '';
+  return url.toString();
+}
+
+/** Who Chat shows, as the address names it. */
+export interface ChatPlace {
+  /** `example` for the example run, `live` for the visitor's own live run; null where the address names none. */
+  run: string | null;
+  /** The colony's place among the run's colonies, from 0 (`colony=1` is the first); null where the address names none. */
+  colony: number | null;
+  /**
+   * Set where the address names a colony that is no colony (`colony=0`,
+   * `colony=two`): such an address names a place no person stands in, and
+   * is not read as one that names no colony.
+   */
+  badColony?: true;
+  /** The person's id; null where nobody is chosen. */
+  agent: string | null;
+}
+
+/**
+ * Who the address asks Chat to show: `run`, `colony` (1 for the first
+ * colony) and `agent` (the person's id). A value the address does not
+ * carry, or carries empty, is null; a colony that is no whole number from
+ * 1 is null.
+ */
+export function readChatPlace(href: string): ChatPlace {
+  const params = new URL(href).searchParams;
+  const colony = params.get('colony') ?? '';
+  const named = /^[1-9]\d{0,3}$/.test(colony);
+  return {
+    run: params.get('run') || null,
+    colony: named ? Number(colony) - 1 : null,
+    ...(colony !== '' && !named ? { badColony: true as const } : {}),
+    agent: params.get('agent') || null,
+  };
+}
+
+/**
+ * The address of Chat showing one place: `tab=chat` with `run`, `colony`
+ * and `agent`. A null value takes its parameter out of the address, so
+ * the address is never longer than the three values. The rest of the
+ * address (a saved run's `replay`, the scenario) is kept.
+ *
+ * @param currentHref The address now.
+ * @param place The run, the colony's place from 0 and the person's id.
+ */
+export function createChatPlaceHref(currentHref: string, place: ChatPlace): string {
+  const url = new URL(createDashboardTabHref(currentHref, 'chat'));
+  const values: Record<(typeof CHAT_PLACE_PARAMS)[number], string | null> = {
+    run: place.run,
+    colony: place.colony === null ? null : String(place.colony + 1),
+    agent: place.agent,
+  };
+  for (const name of CHAT_PLACE_PARAMS) {
+    // Set in one order, so the same place is always the same address.
+    url.searchParams.delete(name);
+    const value = values[name];
+    if (value !== null && value !== '') url.searchParams.set(name, value);
+  }
   return url.toString();
 }
 

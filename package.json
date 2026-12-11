@@ -58,6 +58,7 @@
     "assets/landing-replay.js",
     "assets/landing-sections.js",
     "assets/digital-twin-page.js",
+    "assets/digital-twin-recording.json",
     "assets/site-header.js",
     "assets/site-header.d.ts",
     "assets/site-header.css",
@@ -69,6 +70,8 @@
     "assets/demo/calm-2026-12-03.vtt",
     "assets/demo/e2e-2026-12-03-chapters.vtt",
     "assets/demo/calm-2026-12-03-chapters.vtt",
+    "assets/demo/digital-twin-first-week-poster.jpg",
+    "assets/demo/digital-twin-first-week.vtt",
     "README.md",
     "LICENSE"
   ],
