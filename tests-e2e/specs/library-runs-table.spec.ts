@@ -1447,6 +1447,16 @@ test.describe('compare two runs', () => {
     await expect(comparison(page).locator('thead th').nth(2)).toContainText('7 Dec 2026');
     await expect(problem).toHaveCount(0);
     expect(param(page, 'with')).toBe('many-25');
+    // On a phone the open run takes the width and the list is not drawn: the line and its Retry stand over the run.
+    failing = true;
+    await open(page, MANY, PHONE, 'light', '&runId=many-1&with=many-25');
+    await expect(problem).toBeVisible();
+    await expect(runPanel(page)).toBeVisible();
+    expect(param(page, 'with')).toBe('many-25');
+    failing = false;
+    await panel(page).getByRole('button', { name: 'Retry', exact: true }).first().click();
+    await expect(comparison(page)).toBeVisible();
+    await expect(problem).toHaveCount(0);
   });
 
   test('feature 10: a link whose second run this browser keeps waits until that run is known, then sets both side by side', async ({ page }) => {

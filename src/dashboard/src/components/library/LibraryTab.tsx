@@ -429,7 +429,8 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
         : withKey.startsWith('saved:') ? sessions.status === 'error' : false);
   const retryPartner = () => {
     if (partnerLookupKey !== null) setPartnerAttempt(value => value + 1);
-    else examples.retry();
+    else if (withKey?.startsWith(EXAMPLE_PREFIX)) examples.retry();
+    else sessions.refresh();
   };
   // The same run named twice (a run and one of its leader records) is one run, not two.
   const partnerSame = partner !== null && selectedFound !== null && partner.key === selectedFound.key;
@@ -442,8 +443,7 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
         : withKey.startsWith('saved:') ? sessionsRead
           : withKey.startsWith('browser:') ? held.held !== null && sessionsKnown : false));
   React.useEffect(() => { if (partnerGone) setWithKey(null); }, [partnerGone]);
-  // A saved replay's list that did not load already says so, with its Retry, above the list.
-  const partnerProblem = partnerFailed && !withKey?.startsWith('saved:')
+  const partnerProblem = partnerFailed
     ? <LoadProblem className={styles.error} message={PARTNER_FAILED} onRetry={retryPartner} />
     : null;
   const comparing = selectedFound !== null && partner !== null && !partnerSame;
@@ -606,7 +606,8 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
                 <LoadProblem className={styles.error} message={SAVED_FAILED} onRetry={sessions.refresh} />
               )}
               {lookupProblem}
-              {partnerProblem}
+              {/* A saved replays list that did not load already says so above the list, with its Retry. */}
+              {!withKey?.startsWith('saved:') && partnerProblem}
               {headBrowser.length > 0 && (
                 <div className={styles.group}>
                   <p className={styles.groupLine}>{`Kept in this browser only, ${headBrowser.length.toLocaleString()}`}</p>
@@ -682,6 +683,8 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
               </p>
             </div>
           )}
+          {/* With the open run at the full width the list is not drawn: the second run's problem stands over the run. */}
+          {selected && fullWidth && partnerProblem}
           {selected && !(choosing && !wide) && renderOpen(selected, fullWidth)}
         </div>
       )}
