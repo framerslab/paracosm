@@ -1093,6 +1093,126 @@ button.link {
   &:hover { text-decoration-color: currentColor; }
 }
 
+// ------------------------------------------------ the same question again
+
+// The menu Ask the same… opens: a row of its own under the keys, at the row's width.
+.askMenu {
+  display: grid;
+  flex-basis: 100%;
+  max-block-size: 15rem;
+  margin-block-start: 4px;
+  overflow: hidden auto;
+  border-block: var(--frame-rule-width) solid var(--chat-edge);
+  scrollbar-width: thin;
+}
+
+.askRow {
+  min-block-size: 44px;
+  padding: 0 4px;
+  border: 0;
+  border-block-end: var(--frame-rule-width) solid var(--chat-edge);
+  background: none;
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--font-read);
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+
+  &:last-child { border-block-end: 0; }
+  &:hover { background: var(--bg-card); }
+  &:focus-visible { @include focus-ring; }
+}
+
+// Over the list while someone else is being chosen for a question.
+.choosing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+  margin: 0 0 12px;
+}
+
+// "Lived under" and the two leaders, in one row of the head on a phone.
+.livedUnder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+  margin-block-start: 4px;
+
+  .quiet { margin: 0; }
+}
+
+// Two keys that say which of two answers shows; the accent underlines the chosen one and sets no word.
+.besideSwitch {
+  display: flex;
+  gap: 0 20px;
+}
+
+.besideTab {
+  min-block-size: 44px;
+  padding: 0 2px;
+  border: 0;
+  border-block-end: 3px solid transparent;
+  background: none;
+  color: var(--chat-quiet);
+  font: inherit;
+  font-size: var(--font-read);
+  font-weight: 600;
+  cursor: pointer;
+
+  &[aria-selected='true'] {
+    border-block-end-color: var(--amber);
+    color: var(--text-1);
+  }
+
+  &:focus-visible { @include focus-ring; }
+}
+
+// Two answers to one question. They stand side by side where the messages
+// are 720 px wide or more, and one at a time below that, each with the
+// first line of the other under it.
+.thread { container: thread / inline-size; }
+
+.beside {
+  display: grid;
+  gap: 12px;
+}
+
+.half { min-inline-size: 0; }
+
+.beside[data-shown='0'] .half[data-half='1'],
+.beside[data-shown='1'] .half[data-half='0'] { display: none; }
+
+.peek {
+  display: block;
+  max-inline-size: 100%;
+  margin-block-start: 8px;
+  overflow: hidden;
+  color: var(--chat-quiet);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container thread (min-width: 720px) {
+  .beside {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0 24px;
+  }
+
+  .beside > .besideSwitch,
+  .beside .peek { display: none; }
+
+  .beside[data-shown] .half[data-half] { display: block; }
+
+  .half + .half {
+    padding-inline-start: 24px;
+    border-inline-start: var(--frame-rule-width) solid var(--chat-edge);
+  }
+}
+
 // The thread ends 12 px under its last line, whichever that is.
 .thread { padding-block-end: 12px; }
 

@@ -391,5 +391,53 @@ export function moreName(person: ChatPerson): string {
   return `The conversation with ${person.name}`;
 }
 
+/** The key under an answer that puts its question again. */
+export const ASK_THE_SAME = 'Ask the same…';
+/** The menu's row that asks someone else of the colony. */
+export const OF_SOMEONE_ELSE = 'Of someone else';
+/** What stands over the list while someone else is being chosen for a question. */
+export const CHOOSE_WHO_ELSE = 'Choose who else to ask';
+/** The key that leaves two answers side by side for the one that was there first. */
+export const BACK_TO_ONE = 'Back to one answer';
+/** The words before the two leaders of the head's switch on a phone, and the switch's name. */
+export const LIVED_UNDER = 'Lived under';
+/** The name of the switch between two people's answers to one question. */
+export const TWO_ANSWERS = 'Two answers';
+
+/** A leader's row of the menu, and the name over that half of two answers: "Under Dietrich Voss". */
+export function underLeader(leader: string): string {
+  return `Under ${leader}`;
+}
+
+/** One half of two answers, and one tab of the head's switch, for a screen reader: "Erik under Aria Chen". */
+export function halfName(person: ChatPerson, leader: string): string {
+  return `${firstName(person.name)} under ${leader}`;
+}
+
+/** The key on a phone that leaves the choice of someone else for the conversation: "Back to Erik". */
+export function backTo(person: ChatPerson): string {
+  return `Back to ${firstName(person.name)}`;
+}
+
+/** What one half says when the same person could not answer as they lived under the other leader. */
+export function couldNotAnswerUnder(person: ChatPerson, leader: string): string {
+  return `${firstName(person.name)} could not answer under ${leader}.`;
+}
+
+/** Said beside Ask the same… when the person asked is still answering another question in that conversation. */
+export function stillAnswering(person: ChatPerson): string {
+  return `${firstName(person.name)} is answering another question there. Ask again when that answer is here.`;
+}
+
+/** Said beside Ask the same… when the conversation the question would go to holds as much as the route takes. */
+export function otherFull(person: ChatPerson): string {
+  return `That conversation with ${firstName(person.name)} is full. Clear it to ask there.`;
+}
+
+/** What asking again uses, said beside the key from 5 free messages left: "Uses 1 of your 5 free messages left". */
+export function usesOne(remaining: number): string {
+  return remaining === 1 ? 'Uses your last free message this hour' : `Uses 1 of your ${remaining} free messages left`;
+}
+
 /** Why Send is inactive while the field is empty. */
 export const NOTHING_TYPED = 'nothing typed yet';
