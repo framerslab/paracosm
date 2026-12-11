@@ -192,7 +192,7 @@ export function ScenarioForm({ text, root, check, syntaxLine, onEdit, onTie, car
   const set = React.useCallback((path: JsonPath, value: unknown) => apply(current => setJsonValue(current, path, value)), [apply]);
   const remove = React.useCallback((path: JsonPath) => apply(current => removeJsonValue(current, path)), [apply]);
 
-  const form: FormContext = { root, problems, readOnly, set, tie: onTie, marked: caret?.key ?? null };
+  const form: FormContext = { root, problems, readOnly, set, remove, tie: onTie, marked: caret?.key ?? null };
 
   // --- Basics ---
   const id = textOf(valueAt(root, ['id']));
@@ -363,7 +363,7 @@ export function ScenarioForm({ text, root, check, syntaxLine, onEdit, onTie, car
             <TextField path={['labels', 'actorNoun']} label="A leader is called" placeholder="commander…" />
             <TextField path={['labels', 'timeUnitNoun']} label="Time is counted in" placeholder="year…" />
             <NumberField path={['setup', 'defaultStartTime']} label="Starts at" />
-            <NumberField path={['setup', 'defaultTimePerTurn']} label="Each turn covers" unit={timeUnit || undefined} />
+            <NumberField path={['setup', 'defaultTimePerTurn']} label="Each turn covers" unit={timeUnit || undefined} optional />
           </div>
         </Section>
 
@@ -491,8 +491,8 @@ export function ScenarioForm({ text, root, check, syntaxLine, onEdit, onTie, car
                     ]}
                   >
                     <div className={styles.menuFields}>
-                      <NumberField path={[...at, 'min']} label="Lowest" />
-                      <NumberField path={[...at, 'max']} label="Highest" />
+                      <NumberField path={[...at, 'min']} label="Lowest" optional />
+                      <NumberField path={[...at, 'max']} label="Highest" optional />
                       <Tick
                         label="People need it to live"
                         checked={isObject(entry) && entry.sustains === true}
@@ -510,8 +510,8 @@ export function ScenarioForm({ text, root, check, syntaxLine, onEdit, onTie, car
         <Section name="Events and turns" problems={problemsIn('Events and turns')} open={open['Events and turns']} onToggle={() => toggle('Events and turns')}>
           <div className={styles.pairs}>
             <NumberField path={['setup', 'defaultTurns']} label="Turns" hint="1 to 100." />
-            <NumberField path={['setup', 'maxEventsPerTurn']} label="Events a turn, at most" />
-            <NumberField path={['setup', 'defaultSeed']} label="Seed" hint="The number the run's random draws start from." />
+            <NumberField path={['setup', 'maxEventsPerTurn']} label="Events a turn, at most" optional />
+            <NumberField path={['setup', 'defaultSeed']} label="Seed" hint="The number the run's random draws start from." optional />
           </div>
           <div className={styles.listHead}>
             <h4 className={styles.listName}>Kinds of event · {kinds.length}</h4>

@@ -76,6 +76,12 @@ export function KeysLines({ state, title, problems, broken, lineId }: Pick<Creat
           ) : (
             <button type="button" className={styles.noteKey} onClick={note.action.run}>{note.action.label}</button>
           ))}
+          {note.second && (
+            <>
+              {' '}
+              <button type="button" className={styles.noteKey} onClick={note.second.run}>{note.second.label}</button>
+            </>
+          )}
         </p>
       ) : (
         <p id={lineId} className={styles.line}>{runOff ?? runLine(state)}</p>

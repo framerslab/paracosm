@@ -697,6 +697,20 @@ for (const width of [390, 1440]) {
         await field(page, 'Turns').fill('6');
         await expect(field(page, 'Turns')).toHaveAttribute('aria-invalid', 'false');
 
+        // A number may be typed from its point, and an optional number emptied leaves the file with no problem.
+        if (width < 600) await section(page, 'Setting').click();
+        await field(page, 'Each turn covers').fill('.5');
+        await field(page, 'Seed').fill('');
+        await field(page, 'Title').focus();
+        await expect(field(page, 'Each turn covers')).toHaveValue('0.5');
+        await expect(field(page, 'Seed')).toHaveValue('');
+        await showJson(page);
+        const numbers = JSON.parse(await jsonField(page).inputValue());
+        expect(numbers.setup.defaultTimePerTurn).toBe(0.5);
+        expect(Object.hasOwn(numbers.setup, 'defaultSeed')).toBe(false);
+        await expect(problems(page).getByRole('status')).toHaveText('No problems');
+        if (width < 1100) await viewTab(page, 'Form').click();
+
         // One history for both panes: the system's undo in the JSON takes back a change made in the form.
         if (width >= 1100) {
           await page.waitForTimeout(700);
@@ -961,6 +975,89 @@ for (const width of [390, 1440]) {
         // An address that names a scenario nothing holds opens the start with its sentence.
         await page.goto(STUDIO_RUN_SERVER + studio + '&scenario=nothing-here');
         await expect(page.getByText('No scenario with the id nothing-here is in this browser or on this server. Start from one below, or drop its file.', { exact: true })).toBeVisible();
+      });
+
+      test('an id another of the visitor\'s scenarios has, or the server holds, is never saved over unasked', async ({ page }) => {
+        test.setTimeout(90_000);
+        await page.goto(STUDIO_RUN_SERVER + studio);
+        const first = { title: `First Harbour ${width} ${look}`, id: `first-harbour-${width}-${look}` };
+        const second = { title: `Second Harbour ${width} ${look}`, id: `second-harbour-${width}-${look}` };
+        const save = keys(page).getByRole('button', { name: 'Save', exact: true });
+        /** The title this browser keeps under an id, and the name the server holds under it. */
+        const keptTitle = (id: string) => page.evaluate(key => (JSON.parse(localStorage.getItem('paracosm:studioScenarios') ?? '{}')[key] ?? {}).title as string | undefined, id);
+        const mine = async () => (await (await page.request.get(STUDIO_RUN_SERVER + '/scenarios/mine')).json()).scenarios as Array<{ id: string; name: string }>;
+
+        await startRow(page, 'Template').click();
+        if (width < 1100) await viewTab(page, 'Form').click().catch(() => undefined);
+        await field(page, 'Title').fill(first.title);
+        await expect(field(page, 'Id')).toHaveValue(first.id);
+        await save.click();
+        await expect(creator(page)).toContainText('Saved just now');
+        await creator(page).getByRole('button', { name: 'All scenarios' }).click();
+
+        // A second scenario whose Id field takes the first one's id writes over neither copy of the first.
+        await startRow(page, 'Template').click();
+        if (width < 1100) await viewTab(page, 'Form').click().catch(() => undefined);
+        await field(page, 'Title').fill(second.title);
+        await expect(field(page, 'Id')).toHaveValue(second.id);
+        await field(page, 'Id').fill(first.id);
+        await field(page, 'One-line summary').fill('The second scenario, under the first one\'s id.');
+        await expect.poll(() => keptTitle(second.id)).toBe(second.title);
+        await page.waitForTimeout(600);
+        expect(await keptTitle(first.id)).toBe(first.title);
+        await save.click();
+        await expect(page.getByText('You have a scenario with this id.', { exact: false })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Save over it', exact: true })).toBeVisible();
+        expect((await mine()).find(row => row.id === first.id)?.name).toBe(first.title);
+        expect(await keptTitle(first.id)).toBe(first.title);
+        // Change the id puts the Id field in hand.
+        await page.getByRole('button', { name: 'Change the id', exact: true }).click();
+        await expect(field(page, 'Id')).toBeFocused();
+
+        // An id the server holds for every visitor is refused, and the id it offers is set in the text as it stands at the press.
+        await field(page, 'Id').fill('mars-genesis');
+        await save.click();
+        await expect(page.getByText('mars-genesis is the id of a scenario this server already holds.', { exact: false })).toBeVisible();
+        await field(page, 'One-line summary').fill('Changed after the refusal.');
+        await page.getByRole('button', { name: 'Use mars-genesis-copy', exact: true }).click();
+        await expect(field(page, 'Id')).toHaveValue('mars-genesis-copy');
+        await expect(field(page, 'One-line summary')).toHaveValue('Changed after the refusal.');
+        await expect(creator(page)).toContainText('Saved just now');
+        expect((await mine()).map(row => row.id)).toContain('mars-genesis-copy');
+
+        // Save over it is the visitor's own word: the first scenario's id then holds the second, here and on the server.
+        await field(page, 'Id').fill(first.id);
+        await save.click();
+        await page.getByRole('button', { name: 'Save over it', exact: true }).click();
+        await expect(creator(page)).toContainText('Saved just now');
+        expect((await mine()).find(row => row.id === first.id)?.name).toBe(second.title);
+        await expect.poll(() => keptTitle(first.id)).toBe(second.title);
+      });
+
+      test('a scenario the server let go says so when it opens, and Run prepares it again', async ({ page }) => {
+        test.setTimeout(120_000);
+        await page.goto(STUDIO_RUN_SERVER + studio);
+        await startRow(page, 'Template').click();
+        const title = `Let Go ${width} ${look}`;
+        const id = `let-go-${width}-${look}`;
+        if (width < 1100) await viewTab(page, 'Form').click().catch(() => undefined);
+        await field(page, 'Title').fill(title);
+        await expect(field(page, 'Id')).toHaveValue(id);
+        await expect(problems(page).getByRole('status')).toHaveText('No problems');
+        const opened = new RegExp(`/sim\\?tab=quickstart&pick=${id}$`);
+        await keys(page).getByRole('button', { name: 'Run', exact: true }).click();
+        await expect(page).toHaveURL(opened, { timeout: 30_000 });
+
+        // The server lets go of the draft and of the preparation, as it does at a restart; the browser keeps its copy.
+        expect(await page.evaluate(key => fetch(`/scenarios/mine?id=${key}`, { method: 'DELETE' }).then(res => res.status), id)).toBe(200);
+        await page.goto(`${STUDIO_RUN_SERVER}${studio}&scenario=${id}`);
+        await expect(creator(page).getByRole('heading', { name: title, level: 2, exact: true })).toBeVisible();
+        await expect(creator(page)).toContainText('Kept in this browser. This server let it go; Save puts it back.');
+        await expect(page.getByText('Run prepares this scenario first.')).toBeVisible();
+        const prepared = page.waitForResponse(response => new URL(response.url()).pathname === '/compile' && response.request().method() === 'POST');
+        await keys(page).getByRole('button', { name: 'Run', exact: true }).click();
+        expect((await prepared).status()).toBe(200);
+        await expect(page).toHaveURL(opened, { timeout: 30_000 });
       });
 
       test('captures Studio Author @studio-author-picture', async ({ page }) => {
