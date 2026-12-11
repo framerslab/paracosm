@@ -215,14 +215,10 @@ export function ColonyPopover({ colonies, total, chosen, settlement, className, 
                   <span className={styles.pickerPlace}>{colony.index + 1}</span>
                   <span className={styles.rowWords}>
                     <span className={`${styles.name} ${styles.oneLine}`} translate="no">{colony.leader}</span>
-                    {/* A long archetype is cut; the count, or why the colony cannot be chosen, never is. */}
+                    {/* A long archetype is cut first; the count, or why the colony cannot be chosen, stands whole
+                        wherever the line holds it. The dot between them is drawn with the count. */}
                     <span className={`${styles.quiet} ${styles.pickerFacts}`}>
-                      {colony.archetype && (
-                        <>
-                          <span className={styles.oneLine}>{colony.archetype}</span>
-                          <span aria-hidden="true">·</span>
-                        </>
-                      )}
+                      {colony.archetype && <span className={styles.oneLine}>{colony.archetype}</span>}
                       <span className={styles.pickerCount}>{empty ? words.NOBODY_YET : words.peopleCount(colony.people)}</span>
                     </span>
                   </span>
