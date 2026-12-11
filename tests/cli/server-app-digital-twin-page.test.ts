@@ -243,8 +243,10 @@ test('its first screen holds one h1, the lead and the quiet line that says which
   assert.equal(wordsOf(head.match(/<p class="sp-kind" data-text="other">([\s\S]*?)<\/p>/)?.[1] ?? ''), KIND);
   // The skip link is the first stop and lands on the heading.
   assert.match(html, /<a class="sh-skip" href="#sp-title">Skip to the page<\/a>/);
-  // No accuracy, parity or prediction claim (DECISIONS.md, decision 8).
-  const main = wordsOf(between(html, '<main', '</main>'));
+  // No accuracy, parity or prediction claim (DECISIONS.md, decision 8). The
+  // recorded run's figure is left out: its values are the run's measures
+  // (setup done, the chance of quitting), shown with their units.
+  const main = wordsOf(between(html, '<main', '</main>').replace(/<figure class="sp-figure[\s\S]*?<\/figure>/g, ''));
   assert.doesNotMatch(main, /predict/i);
   assert.doesNotMatch(main, /\d\s?%/);
 });
