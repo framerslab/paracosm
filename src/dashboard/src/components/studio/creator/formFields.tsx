@@ -21,6 +21,8 @@ export interface FormContext {
   readOnly: boolean;
   /** Sets the part at `path`. */
   set: (path: JsonPath, value: unknown) => void;
+  /** Takes the part at `path` out of the file. */
+  remove: (path: JsonPath) => void;
   /** Says which field is in hand, or that none is. */
   tie: (path: JsonPath | null) => void;
   /** The {@link pathKey} of the part the JSON's caret stands in, when the JSON holds the focus. */
@@ -137,15 +139,31 @@ export interface NumberFieldProps {
   label: string;
   hint?: string;
   unit?: string;
+  /** True for a part a scenario may leave out: an empty field takes it out of the file. */
+  optional?: boolean;
+}
+
+/**
+ * What a number field's text stands for as it is typed: `refused` for text
+ * no number starts with, `empty` for no text, the number once the text is
+ * one (`5`, `5.`, `.5`, `-.5`, `0.25`), and `partial` for a number not yet
+ * finished (`-`, `.`, `-.`), which writes nothing.
+ */
+export function numberTyped(raw: string): 'refused' | 'empty' | 'partial' | number {
+  if (!/^-?\d*\.?\d*$/.test(raw)) return 'refused';
+  if (raw === '') return 'empty';
+  return /\d/.test(raw) ? Number(raw) : 'partial';
 }
 
 /**
  * A field of one number, right-aligned in tabular numerals. While it is
  * typed in, it shows what was typed; a number is written to the file as
- * soon as the text is one, and an empty field writes `null`, a part not
- * given.
+ * soon as the text is one. An empty field writes `null`, a part not
+ * given, for a part every scenario needs, and takes an optional part out
+ * of the file, since the schema reads `null` there as a value of the
+ * wrong kind.
  */
-export function NumberField({ path, label, hint, unit }: NumberFieldProps): JSX.Element {
+export function NumberField({ path, label, hint, unit, optional = false }: NumberFieldProps): JSX.Element {
   const form = useForm();
   const held = valueAt(form.root, path);
   const [draft, setDraft] = React.useState<string | null>(null);
@@ -164,10 +182,13 @@ export function NumberField({ path, label, hint, unit }: NumberFieldProps): JSX.
           aria-describedby={describedBy}
           onChange={(event) => {
             const raw = event.target.value.trim();
-            if (!/^-?\d*\.?\d*$/.test(raw)) return;
+            const typed = numberTyped(raw);
+            if (typed === 'refused') return;
             setDraft(raw);
-            if (raw === '') form.set(path, null);
-            else if (/^-?\d+(\.\d+)?$/.test(raw)) form.set(path, Number(raw));
+            if (typed === 'empty') {
+              if (optional) form.remove(path);
+              else form.set(path, null);
+            } else if (typed !== 'partial') form.set(path, typed);
           }}
           onFocus={() => form.tie(path)}
           onBlur={() => setDraft(null)}

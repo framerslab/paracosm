@@ -18,7 +18,7 @@ import { readTabKeyOverrides } from '../../../hooks/useLastLaunchConfig.js';
 import { parseRateLimit } from '../../quickstart/first-screen/useServerFacts.js';
 import { buildScenarioCompileRequest } from '../../settings/scenarioCompileRequest.js';
 import { hasSessionProviderKey, sessionProviderKeys } from '../../settings/sessionProviderKeys.js';
-import { freeId } from './creatorStore.js';
+import { freeId, idOfText, readKept } from './creatorStore.js';
 import { sizeWords, SCENARIO_MAX_BYTES } from './scenarioCheck.js';
 import {
   PREPARED_PARTS,
@@ -41,6 +41,8 @@ export interface CreatorNote {
   text: string;
   /** A key in that line: its words and what it does. */
   action?: { label: string; run: () => void } | { label: string; href: string };
+  /** A second key in that line, after the first. */
+  second?: { label: string; run: () => void };
 }
 
 /** A preparation at work: each part's state, and how many are written. */
@@ -54,6 +56,8 @@ export interface SaveAndRun {
   /** False where the browser keeps no cookie, so nothing can be saved as the visitor's own. */
   cookies: boolean;
   saved: { text: string; at: number } | null;
+  /** True when this browser's copy says the server saved the scenario and the server holds it no longer. */
+  letGo: boolean;
   saving: boolean;
   preparing: PreparingState | null;
   /** True when the version in hand is the version Run last prepared. */
@@ -64,7 +68,10 @@ export interface SaveAndRun {
   /** The day's free preparations on the host's key, when the server says them. */
   free: { remaining: number; limit: number; resetAt: number } | null;
   note: CreatorNote | null;
-  save: () => Promise<boolean>;
+  /** Saves the scenario; `over` saves it over another of the visitor's scenarios that has its id. */
+  save: (over?: boolean) => Promise<boolean>;
+  /** The id the server holds this scenario under, when it holds it. */
+  serverId: () => string | undefined;
   run: () => Promise<void>;
   stop: () => void;
   dismissNote: () => void;
@@ -81,6 +88,10 @@ export interface SaveAndRunInput {
   initial: { saved?: { text: string; at: number }; preparedDigest?: string; preparedAt?: number } | null;
   /** Sets the file's id (for an id the server holds already). */
   setId: (id: string) => void;
+  /** True when this browser keeps another scenario under `id`. */
+  sharedId: (id: string) => boolean;
+  /** Puts the Id field in hand. */
+  changeId: () => void;
   /** Says what the server now holds, so the browser's copy keeps it. */
   onKept: (kept: { saved?: { text: string; at: number }; preparedDigest?: string; preparedAt?: number }) => void;
 }
@@ -90,10 +101,11 @@ function resetWords(at: number): string {
 }
 
 /** Save and Run for the scenario in hand. */
-export function useSaveAndRun({ text, scenario, id, title, problems, initial, setId, onKept }: SaveAndRunInput): SaveAndRun {
+export function useSaveAndRun({ text, scenario, id, title, problems, initial, setId, sharedId, changeId, onKept }: SaveAndRunInput): SaveAndRun {
   const [online, setOnline] = React.useState(() => typeof navigator === 'undefined' || navigator.onLine !== false);
   const [cookies, setCookies] = React.useState(() => typeof navigator === 'undefined' || navigator.cookieEnabled !== false);
   const [saved, setSaved] = React.useState<{ text: string; at: number } | null>(initial?.saved ?? null);
+  const [letGo, setLetGo] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [preparing, setPreparing] = React.useState<PreparingState | null>(null);
   const [preparedDigest, setPreparedDigest] = React.useState<string | null>(initial?.preparedDigest ?? null);
@@ -103,9 +115,57 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
   const [hosted, setHosted] = React.useState<boolean | null>(null);
   const [free, setFree] = React.useState<SaveAndRun['free']>(null);
   const stopper = React.useRef<AbortController | null>(null);
+  /** True from a press of Run until that press has ended, so a second press starts nothing beside it. */
+  const running = React.useRef(false);
+  const savingNow = React.useRef(false);
+  const alive = React.useRef(true);
+  /**
+   * The id the server holds this scenario under: the id of its last save
+   * or preparation, which the Id field may have left since. A save under
+   * that id is the same scenario's, and Delete reaches that id.
+   */
+  const heldAs = React.useRef<string | undefined>(
+    initial?.saved ? idOfText(initial.saved.text) ?? id : initial?.preparedDigest ? id : undefined,
+  );
   // What the handlers read at the moment they run.
   const now = React.useRef({ text, scenario, id, title, problems, saved, preparedDigest, preparedAt });
   now.current = { text, scenario, id, title, problems, saved, preparedDigest, preparedAt };
+  // The creator's own handlers as the latest render gave them: a key in a
+  // note is pressed long after the render that wrote the note.
+  const calls = React.useRef({ setId, sharedId, changeId, onKept });
+  calls.current = { setId, sharedId, changeId, onKept };
+
+  // Leaving the creator ends what Run has under way, as Stop does: a
+  // preparation nobody waits for opens no Run tab over another screen.
+  React.useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      stopper.current?.abort();
+    };
+  }, []);
+
+  // What this browser kept of the server's side is read as a hint: the
+  // server lets a draft go after its idle time and holds a preparation in
+  // memory, so a restart drops both. The visitor's own list says once, as
+  // the scenario opens, whether its draft still stands; the effect below
+  // reads its preparation, by the id in hand.
+  React.useEffect(() => {
+    const opened = initial;
+    if (!opened?.saved) return undefined;
+    const controller = new AbortController();
+    void readMine(controller.signal).then((mine) => {
+      if (controller.signal.aborted || !mine) return;
+      const row = mine.rows.find(entry => entry.id === heldAs.current);
+      // A save made since the scenario opened is the server's own word, and stays.
+      if (row?.draft || now.current.saved !== opened.saved) return;
+      setSaved(null);
+      setLetGo(true);
+      calls.current.onKept({ preparedDigest: now.current.preparedDigest ?? undefined, preparedAt: now.current.preparedAt ?? undefined });
+    });
+    return () => controller.abort();
+    // Read once, when the scenario opens.
+  }, []);
 
   // Whether the server still holds a preparation of this id, and from when: a
   // restart drops them, and then the link opens nothing and Run prepares again.
@@ -124,7 +184,7 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
       if (now.current.preparedDigest !== null) {
         setPreparedDigest(null);
         setPreparedAt(null);
-        onKept({ saved: now.current.saved ?? undefined });
+        calls.current.onKept({ saved: now.current.saved ?? undefined });
       }
     }), 600);
     return () => {
@@ -178,11 +238,13 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
     const { id: scenarioId, text: current } = now.current;
     switch (outcome.kind) {
       case 'id_taken': {
-        const use = freeId(`${scenarioId}-copy`, new Set([scenarioId]));
+        // The id offered is free in this browser too, so the copy kept under it writes over no other.
+        const use = freeId(`${scenarioId}-copy`, new Set([scenarioId, ...Object.keys(readKept())]));
         return {
           of: 'save',
           text: `${scenarioId} is the id of a scenario this server already holds.`,
-          action: { label: `Use ${use}`, run: () => { setId(use); window.setTimeout(retry, 0); } },
+          // The id is set in the text as it stands at the press, and the save follows the render that holds it.
+          action: { label: `Use ${use}`, run: () => { calls.current.setId(use); window.setTimeout(retry, 0); } },
         };
       }
       case 'no_visitor':
@@ -202,31 +264,58 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
     }
   };
 
-  const save = React.useCallback(async (): Promise<boolean> => {
+  // The save as the latest render holds it, for a key pressed after the render that offered it.
+  const saveLatest = React.useRef<(over?: boolean) => Promise<boolean>>(async () => false);
+  const save = React.useCallback(async (over = false): Promise<boolean> => {
     const at = now.current;
-    if (at.problems > 0 || at.scenario === undefined || saving) return false;
+    if (at.problems > 0 || at.scenario === undefined || savingNow.current) return false;
     if (at.saved && at.saved.text === at.text) return true;
+    savingNow.current = true;
     setSaving(true);
     setNote(prev => (prev?.of === 'save' ? null : prev));
-    const outcome = await saveScenario(at.scenario);
-    setSaving(false);
-    if (outcome.kind === 'saved') {
-      const kept = { text: at.text, at: Date.now() };
-      setSaved(kept);
-      onKept({ saved: kept, preparedDigest: now.current.preparedDigest ?? undefined, preparedAt: now.current.preparedAt ?? undefined });
-      sendEvent('studio_save', { result: 'saved' });
-      return true;
+    try {
+      // An id another of the visitor's scenarios has is saved over only when the visitor says so:
+      // a scenario this browser keeps under it, or a draft or a preparation the server holds under it
+      // that is not this scenario's own.
+      if (!over && heldAs.current !== at.id) {
+        const mine = calls.current.sharedId(at.id) ? null : await readMine();
+        if (!alive.current) return false;
+        if (calls.current.sharedId(at.id) || mine?.rows.some(row => row.id === at.id)) {
+          setNote({
+            of: 'save',
+            text: 'You have a scenario with this id.',
+            action: { label: 'Save over it', run: () => { void saveLatest.current(true); } },
+            second: { label: 'Change the id', run: () => { setNote(null); calls.current.changeId(); } },
+          });
+          return false;
+        }
+      }
+      const outcome = await saveScenario(at.scenario);
+      if (!alive.current) return false;
+      if (outcome.kind === 'saved') {
+        const kept = { text: at.text, at: Date.now() };
+        heldAs.current = at.id;
+        setSaved(kept);
+        setLetGo(false);
+        calls.current.onKept({ saved: kept, preparedDigest: now.current.preparedDigest ?? undefined, preparedAt: now.current.preparedAt ?? undefined });
+        sendEvent('studio_save', { result: 'saved' });
+        return true;
+      }
+      if (outcome.kind === 'no_visitor') setCookies(false);
+      setNote(sayOutcome(outcome, () => { void saveLatest.current(); }));
+      sendEvent('studio_save', {
+        result: outcome.kind === 'too_large' ? 'refused_size'
+          : outcome.kind === 'limit' || outcome.kind === 'store_full' ? 'refused_limit'
+            : outcome.kind === 'no_answer' && typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'failed',
+      });
+      return false;
+    } finally {
+      savingNow.current = false;
+      if (alive.current) setSaving(false);
     }
-    if (outcome.kind === 'no_visitor') setCookies(false);
-    setNote(sayOutcome(outcome, () => { void save(); }));
-    sendEvent('studio_save', {
-      result: outcome.kind === 'too_large' ? 'refused_size'
-        : outcome.kind === 'limit' || outcome.kind === 'store_full' ? 'refused_limit'
-          : outcome.kind === 'no_answer' && typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'failed',
-    });
-    return false;
-    // The handlers read `now`, so the callback changes with `saving` alone.
-  }, [saving]);
+    // The handlers read `now` and `calls`, so the callback never changes.
+  }, []);
+  saveLatest.current = save;
 
   const stop = React.useCallback(() => {
     stopper.current?.abort();
@@ -234,60 +323,88 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
 
   const run = React.useCallback(async (): Promise<void> => {
     const at = now.current;
-    if (at.problems > 0 || at.scenario === undefined || stopper.current) return;
-    const key: PreparePayer = hasSessionProviderKey(readTabKeyOverrides()) ? 'own' : hosted === true ? 'host' : 'server';
-    setNote(null);
-    if (!(await save())) return;
-    const scenarioId = at.id;
-    const versionDigest = await scenarioSourceDigest(at.scenario);
-    let result: 'opened' | 'prepared' = 'opened';
-    if (now.current.preparedDigest !== versionDigest) {
-      const controller = new AbortController();
-      stopper.current = controller;
-      const parts: Record<string, PartState> = Object.fromEntries(PREPARED_PARTS.map(part => [part.hook, 'waiting' as PartState]));
-      setPreparing({ parts: { ...parts }, done: 0 });
-      const request = {
-        ...buildScenarioCompileRequest({ scenario: at.scenario as Record<string, unknown>, seedText: '', seedUrl: '', webSearch: false, maxSearches: '' }),
-        ...sessionProviderKeys(readTabKeyOverrides()),
-      };
-      const outcome = await prepareScenario(request, (hook, state) => {
-        if (!Object.hasOwn(parts, hook)) return;
-        parts[hook] = state;
-        setPreparing({ parts: { ...parts }, done: Object.values(parts).filter(value => value === 'done' || value === 'kept from last time').length });
-      }, controller.signal);
-      stopper.current = null;
-      setPreparing(null);
-      readFacts();
-      if (outcome.kind !== 'prepared') {
-        const failedPart = outcome.kind === 'failed' && outcome.part ? PREPARED_PARTS.find(part => part.hook === outcome.part)?.name : undefined;
-        const say = (words: string, action?: CreatorNote['action']) => setNote({ of: 'run', text: words, action });
-        if (outcome.kind === 'stopped') say('Stopped. Run starts it again.');
-        else if (outcome.kind === 'no_visitor') {
-          setCookies(false);
-          say('This browser keeps no cookie, so a save would not be yours alone. Download keeps your work.');
-        } else if (outcome.kind === 'limit') {
-          const count = free ? `Today's ${free.limit} free preparations from this address are used. They reset at ${resetWords(free.resetAt)}.` : "Today's free preparations from this address are used.";
-          say(`${count} Add your own key in Settings to run now.`, { label: 'Open Settings', href: '/sim?tab=settings' });
-        } else if (outcome.kind === 'failed') say(`Preparing stopped${failedPart ? ` at ${failedPart}` : ''}. ${outcome.message} Press Run to try again.`);
-        else if (outcome.kind === 'refused') say(`Preparing was refused (HTTP ${outcome.status}). Press Run again in a moment; your scenario is saved.`);
-        else say('Preparing stopped: the server did not answer. Press Run to try again.');
-        sendEvent('studio_run', { result: outcome.kind === 'limit' ? 'refused_limit' : 'failed', key });
+    // One press at a time: the claim is made before the first wait, so a second press finds it.
+    if (at.problems > 0 || at.scenario === undefined || running.current) return;
+    running.current = true;
+    try {
+      const key: PreparePayer = hasSessionProviderKey(readTabKeyOverrides()) ? 'own' : hosted === true ? 'host' : 'server';
+      setNote(null);
+      if (!(await save())) return;
+      const scenarioId = at.id;
+      const versionDigest = await scenarioSourceDigest(at.scenario);
+      if (!alive.current) return;
+      let result: 'opened' | 'prepared' = 'opened';
+      // The digest this browser kept says the version was prepared. The server holds a preparation
+      // in memory, so it is asked: when it no longer opens the scenario, the version is prepared again.
+      let chosen = now.current.preparedDigest === versionDigest && await chooseScenario(scenarioId);
+      if (!alive.current) return;
+      if (!chosen) {
+        if (now.current.preparedDigest === versionDigest) {
+          setPreparedDigest(null);
+          setPreparedAt(null);
+          calls.current.onKept({ saved: now.current.saved ?? undefined, preparedDigest: undefined });
+        }
+        const controller = new AbortController();
+        stopper.current = controller;
+        const parts: Record<string, PartState> = Object.fromEntries(PREPARED_PARTS.map(part => [part.hook, 'waiting' as PartState]));
+        setPreparing({ parts: { ...parts }, done: 0 });
+        const request = {
+          ...buildScenarioCompileRequest({ scenario: at.scenario as Record<string, unknown>, seedText: '', seedUrl: '', webSearch: false, maxSearches: '' }),
+          ...sessionProviderKeys(readTabKeyOverrides()),
+        };
+        const outcome = await prepareScenario(request, (hook, state) => {
+          if (!Object.hasOwn(parts, hook) || !alive.current) return;
+          parts[hook] = state;
+          setPreparing({ parts: { ...parts }, done: Object.values(parts).filter(value => value === 'done' || value === 'kept from last time').length });
+        }, controller.signal);
+        stopper.current = null;
+        // The creator was left while it prepared: nothing is said and no tab opens.
+        if (!alive.current) return;
+        setPreparing(null);
+        readFacts();
+        if (outcome.kind !== 'prepared') {
+          const failedPart = outcome.kind === 'failed' && outcome.part ? PREPARED_PARTS.find(part => part.hook === outcome.part)?.name : undefined;
+          const say = (words: string, action?: CreatorNote['action']) => setNote({ of: 'run', text: words, action });
+          if (outcome.kind === 'stopped') say('Stopped. Run starts it again.');
+          else if (outcome.kind === 'no_visitor') {
+            setCookies(false);
+            say('This browser keeps no cookie, so a save would not be yours alone. Download keeps your work.');
+          } else if (outcome.kind === 'limit') {
+            const count = free ? `Today's ${free.limit} free preparations from this address are used. They reset at ${resetWords(free.resetAt)}.` : "Today's free preparations from this address are used.";
+            say(`${count} Add your own key in Settings to run now.`, { label: 'Open Settings', href: '/sim?tab=settings' });
+          } else if (outcome.kind === 'failed') say(`Preparing stopped${failedPart ? ` at ${failedPart}` : ''}. ${outcome.message} Press Run to try again.`);
+          else if (outcome.kind === 'refused') say(`Preparing was refused (HTTP ${outcome.status}). Press Run again in a moment; your scenario is saved.`);
+          else say('Preparing stopped: the server did not answer. Press Run to try again.');
+          sendEvent('studio_run', { result: outcome.kind === 'limit' ? 'refused_limit' : 'failed', key });
+          return;
+        }
+        const preparedNow = Date.now();
+        heldAs.current = scenarioId;
+        setPreparedDigest(versionDigest);
+        setPreparedAt(preparedNow);
+        calls.current.onKept({ saved: now.current.saved ?? undefined, preparedDigest: versionDigest, preparedAt: preparedNow });
+        result = 'prepared';
+        // A scenario changed while it was prepared stays on screen: the Run tab would open the
+        // version of the press, and the change in hand would be left behind it.
+        if (now.current.text !== at.text) {
+          setNote({ of: 'run', text: 'The scenario changed while Run prepared it, so the Run tab did not open. Press Run to prepare this version.' });
+          sendEvent('studio_run', { result: 'failed', key });
+          return;
+        }
+        chosen = await chooseScenario(scenarioId);
+        if (!alive.current) return;
+      }
+      if (!chosen) {
+        setNote({ of: 'run', text: 'Prepared, but the Run tab did not open it. Press Run again.' });
+        sendEvent('studio_run', { result: 'failed', key });
         return;
       }
-      const preparedNow = Date.now();
-      setPreparedDigest(versionDigest);
-      setPreparedAt(preparedNow);
-      onKept({ saved: now.current.saved ?? undefined, preparedDigest: versionDigest, preparedAt: preparedNow });
-      result = 'prepared';
+      sendEvent('studio_run', { result, key });
+      noteStudioRun(scenarioId);
+      window.location.assign(`/sim/scenario/${encodeURIComponent(scenarioId)}`);
+    } finally {
+      running.current = false;
     }
-    if (!(await chooseScenario(scenarioId))) {
-      setNote({ of: 'run', text: 'Prepared, but the Run tab did not open it. Press Run again.' });
-      sendEvent('studio_run', { result: 'failed', key });
-      return;
-    }
-    sendEvent('studio_run', { result, key });
-    noteStudioRun(scenarioId);
-    window.location.assign(`/sim/scenario/${encodeURIComponent(scenarioId)}`);
     // The handlers read `now`, so the callback follows the server's facts alone.
   }, [save, hosted, free, readFacts]);
 
@@ -295,6 +412,7 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
     online,
     cookies,
     saved,
+    letGo,
     saving,
     preparing,
     prepared: digest !== null && digest === preparedDigest,
@@ -303,6 +421,7 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
     free,
     note,
     save,
+    serverId: () => heldAs.current,
     run,
     stop,
     dismissNote: () => setNote(null),
