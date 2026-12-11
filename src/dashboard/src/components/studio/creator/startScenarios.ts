@@ -1,6 +1,6 @@
 /**
  * The scenarios Studio's creator starts from: Blank, the Template, and the
- * seven built-in scenarios as the visitor's own copies.
+ * eight built-in scenarios as the visitor's own copies.
  *
  * @module paracosm/dashboard/studio/creator/startScenarios
  */
@@ -13,9 +13,10 @@ export interface BuiltinStart {
 }
 
 /**
- * The seven built-in scenarios, in the list's order. The names stand in the
- * page so the rows show at once; each row's summary and figures come from
- * the scenario's own file (`GET /scenario/source?id=`).
+ * The eight built-in scenarios, one for each scenario file in `scenarios/`,
+ * in the list's order. The names stand in the page so the rows show at
+ * once; each row's summary and figures come from the scenario's own file
+ * (`GET /scenario/source?id=`).
  */
 export const BUILTIN_STARTS: readonly BuiltinStart[] = [
   { id: 'mars-genesis', name: 'Mars Genesis' },
@@ -25,6 +26,7 @@ export const BUILTIN_STARTS: readonly BuiltinStart[] = [
   { id: 'corporate-quarterly', name: 'Q-Scope Corp' },
   { id: 'dual-superintelligence-council', name: 'Dual Superintelligence Council' },
   { id: 't2d-glp1-protocol', name: 'T2D + GLP-1 Care' },
+  { id: 'product-first-week', name: 'First Week With a Tool' },
 ];
 
 /** A scenario file as text, two spaces a level, as the creator writes one. */

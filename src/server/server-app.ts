@@ -4292,6 +4292,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'Access-Control-Allow-Origin': '*' });
         res.write('event: status\ndata: {"status":"compiling"}\n\n');
 
+        // A request cut before its compile ends (Stop in Studio's creator, a
+        // closed tab) stops the compile at the part in hand: no further part
+        // is written, and what was compiled is not kept.
+        const cut = new AbortController();
+        res.on('close', () => {
+          if (!res.writableEnded) cut.abort();
+        });
+
         // Forward every compile-hook fallback as an SSE event in real time
         // so the dashboard surfaces degraded compiles instead of showing
         // a silent success. The underlying aggregator still records the
@@ -4333,12 +4341,18 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           anthropicKey: compileCredentials.anthropicKey,
           ...(compileRouting ? { stayOnProvider: true } : {}),
           telemetry: compileTelemetry,
+          signal: cut.signal,
           onProgress(hookName: string, status: string) {
             res.write(`event: progress\ndata: ${JSON.stringify({ hook: hookName, status })}\n\n`);
           },
         }).finally(() => {
           if (studioPreparation && typeof sourceId === 'string' && studioPreparing.get(sourceId) === compileVisitor) studioPreparing.delete(sourceId);
         });
+
+        if (cut.signal.aborted) {
+          console.log('[scenarios] compile not kept: its request was cut before it ended');
+          return;
+        }
 
         // Checked again under the compiled id: the compile took a while, and
         // another compile or a store may have taken the id since.
@@ -4402,7 +4416,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       } catch (err) {
         if (!res.headersSent) {
           writeJsonError(res, err, 500);
-        } else {
+        } else if (!res.destroyed && !res.writableEnded) {
           res.write(`event: error\ndata: ${JSON.stringify({ error: String(err) })}\n\n`);
           res.end();
         }

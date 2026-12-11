@@ -383,3 +383,21 @@ export function formatJson(text: string): string | null {
   }
   return out;
 }
+
+/**
+ * The path of the innermost part of the text that holds the 0-based
+ * `offset`: the root's (`[]`) when no part under it does.
+ */
+export function pathOfOffset(read: ReadJson, offset: number): Array<string | number> {
+  const path: Array<string | number> = [];
+  for (;;) {
+    const children = read.children.get(pathKey(path));
+    if (!children) return path;
+    const inside = children.find((child) => {
+      const place = read.places.get(pathKey([...path, child]));
+      return !!place && offset >= place.start && offset <= place.end;
+    });
+    if (inside === undefined) return path;
+    path.push(inside);
+  }
+}

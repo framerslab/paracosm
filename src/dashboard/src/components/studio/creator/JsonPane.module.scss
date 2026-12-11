@@ -31,6 +31,18 @@
   border-radius: 6px 6px 0 0;
 }
 
+// In a column of its own height the pane fills it and its lines scroll inside.
+.pane[data-fill] {
+  flex: 1;
+  min-block-size: 0;
+
+  .scroller {
+    flex: 1;
+    block-size: auto;
+    min-block-size: 160px;
+  }
+}
+
 .sheet {
   position: relative;
   min-block-size: 100%;
@@ -47,6 +59,13 @@
   // The caret's line stands on a band of the panel tone.
   &[data-in-hand] {
     background: var(--bg-panel);
+  }
+
+  // The lines of the form's field in hand: a band of the accent's glow,
+  // and the accent's 3 px rule in the gutter.
+  &[data-tied] {
+    background: var(--amber-glow);
+    box-shadow: inset 3px 0 0 var(--amber);
   }
 }
 

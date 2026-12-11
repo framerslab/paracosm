@@ -31,6 +31,10 @@ const INDENT = '  ';
 export interface JsonPaneHandle {
   /** Puts the caret on a 1-based line, selects it and brings it into view. */
   goToLine: (line: number) => void;
+  /** Brings a 1-based line into view and leaves the caret and the focus where they are. */
+  showLine: (line: number) => void;
+  /** Puts the caret at a 0-based offset once the text in hand is drawn, when the field holds the focus. */
+  caretTo: (offset: number) => void;
 }
 
 /** The text the JSON pane shows, its last check and where a change of the text goes. */
@@ -43,6 +47,12 @@ export interface JsonPaneProps {
   check: ScenarioCheck;
   /** Below 600 px the foot row keeps the caret's place and folds the rest under More. */
   phone: boolean;
+  /** The lines of the form's field in hand, first to last: banded, with the accent's rule in the gutter. */
+  tied?: { from: number; to: number } | null;
+  /** Says where the caret stands as a 0-based offset while the field holds the focus, and `null` when it leaves. */
+  onCaret?: (offset: number | null) => void;
+  /** The pane takes the height its column gives it and scrolls inside itself; otherwise it keeps a height of its own. */
+  fill?: boolean;
 }
 
 /** A line of JSON as drawn: its keys in the quiet tone, and a wavy line under a value at fault. */
@@ -90,7 +100,7 @@ const DrawnLine = React.memo(function DrawnLine({ text, mark }: { text: string; 
 });
 
 /** The JSON pane: the code field, and its foot row. */
-export const JsonPane = React.forwardRef<JsonPaneHandle, JsonPaneProps>(function JsonPane({ text, onChange, check, phone }, ref) {
+export const JsonPane = React.forwardRef<JsonPaneHandle, JsonPaneProps>(function JsonPane({ text, onChange, check, phone, tied, onCaret, fill }, ref) {
   const field = React.useRef<HTMLTextAreaElement>(null);
   const scroller = React.useRef<HTMLDivElement>(null);
   const [caret, setCaret] = React.useState<TextPlace>({ line: 1, column: 1 });
@@ -119,8 +129,10 @@ export const JsonPane = React.forwardRef<JsonPaneHandle, JsonPaneProps>(function
 
   const readCaret = React.useCallback(() => {
     const area = field.current;
-    if (area) setCaret(placeOfOffset(area.value, area.selectionStart));
-  }, []);
+    if (!area) return;
+    setCaret(placeOfOffset(area.value, area.selectionStart));
+    if (document.activeElement === area) onCaret?.(area.selectionStart);
+  }, [onCaret]);
 
   const showLine = React.useCallback((line: number) => {
     const row = scroller.current?.querySelector<HTMLElement>(`[data-line="${line}"]`);
@@ -143,9 +155,23 @@ export const JsonPane = React.forwardRef<JsonPaneHandle, JsonPaneProps>(function
       area.focus({ preventScroll: true });
       area.setSelectionRange(start, end < 0 ? value.length : end);
       setCaret(placeOfOffset(value, start));
+      onCaret?.(start);
       showLine(line);
     },
-  }), [showLine]);
+    showLine,
+    caretTo(offset: number) {
+      window.requestAnimationFrame(() => {
+        const area = field.current;
+        if (!area || document.activeElement !== area) return;
+        const at = Math.min(offset, area.value.length);
+        area.setSelectionRange(at, at);
+        const place = placeOfOffset(area.value, at);
+        setCaret(place);
+        onCaret?.(at);
+        showLine(place.line);
+      });
+    },
+  }), [showLine, onCaret]);
 
   /** Replaces the selection through the browser's own editing, so undo holds it; falls back to a plain change. */
   const insert = (area: HTMLTextAreaElement, start: number, end: number, replacement: string, select: [number, number]) => {
@@ -287,6 +313,7 @@ export const JsonPane = React.forwardRef<JsonPaneHandle, JsonPaneProps>(function
     <div
       className={styles.pane}
       data-testid="json-pane"
+      data-fill={fill || undefined}
       data-focused={focused || undefined}
       style={{ '--digits': String(lines.length).length } as React.CSSProperties}
     >
@@ -302,6 +329,7 @@ export const JsonPane = React.forwardRef<JsonPaneHandle, JsonPaneProps>(function
                   className={styles.line}
                   data-line={number}
                   data-in-hand={(focused && caret.line === number) || undefined}
+                  data-tied={(tied && number >= tied.from && number <= tied.to) || undefined}
                   data-fault={fault !== undefined || undefined}
                 >
                   <span className={styles.gutter}>
@@ -343,6 +371,7 @@ export const JsonPane = React.forwardRef<JsonPaneHandle, JsonPaneProps>(function
             onBlur={() => {
               setFocused(false);
               leaving.current = false;
+              onCaret?.(null);
             }}
           />
         </div>

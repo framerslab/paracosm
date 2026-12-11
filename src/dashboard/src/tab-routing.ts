@@ -62,6 +62,11 @@ export function createDashboardTabHref(currentHref: string, tab: Exclude<Dashboa
   url.searchParams.delete('focus');
   // The Run tab's own section names no other tab's view.
   if (tab !== 'quickstart') url.searchParams.delete(RUN_SECTION_PARAM);
+  // Nor do the scenario open in Studio's creator and its view.
+  if (tab !== 'studio') {
+    url.searchParams.delete('view');
+    url.searchParams.delete('scenario');
+  }
   url.hash = '';
   return url.toString();
 }
