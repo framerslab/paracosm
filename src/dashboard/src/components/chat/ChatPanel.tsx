@@ -258,6 +258,15 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   const threadKey = (leader: string, personId: string) => `${runId}\u0000${leader}\u0000${personId}`;
   const selectedKey = colony && selected ? threadKey(colony.leader, selected.id) : null;
   const draft = selectedKey ? drafts.get(selectedKey) ?? '' : '';
+  /** Takes away a conversation's sentence that its question waits for a connection. */
+  const dropOfflineNote = (key: string) => {
+    setNotes(previous => {
+      if (previous.get(key)?.kind !== 'offline') return previous;
+      const next = new Map(previous);
+      next.delete(key);
+      return next;
+    });
+  };
   const setDraftOf = (key: string, next: string | ((current: string) => string)) => {
     setDrafts(previous => {
       const current = previous.get(key) ?? '';
@@ -274,7 +283,12 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   // empty and no answer is being written.
   const personQuestions = useMemo<ChatQuestion[]>(() => (colony && selected ? questionsFor(colony, selected) : []), [colony, selected]);
   const questionsLeft = useMemo(
-    () => personQuestions.filter(question => !messages.some(message => message.role === 'user' && message.text === question.sent)),
+    () => personQuestions.filter(question => {
+      // Compared as ask keeps a question: trimmed and cut to the bytes the
+      // route takes, so a question built from a very long title still leaves.
+      const sent = words.withinBytes(question.sent.trim());
+      return !messages.some(message => message.role === 'user' && message.text === sent);
+    }),
     [personQuestions, messages],
   );
   const questionsShown = !answering && draft.trim() === '' ? questionsLeft : [];
@@ -438,7 +452,14 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
       setDraftOf(key, current => current || message);
       return;
     }
-    if (!maySend()) return;
+    if (!maySend()) {
+      // The page refuses the send (a visitor's own key over plain HTTP): the
+      // question goes back to its field, as Send keeps it there, and nothing
+      // waits for a connection any more.
+      setDraftOf(key, current => current || message);
+      dropOfflineNote(key);
+      return;
+    }
     const providerKeys = sessionProviderKeys(readTabKeyOverrides());
     const sentTo = runId;
     const history = historyWithin(threads.get(key) ?? [], message);
@@ -626,12 +647,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
       const question = drafts.get(key) ?? '';
       if (!toColony || !person || !question.trim()) {
         // Nothing waits any more: the sentence that says a question does goes with it.
-        setNotes(previous => {
-          if (previous.get(key)?.kind !== 'offline') return previous;
-          const next = new Map(previous);
-          next.delete(key);
-          return next;
-        });
+        dropOfflineNote(key);
         continue;
       }
       setDraftOf(key, '');
@@ -1291,7 +1307,15 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                 rows={1}
                 value={draft}
                 // The field takes no more than the route does, counted in bytes as the route counts them.
-                onChange={event => selectedKey && setDraftOf(selectedKey, words.withinBytes(event.target.value))}
+                onChange={event => {
+                  if (!selectedKey) return;
+                  const value = words.withinBytes(event.target.value);
+                  setDraftOf(selectedKey, value);
+                  // A question that waited for a connection and is wiped from
+                  // the field waits no more, and the sentence goes with it;
+                  // one edited to another question still waits.
+                  if (!value.trim() && waiting.current.delete(selectedKey)) dropOfflineNote(selectedKey);
+                }}
                 onKeyDown={onFieldKey}
                 readOnly={answering}
                 placeholder={words.askPlaceholder(selected)}

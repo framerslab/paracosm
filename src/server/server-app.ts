@@ -4984,8 +4984,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         if (!res.headersSent) {
           writeJsonError(res, err, 500);
         } else if (!res.writableEnded) {
-          // A streamed answer failed after its head went out: the stream says so and ends.
-          res.write(`event: failed\ndata: ${JSON.stringify({ error: String(err), code: 'failed' })}\n\n`);
+          // A streamed answer failed after its head went out: the stream
+          // says so in a fixed sentence and ends; what went wrong (a
+          // provider's own error text among it) is logged here only.
+          console.error('[chat] streamed answer failed:', err);
+          res.write(`event: failed\ndata: ${JSON.stringify({ error: 'The answer could not be finished.', code: 'failed' })}\n\n`);
           res.end();
         }
       } finally {

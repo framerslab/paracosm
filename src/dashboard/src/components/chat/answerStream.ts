@@ -19,9 +19,10 @@ export interface StreamedAnswer {
 }
 
 /**
- * Reads a streamed answer to its end, calling `onWords` with the answer
- * so far each time more of it arrives. Rejects where the read is aborted
- * or the connection drops.
+ * Reads a streamed answer to its last event, calling `onWords` with the
+ * answer so far each time more of it arrives. Resolves as soon as the
+ * `answer` or `failed` event is read; rejects where the read is aborted
+ * or the connection drops before that.
  *
  * @param body The response's body.
  * @param onWords Called with all the words that have arrived so far.
@@ -70,6 +71,12 @@ export async function readAnswerStream(
       take(buffer.slice(0, cut));
       buffer = buffer.slice(cut + 2);
       cut = buffer.indexOf('\n\n');
+    }
+    // The last event is in: the answer is whole, whatever the connection
+    // does after it, so a drop after `answer` or `failed` loses nothing.
+    if (result.answer || result.failed) {
+      reader.cancel().catch(() => undefined);
+      return result;
     }
     if (done) break;
   }

@@ -547,7 +547,7 @@ test('a session that cannot stream sends its whole reply as one piece of words',
   }, serverWith(agents));
 });
 
-test('a streamed answer that fails after its first words ends on an event that says so', async () => {
+test('a streamed answer that fails after its first words ends on an event that says so, in a fixed sentence', async () => {
   const streaming = streamingAgent([{ type: 'text', text: 'We ran ' }, { type: 'error', error: new Error('the provider hung up') }]);
   await withVisitors(async ({ cookied }) => {
     const res = await cookied().post('/chat', { run: 'example', agentId: ERIK, leader: ARIA, message: 'What happened to you at turn 2?', stream: true });
@@ -555,7 +555,19 @@ test('a streamed answer that fails after its first words ends on an event that s
     const events = await eventsOf(res);
     assert.deepEqual(events.map(entry => entry.event), ['words', 'failed']);
     assert.equal(events[1].data.code, 'failed');
-    assert.match(events[1].data.error, /the provider hung up/);
+    assert.equal(events[1].data.error, 'The answer could not be finished.', 'a fixed sentence goes out');
+    assert.doesNotMatch(JSON.stringify(events[1].data), /provider hung up/, "the provider's own error text stays on the server");
+  }, serverWith(stubAgents(), { extra: { chatAgent: streaming.chatAgent } }));
+});
+
+test('a streamed reply that holds nothing but the line that names its records ends on failed, not on an empty answer', async () => {
+  const streaming = streamingAgent([{ type: 'text', text: 'Drew on: [t2-crisis-1]' }]);
+  await withVisitors(async ({ cookied }) => {
+    const res = await cookied().post('/chat', { run: 'example', agentId: ERIK, leader: ARIA, message: 'What happened to you at turn 2?', stream: true });
+    assert.equal(res.status, 200, 'the head went out before the model wrote');
+    const events = await eventsOf(res);
+    assert.deepEqual(events.map(entry => entry.event), ['failed'], 'no words and no answer: the line is the route\'s to read');
+    assert.deepEqual(events[0].data, { error: 'The answer could not be finished.', code: 'failed' });
   }, serverWith(stubAgents(), { extra: { chatAgent: streaming.chatAgent } }));
 });
 

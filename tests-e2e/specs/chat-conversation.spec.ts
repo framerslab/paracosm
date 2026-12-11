@@ -206,6 +206,18 @@ test('with no connection a question is kept and sends when the connection is bac
       await page.screenshot({ path: `${PICTURES}/offline-kept-390-dark.png`, animations: 'disabled' });
     });
 
+    await test.step('a waiting question wiped from the field waits no more, and its sentence goes; typed again it waits again', async () => {
+      const field = fieldOf(page);
+      const kept = chat.getByText('You are offline. Your question is kept and sends when you are back.', { exact: true });
+      await field.fill('');
+      await expect(kept).toHaveCount(0);
+      await field.fill('Are you there?');
+      await field.press('Enter');
+      await expect(kept).toBeVisible();
+      await expect(field).toHaveValue('Are you there?');
+      expect(chats).toHaveLength(0);
+    });
+
     await test.step('back online the question sends itself', async () => {
       await context.setOffline(false);
       const log = chat.getByRole('log');
@@ -228,7 +240,7 @@ test('a conversation open past three hours shows the notice once more, above the
     const ask = async (question: string) => {
       await fieldOf(page).fill(question);
       await fieldOf(page).press('Enter');
-      await expect(log.getByText(new RegExp(`You asked: ${question.replace(/[?.]/g, '\\$&')}$`))).toBeVisible();
+      await expect(log.getByText(new RegExp(`You asked: ${question.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}$`))).toBeVisible();
     };
     await ask('What happened at turn 2?');
     await expect(chat.getByText(NOTICE, { exact: true })).toHaveCount(1);

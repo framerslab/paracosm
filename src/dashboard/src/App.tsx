@@ -232,18 +232,24 @@ function useReplaySessionId(): string | null {
 /**
  * Brings a turn's row of Watch's grid into view and moves focus to its
  * heading, for a run of three colonies or more: such a run has no playhead,
- * and its grid draws every turn. Watch draws the grid when its tab opens, so
- * the row is looked for over the next frames.
+ * and its grid draws every turn. Watch draws the grid when its tab opens
+ * (its code may still be on its way), so the row is looked for over the
+ * next frames, about a second of them.
+ *
+ * @param turn The turn whose row is shown.
+ * @param done Called once the row is shown, or when it never came.
  */
-function showWatchTurnRow(turn: number, frames = 10): void {
+function showWatchTurnRow(turn: number, done: () => void, frames = 60): void {
   requestAnimationFrame(() => {
     const heading = document.getElementById(`turn-row-${turn}-h`);
     if (!heading || heading.getClientRects().length === 0) {
-      if (frames > 0) showWatchTurnRow(turn, frames - 1);
+      if (frames > 0) showWatchTurnRow(turn, done, frames - 1);
+      else done();
       return;
     }
     document.getElementById(`turn-row-${turn}`)?.scrollIntoView({ block: 'start' });
     heading.focus({ preventScroll: true });
+    done();
   });
 }
 
@@ -276,6 +282,10 @@ function AppContent() {
   // The How it works card: the header's key opens and closes it on every
   // tab. Nothing opens it by itself.
   const [howItWorksOpen, setHowItWorksOpen] = useState(false);
+  // A turn Chat asked Watch to show in a run of three colonies or more,
+  // until its row is shown: Watch opens such a run in the layout that has
+  // turn rows, a run of more than 50 colonies included.
+  const [watchTurnAsked, setWatchTurnAsked] = useState<number | null>(null);
   const howItWorksKeyRef = useRef<HTMLButtonElement | null>(null);
   const toggleHowItWorks = useCallback(() => {
     if (!howItWorksOpen) sendEvent('qs_how_open', {});
@@ -1623,6 +1633,7 @@ function AppContent() {
                     interventionUsage={showTwinUsage}
                     onInterventionDismiss={handleInterventionDismiss}
                     watchRun={showRunHead}
+                    askedTurn={watchTurnAsked}
                   />}
                 </section>
               )}
@@ -1797,7 +1808,10 @@ function AppContent() {
                     window.history.replaceState(window.history.state, '', createWatchPlaceHref(window.location.href, place));
                     if (pairWatch) playhead.select(turn);
                     // A run of three colonies or more has no playhead: its grid shows the turn's row.
-                    else showWatchTurnRow(turn);
+                    else {
+                      setWatchTurnAsked(turn);
+                      showWatchTurnRow(turn, () => setWatchTurnAsked(null));
+                    }
                     setActiveTab('sim');
                   }}
                 />

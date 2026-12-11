@@ -83,12 +83,16 @@ function runStream(runKey: string, mood: string, scenario = MARS, ended = false)
 }
 
 /**
- * One run of three colonies on the stream, two turns long, with the person
- * reacting in the first colony at both turns. The run is live: it has no
- * `complete` frame.
+ * One run of three colonies (or as many as asked) on the stream, two turns
+ * long, with the person reacting in the first colony at both turns. The run
+ * is live: it has no `complete` frame.
  */
-function cohortStream(runKey: string): string {
-  const cohort = [...leaders, { name: 'Kaya Mendes', archetype: 'The Steward' }];
+function cohortStream(runKey: string, colonies = 3): string {
+  const cohort = [
+    ...leaders,
+    { name: 'Kaya Mendes', archetype: 'The Steward' },
+    ...Array.from({ length: Math.max(0, colonies - 3) }, (_, index) => ({ name: `Leader ${index + 4}`, archetype: 'The Steward' })),
+  ];
   const titles = ['Dust storm over the landing site', 'The water ration is cut'];
   const events = [
     { type: 'status', leader: '', data: { phase: 'starting', maxTurns: 3, customEvents: [] } },
@@ -202,6 +206,21 @@ test('a turn of a run of three colonies opens on Watch at that turn\'s row', asy
   // Such a run has no playhead: Watch's grid shows every turn, and the one asked for is brought into view with focus on its heading.
   await expect(page.locator('#turn-row-1-h')).toBeFocused();
   await expect(page.locator('#turn-row-1')).toBeInViewport();
+});
+
+test('a turn of a run of more than 50 colonies opens on Watch at that turn\'s row, not on the constellation', async ({ page }) => {
+  const body = cohortStream('chat-run-cohort-51', 51);
+  await page.route('**/events', route => route.fulfill({ status: 200, headers: { 'Content-Type': 'text/event-stream' }, body }));
+  await page.goto('/sim?tab=sim');
+  await openTab(page, 'chat');
+  await person(page).click();
+  const turns = chat(page).getByRole('list', { name: `Turns ${PERSON} lived through`, exact: true });
+  await turns.getByRole('button', { name: /^Turn 2, / }).click();
+  await turns.getByRole('link', { name: 'Open turn 2 on Watch', exact: true }).click();
+  await expect(page).toHaveURL(/[?&]tab=sim(&|$)/);
+  // Such a run opens Watch on the constellation, which has no turn rows: a turn asked for from Chat opens the layout that has them.
+  await expect(page.locator('#turn-row-2-h')).toBeFocused();
+  await expect(page.locator('#turn-row-2')).toBeInViewport();
 });
 
 test.describe('Chat threads per run @chat', () => {
