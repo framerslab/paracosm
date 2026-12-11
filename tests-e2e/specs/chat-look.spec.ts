@@ -53,7 +53,9 @@ const chatOf = (page: Page) => page.getByRole('region', { name: 'Talk with the p
 /**
  * The contrast of an element's words on the ground they stand on, by the
  * WCAG formula: the element's own colour (or its placeholder's) over its
- * nearest grounds, the translucent ones laid over the first opaque one.
+ * nearest grounds, the translucent ones laid over the first opaque one. A
+ * translucent ink, and a placeholder's own opacity, are laid over that
+ * ground too, so faded words measure as faded.
  */
 function contrastOf(locator: Locator, placeholder = false): Promise<number> {
   return locator.evaluate((element, ofPlaceholder) => {
@@ -70,8 +72,11 @@ function contrastOf(locator: Locator, placeholder = false): Promise<number> {
       });
       return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
     };
-    const ink = parse(getComputedStyle(element, ofPlaceholder ? '::placeholder' : null).color);
+    const inkStyle = getComputedStyle(element, ofPlaceholder ? '::placeholder' : null);
+    const ink = parse(inkStyle.color);
     if (!ink) throw new Error(`no colour read for ${element.outerHTML.slice(0, 120)}`);
+    // How much of the ink shows: its own alpha, the placeholder's opacity, and the element's.
+    const shown = ink.a * (ofPlaceholder ? Number(inkStyle.opacity || 1) : 1) * Number(getComputedStyle(element).opacity || 1);
     const layers: Array<{ r: number; g: number; b: number; a: number }> = [];
     for (let node: Element | null = element; node; node = node.parentElement) {
       const ground = parse(getComputedStyle(node).backgroundColor);
@@ -88,7 +93,12 @@ function contrastOf(locator: Locator, placeholder = false): Promise<number> {
         b: layer.b * layer.a + ground.b * (1 - layer.a),
       };
     }
-    const [high, low] = [luminance(ink), luminance(ground)].sort((x, y) => y - x);
+    const seen = {
+      r: ink.r * shown + ground.r * (1 - shown),
+      g: ink.g * shown + ground.g * (1 - shown),
+      b: ink.b * shown + ground.b * (1 - shown),
+    };
+    const [high, low] = [luminance(seen), luminance(ground)].sort((x, y) => y - x);
     return (high + 0.05) / (low + 0.05);
   }, placeholder);
 }
@@ -96,15 +106,26 @@ function contrastOf(locator: Locator, placeholder = false): Promise<number> {
 /** An element's background colour as the browser computed it. */
 const groundOf = (locator: Locator) => locator.evaluate(element => getComputedStyle(element).backgroundColor);
 
-/** The accent as Chat resolves it, in the same form as a computed colour. */
-const accentOf = (scope: Locator) => scope.evaluate(element => {
-  const probe = document.createElement('span');
-  probe.style.color = 'var(--amber)';
-  element.append(probe);
-  const colour = getComputedStyle(probe).color;
-  probe.remove();
-  return colour;
-});
+/**
+ * A theme token resolved where `scope` stands, in the same form as a
+ * computed colour: read off a probe, so no alias of Chat's own (such as
+ * `--chat-field`) can make a check pass.
+ */
+const tokenOf = (scope: Locator, token: string, property: 'color' | 'backgroundColor' = 'color') =>
+  scope.evaluate((element, [name, which]) => {
+    const probe = document.createElement('span');
+    probe.style[which as 'color' | 'backgroundColor'] = `var(${name})`;
+    element.append(probe);
+    const colour = getComputedStyle(probe)[which as 'color' | 'backgroundColor'];
+    probe.remove();
+    return colour;
+  }, [token, property] as const);
+
+/** The accent as Chat resolves it. */
+const accentOf = (scope: Locator) => tokenOf(scope, '--amber');
+
+/** A field's fill by the build rules: the card's tone in the light look, the input tone in the dark. */
+const fieldToneOf = (scope: Locator, look: Look) => tokenOf(scope, look === 'light' ? '--bg-card' : '--bg-input', 'backgroundColor');
 
 const WHITE = 'rgb(255, 255, 255)';
 
@@ -119,11 +140,20 @@ for (const look of ['dark', 'light'] as const) {
         await expect(chat.getByRole('heading', { name: 'Talk with the people of this run', exact: true })).toBeVisible({ timeout: 30_000 });
         await expect(find).toBeVisible();
         await expect(chat.getByText(NOTICE, { exact: true })).toBeVisible();
+        // The look asked for is the look on screen, so every token below is read in it.
+        expect(await page.evaluate(() => document.documentElement.classList.contains('light'))).toBe(look === 'light');
+        const fieldTone = await fieldToneOf(chat, look);
+        if (look === 'light') expect(fieldTone, "the card's tone is not pure white").not.toBe(WHITE);
 
         await test.step('rule 1: the chosen colony is named in ink, and the accent is its underline', async () => {
           const chosen = chat.getByRole('tab', { selected: true }).first();
           const accent = await accentOf(chat);
-          await expect(chosen.locator('span[translate="no"]')).not.toHaveCSS('color', accent);
+          const ink = await tokenOf(chat, '--text-1');
+          expect(ink).not.toBe(accent);
+          await expect(chosen.locator('span[translate="no"]')).toHaveCSS('color', ink);
+          // The underline is drawn: a solid line of some width, in the accent.
+          await expect(chosen).toHaveCSS('border-bottom-style', 'solid');
+          expect(parseFloat(await chosen.evaluate(element => getComputedStyle(element).borderBottomWidth))).toBeGreaterThan(0);
           await expect(chosen).toHaveCSS('border-bottom-color', accent);
         });
 
@@ -140,8 +170,8 @@ for (const look of ['dark', 'light'] as const) {
           }
         });
 
-        await test.step('rule 3: no field is pure white on the parchment', async () => {
-          if (look === 'light') expect(await groundOf(find)).not.toBe(WHITE);
+        await test.step("rule 3: Find takes the field's tone, the card's in the light look, never pure white", async () => {
+          expect(await groundOf(find)).toBe(fieldTone);
         });
 
         await test.step('rule 7: the people column and the map hold their sizes', async () => {
@@ -162,7 +192,7 @@ for (const look of ['dark', 'light'] as const) {
           const field = chat.getByRole('textbox', { name: /^Message to / });
           await expect(field).toBeVisible();
           await expect(chat.getByRole('log').locator('[data-ai-generated="true"]').first()).toBeVisible({ timeout: 30_000 });
-          if (look === 'light') expect(await groundOf(field)).not.toBe(WHITE);
+          expect(await groundOf(field)).toBe(fieldTone);
           const ratio = await contrastOf(field, true);
           expect(ratio, `the message field's placeholder: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(7);
           if (phone) {
