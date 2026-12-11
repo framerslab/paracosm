@@ -217,3 +217,120 @@ export function demoBusy(resetAt: number): string {
 
 /** What it says when the server is answering as many people as it can at once. */
 export const ANSWERING_MANY = 'Chat is answering as many people as it can. Try again in a moment.';
+
+/** The heading of a person's turns: "What Erik lived through". */
+export function livedThrough(person: ChatPerson): string {
+  return `What ${firstName(person.name)} lived through`;
+}
+
+/** The disclosure over what else the run knows of a person: "About Erik". */
+export function aboutPerson(person: ChatPerson): string {
+  return `About ${firstName(person.name)}`;
+}
+
+/** The label over a person's own words at a turn. */
+export function wordsThatTurn(person: ChatPerson): string {
+  return `${firstName(person.name)}'s words that turn`;
+}
+
+/** What an opened turn says where the run holds no words of the person's. */
+export function noWordsThatTurn(person: ChatPerson): string {
+  return `No words of ${firstName(person.name)}'s from this turn.`;
+}
+
+/** The link from a turn to Watch. */
+export function openOnWatch(turn: number): string {
+  return `Open turn ${turn} on Watch`;
+}
+
+/** A turn's name for a screen reader: "Turn 2, 2043, Perchlorate in the Water Loop". */
+export function turnName(turn: { turn: number; time: number; title: string }): string {
+  return `Turn ${turn.turn}, ${turn.time}, ${turn.title}`;
+}
+
+/** The list of a person's turns, named for a screen reader. */
+export function turnsListName(person: ChatPerson): string {
+  return `Turns ${person.name} lived through`;
+}
+
+/** A folded run of turns: "14 turns". */
+export function gapWords(count: number): string {
+  return `${count} turns`;
+}
+
+/** The key that shows a long line of turns whole: "All 100 turns". */
+export function allTurns(count: number): string {
+  return `All ${count} turns`;
+}
+
+/** What stands under the one turn of a person who joined at the latest turn. */
+export function oneTurnToAsk(person: ChatPerson): string {
+  return `${firstName(person.name)} joined at turn ${person.joinedTurn}. One turn to ask about.`;
+}
+
+/** The six traits by the run's keys, in the order About lists them, each named in words. */
+export const TRAIT_NAMES = [
+  ['HH', 'Honesty-humility'],
+  ['Em', 'Emotionality'],
+  ['E', 'Extraversion'],
+  ['A', 'Agreeableness'],
+  ['C', 'Conscientiousness'],
+  ['O', 'Openness'],
+] as const;
+
+/**
+ * What else the run knows of a person, as About lists it: their age, where
+ * they were born, their partner and children, who they trust and distrust,
+ * and the six trait scores named in words. A line the run holds nothing for
+ * is left out.
+ */
+export function aboutLines(person: ChatPerson, settlement: string): string[] {
+  const lines: string[] = [];
+  if (person.age !== undefined) lines.push(`Age ${person.age}`);
+  if (person.nativeBorn === true) lines.push(`Born in the ${settlement}`);
+  if (person.nativeBorn === false) lines.push(`Came to the ${settlement} from outside`);
+  if (person.partner) lines.push(`Partner: ${person.partner}`);
+  if (person.children > 0) lines.push(`Children: ${person.children}`);
+  return lines;
+}
+
+/** A trait score as About says it: "Openness 0.72". */
+export function traitWords(name: string, score: number): string {
+  return `${name} ${score.toFixed(2)}`;
+}
+
+/** The filled key while an answer is being written: it ends the answer where it is. */
+export const STOP = 'Stop';
+/** What stands under an answer the visitor stopped. */
+export const STOPPED = 'Stopped. The part that arrived is kept.';
+/** What stands in the conversation when the visitor stopped an answer before any of it arrived; the question is back in the field. */
+export const STOPPED_EARLY = 'Stopped before any of the answer arrived. Your question is kept.';
+/** What the conversation says when a question is sent with no connection. */
+export const OFFLINE_KEPT = 'You are offline. Your question is kept and sends when you are back.';
+/** What stands under Find while there is no connection. */
+export const OFFLINE_LIST = 'You are offline. The list shows what has arrived.';
+/** What stands beside the people to start with while there is no connection. */
+export const OFFLINE = 'You are offline.';
+/** What stands under the field when a message is as long as the route takes. */
+export const AT_LONGEST = 'This message is at its longest. Send it, or cut it.';
+
+/** Under this many bytes left the field says how many. */
+export const BYTES_LEFT_FROM = 200;
+
+/** How much room a message has left, said from under 200 bytes: "120 bytes left". */
+export function bytesLeft(left: number): string {
+  return left === 1 ? '1 byte left' : `${left} bytes left`;
+}
+
+/** Send's name: the key's word, and while it is inactive, why. */
+export function sendName(reason: string): string {
+  return reason ? `${SEND}, ${reason}` : SEND;
+}
+
+/** The name of the group of questions built from a person's own turns: "Questions from Erik's turns". */
+export function questionsName(person: ChatPerson): string {
+  return `Questions from ${firstName(person.name)}'s turns`;
+}
+
+/** Why Send is inactive while the field is empty. */
+export const NOTHING_TYPED = 'nothing typed yet';

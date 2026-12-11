@@ -56,7 +56,7 @@ import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { failures, measureText, saidOf } from '../support/readability.js';
-import { BLOG_IN_MORE, MASTER_CODE, MASTER_CODE_CAPTIONS, MASTER_HEADINGS, MASTER_LINKS, MOVED_LINKS } from '../support/landing-master-ledger.js';
+import { BLOG_IN_HEADER, MASTER_CODE, MASTER_CODE_CAPTIONS, MASTER_HEADINGS, MASTER_LINKS, MOVED_LINKS } from '../support/landing-master-ledger.js';
 import { FOOT_LINE, FOOT_LINKS, FOOT_SOCIALS, expectShortFoot } from '../support/site-foot.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The landing page is read from the local servers this suite starts.');
@@ -623,10 +623,8 @@ test('every link, code sample, caption and fact heading of master’s sections i
       const now = RENAMED[heading] ?? heading;
       expect(text.includes(words(now)), `master's heading "${heading}" stands on the page as "${now}"`).toBe(true);
     }
-    // The blog is in the header's More menu, which holds its links once opened.
-    await page.locator('.sh-bar .sh-more').click();
-    await expect(page.locator(`#sh-menu a[href="${BLOG_IN_MORE}"]`), 'the blog is in More').toHaveCount(1);
-    await page.keyboard.press('Escape');
+    // The blog is the header's Blog key, which stays in the row's markup where the row folds it into More.
+    await expect(page.locator(`.sh-bar .sh-keys a.sh-key[href="${BLOG_IN_HEADER}"]`), 'the blog is in the header').toHaveCount(1);
     // The links that left with the Privacy text and the old foot are served by the pages that hold them now.
     for (const { href, on } of MOVED_LINKS) {
       const moved = await page.request.get(BASE + on);

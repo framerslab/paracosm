@@ -99,6 +99,10 @@ interface SimViewProps {
   /** Clears the intervention artifact so SimView returns to the standard
    *  parallel-actor layout. */
   onInterventionDismiss?: () => void;
+  /** A turn asked for from Chat whose row Watch is to show. Only the
+   *  side-by-side layout has turn rows, so while one is asked Watch opens
+   *  in it, a cohort of more than 50 included. */
+  askedTurn?: number | null;
 }
 
 // LeaderColumn (the per-leader scrolling-column helper) was removed
@@ -106,7 +110,7 @@ interface SimViewProps {
 // turn-aligned grid groups events by turn across both leaders so the
 // per-leader column is no longer a meaningful unit.
 
-export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pair, runFacts, readerStopped, onOpenReport, watchRun = false, sseStatus, feedRead, scenarioRetrying, feedFailed = false, retryFeed, runStarting, openReportTurn, verdict, shownRun, retryColony, launching = false, interventionArtifact, interventionRunning, interventionState = state, interventionUsage = false, onInterventionDismiss }: SimViewProps) {
+export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pair, runFacts, readerStopped, onOpenReport, watchRun = false, sseStatus, feedRead, scenarioRetrying, feedFailed = false, retryFeed, runStarting, openReportTurn, verdict, shownRun, retryColony, launching = false, interventionArtifact, interventionRunning, interventionState = state, interventionUsage = false, onInterventionDismiss, askedTurn = null }: SimViewProps) {
   const scenario = useScenarioContext();
   // Digital-twin short-circuit: when the dashboard receives an artifact
   // produced by simulateIntervention (subject + intervention populated),
@@ -149,11 +153,15 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   // so the auto-default never overrides them mid-run.
   const SIDE_BY_SIDE_AUTO_LIMIT = 50;
   const [layoutState, setLayoutState] = useState<SimLayout>('side-by-side');
-  const userPickedLayoutRef = useRef(false);
+  // A turn asked for from Chat counts as a pick of the layout that shows it.
+  const userPickedLayoutRef = useRef(askedTurn !== null);
   const setLayoutWithOverride = useCallback((next: SimLayout) => {
     userPickedLayoutRef.current = true;
     setLayoutState(next);
   }, []);
+  useEffect(() => {
+    if (askedTurn !== null) setLayoutWithOverride('side-by-side');
+  }, [askedTurn, setLayoutWithOverride]);
   // Auto-default to constellation once a large cohort lands. Only
   // applies if the user hasn't explicitly chosen a layout this session.
   useEffect(() => {

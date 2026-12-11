@@ -7,11 +7,18 @@
  * turn, is scripted: two turns per leader, a few seconds apart, one person's
  * reaction under each leader, then a result per leader and the run's end. It stops as the orchestrator does when its
  * run's signal fires. PARACOSM_MAX_RUNS sets the server's run cap.
+ *
+ * With STUDIO_COMPILE_STUB=1 the server also prepares a scenario with no
+ * model: POST /compile runs the real compiler on a stand-in that answers
+ * every part with text that is no hook, so each part takes the compiler's
+ * own fallback. Studio's creator then saves, prepares and runs a scenario
+ * end to end, a little apart, so its progress line can be read.
  */
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createMarsServer } from '../../src/server/server-app.js';
+import { createMarsServer, type CreateMarsServerOptions } from '../../src/server/server-app.js';
+import { compileScenario } from '../../src/engine/compiler/index.js';
 import { createNoopRunHistoryStore } from '../../src/server/stores/run-history.js';
 import type { NormalizedSimulationConfig } from '../../src/cli/sim-config.js';
 import type { BroadcastFn } from '../../src/cli/pair-runner.js';
@@ -74,7 +81,22 @@ async function scriptedRun(config: NormalizedSimulationConfig, broadcast: Broadc
   broadcast('complete', { timestamp: new Date().toISOString() });
 }
 
+/** Prepares a scenario with the real compiler and no model, each part a moment apart. */
+const compileWithNoModel: NonNullable<CreateMarsServerOptions['compileScenario']> = async (json, options) => {
+  const { onProgress, signal } = options as { onProgress?: (hook: string, status: string) => void; signal?: AbortSignal };
+  return compileScenario(json, {
+    cache: false,
+    signal,
+    onProgress,
+    generateText: async () => {
+      await step(Number(process.env.STUDIO_COMPILE_STEP_MS ?? 120), signal);
+      return 'not a hook';
+    },
+  });
+};
+
 const server = createMarsServer({
+  ...(process.env.STUDIO_COMPILE_STUB === '1' ? { compileScenario: compileWithNoModel } : {}),
   env: {
     ...process.env,
     APP_DIR: mkdtempSync(join(tmpdir(), 'paracosm-e2e-stub-runner-')),

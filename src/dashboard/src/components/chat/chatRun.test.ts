@@ -8,10 +8,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  buildChatColony, departmentsOf, findPeople, firstName, livedLine, questionsFor, runSpan, shortTitle, startersOf, turnTag,
-  type ChatSourceEvent,
+  buildChatColony, departmentsOf, findPeople, firstName, livedLine, livedTurns, questionsFor, recordLine, runSpan, shortTitle,
+  spineRows, startersOf, turnTag,
+  type ChatSourceEvent, type ChatTurn,
 } from './chatRun.js';
-import { headLine, mapLine, rowLine, rowName, runLine, starterLine } from './chatWords.js';
+import {
+  aboutLines, headLine, mapLine, noWordsThatTurn, oneTurnToAsk, rowLine, rowName, runLine, starterLine, turnName,
+  wordsThatTurn,
+} from './chatWords.js';
 
 const record = JSON.parse(
   readFileSync(new URL('../../landing/chat-example-run.json', import.meta.url), 'utf-8'),
@@ -151,9 +155,32 @@ test('where the snapshots begin after the first turn, the earliest one says noth
       { agentId: 'b', name: 'Ben', department: 'science', role: 'Physicist', alive: false, marsborn: false },
     ] } },
   ];
-  const [ada, ben] = buildChatColony('Leader', '', events).people;
+  const colony = buildChatColony('Leader', '', events);
+  const [ada, ben] = colony.people;
   assert.deepEqual([ada.joinedKnown, ada.joinedTurn, ada.born], [false, 1, false]);
   assert.deepEqual([ben.alive, ben.diedTurn], [false, undefined]);
+  // Only the turns the run shows to be theirs: Ada's begin at the snapshot that holds her, and Ben,
+  // dead at a turn the run does not date, has none. Neither is asked about a turn before that.
+  assert.deepEqual(livedTurns(colony, ada).map(turn => turn.turn), [3]);
+  assert.deepEqual(livedTurns(colony, ben), []);
+  assert.deepEqual(questionsFor(colony, ada).map(question => question.text), ['What was turn 3 like for you?']);
+  assert.deepEqual(questionsFor(colony, ben).map(question => question.text), ['What do you remember of this run?']);
+});
+
+test('a long decision is cut at a word for the question that names it, so the message fits the route', () => {
+  const long = `${'Reroute the coolant through the secondary loop and hold the reactor at half output. '.repeat(80)}`;
+  const events: ChatSourceEvent[] = [
+    ...[1, 2].flatMap(turn => [
+      { type: 'turn_start', data: { turn, time: 2034 + turn, title: `Event ${turn}` } },
+      { type: 'decision_made', data: { turn, time: 2034 + turn, decision: long } },
+      { type: 'outcome', data: { turn, time: 2034 + turn, outcome: 'risky_failure' } },
+      { type: 'systems_snapshot', data: { turn, time: 2034 + turn, agents: [{ agentId: 'a', name: 'Ada', department: 'science', role: 'Chemist', alive: true, marsborn: false }] } },
+    ]),
+  ];
+  const colony = buildChatColony('Leader', '', events);
+  const asked = questionsFor(colony, colony.people[0]).find(question => question.text.startsWith('Was Leader right'))!;
+  assert.ok(asked.event.length <= 301 && asked.event.endsWith('…'), asked.event);
+  assert.ok(new TextEncoder().encode(asked.sent).length < 4096);
 });
 
 test("events that begin after the run's first turn say who was there, never when they joined or died", () => {
@@ -180,3 +207,68 @@ test("events that begin after the run's first turn say who was there, never when
   // An entry of the roster that is no object names nobody.
   assert.equal(buildChatColony('Leader', '', events).people.length, 4);
 });
+test("a turn's record says what the leader decided and how it ended, from the run's own figures", () => {
+  assert.equal(recordLine(aria, aria.turns[1]), 'Aria Chen decided: Run the full cycle and re-calibrate on the fly. It failed: 1 died, 9 were born.');
+  assert.equal(
+    recordLine(aria, aria.turns[4]),
+    'Aria Chen decided: Swap the filtration chemistry fleet-wide and switch to emergency mineral dosing immediately. It succeeded: 5 died, 4 were born.',
+  );
+  assert.equal(turnName(aria.turns[1]), 'Turn 2, 2043, Perchlorate in the Water Loop: Quiet Poison, Slow Fallout');
+  const bare: ChatTurn = { turn: 3, time: 3, title: 'Quiet turn', decision: '', outcome: '', births: 0, deaths: 0, titleAuthored: false, decisionAuthored: false };
+  assert.equal(recordLine(aria, bare), '');
+  assert.equal(recordLine(aria, { ...bare, outcome: 'conservative_success' }), 'It succeeded.');
+  assert.equal(recordLine(aria, { ...bare, births: 1 }), 'Nobody died, 1 was born.');
+});
+
+test("a person's own words stand at the turns the run holds them, and nowhere else", () => {
+  const [erik] = named(aria, 'Erik Lindqvist');
+  assert.deepEqual(erik.quotes.map(entry => entry.turn), [5, 6]);
+  assert.match(erik.quotes[0].quote, /^My body doesn’t care about morale/);
+  assert.equal(wordsThatTurn(erik), "Erik's words that turn");
+  assert.equal(noWordsThatTurn(erik), "No words of Erik's from this turn.");
+  const [erikUnderVoss] = named(voss, 'Erik Lindqvist');
+  assert.deepEqual(erikUnderVoss.quotes, []);
+  const [carlosUnderVoss] = named(voss, 'Carlos Fernandez');
+  assert.deepEqual(carlosUnderVoss.quotes.map(entry => entry.turn), [2, 3, 4]);
+});
+
+test('the turns a person lived are the turns of their life, and About lists what else the run knows', () => {
+  const [erik] = named(aria, 'Erik Lindqvist');
+  assert.deepEqual(livedTurns(aria, erik).map(turn => turn.turn), [1, 2, 3, 4, 5, 6]);
+  const scienceSol = named(aria, 'Sol Tanaka').find(person => person.department === 'science')!;
+  assert.deepEqual(livedTurns(aria, scienceSol).map(turn => turn.turn), [5, 6]);
+  const [orion] = named(aria, 'Orion Yamamoto');
+  assert.deepEqual(livedTurns(aria, orion).map(turn => turn.turn), [6]);
+  assert.equal(oneTurnToAsk(orion), 'Orion joined at turn 6. One turn to ask about.');
+  // He died as turn 5 began, before its event.
+  const [carlos] = named(aria, 'Carlos Fernandez');
+  assert.deepEqual(livedTurns(aria, carlos).map(turn => turn.turn), [1, 2, 3, 4]);
+
+  assert.deepEqual(aboutLines(erik, 'colony'), ['Age 85', 'Came to the colony from outside', 'Partner: Mei Kowalski']);
+  assert.deepEqual(erik.traits, { O: 0.51, C: 0.22, E: 0.73, A: 0.49, Em: 0.79, HH: 0.32 });
+  const [yuki] = named(aria, 'Dr. Yuki Tanaka');
+  assert.deepEqual(aboutLines(yuki, 'colony'), ['Age 78', 'Came to the colony from outside', 'Partner: Carlos Costa', 'Children: 2']);
+  assert.deepEqual(yuki.trusts, ['Liam Zhang', 'Clio Yamamoto', 'Luna Rivera']);
+  assert.deepEqual(yuki.distrusts, []);
+  assert.deepEqual(aboutLines(orion, 'colony').slice(0, 2), ['Age 5', 'Born in the colony']);
+});
+
+test('a line of more than 10 turns shows the first, the latest three and the opened ones, with the runs between as rows that open', () => {
+  const turns: ChatTurn[] = Array.from({ length: 24 }, (_, index) => ({
+    turn: index + 1, time: 2000 + index, title: `Event ${index + 1}`, decision: '', outcome: '', births: 0, deaths: 0,
+    titleAuthored: false, decisionAuthored: false,
+  }));
+  const said = (rows: ReturnType<typeof spineRows>) => rows.map(row => (row.kind === 'turn' ? row.turn.turn : `${row.turns.length} turns`));
+  assert.deepEqual(said(spineRows(turns.slice(0, 10), new Set(), new Set())), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 'ten turns stand whole');
+  assert.deepEqual(said(spineRows(turns, new Set(), new Set())), [1, '20 turns', 22, 23, 24]);
+  // A turn that is kept stands between two gaps; a gap of one turn is that turn.
+  assert.deepEqual(said(spineRows(turns, new Set([12]), new Set())), [1, '10 turns', 12, '9 turns', 22, 23, 24]);
+  assert.deepEqual(said(spineRows(turns, new Set([3, 20]), new Set())), [1, 2, 3, '16 turns', 20, 21, 22, 23, 24]);
+  // An opened run gives its turns back in place.
+  const opened = new Set([13, 14, 15, 16, 17, 18, 19, 20, 21]);
+  assert.deepEqual(said(spineRows(turns, new Set([12]), opened)), [1, '10 turns', 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]);
+  // And keeps them when another turn comes to stand among them: no part of it folds again.
+  assert.deepEqual(said(spineRows(turns, new Set([12, 16]), opened)), [1, '10 turns', 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]);
+  assert.deepEqual(said(spineRows(turns, new Set([16]), opened)), [1, '11 turns', 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]);
+});
+

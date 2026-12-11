@@ -1,6 +1,6 @@
 /**
  * The Start from list of Studio's Author tab: Blank, Template and the
- * seven built-in scenarios, each opening in the scenario creator; a
+ * eight built-in scenarios, each opening in the scenario creator; a
  * built-in opens as the visitor's own copy.
  *
  * A built-in's row shows its name at once, from the page's own list, and

@@ -5,7 +5,7 @@
  * same list everywhere. This module holds only strings, so the dashboard's
  * build reads it as the server does.
  */
-import { AGENTOS_HREF, GITHUB_HREF } from '../../assets/site-header.js';
+import { AGENTOS_HREF, BLOG_HREF, GITHUB_HREF } from '../../assets/site-header.js';
 
 /**
  * Frame.dev's accounts, which frame.dev's own footers link, each with the
@@ -39,6 +39,7 @@ export const FOOT_LINKS: readonly FootLink[] = Object.freeze([
   Object.freeze({ label: 'Digital twin API', href: '/digital-twin', external: false }),
   Object.freeze({ label: 'GitHub', href: GITHUB_HREF, external: true }),
   Object.freeze({ label: 'npm', href: 'https://www.npmjs.com/package/paracosm', external: true }),
+  Object.freeze({ label: 'Blog', href: BLOG_HREF, external: false }),
   Object.freeze({ label: 'About', href: '/about', external: false }),
   Object.freeze({ label: 'FAQ', href: '/faq', external: false }),
   Object.freeze({ label: 'Contact', href: '/contact', external: false }),

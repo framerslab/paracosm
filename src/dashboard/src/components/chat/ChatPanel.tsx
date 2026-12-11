@@ -16,7 +16,7 @@
  * 3, 5 and 10; DECISIONS.md, "Build rules for the look").
  */
 import {
-  useEffect, useId, useMemo, useRef, useState,
+  useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
   type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent,
 } from 'react';
 import { AiWritten } from '../shared/AiWritten';
@@ -24,14 +24,19 @@ import { readTabKeyOverrides } from '../../hooks/useLastLaunchConfig';
 import { hasSessionProviderKey, sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
 import { useScenarioContext } from '../../App';
 import { getActorColorVar, type GameState } from '../../hooks/useGameState';
-import { createDashboardTabHref } from '../../tab-routing';
+import { createDashboardTabHref, createWatchPlaceHref, createWatchTurnHref } from '../../tab-routing';
 import { useMediaQuery } from '../viz/grid/useMediaQuery';
 import { ColonyMap, MAP_RING_LIMIT } from './ColonyMap';
+import { PersonTurns } from './PersonTurns';
+import { AnswerEvents } from './AnswerEvents';
+import { WarningGlyph } from './WarningGlyph';
+import { copyHead, readSources, reportsNamed, type AnswerSource } from './answerEvents';
+import { readAnswerStream } from './answerStream';
 import {
-  buildChatColony, departmentsOf, findPeople, livedLine, runSpan, startersOf, turnTag,
-  type ChatColony, type ChatPerson, type ChatStarter,
+  buildChatColony, departmentsOf, findPeople, livedLine, questionsFor, runSpan, startersOf, turnTag,
+  type ChatColony, type ChatPerson, type ChatQuestion, type ChatStarter,
 } from './chatRun';
-import { readAllowance, useChatAllowance, useChatExampleRun } from './useChatSources';
+import { readAllowance, useChatAllowance, useChatExampleRun, useSavedRunHeld } from './useChatSources';
 import * as words from './chatWords';
 import styles from './ChatPanel.module.scss';
 
@@ -41,11 +46,22 @@ interface ChatMessage {
   text: string;
   /** The model the server names for an answer. */
   model?: string;
+  /** The records the model was given for an answer, each marked named or not; null where the server sent none. */
+  sources?: AnswerSource[] | null;
+  /** How long an answer took, in seconds, and the tokens it used, as the server reports them. */
+  seconds?: number;
+  tokens?: number;
+  /** What an answer cost in dollars, where it was written on the visitor's own key. */
+  cost?: number;
+  /** An answer the visitor stopped: the part that arrived. */
+  stopped?: boolean;
+  /** A question asked more than three hours into a conversation, once: the notice stands above it again. */
+  noticeBefore?: boolean;
 }
 
 /** What stands in a conversation after a question that got no answer. */
 interface ThreadNote {
-  kind: 'failed' | 'let-go' | 'gone' | 'limit' | 'demo' | 'busy';
+  kind: 'failed' | 'let-go' | 'gone' | 'limit' | 'demo' | 'busy' | 'stopped' | 'offline';
   /** When sending opens again, for the two limits. */
   resetAt?: number;
   limit?: number;
@@ -79,6 +95,8 @@ interface ChatPanelProps {
   onChatUsage?: (usage: { totalTokens: number; costUSD: number }) => void;
   /** Opens the Run tab. */
   onStartRun: () => void;
+  /** Opens Watch at one turn of the run on screen, on the colony at `place` (0 or 1). */
+  onOpenWatchTurn: (turn: number, place: number) => void;
 }
 
 const EXAMPLE_RUN = 'example';
@@ -86,10 +104,14 @@ const LIVE_RUN = 'live';
 /** A run on screen the server holds under no name: its people are listed and cannot answer. */
 const DETACHED_RUN = 'detached';
 const NO_COLONIES: ChatColony[] = [];
+/** A conversation with nothing asked: one array, so what is read from it stays the same between renders. */
+const NO_MESSAGES: ChatMessage[] = [];
 
 /** The most earlier messages, and the most bytes of them, `/chat` takes as history (MAX_HISTORY_TURNS and MAX_HISTORY_BYTES in src/server/server-app.ts). */
 const HISTORY_MESSAGES = 32;
 const HISTORY_BYTES = 32_768;
+/** A conversation open this long shows the notice once more, above the next question. */
+const NOTICE_AGAIN_MS = 3 * 60 * 60 * 1000;
 
 /**
  * The history a request carries: the conversation's latest messages that
@@ -122,17 +144,6 @@ function newConversationId(): string {
   }
 }
 
-/** The warning glyph that stands beside every sentence that says what failed. */
-function WarningGlyph() {
-  return (
-    <svg className={styles.warning} viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false">
-      <path d="M10 3.2 17.4 16H2.6L10 3.2Z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-      <path d="M10 8v4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-      <circle cx="10" cy="14" r="0.9" fill="currentColor" />
-    </svg>
-  );
-}
-
 /** Rows drawn as outlines at their final height while a run's people arrive. */
 function OutlinedRows({ count, label }: { count: number; label: string }) {
   return (
@@ -147,9 +158,11 @@ function OutlinedRows({ count, label }: { count: number; label: string }) {
  * the run on screen, so a conversation survives a look at Watch and a new
  * run starts with none.
  */
-export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing = false, savedRunRead = false, savedRunFailed = false, onRetrySavedRun, onChatUsage, onStartRun }: ChatPanelProps) {
+export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing = false, savedRunRead = false, savedRunFailed = false, onRetrySavedRun, onChatUsage, onStartRun, onOpenWatchTurn }: ChatPanelProps) {
   const scenario = useScenarioContext();
   const phone = useMediaQuery('(max-width: 599.98px)');
+  // From 1,100 px the person's turns stand at the left of the messages; below, behind a disclosure of the head.
+  const besideMessages = useMediaQuery('(min-width: 1100px)');
   const noticeId = useId();
   const turnsId = useId();
   const listId = useId();
@@ -197,6 +210,10 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     : example.status === 'ready' ? example.record.settlementNoun : undefined) || 'colony';
   const scenarioName = screenHasPeople ? scenario.labels.name : example.status === 'ready' ? example.record.scenario : '';
 
+  // The example run opens on Watch only where this server holds its saved session.
+  const exampleSession = example.status === 'ready' ? example.record.session ?? null : null;
+  const exampleOnWatch = useSavedRunHeld(active && isExample ? exampleSession : null);
+
   const [colonyPick, setColonyPick] = useState(0);
   const colonyIndex = colonies[colonyPick]?.people.length
     ? colonyPick
@@ -221,6 +238,19 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   const [threads, setThreads] = useState<Map<string, ChatMessage[]>>(() => new Map());
   const [notes, setNotes] = useState<Map<string, ThreadNote>>(() => new Map());
   const [pending, setPending] = useState<ReadonlySet<string>>(() => new Set());
+  // An answer being written: its words so far, by conversation, and the way to stop it.
+  const [writing, setWriting] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const stops = useRef(new Map<string, AbortController>());
+  // Under reduced motion an answer appears whole: its words are not drawn as they arrive.
+  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const reducedMotionNow = useRef(reducedMotion);
+  reducedMotionNow.current = reducedMotion;
+  // When each conversation's first question was asked, and the ones that have shown the notice a second time.
+  const startedAt = useRef(new Map<string, number>());
+  const noticedAgain = useRef(new Set<string>());
+  // Whether the browser has a connection, and the conversations whose question waits for one.
+  const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
+  const waiting = useRef(new Map<string, { leader: string; personId: string }>());
   const conversationIds = useRef(new Map<string, string>());
   // What is typed belongs to the conversation it was typed in.
   const [drafts, setDrafts] = useState<Map<string, string>>(() => new Map());
@@ -228,6 +258,15 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   const threadKey = (leader: string, personId: string) => `${runId}\u0000${leader}\u0000${personId}`;
   const selectedKey = colony && selected ? threadKey(colony.leader, selected.id) : null;
   const draft = selectedKey ? drafts.get(selectedKey) ?? '' : '';
+  /** Takes away a conversation's sentence that its question waits for a connection. */
+  const dropOfflineNote = (key: string) => {
+    setNotes(previous => {
+      if (previous.get(key)?.kind !== 'offline') return previous;
+      const next = new Map(previous);
+      next.delete(key);
+      return next;
+    });
+  };
   const setDraftOf = (key: string, next: string | ((current: string) => string)) => {
     setDrafts(previous => {
       const current = previous.get(key) ?? '';
@@ -235,9 +274,24 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
       return value === current ? previous : new Map(previous).set(key, value);
     });
   };
-  const messages = selectedKey ? threads.get(selectedKey) ?? [] : [];
+  const messages = (selectedKey ? threads.get(selectedKey) : undefined) ?? NO_MESSAGES;
   const note = selectedKey ? notes.get(selectedKey) : undefined;
   const answering = selectedKey !== null && pending.has(selectedKey);
+  const written = selectedKey ? writing.get(selectedKey) ?? '' : '';
+  // Questions built by rule from the chosen person's own turns. One that
+  // was asked leaves the three; the rest stand again whenever the field is
+  // empty and no answer is being written.
+  const personQuestions = useMemo<ChatQuestion[]>(() => (colony && selected ? questionsFor(colony, selected) : []), [colony, selected]);
+  const questionsLeft = useMemo(
+    () => personQuestions.filter(question => {
+      // Compared as ask keeps a question: trimmed and cut to the bytes the
+      // route takes, so a question built from a very long title still leaves.
+      const sent = words.withinBytes(question.sent.trim());
+      return !messages.some(message => message.role === 'user' && message.text === sent);
+    }),
+    [personQuestions, messages],
+  );
+  const questionsShown = !answering && draft.trim() === '' ? questionsLeft : [];
 
   // The hour's free messages, the server's figures.
   const { allowance, setAllowance } = useChatAllowance(active);
@@ -256,6 +310,8 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     mounted.current = true;
     return () => {
       mounted.current = false;
+      // The run left the screen: an answer still being written for it is stopped.
+      for (const stop of stops.current.values()) stop.abort();
     };
   }, []);
 
@@ -283,7 +339,8 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   useEffect(() => {
     const scroller = scrollerRef.current;
     if (scroller && pinned.current) scroller.scrollTop = scroller.scrollHeight;
-  }, [messages.length, answering, note, selectedKey]);
+    // An answer being written grows without a new message: its words keep the end in view too.
+  }, [messages.length, answering, note, selectedKey, written]);
 
   // The chosen row stays in view, also when a ring or a link chose it.
   useEffect(() => {
@@ -376,7 +433,8 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   };
 
   const ask = async (question: string, toColony: ChatColony, person: ChatPerson) => {
-    const message = question.trim();
+    // No message passes what the route takes, whoever wrote it: the field, or a question built from the run's own words.
+    const message = words.withinBytes(question.trim());
     const key = threadKey(toColony.leader, person.id);
     if (!message || pending.has(key)) return;
     // A run loaded from a file or restored from this browser's history is
@@ -387,51 +445,110 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
       setDraftOf(key, current => current || message);
       return;
     }
-    if (!maySend()) return;
+    // With no connection the question is kept in the field and sent when the connection is back.
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      waiting.current.set(key, { leader: toColony.leader, personId: person.id });
+      setNotes(previous => new Map(previous).set(key, { kind: 'offline' }));
+      setDraftOf(key, current => current || message);
+      return;
+    }
+    if (!maySend()) {
+      // The page refuses the send (a visitor's own key over plain HTTP): the
+      // question goes back to its field, as Send keeps it there, and nothing
+      // waits for a connection any more.
+      setDraftOf(key, current => current || message);
+      dropOfflineNote(key);
+      return;
+    }
     const providerKeys = sessionProviderKeys(readTabKeyOverrides());
     const sentTo = runId;
     const history = historyWithin(threads.get(key) ?? [], message);
+    const now = Date.now();
+    const started = startedAt.current.get(key);
+    if (started === undefined) startedAt.current.set(key, now);
+    const noticeAgain = started !== undefined && now - started > NOTICE_AGAIN_MS && !noticedAgain.current.has(key);
+    if (noticeAgain) noticedAgain.current.add(key);
     let conversation = conversationIds.current.get(key);
     if (!conversation) {
       conversation = newConversationId();
       conversationIds.current.set(key, conversation);
     }
     pinned.current = true;
-    setThreads(previous => new Map(previous).set(key, [...(previous.get(key) ?? []), { role: 'user', text: message }]));
+    setThreads(previous => new Map(previous).set(key, [
+      ...(previous.get(key) ?? []),
+      { role: 'user', text: message, ...(noticeAgain ? { noticeBefore: true } : {}) },
+    ]));
     setNotes(previous => {
       const next = new Map(previous);
       next.delete(key);
       return next;
     });
     setPending(previous => new Set(previous).add(key));
+    const stop = new AbortController();
+    stops.current.set(key, stop);
 
     let unanswered: ThreadNote | null = null;
+    /** The words of the answer that have arrived so far, drawn at most once a frame. */
+    let arrived = '';
+    let frame = 0;
+    const drawArrived = () => {
+      frame = 0;
+      setWriting(previous => new Map(previous).set(key, arrived));
+    };
     try {
       const response = await fetch('/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: stop.signal,
         body: JSON.stringify({
           agentId: person.id,
           leader: toColony.leader,
           message,
           history,
           conversation,
+          // The answer comes as it is written, and whole in its last event.
+          stream: true,
           // A live run is named by its key, so a page that shows one run is
           // never answered from another; any other run by its name.
           ...(sentTo === LIVE_RUN ? { runKey: liveRunKey } : { run: sentTo }),
           ...providerKeys,
         }),
       });
-      const data = await response.json().catch(() => ({})) as {
+      type Answer = {
         reply?: unknown; code?: unknown; aiAuthorship?: { model?: unknown };
         usage?: { totalTokens?: number; costUSD?: number }; limit?: number; resetAt?: number;
+        sources?: unknown; seconds?: unknown;
       };
+      let data: Answer;
+      if (response.ok && response.body && (response.headers.get('content-type') ?? '').includes('text/event-stream')) {
+        const streamed = await readAnswerStream(response.body, soFar => {
+          arrived = soFar;
+          if (!reducedMotionNow.current && !frame) frame = requestAnimationFrame(drawArrived);
+        });
+        // The words arrived and the event that ends the answer did not: the
+        // answer stands as it arrived, without the records it drew on.
+        data = (streamed.answer as Answer | null)
+          ?? (streamed.failed ? { code: streamed.failed.code } : streamed.words ? { reply: streamed.words } : {});
+      } else {
+        // A request refused before the model was asked, and a server that does not stream, answer in JSON.
+        data = await response.json().catch(() => ({})) as Answer;
+      }
       const figures = readAllowance(data);
       if (figures) setAllowance(figures);
       if (response.ok && typeof data.reply === 'string' && data.reply) {
         const reply = data.reply;
         const model = typeof data.aiAuthorship?.model === 'string' ? data.aiAuthorship.model : undefined;
-        setThreads(previous => new Map(previous).set(key, [...(previous.get(key) ?? []), { role: 'person', text: reply, model }]));
+        const answered: ChatMessage = {
+          role: 'person',
+          text: reply,
+          model,
+          sources: readSources(data.sources),
+          ...(typeof data.seconds === 'number' ? { seconds: data.seconds } : {}),
+          ...(data.usage?.totalTokens ? { tokens: data.usage.totalTokens } : {}),
+          // The cost is the visitor's to know where the answer ran on their own key.
+          ...(Object.keys(providerKeys).length > 0 && data.usage?.costUSD ? { cost: data.usage.costUSD } : {}),
+        };
+        setThreads(previous => new Map(previous).set(key, [...(previous.get(key) ?? []), answered]));
         // Bubble the chat turn's token/cost usage up so the footer can
         // add it to the simulation-cost total: the run on screen's alone,
         // never a chat with the example run's people.
@@ -450,10 +567,33 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
         unanswered = { kind: 'failed' };
       }
     } catch {
-      unanswered = { kind: 'failed' };
+      if (!stop.signal.aborted && arrived) {
+        // The connection dropped after words had arrived: they stand as the
+        // answer, without the records it drew on, as when the stream ends
+        // before its last event.
+        const part = arrived;
+        setThreads(previous => new Map(previous).set(key, [...(previous.get(key) ?? []), { role: 'person', text: part, sources: null }]));
+      } else if (!stop.signal.aborted) {
+        unanswered = { kind: 'failed' };
+      } else if (arrived) {
+        // Stopped: the part that arrived is kept as the answer it is.
+        const part = arrived;
+        setThreads(previous => new Map(previous).set(key, [...(previous.get(key) ?? []), { role: 'person', text: part, stopped: true }]));
+      } else {
+        unanswered = { kind: 'stopped' };
+      }
     }
+    stops.current.delete(key);
+    if (frame) cancelAnimationFrame(frame);
+    setWriting(previous => {
+      if (!previous.has(key)) return previous;
+      const next = new Map(previous);
+      next.delete(key);
+      return next;
+    });
 
     if (unanswered) {
+      if (noticeAgain) noticedAgain.current.delete(key);
       // The question is kept: it leaves the log and goes back to the field,
       // where Try again, or Send, sends it once more.
       const kept = unanswered;
@@ -484,6 +624,54 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     setDraftOf(selectedKey, '');
     void ask(question, colony, selected);
   };
+
+  /** Ends the answer being written where it is. */
+  const stopAnswer = () => {
+    if (selectedKey) stops.current.get(selectedKey)?.abort();
+  };
+  /** Whether Send has nothing to send: said in its name, and it takes no press. */
+  const sendInactive = !answering && !draft.trim();
+
+  // The connection: a question sent without one waits in its field and is
+  // sent when the connection is back.
+  const sendWaiting = useRef<() => void>(() => undefined);
+  sendWaiting.current = () => {
+    for (const [key, kept] of [...waiting.current]) {
+      waiting.current.delete(key);
+      // A conversation's key begins with its run: a question typed to a
+      // person of the example run is never sent to the run that came on
+      // screen since, whoever of that run shares the id.
+      const ofThisRun = key.startsWith(`${runId}\u0000`);
+      const toColony = ofThisRun ? colonies.find(candidate => candidate.leader === kept.leader) : undefined;
+      const person = toColony?.people.find(candidate => candidate.id === kept.personId);
+      const question = drafts.get(key) ?? '';
+      if (!toColony || !person || !question.trim()) {
+        // Nothing waits any more: the sentence that says a question does goes with it.
+        dropOfflineNote(key);
+        continue;
+      }
+      setDraftOf(key, '');
+      void ask(question, toColony, person);
+    }
+  };
+  useEffect(() => {
+    const onOnline = () => {
+      setOnline(true);
+      sendWaiting.current();
+    };
+    const onOffline = () => setOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  // What is left of the bytes one message may take, said from under 200.
+  const draftBytes = useMemo(() => new TextEncoder().encode(draft).length, [draft]);
+  const bytesLeft = words.MESSAGE_BYTES - draftBytes;
+  const lengthLine = bytesLeft <= 0 ? words.AT_LONGEST : bytesLeft < words.BYTES_LEFT_FROM ? words.bytesLeft(bytesLeft) : '';
 
   const onFieldKey = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
@@ -519,6 +707,153 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   };
 
   const [turnsOpen, setTurnsOpen] = useState(false);
+  // Below 1,100 px: the two disclosures of the conversation's head.
+  const [livedOpen, setLivedOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  /**
+   * Opens or folds one of the two. What opens stands at the head of the
+   * messages, so they scroll to it: a reader far down a long conversation
+   * sees what the key they pressed opened.
+   */
+  const toggleHeadPart = (isOpen: boolean, set: (next: boolean) => void) => {
+    set(!isOpen);
+    if (isOpen) return;
+    pinned.current = false;
+    requestAnimationFrame(() => {
+      if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
+    });
+  };
+
+  // The events an answer drew on. The latest answer's stand open; any
+  // other answer's open and fold by its own key.
+  const [eventsToggled, setEventsToggled] = useState<Map<string, boolean>>(() => new Map());
+  const lastAnswer = messages.reduce((last, message, index) => (message.role === 'person' ? index : last), -1);
+  const eventsOpen = (index: number) => (selectedKey ? eventsToggled.get(`${selectedKey}#${index}`) : undefined) ?? index === lastAnswer;
+  const toggleEvents = (index: number) => {
+    if (!selectedKey) return;
+    const at = `${selectedKey}#${index}`;
+    setEventsToggled(previous => new Map(previous).set(at, !eventsOpen(index)));
+  };
+  const namedTurns = (index: number) => new Set((messages[index]?.sources ?? []).filter(source => source.named).map(source => source.turn));
+
+  // The answer in view: the lowest one whose row of keys stands in the
+  // messages' window, else the latest. Its turns are lit on the person's
+  // line, and from 1,100 px hairlines run from its row to them, for one
+  // answer at a time.
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [inView, setInView] = useState(-1);
+  const [drawn, setDrawn] = useState(0);
+  const [hairlines, setHairlines] = useState<string[]>([]);
+  const answerInView = inView >= 0 && messages[inView]?.role === 'person' ? inView : lastAnswer;
+  const litTurns = useMemo(
+    () => (answerInView >= 0 ? namedTurns(answerInView) : new Set<number>()),
+    // The set follows the answer in view and what it named.
+    [answerInView, messages],
+  );
+  const litOpen = answerInView >= 0 && eventsOpen(answerInView);
+  const litReports = useMemo(
+    () => reportsNamed(answerInView >= 0 ? messages[answerInView]?.sources ?? [] : []),
+    [answerInView, messages],
+  );
+
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    const body = bodyRef.current;
+    if (!scroller || !body || !selectedKey) return;
+    let frame = 0;
+    const read = () => {
+      frame = 0;
+      const view = scroller.getBoundingClientRect();
+      let seen = -1;
+      for (const row of scroller.querySelectorAll<HTMLElement>('[data-answer-keys]')) {
+        const box = row.getBoundingClientRect();
+        if (box.bottom > view.top && box.top < view.bottom) seen = Number(row.dataset.answerKeys);
+      }
+      setInView(seen);
+      setDrawn(tick => tick + 1);
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(read);
+    };
+    schedule();
+    scroller.addEventListener('scroll', schedule, { passive: true });
+    const spine = body.querySelector('[data-chat-spine]');
+    spine?.addEventListener('scroll', schedule, { passive: true });
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
+    observer?.observe(body);
+    // A turn that opens or folds on the line, a run of turns that opens,
+    // and an answer's events that fold all move what the hairlines join
+    // without a scroll: the line's own content and the messages are watched too.
+    for (const moved of [spine?.firstElementChild, scroller.querySelector('[role="log"]')]) {
+      if (moved) observer?.observe(moved);
+    }
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      scroller.removeEventListener('scroll', schedule);
+      spine?.removeEventListener('scroll', schedule);
+      observer?.disconnect();
+    };
+  }, [selectedKey, messages.length, besideMessages]);
+
+  useLayoutEffect(() => {
+    const body = bodyRef.current;
+    const scroller = scrollerRef.current;
+    if (!body || !scroller || !besideMessages || answerInView < 0) {
+      setHairlines(current => (current.length ? [] : current));
+      return;
+    }
+    const origin = body.getBoundingClientRect();
+    const row = scroller.querySelector<HTMLElement>(`[data-answer-keys="${answerInView}"]`);
+    const spine = body.querySelector<HTMLElement>('[data-chat-spine]');
+    const rowBox = row?.getBoundingClientRect();
+    const view = scroller.getBoundingClientRect();
+    const paths: string[] = [];
+    if (row && rowBox && spine && rowBox.bottom > view.top && rowBox.top < view.bottom) {
+      const spineBox = spine.getBoundingClientRect();
+      const endX = rowBox.left - origin.left - 6;
+      const endY = rowBox.top + rowBox.height / 2 - origin.top;
+      const bendX = spineBox.right - origin.left + 10;
+      for (const tag of spine.querySelectorAll<HTMLElement>('[data-turn-tag]')) {
+        const box = tag.getBoundingClientRect();
+        // A turn scrolled out of the line's own window has no hairline.
+        if (box.bottom < spineBox.top || box.top > spineBox.bottom) continue;
+        const startX = box.right - origin.left + 6;
+        const startY = box.top + box.height / 2 - origin.top;
+        paths.push(`M${startX.toFixed(1)} ${startY.toFixed(1)}H${bendX.toFixed(1)}V${endY.toFixed(1)}H${endX.toFixed(1)}`);
+      }
+    }
+    setHairlines(current => (current.length === paths.length && current.every((path, index) => path === paths[index]) ? current : paths));
+  }, [drawn, answerInView, litTurns, litOpen, besideMessages, messages.length]);
+
+  /**
+   * The address that opens a turn of the colony on screen on Watch; null
+   * where the run cannot be opened there by an address. A run loaded from a
+   * file or restored from this browser's history has no address of its own
+   * (the page's address can still name the saved run it replaced), so its
+   * turns open on Watch inside the page alone, by a key.
+   */
+  const watchHref: ((turn: number) => string) | null = !isExample && runId !== DETACHED_RUN
+    ? turn => createWatchTurnHref(createWatchPlaceHref(createDashboardTabHref(window.location.href, 'sim'), colonyIndex), turn)
+    : exampleSession && exampleOnWatch
+      ? turn => `/sim?replay=${encodeURIComponent(exampleSession)}&tab=sim&watchPlace=${colonyIndex === 1 ? 2 : 1}&watchTurn=${turn}`
+      : null;
+  const personTurns = (show: { turns: boolean; about: boolean }, aboutAtFoot: boolean) => colony && selected && (
+    <PersonTurns
+      key={selectedKey}
+      colony={colony}
+      person={selected}
+      settlement={settlement}
+      show={show}
+      aboutAtFoot={aboutAtFoot}
+      watchHref={watchHref}
+      onOpenWatch={isExample ? undefined : turn => onOpenWatchTurn(turn, colonyIndex)}
+      onChoosePerson={other => choose(other)}
+      lit={litTurns}
+      litOpen={litOpen}
+      litAnswer={answerInView}
+      litReports={litReports}
+    />
+  );
 
   /** The three people to start with, under the notice and the free messages' line. */
   const firstScreen = colony && (
@@ -528,13 +863,15 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
         <p className={styles.notice}>{words.NOTICE}</p>
         {allowanceLine && <p className={styles.quiet} role="status">{allowanceLine}</p>}
         {aloneNote && <p className={styles.quiet} role="status">{aloneNote}</p>}
+        {!online && <p className={styles.quiet} role="status">{words.OFFLINE}</p>}
         <ul className={styles.starters}>
           {starters.map(({ person, question }) => (
             <li key={person.id}>
               <button
                 type="button"
                 className={styles.starter}
-                aria-label={words.starterName(person, question.text)}
+                aria-label={online ? words.starterName(person, question.text) : `${words.starterName(person, question.text)} ${words.OFFLINE}`}
+                disabled={!online}
                 onClick={() => {
                   choose(person, 'log');
                   void ask(question.sent, colony, person);
@@ -705,6 +1042,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
             <p className={styles.findStatus} role="status" aria-live="polite">
               {finding && found.length > 0 ? words.matchCount(found.length) : ''}
             </p>
+            {!online && <p className={styles.quiet} role="status">{words.OFFLINE_LIST}</p>}
 
             <ColonyMap
               colony={colony}
@@ -823,8 +1161,25 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
               </div>
               <p className={styles.quiet}>{words.headLine(selected, state.actors[colony.leader]?.leader?.name || colony.leader, settlement)}</p>
               {livedLine(colony, selected) && <p className={styles.quiet}>{livedLine(colony, selected)}</p>}
+              {!besideMessages && (
+                <p className={styles.folds}>
+                  <button type="button" className={styles.textKey} aria-expanded={livedOpen} onClick={() => toggleHeadPart(livedOpen, setLivedOpen)}>
+                    {words.livedThrough(selected)}
+                  </button>
+                  <button type="button" className={styles.textKey} aria-expanded={aboutOpen} onClick={() => toggleHeadPart(aboutOpen, setAboutOpen)}>
+                    {words.aboutPerson(selected)}
+                  </button>
+                </p>
+              )}
             </header>
 
+            <div className={styles.conversationBody} ref={bodyRef}>
+            {besideMessages && (
+              <aside className={styles.spineColumn} aria-label={words.livedThrough(selected)} data-chat-spine>
+                {personTurns({ turns: true, about: true }, true)}
+              </aside>
+            )}
+            <div className={styles.thread}>
             <div
               ref={scrollerRef}
               className={styles.scroller}
@@ -833,6 +1188,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                 pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 40;
               }}
             >
+              {!besideMessages && (livedOpen || aboutOpen) && personTurns({ turns: livedOpen, about: aboutOpen }, false)}
               <p id={noticeId} className={styles.notice}>{words.NOTICE}</p>
               {/* role="log": a screen reader hears each message as it is added, once. */}
               <div
@@ -842,20 +1198,54 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                 tabIndex={-1}
                 aria-live="polite"
                 aria-relevant="additions"
+                // An answer is heard once, when it is finished, never word by word.
+                aria-busy={answering}
                 aria-label={words.logName(selected, state.actors[colony.leader]?.leader?.name || colony.leader, settlement)}
               >
                 {messages.map((message, index) => (message.role === 'user' ? (
-                  <p key={index} className={styles.asked}>{message.text}</p>
+                  <div key={index} className={styles.askedBlock}>
+                    {message.noticeBefore && <p className={styles.notice}>{words.NOTICE}</p>}
+                    <p className={styles.asked}>{message.text}</p>
+                  </div>
+                ) : message.stopped ? (
+                  <div key={index} className={styles.answer}>
+                    <p className={styles.answerName} translate="no">{selected.name}</p>
+                    <AiWritten as="p" authored className={styles.answerText}>{message.text}</AiWritten>
+                    <p className={styles.answerMeta}>{words.STOPPED}</p>
+                  </div>
                 ) : (
                   <div key={index} className={styles.answer} data-ai-model={message.model}>
                     <p className={styles.answerName} translate="no">{selected.name}</p>
                     <AiWritten as="p" authored className={styles.answerText}>{message.text}</AiWritten>
+                    <AnswerEvents
+                      // One conversation's answer never keeps what was opened or copied under another's.
+                      key={`${selectedKey}#${index}`}
+                      colony={colony}
+                      person={selected}
+                      question={messages.slice(0, index).reverse().find(earlier => earlier.role === 'user')?.text ?? ''}
+                      answer={message.text}
+                      sources={message.sources ?? null}
+                      model={message.model}
+                      seconds={message.seconds}
+                      tokens={message.tokens}
+                      cost={message.cost}
+                      open={eventsOpen(index)}
+                      onToggle={() => toggleEvents(index)}
+                      turnsHere={!besideMessages}
+                      copyHead={copyHead(selected, state.actors[colony.leader]?.leader?.name || colony.leader, scenarioName)}
+                      watchHref={watchHref}
+                      onOpenWatch={isExample ? undefined : turn => onOpenWatchTurn(turn, colonyIndex)}
+                      rowMark={String(index)}
+                    />
                   </div>
                 )))}
                 {answering && (
-                  <div className={styles.answer}>
+                  <div className={styles.answer} data-answer-writing>
                     <p className={styles.answerName} translate="no">{selected.name}</p>
-                    <p className={styles.answering}>{words.answering(selected)}</p>
+                    {/* The words as they arrive; before the first one, and for the whole answer under reduced motion, the line that says an answer is coming. */}
+                    {written
+                      ? <AiWritten as="p" authored className={styles.answerText}>{written}</AiWritten>
+                      : <p className={styles.answering}>{words.answering(selected)}</p>}
                   </div>
                 )}
                 {note && (
@@ -867,6 +1257,8 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                         : note.kind === 'limit' && note.resetAt && note.limit ? words.limitReached(note.limit, note.resetAt)
                         : note.kind === 'demo' && note.resetAt ? words.demoBusy(note.resetAt)
                         : note.kind === 'busy' ? words.ANSWERING_MANY
+                        : note.kind === 'stopped' ? words.STOPPED_EARLY
+                        : note.kind === 'offline' ? words.OFFLINE_KEPT
                         : words.couldNotAnswer(selected)}
                     </p>
                     <p className={styles.keys}>
@@ -880,6 +1272,31 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                   </div>
                 )}
               </div>
+              {/* Outside the log, so a question standing again is not read out as a new message. */}
+              {questionsShown.length > 0 && (
+                <div className={styles.questions} role="group" aria-label={words.questionsName(selected)}>
+                  {questionsShown.map(question => (
+                    <button
+                      key={question.text}
+                      type="button"
+                      className={styles.questionKey}
+                      aria-label={question.event ? `${question.text} ${question.event}` : question.text}
+                      onClick={() => {
+                        focusNext.current = 'log';
+                        setFocusTick(tick => tick + 1);
+                        void ask(question.sent, colony, selected);
+                      }}
+                    >
+                      <span className={styles.question}>{question.text}</span>
+                      {question.event && (
+                        <AiWritten className={`${styles.quiet} ${styles.questionEvent}`} authored={question.eventAuthored}>
+                          <span translate="no">{question.event}</span>
+                        </AiWritten>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {transportNotice && <p className={styles.problem} role="alert"><WarningGlyph />{transportNotice}</p>}
@@ -890,23 +1307,43 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                 rows={1}
                 value={draft}
                 // The field takes no more than the route does, counted in bytes as the route counts them.
-                onChange={event => selectedKey && setDraftOf(selectedKey, words.withinBytes(event.target.value))}
+                onChange={event => {
+                  if (!selectedKey) return;
+                  const value = words.withinBytes(event.target.value);
+                  setDraftOf(selectedKey, value);
+                  // A question that waited for a connection and is wiped from
+                  // the field waits no more, and the sentence goes with it;
+                  // one edited to another question still waits.
+                  if (!value.trim() && waiting.current.delete(selectedKey)) dropOfflineNote(selectedKey);
+                }}
                 onKeyDown={onFieldKey}
                 readOnly={answering}
                 placeholder={words.askPlaceholder(selected)}
                 aria-label={words.fieldName(selected)}
                 aria-describedby={noticeId}
               />
+              {/* One key: Send, and Stop while an answer is being written, so focus stays where the press left it. */}
               <button
                 type="button"
                 className={styles.send}
-                onClick={sendDraft}
-                disabled={answering || !draft.trim()}
+                // Inactive by its state and not by the browser's own switch: the key that
+                // was Stop keeps focus when the answer ends and nothing is typed.
+                onClick={answering ? stopAnswer : sendInactive ? undefined : sendDraft}
+                aria-disabled={sendInactive || undefined}
+                aria-label={answering ? words.STOP : words.sendName(draft.trim() ? '' : words.NOTHING_TYPED)}
               >
-                {words.SEND}
+                {answering ? words.STOP : words.SEND}
               </button>
             </div>
+            <p className={`${styles.quiet} ${styles.lengthLine}`} role="status" aria-live="polite">{lengthLine}</p>
             {allowanceLine && <p className={`${styles.quiet} ${styles.allowance}`} role="status">{allowanceLine}</p>}
+            </div>
+            {besideMessages && hairlines.length > 0 && (
+              <svg className={styles.hairlines} aria-hidden="true" focusable="false" data-testid="chat-hairlines">
+                {hairlines.map(path => <path key={path} d={path} />)}
+              </svg>
+            )}
+            </div>
           </div>
         ) : (
           // With nobody to list, the people column says what is loading or failed.

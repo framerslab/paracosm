@@ -14,10 +14,14 @@
   color: var(--text-1);
 }
 
+// The head: the way back, the title with its status, and the view switch.
+// One row from 600 px; below it the switch takes a second row of its own
+// with the status line's words before it.
 .head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
   min-inline-size: 0;
   outline: none;
 }
@@ -25,6 +29,7 @@
 .back {
   flex: none;
   min-block-size: var(--frame-target-size);
+  min-inline-size: var(--frame-target-size);
   padding: 6px 14px;
   border: 1px solid var(--edge-control);
   border-radius: 6px;
@@ -40,6 +45,11 @@
   &:active {
     background: var(--bg-input);
   }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
 }
 
 .titleBlock {
@@ -50,7 +60,7 @@
 .title {
   margin: 0;
   overflow: hidden;
-  font: 600 var(--font-read-body) / 1.4 var(--sans);
+  font: 600 24px / 1.25 var(--sans);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -72,6 +82,46 @@
   }
 }
 
+.deleteNote {
+  margin: 0;
+  font: 400 var(--font-read-body) / 1.55 var(--sans);
+
+  > span {
+    color: var(--rust);
+  }
+}
+
+// The view switch: a row of two or three, the chosen one under the accent's rule.
+.views {
+  display: flex;
+  flex: none;
+  border-block-end: 1px solid var(--edge-control);
+}
+
+.viewKey {
+  min-block-size: var(--frame-target-size);
+  min-inline-size: 64px;
+  padding: 6px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--text-1);
+  font: 600 var(--font-read) / 1.4 var(--sans);
+  cursor: pointer;
+
+  &[aria-selected='true'] {
+    box-shadow: inset 0 calc(-1 * var(--mark-underline)) 0 var(--amber);
+  }
+
+  &:hover {
+    background: var(--bg-card);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: -2px;
+  }
+}
+
 .work {
   display: flex;
   flex-direction: column;
@@ -79,17 +129,143 @@
   min-inline-size: 0;
 }
 
-// On a phone the list stands first while a problem stands.
-.work[data-problems-first] .problemsSlot {
-  order: -1;
+.formPane,
+.jsonPane {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-inline-size: 0;
 }
 
-.jsonPane {
-  min-inline-size: 0;
+// A pane the view in hand does not show stays in the page, out of sight.
+.formPane[hidden],
+.jsonPane[hidden] {
+  display: none;
 }
 
 .problemsSlot {
   min-inline-size: 0;
+}
+
+.edge {
+  display: none;
+}
+
+@media (max-width: 599.98px) {
+  // On a phone the back key is its glyph alone, and the switch takes the second row whole.
+  .backWords {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .title {
+    font-size: 20px;
+  }
+
+  .views {
+    flex: 1 0 100%;
+  }
+
+  .viewKey {
+    flex: 1;
+  }
+}
+
+@media (min-width: 600px) and (max-width: 1099.98px) {
+  .formPane {
+    max-inline-size: 560px;
+  }
+}
+
+// From 1,100 px the panes take the height the screen leaves under the
+// frame, the tab row and the head (about 250 px), and each scrolls inside
+// itself; the page under them does not move.
+@media (min-width: 1100px) {
+  .work {
+    block-size: max(420px, calc(100dvh - 250px));
+  }
+
+  .formPane,
+  .jsonPane {
+    min-block-size: 0;
+    block-size: 100%;
+  }
+
+  .formPane {
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding-inline-end: 8px;
+  }
+
+  .creator[data-view='form'] .formPane {
+    inline-size: min(100%, 680px);
+  }
+
+  .creator[data-view='both'] .work {
+    display: grid;
+    grid-template-columns: minmax(0, var(--split, 50%)) 12px minmax(0, 1fr);
+    gap: 0;
+  }
+
+  // The pane's edge: a 12 px strip to press and drag, with a 1 px rule and a handle.
+  .creator[data-view='both'] .edge {
+    position: relative;
+    display: block;
+    cursor: col-resize;
+    touch-action: none;
+
+    &::before {
+      position: absolute;
+      inset-block: 0;
+      inset-inline-start: 50%;
+      inline-size: 1px;
+      background: var(--edge-control);
+      content: '';
+    }
+
+    &::after {
+      position: absolute;
+      inset-block-start: calc(50% - 22px);
+      inset-inline-start: calc(50% - 2px);
+      inline-size: 5px;
+      block-size: 44px;
+      border-radius: 3px;
+      background: var(--edge-control);
+      content: '';
+    }
+
+    &:hover::after,
+    &:focus-visible::after {
+      background: var(--amber);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--amber);
+      outline-offset: -2px;
+    }
+  }
+
+  // The list under the JSON takes a third of the column at most and scrolls inside itself.
+  .jsonPane .problemsSlot {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    max-block-size: 34%;
+    overflow: hidden;
+
+    .problems {
+      flex: 1;
+      min-block-size: 0;
+    }
+
+    .problemRows {
+      max-block-size: none;
+    }
+  }
 }
 
 .problems {
@@ -155,6 +331,8 @@
 }
 
 .problemRows {
+  flex: 1;
+  min-block-size: 0;
   max-block-size: min(33dvh, 420px);
   overflow-x: hidden;
   overflow-y: auto;

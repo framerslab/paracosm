@@ -5,7 +5,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { checkScenarioText } from './scenarioCheck.js';
 import { formatJson, pathAt, pathKey, placeOfOffset, readJson } from './jsonLines.js';
 import {
@@ -37,16 +37,20 @@ test('the Template is the file beside the scenario schema and has no problem', (
   assert.deepEqual(checkScenarioText(TEMPLATE_SCENARIO_TEXT).problems, []);
 });
 
-test('the seven built-ins are the scenario files in scenarios/, by id and name', () => {
-  const files = ['mars.json', 'lunar.json', 'submarine.json', 'atlas-lab.json', 'corporate-quarterly.json', 'dual-superintelligence-council.json', 't2d-glp1-protocol.json'];
+test('the built-ins are every scenario file in scenarios/, by id and name, in the list\'s order', () => {
+  const files = ['mars.json', 'lunar.json', 'submarine.json', 'atlas-lab.json', 'corporate-quarterly.json', 'dual-superintelligence-council.json', 't2d-glp1-protocol.json', 'product-first-week.json'];
   assert.deepEqual(BUILTIN_STARTS, files.map((file) => {
     const scenario = scenarioFile(file);
     return { id: scenario.id, name: scenario.labels.name };
   }));
+  // A scenario file added to scenarios/ needs a row: the folder holds these files and the knowledge two of them name.
+  const shipped = readdirSync(new URL('../../../../../../scenarios/', import.meta.url))
+    .filter(name => name.endsWith('.json') && !name.endsWith('-knowledge.json'));
+  assert.deepEqual([...shipped].sort(), [...files].sort());
 });
 
 test('a built-in opens as a copy that differs from its file by its id and its title alone, and has no problem', () => {
-  for (const file of ['mars.json', 't2d-glp1-protocol.json', 'dual-superintelligence-council.json']) {
+  for (const file of ['mars.json', 't2d-glp1-protocol.json', 'dual-superintelligence-council.json', 'product-first-week.json']) {
     const source = scenarioFile(file);
     const copy = copyOfScenario(source) as Record<string, any>;
     assert.equal(copy.id, `${source.id}-copy`);
@@ -64,6 +68,7 @@ test('a built-in opens as a copy that differs from its file by its id and its ti
 test('a row\'s figures and summary are read from the scenario\'s own file', () => {
   assert.equal(figuresOf(scenarioFile('mars.json')), '100 people · 5 departments · 6 turns');
   assert.equal(figuresOf(scenarioFile('t2d-glp1-protocol.json')), '1 person · 5 departments · 6 turns');
+  assert.equal(figuresOf(scenarioFile('product-first-week.json')), '1 person · 5 departments · 4 turns');
   assert.equal(summaryOf(scenarioFile('mars.json')), 'Two leaders decide how a Mars colony uses its people and supplies.');
   assert.equal(figuresOf({ setup: {}, departments: [] }), null);
   assert.equal(summaryOf({ labels: {} }), null);

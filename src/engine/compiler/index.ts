@@ -25,6 +25,7 @@
 
 import type { ScenarioPackage, ScenarioHooks, LlmProvider } from '../types.js';
 import type { CompileOptions, GenerateTextFn } from './types.js';
+import { CompileStoppedError } from './types.js';
 import { resolveProviderWithFallback } from '../provider/resolver.js';
 import {
   apiKeyForProvider,
@@ -55,6 +56,7 @@ import type { MilestoneEventDef } from '../types.js';
 
 export type { CompileOptions, GenerateTextFn };
 export type { CompileMilestone, CompileStepStatus, SeedSearchProgress } from './types.js';
+export { CompileStoppedError };
 export type { CompiledHookSources } from './hook-sources.js';
 export { ingestSeed, ingestFromUrl } from './seed-ingestion.js';
 export type { SeedIngestionOptions } from './seed-ingestion.js';
@@ -402,10 +404,15 @@ export async function compileScenario(
       }
     }
 
+    // A stopped compile writes no further part.
+    if (options.signal?.aborted) throw new CompileStoppedError();
     onProgress?.(hookName, 'generating');
     // A generated source is kept, and cached, unless it is the fallback's.
+    // The parts are written side by side, so a stop finds each of them at
+    // work: an answer that arrives after it is neither kept nor cached.
     let fellBack = false;
     const keep = (result: { source: string; fromFallback: boolean }): void => {
+      if (options.signal?.aborted) throw new CompileStoppedError();
       fellBack = result.fromFallback;
       if (fellBack) return;
       sources[hookName] = result.source;
@@ -467,6 +474,8 @@ export async function compileScenario(
   // re-runs the extraction LLM call.
   // A restore reads no seed: the saved scenario's knowledge is in its JSON.
   let knowledge = json.knowledge ?? { topics: {}, categoryMapping: {} };
+  // A stopped compile reads no seed.
+  if (options.signal?.aborted) throw new CompileStoppedError();
   if (!restoring && (options.seedUrl || options.seedText)) {
     const sig = seedSignature({
       seedText: options.seedText,
@@ -518,6 +527,8 @@ export async function compileScenario(
           ? await ingestFromUrl(options.seedUrl, ingestOpts)
           : await ingestSeed(options.seedText!, ingestOpts);
       }
+      // A seed read to its end after a stop is not kept either.
+      if (options.signal?.aborted) throw new CompileStoppedError();
       if (cache) writeSeedBundleCache(json, sig, seedBundle, cacheDir);
       onProgress?.('seed-ingestion', 'done');
     }

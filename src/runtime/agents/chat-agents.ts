@@ -45,11 +45,20 @@ export interface ColonistProfile {
 
 /** A simulation event relevant to a colonist. */
 export interface ColonistMemoryEntry {
+  /**
+   * The record's id within one person's records: the turn, the kind and
+   * its place among that turn's records of that kind, as in `t2-crisis-1`.
+   * The chat route names the records it gives the model by these, and the
+   * model names the ones its answer rests on.
+   */
+  id: string;
   type: 'reaction' | 'crisis' | 'department' | 'decision' | 'outcome' | 'roster';
   turn: number;
   time: number;
   text: string;
   tags: string[];
+  /** The record's own words, without the turn and kind `text` opens with: a person's quote, a decision, a summary. */
+  words: string;
 }
 
 /**
@@ -639,6 +648,14 @@ export function extractColonistMemories(
   labels?: Partial<ScenarioLabels>,
 ): ColonistMemoryEntry[] {
   const memories: ColonistMemoryEntry[] = [];
+  /** How many records of each kind each turn holds so far: a record's id is its place among them. */
+  const placed = new Map<string, number>();
+  const add = (entry: Omit<ColonistMemoryEntry, 'id'>): void => {
+    const slot = `t${entry.turn}-${entry.type}`;
+    const place = (placed.get(slot) ?? 0) + 1;
+    placed.set(slot, place);
+    memories.push({ id: `${slot}-${place}`, ...entry });
+  };
   const { actor } = scenarioWords(labels);
   const timeNounRaw = timeUnitNoun ?? 'tick';
   const TimeNoun = timeNounRaw.charAt(0).toUpperCase() + timeNounRaw.slice(1);
@@ -654,11 +671,12 @@ export function extractColonistMemories(
       for (const r of reactions) {
         // A person is their id: two people of one colony can share a name.
         if (r.agentId === agentId) {
-          memories.push({
+          add({
             type: 'reaction',
             turn, time,
             text: `Turn ${turn} (${TimeNoun} ${time}): I felt ${r.mood}. My reaction: "${r.quote}"`,
             tags: ['personal', 'reaction', `turn-${turn}`],
+            words: String(r.quote ?? ''),
           });
         }
       }
@@ -666,41 +684,45 @@ export function extractColonistMemories(
 
     // Crises (the colonist witnessed these)
     if (evt.type === 'turn_start' && d.title && d.title !== 'Director generating...') {
-      memories.push({
+      add({
         type: 'crisis',
         turn, time,
         text: `Turn ${turn} (${TimeNoun} ${time}): Crisis "${d.title}" (${d.category}). ${String(d.crisis || d.turnSummary || '').slice(0, 300)}`,
         tags: ['crisis', String(d.category), `turn-${turn}`],
+        words: String(d.crisis || d.turnSummary || d.title).slice(0, 300),
       });
     }
 
     // Department reports (for departments the colonist might work in)
     if (evt.type === 'specialist_done') {
-      memories.push({
+      add({
         type: 'department',
         turn, time,
         text: `Turn ${turn} (${TimeNoun} ${time}): ${d.department} department report: ${String(d.summary || '').slice(0, 300)}`,
         tags: ['department', String(d.department), `turn-${turn}`],
+        words: String(d.summary || '').slice(0, 300),
       });
     }
 
     // Commander decisions
     if (evt.type === 'decision_made') {
-      memories.push({
+      add({
         type: 'decision',
         turn, time,
         text: `Turn ${turn} (${TimeNoun} ${time}): The ${actor} decided: ${String(d.decision || '').slice(0, 300)}`,
         tags: ['decision', `turn-${turn}`],
+        words: String(d.decision || '').slice(0, 300),
       });
     }
 
     // Outcomes
     if (evt.type === 'outcome') {
-      memories.push({
+      add({
         type: 'outcome',
         turn, time,
         text: `Turn ${turn} (${TimeNoun} ${time}): Outcome was ${d.outcome}. Effects applied.`,
         tags: ['outcome', `turn-${turn}`],
+        words: String(d.outcome || ''),
       });
     }
   }

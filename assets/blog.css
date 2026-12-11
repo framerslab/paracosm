@@ -1,0 +1,161 @@
+/* ==========================================================================
+   The blog: the list of posts at /blog and each post at /blog/<slug>
+   (src/server/blog/blog.ts writes them). It reads after assets/landing.css
+   and assets/site-header.css and uses their sections, type and tokens in
+   both looks: body text at 18 px in the ink, other words at 15 px in the
+   quiet tone, headings in the section heading's face. Served at
+   /brand/blog.css.
+   ========================================================================== */
+
+/* -------------------------------------------------------------- the list */
+.bl-items { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.bl-item { padding: 24px 0; border-bottom: 1px solid var(--lp-rule); }
+.bl-item:first-child { padding-top: 0; }
+.bl-item article { display: grid; gap: 8px; max-width: 72ch; }
+.lp-sec .bl-item-title { font: 600 max(20px, calc(var(--lp-read) + 4px))/1.3 var(--sans); color: var(--lp-ink); }
+.lp-sec .bl-item-title a { text-decoration: none; }
+.lp-sec .bl-item-title a:hover { text-decoration: underline; }
+.lp-sec .bl-excerpt { font: var(--lp-type-body); color: var(--lp-ink); }
+.lp-sec .bl-meta { font: 400 var(--lp-small)/1.4 var(--sans); color: var(--lp-quiet); }
+.sp-head .bl-meta { margin-top: 16px; }
+.lp-sec .bl-feed { margin-top: 16px; font: 400 var(--lp-small)/1.4 var(--sans); color: var(--lp-quiet); }
+.lp-sec .bl-feed a, .lp-sec .bl-all a { display: inline-flex; align-items: center; min-height: 44px; }
+.lp-sec .bl-empty { font: var(--lp-type-body); color: var(--lp-ink); }
+
+/* The pager: Previous, a key for each page, Next, then the page it is and a
+   field to go to a page. Each key is a 44 px target; the open page's key is
+   filled. */
+.bl-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 32px; font: 400 var(--lp-small)/1.4 var(--sans); color: var(--lp-ink); }
+.bl-pages { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.lp-sec .bl-page {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--lp-edge);
+  border-radius: 4px;
+  color: var(--lp-ink);
+  font: 600 var(--lp-small)/1.4 var(--sans);
+  text-decoration: none;
+}
+.lp-sec a.bl-page:hover { text-decoration: underline; }
+.lp-sec .bl-page[aria-current="page"] { background: var(--lp-ink); border-color: var(--lp-ink); color: var(--lp-ground); }
+.lp-sec .bl-page[aria-disabled="true"] { color: var(--lp-quiet); border-style: dashed; }
+.bl-jump { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bl-of { color: var(--lp-quiet); }
+.bl-jump label { color: var(--lp-ink); }
+.bl-jump input {
+  box-sizing: border-box;
+  width: 5em;
+  min-height: 44px;
+  padding: 0 8px;
+  background: var(--lp-panel);
+  color: var(--lp-ink);
+  border: 1px solid var(--lp-edge);
+  border-radius: 4px;
+  font: 400 var(--lp-small)/1.4 var(--sans);
+}
+.bl-jump button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  background: none;
+  color: var(--lp-ink);
+  border: 1px solid var(--lp-edge);
+  border-radius: 4px;
+  font: 600 var(--lp-small)/1.4 var(--sans);
+  cursor: pointer;
+}
+.bl-jump button:hover { text-decoration: underline; }
+.bl-jump :focus-visible { outline: 2px solid var(--lp-amber); outline-offset: 2px; }
+
+/* -------------------------------------------------------------- a post */
+.lp-sec .bl-tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; padding: 0; list-style: none; }
+.bl-tags li {
+  padding: 2px 10px;
+  border: 1px solid var(--lp-rule);
+  border-radius: 999px;
+  font: 400 var(--lp-small)/1.6 var(--mono);
+  color: var(--lp-quiet);
+}
+
+/* The post's text, at most 40em wide, and its table of contents: above the
+   text under 1,100 px, beside it from 1,100 px, where it stays in view. */
+.bl-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; }
+@media (min-width: 1100px) {
+  .bl-layout.bl-has-toc { grid-template-columns: 240px minmax(0, 1fr); gap: 48px; }
+  .bl-has-toc .bl-toc { position: sticky; top: 80px; align-self: start; max-height: calc(100vh - 96px); overflow-y: auto; }
+}
+.bl-toc { min-width: 0; padding: 16px; border: 1px solid var(--lp-rule); border-radius: 6px; background: var(--lp-panel); }
+.lp-sec .bl-toc-title { font: 600 var(--lp-read)/1.4 var(--sans); color: var(--lp-ink); }
+.bl-toc ol { display: grid; gap: 0; margin: 8px 0 0; padding: 0; list-style: none; }
+.bl-toc li { font: 400 var(--lp-small)/1.4 var(--sans); color: var(--lp-ink); }
+.lp-sec .bl-toc a { display: flex; align-items: center; min-height: 44px; text-decoration: none; }
+.lp-sec .bl-toc a:hover { text-decoration: underline; }
+
+.bl-text { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; max-width: 40em; }
+.bl-text > p, .bl-text li { font: var(--lp-type-body); color: var(--lp-ink); }
+.lp-sec .bl-h2 { margin-top: 24px; font: 600 var(--tl-heading)/1.3 var(--sans); color: var(--lp-ink); scroll-margin-top: 80px; }
+.lp-sec .bl-h3 { margin-top: 12px; font: 600 calc(var(--lp-read) + 2px)/1.35 var(--sans); color: var(--lp-ink); scroll-margin-top: 80px; }
+.lp-sec .bl-h4 { font: 600 var(--lp-read)/1.4 var(--sans); color: var(--lp-ink); scroll-margin-top: 80px; }
+.lp-sec .bl-text > .bl-h2:first-child { margin-top: 0; }
+.lp-sec .bl-list { display: grid; gap: 10px; margin: 0; padding-left: 1.3em; }
+.bl-rule { width: 100%; height: 0; margin: 8px 0; border: 0; border-top: 1px solid var(--lp-rule); }
+.bl-quote { display: grid; gap: 12px; margin: 0; padding: 4px 0 4px 20px; border-left: 3px solid var(--lp-amber); }
+.bl-quote p { font: var(--lp-type-body); color: var(--lp-ink); }
+
+/* Code: its own box in the panel's ground, which scrolls sideways inside
+   itself when a line is longer than the column. */
+.bl-code { min-width: 0; border: 1px solid var(--lp-edge); border-radius: 6px; background: var(--lp-panel); }
+.bl-code pre { margin: 0; padding: 16px; overflow-x: auto; font: 400 var(--lp-small)/1.55 var(--mono); color: var(--lp-ink); tab-size: 2; }
+.bl-code pre:focus-visible { outline: 2px solid var(--lp-amber); outline-offset: 2px; }
+.lp-sec .bl-code code { overflow-wrap: normal; white-space: pre; }
+
+/* Tables: in a box of their own that scrolls sideways when the table is
+   wider than the column. */
+.bl-table { min-width: 0; overflow-x: auto; border: 1px solid var(--lp-rule); border-radius: 6px; }
+.bl-table:focus-visible { outline: 2px solid var(--lp-amber); outline-offset: 2px; }
+.bl-table table { width: 100%; border-collapse: collapse; font: 400 var(--lp-small)/1.45 var(--sans); color: var(--lp-ink); }
+.bl-table th, .bl-table td { padding: 10px 12px; border-bottom: 1px solid var(--lp-rule); text-align: left; vertical-align: top; }
+.bl-table th { font-weight: 600; background: var(--lp-panel); white-space: nowrap; }
+.bl-table tbody tr:last-child td { border-bottom: 0; }
+/* A header's sort key (assets/blog.js), which fills its cell: the header's
+   words, then a mark for the order, a quiet both-ways mark until a press. */
+.bl-table th[aria-sort] { padding: 0; }
+.bl-sort {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  background: none;
+  border: 0;
+  color: var(--lp-ink);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.bl-sort:hover { text-decoration: underline; }
+.bl-sort:focus-visible { outline: 2px solid var(--lp-amber); outline-offset: -2px; }
+.bl-sort::after { content: "\2195" / ""; color: var(--lp-quiet); }
+th[aria-sort="ascending"] .bl-sort::after { content: "\25B2" / ""; color: var(--lp-ink); }
+th[aria-sort="descending"] .bl-sort::after { content: "\25BC" / ""; color: var(--lp-ink); }
+
+/* Figures: the picture at the column's width, its caption under it. */
+.bl-figure { display: grid; gap: 8px; margin: 0; }
+.bl-figure img, .bl-text img { display: block; max-width: 100%; height: auto; border: 1px solid var(--lp-rule); border-radius: 6px; }
+.bl-figure figcaption { font: 400 var(--lp-small)/1.45 var(--sans); color: var(--lp-quiet); }
+
+/* Related posts and the way back to the list. */
+.lp-sec .bl-related { display: grid; gap: 4px; margin: 16px 0 0; padding: 0; list-style: none; }
+.bl-related li { font: var(--lp-type-body); color: var(--lp-ink); }
+.lp-sec .bl-related a { display: inline-flex; align-items: center; min-height: 44px; }
+.lp-sec .bl-site { margin-left: 8px; font: 400 var(--lp-small)/1.4 var(--sans); color: var(--lp-quiet); }
+.lp-sec .bl-all { margin-top: 16px; font: var(--lp-type-body); color: var(--lp-ink); }

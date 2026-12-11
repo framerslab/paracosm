@@ -520,12 +520,18 @@ The body holds exactly `n`, `u` and `p`. `n` names an event in the table. `u` is
 | `studio_arrive` | Studio's Author tab comes into view, by any way in | `from`: `tab`, `address`, `history`, `edit` | No |
 | `studio_file_open` | A file is dropped or chosen on Studio's Author tab | `kind`: `scenario`, `run`, `bundle`, `refused` | No |
 | `studio_create` | A scenario opens in Studio's scenario creator | `from`: `blank`, `template`, `builtin`, `file`, `yours`, `watch`, `reports`, `run`, `settings` | No |
+| `studio_view` | A visitor chooses another view of the scenario creator | `to`: `form`, `both`, `json`, `preview` | No |
+| `studio_save` | Save takes a press in the scenario creator | `result`: `saved`, `refused_size`, `refused_limit`, `offline`, `failed` | No |
+| `studio_run` | Run takes a press in the scenario creator | `result`: `opened`, `prepared`, `refused_limit`, `failed`. `key`: `host`, `own`, `server` | No |
+| `studio_run_started` | The Run tab accepts a run of the scenario Studio handed to it | `key`: `host`, `own`, `server` | No |
 
 The prompt event records one open. `left` is the first written card and `right` the second, including on the narrow switch. Closing, retrying and moving between parts send no additional event.
 
 `size` gives the number of leaders as a range: 2, 3 to 8, 9 to 24, 25 to 100, or 101 to 300.
 
 `mk_tab` records one choice of the other tab on the Run screen. A press of the tab already chosen, a tab the address opens, a tab the page restores and a press while a run starts send none. `mk_start` goes out with each `qs_start`, once a press: `tab` is the Run tab Start was pressed on, and `key` is who pays for the run, the host's keys (`host`), the visitor's own key (`own`) or the keys of the server the dashboard runs on (`server`).
+
+`studio_run` with `prepared` means the scenario was prepared on this press and the Run tab opened, and `opened` that an earlier preparation was still the version in hand. `studio_run_started` goes out once when Run accepts a run of the scenario the creator handed over, matched by an id this browser tab keeps and never sends; a run of another scenario sends none.
 
 `studio_arrive` goes out once each time Studio's Author tab comes into view: `tab` for a press in the header's section row, `address` for a page loaded or reloaded on an address that names the tab, `history` for the browser's back or forward key onto one, and `edit` for a link that opens a scenario in the creator. A change inside the tab sends none. `studio_file_open` names the kind of file by what it holds, and `studio_create` the way a scenario reached the creator; neither carries a file's name, a title, an id or a typed word.
 
@@ -606,13 +612,42 @@ The answer:
   "agentId": "col-erik-lindqvist",
   "leader": "Aria Chen",
   "run": "example",
-  "memorySeeded": 61,
+  "memorySeeded": 36,
   "firstMessage": true,
+  "sources": [
+    { "id": "t2-crisis-1", "turn": 2, "year": 2043, "kind": "crisis", "title": "Perchlorate in the Water Loop: Quiet Poison, Slow Fallout", "words": "Trace perchlorate is found in the water loop.", "named": true },
+    { "id": "t2-decision-1", "turn": 2, "year": 2043, "kind": "decision", "title": "Perchlorate in the Water Loop: Quiet Poison, Slow Fallout", "words": "Run the full cycle and re-calibrate on the fly.", "named": false }
+  ],
+  "seconds": 2.1,
   "limit": 30,
   "remaining": 29,
   "resetAt": 1795482000000,
   "usage": { "totalTokens": 1204, "costUSD": 0.0003, "promptTokens": 1100, "completionTokens": 104, "cacheReadTokens": 0, "cacheCreationTokens": 0 }
 }
+```
+
+`sources` says what the answer drew on. For each question the route picks, by rule, the records of the person that bear on it (at most 5: the records of a turn or a year the question names, the records that share its words, and of those a turn's event first, then the leader's decision and the person's own words, then the departments' reports; with nothing that bears on it, the person's own words and their latest turn). It gives them to the model with the question, each under its id (the turn, the kind and the record's place among that turn's records of that kind, as in `t2-crisis-1`), and asks the model to name, on a last line, the ones its answer rests on. The route reads that line and takes it off `reply`; words the model writes after the line stay in `reply`, and a reply that holds nothing but the line is answered as a failure: **500** where the request was answered whole, a last `failed` event where it was streamed (the stream's head, **200**, went out before the model wrote). `sources` lists every record the model was given, each with `named` true where the model named it; an id the model was not given is dropped, so the list never holds a record the server did not hand over. `kind` is `reaction` for the person's own words at a turn and `crisis`, `department`, `decision` or `outcome` for the colony's record of it. `seconds` is how long the answer took.
+
+A request that carries `"stream": true` is answered as it is written, as server-sent events on the same response (`Content-Type: text/event-stream`):
+
+```
+event: words
+data: {"text":"I was on the water loop "}
+
+event: words
+data: {"text":"when the readings came back."}
+
+event: answer
+data: {"reply":"I was on the water loop when the readings came back.","sources":[...],"seconds":2.1,"usage":{...}}
+```
+
+Each `words` event carries the next piece of the answer. The last event is `answer`, whose data is the whole answer as shown above (the finished `reply`, `sources`, `seconds`, `usage`, the hour's figures), or `failed` with `{ "error": "The answer could not be finished.", "code": "failed" }` where the model failed, or wrote nothing but the records line, after the stream opened; the error's own text is logged on the server and never sent. The line the model ends its reply on to name its records is held back from the `words` from its first letter; it is the route's to read. A request that is refused before the model is asked (every row of the table below) is answered in JSON with its status, streamed or not. Closing the connection ends the model's stream: the Chat tab's Stop does that and keeps the words that arrived. An agent that cannot stream answers whole, and its words go out as one `words` event.
+
+```bash
+curl -sN localhost:3456/chat -H 'Content-Type: application/json' -d '{
+  "run": "example", "agentId": "col-erik-lindqvist", "leader": "Aria Chen",
+  "conversation": "my-first-conversation", "message": "What happened to you at turn 2?", "stream": true
+}'
 ```
 
 `limit`, `remaining` and `resetAt` are the hour's chat messages of the caller's internet address after this one, the figures `GET /rate-limit` reads as `chat`; they are absent where the chat ran on the caller's own provider key or the server sets no limit. `run` is present when the request named one.

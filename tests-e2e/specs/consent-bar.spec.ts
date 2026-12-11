@@ -1487,7 +1487,23 @@ for (const width of [390, 1440]) {
         tab.on('request', request => {
           if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/event' && request.url().startsWith(BASE)) watch.counts.push(request);
         });
-        await tab.route('**/events', held(second, sse([['connected', {}], ...run, ['replay_done', {}], ...second])));
+        // The feed's frames wait for the page's scenario (feedHold.ts), and a
+        // fulfilled stream ends as soon as it is sent: a stream that answered
+        // before the tab knew its scenario ended with its frames waiting, they
+        // were dropped, and the reconnect replayed the second run as history,
+        // so nothing counted it. A server's stream stays open; here the tab's
+        // stream answers once GET /scenario has, and the page has drawn it.
+        let scenarioAnswered = () => {};
+        const scenarioKnown = new Promise<void>(resolve => { scenarioAnswered = resolve; });
+        tab.on('requestfinished', request => {
+          if (new URL(request.url()).pathname === '/scenario') scenarioAnswered();
+        });
+        const tabStream = held(second, sse([['connected', {}], ...run, ['replay_done', {}], ...second]));
+        await tab.route('**/events', async route => {
+          await scenarioKnown;
+          await new Promise(resolve => setTimeout(resolve, 500));
+          await tabStream(route);
+        });
         await tab.goto('/sim');
         await expect.poll(() => namedPosts(watch, 0).filter(event => event.n === 'simulation_failed')).toEqual([
           { n: 'simulation_failed', u: '/sim', p: { count: 1, duration_ms: expect.any(Number), cost_usd: 0.009, tokens: 900 } },

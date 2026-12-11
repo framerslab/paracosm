@@ -71,6 +71,8 @@ import {
   readChatExampleRun,
   type ChatRunSource,
 } from './chat-runs.js';
+import { questionWithRecords, readNamedRecords, recordsForQuestion, sourcesOf } from './chat-sources.js';
+import { openAnswerStream, replyAsWritten, type ChatSession } from './chat-stream.js';
 import type { QuickstartRefusal } from './routes/quickstart.js';
 import {
   aggregateSchemaRetries,
@@ -122,6 +124,7 @@ import { TWIN_RUN_TURNS } from './digital-twin-example.js';
 import { buildTwinRecording } from './digital-twin-recording.js';
 import { readTwinClip, TWIN_CLIP_FILES } from './digital-twin-clip.js';
 import { SITE_PAGE_PATHS, missingPageHtml, scenarioPickPageHtml, siteFooterHtml, sitePageAt, sitePageHtml } from './site-pages.js';
+import { BLOG_ORIGIN, BLOG_PATH, HOSTED_BLOG, blogFeedXml, blogIndexHtml, blogPostHtml, blogRequestAt, pageCount, pageHref, servedPosts } from './blog/blog.js';
 import { handlePlatformApiRoute } from './routes/platform-api.js';
 import { validateForkSetupPreconditions } from './fork-preconditions.js';
 import { fetchSeedFromUrl } from '../cli/fetch-seed-url.js';
@@ -4293,6 +4296,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'Access-Control-Allow-Origin': '*' });
         res.write('event: status\ndata: {"status":"compiling"}\n\n');
 
+        // A request cut before its compile ends (Stop in Studio's creator, a
+        // closed tab) stops the compile at the part in hand: no further part
+        // is written, and what was compiled is not kept.
+        const cut = new AbortController();
+        res.on('close', () => {
+          if (!res.writableEnded) cut.abort();
+        });
+
         // Forward every compile-hook fallback as an SSE event in real time
         // so the dashboard surfaces degraded compiles instead of showing
         // a silent success. The underlying aggregator still records the
@@ -4334,12 +4345,18 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           anthropicKey: compileCredentials.anthropicKey,
           ...(compileRouting ? { stayOnProvider: true } : {}),
           telemetry: compileTelemetry,
+          signal: cut.signal,
           onProgress(hookName: string, status: string) {
             res.write(`event: progress\ndata: ${JSON.stringify({ hook: hookName, status })}\n\n`);
           },
         }).finally(() => {
           if (studioPreparation && typeof sourceId === 'string' && studioPreparing.get(sourceId) === compileVisitor) studioPreparing.delete(sourceId);
         });
+
+        if (cut.signal.aborted) {
+          console.log('[scenarios] compile not kept: its request was cut before it ended');
+          return;
+        }
 
         // Checked again under the compiled id: the compile took a while, and
         // another compile or a store may have taken the id since.
@@ -4403,7 +4420,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       } catch (err) {
         if (!res.headersSent) {
           writeJsonError(res, err, 500);
-        } else {
+        } else if (!res.destroyed && !res.writableEnded) {
           res.write(`event: error\ndata: ${JSON.stringify({ error: String(err) })}\n\n`);
           res.end();
         }
@@ -4896,28 +4913,60 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // what was said. The request carries the conversation so far, so
         // the new agent is told it with the first message it gets.
         const earlier = isNew ? earlierChatMessages(history, String(message)) : [];
+        // The records of the person that bear on this question go to the
+        // model with it, each under its id, and the model names the ones
+        // its answer rests on. The route knows what it gave, so the answer
+        // can say what it drew on.
+        const given = recordsForQuestion(memories, String(message));
+        const asked = questionWithRecords(String(message), given);
         const outgoing = earlier.length > 0
-          ? `${chatHistoryPreamble(earlier, profile.name)}\n\n${String(message)}`
-          : message;
+          ? `${chatHistoryPreamble(earlier, profile.name)}\n\n${asked}`
+          : asked;
 
         // Send message through the agent session (full history + memory + RAG automatic)
-        const result = await session.send(outgoing).finally(() => {
+        const askedAt = Date.now();
+        // A request that carries `stream: true` is answered as it is
+        // written: the head goes out now, the words as the model writes
+        // them, and everything a whole answer carries as the last event.
+        const answerStream = parsed.stream === true ? openAnswerStream(res, corsHeaders) : null;
+        const result = await (answerStream
+          ? replyAsWritten(session as unknown as ChatSession, outgoing, answerStream)
+          : session.send(outgoing)
+        ).finally(() => {
           release?.();
           if (anonymousOnNamedRun && !options.chatAgent) chatAgents.dropChatAgent(chatAgents.chatAgentPoolKey(profile, agentOptions));
         });
+        // The caller went away mid-answer (Stop on the page): nobody is left to write to.
+        if (answerStream?.gone) return;
         const { model: responseModel, modelId } = result as { model?: unknown; modelId?: unknown };
         const reportedModel = responseModel ?? modelId;
         const chatModel = typeof reportedModel === 'string' && reportedModel.trim() ? reportedModel : model;
+        const seconds = Math.round((Date.now() - askedAt) / 100) / 10;
+        // The reply ends on the line that names the records it rests on:
+        // the line is read and taken off the answer. An id the model was
+        // not given is dropped.
+        const replied = readNamedRecords(String(result.text ?? ''), given);
+        // A reply that holds nothing but that line is no answer: the request fails, and the page offers it again.
+        if (!replied.answer) throw new Error('The model wrote no answer.');
+        const turnTitles = new Map<number, string>();
+        for (const e of simEvents as any[]) {
+          if (e.type === 'turn_start' && typeof e.data?.turn === 'number' && e.data.title && e.data.title !== 'Director generating...') {
+            turnTitles.set(e.data.turn, String(e.data.title));
+          }
+        }
 
         // Surface per-turn token usage + cost so the dashboard footer
         // can fold chat spend into the run-total display. Without this,
         // the cost readout only reflected the simulation pipeline and
         // users racked up chat charges invisibly.
         const usage = (result as { usage?: { totalTokens?: number; costUSD?: number; promptTokens?: number; completionTokens?: number; cacheReadTokens?: number; cacheCreationTokens?: number } }).usage ?? {};
-        res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({
-          reply: result.text,
+        const answer = {
+          reply: replied.answer,
           ...(chatModel ? { aiAuthorship: { model: chatModel, fields: ['reply'] } } : {}),
+          // Every record the model was given for this question, each marked
+          // named or not, and how long the answer took.
+          sources: sourcesOf(given, replied.named, turnTitles),
+          seconds,
           colonist: profile.name,
           agentId: personId,
           ...(leaderName ? { leader: leaderName } : {}),
@@ -4940,9 +4989,24 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             cacheReadTokens: usage.cacheReadTokens ?? 0,
             cacheCreationTokens: usage.cacheCreationTokens ?? 0,
           },
-        }));
+        };
+        if (answerStream) {
+          answerStream.end('answer', answer);
+        } else {
+          res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(answer));
+        }
       } catch (err) {
-        writeJsonError(res, err, 500);
+        if (!res.headersSent) {
+          writeJsonError(res, err, 500);
+        } else if (!res.writableEnded) {
+          // A streamed answer failed after its head went out: the stream
+          // says so in a fixed sentence and ends; what went wrong (a
+          // provider's own error text among it) is logged here only.
+          console.error('[chat] streamed answer failed:', err);
+          res.write(`event: failed\ndata: ${JSON.stringify({ error: 'The answer could not be finished.', code: 'failed' })}\n\n`);
+          res.end();
+        }
       } finally {
         // Only release if THIS request actually claimed a slot.
         // Early-return paths (validation failures, rate-limit 429s)
@@ -6163,6 +6227,58 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         res.end(siteAnalytics ? withSiteAnalytics(page, analyticsPage(req, '/')) : page);
         return;
       }
+    }
+
+    // The blog (src/server/blog/blog.ts): the list of posts at /blog, a page
+    // of it at /blog?page=N, each post at /blog/<slug> and the Atom feed at
+    // /blog/feed.xml, in the site pages' look. A redirect's address is built
+    // from the blog's own paths and a slug of lower-case words, so nothing
+    // else of the request goes into it. The npm package carries no posts:
+    // an install sends the blog's addresses to the hosted blog, as it sends
+    // /docs to the hosted reference.
+    const blogAsk = blogRequestAt(pathname, (req.url || '').slice(pathname.length));
+    if (blogAsk) {
+      const posts = servedPosts();
+      if (!posts) {
+        // The hosted blog's address for what was asked, built from the
+        // checked request: a post, the feed, a page of the list or the
+        // address a redirect names.
+        const hosted = blogAsk.kind === 'post' ? (blogAsk.slug ? `${HOSTED_BLOG}/${blogAsk.slug}` : HOSTED_BLOG)
+          : blogAsk.kind === 'feed' ? `${HOSTED_BLOG}/feed.xml`
+          : blogAsk.kind === 'redirect' ? `${BLOG_ORIGIN}${blogAsk.location}`
+          : `${BLOG_ORIGIN}${pageHref(blogAsk.page)}`;
+        res.writeHead(302, { Location: hosted });
+        res.end();
+        return;
+      }
+      if (blogAsk.kind === 'redirect') {
+        res.writeHead(301, { Location: blogAsk.location });
+        res.end();
+        return;
+      }
+      if (blogAsk.kind === 'feed') {
+        res.writeHead(200, { 'Content-Type': 'application/atom+xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+        res.end(blogFeedXml(posts));
+        return;
+      }
+      // A page of the list past the last answers the last page's address, so
+      // a saved link still lands on the list when posts are fewer.
+      if (blogAsk.kind === 'index' && blogAsk.page > pageCount(posts)) {
+        res.writeHead(301, { Location: pageHref(pageCount(posts)) });
+        res.end();
+        return;
+      }
+      const post = blogAsk.kind === 'post' ? posts.find((entry) => entry.slug === blogAsk.slug) : undefined;
+      if (blogAsk.kind === 'post' && !post) {
+        sendMissingPage(req, res, 'page');
+        return;
+      }
+      const ctx = { version: PARACOSM_VERSION };
+      const markup = post ? blogPostHtml(post, posts, ctx) : blogIndexHtml(posts, blogAsk.kind === 'index' ? blogAsk.page : 1, ctx);
+      const publicPath = post ? `${BLOG_PATH}/${post.slug}` : BLOG_PATH;
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.end(siteAnalytics ? withSiteAnalytics(markup, analyticsPage(req, publicPath)) : markup);
+      return;
     }
 
     // The About, FAQ, Contact, Privacy, Terms and digital twin API pages
