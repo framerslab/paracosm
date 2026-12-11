@@ -38,6 +38,7 @@ import type { IncomingMessage } from 'node:http';
 import { isIP } from 'node:net';
 import { resolve } from 'node:path';
 import { checkedFirstScreenEvent, checkedRunEvent, countedPageOf, type FirstScreenEventName, type RunEventName } from '../analytics/first-screen-events.js';
+import { isBlogPage } from './blog/blog.js';
 import { IpRateLimiter, type ClientIpHeader } from './rate-limiter.js';
 import { SITE_PAGE_PATHS } from './site-pages.js';
 
@@ -171,13 +172,16 @@ const DOCS_PAGE = /^\/docs\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*\.html$/;
  * The public page a path counts as, or null for a path that is no page of
  * the site: `/` (and `/index.html`), `/sim` for the dashboard (it answers
  * any path under `/sim`, whose rest is never sent), the About, FAQ,
- * Contact, Privacy and Terms pages under their own paths, and an API docs
- * page under its own path when `isDocsPage` says the page is built.
+ * Contact, Privacy and Terms pages under their own paths, the blog's list
+ * and each post it serves under their own paths (src/server/blog/blog.ts),
+ * and an API docs page under its own path when `isDocsPage` says the page
+ * is built.
  */
 export function countedPage(pathname: string, isDocsPage: (path: string) => boolean = () => false): string | null {
   if (pathname === '/' || pathname === '/index.html') return '/';
   if (pathname === '/sim' || pathname.startsWith('/sim/')) return '/sim';
   if (SITE_PAGES.includes(pathname)) return pathname;
+  if (isBlogPage(pathname)) return pathname;
   if (DOCS_PAGE.test(pathname) && !pathname.split('/').includes('..') && isDocsPage(pathname)) return pathname;
   return null;
 }

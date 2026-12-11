@@ -57,6 +57,27 @@
     <changefreq>monthly</changefreq>
     <priority>0.4</priority>
   </url>
+  <!-- The blog: /blog carries the newest post's updated day and each post
+       its own (src/server/blog/posts/); tests/cli/server-app-blog.test.ts
+       holds the entries to the posts. -->
+  <url>
+    <loc>https://paracosm.agentos.sh/blog</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://paracosm.agentos.sh/blog/digital-twin-playtesting</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://paracosm.agentos.sh/blog/llm-multi-agent-simulation-three-runs</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
   <url>
     <loc>https://paracosm.agentos.sh/sim</loc>
     <lastmod>2026-12-03</lastmod>

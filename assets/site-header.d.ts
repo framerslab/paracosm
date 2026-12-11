@@ -1,7 +1,7 @@
 /** Types of assets/site-header.js, the one header of every page Paracosm serves. */
 
-/** A page the header stands over: the landing page, the About, FAQ, Contact, Privacy, Terms and digital twin API pages, the dashboard, the API docs, a missing page or an email link. */
-export type SiteHeaderPage = 'landing' | 'about' | 'faq' | 'contact' | 'privacy' | 'terms' | 'digital-twin' | 'sim' | 'docs' | 'not-found' | 'unsubscribe';
+/** A page the header stands over: the landing page, the About, FAQ, Contact, Privacy, Terms and digital twin API pages, the blog, the dashboard, the API docs, a missing page or an email link. */
+export type SiteHeaderPage = 'landing' | 'about' | 'faq' | 'contact' | 'privacy' | 'terms' | 'digital-twin' | 'blog' | 'sim' | 'docs' | 'not-found' | 'unsubscribe';
 
 /** A dashboard tab. */
 export type SiteHeaderTab = 'quickstart' | 'sim' | 'reports' | 'studio' | 'viz' | 'chat' | 'library' | 'settings' | 'about';
@@ -18,10 +18,10 @@ export interface SiteHeaderLink {
   readonly description: string;
 }
 
-/** A key of the row after the dashboard's tabs, Docs or About, or the FAQ or digital twin API link More's menu holds. */
+/** A key of the row after the dashboard's tabs, Docs, About or Blog, or the FAQ or digital twin API link More's menu holds. */
 export interface SiteHeaderRowLink {
   /** The key's name in the markup (`data-fold-key`), and the page it marks as open. */
-  readonly id: 'docs' | 'faq' | 'about' | 'digital-twin';
+  readonly id: 'docs' | 'faq' | 'about' | 'blog' | 'digital-twin';
   /** The key's word. */
   readonly label: string;
   /** The page it opens. */
@@ -64,8 +64,9 @@ export declare const HEADER_WORDS: Readonly<{
 }>;
 /** The repository, which the GitHub key opens. */
 export declare const GITHUB_HREF: string;
-/** The AgentOS website and blog links used in the header and footer. */
+/** The AgentOS website, which the header and footer link. */
 export declare const AGENTOS_HREF: string;
+/** The site's own blog, which the row's Blog key and the foot open. */
 export declare const BLOG_HREF: string;
 /** The package on npm. */
 export declare const NPM_HREF: string;
@@ -90,7 +91,7 @@ export declare const MORE_TAB_LINES: Readonly<Record<'sim' | 'reports' | 'studio
 export declare const ROW_TABS: readonly ['quickstart', 'sim', 'studio', 'viz', 'library'];
 /** The dashboard tabs More's menu always holds, in its Dashboard group, in order. */
 export declare const MENU_TABS: readonly ['reports', 'chat', 'settings'];
-/** The row's two keys after the dashboard's tabs, in order: Docs and About. */
+/** The row's three keys after the dashboard's tabs, in order: Docs, About and Blog. */
 export declare const ROW_LINKS: readonly SiteHeaderRowLink[];
 /** The FAQ page, which More's Paracosm group always holds. */
 export declare const FAQ_LINK: SiteHeaderRowLink;

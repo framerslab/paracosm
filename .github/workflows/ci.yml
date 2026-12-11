@@ -747,6 +747,25 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # The blog at 390 and 1,440 px in both looks: reached from the header
+      # and the foot, the list and a post with one h1, their canonical links
+      # and structured data, Blog's mark, one-row header, the floors, the
+      # post's pictures and table of contents, the Atom feed, and a picture of
+      # the list and of one post at each width and look.
+      - name: Blog end-to-end test
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: npx playwright test tests-e2e/specs/blog.spec.ts --project=chromium-desktop
+
+      - name: Upload the blog pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: blog-pictures
+          path: test-pictures/blog/
+          if-no-files-found: ignore
+          retention-days: 14
+
       # The hosted demo's consent bar on the landing page, the dashboard and
       # the API docs the TypeDoc step built, against a server of its own in
       # hosted_demo mode with made-up analytics ids. It writes pictures of the

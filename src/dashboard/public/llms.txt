@@ -66,6 +66,12 @@ const result = await wm.simulate({
 - Multi-agent benchmarks for LLM behavior under structured constraints
 - Lore generation and world-building for games, fiction, and interactive media
 
+## Blog
+
+- [Paracosm blog](https://paracosm.agentos.sh/blog): posts with the run each one comes from, its date, cost and limits. Atom feed: https://paracosm.agentos.sh/blog/feed.xml
+- [Digital twin playtesting: one player persona, two arms, one seed](https://paracosm.agentos.sh/blog/digital-twin-playtesting): a player persona as a twin, the paired intervene() and simulate() calls on one seed, a five-twin study's results and its known biases.
+- [LLM multi-agent simulation: three Paracosm runs side by side](https://paracosm.agentos.sh/blog/llm-multi-agent-simulation-three-runs): a clinic, an AI lab and a bookstore run as leader pairs, with cost, forged tools and personality drift.
+
 ## License
 
 Apache-2.0. Free to use commercially. You provide LLM API keys.

@@ -11,8 +11,8 @@
  * the same behaviour everywhere. Its stylesheet is assets/site-header.css,
  * served at /brand/site-header.css and bundled into the dashboard.
  *
- * The row holds the mark and logotype, seven keys (Run, Watch, Studio,
- * Visualization and Library, the dashboard's tabs, then Docs and About),
+ * The row holds the mark and logotype, eight keys (Run, Watch, Studio,
+ * Visualization and Library, the dashboard's tabs, then Docs, About and Blog),
  * More, the GitHub mark and the look switch. More's menu always holds
  * Reports, Chat and Settings, the FAQ and the site's other pages. Where the
  * row cannot hold every key, the keys that do not fit move, from the last
@@ -46,9 +46,10 @@ export const HEADER_WORDS = Object.freeze({
 /** The repository, which the GitHub key opens. */
 export const GITHUB_HREF = 'https://github.com/framerslab/paracosm';
 
-/** The AgentOS site and blog shared by the header and footer. */
+/** The AgentOS site, which the header and footer share. */
 export const AGENTOS_HREF = 'https://agentos.sh';
-export const BLOG_HREF = AGENTOS_HREF + '/blog';
+/** The site's own blog (src/server/blog/blog.ts), which the row's Blog key and the foot open. */
+export const BLOG_HREF = '/blog';
 
 /** The package on npm. */
 export const NPM_HREF = 'https://www.npmjs.com/package/paracosm';
@@ -99,13 +100,14 @@ export const ROW_TABS = Object.freeze(['quickstart', 'sim', 'studio', 'viz', 'li
 export const MENU_TABS = Object.freeze(['reports', 'chat', 'settings']);
 
 /**
- * The row's two keys after the dashboard's tabs, in order: the pages they
+ * The row's three keys after the dashboard's tabs, in order: the pages they
  * open, each with the line its row in More's menu shows where the row has
  * folded it.
  */
 export const ROW_LINKS = Object.freeze([
   Object.freeze({ id: 'docs', label: 'Docs', href: '/docs', description: 'The API reference and guides.' }),
   Object.freeze({ id: 'about', label: 'About', href: '/about', description: 'What Paracosm is and who builds it.' }),
+  Object.freeze({ id: 'blog', label: 'Blog', href: BLOG_HREF, description: 'Posts on runs, twins and what each run shows.' }),
 ]);
 
 /** The FAQ page, which More's Paracosm group always holds. */
@@ -147,7 +149,6 @@ export const MORE_GROUPS = Object.freeze([
   ]) }),
   Object.freeze({ name: 'AgentOS', items: Object.freeze([
     Object.freeze({ kind: 'link', label: 'AgentOS', href: AGENTOS_HREF, external: false, description: 'An open-source TypeScript framework for AI agents.' }),
-    Object.freeze({ kind: 'link', label: 'Blog', href: BLOG_HREF, external: false, description: 'Posts from the AgentOS team.' }),
   ]) }),
   Object.freeze({ name: 'Code', items: Object.freeze(PACKAGE_LINKS.map((link) => Object.freeze({ kind: 'link', ...link }))) }),
 ]);
@@ -158,7 +159,7 @@ export const MORE_GROUPS = Object.freeze([
  * name: the keys from the last one back to Studio, then the logotype, then
  * Watch and the look switch.
  */
-export const FOLD_STEPS = Object.freeze(['about', 'docs', 'library', 'viz', 'studio', 'wordmark', 'sim', 'look']);
+export const FOLD_STEPS = Object.freeze(['blog', 'about', 'docs', 'library', 'viz', 'studio', 'wordmark', 'sim', 'look']);
 const MAX_FOLD = FOLD_STEPS.length;
 
 const BREATH_MS = 4500;
@@ -261,7 +262,7 @@ export function siteSkipHtml(target) {
 
 /**
  * The header's HTML. `page` is `landing`, `about`, `faq`, `contact`, `privacy`,
- * `terms`, `digital-twin`, `sim`, `docs`, `not-found` or `unsubscribe`; `current` is the
+ * `terms`, `digital-twin`, `blog`, `sim`, `docs`, `not-found` or `unsubscribe`; `current` is the
  * dashboard's open tab on /sim. The key of the open tab or page carries the
  * page's mark in the row.
  */
@@ -274,9 +275,9 @@ export function siteHeaderHtml(options) {
     const here = current === tab ? ' aria-current="page"' : '';
     return `<a class="sh-key" data-tab="${tab}" data-fold-key="${tab}" href="${tabHref(tab)}"${here}${extra}><span class="sh-label">${esc(TAB_NAMES[tab])}</span></a>`;
   }).join('');
-  // About says when it takes a press (SECTION_EVENT); Docs is a plain link.
+  // About says when it takes a press (SECTION_EVENT); Docs and Blog are plain links.
   const links = ROW_LINKS.map((link) => {
-    const section = link.id === 'docs' ? '' : ` data-section="${link.id}"`;
+    const section = link.id === 'about' ? ` data-section="${link.id}"` : '';
     const here = page === link.id ? ' aria-current="page"' : '';
     return `<a class="sh-key" data-fold-key="${link.id}"${section} href="${link.href}"${here}><span class="sh-label">${esc(link.label)}</span></a>`;
   }).join('');
@@ -543,7 +544,7 @@ export function mountSiteHeader(bar, hooks) {
     for (const link of ROW_LINKS) {
       if (shown(rowKey(link.id))) continue;
       menu.append(item('a', {
-        href: link.href, 'data-section': link.id === 'docs' ? null : link.id,
+        href: link.href, 'data-section': link.id === 'about' ? link.id : null,
         'aria-current': page === link.id ? 'page' : null,
       }, link.label, link.description));
     }
