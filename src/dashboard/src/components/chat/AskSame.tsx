@@ -20,9 +20,10 @@ interface AskSameProps {
   leaders: ReadonlyArray<{ index: number; name: string }>;
   /**
    * Asks the same person the same question as they lived under that leader.
-   * Returns whether the question went: where it did, the two answers take
-   * focus; where it could not (that conversation is answering, or full),
-   * focus returns to the key, beside the words that say why.
+   * Returns whether the question went: where it did, focus goes to the
+   * conversation, where the two answers stand; where it could not (that
+   * conversation is answering, or full), focus returns to the key, beside
+   * the words that say why.
    */
   onUnder: (colonyIndex: number) => boolean;
   /** Starts the choice of someone else of the colony to ask. */

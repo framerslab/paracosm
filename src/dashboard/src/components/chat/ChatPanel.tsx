@@ -1496,8 +1496,6 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     void ask(question, toColony, person, 'question');
     return true;
   };
-  /** The pairing whose two answers take focus as they first stand, after Under was chosen by the menu. */
-  const focusPairing = useRef<string | null>(null);
   const backToOne = (index: number) => {
     if (!selectedKey) return;
     const from = selectedKey;
@@ -2077,8 +2075,10 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                             onUnder={home => {
                               const went = askBeside(index, home, selected);
                               if (went) {
-                                focusPairing.current = `${selectedKey}#${index}`;
                                 showHalf(index, 1);
+                                // The menu's row that asked is gone: focus goes to the conversation, where the two answers stand.
+                                focusNext.current = 'log';
+                                setFocusTick(tick => tick + 1);
                               }
                               return went;
                             }}
@@ -2103,19 +2103,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                   const shown = halfShown(index);
                   const firstLine = (text: string) => text.split('\n')[0];
                   return (
-                    <div
-                      key={index}
-                      className={styles.beside}
-                      data-shown={shown}
-                      // The menu's row that asked is gone: the two answers take focus as they first stand, on
-                      // the tab of the one asked for where they stand one at a time, else on the pair's first key.
-                      ref={element => {
-                        if (!element || focusPairing.current !== `${selectedKey}#${index}`) return;
-                        focusPairing.current = null;
-                        const tab = element.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
-                        (tab && tab.getClientRects().length > 0 ? tab : element.querySelector<HTMLElement>('section button'))?.focus();
-                      }}
-                    >
+                    <div key={index} className={styles.beside} data-shown={shown}>
                       <div className={styles.besideSwitch} role="tablist" aria-label={samePerson ? words.LIVED_UNDER : words.TWO_ANSWERS}>
                         {titles.map((title, half) => (
                           <button
