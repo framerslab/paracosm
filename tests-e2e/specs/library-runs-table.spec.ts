@@ -1149,7 +1149,11 @@ test.describe('delete a run', () => {
       await expect(question).toContainText('This server is yours: deleting removes the run for everyone who uses it.');
       await expect(question.getByRole('button', { name: 'Keep it' })).toBeFocused();
       if (way === 'Escape') await page.keyboard.press('Escape');
-      if (way === 'outside') await page.mouse.click(5, 5);
+      if (way === 'outside') {
+        // The window's corner is the shared header's: the question's backdrop covers it.
+        expect(await page.evaluate(() => document.elementFromPoint(5, 5)?.contains(document.querySelector('[role="alertdialog"]')) ?? false)).toBe(true);
+        await page.mouse.click(5, 5);
+      }
       if (way === 'Close') await question.getByRole('button', { name: 'Close', exact: true }).click();
       await expect(question).toHaveCount(0);
       await expect(panelKey).toBeFocused();

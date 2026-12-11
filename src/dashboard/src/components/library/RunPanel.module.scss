@@ -342,7 +342,10 @@
 .backdrop {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  /* The modal layer, over the shared header (TopBar.module.scss's --sh-z): a
+     question covers the whole window, its header included, and a press on
+     the header is a press outside the question. */
+  z-index: var(--z-modal);
   display: flex;
   align-items: center;
   justify-content: center;
