@@ -430,6 +430,18 @@ button.link {
   white-space: nowrap;
 }
 
+// A colony's archetype and its count of people on one line: the archetype gives way, the count stands whole.
+.pickerFacts {
+  display: flex;
+  gap: 0.4em;
+  min-inline-size: 0;
+}
+
+.pickerCount {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .find,
 .field {
   box-sizing: border-box;
