@@ -1203,6 +1203,8 @@ test.describe('delete a run', () => {
 
   test('feature 11: at 390 px a delete returns to the list, with focus on the next row', async ({ page }) => {
     await open(page, DELETE_A, PHONE, 'light');
+    // The rows are counted once the list has drawn them, not at the page's first paint.
+    await expect(rows(page).nth(1)).toBeVisible();
     const before = await rows(page).count();
     await rows(page).nth(1).click();
     await expect(rows(page)).toHaveCount(0);
