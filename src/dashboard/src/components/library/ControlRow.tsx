@@ -13,7 +13,7 @@
  */
 import * as React from 'react';
 import styles from './ControlRow.module.scss';
-import { RANGE_PRESETS, RANGE_WORDS, parseDay, rangeActive, rangeWords, type DateRange } from './dateRange.js';
+import { RANGE_PRESETS, RANGE_WORDS, parseDay, rangeActive, rangeWords, type DateRange, type RangePreset } from './dateRange.js';
 import { COLUMN_WORDS, sortWords } from './libraryRows.js';
 import { RUN_SORT_KEYS, type RunSortKey, type RunSortOrder } from '../../../../server/services/run-groups.js';
 
@@ -98,21 +98,26 @@ function keepTabInside(event: React.KeyboardEvent<HTMLElement>): void {
 /**
  * Up and Down, Home and End move focus between a list's choices, as in a
  * radio group or a list box, and go no further: the Library's own keys,
- * which move between the run rows, never take them from a choice.
+ * which move between the run rows, never take them from a choice. With
+ * `sideways`, as in a radio group, Right and Left move as Down and Up.
+ * Returns the choice focus moved to.
  */
-function moveAmongChoices(event: React.KeyboardEvent<HTMLElement>): void {
-  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') return;
+function moveAmongChoices(event: React.KeyboardEvent<HTMLElement>, sideways = false): HTMLElement | null {
+  const key = sideways && event.key === 'ArrowRight' ? 'ArrowDown' : sideways && event.key === 'ArrowLeft' ? 'ArrowUp' : event.key;
+  if (key !== 'ArrowDown' && key !== 'ArrowUp' && key !== 'Home' && key !== 'End') return null;
   const choices = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled])')];
-  if (choices.length === 0) return;
+  if (choices.length === 0) return null;
   event.preventDefault();
   event.stopPropagation();
   const at = choices.indexOf(document.activeElement as HTMLElement);
   const last = choices.length - 1;
-  const next = event.key === 'Home' ? 0
-    : event.key === 'End' ? last
-      : event.key === 'ArrowDown' ? (at < 0 || at === last ? 0 : at + 1)
+  const next = key === 'Home' ? 0
+    : key === 'End' ? last
+      : key === 'ArrowDown' ? (at < 0 || at === last ? 0 : at + 1)
         : (at <= 0 ? last : at - 1);
-  choices[next]?.focus();
+  const choice = choices[next] ?? null;
+  choice?.focus();
+  return choice;
 }
 
 /** What a press gives focus to by itself: a key, a link, a field, a row of the list. */
@@ -186,13 +191,14 @@ function Search({ q, onSearch, phone, inputRef }: Pick<ControlRowProps, 'q' | 'o
 
 /** The range's presets and its Custom days, in a popover or the Filters sheet. */
 function RangeChoices({ range, onRange, onDone }: { range: DateRange; onRange: (range: DateRange) => void; onDone: () => void }) {
-  const [custom, setCustom] = React.useState(range.kind === 'custom');
+  // The one choice the group checks. The arrow keys check the choice they
+  // move to, as in any radio group, without applying it: a preset applies
+  // (the list, the address and the back key follow it) when it is pressed,
+  // or picked with Enter or Space; Custom shows its days, applied by Apply.
+  const [picked, setPicked] = React.useState<RangePreset | 'custom'>(range.kind === 'preset' ? range.preset : 'custom');
   const [from, setFrom] = React.useState(range.kind === 'custom' ? range.from : '');
   const [to, setTo] = React.useState(range.kind === 'custom' ? range.to : '');
   const [said, setSaid] = React.useState('');
-  const chosen = range.kind === 'preset' ? range.preset : 'custom';
-  // The one choice the group marks: Custom while its days are being set, else the range applied.
-  const picked = custom ? 'custom' : chosen;
   const apply = () => {
     const a = parseDay(from);
     const b = parseDay(to);
@@ -208,14 +214,20 @@ function RangeChoices({ range, onRange, onDone }: { range: DateRange; onRange: (
   };
   return (
     <div className={styles.choices}>
-      <div role="radiogroup" aria-label="Date range" className={styles.lines} onKeyDown={moveAmongChoices}>
+      <div role="radiogroup" aria-label="Date range" className={styles.lines} onKeyDown={event => {
+        const moved = moveAmongChoices(event, true)?.dataset.choice;
+        if (moved) setPicked(moved as RangePreset | 'custom');
+      }}>
+        {/* The checked choice is the group's one Tab stop; the arrow keys move within it. */}
         {RANGE_PRESETS.map(preset => (
           <button key={preset} type="button" role="radio" aria-checked={picked === preset} className={styles.line}
-            onClick={() => { setCustom(false); onRange({ kind: 'preset', preset }); onDone(); }}>
+            data-choice={preset} tabIndex={picked === preset ? 0 : -1}
+            onClick={() => { setPicked(preset); onRange({ kind: 'preset', preset }); onDone(); }}>
             <span className={styles.tick} aria-hidden="true">{picked === preset ? '✓' : ''}</span>{RANGE_WORDS[preset]}
           </button>
         ))}
-        <button type="button" role="radio" aria-checked={picked === 'custom'} className={styles.line} onClick={() => setCustom(true)}>
+        <button type="button" role="radio" aria-checked={picked === 'custom'} className={styles.line}
+          data-choice="custom" tabIndex={picked === 'custom' ? 0 : -1} onClick={() => setPicked('custom')}>
           <span className={styles.tick} aria-hidden="true">{picked === 'custom' ? '✓' : ''}</span>Custom
         </button>
       </div>

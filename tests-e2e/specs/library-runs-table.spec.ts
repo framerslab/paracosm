@@ -788,34 +788,43 @@ test.describe('the date range', () => {
     await expect(key).toBeFocused();
   });
 
-  test('feature 4: Up and Down move between the presets, never to a run row, and Custom alone is marked while its days are set', async ({ page }) => {
+  test('feature 4: the arrow keys check a preset without applying it, never move to a run row, and Enter applies it', async ({ page }) => {
     await open(page, RUNS, WIDE, 'light');
     await expect(rows(page)).toHaveCount(16);
     const key = panel(page).getByRole('button', { name: /^Date range/ });
     const popover = page.getByRole('dialog', { name: 'Date range' });
+    const radio = (name: string) => popover.getByRole('radio', { name, exact: true });
     await key.focus();
     await page.keyboard.press('ArrowDown');
     await expect(popover).toBeVisible();
     await expect(key).toBeFocused();
-    await popover.getByRole('radio', { name: 'Today' }).focus();
-    await page.keyboard.press('ArrowDown');
-    await expect(popover.getByRole('radio', { name: '7 days' })).toBeFocused();
-    await page.keyboard.press('ArrowUp');
-    await expect(popover.getByRole('radio', { name: 'Today' })).toBeFocused();
-    await page.keyboard.press('End');
-    await expect(popover.getByRole('radio', { name: 'Custom' })).toBeFocused();
+    // The checked preset (All) is the group's one Tab stop.
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await expect(radio('All')).toBeFocused();
+    for (const [press, name] of [['ArrowDown', 'Custom'], ['ArrowDown', 'Today'], ['ArrowRight', '7 days'], ['ArrowUp', 'Today'], ['ArrowLeft', 'Custom'], ['Home', 'Today'], ['End', 'Custom'], ['ArrowUp', 'All']] as const) {
+      await page.keyboard.press(press);
+      await expect(radio(name), press).toBeFocused();
+      await expect(radio(name), press).toHaveAttribute('aria-checked', 'true');
+      await expect(popover.getByRole('radio', { checked: true }), press).toHaveCount(1);
+    }
+    // Nothing is applied by the arrows: the list and the address stay.
     await page.keyboard.press('Home');
-    await expect(popover.getByRole('radio', { name: 'Today' })).toBeFocused();
-    await popover.getByRole('radio', { name: 'Today' }).press('Enter');
+    await expect(radio('Today')).toHaveAttribute('aria-checked', 'true');
+    await expect(popover).toBeVisible();
+    expect(param(page, 'range')).toBeNull();
+    await expect(rows(page)).toHaveCount(16);
+    await page.keyboard.press('Enter');
     await expect(popover).toHaveCount(0);
+    await expect.poll(() => param(page, 'range')).toBe('today');
     await key.click();
-    await expect(popover.getByRole('radio', { name: 'Today' })).toHaveAttribute('aria-checked', 'true');
-    await popover.getByRole('radio', { name: 'Custom' }).click();
+    await expect(radio('Today')).toHaveAttribute('aria-checked', 'true');
+    await radio('Custom').click();
     await expect(popover.getByRole('radio', { checked: true })).toHaveCount(1);
-    await expect(popover.getByRole('radio', { name: 'Custom' })).toHaveAttribute('aria-checked', 'true');
-    await expect(popover.getByRole('radio', { name: 'Today' })).toHaveAttribute('aria-checked', 'false');
-    // The scenario list moves the same way.
+    await expect(radio('Custom')).toHaveAttribute('aria-checked', 'true');
+    // The scenario list moves the same way, Up and Down.
     await page.keyboard.press('Escape');
+    await expect(popover).toHaveCount(0);
     await panel(page).getByRole('button', { name: /^All scenarios/ }).click();
     const list = page.getByRole('listbox', { name: 'Scenario' });
     await list.getByRole('option').first().focus();
