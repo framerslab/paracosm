@@ -183,16 +183,32 @@ test.describe('Chat at the largest runs @chat', () => {
           });
 
           await test.step('typing a leader finds the colony; a search that matches none says so, with Clear the search', async () => {
+            // The status that says so stands, empty, from the moment the popover opens, so its words are heard as they come.
+            const status = picker.getByRole('status');
+            await expect(status).toHaveCount(1);
+            await expect(status).toHaveText('');
+            const listId = await picker.getByRole('listbox').getAttribute('id');
+            expect(listId).toBeTruthy();
+            await expect(search).toHaveAttribute('aria-controls', listId!);
+            await expect(search).toHaveAttribute('aria-expanded', 'true');
             await search.fill('Voss');
             await expect(rows).toHaveCount(1);
             await expect(rows.first()).toHaveAccessibleName('Dietrich Voss, 2 of 24, The Engineer, 3 people');
             await search.fill('zzz');
             await expect(rows).toHaveCount(0);
             await expect(picker.getByText('No colony matches', { exact: true })).toBeVisible();
+            await expect(status).toContainText('No colony matches');
+            // No list stands for the search to point at.
+            await expect(picker.getByRole('listbox')).toHaveCount(0);
+            expect(await search.getAttribute('aria-controls')).toBeNull();
+            await expect(search).toHaveAttribute('aria-expanded', 'false');
             await picker.getByRole('button', { name: 'Clear the search', exact: true }).click();
             await expect(search).toHaveValue('');
             await expect(search).toBeFocused();
             await expect(rows).toHaveCount(24);
+            await expect(status).toHaveText('');
+            await expect(search).toHaveAttribute('aria-controls', listId!);
+            await expect(search).toHaveAttribute('aria-expanded', 'true');
           });
 
           await test.step('Escape, a press outside and the close key each close it, with focus back on the key', async () => {

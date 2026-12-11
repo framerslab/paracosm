@@ -142,29 +142,36 @@ export function ColonyPopover({ colonies, total, chosen, settlement, className, 
           }}
           placeholder={words.findColony(settlement)}
           aria-label={words.findColony(settlement)}
-          aria-expanded="true"
-          aria-controls={listId}
+          // The list is drawn while the search matches a colony; with none, nothing stands to point at.
+          aria-expanded={found.length > 0}
+          aria-controls={found.length > 0 ? listId : undefined}
           aria-activedescendant={found[active] ? rowId(found[active].index) : undefined}
           autoComplete="off"
           spellCheck={false}
         />
         <button type="button" className={styles.textKey} onClick={() => onClose('key')}>{words.CLOSE}</button>
       </div>
-      {found.length === 0 ? (
-        <div className={styles.pickerNone} role="status">
-          <p className={styles.body}>{words.noColony(settlement)}</p>
-          <button
-            type="button"
-            className={styles.textKey}
-            onClick={() => {
-              setQuery('');
-              search.current?.focus();
-            }}
-          >
-            {words.CLEAR_SEARCH}
-          </button>
-        </div>
-      ) : (
+      {/* The status stands, empty and out of sight, from the moment the popover opens, so a screen reader
+          hears "No colony matches" when a search finds none: words put into a live region are said, a
+          region that arrives with its words often is not. */}
+      <div className={found.length === 0 ? styles.pickerNone : 'sr-only'} role="status">
+        {found.length === 0 && (
+          <>
+            <p className={styles.body}>{words.noColony(settlement)}</p>
+            <button
+              type="button"
+              className={styles.textKey}
+              onClick={() => {
+                setQuery('');
+                search.current?.focus();
+              }}
+            >
+              {words.CLEAR_SEARCH}
+            </button>
+          </>
+        )}
+      </div>
+      {found.length > 0 && (
         <div
           ref={scroller}
           className={styles.pickerList}
