@@ -525,6 +525,8 @@ The body holds exactly `n`, `u` and `p`. `n` names an event in the table. `u` is
 | `studio_save` | Save takes a press in the scenario creator | `result`: `saved`, `refused_size`, `refused_limit`, `offline`, `failed` | No |
 | `studio_run` | Run takes a press in the scenario creator | `result`: `opened`, `prepared`, `refused_limit`, `failed`. `key`: `host`, `own`, `server` | No |
 | `studio_run_started` | The Run tab accepts a run of the scenario Studio handed to it | `key`: `host`, `own`, `server` | No |
+| `studio_download` | Download takes a press in the scenario creator | `result`: `downloaded`, `failed` | No |
+| `studio_copy_link` | Copy link takes a press in the scenario creator | `result`: `copied`, `refused` | No |
 | `chat_open` | Chat shows, once a page load, the first time it shows: by the address the page was loaded on, a link to a person on another tab, or a change of tab | `from`: `tab`, `address`, `link` | No |
 | `chat_person_choose` | A person is chosen in Chat: a row of the list, a ring of the map, a row while Find holds words, a starting row, the other colony's tab keeping the person, a link (an address, a name under About), or a name pressed on Watch, in Reports or on Visualization's person card. The back and forward keys send none | `from`: `list`, `grid`, `find`, `start`, `colony`, `link`, `watch`, `reports`, `viz` | No |
 | `chat_message_send` | A message leaves for `POST /chat`: typed and sent, or a pressed question; the conversation's first or a later one | `how`: `typed`, `question`. `turn`: `first`, `later` | No |

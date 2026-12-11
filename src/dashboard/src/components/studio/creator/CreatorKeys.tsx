@@ -1,7 +1,8 @@
 /**
- * The row of keys of Studio's scenario creator, Save, Run and More, and
- * the lines under it: what Run will do and on whose key, the parts a
- * preparation has written, and the sentence a save or a run left.
+ * The row of keys of Studio's scenario creator, Save, Run, Download, Copy
+ * link and More, and the lines under it: what Run will do and on whose
+ * key, the parts a preparation has written, the sentence a save or a run
+ * left, and what the scenario's link opens.
  *
  * Run is the one filled key. It turns quiet while a problem stands, and
  * while it works its word counts the parts and Stop stands beside it.
@@ -44,8 +45,51 @@ export function runLine(state: Pick<SaveAndRun, 'prepared' | 'payer' | 'free'>):
   return 'Run prepares this scenario first.';
 }
 
-/** The lines under the head: what Run will do, the parts of a preparation at work, or the sentence an outcome left. */
-export function KeysLines({ state, title, problems, broken, lineId }: Pick<CreatorKeysProps, 'state' | 'title' | 'problems' | 'broken'> & { lineId: string }): JSX.Element {
+/** Download and Copy link: what each does, and why Copy link is off when it is. */
+export interface LinkKeys {
+  onDownload: () => void;
+  onCopy: () => void;
+  /** Why Copy link is off, or undefined when it works. */
+  copyOff?: string;
+  /** True for the two seconds after a copy. */
+  copied: boolean;
+}
+
+/** The address a scenario's link opens: the Run tab on it, by GET /sim/scenario/:id. */
+export function scenarioLink(origin: string, id: string): string {
+  return `${origin}/sim/scenario/${encodeURIComponent(id)}`;
+}
+
+/** The most bytes a scenario's id takes in its link, percent-encoded, as the server's pick takes it. */
+export const LINK_ID_MAX_BYTES = 1024;
+
+/** What Copy link says of an id no address can carry: JSON may write half of a character pair, which nothing encodes. */
+export const LINK_ID_UNWRITABLE = 'This id holds a character no link can carry.';
+
+/** Why Copy link is off: a scenario never prepared, or an id no link can carry or too long to link; undefined when a link works. */
+export function linkOff(id: string, preparedAt: number | null): string | undefined {
+  let bytes: number;
+  try {
+    bytes = encodeURIComponent(id).length;
+  } catch {
+    // The file parses, so the creator still draws it with its problems listed, and Download still saves it.
+    return LINK_ID_UNWRITABLE;
+  }
+  if (bytes > LINK_ID_MAX_BYTES) return `This id is too long to link: ${bytes.toLocaleString('en-US')} bytes; ${LINK_ID_MAX_BYTES.toLocaleString('en-US')} at most.`;
+  if (preparedAt === null) return 'A link works once Run has prepared this scenario.';
+  return undefined;
+}
+
+/** The line for a link whose saved version is newer than the version Run last prepared. */
+export function staleLinkLine(preparedAt: number): string {
+  const when = preparedAt > 0
+    ? `, from ${new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' }).format(preparedAt).replace(/\u202f/g, ' ')}`
+    : '';
+  return `The link opens the version Run last prepared${when}. Press Run to bring it up to date.`;
+}
+
+/** The lines under the head: what Run will do, the parts of a preparation at work, or the sentence an outcome left; then what the link opens. */
+export function KeysLines({ state, title, problems, broken, lineId, linkLine = null }: Pick<CreatorKeysProps, 'state' | 'title' | 'problems' | 'broken'> & { lineId: string; linkLine?: string | null }): JSX.Element {
   const runOff = offReason(state, problems, broken, 'run');
   const count = PREPARED_PARTS.length;
   const note = state.note;
@@ -86,12 +130,13 @@ export function KeysLines({ state, title, problems, broken, lineId }: Pick<Creat
       ) : (
         <p id={lineId} className={styles.line}>{runOff ?? runLine(state)}</p>
       )}
+      {linkLine && <p className={styles.line} data-testid="link-line">{linkLine}</p>}
     </div>
   );
 }
 
-/** The row of keys: Save (or Stop while a preparation works), Run and More. */
-export function KeysRow({ state, problems, broken, phone, more, lineId }: Omit<CreatorKeysProps, 'title'> & { lineId: string }): JSX.Element {
+/** The row of keys: Save (or Stop while a preparation works), Run, Download and Copy link (inside More below 600 px), and More. */
+export function KeysRow({ state, problems, broken, phone, more, lineId, link }: Omit<CreatorKeysProps, 'title'> & { lineId: string; link?: LinkKeys }): JSX.Element {
   const [moreOpen, setMoreOpen] = React.useState(false);
   const moreKey = React.useRef<HTMLButtonElement>(null);
   const menu = React.useRef<HTMLDivElement>(null);
@@ -187,7 +232,24 @@ export function KeysRow({ state, problems, broken, phone, more, lineId }: Omit<C
       >
         {working ? `Preparing… ${state.preparing!.done} of ${count}` : 'Run'}
       </button>
+      {!phone && link && (
+        <>
+          <button type="button" className={styles.key} onClick={link.onDownload}>Download</button>
+          <button
+            type="button"
+            className={styles.key}
+            aria-disabled={!!link.copyOff}
+            aria-describedby={link.copyOff ? `${id}-link-off` : undefined}
+            onClick={() => {
+              if (!link.copyOff) link.onCopy();
+            }}
+          >
+            {link.copied ? 'Link copied' : 'Copy link'}
+          </button>
+        </>
+      )}
       {moreMenu}
+      {link?.copyOff && <span id={`${id}-link-off`} hidden>{link.copyOff}</span>}
       {saveOff && <span id={`${id}-save-off`} hidden>{saveOff}</span>}
       {runOff && <span id={`${id}-run-off`} hidden>{runOff}</span>}
     </div>

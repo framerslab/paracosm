@@ -129,6 +129,45 @@
   min-inline-size: 0;
 }
 
+// The panes, and from 1,440 px the preview's column beside them.
+.workRow {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-inline-size: 0;
+}
+
+.previewPane[hidden] {
+  display: none;
+}
+
+// The link, standing selected when the browser refused the clipboard.
+.linkField {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font: 400 var(--font-read) / 1.4 var(--sans);
+}
+
+.linkInput {
+  flex: 1 1 280px;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text-1);
+  font: 400 var(--font-read) / 1.4 var(--mono);
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
 .formPane,
 .jsonPane {
   display: flex;
@@ -405,4 +444,25 @@
   border-block-start: 1px solid var(--edge-control);
   color: var(--creator-quiet);
   font: 400 var(--font-read) / 1.4 var(--sans);
+}
+
+// From 1,440 px the preview is a column of 300 px at the right of the two panes, as tall as they are, scrolling inside itself.
+@media (min-width: 1440px) {
+  .workRow[data-preview-column] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    align-items: start;
+  }
+
+  .previewColumn {
+    display: flex;
+    flex-direction: column;
+    block-size: max(420px, calc(100dvh - 250px));
+    min-block-size: 0;
+
+    > * {
+      flex: 1;
+      min-block-size: 0;
+    }
+  }
 }
