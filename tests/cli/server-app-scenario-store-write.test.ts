@@ -174,11 +174,14 @@ test('a disk write on a server with ADMIN_WRITE off is refused, the token notwit
 test('an in-memory store needs no credential and writes no file', async () => {
   await withSandbox(ADMIN_ENV, async ({ root, api }) => {
     const before = filesUnder(root);
-    const res = await store(api.base, { scenario: oceanStation, saveToDisk: false });
+    // The store is kept for the visitor its cookie names, and listed to them.
+    const cookie = `paracosm_visitor=${crypto.randomUUID()}`;
+    const res = await store(api.base, { scenario: oceanStation, saveToDisk: false }, { Cookie: cookie });
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), { stored: true, id: oceanStation.id, savedToDisk: false, adminWrite: true, switchable: true });
     assert.deepEqual(filesUnder(root), before, 'no file was written');
-    assert.ok((await catalogIds(api.base)).includes(oceanStation.id));
+    const listed = await (await fetch(`${api.base}/scenarios`, { headers: { Cookie: cookie } })).json() as { scenarios: Array<{ id: string }> };
+    assert.ok(listed.scenarios.some(row => row.id === oceanStation.id));
   });
 });
 
@@ -309,6 +312,27 @@ test('admin saves use the configured state directory and reload alongside bundle
     assert.ok(ids.includes('curated-ocean'), 'the bundled catalog still loads');
   } finally {
     await api?.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('after an authorised overwrite, GET /scenario/source answers the file as now saved', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'paracosm-store-write-'));
+  const scenarioDir = join(root, 'scenarios');
+  mkdirSync(scenarioDir);
+  writeFileSync(join(scenarioDir, `${oceanStation.id}.json`), JSON.stringify(oceanStation, null, 2));
+  let api: RunServer | undefined;
+  try {
+    api = await startServer({ env: ADMIN_ENV, scenarioDir });
+    const source = async () => (await (await fetch(`${api!.base}/scenario/source?id=${oceanStation.id}`)).json()) as { source: Record<string, unknown> };
+    assert.deepEqual((await source()).source, oceanStation, 'the file read at boot');
+    const revised = { ...oceanStation, labels: { ...oceanStation.labels, name: 'Deep Ocean Station, revised' } };
+    const res = await store(api.base, { scenario: revised, saveToDisk: true }, { 'X-Admin-Token': TOKEN });
+    assert.equal(res.status, 200);
+    assert.deepEqual((await source()).source, revised, 'the file as the overwrite saved it, not the one read at boot');
+  } finally {
+    await api?.close();
+    if (api) rmSync(api.appDir, { recursive: true, force: true });
     rmSync(root, { recursive: true, force: true });
   }
 });

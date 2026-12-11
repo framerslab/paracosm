@@ -148,7 +148,7 @@ test('a scenario the body names wins over the pick, and the run makes it the pic
 });
 
 test('an id the server does not hold: a stale pick reads as none, a named one is refused', async () => {
-  await withVisitors(async ({ visitor, launches }) => {
+  await withVisitors(async ({ visitor, cookied, launches }) => {
     const stale = visitor({ paracosm_scenario: 'no-such' });
     assert.equal((await stale.json<{ id: string }>('/scenario')).id, 'mars-genesis');
 
@@ -156,7 +156,8 @@ test('an id the server does not hold: a stale pick reads as none, a named one is
     assert.equal(unknown.status, 400);
     assert.match(((await unknown.json()) as { error: string }).error, /Unknown scenario/);
 
-    const author = visitor();
+    // A save is kept for the visitor its cookie names.
+    const author = cookied();
     assert.equal((await author.post('/scenario/store', { scenario: draftStation, saveToDisk: false })).status, 200);
     const draft = await author.post('/setup', { ...settingsBody(mars), scenarioId: draftStation.id });
     assert.equal(draft.status, 400);
@@ -293,8 +294,8 @@ test('GET /scenario and GET /scenarios answer per visitor, so no cache in front 
 });
 
 test('an admin delete of the picked scenario leaves its visitor on the default', async () => {
-  await withVisitors(async ({ visitor, base }) => {
-    const v = visitor();
+  await withVisitors(async ({ cookied, base }) => {
+    const v = cookied();
     assert.equal((await v.post('/scenario/store', { scenario: oceanStation, saveToDisk: false })).status, 200);
     assert.equal((await v.post('/scenario/switch', { id: oceanStation.id })).status, 200);
     assert.equal((await v.json<{ id: string }>('/scenario')).id, oceanStation.id);

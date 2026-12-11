@@ -84,9 +84,12 @@ test.describe('Library replay @library', () => {
     // The server replays the run and counts it, and its answer reaches the
     // page once the drawer is closed.
     await page.route('**/api/v1/runs/*/replay', async route => {
+      // The answer is read whole before the drawer closes: closing it may
+      // let the page's request go, which disposes of the fetched response.
       const answer = await route.fetch();
+      const [status, headers, body] = [answer.status(), answer.headers(), await answer.body()];
       await closeDrawer(page);
-      await route.fulfill({ response: answer });
+      await route.fulfill({ status, headers, body }).catch(() => undefined);
     });
     await openAndReplay(page, 'Recorded run');
     await expect(drawer(page)).toHaveCount(0);

@@ -101,6 +101,13 @@ export const RunMetadataSchema = z.object({
     name: z.string().min(1),
     /** Scenario version; not artifact version. Optional. */
     version: z.string().optional(),
+    /**
+     * The digest of the scenario source the run played
+     * (`scenarioSourceDigest`, `sha256:` and 64 hex digits), so a later
+     * reader can tell whether the scenario under this id has changed since.
+     * Optional: a run of a scenario with no recorded source names none.
+     */
+    sourceDigest: z.string().optional(),
   }),
   /** Absent for non-deterministic runs (LLM-only synthesis without a seeded kernel). */
   seed: z.number().int().optional(),

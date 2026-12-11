@@ -95,11 +95,12 @@ const TYPE_WORDS = { number: 'a number', string: 'text', boolean: 'true or false
 const NEEDED = 'a scenario needs one';
 
 /**
- * Messages for a field: `needed` when the field is absent, `wrong` when it
- * holds a value of another kind.
+ * Messages for a field: `needed` when the field is absent or null (a blank
+ * file holds null where a number belongs), `wrong` when it holds a value of
+ * another kind.
  */
 function kind(wrong: string, needed: string = NEEDED) {
-  return { error: (issue: { input?: unknown }) => (issue.input === undefined ? needed : wrong) };
+  return { error: (issue: { input?: unknown }) => (issue.input === undefined || issue.input === null ? needed : wrong) };
 }
 
 const ID_RULE = 'lowercase letters, digits and hyphens, 3 to 64';
@@ -110,11 +111,13 @@ const NUMBER = 'a number, not text';
 const TEXT = 'text';
 const TRAIT_RULE = 'from 0 to 1';
 
-/** Text of `min` to `max` characters. */
+/** Text of `min` to `max` characters; empty text reads as a part not given. */
 function text(min: number, max: number, needed: string = NEEDED) {
-  return z.string(kind(TEXT, needed))
-    .min(min, min <= 1 ? needed : `at least ${min} characters`)
-    .max(max, `${max.toLocaleString('en-US')} characters at most`);
+  return z.string(kind(TEXT, needed)).superRefine((value, ctx) => {
+    if (value.length === 0) ctx.addIssue({ code: 'custom', message: needed, input: value });
+    else if (value.length < min) ctx.addIssue({ code: 'custom', message: `at least ${min} characters`, input: value });
+    else if (value.length > max) ctx.addIssue({ code: 'custom', message: `${max.toLocaleString('en-US')} characters at most`, input: value });
+  });
 }
 
 const NEEDS_START = 'each measure needs a starting value';
@@ -282,7 +285,10 @@ const ThemeColoursSchema = z.looseObject({
 
 /** The shape every scenario file is checked against, before the checks that tie its parts together. */
 const ScenarioSourceShape = z.looseObject({
-  id: z.string(kind(ID_RULE)).regex(/^[a-z0-9-]{3,64}$/, ID_RULE),
+  id: z.string(kind(ID_RULE)).superRefine((value, ctx) => {
+    if (value.length === 0) ctx.addIssue({ code: 'custom', message: NEEDED, input: value });
+    else if (!/^[a-z0-9-]{3,64}$/.test(value)) ctx.addIssue({ code: 'custom', message: ID_RULE, input: value });
+  }),
   version: z.string(kind(TEXT)).min(1, 'a version, not empty').optional(),
   engineArchetype: z.literal('closed_turn_based_settlement', { error: 'closed_turn_based_settlement, the one kind a run plays' }).optional(),
   sourceUrl: z.string(kind(TEXT)).optional(),
@@ -663,4 +669,28 @@ export async function scenarioSourceDigest(source: unknown): Promise<string> {
   const { subtle } = (globalThis as unknown as { crypto: WebDigest }).crypto;
   const hash = new Uint8Array(await subtle.digest('SHA-256', bytes));
   return `sha256:${Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/**
+ * The digest of the source each scenario this process holds was made
+ * from, by the scenario object: the server records it when it prepares or
+ * starts a run of a scenario, and the run's file names it
+ * (`metadata.scenario.sourceDigest`). Nothing here is serialised with the
+ * scenario.
+ */
+const digestsByScenario = new WeakMap<object, string>();
+
+/** Records the digest of the source `scenario` was made from. */
+export function recordScenarioSourceDigest(scenario: object, digest: string): void {
+  digestsByScenario.set(scenario, digest);
+}
+
+/** Forgets the digest recorded for `scenario`, after a change to it (a rename). */
+export function forgetScenarioSourceDigest(scenario: object): void {
+  digestsByScenario.delete(scenario);
+}
+
+/** The digest recorded for `scenario`, or undefined when none was. */
+export function scenarioSourceDigestOf(scenario: object): string | undefined {
+  return digestsByScenario.get(scenario);
 }

@@ -1,7 +1,8 @@
 /**
  * Studio tab — drag-drop a RunArtifact JSON, render via the existing
  * static-mode adapters, and expose Promote-to-Library + Compare-against-
- * Library actions.
+ * Library actions. A scenario file dropped or chosen here opens in the
+ * scenario creator (creator/ScenarioCreator.tsx).
  *
  * @module paracosm/dashboard/studio/StudioTab
  */
@@ -16,6 +17,12 @@ import { CompareModal } from '../compare/CompareModal.js';
 import { BranchesTab } from '../branches/BranchesTab.js';
 import { setSubTabUrlParam } from '../../tab-routing.js';
 import { parseStudioValue, type StudioInput } from './parseStudioInput.js';
+import { ScenarioCreator } from './creator/ScenarioCreator.js';
+import { StartList } from './creator/StartList.js';
+import { BUILTIN_STARTS, copyOfScenario, scenarioText } from './creator/startScenarios.js';
+import { looksLikeScenario } from './creator/scenarioShape.js';
+import { studioArrivalFrom } from './studioArrival.js';
+import { sendEvent } from '../../analytics/send.js';
 import type { RunArtifact } from '../../../../engine/schema/index.js';
 
 type StudioSubTab = 'author' | 'branches';
@@ -25,10 +32,19 @@ const STUDIO_SUB_TABS = [
   { id: 'branches' as const, label: 'Branches' },
 ];
 
+/** The kinds of file the tab opens, and where each opens. */
 const FILE_KINDS = [
-  { name: 'Saved run', destination: 'Opens on Watch' },
-  { name: 'Bundle of runs', destination: 'Opens in Studio' },
+  { name: 'Scenario', rest: 'opens here to edit' },
+  { name: 'Saved run', rest: 'opens on Watch' },
+  { name: 'Bundle of runs', rest: 'up to 50 runs, 10 MB · opens in Studio' },
 ];
+
+/** The start's heading and the line under it. */
+export const START_HEADING = 'Make a scenario';
+export const START_LEAD = 'A scenario is the file a run plays. Start from one below, or drop a file.';
+
+/** What the file area answers for JSON that is none of the three. */
+export const NOT_A_STUDIO_FILE = 'This JSON is not a run, a bundle of runs or a scenario.';
 
 interface LoadedState {
   input: Extract<StudioInput, { kind: 'single' | 'bundle' }>;
@@ -46,11 +62,31 @@ export interface StudioTabProps {
    *  redirects: `?tab=branches` lands on `studio?subTab=branches`
    *  for backward compat with deep links from before the merge. */
   initialSubTab?: StudioSubTab;
+  /** Whether the page was loaded on an address that names this tab. */
+  openedByAddress?: boolean;
 }
 
 /** Opens saved Watch runs and shows Studio's artifact viewer and Branches. */
-export function StudioTab({ initialSubTab = 'author', beginFile, openRun, runLive, openingRun }: StudioTabProps): JSX.Element {
+export function StudioTab({ initialSubTab = 'author', openedByAddress = false, beginFile, openRun, runLive, openingRun }: StudioTabProps): JSX.Element {
   const [subTab, setSubTab] = React.useState<StudioSubTab>(initialSubTab);
+  // The way this visit reached the tab, read once when the tab mounts.
+  const [arrivedFrom] = React.useState(() => studioArrivalFrom(openedByAddress));
+  // An arrival is counted once each time the Author tab comes into view:
+  // when the tab opens on it, and each time it is chosen again after
+  // Branches. The first says how the visit reached the tab; a return from
+  // Branches is a press of the tab row. A change inside the tab sends none.
+  const arrivalSent = React.useRef(false);
+  const arrivedBefore = React.useRef(false);
+  React.useEffect(() => {
+    if (subTab !== 'author') {
+      arrivalSent.current = false;
+      return;
+    }
+    if (arrivalSent.current) return;
+    arrivalSent.current = true;
+    sendEvent('studio_arrive', { from: arrivedBefore.current ? 'tab' : arrivedFrom });
+    arrivedBefore.current = true;
+  }, [subTab, arrivedFrom]);
   // Persist the sub-tab choice in the URL so a page refresh or shared
   // link lands the user back on the same Branches / Author panel.
   // 'author' is the default; omit the param for that case so the URL
@@ -60,6 +96,8 @@ export function StudioTab({ initialSubTab = 'author', beginFile, openRun, runLiv
     setSubTabUrlParam(next === 'author' ? null : next);
   }, []);
   const [loaded, setLoaded] = React.useState<LoadedState | null>(null);
+  /** The scenario file open in the creator: its text as read and its file's name. */
+  const [scenario, setScenario] = React.useState<{ text: string; filename: string } | null>(null);
   const [compareOpen, setCompareOpen] = React.useState(false);
   const promote = useStudioPromote();
 
@@ -69,24 +107,44 @@ export function StudioTab({ initialSubTab = 'author', beginFile, openRun, runLiv
     if (loadedInput) loadedBar.current?.focus({ preventScroll: true });
   }, [loadedInput]);
 
-  function openFile(value: unknown, file: File) {
+  async function openFile(value: unknown, file: File, text: string): Promise<string | void> {
     const input = parseStudioValue(value, file.size);
     if (input.kind !== 'error') {
+      sendEvent('studio_file_open', { kind: input.kind === 'bundle' ? 'bundle' : 'run' });
       setLoaded({ input, filename: file.name, promote: null });
       return;
     }
-    if (input.bundleLimit) return input.message;
-    // Scenario definitions also have an events array. Saved runs contain
-    // recorded frames with a type, rather than entries in an event catalog.
+    if (input.bundleLimit) {
+      sendEvent('studio_file_open', { kind: 'refused' });
+      return input.message;
+    }
+    // A file is a scenario by what it holds, never by the scenario schema:
+    // one with problems opens in the creator, where they are listed.
+    if (looksLikeScenario(value)) {
+      sendEvent('studio_file_open', { kind: 'scenario' });
+      sendEvent('studio_create', { from: 'file' });
+      // A built-in's own file opens as the visitor's copy, as its row does:
+      // its id is the built-in's, which no one else can save under.
+      const builtin = BUILTIN_STARTS.some(({ id }) => id === (value as { id?: unknown }).id);
+      setScenario(builtin
+        ? { text: scenarioText(copyOfScenario(value as Record<string, unknown>)), filename: file.name }
+        : { text, filename: file.name });
+      return;
+    }
+    // A file of recorded frames, each with a type, is a saved run. It is
+    // read after the scenario's shape: a scenario's own events may carry a
+    // type too.
     if (
       value && typeof value === 'object' && 'events' in value && Array.isArray(value.events) &&
       value.events.some((event: unknown) =>
         event !== null && typeof event === 'object' && 'type' in event && typeof event.type === 'string'
       )
     ) {
+      sendEvent('studio_file_open', { kind: 'run' });
       return openRun(file);
     }
-    return 'This JSON is not a run or a bundle of runs.';
+    sendEvent('studio_file_open', { kind: 'refused' });
+    return NOT_A_STUDIO_FILE;
   }
 
   const onPromoteSingle = React.useCallback(async () => {
@@ -162,17 +220,45 @@ export function StudioTab({ initialSubTab = 'author', beginFile, openRun, runLiv
         {subTab === 'branches' && <BranchesTab />}
       </div>
       <div id="studio-panel-author" role="tabpanel" aria-labelledby="studio-tab-author" hidden={subTab !== 'author'}>
-        {subTab === 'author' && !loaded && (
+        {/* The creator stays while Branches is shown, so its text and history wait for the return. */}
+        {scenario && (
+          <ScenarioCreator
+            key={scenario.filename + scenario.text.length}
+            initialText={scenario.text}
+            filename={scenario.filename}
+            onClose={() => setScenario(null)}
+          />
+        )}
+        {subTab === 'author' && !scenario && !loaded && (
           <FileDropArea
-            instruction="Drop a saved run or a bundle of runs. Bundles can be up to 10 MB."
-            fileKinds={FILE_KINDS}
+            heading={START_HEADING}
+            lead={START_LEAD}
             onPick={beginFile}
             onOpen={openFile}
             message={openingRun ? 'Opening the run on Watch…' : undefined}
             note={runLive ? 'A run opens once the run on screen ends.' : undefined}
-          />
+          >
+            <div className={styles.startColumns}>
+              <StartList
+                onOpen={(opened, from) => {
+                  // A file still being read opens nothing over the scenario chosen here.
+                  beginFile();
+                  sendEvent('studio_create', { from });
+                  setScenario(opened);
+                }}
+              />
+              <aside className={styles.filesLine} aria-label="Files this tab opens">
+                <ul>
+                  {FILE_KINDS.map(({ name, rest }) => (
+                    <li key={name}><strong>{name}</strong>{` · ${rest}`}</li>
+                  ))}
+                </ul>
+                <p>A file is read in this page.</p>
+              </aside>
+            </div>
+          </FileDropArea>
         )}
-        {subTab === 'author' && loaded && (
+        {subTab === 'author' && !scenario && loaded && (
           <>
             <section className={styles.loadedBar} tabIndex={-1} ref={loadedBar} aria-label="Loaded file">
               <span role="status" className="sr-only">

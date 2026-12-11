@@ -359,6 +359,9 @@ function AppContent() {
   const [studioInitialSubTab] = useState<'author' | 'branches'>(
     initialRoute.tab === 'studio' && initialRoute.sub === 'branches' ? 'branches' : 'author',
   );
+  // Whether the page was loaded on an address that names Studio, read once:
+  // the address names the tab in hand after every later change of tab.
+  const [openedOnStudio] = useState(() => initialRoute.tab === 'studio');
   // The sub-tab the Settings tab opens on: its settings unless the URL
   // or a forged tool's Show in Event Log asks for the Event Log.
   const [settingsInitialSubTab, setSettingsInitialSubTab] = useState<'config' | 'log'>(
@@ -1719,6 +1722,7 @@ function AppContent() {
                 >
                   <StudioTab
                     initialSubTab={studioInitialSubTab}
+                    openedByAddress={openedOnStudio}
                     beginFile={beginLocalFile}
                     openRun={openStudioRun}
                     runLive={runLive}

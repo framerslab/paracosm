@@ -104,3 +104,21 @@ export const lunarScenario: ScenarioPackage = liftBuiltinScenario(
   lunarJson as Record<string, unknown>,
   lunarKnowledge as KnowledgeBundle,
 );
+
+/**
+ * The files the two built-in scenarios load from, as they stand in
+ * `scenarios/`, by scenario id: the source a person copies and edits.
+ */
+export const BUILTIN_SCENARIO_SOURCES: Readonly<Record<string, Record<string, unknown>>> = {
+  [(marsJson as { id: string }).id]: marsJson as Record<string, unknown>,
+  [(lunarJson as { id: string }).id]: lunarJson as Record<string, unknown>,
+};
+
+/**
+ * The knowledge files in `scenarios/` by file name: the bundle a
+ * scenario's `knowledgeRef` names, which a compile sends in its place.
+ */
+export const SCENARIO_KNOWLEDGE_BUNDLES: Readonly<Record<string, KnowledgeBundle>> = {
+  'mars-knowledge.json': marsKnowledge as KnowledgeBundle,
+  'lunar-knowledge.json': lunarKnowledge as KnowledgeBundle,
+};
