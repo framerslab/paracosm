@@ -51,7 +51,7 @@ interface CohortSwarmGridProps {
   chronicleFilter: 'all' | 'birth' | 'death' | 'forge' | 'crisis';
   chronicleHover: { kind: 'birth' | 'death' | 'forge' | 'crisis'; side: 'a' | 'b'; turn: number } | null;
   startTime?: number;
-  onOpenChat?: (colonistName: string) => void;
+  onOpenChat?: (colonistName: string, agentId?: string, colony?: number) => void;
   /** A class for the track, the grid's scroll window, beside its own. */
   className?: string;
   /**
@@ -159,7 +159,7 @@ interface CohortColumnProps {
   chronicleFilter: 'all' | 'birth' | 'death' | 'forge' | 'crisis';
   chronicleHover: { kind: 'birth' | 'death' | 'forge' | 'crisis'; side: 'a' | 'b'; turn: number } | null;
   startTime?: number;
-  onOpenChat?: (colonistName: string) => void;
+  onOpenChat?: (colonistName: string, agentId?: string, colony?: number) => void;
 }
 
 function CohortColumn(props: CohortColumnProps) {
@@ -284,7 +284,8 @@ function CohortColumn(props: CohortColumnProps) {
             palette={palette}
             settings={gridSettings}
             startTime={startTime}
-            onOpenChat={onOpenChat}
+            // The column knows which colony it draws: the person's card passes their id, and this their colony.
+            onOpenChat={onOpenChat ? (name, agentId) => onOpenChat(name, agentId, actorIndex) : undefined}
             eventFilter={chronicleFilter}
             chronicleHover={chronicleHover}
           />

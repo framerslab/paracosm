@@ -15,7 +15,7 @@
  *
  * Design: docs/design/chat-redesign-2026-12-06, FEATURES.md feature 7.
  */
-import { useEffect, useId, useState, type MouseEvent } from 'react';
+import { useEffect, useId, useState, type MouseEvent, type ReactNode } from 'react';
 import { AiWritten } from '../shared/AiWritten';
 import { recordLine, turnTag, type ChatColony, type ChatPerson } from './chatRun';
 import {
@@ -23,6 +23,7 @@ import {
   type AnswerEvent, type AnswerSource,
 } from './answerEvents';
 import { WarningGlyph } from './WarningGlyph';
+import { sendSourceFollow } from './chatEvents';
 import { openOnWatch, wordsThatTurn } from './chatWords';
 import styles from './ChatPanel.module.scss';
 
@@ -52,6 +53,8 @@ interface AnswerEventsProps {
   onOpenWatch?: (turn: number) => void;
   /** Marks the row of keys, so the hairlines know where the answer's row is. */
   rowMark: string;
+  /** The row's further keys, after Copy answer: Ask the same…, or Back to one answer. */
+  children?: ReactNode;
 }
 
 /** Shown in the Copy key for two seconds after a copy, and announced. */
@@ -66,7 +69,7 @@ const COPIED_MS = 2_000;
  * `rowMark` names the row for the hairlines that end on it.
  */
 export function AnswerEvents({
-  colony, person, question, answer, sources, model, seconds, tokens, cost, open, onToggle, turnsHere, copyHead, watchHref, onOpenWatch, rowMark,
+  colony, person, question, answer, sources, model, seconds, tokens, cost, open, onToggle, turnsHere, copyHead, watchHref, onOpenWatch, rowMark, children,
 }: AnswerEventsProps) {
   const listId = useId();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -90,7 +93,9 @@ export function AnswerEvents({
     }
   };
 
-  const followWatch = (event: MouseEvent<HTMLAnchorElement>, turn: number) => {
+  const followWatch = (event: MouseEvent<HTMLAnchorElement>, turn: number, lit: boolean) => {
+    // Under an answer, or among the records the model was given and did not name.
+    sendSourceFollow(lit ? 'under' : 'more');
     if (!onOpenWatch || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     onOpenWatch(turn);
@@ -139,11 +144,26 @@ export function AnswerEvents({
               </span>
             ))}
             {watchHref ? (
-              <a className={styles.link} href={watchHref(event.turn)} onClick={click => followWatch(click, event.turn)}>
+              <a
+                className={styles.link}
+                href={watchHref(event.turn)}
+                onClick={click => followWatch(click, event.turn, lit)}
+                // The middle key opens the link in a new tab without a click: that is a turn checked too.
+                onAuxClick={click => {
+                  if (click.button === 1) sendSourceFollow(lit ? 'under' : 'more');
+                }}
+              >
                 {openOnWatch(event.turn)}
               </a>
             ) : onOpenWatch && (
-              <button type="button" className={styles.link} onClick={() => onOpenWatch(event.turn)}>
+              <button
+                type="button"
+                className={styles.link}
+                onClick={() => {
+                  sendSourceFollow(lit ? 'under' : 'more');
+                  onOpenWatch(event.turn);
+                }}
+              >
                 {openOnWatch(event.turn)}
               </button>
             )}
@@ -155,7 +175,7 @@ export function AnswerEvents({
 
   return (
     <div className={styles.answerFoot}>
-      <p className={styles.answerKeys} data-answer-keys={rowMark}>
+      <div className={styles.answerKeys} data-answer-keys={rowMark}>
         {sources !== null && (named.length > 0 ? (
           <button type="button" className={styles.textKey} aria-expanded={open} aria-controls={listId} onClick={onToggle}>
             {drewOn(events.length)}
@@ -173,7 +193,8 @@ export function AnswerEvents({
         <button type="button" className={styles.textKey} onClick={() => void copy()}>
           {copied === 'yes' ? 'Copied' : 'Copy answer'}
         </button>
-      </p>
+        {children}
+      </div>
       {/* The line needs something to say: an answer whose last event did not arrive carries none of the three. */}
       {(model !== undefined || seconds !== undefined || tokens !== undefined) && (
         <p className={styles.answerMeta}>{answeredBy(model, seconds, tokens, cost)}</p>

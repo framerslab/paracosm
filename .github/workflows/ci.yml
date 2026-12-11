@@ -254,6 +254,97 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # The hour's free messages: the line that counts down from 5, the
+      # sentence at the limit with its time and the way on with a key, Send
+      # inactive, and the sentences for the demo-wide limit, the limit on
+      # answers at once and a closed host key, against the real limiter.
+      - name: Chat free messages end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/chat-free-messages.spec.ts --project=chromium-desktop
+
+      - name: Upload the Chat free messages pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chat-free-messages-pictures
+          path: test-pictures/chat-free-messages/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # The address of a conversation: run, colony and agent, written when a
+      # person is chosen and read on a reload, by the back key and from a
+      # shared link; a person the run does not hold; the page's title.
+      - name: Chat address end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/chat-address.spec.ts --project=chromium-desktop
+
+      - name: Upload the Chat address pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chat-address-pictures
+          path: test-pictures/chat-address/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # Keep, clear and take away: a conversation through a change of person
+      # and a reload, Copy and Download under the line that says what they
+      # are, Clear in place with a new conversation id, More under 560 px,
+      # and a conversation that is full.
+      - name: Chat keep end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/chat-keep.spec.ts --project=chromium-desktop
+
+      - name: Upload the Chat keep pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chat-keep-pictures
+          path: test-pictures/chat-keep/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # A person's name as a link to Chat: in Reports beside their words, on
+      # Watch's event cards and on Visualization's person card, each opening
+      # Chat with that person chosen in that colony, by id.
+      - name: Chat links end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/chat-links.spec.ts --project=chromium-desktop
+
+      - name: Upload the Chat links pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chat-links-pictures
+          path: test-pictures/chat-links/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # Chat's named events: the tab showing, a person chosen, a message
+      # sent, an answer ending and a turn opened on Watch, each with fixed
+      # values and no name, id or typed word; none from a visitor who
+      # refused the count.
+      - name: Chat events end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/chat-events.spec.ts --project=chromium-desktop
+
+      # The same question again: Ask the same… under an answer, the other
+      # leader's answer or someone else's beside the first where the messages
+      # are 720 px wide, one at a time below that, the head's switch on a
+      # phone, a half that fails, and what asking again uses.
+      - name: Chat ask the same end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/chat-ask-same.spec.ts --project=chromium-desktop
+
+      - name: Upload the Chat ask the same pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chat-ask-same-pictures
+          path: test-pictures/chat-ask-same/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Load link end-to-end test
         run: npx playwright test tests-e2e/specs/load-link.spec.ts --project=chromium-desktop
 

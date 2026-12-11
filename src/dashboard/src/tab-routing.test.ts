@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  createChatPlaceHref,
   createDashboardTabHref,
+  readChatPlace,
   createRunSectionHref,
   createRunSettingsHref,
   createSettingsKeyHref,
@@ -175,3 +177,45 @@ test('a scenario and a view in the address belong to the tab that wrote them', (
   assert.equal(at('http://localhost:3456/sim?scenario=lunar-outpost', 'sim').get('scenario'), 'lunar-outpost');
   assert.equal(at('http://localhost:3456/sim?scenario=lunar-outpost', 'studio').get('scenario'), null);
 });
+
+test('the address names who Chat shows: run, colony and agent, and no other tab keeps them', () => {
+  const chosen = createChatPlaceHref('https://paracosm.test/sim?tab=quickstart&scenario=mars-genesis#faq', {
+    run: 'example', colony: 0, agent: 'col-erik-lindqvist',
+  });
+  assert.equal(chosen, 'https://paracosm.test/sim?tab=chat&scenario=mars-genesis&run=example&colony=1&agent=col-erik-lindqvist');
+  assert.deepEqual(readChatPlace(chosen), { run: 'example', colony: 0, agent: 'col-erik-lindqvist' });
+
+  // The same place is the same address, whatever the address was.
+  const again = createChatPlaceHref('https://paracosm.test/sim?agent=col-born-2037-1263&colony=2&run=live&tab=chat&scenario=mars-genesis', {
+    run: 'example', colony: 0, agent: 'col-erik-lindqvist',
+  });
+  assert.equal(again, chosen);
+
+  // Nobody chosen: the run and the colony alone. A saved run keeps its own name in the address.
+  const nobody = createChatPlaceHref('https://paracosm.test/sim?replay=694fff92&tab=chat&colony=1&agent=col-erik-lindqvist', { run: null, colony: 1, agent: null });
+  assert.equal(nobody, 'https://paracosm.test/sim?replay=694fff92&tab=chat&colony=2');
+  assert.deepEqual(readChatPlace(nobody), { run: null, colony: 1, agent: null });
+
+  // Leaving Chat takes the three values out; the rest of the address stays.
+  assert.equal(
+    createDashboardTabHref('https://paracosm.test/sim?replay=694fff92&tab=chat&run=example&colony=2&agent=col-erik-lindqvist', 'sim'),
+    'https://paracosm.test/sim?replay=694fff92&tab=sim',
+  );
+});
+
+test('an address that names no place, or names one badly, reads as none', () => {
+  assert.deepEqual(readChatPlace('https://paracosm.test/sim?tab=chat'), { run: null, colony: null, agent: null });
+  assert.deepEqual(readChatPlace('https://paracosm.test/sim?tab=chat&run=&colony=&agent='), { run: null, colony: null, agent: null });
+  for (const colony of ['0', '-1', 'two', '1.5', '1e3', '99999']) {
+    assert.equal(readChatPlace(`https://paracosm.test/sim?tab=chat&colony=${colony}`).colony, null, colony);
+    // A colony named badly is not a colony left unnamed: nobody is looked for in another.
+    assert.equal(readChatPlace(`https://paracosm.test/sim?tab=chat&colony=${colony}`).badColony, true, colony);
+  }
+  assert.equal(readChatPlace('https://paracosm.test/sim?tab=chat&agent=col-erik-lindqvist').badColony, undefined);
+  assert.equal(readChatPlace('https://paracosm.test/sim?tab=chat&colony=').badColony, undefined);
+  assert.equal(readChatPlace('https://paracosm.test/sim?tab=chat&colony=300').colony, 299);
+  // A person's id is read as it was written.
+  assert.equal(readChatPlace('https://paracosm.test/sim?tab=chat&agent=col-born-2066-8807').agent, 'col-born-2066-8807');
+  assert.equal(readChatPlace(createChatPlaceHref('https://paracosm.test/sim', { run: null, colony: null, agent: 'a b&c=d' })).agent, 'a b&c=d');
+});
+

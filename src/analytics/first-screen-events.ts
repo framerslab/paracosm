@@ -32,6 +32,14 @@ const EVENTS = Object.freeze({
   watch_copy: rule(false, { result: ['copied', 'refused'] }, false),
   watch_report_open: rule(true, { from: ['verdict'] }, false),
   tab_change: rule(false, { to: ['quickstart', 'sim', 'reports', 'studio', 'viz', 'chat', 'library', 'settings', 'about'] }),
+  // The Chat tab: it shows (once a page load), a person is chosen, a message
+  // is sent, an answer arrives, stops or fails, and a turn an answer drew on
+  // is opened on Watch. Fixed values alone, and never named to a recording.
+  chat_open: rule(false, { from: ['tab', 'address', 'link'] }),
+  chat_person_choose: rule(false, { from: ['list', 'grid', 'find', 'start', 'colony', 'link', 'watch', 'reports', 'viz'] }),
+  chat_message_send: rule(false, { how: ['typed', 'question'], turn: ['first', 'later'] }),
+  chat_answer: rule(false, { result: ['answered', 'stopped', 'failed', 'limit_visitor', 'limit_demo', 'busy'] }),
+  chat_source_follow: rule(false, { where: ['spine', 'under', 'more'] }),
   // The Run screen's row of two tabs, and Start by the tab it was pressed on.
   mk_tab: rule(false, { to: ['simulation', 'twin'] }),
   mk_source: rule(false, { how: ['catalog', 'brief', 'url', 'pdf'] }),
