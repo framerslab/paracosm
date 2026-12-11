@@ -712,6 +712,57 @@ test('a saved replay whose record never got its link stays a row of its own, so 
   });
 });
 
+test('a run still running answers 409 to its delete; once it ends, its leader record\'s id deletes it whole', async () => {
+  const titles = titleStub();
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const held: StubRunner = async (config, broadcast, signal, scenario, onArtifact) => {
+    // The first leader's record is written, then the run waits.
+    const first = config.actors[0]!;
+    await onArtifact?.({
+      metadata: { runId: 'held-0', scenario: { id: mars.id, name: 'Mars Genesis' }, mode: 'turn-loop', startedAt: '2026-11-18T00:00:00.000Z', completedAt: '2026-11-18T00:01:00.000Z' },
+      cost: { totalUSD: 0.2 },
+      scenarioExtensions: { paracosmInternal: { leader: { name: first.name, archetype: first.archetype } } },
+    }, first);
+    await gate;
+    void signal;
+    void scenario;
+    await pairWithArtifacts([])(config, broadcast, signal, scenario, onArtifact);
+  };
+  await withVisitors(async ({ cookied }) => {
+    const a = cookied();
+    const res = await a.post('/setup', { ...settingsBody(mars), turns: TURNS });
+    assert.equal(res.status, 200, await res.text());
+    await waitFor(async () => (await a.json<{ runs: Array<{ runId: string }> }>('/api/v1/runs')).runs.some(r => r.runId === 'held-0'), 'the first record', 5000);
+    const early = await a.get('/api/v1/runs/by-key/held-0', { method: 'DELETE' });
+    assert.equal(early.status, 409);
+    assert.deepEqual(await early.json(), { error: 'run_in_progress', runKey: 'held-0' });
+    assert.equal((await a.json<{ runs: unknown[] }>('/api/v1/runs')).runs.length, 1, 'nothing deleted');
+    release();
+    const saved = await waitFor(async () => (await readReplay(a)).find(f => f.event === 'sim_saved'), 'the save decision', 5000);
+    assert.equal(saved.data.status, 'saved', JSON.stringify(saved.data));
+    // The save links the records to its replay just after: the delete waits for that too.
+    const answer = await waitFor(async () => {
+      const r = await a.get('/api/v1/runs/by-key/run-1-1', { method: 'DELETE' });
+      return r.status === 409 ? null : r;
+    }, 'the run to settle', 5000);
+    assert.equal(answer.status, 200, await answer.clone().text());
+    const { deleted } = await answer.json() as { deleted: { records: number; sessions: number } };
+    assert.equal(deleted.sessions, 1);
+    assert.equal(deleted.records, 3, 'the held record and the two of the finished pair');
+    assert.deepEqual((await a.json<{ runs: unknown[] }>('/api/v1/runs')).runs, []);
+    assert.deepEqual((await listSessions(a)).map(s => s.id), []);
+  }, {
+    extra: {
+      ...NO_TWIN,
+      generateText: titles.generateText,
+      sessionStore: memoryStore(),
+      runHistoryStore: createSqliteRunHistoryStore({ dbPath: ':memory:', databaseOptions: { type: 'memory' } }),
+      runPairSimulations: held,
+    },
+  });
+});
+
 const BRIEF = `Private board brief, do not share. ${'Detail line. '.repeat(10)}`;
 const ownerKey = (visitorId: string) => createHash('sha256').update(`paracosm-session-owner:${visitorId}`).digest('hex');
 const frameOf = (event: string, data: unknown, ts: number): TimestampedEvent => ({ ts, sse: `event: ${event}\ndata: ${JSON.stringify(data)}\n\n` });

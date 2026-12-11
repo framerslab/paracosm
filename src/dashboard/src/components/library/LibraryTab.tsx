@@ -74,6 +74,8 @@ export interface SavedRunsProps {
   onRestore: (entry: LocalHistoryEntry) => void;
   /** Saves a kept run as a run file. */
   onExport?: (entry: LocalHistoryEntry) => void;
+  /** Removes a kept run from this browser. */
+  onRemove?: (entry: LocalHistoryEntry) => void;
   /** Empties the browser's ring (Clear local data); the Library itself offers no Clear. */
   onClear?: () => void;
   /** A run is on screen: Watch asks before a kept run replaces it. */
@@ -377,8 +379,43 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
       runOpen={savedRuns?.runOpen}
       initialRunId={selectedKey ?? undefined}
       takeFocus={selectedKey !== null}
+      onRemoveCopy={savedRuns?.onRemove}
+      replayCopies={row.sessionId ? history.filter(entry => entry.replayId === row.sessionId) : undefined}
+      onDeleted={onDeleted}
     />
   );
+  // A run deleted: the panel closes, the list, the figures and the saved
+  // replays are read again, "Run deleted." shows for 6 seconds, and focus
+  // goes to the next row.
+  const [deletedSaid, setDeletedSaid] = React.useState(false);
+  React.useEffect(() => {
+    if (!deletedSaid) return;
+    const timer = setTimeout(() => setDeletedSaid(false), 6_000);
+    return () => clearTimeout(timer);
+  }, [deletedSaid]);
+  // The rows of the list in their order, whether or not the list is drawn
+  // (on a phone the open run takes its place), so a delete knows the next row.
+  const listOrder = React.useRef<string[]>([]);
+  listOrder.current = [...headBrowser, ...headSaved, ...ownRows].map(row => row.key);
+  const onDeleted = React.useCallback((row: LibraryRow) => {
+    const order = listOrder.current;
+    const at = order.indexOf(row.key);
+    const nextKey = at < 0 ? null : order[at + 1] ?? order[at - 1] ?? null;
+    setSelectedKey(null);
+    refetch();
+    sessions.refresh();
+    setTotalsAttempt(value => value + 1);
+    setDeletedSaid(true);
+    // Focus goes to the next row (a table row or a gallery card) once the
+    // list is drawn again; with no row left, to the search.
+    const focusNext = (tries: number) => {
+      const next = nextKey ? document.querySelector<HTMLElement>(`#tabpanel-library [data-run-key="${CSS.escape(nextKey)}"]`) : null;
+      if (next) next.focus();
+      else if (nextKey && tries > 0) setTimeout(() => focusNext(tries - 1), 100);
+      else searchRef.current?.focus();
+    };
+    requestAnimationFrame(() => focusNext(20));
+  }, [refetch, sessions]);
   const fullWidth = selected !== null && !wide;
   const linkOpen = React.useRef(new URLSearchParams(window.location.search).get('runId'));
   React.useEffect(() => {
@@ -532,6 +569,9 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
           {selected && panelFor(selected, fullWidth)}
         </div>
       )}
+
+      <p className={styles.said} role="status">{deletedSaid ? 'Run deleted.' : ''}</p>
+      {deletedSaid && <p className={styles.deleted} aria-hidden="true">Run deleted.</p>}
 
       {/* A bundle's comparison opens over the Library until build step 9 moves it into the run's panel. */}
       {compareBundleId && (

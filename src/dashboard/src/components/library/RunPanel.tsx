@@ -18,6 +18,7 @@
  * @module paracosm/dashboard/library/RunPanel
  */
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import styles from './RunPanel.module.scss';
 import { WatchGridPanels } from '../sim/WatchGridPanels';
 import { buildVizSnapshots } from '../viz/useVizSnapshots';
@@ -278,7 +279,9 @@ function ReplaceQuestion({ onReplace, onKeep }: { onReplace: () => void; onKeep:
   const keepRef = React.useRef<HTMLButtonElement>(null);
   const titleId = React.useId();
   React.useEffect(() => { keepRef.current?.focus(); }, []);
-  return (
+  // Over the whole window, not inside the Library: the tab is a size
+  // container, which holds a fixed backdrop inside its own box.
+  return createPortal(
     <div className={styles.backdrop} onPointerDown={event => { if (event.target === event.currentTarget) onKeep(); }}>
       <div role="alertdialog" aria-modal="true" aria-labelledby={titleId} className={styles.question}
         onKeyDown={event => {
@@ -287,19 +290,7 @@ function ReplaceQuestion({ onReplace, onKeep }: { onReplace: () => void; onKeep:
             onKeep();
             return;
           }
-          // Tab and Shift+Tab go round the question's own keys, never to the page behind it.
-          if (event.key !== 'Tab') return;
-          const keys = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled])')];
-          const first = keys[0];
-          const last = keys[keys.length - 1];
-          if (!first || !last) return;
-          if (event.shiftKey && document.activeElement === first) {
-            event.preventDefault();
-            last.focus();
-          } else if (!event.shiftKey && document.activeElement === last) {
-            event.preventDefault();
-            first.focus();
-          }
+          keepKeysInside(event);
         }}>
         <div className={styles.questionHead}>
           <h4 id={titleId}>{REPLACE_QUESTION}</h4>
@@ -310,7 +301,112 @@ function ReplaceQuestion({ onReplace, onKeep }: { onReplace: () => void; onKeep:
           <button type="button" className={styles.key} onClick={onReplace}>Replace</button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** The words of the delete question and its answers. */
+export const DELETE_QUESTION = 'Delete this run?';
+export const DELETE_LOCAL = 'This server is yours: deleting removes the run for everyone who uses it.';
+export const DELETE_FAILED = 'The run was not deleted. Try again.';
+export const DELETE_RUNNING = 'This run is still running or being saved. Delete it once it ends.';
+
+/**
+ * Whether this server is one person's own (a local server), whose delete
+ * reaches every run on it: null while the server has not said. A server
+ * that does not say is taken to be one, so the question never leaves out
+ * its line about everyone who uses it.
+ */
+function useLocalServer(asked: boolean): boolean | null {
+  const [local, setLocal] = React.useState<boolean | null>(asked ? null : false);
+  React.useEffect(() => {
+    if (!asked || typeof fetch === 'undefined') return;
+    const ctrl = new AbortController();
+    fetch('/admin-config', { signal: ctrl.signal })
+      .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
+      .then((data: { serverMode?: unknown }) => setLocal(data?.serverMode === 'local_demo'))
+      .catch((err: Error) => { if (err.name !== 'AbortError') setLocal(true); });
+    return () => ctrl.abort();
+  }, [asked]);
+  return local;
+}
+
+/**
+ * Keys pressed in a question stay in it: Tab and Shift+Tab go round its
+ * own keys, and no key reaches the Library's shortcuts behind it.
+ */
+function keepKeysInside(event: React.KeyboardEvent<HTMLElement>): void {
+  event.stopPropagation();
+  if (event.key !== 'Tab') return;
+  const keys = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled])')];
+  const first = keys[0];
+  const last = keys[keys.length - 1];
+  if (!first || !last) {
+    event.preventDefault();
+    return;
+  }
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+/**
+ * The question before a run is deleted: the run named, what deleting
+ * removes, and two keys, "Keep it" (focused) and "Delete this run",
+ * neither coloured as danger. Escape, a press outside and Close mean Keep it.
+ * On a phone it is a sheet at the foot with its keys stacked.
+ */
+function DeleteQuestion({ named, browserOnly, working, failed, running, onDelete, onKeep }: {
+  named: string;
+  browserOnly: boolean;
+  working: boolean;
+  failed: boolean;
+  /** The server said the run is still running or saving. */
+  running: boolean;
+  onDelete: () => void;
+  onKeep: () => void;
+}) {
+  const keepRef = React.useRef<HTMLButtonElement>(null);
+  const titleId = React.useId();
+  const wordsId = React.useId();
+  const local = useLocalServer(!browserOnly);
+  React.useEffect(() => { keepRef.current?.focus(); }, []);
+  // Over the whole window, as the Replace question is.
+  return createPortal(
+    <div className={styles.backdrop} data-sheet="true" onPointerDown={event => { if (event.target === event.currentTarget && !working) onKeep(); }}>
+      <div role="alertdialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={wordsId} className={styles.question}
+        onKeyDown={event => {
+          if (event.key === 'Escape') {
+            event.stopPropagation();
+            if (!working) onKeep();
+            return;
+          }
+          keepKeysInside(event);
+        }}>
+        <div className={styles.questionHead}>
+          <h4 id={titleId}>{DELETE_QUESTION}</h4>
+          <button type="button" className={styles.close} aria-label="Close" disabled={working} onClick={onKeep}><span aria-hidden="true">×</span></button>
+        </div>
+        <p id={wordsId} className={styles.questionWords}>
+          {browserOnly
+            ? `${named}. Deleting removes it from this browser. A file you exported stays yours.`
+            : `${named}. Deleting removes its record, its file and its replay from this server and this browser. A file you exported stays yours.`}
+          {local && !browserOnly ? ` ${DELETE_LOCAL}` : ''}
+        </p>
+        {failed && <p className={styles.questionWords} role="status">{running ? DELETE_RUNNING : DELETE_FAILED}</p>}
+        <div className={styles.questionKeys}>
+          <button ref={keepRef} type="button" className={styles.key} disabled={working} onClick={onKeep}>Keep it</button>
+          {/* Delete waits until the server has said whether the run goes for everyone who uses it. */}
+          <button type="button" className={styles.key} disabled={working || local === null} onClick={onDelete}>{working ? 'Deleting\u2026' : 'Delete this run'}</button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -460,6 +556,12 @@ export interface RunPanelProps {
   initialRunId?: string;
   /** Focus the panel's title as it opens: a run opened by a press or a link. */
   takeFocus?: boolean;
+  /** Removes the browser's copy of a run. */
+  onRemoveCopy?: (entry: LocalHistoryEntry) => void;
+  /** The copies this browser keeps of the run's saved replay, written as it was watched: they go with the run. */
+  replayCopies?: LocalHistoryEntry[];
+  /** The run was deleted: the list follows. */
+  onDeleted?: (row: LibraryRow) => void;
 }
 
 /**
@@ -475,6 +577,8 @@ export function RunPanel(props: RunPanelProps) {
   const shareLink = useShareLink();
   const clearShare = shareLink.clear;
   const [asking, setAsking] = React.useState(false);
+  const [deleting, setDeleting] = React.useState<'no' | 'asking' | 'working' | 'failed' | 'running'>('no');
+  const deleteKeyRef = React.useRef<HTMLButtonElement>(null);
   const [leader, setLeader] = React.useState(() => Math.max(0, (props.row.runIds ?? []).indexOf(props.initialRunId ?? '')));
   const [missing, setMissing] = React.useState(false);
   const loaded = React.useRef<{ artifact: import('../../../../engine/schema/index.js').RunArtifact; verdict: Record<string, unknown> | null } | null>(null);
@@ -555,6 +659,38 @@ export function RunPanel(props: RunPanelProps) {
     if (runOpen) setAsking(true);
     else onWatchCopy(copyEntry);
   };
+  // The run's copy in this browser goes with it, whichever row it is.
+  const browserCopy = row.kind === 'browser' ? keptCopy : keptCopy && row.launchKey && keptCopy.runKey === row.launchKey ? keptCopy : undefined;
+  const deleteRun = async () => {
+    setDeleting('working');
+    try {
+      if (row.kind !== 'browser') {
+        const key = row.kind === 'saved' ? row.sessionId ?? row.openId : row.key;
+        const res = await fetch(`/api/v1/runs/by-key/${encodeURIComponent(key)}`, { method: 'DELETE' });
+        if (res.status === 409) {
+          setDeleting('running');
+          return;
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      }
+      if (browserCopy) props.onRemoveCopy?.(browserCopy);
+      for (const copy of props.replayCopies ?? []) if (copy !== browserCopy) props.onRemoveCopy?.(copy);
+      sendEvent('library_run_delete', { kept: row.kind === 'browser' ? 'browser' : 'server' });
+      setDeleting('no');
+      props.onDeleted?.(row);
+    } catch {
+      setDeleting('failed');
+    }
+  };
+  const keepDelete = () => {
+    setDeleting('no');
+    requestAnimationFrame(() => deleteKeyRef.current?.focus());
+  };
+  const deleteNamed = [
+    row.scenario,
+    `${dateWords(row.createdAt).day} ${dateWords(row.createdAt).year}`,
+    row.leaderCount >= 3 ? leadersWords(row) : row.leaders.map(l => l.name).join(' and '),
+  ].filter(Boolean).join(', ');
   const exportOwn = async (format: 'json' | 'html' | 'pdf') => {
     if (!loaded.current) throw new Error('The run file has not loaded.');
     await downloadRunReport(loaded.current.artifact, loaded.current.artifact.metadata.runId, loaded.current.verdict, format);
@@ -583,7 +719,7 @@ export function RunPanel(props: RunPanelProps) {
     <section className={styles.panel} role="region" aria-labelledby={titleId} data-full-width={fullWidth ? 'true' : undefined}
       data-testid="library-run-panel" data-kind={row.kind}
       onKeyDown={event => {
-        if (event.key === 'Escape' && !asking) {
+        if (event.key === 'Escape' && !asking && deleting === 'no') {
           event.stopPropagation();
           onClose();
         }
@@ -624,6 +760,9 @@ export function RunPanel(props: RunPanelProps) {
           <button type="button" className={styles.key} onClick={() => onExportCopy(copyEntry)}>Export</button>
         )}
         {row.kind !== 'browser' && <button type="button" className={styles.key} onClick={copyLink}>Copy link</button>}
+        {row.kind !== 'example' && (
+          <button ref={deleteKeyRef} type="button" className={styles.key} onClick={() => setDeleting('asking')}>Delete</button>
+        )}
       </div>
       {runLive && copyEntry && !row.sessionId && <p id={waitsId} className={styles.note}>{WATCH_WAITS}</p>}
       <div role="status" className={styles.status}>
@@ -655,6 +794,10 @@ export function RunPanel(props: RunPanelProps) {
         <div ref={reportRef}>
           <LeaderDetail key={runIds[leader]} runId={runIds[leader]!} onLoaded={onLoaded} onMissing={onMissing} />
         </div>
+      )}
+      {deleting !== 'no' && (
+        <DeleteQuestion named={deleteNamed} browserOnly={row.kind === 'browser'} working={deleting === 'working'}
+          failed={deleting === 'failed' || deleting === 'running'} running={deleting === 'running'} onDelete={() => void deleteRun()} onKeep={keepDelete} />
       )}
       {asking && copyEntry && onWatchCopy && (
         <ReplaceQuestion onKeep={keepRun} onReplace={() => {

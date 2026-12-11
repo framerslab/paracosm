@@ -10,8 +10,11 @@
  * and a first visit on a server that stores no example (3494).
  */
 import { test, expect, type Page } from '@playwright/test';
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { FIGURES, failures, measureText } from '../support/readability.js';
 import { keptRows } from '../support/library.js';
+import { libraryDeleteDir } from '../support/library-delete-dir.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stored runs live on local servers of their own.');
 
@@ -1124,6 +1127,120 @@ test.describe('issue 510, checks 2 and 3', () => {
     await pager(page).getByRole('button', { name: 'Go' }).click();
     expect(param(page, 'page')).toBe('3');
     await expect(rows(page).first()).toHaveAttribute('data-run-key', 'many-49');
+  });
+});
+
+const DELETE_A = 'http://127.0.0.1:3496';
+const DELETE_B = 'http://127.0.0.1:3497';
+
+test.describe('delete a run', () => {
+  // Each server's runs change as these tests delete them, so they run in order.
+  test.describe.configure({ mode: 'serial', retries: 0 });
+
+  test('feature 11, QA 1, 2, 7 and 9: the question names the run, opens on Keep it, closes three ways, and on a phone is a sheet', async ({ page }) => {
+    await open(page, DELETE_A, WIDE, 'light');
+    await rows(page).filter({ hasText: 'Stopped at turn 3' }).click();
+    const panelKey = runPanel(page).getByRole('button', { name: 'Delete', exact: true });
+    const question = page.getByRole('alertdialog', { name: 'Delete this run?' });
+    for (const way of ['Escape', 'outside', 'Close'] as const) {
+      await panelKey.click();
+      await expect(question).toBeVisible();
+      await expect(question).toContainText('Mars Genesis, 5 Dec 2026, Aria Chen and Dietrich Voss. Deleting removes its record, its file and its replay from this server and this browser. A file you exported stays yours.');
+      await expect(question).toContainText('This server is yours: deleting removes the run for everyone who uses it.');
+      await expect(question.getByRole('button', { name: 'Keep it' })).toBeFocused();
+      if (way === 'Escape') await page.keyboard.press('Escape');
+      if (way === 'outside') {
+        // The window's corner is the shared header's: the question's backdrop covers it.
+        expect(await page.evaluate(() => document.elementFromPoint(5, 5)?.contains(document.querySelector('[role="alertdialog"]')) ?? false)).toBe(true);
+        await page.mouse.click(5, 5);
+      }
+      if (way === 'Close') await question.getByRole('button', { name: 'Close', exact: true }).click();
+      await expect(question).toHaveCount(0);
+      await expect(panelKey).toBeFocused();
+    }
+    await expect(rows(page)).toHaveCount(16);
+    for (const width of [390, 320]) {
+      await open(page, DELETE_A, { width, height: 800 }, 'light');
+      await rows(page).filter({ hasText: 'Stopped at turn 3' }).click();
+      await runPanel(page).getByRole('button', { name: 'Delete', exact: true }).click();
+      const keys = question.getByRole('button', { name: /^(Keep it|Delete this run)$/ });
+      await expect(keys).toHaveText(['Keep it', 'Delete this run']);
+      const boxes = await keys.evaluateAll(els => els.map(el => el.getBoundingClientRect()).map(b => ({ top: b.top, height: b.height, width: b.width })));
+      expect(boxes[1]!.top).toBeGreaterThan(boxes[0]!.top);
+      for (const box of boxes) expect(box.height).toBeGreaterThanOrEqual(44);
+      await question.getByRole('button', { name: 'Keep it' }).click();
+    }
+  });
+
+  test('feature 11, QA 3 and 4: Delete this run removes the row, says so, the figures follow, and its link finds nothing', async ({ page }) => {
+    await open(page, DELETE_A, WIDE, 'light');
+    await rows(page).filter({ hasText: 'Stopped at turn 3' }).click();
+    const key = new URL(page.url()).searchParams.get('runId')!;
+    await runPanel(page).getByRole('button', { name: 'Delete', exact: true }).click();
+    await page.getByRole('alertdialog', { name: 'Delete this run?' }).getByRole('button', { name: 'Delete this run' }).click();
+    await expect(panel(page).getByText('Run deleted.', { exact: true }).first()).toBeVisible();
+    await expect(rows(page)).toHaveCount(15);
+    await expect(rows(page).filter({ hasText: 'Stopped at turn 3' })).toHaveCount(0);
+    await expect(figures(page).locator('p').nth(0)).toHaveText('15 runs', { useInnerText: true });
+    await expect(figures(page).locator('p').nth(1)).toHaveText('$13.45 spent', { useInnerText: true });
+    await open(page, DELETE_A, WIDE, 'light', `&runId=${encodeURIComponent(key)}`);
+    await expect(runPanel(page).getByText('This run is not on this server.')).toBeVisible();
+  });
+
+  test('feature 11: Tab and Shift+Tab stay in the question, and no key reaches the list behind it', async ({ page }) => {
+    await open(page, DELETE_A, WIDE, 'dark');
+    await rows(page).first().click();
+    await runPanel(page).getByRole('button', { name: 'Delete', exact: true }).click();
+    const question = page.getByRole('alertdialog', { name: 'Delete this run?' });
+    await expect(question.getByRole('button', { name: 'Keep it' })).toBeFocused();
+    for (const key of ['Tab', 'Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
+      await page.keyboard.press(key);
+      expect(await question.evaluate(box => box.contains(document.activeElement)), key).toBe(true);
+    }
+    await page.keyboard.press('Escape');
+    await expect(question).toHaveCount(0);
+  });
+
+  test('feature 11: at 390 px a delete returns to the list, with focus on the next row', async ({ page }) => {
+    await open(page, DELETE_A, PHONE, 'light');
+    // The rows are counted once the list has drawn them, not at the page's first paint.
+    await expect(rows(page).nth(1)).toBeVisible();
+    const before = await rows(page).count();
+    await rows(page).nth(1).click();
+    await expect(rows(page)).toHaveCount(0);
+    await runPanel(page).getByRole('button', { name: 'Delete', exact: true }).click();
+    await page.getByRole('alertdialog', { name: 'Delete this run?' }).getByRole('button', { name: 'Delete this run' }).click();
+    await expect(rows(page)).toHaveCount(before - 1);
+    await expect(page.locator('#tabpanel-library [data-run-key]:focus')).toHaveCount(1);
+  });
+
+  test('feature 11, QA 8: a run of 12 leaders goes whole: its records, their files and its replay', async ({ page, request }) => {
+    const dir = libraryDeleteDir(3497);
+    const files = () => existsSync(join(dir, 'runs')) ? readdirSync(join(dir, 'runs')).filter(name => name.includes('fixture-run-3-')) : [];
+    expect(files()).toHaveLength(12);
+    const sessions = await (await request.get(`${DELETE_B}/sessions`)).json() as { sessions: Array<{ id: string; scenarioName?: string }> };
+    const replay = sessions.sessions.find(session => session.scenarioName === 'Lunar Outpost')!;
+    expect(replay).toBeTruthy();
+    await open(page, DELETE_B, WIDE, 'dark');
+    await rows(page).filter({ hasText: '12 leaders' }).click();
+    await runPanel(page).getByRole('button', { name: 'Delete', exact: true }).click();
+    await page.getByRole('alertdialog', { name: 'Delete this run?' }).getByRole('button', { name: 'Delete this run' }).click();
+    await expect(rows(page)).toHaveCount(15);
+    await expect(figures(page).locator('p').nth(1)).toHaveText('$11.06 spent', { useInnerText: true });
+    expect(files()).toHaveLength(0);
+    expect((await request.get(`${DELETE_B}/api/v1/bundles/fixture-run-3`)).status()).toBe(404);
+    expect((await request.get(`${DELETE_B}/sessions/${replay.id}`)).status()).toBe(404);
+    await page.reload();
+    await expect(rows(page)).toHaveCount(15);
+  });
+
+  test('feature 11, QA 10: a pinned example is never deleted', async ({ request }) => {
+    const { examples } = await (await request.get(`${DELETE_B}/sessions/examples`)).json() as { examples: Array<{ id: string }> };
+    expect(examples).toHaveLength(1);
+    const answer = await request.delete(`${DELETE_B}/api/v1/runs/by-key/${encodeURIComponent(examples[0]!.id)}`);
+    expect(answer.status()).toBe(404);
+    const after = await (await request.get(`${DELETE_B}/sessions/examples`)).json() as { examples: Array<{ id: string }> };
+    expect(after.examples.map(example => example.id)).toEqual([examples[0]!.id]);
   });
 });
 

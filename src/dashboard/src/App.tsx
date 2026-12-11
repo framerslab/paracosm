@@ -1726,6 +1726,8 @@ function AppContent() {
                     // stamped with the scenario on screen only when the run was made under it.
                     onExport: (entry) => persistence.save(entry.events, entry.results, entry.verdict ?? null, entry.provenance ?? null,
                       entry.scenarioShortName === scenario.labels.shortName ? undefined : null),
+                    // Delete of a run removes its copy in this browser too.
+                    onRemove: (entry) => history.remove(entry.id),
                     onClear: () => {
                       history.clear();
                       persistence.clearCache();
