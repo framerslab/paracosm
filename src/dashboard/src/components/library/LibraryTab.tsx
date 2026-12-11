@@ -36,7 +36,7 @@ import { RunGallery } from './RunGallery.js';
 import { RunTable } from './RunTable.js';
 import { RunPanel } from './RunPanel.js';
 import { CompareModal } from '../compare/CompareModal.js';
-import { browserRow, exampleRow, ownRow, rowMatches, savedRow, scenarioName, sortWords, type LibraryRow } from './libraryRows.js';
+import { browserRow, exampleRow, ownRow, rowInScenario, rowMatches, savedRow, scenarioName, sortWords, type LibraryRow } from './libraryRows.js';
 import { useScenarioCounts } from './hooks/useScenarioCounts.js';
 import { pageOf, PAGE_SIZE, type RunsListFilters } from './hooks/useRunsList.js';
 import { rangeActive, rangeInstants, type DateRange } from './dateRange.js';
@@ -174,8 +174,7 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     if (!rowMatches(row, filters.q)) return false;
     if (instants.createdFrom && !(row.createdAt >= Date.parse(instants.createdFrom))) return false;
     if (instants.createdBefore && !(row.createdAt < Date.parse(instants.createdBefore))) return false;
-    if (!filters.scenarioId) return true;
-    return row.scenario.toLowerCase() === scenarioName(filters.scenarioId, names).toLowerCase();
+    return rowInScenario(row, filters.scenarioId, names);
   }).sort((a, b) => compareRows(a, b, sort.by, sort.order)), [filters, names, instants, examplesChosen, sort.by, sort.order]);
   const page = pageOf(filters);
   const headBrowser = page === 1 ? filterHead(browserRows) : [];
@@ -190,6 +189,8 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   // The examples are read on a first visit, when the scenario filter picks them, and for a link that opens one.
   const [selectedKey, setSelectedKey] = React.useState<string | null>(() => new URLSearchParams(window.location.search).get('runId'));
   const examples = useExampleRuns(firstVisit || examplesChosen || Boolean(selectedKey?.startsWith(EXAMPLE_PREFIX)));
+  // The examples "Example runs" lists: a read that waits past the stall time gives way to Retry, as on a first visit.
+  const chosenExamplesPhase = useLoadingPhase(examplesChosen && examples.examples === null && !examples.error, { key: 'library-examples', restart: examples.attempt });
 
   // A read that fails, or still waits after the stall time, gives way to a
   // status line and Retry; a filter or page read counts as much as the first
@@ -238,9 +239,13 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     else url.searchParams.delete('runId');
     window.history.replaceState({}, '', url.toString());
   }, [selectedKey]);
-  // The back key restores the open run the address names, as it restores the list.
+  // The back key restores the open run and the view the address names, as it restores the list.
   React.useEffect(() => {
-    const onPop = () => setSelectedKey(new URLSearchParams(window.location.search).get('runId'));
+    const onPop = () => {
+      const params = new URLSearchParams(window.location.search);
+      setSelectedKey(params.get('runId'));
+      setView(params.get('view') === 'gallery' ? 'gallery' : 'table');
+    };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
@@ -274,10 +279,12 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   const [pastLast, setPastLast] = React.useState<{ page: number; words: string } | null>(null);
   React.useEffect(() => {
     const count = groups.answer?.pageCount;
-    if (!count || gallery || examplesChosen || groups.loading || page <= count) return;
+    // Only the answer to the list asked now says how many pages it has: after
+    // the back key the answer on screen is still the list before's.
+    if (!count || gallery || examplesChosen || !groups.fresh || page <= count) return;
     setPastLast({ page: count, words: count === 1 ? 'There is 1 page. Showing page 1.' : `There are ${count.toLocaleString()} pages. Showing page ${count.toLocaleString()}.` });
     setFilters({ ...filters, offset: (count - 1) * PAGE_SIZE }, { replace: true });
-  }, [groups.answer, groups.loading, page]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [groups.answer, groups.fresh, page]); // eslint-disable-line react-hooks/exhaustive-deps
   const onSort = React.useCallback((by: RunSortKey) => {
     const order: RunSortOrder = sort.by === by && sort.order === 'desc' ? 'asc' : 'desc';
     change({ sortBy: by, sortOrder: order });
@@ -448,20 +455,21 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
                   <p className={styles.groupLine}>{`Kept in this browser only, ${headBrowser.length.toLocaleString()}`}</p>
                   {held.failed && <LoadProblem className={styles.note} message={'Kept in this browser. The server’s list did not load.'} onRetry={held.retry} live={false} />}
                   <RunTable rows={headBrowser} caption={`Kept in this browser only, ${headBrowser.length}`} label="Kept in this browser only"
-                    openKey={selected?.key ?? null} compact={Boolean(selected)} onOpen={openRow} />
+                    openKey={selected?.key ?? null} compact={Boolean(selected)} onOpen={openRow} sort={sort} onSort={onSort} />
                 </div>
               )}
               {headSaved.length > 0 && (
                 <div className={styles.group}>
                   <p className={styles.groupLine}>{`Saved replays, ${headSaved.length.toLocaleString()}`}</p>
                   <RunTable rows={headSaved} caption={`Saved replays, ${headSaved.length}`} label="Saved replays"
-                    openKey={selected?.key ?? null} compact={Boolean(selected)} onOpen={openRow} />
+                    openKey={selected?.key ?? null} compact={Boolean(selected)} onOpen={openRow} sort={sort} onSort={onSort} />
                 </div>
               )}
 
               {examplesChosen ? (
                 // The examples come from a read of their own: the visitor's own list failing does not hide them.
-                examples.error ? <LoadProblem className={styles.error} message={EXAMPLES_FAILED} onRetry={examples.retry} />
+                examples.error || chosenExamplesPhase === 'stalled'
+                  ? <LoadProblem className={styles.error} message={examples.error ? EXAMPLES_FAILED : EXAMPLES_STALLED} onRetry={examples.retry} />
                   : examples.examples !== null && exampleRows.length === 0
                     ? <p className={styles.none}>No example run is stored on this server.</p>
                     : examples.examples !== null && shownExamples.length === 0

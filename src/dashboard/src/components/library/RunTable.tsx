@@ -155,7 +155,8 @@ export function RunTable(props: RunTableProps): JSX.Element {
   if (waiting) {
     return (
       <PlaceholderFrame phase={phase} className={styles.wrapper} data-compact={compact ? 'true' : undefined} data-testid="library-table-placeholder">
-        <table className={styles.table}>
+        {/* Inert: the placeholder's header keys stand where the table's will, but take no focus while it loads. */}
+        <table className={styles.table} inert>
           <TableHead sort={sort} onSort={onSort} />
           <tbody>
             {Array.from({ length: 6 }, (_, index) => (

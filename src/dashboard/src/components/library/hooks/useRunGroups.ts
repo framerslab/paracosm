@@ -42,16 +42,19 @@ export function runGroupsQuery(filters: RunsListFilters, now = new Date()): stri
 
 /**
  * Reads the visitor's runs again whenever the filters or `version` change.
- * `answer` keeps the last rows until the next ones arrive; `answered` turns
- * true with the first answer, so a first visit (no run at all) can be told
- * from a list still on its way.
+ * `answer` keeps the last rows until the next ones arrive; `fresh` is true
+ * only while `answer` answers the filters asked now, so what it says of
+ * the list (its page count) is never read for a list it does not hold, as
+ * after the back key, before that list's own answer comes.
  */
 export function useRunGroups(filters: RunsListFilters, version: number): {
   answer: RunGroupsAnswer | null;
   loading: boolean;
   error: string | null;
+  fresh: boolean;
 } {
   const [answer, setAnswer] = React.useState<RunGroupsAnswer | null>(null);
+  const [answered, setAnswered] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(() => typeof fetch !== 'undefined');
   const [error, setError] = React.useState<string | null>(null);
   const query = runGroupsQuery(filters);
@@ -75,6 +78,7 @@ export function useRunGroups(filters: RunsListFilters, version: number): {
       })
       .then((data: RunGroupsAnswer) => {
         setAnswer(data);
+        setAnswered(query);
         setLoading(false);
       })
       .catch((err: Error) => {
@@ -86,5 +90,5 @@ export function useRunGroups(filters: RunsListFilters, version: number): {
     return () => ctrl.abort();
   }, [query, version]);
 
-  return { answer, loading, error };
+  return { answer, loading, error, fresh: answered === query && !loading };
 }

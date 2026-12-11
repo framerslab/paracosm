@@ -5,7 +5,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { browserRow } from './libraryRows.js';
+import { browserRow, rowInScenario, savedRow } from './libraryRows.js';
 import type { LocalHistoryEntry } from '../../hooks/useLocalHistory.helpers';
 import type { SimEvent } from '../../hooks/useSSE';
 
@@ -48,4 +48,17 @@ test('a fork of one leader shows no verdict of its own, though it keeps its pare
 test('a pair run keeps its own verdict as its outcome', () => {
   const pair = entry({ verdict: { winner: 'B', winnerName: 'Dietrich Voss' } });
   assert.deepEqual(browserRow(pair, new Map()).outcome, { kind: 'verdict', name: 'Dietrich Voss' });
+});
+
+test('a saved replay whose stored scenario name differs from its id is one of that scenario\'s runs', () => {
+  const names = new Map<string, string>();
+  const replay = savedRow({ id: 'replay-1', createdAt: 1, eventCount: 0, scenarioId: 'custom-one', scenarioName: 'Recorded Name' }, names);
+  // The filter's choice reads "Custom One"; the row keeps the name it was saved with.
+  assert.equal(replay.scenario, 'Recorded Name');
+  assert.equal(rowInScenario(replay, 'custom-one', names), true);
+  assert.equal(rowInScenario(replay, 'mars-genesis', names), false);
+  // An older replay that names only its scenario's name is matched by the name.
+  const older = savedRow({ id: 'replay-2', createdAt: 1, eventCount: 0, scenarioName: 'Mars Genesis' }, names);
+  assert.equal(rowInScenario(older, 'mars-genesis', names), true);
+  assert.equal(rowInScenario(older, undefined, names), true);
 });

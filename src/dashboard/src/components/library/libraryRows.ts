@@ -246,6 +246,18 @@ export function rowMatches(row: LibraryRow, q: string | undefined): boolean {
   return row.scenario.toLowerCase().includes(words) || leaders.some(name => name.toLowerCase().includes(words));
 }
 
+/**
+ * Whether a row is one of a scenario's runs: by the scenario's id when the
+ * row names it (a name the row stored, as a saved replay does, can differ
+ * from the name its id reads as), else, for an older row that names only
+ * its scenario's name, by that name.
+ */
+export function rowInScenario(row: LibraryRow, scenarioId: string | undefined, names: ReadonlyMap<string, string>): boolean {
+  if (!scenarioId) return true;
+  if (row.scenarioId) return row.scenarioId === scenarioId;
+  return row.scenario.toLowerCase() === scenarioName(scenarioId, names).toLowerCase();
+}
+
 /** An example run as a row. */
 export function exampleRow(example: ExampleRun, names: ReadonlyMap<string, string>): LibraryRow {
   return {

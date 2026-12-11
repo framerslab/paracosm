@@ -95,6 +95,26 @@ function keepTabInside(event: React.KeyboardEvent<HTMLElement>): void {
   }
 }
 
+/**
+ * Up and Down, Home and End move focus between a list's choices, as in a
+ * radio group or a list box, and go no further: the Library's own keys,
+ * which move between the run rows, never take them from a choice.
+ */
+function moveAmongChoices(event: React.KeyboardEvent<HTMLElement>): void {
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') return;
+  const choices = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled])')];
+  if (choices.length === 0) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const at = choices.indexOf(document.activeElement as HTMLElement);
+  const last = choices.length - 1;
+  const next = event.key === 'Home' ? 0
+    : event.key === 'End' ? last
+      : event.key === 'ArrowDown' ? (at < 0 || at === last ? 0 : at + 1)
+        : (at <= 0 ? last : at - 1);
+  choices[next]?.focus();
+}
+
 /** What a press gives focus to by itself: a key, a link, a field, a row of the list. */
 const OWN_FOCUS = 'a[href], button, input, select, textarea, summary, [contenteditable="true"], [role="button"], [role="link"], [role="option"], [role="radio"], [role="tab"], [data-run-card]';
 
@@ -171,6 +191,8 @@ function RangeChoices({ range, onRange, onDone }: { range: DateRange; onRange: (
   const [to, setTo] = React.useState(range.kind === 'custom' ? range.to : '');
   const [said, setSaid] = React.useState('');
   const chosen = range.kind === 'preset' ? range.preset : 'custom';
+  // The one choice the group marks: Custom while its days are being set, else the range applied.
+  const picked = custom ? 'custom' : chosen;
   const apply = () => {
     const a = parseDay(from);
     const b = parseDay(to);
@@ -186,18 +208,18 @@ function RangeChoices({ range, onRange, onDone }: { range: DateRange; onRange: (
   };
   return (
     <div className={styles.choices}>
-      <div role="radiogroup" aria-label="Date range" className={styles.lines}>
+      <div role="radiogroup" aria-label="Date range" className={styles.lines} onKeyDown={moveAmongChoices}>
         {RANGE_PRESETS.map(preset => (
-          <button key={preset} type="button" role="radio" aria-checked={chosen === preset} className={styles.line}
+          <button key={preset} type="button" role="radio" aria-checked={picked === preset} className={styles.line}
             onClick={() => { setCustom(false); onRange({ kind: 'preset', preset }); onDone(); }}>
-            <span className={styles.tick} aria-hidden="true">{chosen === preset ? '✓' : ''}</span>{RANGE_WORDS[preset]}
+            <span className={styles.tick} aria-hidden="true">{picked === preset ? '✓' : ''}</span>{RANGE_WORDS[preset]}
           </button>
         ))}
-        <button type="button" role="radio" aria-checked={chosen === 'custom' || custom} className={styles.line} onClick={() => setCustom(true)}>
-          <span className={styles.tick} aria-hidden="true">{chosen === 'custom' ? '✓' : ''}</span>Custom
+        <button type="button" role="radio" aria-checked={picked === 'custom'} className={styles.line} onClick={() => setCustom(true)}>
+          <span className={styles.tick} aria-hidden="true">{picked === 'custom' ? '✓' : ''}</span>Custom
         </button>
       </div>
-      {(custom || chosen === 'custom') && (
+      {picked === 'custom' && (
         <div className={styles.custom}>
           <label className={styles.day}><span>From</span>
             <input type="date" value={from} onChange={event => setFrom(event.target.value)} />
@@ -228,7 +250,9 @@ function RangeControl({ range, onRange }: Pick<ControlRowProps, 'range' | 'onRan
       <button ref={key} type="button" className={styles.key} aria-haspopup="dialog" aria-expanded={open}
         aria-label={`Date range, ${words}`} onClick={() => setOpen(value => !value)} onKeyDown={event => {
           if (event.key === 'ArrowDown') {
+            // The key opens its popover; the Library's row keys do not take it too.
             event.preventDefault();
+            event.stopPropagation();
             setOpen(true);
           }
         }}>
@@ -253,7 +277,7 @@ function RangeControl({ range, onRange }: Pick<ControlRowProps, 'range' | 'onRan
 function ScenarioChoices({ scenario, onScenario, scenarios, onDone }: Pick<ControlRowProps, 'scenario' | 'onScenario' | 'scenarios'> & { onDone: () => void }) {
   const pick = (value: string | undefined) => { onScenario(value); onDone(); };
   return (
-    <div role="listbox" aria-label="Scenario" className={styles.lines}>
+    <div role="listbox" aria-label="Scenario" className={styles.lines} onKeyDown={moveAmongChoices}>
       <button type="button" role="option" aria-selected={!scenario} className={styles.line} onClick={() => pick(undefined)}>
         <span className={styles.tick} aria-hidden="true">{!scenario ? '✓' : ''}</span>All scenarios
       </button>
@@ -281,12 +305,18 @@ function ScenarioControl(props: Pick<ControlRowProps, 'scenario' | 'onScenario' 
     : props.scenario ? props.scenarios.find(item => item.id === props.scenario)?.name ?? props.scenario : 'All scenarios';
   return (
     <div className={styles.anchorShrinks}>
-      <button ref={key} type="button" className={styles.key} aria-haspopup="listbox" aria-expanded={open}
+      <button ref={key} type="button" className={styles.key} aria-haspopup="dialog" aria-expanded={open}
         title={words} onClick={() => setOpen(value => !value)}>
         <span className={styles.keyWords}>{words}</span><span className={styles.caret} aria-hidden="true">▾</span>
       </button>
       {open && (
-        <div ref={box} className={styles.popover} style={place}>
+        <div ref={box} role="dialog" aria-label="Scenario" className={styles.popover} style={place}>
+          <div className={styles.popoverHead}>
+            <span>Scenario</span>
+            <button type="button" className={styles.close} aria-label="Close" onClick={() => { close(); key.current?.focus(); }}>
+              <span aria-hidden="true">×</span>
+            </button>
+          </div>
           <ScenarioChoices {...props} onDone={() => { close(); key.current?.focus(); }} />
         </div>
       )}
@@ -297,7 +327,7 @@ function ScenarioControl(props: Pick<ControlRowProps, 'scenario' | 'onScenario' 
 /** The six orders, each pressed once for descending and again for ascending. */
 function SortChoices({ sort, onSort }: Pick<ControlRowProps, 'sort' | 'onSort'>) {
   return (
-    <div className={styles.lines} role="group" aria-label="Sort by">
+    <div className={styles.lines} role="group" aria-label="Sort by" onKeyDown={moveAmongChoices}>
       {RUN_SORT_KEYS.map(by => {
         const on = sort.by === by;
         return (
@@ -327,6 +357,12 @@ function SortControl({ sort, onSort }: Pick<ControlRowProps, 'sort' | 'onSort'>)
       </button>
       {open && (
         <div ref={box} role="dialog" aria-label="Sort by" className={styles.popover} style={place}>
+          <div className={styles.popoverHead}>
+            <span>Sort by</span>
+            <button type="button" className={styles.close} aria-label="Close" onClick={() => { close(); key.current?.focus(); }}>
+              <span aria-hidden="true">×</span>
+            </button>
+          </div>
           <SortChoices sort={sort} onSort={onSort} />
         </div>
       )}

@@ -698,6 +698,30 @@ test.describe('sort from the column headers', () => {
     await expect(rows(page).first().locator('td').nth(4)).toHaveText('$6.20');
   });
 
+  test('feature 3: the group of runs kept in this browser sorts from its headers too', async ({ page }) => {
+    await keepInBrowser(page);
+    await open(page, RUNS, WIDE, 'light');
+    const kept = panel(page).getByRole('region', { name: 'Kept in this browser only', exact: true });
+    const cost = kept.getByRole('columnheader', { name: 'Cost' });
+    await expect(cost).toHaveAttribute('aria-sort', 'none');
+    await cost.getByRole('button').click();
+    expect([param(page, 'sortBy'), param(page, 'sortOrder')]).toEqual(['cost', 'desc']);
+    await expect(cost).toHaveAttribute('aria-sort', 'descending');
+    await expect(runsTable(page).getByRole('columnheader', { name: 'Cost' })).toHaveAttribute('aria-sort', 'descending');
+  });
+
+  test('feature 1: while the runs load, the outlined header\'s keys take no focus', async ({ page }) => {
+    await page.route(url => url.pathname === '/api/v1/runs' && url.searchParams.get('group') === 'run', () => new Promise<void>(() => undefined));
+    await open(page, RUNS, WIDE, 'light');
+    const placeholder = panel(page).getByTestId('library-table-placeholder');
+    await expect(placeholder.locator('thead button')).toHaveCount(6);
+    const focused = await placeholder.locator('thead button').evaluateAll(keys => keys.map(key => {
+      (key as HTMLElement).focus();
+      return document.activeElement === key;
+    }));
+    expect(focused).toEqual([false, false, false, false, false, false]);
+  });
+
   test('feature 3, QA 5: on a phone Sort by is in the Filters sheet', async ({ page }) => {
     await open(page, RUNS, PHONE, 'light');
     await panel(page).getByRole('button', { name: /^Filters/ }).click();
@@ -764,6 +788,41 @@ test.describe('the date range', () => {
     await expect(key).toBeFocused();
   });
 
+  test('feature 4: Up and Down move between the presets, never to a run row, and Custom alone is marked while its days are set', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light');
+    await expect(rows(page)).toHaveCount(16);
+    const key = panel(page).getByRole('button', { name: /^Date range/ });
+    const popover = page.getByRole('dialog', { name: 'Date range' });
+    await key.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(popover).toBeVisible();
+    await expect(key).toBeFocused();
+    await popover.getByRole('radio', { name: 'Today' }).focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(popover.getByRole('radio', { name: '7 days' })).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(popover.getByRole('radio', { name: 'Today' })).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(popover.getByRole('radio', { name: 'Custom' })).toBeFocused();
+    await page.keyboard.press('Home');
+    await expect(popover.getByRole('radio', { name: 'Today' })).toBeFocused();
+    await popover.getByRole('radio', { name: 'Today' }).press('Enter');
+    await expect(popover).toHaveCount(0);
+    await key.click();
+    await expect(popover.getByRole('radio', { name: 'Today' })).toHaveAttribute('aria-checked', 'true');
+    await popover.getByRole('radio', { name: 'Custom' }).click();
+    await expect(popover.getByRole('radio', { checked: true })).toHaveCount(1);
+    await expect(popover.getByRole('radio', { name: 'Custom' })).toHaveAttribute('aria-checked', 'true');
+    await expect(popover.getByRole('radio', { name: 'Today' })).toHaveAttribute('aria-checked', 'false');
+    // The scenario list moves the same way.
+    await page.keyboard.press('Escape');
+    await panel(page).getByRole('button', { name: /^All scenarios/ }).click();
+    const list = page.getByRole('listbox', { name: 'Scenario' });
+    await list.getByRole('option').first().focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(list.getByRole('option').nth(1)).toBeFocused();
+  });
+
   test('feature 4, QA 4 and 5: a range with no run says so, Show all runs returns them, and the sheet lists eight presets 48 px tall', async ({ page }) => {
     // 10 December: the fixture's newest run is on the 8th, so Today holds none.
     await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
@@ -813,6 +872,32 @@ test.describe('search and the scenario filter', () => {
     expect(param(page, 'mode')).toBeNull();
   });
 
+  test('feature 5: the scenario list and Sort by close by their Close key too, and focus returns to their key', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light');
+    const scenario = panel(page).getByRole('button', { name: /^All scenarios/ });
+    await scenario.click();
+    const list = page.getByRole('dialog', { name: 'Scenario', exact: true });
+    await list.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(list).toHaveCount(0);
+    await expect(scenario).toBeFocused();
+    // Sort by stands in the row while a run is open beside the list.
+    await rows(page).first().click();
+    await expect(runPanel(page)).toBeVisible();
+    const sortKey = panel(page).getByRole('button', { name: /^Sort by/ });
+    await sortKey.click();
+    const sortBy = page.getByRole('dialog', { name: 'Sort by', exact: true });
+    await sortBy.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(sortBy).toHaveCount(0);
+    await expect(sortKey).toBeFocused();
+  });
+
+  test('feature 5: Example runs whose read waits past the stall time say so, with Retry', async ({ page }) => {
+    await page.route(url => url.pathname === '/sessions/examples', () => new Promise<void>(() => undefined));
+    await open(page, RUNS, WIDE, 'light', '&scenario=example-runs');
+    await expect(panel(page).getByText('The example runs are taking longer than usual.')).toBeVisible({ timeout: 25_000 });
+    await expect(panel(page).getByRole('button', { name: 'Retry' }).first()).toBeVisible();
+  });
+
   test('feature 5, QA 5: the control row is one row from 320 to 768 px, every control 44 px tall', async ({ page }) => {
     for (const width of [320, 360, 390, 430, 480, 768]) {
       await open(page, RUNS, { width, height: 800 }, width % 2 ? 'dark' : 'light');
@@ -856,6 +941,22 @@ test.describe('the pager', () => {
     await expect(rows(page).first()).toHaveAttribute('data-run-key', 'many-25');
   });
 
+  test('feature 6: the back key returns to page 52 from a range of one page, and the page stays', async ({ page }) => {
+    await onEighthOfDecember(page);
+    await open(page, MANY, WIDE, 'light', '&page=52');
+    await expect(pager(page).getByText('Page 52 of 52', { exact: true })).toBeVisible();
+    // Today holds the ten runs of 8 December: one page.
+    await panel(page).getByRole('button', { name: /^Date range/ }).click();
+    await page.getByRole('dialog', { name: 'Date range' }).getByRole('radio', { name: 'Today' }).click();
+    await expect(rows(page)).toHaveCount(10);
+    await expect(pager(page)).toHaveCount(0);
+    await page.goBack();
+    await expect(rows(page).last()).toHaveAttribute('data-run-key', 'many-1248');
+    await expect(pager(page).getByText('Page 52 of 52', { exact: true })).toBeVisible();
+    expect(param(page, 'page')).toBe('52');
+    await expect(panel(page).getByText('There is 1 page. Showing page 1.')).toHaveCount(0);
+  });
+
   test('feature 6, QA 3 and 4: a page past the last goes to the last, and a word to the first, each said', async ({ page }) => {
     await open(page, MANY, PHONE, 'light');
     await pager(page).getByRole('textbox', { name: 'Page number' }).fill('99');
@@ -870,14 +971,29 @@ test.describe('the pager', () => {
   });
 
   test('feature 6, QA 6 and 7: the pager is one row with Previous and Next at every width, numbers from desktop; one page draws none', async ({ page }) => {
-    for (const width of [320, 390, 1280]) {
+    // Numbered keys where the list has room for them: none on a phone, all at
+    // 1280 px; between, and beside an open run, as many as the row holds.
+    for (const [width, numbers, openRun] of [[320, 0, false], [390, 0, false], [600, null, false], [768, null, false], [1280, 1, false], [1440, null, true]] as const) {
       await open(page, MANY, { width, height: 800 }, width === 390 ? 'dark' : 'light');
       await expect(pager(page)).toBeVisible();
+      if (openRun) {
+        await rows(page).first().click();
+        await expect(runPanel(page)).toBeVisible();
+      }
       const tops = await pager(page).locator('button, input').evaluateAll(els => els.map(el => Math.round(el.getBoundingClientRect().top)));
       expect(new Set(tops).size, `${width} px: one row`).toBe(1);
       await expect(pager(page).getByRole('button', { name: /^Previous page/ })).toBeVisible();
       await expect(pager(page).getByRole('button', { name: /^Next page/ })).toBeVisible();
-      await expect(pager(page).getByRole('button', { name: 'Page 1' })).toHaveCount(width < 600 ? 0 : 1);
+      if (numbers !== null) await expect(pager(page).getByRole('button', { name: 'Page 1' })).toHaveCount(numbers);
+      // Every key, the field and the page line stand inside the list's width.
+      const outside = await pager(page).evaluate(nav => {
+        const box = nav.getBoundingClientRect();
+        return [...nav.querySelectorAll<HTMLElement>('button, input, span')]
+          .filter(el => el.getBoundingClientRect().width > 1)
+          .filter(el => el.getBoundingClientRect().left < box.left - 1 || el.getBoundingClientRect().right > box.right + 1)
+          .map(el => el.textContent || el.getAttribute('aria-label'));
+      });
+      expect(outside, `${width} px${openRun ? ', a run open' : ''}`).toEqual([]);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflow, `${width} px`).toBeLessThanOrEqual(0);
     }
@@ -916,6 +1032,18 @@ test.describe('the list\'s state through links, the back key and the example run
     await page.goBack();
     await expect(runPanel(page)).toHaveCount(0);
     await expect(rows(page)).toHaveCount(16);
+  });
+
+  test('feature 6: the back key restores the view with the list the address names', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light');
+    await panel(page).getByLabel(/^Search runs/).fill('lunar');
+    await expect(rows(page)).toHaveCount(2);
+    await panel(page).getByRole('button', { name: 'Gallery', exact: true }).click();
+    await expect.poll(() => param(page, 'view')).toBe('gallery');
+    await page.goBack();
+    await expect(panel(page).getByRole('button', { name: 'Table', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(rows(page)).toHaveCount(16);
+    expect(param(page, 'view')).toBeNull();
   });
 
   test('feature 4: on a phone the Filters sheet takes focus and Tab stays in it', async ({ page }) => {
