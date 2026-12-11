@@ -53,10 +53,13 @@ function isInside(root: string, target: string): boolean {
  * folder's path is resolved. Null for anything else (another file, a link,
  * a folder that leads out of the runs directory) and for a file that is
  * not there, so a delete never removes a file the server did not write.
+ * A check the file system could not make (no permission, an I/O error)
+ * throws, so the delete stops and keeps the records that name the file.
  *
  * @param artifactPath The path the run's record holds.
  * @param runsDir The runs directory.
  * @returns The file's resolved path, or null.
+ * @throws The file system's error for a check that failed other than by absence.
  */
 export async function removableRunFile(artifactPath: string, runsDir: string = resolveRunsDir()): Promise<string | null> {
   const root = resolve(runsDir);
@@ -67,8 +70,11 @@ export async function removableRunFile(artifactPath: string, runsDir: string = r
     if (realFolder !== realRoot && !isInside(realRoot, realFolder)) return null;
     const file = resolve(realFolder, basename(target));
     return (await lstat(file)).isFile() ? file : null;
-  } catch {
-    return null;
+  } catch (err) {
+    // Not there (the file, or a folder on its way): nothing to remove.
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return null;
+    throw err;
   }
 }
 

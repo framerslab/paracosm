@@ -361,6 +361,9 @@
   color: var(--text-1);
   font-family: var(--sans);
 
+  /* It holds focus only while its keys are disabled (a delete asked): no key of it is in reach then. */
+  &:focus { outline: none; }
+
   h4 {
     margin: 0;
     font-size: var(--font-read-body);
@@ -384,7 +387,9 @@
   .key { min-width: 120px; }
 }
 
-@container library (max-width: 599px) {
+// The questions are drawn over the whole window, outside the Library's
+// container, so the window's width stacks their keys on a phone.
+@media (max-width: 599px) {
   .questionKeys {
     flex-direction: column;
 
@@ -406,7 +411,7 @@
   color: var(--text-1);
 }
 
-// On a phone the question is a sheet at the foot, clear of the safe area, its keys stacked.
+// On a phone the delete question is a sheet at the foot, clear of the safe area.
 @media (max-width: 599px) {
   .backdrop[data-sheet='true'] {
     align-items: flex-end;
@@ -418,12 +423,6 @@
       animation: rise 160ms ease-out;
 
       @media (prefers-reduced-motion: reduce) { animation: none; }
-    }
-
-    .questionKeys {
-      flex-direction: column;
-
-      .key { width: 100%; }
     }
   }
 }

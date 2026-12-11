@@ -191,8 +191,9 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   // The examples are read on a first visit, when the scenario filter picks them, and for a link that opens one.
   const [selectedKey, setSelectedKey] = React.useState<string | null>(() => new URLSearchParams(window.location.search).get('runId'));
   const examples = useExampleRuns(firstVisit || examplesChosen || Boolean(selectedKey?.startsWith(EXAMPLE_PREFIX)));
-  // The examples "Example runs" lists: a read that waits past the stall time gives way to Retry, as on a first visit.
-  const chosenExamplesPhase = useLoadingPhase(examplesChosen && examples.examples === null && !examples.error, { key: 'library-examples', restart: examples.attempt });
+  // The examples "Example runs" lists: a read that waits past the stall time gives way to Retry, as on a first visit,
+  // also a read again (Example runs chosen once more, or a Retry) while the examples of an earlier read are held.
+  const chosenExamplesPhase = useLoadingPhase(examplesChosen && (examples.loading || examples.examples === null) && !examples.error, { key: 'library-examples', restart: examples.attempt });
 
   // A read that fails, or still waits after the stall time, gives way to a
   // status line and Retry; a filter or page read counts as much as the first
@@ -657,7 +658,7 @@ function FirstVisit({ wide, examples, rows, selectedKey, explicit, problem, clos
   const runTabHref = createDashboardTabHref(window.location.href, 'quickstart');
   const none = examples.examples !== null && rows.length === 0;
   // A read of the examples that waits past the stall time gives way to Retry.
-  const examplesPhase = useLoadingPhase(examples.examples === null && !examples.error, { key: 'library-examples', restart: examples.attempt });
+  const examplesPhase = useLoadingPhase((examples.loading || examples.examples === null) && !examples.error, { key: 'library-examples', restart: examples.attempt });
 
   return (
     <div className={styles.split} data-open={open ? 'true' : undefined}>

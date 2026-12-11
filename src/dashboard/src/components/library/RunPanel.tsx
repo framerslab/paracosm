@@ -372,14 +372,25 @@ function DeleteQuestion({ named, browserOnly, working, failed, running, onDelete
   onKeep: () => void;
 }) {
   const keepRef = React.useRef<HTMLButtonElement>(null);
+  const boxRef = React.useRef<HTMLDivElement>(null);
   const titleId = React.useId();
   const wordsId = React.useId();
   const local = useLocalServer(!browserOnly);
   React.useEffect(() => { keepRef.current?.focus(); }, []);
+  // While the delete is asked, its keys are disabled and can hold no focus:
+  // the question itself holds it, so no key reaches the list behind it. A
+  // delete that fails gives focus back to Keep it.
+  const wasWorking = React.useRef(working);
+  React.useEffect(() => {
+    const box = boxRef.current;
+    if (working) box?.focus();
+    else if (wasWorking.current && (document.activeElement === box || document.activeElement === document.body)) keepRef.current?.focus();
+    wasWorking.current = working;
+  }, [working]);
   // Over the whole window, as the Replace question is.
   return createPortal(
     <div className={styles.backdrop} data-sheet="true" onPointerDown={event => { if (event.target === event.currentTarget && !working) onKeep(); }}>
-      <div role="alertdialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={wordsId} className={styles.question}
+      <div ref={boxRef} tabIndex={-1} role="alertdialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={wordsId} className={styles.question}
         onKeyDown={event => {
           if (event.key === 'Escape') {
             event.stopPropagation();
@@ -402,7 +413,8 @@ function DeleteQuestion({ named, browserOnly, working, failed, running, onDelete
         <div className={styles.questionKeys}>
           <button ref={keepRef} type="button" className={styles.key} disabled={working} onClick={onKeep}>Keep it</button>
           {/* Delete waits until the server has said whether the run goes for everyone who uses it. */}
-          <button type="button" className={styles.key} disabled={working || local === null} onClick={onDelete}>{working ? 'Deleting\u2026' : 'Delete this run'}</button>
+          <button type="button" className={styles.key} disabled={working || local === null}
+            onClick={() => { boxRef.current?.focus(); onDelete(); }}>{working ? 'Deleting\u2026' : 'Delete this run'}</button>
         </div>
       </div>
     </div>,

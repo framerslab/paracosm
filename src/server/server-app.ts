@@ -705,12 +705,20 @@ function refuseScenarioSource(res: ServerResponse, scenario: unknown, route: str
   return true;
 }
 
+/**
+ * The words a failed request is answered with: an error's own message,
+ * never its stack; a thrown value that is not an Error gets a fixed line.
+ */
+function publicErrorWords(error: unknown): string {
+  return error instanceof Error ? error.message : 'The request could not be handled.';
+}
+
 function writeJsonError(res: ServerResponse, error: unknown, fallbackStatus = 400): void {
   const status = error instanceof RequestBodyTooLargeError
     ? error.statusCode
     : fallbackStatus;
   res.writeHead(status, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify({ error: String(error) }));
+  res.end(JSON.stringify({ error: publicErrorWords(error) }));
 }
 
 /** Resolves when the response can take more, or when it has closed. */
@@ -3035,7 +3043,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     // /api/v1 route there asks. A key no record holds names a saved replay
     // no record holds, which goes the same way. Anything out of reach is
     // answered as a run that is not there, and nothing is deleted. A run
-    // still running or saving answers 409 `run_in_progress`.
+    // still running or saving answers 409 `run_in_progress`; a store that
+    // cannot delete records answers 501 `delete_not_supported` before
+    // anything goes; a file or a replay that would not go answers 500
+    // `delete_failed`, the records kept so the same delete can finish it.
     if (paracosmRoutesEnabled && req.method === 'DELETE' && req.url?.startsWith('/api/v1/runs/by-key/')) {
       if (perVisitorRunHistory) sendPerVisitor(res);
       try {
@@ -3058,6 +3069,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         const named = await runHistoryStore.listRuns({ runKey, scope, limit: 10_000 });
         const groupKey = named[0] ? named[0].bundleId ?? named[0].runId : null;
         if (groupKey !== null) {
+          // A store that holds the records but cannot delete them leaves the
+          // run whole: its replay and its files go only when its records can.
+          const deleteRecords = runHistoryStore.deleteRunsByKey?.bind(runHistoryStore);
+          if (!deleteRecords) {
+            res.writeHead(501, { 'Content-Type': 'application/json', ...corsHeaders });
+            res.end(JSON.stringify({ error: 'delete_not_supported', runKey }));
+            return;
+          }
           const records = await runHistoryStore.listRuns({ runKey: groupKey, scope, limit: 10_000 });
           // A run is deleted whole or not at all: a record out of the caller's reach keeps every record.
           if (scope !== undefined && (await runHistoryStore.listRuns({ runKey: groupKey, limit: 10_000 })).length !== records.length) return notFound();
@@ -3073,6 +3092,13 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             res.end(JSON.stringify({ error: 'run_in_progress', runKey }));
             return;
           }
+          // The files to remove, each checked before anything goes: a check
+          // the file system could not make stops the delete with nothing gone.
+          const removable: string[] = [];
+          for (const record of records) {
+            const file = record.artifactPath ? await removableRunFile(record.artifactPath, runsDir) : null;
+            if (file) removable.push(file);
+          }
           let sessions = 0;
           if (sessionStore) {
             const linked = new Set(records.map(record => record.sessionId).filter((id): id is string => Boolean(id)));
@@ -3080,9 +3106,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             for (const id of linked) if (await sessionStore.deleteSession(id, owner)) sessions += 1;
           }
           let files = 0;
-          for (const record of records) {
-            const file = record.artifactPath ? await removableRunFile(record.artifactPath, runsDir) : null;
-            if (!file) continue;
+          for (const file of removable) {
             try {
               await unlink(file);
               files += 1;
@@ -3091,7 +3115,16 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
               if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
             }
           }
-          const deleted = runHistoryStore.deleteRunsByKey ? await runHistoryStore.deleteRunsByKey(groupKey, scope) : null;
+          const deleted = await deleteRecords(groupKey, scope);
+          // The run as the server still holds it in memory goes too, so
+          // /results?run= and /events?run= no longer answer with it; its
+          // viewers are told it is cleared. Its state is read again here:
+          // only a run that has ended and settled its save is let go.
+          const unsettledNow = new Set(liveRuns.finishedUnsaved());
+          for (const key of launchKeys) {
+            const run = liveRuns.get(key);
+            if (run && !run.inFlight && !run.saving && run.pendingLink === null && !unsettledNow.has(run)) liveRuns.clear(run, 'deleted');
+          }
           res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders });
           res.end(JSON.stringify({ deleted: { records: deleted?.length ?? 0, files, sessions } }));
           return;
@@ -3101,7 +3134,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders });
         res.end(JSON.stringify({ deleted: { records: 0, files: 0, sessions: 1 } }));
       } catch (err) {
-        writeJsonError(res, err);
+        // A store or a file that failed: the caller learns the delete did
+        // not finish, never the server's error or its paths.
+        console.error('[runs] delete by run key failed:', err);
+        if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'application/json', ...corsHeaders });
+        res.end(JSON.stringify({ error: 'delete_failed' }));
       }
       return;
     }
