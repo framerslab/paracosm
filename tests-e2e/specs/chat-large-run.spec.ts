@@ -112,10 +112,68 @@ const BIG = twoThousand();
 const RUN_300 = 'chat-large-300';
 const run300 = () => runBody(RUN_300, LEADERS_300, place => (place === 0 ? BIG : SHARED));
 
+/** An archetype longer than a row of the picker is wide. */
+const LONG_ARCHETYPE = 'The Steward of the Reactor, the Water and Every Hard Bargain Between Them';
+/** 3 colonies, the second and third under that archetype; the third holds nobody yet. */
+const LEADERS_LONG: Leader[] = [
+  { name: 'Aria Chen', archetype: 'The Visionary' },
+  { name: 'Dietrich Voss', archetype: LONG_ARCHETYPE },
+  { name: 'Mara Okonkwo', archetype: LONG_ARCHETYPE },
+];
+const RUN_LONG = 'chat-large-long';
+const runLong = () => runBody(RUN_LONG, LEADERS_LONG, place => (place === 2 ? [] : SHARED));
+
+/**
+ * Counts how often the chat panel is drawn, from before the page's first
+ * script: a stand-in for React's developer tools hook, which React calls
+ * after each commit. It finds the component that draws the panel's
+ * region and counts each new list of its hooks: a component drawn again
+ * gets a new one, a component React skips keeps its own.
+ */
+function countPanelRenders(heading: string) {
+  type Fiber = { tag: number; return: Fiber | null; alternate: Fiber | null; memoizedState: unknown };
+  const holder = window as unknown as { __chatPanelRenders: number; __REACT_DEVTOOLS_GLOBAL_HOOK__?: unknown };
+  holder.__chatPanelRenders = 0;
+  const seen = new WeakSet<object>();
+  holder.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
+    isDisabled: false,
+    supportsFiber: true,
+    renderers: new Map(),
+    inject: () => 1,
+    checkDCE: () => {},
+    onScheduleFiberRoot: () => {},
+    onCommitFiberUnmount: () => {},
+    onPostCommitFiberRoot: () => {},
+    onCommitFiberRoot: () => {
+      const panel = document.querySelector(`[role="region"][aria-label="${heading}"]`);
+      if (!panel) return;
+      const key = Object.keys(panel).find(name => name.startsWith('__reactFiber$'));
+      let fiber: Fiber | null = key ? (panel as unknown as Record<string, Fiber>)[key] : null;
+      // From the region's element up to the component that draws it: a function component (0), forwardRef (11) or memo (14, 15).
+      while (fiber && ![0, 11, 14, 15].includes(fiber.tag)) fiber = fiber.return;
+      for (const version of [fiber, fiber?.alternate]) {
+        const hooks = version?.memoizedState;
+        if (hooks && typeof hooks === 'object' && !seen.has(hooks)) {
+          seen.add(hooks);
+          holder.__chatPanelRenders += 1;
+        }
+      }
+    },
+  };
+}
+
 /** Opens Chat on a saved run served from here under `session`, and keeps the questions it sends. */
-async function open(browser: Browser, size: { width: number; height: number }, look: Look, session: string, body: string) {
+async function open(
+  browser: Browser,
+  size: { width: number; height: number },
+  look: Look,
+  session: string,
+  body: string,
+  { countRenders = false }: { countRenders?: boolean } = {},
+) {
   const context = await browser.newContext({ baseURL: BASE, viewport: size, reducedMotion: 'reduce' });
   await context.addInitScript(chosen => window.localStorage.setItem('paracosm-theme', chosen), look);
+  if (countRenders) await context.addInitScript(countPanelRenders, 'Talk with the people of this run');
   const page = await context.newPage();
   await page.route(url => url.pathname === `/sessions/${session}`, route => route.fulfill({
     status: 200,
@@ -426,6 +484,18 @@ test.describe('Chat at the largest runs @chat', () => {
             await expect(fold(department, inDepartment(living, found.department).length)).toHaveAttribute('aria-expanded', 'true');
           });
 
+          await test.step('a search that finds only the dead shows Died while it stands, and emptying Find shows the chosen person again', async () => {
+            // The person chosen is among the living; the search finds one of the dead.
+            await find.fill(lost.name);
+            await expect(lives.getByRole('tab', { name: 'Died 1', exact: true })).toHaveAttribute('aria-selected', 'true');
+            await expect(people.first()).toHaveAttribute('data-person', lost.agentId);
+            await find.fill('');
+            await expect(lives.getByRole('tab', { name: 'Living 1,640', exact: true })).toHaveAttribute('aria-selected', 'true');
+            const row = rosters.locator(`[role="option"][data-person="${found.agentId}"]`);
+            await expect(row).toBeVisible();
+            await expect(row).toHaveAttribute('aria-selected', 'true');
+          });
+
           expect(await pageScrolls(page)).toBe(false);
         } finally {
           await context.close();
@@ -433,6 +503,69 @@ test.describe('Chat at the largest runs @chat', () => {
       });
     }
   }
+
+  for (const size of SIZES) {
+    for (const look of LOOKS) {
+      test(`a long archetype is cut before a row's count of people, which stands whole, ${size.width} px, ${look}`, async ({ browser }) => {
+        const { context, page } = await open(browser, size, look, RUN_LONG, runLong());
+        try {
+          const chat = chatOf(page);
+          const key = chat.getByRole('button', { name: "Aria Chen's colony, 1 of 3", exact: true });
+          await expect(key).toBeVisible({ timeout: 30_000 });
+          await key.click();
+          const rows = pickerOf(page).getByRole('option');
+          await expect(rows).toHaveCount(3);
+          await page.screenshot({ path: `${PICTURES}/long-archetype-${size.width}-${look}.png`, animations: 'disabled' });
+          for (const [at, count] of [[1, '3 people'], [2, 'Nobody until turn 1 ends']] as const) {
+            const row = rows.nth(at);
+            // The count is words of their own, in view inside the row and cut by no ellipsis.
+            const words = row.getByText(count, { exact: true });
+            await expect(words).toBeVisible();
+            const [rowBox, box] = await Promise.all([row.boundingBox(), words.boundingBox()]);
+            expect(box!.x + box!.width).toBeLessThanOrEqual(rowBox!.x + rowBox!.width + 0.5);
+            expect(await words.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+            // The archetype is what gives way.
+            expect(await row.getByText(LONG_ARCHETYPE, { exact: true }).evaluate(node => node.scrollWidth > node.clientWidth)).toBe(true);
+          }
+        } finally {
+          await context.close();
+        }
+      });
+    }
+  }
+
+  test('scrolling an open department draws its rows again, and not the rest of the chat, 1440 px', async ({ browser }) => {
+    const { context, page } = await open(browser, SIZES[0], 'dark', RUN_300, run300(), { countRenders: true });
+    try {
+      const chat = chatOf(page);
+      const engineers = BIG.filter(agent => agent.alive && agent.department === 'engineering');
+      const fold = chat.getByRole('button', { name: `Engineering, ${engineers.length.toLocaleString('en-US')} people`, exact: true });
+      await expect(fold).toBeVisible({ timeout: 60_000 });
+      const renders = () => page.evaluate(() => (window as unknown as { __chatPanelRenders: number }).__chatPanelRenders);
+      const before = await renders();
+      await fold.click();
+      const list = chat.getByRole('listbox', { name: "Engineering, people of Aria Chen's colony", exact: true });
+      const rows = list.getByRole('option');
+      await expect(rows).toHaveCount(40);
+      // Opening a department is a change of the chat's own: the count sees the panel drawn again.
+      const opened = await renders();
+      expect(opened).toBeGreaterThan(before);
+      // Twelve scrolls of 20 rows each, each waited on until the rows drawn have moved with it.
+      for (let step = 1; step <= 12; step += 1) {
+        await list.evaluate((node, top) => {
+          node.parentElement!.scrollTop = top;
+        }, step * 20 * 56);
+        // The window of 40 rows keeps the 6 rows in view in its middle: 17 rows above them.
+        const first = Math.min(engineers.length - 40, step * 20 - 17);
+        await expect(rows.first()).toHaveAttribute('aria-posinset', String(first + 1));
+        await expect(rows).toHaveCount(40);
+      }
+      // The rows were drawn again twelve times; the panel around them was not (one draw is allowed for anything else).
+      expect((await renders()) - opened).toBeLessThanOrEqual(1);
+    } finally {
+      await context.close();
+    }
+  });
 
   test('Ask the same… under another leader opens the picker, and the question goes to the leader chosen, 1440 px', async ({ browser }) => {
     const { context, page, chats } = await open(browser, SIZES[0], 'dark', RUN_24, run24());
