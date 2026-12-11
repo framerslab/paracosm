@@ -19,7 +19,8 @@ test.describe.configure({ mode: 'default', retries: 0 });
 
 const LIBRARY = 'http://127.0.0.1:3460';
 
-const card = (page: Page, leader: string) => page.getByRole('article', { name: `Run mars-genesis by ${leader}` });
+/** A run's row in the Library's table, by its leader. */
+const card = (page: Page, leader: string) => page.locator('#tabpanel-library tbody tr[data-run-card]').filter({ hasText: leader });
 /** The open run's panel beside the list. */
 const drawer = (page: Page) => page.getByTestId('library-run-panel');
 /** The Library's four figures. */
@@ -34,7 +35,7 @@ async function serverReplays(request: APIRequestContext): Promise<{ attempted: n
 }
 
 async function openAndReplay(page: Page, leader: string): Promise<void> {
-  await card(page, leader).getByRole('button', { name: 'Open' }).click();
+  await card(page, leader).click();
   await expect(drawer(page).getByRole('heading', { name: 'Mars Genesis', level: 3 })).toBeVisible();
   await drawer(page).getByRole('button', { name: 'Replay', exact: true }).click();
 }
@@ -48,7 +49,7 @@ test.describe('Library replay @library', () => {
   test.use({ baseURL: LIBRARY });
 
   test('each replay the page runs answers in its run and is counted on the server', async ({ page, request }) => {
-    await page.goto('/sim?tab=library&view=gallery');
+    await page.goto('/sim?tab=library');
     await expect(card(page, 'Changed run')).toBeVisible();
     const before = await serverReplays(request);
 
@@ -63,7 +64,7 @@ test.describe('Library replay @library', () => {
   });
 
   test('a replay that diverges shows the whole place and both values the server names', async ({ page }) => {
-    await page.goto('/sim?tab=library&view=gallery');
+    await page.goto('/sim?tab=library');
     await openAndReplay(page, 'Changed run');
     // The server names the second between-turn step's morale, recorded value
     // first: "/scenarioExtensions/kernelSnapshotsAfterProgression/1/state/metrics/morale (0.123456789 vs ...)".
@@ -71,14 +72,14 @@ test.describe('Library replay @library', () => {
   });
 
   test('a run replay cannot verify shows the whole reason and what to do', async ({ page }) => {
-    await page.goto('/sim?tab=library&view=gallery');
+    await page.goto('/sim?tab=library');
     await openAndReplay(page, 'Older run');
     await expect(drawer(page)).toContainText('Replay cannot verify this run: it holds no snapshot of the state right after each between-turn step');
     await expect(drawer(page)).toContainText('run the simulation again to get a run replay can verify.');
   });
 
   test('a replay the server answers after the drawer was closed is still counted', async ({ page, request }) => {
-    await page.goto('/sim?tab=library&view=gallery');
+    await page.goto('/sim?tab=library');
     await expect(card(page, 'Recorded run')).toBeVisible();
     const before = await serverReplays(request);
     // The server replays the run and counts it, and its answer reaches the
@@ -97,7 +98,7 @@ test.describe('Library replay @library', () => {
   });
 
   test('a new filter set keeps the figures shown until its own arrive, and a set with no run shows none', async ({ page }) => {
-    await page.goto('/sim?tab=library&view=gallery');
+    await page.goto('/sim?tab=library');
     await expect(figures(page)).toContainText('3 runs');
 
     // Hold the server's answer for the new filter set: a search no run matches.

@@ -1,106 +1,93 @@
+/**
+ * The Library's gallery: the same runs, order, range, search and page as
+ * the table, as cards. Each card draws the run's trajectory large, with
+ * the scenario, the leaders, the date, the cost and the outcome under it;
+ * a card is one target, holds no key of its own, and opens the run in the
+ * panel. One card a row on a phone, two on a tablet, three on desktop and
+ * four wide, two beside an open run. While the first runs load, cards are
+ * drawn as outlines at their final size.
+ *
+ * @module paracosm/dashboard/library/RunGallery
+ */
 import * as React from 'react';
 import styles from './RunGallery.module.scss';
-import cardStyles from './RunCard.module.scss';
-import { RunCard } from './RunCard.js';
-import { PlaceholderFrame, PlaceholderLine, useLoadingPhase, useReveal, type LoadingPhase } from '../shared/Loading.js';
-import { BundleCard } from './BundleCard.js';
-import { groupRunsByBundle } from './groupRunsByBundle.js';
-import type { RunRecord } from '../../../../server/services/run-record.js';
+import { PlaceholderFrame, PlaceholderLine, useLoadingPhase, useReveal } from '../shared/Loading.js';
+import { Trajectory } from './Trajectory.js';
+import { costWords, dateWords, leadersWords, outcomeWords, rowName, type LibraryRow } from './libraryRows.js';
 
 export interface RunGalleryProps {
-  runs: RunRecord[];
-  total: number;
-  hasMore: boolean;
+  rows: LibraryRow[];
   loading: boolean;
-  onOpen: (runId: string) => void;
-  onReplay: (runId: string) => void;
-  /** Open the Compare modal for a bundle. Bundles are auto-grouped from
-   *  RunRecords sharing a bundleId via {@link groupRunsByBundle}. */
-  onOpenBundle: (bundleId: string) => void;
-  onPageChange: (offset: number) => void;
-  currentOffset: number;
-  pageSize: number;
+  onOpen: (row: LibraryRow) => void;
+  /** The open run: its card carries the accent rule and `aria-current`. */
+  openKey?: string | null;
+  /** True beside an open run: two cards a row. */
+  compact?: boolean;
   /** The Library's read identity (Retry count and filters): a new value starts the placeholder's wait again. */
   restart?: string | number;
 }
 
-export function RunGallery(props: RunGalleryProps): JSX.Element {
-  const { runs, total, hasMore, loading, onOpen, onReplay, onOpenBundle, onPageChange, currentOffset, pageSize, restart = 0 } = props;
-  const waiting = loading && runs.length === 0;
-  const phase = useLoadingPhase(waiting, { key: 'tab:LibraryTab', reveal: 'library-runs', stallMs: 0, restart });
-  const reveal = useReveal('library-runs', !waiting);
-  const page = Math.floor(currentOffset / pageSize) + 1;
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
-
-  // Group bundles inline. The `runs` prop is the flat per-page result;
-  // groups are built per render so paging changes refresh the grouping.
-  // The gallery still reverses presentation order (newest first).
-  const entries = React.useMemo(() => {
-    const grouped = groupRunsByBundle(runs);
-    return [...grouped].reverse();
-  }, [runs]);
-
-  return (
-    <section className={styles.gallery}>
-      <header className={styles.head}>
-        <span>All runs{waiting ? '' : ` · ${total} results`}</span>
-      </header>
-
-      {waiting ? <GalleryPlaceholder phase={phase} /> : (
-        <div className={[styles.grid, reveal].filter(Boolean).join(' ')}>
-          {entries.map((entry) =>
-            entry.kind === 'bundle' ? (
-              <BundleCard
-                key={`bundle:${entry.bundleId}`}
-                entry={entry}
-                onOpen={() => onOpenBundle(entry.bundleId)}
-              />
-            ) : (
-              <RunCard
-                key={entry.record.runId}
-                record={entry.record}
-                onOpen={() => onOpen(entry.record.runId)}
-                onReplay={() => onReplay(entry.record.runId)}
-              />
-            )
-          )}
-        </div>
-      )}
-
-      <footer className={styles.foot}>
-        <button
-          disabled={currentOffset === 0}
-          onClick={() => onPageChange(Math.max(0, currentOffset - pageSize))}
-        >‹ Prev</button>
-        <span>page {page} of {totalPages}</span>
-        <button disabled={!hasMore} onClick={() => onPageChange(currentOffset + pageSize)}>Next ›</button>
-      </footer>
-    </section>
-  );
+/** Moves focus to the card before or after `from`. */
+function focusSibling(from: HTMLElement, step: 1 | -1): void {
+  const cards = Array.from(from.closest('ul')?.querySelectorAll<HTMLElement>('[data-run-card]') ?? []);
+  cards[cards.indexOf(from) + step]?.focus();
 }
 
-/**
- * The gallery's placeholder: run cards drawn with the card's own classes
- * (its head line, the scenario, the leader and the row of keys), so a card
- * lands in the box its placeholder held.
- */
-function GalleryPlaceholder({ phase }: { phase: LoadingPhase }): JSX.Element {
+export function RunGallery({ rows, loading, onOpen, openKey = null, compact = false, restart = 0 }: RunGalleryProps): JSX.Element {
+  const waiting = loading && rows.length === 0;
+  const phase = useLoadingPhase(waiting, { key: 'tab:LibraryTab', reveal: 'library-runs', stallMs: 0, restart });
+  const reveal = useReveal('library-runs', !waiting);
+  if (waiting) {
+    return (
+      <PlaceholderFrame phase={phase} className={styles.grid} data-compact={compact ? 'true' : undefined} data-testid="library-runs-placeholder">
+        {Array.from({ length: 8 }, (_, index) => (
+          <div key={index} className={`${styles.card} ${styles.placeholderCard}`} data-placeholder-box={`run-card-${index + 1}`}>
+            <span className={styles.line}><PlaceholderLine width="100%" /></span>
+            <span className={styles.scenario}><PlaceholderLine width="60%" /></span>
+            <span className={styles.facts}><PlaceholderLine width="80%" /></span>
+          </div>
+        ))}
+      </PlaceholderFrame>
+    );
+  }
   return (
-    <PlaceholderFrame phase={phase} className={styles.grid} data-testid="library-runs-placeholder">
-      {Array.from({ length: 8 }, (_, index) => (
-        <div key={index} className={`${cardStyles.card} ${styles.placeholderCard}`} data-placeholder-box={`run-card-${index + 1}`}>
-          <div className={cardStyles.head}>
-            <span className={cardStyles.modeBadge}><PlaceholderLine width="4.5rem" /></span>
-            <span className={cardStyles.time}><PlaceholderLine width="3rem" /></span>
-          </div>
-          <div className={cardStyles.scenario}><PlaceholderLine width="60%" /></div>
-          <div className={cardStyles.leader}><PlaceholderLine width="75%" /></div>
-          <div className={cardStyles.actions}>
-            <span className={`${cardStyles.actionBtn} ${styles.placeholderKey}`}><PlaceholderLine width="2.5rem" /></span>
-            <span className={`${cardStyles.actionBtn} ${styles.placeholderKey}`}><PlaceholderLine width="3rem" /></span>
-          </div>
-        </div>
-      ))}
-    </PlaceholderFrame>
+    <ul className={[styles.grid, reveal].filter(Boolean).join(' ')} data-compact={compact ? 'true' : undefined} aria-label="Runs">
+      {rows.map(row => {
+        const date = dateWords(row.createdAt);
+        return (
+          <li key={row.key}>
+            <button
+              type="button"
+              className={styles.card}
+              data-run-card
+              data-run-key={row.key}
+              data-run-id={row.openId}
+              aria-label={rowName(row)}
+              aria-current={row.key === openKey ? 'true' : undefined}
+              onClick={() => onOpen(row)}
+              onKeyDown={event => {
+                if (event.key === 'ArrowRight' || event.key === 'ArrowDown' || event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  focusSibling(event.currentTarget, event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1);
+                } else if (event.key === 'Enter' || event.key === ' ') {
+                  event.stopPropagation();
+                }
+              }}
+            >
+              <span className={styles.line}>
+                {row.trajectory.length >= 2 ? <Trajectory points={row.trajectory} width={160} height={48} /> : <span className={styles.noLine} />}
+              </span>
+              <span className={styles.words}>
+                <span className={styles.scenario}>{row.scenario}</span>
+                <span className={styles.facts}>{leadersWords(row)}</span>
+                <span className={styles.facts}>{`${date.day} ${date.year} · ${costWords(row.costUSD)}`}</span>
+                <span className={styles.outcome}>{outcomeWords(row.outcome)}</span>
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
