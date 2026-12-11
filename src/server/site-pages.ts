@@ -231,8 +231,8 @@ function twinClipFigure(clip: TwinClip | null): string {
     <figure class="sp-clip">
       <div class="sp-clip-frame">
         <video class="sp-clip-video" preload="none" muted playsinline poster="${esc(clip.poster)}" width="1280" height="720" aria-label="${esc(TWIN_CLIP_WORDS.name)}">
-          <source src="${esc(clip.video.webm)}" type="video/webm">
-          <source src="${esc(clip.video.src)}" type="video/mp4">
+          ${clip.video.webm ? `<source src="${esc(clip.video.webm)}" type="video/webm">` : ''}
+          ${clip.video.src ? `<source src="${esc(clip.video.src)}" type="video/mp4">` : ''}
           <track kind="captions" src="${esc(clip.video.captions)}" srclang="en" label="English">
         </video>
       </div>

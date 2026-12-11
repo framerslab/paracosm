@@ -28,10 +28,11 @@ export interface TwinClip {
   poster: string;
   /**
    * The clip's and its track's addresses, or null when the build holds the
-   * poster alone: the page then shows the poster as a plain picture with its
-   * caption and no player.
+   * poster alone or no encode it can serve: the page then shows the poster as
+   * a plain picture with its caption and no player. An encode the server
+   * cannot serve is null and the page leaves its source out.
    */
-  video: { src: string; webm: string; captions: string } | null;
+  video: { src: string | null; webm: string | null; captions: string } | null;
   /** The clip's caption lines, in order, as its track gives them. */
   lines: string[];
 }
@@ -69,17 +70,31 @@ function cueText(cue: string): string {
 
 /**
  * The clip the build holds in `demoDir` (assets/demo/), or null when it holds
- * no poster. A poster with no track is the empty state.
+ * no poster. A poster with no track, or a track that cannot be read, is the
+ * empty state.
+ *
+ * The hosted demo serves only the encodes it holds, so with `hosted` set an
+ * encode that is missing is left out, and a build with neither shows the
+ * poster alone. A server installed from npm holds no encodes and sends their
+ * addresses to the hosted copy, so it lists both.
  */
-export function readTwinClip(demoDir: string): TwinClip | null {
+export function readTwinClip(demoDir: string, options: { hosted?: boolean } = {}): TwinClip | null {
   const has = (file: string) => existsSync(join(demoDir, file));
   if (!has(TWIN_CLIP_FILES.poster)) return null;
   const poster = `/demo/${TWIN_CLIP_FILES.poster}`;
-  if (!has(TWIN_CLIP_FILES.captions)) return { poster, video: null, lines: [] };
-  const lines = captionLines(readFileSync(join(demoDir, TWIN_CLIP_FILES.captions), 'utf-8'));
-  return {
-    poster,
-    video: { src: `/demo/${TWIN_CLIP_FILES.video}`, webm: `/demo/${TWIN_CLIP_FILES.webm}`, captions: `/demo/${TWIN_CLIP_FILES.captions}` },
-    lines,
-  };
+  const still: TwinClip = { poster, video: null, lines: [] };
+  if (!has(TWIN_CLIP_FILES.captions)) return still;
+  let lines: string[];
+  try {
+    lines = captionLines(readFileSync(join(demoDir, TWIN_CLIP_FILES.captions), 'utf-8'));
+  } catch {
+    // A track that cannot be read (a folder at its path, no permission, gone
+    // since the check) leaves the poster: the page still renders.
+    return still;
+  }
+  const served = (file: string) => (!options.hosted || has(file) ? `/demo/${file}` : null);
+  const src = served(TWIN_CLIP_FILES.video);
+  const webm = served(TWIN_CLIP_FILES.webm);
+  if (!src && !webm) return still;
+  return { poster, video: { src, webm, captions: `/demo/${TWIN_CLIP_FILES.captions}` }, lines };
 }

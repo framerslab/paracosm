@@ -2887,7 +2887,7 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
 .sp-clip-row { --sp-clip-key: 120px; --sp-clip-gap: 16px; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; column-gap: var(--sp-clip-gap); margin-top: 12px; }
 @media (max-width: 359.98px) { .sp-clip-row { --sp-clip-gap: 8px; } }
 /* The key wears .lp-star, whose grid-area names the first screen's grid; here it takes the row's first column. */
-.sp-clip-row .sp-clip-play { grid-area: auto; box-sizing: border-box; min-height: 48px; width: var(--sp-clip-key); padding: 0 8px; }
+.sp-clip-row .sp-clip-play { grid-area: auto; box-sizing: border-box; min-height: 48px; width: var(--sp-clip-key); padding: 4px 8px; white-space: normal; overflow-wrap: anywhere; line-height: 1.2; text-align: center; }
 .sp-clip-row .sp-clip-play[hidden] { display: none; }
 .sp-clip-play[hidden] + .sp-clip-lines { grid-column: 1 / -1; }
 .sp-clip-lines { min-width: 0; }

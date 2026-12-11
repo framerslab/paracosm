@@ -209,8 +209,14 @@
     }, true);
     video.addEventListener('play', function () { showing(true); });
     // The error line goes only once frames play: a press on a clip with no
-    // source left fires play and then nothing more.
-    video.addEventListener('playing', function () { error.hidden = true; });
+    // source left fires play and then nothing more. A later source that plays
+    // after an earlier one failed fires no new play, so frames playing also
+    // bring back the controls and the key's Pause state.
+    video.addEventListener('playing', function () {
+      error.hidden = true;
+      video.controls = true;
+      showing(true);
+    });
     video.addEventListener('pause', function () { showing(false); });
     video.addEventListener('ended', function () {
       video.removeAttribute('controls');
@@ -219,14 +225,16 @@
     });
     key.hidden = false;
     key.addEventListener('click', function () {
+      // A clip whose every source failed waits for a new one; a fresh load
+      // tries them again, so a second press fails (or plays) again too. It
+      // comes first: a failed play leaves the clip unpaused, and the load
+      // pauses it, so the press plays and does not pause.
+      if (video.networkState === 3) video.load();
       if (!video.paused && !video.ended) {
         video.pause();
         return;
       }
       video.controls = true;
-      // A clip whose every source failed waits for a new one; a fresh load
-      // tries them again, so a second press fails (or plays) again too.
-      if (video.networkState === 3) video.load();
       var started;
       try { started = video.play(); } catch (problem) { failed(); return; }
       if (started && typeof started.catch === 'function') started.catch(function (problem) {

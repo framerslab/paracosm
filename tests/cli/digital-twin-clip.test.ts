@@ -15,7 +15,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { captionLines, readTwinClip, TWIN_CLIP_FILES } from '../../src/server/digital-twin-clip.js';
@@ -64,6 +64,45 @@ test('a build reads its clip: all three files, the poster alone, or none', () =>
       captions: '/demo/digital-twin-first-week.vtt',
     });
     assert.equal(clip?.lines.length, 3);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the hosted demo lists only the encodes it holds, and a build with neither shows the poster alone', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'paracosm-twin-clip-'));
+  try {
+    writeFileSync(join(dir, TWIN_CLIP_FILES.poster), 'jpg');
+    writeFileSync(join(dir, TWIN_CLIP_FILES.captions), VTT);
+    // An npm installation holds the poster and the track and sends both encodes to the hosted copy.
+    assert.deepEqual(readTwinClip(dir)?.video, {
+      src: '/demo/digital-twin-first-week.mp4',
+      webm: '/demo/digital-twin-first-week.webm',
+      captions: '/demo/digital-twin-first-week.vtt',
+    });
+    // The hosted demo with neither encode draws the still, never a player with dead sources.
+    assert.deepEqual(readTwinClip(dir, { hosted: true }), { poster: '/demo/digital-twin-first-week-poster.jpg', video: null, lines: [] });
+    // With the MP4 alone it lists the MP4 alone.
+    writeFileSync(join(dir, TWIN_CLIP_FILES.video), 'mp4');
+    const one = readTwinClip(dir, { hosted: true });
+    assert.deepEqual(one?.video, { src: '/demo/digital-twin-first-week.mp4', webm: null, captions: '/demo/digital-twin-first-week.vtt' });
+    const figure = clipOf(sitePageHtml('digital-twin', context(one)));
+    assert.match(figure, /<source src="\/demo\/digital-twin-first-week\.mp4" type="video\/mp4">/);
+    assert.doesNotMatch(figure, /video\/webm/, 'no source for the encode the server does not hold');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a track that cannot be read leaves the poster and the page still renders', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'paracosm-twin-clip-'));
+  try {
+    writeFileSync(join(dir, TWIN_CLIP_FILES.poster), 'jpg');
+    // A folder at the track's path: existsSync says yes, the read fails.
+    mkdirSync(join(dir, TWIN_CLIP_FILES.captions));
+    const clip = readTwinClip(dir);
+    assert.deepEqual(clip, { poster: '/demo/digital-twin-first-week-poster.jpg', video: null, lines: [] });
+    assert.match(clipOf(sitePageHtml('digital-twin', context(clip))), /<img class="sp-clip-poster"/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

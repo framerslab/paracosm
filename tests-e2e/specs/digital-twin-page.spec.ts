@@ -705,6 +705,29 @@ for (const look of LOOKS) {
   });
 }
 
+test('feature 3, QA 8 at 200 per cent text: Play the clip and Pause the clip wrap inside the key, no word cut, at 320 px', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'dark', { viewport: { width: 320, height: 900 } });
+  try {
+    await page.goto(PATH);
+    await ready(page);
+    await scaleText(page, 2);
+    const key = playKey(page);
+    for (const label of ['Play the clip', 'Pause the clip']) {
+      // The page's script writes these two labels; each is set here as it sets them.
+      await key.evaluate((el, words) => { el.textContent = words; }, label);
+      const fit = await key.evaluate((el) => ({ over: el.scrollWidth - el.clientWidth, wraps: getComputedStyle(el).whiteSpace }));
+      expect(fit.wraps, `${label}: the label may wrap`).not.toBe('nowrap');
+      expect(fit.over, `${label}: no word runs past the key`).toBeLessThanOrEqual(1);
+      const faults = await spacingFaults(key);
+      expect(faults.cut, `${label}: no word cut at 200 per cent text`).toEqual([]);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'no sideways scroll').toBeLessThanOrEqual(1);
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
 for (const viewport of VIEWPORTS) {
   for (const look of LOOKS) {
     test(`the call holds the docs' request, response and TypeScript example, each Copy shown at rest, at ${viewport.width} px in the ${look} look`, async ({ browser }) => {

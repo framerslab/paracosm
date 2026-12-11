@@ -6309,7 +6309,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // The worked example's recording, which only the digital twin API page draws.
         twinRecording: sitePage === 'digital-twin' ? buildTwinRecording() : null,
         // The worked example's clip under the page's keys, from assets/demo/.
-        twinClip: sitePage === 'digital-twin' ? readTwinClip(resolve(__dirname, '..', '..', 'assets', 'demo')) : null,
+        twinClip: sitePage === 'digital-twin' ? readTwinClip(resolve(__dirname, '..', '..', 'assets', 'demo'), { hosted: serverMode === 'hosted_demo' }) : null,
       });
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
       res.end(siteAnalytics ? withSiteAnalytics(markup, analyticsPage(req, SITE_PAGE_PATHS[sitePage])) : markup);
