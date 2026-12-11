@@ -633,6 +633,15 @@ test.describe('Chat at the largest runs @chat', () => {
       // The colonies Mira lives in: every one but the colony with nobody yet.
       await expect(picker.getByRole('option')).toHaveCount(23);
       await page.screenshot({ path: `${PICTURES}/head-picker-390-light.png`, animations: 'disabled' });
+      // Shift+Tab from the search reaches the head's key, and Escape there closes the picker with focus on the key.
+      await expect(picker.getByRole('combobox', { name: 'Find a colony…', exact: true })).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(key).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(picker).toHaveCount(0);
+      await expect(key).toBeFocused();
+      await expect(key).toHaveAttribute('aria-expanded', 'false');
+      await key.click();
       await picker.getByRole('combobox', { name: 'Find a colony…', exact: true }).fill('Voss');
       await page.keyboard.press('Enter');
       await expect(chat.getByRole('button', { name: 'Under Dietrich Voss, 2 of 24', exact: true })).toBeFocused();
