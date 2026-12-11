@@ -368,7 +368,11 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     const at = openPeople.findIndex(person => person.id === selectedId);
     if (at < 0) return;
     showChosen.current = false;
-    scroller.scrollTop = scrollToRow(at, rowSize, scroller.scrollTop, scroller.clientHeight);
+    // A row out of view comes to the head of the department's view, not its foot: while Find
+    // holds focus the column keeps the field in view as it is typed in, and where the column
+    // cannot show the field and the whole department, the department's head is what shows.
+    const top = at * rowSize;
+    if (top < scroller.scrollTop || top + rowSize > scroller.scrollTop + scroller.clientHeight) scroller.scrollTop = top;
     scroller.scrollIntoView({ block: 'nearest' });
   });
   const starters = useMemo<ChatStarter[]>(() => (colony ? startersOf(colony) : []), [colony]);
