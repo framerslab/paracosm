@@ -249,7 +249,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
     }
     const builtin = answer.kind === 'builtin' || BUILTIN_STARTS.some(start => start.id === request.id);
     // A copy of a scenario a model compiled keeps the compiler's mark.
-    const copy = { ...copyOfScenario(source), ...(answer.provenance ? { provenance: answer.provenance } : {}) };
+    const copy: Record<string, unknown> = { ...copyOfScenario(source), ...(answer.provenance ? { provenance: answer.provenance } : {}) };
     const taken = new Set(Object.keys(readKept()));
     const copyId = freeId(String(copy.id), taken);
     const openCopy = () => {
