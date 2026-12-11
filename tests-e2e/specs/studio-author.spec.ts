@@ -67,6 +67,15 @@ async function showJson(page: Page) {
 }
 /** The server whose compile calls no model and whose runner is scripted: a scenario is saved, prepared and run on it end to end. */
 const STUDIO_RUN_SERVER = 'http://127.0.0.1:3495';
+/**
+ * Deletes the visitor's own drafts and preparations of `ids` from the page's server. The server keeps 20
+ * saved scenarios for one address, and every test here is that address: a test lets go of what it saved.
+ */
+async function forget(page: Page, ...ids: string[]) {
+  await page.evaluate(async (list) => {
+    for (const id of list) await fetch(`/scenarios/mine?id=${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => undefined);
+  }, ids);
+}
 const keys = (page: Page) => page.getByRole('group', { name: 'Save and run', exact: true });
 const formPane = (page: Page) => page.getByTestId('form-pane');
 const section = (page: Page, name: string) => formPane(page).getByRole('button', { name: new RegExp('^' + plain(name)) });
@@ -1036,7 +1045,8 @@ for (const width of [390, 1440]) {
         await expect(page).toHaveURL(/[?&]tab=quickstart/, { timeout: 30_000 });
         await page.goBack();
         await expect(creator(page).getByRole('heading', { name: title, level: 2, exact: true })).toBeVisible();
-        await expect(page.getByTestId('link-line')).not.toHaveText('A link works once Run has prepared this scenario.');
+        // The line that says a link waits for Run is gone; a prepared scenario's row carries no line at all.
+        await expect(page.getByText('A link works once Run has prepared this scenario.', { exact: true })).toHaveCount(0);
         if (width >= 600) await expect(keys(page).getByRole('button', { name: 'Copy link', exact: true })).toHaveAttribute('aria-disabled', 'false');
         if (width < 600) {
           await keys(page).getByRole('button', { name: 'More', exact: true }).click();
@@ -1060,6 +1070,7 @@ for (const width of [390, 1440]) {
         } finally {
           await bare.close();
         }
+        await forget(page, id);
       });
 
       test('the leaders stand side by side with their traits, a Gap column and the widest gap marked; a trait steps by 0.05', async ({ page }) => {
@@ -1186,11 +1197,12 @@ for (const width of [390, 1440]) {
         await expect(page.getByText('No scenario with the id nothing-here is in this browser or on this server. Start from one below, or drop its file.', { exact: true })).toBeVisible();
       });
 
-      test('an id another of the visitor\'s scenarios has, or the server holds, is never saved over unasked', async ({ page }) => {
+      test('an id another of the visitor\'s scenarios has, or the server holds, is never saved over unasked', async ({ page }, testInfo) => {
         test.setTimeout(90_000);
         await page.goto(STUDIO_RUN_SERVER + studio);
-        const first = { title: `First Harbour ${width} ${look}`, id: `first-harbour-${width}-${look}` };
-        const second = { title: `Second Harbour ${width} ${look}`, id: `second-harbour-${width}-${look}` };
+        // Ids of each attempt's own: a retry is another visitor.
+        const first = { title: `First Harbour ${width} ${look} ${testInfo.retry}`, id: `first-harbour-${width}-${look}-${testInfo.retry}` };
+        const second = { title: `Second Harbour ${width} ${look} ${testInfo.retry}`, id: `second-harbour-${width}-${look}-${testInfo.retry}` };
         const save = keys(page).getByRole('button', { name: 'Save', exact: true });
         /** The title this browser keeps under an id, and the name the server holds under it. */
         const keptTitle = (id: string) => page.evaluate(key => (JSON.parse(localStorage.getItem('paracosm:studioScenarios') ?? '{}')[key] ?? {}).title as string | undefined, id);
@@ -1243,21 +1255,26 @@ for (const width of [390, 1440]) {
         await expect(creator(page)).toContainText('Saved just now');
         expect((await mine()).find(row => row.id === first.id)?.name).toBe(second.title);
         await expect.poll(() => keptTitle(first.id)).toBe(second.title);
+        await forget(page, first.id, 'mars-genesis-copy');
       });
 
-      test('a scenario the server let go says so when it opens, and Run prepares it again', async ({ page }) => {
+      test('a scenario the server let go says so when it opens, and Run prepares it again', async ({ page }, testInfo) => {
         test.setTimeout(120_000);
         await page.goto(STUDIO_RUN_SERVER + studio);
         await startRow(page, 'Template').click();
-        const title = `Let Go ${width} ${look}`;
-        const id = `let-go-${width}-${look}`;
+        // An id of each attempt's own: a retry is another visitor.
+        const title = `Let Go ${width} ${look} ${testInfo.retry}`;
+        const id = `let-go-${width}-${look}-${testInfo.retry}`;
         if (width < 1100) await viewTab(page, 'Form').click().catch(() => undefined);
         await field(page, 'Title').fill(title);
         await expect(field(page, 'Id')).toHaveValue(id);
         await expect(problems(page).getByRole('status')).toHaveText('No problems');
-        const opened = new RegExp(`/sim\\?tab=quickstart&pick=${id}$`);
+        // The Run tab reads pick= and then takes it out of the address; its heading names the scenario it opened.
+        const opened = new RegExp(`/sim\\?tab=quickstart(&pick=${id})?$`);
+        const runHeading = page.getByRole('heading', { name: title, level: 1, exact: true });
         await keys(page).getByRole('button', { name: 'Run', exact: true }).click();
         await expect(page).toHaveURL(opened, { timeout: 30_000 });
+        await expect(runHeading).toBeVisible();
 
         // The server lets go of the draft and of the preparation, as it does at a restart; the browser keeps its copy.
         expect(await page.evaluate(key => fetch(`/scenarios/mine?id=${key}`, { method: 'DELETE' }).then(res => res.status), id)).toBe(200);
@@ -1269,6 +1286,8 @@ for (const width of [390, 1440]) {
         await keys(page).getByRole('button', { name: 'Run', exact: true }).click();
         expect((await prepared).status()).toBe(200);
         await expect(page).toHaveURL(opened, { timeout: 30_000 });
+        await expect(runHeading).toBeVisible();
+        await forget(page, id);
       });
 
       test('captures Studio Author @studio-author-picture', async ({ page }) => {
