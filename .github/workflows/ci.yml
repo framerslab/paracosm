@@ -34,7 +34,10 @@ jobs:
     # both pass.
     name: Build and test (main)
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    # The steps below run one after another and now take close to two hours
+    # (116 minutes on a green run of 11 Dec 2026): the limit leaves room for a
+    # slower runner instead of stopping a run that would pass.
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
