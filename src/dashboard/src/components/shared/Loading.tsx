@@ -62,6 +62,13 @@ function now(): number {
 }
 
 /**
+ * The performance mark a loading part leaves when its count starts, stamped
+ * with that start. The page times the placeholder from this start, so a
+ * test reads the mark to hold the page to the same clock.
+ */
+export const LOADING_START_MARK = 'paracosm:loading-start';
+
+/**
  * The phase of a load that is under way while `loading` is true. `key`
  * names the view, so loading parts that replace each other share one
  * start; `reveal` names the content that fades in once the placeholder
@@ -98,6 +105,9 @@ export function useLoadingPhase(loading: boolean, { key, reveal = key, stallMs =
   useEffect(() => {
     if (start === null) return;
     if (key !== undefined) loadingSince.set(key, start);
+    if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+      performance.mark(LOADING_START_MARK, { startTime: start });
+    }
     const elapsed = now() - start;
     const timers = [PLACEHOLDER_DELAY_MS, ...(stallMs > 0 ? [stallMs] : [])]
       .filter(at => at > elapsed)
