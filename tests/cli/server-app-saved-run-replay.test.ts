@@ -777,6 +777,7 @@ function localRecord(runId: string, artifactPath: string) {
 
 test('a deleted run is let go from memory: its results and its events answer as a run unknown', async () => {
   const titles = titleStub();
+  const recordIds: string[] = [];
   await withVisitors(async ({ cookied }) => {
     const a = cookied();
     const saved = await finishRun(a);
@@ -784,8 +785,9 @@ test('a deleted run is let go from memory: its results and its events answer as 
     const runKey = String((await readReplay(a)).connected.runKey);
     assert.notEqual(runKey, 'null');
     assert.equal((await a.get(`/results?run=${encodeURIComponent(runKey)}`)).status, 200, 'held in memory before the delete');
+    // The Library deletes by a key its list names: here a leader record's id.
     const answer = await waitFor(async () => {
-      const r = await a.get(`/api/v1/runs/by-key/${encodeURIComponent(runKey)}`, { method: 'DELETE' });
+      const r = await a.get(`/api/v1/runs/by-key/${encodeURIComponent(recordIds[0]!)}`, { method: 'DELETE' });
       return r.status === 409 ? null : r;
     }, 'the run to settle', 5000);
     assert.equal(answer.status, 200, await answer.clone().text());
@@ -802,7 +804,7 @@ test('a deleted run is let go from memory: its results and its events answer as 
       generateText: titles.generateText,
       sessionStore: memoryStore(),
       runHistoryStore: createSqliteRunHistoryStore({ dbPath: ':memory:', databaseOptions: { type: 'memory' } }),
-      runPairSimulations: pairWithArtifacts([]),
+      runPairSimulations: pairWithArtifacts(recordIds),
     },
   });
 });
