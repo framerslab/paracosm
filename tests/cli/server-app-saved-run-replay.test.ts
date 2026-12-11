@@ -36,6 +36,10 @@
  *   after a restart.
  * - An admin pin of a long run already saved holds every frame of the run,
  *   and a Wipe All sent while a run's save is in flight leaves no session.
+ * - A deleted run is let go from memory too, so its results and its events
+ *   answer as a run unknown. A store that cannot delete records answers a
+ *   delete 501, and a run file the server cannot check answers it 500; in
+ *   both nothing of the run goes and no path of the server is told.
  * - A local server keeps one ring of ten saved runs, whoever saved them.
  *
  * Every test goes through createMarsServer over HTTP with stub runners and
@@ -44,7 +48,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openSessionStore, type SessionStore, type TimestampedEvent } from '../../src/server/stores/session.js';
@@ -761,6 +765,98 @@ test('a run still running answers 409 to its delete; once it ends, its leader re
       runPairSimulations: held,
     },
   });
+});
+
+/** A leader record of a run on a local server, its file at `artifactPath`. */
+function localRecord(runId: string, artifactPath: string) {
+  return {
+    runId, createdAt: '2026-11-18T00:00:00.000Z', scenarioId: mars.id, scenarioVersion: '1', actorConfigHash: 'leaders:a',
+    economicsProfile: 'balanced', sourceMode: 'local_demo' as const, createdBy: 'anonymous' as const, artifactPath,
+  };
+}
+
+test('a deleted run is let go from memory: its results and its events answer as a run unknown', async () => {
+  const titles = titleStub();
+  await withVisitors(async ({ cookied }) => {
+    const a = cookied();
+    const saved = await finishRun(a);
+    assert.equal(saved.status, 'saved', JSON.stringify(saved));
+    const runKey = String((await readReplay(a)).connected.runKey);
+    assert.notEqual(runKey, 'null');
+    assert.equal((await a.get(`/results?run=${encodeURIComponent(runKey)}`)).status, 200, 'held in memory before the delete');
+    const answer = await waitFor(async () => {
+      const r = await a.get(`/api/v1/runs/by-key/${encodeURIComponent(runKey)}`, { method: 'DELETE' });
+      return r.status === 409 ? null : r;
+    }, 'the run to settle', 5000);
+    assert.equal(answer.status, 200, await answer.clone().text());
+    assert.equal((await a.get(`/results?run=${encodeURIComponent(runKey)}`)).status, 404, 'its results');
+    const ac = new AbortController();
+    try {
+      assert.equal((await a.get(`/events?run=${encodeURIComponent(runKey)}`, { signal: ac.signal })).status, 404, 'its events');
+    } finally {
+      ac.abort();
+    }
+  }, {
+    extra: {
+      ...NO_TWIN,
+      generateText: titles.generateText,
+      sessionStore: memoryStore(),
+      runHistoryStore: createSqliteRunHistoryStore({ dbPath: ':memory:', databaseOptions: { type: 'memory' } }),
+      runPairSimulations: pairWithArtifacts([]),
+    },
+  });
+});
+
+test('a store that cannot delete records answers 501 to a delete, and the run keeps its file and its record', async () => {
+  const appDir = mkdtempSync(join(tmpdir(), 'paracosm-delete-501-'));
+  try {
+    const file = join(appDir, 'runs', 'v3-no-delete.json');
+    mkdirSync(join(appDir, 'runs'), { recursive: true });
+    writeFileSync(file, '{}');
+    const history = createSqliteRunHistoryStore({ dbPath: ':memory:', databaseOptions: { type: 'memory' } });
+    await history.insertRun(localRecord('no-delete-1', file));
+    const { deleteRunsByKey: cannot, ...withoutDelete } = history;
+    void cannot;
+    await withVisitors(async ({ cookied }) => {
+      const answer = await cookied().get('/api/v1/runs/by-key/no-delete-1', { method: 'DELETE' });
+      assert.equal(answer.status, 501);
+      assert.deepEqual(await answer.json(), { error: 'delete_not_supported', runKey: 'no-delete-1' });
+      assert.ok(existsSync(file), 'the file stays');
+      assert.equal((await history.listRuns({ runKey: 'no-delete-1' })).length, 1, 'the record stays');
+    }, { appDir, extra: { ...NO_TWIN, sessionStore: memoryStore(), runHistoryStore: withoutDelete } });
+  } finally {
+    rmSync(appDir, { recursive: true, force: true });
+  }
+});
+
+test('a run file the server cannot check answers 500 to its delete, nothing goes, and no path is told', async (t) => {
+  if (process.platform === 'win32' || process.getuid?.() === 0) {
+    t.skip('a folder with no permissions is read all the same here');
+    return;
+  }
+  const appDir = mkdtempSync(join(tmpdir(), 'paracosm-delete-500-'));
+  const locked = join(appDir, 'runs', 'locked');
+  try {
+    mkdirSync(locked, { recursive: true });
+    const file = join(locked, 'v3-locked.json');
+    writeFileSync(file, '{}');
+    const history = createSqliteRunHistoryStore({ dbPath: ':memory:', databaseOptions: { type: 'memory' } });
+    await history.insertRun(localRecord('locked-1', file));
+    await withVisitors(async ({ cookied }) => {
+      chmodSync(locked, 0o000);
+      const answer = await cookied().get('/api/v1/runs/by-key/locked-1', { method: 'DELETE' });
+      chmodSync(locked, 0o755);
+      assert.equal(answer.status, 500);
+      const text = await answer.text();
+      assert.deepEqual(JSON.parse(text), { error: 'delete_failed' });
+      assert.ok(!text.includes(appDir), 'no path of the server');
+      assert.ok(existsSync(file), 'the file stays');
+      assert.equal((await history.listRuns({ runKey: 'locked-1' })).length, 1, 'the record stays');
+    }, { appDir, extra: { ...NO_TWIN, sessionStore: memoryStore(), runHistoryStore: history } });
+  } finally {
+    if (existsSync(locked)) chmodSync(locked, 0o755);
+    rmSync(appDir, { recursive: true, force: true });
+  }
 });
 
 const BRIEF = `Private board brief, do not share. ${'Detail line. '.repeat(10)}`;

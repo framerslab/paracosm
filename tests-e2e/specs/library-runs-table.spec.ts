@@ -835,6 +835,34 @@ test.describe('the date range', () => {
     await expect(list.getByRole('option').nth(1)).toBeFocused();
   });
 
+  test('feature 4: the arrow keys on the range\'s Apply and on a popover\'s Close stay in the popover and reach no run', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light');
+    await expect(rows(page)).toHaveCount(16);
+    const key = panel(page).getByRole('button', { name: /^Date range/ });
+    const popover = page.getByRole('dialog', { name: 'Date range' });
+    await key.click();
+    await popover.getByRole('radio', { name: 'Custom', exact: true }).click();
+    await popover.getByLabel('From').fill('2026-12-02');
+    await popover.getByLabel('To').fill('2026-12-08');
+    for (const target of [popover.getByRole('button', { name: 'Apply', exact: true }), popover.getByRole('button', { name: 'Close', exact: true })]) {
+      await target.focus();
+      for (const press of ['ArrowDown', 'ArrowUp', 'ArrowDown']) {
+        await page.keyboard.press(press);
+        await expect(target, press).toBeFocused();
+        await expect(popover, press).toBeVisible();
+      }
+    }
+    expect(param(page, 'range')).toBeNull();
+    await page.keyboard.press('Escape');
+    await expect(key).toBeFocused();
+    // The scenario list's Close holds them too.
+    await panel(page).getByRole('button', { name: /^All scenarios/ }).click();
+    const listClose = page.getByRole('dialog', { name: 'Scenario', exact: true }).getByRole('button', { name: 'Close', exact: true });
+    await listClose.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(listClose).toBeFocused();
+  });
+
   test('feature 4, QA 4 and 5: a range with no run says so, Show all runs returns them, and the sheet lists eight presets 48 px tall', async ({ page }) => {
     // 10 December: the fixture's newest run is on the 8th, so Today holds none.
     await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
@@ -906,6 +934,25 @@ test.describe('search and the scenario filter', () => {
   test('feature 5: Example runs whose read waits past the stall time say so, with Retry', async ({ page }) => {
     await page.route(url => url.pathname === '/sessions/examples', () => new Promise<void>(() => undefined));
     await open(page, RUNS, WIDE, 'light', '&scenario=example-runs');
+    await expect(panel(page).getByText('The example runs are taking longer than usual.')).toBeVisible({ timeout: 25_000 });
+    await expect(panel(page).getByRole('button', { name: 'Retry' }).first()).toBeVisible();
+  });
+
+  test('feature 5: Example runs chosen again, whose new read waits past the stall time, say so with Retry in place of the examples held', async ({ page }) => {
+    let reads = 0;
+    await page.route(url => url.pathname === '/sessions/examples', route => {
+      reads += 1;
+      return reads === 1 ? route.continue() : new Promise<void>(() => undefined);
+    });
+    await open(page, RUNS, WIDE, 'light', '&scenario=example-runs');
+    await expect(exampleTable(page).locator('tbody tr')).toHaveCount(1);
+    const list = page.getByRole('listbox', { name: 'Scenario' });
+    await panel(page).getByRole('button', { name: /^Example runs/ }).click();
+    await list.getByRole('option', { name: 'All scenarios' }).click();
+    await expect(rows(page)).toHaveCount(16);
+    await panel(page).getByRole('button', { name: /^All scenarios/ }).click();
+    await list.getByRole('option', { name: 'Example runs' }).click();
+    await expect.poll(() => reads).toBeGreaterThanOrEqual(2);
     await expect(panel(page).getByText('The example runs are taking longer than usual.')).toBeVisible({ timeout: 25_000 });
     await expect(panel(page).getByRole('button', { name: 'Retry' }).first()).toBeVisible();
   });
@@ -1069,6 +1116,20 @@ test.describe('the list\'s state through links, the back key and the example run
     expect(await sheet.evaluate(box => box.contains(document.activeElement))).toBe(true);
   });
 
+  test('feature 4: keys pressed in the Filters sheet stay in it: / and Cmd or Ctrl+K leave the search alone, and the arrows and j reach no run', async ({ page }) => {
+    await open(page, RUNS, PHONE, 'light');
+    await expect(rows(page).first()).toBeVisible();
+    await panel(page).getByRole('button', { name: /^Filters/ }).click();
+    const sheet = page.getByRole('dialog', { name: 'Filters' });
+    await expect(sheet.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
+    for (const press of ['/', 'Control+k', 'Meta+k', 'ArrowDown', 'ArrowUp', 'j']) {
+      await page.keyboard.press(press);
+      await expect(sheet, press).toBeVisible();
+      expect(await sheet.evaluate(box => box.contains(document.activeElement)), press).toBe(true);
+    }
+    await expect(panel(page).getByRole('searchbox', { name: /^Search runs/ })).not.toBeFocused();
+  });
+
   test('feature 5: Example runs lists the examples while the visitor\'s own list fails, with no figures, and a search narrows them', async ({ page }) => {
     await page.route(url => url.pathname === '/api/v1/runs' && url.searchParams.get('group') === 'run', route => route.fulfill({ status: 500, body: '{}' }));
     await open(page, RUNS, WIDE, 'light', '&scenario=example-runs');
@@ -1199,6 +1260,33 @@ test.describe('delete a run', () => {
     }
     await page.keyboard.press('Escape');
     await expect(question).toHaveCount(0);
+  });
+
+  test('feature 11: while the delete is asked the question holds focus, and a delete that fails gives it back to Keep it', async ({ page }) => {
+    // The server is never asked: the answer is held, then given as a failure.
+    const held: { answer?: (status: number) => Promise<void> } = {};
+    await page.route(url => url.pathname.startsWith('/api/v1/runs/by-key/'), route => {
+      held.answer = status => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ error: 'delete_failed' }) });
+    });
+    await open(page, DELETE_A, WIDE, 'light');
+    await rows(page).first().click();
+    await runPanel(page).getByRole('button', { name: 'Delete', exact: true }).click();
+    const question = page.getByRole('alertdialog', { name: 'Delete this run?' });
+    await question.getByRole('button', { name: 'Delete this run' }).click();
+    await expect(question.getByRole('button', { name: 'Deleting\u2026' })).toBeDisabled();
+    await expect(question).toBeFocused();
+    for (const press of ['Tab', 'Shift+Tab', 'ArrowDown', '/', 'Escape']) {
+      await page.keyboard.press(press);
+      await expect(question, press).toBeVisible();
+      expect(await question.evaluate(box => box.contains(document.activeElement)), press).toBe(true);
+    }
+    await expect.poll(() => typeof held.answer).toBe('function');
+    await held.answer!(500);
+    await expect(question.getByText('The run was not deleted. Try again.')).toBeVisible();
+    await expect(question.getByRole('button', { name: 'Keep it' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(question).toHaveCount(0);
+    await expect(runPanel(page).getByRole('button', { name: 'Delete', exact: true })).toBeFocused();
   });
 
   test('feature 11: at 390 px a delete returns to the list, with focus on the next row', async ({ page }) => {
