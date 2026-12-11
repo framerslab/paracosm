@@ -17,7 +17,7 @@
  *
  * Pictures go to test-pictures/chat-large-run/.
  */
-import { test, expect, type Browser, type Page, type Request } from '@playwright/test';
+import { test, expect, type Browser, type Locator, type Page, type Request } from '@playwright/test';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The saved runs are served from the test against a local server.');
 
@@ -205,6 +205,16 @@ const pickerOf = (page: Page) => chatOf(page).locator('[data-colony-picker]');
 const pageScrolls = (page: Page) => page.evaluate(() => {
   const root = document.scrollingElement ?? document.documentElement;
   return root.scrollHeight > window.innerHeight + 1;
+});
+/**
+ * Whether a row of a list stands whole in view: inside its list's own
+ * scroller and inside the window. A row drawn among the rows above or
+ * below the view is not in view, though it is visible to Playwright.
+ */
+const standsInView = (row: Locator) => row.evaluate(node => {
+  const box = node.getBoundingClientRect();
+  const view = node.closest('[role="listbox"]')!.parentElement!.getBoundingClientRect();
+  return box.top >= view.top - 1 && box.bottom <= view.bottom + 1 && box.top >= -1 && box.bottom <= window.innerHeight + 1;
 });
 
 test.describe('Chat at the largest runs @chat', () => {
@@ -478,6 +488,7 @@ test.describe('Chat at the largest runs @chat', () => {
             await expect(lives.getByRole('tab', { name: 'Living 1,640', exact: true })).toHaveAttribute('aria-selected', 'true');
             const row = rosters.locator(`[role="option"][data-person="${found.agentId}"]`);
             await expect(row).toBeVisible();
+            await expect.poll(() => standsInView(row)).toBe(true);
             await expect(row).toHaveAttribute('aria-selected', 'true');
             await expect(people).toHaveCount(40);
             const department = found.department.charAt(0).toUpperCase() + found.department.slice(1);
@@ -491,8 +502,10 @@ test.describe('Chat at the largest runs @chat', () => {
             await expect(people.first()).toHaveAttribute('data-person', lost.agentId);
             await find.fill('');
             await expect(lives.getByRole('tab', { name: 'Living 1,640', exact: true })).toHaveAttribute('aria-selected', 'true');
+            // Their department's scroller opens anew as the list folds again, and opens on them.
             const row = rosters.locator(`[role="option"][data-person="${found.agentId}"]`);
             await expect(row).toBeVisible();
+            await expect.poll(() => standsInView(row)).toBe(true);
             await expect(row).toHaveAttribute('aria-selected', 'true');
           });
 
@@ -523,7 +536,8 @@ test.describe('Chat at the largest runs @chat', () => {
             await expect(words).toBeVisible();
             const [rowBox, box] = await Promise.all([row.boundingBox(), words.boundingBox()]);
             expect(box!.x + box!.width).toBeLessThanOrEqual(rowBox!.x + rowBox!.width + 0.5);
-            expect(await words.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+            // Whole: no wider than its box (a pixel for the rounding of a fractional width).
+            expect(await words.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
             // The archetype is what gives way.
             expect(await row.getByText(LONG_ARCHETYPE, { exact: true }).evaluate(node => node.scrollWidth > node.clientWidth)).toBe(true);
           }
@@ -533,6 +547,38 @@ test.describe('Chat at the largest runs @chat', () => {
       });
     }
   }
+
+  test("at 320 px with WCAG text spacing, a count too wide for its row is cut with an ellipsis inside the row", async ({ browser }) => {
+    const { context, page } = await open(browser, { width: 320, height: 700 }, 'dark', RUN_LONG, runLong());
+    try {
+      const chat = chatOf(page);
+      const key = chat.getByRole('button', { name: "Aria Chen's colony, 1 of 3", exact: true });
+      await expect(key).toBeVisible({ timeout: 30_000 });
+      // The letter and word spacing a reader may set (WCAG 2.2, 1.4.12) makes the words wider than the row allows.
+      await page.addStyleTag({ content: '* { letter-spacing: 0.12em !important; word-spacing: 0.16em !important; }' });
+      await key.click();
+      const rows = pickerOf(page).getByRole('option');
+      await expect(rows).toHaveCount(3);
+      await page.screenshot({ path: `${PICTURES}/count-spaced-320-dark.png`, animations: 'disabled' });
+      const row = rows.nth(2);
+      const words = row.getByText('Nobody until turn 1 ends', { exact: true });
+      const fit = await words.evaluate(node => {
+        const box = node.getBoundingClientRect();
+        const line = node.parentElement!.getBoundingClientRect();
+        return { cut: node.scrollWidth > node.clientWidth, overflow: getComputedStyle(node).textOverflow, right: box.right, lineRight: line.right };
+      });
+      // The archetype has given all its room: the count is still too wide, so it is cut, and the cut is shown.
+      expect(fit.cut).toBe(true);
+      expect(fit.overflow).toBe('ellipsis');
+      expect(fit.right).toBeLessThanOrEqual(fit.lineRight + 0.5);
+      const rowBox = (await row.boundingBox())!;
+      expect(fit.right).toBeLessThanOrEqual(rowBox.x + rowBox.width + 0.5);
+      // The row still names it whole.
+      await expect(row).toHaveAccessibleName(`Mara Okonkwo, 3 of 3, ${LONG_ARCHETYPE}, nobody until turn 1 ends`);
+    } finally {
+      await context.close();
+    }
+  });
 
   test('scrolling an open department draws its rows again, and not the rest of the chat, 1440 px', async ({ browser }) => {
     const { context, page } = await open(browser, SIZES[0], 'dark', RUN_300, run300(), { countRenders: true });
