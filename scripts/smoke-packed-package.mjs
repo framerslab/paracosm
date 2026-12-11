@@ -64,6 +64,8 @@ const REQUIRED_FILES = [
   'assets/landing-replay.js',
   'assets/landing-sections.js',
   'assets/digital-twin-page.js',
+  // The recorded worked example the digital twin page draws as its figure of two arms.
+  'assets/digital-twin-recording.json',
   'assets/site-header.js',
   'assets/site-header.css',
   'dist/dashboard/dist/landing-replay.json',
@@ -105,6 +107,8 @@ const PAGES = [
   ['/brand/landing-sections.js', 'application/javascript', 'lp-example-list'],
   // The digital twin API page, its run key, and the script that adds its Copy keys and counts its presses.
   ['/digital-twin', 'text/html', 'data-lp-demo="twin_page"'],
+  // An installed copy draws the recorded run, never the figure's empty state.
+  ['/digital-twin', 'text/html', '<figure class="sp-figure" aria-label='],
   ['/brand/digital-twin-page.js', 'application/javascript', 'twin'],
   ['/landing-replay.json', 'application/json', '"leaders"'],
   // Chat's example run: the record the page reads when it opens with no run.
