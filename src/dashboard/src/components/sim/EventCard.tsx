@@ -8,6 +8,7 @@ import { Badge } from '../shared/Badge';
 import { Tooltip } from '../shared/Tooltip';
 import { CitationPills } from '../shared/CitationPills';
 import { useForgeView } from '../forge/ForgeViewProvider';
+import { TalkWithLink } from '../chat/TalkWithLink';
 import styles from './EventCard.module.scss';
 
 // `import * as React` keeps the SSR test runner happy. The dashboard's
@@ -604,7 +605,14 @@ export function EventCard({ event, actorIndex, actorSlot, neutral = false }: Eve
                   </div>
                 }>
                   <div className={[styles.reactionRow, i < Math.min(reactions.length, 4) - 1 ? styles.notLast : ''].filter(Boolean).join(' ')}>
-                    <span className={styles.reactionRowName} style={sideStyle}>{r.name}</span>
+                    <TalkWithLink
+                      agentId={typeof r.agentId === 'string' ? r.agentId : undefined}
+                      name={String(r.name ?? '')}
+                      colony={slot}
+                      from="watch"
+                      className={styles.reactionRowName}
+                      style={sideStyle}
+                    />
                     <AiWritten authored={Boolean(r.quote)} className={styles.reactionRowQuote}>
                       &ldquo;{String(r.quote || '')}&rdquo;
                     </AiWritten>

@@ -304,6 +304,47 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # A person's name as a link to Chat: in Reports beside their words, on
+      # Watch's event cards and on Visualization's person card, each opening
+      # Chat with that person chosen in that colony, by id.
+      - name: Chat links end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/chat-links.spec.ts --project=chromium-desktop
+
+      - name: Upload the Chat links pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chat-links-pictures
+          path: test-pictures/chat-links/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # Chat's named events: the tab showing, a person chosen, a message
+      # sent, an answer ending and a turn opened on Watch, each with fixed
+      # values and no name, id or typed word; none from a visitor who
+      # refused the count.
+      - name: Chat events end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/chat-events.spec.ts --project=chromium-desktop
+
+      # The same question again: Ask the same… under an answer, the other
+      # leader's answer or someone else's beside the first where the messages
+      # are 720 px wide, one at a time below that, the head's switch on a
+      # phone, a half that fails, and what asking again uses.
+      - name: Chat ask the same end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/chat-ask-same.spec.ts --project=chromium-desktop
+
+      - name: Upload the Chat ask the same pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chat-ask-same-pictures
+          path: test-pictures/chat-ask-same/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Load link end-to-end test
         run: npx playwright test tests-e2e/specs/load-link.spec.ts --project=chromium-desktop
 

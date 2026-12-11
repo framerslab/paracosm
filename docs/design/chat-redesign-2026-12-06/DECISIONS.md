@@ -359,3 +359,35 @@ Step 10 (keep, clear and take away):
 - **What a request brings back belongs to the conversation that asked.** Clear gives the conversation a new id, and an answer, a stopped part or a failure of the old one is dropped. On the server, a request still building the conversation's agent when the clear arrives closes it (409 `conversation_cleared`); the clear reaches the visitor's own run alone, and on the hosted demo a request from another site is refused.
 - **A full conversation takes no question from anywhere**: the field, a starting row, a question built from the person's turns or one that waited for a connection. Tab stays among the keys of the sheet More opens.
 
+Step 9, second part (a person's name as a link):
+
+- **A name is a link where the run records the person's id beside it**: beside a person's own words on Watch's event cards and in Reports, and on Visualization's person card. A name the run prints without an id (a promoted department head in a line of text) stays plain words, since a link by name could open the wrong one of two people who share it.
+- **The link's address is Chat's own** (`tab=chat`, `colony`, `agent`), so a press with a modifier key opens the same person in a new tab. In the page it changes the tab in place and Chat reads the address as it opens.
+- **Visualization's card says "Talk with Erik" and passes the person's id and the colony its grid draws.** The link by name (`#chat=Name`) stays for a card that knows no id.
+- **On a phone a linked name's press area is 44 px tall around its line**, drawn by the link itself, so the rows keep their height.
+- **A link pressed for the person already chosen opens their conversation again**: the address is the same and the press is new, so on a phone it leaves the list for the conversation. A link that finds nobody is spent, and a later choice is not counted as its own.
+- **A name's own words stand above every link's press area.** On a phone the areas of two names in rows closer than 44 px meet; a press on a name is always that name's.
+- **Visualization's two grids name the colony they draw**: with a pair picked out of more colonies, the picked leader's own place among the run's.
+- **A link names the person and the colony, and the run only as the address can**: `example`, `live`, or the saved run's own `replay` value. A live run has no name another browser could use, and its key is not put in an address: the route answers a run's key to its own visitor alone.
+
+Step 9, third part (the five named events):
+
+- **`chat_open` says `address` only for a page loaded on Chat.** A panel is mounted with the page and again for each run it shows; the first to show while it mounts was opened by the address, a name pressed on another tab says `link`, and anything else is a change of tab.
+- **The back and forward keys send no `chat_person_choose`.** They return to a person already chosen; the list's `link` is for an address opened or a name pressed.
+- **`chat_answer` says `failed` for every answer that did not arrive and is no limit, no stop and no busy server**: a run the server let go, a saved run that is gone, a closed host key, and a request that failed.
+- **`chat_source_follow` is sent as the link is pressed**, wherever it leads: Watch inside the page for a run on screen, a new address for the example run.
+- **The Privacy page names the Chat events** in its own paragraph, with what they carry and that a recording is never sent their names, and the guide's table of events (`docs/HTTP_API.md`, `POST /api/event`) lists the five with their fixed values.
+- **An answer whose end never arrived is counted as failed**, though its words stand on the screen; a question that waited for a connection keeps how it was asked unless it was edited meanwhile; a message is the first by the conversation itself, not by what of it still fits the route; and a turn's link opened with the middle key is counted as a press is.
+
+Step 11 (the same question again):
+
+- **Side by side is decided by the width of the messages, not of the conversation.** The list asks for two answers side by side where the conversation is 720 px wide; beside a 260 px line of turns that would leave each half 230 px. The two stand side by side where the messages themselves are 720 px wide or more (from about 1,440 px), and one at a time below that, under a switch, each with the first line of the other.
+- **The second answer is a message of its own conversation.** Asking the same under Dietrich Voss puts the question and its answer into the conversation with that person in that colony, as the server holds it, and the first answer points to it; the other colony's tab shows it, and Back to one answer removes only the pairing.
+- **The second answer's turns stand under it at every width.** The line of turns beside the messages is the chosen person's in the colony on screen; the turns the other answer drew on are another life's, or another person's, and are not lit on it.
+- **From 3 colonies the menu lists each other leader the person lives under**, in a list that scrolls, until the picker with its search is built with the large run.
+- **The menu stands under the row of keys, in the page's flow**, at the row's width, so it is never cut by the messages' own scroller on a phone.
+- **A person who lives in one colony alone is said to be born there in the line on what they lived through**: "Born in Aria Chen's colony at turn 2. Lived through 5 turns, ...".
+- **The second answer is the answer to the asking that made the pairing.** The pairing names the place its question took in the other conversation, so an earlier or a later answer to the same words never stands in for it. A pairing whose second answer that conversation no longer holds (it was cleared, or left storage) is over, and the first answer stands alone.
+- **The second half says what the other conversation says**: the answer being written, with its words and a Stop of its own; a stopped answer as the part that arrived; a refusal in its own sentence, with Try again where asking again can work.
+- **A question asked again never sends another conversation's draft.** With no connection it waits as itself; words already in that conversation's field stay there, unsent. Where that conversation is still answering, or is full, the row says so and nothing is asked.
+

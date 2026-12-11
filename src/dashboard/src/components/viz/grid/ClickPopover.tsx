@@ -3,6 +3,7 @@ import type { CellSnapshot, TurnSnapshot } from '../viz-types.js';
 import { HexacoRadar } from '../HexacoRadar.js';
 import { pressReachesControl } from '../../../hooks/useFocusTrap.js';
 import { useMediaQuery, PHONE_QUERY } from './useMediaQuery.js';
+import { firstName } from '../../chat/chatRun.js';
 import styles from './ClickPopover.module.scss';
 
 interface HexacoShape { O: number; C: number; E: number; A: number; Em: number; HH: number }
@@ -26,7 +27,8 @@ interface ClickPopoverProps {
   hexacoById?: Map<string, HexacoShape>;
   snapshots?: TurnSnapshot[];
   onClose: (restoreOpener?: boolean) => void;
-  onOpenChat?: (name: string) => void;
+  /** Opens Chat with the person: their name, and their id where the run records one. */
+  onOpenChat?: (name: string, agentId?: string) => void;
 }
 
 const HEXACO_LABELS: Record<keyof HexacoShape, string> = {
@@ -260,10 +262,10 @@ export function ClickPopover(props: ClickPopoverProps) {
           <div className={styles.sectionLast}>
             <button
               type="button"
-              onClick={() => onOpenChat(cell.name)}
+              onClick={() => onOpenChat(cell.name, cell.agentId || undefined)}
               className={styles.chatBtn}
             >
-              Open chat with {cell.name.split(' ')[0]}
+              Talk with {firstName(cell.name)}
             </button>
           </div>
         )}
