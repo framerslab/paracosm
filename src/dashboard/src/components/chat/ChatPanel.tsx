@@ -686,6 +686,13 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
         choose(person, 'field', { write: false, from: fromHistory ? null : takeLinkOrigin() ?? 'link' });
         return;
       }
+      // Not there yet while the run's people may still arrive: until its
+      // first snapshot a live run lists only those who have spoken. The
+      // address waits, unread, and is read again as people arrive.
+      if (peopleMayArrive) {
+        placeInAddress.current = null;
+        return;
+      }
       if (!fromHistory) takeLinkOrigin();
       setSelectedId(null);
       setPhoneView('people');
@@ -910,7 +917,10 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
         // answer carries the hour's figures only where it ran on the host's
         // key, and a refusal says so. Its people wait with everyone's once
         // the hour is spent, from the answer that spent it.
-        if (sentTo === LIVE_RUN && (response.ok || data.code === 'limit_demo' || data.code === 'limit_visitor')) setLiveCounted(figures.resetAt);
+        // An answer of an hour before that arrives late never takes the mark back to that hour.
+        if (sentTo === LIVE_RUN && (response.ok || data.code === 'limit_demo' || data.code === 'limit_visitor')) {
+          setLiveCounted(current => (current !== null && current > figures.resetAt ? current : figures.resetAt));
+        }
       }
       if (response.ok && typeof data.reply === 'string' && data.reply) {
         const reply = data.reply;

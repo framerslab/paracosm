@@ -56,9 +56,14 @@ export function AskSame({ leaders, onUnder, onSomeoneElse, inactive, note }: Ask
   }, [open]);
 
   // Nothing can be asked now (the hour's last free message went from the
-  // field while the menu stood open): the menu closes.
+  // field while the menu stood open): the menu closes. Focus on one of its
+  // rows would fall to the page with it, and the key is off: it goes to the
+  // conversation the key stands in. Focus elsewhere stays where it is.
   useEffect(() => {
-    if (inactive !== '') setOpen(false);
+    if (inactive === '') return;
+    const inside = menu.current?.contains(document.activeElement) ?? false;
+    setOpen(false);
+    if (inside) key.current?.closest<HTMLElement>('[role="log"]')?.focus();
   }, [inactive]);
 
   const close = () => {
