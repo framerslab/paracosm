@@ -347,11 +347,12 @@ test('the page\'s head carries its title, description, canonical link, Open Grap
   expect(head).toContain(`<meta property="og:title" content="${TITLE}">`);
   expect(head).toContain(`<meta property="og:description" content="${DESCRIPTION}">`);
   expect(head).toContain(`<meta property="og:url" content="${address}">`);
-  expect(head).toMatch(/<meta property="og:image" content="https:\/\/paracosm\.agentos\.sh\/brand\/social\/[^"]+\.png">/);
+  // The page's picture is its clip's poster, served by this server.
+  expect(head).toContain('<meta property="og:image" content="https://paracosm.agentos.sh/demo/digital-twin-first-week-poster.jpg">');
   const image = head.match(/<meta property="og:image" content="https:\/\/paracosm\.agentos\.sh(\/[^"]+)">/)![1];
   const card = await request.get(BASE + image);
-  expect(card.status(), 'the share card the page names is served').toBe(200);
-  expect(card.headers()['content-type']).toMatch(/^image\/png/);
+  expect(card.status(), 'the poster the page names is served').toBe(200);
+  expect(card.headers()['content-type']).toMatch(/^image\/jpeg/);
   const blocks = [...head.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(m => JSON.parse(m[1]) as Record<string, unknown>);
   expect(blocks).toHaveLength(1);
   expect(blocks[0]['@type']).toBe('TechArticle');
@@ -539,6 +540,188 @@ test('the keyboard goes from the heading to the run key, API request, the instal
     }
     expect(order.map(o => o.name)).toEqual(["Run a digital twin, on this server's keys", 'API request', 'Install command', 'Copy the install command']);
     for (const stop of order) expect(stop.ring, `${stop.name} shows its ring`).toBe(true);
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+// Feature 3: the clip of the worked example under the keys.
+const clip = (page: Page) => page.locator('main figure.sp-clip');
+const clipVideo = (page: Page) => clip(page).locator('video');
+const playKey = (page: Page) => clip(page).locator('.sp-clip-play');
+/** The clip's state as the browser holds it. */
+const clipState = (page: Page) => clipVideo(page).evaluate((video: HTMLVideoElement) => ({
+  paused: video.paused,
+  time: video.currentTime,
+  controls: video.controls,
+  preload: video.preload,
+  buffered: video.buffered.length ? video.buffered.end(video.buffered.length - 1) : 0,
+  duration: video.duration,
+}));
+
+test('feature 3, QA 1 and 2: the clip shows its poster, nothing plays, and nothing of the clip is fetched before a press', async ({ browser }) => {
+  for (const [look, viewport] of [['light', { width: 1440, height: 900 }], ['dark', { width: 390, height: 844 }]] as const) {
+    const { page, errors, close } = await open(browser, look, { viewport });
+    try {
+      // The network log before any press: the poster loads, the clip's files do not.
+      const fetched: string[] = [];
+      page.on('request', (request) => { if (/\/demo\/digital-twin-first-week\.(?:mp4|webm)$/.test(new URL(request.url()).pathname)) fetched.push(request.url()); });
+      await page.goto(PATH);
+      await ready(page);
+      await expect(clipVideo(page)).toBeVisible();
+      await expect(clipVideo(page)).toHaveAttribute('poster', '/demo/digital-twin-first-week-poster.jpg');
+      await expect(clipVideo(page)).toHaveAccessibleName("A twin run in the demo's Digital twin tab");
+      await expect(clip(page).locator('figcaption')).toHaveText("A twin run in the demo's Digital twin tab: the subject and the change go in, the turns arrive, the result opens.");
+      await page.waitForTimeout(1500);
+      const state = await clipState(page);
+      expect(state.paused, 'nothing plays before a press').toBe(true);
+      expect(state.time).toBe(0);
+      expect(state.controls, 'no control is drawn over the poster').toBe(false);
+      // At about half a megabyte, a metadata preload reads the whole clip, so the page preloads none of it.
+      expect(state.preload).toBe('none');
+      expect(state.buffered, 'nothing of the clip is buffered before a press').toBe(0);
+      expect(fetched, 'no request for the clip before a press').toEqual([]);
+      if (viewport.width === 390) {
+        // The first 120 px of the clip are inside the first 844 px of a phone.
+        const box = await clipVideo(page).boundingBox();
+        expect(box && box.y + 120 <= 844, `the clip starts at ${box?.y}`).toBe(true);
+      }
+      expect(errors).toEqual([]);
+    } finally {
+      await close();
+    }
+  }
+});
+
+test('feature 3, QA 3: Play the clip plays it from the keyboard and reads Pause the clip, and a second press pauses it', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'dark', { viewport: { width: 1440, height: 900 } });
+  try {
+    await page.goto(PATH);
+    await ready(page);
+    const key = playKey(page);
+    await expect(key).toBeVisible();
+    await expect(key).toHaveText('Play the clip');
+    await expect(key).toHaveAttribute('aria-pressed', 'false');
+    await key.focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await clipState(page)).paused, { message: 'the clip plays' }).toBe(false);
+    await expect(key).toHaveText('Pause the clip');
+    await expect(key).toHaveAttribute('aria-pressed', 'true');
+    expect((await clipState(page)).controls, 'the player\'s own controls show once it plays').toBe(true);
+    await expect.poll(async () => (await clipState(page)).time).toBeGreaterThan(0);
+    await page.keyboard.press('Space');
+    await expect.poll(async () => (await clipState(page)).paused, { message: 'the clip pauses' }).toBe(true);
+    await expect(key).toHaveText('Play the clip');
+    await expect(key).toHaveAttribute('aria-pressed', 'false');
+    await expect(clip(page).locator('.sp-clip-error')).toBeHidden();
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+test('feature 3, QA 4 and 5: under reduced motion the poster stands until a press, and a clip that does not load says so under it', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'light', { viewport: { width: 1440, height: 900 } });
+  try {
+    await page.route(/\/demo\/digital-twin-first-week\.(webm|mp4)$/, (route) => route.abort());
+    await page.goto(PATH);
+    await ready(page);
+    expect((await clipState(page)).paused).toBe(true);
+    await playKey(page).click();
+    await expect(clip(page).locator('.sp-clip-error')).toHaveText("The clip did not load. The picture shows the same run's result.");
+    await expect(clip(page).locator('.sp-clip-error')).toBeVisible();
+    await expect(clipVideo(page)).toHaveAttribute('poster', '/demo/digital-twin-first-week-poster.jpg');
+    await expect(playKey(page)).toHaveText('Play the clip');
+    // The error stands under the poster, not over it.
+    const frame = await clip(page).locator('.sp-clip-frame').boundingBox();
+    const said = await clip(page).locator('.sp-clip-error').boundingBox();
+    expect(frame && said && said.y >= frame.y + frame.height).toBe(true);
+    // A second press tries the clip again and says so again.
+    await playKey(page).click();
+    await expect(clip(page).locator('.sp-clip-error')).toBeVisible();
+    await expect(playKey(page)).toHaveText('Play the clip');
+    await expect(playKey(page)).toHaveAttribute('aria-pressed', 'false');
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+test('feature 3, QA 6: What the clip shows opens the clip\'s caption lines as a list, in place', async ({ browser, request }) => {
+  const { page, errors, close } = await open(browser, 'light', { viewport: { width: 390, height: 844 } });
+  try {
+    await page.goto(PATH);
+    await ready(page);
+    const vtt = await (await request.get(BASE + '/demo/digital-twin-first-week.vtt')).text();
+    const cues = vtt.replace(/\r/g, '').split(/\n{2,}/).flatMap((block) => {
+      const rows = block.split('\n').map((row) => row.trim()).filter(Boolean);
+      const at = rows.findIndex((row) => row.includes('-->'));
+      return at === -1 ? [] : [rows.slice(at + 1).join(' ')];
+    });
+    expect(cues.length).toBe(3);
+    const fold = clip(page).locator('details.sp-clip-lines');
+    const title = fold.locator('summary');
+    await expect(title).toHaveText('What the clip shows');
+    expect((await title.boundingBox())?.height ?? 0, 'the fold\'s title row is 48 px tall').toBeGreaterThanOrEqual(48);
+    await title.click();
+    await expect(fold).toHaveAttribute('open', '');
+    await expect(fold.locator('li')).toHaveText(cues);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+for (const look of LOOKS) {
+  test(`feature 3, QA 8: nothing is drawn over the poster, and Play the clip and What the clip shows share one row at 320, 390 and 1440 px, ${look}`, async ({ browser }) => {
+    for (const width of [320, 390, 1440]) {
+      const { page, errors, close } = await open(browser, look, { viewport: { width, height: 900 } });
+      try {
+        await page.goto(PATH);
+        await ready(page);
+        const frame = await clip(page).locator('.sp-clip-frame').boundingBox();
+        expect(frame, `${width} px: the clip's frame`).not.toBeNull();
+        // At 16 to 9, the column's width.
+        expect(Math.abs(frame!.width / frame!.height - 16 / 9), `${width} px: 16 to 9`).toBeLessThan(0.02);
+        const onTop = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName ?? null, { x: frame!.x + frame!.width / 2, y: frame!.y + frame!.height / 2 });
+        expect(onTop, `${width} px: the poster is what the middle of the frame shows`).toBe('VIDEO');
+        const key = await playKey(page).boundingBox();
+        const title = await clip(page).locator('summary').boundingBox();
+        expect(key && title, `${width} px: both are shown`).toBeTruthy();
+        expect(key!.y, `${width} px: the row is under the poster`).toBeGreaterThanOrEqual(frame!.y + frame!.height);
+        expect(Math.abs((key!.y + key!.height / 2) - (title!.y + title!.height / 2)), `${width} px: one row`).toBeLessThan(6);
+        expect(key!.height, `${width} px: Play the clip is 44 px tall`).toBeGreaterThanOrEqual(44);
+        expect(key!.width, `${width} px: Play the clip is 120 px wide or more`).toBeGreaterThanOrEqual(120);
+        expect(title!.x, `${width} px: the fold's title beside the key`).toBeGreaterThan(key!.x + key!.width);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${width} px: no sideways scroll`).toBeLessThanOrEqual(1);
+        expect(errors).toEqual([]);
+      } finally {
+        await close();
+      }
+    }
+  });
+}
+
+test('feature 3, QA 8 at 200 per cent text: Play the clip and Pause the clip wrap inside the key, no word cut, at 320 px', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'dark', { viewport: { width: 320, height: 900 } });
+  try {
+    await page.goto(PATH);
+    await ready(page);
+    await scaleText(page, 2);
+    const key = playKey(page);
+    for (const label of ['Play the clip', 'Pause the clip']) {
+      // The page's script writes these two labels; each is set here as it sets them.
+      await key.evaluate((el, words) => { el.textContent = words; }, label);
+      const fit = await key.evaluate((el) => ({ over: el.scrollWidth - el.clientWidth, wraps: getComputedStyle(el).whiteSpace }));
+      expect(fit.wraps, `${label}: the label may wrap`).not.toBe('nowrap');
+      expect(fit.over, `${label}: no word runs past the key`).toBeLessThanOrEqual(1);
+      const faults = await spacingFaults(key);
+      expect(faults.cut, `${label}: no word cut at 200 per cent text`).toEqual([]);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'no sideways scroll').toBeLessThanOrEqual(1);
     expect(errors).toEqual([]);
   } finally {
     await close();

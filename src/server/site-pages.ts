@@ -22,6 +22,7 @@ import { siteHeaderHtml, siteLookScript, siteSkipHtml } from '../../assets/site-
 import { LEGAL_UPDATED, privacyMain, termsMain } from './legal-pages.js';
 import { TWIN_REQUEST, TWIN_RESPONSE, TWIN_RUN_TURNS, TWIN_TAB_HREF, TWIN_TYPESCRIPT, highlightCode } from './digital-twin-example.js';
 import type { TwinRecording } from './digital-twin-recording.js';
+import type { TwinClip } from './digital-twin-clip.js';
 import { siteFootHtml } from './site-footer-links.js';
 
 /** The site's address, which every canonical link names. */
@@ -46,7 +47,7 @@ export const SITE_PAGE_PATHS: Readonly<Record<SitePage, string>> = Object.freeze
  * (tests/cli/server-app-digital-twin-page.test.ts holds the two together).
  * Moved in the same change as the page's words.
  */
-export const DIGITAL_TWIN_UPDATED = '2026-12-08';
+export const DIGITAL_TWIN_UPDATED = '2026-12-11';
 
 /** The site page an address names, or null. */
 export function sitePageAt(pathname: string): SitePage | null {
@@ -71,6 +72,8 @@ export interface SitePageContext {
   twinTurns: number;
   /** The recording of the worked example the digital twin API page draws, or null when the build holds none. */
   twinRecording: TwinRecording | null;
+  /** The clip of the worked example the digital twin API page shows under its keys; absent or null when the build holds none. */
+  twinClip?: TwinClip | null;
 }
 
 const REPO = 'https://github.com/framerslab/paracosm';
@@ -191,6 +194,56 @@ export const DIGITAL_TWIN_WORDS = Object.freeze({
   lead: 'Paracosm is an open-source digital twin API. Describe one person, team or market and the change you are weighing. AI agents play it forward turn by turn, once with the change and once without it, from the same seed.',
   kind: 'A twin here is a person, a team or a market, and it models decisions. The machine kind of digital twin, fed by sensors, is a different tool.',
 });
+
+/** The words of the page's clip (feature 3). */
+export const TWIN_CLIP_WORDS = Object.freeze({
+  name: "A twin run in the demo's Digital twin tab",
+  caption: "A twin run in the demo's Digital twin tab: the subject and the change go in, the turns arrive, the result opens.",
+  play: 'Play the clip',
+  pause: 'Pause the clip',
+  fold: 'What the clip shows',
+  error: "The clip did not load. The picture shows the same run's result.",
+});
+
+/**
+ * The clip of the worked example under the keys (feature 3, direction d1):
+ * the column's width at 16 to 9, its poster shown with nothing drawn over it
+ * until Play the clip is pressed, its caption, then Play the clip and What
+ * the clip shows on one row. Only the clip's metadata is fetched before a
+ * press. The player's own controls show once it plays, and the burned-in
+ * captions are also a track. A build with the poster alone shows it as a
+ * plain picture with its caption. The page's script shows Play the clip, so
+ * with scripts off the poster and the fold stand. An error says so under
+ * the poster.
+ */
+function twinClipFigure(clip: TwinClip | null): string {
+  if (!clip) return '';
+  const caption = `<figcaption class="sp-clip-caption" data-text="other">${esc(TWIN_CLIP_WORDS.caption)}</figcaption>`;
+  if (!clip.video) {
+    return `
+    <figure class="sp-clip">
+      <div class="sp-clip-frame"><img class="sp-clip-poster" src="${esc(clip.poster)}" width="1280" height="720" alt="${esc(TWIN_CLIP_WORDS.caption)}"></div>
+      ${caption}
+    </figure>`;
+  }
+  const lines = clip.lines.map((line) => `<li>${esc(line)}</li>`).join('');
+  return `
+    <figure class="sp-clip">
+      <div class="sp-clip-frame">
+        <video class="sp-clip-video" preload="none" muted playsinline poster="${esc(clip.poster)}" width="1280" height="720" aria-label="${esc(TWIN_CLIP_WORDS.name)}">
+          ${clip.video.webm ? `<source src="${esc(clip.video.webm)}" type="video/webm">` : ''}
+          ${clip.video.src ? `<source src="${esc(clip.video.src)}" type="video/mp4">` : ''}
+          <track kind="captions" src="${esc(clip.video.captions)}" srclang="en" label="English">
+        </video>
+      </div>
+      ${caption}
+      <p class="sp-clip-error" data-text="other" role="status" hidden>${esc(TWIN_CLIP_WORDS.error)}</p>
+      <div class="sp-clip-row">
+        <button type="button" class="lp-star sp-clip-play" aria-pressed="false" hidden>${esc(TWIN_CLIP_WORDS.play)}</button>
+        <details class="sp-clip-lines"><summary data-text="other">${esc(TWIN_CLIP_WORDS.fold)}</summary><ol class="sp-clip-list" data-text="other">${lines}</ol></details>
+      </div>
+    </figure>`;
+}
 
 const WORDS: Readonly<Record<SitePage, PageWords>> = Object.freeze({
   about: {
@@ -461,7 +514,7 @@ function digitalTwinMain(ctx: SitePageContext): string {
         </div>
         <p class="lp-copy-status" role="status"></p>
       </div>
-    </div>
+    </div>${twinClipFigure(ctx.twinClip ?? null)}
   </div>
 </section>
 <section class="lp-sec sp-call" aria-labelledby="the-call">
@@ -508,12 +561,14 @@ export function sitePageHtml(page: SitePage, ctx: SitePageContext): string {
   const url = `${SITE_ORIGIN}${SITE_PAGE_PATHS[page]}`;
   const title = esc(words.title);
   const description = esc(words.description);
+  // The digital twin API page's picture is its clip's poster, where the build holds one.
+  const image = page === 'digital-twin' && ctx.twinClip ? `${SITE_ORIGIN}${ctx.twinClip.poster}` : SOCIAL_IMAGE;
   const schema = JSON.stringify({
     '@context': 'https://schema.org',
     '@type': words.schemaType,
     name: words.title,
     // An article names its heading, its day and its picture, which a result may show.
-    ...(page === 'digital-twin' && { headline: words.h1, inLanguage: 'en', image: SOCIAL_IMAGE }),
+    ...(page === 'digital-twin' && { headline: words.h1, inLanguage: 'en', image }),
     description: words.description,
     url,
     isPartOf: { '@id': `${SITE_ORIGIN}/#website` },
@@ -544,11 +599,11 @@ export function sitePageHtml(page: SitePage, ctx: SitePageContext): string {
 <meta property="og:type" content="website">
 <meta property="og:url" content="${url}">
 <meta property="og:site_name" content="Paracosm by AgentOS">
-<meta property="og:image" content="${SOCIAL_IMAGE}">
+<meta property="og:image" content="${image}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${title}">
 <meta name="twitter:description" content="${description}">
-<meta name="twitter:image" content="${SOCIAL_IMAGE}">
+<meta name="twitter:image" content="${image}">
 <meta name="theme-color" content="#0a0806">
 ${siteLookScript(page)}
 <link rel="icon" href="/favicon.png" sizes="32x32">

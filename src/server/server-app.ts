@@ -122,6 +122,7 @@ import { handlePublicDemoRoute } from './routes/public-demo.js';
 import { siteHeaderHtml, siteLookScript, siteSkipHtml } from '../../assets/site-header.js';
 import { TWIN_RUN_TURNS } from './digital-twin-example.js';
 import { buildTwinRecording } from './digital-twin-recording.js';
+import { readTwinClip, TWIN_CLIP_FILES } from './digital-twin-clip.js';
 import { SITE_PAGE_PATHS, missingPageHtml, scenarioPickPageHtml, siteFooterHtml, sitePageAt, sitePageHtml } from './site-pages.js';
 import { BLOG_ORIGIN, BLOG_PATH, HOSTED_BLOG, blogFeedXml, blogIndexHtml, blogPostHtml, blogRequestAt, pageCount, pageHref, servedPosts } from './blog/blog.js';
 import { handlePlatformApiRoute } from './routes/platform-api.js';
@@ -6139,7 +6140,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       }
       // An npm installation keeps the poster and tracks locally and plays the hosted cut.
       if (serverMode !== 'hosted_demo'
-        && (demoRequestPath === '/demo/e2e-2026-12-03.mp4' || demoRequestPath === '/demo/calm-2026-12-03.mp4')) {
+        && (demoRequestPath === '/demo/e2e-2026-12-03.mp4' || demoRequestPath === '/demo/calm-2026-12-03.mp4'
+          || demoRequestPath === `/demo/${TWIN_CLIP_FILES.video}` || demoRequestPath === `/demo/${TWIN_CLIP_FILES.webm}`)) {
         res.writeHead(302, { Location: `https://paracosm.agentos.sh${demoRequestPath}` });
         res.end();
         return;
@@ -6371,6 +6373,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         twinTurns: serverMode === 'hosted_demo' ? Math.min(TWIN_RUN_TURNS, DEMO_EXECUTION.maxTurns) : TWIN_RUN_TURNS,
         // The worked example's recording, which only the digital twin API page draws.
         twinRecording: sitePage === 'digital-twin' ? buildTwinRecording() : null,
+        // The worked example's clip under the page's keys, from assets/demo/.
+        twinClip: sitePage === 'digital-twin' ? readTwinClip(resolve(__dirname, '..', '..', 'assets', 'demo'), { hosted: serverMode === 'hosted_demo' }) : null,
       });
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
       res.end(siteAnalytics ? withSiteAnalytics(markup, analyticsPage(req, SITE_PAGE_PATHS[sitePage])) : markup);
