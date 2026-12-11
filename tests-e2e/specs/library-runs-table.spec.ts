@@ -938,20 +938,16 @@ test.describe('search and the scenario filter', () => {
     await expect(panel(page).getByRole('button', { name: 'Retry' }).first()).toBeVisible();
   });
 
-  test('feature 5: Example runs chosen again, whose new read waits past the stall time, say so with Retry in place of the examples held', async ({ page }) => {
+  test('feature 5: Example runs whose Retry waits past the stall time say so again, with Retry', async ({ page }) => {
+    // The examples are read once a visit; a read again comes from Retry.
     let reads = 0;
     await page.route(url => url.pathname === '/sessions/examples', route => {
       reads += 1;
-      return reads === 1 ? route.continue() : new Promise<void>(() => undefined);
+      return reads === 1 ? route.fulfill({ status: 500, body: '{}' }) : new Promise<void>(() => undefined);
     });
     await open(page, RUNS, WIDE, 'light', '&scenario=example-runs');
-    await expect(exampleTable(page).locator('tbody tr')).toHaveCount(1);
-    const list = page.getByRole('listbox', { name: 'Scenario' });
-    await panel(page).getByRole('button', { name: /^Example runs/ }).click();
-    await list.getByRole('option', { name: 'All scenarios' }).click();
-    await expect(rows(page)).toHaveCount(16);
-    await panel(page).getByRole('button', { name: /^All scenarios/ }).click();
-    await list.getByRole('option', { name: 'Example runs' }).click();
+    await expect(panel(page).getByText('The example runs did not load.')).toBeVisible();
+    await panel(page).getByRole('button', { name: 'Retry' }).first().click();
     await expect.poll(() => reads).toBeGreaterThanOrEqual(2);
     await expect(panel(page).getByText('The example runs are taking longer than usual.')).toBeVisible({ timeout: 25_000 });
     await expect(panel(page).getByRole('button', { name: 'Retry' }).first()).toBeVisible();
