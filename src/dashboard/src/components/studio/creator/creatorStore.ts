@@ -6,7 +6,8 @@
  *
  * One entry a scenario id, in localStorage. A browser that blocks storage,
  * or has no room left, keeps the scenario for the page alone, and the
- * creator says so.
+ * creator says so. Each write reads the store and writes it back in one
+ * turn, so a second tab's entries are read before they are written.
  *
  * @module paracosm/dashboard/studio/creator/creatorStore
  */
@@ -94,6 +95,29 @@ export function keepScenario(entry: KeptScenario, was?: string): KeepResult {
   if (was !== undefined && was !== entry.id) delete all[was];
   all[entry.id] = entry;
   return write(all);
+}
+
+/** The id a scenario file's text carries, or undefined when the text does not parse or holds none. */
+export function idOfText(text: string | undefined): string | undefined {
+  if (text === undefined) return undefined;
+  try {
+    const id = (JSON.parse(text) as { id?: unknown } | null)?.id;
+    return typeof id === 'string' && id ? id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * True when this browser keeps another scenario under `id`: an entry that
+ * is neither the scenario in hand's own (kept under `own`) nor one the
+ * scenario in hand was saved over (`savedAs`, the id the server last saved
+ * it under). Such an entry is never written over by a change of the Id
+ * field alone.
+ */
+export function keptByAnother(id: string, own: string | undefined, savedAs?: string): boolean {
+  if (id === own || id === savedAs) return false;
+  return keptScenario(id) !== null;
 }
 
 /** Lets go of the scenario kept under `id`. */

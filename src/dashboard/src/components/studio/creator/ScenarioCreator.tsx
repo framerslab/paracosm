@@ -20,13 +20,14 @@ import { downloadJson } from '../../../download.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 import { KeysLines, KeysRow, linkOff, scenarioLink, staleLinkLine } from './CreatorKeys.js';
 import { ScenarioPreview, type PreviewPlace } from './ScenarioPreview.js';
-import { keepScenario, dropKept, whenWords, type KeepResult, type KeptScenario } from './creatorStore.js';
+import { keepScenario, dropKept, idOfText, keptByAnother, whenWords, type KeepResult, type KeptScenario } from './creatorStore.js';
 import { setJsonValue } from './jsonEdit.js';
 import { deleteMine } from './scenarioServer.js';
 import { NO_GROUNDING, useSaveAndRun, type Grounding } from './useSaveAndRun.js';
 import { JsonPane, type JsonPaneHandle } from './JsonPane.js';
 import { ProblemsList } from './ProblemsList.js';
 import { ScenarioForm, sectionOf, type FormSection } from './ScenarioForm.js';
+import { fieldDomKey } from './formFields.js';
 import { pathKey, pathOfOffset, placeOfOffset, readJson, type JsonPath, type ReadJson } from './jsonLines.js';
 import { checkScenarioText, problemCount, type ScenarioCheck, type ScenarioProblem } from './scenarioCheck.js';
 import { scenarioTitleOf } from './scenarioShape.js';
@@ -260,7 +261,27 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
   const [serverHolds, setServerHolds] = React.useState<{ saved?: { text: string; at: number }; preparedDigest?: string; preparedAt?: number }>(
     () => ({ saved: kept?.saved, preparedDigest: kept?.preparedDigest, preparedAt: kept?.preparedAt }),
   );
+  /** The id this browser keeps the scenario under, once it keeps it. */
+  const keptAs = React.useRef<string | undefined>(kept?.id);
   const keepNow = React.useRef<(holds: { saved?: { text: string; at: number }; preparedDigest?: string; preparedAt?: number }) => void>(() => {});
+  /** Puts the Id field in hand: in the form where it shows, else on the id's line of the JSON. */
+  const changeId = () => {
+    const inForm = () => panes.current?.querySelector<HTMLElement>(`[data-field-path="${CSS.escape(fieldDomKey(['id']))}"] input`);
+    const go = () => {
+      const input = inForm();
+      if (input) input.focus();
+      else {
+        const place = lastRead.current?.places.get(pathKey(['id']));
+        if (place) withJson(() => goToLine(place.line));
+      }
+    };
+    if (showsForm) {
+      go();
+      return;
+    }
+    chooseView('form');
+    window.requestAnimationFrame(() => window.requestAnimationFrame(go));
+  };
   const saveRun = useSaveAndRun({
     text,
     scenario: read.ok ? read.value : undefined,
@@ -268,7 +289,10 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
     title,
     problems: count,
     initial: kept,
+    // The id is set in the text of the render that calls it, never in an earlier render's.
     setId: next => setText(setJsonValue(text, ['id'], next) ?? text),
+    sharedId: id => keptByAnother(id, keptAs.current),
+    changeId,
     // What the server now holds is kept in this browser at once: Run leaves
     // for the Run tab before an effect would write it, and the back key
     // reopens the scenario from this copy.
@@ -280,22 +304,52 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
   });
 
   // --- The browser's copy: the scenario as typed, kept under its id after each check. ---
-  const keptAs = React.useRef<string | undefined>(kept?.id);
   const deleted = React.useRef(false);
-  const [room, setRoom] = React.useState<KeepResult>('kept');
-  keepNow.current = (holds) => {
-    if (deleted.current) return;
-    const id = scenarioId || 'untitled';
-    setRoom(keepScenario({ id, title, text: checkedText.current, editedAt: editedAt.current, problems: count, ...holds }, keptAs.current));
+  const [room, setRoom] = React.useState<KeepResult | 'shared_id'>('kept');
+  /**
+   * Keeps a version of the text in this browser under the id it carries.
+   * An id another scenario kept here has is not written over by a change
+   * of the Id field: the version stays under the id this scenario was kept
+   * under, until a save over the other makes the id this scenario's own.
+   */
+  const keepVersion = (version: string, problems: number, holds: typeof serverHolds): KeepResult | 'shared_id' => {
+    const parsed = readJson(version);
+    const value = parsed.ok ? parsed.value : lastRead.current?.value;
+    const carried = typeof (value as { id?: unknown } | undefined)?.id === 'string' ? (value as { id: string }).id : '';
+    let id = carried || 'untitled';
+    if (keptByAnother(id, keptAs.current, idOfText(holds.saved?.text))) {
+      if (keptAs.current === undefined) return 'shared_id';
+      id = keptAs.current;
+    }
+    const result = keepScenario({ id, title: scenarioTitleOf(value, filename), text: version, editedAt: editedAt.current, problems, ...holds }, keptAs.current);
     keptAs.current = id;
+    return result;
+  };
+  keepNow.current = (holds) => {
+    if (!deleted.current) setRoom(keepVersion(checkedText.current, count, holds));
   };
   React.useEffect(() => {
     if (deleted.current) return;
-    const id = scenarioId || 'untitled';
-    setRoom(keepScenario({ id, title, text: checkedText.current, editedAt: editedAt.current, problems: count, ...serverHolds }, keptAs.current));
-    keptAs.current = id;
+    setRoom(keepVersion(checkedText.current, count, serverHolds));
     // The check is what settles a version worth keeping.
   }, [check, serverHolds]);
+  // A change the check has not yet read is kept when the creator is left or
+  // the page goes away, so the last words typed are there on return.
+  const unchecked = React.useRef({ text, count, serverHolds });
+  unchecked.current = { text, count, serverHolds };
+  React.useEffect(() => {
+    const flush = () => {
+      const last = unchecked.current;
+      if (deleted.current || last.text === checkedText.current) return;
+      keepVersion(last.text, last.count, last.serverHolds);
+    };
+    window.addEventListener('pagehide', flush);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      flush();
+    };
+    // `keepVersion` reads refs and the file's name alone.
+  }, []);
 
   // The address names the scenario in hand, so a reload and the back key open it again.
   React.useEffect(() => {
@@ -314,11 +368,16 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
     return () => window.clearInterval(timer);
   }, []);
   const savedNow = saveRun.saved !== null && saveRun.saved.text === text;
-  const keptWords = room === 'kept' ? 'kept in this browser' : room === 'no_room' ? 'this browser has no room left to keep drafts' : 'this browser keeps no drafts';
+  const keptWords = room === 'kept' ? 'kept in this browser'
+    : room === 'no_room' ? 'this browser has no room left to keep drafts'
+      : room === 'shared_id' ? 'not kept while another of your scenarios has its id'
+        : 'this browser keeps no drafts';
   const statusWords = saveRun.saving ? 'Saving…'
     : savedNow ? `Saved ${whenWords(saveRun.saved!.at)}`
       : saveRun.saved ? `Unsaved changes · ${keptWords}`
-        : `Draft · ${keptWords}`;
+        // The server lets a draft go after its idle time, and at a restart.
+        : saveRun.letGo && room === 'kept' ? 'Kept in this browser. This server let it go; Save puts it back.'
+          : `Draft · ${keptWords}`;
 
   // --- Download and Copy link: the file is made in the page, and the address built in it. ---
   const [passing, setPassing] = React.useState<string | null>(null);
@@ -390,18 +449,23 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
     },
     {
       label: 'Delete',
-      inactive: saveRun.preparing ? 'Run is preparing this scenario.' : !saveRun.online ? 'You are offline. Delete comes back with the connection.' : undefined,
+      inactive: saveRun.preparing ? 'Run is preparing this scenario.'
+        : saveRun.saving ? 'Save is storing this scenario.'
+          : !saveRun.online ? 'You are offline. Delete comes back with the connection.' : undefined,
       onChoose: () => setAsking('delete'),
     },
   ];
   const confirmDelete = async () => {
     setAsking(null);
-    const id = scenarioId || 'untitled';
-    const outcome = saveRun.saved || serverHolds.preparedDigest ? await deleteMine(id) : 'deleted';
+    // The server holds the scenario under the id of its last save or
+    // preparation, and this browser under the id it was kept as: the Id
+    // field may name another of the visitor's scenarios by now.
+    const serverId = saveRun.serverId();
+    const outcome = serverId !== undefined ? await deleteMine(serverId) : 'deleted';
     if (outcome === 'deleted') {
       // The browser's copy goes before the creator leaves, and leaving keeps none.
       deleted.current = true;
-      dropKept(id);
+      if (keptAs.current !== undefined) dropKept(keptAs.current);
       onClose();
       return;
     }

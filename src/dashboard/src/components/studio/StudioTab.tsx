@@ -117,11 +117,19 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
   const [startNote, setStartNote] = React.useState<string | null>(null);
 
   /**
+   * Counts each scenario opened or closed, so a scenario that is still
+   * being read from the server when the visitor opens another, or leaves
+   * the creator, opens over nothing.
+   */
+  const openCount = React.useRef(0);
+
+  /**
    * Opens a new scenario in the creator. Its id is its own: where this
    * browser already keeps a scenario under the id, the new one takes the
    * next free id, so no scenario kept here is written over.
    */
   const openNew = React.useCallback((opened: { text: string; filename: string }) => {
+    openCount.current += 1;
     let text = opened.text;
     try {
       const id = (JSON.parse(text) as { id?: unknown }).id;
@@ -136,6 +144,8 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
 
   /** Opens a scenario of the visitor's own: from this browser's copy, or by its id from the server. */
   const openYours = React.useCallback(async (id: string, title: string): Promise<boolean> => {
+    openCount.current += 1;
+    const opening = openCount.current;
     const kept = keptScenario(id);
     if (kept) {
       setNotFound(null);
@@ -144,8 +154,11 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
     }
     try {
       const res = await fetch(`/scenario/source?${new URLSearchParams({ id })}`);
+      // The visitor opened another scenario, or left this one, while the file was read: that choice stands.
+      if (opening !== openCount.current) return true;
       if (!res.ok) return false;
       const answer = await res.json() as { kind?: string; source?: unknown };
+      if (opening !== openCount.current) return true;
       if (typeof answer.source !== 'object' || answer.source === null) return false;
       const own = answer.kind === 'draft' || answer.kind === 'studio';
       // The visitor's own scenario opens as itself; any other opens as their copy.
@@ -160,19 +173,23 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
       setScenario({ text, filename: title, kept: { id, title, text, editedAt: at, problems: 0, saved: { text, at } }, opened: at });
       return true;
     } catch {
-      return false;
+      return opening !== openCount.current;
     }
   }, [openNew]);
 
-  // An address that names a scenario opens it: a reload, the back key from Run, a copied address.
+  // An address that names a scenario opens it: a reload, the back key from
+  // Run, a copied address. It is read once, the first time the Author tab
+  // shows: an address that opens on Branches keeps its scenario for then.
+  const addressRead = React.useRef(false);
   React.useEffect(() => {
+    if (addressRead.current || subTab !== 'author') return;
+    addressRead.current = true;
     const named = scenarioFromHref(window.location.href);
-    if (!named || subTab !== 'author') return;
+    if (!named) return;
     void openYours(named, named).then((found) => {
       if (!found) setNotFound(named);
     });
-    // The address is read once, when the tab opens.
-  }, []);
+  }, [subTab, openYours]);
   /**
    * Edit this scenario: the scenario a run played, or Run's chosen one, in
    * the creator. The visitor's own scenario opens as itself; any other (a
@@ -181,8 +198,17 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
    * is the version the run played.
    */
   const openEdit = React.useCallback(async (request: EditRequest) => {
+    openCount.current += 1;
+    const opening = openCount.current;
+    const openingWords = `Opening ${request.id}…`;
+    /** True once the visitor has opened another scenario, or left this one: that choice stands, and this line goes. */
+    const passed = () => {
+      if (opening === openCount.current) return false;
+      setKind(prev => (prev?.text === openingWords ? null : prev));
+      return true;
+    };
     setStartNote(null);
-    setKind({ text: `Opening ${request.id}…` });
+    setKind({ text: openingWords });
     let answer: { kind?: string; digest?: string; source?: unknown; provenance?: unknown } | null = null;
     let status = 0;
     try {
@@ -192,6 +218,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
     } catch {
       status = -1;
     }
+    if (passed()) return;
     const kept = keptScenario(request.id);
     if (!answer || typeof answer.source !== 'object' || answer.source === null) {
       setKind(null);
@@ -208,6 +235,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
     const digest = typeof answer.digest === 'string' ? answer.digest : '';
     // The visitor's own: kept in this browser, or a draft or preparation of theirs on the server.
     const mine = kept ? null : await readMine();
+    if (passed()) return;
     const own = !!kept || answer.kind === 'draft' || !!mine?.rows.some(row => row.id === request.id);
     if (own) {
       const at = Date.now();
@@ -415,6 +443,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
             kept={scenario.kept}
             initialSection={section}
             onClose={() => {
+              openCount.current += 1;
               setSection(null);
               setScenario(null);
             }}
