@@ -104,13 +104,16 @@ test.describe('Library replay @library', () => {
     // Hold the server's answer for the new filter set: a search no run matches.
     let release = (): void => {};
     const held = new Promise<void>(resolve => { release = resolve; });
+    let intercepted = (): void => {};
+    const asked = new Promise<void>(resolve => { intercepted = resolve; });
     await page.route(
       url => url.pathname === '/api/v1/runs/aggregate' && url.searchParams.get('q') === 'no-such-run',
-      async route => { await held; await route.continue(); },
+      async route => { intercepted(); await held; await route.continue(); },
     );
     await page.getByRole('searchbox', { name: /^Search runs/ }).fill('no-such-run');
     await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe('no-such-run');
-    // The figures shown stay until the new set's arrive.
+    // The new set's answer is held from here: the figures shown stay until it arrives.
+    await asked;
     await expect(figures(page)).toContainText('3 runs');
 
     release();

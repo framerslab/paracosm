@@ -37,7 +37,7 @@
  * - An admin pin of a long run already saved holds every frame of the run,
  *   and a Wipe All sent while a run's save is in flight leaves no session.
  * - A deleted run is let go from memory too, so its results and its events
- *   answer as a run unknown. A store that cannot delete records answers a
+ *   answer as a run unknown, also a saved replay no record holds. A store that cannot delete records answers a
  *   delete 501, and a run file the server cannot check answers it 500; in
  *   both nothing of the run goes and no path of the server is told.
  * - A local server keeps one ring of ten saved runs, whoever saved them.
@@ -807,6 +807,24 @@ test('a deleted run is let go from memory: its results and its events answer as 
       runPairSimulations: pairWithArtifacts(recordIds),
     },
   });
+});
+
+test('a saved replay no record holds, once deleted, is let go from memory too', async () => {
+  const titles = titleStub();
+  await withVisitors(async ({ cookied }) => {
+    const a = cookied();
+    const saved = await finishRun(a);
+    assert.equal(saved.status, 'saved', JSON.stringify(saved));
+    const runKey = String((await readReplay(a)).connected.runKey);
+    const [session] = await listSessions(a);
+    assert.ok(session, 'the saved replay');
+    assert.equal((await a.get(`/results?run=${encodeURIComponent(runKey)}`)).status, 200, 'held in memory before the delete');
+    // The server keeps no run history here, so no record holds the replay: its own id names it.
+    const answer = await a.get(`/api/v1/runs/by-key/${encodeURIComponent(session.id)}`, { method: 'DELETE' });
+    assert.equal(answer.status, 200, await answer.clone().text());
+    assert.deepEqual(await answer.json(), { deleted: { records: 0, files: 0, sessions: 1 } });
+    assert.equal((await a.get(`/results?run=${encodeURIComponent(runKey)}`)).status, 404, 'its results');
+  }, { extra: { ...NO_TWIN, generateText: titles.generateText, sessionStore: memoryStore(), runPairSimulations: pairOfSixTurns } });
 });
 
 test('a store that cannot delete records answers 501 to a delete, and the run keeps its file and its record', async () => {
