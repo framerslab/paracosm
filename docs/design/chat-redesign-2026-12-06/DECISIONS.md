@@ -410,3 +410,9 @@ Step 13 (the guides read whole against the finished screen):
 
 - **`docs/COOKBOOK.md` and `docs/HTTP_API.md` held what the screen and the route do**: every quoted sentence, figure and refusal code was read against `chatWords.ts`, `answerEvents.ts`, `TalkWithLink.tsx` and the route. The Cookbook gains the state a live run's first turn shows ("Turn 1 is running. This run's people answer here when it ends.").
 - **`docs/ARCHITECTURE.md` said the Chat tab opens once a run's first turn is done.** Chat always has people now: until that turn ends it offers the example run's. The section also gains where the rest of the conversation lives: the stream, the kept conversations and Clear, the address, the large run's picker and windows, and the named events.
+
+The review of steps 8 to 11, read against the code:
+
+- **A run of three colonies or more opens a turn on Watch by a key, never by a link.** Watch's address names a pair's place (`watchPlace`, 1 or 2) and a pair's turn (`watchTurn`, read by the playhead such a run does not have), so a link opened in a new tab would land on another colony and no turn. The key opens Watch in the page at that turn's row, and a run of more than 50 colonies opens there side by side, the layout that has turn rows.
+- **A person's name on Watch, in Reports and on Visualization is a key, not a link, for a run that has no address of its own.** A run loaded from a file or restored from this browser's history keeps the page's address, which can still name the saved run it replaced; a link opened elsewhere would choose whoever answers to the same id in that run.
+- **Two answers side by side are bound to the asking itself, by its own id.** A refusal takes the question back and a Clear takes the conversation away; the same words asked there again are another asking, with another id, and never stand in for the answer that was compared. A Try again is a new asking, and the pairing follows it.
