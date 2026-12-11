@@ -12,6 +12,7 @@
  * Pictures go to test-pictures/chat-address/.
  */
 import { test, expect, type Browser, type Page, type TestInfo } from '@playwright/test';
+import { openTab } from '../support/frame.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The example run is read on a local server.');
 
@@ -138,6 +139,28 @@ test('the back key returns to the person chosen before, then to the first screen
     expect(query(page).get('agent')).toBe(ERIK);
     await page.goBack();
     await expect(chat.getByRole('heading', { name: 'Who do you want to ask?', exact: true })).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test('the back key from another tab to a Chat address opens Chat on that person', async ({ browser }, info) => {
+  const { context, page } = await open(browser, info, 1280, 800, 'dark');
+  try {
+    await person(page, /^Erik Lindqvist,/).click();
+    await expect(heading(page, 'Erik Lindqvist')).toBeVisible();
+    await person(page, /^Dr\. Yuki Tanaka,/).click();
+    await expect(heading(page, 'Dr. Yuki Tanaka')).toBeVisible();
+    await expect.poll(() => query(page).get('agent')).toBe('col-dr-yuki-tanaka');
+
+    // Watch takes the address in place; the step back reaches Erik's Chat address, and the page turns to Chat.
+    await openTab(page, 'sim');
+    await expect(chatOf(page)).toBeHidden();
+    await page.goBack();
+    expect(query(page).get('tab')).toBe('chat');
+    await expect(chatOf(page)).toBeVisible();
+    await expect(heading(page, 'Erik Lindqvist')).toBeVisible();
+    await expect(person(page, /^Erik Lindqvist,/)).toHaveAttribute('aria-selected', 'true');
   } finally {
     await context.close();
   }

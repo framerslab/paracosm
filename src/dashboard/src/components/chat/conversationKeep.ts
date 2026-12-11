@@ -9,7 +9,7 @@
  *
  * Design: docs/design/chat-redesign-2026-12-06, FEATURES.md feature 9.
  */
-import { drewOn, eventsOf, type AnswerSource } from './answerEvents';
+import { drewOn, eventsOf, readSources, type AnswerSource } from './answerEvents';
 
 /** One message as it is kept and taken away. */
 export interface KeptMessage {
@@ -22,8 +22,8 @@ export interface KeptMessage {
   cost?: number;
   stopped?: boolean;
   noticeBefore?: boolean;
-  /** The conversation the answer's question was put to again, whose answer stands beside this one. */
-  beside?: { thread: string; leader: string; personId: string; at?: number };
+  /** The conversation the answer's question was put to again, whose answer stands beside this one, and its id then. */
+  beside?: { thread: string; leader: string; personId: string; at?: number; conversation?: string };
 }
 
 /** One conversation as session storage holds it. */
@@ -49,9 +49,39 @@ export function keptName(run: string): string {
   return `${STORE_PREFIX}${run}`;
 }
 
-function isMessage(value: unknown): value is KeptMessage {
-  const message = value as Partial<KeptMessage> | null;
-  return (message?.role === 'user' || message?.role === 'person') && typeof message.text === 'string';
+/**
+ * A kept message as the page may show it: its role and words, and of its
+ * other fields only those of the kind the page reads. Storage is the page's
+ * own, but an entry an older page wrote, or one changed by hand, never
+ * breaks the tab: a field of the wrong kind is left out, and records that
+ * are not a list read as an answer whose records could not be read.
+ * Null where the value is no message.
+ */
+function messageOf(value: unknown): KeptMessage | null {
+  const message = value as Partial<Record<keyof KeptMessage, unknown>> | null;
+  if ((message?.role !== 'user' && message?.role !== 'person') || typeof message.text !== 'string') return null;
+  const kept: KeptMessage = { role: message.role, text: message.text };
+  const number = (field: unknown) => (typeof field === 'number' && Number.isFinite(field) ? field : undefined);
+  if (typeof message.model === 'string') kept.model = message.model;
+  if (message.sources !== undefined) kept.sources = readSources(message.sources);
+  const seconds = number(message.seconds);
+  if (seconds !== undefined) kept.seconds = seconds;
+  const tokens = number(message.tokens);
+  if (tokens !== undefined) kept.tokens = tokens;
+  const cost = number(message.cost);
+  if (cost !== undefined) kept.cost = cost;
+  if (message.stopped === true) kept.stopped = true;
+  if (message.noticeBefore === true) kept.noticeBefore = true;
+  const beside = message.beside as Partial<Record<'thread' | 'leader' | 'personId' | 'at' | 'conversation', unknown>> | null | undefined;
+  if (typeof beside?.thread === 'string' && typeof beside.leader === 'string' && typeof beside.personId === 'string') {
+    const at = number(beside.at);
+    kept.beside = {
+      thread: beside.thread, leader: beside.leader, personId: beside.personId,
+      ...(at !== undefined ? { at } : {}),
+      ...(typeof beside.conversation === 'string' ? { conversation: beside.conversation } : {}),
+    };
+  }
+  return kept;
 }
 
 /**
@@ -77,7 +107,7 @@ export function readKept(storage: Pick<Storage, 'getItem'>, run: string): KeptCo
       at: typeof entry.at === 'number' ? entry.at : 0,
       ...(typeof entry.conversation === 'string' ? { conversation: entry.conversation } : {}),
       ...(typeof entry.startedAt === 'number' ? { startedAt: entry.startedAt } : {}),
-      messages: entry.messages.filter(isMessage),
+      messages: entry.messages.map(messageOf).filter((message): message is KeptMessage => message !== null),
     });
   }
   return kept;

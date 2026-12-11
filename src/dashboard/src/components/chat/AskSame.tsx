@@ -18,8 +18,13 @@ import styles from './ChatPanel.module.scss';
 interface AskSameProps {
   /** The other colonies the person lives in, by their place among the run's colonies and their leader's name. */
   leaders: ReadonlyArray<{ index: number; name: string }>;
-  /** Asks the same person the same question as they lived under that leader. */
-  onUnder: (colonyIndex: number) => void;
+  /**
+   * Asks the same person the same question as they lived under that leader.
+   * Returns whether the question went: where it did, the two answers take
+   * focus; where it could not (that conversation is answering, or full),
+   * focus returns to the key, beside the words that say why.
+   */
+  onUnder: (colonyIndex: number) => boolean;
   /** Starts the choice of someone else of the colony to ask. */
   onSomeoneElse: () => void;
   /** Why nothing can be asked now, for the key's name; '' while it can. */
@@ -49,13 +54,22 @@ export function AskSame({ leaders, onUnder, onSomeoneElse, inactive, note }: Ask
     return () => document.removeEventListener('mousedown', onPress);
   }, [open]);
 
+  // Nothing can be asked now (the hour's last free message went from the
+  // field while the menu stood open): the menu closes.
+  useEffect(() => {
+    if (inactive !== '') setOpen(false);
+  }, [inactive]);
+
   const close = () => {
     setOpen(false);
     key.current?.focus();
   };
-  const pick = (act: () => void) => {
+  const pick = (act: () => boolean | void) => {
     setOpen(false);
-    act();
+    // A row pressed in the moment asking stopped does nothing.
+    if (inactive !== '') return;
+    // The row a key press chose is gone: where the question could not go, focus returns to the key.
+    if (act() === false) key.current?.focus();
   };
 
   return (

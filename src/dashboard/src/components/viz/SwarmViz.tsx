@@ -1521,6 +1521,8 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
             ].filter(Boolean).join(' ')}
           >
           <LivingSwarmGrid
+            // A grid a leader: a person card open on one colony never stands over another's people.
+            key={`a:${firstLeaderId ?? ''}`}
             vizPanel
             snapshot={snapA}
             paused={paused}
@@ -1566,6 +1568,8 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
             ].filter(Boolean).join(' ')}
           >
           <LivingSwarmGrid
+            // A grid a leader: a person card open on one colony never stands over another's people.
+            key={`b:${secondLeaderId ?? ''}`}
             vizPanel
             snapshot={snapB}
             paused={paused}

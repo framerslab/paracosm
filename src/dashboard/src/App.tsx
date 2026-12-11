@@ -424,6 +424,19 @@ function AppContent() {
     const href = createDashboardTabHref(window.location.href, tab);
     window.history.replaceState(window.history.state, '', tab === 'quickstart' && runSectionRef.current === 'twin' ? createRunSectionHref(href, 'twin') : href);
   }, []);
+  // The back and forward keys can reach an entry another tab wrote (Chat
+  // keeps one an opened person): the tab follows the address, which is left
+  // as it is for that tab to read. Only the browser's own steps count; the
+  // page's own nudges after it rewrote the replay leave the tab as it is.
+  useEffect(() => {
+    const onHistory = (event: PopStateEvent) => {
+      if (!event.isTrusted) return;
+      const { tab } = getDashboardTabAndSubFromHref(window.location.href);
+      if (tab !== 'about') setActiveTabState(tab);
+    };
+    window.addEventListener('popstate', onHistory);
+    return () => window.removeEventListener('popstate', onHistory);
+  }, []);
   const openReportTurn = useCallback((href: string) => {
     setActiveTabState('reports');
     window.history.replaceState(window.history.state, '', href);
@@ -949,12 +962,17 @@ function AppContent() {
   // open tab. A saved run keeps the name it was opened by, and the visitor's
   // own live run is named `live`.
   const chatRunName = replaySessionId ? null : sse.runKey ? 'live' : null;
+  // A run loaded from a file or restored from this browser's history has no
+  // address of its own, and the address may still name the replay it
+  // replaced: its names open Chat in the page, and are no links to open
+  // elsewhere, where another run would answer to the same id.
+  const chatRunDetached = replayOnScreen === null && (replaySessionId !== null || !sse.runKey);
   const chatLinks = useMemo<ChatLinks>(() => {
-    const hrefFor = (agentId: string, colony: number) => createChatPlaceHref(window.location.href, { run: chatRunName, colony, agent: agentId });
+    const placeOf = (agentId: string, colony: number) => createChatPlaceHref(window.location.href, { run: chatRunName, colony, agent: agentId });
     return {
-      hrefFor,
+      hrefFor: (agentId, colony) => (chatRunDetached ? null : placeOf(agentId, colony)),
       open: (agentId, colony) => {
-        window.history.replaceState(window.history.state, '', hrefFor(agentId, colony));
+        window.history.replaceState(window.history.state, '', placeOf(agentId, colony));
         setActiveTab('chat');
       },
       leaderOf: colony => {
@@ -963,7 +981,7 @@ function AppContent() {
       },
       settlement: scenario.labels.settlementNoun || 'colony',
     };
-  }, [chatRunName, gameState.actorIds, gameState.actors, scenario.labels.settlementNoun, setActiveTab]);
+  }, [chatRunName, chatRunDetached, gameState.actorIds, gameState.actors, scenario.labels.settlementNoun, setActiveTab]);
 
   // Visualization's person card: by the person's id and colony where the
   // card knows them, else by name, the link older runs carry.

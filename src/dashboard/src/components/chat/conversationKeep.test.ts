@@ -61,6 +61,28 @@ test('storage that is full or off says so, and what it holds that is no conversa
   assert.deepEqual(readKept(storageOf({ [keptName('example')]: mixed }), 'example'), [{ key: 'b', at: 0, messages: [{ role: 'user', text: 'Kept.' }] }]);
 });
 
+test('a kept answer whose fields are of the wrong kind is read with those fields left out, never as something the tab cannot draw', () => {
+  const stored = JSON.stringify([{
+    key: 'b', at: 5, messages: [
+      { role: 'user', text: 'What happened?' },
+      // Records that are no list, a time that is no number, and a pairing with no thread.
+      { role: 'person', text: 'Answer', sources: {}, seconds: 'soon', tokens: 12, stopped: 'yes', beside: { leader: 'Aria Chen' } },
+      // One record without an id is passed over; the rest are read.
+      { role: 'person', text: 'Second', sources: [{ turn: 2 }, { id: 't2-crisis-1', turn: 2, year: 2043, kind: 'crisis', title: 'Perchlorate', words: 'A slow poison.', named: true }], beside: { thread: 't', leader: 'Aria Chen', personId: 'p', at: 'x' } },
+    ],
+  }]);
+  const [read] = readKept(storageOf({ [keptName('example')]: stored }), 'example');
+  assert.deepEqual(read.messages, [
+    { role: 'user', text: 'What happened?' },
+    { role: 'person', text: 'Answer', sources: null, tokens: 12 },
+    {
+      role: 'person', text: 'Second',
+      sources: [{ id: 't2-crisis-1', turn: 2, year: 2043, kind: 'crisis', title: 'Perchlorate', words: 'A slow poison.', named: true }],
+      beside: { thread: 't', leader: 'Aria Chen', personId: 'p' },
+    },
+  ]);
+});
+
 const head: ConversationHead = {
   first: conversationFirstLine('Erik Lindqvist', 'Aria Chen', 'Mars Genesis'),
   run: 'Mars Genesis, the example run. 6 turns, 2035 to 2075.',

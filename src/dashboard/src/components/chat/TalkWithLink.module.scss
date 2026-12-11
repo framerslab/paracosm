@@ -30,6 +30,19 @@
   }
 }
 
+// The same name as a key, where the run has no address to link to: it
+// looks as the link does.
+.talkWithKey {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  line-height: inherit;
+  text-align: inherit;
+}
+
 .talkWithWords {
   position: relative;
   z-index: 1;

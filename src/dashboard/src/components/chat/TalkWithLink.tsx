@@ -16,8 +16,13 @@ import styles from './TalkWithLink.module.scss';
 
 /** How the page opens Chat on one person of the run on screen. */
 export interface ChatLinks {
-  /** The address of Chat with the person chosen in the colony at `colony` (from 0). */
-  hrefFor(agentId: string, colony: number): string;
+  /**
+   * The address of Chat with the person chosen in the colony at `colony`
+   * (from 0). Null where the run on screen has no address of its own (a run
+   * loaded from a file or restored from this browser's history): the name is
+   * then a key that opens Chat in the page.
+   */
+  hrefFor(agentId: string, colony: number): string | null;
   /** Opens Chat there, in the page. */
   open(agentId: string, colony: number): void;
   /** The leader of the colony at a place, for the link's name; undefined where the run names none. */
@@ -61,12 +66,31 @@ export function TalkWithLink({ agentId, name, colony, from, className, style, ch
   if (!links || !agentId) {
     return <span className={className} style={style} translate="no">{children ?? name}</span>;
   }
+  const href = links.hrefFor(agentId, colony);
+  const label = talkWithName(name, links.leaderOf(colony), links.settlement);
+  if (href === null) {
+    return (
+      <button
+        type="button"
+        className={[styles.talkWith, styles.talkWithKey, className].filter(Boolean).join(' ')}
+        style={style}
+        aria-label={label}
+        translate="no"
+        onClick={() => {
+          noteLinkOrigin(from);
+          links.open(agentId, colony);
+        }}
+      >
+        <span className={styles.talkWithWords}>{children ?? name}</span>
+      </button>
+    );
+  }
   return (
     <a
       className={[styles.talkWith, className].filter(Boolean).join(' ')}
       style={style}
-      href={links.hrefFor(agentId, colony)}
-      aria-label={talkWithName(name, links.leaderOf(colony), links.settlement)}
+      href={href}
+      aria-label={label}
       translate="no"
       onClick={event => {
         // A press with a modifier opens the address as the browser would: a new tab, a new window.

@@ -107,6 +107,8 @@ for (const look of ['dark', 'light'] as const) {
         await expect(second.getByText(/^Erik Lindqvist, Senior Structural Engineer, under Dietrich Voss: .* You asked: What happened at turn 2\?$/)).toBeVisible();
         await expect(first.getByText('Under Aria Chen', { exact: true })).toBeVisible();
         await expect(second.getByText('Under Dietrich Voss', { exact: true })).toBeVisible();
+        // The menu's row is gone, and focus is not lost with it: it stands on a key of the two answers.
+        expect(await page.evaluate(() => document.activeElement !== document.body && document.activeElement?.closest('section') !== null)).toBe(true);
         // Side by side under the one question: the same top, the second at the right of the first.
         const [a, b] = await Promise.all([first.boundingBox(), second.boundingBox()]);
         expect(Math.abs(a!.y - b!.y)).toBeLessThan(2);
