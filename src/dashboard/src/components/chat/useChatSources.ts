@@ -1,0 +1,195 @@
+/**
+ * What Chat reads from the server beside a run on screen: the example run's
+ * record, and the hour's free messages.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ChatSourceEvent } from './chatRun';
+
+/** The example run's record, as the build ships it at /chat-example-run.json. */
+export interface ChatExampleRecord {
+  /** The saved session the record was cut from: where the server holds it, the run opens on Watch. */
+  session?: string;
+  scenario: string;
+  settlementNoun?: string;
+  leaders: Array<{ name: string; archetype?: string }>;
+  events: Array<ChatSourceEvent & { leader: string }>;
+}
+
+/** Where the example run's record stands. */
+export type ChatExampleState =
+  | { status: 'idle' | 'loading' | 'failed' }
+  | { status: 'ready'; record: ChatExampleRecord };
+
+/**
+ * Whether a response is a run record the panel can read: a scenario's
+ * name, leaders that each have a name, and events that each have a type,
+ * a leader and data. A record that fails is not held, so Try again asks
+ * for it once more.
+ */
+export function isChatExampleRecord(value: unknown): value is ChatExampleRecord {
+  const record = value as Partial<ChatExampleRecord> | null;
+  const isObject = (entry: unknown): entry is Record<string, unknown> => typeof entry === 'object' && entry !== null && !Array.isArray(entry);
+  return isObject(record)
+    && typeof record.scenario === 'string'
+    && Array.isArray(record.leaders) && record.leaders.length > 0
+    && record.leaders.every(leader => isObject(leader) && typeof leader.name === 'string' && leader.name !== '')
+    && Array.isArray(record.events) && record.events.length > 0
+    && record.events.every(event => isObject(event) && typeof event.type === 'string' && typeof event.leader === 'string' && isObject(event.data));
+}
+
+// The record does not change while the page is open, so a panel mounted
+// again for another run reads the one already fetched.
+let heldRecord: ChatExampleRecord | null = null;
+
+/**
+ * The example run's record, fetched once it is wanted: when Chat is the
+ * open tab and shows no run of the visitor's. The home page never asks for
+ * it.
+ *
+ * @param wanted Whether Chat needs the example run now.
+ */
+export function useChatExampleRun(wanted: boolean): { state: ChatExampleState; retry: () => void } {
+  const [state, setState] = useState<ChatExampleState>(() => (heldRecord ? { status: 'ready', record: heldRecord } : { status: 'idle' }));
+  // One request at a time: the state it sets must not start a second one.
+  const asking = useRef(false);
+
+  useEffect(() => {
+    if (!wanted || state.status !== 'idle' || asking.current) return;
+    asking.current = true;
+    setState({ status: 'loading' });
+    fetch('/chat-example-run.json')
+      .then(response => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
+      .then((record: unknown) => {
+        if (!isChatExampleRecord(record)) throw new Error('not a run record');
+        heldRecord = record;
+        setState({ status: 'ready', record });
+      })
+      .catch(() => setState({ status: 'failed' }))
+      .finally(() => { asking.current = false; });
+  }, [wanted, state.status]);
+
+  /** Try again: the next render asks for the record once more. */
+  const retry = useCallback(() => setState({ status: 'idle' }), []);
+  return { state, retry };
+}
+
+/** The hour's free messages of this visitor's address, as the server counts them. */
+export interface ChatAllowance {
+  limit: number;
+  remaining: number;
+  resetAt: number;
+}
+
+/** Reads an allowance out of a `/rate-limit` or `/chat` answer; null where it holds none. */
+export function readAllowance(source: unknown): ChatAllowance | null {
+  const figures = source as Partial<ChatAllowance> | null | undefined;
+  if (typeof figures?.limit !== 'number' || typeof figures.remaining !== 'number' || typeof figures.resetAt !== 'number') return null;
+  return { limit: figures.limit, remaining: figures.remaining, resetAt: figures.resetAt };
+}
+
+/**
+ * The figures to hold when new ones arrive. Answers to different people
+ * can arrive in any order, each with the figures of the moment the server
+ * counted it, so the latest to arrive is not always the newest: figures of
+ * an earlier hour never replace a later hour's, and within one hour the
+ * count left never rises.
+ *
+ * @param held The figures held, or null before any.
+ * @param arrived The figures an answer or a read brought.
+ */
+export function newerAllowance(held: ChatAllowance | null, arrived: ChatAllowance): ChatAllowance {
+  if (!held || arrived.resetAt > held.resetAt) return arrived;
+  if (arrived.resetAt < held.resetAt) return held;
+  return arrived.remaining <= held.remaining ? arrived : held;
+}
+
+/** How long after a failed read of the hour's figures the next one is made: 5 s, then twice as long each time, to a minute. */
+function retryAfter(failures: number): number {
+  return Math.min(60_000, 5_000 * 2 ** Math.min(failures, 4));
+}
+
+/**
+ * The hour's free messages, read from `GET /rate-limit` when Chat opens and
+ * before any question, in a read that spends no message. Null until the
+ * figures arrive, and where the server sets no limit: the screen then shows
+ * no line, never a guessed number. Each answer brings the figures again.
+ *
+ * @param wanted Whether Chat is the open tab.
+ */
+export function useChatAllowance(wanted: boolean): { allowance: ChatAllowance | null; setAllowance: (next: ChatAllowance) => void } {
+  const [allowance, hold] = useState<ChatAllowance | null>(null);
+  /** The hour the last read that arrived was for: null before any, so the first open reads. */
+  const readFor = useRef<number | null>(null);
+  const [hour, setHour] = useState(0);
+  /** Reads that failed in a row: each one puts the next further off. */
+  const [failures, setFailures] = useState(0);
+  // One rule for every figure that arrives, from a read or with an answer.
+  const setAllowance = useCallback((next: ChatAllowance) => hold(held => newerAllowance(held, next)), []);
+
+  useEffect(() => {
+    if (!wanted || readFor.current === hour) return undefined;
+    let left = false;
+    let retry: number | undefined;
+    fetch('/rate-limit')
+      .then(response => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
+      .then((answer: { chat?: unknown } | null) => {
+        if (left) return;
+        // The read is done once it has arrived, never before: a failed one is made again.
+        readFor.current = hour;
+        setFailures(0);
+        const read = readAllowance(answer?.chat);
+        if (read) setAllowance(read);
+      })
+      .catch(() => {
+        // The line stays as it was, and the read is made again while Chat is open.
+        if (!left) retry = window.setTimeout(() => setFailures(count => count + 1), retryAfter(failures));
+      });
+    return () => {
+      left = true;
+      if (retry !== undefined) window.clearTimeout(retry);
+    };
+  }, [wanted, hour, failures, setAllowance]);
+
+  // The count belongs to an hour: once that hour ends the figures are read
+  // again, so a page left open never shows the hour before's count.
+  const resetAt = allowance?.resetAt;
+  useEffect(() => {
+    if (!wanted || resetAt === undefined) return;
+    const wait = Math.max(0, resetAt - Date.now()) + 1_000;
+    const timer = window.setTimeout(() => setHour(resetAt), Math.min(wait, 2_147_000_000));
+    return () => window.clearTimeout(timer);
+  }, [wanted, resetAt]);
+
+  return { allowance, setAllowance };
+}
+
+/**
+ * Whether this server holds a saved run, asked once for each id: the
+ * example run's turns link to Watch only where its saved session can be
+ * replayed there. False until the server answers, and for no id. A check
+ * that failed (no connection, a server error) is made again the next time
+ * the id is asked for; a run the server says it does not hold is not.
+ *
+ * @param sessionId The saved run's id, or null to ask nothing.
+ */
+export function useSavedRunHeld(sessionId: string | null): boolean {
+  const [held, setHeld] = useState<{ id: string; held: boolean } | null>(null);
+  const asked = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!sessionId || asked.current === sessionId) return;
+    asked.current = sessionId;
+    fetch(`/sessions/${encodeURIComponent(sessionId)}`)
+      .then(response => {
+        // A server that failed says nothing of the run: it is asked again the next time the id is.
+        if (!response.ok && response.status !== 404) asked.current = null;
+        setHeld({ id: sessionId, held: response.ok });
+      })
+      .catch(() => {
+        asked.current = null;
+        setHeld({ id: sessionId, held: false });
+      });
+  }, [sessionId]);
+
+  return held !== null && held.id === sessionId && held.held;
+}

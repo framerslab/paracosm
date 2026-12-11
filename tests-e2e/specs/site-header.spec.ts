@@ -26,7 +26,7 @@ const KEY_IDS: Record<string, string> = {
  */
 const GROUPS = [
   { name: 'Dashboard', items: ['Reports', 'Chat', 'Settings'] },
-  { name: 'Paracosm', items: ['How it works', 'Features', 'FAQ', 'Contact'] },
+  { name: 'Paracosm', items: ['How it works', 'Features', 'Digital twin API', 'FAQ', 'Contact'] },
   { name: 'AgentOS', items: ['AgentOS'] },
   { name: 'Code', items: ['GitHub', 'npm'] },
 ] as const;
@@ -46,6 +46,7 @@ const PAGES = [
   { name: 'Contact', path: '/contact', bar: '.sh-bar', own: 'more' },
   { name: 'Privacy', path: '/privacy', bar: '.sh-bar', own: null },
   { name: 'Terms', path: '/terms', bar: '.sh-bar', own: null },
+  { name: 'the digital twin API page', path: '/digital-twin', bar: '.sh-bar', own: 'more' },
   { name: 'an API docs article', path: '/docs/index.html', bar: '.sh-bar', own: 'docs' },
 ] as const;
 type Site = typeof PAGES[number];

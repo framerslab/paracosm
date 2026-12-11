@@ -41,16 +41,17 @@ export default defineConfig({
     // the saved run replay spec and the Watch and Reports first paint spec,
     // which read the one shared-run server, and the Watch replay playback
     // spec, which sets each width it plays the run at, and the loading
-    // placeholders spec, which sets the width it records. So does
+    // placeholders spec, which sets the width it records, and the Chat first
+    // visit spec, which sets each width and look it walks. So does
     // the landing page's first screen spec, which sets each width it checks,
     // and so do its spec of the page below the first screen and its whole-page
     // pictures, the site polish spec, which sets each width it checks, and the
     // About, FAQ and Contact pages spec, and the site heads spec.
-    { name: 'chromium-tablet',  testIgnore: /run-screen|ai-marks|digital-twin-events|run-status-events|run-per-visitor|dashboard-display|toolbox-log-and-share-link|forged-tool-view|viz-living-grid|sim-first-screen|first-screen-events|full-prompt|settings-key-field|sim-frame|mobile-responsive|phone-rows-and-grid-window|phone-rows-more|saved-run-replay|watch-reports-first-paint|loading-placeholders|library-runs-table|watch-replay-playback|run-view-toast-and-log-chip|viz-rows-type|landing-first-screen|landing-below-first-screen|landing-full-page|site-header|site-header-pictures|site-polish|builder-tabs|builder-compile|site-pages|site-heads|digital-twin-page/, use: { ...devices['Desktop Chrome'], viewport: { width: 768, height: 1024 } } },
+    { name: 'chromium-tablet',  testIgnore: /run-screen|chat-first-visit|chat-person-turns|chat-answer-events|chat-conversation|chat-questions|ai-marks|digital-twin-events|run-status-events|run-per-visitor|dashboard-display|toolbox-log-and-share-link|forged-tool-view|viz-living-grid|sim-first-screen|first-screen-events|full-prompt|settings-key-field|sim-frame|mobile-responsive|phone-rows-and-grid-window|phone-rows-more|saved-run-replay|watch-reports-first-paint|loading-placeholders|library-runs-table|watch-replay-playback|run-view-toast-and-log-chip|viz-rows-type|landing-first-screen|landing-below-first-screen|landing-full-page|site-header|site-header-pictures|site-polish|builder-tabs|builder-compile|site-pages|site-heads|digital-twin-page/, use: { ...devices['Desktop Chrome'], viewport: { width: 768, height: 1024 } } },
     // Pixel 5 ships with the Chromium engine in Playwright's device
     // catalogue. iPhone 13 would force the webkit channel, which we
     // don't bundle (only chromium is installed via test:e2e:install).
-    { name: 'chromium-mobile',  testIgnore: /run-screen|ai-marks|digital-twin-events|run-status-events|run-per-visitor|dashboard-display|toolbox-log-and-share-link|forged-tool-view|viz-living-grid|sim-first-screen|first-screen-events|full-prompt|settings-key-field|sim-frame|mobile-responsive|phone-rows-and-grid-window|phone-rows-more|saved-run-replay|watch-reports-first-paint|loading-placeholders|library-runs-table|watch-replay-playback|run-view-toast-and-log-chip|viz-rows-type|landing-first-screen|landing-below-first-screen|landing-full-page|site-header|site-header-pictures|site-polish|builder-tabs|builder-compile|site-pages|site-heads|digital-twin-page/, use: { ...devices['Pixel 5'] } },
+    { name: 'chromium-mobile',  testIgnore: /run-screen|chat-first-visit|chat-person-turns|chat-answer-events|chat-conversation|chat-questions|ai-marks|digital-twin-events|run-status-events|run-per-visitor|dashboard-display|toolbox-log-and-share-link|forged-tool-view|viz-living-grid|sim-first-screen|first-screen-events|full-prompt|settings-key-field|sim-frame|mobile-responsive|phone-rows-and-grid-window|phone-rows-more|saved-run-replay|watch-reports-first-paint|loading-placeholders|library-runs-table|watch-replay-playback|run-view-toast-and-log-chip|viz-rows-type|landing-first-screen|landing-below-first-screen|landing-full-page|site-header|site-header-pictures|site-polish|builder-tabs|builder-compile|site-pages|site-heads|digital-twin-page/, use: { ...devices['Pixel 5'] } },
   ],
   webServer: process.env.PARACOSM_E2E_BASE_URL
     ? undefined
@@ -105,6 +106,18 @@ export default defineConfig({
         {
           command: 'PORT=3458 npx tsx tests-e2e/support/pair-run-server.ts',
           url: 'http://127.0.0.1:3458',
+          timeout: 180_000,
+          reuseExistingServer: !process.env.CI,
+          stdout: 'pipe',
+          stderr: 'pipe',
+        },
+        // The same server as a first-time visitor meets Chat: no run live,
+        // the example run's record from the dashboard's build, the hour's
+        // chat messages counted, one saved run, and an agent that calls no
+        // model, for the spec that walks Chat's first visit.
+        {
+          command: 'PORT=3490 npx tsx tests-e2e/support/chat-example-server.ts',
+          url: 'http://127.0.0.1:3490/health',
           timeout: 180_000,
           reuseExistingServer: !process.env.CI,
           stdout: 'pipe',
@@ -274,6 +287,16 @@ export default defineConfig({
         {
           command: 'PORT=3474 npx tsx tests-e2e/support/ai-marks-server.ts',
           url: 'http://127.0.0.1:3474/health',
+          timeout: 180_000,
+          reuseExistingServer: !process.env.CI,
+          stdout: 'pipe',
+          stderr: 'pipe',
+        },
+        // The scripted runner with a compile that calls no model, for the
+        // spec that saves, prepares and runs a scenario from Studio's creator.
+        {
+          command: 'PORT=3495 STUDIO_COMPILE_STUB=1 STUB_STEP_MS=300 npx tsx tests-e2e/support/stub-runner-server.ts',
+          url: 'http://127.0.0.1:3495/health',
           timeout: 180_000,
           reuseExistingServer: !process.env.CI,
           stdout: 'pipe',

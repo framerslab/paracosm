@@ -110,6 +110,12 @@ export interface RateLimitDecision {
   remaining: number;
   resetAt: number;
   limit: number;
+  /**
+   * Which chat limit a refusal comes from: the caller's own address
+   * (`address`) or the hour's total across every address (`demo`). Set by
+   * `consumeChat` and `checkChat` on a refusal.
+   */
+  scope?: 'address' | 'demo';
 }
 
 /**
@@ -339,7 +345,7 @@ export class IpRateLimiter {
    *  blocked-by-IP attempt doesn't burn the shared budget. */
   consumeChat(ip: string): RateLimitDecision {
     const ipResult = this.bump(this.chatStore, ip, this.maxChatPerHour, 'hourly', true);
-    if (!ipResult.allowed) return ipResult;
+    if (!ipResult.allowed) return { ...ipResult, scope: 'address' };
     // Per-IP slot granted; now charge the global bucket.
     const now = Date.now();
     if (this.chatGlobal.resetAt <= now) {
@@ -356,9 +362,31 @@ export class IpRateLimiter {
         remaining: 0,
         resetAt: this.chatGlobal.resetAt,
         limit: this.maxChatGlobalPerHour,
+        scope: 'demo',
       };
     }
     this.chatGlobal.count++;
+    return ipResult;
+  }
+
+  /**
+   * Read the hour's chat allowance of one address without spending a
+   * message: the figures `consumeChat` would answer with, so a page can say
+   * them before the first question. While the hour's total across every
+   * address is spent, the answer is that refusal (`scope: 'demo'`).
+   */
+  checkChat(ip: string): RateLimitDecision {
+    const ipResult = this.bump(this.chatStore, ip, this.maxChatPerHour, 'hourly', false);
+    if (!ipResult.allowed) return { ...ipResult, scope: 'address' };
+    if (this.chatGlobal.resetAt > Date.now() && this.chatGlobal.count >= this.maxChatGlobalPerHour) {
+      return {
+        allowed: false,
+        remaining: 0,
+        resetAt: this.chatGlobal.resetAt,
+        limit: this.maxChatGlobalPerHour,
+        scope: 'demo',
+      };
+    }
     return ipResult;
   }
 

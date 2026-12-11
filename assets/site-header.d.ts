@@ -18,10 +18,10 @@ export interface SiteHeaderLink {
   readonly description: string;
 }
 
-/** A key of the row after the dashboard's tabs, Docs, About or Blog, or the FAQ link More's menu holds. */
+/** A key of the row after the dashboard's tabs, Docs, About or Blog, or the FAQ or digital twin API link More's menu holds. */
 export interface SiteHeaderRowLink {
   /** The key's name in the markup (`data-fold-key`), and the page it marks as open. */
-  readonly id: 'docs' | 'faq' | 'about' | 'blog';
+  readonly id: 'docs' | 'faq' | 'about' | 'blog' | 'digital-twin';
   /** The key's word. */
   readonly label: string;
   /** The page it opens. */
@@ -95,6 +95,8 @@ export declare const MENU_TABS: readonly ['reports', 'chat', 'settings'];
 export declare const ROW_LINKS: readonly SiteHeaderRowLink[];
 /** The FAQ page, which More's Paracosm group always holds. */
 export declare const FAQ_LINK: SiteHeaderRowLink;
+/** The digital twin API page, which More's Paracosm group holds above the FAQ. */
+export declare const TWIN_LINK: SiteHeaderRowLink;
 /** Every key of the row before More, in order, by the name its `data-fold-key` carries. */
 export declare const ROW_KEYS: readonly string[];
 /** The code's two links in More's menu, GitHub and npm, each with its line. */

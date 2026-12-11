@@ -6,6 +6,7 @@
  */
 export const BUNDLED_FICTION_NOTES: Readonly<Record<string, string>> = Object.freeze({
   'corporate-quarterly': 'Fiction. Not financial advice.',
+  'product-first-week': 'Fiction. Not a study of real users.',
   't2d-glp1-protocol': 'Fiction. Not medical advice.',
 });
 

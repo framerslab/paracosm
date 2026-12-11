@@ -22,6 +22,14 @@
  * example in the site's code panes, each the docs' own block character for
  * character, with no provider key in any of them. The page's demo-open and
  * copy events count under its own path.
+ *
+ * "One run, two arms" (feature 4) draws the worked example's recording: the
+ * shared start, then each arm's turns, each value with the other arm's
+ * under it, every figure from the recording and none typed. A build with no
+ * recording, or one that fails its schema, shows the frame, the two arm
+ * names and "The recorded run is not in this build.". "What a twin run
+ * tells you" (feature 6) says what a run is for, what the seed fixes and the
+ * demo's limits, read from the server, then the ways on.
  */
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -31,7 +39,10 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createMarsServer } from '../../src/server/server-app.js';
 import { countedEvent, countedPage } from '../../src/server/site-analytics.js';
-import { DIGITAL_TWIN_UPDATED, DIGITAL_TWIN_WORDS, SITE_PAGE_PATHS, sitePageAt, twinRunKeyLine } from '../../src/server/site-pages.js';
+import { DIGITAL_TWIN_UPDATED, DIGITAL_TWIN_WORDS, SITE_PAGE_PATHS, sitePageAt, sitePageHtml, twinRunKeyLine, type SitePageContext } from '../../src/server/site-pages.js';
+import { TwinRecordingSchema, readTwinRecording } from '../../src/server/digital-twin-recording.js';
+import { twinRecordingFixture } from '../../tests-e2e/support/twin-recording-fixture.js';
+import { writeFileSync } from 'node:fs';
 import { TWIN_REQUEST, TWIN_RESPONSE, TWIN_RUN_TURNS, TWIN_TYPESCRIPT, highlightCode } from '../../src/server/digital-twin-example.js';
 import { DEMO_EXECUTION } from '../../src/cli/sim-config.js';
 
@@ -286,9 +297,10 @@ function paneCode(html: string, id: string): string {
 test('under the texts stands one row: the run key to the Digital twin tab, API request to the call, and the install line with its Copy', () => {
   const html = page(PATH);
   const row = between(html, '<div class="sp-ways">', '<section class="lp-sec sp-call"');
-  // The run key: the page's one filled key, to the demo's Digital twin tab, counted by its own from value.
+  // The run key: the page's one filled key, to the demo's Digital twin tab with the worked example filled in
+  // (twin=product-first-week), counted by its own from value.
   assert.equal(html.match(/class="lp-key[ "]/g)?.length, 1, 'one filled key on the page');
-  assert.match(row, /<a class="lp-key sp-run" href="\/sim\?tab=quickstart&amp;make=twin" data-lp-demo="twin_page" aria-label="Run a digital twin, on this server&#39;s keys"><span class="lp-key-label">Run a digital twin<\/span><span class="lp-key-line">On this server&#39;s keys<\/span><\/a>/);
+  assert.match(row, /<a class="lp-key sp-run" href="\/sim\?tab=quickstart&amp;make=twin&amp;twin=product-first-week" data-lp-demo="twin_page" aria-label="Run a digital twin, on this server&#39;s keys"><span class="lp-key-label">Run a digital twin<\/span><span class="lp-key-line">On this server&#39;s keys<\/span><\/a>/);
   // API request, outlined, to the page's own section.
   assert.match(row, /<a class="lp-star sp-request" href="#the-call">API request<\/a>/);
   assert.match(html, /<h2 class="lp-h2" id="the-call" tabindex="-1" data-text="heading">The call<\/h2>/);
@@ -368,4 +380,172 @@ test('the page\'s demo-open and copy events count under its own path, the landin
   const home = countedEvent(JSON.stringify({ n: 'lp_demo_open', u: '/', p: { from: 'hero', state: 'unknown' } }));
   assert.ok(home && home !== 'unlisted');
   assert.equal(home.url, 'https://paracosm.agentos.sh/');
+});
+
+/** The page written with a recording, as the server writes it on a copy that is not the hosted demo. */
+function pageWith(recording: SitePageContext['twinRecording'], hostedDemo = false): string {
+  return sitePageHtml('digital-twin', { version: '0.0.0-test', landingHtml: null, keyIdleMinutes: 30, hostedDemo, twinTurns: 2, twinRecording: recording });
+}
+
+test('one run, two arms: the heading, the two arms said in words, and where each arm runs', () => {
+  const html = page(PATH);
+  const arms = wordsOf(between(html, '<section class="lp-sec" aria-labelledby="sp-arms">', '</section>'));
+  assert.ok(arms.startsWith('One run, two arms'));
+  assert.ok(arms.includes('A twin run takes one subject and one change, which the API calls an intervention. Run it, then run the control arm: the same subject, the same leader and the same seed, with no change. The kernel is seeded, so both arms start alike.'));
+  assert.ok(arms.includes("Over HTTP and in the demo's tab, a run is the arm with the change. The control arm runs from TypeScript with twin.simulate()."));
+});
+
+test('a build with no recording shows the figure\'s frame, the two arm names and one sentence', () => {
+  assert.equal(readTwinRecording(), null, 'this build holds no recording yet');
+  const html = page(PATH);
+  const figure = between(html, '<figure class="sp-figure sp-figure-empty"', '</figure>');
+  assert.match(figure, /aria-label="The worked example, turn by turn, with the change and as the control"/);
+  assert.equal(wordsOf(figure), 'With the change Control The recorded run is not in this build.');
+});
+
+test('a recording that fails its schema, or whose arms do not match, is treated as absent', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'paracosm-twin-recording-'));
+  try {
+    const write = (name: string, value: unknown) => {
+      const file = join(dir, name);
+      writeFileSync(file, typeof value === 'string' ? value : JSON.stringify(value));
+      return file;
+    };
+    assert.equal(readTwinRecording(join(dir, 'absent.json')), null);
+    assert.equal(readTwinRecording(write('not-json.json', '{ nope')), null);
+    assert.equal(readTwinRecording(write('empty.json', {})), null);
+    const good = twinRecordingFixture(2);
+    assert.deepEqual(readTwinRecording(write('good.json', good)), good);
+    const uneven = twinRecordingFixture(2);
+    uneven.arms.control.turns.pop();
+    assert.equal(readTwinRecording(write('uneven.json', uneven)), null, 'arms of different lengths');
+    const one = twinRecordingFixture(2);
+    one.arms.control.runId = one.arms.treated.runId;
+    assert.equal(readTwinRecording(write('one-run.json', one)), null, 'both arms one run');
+    const otherSeed = twinRecordingFixture(2);
+    otherSeed.arms.control.seed = 12;
+    assert.equal(readTwinRecording(write('other-seed.json', otherSeed)), null, 'a control arm run from another seed');
+    const otherSubject = twinRecordingFixture(2);
+    otherSubject.arms.treated.subjectId = 'persona-other';
+    assert.equal(readTwinRecording(write('other-subject.json', otherSubject)), null, 'an arm of another subject');
+    const unlike = twinRecordingFixture(2);
+    unlike.arms.control.turns[1].measures[0] = { ...unlike.arms.control.turns[1].measures[0], unit: 'days' };
+    assert.equal(readTwinRecording(write('unlike.json', unlike)), null, 'a measure under another unit');
+    const missing = twinRecordingFixture(2);
+    missing.arms.treated.turns[0].measures.pop();
+    assert.equal(readTwinRecording(write('missing.json', missing)), null, 'a turn without one of the start\'s measures');
+    const seven = twinRecordingFixture(6);
+    seven.arms.treated.turns.push({ ...seven.arms.treated.turns[5], turn: 7 });
+    seven.arms.control.turns.push({ ...seven.arms.control.turns[5], turn: 7 });
+    assert.equal(TwinRecordingSchema.safeParse(seven).success, false, 'a run over HTTP takes 6 turns at most');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('with a recording, the figure draws every decision and value from it, each arm turn by turn, and invents none', () => {
+  for (const turns of [1, 2, 6]) {
+    const recording = twinRecordingFixture(turns);
+    const html = pageWith(recording);
+    const figure = between(html, '<figure class="sp-figure"', '</figure>');
+    assert.match(figure, new RegExp(`data-turns="${turns}"`));
+    // The wide rows: the shared start once, then With the change over Control, each with its turns.
+    const wide = between(figure, '<div class="sp-arms-wide">', '<div class="sp-arms-narrow">');
+    assert.equal(wide.match(/role="group" aria-label="Start"/g)?.length, 1);
+    const rows = [...wide.matchAll(/<div class="sp-arm-row" role="group" aria-label="([^"]+)">/g)].map((m) => m[1]);
+    assert.deepEqual(rows, ['With the change', 'Control']);
+    assert.equal(wide.match(/<li><div class="sp-turn" role="group" aria-label="Turn \d+">/g)?.length, turns * 2, 'each turn a list item holding a group named by its turn');
+    // The narrow lists: a radio group of two, then one list an arm.
+    const narrow = between(figure, '<div class="sp-arms-narrow">', '<figcaption');
+    assert.match(narrow, /<legend class="lp-sr">Arm<\/legend>/);
+    assert.match(narrow, /<input type="radio" name="sp-arm" value="treated" checked><span data-text="other">With the change<\/span>/);
+    assert.match(narrow, /<input type="radio" name="sp-arm" value="control"><span data-text="other">Control<\/span>/);
+    // Every decision and value the figure shows is the recording's.
+    for (const arm of ['treated', 'control'] as const) {
+      for (const turn of recording.arms[arm].turns) {
+        assert.ok(figure.includes(turn.decision), `the decision of turn ${turn.turn}, ${arm}`);
+      }
+    }
+    const values = [...figure.matchAll(/<span class="sp-(?:value|other)" data-text="other">(?:With the change |Control )?([^<]+)<\/span>/g)].map((m) => m[1]);
+    const recorded = new Set([recording.start, ...recording.arms.treated.turns.map((t) => t.measures), ...recording.arms.control.turns.map((t) => t.measures)]
+      .flat().map((m) => `${m.value}${m.unit ? (m.unit === '%' ? '' : ' ') + m.unit : ''}`));
+    for (const value of values) assert.ok(recorded.has(value), `${value} is a value of the recording`);
+    // Each value carries the other arm's for the same turn.
+    assert.equal(figure.match(/<span class="sp-other"/g)?.length, turns * 2 * 3 * 2, 'each value of each arm, in the wide rows and the lists, carries the other arm\'s');
+    assert.ok(wordsOf(figure).includes(`Recorded from real runs on ${recording.recordedAt}`));
+    // No clinical measure.
+    assert.doesNotMatch(wordsOf(figure), /HbA1c|glucose|BMI|weight|mortality|dose/i);
+  }
+});
+
+test('a value shows as the recording holds it, so near values keep their difference and their order', () => {
+  const recording = twinRecordingFixture(1);
+  // Pairs a rounding would merge or turn round: [with the change, control].
+  const pairs = [[10004, 10004.9], [50.001, 50.002], [0.45, 0.4]] as const;
+  pairs.forEach(([treated, control], i) => {
+    recording.arms.treated.turns[0].measures[i] = { ...recording.arms.treated.turns[0].measures[i], value: treated };
+    recording.arms.control.turns[0].measures[i] = { ...recording.arms.control.turns[0].measures[i], value: control };
+  });
+  const figure = between(pageWith(recording), '<figure class="sp-figure"', '</figure>');
+  const wide = between(figure, '<div class="sp-arms-wide">', '<div class="sp-arms-narrow">');
+  const treatedRow = between(wide, '<div class="sp-arm-row" role="group" aria-label="With the change">', '</ol>');
+  const controlRow = between(wide, '<div class="sp-arm-row" role="group" aria-label="Control">', '</ol>');
+  const texts = (row: string, kind: 'value' | 'other') => [...row.matchAll(new RegExp(`<span class="sp-${kind}" data-text="other">([^<]+)</span>`, 'g'))].map((m) => m[1]);
+  assert.deepEqual(texts(treatedRow, 'value'), ['10004%', '50.001', '0.45']);
+  assert.deepEqual(texts(treatedRow, 'other'), ['Control 10004.9%', 'Control 50.002', 'Control 0.4']);
+  assert.deepEqual(texts(controlRow, 'value'), ['10004.9%', '50.002', '0.4']);
+  assert.deepEqual(texts(controlRow, 'other'), ['With the change 10004%', 'With the change 50.001', 'With the change 0.45']);
+  // The phone lists show the same texts.
+  const narrow = between(figure, '<div class="sp-arms-narrow">', '<figcaption');
+  const controlList = between(narrow, '<ol class="sp-turns sp-arm-list" data-arm="control"', '</ol>');
+  assert.deepEqual(texts(controlList, 'value'), ['10004.9%', '50.002', '0.4']);
+});
+
+test('what a twin run tells you: what it is for, what the seed fixes, the demo\'s limits from the server, and the ways on', () => {
+  const tells = (html: string) => wordsOf(between(html, '<section class="lp-sec" aria-labelledby="sp-tells">', '</section>'));
+  const here = tells(page(PATH));
+  assert.ok(here.startsWith('What a twin run tells you'));
+  assert.ok(here.includes('Use it before research, to find the objections and edge cases worth testing with real people.'));
+  assert.ok(here.includes('A language model writes each turn, so read a difference between the arms as a lead to check. A second pair of runs with another seed is a fair test of it.'));
+  assert.ok(here.includes('Runs on this server use its own API keys.'), 'a server that is not the hosted demo');
+  const hostedWords = tells(page(`hosted:${PATH}`));
+  assert.ok(hostedWords.includes("In the hosted demo, a twin run on the host's keys is 2 turns and counts against the day's free runs for your address. With your own OpenAI or Anthropic key, entered in Settings, it does not."));
+  assert.ok(!hostedWords.includes('Runs on this server use its own API keys.'));
+  assert.ok(here.includes("Run one in the demo's Digital twin tab, or read more in the FAQ and the HTTP API docs. The source is on GitHub and the package on npm."));
+  const html = page(PATH);
+  const closing = between(html, '<p class="sp-next" data-text="body">Run one in', '</p>');
+  const links = [...closing.matchAll(/<a href="([^"]+)"([^>]*)>([^<]+)<\/a>/g)].map((m) => [m[3], m[1], m[2].trim()]);
+  assert.deepEqual(links, [
+    ["the demo's Digital twin tab", '/sim?tab=quickstart&amp;make=twin&amp;twin=product-first-week', 'data-lp-demo="twin_page_closing"'],
+    ['the FAQ', '/faq', ''],
+    ['the HTTP API docs', 'https://github.com/framerslab/paracosm/blob/master/docs/HTTP_API.md#post-apiquickstartsimulate-intervention', ''],
+    ['GitHub', 'https://github.com/framerslab/paracosm', ''],
+    ['npm', 'https://www.npmjs.com/package/paracosm', ''],
+  ]);
+  // No accuracy, parity or prediction figure anywhere on the page.
+  assert.doesNotMatch(wordsOf(between(html, '<main', '</main>')), /(accura|parity|predict)[^.]*%|%[^.]*(accura|parity|predict)/i);
+});
+
+test('the ways in: the header\'s More row, the foot, the home page\'s lead, the FAQ, the README, the HTTP API docs and the llms files link the page', () => {
+  const html = page(PATH);
+  // The foot, the same on every page, links the page after Docs.
+  const foot = between(page('/about'), FOOT_OPEN, '</footer>');
+  const footLinks = [...foot.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => `${m[2]} ${m[1]}`);
+  assert.deepEqual(footLinks.slice(0, 3), ['Demo /sim', 'Docs /docs', 'Digital twin API /digital-twin']);
+  assert.equal(between(html, FOOT_OPEN, '</footer>'), foot);
+  // The home page's lead names the digital twin API as a link to the page.
+  assert.match(page('/'), /<p class="hero-positioning lp-lead" data-text="body">Paracosm is an open-source <a href="\/digital-twin">digital twin API<\/a>\./);
+  // The README's Digital twins section and the HTTP API docs' section for the route.
+  const sentence = 'The [digital twin API page](https://paracosm.agentos.sh/digital-twin) shows the request, the response and how to run the control arm.';
+  const readme = readFileSync(join(root, 'README.md'), 'utf-8');
+  const twins = readme.slice(readme.indexOf('## Digital twins: subjects and interventions'), readme.indexOf('## Forking Paths'));
+  assert.ok(twins.includes(sentence), 'the README\'s Digital twins section links the page');
+  const http = readFileSync(join(root, 'docs', 'HTTP_API.md'), 'utf-8');
+  const route = http.slice(http.indexOf('## `POST /api/quickstart/simulate-intervention`'), http.indexOf('**Request body**', http.indexOf('## `POST /api/quickstart/simulate-intervention`')));
+  assert.ok(route.includes(sentence), 'the HTTP API docs\' section links the page');
+  // The llms files list the page with its line.
+  const line = '- Digital twin API: one subject, one intervention and a control arm with the same seed, with the request and response of POST /api/quickstart/simulate-intervention: https://paracosm.agentos.sh/digital-twin';
+  for (const file of ['llms.txt', 'llms-full.txt']) {
+    assert.ok(readFileSync(join(root, 'src', 'dashboard', 'public', file), 'utf-8').includes(line), `${file} lists the page`);
+  }
 });

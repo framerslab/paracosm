@@ -61,6 +61,16 @@ const METRIC_LABELS: Record<string, string> = {
   sideEffectBurden: 'Side-effect Load',
   patientMotivation: 'Motivation',
   familySupport: 'Family Support',
+  // product-first-week metrics (the docs' worked example: one person's first week with a tool)
+  setupDone: 'Setup Done',
+  minutesToFirstResult: 'Minutes to a First Result',
+  sessionsPerWeek: 'Sessions a Week',
+  minutesPerSession: 'Minutes a Session',
+  returnsNextDay: 'Comes Back Next Day',
+  confidence: 'Confidence',
+  frustration: 'Frustration',
+  sessionsCutShort: 'Sessions Cut Short',
+  quitRisk: 'Chance of Quitting',
   // legacy / cross-scenario metrics (kept so non-medical scenarios
   // still get readable labels)
   population: 'Population',
@@ -83,10 +93,18 @@ const METRIC_LABELS: Record<string, string> = {
 // chart.
 const CHART_METRICS = ['hba1c', 'weight', 'exerciseAdherence'];
 
+// Three signals of one person's first week with a tool (scenarios/product-first-week.json):
+// how much of setup is done, whether the person comes back the next day, and their confidence.
+const FIRST_WEEK_CHART_METRICS = ['setupDone', 'returnsNextDay', 'confidence'];
+
 const CHART_COLORS: Record<string, string> = {
   hba1c: '#ef6f5d',
   weight: '#ffd970',
   exerciseAdherence: '#34d399',
+  // the first week with a tool
+  setupDone: '#7cb6ff',
+  returnsNextDay: '#5fd49a',
+  confidence: '#ffd970',
   // alternate medical metrics
   bmi: '#a78bfa',
   qualityOfLife: '#7cb6ff',
@@ -124,6 +142,46 @@ const DIGITAL_TWIN_METRICS = new Set([
   'cardioFitness',
   'sideEffectBurden',
 ]);
+
+// The worked example's twin shows only its person's measures. Its own keys mark a run of it.
+const FIRST_WEEK_METRICS = new Set([
+  'setupDone',
+  'minutesToFirstResult',
+  'sessionsPerWeek',
+  'minutesPerSession',
+  'returnsNextDay',
+  'confidence',
+  'frustration',
+  'sessionsCutShort',
+  'quitRisk',
+]);
+const FIRST_WEEK_MARKS = ['setupDone', 'minutesToFirstResult', 'returnsNextDay'];
+
+/** A metric's name as the panel shows it: its twin scenario's label, else its key. */
+export function metricLabel(key: string): string {
+  return METRIC_LABELS[key] ?? key;
+}
+
+/**
+ * The final-state rows a run shows, at most 12: a twin scenario's own
+ * measures for a run of one (the patient's, or the first week with a tool's),
+ * else every key but a colony default the scenario does not declare.
+ */
+export function shownMetricKeys(keys: readonly string[], declared: ReadonlySet<string>): string[] {
+  const twin = keys.some(key => DIGITAL_TWIN_METRICS.has(key)) ? DIGITAL_TWIN_METRICS
+    : keys.some(key => FIRST_WEEK_MARKS.includes(key)) ? FIRST_WEEK_METRICS
+      : null;
+  const filtered = twin
+    ? keys.filter(key => twin.has(key))
+    : keys.filter(key => !COLONY_DEFAULT_METRICS.has(key) || declared.has(key));
+  return filtered.slice(0, 12);
+}
+
+/** The three series the trajectory draws: the first week with a tool's for a run of it, else the patient's. */
+export function chartMetricsFor(points: ReadonlyArray<{ worldSnapshot?: { metrics?: Record<string, number> } }>): string[] {
+  const firstWeek = points.some(p => FIRST_WEEK_MARKS.some(key => typeof p.worldSnapshot?.metrics?.[key] === 'number'));
+  return firstWeek ? FIRST_WEEK_CHART_METRICS : CHART_METRICS;
+}
 
 function formatNumber(value: number): string {
   if (Number.isNaN(value)) return '—';
@@ -214,7 +272,7 @@ export function DigitalTwinPanel({ artifact, state, onDismiss, showUsage = false
     const tj = trajectory as { timepoints?: Array<{ time?: number; label?: string; worldSnapshot?: { metrics?: Record<string, number> } }> } | undefined;
     const points = tj?.timepoints ?? [];
     if (points.length === 0) return null;
-    const series = CHART_METRICS.map(metric => {
+    const series = chartMetricsFor(points).map(metric => {
       const values = points.map(p => p.worldSnapshot?.metrics?.[metric] ?? null);
       const valid = values.filter((v): v is number => typeof v === 'number');
       if (valid.length < 1) return null;
@@ -229,13 +287,7 @@ export function DigitalTwinPanel({ artifact, state, onDismiss, showUsage = false
     const keys = new Set<string>();
     Object.keys(finalMetrics).forEach(k => keys.add(k));
     Object.keys(initialMetrics).forEach(k => keys.add(k));
-    const metricKeys = Array.from(keys);
-    const inDigitalTwinScenario = metricKeys.some(key => DIGITAL_TWIN_METRICS.has(key));
-    const declared = new Set(Array.isArray(declaredMetricKeys) ? declaredMetricKeys : []);
-    const filtered = inDigitalTwinScenario
-      ? metricKeys.filter(key => DIGITAL_TWIN_METRICS.has(key))
-      : metricKeys.filter(key => !COLONY_DEFAULT_METRICS.has(key) || declared.has(key));
-    return filtered.slice(0, 12);
+    return shownMetricKeys(Array.from(keys), new Set(Array.isArray(declaredMetricKeys) ? declaredMetricKeys : []));
   }, [finalMetrics, initialMetrics, declaredMetricKeys]);
 
   const fingerprintTop = fingerprint
@@ -327,7 +379,7 @@ export function DigitalTwinPanel({ artifact, state, onDismiss, showUsage = false
               const delta = typeof initial === 'number' ? formatDelta(initial, final) : null;
               return (
                 <div key={key} className={styles.metric}>
-                  <span className={styles.metricLabel}>{METRIC_LABELS[key] ?? key}</span>
+                  <span className={styles.metricLabel}>{metricLabel(key)}</span>
                   <span className={styles.metricValue}>{formatNumber(final)}</span>
                   {delta && (
                     <span
@@ -389,7 +441,7 @@ export function DigitalTwinPanel({ artifact, state, onDismiss, showUsage = false
                     className={`${styles.legendSwatch} ${styles.legendSwatchInline}`}
                     style={{ '--swatch-color': CHART_COLORS[series.metric] } as CSSProperties}
                   />
-                  {METRIC_LABELS[series.metric] ?? series.metric}
+                  {metricLabel(series.metric)}
                 </span>
               ))}
             </div>

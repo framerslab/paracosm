@@ -244,11 +244,13 @@ test('Bring your own what-if is a form that opens Quickstart with its text, befo
 });
 
 /**
- * The Digital Twin's world is compiled from this file for the Run tab's
- * Digital twin side (POST /api/quickstart/simulate-intervention); it is not
- * a scenario a visitor picks.
+ * The scenarios whose rows open the Run tab's Digital twin side with their
+ * example filled (POST /api/quickstart/simulate-intervention): the Digital
+ * Twin's world, compiled from its file, is not a scenario a visitor picks,
+ * and First Week With a Tool is one person, the world of the docs' worked
+ * example.
  */
-const DIGITAL_TWIN_SCENARIO = 't2d-glp1-protocol';
+const TWIN_ROW_SCENARIOS = new Set(['t2d-glp1-protocol', 'product-first-week']);
 
 test('each scenario row carries a Run this scenario key that opens /sim on that scenario, outside its summary, with no SCENARIO tag', async () => {
   const scenarios = section('scenarios');
@@ -264,14 +266,14 @@ test('each scenario row carries a Run this scenario key that opens /sim on that 
     assert.doesNotMatch(summary, /<a\b/, `${id}: a link inside the summary would open the row instead of the demo`);
     const key = body.match(/<a class="lp-scn-run" href="([^"]+)" data-lp-demo="scenario">Run<span class="lp-scn-run-more"> this scenario<\/span><span class="lp-sr">: ([^<]+)<\/span><\/a>/);
     assert.ok(key, `${id}: the row must carry its Run this scenario key`);
-    if (id === DIGITAL_TWIN_SCENARIO) {
+    if (TWIN_ROW_SCENARIOS.has(id)) {
       assert.equal(key[1], `/sim?tab=quickstart&amp;make=twin&amp;twin=${id}`, `${id}: the key must open the Run tab's Digital twin side on this scenario`);
     } else {
       assert.equal(key[1], `/sim/scenario/${id}`, `${id}: the key must open the Run tab on this scenario`);
       // Followed on the server, the key makes this scenario the visitor's pick.
       const picked = await fetch(`${localSite}${key[1]}`, { redirect: 'manual' });
       assert.equal(picked.status, 302, `${id}: the key's address must redirect to the Run tab`);
-      assert.equal(picked.headers.get('location'), '/sim?tab=quickstart', `${id}: the redirect must open the Run tab`);
+      assert.equal(picked.headers.get('location'), `/sim?tab=quickstart&pick=${encodeURIComponent(id)}`, `${id}: the redirect must open the Run tab, naming the scenario it picked`);
       assert.match(picked.headers.getSetCookie().join('\n'), new RegExp(`paracosm_scenario=${encodeURIComponent(id)};`), `${id}: the key must pick this scenario`);
     }
     assert.equal(key[2], name, `${id}: the key's hidden words must name the scenario`);
@@ -558,7 +560,15 @@ test('the served landing page leads with the digital twin API and keeps what dif
   assert.equal(html.match(/<meta name="description" content="([^"]*)">/)?.[1], LANDING_DESCRIPTION);
   assert.equal(html.match(/<meta property="og:description" content="([^"]*)">/)?.[1], LANDING_DESCRIPTION);
   assert.equal(html.match(/<meta name="twitter:description" content="([^"]*)">/)?.[1], LANDING_DESCRIPTION);
-  assert.equal(html.match(/<p class="hero-positioning[^"]*"[^>]*>([^<]*)<\/p>/)?.[1].trim(), lead);
+  const leadMarkup = html.match(/<p class="hero-positioning[^"]*"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? '';
+  let leadWords = leadMarkup;
+  for (let previous = ''; previous !== leadWords;) {
+    previous = leadWords;
+    leadWords = leadWords.replace(/<[^<>]*>/g, '');
+  }
+  assert.equal(leadWords.trim(), lead);
+  // The lead's words "digital twin API" lead to the digital twin API page.
+  assert.match(leadMarkup, /open-source <a href="\/digital-twin">digital twin API<\/a>\./);
   // The hosted twin runs only the changed arm and fork and replay need snapshots, so no copy promises both futures from one run or every run's fork and replay.
   assert.doesNotMatch(html, /run both futures|fork any turn|replay any run/);
   const banner = between('<section class="banner">', '</section>');

@@ -21,6 +21,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { keptRows } from '../support/library.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The admin-write server runs locally, on a port of its own.');
 
@@ -443,8 +444,8 @@ test.describe('Admin token field @admin', () => {
     await expect(tokenStatus(page)).toHaveText(/A token is saved in this browser/);
   });
 
-  test('Clear this list in Library says it lets go of this browser\'s run on the server, and sends nothing when declined', async ({ page }) => {
-    // One run kept in this browser's local history, so Library shows its history and Clear this list.
+  test('a run kept in this browser only is a row of Library, which asks nothing of the server and has no Clear of its own', async ({ page }) => {
+    // One run kept in this browser's local history, which the server does not hold.
     const createdAt = Date.now() - 60_000;
     const ring = [{
       id: createdAt,
@@ -456,18 +457,15 @@ test.describe('Admin token field @admin', () => {
       summary: { actorNames: [], turnCount: 1, eventCount: 0 },
     }];
     await page.addInitScript(value => { window.localStorage.setItem('paracosm-local-history-v2', value); }, JSON.stringify(ring));
-    const questions: string[] = [];
-    page.on('dialog', dialog => { questions.push(dialog.message()); void dialog.dismiss(); });
     const requests = recordRequests(page);
     await openSettings(page, ADMIN_BASE);
 
     await openTab(page, 'library');
-    const history = page.getByRole('region', { name: 'Kept in this browser' });
-    await history.getByRole('button', { name: 'Clear this list' }).click();
-    await expect.poll(() => questions.length).toBe(1);
-    expect(questions[0]).toMatch(/^Clear the runs kept in this browser\?/);
-    expect(questions[0]).toContain("lets go of this browser's run on the server");
-    // Declined: nothing went to the server.
+    await expect(keptRows(page)).toHaveCount(1);
+    // The group's line (its table's caption reads the same for a screen reader).
+    await expect(page.getByText('Kept in this browser only, 1', { exact: true }).first()).toBeVisible();
+    // The Library clears nothing: Clear local data, in Settings, does.
+    await expect(page.locator('#tabpanel-library').getByRole('button', { name: 'Clear this list' })).toHaveCount(0);
     expect(requests.filter(request => request.method() === 'POST' && new URL(request.url()).pathname === '/clear')).toEqual([]);
   });
 

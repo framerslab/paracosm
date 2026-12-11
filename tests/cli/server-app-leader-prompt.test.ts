@@ -269,8 +269,10 @@ test('visitors read their own stored scenario, including legacy, lone and later 
     const a = api.cookied();
     const b = api.cookied();
     const legacy = { ...longLeader, instructions: 'Read the northern station log before deciding.' };
-    const other = { ...longLeader, instructions: 'Read the southern station log before deciding.' };
-    await storeAndSelect(a, id, [{ id: 'first', label: 'First', actors: [legacy] }]);
+    // Each leader of a scenario has a name of their own (the scenario source schema).
+    const other = { ...longLeader, name: 'Southern research lead', instructions: 'Read the southern station log before deciding.' };
+    // A run starts with two leaders, so a stored scenario names two (the scenario source schema).
+    await storeAndSelect(a, id, [{ id: 'first', label: 'First', actors: [legacy, dietrich] }]);
     await storeAndSelect(b, id, [{ id: 'first', label: 'First', leaders: [other, dietrich, longLeader] }]);
 
     const north = await readPrompt(a, id);
@@ -281,18 +283,18 @@ test('visitors read their own stored scenario, including legacy, lone and later 
     assert.ok(!south.parts.system.includes(legacy.instructions));
     const third = await readPrompt(b, id, 3);
     assert.equal(third.place, 3);
-    assert.equal(third.name, south.name);
+    assert.equal(third.name, longLeader.name);
     assert.ok(third.parts.system.includes(shortOrders));
     assert.ok(!third.parts.system.includes(other.instructions));
     assert.ok(!third.parts.system.includes('Continue with the full orchard inventory.'));
-    assert.equal((await a.get(`/leader-prompt?scenario=${id}&place=2`)).status, 400);
+    assert.equal((await a.get(`/leader-prompt?scenario=${id}&place=3`)).status, 400);
     assert.equal(api.launches.length, 0);
   }, { env: { PARACOSM_HOSTED_DEMO: 'true' } });
 
   await withVisitors(async api => {
     const visitor = api.cookied();
     const id = 'self-hosted-station';
-    await storeAndSelect(visitor, id, [{ leaders: [longLeader] }]);
+    await storeAndSelect(visitor, id, [{ leaders: [longLeader, dietrich] }]);
     const answer = await readPrompt(visitor, id);
     assert.equal(answer.model, null);
     assert.ok(answer.parts.system.includes(longOrders));
@@ -356,6 +358,12 @@ test('prompt refusals, visitor changes and the minute limit leave the run path u
       assert.equal(stalePastEnd.status, 409);
       assert.equal((await readPrompt(visitor, lunar.id)).name, lunar.presets[0].leaders[0].name);
 
+      // A scenario that names no leaders is stored: Run writes its leaders
+      // at the start. One that names a single leader is refused (the
+      // scenario source schema asks for the two a run starts with).
+      const lone = await visitor.post('/scenario/store', { scenario: { ...marsScenario, id: 'lone-prompt-roster', presets: [{ leaders: [marsScenario.presets[0].leaders![0]] }] } });
+      assert.equal(lone.status, 422);
+      assert.deepEqual(((await lone.json()) as { problems: unknown[] }).problems, [{ path: 'presets.0.leaders', message: 'a run needs 2 leaders' }]);
       await storeAndSelect(visitor, 'empty-prompt-roster', []);
       const empty = await visitor.get('/leader-prompt?scenario=empty-prompt-roster&place=300');
       assert.equal(empty.status, 404);

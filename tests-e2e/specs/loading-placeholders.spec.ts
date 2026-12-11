@@ -32,8 +32,8 @@ const PICTURES = 'test-pictures/loading-placeholders';
 const DELAY_MS = 400;
 /** How far a placeholder box may lie from its content box, and how much the panel may change. */
 const TOLERANCE = 8;
-/** How far the observer's view of a load's start may trail the start itself. */
-const CLOCK_SLACK_MS = 10;
+/** The mark a loading part leaves at the start of its count (LOADING_START_MARK in Loading.tsx). */
+const LOADING_START_MARK = 'paracosm:loading-start';
 /** One recorded frame every this many milliseconds. */
 const STEP_MS = 50;
 const WIDE = { width: 1440, height: 900 };
@@ -49,7 +49,14 @@ interface Tick {
   content: Record<string, Box | null>;
   panel: number | null;
 }
-interface Recording { ticks: Tick[]; mountAt: number | null; navigatedAt: number }
+interface Recording {
+  ticks: Tick[];
+  /** When the observer first saw a loading part in the document, or null. */
+  mountAt: number | null;
+  /** The earliest start a loading part counted from (its performance mark), or null. */
+  startAt: number | null;
+  navigatedAt: number;
+}
 
 /** A view's journey: its address, its panel, and its content boxes by the name of the placeholder box each replaces. */
 interface View {
@@ -101,7 +108,8 @@ const LIBRARY: View = {
   path: '/sim?tab=library',
   panel: '#tabpanel-library',
   content: {
-    ...Object.fromEntries([1, 2, 3, 4, 5].map(place => [`stat-${place}`, `[data-testid="library-stats"] > :nth-child(${place})`])),
+    // The four figures on one line: each lands in its placeholder's cell.
+    ...Object.fromEntries([1, 2, 3, 4].map(place => [`stat-${place}`, `[data-testid="library-stats"] > :nth-child(${place})`])),
     // The table is the Library's first view: its first row lands in the placeholder's first row.
     'run-row-1': '#tabpanel-library [data-run-card]',
   },
@@ -152,11 +160,12 @@ function recordTicks(config: { panel: string; content: Record<string, string>; s
 }
 
 async function recordingOf(page: Page, navigatedAt: number): Promise<Recording> {
-  const { ticks, mountAt } = await page.evaluate(() => {
+  const { ticks, mountAt, startAt } = await page.evaluate(mark => {
     const record = window as unknown as { __ticks: Tick[]; __mountAt: number | null };
-    return { ticks: record.__ticks, mountAt: record.__mountAt };
-  });
-  return { ticks, mountAt, navigatedAt };
+    const starts = performance.getEntriesByName(mark, 'mark').map(entry => entry.startTime);
+    return { ticks: record.__ticks, mountAt: record.__mountAt, startAt: starts.length ? Math.min(...starts) : null };
+  }, LOADING_START_MARK);
+  return { ticks, mountAt, startAt, navigatedAt };
 }
 
 /** The frames Chromium paints from before navigation, kept with their times. */
@@ -249,16 +258,19 @@ function said(recording: Recording): string {
 
 /** The rule in both connections: no placeholder before 400 ms from the load's start, and none at all when the content came first. */
 function expectDelayRule(recording: Recording, view: View, label: string): void {
-  const { ticks, mountAt } = recording;
+  const { ticks, mountAt, startAt } = recording;
   if (mountAt === null) return;
+  // The page counts from the render that started the load, a few ms before
+  // the observer sees the part in the document: read that start from its mark.
+  expect(startAt, `${label}: the loading part marks the start of its count`).not.toBeNull();
+  const start = startAt as number;
+  expect(start, `${label}: the count starts no later than the part shows`).toBeLessThanOrEqual(mountAt);
   const shown = ticks.filter(tick => Object.keys(tick.placeholders).length > 0);
-  // The observer sees the loading view in the same task as the render that
-  // starts its clock: a few milliseconds of slack, never a frame step.
-  expect(shown.filter(tick => tick.at < mountAt + DELAY_MS - CLOCK_SLACK_MS).map(tick => Math.round(tick.at - mountAt)),
+  expect(shown.filter(tick => tick.at < start + DELAY_MS).map(tick => Math.round(tick.at - start)),
     `${label}: no placeholder in the first ${DELAY_MS} ms\n${said(recording)}`).toEqual([]);
   const first = Object.keys(view.content)[0];
   const drawnAt = ticks.find(tick => tick.content[first] !== null)?.at;
-  if (drawnAt !== undefined && drawnAt < mountAt + DELAY_MS) {
+  if (drawnAt !== undefined && drawnAt < start + DELAY_MS) {
     expect(shown.length, `${label}: the content came within ${DELAY_MS} ms, so no placeholder showed\n${said(recording)}`).toBe(0);
   }
 }
@@ -373,7 +385,7 @@ test.describe('a failed load shows a status line and Retry', () => {
     await page.goto(`${SHARED_RUN_SERVER}${LIBRARY.path}`);
     const panel = page.locator(LIBRARY.panel);
     await expect(panel.getByText('Your runs did not load.', { exact: true })).toBeVisible({ timeout: 20_000 });
-    await expect(panel.getByText('The run totals did not load.', { exact: true })).toBeVisible();
+    await expect(panel.getByText('The totals did not load.', { exact: true })).toBeVisible();
     await expect(panel.locator('[data-loading-phase="placeholder"]')).toHaveCount(0);
     await page.screenshot({ path: `${PICTURES}/library-failed-1440.png` });
 

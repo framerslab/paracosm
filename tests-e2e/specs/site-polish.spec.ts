@@ -165,7 +165,7 @@ test.describe('the one header', () => {
           // On a phone the keys the row does not show lead the menu, Docs, About and Blog last of them.
           if (!wide) expect(names.slice(0, 5)).toEqual(['Visualization', 'Library', 'Docs', 'About', 'Blog']);
           await expect(menu.getByRole('group', { name: 'Paracosm', exact: true }).locator('.sh-item-name'))
-            .toHaveText(['How it works', 'Features', 'FAQ', 'Contact']);
+            .toHaveText(['How it works', 'Features', 'Digital twin API', 'FAQ', 'Contact']);
           expect(errors).toEqual([]);
         } finally {
           await context.close();

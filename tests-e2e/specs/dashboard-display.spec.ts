@@ -1,6 +1,6 @@
 /**
- * What a run's pages show: the Library's replay result and its replay match
- * figure, and on the Sim tab a salvaged report and the commander's bar.
+ * What a run's pages show: the Library's replay result and the server's
+ * replay counters, and on the Sim tab a salvaged report and the commander's bar.
  *
  * The Library tests talk to the real server, over HTTP, with three stored
  * Mars Genesis runs in its run history (tests-e2e/support/library-replay-server.ts):
@@ -20,53 +20,46 @@ test.describe.configure({ mode: 'default', retries: 0 });
 const LIBRARY = 'http://127.0.0.1:3460';
 
 const card = (page: Page, leader: string) => page.getByRole('article', { name: `Run mars-genesis by ${leader}` });
-const drawer = (page: Page) => page.getByRole('dialog', { name: 'Run detail' });
-/** The Replay match figure in the Library's stats strip. */
-const replayMatch = (page: Page) => page.getByText('Replay match', { exact: true }).locator('xpath=..');
+/** The open run's panel beside the list. */
+const drawer = (page: Page) => page.getByTestId('library-run-panel');
+/** The Library's four figures. */
+const figures = (page: Page) => page.getByRole('group', { name: 'Totals for the runs listed' });
 
-/** The figure the strip should show for the server's counters now. */
-async function serverReplayMatch(request: APIRequestContext): Promise<string> {
+/** The server's replay counters now. */
+async function serverReplays(request: APIRequestContext): Promise<{ attempted: number; matched: number }> {
   const res = await request.get(`${LIBRARY}/api/v1/runs/aggregate`);
   expect(res.ok()).toBe(true);
   const agg = await res.json() as { replaysAttempted: number; replaysMatched: number };
-  return agg.replaysAttempted > 0 ? `${Math.round((agg.replaysMatched / agg.replaysAttempted) * 100)}%` : 'n/a';
-}
-
-/** The server's replay counters now, with the figure the strip should show for them. */
-async function serverReplays(request: APIRequestContext): Promise<{ attempted: number; figure: string }> {
-  const res = await request.get(`${LIBRARY}/api/v1/runs/aggregate`);
-  expect(res.ok()).toBe(true);
-  const agg = await res.json() as { replaysAttempted: number };
-  return { attempted: agg.replaysAttempted, figure: await serverReplayMatch(request) };
+  return { attempted: agg.replaysAttempted, matched: agg.replaysMatched };
 }
 
 async function openAndReplay(page: Page, leader: string): Promise<void> {
   await card(page, leader).getByRole('button', { name: 'Open' }).click();
-  await expect(drawer(page).getByRole('heading', { name: 'Mars Genesis' })).toBeVisible();
+  await expect(drawer(page).getByRole('heading', { name: 'Mars Genesis', level: 3 })).toBeVisible();
   await drawer(page).getByRole('button', { name: 'Replay', exact: true }).click();
 }
 
 async function closeDrawer(page: Page): Promise<void> {
-  await drawer(page).getByRole('button', { name: 'Close detail' }).click();
+  await drawer(page).getByRole('button', { name: 'Close', exact: true }).click();
   await expect(drawer(page)).toHaveCount(0);
 }
 
 test.describe('Library replay @library', () => {
   test.use({ baseURL: LIBRARY });
 
-  test('the Replay match figure follows each replay the page runs', async ({ page, request }) => {
+  test('each replay the page runs answers in its run and is counted on the server', async ({ page, request }) => {
     await page.goto('/sim?tab=library&view=gallery');
     await expect(card(page, 'Changed run')).toBeVisible();
-    await expect(replayMatch(page)).toContainText(await serverReplayMatch(request));
+    const before = await serverReplays(request);
 
     await openAndReplay(page, 'Changed run');
-    await expect(drawer(page)).toContainText('Diverged at');
-    await expect(replayMatch(page)).toContainText(await serverReplayMatch(request));
+    await expect(drawer(page)).toContainText('The replay differs at turn 2, where morale was 0.12 and is now');
+    await expect.poll(async () => (await serverReplays(request)).attempted).toBe(before.attempted + 1);
     await closeDrawer(page);
 
     await openAndReplay(page, 'Recorded run');
-    await expect(drawer(page)).toContainText('Kernel deterministic');
-    await expect(replayMatch(page)).toContainText(await serverReplayMatch(request));
+    await expect(drawer(page)).toContainText('The replay gave the same result, step for step.');
+    await expect.poll(async () => (await serverReplays(request)).matched).toBe(before.matched + 1);
   });
 
   test('a replay that diverges shows the whole place and both values the server names', async ({ page }) => {
@@ -84,33 +77,28 @@ test.describe('Library replay @library', () => {
     await expect(drawer(page)).toContainText('run the simulation again to get a run replay can verify.');
   });
 
-  test('the Replay match figure follows a replay the server counted after the drawer was closed', async ({ page, request }) => {
+  test('a replay the server answers after the drawer was closed is still counted', async ({ page, request }) => {
     await page.goto('/sim?tab=library&view=gallery');
     await expect(card(page, 'Recorded run')).toBeVisible();
     const before = await serverReplays(request);
-    await expect(replayMatch(page)).toContainText(before.figure);
-
     // The server replays the run and counts it, and its answer reaches the
     // page once the drawer is closed.
     await page.route('**/api/v1/runs/*/replay', async route => {
+      // The answer is read whole before the drawer closes: closing it may
+      // let the page's request go, which disposes of the fetched response.
       const answer = await route.fetch();
+      const [status, headers, body] = [answer.status(), answer.headers(), await answer.body()];
       await closeDrawer(page);
-      await route.fulfill({ response: answer });
+      await route.fulfill({ status, headers, body }).catch(() => undefined);
     });
     await openAndReplay(page, 'Recorded run');
     await expect(drawer(page)).toHaveCount(0);
     await expect.poll(async () => (await serverReplays(request)).attempted).toBe(before.attempted + 1);
-
-    // A match after the replays of the tests above moves the figure, so a
-    // strip that did not read the counters again still shows the old one.
-    const after = await serverReplays(request);
-    expect(after.figure).not.toBe(before.figure);
-    await expect(replayMatch(page)).toContainText(after.figure);
   });
 
-  test('a new filter set shows none of the last set\'s figures while its own load', async ({ page }) => {
+  test('a new filter set keeps the figures shown until its own arrive, and a set with no run shows none', async ({ page }) => {
     await page.goto('/sim?tab=library&view=gallery');
-    await expect(replayMatch(page)).toBeVisible();
+    await expect(figures(page)).toContainText('3 runs');
 
     // Hold the server's answer for the new filter set.
     let release = (): void => {};
@@ -122,11 +110,13 @@ test.describe('Library replay @library', () => {
     await page.getByRole('button', { name: '+ Filter' }).click();
     await page.getByRole('dialog', { name: 'Add filter' }).getByRole('button', { name: 'batch-point' }).click();
     await expect(page.getByRole('button', { name: 'Remove mode: batch-point' })).toBeVisible();
-    // The stored runs are turn-loop runs: their totals are not this filter set's.
-    await expect(page.getByText('Replay match', { exact: true })).toHaveCount(0);
+    // The figures shown stay until the new set's arrive.
+    await expect(figures(page)).toContainText('3 runs');
 
     release();
-    await expect(replayMatch(page)).toContainText('n/a');
+    // The stored runs are turn-loop runs: no figure reads 0.
+    await expect(figures(page)).toHaveCount(0);
+    for (const zero of ['0 runs', '$0.00']) await expect(page.getByText(zero)).toHaveCount(0);
   });
 });
 

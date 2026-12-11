@@ -87,6 +87,12 @@ export interface CompileOptions extends RuntimeCredentialOptions {
   generateText?: GenerateTextFn;
   /** Progress callback for each hook being generated. */
   onProgress?: (hookName: string, status: CompileStepStatus) => void;
+  /**
+   * Stops the compile at the part in hand: once it fires, no further part
+   * is written and the compile rejects with {@link CompileStoppedError}.
+   * A model call already sent runs to its answer, which is then left unused.
+   */
+  signal?: AbortSignal;
   /** Supplies seed research at the search service boundary. */
   seedSearch?: SeedResearchSearch;
   /** Observes live seed searches and the results retained for knowledge. */
@@ -134,4 +140,12 @@ export interface CompileOptions extends RuntimeCredentialOptions {
    * options say.
    */
   restore?: { hookSources?: CompiledHookSources };
+}
+
+/** What a compile rejects with when its `signal` stopped it. */
+export class CompileStoppedError extends Error {
+  constructor() {
+    super('The compile was stopped.');
+    this.name = 'CompileStoppedError';
+  }
 }

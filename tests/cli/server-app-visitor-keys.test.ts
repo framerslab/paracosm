@@ -104,6 +104,31 @@ test("a finished run's keys go after the idle time while its page stays open", a
   });
 });
 
+test("forgetting keys drops the agents the visitor's key built on the example run, and nobody else's", async t => {
+  t.after(() => clearPool());
+  const record = new URL('../../src/dashboard/src/landing/chat-example-run.json', import.meta.url).pathname;
+  await withProviderWire(async () => {
+    await withVisitors(async ({ cookied }) => {
+      const first = cookied();
+      const second = cookied();
+      const ask = async (visitor: Visitor) => {
+        const response = await visitor.post('/chat', {
+          run: 'example', agentId: 'col-erik-lindqvist', leader: 'Aria Chen', conversation: 'a-conversation', message: 'What happened?', apiKey: KEY,
+        });
+        assert.equal(response.status, 200, await response.clone().text());
+      };
+      await ask(first);
+      await ask(second);
+      assert.equal(getPoolStats().active, 2, 'each visitor talks to an agent of their own');
+
+      const response = await first.post('/forget-keys', {});
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { runConfigsDropped: 0, chatAgentsDropped: 1 });
+      assert.equal(getPoolStats().active, 1, "the other visitor's agent stays");
+    }, { ...options, extra: { ...options.extra, chatExampleRunPath: decodeURIComponent(record) } });
+  }, () => 'The engineering team kept the power on.');
+});
+
 test("forgetting keys drops the visitor's run and pooled agent alone", async t => {
   t.after(() => clearPool());
   await withProviderWire(async () => {

@@ -53,8 +53,26 @@ const landingReplay = {
   },
 };
 
+/**
+ * Writes chat-example-run.json beside the build: the record of the example
+ * run Chat lists and talks with when a visitor has no run on screen, the
+ * same saved pair run the landing page replays, cut to what Chat reads
+ * (src/landing/chat-example-run.json, written by
+ * scripts/cut-chat-example-run.mjs). The page fetches it only when Chat
+ * opens with no run, so the landing page's weight does not change; the
+ * server answers POST /chat with `run: "example"` from the same file.
+ */
+const chatExampleRun = {
+  name: 'paracosm-chat-example-run',
+  apply: 'build' as const,
+  generateBundle(this: { emitFile(file: { type: 'asset'; fileName: string; source: string }): string }) {
+    const record = readFileSync(fileURLToPath(new URL('./src/landing/chat-example-run.json', import.meta.url)), 'utf-8');
+    this.emitFile({ type: 'asset', fileName: 'chat-example-run.json', source: `${JSON.stringify(JSON.parse(record))}\n` });
+  },
+};
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), siteAnalyticsIds, landingReplay],
+  plugins: [react(), tailwindcss(), siteAnalyticsIds, landingReplay, chatExampleRun],
   server: {
     port: 5173,
     proxy: {
@@ -63,6 +81,7 @@ export default defineConfig({
       '/scenarios': 'http://localhost:3456',
       '/setup': 'http://localhost:3456',
       '/chat': 'http://localhost:3456',
+      '/chat-example-run.json': 'http://localhost:3456',
       '/clear': 'http://localhost:3456',
       '/compile': 'http://localhost:3456',
       '/admin-config': 'http://localhost:3456',

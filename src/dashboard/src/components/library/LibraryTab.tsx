@@ -1,16 +1,22 @@
 /**
  * Library tab top-level.
  *
- * A visitor with runs sees them as a table, one row a run (the default
- * view), with the gallery as the second view. A visitor with no run of
- * their own (a first visit) sees the server's example runs as rows of the
- * same table, with one sentence on how their own runs get here, and on
- * desktop the first example open beside them; no figure, search, filter
- * or view switch is drawn until their first run.
+ * One table of the visitor's runs, one row a run, whichever store keeps
+ * it: their run records (GET /api/v1/runs?group=run), the saved replays
+ * no record holds (GET /sessions), and the runs this browser keeps that
+ * the server does not (its ring, joined to the rest by the run's launch
+ * key). The last two stand in groups of their own at the head of the
+ * first page; the server's pages and the four figures count its own runs.
  *
- * URL-backed state: the view, every filter and the open run roundtrip
- * through query params so any view is a shareable link. An open example
- * is `runId=example:<session id>`.
+ * A visitor with no run of their own (a first visit) sees the server's
+ * example runs as rows of the same table, with one sentence on how their
+ * own runs get here, and from desktop width the first example open beside
+ * them; no figure, search, filter or view switch is drawn until their
+ * first run.
+ *
+ * A run opens in a panel beside the list (RunPanel.tsx), never a dialog;
+ * on a phone and a tablet it takes the tab's width. The view, every filter
+ * and the open run roundtrip through query params, so any view is a link.
  *
  * @module paracosm/dashboard/library/LibraryTab
  */
@@ -20,25 +26,24 @@ import { useRunsList } from './hooks/useRunsList.js';
 import { useRunGroups } from './hooks/useRunGroups.js';
 import { useExampleRuns } from './hooks/useExampleRuns.js';
 import { useScenarioNames } from './hooks/useScenarioNames.js';
-import { useRecentlyViewed } from './hooks/useRecentlyViewed.js';
+import { useHeldKeys } from './hooks/useHeldKeys.js';
+import { useRunByKey } from './hooks/useRunByKey.js';
 import { useKeyboardNav } from './hooks/useKeyboardNav.js';
 import { SearchBar } from './SearchBar.js';
 import { FilterChips } from './FilterChips.js';
 import { HeroStatsStrip } from './HeroStatsStrip.js';
-import { RecentlyViewedStrip } from './RecentlyViewedStrip.js';
 import { RunGallery } from './RunGallery.js';
 import { RunTable } from './RunTable.js';
 import { RunPanel } from './RunPanel.js';
-import { RunDetailDrawer } from './RunDetailDrawer.js';
 import { CompareModal } from '../compare/CompareModal.js';
 import { EmptyState } from './EmptyState.js';
-import { exampleRow, ownRow, type LibraryRow } from './libraryRows.js';
+import { browserRow, exampleRow, ownRow, rowMatches, savedRow, type LibraryRow } from './libraryRows.js';
 import { useDashboardNavigation } from '../../App';
 import { createDashboardTabHref } from '../../tab-routing';
-import { useMediaQuery } from '../viz/grid/useMediaQuery';
-
-import { SavedRuns, type SavedRunsProps } from './SavedRuns.js';
+import { useSessions } from '../../hooks/useSessions';
+import type { LocalHistoryEntry } from '../../hooks/useLocalHistory.helpers';
 import { LoadProblem, useLoadingPhase } from '../shared/Loading.js';
+import { sendEvent } from '../../analytics/send';
 
 /** What the Library says when its runs did not load, or are slow to. */
 export const RUNS_FAILED = 'Your runs did not load.';
@@ -46,12 +51,80 @@ export const RUNS_STALLED = 'The runs are taking longer than usual.';
 /** What a first visit says when the example runs did not load. */
 export const EXAMPLES_FAILED = 'The example runs did not load.';
 export const EXAMPLES_STALLED = 'The example runs are taking longer than usual.';
+/** What the Library says when the visitor's saved replays did not load. */
+export const SAVED_FAILED = 'Your saved replays did not load.';
+/** What the Library says when the run a link names could not be read (the server did not answer). */
+export const RUN_FAILED = 'This run did not load.';
+/** The foot of the list: where runs are kept, and the link that says more. */
+export const KEPT_FOOT = 'Runs are kept for this browser. If you clear its data or use another browser, they are not listed here. Export a run to keep it as a file.';
+export const WHERE_RUNS_ARE_KEPT = 'Where runs are kept';
+/** The docs page on where runs are kept. */
+const WHERE_RUNS_ARE_KEPT_HREF = 'https://github.com/framerslab/paracosm/blob/master/docs/FAQ.md#where-are-my-runs-kept';
 /** The address prefix of an open example run. */
 const EXAMPLE_PREFIX = 'example:';
+
+/** The browser's kept runs and what the Library does with them (App.tsx). */
+export interface SavedRunsProps {
+  history: LocalHistoryEntry[];
+  /** Puts a kept run on the Watch tab. */
+  onRestore: (entry: LocalHistoryEntry) => void;
+  /** Saves a kept run as a run file. */
+  onExport?: (entry: LocalHistoryEntry) => void;
+  /** Empties the browser's ring (Clear local data); the Library itself offers no Clear. */
+  onClear?: () => void;
+  /** A run is on screen: Watch asks before a kept run replaces it. */
+  runOpen: boolean;
+  /** A run is running: its live events would join a kept run's, so Watch waits. */
+  runLive?: boolean;
+}
+
+/** True the first time the Library is drawn on a page the address opened on it. */
+let openedByLink = (() => {
+  try {
+    const entry = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    return new URL(entry?.name ?? window.location.href).searchParams.get('tab') === 'library';
+  } catch {
+    return false;
+  }
+})();
+
+/** A row's kind as the Library's events name it. */
+function eventKind(row: LibraryRow): 'own' | 'example' | 'browser' {
+  return row.kind === 'example' ? 'example' : row.kind === 'browser' ? 'browser' : 'own';
+}
+
+/** The tab's width from which a run opens beside the list (LibraryTab.module.scss's container query). */
+const BESIDE_FROM = 1100;
+
+/**
+ * Whether the tab is wide enough to show a run beside the list: the tab's
+ * own content width, as the split's container query reads it, never the
+ * window's, which the dashboard's padding makes wider.
+ */
+function useWide(ref: React.RefObject<HTMLElement | null>): boolean {
+  const [wide, setWide] = React.useState(() => typeof window !== 'undefined' && window.innerWidth >= BESIDE_FROM);
+  React.useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      const style = getComputedStyle(el);
+      const width = el.clientWidth - parseFloat(style.paddingLeft || '0') - parseFloat(style.paddingRight || '0');
+      setWide(width >= BESIDE_FROM);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref]);
+  return wide;
+}
 
 /** Browses the visitor's runs, or on a first visit the server's example runs. */
 export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): JSX.Element {
   const searchRef = React.useRef<HTMLInputElement>(null);
+  const tabRef = React.useRef<HTMLDivElement>(null);
+  const wide = useWide(tabRef);
   const [view, setView] = React.useState<'gallery' | 'table'>(() => {
     const params = new URLSearchParams(window.location.search);
     return params.get('view') === 'gallery' ? 'gallery' : 'table';
@@ -60,18 +133,53 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   const { filters, setFilters, runs, total, hasMore, loading, error, refetch, version } = useRunsList(gallery);
   const groups = useRunGroups(filters, version);
   const names = useScenarioNames();
+  const sessions = useSessions();
   const filtersActive = Boolean(filters.q || filters.mode || filters.scenarioId || filters.actorConfigHash);
-  // A first visit: the server holds no run of this visitor's at all.
-  const firstVisit = groups.answer !== null && groups.answer.total === 0 && !filtersActive && !groups.error;
-  const examples = useExampleRuns(firstVisit);
+
+  // The runs this browser keeps: those the server holds too are rows of the
+  // server's list (joined by the launch key); a copy of a replay the
+  // visitor's list holds is that replay's own; the rest, a copy of someone
+  // else's replay or of one the server let go included, stand in their own group.
+  const history = React.useMemo(() => savedRuns?.history ?? [], [savedRuns?.history]);
+  const launchKeys = React.useMemo(() => history.map(entry => entry.runKey).filter((key): key is string => Boolean(key)), [history]);
+  const held = useHeldKeys(launchKeys, version);
+  const sessionsKnown = sessions.status !== 'loading';
+  const listedReplays = React.useMemo(() => new Set(sessions.sessions.map(meta => meta.id)), [sessions.sessions]);
+  const browserRows = React.useMemo(() => held.held === null || !sessionsKnown ? [] : history
+    .filter(entry => !(entry.replayId && listedReplays.has(entry.replayId)) && !(entry.runKey && held.held!.has(entry.runKey)))
+    .map(entry => browserRow(entry, names)), [history, held.held, sessionsKnown, listedReplays, names]);
+  // Saved replays of the visitor's that no run record holds.
+  const savedRows = React.useMemo(() => sessions.sessions
+    // A saved replay a record links is listed through its record; one the
+    // server could not place (no `recorded` in its answer) stays a row of its own.
+    .filter(meta => !meta.pinned && meta.recorded !== true)
+    .map(meta => savedRow(meta, names)), [sessions.sessions, names]);
+  // The head groups follow the search and the scenario, in the browser.
+  const filterHead = React.useCallback((rows: LibraryRow[]) => rows.filter(row => {
+    if (filters.mode || filters.actorConfigHash) return false;
+    if (!rowMatches(row, filters.q)) return false;
+    if (!filters.scenarioId) return true;
+    return row.scenario.toLowerCase() === (names.get(filters.scenarioId) ?? filters.scenarioId).toLowerCase();
+  }), [filters, names]);
+  const page = Math.floor((filters.offset ?? 0) / (filters.limit ?? 24)) + 1;
+  const headBrowser = page === 1 ? filterHead(browserRows) : [];
+  const headSaved = page === 1 ? filterHead(savedRows) : [];
+
+  // A first visit: the server holds no run of this visitor's at all, and
+  // neither does this browser. A list of saved replays that did not load
+  // tells nothing, so it never makes a first visit.
+  const sessionsRead = sessions.status === 'ready' || sessions.status === 'unavailable';
+  const firstVisit = groups.answer !== null && groups.answer.total === 0 && !filtersActive && !groups.error
+    && sessionsRead && held.held !== null && browserRows.length === 0 && savedRows.length === 0;
+  // The examples are read on a first visit, and for a link that opens one.
+  const [selectedKey, setSelectedKey] = React.useState<string | null>(() => new URLSearchParams(window.location.search).get('runId'));
+  const examples = useExampleRuns(firstVisit || Boolean(selectedKey?.startsWith(EXAMPLE_PREFIX)));
 
   // A read that fails, or still waits after the stall time, gives way to a
   // status line and Retry; a filter or page read counts as much as the first
   // one, so runs from the earlier result never hide a read that hangs.
   // One Retry reads the runs and the totals again, whichever of them failed.
   const [totalsAttempt, setTotalsAttempt] = React.useState(0);
-  // The stall clock starts over for each read asked for: a Retry, or a new
-  // filter or page (the earlier read is dropped when the filters change).
   const listRead = `${totalsAttempt}:${JSON.stringify(filters)}:${view}`;
   const listLoading = gallery ? loading || groups.loading : groups.loading;
   const listError = gallery ? error ?? groups.error : groups.error;
@@ -80,11 +188,6 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     refetch();
     setTotalsAttempt(value => value + 1);
   }, [refetch]);
-  const { records: recentRecords, push: pushRecent, remove: removeRecent } = useRecentlyViewed();
-  // Each replay the drawer runs is counted on the server; the stats strip
-  // reads the counters again when this moves.
-  const [replayCount, setReplayCount] = React.useState(0);
-  const onReplayed = React.useCallback(() => setReplayCount(n => n + 1), []);
 
   React.useEffect(() => {
     const url = new URL(window.location.href);
@@ -93,33 +196,32 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     window.history.replaceState({}, '', url.toString());
   }, [view]);
 
-  const [selectedRunId, setSelectedRunId] = React.useState<string | null>(() => {
-    return new URLSearchParams(window.location.search).get('runId');
-  });
   // On a first visit at desktop width the first example stands open until
   // the visitor closes it; after that the list stands alone until a row is
   // opened.
   const [examplesClosed, setExamplesClosed] = React.useState(false);
   const closeRun = React.useCallback(() => {
-    setSelectedRunId(current => {
+    setSelectedKey(current => {
       if (current === null || current.startsWith(EXAMPLE_PREFIX)) setExamplesClosed(true);
+      // Focus goes back to the run's row; the example a first visit opens
+      // by itself, named by no key, is the first row.
+      requestAnimationFrame(() => (current
+        ? document.querySelector<HTMLElement>(`#tabpanel-library tr[data-run-key="${CSS.escape(current)}"]`)
+        : document.querySelector<HTMLElement>('#tabpanel-library tbody tr[data-run-card]'))?.focus());
       return null;
     });
   }, []);
 
-  // Compare-runs UI: opening a bundle card slides the CompareModal over
-  // the LibraryTab. Bundle id lives in the URL alongside `runId` so the
-  // page is shareable / restorable.
-  const [compareBundleId, setCompareBundleId] = React.useState<string | null>(() => {
-    return new URLSearchParams(window.location.search).get('bundleId');
-  });
+  // A bundle's comparison opens over the Library until it moves into the
+  // run's panel (build step 9). Its id lives in the address.
+  const [compareBundleId, setCompareBundleId] = React.useState<string | null>(() => new URLSearchParams(window.location.search).get('bundleId'));
 
   React.useEffect(() => {
     const url = new URL(window.location.href);
-    if (selectedRunId) url.searchParams.set('runId', selectedRunId);
+    if (selectedKey) url.searchParams.set('runId', selectedKey);
     else url.searchParams.delete('runId');
     window.history.replaceState({}, '', url.toString());
-  }, [selectedRunId]);
+  }, [selectedKey]);
 
   React.useEffect(() => {
     const url = new URL(window.location.href);
@@ -128,8 +230,6 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     window.history.replaceState({}, '', url.toString());
   }, [compareBundleId]);
 
-  // Build scenario + leader option lists from the current page of runs.
-  // De-duplicated; populated as the user browses.
   const scenarioOptions = React.useMemo(() => {
     const map = new Map<string, string>();
     for (const run of groups.answer?.runs ?? []) map.set(run.scenarioId, run.scenarioId);
@@ -153,123 +253,203 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     cardSelector: '[data-run-card]',
     searchInputRef: searchRef,
     onOpenFocused: (el) => {
-      const key = el.getAttribute('data-run-key');
-      const runId = el.getAttribute('data-kind') === 'example' ? key : el.getAttribute('data-run-id');
-      if (runId) setSelectedRunId(runId);
+      const key = el.getAttribute('data-run-key') ?? el.getAttribute('data-run-id');
+      if (key) setSelectedKey(key);
     },
-    onClose: closeRun,
+    // Escape closes an open run; with none open it leaves focus where it is.
+    onClose: () => {
+      if (selectedKey !== null || exampleOpenByItself) closeRun();
+    },
   });
 
   const ownRows = React.useMemo(() => (groups.answer?.runs ?? []).map(run => ownRow(run, names)), [groups.answer, names]);
-  const openOwnKey = ownRows.find(row => row.openId === selectedRunId || row.key === selectedRunId)?.key ?? null;
-  const drawerRunId = selectedRunId && !selectedRunId.startsWith(EXAMPLE_PREFIX) ? selectedRunId : null;
-  const openOwn = React.useCallback((row: LibraryRow) => setSelectedRunId(row.openId), []);
+  const openRow = React.useCallback((row: LibraryRow) => {
+    sendEvent('library_run_open', { kind: eventKind(row), from: 'table' });
+    setSelectedKey(row.key);
+  }, []);
+  // The tab drawn: by a tab press, or by an address that opens on it.
+  React.useEffect(() => {
+    sendEvent('library_view', { from: openedByLink ? 'link' : 'tab' });
+    openedByLink = false;
+  }, []);
+
+  // The open run: a row of the list; while a search, a filter or a page
+  // takes that row off the list, the row it was; else an own run named by
+  // its key or by one of its leader records (an old link), read from the
+  // server once the list has answered without it.
+  const exampleRows = React.useMemo(() => (examples.examples ?? []).map(example => exampleRow(example, names)), [examples.examples, names]);
+  const knownRows = [...browserRows, ...savedRows, ...ownRows, ...exampleRows];
+  const opens = (row: LibraryRow | null, key: string) => row !== null && (row.key === key || row.runIds?.includes(key) === true);
+  const listed = selectedKey === null ? null : knownRows.find(row => opens(row, selectedKey)) ?? null;
+  const remembered = React.useRef<LibraryRow | null>(null);
+  const rememberedRow = selectedKey !== null && opens(remembered.current, selectedKey) ? remembered.current : null;
+  const listAnswered = !groups.loading && (groups.answer !== null || groups.error !== null);
+  // An open run off the list is read again from the server, so a row it
+  // was (whose replay may have been linked since) gives way to the fresh one.
+  const lookupKey = selectedKey !== null && !listed && listAnswered && !/^(example|saved|browser):/.test(selectedKey) ? selectedKey : null;
+  const [lookupAttempt, setLookupAttempt] = React.useState(0);
+  const lookup = useRunByKey(lookupKey, lookupAttempt);
+  const looked = lookup.status === 'found' ? ownRow(lookup.run, names) : null;
+  const selected: LibraryRow | null = selectedKey === null ? null : listed ?? looked ?? rememberedRow ?? (
+    // A key the server holds no run under opens on its one record, which says the run is not on this server.
+    lookupKey !== null && lookup.status === 'none' ? {
+      key: selectedKey, kind: 'own', scenario: 'Run', leaders: [], leaderCount: 1, createdAt: Number.NaN,
+      outcome: { kind: 'none' }, trajectory: [], openId: selectedKey, runIds: [selectedKey],
+    } : null);
+  if (listed || looked) remembered.current = listed ?? looked;
+  // A lookup that did not answer is not a run missing: it says so, with Retry.
+  const lookupProblem = selected === null && lookupKey !== null && lookup.status === 'failed'
+    ? <LoadProblem className={styles.error} message={RUN_FAILED} onRetry={() => setLookupAttempt(value => value + 1)} />
+    : null;
+  // The example a first visit at desktop width opens by itself, named by no key.
+  const exampleOpenByItself = firstVisit && wide && !examplesClosed && selectedKey === null && exampleRows.length > 0;
+  const keptCopyOf = (row: LibraryRow): LocalHistoryEntry | undefined => row.kind === 'browser'
+    ? history.find(entry => entry.id === row.entryId)
+    : row.launchKey ? history.find(entry => entry.runKey === row.launchKey) : undefined;
+  const titleOf = (row: LibraryRow) => row.title
+    || examples.examples?.find(example => `${EXAMPLE_PREFIX}${example.id}` === row.key)?.title
+    || `${row.scenario}${row.leaders.length > 0 ? `, ${row.leaders.map(leader => leader.name).join(' and ')}` : ''}`;
+  const panelFor = (row: LibraryRow, fullWidth: boolean) => (
+    <RunPanel
+      key={row.key}
+      row={row}
+      title={titleOf(row)}
+      fullWidth={fullWidth}
+      onClose={closeRun}
+      keptCopy={keptCopyOf(row)}
+      onWatchCopy={savedRuns?.onRestore}
+      onExportCopy={savedRuns?.onExport}
+      runLive={savedRuns?.runLive}
+      runOpen={savedRuns?.runOpen}
+      initialRunId={selectedKey ?? undefined}
+      takeFocus={selectedKey !== null}
+    />
+  );
+  const fullWidth = selected !== null && !wide;
+  const linkOpen = React.useRef(new URLSearchParams(window.location.search).get('runId'));
+  React.useEffect(() => {
+    if (!selected || linkOpen.current === null || selected.key !== linkOpen.current && !selected.runIds?.includes(linkOpen.current)) return;
+    linkOpen.current = null;
+    sendEvent('library_run_open', { kind: eventKind(selected), from: 'link' });
+  }, [selected]);
 
   return (
-    <div className={styles.tab}>
+    <div className={styles.tab} ref={tabRef}>
       <header className={styles.header}>
         {/* h2: the page's h1 is the sr-only "Paracosm — Library" heading App.tsx renders for the tab. */}
         <h2 className={styles.title}>Library</h2>
+        {/* The four figures: on the title row from desktop width, a row of their own under it below. */}
+        {!firstVisit && (
+          <div className={styles.figures}>
+            <HeroStatsStrip
+              filters={{ mode: filters.mode, scenario: filters.scenarioId, leader: filters.actorConfigHash, q: filters.q }}
+              refreshKey={totalsAttempt}
+              onRetry={retryLibrary}
+            />
+          </div>
+        )}
         {!firstVisit && (
           <div className={styles.viewToggle} role="group" aria-label="View">
-            <button
-              type="button"
-              className={view === 'table' ? styles.viewActive : styles.viewBtn}
-              onClick={() => setView('table')}
-              aria-pressed={view === 'table'}
-            >Table</button>
-            <button
-              type="button"
-              className={view === 'gallery' ? styles.viewActive : styles.viewBtn}
-              onClick={() => setView('gallery')}
-              aria-pressed={view === 'gallery'}
-            >Gallery</button>
+            <button type="button" className={view === 'table' ? styles.viewActive : styles.viewBtn}
+              onClick={() => setView('table')} aria-pressed={view === 'table'}>Table</button>
+            <button type="button" className={view === 'gallery' ? styles.viewActive : styles.viewBtn}
+              onClick={() => setView('gallery')} aria-pressed={view === 'gallery'}>Gallery</button>
           </div>
         )}
       </header>
 
       {firstVisit ? (
         <FirstVisit
+          wide={wide}
           examples={examples}
-          names={names}
-          selectedKey={selectedRunId?.startsWith(EXAMPLE_PREFIX) ? selectedRunId : null}
+          rows={exampleRows}
+          selectedKey={selectedKey?.startsWith(EXAMPLE_PREFIX) ? selectedKey : null}
+          explicit={selectedKey !== null && !selectedKey.startsWith(EXAMPLE_PREFIX) ? selected : null}
+          problem={lookupProblem}
           closed={examplesClosed}
-          onOpen={(row) => setSelectedRunId(row.key)}
-          onClose={closeRun}
-          savedRuns={savedRuns}
+          onOpen={openRow}
+          panelFor={panelFor}
         />
       ) : (
-        <>
-          {savedRuns && <SavedRuns {...savedRuns} />}
+        <div className={styles.split} data-open={selected ? 'true' : undefined}>
+          {!fullWidth && (
+            <div className={styles.listColumn}>
+              <SearchBar
+                value={filters.q ?? ''}
+                onChange={(q) => setFilters({ ...filters, q: q || undefined, offset: 0 })}
+                inputRef={searchRef}
+              />
+              <FilterChips
+                filters={filters}
+                onChange={setFilters}
+                scenarioOptions={scenarioOptions}
+                leaderOptions={leaderOptions}
+              />
 
-          <HeroStatsStrip
-            filters={{ mode: filters.mode, scenario: filters.scenarioId, leader: filters.actorConfigHash }}
-            refreshKey={replayCount + totalsAttempt}
-            onRetry={retryLibrary}
-          />
+              {sessions.status === 'error' && (
+                <LoadProblem className={styles.error} message={SAVED_FAILED} onRetry={sessions.refresh} />
+              )}
+              {lookupProblem}
+              {headBrowser.length > 0 && (
+                <div className={styles.group}>
+                  <p className={styles.groupLine}>{`Kept in this browser only, ${headBrowser.length.toLocaleString()}`}</p>
+                  {held.failed && <p className={styles.note}>{'Kept in this browser. The server’s list did not load.'}</p>}
+                  <RunTable rows={headBrowser} caption={`Kept in this browser only, ${headBrowser.length}`} label="Kept in this browser only"
+                    openKey={selected?.key ?? null} compact={Boolean(selected)} onOpen={openRow} />
+                </div>
+              )}
+              {headSaved.length > 0 && (
+                <div className={styles.group}>
+                  <p className={styles.groupLine}>{`Saved replays, ${headSaved.length.toLocaleString()}`}</p>
+                  <RunTable rows={headSaved} caption={`Saved replays, ${headSaved.length}`} label="Saved replays"
+                    openKey={selected?.key ?? null} compact={Boolean(selected)} onOpen={openRow} />
+                </div>
+              )}
 
-          <SearchBar
-            value={filters.q ?? ''}
-            onChange={(q) => setFilters({ ...filters, q: q || undefined, offset: 0 })}
-            inputRef={searchRef}
-          />
-          <FilterChips
-            filters={filters}
-            onChange={setFilters}
-            scenarioOptions={scenarioOptions}
-            leaderOptions={leaderOptions}
-          />
+              {listError || listPhase === 'stalled' ? (
+                <LoadProblem className={styles.error} message={listError ? RUNS_FAILED : RUNS_STALLED} onRetry={retryLibrary} />
+              ) : !listLoading && (gallery ? runs.length === 0 : ownRows.length === 0) ? (
+                // Rows of the browser's own groups that match stand above: no "nothing matches" under them.
+                headBrowser.length === 0 && headSaved.length === 0
+                  ? <EmptyState filtersActive={filtersActive} onClearFilters={() => setFilters({ limit: filters.limit, offset: 0 })} />
+                  : null
+              ) : gallery ? (
+                <RunGallery
+                  runs={runs}
+                  total={total}
+                  hasMore={hasMore}
+                  loading={loading}
+                  onOpen={(runId) => { sendEvent('library_run_open', { kind: 'own', from: 'gallery' }); setSelectedKey(runId); }}
+                  onReplay={(runId) => { sendEvent('library_run_open', { kind: 'own', from: 'gallery' }); setSelectedKey(runId); }}
+                  onOpenBundle={(bundleId) => setCompareBundleId(bundleId)}
+                  currentOffset={filters.offset ?? 0}
+                  pageSize={filters.limit ?? 24}
+                  onPageChange={(offset) => setFilters({ ...filters, offset })}
+                  restart={listRead}
+                />
+              ) : (
+                <RunTable
+                  rows={ownRows}
+                  loading={groups.loading}
+                  restart={listRead}
+                  caption={`Your runs, ${(groups.answer?.total ?? 0).toLocaleString()}`}
+                  openKey={selected?.key ?? null}
+                  compact={Boolean(selected)}
+                  onOpen={openRow}
+                />
+              )}
 
-          <RecentlyViewedStrip onSelect={(runId) => setSelectedRunId(runId)} />
-
-          {listError || listPhase === 'stalled' ? (
-            <LoadProblem className={styles.error} message={listError ? RUNS_FAILED : RUNS_STALLED} onRetry={retryLibrary} />
-          ) : !listLoading && (gallery ? runs.length === 0 : ownRows.length === 0) ? (
-            <EmptyState
-              filtersActive={filtersActive}
-              onClearFilters={() => setFilters({ limit: filters.limit, offset: 0 })}
-            />
-          ) : gallery ? (
-            <RunGallery
-              runs={runs}
-              total={total}
-              hasMore={hasMore}
-              loading={loading}
-              onOpen={(runId) => setSelectedRunId(runId)}
-              onReplay={(runId) => setSelectedRunId(runId)}
-              onOpenBundle={(bundleId) => setCompareBundleId(bundleId)}
-              currentOffset={filters.offset ?? 0}
-              pageSize={filters.limit ?? 24}
-              onPageChange={(offset) => setFilters({ ...filters, offset })}
-              restart={listRead}
-            />
-          ) : (
-            <RunTable
-              rows={ownRows}
-              loading={groups.loading}
-              restart={listRead}
-              caption={`Your runs, ${(groups.answer?.total ?? 0).toLocaleString()}`}
-              openKey={openOwnKey}
-              onOpen={openOwn}
-            />
+              <p className={styles.foot} role="note">
+                {KEPT_FOOT}{' '}
+                <a className={styles.link} href={WHERE_RUNS_ARE_KEPT_HREF} target="_blank" rel="noreferrer">{WHERE_RUNS_ARE_KEPT}</a>
+              </p>
+            </div>
           )}
-        </>
+          {selected && panelFor(selected, fullWidth)}
+        </div>
       )}
 
-      <RunDetailDrawer
-        runId={drawerRunId}
-        open={drawerRunId !== null}
-        onClose={closeRun}
-        onArtifactLoaded={pushRecent}
-        // Server says this run is gone (Wipe All / TTL / manual delete).
-        // Drop it from the recently-viewed cache so the ghost card stops
-        // surfacing on the next load.
-        onRunMissing={removeRecent}
-        onReplayed={onReplayed}
-      />
-
-      {/* CompareModal mounts above the LibraryTab when a bundle is
-          opened. It is its own dialog with backdrop + Esc handling. */}
+      {/* A bundle's comparison opens over the Library until build step 9 moves it into the run's panel. */}
       {compareBundleId && (
         <CompareModal
           bundleId={compareBundleId}
@@ -277,9 +457,6 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
           onClose={() => setCompareBundleId(null)}
         />
       )}
-
-      {/* Touch recentRecords so React tracks it for the strip. */}
-      <span hidden aria-hidden="true">{recentRecords.length}</span>
     </div>
   );
 }
@@ -290,36 +467,31 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
  * (or the one opened) open beside them. On a phone and a tablet nothing is
  * open until a row is pressed, and then the run takes the tab's width.
  */
-function FirstVisit({ examples, names, selectedKey, closed, onOpen, onClose, savedRuns }: {
+function FirstVisit({ wide, examples, rows, selectedKey, explicit, problem, closed, onOpen, panelFor }: {
+  /** The tab is wide enough to show a run beside the list. */
+  wide: boolean;
   examples: ReturnType<typeof useExampleRuns>;
-  names: ReadonlyMap<string, string>;
+  rows: LibraryRow[];
   selectedKey: string | null;
+  /** A run a link names that is not an example: it opens in place of the example a first visit opens by itself. */
+  explicit: LibraryRow | null;
+  /** A link's run that did not load, said over the examples with its Retry. */
+  problem: React.ReactNode;
   closed: boolean;
   onOpen: (row: LibraryRow) => void;
-  onClose: () => void;
-  savedRuns?: SavedRunsProps;
+  panelFor: (row: LibraryRow, fullWidth: boolean) => JSX.Element;
 }) {
   const navigate = useDashboardNavigation();
-  const wide = useMediaQuery('(min-width: 1100px)');
-  const list = examples.examples ?? [];
-  const rows = React.useMemo(() => list.map(example => exampleRow(example, names)), [list, names]);
   const openKey = selectedKey ?? (wide && !closed ? rows[0]?.key ?? null : null);
-  const open = rows.find(row => row.key === openKey) ?? null;
-  const openExample = open ? list.find(example => `${EXAMPLE_PREFIX}${example.id}` === open.key) : undefined;
+  const open = explicit ?? rows.find(row => row.key === openKey) ?? null;
   const fullWidth = Boolean(open) && !wide;
   const runTabHref = createDashboardTabHref(window.location.href, 'quickstart');
   const none = examples.examples !== null && rows.length === 0;
   // A read of the examples that waits past the stall time gives way to Retry.
   const examplesPhase = useLoadingPhase(examples.examples === null && !examples.error, { key: 'library-examples', restart: examples.attempt });
-  const closeAndReturn = () => {
-    const key = open?.key;
-    onClose();
-    // Focus goes back to the run's row.
-    if (key) requestAnimationFrame(() => document.querySelector<HTMLElement>(`tr[data-run-key="${CSS.escape(key)}"]`)?.focus());
-  };
 
   return (
-    <div className={styles.firstVisit} data-open={open ? 'true' : undefined}>
+    <div className={styles.split} data-open={open ? 'true' : undefined}>
       {!fullWidth && (
         <div className={styles.listColumn}>
           <p className={styles.sentence} data-text="body">
@@ -330,6 +502,7 @@ function FirstVisit({ examples, names, selectedKey, closed, onOpen, onClose, sav
               navigate('quickstart');
             }}>Run tab</a>{' '}are kept here.{rows.length > 0 ? ' Open one of these to see what a finished run looks like.' : ''}
           </p>
+          {problem}
           {examples.error || examplesPhase === 'stalled' ? (
             <LoadProblem className={styles.error} message={examples.error ? EXAMPLES_FAILED : EXAMPLES_STALLED} onRetry={examples.retry} />
           ) : none ? (
@@ -346,18 +519,9 @@ function FirstVisit({ examples, names, selectedKey, closed, onOpen, onClose, sav
               onOpen={onOpen}
             />
           )}
-          {savedRuns && <SavedRuns {...savedRuns} />}
         </div>
       )}
-      {open && (
-        <RunPanel
-          row={open}
-          title={openExample?.title || `${open.scenario}, ${open.leaders.map(leader => leader.name).join(' and ')}`}
-          fullWidth={fullWidth}
-          onClose={closeAndReturn}
-          takeFocus={selectedKey !== null}
-        />
-      )}
+      {open && panelFor(open, fullWidth)}
     </div>
   );
 }

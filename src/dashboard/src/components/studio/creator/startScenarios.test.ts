@@ -1,0 +1,128 @@
+/**
+ * The scenarios Studio's creator starts from: Blank names each part a
+ * scenario needs, the Template has no problem, and a built-in opens as a
+ * copy that differs from its file by its id and its title alone.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { checkScenarioText } from './scenarioCheck.js';
+import { formatJson, pathAt, pathKey, placeOfOffset, readJson } from './jsonLines.js';
+import {
+  BLANK_SCENARIO_TEXT,
+  BUILTIN_STARTS,
+  TEMPLATE_SCENARIO_TEXT,
+  copyOfScenario,
+  figuresOf,
+  scenarioText,
+  summaryOf,
+} from './startScenarios.js';
+
+const scenarioFile = (name: string) => JSON.parse(readFileSync(new URL(`../../../../../../scenarios/${name}`, import.meta.url), 'utf-8')) as Record<string, any>;
+
+test('Blank is 24 lines and its problems name each part a scenario needs, the title first, in the file\'s order', () => {
+  assert.equal(BLANK_SCENARIO_TEXT.split('\n').length, 24);
+  assert.deepEqual(checkScenarioText(BLANK_SCENARIO_TEXT).problems.map(problem => problem.sentence), [
+    'Title (line 4): a scenario needs one',
+    'Turns (line 7): a scenario needs one',
+    'People at the start (line 8): a scenario needs one',
+    'Starts at (line 9): a scenario needs one',
+    'Departments (line 11): 2 departments at least',
+    'Measures (line 13): 2 measures at least',
+  ]);
+});
+
+test('the Template is the file beside the scenario schema and has no problem', () => {
+  assert.deepEqual(JSON.parse(TEMPLATE_SCENARIO_TEXT), JSON.parse(readFileSync(new URL('../../../../../engine/schema/template.json', import.meta.url), 'utf-8')));
+  assert.deepEqual(checkScenarioText(TEMPLATE_SCENARIO_TEXT).problems, []);
+});
+
+test('the built-ins are every scenario file in scenarios/, by id and name, in the list\'s order', () => {
+  const files = ['mars.json', 'lunar.json', 'submarine.json', 'atlas-lab.json', 'corporate-quarterly.json', 'dual-superintelligence-council.json', 't2d-glp1-protocol.json', 'product-first-week.json'];
+  assert.deepEqual(BUILTIN_STARTS, files.map((file) => {
+    const scenario = scenarioFile(file);
+    return { id: scenario.id, name: scenario.labels.name };
+  }));
+  // A scenario file added to scenarios/ needs a row: the folder holds these files and the knowledge two of them name.
+  const shipped = readdirSync(new URL('../../../../../../scenarios/', import.meta.url))
+    .filter(name => name.endsWith('.json') && !name.endsWith('-knowledge.json'));
+  assert.deepEqual([...shipped].sort(), [...files].sort());
+});
+
+test('a built-in opens as a copy that differs from its file by its id and its title alone, and has no problem', () => {
+  for (const file of ['mars.json', 't2d-glp1-protocol.json', 'dual-superintelligence-council.json', 'product-first-week.json']) {
+    const source = scenarioFile(file);
+    const copy = copyOfScenario(source) as Record<string, any>;
+    assert.equal(copy.id, `${source.id}-copy`);
+    assert.equal(copy.labels.name, `${source.labels.name} copy`);
+    assert.deepEqual(Object.keys(copy), Object.keys(source), `${file}: the copy keeps the file's order`);
+    assert.deepEqual({ ...copy, id: source.id, labels: { ...copy.labels, name: source.labels.name } }, source, `${file}: every other part is the file's own`);
+    assert.deepEqual(checkScenarioText(scenarioText(copy)).problems, [], `${file}: the copy has no problem`);
+    assert.equal(source.id, scenarioFile(file).id, 'the file read is not changed');
+  }
+  const mars = scenarioFile('mars.json');
+  assert.equal(mars.knowledgeRef, 'mars-knowledge.json');
+  assert.equal(copyOfScenario(mars).knowledgeRef, 'mars-knowledge.json', 'the copy keeps its knowledge by reference');
+});
+
+test('a row\'s figures and summary are read from the scenario\'s own file', () => {
+  assert.equal(figuresOf(scenarioFile('mars.json')), '100 people · 5 departments · 6 turns');
+  assert.equal(figuresOf(scenarioFile('t2d-glp1-protocol.json')), '1 person · 5 departments · 6 turns');
+  assert.equal(figuresOf(scenarioFile('product-first-week.json')), '1 person · 5 departments · 4 turns');
+  assert.equal(summaryOf(scenarioFile('mars.json')), 'Two leaders decide how a Mars colony uses its people and supplies.');
+  assert.equal(figuresOf({ setup: {}, departments: [] }), null);
+  assert.equal(summaryOf({ labels: {} }), null);
+});
+
+test('the reader knows the part a caret stands in and the place of an offset', () => {
+  const text = '{\n  "id": "a-b-c",\n  "setup": {\n    "defaultTurns": 6\n  }\n}';
+  const read = readJson(text);
+  assert.ok(read.ok);
+  assert.equal(pathAt(read.places, text.indexOf('6')), pathKey(['setup', 'defaultTurns']));
+  assert.equal(pathAt(read.places, text.indexOf('"a-b-c"') + 2), pathKey(['id']));
+  assert.equal(pathAt(read.places, 0), '');
+  assert.deepEqual(placeOfOffset(text, text.indexOf('"defaultTurns"')), { line: 4, column: 5 });
+  assert.deepEqual(placeOfOffset(text, 0), { line: 1, column: 1 });
+  const turns = read.places.get(pathKey(['setup', 'defaultTurns']));
+  assert.equal(text.slice(turns!.valueStart, turns!.end), '6');
+  assert.equal(turns!.valueLine, 4);
+
+  // A value at fault is marked on its own line.
+  const tooMany = text.replace('6', '101');
+  const [problem] = checkScenarioText(tooMany).problems.filter(found => found.path === 'setup.defaultTurns');
+  assert.equal(problem.quote.slice(problem.mark!.from, problem.mark!.to), '101');
+});
+
+test('Format changes only the spaces between parts: each figure keeps its digits, each object its keys in the file\'s order', () => {
+  const text = '{"id":"a-b-c","big":12345678901234567890123,"far":1e999,"half":1.50,"2":0,"list":[1,{}],"none":[]}';
+  assert.equal(
+    formatJson(text),
+    '{\n  "id": "a-b-c",\n  "big": 12345678901234567890123,\n  "far": 1e999,\n  "half": 1.50,\n  "2": 0,\n  "list": [\n    1,\n    {}\n  ],\n  "none": []\n}',
+  );
+  assert.equal(formatJson('{"a":'), null, 'text that does not parse is not formatted');
+  assert.equal(formatJson('{"a":1,"a":2,"k":"\\u00e9\\/"}'), '{\n  "a": 1,\n  "a": 2,\n  "k": "\\u00e9\\/"\n}', 'a key written twice and each escape stay as written');
+});
+
+test('a number of any length reads as JSON.parse reads it', () => {
+  const long = `0.${'1'.repeat(500)}`;
+  const read = readJson(`{"x": ${long}}`);
+  assert.ok(read.ok, 'a 502-character number parses');
+  assert.equal((read.value as { x: number }).x, JSON.parse(long));
+  assert.equal(readJson(`{"x": ${long}a}`).ok, false, 'a letter after it is still a problem');
+});
+
+test('a key written twice keeps the places of its last value alone', () => {
+  const read = readJson('{"setup":{"defaultTurns":101},"setup":{}}');
+  assert.ok(read.ok);
+  assert.equal(read.places.get(pathKey(['setup', 'defaultTurns'])), undefined, 'the discarded value has no place');
+  assert.deepEqual(read.children.get(pathKey(['setup'])), []);
+  assert.deepEqual(read.children.get(''), ['setup']);
+});
+
+test('two paths never share a place, whatever characters a key holds', () => {
+  assert.notEqual(pathKey(['a\u0000b']), pathKey(['a', 'b']));
+  assert.equal(pathKey(['list', 0]), pathKey(['list', '0']), 'an index and its figure as text are one part');
+  const read = readJson('{"a":{"b":1},"a\\u0000b":2}');
+  assert.ok(read.ok);
+  assert.equal(read.places.get(pathKey(['a', 'b']))?.valueColumn, 11, 'the nested field keeps its own place');
+});

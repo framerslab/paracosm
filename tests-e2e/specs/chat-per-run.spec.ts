@@ -10,13 +10,20 @@
  * The stream is served from here, as a pair run of Mars Genesis, and ends
  * after each replay, so the page reconnects and is handed the run again, as a
  * dropped connection is. The second run is the same scenario, the same
- * leaders and the same person under a new run key. A run restored from the
- * page's history is a run of its own too. A saved session replay leaves
- * chat unavailable until the visitor starts a new simulation. /chat is
- * answered here, so no model is called.
+ * leaders and the same person under a new run key. A live run is asked by
+ * its key. A run restored from the page's history is a run of its own too,
+ * and the server holds it under no name: its people are listed, and a
+ * question to them is kept and never sent, least of all to another run. A
+ * saved session replay lists its own people, asks them by the saved run's
+ * id and keeps conversations of its own. /chat is answered here, so no
+ * model is called.
+ *
+ * The streams here hold a person's reactions and no snapshot, so the list
+ * is the people who reacted, as it is for a run that captured none.
  */
 import { test, expect, type Page, type Request } from '@playwright/test';
 import { openTab } from '../support/frame.js';
+import { keptRows, pressWatch } from '../support/library.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stream is served from the test against a local server.');
 test.use({ baseURL: 'http://127.0.0.1:3458' });
@@ -60,12 +67,60 @@ function runEvents(mood: string, turn = 1) {
   ];
 }
 
-/** One pair run on the stream, opened by its active_scenario event. */
-function runStream(runKey: string, mood: string, scenario = MARS): string {
+/**
+ * One pair run on the stream, opened by its active_scenario event.
+ *
+ * @param ended Whether the run has ended, as a saved run has: the stream then carries its `complete` frame.
+ */
+function runStream(runKey: string, mood: string, scenario = MARS, ended = false): string {
   return [
     sse('connected', {}),
     sse('active_scenario', { ...scenario, runKey, forkedFrom: null }),
     ...runEvents(mood).map(e => (e.type === 'status' ? sse('status', e.data) : sse('sim', e))),
+    ...(ended ? [sse('complete', { timestamp: '2026-12-01T10:00:00.000Z' })] : []),
+    sse('replay_done', {}),
+  ].join('');
+}
+
+/**
+ * One run of three colonies (or as many as asked) on the stream, two turns
+ * long, with the person reacting in the first colony at both turns. The run
+ * is live: it has no `complete` frame.
+ */
+function cohortStream(runKey: string, colonies = 3): string {
+  const cohort = [
+    ...leaders,
+    { name: 'Kaya Mendes', archetype: 'The Steward' },
+    ...Array.from({ length: Math.max(0, colonies - 3) }, (_, index) => ({ name: `Leader ${index + 4}`, archetype: 'The Steward' })),
+  ];
+  const titles = ['Dust storm over the landing site', 'The water ration is cut'];
+  const events = [
+    { type: 'status', leader: '', data: { phase: 'starting', maxTurns: 3, customEvents: [] } },
+    { type: 'status', leader: '', data: { phase: 'parallel', actors: cohort } },
+    ...[1, 2].flatMap(turn => cohort.flatMap(leader => [
+      {
+        type: 'turn_start',
+        leader: leader.name,
+        data: { turn, time: 2034 + turn, title: titles[turn - 1], category: 'environmental', crisis: '', births: 0, deaths: 0, metrics: {} },
+      },
+      ...(leader.name === cohort[0].name ? [{
+        type: 'agent_reactions',
+        leader: leader.name,
+        data: {
+          turn,
+          time: 2034 + turn,
+          reactions: [{
+            name: PERSON, role: 'Engineer', department: 'engineering', mood: 'steady', age: 34,
+            marsborn: false, agentId: 'mira-okafor', memory: null,
+          }],
+        },
+      }] : []),
+    ])),
+  ];
+  return [
+    sse('connected', {}),
+    sse('active_scenario', { ...MARS, runKey, forkedFrom: null }),
+    ...events.map(e => (e.type === 'status' ? sse('status', e.data) : sse('sim', e))),
     sse('replay_done', {}),
   ].join('');
 }
@@ -86,17 +141,21 @@ async function answerChat(page: Page): Promise<Request[]> {
   return chatRequests;
 }
 
-const chat = (page: Page) => page.getByRole('region', { name: 'Agent chat' });
-const person = (page: Page) => chat(page).getByRole('button', { name: new RegExp(`^${PERSON}`) });
-const thread = (page: Page) => chat(page).getByRole('log', { name: `Messages with ${PERSON}` });
-const input = (page: Page) => chat(page).getByRole('textbox', { name: `Message ${PERSON}` });
+const chat = (page: Page) => page.getByRole('region', { name: 'Talk with the people of this run', exact: true });
+const person = (page: Page) => chat(page).getByRole('option', { name: new RegExp(`^${PERSON}, Engineer`) });
+const thread = (page: Page) => chat(page).getByRole('log', { name: new RegExp(`^Conversation with ${PERSON} in `) });
+const input = (page: Page) => chat(page).getByRole('textbox', { name: 'Message to Mira', exact: true });
+/** The line a person's conversation opens under: who they are, and under which leader they lived. */
+const headLine = (page: Page, leader = leaders[0].name) =>
+  chat(page).getByText(`Engineer, Engineering · ${leader}'s colony · Simulated person`, { exact: true });
 
 const FIRST_MESSAGE = 'What did the dust storm do to the habitat?';
+const NO_SUCH_RUN = "The server has let this run go, so its people cannot answer. Start a new run, or talk with the example run's people.";
 
 /** Opens the person's thread and sends the first message, which the test answers. */
 async function chatOnce(page: Page, chatRequests: Request[]) {
   await person(page).click();
-  await expect(thread(page).getByText(/I lived through this simulation/)).toHaveCount(1);
+  await expect(headLine(page)).toBeVisible();
   await input(page).fill(FIRST_MESSAGE);
   await input(page).press('Enter');
   await expect(thread(page).getByText('Reply 1 from the colony.')).toBeVisible();
@@ -104,10 +163,23 @@ async function chatOnce(page: Page, chatRequests: Request[]) {
   expect(chatRequests[0].postDataJSON().history).toEqual([{ role: 'user', content: FIRST_MESSAGE }]);
 }
 
-/** The person's thread holds the greeting alone, and the next message goes to /chat with no earlier turn. */
+/** Asks the person of a run the server holds under no name: the question is kept in the field and nothing is sent. */
+async function askUnsent(page: Page, chatRequests: Request[], question: string) {
+  await person(page).click();
+  await expect(headLine(page)).toBeVisible();
+  await expect(chat(page).getByText(NO_SUCH_RUN, { exact: true })).toHaveCount(0);
+  await expect(input(page)).toHaveValue('');
+  await input(page).fill(question);
+  await input(page).press('Enter');
+  await expect(chat(page).getByText(NO_SUCH_RUN, { exact: true })).toBeVisible();
+  await expect(input(page)).toHaveValue(question);
+  expect(chatRequests).toHaveLength(0);
+}
+
+/** The person's thread holds no message, and the next message goes to /chat with no earlier turn. */
 async function expectFreshThread(page: Page, chatRequests: Request[]) {
   await person(page).click();
-  await expect(thread(page).getByText(/I lived through this simulation/)).toHaveCount(1);
+  await expect(headLine(page)).toBeVisible();
   await expect(thread(page).getByText(FIRST_MESSAGE)).toHaveCount(0);
   await expect(thread(page).getByText('Reply 1 from the colony.')).toHaveCount(0);
 
@@ -119,6 +191,37 @@ async function expectFreshThread(page: Page, chatRequests: Request[]) {
     { role: 'user', content: 'How is the colony now?' },
   ]);
 }
+
+test('a turn of a run of three colonies opens on Watch at that turn\'s row', async ({ page }) => {
+  const body = cohortStream('chat-run-cohort');
+  await page.route('**/events', route => route.fulfill({ status: 200, headers: { 'Content-Type': 'text/event-stream' }, body }));
+  await page.goto('/sim?tab=sim');
+  await openTab(page, 'chat');
+  await person(page).click();
+  const turns = chat(page).getByRole('list', { name: `Turns ${PERSON} lived through`, exact: true });
+  await turns.getByRole('button', { name: /^Turn 1, / }).click();
+  await turns.getByRole('link', { name: 'Open turn 1 on Watch', exact: true }).click();
+  await expect(page).toHaveURL(/[?&]tab=sim(&|$)/);
+  await expect(chat(page)).toBeHidden();
+  // Such a run has no playhead: Watch's grid shows every turn, and the one asked for is brought into view with focus on its heading.
+  await expect(page.locator('#turn-row-1-h')).toBeFocused();
+  await expect(page.locator('#turn-row-1')).toBeInViewport();
+});
+
+test('a turn of a run of more than 50 colonies opens on Watch at that turn\'s row, not on the constellation', async ({ page }) => {
+  const body = cohortStream('chat-run-cohort-51', 51);
+  await page.route('**/events', route => route.fulfill({ status: 200, headers: { 'Content-Type': 'text/event-stream' }, body }));
+  await page.goto('/sim?tab=sim');
+  await openTab(page, 'chat');
+  await person(page).click();
+  const turns = chat(page).getByRole('list', { name: `Turns ${PERSON} lived through`, exact: true });
+  await turns.getByRole('button', { name: /^Turn 2, / }).click();
+  await turns.getByRole('link', { name: 'Open turn 2 on Watch', exact: true }).click();
+  await expect(page).toHaveURL(/[?&]tab=sim(&|$)/);
+  // Such a run opens Watch on the constellation, which has no turn rows: a turn asked for from Chat opens the layout that has them.
+  await expect(page.locator('#turn-row-2-h')).toBeFocused();
+  await expect(page.locator('#turn-row-2')).toBeInViewport();
+});
 
 test.describe('Chat threads per run @chat', () => {
   test('a second run of the same scenario starts the same person\'s thread empty and sends no earlier turn', async ({ page }) => {
@@ -133,9 +236,12 @@ test.describe('Chat threads per run @chat', () => {
     await page.goto('/sim?tab=sim');
     await openTab(page, 'chat');
 
-    // The first run: the person's thread opens with its greeting, then a message and its reply.
-    await expect(person(page)).toContainText('ANXIOUS');
+    // The first run: the person's thread opens under their name, then a message and its reply.
+    await expect(person(page)).toBeVisible();
     await chatOnce(page, chatRequests);
+    // A live run is asked by its key, and by no run's name.
+    expect(chatRequests[0].postDataJSON()).toMatchObject({ runKey: 'chat-run-first', agentId: 'mira-okafor', leader: leaders[0].name });
+    expect(chatRequests[0].postDataJSON().run).toBeUndefined();
 
     // The same run handed to the page again after a dropped connection keeps the thread.
     const seen = served;
@@ -145,7 +251,9 @@ test.describe('Chat threads per run @chat', () => {
 
     // The second run of the same scenario: the same leaders and the same person under a new run key.
     body = runStream('chat-run-second', 'hopeful');
-    await expect(person(page)).toContainText('HOPEFUL');
+    // The new run mounts a fresh panel: nobody is chosen, and the person's thread is gone.
+    await expect(chat(page).getByRole('heading', { name: 'Who do you want to ask?', exact: true })).toBeVisible();
+    await expect(thread(page)).toHaveCount(0);
     await expectFreshThread(page, chatRequests);
   });
 
@@ -163,7 +271,7 @@ test.describe('Chat threads per run @chat', () => {
 
     await page.goto('/sim?tab=sim');
     await openTab(page, 'chat');
-    await expect(person(page)).toContainText('ANXIOUS');
+    await expect(person(page)).toBeVisible();
     await chatOnce(page, chatRequests);
 
     body = runStream('chat-run-elsewhere', 'hopeful', { id: 'atlas-lab', name: 'Atlas Lab' });
@@ -171,16 +279,16 @@ test.describe('Chat threads per run @chat', () => {
     const seen = served;
     await expect.poll(() => served).toBeGreaterThan(seen + 1);
 
-    await expect(person(page)).toContainText('ANXIOUS');
+    await expect(person(page)).toHaveAttribute('aria-selected', 'true');
     await person(page).click();
     await expect(thread(page).getByText(FIRST_MESSAGE)).toBeVisible();
     await expect(thread(page).getByText('Reply 1 from the colony.')).toBeVisible();
   });
 
-  test('a second run restored from the page\'s history starts the same person\'s thread empty and sends no earlier turn', async ({ page }) => {
+  test("a run restored from the page's history lists its people, keeps a question to them and sends it nowhere; the next restored run starts afresh", async ({ page }) => {
     // Two runs of Mars Genesis kept in the browser's history, with the same
-    // leaders and the same person, restored one after the other from Library. Neither has a run key, so each load is a run of its own. The
-    // stream holds no run.
+    // leaders and the same person, restored one after the other from Library. Neither has a run key, so each load is a run of its own, and
+    // the server holds neither. The stream holds no run.
     const entry = (id: number, mood: string, turn: number) => {
       const events = runEvents(mood, turn);
       return {
@@ -206,8 +314,8 @@ test.describe('Chat threads per run @chat', () => {
     const chatRequests = await answerChat(page);
     const restore = async (turns: RegExp) => {
       await openTab(page, 'library');
-      await page.getByRole('region', { name: 'Kept in this browser' })
-        .getByRole('listitem').filter({ hasText: turns }).getByRole('button', { name: 'Restore' }).first().click();
+      await keptRows(page).and(page.getByRole('row', { name: turns })).first().click();
+      await pressWatch(page);
       await openTab(page, 'chat');
     };
 
@@ -216,15 +324,16 @@ test.describe('Chat threads per run @chat', () => {
     await openTab(page, 'chat');
 
     await restore(/1 turn/);
-    await expect(person(page)).toContainText('ANXIOUS');
-    await chatOnce(page, chatRequests);
+    await expect(chat(page).getByText('Mars Genesis. 1 turn, 2035.', { exact: true })).toBeVisible();
+    await askUnsent(page, chatRequests, FIRST_MESSAGE);
 
+    // The second restored run mounts a fresh panel: no question and no sentence of the first.
     await restore(/2 turns/);
-    await expect(person(page)).toContainText('HOPEFUL');
-    await expectFreshThread(page, chatRequests);
+    await expect(chat(page).getByText('Mars Genesis. 1 turn, 2036.', { exact: true })).toBeVisible();
+    await askUnsent(page, chatRequests, 'How is the colony now?');
   });
 
-  test('a saved session replay closes chat until the visitor starts their own run', async ({ page }) => {
+  test("a saved session replay lists its own people, asks them by the saved run's id, and keeps conversations of its own", async ({ page }) => {
     // A Mars Genesis run restored from the RUN menu, then a saved session of
     // Mars Genesis with the same leaders and person, which the page switches
     // to without a reload, as the browser's Back and Forward buttons do.
@@ -255,7 +364,8 @@ test.describe('Chat threads per run @chat', () => {
     await page.route(url => url.pathname === `/sessions/${SESSION}/replay`, route => route.fulfill({
       status: 200,
       headers: { 'Content-Type': 'text/event-stream' },
-      body: runStream('chat-run-saved-session', 'hopeful'),
+      // A saved run is a run that ended: Library restores another run over it without waiting.
+      body: runStream('chat-run-saved-session', 'hopeful', MARS, true),
     }));
     page.on('dialog', dialog => dialog.accept());
     const chatRequests = await answerChat(page);
@@ -265,11 +375,12 @@ test.describe('Chat threads per run @chat', () => {
     await openTab(page, 'chat');
 
     await openTab(page, 'library');
-    await page.getByRole('region', { name: 'Kept in this browser' })
-      .getByRole('listitem').filter({ hasText: /1 turn/ }).getByRole('button', { name: 'Restore' }).first().click();
+    await keptRows(page).and(page.getByRole('row', { name: /1 turn/ })).first().click();
+    await pressWatch(page);
     await openTab(page, 'chat');
-    await expect(person(page)).toContainText('ANXIOUS');
-    await chatOnce(page, chatRequests);
+    await expect(person(page)).toBeVisible();
+    // A run restored from this browser is on no server: its question is kept and never sent.
+    await askUnsent(page, chatRequests, FIRST_MESSAGE);
 
     await page.evaluate(session => {
       const url = new URL(window.location.href);
@@ -277,18 +388,50 @@ test.describe('Chat threads per run @chat', () => {
       window.history.pushState({}, '', url.toString());
       window.dispatchEvent(new PopStateEvent('popstate'));
     }, SESSION);
-    await expect(page.getByText('Start your own run to chat with its characters.', { exact: true })).toBeVisible();
-    await expect(chat(page)).toHaveCount(0);
+    // The saved run's people are listed, and nothing says to start a run first.
+    await expect(person(page)).toBeVisible();
+    await expect(page.getByText('Start your own run to chat with its characters.', { exact: true })).toHaveCount(0);
+    await expect(thread(page)).toHaveCount(0);
+    await person(page).click();
+    await expect(headLine(page)).toBeVisible();
+    await expect(thread(page).getByText(FIRST_MESSAGE)).toHaveCount(0);
+    await expect(input(page)).toHaveValue('');
+    await input(page).fill('How is the colony now?');
+    await input(page).press('Enter');
+    await expect(thread(page).getByText('Reply 1 from the colony.')).toBeVisible();
+    expect(chatRequests).toHaveLength(1);
+    expect(chatRequests[0].postDataJSON()).toMatchObject({
+      run: SESSION,
+      agentId: 'mira-okafor',
+      leader: leaders[0].name,
+      history: [{ role: 'user', content: 'How is the colony now?' }],
+    });
+    expect(chatRequests[0].postDataJSON().runKey).toBeUndefined();
+
+    // A run restored from this browser over the replay is the run on screen
+    // now. The address still names the saved session, and its people are not
+    // that session's: a question to them is kept and sent to no run.
+    await openTab(page, 'library');
+    await keptRows(page).and(page.getByRole('row', { name: /1 turn/ })).first().click();
+    await pressWatch(page);
+    await openTab(page, 'chat');
+    await expect(person(page)).toBeVisible();
+    await person(page).click();
+    await expect(headLine(page)).toBeVisible();
+    await expect(thread(page).getByText('Reply 1 from the colony.')).toHaveCount(0);
+    await input(page).fill('And the restored run?');
+    await input(page).press('Enter');
+    await expect(chat(page).getByText(NO_SUCH_RUN, { exact: true })).toBeVisible();
+    await expect(input(page)).toHaveValue('And the restored run?');
     expect(chatRequests).toHaveLength(1);
 
-    await openTab(page, 'settings');
-    const setup = page.waitForResponse(response => new URL(response.url()).pathname === '/setup' && response.request().method() === 'POST');
-    await page.getByRole('button', { name: 'Launch simulation', exact: true }).click();
-    expect((await setup).ok()).toBe(true);
-    await expect.poll(() => new URL(page.url()).searchParams.has('replay')).toBe(false);
-    await openTab(page, 'chat');
-    await expect(chat(page)).toBeVisible();
-    await expect(thread(page).getByText(FIRST_MESSAGE)).toHaveCount(0);
-    expect(chatRequests).toHaveLength(1);
+    // Its turns open on Watch inside the page, by a key: the address names
+    // the saved session, not this run, so no link carries that address.
+    const turns = chat(page).getByRole('list', { name: `Turns ${PERSON} lived through`, exact: true });
+    await turns.getByRole('button', { name: /^Turn 1, / }).click();
+    await expect(turns.getByRole('link', { name: 'Open turn 1 on Watch', exact: true })).toHaveCount(0);
+    await turns.getByRole('button', { name: 'Open turn 1 on Watch', exact: true }).click();
+    await expect(page).toHaveURL(/[?&]tab=sim(&|$)/);
+    await expect(chat(page)).toBeHidden();
   });
 });

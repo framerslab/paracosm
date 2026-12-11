@@ -5,6 +5,7 @@ import { connect } from 'node:net';
 import { rmSync } from 'node:fs';
 import { marsScenario } from '../../src/engine/scenarios/index.js';
 import { startServer, type RunServer } from './helpers/run-server.js';
+import { templateScenario } from './helpers/scenario-template.js';
 
 interface Answer { status: number; headers: IncomingHttpHeaders; text: string }
 function send(api: RunServer, method: string, path: string, headers: Record<string, string>, body?: unknown): Promise<Answer> {
@@ -55,13 +56,13 @@ test("a local server behind a proxy that passes the browser's host and port answ
   await withServer(async (api, _port, calls) => {
     for (const [i, host] of ['box.lan:8443', 'box.lan'].entries()) await t.test(host, async () => {
       const before = calls.compile;
-      const answer = await send(api, 'POST', '/compile', { 'Content-Type': 'application/json', Host: host, Origin: `https://${host}` }, { scenario: { id: `proxied-${i + 1}`, departments: [] } });
+      const answer = await send(api, 'POST', '/compile', { 'Content-Type': 'application/json', Host: host, Origin: `https://${host}` }, { scenario: templateScenario(`proxied-${i + 1}`) });
       assert.deepEqual({ status: answer.status, type: answer.headers['content-type'], calls: calls.compile - before },
         { status: 200, type: 'text/event-stream', calls: 1 });
     });
     await t.test("a Host without the page's port is refused", async () => {
       const before = calls.compile;
-      localRefusal(await send(api, 'POST', '/compile', { 'Content-Type': 'application/json', Host: 'box.lan', Origin: 'https://box.lan:8443' }, { scenario: { id: 'proxied-3', departments: [] } }));
+      localRefusal(await send(api, 'POST', '/compile', { 'Content-Type': 'application/json', Host: 'box.lan', Origin: 'https://box.lan:8443' }, { scenario: templateScenario('proxied-3') }));
       assert.equal(calls.compile, before);
     });
   }, { PARACOSM_ALLOWED_HOSTS: 'box.lan' });
@@ -77,7 +78,7 @@ test('a request sent to a name the server does not answer is refused, with or wi
   await withServer(async (api, port, calls) => {
     const Host = `other.example:${port}`;
     localRefusal(await send(api, 'GET', '/scenarios', { Host }));
-    localRefusal(await send(api, 'POST', '/compile', { Host, Origin: `http://${Host}`, 'Content-Type': 'application/json' }, { scenario: { id: 'unknown-name', departments: [] } }));
+    localRefusal(await send(api, 'POST', '/compile', { Host, Origin: `http://${Host}`, 'Content-Type': 'application/json' }, { scenario: templateScenario('unknown-name') }));
     assert.equal(calls.compile, 0);
   });
 });

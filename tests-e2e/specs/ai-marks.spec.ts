@@ -6,6 +6,7 @@ import { PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { settle } from '../support/readability.js';
 import { openTab } from '../support/frame.js';
+import { exportRun, runPanel } from '../support/library.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The marking spec uses a writable fixture server.');
 
@@ -13,7 +14,7 @@ const origin = 'http://127.0.0.1:3474';
 const meta = 'meta[name="ai-generated-content"]';
 const mark = '[data-ai-generated="true"]';
 const startNotice = 'The leaders are AI agents. Everything they say is written by a language model and can be wrong.';
-const chatNotice = 'Replies are written by an AI model.';
+const chatNotice = "You are talking with simulated people. An AI model writes each answer from this person's record in the run.";
 const reportNotice = 'Written by AI models in a Paracosm simulation.';
 const iptcSource = 'http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia';
 
@@ -245,19 +246,25 @@ test('generated leaders and successful chat replies carry their own source', asy
   });
 
   await openTab(page, 'chat');
-  const notice = page.getByText(chatNotice, { exact: true });
-  await expect(notice).toHaveCount(0);
-  const actor = page.getByRole('combobox', { name: 'Filter chat agents by lead actor' });
-  await actor.selectOption({ label: (await actor.locator('option').allTextContents()).find(label => label.startsWith('Generated leader ('))! });
-  await page.getByRole('button', { name: /Noor Aziz/ }).first().click();
-  const greeting = page.getByText(/I lived through this simulation/).first();
+  const chat = page.getByRole('region', { name: 'Talk with the people of this run', exact: true });
+  const notice = chat.getByText(chatNotice, { exact: true });
+  const colony = (leader: string) => chat.getByRole('tab', { name: new RegExp(`^${leader}'s colony,`) });
+  const noor = chat.getByRole('option', { name: /^Noor Aziz,/ });
+  // Before anyone is chosen the notice stands once, above the people to start with.
   await expect(notice).toHaveCount(1);
   await expect(notice).toBeVisible();
-  await expect(page.getByRole('textbox', { name: 'Message Noor Aziz' })).toHaveAccessibleDescription(chatNotice);
-  expect((await page.locator('body').innerText()).indexOf(chatNotice))
-    .toBeLessThan((await page.locator('body').innerText()).indexOf((await greeting.innerText()).trim()));
-  await expect(greeting).toBeVisible();
-  await expect(greeting.locator('xpath=ancestor-or-self::*[@data-ai-generated="true"]')).toHaveCount(0);
+  await colony('Generated leader').click();
+  await noor.click();
+  // A conversation opens with the same notice, once, and the field is described by it.
+  await expect(notice).toHaveCount(1);
+  await expect(notice).toBeVisible();
+  const message = chat.getByRole('textbox', { name: 'Message to Noor', exact: true });
+  await expect(message).toHaveAccessibleDescription(chatNotice);
+  // The notice and the head are the page's own words: neither carries the mark.
+  await expect(notice.locator('xpath=ancestor-or-self::*[@data-ai-generated="true"]')).toHaveCount(0);
+  const head = chat.getByText(/ · Generated leader's colony · Simulated person$/);
+  await expect(head).toBeVisible();
+  await expect(head.locator('xpath=ancestor-or-self::*[@data-ai-generated="true"]')).toHaveCount(0);
 
   let releaseReply!: () => void;
   const pending = new Promise<void>(resolve => { releaseReply = resolve; });
@@ -267,24 +274,23 @@ test('generated leaders and successful chat replies carry their own source', asy
     await route.continue();
   };
   await page.route('**/chat', delay);
-  await page.getByRole('textbox', { name: 'Message Noor Aziz' }).fill('Check the reserve, please.');
+  await message.fill('Check the reserve, please.');
   try {
-    await page.getByRole('button', { name: 'Send', exact: true }).click();
-    const typing = page.getByLabel('Noor Aziz is typing');
-    await expect(typing).toBeVisible();
-    await expect(typing.locator('xpath=ancestor-or-self::*[@data-ai-generated="true"]')).toHaveCount(0);
-    const other = (await actor.locator('option').allTextContents()).find(label => label.startsWith('Supplied leader ('))!;
-    await actor.selectOption({ label: other });
-    await page.getByRole('button', { name: /Noor Aziz/ }).first().click();
+    await chat.getByRole('button', { name: 'Send', exact: true }).click();
+    // What stands in the answer's place while it is written is the page's own words too.
+    const answering = chat.getByText('Noor is answering…', { exact: true });
+    await expect(answering).toBeVisible();
+    await expect(answering.locator('xpath=ancestor-or-self::*[@data-ai-generated="true"]')).toHaveCount(0);
+    await colony('Supplied leader').click();
+    await noor.click();
     await expect(notice).toHaveCount(1);
     await expect(notice).toBeVisible();
     releaseReply();
     expect((await replyReceived).ok()).toBe(true);
-    await expect(typing).toHaveCount(0);
+    await expect(answering).toHaveCount(0);
     await expect(page.getByText('The water stores are stable.', { exact: true })).toHaveCount(0);
-    const generated = (await actor.locator('option').allTextContents()).find(label => label.startsWith('Generated leader ('))!;
-    await actor.selectOption({ label: generated });
-    await page.getByRole('button', { name: /Noor Aziz/ }).first().click();
+    await colony('Generated leader').click();
+    await noor.click();
     await expectMark(page.getByText('The water stores are stable.', { exact: true }));
   } finally {
     releaseReply();
@@ -328,22 +334,16 @@ test('a selected run downloads readable HTML and PDF with the same provenance', 
   expect(response.status()).toBe(201);
   const { runId } = await response.json();
   await page.goto(origin + '/sim?tab=library&runId=' + encodeURIComponent(runId));
-  const dialog = page.getByRole('dialog', { name: 'Run detail' });
+  const dialog = runPanel(page);
 
   await expectMark(dialog.locator(mark).filter({ hasText: choice }));
   await expectQuietPage(page);
-  const [jsonDownload] = await Promise.all([
-    page.waitForEvent('download'),
-    dialog.getByRole('button', { name: 'Download JSON' }).click(),
-  ]);
+  const jsonDownload = await exportRun(page, 'json');
   const run = JSON.parse(readFileSync(await jsonDownload.path(), 'utf8'));
   expect(run.provenance).toEqual(provenance);
   expect(run.decisions[0]).toMatchObject({ choice, aiWrittenFields: ['choice'] });
 
-  const [htmlDownload] = await Promise.all([
-    page.waitForEvent('download'),
-    dialog.getByRole('button', { name: 'Download HTML' }).click(),
-  ]);
+  const htmlDownload = await exportRun(page, 'html');
   const html = readFileSync(await htmlDownload.path(), 'utf8');
   const parsed = await page.evaluate(source => {
     const dom = new DOMParser().parseFromString(source, 'text/html');
@@ -360,10 +360,7 @@ test('a selected run downloads readable HTML and PDF with the same provenance', 
   expect(parsed.body!.split(reportNotice)).toHaveLength(2);
   expect(html).not.toContain('<h2>Verdict</h2>');
 
-  const [pdfDownload] = await Promise.all([
-    page.waitForEvent('download'),
-    dialog.getByRole('button', { name: 'Download PDF' }).click(),
-  ]);
+  const pdfDownload = await exportRun(page, 'pdf');
   const pdfBytes = readFileSync(await pdfDownload.path());
   const pdf = await PDFDocument.load(pdfBytes);
   const stream = pdf.catalog.lookup(PDFName.of('Metadata'), PDFRawStream);
@@ -416,21 +413,15 @@ test('a run with no model-written passage downloads HTML and PDF without the AI 
   expect(response.status()).toBe(201);
   const { runId } = await response.json();
   await page.goto(origin + '/sim?tab=library&runId=' + encodeURIComponent(runId));
-  const dialog = page.getByRole('dialog', { name: 'Run detail' });
+  const dialog = runPanel(page);
 
-  const [htmlDownload] = await Promise.all([
-    page.waitForEvent('download'),
-    dialog.getByRole('button', { name: 'Download HTML' }).click(),
-  ]);
+  const htmlDownload = await exportRun(page, 'html');
   const html = readFileSync(await htmlDownload.path(), 'utf8');
   expect(html).toContain('<h2>Decision</h2>');
   expect(html).not.toContain('data-ai-generated="true"');
   expect(html).not.toContain(reportNotice);
 
-  const [pdfDownload] = await Promise.all([
-    page.waitForEvent('download'),
-    dialog.getByRole('button', { name: 'Download PDF' }).click(),
-  ]);
+  const pdfDownload = await exportRun(page, 'pdf');
   const pdfBytes = readFileSync(await pdfDownload.path());
   const dashboardRequire = createRequire(new URL('../../src/dashboard/package.json', import.meta.url));
   const pdfJs = await import(pathToFileURL(dashboardRequire.resolve('pdfjs-dist/legacy/build/pdf.mjs')).href);
@@ -551,12 +542,9 @@ test('Library reports include the saved verdict and its model for the selected a
     return Boolean(runId);
   }).toBe(true);
   await page.goto(origin + '/sim?tab=library&runId=' + encodeURIComponent(runId!));
-  const dialog = page.getByRole('dialog', { name: 'Run detail' });
+  const dialog = runPanel(page);
   const save = async (format: 'HTML' | 'PDF') => {
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      dialog.getByRole('button', { name: 'Download ' + format }).click(),
-    ]);
+    const download = await exportRun(page, format === 'HTML' ? 'html' : 'pdf');
     return readFileSync(await download.path());
   };
 
@@ -944,17 +932,14 @@ test('a run saved before field-level source marks its model passages and leaves 
   for (const [actor, authored] of [['Legacy leader', true], ['Legacy fallback leader', false]] as const) {
     const runId = await libraryRunId(page, actor);
     await page.goto(origin + '/sim?tab=library&runId=' + encodeURIComponent(runId));
-    const dialog = page.getByRole('dialog', { name: 'Run detail' });
+    const dialog = runPanel(page);
     if (authored) {
       await expectMark(dialog.locator('[data-ai-generated="true"]').filter({ hasText: 'Keep a reserve of water.' }));
       await expectMark(dialog.locator('[data-ai-generated="true"]').filter({ hasText: 'The next harvest needs a cushion.' }));
     } else {
       await expectUnmarked(dialog.getByText(fallbackDecision, { exact: false }));
     }
-    const [pdfDownload] = await Promise.all([
-      page.waitForEvent('download'),
-      dialog.getByRole('button', { name: 'Download PDF' }).click(),
-    ]);
+    const pdfDownload = await exportRun(page, 'pdf');
     const dashboardRequire = createRequire(new URL('../../src/dashboard/package.json', import.meta.url));
     const pdfJs = await import(pathToFileURL(dashboardRequire.resolve('pdfjs-dist/legacy/build/pdf.mjs')).href);
     const rendering = pdfJs.getDocument({ data: Uint8Array.from(readFileSync(await pdfDownload.path())), disableFontFace: true });
@@ -1011,7 +996,7 @@ test('the Library marks a generated archetype apart from the name a person gave 
   await openPair(page, 'light');
   const runId = await libraryRunId(page, 'Renamed leader');
   await page.goto(origin + '/sim?tab=library&runId=' + encodeURIComponent(runId));
-  const summary = page.getByRole('dialog', { name: 'Run detail' }).locator('section', { has: page.locator('h2') }).first();
+  const summary = runPanel(page).getByTestId('library-run-leader-line');
   await expectUnmarked(summary.getByText('Renamed leader', { exact: true }));
   await expectMark(summary.getByText('Engineer', { exact: true }));
   await expectQuietPage(page);

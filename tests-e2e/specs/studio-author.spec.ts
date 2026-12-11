@@ -2,12 +2,21 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type FileChooser, type Page } from '@playwright/test';
 import { lookOf, openTab, SERVERS } from '../support/frame.js';
 import { FIGURES, measureText } from '../support/readability.js';
+import { openRun, runPanel } from '../support/library.js';
 
 const capture = process.env.STUDIO_AUTHOR_CAPTURE;
 const studio = '/sim?tab=studio';
 const area = (page: Page) => page.getByRole('region', { name: 'Open a file', exact: true });
 const confirmLoad = /^(Load|Load anyway|Replace current simulation)$/;
-const instruction = 'Drop a saved run or a bundle of runs. Bundles can be up to 10 MB.';
+const heading = 'Make a scenario';
+const lead = 'A scenario is the file a run plays. Start from one below, or drop a file.';
+/** The file area's own line: what is being read, or why a file was refused. */
+const fileStatus = (page: Page) => area(page).getByRole('status').first();
+const startList = (page: Page) => page.getByRole('listbox', { name: 'Start from', exact: true });
+/** `text` with every character a regular expression reads as its own made plain. */
+const plain = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const startRow = (page: Page, name: string) => startList(page).getByRole('option', { name: new RegExp('^' + plain(name)) });
+const BUILTIN_NAMES = ['Mars Genesis', 'Lunar Outpost', 'Deep Ocean Station', 'Atlas Lab', 'Q-Scope Corp', 'Dual Superintelligence Council', 'T2D + GLP-1 Care', 'First Week With a Tool'];
 
 function jsonFile(name: string, buffer: Buffer) {
   return { name, mimeType: 'application/json', buffer };
@@ -41,6 +50,47 @@ const watchHeading = (page: Page) => page.getByRole('main', { name: 'Watch', exa
   .getByRole('heading', { name: 'Watch', level: 1, exact: true });
 
 const savedRun = readFileSync(new URL('../../tests/fixtures/mars-pair-chat-2026-11-11.json', import.meta.url));
+
+// The scenario creator: a scenario file opened from the file area.
+const templateText = readFileSync(new URL('../../src/engine/schema/template.json', import.meta.url), 'utf8');
+const creator = (page: Page) => page.getByRole('region', { name: 'Scenario in the creator', exact: true });
+const jsonField = (page: Page) => page.getByRole('textbox', { name: 'Scenario as JSON', exact: true });
+const problems = (page: Page) => page.getByRole('region', { name: 'Problems of this scenario', exact: true });
+const problemRows = (page: Page) => page.getByRole('listbox', { name: 'Problems', exact: true }).getByRole('option');
+const checkedAgainst = "Checked against Paracosm's scenario schema.";
+const viewTab = (page: Page, name: 'Form' | 'Both' | 'JSON') => page.getByRole('tablist', { name: 'View', exact: true }).getByRole('tab', { name: new RegExp('^' + name) });
+/** Brings the JSON forward where the width's view at rest is the form alone. */
+async function showJson(page: Page) {
+  await expect(creator(page)).toBeVisible();
+  if (!(await jsonField(page).isVisible())) await viewTab(page, 'JSON').click();
+  await expect(jsonField(page)).toBeVisible();
+}
+/** The server whose compile calls no model and whose runner is scripted: a scenario is saved, prepared and run on it end to end. */
+const STUDIO_RUN_SERVER = 'http://127.0.0.1:3495';
+const keys = (page: Page) => page.getByRole('group', { name: 'Save and run', exact: true });
+const formPane = (page: Page) => page.getByTestId('form-pane');
+const section = (page: Page, name: string) => formPane(page).getByRole('button', { name: new RegExp('^' + plain(name)) });
+const field = (page: Page, label: string) => formPane(page).getByRole('textbox', { name: label, exact: true });
+const jsonLines = async (page: Page) => (await jsonField(page).inputValue()).split('\n');
+/** Puts the JSON's caret at a 0-based offset, as an arrow key would leave it. */
+async function caretTo(page: Page, offset: number) {
+  await jsonField(page).evaluate((el: HTMLTextAreaElement, at) => {
+    el.setSelectionRange(at, at);
+    el.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight', bubbles: true }));
+  }, offset);
+}
+/** The 1-based line of `text` that holds `needle`. */
+const lineHolding = (text: string, needle: string) => text.slice(0, text.indexOf(needle)).split('\n').length;
+/** The template with Turns set to 101: the first of the two problems every picture shows. */
+const turnsTooMany = templateText.replace(/"defaultTurns": \d+/, '"defaultTurns": 101');
+/** And with the second department's id removed: the second. */
+function twoProblems() {
+  const scenario = JSON.parse(turnsTooMany);
+  const second = scenario.departments[1];
+  delete second.id;
+  const text = JSON.stringify(scenario, null, 2);
+  return { text, label: second.label as string };
+}
 
 test('a delayed run link cannot change the destination of a Studio preview', async ({ page, baseURL }) => {
   const linkedRunUrl = new URL('/linked-run.json', baseURL).href;
@@ -171,36 +221,71 @@ for (const width of [390, 1440]) {
     test.describe(`Studio Author at ${width} px in the ${look} look`, () => {
       test.use({ viewport: { width, height: 900 }, colorScheme: look, reducedMotion: 'reduce' });
 
-      test('shows one readable file area in the frame', async ({ page }) => {
+      test('shows the start: the heading with Choose a file in its row, the Start from list and the files line', async ({ page }) => {
         await page.goto(studio);
         const main = page.getByRole('main', { name: 'Studio', exact: true });
         const box = area(page);
-        const line = box.getByText(instruction, { exact: true });
+        const title = box.getByRole('heading', { name: heading, level: 2, exact: true });
+        const line = box.getByText(lead, { exact: true });
         const key = box.getByRole('button', { name: 'Choose a file', exact: true });
+        await expect(title).toBeVisible();
         await expect(line).toBeVisible();
         await expect(main.getByRole('tab', { name: 'Author' })).toHaveAttribute('aria-selected', 'true');
         await expect(main.getByRole('tab', { name: 'Branches' })).toBeVisible();
         await expect(main.getByRole('region', { name: 'How to author a RunArtifact JSON' })).toHaveCount(0);
         await expect(main.getByRole('link', { name: /Open Settings|Read the cookbook|Browse example scenarios/i })).toHaveCount(0);
-        await expect(main.getByRole('button', { name: /Open a run file|Drop a paracosm RunArtifact JSON/ })).toHaveCount(0);
         await expect(box.locator('input[type="file"]')).toHaveAttribute('accept', '.json');
+
+        // Blank, Template and the eight built-ins by name, in the list's order.
+        const options = startList(page).getByRole('option');
+        await expect(options).toHaveCount(10);
+        await expect(options.locator('span:first-child')).toHaveText(['Blank', 'Template', ...BUILTIN_NAMES]);
+        await expect(startRow(page, 'Blank')).toContainText('The parts every scenario needs, empty.');
+        await expect(startRow(page, 'Template')).toContainText('A small scenario that runs as it is: 2 departments, 2 measures, 6 turns.');
+        await expect(startList(page).getByText('Built-in scenarios', { exact: true })).toBeVisible();
+        await expect(startList(page).getByText('Each opens as your copy.', { exact: true })).toBeVisible();
+        // Each built-in's summary and figures come from its own file.
+        await expect(startRow(page, 'Mars Genesis')).toContainText('Two leaders decide how a Mars colony uses its people and supplies.');
+        await expect(startRow(page, 'Mars Genesis')).toContainText('100 people · 5 departments · 6 turns');
+        await expect(startRow(page, 'T2D + GLP-1 Care')).toContainText('1 person · 5 departments · 6 turns');
+        await expect(startRow(page, 'First Week With a Tool')).toContainText('Two fictional product leads follow one new user through a first week with a tool.');
+        await expect(startRow(page, 'First Week With a Tool')).toContainText('1 person · 5 departments · 4 turns');
+        await expect(startRow(page, 'Mars Genesis')).toHaveAccessibleName('Mars Genesis. Two leaders decide how a Mars colony uses its people and supplies. 100 people, 5 departments, 6 turns');
+        const files = page.getByRole('complementary', { name: 'Files this tab opens', exact: true });
+        await expect(files).toContainText('Scenario · opens here to edit');
+        await expect(files).toContainText('Saved run · opens on Watch');
+        await expect(files).toContainText('Bundle of runs · up to 50 runs, 10 MB · opens in Studio');
+        await expect(files).toContainText('A file is read in this page.');
 
         expect((await lookOf(page)).scheme).toBe(look);
         const light = look === 'light';
         await expect(line).toHaveCSS('color', light ? 'rgb(26, 18, 8)' : 'rgb(245, 240, 228)');
+        await expect(line).toHaveCSS('font-size', '18px');
         const [body] = await measureText(page, line, { unroundedContrast: true });
         expect(body?.ratio).toBeGreaterThanOrEqual(12);
-        await expect(box).toHaveCSS('background-color', light ? 'rgb(243, 234, 218)' : 'rgb(20, 17, 14)');
-        await expect(box).toHaveCSS('border-top-style', 'dashed');
-        await expect(box).toHaveCSS('border-top-color', light ? 'rgb(106, 92, 68)' : 'rgb(168, 152, 120)');
-        const target = (await key.boundingBox())!;
+        const second = startRow(page, 'Blank').locator('span').nth(1);
+        await expect(second).toHaveCSS('font-size', '15px');
+        const [quiet] = await measureText(page, second, { unroundedContrast: true });
+        expect(quiet?.ratio).toBeGreaterThanOrEqual(7);
+        // The heading and Choose a file share one row; every row is one target 64 px tall or taller.
+        const [titleBox, target] = [(await title.boundingBox())!, (await key.boundingBox())!];
         expect(target.height).toBeGreaterThanOrEqual(FIGURES.phoneTarget);
-        expect(target.width).toBeGreaterThanOrEqual(160);
+        expect(target.width).toBeGreaterThanOrEqual(132);
+        expect(target.y).toBeLessThan(titleBox.y + titleBox.height);
+        expect(target.x).toBeGreaterThanOrEqual(titleBox.x + titleBox.width - 1);
+        for (const name of ['Blank', 'Mars Genesis', 'T2D + GLP-1 Care']) {
+          expect((await startRow(page, name).boundingBox())!.height, name).toBeGreaterThanOrEqual(64);
+        }
         const header = (await page.locator('#root .sh-bar[data-measured]').boundingBox())!;
         const content = (await page.locator('#tabpanel-studio').boundingBox())!;
         expect(content.x).toBeGreaterThanOrEqual(header.x - 1);
         expect(content.x + content.width).toBeLessThanOrEqual(header.x + header.width + 1);
+        const overflowing = await page.locator('html, body, #root, main, #tabpanel-studio')
+          .evaluateAll(elements => elements.filter(el => el.scrollWidth > el.clientWidth).map(el => el.tagName));
+        expect(overflowing).toEqual([]);
 
+        // While a file is held over the tab it carries a dashed edge in the accent and one sentence.
+        await expect(box).toHaveCSS('border-top-style', 'dashed');
         const before = await box.boundingBox();
         const transfer = await page.evaluateHandle(() => {
           const data = new DataTransfer();
@@ -208,17 +293,164 @@ for (const width of [390, 1440]) {
           return data;
         });
         await box.dispatchEvent('dragover', { dataTransfer: transfer });
-        await expect(box.getByText('Drop to open', { exact: true })).toBeVisible();
+        await expect(box.getByText('Drop to open.', { exact: true })).toBeVisible();
         await expect(box).toHaveCSS('border-top-color', light ? 'rgb(107, 71, 0)' : 'rgb(232, 180, 74)');
         expect(await box.boundingBox()).toEqual(before);
         await transfer.dispose();
       });
 
+      test('a starting row opens in the creator: Template with no problem, Blank with each part to fill, a built-in as a copy', async ({ page }) => {
+        await page.goto(studio);
+        // Template, by the keyboard: the list is one tab stop, the arrows move and Enter opens.
+        await startList(page).focus();
+        await startList(page).press('ArrowDown');
+        await startList(page).press('Enter');
+        await expect(creator(page).getByRole('heading', { name: 'My scenario', level: 2, exact: true })).toBeVisible();
+        await showJson(page);
+        await expect(problems(page).getByRole('status')).toHaveText('No problems');
+        expect(JSON.parse(await jsonField(page).inputValue())).toEqual(JSON.parse(templateText));
+        await creator(page).getByRole('button', { name: 'All scenarios' }).click();
+
+        // Blank: the problems list names each part a scenario needs, the title first, in the file's order.
+        await startRow(page, 'Blank').click();
+        await showJson(page);
+        await expect(problems(page).getByRole('status')).toHaveText('6 problems');
+        await expect(problemRows(page).locator('span:first-child')).toHaveText([
+          'Title (line 4): a scenario needs one',
+          'Turns (line 7): a scenario needs one',
+          'People at the start (line 8): a scenario needs one',
+          'Starts at (line 9): a scenario needs one',
+          'Departments (line 11): 2 departments at least',
+          'Measures (line 13): 2 measures at least',
+        ]);
+        expect((await jsonField(page).inputValue()).split('\n')).toHaveLength(24);
+        await creator(page).getByRole('button', { name: 'All scenarios' }).click();
+
+        // Mars Genesis opens as the visitor's copy: the file key for key, under an id and a title of its own.
+        await startRow(page, 'Mars Genesis').click();
+        await expect(creator(page).getByRole('heading', { name: 'Mars Genesis copy', level: 2, exact: true })).toBeVisible();
+        await showJson(page);
+        await expect(problems(page).getByRole('status')).toHaveText('No problems');
+        const copy = JSON.parse(await jsonField(page).inputValue());
+        const mars = JSON.parse(readFileSync(new URL('../../scenarios/mars.json', import.meta.url), 'utf8'));
+        expect(copy.id).toBe('mars-genesis-copy');
+        expect({ ...copy, id: mars.id, labels: { ...copy.labels, name: mars.labels.name } }).toEqual(mars);
+        expect(copy.knowledgeRef).toBe('mars-knowledge.json');
+        await creator(page).getByRole('button', { name: 'All scenarios' }).click();
+
+        // The file itself, chosen, opens as a copy too. This browser keeps the first copy, so the second takes the next free id.
+        await choose(page, jsonFile('mars.json', readFileSync(new URL('../../scenarios/mars.json', import.meta.url))));
+        await expect(creator(page).getByRole('heading', { name: 'Mars Genesis copy', level: 2, exact: true })).toBeVisible();
+        await showJson(page);
+        expect(JSON.parse(await jsonField(page).inputValue()).id).toBe('mars-genesis-copy-2');
+      });
+
+      test('a built-in whose file does not load says so, and Try again loads it', async ({ page }) => {
+        let failing = true;
+        await page.route(url => url.pathname === '/scenario/source', route => (failing ? route.fulfill({ status: 500, json: { error: 'down' } }) : route.continue()));
+        await page.goto(studio);
+        await expect(startRow(page, 'Mars Genesis')).toContainText('Its figures did not load.');
+        const status = area(page).getByRole('status').filter({ hasText: 'The scenario list did not load.' });
+        await expect(status).toBeVisible();
+        // Blank and Template stand in the page and open all the same.
+        await expect(startRow(page, 'Template')).toContainText('A small scenario that runs as it is');
+        await startRow(page, 'Lunar Outpost').click();
+        await expect(startRow(page, 'Lunar Outpost')).toContainText('Lunar Outpost did not open. Try again.');
+        failing = false;
+        await status.getByRole('button', { name: 'Try again', exact: true }).click();
+        await expect(startRow(page, 'Mars Genesis')).toContainText('100 people · 5 departments · 6 turns');
+        await expect(status).toHaveCount(0);
+      });
+
+      test('the JSON pane numbers its lines, says where the caret is, formats and copies', async ({ page, context }) => {
+        await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+        await page.goto(studio);
+        await startRow(page, 'Template').click();
+        await showJson(page);
+        const pane = page.getByTestId('json-pane');
+        const shown = JSON.stringify(JSON.parse(templateText), null, 2);
+        await expect(jsonField(page)).toHaveValue(shown);
+        const lineCount = shown.split('\n').length;
+        await expect(pane.locator('[data-line]')).toHaveCount(lineCount);
+        await expect(pane.locator(`[data-line="${lineCount}"]`)).toContainText(String(lineCount));
+        // Keys in the quiet tone, values in the ink: no hue.
+        const light = look === 'light';
+        const idLine = pane.locator('[data-line="2"]');
+        await expect(idLine.locator('span', { hasText: '"id"' }).last()).toHaveCSS('color', light ? 'rgb(74, 62, 44)' : 'rgb(216, 204, 176)');
+        await expect(idLine.locator('span', { hasText: '"my-scenario"' }).last()).toHaveCSS('color', light ? 'rgb(26, 18, 8)' : 'rgb(245, 240, 228)');
+        // The foot row: the caret's place, the size against the most, Format and Copy.
+        const foot = pane.getByTestId('json-foot');
+        await jsonField(page).focus();
+        await caretTo(page, 0);
+        await expect(foot).toContainText('Line 1, column 1');
+        await expect(pane.getByText('Press Escape, then Tab, to leave the JSON.', { exact: true })).toBeVisible();
+        if (width >= 600) {
+          await expect(foot).toContainText(/\d+(\.\d)? KB of 256 KB/);
+          const [place, format, copy] = [foot.getByText(/^Line 1, column 1$/), foot.getByRole('button', { name: 'Format', exact: true }), foot.getByRole('button', { name: 'Copy', exact: true })];
+          const boxes = [(await place.boundingBox())!, (await format.boundingBox())!, (await copy.boundingBox())!];
+          expect(Math.abs((boxes[0].y + boxes[0].height / 2) - (boxes[1].y + boxes[1].height / 2))).toBeLessThan(12);
+          expect(boxes[1].height).toBeGreaterThanOrEqual(FIGURES.phoneTarget);
+          expect(boxes[1].width).toBeGreaterThanOrEqual(72);
+          expect(boxes[2].width).toBeGreaterThanOrEqual(72);
+
+          // Tab indents two spaces; Escape, then Tab, moves on to Format.
+          await jsonField(page).press('Tab');
+          await expect(jsonField(page)).toHaveValue('  ' + shown);
+          await jsonField(page).press('Escape');
+          await jsonField(page).press('Tab');
+          await expect(format).toBeFocused();
+
+          // Format re-indents the text to two spaces a level.
+          await format.click();
+          await expect(jsonField(page)).toHaveValue(shown);
+          await jsonField(page).fill(JSON.stringify(JSON.parse(templateText)));
+          await format.click();
+          await expect(jsonField(page)).toHaveValue(shown);
+
+          // Copy puts the whole text on the clipboard and says so.
+          await copy.click();
+          await expect(foot.getByRole('button', { name: 'Copied', exact: true })).toBeVisible();
+          expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(shown);
+
+          // Text that does not parse: its place stands first in the foot row and Format is inactive with its reason.
+          await jsonField(page).fill(shown.replace(/\}\s*$/, ''));
+          await expect(foot).toContainText(/Syntax problem at line \d+, column \d+/);
+          await expect(format).toHaveAttribute('aria-disabled', 'true');
+          await expect(foot).toContainText('Fix the syntax problem to format.');
+        } else {
+          // On a phone the foot row holds the caret's place and More.
+          const more = foot.getByRole('button', { name: 'More', exact: true });
+          expect((await more.boundingBox())!.height).toBeGreaterThanOrEqual(FIGURES.phoneTarget);
+          await more.click();
+          const menu = page.getByRole('menu', { name: 'More for the JSON', exact: true });
+          await expect(menu).toContainText(/\d+(\.\d)? KB of 256 KB/);
+          await expect(menu.getByRole('menuitem', { name: 'Format', exact: true })).toBeVisible();
+          await page.keyboard.press('Escape');
+          await expect(menu).toBeHidden();
+          await more.click();
+          await menu.getByRole('menuitem', { name: 'Copy', exact: true }).click();
+          expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(shown);
+        }
+
+        // A problem's line carries the glyph in the gutter and a wavy line under its value.
+        await jsonField(page).fill(turnsTooMany);
+        const turnsLine = lineHolding(turnsTooMany, '"defaultTurns": 101');
+        const faulty = pane.locator(`[data-line="${turnsLine}"]`);
+        await expect(faulty).toHaveAttribute('data-fault', 'true');
+        await expect(faulty).toContainText('⚠');
+        const value = faulty.locator('[data-fault]', { hasText: '101' });
+        await expect(value).toHaveText('101');
+        await expect(value).toHaveCSS('text-decoration-style', 'wavy');
+        const overflowing = await page.locator('html, body, #root, main, #tabpanel-studio')
+          .evaluateAll(elements => elements.filter(el => el.scrollWidth > el.clientWidth).map(el => el.tagName));
+        expect(overflowing).toEqual([]);
+      });
+
       test('opens a run saved from Watch and focuses its heading', async ({ page }, testInfo) => {
         await page.goto(SERVERS.replay + studio);
         await openTab(page, 'library');
-        await page.getByRole('region', { name: 'Saved runs' })
-          .getByRole('link', { name: /(?=.*Aria Chen)(?=.*Dietrich Voss)(?=.*Mars Genesis)/i }).click();
+        await openRun(page, /Mars Genesis, Aria Chen/);
+        await runPanel(page).getByRole('link', { name: 'Watch', exact: true }).click();
         const watch = page.getByRole('main', { name: 'Watch', exact: true });
         await expect(watch).toBeVisible();
         await expect(page.getByRole('region', { name: 'Run status', exact: true })
@@ -233,7 +465,7 @@ for (const width of [390, 1440]) {
 
         await openTab(page, 'studio');
         await choose(page, runFile);
-        await expect(area(page).getByRole('status')).toHaveText('Opening the run on Watch…');
+        await expect(fileStatus(page)).toHaveText('Opening the run on Watch…');
         const preview = page.getByRole('dialog', { name: 'Load simulation' });
         await preview.getByRole('button', { name: confirmLoad }).click();
         await expect(preview).toBeHidden();
@@ -262,26 +494,600 @@ for (const width of [390, 1440]) {
       test('names each refusal and lets the visitor pick again', async ({ page }) => {
         await page.goto(studio);
         const cases = [
-          [jsonFile('notes.json', Buffer.from('These are notes.')), 'This file is not JSON.'],
-          [jsonFile('mars.json', readFileSync(new URL('../../scenarios/mars.json', import.meta.url))), 'This JSON is not a run or a bundle of runs.'],
+          [jsonFile('notes.json', Buffer.from('These are notes.')), 'notes.json is not JSON: line 1, column 1.'],
+          [jsonFile('notes-object.json', Buffer.from(JSON.stringify({ title: 'Notes', lines: ['one', 'two'] }))), 'This JSON is not a run, a bundle of runs or a scenario.'],
           [bundle(64), 'A bundle holds 50 runs at most; this one holds 64.'],
           [padTo14MB(bundle(12)), 'This file is 14 MB; the most is 10 MB.'],
         ] as const;
         for (const [index, [file, reason]] of cases.entries()) {
           await choose(page, file, index === 0 ? 'Choose a file' : 'Choose another file');
-          await expect(area(page).getByRole('status')).toHaveText(`⚠ ${reason}`);
+          await expect(fileStatus(page)).toHaveText(`⚠ ${reason}`);
           await expect(area(page).getByRole('button', { name: 'Choose another file', exact: true })).toBeEnabled();
         }
         await choose(page, bundle(12), 'Choose another file');
         await expect(page.getByRole('button', { name: 'Promote bundle (12)' })).toBeVisible();
       });
 
+      test('a scenario whose kinds of event carry a type opens in the creator, and its edits wait while Branches is shown', async ({ page }) => {
+        await page.goto(studio);
+        const typed = JSON.parse(templateText) as { events: Array<Record<string, unknown>> };
+        typed.events = typed.events.map(event => ({ ...event, type: 'crisis' }));
+        const text = JSON.stringify(typed, null, 2);
+        await choose(page, jsonFile('typed-events.json', Buffer.from(text)));
+        await expect(creator(page)).toBeFocused();
+        await showJson(page);
+        await expect(jsonField(page)).toHaveValue(text);
+        const edited = text.replace('"defaultTurns": 6', '"defaultTurns": 7');
+        expect(edited).not.toBe(text);
+        await jsonField(page).fill(edited);
+        await page.getByRole('tab', { name: 'Branches', exact: true }).click();
+        await expect(creator(page)).toBeHidden();
+        await page.getByRole('tab', { name: 'Author', exact: true }).click();
+        await expect(jsonField(page)).toHaveValue(edited);
+      });
+
+      test('a scenario file opens in the creator and is checked as it is typed', async ({ page }) => {
+        await page.goto(studio);
+        await choose(page, jsonFile('my-scenario.json', Buffer.from(templateText)));
+        await expect(creator(page)).toBeFocused();
+        await expect(creator(page).getByRole('heading', { name: 'My scenario', level: 2, exact: true })).toBeVisible();
+        await showJson(page);
+        await expect(jsonField(page)).toHaveValue(templateText);
+        const status = problems(page).getByRole('status');
+        await expect(status).toHaveText('No problems');
+        await expect(problems(page).getByText(checkedAgainst, { exact: true })).toBeVisible();
+        await expect(problemRows(page)).toHaveCount(0);
+        await expect(jsonField(page)).toHaveAttribute('aria-invalid', 'false');
+
+        // Turns set to 101: within a second one row names the field, its line and its rule over the line quoted.
+        await jsonField(page).fill(turnsTooMany);
+        const turnsLine = lineHolding(turnsTooMany, '"defaultTurns": 101');
+        await expect(status).toHaveText('1 problem', { timeout: 1_000 });
+        await expect(problemRows(page)).toHaveCount(1);
+        await expect(problemRows(page).first()).toHaveAccessibleName(`Turns, line ${turnsLine}, at most 100`);
+        await expect(problemRows(page).first()).toContainText(`Turns (line ${turnsLine}): at most 100`);
+        await expect(problemRows(page).first().locator('code')).toHaveText('"defaultTurns": 101,');
+        await expect(jsonField(page)).toHaveAttribute('aria-invalid', 'true');
+        await expect(creator(page).getByRole('link', { name: '1 problem' })).toBeVisible();
+
+        // The second department's id removed: a second row, in the file's order.
+        const two = twoProblems();
+        await jsonField(page).fill(two.text);
+        await expect(status).toHaveText('2 problems', { timeout: 1_000 });
+        const departmentLine = lineHolding(two.text, `"label": ${JSON.stringify(two.label)}`);
+        await expect(problemRows(page).nth(1)).toContainText(`Departments (line ${departmentLine}): the second department has no id`);
+        await expect(problemRows(page).nth(1).locator('code')).toHaveText(`"label": ${JSON.stringify(two.label)},`);
+
+        // A press on the second row puts the caret on its line.
+        await problemRows(page).nth(1).click();
+        await expect(jsonField(page)).toBeFocused();
+        const lineStart = two.text.split('\n').slice(0, departmentLine - 1).join('\n').length + 1;
+        expect(await jsonField(page).evaluate((el: HTMLTextAreaElement) => el.selectionStart)).toBe(lineStart);
+        await expect(problemRows(page).nth(1)).toHaveAttribute('data-in-hand', 'true');
+
+        // The list is one tab stop: the arrow keys move and Enter goes to the line.
+        const list = page.getByRole('listbox', { name: 'Problems', exact: true });
+        await list.focus();
+        await list.press('Home');
+        await list.press('Enter');
+        await expect(jsonField(page)).toBeFocused();
+        const turnsStart = two.text.split('\n').slice(0, lineHolding(two.text, '"defaultTurns": 101') - 1).join('\n').length + 1;
+        expect(await jsonField(page).evaluate((el: HTMLTextAreaElement) => el.selectionStart)).toBe(turnsStart);
+
+        // Text that does not parse is one row with its line and column.
+        await jsonField(page).fill(two.text.replace(/\}\s*$/, ''));
+        await expect(status).toHaveText('1 problem', { timeout: 1_000 });
+        await expect(problemRows(page).first()).toContainText(/^Line \d+, column \d+: a comma or a closing brace belongs here/);
+
+        // Every problem fixed: the list says so again.
+        await jsonField(page).fill(templateText);
+        await expect(status).toHaveText('No problems', { timeout: 1_000 });
+        await expect(problemRows(page)).toHaveCount(0);
+
+        // All scenarios leaves the creator for the start.
+        await creator(page).getByRole('button', { name: 'All scenarios' }).click();
+        await expect(area(page).getByRole('button', { name: 'Choose a file', exact: true })).toBeVisible();
+      });
+
+      test('the creator reads at the screen\'s sizes and holds its width', async ({ page }) => {
+        await page.goto(studio);
+        const two = twoProblems();
+        await choose(page, jsonFile('two-problems.json', Buffer.from(two.text)));
+        await showJson(page);
+        await expect(problems(page).getByRole('status')).toHaveText('2 problems');
+        const light = look === 'light';
+        const row = problemRows(page).first();
+        const sentence = row.locator('span').first();
+        await expect(sentence).toHaveCSS('font-size', '18px');
+        await expect(sentence).toHaveCSS('color', light ? 'rgb(26, 18, 8)' : 'rgb(245, 240, 228)');
+        const [body] = await measureText(page, sentence, { unroundedContrast: true });
+        expect(body?.ratio).toBeGreaterThanOrEqual(12);
+        const quote = row.locator('code');
+        await expect(quote).toHaveCSS('font-size', '15px');
+        await expect(quote).toHaveCSS('font-family', /JetBrains Mono/);
+        const [quoted] = await measureText(page, quote, { unroundedContrast: true });
+        expect(quoted?.ratio).toBeGreaterThanOrEqual(12);
+        const quiet = problems(page).getByText(checkedAgainst, { exact: true });
+        await expect(quiet).toHaveCSS('font-size', '15px');
+        const [quietText] = await measureText(page, quiet, { unroundedContrast: true });
+        expect(quietText?.ratio).toBeGreaterThanOrEqual(7);
+        await expect(jsonField(page)).toHaveCSS('font-size', '15px');
+        await expect(jsonField(page)).toHaveCSS('font-family', /JetBrains Mono/);
+        // The text field and the drawn copy of its lines wrap alike: the field's text is as tall as the drawn lines.
+        const heights = await page.getByTestId('json-pane').evaluate((pane) => {
+          const field = pane.querySelector('textarea')!;
+          const drawn = pane.querySelector('[data-drawn]')!;
+          return { field: field.scrollHeight, drawn: (drawn as HTMLElement).offsetHeight };
+        });
+        expect(Math.abs(heights.field - heights.drawn)).toBeLessThanOrEqual(2);
+        expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(64);
+        const back = creator(page).getByRole('button', { name: 'All scenarios' });
+        expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(FIGURES.phoneTarget);
+        // The head is one row: the key and the title share it.
+        const title = creator(page).getByRole('heading', { level: 2 });
+        const [backBox, titleBox] = [(await back.boundingBox())!, (await title.boundingBox())!];
+        expect(titleBox.x).toBeGreaterThanOrEqual(backBox.x + backBox.width);
+        expect(titleBox.y).toBeLessThan(backBox.y + backBox.height);
+        // On a phone the list stands first while a problem stands, under a heading that opens and shuts it.
+        const [listBox, fieldBox] = [(await problems(page).boundingBox())!, (await page.getByTestId('json-pane').boundingBox())!];
+        if (width < 600) {
+          expect(listBox.y).toBeLessThan(fieldBox.y);
+          const hide = problems(page).getByRole('button', { name: 'Hide the problems', exact: true });
+          expect((await hide.boundingBox())!.height).toBeGreaterThanOrEqual(FIGURES.phoneTarget);
+          await hide.click();
+          await expect(problemRows(page)).toHaveCount(0);
+          await expect(problems(page).getByRole('status')).toHaveText('2 problems');
+          await problems(page).getByRole('button', { name: 'Show the problems', exact: true }).click();
+          await expect(problemRows(page)).toHaveCount(2);
+        } else {
+          expect(listBox.y).toBeGreaterThan(fieldBox.y);
+        }
+        const overflowing = await page.locator('html, body, #root, main, #tabpanel-studio')
+          .evaluateAll(elements => elements.filter(el => el.scrollWidth > el.clientWidth).map(el => el.tagName));
+        expect(overflowing).toEqual([]);
+      });
+
+      test('the form holds the scenario in a run\'s order, and a field rewrites its own line of the JSON', async ({ page }) => {
+        await page.goto(studio);
+        await startRow(page, 'Mars Genesis').click();
+        await expect(creator(page).getByRole('heading', { name: 'Mars Genesis copy', level: 2, exact: true })).toBeVisible();
+        if (width < 1100) await viewTab(page, 'Form').click().catch(() => undefined);
+        // Six sections, in the order a run meets them.
+        await expect(formPane(page).locator('section[data-section]')).toHaveCount(6);
+        expect(await formPane(page).locator('section[data-section]').evaluateAll(parts => parts.map(part => part.getAttribute('data-section'))))
+          .toEqual(['Basics', 'Setting', 'People', 'Leaders', 'Measures', 'Events and turns']);
+        // Below 600 px the first section is open and the rest are shut.
+        if (width < 600) {
+          await expect(section(page, 'Basics')).toHaveAttribute('aria-expanded', 'true');
+          await expect(section(page, 'Measures')).toHaveAttribute('aria-expanded', 'false');
+          for (const name of ['People', 'Leaders', 'Measures', 'Events and turns']) await section(page, name).click();
+        }
+        await expect(section(page, 'Measures')).toContainText('Measures · 8');
+        await expect(section(page, 'Leaders')).toContainText('Leaders · 2');
+        await expect(formPane(page).getByRole('heading', { name: 'Departments · 5', level: 4, exact: true })).toBeVisible();
+        await expect(field(page, 'Title')).toHaveValue('Mars Genesis copy');
+        await expect(field(page, 'Id')).toHaveValue('mars-genesis-copy');
+        await expect(field(page, 'People at the start')).toHaveValue('100');
+        await expect(field(page, 'Turns')).toHaveValue('6');
+        await expect(field(page, 'Seed')).toHaveValue('950');
+        await expect(field(page, 'Title')).toHaveCSS('font-size', '18px');
+        expect((await field(page, 'Title').boundingBox())!.height).toBeGreaterThanOrEqual(48);
+        expect((await section(page, 'Basics').boundingBox())!.height).toBeGreaterThanOrEqual(48);
+
+        // The id follows the title until it is changed by hand; only those two lines of the file change.
+        const mars = JSON.stringify({ ...JSON.parse(readFileSync(new URL('../../scenarios/mars.json', import.meta.url), 'utf8')) }, null, 2).split('\n');
+        await field(page, 'Title').fill('Harbour Evacuation');
+        await expect(field(page, 'Id')).toHaveValue('harbour-evacuation');
+        await showJson(page);
+        const afterTitle = await jsonLines(page);
+        expect(afterTitle).toHaveLength(mars.length);
+        const changed = afterTitle.flatMap((line, index) => (line === mars[index] ? [] : [line.trim()]));
+        expect(changed).toEqual(['"id": "harbour-evacuation",', '"name": "Harbour Evacuation",']);
+        if (width < 1100) await viewTab(page, 'Form').click();
+        await field(page, 'Id').fill('harbour-two');
+        await field(page, 'Title').fill('Harbour Evacuation, second');
+        await expect(field(page, 'Id')).toHaveValue('harbour-two');
+
+        // A value out of its range says so under its field, in its section's heading and in the list.
+        await field(page, 'Turns').fill('101');
+        await expect(field(page, 'Turns')).toHaveAttribute('aria-invalid', 'true');
+        await expect(formPane(page).getByText('At most 100.')).toBeVisible();
+        await expect(section(page, 'Events and turns')).toContainText('1 problem');
+        await expect(creator(page).getByRole('link', { name: '1 problem' })).toBeVisible();
+        await field(page, 'Turns').fill('6');
+        await expect(field(page, 'Turns')).toHaveAttribute('aria-invalid', 'false');
+
+        // A number may be typed from its point, and an optional number emptied leaves the file with no problem.
+        if (width < 600) await section(page, 'Setting').click();
+        await field(page, 'Each turn covers').fill('.5');
+        await field(page, 'Seed').fill('');
+        await field(page, 'Title').focus();
+        await expect(field(page, 'Each turn covers')).toHaveValue('0.5');
+        await expect(field(page, 'Seed')).toHaveValue('');
+        await showJson(page);
+        const numbers = JSON.parse(await jsonField(page).inputValue());
+        expect(numbers.setup.defaultTimePerTurn).toBe(0.5);
+        expect(Object.hasOwn(numbers.setup, 'defaultSeed')).toBe(false);
+        await expect(problems(page).getByRole('status')).toHaveText('No problems');
+        if (width < 1100) await viewTab(page, 'Form').click();
+
+        // One history for both panes: the system's undo in the JSON takes back a change made in the form.
+        if (width >= 1100) {
+          await page.waitForTimeout(700);
+          await field(page, 'People at the start').fill('120');
+          await expect(jsonField(page)).toHaveValue(/"defaultPopulation": 120,/);
+          await page.waitForTimeout(700);
+          await jsonField(page).focus();
+          await jsonField(page).press('ControlOrMeta+z');
+          await expect(field(page, 'People at the start')).toHaveValue('100');
+          await expect(jsonField(page)).toHaveValue(/"defaultPopulation": 100,/);
+          await expect(field(page, 'Turns')).toHaveValue('6');
+          await jsonField(page).press('ControlOrMeta+Shift+z');
+          await expect(field(page, 'People at the start')).toHaveValue('120');
+          await jsonField(page).press('ControlOrMeta+z');
+          await expect(field(page, 'People at the start')).toHaveValue('100');
+        }
+
+        // Better when writes the direction on the measure's score entry; People need it to live on its world entry.
+        const morale = formPane(page).getByRole('listitem').filter({ has: page.getByRole('radiogroup', { name: 'Better when, Morale', exact: true }) });
+        await expect(morale.getByRole('radio', { name: 'Higher', exact: true })).toBeChecked();
+        await morale.getByRole('radio', { name: 'Lower', exact: true }).check({ force: true });
+        await morale.getByRole('button', { name: 'More for Morale', exact: true }).click();
+        await page.getByRole('menu', { name: 'More for Morale', exact: true }).getByRole('checkbox', { name: 'People need it to live' }).check();
+        await page.keyboard.press('Escape');
+        await showJson(page);
+        const written = JSON.parse(await jsonField(page).inputValue());
+        expect(written.metrics.find((entry: { source?: string }) => entry.source === 'metrics.morale').better).toBe('lower');
+        expect(written.world.metrics.morale.sustains).toBe(true);
+        if (width < 1100) await viewTab(page, 'Form').click();
+        await morale.getByRole('radio', { name: 'Higher', exact: true }).check({ force: true });
+
+        // Add a department stops at eight and says why.
+        const add = formPane(page).getByRole('button', { name: 'Add a department', exact: true });
+        for (let n = 0; n < 3; n += 1) await add.click();
+        await expect(formPane(page).getByRole('heading', { name: 'Departments · 8', level: 4, exact: true })).toBeVisible();
+        await expect(add).toHaveAttribute('aria-disabled', 'true');
+        await expect(formPane(page).getByText('8 departments at most', { exact: true })).toBeVisible();
+        await showJson(page);
+        const withDepartments = JSON.parse(await jsonField(page).inputValue());
+        expect(withDepartments.departments).toHaveLength(8);
+        expect(withDepartments.metrics.find((entry: { source?: string }) => entry.source === 'metrics.morale').better).toBe('higher');
+
+        // While the JSON does not parse the form says so and no field takes typing.
+        const whole = await jsonField(page).inputValue();
+        await jsonField(page).fill(whole.replace(/\}\s*$/, ''));
+        if (width < 1100) await viewTab(page, 'Form').click();
+        await expect(formPane(page).getByText(/The JSON has a syntax problem at line \d+\. The form shows the last version that parsed\./)).toBeVisible();
+        await expect(field(page, 'Title')).toHaveAttribute('readonly', '');
+        await showJson(page);
+        await jsonField(page).fill(whole);
+        if (width < 1100) await viewTab(page, 'Form').click();
+        await expect(field(page, 'Title')).not.toHaveAttribute('readonly', '');
+
+        // The parts the form does not hold are named at its foot, each a way into the JSON.
+        await formPane(page).getByRole('button', { name: 'Key people (5)', exact: true }).click();
+        await expect(jsonField(page)).toBeFocused();
+        const personnelLine = whole.split('\n').findIndex(line => /^\s*"personnel": \[/.test(line));
+        const start = whole.split('\n').slice(0, personnelLine).join('\n').length + 1;
+        expect(await jsonField(page).evaluate((el: HTMLTextAreaElement) => el.selectionStart)).toBe(start);
+        const overflowing = await page.locator('html, body, #root, main, #tabpanel-studio')
+          .evaluateAll(elements => elements.filter(el => el.scrollWidth > el.clientWidth).map(el => el.tagName));
+        expect(overflowing).toEqual([]);
+      });
+
+      test('the view switch holds the width\'s views, keeps its choice in the address, and ties the form to the JSON', async ({ page }) => {
+        await page.goto(studio);
+        await startRow(page, 'Template').click();
+        const tabs = page.getByRole('tablist', { name: 'View', exact: true }).getByRole('tab');
+        if (width >= 1100) {
+          await expect(tabs).toHaveText(['Form', 'Both', 'JSON']);
+          await expect(viewTab(page, 'Both')).toHaveAttribute('aria-selected', 'true');
+          await expect(formPane(page)).toBeVisible();
+          await expect(jsonField(page)).toBeVisible();
+
+          // The field in hand bands its line of the JSON, and the JSON's caret marks its field.
+          const text = await jsonField(page).inputValue();
+          const turnsLine = lineHolding(text, '"defaultTurns"');
+          await field(page, 'Turns').focus();
+          await expect(page.getByTestId('json-pane').locator(`[data-line="${turnsLine}"]`)).toHaveAttribute('data-tied', 'true');
+          await jsonField(page).focus();
+          const offset = text.indexOf('"defaultTurns"') + 3;
+          await caretTo(page, offset);
+          await expect(formPane(page).getByText(`Line ${turnsLine} is Turns, under Events and turns.`)).toBeVisible();
+          await expect(formPane(page).locator('[data-marked]')).toContainText('Turns');
+          const effects = text.indexOf('"effects"') + 3;
+          await caretTo(page, effects);
+          await expect(formPane(page).getByText(new RegExp('^Line \\d+ is under Effects, which the form does not hold\\.$'))).toBeVisible();
+
+          // The pane's edge moves the split between 35 and 65 per cent.
+          const edge = page.getByRole('separator', { name: 'The split between the form and the JSON', exact: true });
+          await expect(edge).toHaveAttribute('aria-valuenow', '50');
+          await edge.focus();
+          for (let n = 0; n < 5; n += 1) await edge.press('ArrowLeft');
+          await expect(edge).toHaveAttribute('aria-valuenow', '35');
+          await edge.dblclick();
+          await expect(edge).toHaveAttribute('aria-valuenow', '50');
+
+          // JSON alone: the address names it, and the back key returns to Both.
+          await viewTab(page, 'JSON').click();
+          await expect(formPane(page)).toBeHidden();
+          await expect(page).toHaveURL(/[?&]view=json/);
+          await page.goBack();
+          await expect(viewTab(page, 'Both')).toHaveAttribute('aria-selected', 'true');
+          await expect(page).not.toHaveURL(/[?&]view=/);
+          // Left and Right move between the views.
+          await viewTab(page, 'Both').press('ArrowLeft');
+          await expect(viewTab(page, 'Form')).toHaveAttribute('aria-selected', 'true');
+          await expect(page).toHaveURL(/[?&]view=form/);
+        } else {
+          await expect(tabs).toHaveText(['Form', 'JSON']);
+          await expect(viewTab(page, 'Form')).toHaveAttribute('aria-selected', 'true');
+          await expect(formPane(page)).toBeVisible();
+          await expect(jsonField(page)).toBeHidden();
+          for (const tab of await tabs.all()) expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(FIGURES.phoneTarget);
+          // A problem in a part the form does not hold is counted on the JSON's view.
+          await viewTab(page, 'JSON').click();
+          await expect(page).toHaveURL(/[?&]view=json/);
+          const scenario = JSON.parse(await jsonField(page).inputValue());
+          scenario.effects = 7;
+          scenario.theme = 7;
+          await jsonField(page).fill(JSON.stringify(scenario, null, 2));
+          await expect(viewTab(page, 'JSON')).toHaveText('JSON · 2');
+          await expect(viewTab(page, 'JSON')).toHaveAccessibleName('JSON, 2 problems');
+          await viewTab(page, 'Form').click();
+          await expect(viewTab(page, 'JSON')).toHaveText('JSON · 2');
+          await expect(problems(page).getByRole('status')).toHaveText('2 problems');
+        }
+        // Leaving the creator leaves no view in the address.
+        await creator(page).getByRole('button', { name: 'All scenarios' }).click();
+        await expect(page).not.toHaveURL(/[?&]view=/);
+      });
+
+      // Issue #453's done-when: a scenario made in the creator from a template saves, opens on the
+      // Run tab chosen with its brief filled, and starts a run; an invalid edit shows its field and
+      // line, and Save stays off until it is fixed.
+      test('a scenario made from the Template saves, runs from the creator, and comes back by the back key', async ({ page }) => {
+        test.setTimeout(120_000);
+        await page.goto(STUDIO_RUN_SERVER + studio);
+        await startRow(page, 'Template').click();
+        await expect(creator(page).getByRole('heading', { name: 'My scenario', level: 2, exact: true })).toBeVisible();
+        const save = keys(page).getByRole('button', { name: 'Save', exact: true });
+        const run = keys(page).getByRole('button', { name: 'Run', exact: true });
+        await expect(save).toBeVisible();
+        await expect(creator(page)).toContainText('Draft · kept in this browser');
+        // One row of keys at every width: Save, Run and More share it, Run the one filled key.
+        const [saveBox, runBox] = [(await save.boundingBox())!, (await run.boundingBox())!];
+        expect(Math.abs(saveBox.y - runBox.y)).toBeLessThan(2);
+        expect(saveBox.height).toBeGreaterThanOrEqual(FIGURES.phoneTarget);
+        await expect(run).toHaveCSS('background-color', look === 'light' ? 'rgb(142, 44, 12)' : 'rgb(224, 101, 48)');
+
+        // A title and id of this test's own, so no other visitor of the server holds the id.
+        const title = `Harbour Evacuation ${width} ${look}`;
+        const id = `harbour-evacuation-${width}-${look}`;
+        if (width < 1100) await viewTab(page, 'Form').click().catch(() => undefined);
+        await field(page, 'Title').fill(title);
+        await expect(field(page, 'Id')).toHaveValue(id);
+        await expect(page).toHaveURL(new RegExp(`[?&]scenario=${id}(&|$)`));
+
+        // An invalid edit shows its field and line, and Save and Run stay off until it is fixed.
+        if (width < 600) await section(page, 'Events and turns').click();
+        await field(page, 'Turns').fill('101');
+        await expect(problems(page).getByRole('status')).toHaveText('1 problem');
+        await expect(problemRows(page).first()).toContainText(/^Turns \(line \d+\): at most 100/);
+        await expect(save).toHaveAttribute('aria-disabled', 'true');
+        await expect(run).toHaveAttribute('aria-disabled', 'true');
+        await expect(creator(page).locator('..')).toContainText('Fix 1 problem to run.');
+        // A press while it is off saves nothing (forced: the key is off to Playwright too).
+        await save.click({ force: true });
+        await expect(creator(page)).not.toContainText('Saved');
+        await field(page, 'Turns').fill('6');
+        await expect(problems(page).getByRole('status')).toHaveText('No problems');
+        await expect(save).toHaveAttribute('aria-disabled', 'false');
+
+        // Save stores it as the visitor's own, and it stands in Your scenarios.
+        const stored = page.waitForResponse(response => new URL(response.url()).pathname === '/scenario/store' && response.request().method() === 'POST');
+        await save.click();
+        expect((await stored).status()).toBe(200);
+        await expect(creator(page)).toContainText('Saved just now');
+        const mine = await (await page.request.get(STUDIO_RUN_SERVER + '/scenarios/mine')).json();
+        expect(mine.scenarios.map((row: { id: string }) => row.id)).toContain(id);
+
+        // Run prepares it, makes it the visitor's chosen scenario and opens the Run tab with it chosen and its brief filled.
+        await expect(page.getByText('Run prepares this scenario first.')).toBeVisible();
+        const prepared = page.waitForResponse(response => new URL(response.url()).pathname === '/compile' && response.request().method() === 'POST');
+        await run.click();
+        expect((await prepared).status()).toBe(200);
+        await expect(page).toHaveURL(new RegExp(`/sim\\?tab=quickstart&pick=${id}$`), { timeout: 30_000 });
+        await expect(page.getByRole('heading', { name: title, level: 1, exact: true })).toBeVisible();
+        const brief = JSON.parse(templateText).labels.tagline as string;
+        await expect(page.getByText(brief.slice(0, 60), { exact: false }).first()).toBeVisible();
+        // It is listed to its maker, and Start starts a run of it.
+        const listed = await (await page.request.get(STUDIO_RUN_SERVER + '/scenarios')).json();
+        expect(listed.scenarios.map((row: { id: string }) => row.id)).toContain(id);
+        expect(listed.active).toBe(id);
+        const started = page.waitForResponse(response => new URL(response.url()).pathname === '/setup' && response.request().method() === 'POST');
+        await page.getByRole('button', { name: /^Start/ }).first().click();
+        expect((await started).status()).toBe(200);
+        await expect(page.getByRole('main', { name: 'Watch', exact: true })).toBeVisible({ timeout: 30_000 });
+      });
+
+      test('a saved scenario opens again from its address and from Your scenarios, and Delete asks first', async ({ page }) => {
+        await page.goto(STUDIO_RUN_SERVER + studio);
+        // With nothing saved, one outlined row stands where a saved scenario will.
+        const yours = page.getByRole('region', { name: /^Your scenarios/ });
+        await expect(yours.getByText('Nothing saved in this browser. A scenario you save shows here.', { exact: true })).toBeVisible();
+        await startRow(page, 'Template').click();
+        const title = `Kept Scenario ${width} ${look}`;
+        const id = `kept-scenario-${width}-${look}`;
+        if (width < 1100) await viewTab(page, 'Form').click().catch(() => undefined);
+        await field(page, 'Title').fill(title);
+        await expect(field(page, 'Id')).toHaveValue(id);
+        await keys(page).getByRole('button', { name: 'Save', exact: true }).click();
+        await expect(creator(page)).toContainText('Saved just now');
+        await field(page, 'One-line summary').fill('A summary changed after the save.');
+        await expect(creator(page)).toContainText('Unsaved changes · kept in this browser');
+
+        // A reload of the address opens the same scenario with the change the browser kept.
+        await expect(page).toHaveURL(new RegExp(`[?&]scenario=${id}(&|$)`));
+        await page.waitForTimeout(500);
+        await page.reload();
+        await expect(creator(page).getByRole('heading', { name: title, level: 2, exact: true })).toBeVisible();
+        if (width < 1100) await viewTab(page, 'Form').click().catch(() => undefined);
+        await expect(field(page, 'One-line summary')).toHaveValue('A summary changed after the save.');
+        await expect(creator(page)).toContainText('Unsaved changes · kept in this browser');
+
+        // Discard changes asks first, and goes back to the saved version.
+        await keys(page).getByRole('button', { name: 'More', exact: true }).click();
+        await page.getByRole('menu', { name: 'More for this scenario', exact: true }).getByRole('menuitem', { name: /^Discard changes/ }).click();
+        const dialog = page.getByRole('dialog');
+        await expect(dialog).toContainText('Discard the changes since your last save?');
+        await page.keyboard.press('Escape');
+        await expect(dialog).toBeHidden();
+        await expect(field(page, 'One-line summary')).toHaveValue('A summary changed after the save.');
+        await keys(page).getByRole('button', { name: 'More', exact: true }).click();
+        await page.getByRole('menuitem', { name: /^Discard changes/ }).click();
+        await dialog.getByRole('button', { name: 'Discard', exact: true }).click();
+        await expect(field(page, 'One-line summary')).not.toHaveValue('A summary changed after the save.');
+        await expect(creator(page)).toContainText(/Saved (just now|\d+ minutes? ago)/);
+
+        // All scenarios asks nothing; the scenario stands in Your scenarios and opens from there.
+        await creator(page).getByRole('button', { name: 'All scenarios' }).click();
+        await expect(page).not.toHaveURL(/[?&]scenario=/);
+        const row = yours.getByRole('option', { name: new RegExp('^' + plain(title)) });
+        await expect(row).toContainText(/Draft · edited/);
+        await row.click();
+        await expect(creator(page).getByRole('heading', { name: title, level: 2, exact: true })).toBeVisible();
+
+        // Delete asks first, then removes it from the server and from this browser.
+        await keys(page).getByRole('button', { name: 'More', exact: true }).click();
+        await page.getByRole('menuitem', { name: /^Delete/ }).click();
+        await expect(dialog).toContainText(`Delete ${title} from this server and this browser?`);
+        await dialog.getByRole('button', { name: 'Keep it', exact: true }).click();
+        await expect(creator(page)).toBeVisible();
+        await keys(page).getByRole('button', { name: 'More', exact: true }).click();
+        await page.getByRole('menuitem', { name: /^Delete/ }).click();
+        await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+        await expect(area(page).getByRole('button', { name: 'Choose a file', exact: true })).toBeVisible();
+        await expect(yours.getByRole('option', { name: new RegExp('^' + plain(title)) })).toHaveCount(0);
+        const mine = await (await page.request.get(STUDIO_RUN_SERVER + '/scenarios/mine')).json();
+        expect(mine.scenarios.map((entry: { id: string }) => entry.id)).not.toContain(id);
+
+        // An address that names a scenario nothing holds opens the start with its sentence.
+        await page.goto(STUDIO_RUN_SERVER + studio + '&scenario=nothing-here');
+        await expect(page.getByText('No scenario with the id nothing-here is in this browser or on this server. Start from one below, or drop its file.', { exact: true })).toBeVisible();
+      });
+
+      test('an id another of the visitor\'s scenarios has, or the server holds, is never saved over unasked', async ({ page }) => {
+        test.setTimeout(90_000);
+        await page.goto(STUDIO_RUN_SERVER + studio);
+        const first = { title: `First Harbour ${width} ${look}`, id: `first-harbour-${width}-${look}` };
+        const second = { title: `Second Harbour ${width} ${look}`, id: `second-harbour-${width}-${look}` };
+        const save = keys(page).getByRole('button', { name: 'Save', exact: true });
+        /** The title this browser keeps under an id, and the name the server holds under it. */
+        const keptTitle = (id: string) => page.evaluate(key => (JSON.parse(localStorage.getItem('paracosm:studioScenarios') ?? '{}')[key] ?? {}).title as string | undefined, id);
+        const mine = async () => (await (await page.request.get(STUDIO_RUN_SERVER + '/scenarios/mine')).json()).scenarios as Array<{ id: string; name: string }>;
+
+        await startRow(page, 'Template').click();
+        if (width < 1100) await viewTab(page, 'Form').click().catch(() => undefined);
+        await field(page, 'Title').fill(first.title);
+        await expect(field(page, 'Id')).toHaveValue(first.id);
+        await save.click();
+        await expect(creator(page)).toContainText('Saved just now');
+        await creator(page).getByRole('button', { name: 'All scenarios' }).click();
+
+        // A second scenario whose Id field takes the first one's id writes over neither copy of the first.
+        await startRow(page, 'Template').click();
+        if (width < 1100) await viewTab(page, 'Form').click().catch(() => undefined);
+        await field(page, 'Title').fill(second.title);
+        await expect(field(page, 'Id')).toHaveValue(second.id);
+        await expect.poll(() => keptTitle(second.id)).toBe(second.title);
+        await field(page, 'Id').fill(first.id);
+        await field(page, 'One-line summary').fill('The second scenario, under the first one\'s id.');
+        // The check follows a change by 300 ms, and the browser's copy follows the check.
+        await page.waitForTimeout(800);
+        expect(await keptTitle(first.id)).toBe(first.title);
+        expect(await keptTitle(second.id)).toBe(second.title);
+        await save.click();
+        await expect(page.getByText('You have a scenario with this id.', { exact: false })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Save over it', exact: true })).toBeVisible();
+        expect((await mine()).find(row => row.id === first.id)?.name).toBe(first.title);
+        expect(await keptTitle(first.id)).toBe(first.title);
+        // Change the id puts the Id field in hand.
+        await page.getByRole('button', { name: 'Change the id', exact: true }).click();
+        await expect(field(page, 'Id')).toBeFocused();
+
+        // An id the server holds for every visitor is refused, and the id it offers is set in the text as it stands at the press.
+        await field(page, 'Id').fill('mars-genesis');
+        await save.click();
+        await expect(page.getByText('mars-genesis is the id of a scenario this server already holds.', { exact: false })).toBeVisible();
+        await field(page, 'One-line summary').fill('Changed after the refusal.');
+        await page.getByRole('button', { name: 'Use mars-genesis-copy', exact: true }).click();
+        await expect(field(page, 'Id')).toHaveValue('mars-genesis-copy');
+        await expect(field(page, 'One-line summary')).toHaveValue('Changed after the refusal.');
+        await expect(creator(page)).toContainText('Saved just now');
+        expect((await mine()).map(row => row.id)).toContain('mars-genesis-copy');
+
+        // Save over it is the visitor's own word: the first scenario's id then holds the second, here and on the server.
+        await field(page, 'Id').fill(first.id);
+        await save.click();
+        await page.getByRole('button', { name: 'Save over it', exact: true }).click();
+        await expect(creator(page)).toContainText('Saved just now');
+        expect((await mine()).find(row => row.id === first.id)?.name).toBe(second.title);
+        await expect.poll(() => keptTitle(first.id)).toBe(second.title);
+      });
+
+      test('a scenario the server let go says so when it opens, and Run prepares it again', async ({ page }) => {
+        test.setTimeout(120_000);
+        await page.goto(STUDIO_RUN_SERVER + studio);
+        await startRow(page, 'Template').click();
+        const title = `Let Go ${width} ${look}`;
+        const id = `let-go-${width}-${look}`;
+        if (width < 1100) await viewTab(page, 'Form').click().catch(() => undefined);
+        await field(page, 'Title').fill(title);
+        await expect(field(page, 'Id')).toHaveValue(id);
+        await expect(problems(page).getByRole('status')).toHaveText('No problems');
+        const opened = new RegExp(`/sim\\?tab=quickstart&pick=${id}$`);
+        await keys(page).getByRole('button', { name: 'Run', exact: true }).click();
+        await expect(page).toHaveURL(opened, { timeout: 30_000 });
+
+        // The server lets go of the draft and of the preparation, as it does at a restart; the browser keeps its copy.
+        expect(await page.evaluate(key => fetch(`/scenarios/mine?id=${key}`, { method: 'DELETE' }).then(res => res.status), id)).toBe(200);
+        await page.goto(`${STUDIO_RUN_SERVER}${studio}&scenario=${id}`);
+        await expect(creator(page).getByRole('heading', { name: title, level: 2, exact: true })).toBeVisible();
+        await expect(creator(page)).toContainText('Kept in this browser. This server let it go; Save puts it back.');
+        await expect(page.getByText('Run prepares this scenario first.')).toBeVisible();
+        const prepared = page.waitForResponse(response => new URL(response.url()).pathname === '/compile' && response.request().method() === 'POST');
+        await keys(page).getByRole('button', { name: 'Run', exact: true }).click();
+        expect((await prepared).status()).toBe(200);
+        await expect(page).toHaveURL(opened, { timeout: 30_000 });
+      });
+
       test('captures Studio Author @studio-author-picture', async ({ page }) => {
         test.skip(!capture, 'Capture workflow only');
         await page.goto(studio);
         await expect(area(page).getByRole('button', { name: 'Choose a file', exact: true })).toBeVisible();
+        // The start's rows carry their figures once their files answer.
+        if (capture === 'after') await expect(startRow(page, 'T2D + GLP-1 Care')).toContainText('1 person · 5 departments · 6 turns');
         await page.evaluate(() => document.fonts.ready);
         await page.screenshot({ path: `test-pictures/studio-author/${capture}-${width}-${look}.png` });
+      });
+
+      test('captures the form of a built-in copy @studio-author-picture', async ({ page }) => {
+        test.skip(!capture, 'Capture workflow only');
+        await page.goto(studio);
+        await startRow(page, 'Mars Genesis').click();
+        await expect(creator(page).getByRole('heading', { name: 'Mars Genesis copy', level: 2, exact: true })).toBeVisible();
+        await page.evaluate(() => document.fonts.ready);
+        await page.screenshot({ path: `test-pictures/studio-author/${capture}-form-${width}-${look}.png` });
+      });
+
+      test('captures a scenario file with two problems @studio-author-picture', async ({ page }) => {
+        test.skip(!capture, 'Capture workflow only');
+        await page.goto(studio);
+        await choose(page, jsonFile('two-problems.json', Buffer.from(twoProblems().text)));
+        await expect(problems(page).getByRole('status')).toHaveText('2 problems');
+        await page.evaluate(() => document.fonts.ready);
+        await page.screenshot({ path: `test-pictures/studio-author/${capture}-scenario-${width}-${look}.png` });
       });
     });
   }

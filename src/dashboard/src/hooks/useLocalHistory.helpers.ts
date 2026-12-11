@@ -56,6 +56,14 @@ export interface LocalHistoryEntry {
    * without them.
    */
   runFacts?: RunFacts;
+  /**
+   * The key `/setup` minted for the run (its `active_scenario` frame's
+   * `runKey`), which its run records and its saved replay keep too, so the
+   * Library lists one row for the three. Absent on entries written before.
+   */
+  runKey?: string;
+  /** The saved replay this entry was written from, when the run on screen was one. */
+  replayId?: string;
   /** Scenario short-name so the UI can filter cross-scenario. */
   scenarioShortName: string;
   /** Cached summary — recompute would re-scan every render otherwise. */

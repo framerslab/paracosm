@@ -78,6 +78,7 @@ import {
   createRunSectionHref,
   createSettingsKeyHref,
   createToolLogHref,
+  createWatchPlaceHref,
   createWatchTurnHref,
   DASHBOARD_TABS,
   getDashboardTabAndSubFromHref,
@@ -228,6 +229,30 @@ function useReplaySessionId(): string | null {
   return id;
 }
 
+/**
+ * Brings a turn's row of Watch's grid into view and moves focus to its
+ * heading, for a run of three colonies or more: such a run has no playhead,
+ * and its grid draws every turn. Watch draws the grid when its tab opens
+ * (its code may still be on its way), so the row is looked for over the
+ * next frames, about a second of them.
+ *
+ * @param turn The turn whose row is shown.
+ * @param done Called once the row is shown, or when it never came.
+ */
+function showWatchTurnRow(turn: number, done: () => void, frames = 60): void {
+  requestAnimationFrame(() => {
+    const heading = document.getElementById(`turn-row-${turn}-h`);
+    if (!heading || heading.getClientRects().length === 0) {
+      if (frames > 0) showWatchTurnRow(turn, done, frames - 1);
+      else done();
+      return;
+    }
+    document.getElementById(`turn-row-${turn}`)?.scrollIntoView({ block: 'start' });
+    heading.focus({ preventScroll: true });
+    done();
+  });
+}
+
 /** The events of a page that holds no run of its own in another scenario. */
 const NO_EVENTS: SimEvent[] = [];
 /** A failed read of /admin-config for the server data gate is asked again after this long, then at twice the gap each time. */
@@ -257,6 +282,10 @@ function AppContent() {
   // The How it works card: the header's key opens and closes it on every
   // tab. Nothing opens it by itself.
   const [howItWorksOpen, setHowItWorksOpen] = useState(false);
+  // A turn Chat asked Watch to show in a run of three colonies or more,
+  // until its row is shown: Watch opens such a run in the layout that has
+  // turn rows, a run of more than 50 colonies included.
+  const [watchTurnAsked, setWatchTurnAsked] = useState<number | null>(null);
   const howItWorksKeyRef = useRef<HTMLButtonElement | null>(null);
   const toggleHowItWorks = useCallback(() => {
     if (!howItWorksOpen) sendEvent('qs_how_open', {});
@@ -359,6 +388,9 @@ function AppContent() {
   const [studioInitialSubTab] = useState<'author' | 'branches'>(
     initialRoute.tab === 'studio' && initialRoute.sub === 'branches' ? 'branches' : 'author',
   );
+  // Whether the page was loaded on an address that names Studio, read once:
+  // the address names the tab in hand after every later change of tab.
+  const [openedOnStudio] = useState(() => initialRoute.tab === 'studio');
   // The sub-tab the Settings tab opens on: its settings unless the URL
   // or a forged tool's Show in Event Log asks for the Event Log.
   const [settingsInitialSubTab, setSettingsInitialSubTab] = useState<'config' | 'log'>(
@@ -568,6 +600,25 @@ function AppContent() {
   const runLiveRef = useRef(runLive);
   runLiveRef.current = runLive;
 
+  // A run loaded from a file, or restored from this browser's history, while
+  // the address names a saved replay: the address keeps that replay's id,
+  // and the events on screen are no longer its events. Chat asks a saved run
+  // by its id, so it is told the id only while the replay is what the page
+  // shows. A load is the feed's next loaded run; a source the feed takes
+  // after it (the replay read again) is one more, and the id holds again.
+  const [loadedOverReplay, setLoadedOverReplay] = useState<{ replay: string; runs: number } | null>(null);
+  const replayNow = useRef(replaySessionId);
+  replayNow.current = replaySessionId;
+  const loadedRunsNow = useRef(sse.loadedRuns);
+  loadedRunsNow.current = sse.loadedRuns;
+  const noteLoadedRun = useCallback(() => {
+    setLoadedOverReplay(replayNow.current ? { replay: replayNow.current, runs: loadedRunsNow.current + 1 } : null);
+  }, []);
+  const replayOnScreen = replaySessionId !== null
+    && !(loadedOverReplay?.replay === replaySessionId && loadedOverReplay.runs === sse.loadedRuns)
+    ? replaySessionId
+    : null;
+
   // Hold a Studio file until the live feed ends. A subsequent file
   // selection clears the queue before it reads or opens the new file.
   const queuedStudioRun = useRef<File | null>(null);
@@ -589,6 +640,7 @@ function AppContent() {
       }
       leaveDigitalTwin();
       const fileScenario = loadPreview.state.kind === 'preview' ? inferScenarioIdentity(loadPreview.state.data).id : undefined;
+      noteLoadedRun();
       sse.loadEvents(events, results, verdict, provenance, fileScenario);
       clearShareLink();
       toast('info', 'Loaded', `${events.length} events loaded.`);
@@ -1211,11 +1263,16 @@ function AppContent() {
       verdict: sse.verdict,
       provenance: sse.provenance,
       runFacts: sse.runFacts,
+      // The Library joins the copy with the run's records and saved replay by this key.
+      runKey: sse.runKey,
+      // The saved replay on screen: none for a file opened over a replay, whose address still names it.
+      replayId: replayOnScreen,
     });
   }, [
     sse.isComplete,
     sse.runKey,
     replaySessionId,
+    replayOnScreen,
     sse.provenance,
     sse.isAborted,
     sse.events,
@@ -1576,6 +1633,7 @@ function AppContent() {
                     interventionUsage={showTwinUsage}
                     onInterventionDismiss={handleInterventionDismiss}
                     watchRun={showRunHead}
+                    askedTurn={watchTurnAsked}
                   />}
                 </section>
               )}
@@ -1660,9 +1718,14 @@ function AppContent() {
                     onRestore: (entry) => {
                       leaveDigitalTwin();
                       clearShareLink();
+                      noteLoadedRun();
                       history.restore(entry, sse.loadEvents);
                       setActiveTab('sim');
                     },
+                    // A run kept in this browser only leaves it as the run file Studio opens,
+                    // stamped with the scenario on screen only when the run was made under it.
+                    onExport: (entry) => persistence.save(entry.events, entry.results, entry.verdict ?? null, entry.provenance ?? null,
+                      entry.scenarioShortName === scenario.labels.shortName ? undefined : null),
                     onClear: () => {
                       history.clear();
                       persistence.clearCache();
@@ -1689,6 +1752,7 @@ function AppContent() {
                 >
                   <StudioTab
                     initialSubTab={studioInitialSubTab}
+                    openedByAddress={openedOnStudio}
                     beginFile={beginLocalFile}
                     openRun={openStudioRun}
                     runLive={runLive}
@@ -1716,16 +1780,41 @@ function AppContent() {
                   same scenario with the same people included, mounts a fresh
                   panel, so no thread and no history from the last run shows
                   or goes to /chat. A reconnect replays the same key and keeps
-                  the threads. */}
+                  the threads.
+
+                  The panel lists the people of the run on screen, a saved
+                  run included, and with no run the example run's people, so
+                  it is mounted whatever the page shows. */}
               <section
                 id="tabpanel-chat"
                 aria-label={TAB_NAMES.chat}
                 tabIndex={-1}
                 className={activeTab === 'chat' ? styles.chatSurfaceVisible : styles.chatSurfaceHidden}
               >
-                {replaySessionId
-                  ? <p>Start your own run to chat with its characters.</p>
-                  : <ChatPanel key={shownRun} state={gameState} onChatUsage={handleChatUsage} />}
+                <ChatPanel
+                  key={shownRun}
+                  state={gameState}
+                  active={activeTab === 'chat'}
+                  savedRun={replayOnScreen}
+                  liveRunKey={replaySessionId ? null : sse.runKey}
+                  savedRunMissing={sse.status === 'replay_not_found'}
+                  savedRunRead={sse.replayDone}
+                  savedRunFailed={replayOnScreen !== null && sse.status === 'error'}
+                  onRetrySavedRun={sse.reconnect}
+                  onChatUsage={handleChatUsage}
+                  onStartRun={() => setActiveTab('quickstart')}
+                  onOpenWatchTurn={(turn, place) => {
+                    // Watch reads the colony a phone shows from the address, and the turn from the run's playhead.
+                    window.history.replaceState(window.history.state, '', createWatchPlaceHref(window.location.href, place));
+                    if (pairWatch) playhead.select(turn);
+                    // A run of three colonies or more has no playhead: its grid shows the turn's row.
+                    else {
+                      setWatchTurnAsked(turn);
+                      showWatchTurnRow(turn, () => setWatchTurnAsked(null));
+                    }
+                    setActiveTab('sim');
+                  }}
+                />
               </section>
 
               {/* LOG moved into SETTINGS as a sub-tab; EventLogPanel is now

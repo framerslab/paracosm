@@ -11,6 +11,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { failures, measureText } from '../support/readability.js';
+import { keptRows } from '../support/library.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stored runs live on local servers of their own.');
 
@@ -245,6 +246,16 @@ test.describe('example runs on a first visit', () => {
     await expect(run).toHaveCount(0);
   });
 
+  test('feature 9: on a first visit a link to a run not on the server opens its panel, which says so, in place of the example', async ({ page }) => {
+    await open(page, EXAMPLES, WIDE, 'light', '&runId=no-such-run');
+    await expect(runPanel(page).getByText('This run is not on this server.')).toBeVisible();
+    await expect(exampleTable(page).locator('tbody tr')).toHaveCount(1);
+    // Escape closes it, as it closes any run's panel.
+    await runPanel(page).getByRole('button', { name: 'Back to the list' }).focus();
+    await page.keyboard.press('Escape');
+    await expect(runPanel(page).getByText('This run is not on this server.')).toHaveCount(0);
+  });
+
   test('a server whose run history is private still shows its example runs', async ({ page }) => {
     await page.route(url => url.pathname === '/api/v1/runs' || url.pathname === '/api/v1/runs/aggregate', route => route.fulfill({
       status: 403, json: { error: 'run_history_routes_disabled' },
@@ -267,6 +278,374 @@ test.describe('example runs on a first visit', () => {
   });
 });
 
+const figures = (page: Page) => panel(page).getByRole('group', { name: 'Totals for the runs listed' });
+
+test.describe('the figures row, a visitor with runs', () => {
+  test('feature 7, QA 1 and 6: four figures on one line at 22 px or less, and the costs of the rows add up to the figure', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light');
+    const row = figures(page);
+    await expect(row.locator('p')).toHaveText(['16 runs', '$13.54 spent', '$0.85 a run', '1 h 45 min run time'], { useInnerText: true });
+    const cellsOf = await row.locator('p').evaluateAll(ps => ps.map(p => {
+      const box = p.getBoundingClientRect();
+      const sizes = Array.from(p.querySelectorAll('span')).filter(span => span.getClientRects().length > 0).map(span => parseFloat(getComputedStyle(span).fontSize));
+      return { top: Math.round(box.top), height: box.height, largest: Math.max(...sizes), smallest: Math.min(...sizes) };
+    }));
+    expect(new Set(cellsOf.map(cell => cell.top)).size, 'one line').toBe(1);
+    for (const cell of cellsOf) {
+      expect(cell.largest).toBeLessThanOrEqual(22);
+      expect(cell.smallest).toBeGreaterThanOrEqual(15);
+    }
+    // The table's Cost cells, added by hand once the rows have loaded.
+    await expect.poll(async () => {
+      const costs = await rows(page).locator('td:nth-child(5)').allInnerTexts();
+      return costs.reduce((total, words) => total + Number(words.replace(/[^0-9.]/g, '')), 0).toFixed(2);
+    }).toBe('13.54');
+  });
+
+  test('feature 7, QA 2: at 390 px four cells in one row, 48 px tall', async ({ page }) => {
+    await open(page, RUNS, PHONE, 'dark');
+    const cellsOf = figures(page).locator('p');
+    await expect(cellsOf).toHaveCount(4);
+    await expect(cellsOf.nth(3)).toHaveText('1 h 45 run time', { useInnerText: true });
+    const boxes = await cellsOf.evaluateAll(ps => ps.map(p => p.getBoundingClientRect()).map(b => ({ top: Math.round(b.top), height: Math.round(b.height) })));
+    expect(new Set(boxes.map(box => box.top)).size).toBe(1);
+    for (const box of boxes) expect(box.height).toBeGreaterThanOrEqual(48);
+    // A long list does not squeeze the header: the row ends inside it, and
+    // what follows starts below the row.
+    const edges = await figures(page).evaluate(row => {
+      const header = row.closest('header')!;
+      const next = header.nextElementSibling;
+      return {
+        row: row.getBoundingClientRect().bottom,
+        header: header.getBoundingClientRect().bottom,
+        next: next ? next.getBoundingClientRect().top : Number.POSITIVE_INFINITY,
+      };
+    });
+    expect(edges.header, 'the header holds the figures').toBeGreaterThanOrEqual(edges.row - 1);
+    expect(edges.next, 'nothing starts over the figures').toBeGreaterThanOrEqual(edges.row - 1);
+  });
+
+  test('feature 7, QA 5: figures of four digits and more are shortened and no cell wraps at 320 px', async ({ page }) => {
+    await page.route(url => url.pathname === '/api/v1/runs/aggregate', route => route.fulfill({
+      json: { totalRuns: 1248, totalCostUSD: 1098.24, totalDurationMs: 1248 * 400_000, replaysAttempted: 0, replaysMatched: 0 },
+    }));
+    await open(page, RUNS, { width: 320, height: 800 }, 'dark');
+    const cellsOf = figures(page).locator('p');
+    // Shortened in the visitor's own locale: en-GB, this test's, writes "1.2k"; en-US writes "1.2K".
+    await expect(cellsOf.nth(0)).toHaveText(/^1\.2k\s+runs$/i, { useInnerText: true });
+    await expect(cellsOf.nth(1)).toHaveText(/^\$1\.1k\s+spent$/i, { useInnerText: true });
+    const wrapped = await cellsOf.evaluateAll(ps => ps.map(p => {
+      const figure = p.querySelector('span')!;
+      return Math.round(figure.getBoundingClientRect().height / parseFloat(getComputedStyle(figure).lineHeight));
+    }));
+    expect(wrapped).toEqual([1, 1, 1, 1]);
+  });
+
+  test('feature 7: a new filter whose totals stall shows Retry in place of the earlier figures', async ({ page }) => {
+    // Each totals read the page asks for, and whether it answered, so a failure says what the row waited on.
+    const asked: string[] = [];
+    page.on('request', request => {
+      const url = new URL(request.url());
+      if (url.pathname === '/api/v1/runs/aggregate') asked.push(`${url.search} asked`);
+    });
+    page.on('requestfinished', request => {
+      const url = new URL(request.url());
+      if (url.pathname === '/api/v1/runs/aggregate') asked.push(`${url.search} answered`);
+    });
+    await open(page, RUNS, WIDE, 'light');
+    await expect(figures(page).locator('p').first()).toHaveText('16 runs', { useInnerText: true });
+    // The filtered totals never answer.
+    await page.route(url => url.pathname === '/api/v1/runs/aggregate' && url.searchParams.has('q'), () => new Promise<void>(() => undefined));
+    await panel(page).getByLabel(/^Search runs/).fill('Aria');
+    try {
+      await expect(panel(page).getByText('The totals are taking longer than usual.')).toBeVisible({ timeout: 25_000 });
+    } catch (error) {
+      const header = await panel(page).locator('header').first().innerText().catch(() => '(no header)');
+      throw new Error(`${(error as Error).message}\nTotals reads: ${asked.join('; ')}\nHeader: ${header}\nAddress: ${page.url()}`);
+    }
+    await expect(figures(page)).toHaveCount(0);
+    await expect(panel(page).getByRole('button', { name: 'Retry' }).first()).toBeVisible();
+  });
+
+  test('feature 7: a filter that holds no run leaves no empty row in the header', async ({ page }) => {
+    await page.route(url => url.pathname === '/api/v1/runs/aggregate' && url.searchParams.has('q'), route => route.fulfill({
+      json: { totalRuns: 0, totalCostUSD: 0, totalDurationMs: 0, replaysAttempted: 0, replaysMatched: 0 },
+    }));
+    for (const size of [PHONE, WIDE]) {
+      await open(page, RUNS, size, 'dark');
+      await expect(figures(page)).toBeVisible();
+      await panel(page).getByLabel(/^Search runs/).fill('no such run');
+      await expect(figures(page)).toHaveCount(0);
+      const empty = await panel(page).locator('header').first().evaluate(header => Array.from(header.children)
+        .filter(child => getComputedStyle(child).display !== 'none' && child.getBoundingClientRect().height === 0).length);
+      expect(empty, 'no laid-out empty child in the header').toBe(0);
+    }
+  });
+
+  test('feature 7, QA 3: a first visit draws no figure and no zero', async ({ page }) => {
+    for (const size of [WIDE, PHONE]) {
+      await open(page, EXAMPLES, size, 'light');
+      await expect(rows(page).first()).toBeVisible();
+      await expect(figures(page)).toHaveCount(0);
+      for (const zero of ['0 runs', '$0.00', 'n/a']) await expect(panel(page).getByText(zero, { exact: true })).toHaveCount(0);
+    }
+  });
+});
+
+const SHARED = 'http://127.0.0.1:3462';
+const runPanel = (page: Page) => page.getByTestId('library-run-panel');
+
+/** One run kept in this browser, as the history ring stores it, launched under `runKey` (none: a run only the browser holds). */
+async function keepInBrowser(page: Page, runKey?: string): Promise<void> {
+  await page.addInitScript(key => {
+    window.localStorage.setItem('paracosm-local-history-v2', JSON.stringify([{
+      id: 1765185240000, createdAt: '2026-12-08T09:20:00.000Z', scenarioShortName: 'mars', results: [], verdict: null,
+      events: [{ type: 'turn_start', leader: 'Aria Chen', data: { turn: 1, time: 2035, title: 'Landfall' } }],
+      summary: { actorNames: ['Aria Chen', 'Dietrich Voss'], turnCount: 1, eventCount: 1 },
+      ...(key ? { runKey: key } : {}),
+    }]));
+  }, runKey ?? null);
+}
+
+test.describe('one table, and a run open in a panel beside it', () => {
+  test('feature 12, QA 1 and 4: one row a run, no list apart, and the foot says where runs are kept', async ({ page }) => {
+    for (const size of [WIDE, PHONE]) {
+      await open(page, RUNS, size, 'light');
+      await expect(rows(page)).toHaveCount(16);
+      await expect(panel(page).getByRole('heading', { name: 'Saved runs' })).toHaveCount(0);
+      await expect(panel(page).getByRole('region', { name: 'Kept in this browser only' })).toHaveCount(0);
+      const foot = panel(page).getByRole('note');
+      await expect(foot).toContainText('Runs are kept for this browser. If you clear its data or use another browser, they are not listed here. Export a run to keep it as a file.');
+      await expect(foot.getByRole('link', { name: 'Where runs are kept' })).toHaveAttribute('href', /docs\/FAQ\.md#where-are-my-runs-kept$/);
+    }
+  });
+
+  test('feature 12, QA 2: a run whose replay the server holds is kept on this server, for this browser', async ({ page }) => {
+    await open(page, SHARED, WIDE, 'dark');
+    await rows(page).filter({ hasText: 'Aria Chen' }).first().click();
+    await expect(runPanel(page).getByText('Kept on this server, for this browser.', { exact: true })).toBeVisible();
+    await expect(runPanel(page).getByRole('link', { name: 'Watch', exact: true })).toHaveAttribute('href', /[?&]replay=/);
+  });
+
+  test('feature 12, QA 3 and 7: a run the browser keeps and the server holds is one row; with no replay, Watch puts the browser\'s copy on screen', async ({ page }) => {
+    await keepInBrowser(page, 'launch-fixture-run-1');
+    await open(page, RUNS, WIDE, 'light');
+    await expect(rows(page)).toHaveCount(16);
+    await expect(panel(page).getByRole('region', { name: 'Kept in this browser only' })).toHaveCount(0);
+    await rows(page).first().click();
+    await expect(runPanel(page).getByText('Kept in this browser only. Export it to keep a file.', { exact: true })).toBeVisible();
+    await runPanel(page).getByRole('button', { name: 'Watch', exact: true }).click();
+    await expect(page).toHaveURL(/[?&]tab=sim/);
+  });
+
+  test('feature 12: a run only this browser keeps stands in its own group above the list', async ({ page }) => {
+    await keepInBrowser(page);
+    await open(page, RUNS, WIDE, 'dark');
+    // The group's line (its table's caption reads the same for a screen reader).
+    await expect(panel(page).getByText('Kept in this browser only, 1', { exact: true }).first()).toBeVisible();
+    const kept = panel(page).getByRole('region', { name: 'Kept in this browser only', exact: true }).locator('tbody tr');
+    await expect(kept).toHaveCount(1);
+    const keptBox = (await kept.first().boundingBox())!;
+    const firstRun = (await runsTable(page).locator('tbody tr').first().boundingBox())!;
+    expect(keptBox.y).toBeLessThan(firstRun.y);
+    await expect(runsTable(page).locator('caption')).toHaveText('Your runs, 16');
+    await kept.first().click();
+    await expect(runPanel(page).getByText('Kept in this browser only. Export it to keep a file.', { exact: true })).toBeVisible();
+    await expect(runPanel(page).getByRole('button', { name: 'Export', exact: true })).toBeVisible();
+  });
+
+  test('feature 9, QA 1 to 3: a run opens beside the list, another replaces it, and Escape or Close return to its row', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light');
+    const first = rows(page).first();
+    await first.click();
+    await expect(runPanel(page)).toBeVisible();
+    await expect(runPanel(page)).toHaveAttribute('role', 'region');
+    await expect(first).toHaveAttribute('aria-current', 'true');
+    expect(new URL(page.url()).searchParams.get('runId')).toBe('fixture-run-1');
+    // The list stays in use: the table is beside the panel.
+    const list = (await runsTable(page).boundingBox())!;
+    const panelBox = (await runPanel(page).boundingBox())!;
+    expect(list.x + list.width).toBeLessThanOrEqual(panelBox.x + 1);
+    await expect(runPanel(page).getByRole('heading', { level: 3 })).toHaveText('Mars Genesis, Aria Chen and Dietrich Voss');
+
+    await rows(page).nth(1).click();
+    await expect(rows(page).nth(1)).toHaveAttribute('aria-current', 'true');
+    expect(new URL(page.url()).searchParams.get('runId')).toBe('fixture-run-2');
+
+    await runPanel(page).getByRole('heading', { level: 3 }).press('Escape');
+    await expect(runPanel(page)).toHaveCount(0);
+    await expect(rows(page).nth(1)).toBeFocused();
+    await rows(page).nth(1).press('Enter');
+    await runPanel(page).getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(runPanel(page)).toHaveCount(0);
+    await expect(rows(page).nth(1)).toBeFocused();
+  });
+
+  test('feature 9, QA 4: at 390 px a run takes the width, and Runs returns to the list', async ({ page }) => {
+    await open(page, RUNS, PHONE, 'light');
+    await rows(page).nth(2).click();
+    await expect(runPanel(page)).toBeVisible();
+    await expect(runsTable(page)).toHaveCount(0);
+    await runPanel(page).getByRole('button', { name: 'Runs' }).click();
+    await expect(rows(page).nth(2)).toBeFocused();
+  });
+
+  test('feature 9, QA 6: Export, then Run file (.json), downloads the run\'s file', async ({ page }) => {
+    await open(page, SHARED, WIDE, 'light');
+    await rows(page).filter({ hasText: 'Aria Chen' }).first().click();
+    const exportKey = runPanel(page).getByRole('button', { name: 'Export', exact: true });
+    await expect(exportKey).toBeEnabled();
+    await exportKey.click();
+    // The menu opens in sight, over the panel, never inside the row of keys that scrolls sideways.
+    for (const name of ['Run file (.json)', 'Report (.html)', 'Report (.pdf)']) {
+      await expect(runPanel(page).getByRole('menuitem', { name })).toBeInViewport({ ratio: 1 });
+    }
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      runPanel(page).getByRole('menuitem', { name: 'Run file (.json)' }).click(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(/\.json$/);
+  });
+
+  test('feature 9, QA 8: a run the server does not know says so, with Back to the list', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light', '&runId=run_unknown');
+    await expect(runPanel(page).getByText('This run is not on this server.')).toBeVisible();
+    await runPanel(page).getByRole('button', { name: 'Back to the list' }).click();
+    await expect(runPanel(page)).toHaveCount(0);
+    expect(new URL(page.url()).searchParams.get('runId')).toBeNull();
+  });
+
+  test('feature 9, QA 9: Tab leaves the panel for the list; nothing behind it is inert', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light');
+    await rows(page).first().click();
+    await expect(runPanel(page)).toBeVisible();
+    await expect(page.locator('[inert]')).toHaveCount(0);
+    await expect(runPanel(page)).not.toHaveAttribute('aria-modal', 'true');
+  });
+
+  test('feature 9, QA 10: a run whose replay was let go says so, Watch waits, and Reports reads in the panel', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'dark');
+    await rows(page).first().click();
+    await expect(runPanel(page).getByText('The server keeps the last 10 replays for a browser, and this run’s replay was let go. Its record and report are here.')).toBeVisible();
+    await expect(runPanel(page).getByRole('button', { name: 'Watch', exact: true })).toBeDisabled();
+    await expect(runPanel(page).getByRole('button', { name: 'Reports, shown in this panel' })).toBeVisible();
+  });
+});
+
+/** A run kept in this browser, as the history ring stores it, with the fields a test names. */
+async function keepEntry(page: Page, entry: Record<string, unknown>): Promise<void> {
+  await page.addInitScript(fields => {
+    window.localStorage.setItem('paracosm-local-history-v2', JSON.stringify([{
+      id: 1765185240000, createdAt: '2026-12-08T09:20:00.000Z', scenarioShortName: 'mars', results: [], verdict: null,
+      events: [{ type: 'turn_start', leader: 'Aria Chen', data: { turn: 1, time: 2035, title: 'Landfall' } }],
+      summary: { actorNames: ['Aria Chen', 'Dietrich Voss'], turnCount: 1, eventCount: 1 },
+      ...fields,
+    }]));
+  }, entry);
+}
+
+test.describe('a run open while the list changes, and the rows the browser keeps', () => {
+  test('feature 9: an open run stays open while a search takes its row off the list', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light');
+    await rows(page).first().click();
+    const title = runPanel(page).getByRole('heading', { level: 3 });
+    await expect(title).toHaveText('Mars Genesis, Aria Chen and Dietrich Voss');
+    await panel(page).getByLabel(/^Search runs/).fill('lunar');
+    await expect(runsTable(page).locator('tbody tr')).toHaveCount(2);
+    await expect(title).toHaveText('Mars Genesis, Aria Chen and Dietrich Voss');
+    await expect(runPanel(page).getByText('This run is not on this server.')).toHaveCount(0);
+  });
+
+  test('feature 9: a link to a run the list does not hold opens it whole, also by one of its leader records', async ({ page }) => {
+    for (const runId of ['fixture-run-1', 'fixture-run-1-leader-2']) {
+      await open(page, RUNS, WIDE, 'dark', `&q=lunar&runId=${runId}`);
+      await expect(runsTable(page).locator('tbody tr')).toHaveCount(2);
+      await expect(runPanel(page).getByRole('heading', { level: 3 })).toHaveText('Mars Genesis, Aria Chen and Dietrich Voss');
+      const leaders = runPanel(page).getByRole('tablist', { name: 'Leaders' });
+      await expect(leaders.getByRole('tab')).toHaveText(['Aria Chen', 'Dietrich Voss']);
+      // A leader's record opens on that leader.
+      await expect(leaders.getByRole('tab', { selected: true })).toHaveText(runId.endsWith('-2') ? 'Dietrich Voss' : 'Aria Chen');
+    }
+  });
+
+  test('feature 9: a link whose run could not be read says so with Retry, and Retry opens it', async ({ page }) => {
+    let failing = true;
+    await page.route(url => url.pathname === '/api/v1/runs' && url.searchParams.has('runKey'),
+      route => failing ? route.fulfill({ status: 500, json: { error: 'unavailable' } }) : route.fallback());
+    await open(page, RUNS, WIDE, 'light', '&q=lunar&runId=fixture-run-1');
+    const problem = panel(page).locator('[data-load-problem]').filter({ hasText: 'This run did not load.' });
+    await expect(problem).toBeVisible();
+    await expect(runPanel(page)).toHaveCount(0);
+    failing = false;
+    await problem.getByRole('button', { name: 'Retry', exact: true }).click();
+    await expect(runPanel(page).getByRole('heading', { level: 3 })).toHaveText('Mars Genesis, Aria Chen and Dietrich Voss');
+  });
+
+  test('feature 9: a run off the list whose replay was linked since opens with its Watch', async ({ page }) => {
+    // The list answers the run without its replay; the lookup a filter
+    // brings about, once the row is off the list, answers it linked.
+    await page.route(url => url.pathname === '/api/v1/runs' && url.searchParams.has('runKey'), async route => {
+      const answer = await route.fetch();
+      const body = await answer.json() as { runs: Array<Record<string, unknown>> };
+      await route.fulfill({ status: answer.status(), json: { ...body, runs: body.runs.map(run => ({ ...run, sessionId: 'linked-since' })) } });
+    });
+    await open(page, RUNS, WIDE, 'light');
+    await rows(page).first().click();
+    await expect(runPanel(page).getByRole('button', { name: 'Watch', exact: true })).toBeDisabled();
+    await panel(page).getByLabel(/^Search runs/).fill('lunar');
+    await expect(runPanel(page).getByRole('link', { name: 'Watch', exact: true })).toHaveAttribute('href', /replay=linked-since/);
+  });
+
+  test('Escape with no run open leaves focus where it is', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light');
+    await expect(rows(page).first()).toBeVisible();
+    const table = panel(page).getByRole('group', { name: 'View' }).getByRole('button', { name: 'Table' });
+    await table.focus();
+    await page.keyboard.press('Escape');
+    await expect(table).toBeFocused();
+  });
+
+  test('feature 12: a search that matches a kept run\'s third leader lists it, with no line that nothing matches', async ({ page }) => {
+    await keepEntry(page, { summary: { actorNames: ['Aria Chen', 'Dietrich Voss', 'Wen Li'], turnCount: 1, eventCount: 1 } });
+    await open(page, RUNS, WIDE, 'light', '&q=Wen%20Li');
+    await expect(keptRows(page)).toHaveCount(1);
+    await expect(runsTable(page)).toHaveCount(0);
+    await expect(panel(page).getByText('No runs match these filters.')).toHaveCount(0);
+  });
+
+  test('feature 12: a copy of a replay the visitor\'s list does not hold is a run kept in this browser', async ({ page }) => {
+    await keepEntry(page, { replayId: 'a-replay-someone-shared' });
+    await open(page, RUNS, WIDE, 'dark');
+    await expect(keptRows(page)).toHaveCount(1);
+  });
+
+  test('feature 2: a link to an example opens it while this browser keeps a run of its own', async ({ page, request }) => {
+    const { examples } = await (await request.get(`${EXAMPLES}/sessions/examples`)).json() as { examples: Array<{ id: string }> };
+    expect(examples).toHaveLength(1);
+    await keepEntry(page, {});
+    await open(page, EXAMPLES, WIDE, 'light', `&runId=example:${examples[0]!.id}`);
+    await expect(keptRows(page)).toHaveCount(1);
+    await expect(runPanel(page)).toHaveAttribute('data-kind', 'example');
+    await expect(runPanel(page).getByRole('heading', { level: 3 })).toHaveText('B Engineers Mars into Prosperity');
+  });
+
+  test('feature 9: near 1,100 px a run is beside the list exactly when the list is drawn', async ({ page }) => {
+    for (const width of [1100, 1120, 1160, 1200]) {
+      await open(page, RUNS, { width, height: 900 }, 'light');
+      await rows(page).first().click();
+      await expect(runPanel(page)).toBeVisible();
+      const listDrawn = await runsTable(page).count() === 1;
+      const back = runPanel(page).getByRole('button', { name: 'Runs' });
+      await expect(back).toHaveCount(listDrawn ? 0 : 1);
+      if (listDrawn) {
+        const list = (await runsTable(page).boundingBox())!;
+        const panelBox = (await runPanel(page).boundingBox())!;
+        expect(list.x + list.width, `${width} px`).toBeLessThanOrEqual(panelBox.x + 1);
+      }
+    }
+  });
+});
+
 test.describe('pictures for review', () => {
   for (const look of ['light', 'dark'] as const) {
     for (const size of [WIDE, PHONE]) {
@@ -275,6 +654,11 @@ test.describe('pictures for review', () => {
         await expect(rows(page).first()).toBeVisible();
         await page.evaluate(() => document.fonts.ready.then(() => undefined));
         await page.screenshot({ path: `test-pictures/library-runs-table/after-runs-${size.width}-${look}.png` });
+        // A run of the visitor's open in its panel: beside the list at 1,440 px, the tab's width at 390.
+        await rows(page).first().click();
+        await expect(runPanel(page)).toBeVisible();
+        await page.waitForTimeout(500);
+        await page.screenshot({ path: `test-pictures/library-runs-table/after-panel-${size.width}-${look}.png` });
         await open(page, EXAMPLES, size, look);
         await expect(rows(page).first()).toBeVisible();
         if (size === WIDE) await expect(panel(page).getByTestId('watch-grid-panel')).toHaveCount(2);

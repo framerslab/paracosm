@@ -546,6 +546,11 @@ export class LiveRunRegistry {
     return new Set([...this.runs.values()].map(run => run.scenarioId));
   }
 
+  /** Scenario ids named by the runs whose runner has not settled, a run its visitor dropped included. */
+  scenarioIdsInFlight(): Set<string> {
+    return new Set([...this.unsettled].map(run => run.scenarioId));
+  }
+
   heldBytes(): number {
     let n = 0;
     for (const run of this.runs.values()) if (!run.inFlight) n += run.bytes;

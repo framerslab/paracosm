@@ -1733,6 +1733,9 @@ html.light { color-scheme: light; }
 .lp-trust li { flex: 0 0 100%; }
 .lp-trust li.lp-trust-join { flex: 0 0 auto; }
 .lp-trust li.lp-trust-join + li.lp-trust-join::before { content: "\00a0\00b7\00a0"; }
+/* The lead's link to the digital twin API page, in the ink with the site's underline. */
+.lp-first .lp-lead a { color: var(--lp-ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.lp-first .lp-lead a:hover { text-decoration-thickness: 2px; }
 .lp-trust a { color: var(--lp-quiet); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; display: inline-flex; align-items: center; min-height: 44px; }
 .lp-trust a:hover { color: var(--lp-ink); text-decoration-thickness: 2px; }
 .lp-trust a:active { background: var(--lp-panel); }
@@ -2818,6 +2821,9 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
    its lead, which says which kind of twin the page means, is other words:
    15 px at 1.4 in the quiet tone, at most 72 characters a line. */
 .lp-sec .sp-kind { margin-top: 12px; max-width: 72ch; font: 400 var(--lp-small)/1.4 var(--sans); color: var(--lp-quiet); }
+/* Its body text holds at most 72 characters a line: 72ch measures Inter's
+   zero, wider than its average letter, so the page sets the line in em. */
+.sp-main:has(.sp-ways) :is(.lp-sec-lead, .sp-text p, .sp-next) { max-width: 32em; }
 /* The ways on, under the texts: the one filled key that opens the demo's
    Digital twin tab, API request outlined at the edge tone, and the home
    page's install line with its Copy. On a phone the two keys share the
@@ -2833,6 +2839,8 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
 }
 .sp-ways :is(.lp-key, .lp-star, .lp-install) { grid-area: auto; }
 .sp-ways .lp-key { width: 100%; }
+/* The two keys read as keys, not links: the section's link underline stays off them. */
+.sp-ways :is(a.lp-key, a.lp-star) { text-decoration: none; }
 .sp-ways .sp-request { min-width: 88px; padding: 0 12px; }
 .sp-ways .sp-install { grid-column: 1 / -1; width: 100%; margin-inline: 0; }
 /* The line gives Copy its room and scrolls inside itself while Copy reads
@@ -2864,6 +2872,46 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
 .sp-call .sp-text + .sp-panes, .sp-call .sp-panes + .sp-text { margin-top: 16px; }
 .sp-call .lp-code-body { box-sizing: border-box; white-space: pre; overflow-wrap: normal; overflow: auto; max-height: 480px; }
 .sp-call .lp-code:not(:hover):not(:focus-within) .lp-code-copy:not(.lp-copied) { opacity: 1; pointer-events: auto; }
+
+/* One run, two arms: the worked example's figure. Its cells are the panel
+   ground with the edge tone, values in the monospace, the other arm's value
+   under each in the quiet tone. From 1,100 px the shared start stands once
+   at the left and With the change over Control, a turn over the same turn;
+   under 1,100 px a switch of two radios shows one arm's turns as a list. */
+.lp-sec .sp-figure { margin: 24px 0 0; padding: 16px; border: 1px solid var(--lp-edge); border-radius: 6px; background: var(--lp-panel); min-width: 0; }
+.sp-arm-names { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.lp-sec .sp-arm-name { font: 600 var(--lp-small)/1.4 var(--sans); color: var(--lp-ink); }
+.lp-sec .sp-figure-note { margin-top: 12px; font: var(--lp-type-body); color: var(--lp-ink); }
+.lp-sec .sp-figure-from { margin-top: 16px; max-width: 72ch; font: 400 var(--lp-small)/1.4 var(--sans); color: var(--lp-quiet); }
+.sp-turns { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.sp-turns > li { min-width: 0; display: grid; }
+.sp-turn, .sp-start { min-width: 0; padding: 12px; border: 1px solid var(--lp-edge); border-radius: 4px; background: var(--lp-panel); }
+.lp-sec .sp-turn-name { font: 600 var(--lp-small)/1.4 var(--sans); color: var(--lp-ink); }
+.lp-sec .sp-decision { margin-top: 4px; font: 400 var(--lp-small)/1.4 var(--sans); color: var(--lp-ink); }
+.sp-measures { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 8px 0 0; }
+.sp-measure { min-width: 0; }
+.sp-measure dt { font: 400 var(--lp-small)/1.4 var(--sans); color: var(--lp-ink); }
+.sp-measure dd { margin: 0; display: grid; }
+.sp-value { font: 400 var(--lp-small)/1.4 var(--mono); color: var(--lp-ink); }
+.sp-other { font: 400 var(--lp-small)/1.4 var(--mono); color: var(--lp-quiet); }
+.sp-arms-wide { display: none; }
+.sp-arm-switch { display: flex; gap: 8px; margin: 0 0 12px; padding: 0; border: 0; min-width: 0; }
+.sp-arm-key { position: relative; display: inline-flex; flex: 1 1 0; max-width: 200px; align-items: center; justify-content: center; min-height: 44px; min-width: 120px; padding: 4px 12px; border: 1px solid var(--lp-edge); border-radius: 4px; cursor: pointer; }
+.sp-arm-key input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.sp-arm-key span { font: 600 var(--lp-small)/1.2 var(--sans); color: var(--lp-ink); text-align: center; overflow-wrap: anywhere; }
+.sp-arm-key:has(input:checked) { background: var(--lp-ground); border-color: var(--lp-ink); }
+.sp-arm-key input:checked + span::before { content: "\2713\00a0"; color: var(--lp-amber); }
+.sp-arm-key:has(input:focus-visible) { outline: 2px solid var(--lp-amber); outline-offset: 2px; }
+.sp-figure:has(input[value="control"]:checked) .sp-arm-list[data-arm="treated"],
+.sp-figure:not(:has(input[value="control"]:checked)) .sp-arm-list[data-arm="control"] { display: none; }
+@media (min-width: 600px) { .sp-arm-list .sp-measures { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1100px) {
+  .sp-arms-narrow { display: none; }
+  .sp-arms-wide { display: grid; grid-template-columns: minmax(0, 180px) minmax(0, 1fr); gap: 12px; align-items: start; }
+  .sp-start { grid-row: 1 / span 2; align-self: stretch; }
+  .sp-arm-row { grid-column: 2; display: grid; gap: 8px; min-width: 0; }
+  .sp-arm-row .sp-turns { grid-template-columns: repeat(var(--sp-turns), minmax(0, 200px)); }
+}
 .sp-legal { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; }
 .sp-clause { min-width: 0; }
 .sp-clause .lp-h2 { scroll-margin-top: 72px; }

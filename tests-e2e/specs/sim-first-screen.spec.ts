@@ -170,6 +170,7 @@ import { openTab } from '../support/frame.js';
 import { FIRST_SCREEN, axeFindings, measureReadability, rowsOnOneRow } from '../support/first-screen-measure.js';
 import { spacingFaults } from '../support/readability.js';
 import { FOOT_LINE, FOOT_LINKS, expectShortFoot } from '../support/site-foot.js';
+import { libraryHeading } from '../support/library.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The hosted demo server lives on a local port of its own.');
 
@@ -3580,7 +3581,7 @@ screenTest('one Start', async ({ page }) => {
       const header = page.getByRole('banner');
       await expect(header.getByRole('button', { name: 'RUN', exact: true })).toHaveCount(0);
       await openTab(page, 'library');
-      await expect(page.getByRole('heading', { name: 'Saved runs' })).toBeVisible();
+      await expect(libraryHeading(page)).toBeVisible();
       await openTab(page, 'studio');
       await expect(page.getByRole('button', { name: 'Choose a file' })).toBeVisible();
       // No key of the header opens a tour.
@@ -5052,8 +5053,14 @@ const BUNDLED: Map<string, BundledScenario> = new Map(readdirSync(new URL('../..
     turns: scenario.setup?.defaultTurns,
   }]));
 
-/** The scenario the home page's T2D + GLP-1 Care row opens on the Digital twin side. */
-const TWIN_SCENARIO = 't2d-glp1-protocol';
+/**
+ * The scenarios whose home page rows open the Digital twin side, each with the example the row chooses and the
+ * fields it fills: T2D + GLP-1 Care, and First Week With a Tool, the docs' worked example.
+ */
+const TWIN_ROWS: Record<string, { example: string; subjectId: string; subjectName: string; intervention: string }> = {
+  't2d-glp1-protocol': { example: 'Patient · treatment', subjectId: 'patient-maria-2026', subjectName: 'Maria Chen', intervention: '12-week semaglutide + lifestyle protocol' },
+  'product-first-week': { example: 'Person · product change', subjectId: 'persona-dana', subjectName: 'Dana Okafor', intervention: 'Three-step setup' },
+};
 
 screenTest('the notice beside Start: the day’s count with its reset time and what comes after, said once on the page', async ({ page }) => {
   test.setTimeout(120_000);
@@ -5132,7 +5139,7 @@ screenTest('the Start bar is one height held or resting while the whole notice s
   }
 });
 
-screenTest('each of the home page’s seven Run keys opens its scenario with the brief or twin fields filled, and the Run tab’s figures agree with the row', async ({ page }) => {
+screenTest('each of the home page’s eight Run keys opens its scenario with the brief or twin fields filled, and the Run tab’s figures agree with the row', async ({ page }) => {
   test.setTimeout(300_000);
   await page.setViewportSize(WIDE);
   await useLook(page, 'dark');
@@ -5144,7 +5151,7 @@ screenTest('each of the home page’s seven Run keys opens its scenario with the
     size: (item.querySelector('.lp-scn-size')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
   })));
   expect(rows.map((row) => row.id).sort()).toEqual([...BUNDLED.keys()].sort());
-  expect(rows).toHaveLength(7);
+  expect(rows).toHaveLength(8);
   const config = await (await page.request.get(`${SERVER}/admin-config`)).json() as { demoCaps?: { maxPopulation?: number; maxActiveDepartments?: number; maxTurns?: number } };
   const day: { turns?: number } = await page.evaluate(async () => (await fetch('/rate-limit', { cache: 'no-store' })).json());
   const capPeople = config.demoCaps?.maxPopulation ?? Infinity;
@@ -5170,16 +5177,17 @@ screenTest('each of the home page’s seven Run keys opens its scenario with the
       const turns = Number(stated![3]);
       expect(turns, `${row.name}: the row's turns are the scenario's own`).toBe(bundled.turns);
 
-      if (row.id === TWIN_SCENARIO) {
+      const twin = Object.hasOwn(TWIN_ROWS, row.id) ? TWIN_ROWS[row.id] : undefined;
+      if (twin) {
         // The Digital twin side, with this scenario's example chosen and its subject and intervention filled.
-        const example = page.getByRole('button', { name: 'Patient · treatment', exact: true });
+        const example = page.getByRole('button', { name: twin.example, exact: true });
         await expect(example).toHaveAttribute('aria-pressed', 'true');
         await expect(page.getByTestId('twin-example-blurb')).toContainText(bundled.name);
         const subject = page.getByRole('group', { name: 'Subject', exact: true });
         const intervention = page.getByRole('group', { name: 'Intervention', exact: true });
-        await expect(subject.getByRole('textbox', { name: 'ID', exact: true })).toHaveValue('patient-maria-2026');
-        await expect(subject.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Maria Chen');
-        await expect(intervention.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('12-week semaglutide + lifestyle protocol');
+        await expect(subject.getByRole('textbox', { name: 'ID', exact: true })).toHaveValue(twin.subjectId);
+        await expect(subject.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(twin.subjectName);
+        await expect(intervention.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(twin.intervention);
         await expect(intervention.getByRole('textbox', { name: 'Description', exact: true })).not.toHaveValue('');
         await expect(page.getByRole('button', { name: 'Run digital twin', exact: true })).toBeEnabled();
         // The twin runs fewer turns than the row names: one line under the example says how many of them, in the row's words.

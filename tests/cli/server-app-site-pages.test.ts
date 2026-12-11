@@ -268,6 +268,7 @@ test('the foot is one short list of links, the same on the landing page and the 
   assert.deepEqual(FOOT_LINKS.map((link) => `${link.label} ${link.href}`), [
     'Demo /sim',
     'Docs /docs',
+    'Digital twin API /digital-twin',
     'GitHub https://github.com/framerslab/paracosm',
     'npm https://www.npmjs.com/package/paracosm',
     'Blog /blog',

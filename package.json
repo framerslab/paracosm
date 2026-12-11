@@ -49,6 +49,7 @@
     "scenarios/corporate-quarterly.json",
     "scenarios/dual-superintelligence-council.json",
     "scenarios/submarine.json",
+    "scenarios/product-first-week.json",
     "config/actors.example.json",
     "config/actors.json",
     "assets/favicons/",
@@ -104,18 +105,18 @@
     "leader:b": "npx tsx src/cli/run-b.ts"
   },
   "dependencies": {
-    "@framers/agentos": "^0.21.7",
-    "@framers/agentos-ext-web-search": "1.5.1",
-    "@framers/sql-storage-adapter": "^0.9.7",
+    "@framers/agentos": "^0.23.2",
+    "@framers/agentos-ext-web-search": "^1.5.1",
+    "@framers/sql-storage-adapter": "^0.9.9",
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
     "better-sqlite3": "^12.11.1",
     "quickjs-emscripten-core": "0.32.0",
-    "resend": "^6.41.0",
+    "resend": "^6.42.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.65.2",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

@@ -11,6 +11,7 @@ import type { RunHistoryStore } from '../../src/server/stores/run-history.js';
 import { resolveEconomicsProfile } from '../../src/runtime/economics/economics-profile.js';
 import { mars, settingsBody, waitFor, withVisitors } from './helpers/run-server.js';
 import { visitor } from './helpers/visitor.js';
+import { templateScenario } from './helpers/scenario-template.js';
 
 // A server that names no APP_DIR keeps its state under it: the runs it holds
 // (.live-runs/), its rate-limit file, its stores. The tests below that name
@@ -84,6 +85,7 @@ const customScenario = {
         max: 5,
         category: 'metric',
       },
+      morale: { id: 'morale', label: 'Morale', unit: '%', type: 'number', initial: 0.8, min: 0, max: 1, category: 'metric' },
     },
     capacities: {},
     statuses: {},
@@ -97,7 +99,15 @@ const customScenario = {
   metrics: [{ id: 'pressure', label: 'Hull Pressure', source: 'metrics.pressure', format: 'number' }],
   events: [{ id: 'breach', label: 'Hull Breach', icon: '!' , color: '#2563eb' }],
   effects: [{ id: 'ocean-category-effects', type: 'category_outcome', label: 'Ocean Category Effects', categoryDefaults: {} }],
-  presets: [],
+  // Two leaders and two measures: what the scenario source schema asks of a stored or compiled scenario.
+  presets: [{
+    id: 'default',
+    label: 'Default pair',
+    leaders: [
+      { name: 'Captain Ada Reyes', archetype: 'The Planner', hexaco: {}, instructions: '' },
+      { name: 'Captain Sam Okafor', archetype: 'The Improviser', hexaco: {}, instructions: '' },
+    ],
+  }],
   ui: {
     headerMetrics: [{ id: 'population', format: 'number' }],
     tooltipFields: [],
@@ -117,14 +127,11 @@ const customScenario = {
   hooks: {},
 };
 
+// A draft: it passes the scenario source schema and holds no hooks, so it
+// is not a prepared package and no run can switch to it.
 const draftScenario = {
-  id: 'draft-ocean-station',
-  labels: {
-    name: 'Draft Ocean Station',
-  },
-  departments: [
-    { id: 'operations', label: 'Operations' },
-  ],
+  ...templateScenario('draft-ocean-station'),
+  labels: { ...templateScenario().labels, name: 'Draft Ocean Station' },
 };
 
 test('hosted admin settings match the runner', async () => {
@@ -220,7 +227,8 @@ test('GET /sim/scenario/<id> picks that scenario for the visitor and redirects t
   try {
     const picked = await fetch(`${base}/sim/scenario/lunar-outpost`, { redirect: 'manual' });
     assert.equal(picked.status, 302);
-    assert.equal(picked.headers.get('location'), '/sim?tab=quickstart');
+    // The id rides in the address beside the cookie it sets.
+    assert.equal(picked.headers.get('location'), '/sim?tab=quickstart&pick=lunar-outpost');
     const cookie = picked.headers.get('set-cookie') ?? '';
     assert.match(cookie, /^paracosm_scenario=lunar-outpost;/, 'the visitor\'s pick must be the named scenario');
     const scenario = await (await fetch(`${base}/scenario`, { headers: { cookie: cookie.split(';')[0] } })).json() as { id?: string };
@@ -228,7 +236,7 @@ test('GET /sim/scenario/<id> picks that scenario for the visitor and redirects t
 
     // The rest of the query stays.
     const kept = await fetch(`${base}/sim/scenario/lunar-outpost?size=2`, { redirect: 'manual' });
-    assert.equal(kept.headers.get('location'), '/sim?size=2&tab=quickstart');
+    assert.equal(kept.headers.get('location'), '/sim?size=2&tab=quickstart&pick=lunar-outpost');
 
     // An id no scenario has leaves the pick alone.
     const unknown = await fetch(`${base}/sim/scenario/no-such-scenario`, { redirect: 'manual' });
@@ -479,11 +487,9 @@ test('POST /scenario/store makes a custom scenario switchable through the live c
   const port = typeof address === 'object' && address ? address.port : 0;
 
   try {
-    const stored = await fetch(`http://127.0.0.1:${port}/scenario/store`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ scenario: customScenario, saveToDisk: false }),
-    });
+    // A store is kept for the visitor its cookie names.
+    const author = visitor(`http://127.0.0.1:${port}`, { paracosm_visitor: crypto.randomUUID() });
+    const stored = await author.post('/scenario/store', { scenario: customScenario, saveToDisk: false });
     assert.equal(stored.status, 200);
     assert.deepEqual(await stored.json(), {
       stored: true,
@@ -493,12 +499,10 @@ test('POST /scenario/store makes a custom scenario switchable through the live c
       switchable: true,
     });
 
-    const catalog = await fetch(`http://127.0.0.1:${port}/scenarios`);
-    const catalogJson = await catalog.json();
+    const catalogJson = await author.json<{ scenarios: Array<{ id: string }> }>('/scenarios');
     assert.ok(catalogJson.scenarios.some((scenario: any) => scenario.id === customScenario.id));
 
     // The switch makes it this visitor's pick, carried by its cookie.
-    const author = visitor(`http://127.0.0.1:${port}`);
     const switched = await author.post('/scenario/switch', { id: customScenario.id });
     assert.equal(switched.status, 200);
     assert.deepEqual(await switched.json(), {
@@ -526,11 +530,8 @@ test('POST /scenario/store keeps non-runnable draft JSON out of the switchable c
   const port = typeof address === 'object' && address ? address.port : 0;
 
   try {
-    const stored = await fetch(`http://127.0.0.1:${port}/scenario/store`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ scenario: draftScenario, saveToDisk: false }),
-    });
+    const author = visitor(`http://127.0.0.1:${port}`, { paracosm_visitor: crypto.randomUUID() });
+    const stored = await author.post('/scenario/store', { scenario: draftScenario, saveToDisk: false });
     assert.equal(stored.status, 200);
     assert.deepEqual(await stored.json(), {
       stored: true,
@@ -540,15 +541,10 @@ test('POST /scenario/store keeps non-runnable draft JSON out of the switchable c
       switchable: false,
     });
 
-    const catalog = await fetch(`http://127.0.0.1:${port}/scenarios`);
-    const catalogJson = await catalog.json();
+    const catalogJson = await author.json<{ scenarios: Array<{ id: string }> }>('/scenarios');
     assert.equal(catalogJson.scenarios.some((scenario: any) => scenario.id === draftScenario.id), false);
 
-    const switched = await fetch(`http://127.0.0.1:${port}/scenario/switch`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: draftScenario.id }),
-    });
+    const switched = await author.post('/scenario/switch', { id: draftScenario.id });
     assert.equal(switched.status, 400);
     assert.match((await switched.json()).error, /stored but not runnable/i);
   } finally {
@@ -709,7 +705,7 @@ test('POST /compile persists the compiled scenario for later switching and forwa
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        scenario: { id: compiledScenario.id, departments: [] },
+        scenario: templateScenario(compiledScenario.id),
         provider: 'anthropic',
         model: 'claude-sonnet-5-5',
         seedUrl: 'https://example.com/ocean-station',

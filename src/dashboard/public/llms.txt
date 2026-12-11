@@ -7,6 +7,7 @@ Paracosm is built by [Framers Lab, Inc.](https://frame.dev) on top of [AgentOS](
 ## Links
 
 - Homepage: https://paracosm.agentos.sh
+- Digital twin API: one subject, one intervention and a control arm with the same seed, with the request and response of POST /api/quickstart/simulate-intervention: https://paracosm.agentos.sh/digital-twin
 - About: https://paracosm.agentos.sh/about
 - FAQ: https://paracosm.agentos.sh/faq
 - Contact (team@frame.dev): https://paracosm.agentos.sh/contact

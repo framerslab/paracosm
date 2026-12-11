@@ -20,6 +20,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ScenarioPackage } from '../../src/engine/types.js';
 import { atlasLab, mars, quickstartBody, readReplay, settingsBody, waitFor, withVisitors } from './helpers/run-server.js';
+import { templateScenario } from './helpers/scenario-template.js';
 
 /**
  * A runnable scenario stored through /scenario/store (tests/cli/server-app.test.ts
@@ -34,7 +35,10 @@ const oceanStation = {
   theme: { primaryColor: '#2563eb', accentColor: '#38bdf8', cssVariables: {} },
   setup: { defaultTurns: 6, defaultSeed: 321, defaultStartTime: 2048, defaultPopulation: 40, configurableSections: ['leaders'] },
   world: {
-    metrics: { pressure: { id: 'pressure', label: 'Hull Pressure', unit: 'bar', type: 'number', initial: 1, min: 0, max: 5, category: 'metric' } },
+    metrics: {
+      pressure: { id: 'pressure', label: 'Hull Pressure', unit: 'bar', type: 'number', initial: 1, min: 0, max: 5, category: 'metric' },
+      morale: { id: 'morale', label: 'Morale', unit: '%', type: 'number', initial: 0.8, min: 0, max: 1, category: 'metric' },
+    },
     capacities: {}, statuses: {}, politics: {}, environment: {},
   },
   departments: [
@@ -44,7 +48,15 @@ const oceanStation = {
   metrics: [{ id: 'pressure', label: 'Hull Pressure', source: 'metrics.pressure', format: 'number' }],
   events: [{ id: 'breach', label: 'Hull Breach', icon: '!', color: '#2563eb' }],
   effects: [{ id: 'ocean-category-effects', type: 'category_outcome', label: 'Ocean Category Effects', categoryDefaults: {} }],
-  presets: [],
+  // Two leaders and two measures: what the scenario source schema asks of a stored or compiled scenario.
+  presets: [{
+    id: 'default',
+    label: 'Default pair',
+    leaders: [
+      { name: 'Captain Ada Reyes', archetype: 'The Planner', hexaco: {}, instructions: '' },
+      { name: 'Captain Sam Okafor', archetype: 'The Improviser', hexaco: {}, instructions: '' },
+    ],
+  }],
   ui: { headerMetrics: [{ id: 'population', format: 'number' }], tooltipFields: [], reportSections: ['crisis'], departmentIcons: {}, eventRenderers: {}, setupSections: ['leaders'] },
   knowledge: { topics: {}, categoryMapping: {} },
   policies: {
@@ -58,7 +70,8 @@ const oceanStation = {
 };
 
 /** Stored but not runnable: no hooks, world or policies. */
-const draftStation = { id: 'draft-ocean-station', labels: { name: 'Draft Ocean Station' }, departments: [{ id: 'operations', label: 'Operations' }] };
+/** A draft: it passes the scenario source schema and holds no hooks, so no run can switch to it. */
+const draftStation = { ...templateScenario('draft-ocean-station'), labels: { ...templateScenario().labels, name: 'Draft Ocean Station' } };
 
 test("another visitor's switch neither refuses this visitor's run nor moves their scenario", async () => {
   await withVisitors(async ({ visitor, launches }) => {
@@ -135,7 +148,7 @@ test('a scenario the body names wins over the pick, and the run makes it the pic
 });
 
 test('an id the server does not hold: a stale pick reads as none, a named one is refused', async () => {
-  await withVisitors(async ({ visitor, launches }) => {
+  await withVisitors(async ({ visitor, cookied, launches }) => {
     const stale = visitor({ paracosm_scenario: 'no-such' });
     assert.equal((await stale.json<{ id: string }>('/scenario')).id, 'mars-genesis');
 
@@ -143,17 +156,36 @@ test('an id the server does not hold: a stale pick reads as none, a named one is
     assert.equal(unknown.status, 400);
     assert.match(((await unknown.json()) as { error: string }).error, /Unknown scenario/);
 
-    const author = visitor();
+    // A save is kept for the visitor its cookie names.
+    const author = cookied();
     assert.equal((await author.post('/scenario/store', { scenario: draftStation, saveToDisk: false })).status, 200);
     const draft = await author.post('/setup', { ...settingsBody(mars), scenarioId: draftStation.id });
     assert.equal(draft.status, 400);
     assert.match(((await draft.json()) as { error: string }).error, /not runnable/);
     assert.equal(launches.length, 0);
 
-    // A runnable scenario stored under an id too long for a cookie can be
-    // named in a body, never held as a pick.
+    // A store under an id too long for a cookie is refused by the scenario
+    // source schema (3 to 64 lowercase letters, digits and hyphens).
     const longId = 'a'.repeat(2000);
-    assert.equal((await author.post('/scenario/store', { scenario: { ...oceanStation, id: longId }, saveToDisk: false })).status, 200);
+    const refusedLong = await author.post('/scenario/store', { scenario: { ...oceanStation, id: longId }, saveToDisk: false });
+    assert.equal(refusedLong.status, 422);
+    assert.deepEqual(((await refusedLong.json()) as { problems: Array<{ path: string }> }).problems.map(p => p.path), ['id']);
+
+    const named = await visitor().get('/scenario?id=atlas-lab');
+    assert.equal(named.status, 200);
+    assert.equal(((await named.json()) as { id: string }).id, 'atlas-lab');
+    const missing = await visitor().get('/scenario?id=no-such');
+    assert.equal(missing.status, 404);
+    assert.match(((await missing.json()) as { error: string }).error, /Unknown scenario: no-such/);
+  });
+});
+
+test('a runnable scenario whose file on disk carries an id too long for a cookie can be named in a body, never held as a pick', async () => {
+  const scenarioDir = mkdtempSync(join(tmpdir(), 'paracosm-long-id-'));
+  const longId = 'a'.repeat(2000);
+  writeFileSync(join(scenarioDir, 'long-id.json'), JSON.stringify({ ...oceanStation, id: longId }));
+  await withVisitors(async ({ visitor }) => {
+    const author = visitor();
     const tooLong = await author.post('/scenario/switch', { id: longId });
     assert.equal(tooLong.status, 400);
     assert.match(((await tooLong.json()) as { error: string }).error, /too long/);
@@ -167,14 +199,8 @@ test('an id the server does not hold: a stale pick reads as none, a named one is
     const tooLongPage = await tooLongPath.text();
     assert.match(tooLongPage, /too long to hold as your pick/);
     assert.match(tooLongPage, /Store it again under a shorter id/);
-
-    const named = await visitor().get('/scenario?id=atlas-lab');
-    assert.equal(named.status, 200);
-    assert.equal(((await named.json()) as { id: string }).id, 'atlas-lab');
-    const missing = await visitor().get('/scenario?id=no-such');
-    assert.equal(missing.status, 404);
-    assert.match(((await missing.json()) as { error: string }).error, /Unknown scenario: no-such/);
-  });
+  }, { scenarioDir });
+  rmSync(scenarioDir, { recursive: true, force: true });
 });
 
 test("a switch leaves the run another visitor finished in /results", async () => {
@@ -268,8 +294,8 @@ test('GET /scenario and GET /scenarios answer per visitor, so no cache in front 
 });
 
 test('an admin delete of the picked scenario leaves its visitor on the default', async () => {
-  await withVisitors(async ({ visitor, base }) => {
-    const v = visitor();
+  await withVisitors(async ({ cookied, base }) => {
+    const v = cookied();
     assert.equal((await v.post('/scenario/store', { scenario: oceanStation, saveToDisk: false })).status, 200);
     assert.equal((await v.post('/scenario/switch', { id: oceanStation.id })).status, 200);
     assert.equal((await v.json<{ id: string }>('/scenario')).id, oceanStation.id);

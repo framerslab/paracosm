@@ -17,6 +17,7 @@ import { marsScenario } from '../../src/engine/scenarios/index.js';
 import { createNoopRunHistoryStore } from '../../src/server/stores/run-history.js';
 import { createMarsServer } from '../../src/server/server-app.js';
 import { withVisitors } from './helpers/run-server.js';
+import { templateScenario } from './helpers/scenario-template.js';
 
 interface RateLimitStatus {
   ip: string;
@@ -154,7 +155,7 @@ for (const kind of ['run', 'compile'] as const) {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(kind === 'run'
             ? { actors: marsScenario.presets[0].leaders, turns: 1, scenarioId: marsScenario.id }
-            : { scenario: { id: `log-compile-${i}`, departments: [] }, webSearch: false }),
+            : { scenario: templateScenario(`log-compile-${i}`), webSearch: false }),
         });
         await res.text();
         assert.equal(res.status, i === count - 1 ? 429 : 200);

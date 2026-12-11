@@ -9,13 +9,12 @@ export interface RunsAggregate {
 }
 
 /**
- * The Library's run totals and replay counters from GET /api/v1/runs/aggregate,
- * read again when the filters change and when `refreshKey` changes (the
- * Library moves it after each replay the server counts). A refresh keeps
- * the figures it has until the new ones arrive; a new filter set drops
- * them, since they are another set's.
+ * The Library's run totals from GET /api/v1/runs/aggregate?group=run (each
+ * run once), read again when the filters change and when `refreshKey`
+ * changes. A refresh or a new filter set keeps the figures shown until the
+ * new ones arrive.
  */
-export function useRunsAggregate(filters: { mode?: string; scenario?: string; leader?: string } = {}, refreshKey = 0): {
+export function useRunsAggregate(filters: { mode?: string; scenario?: string; leader?: string; q?: string; createdFrom?: string; createdBefore?: string } = {}, refreshKey = 0): {
   stats: RunsAggregate | null;
   loading: boolean;
   error: string | null;
@@ -29,16 +28,10 @@ export function useRunsAggregate(filters: { mode?: string; scenario?: string; le
   const [attempt, setAttempt] = React.useState(0);
   const [error, setError] = React.useState<string | null>(null);
   const queryKey = JSON.stringify(filters);
-  // The filter set the figures in `stats` were read for.
-  const statsKey = React.useRef(queryKey);
 
   React.useEffect(() => {
     if (typeof fetch === 'undefined') return;
     const ctrl = new AbortController();
-    if (statsKey.current !== queryKey) {
-      statsKey.current = queryKey;
-      setStats(null);
-    }
     setLoading(true);
     setError(null);
     // A run counts once, whatever its number of leaders, as the table lists it.
@@ -46,6 +39,9 @@ export function useRunsAggregate(filters: { mode?: string; scenario?: string; le
     if (filters.mode) qs.set('mode', filters.mode);
     if (filters.scenario) qs.set('scenario', filters.scenario);
     if (filters.leader) qs.set('leader', filters.leader);
+    if (filters.q) qs.set('q', filters.q);
+    if (filters.createdFrom) qs.set('createdFrom', filters.createdFrom);
+    if (filters.createdBefore) qs.set('createdBefore', filters.createdBefore);
     fetch('/api/v1/runs/aggregate?' + qs.toString(), { signal: ctrl.signal })
       .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
       .then((data: RunsAggregate) => { setStats(data); setLoading(false); })

@@ -137,12 +137,22 @@ test('a written place with blank orders opens its deterministic fill and a place
   await openRun(page);
   const leader = { ...mars.presets[0].leaders[0], instructions: '', description: 'Keep the inventory current.' };
   const id = 'prompt-fill-fixture';
+  // A stored scenario names the two leaders a run starts with (the scenario
+  // source schema refuses fewer), so the server holds two and the page is
+  // handed the scenario with the second left out: a place with no leader.
   const stored = await page.request.post(SERVERS.demo + '/scenario/store', { data: { scenario: {
     ...marsScenario, id, labels: { ...marsScenario.labels, name: 'Prompt Fill Fixture' },
-    presets: [{ id: 'one', label: 'One', leaders: [leader] }],
+    presets: [{ id: 'one', label: 'One', leaders: [leader, mars.presets[0].leaders[1]] }],
   } } });
   expect((await stored.json()).switchable).toBe(true);
   expect((await page.request.post(SERVERS.demo + '/scenario/switch', { data: { id } })).ok()).toBe(true);
+  await page.route(url => url.pathname === '/scenario', async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    if (body?.id !== id) return route.fulfill({ response });
+    const [preset, ...others] = body.presets as Array<{ leaders: unknown[] }>;
+    await route.fulfill({ response, json: { ...body, presets: [{ ...preset, leaders: preset.leaders.slice(0, 1) }, ...others] } });
+  });
   await openRun(page, SERVERS.demo, 'Prompt Fill Fixture');
   await expect(opener(page.getByRole('article', { name: 'Leader 2', exact: true }))).toHaveCount(0);
   const answer = await readFrom(page, opener(page), 1);

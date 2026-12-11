@@ -91,17 +91,24 @@ A local server and `platform_api` mode answer every caller that reaches the rout
 | POST   | `/api/v1/library/import` | Import an externally-produced RunArtifact |
 | GET    | `/api/v1/demo/status` | Public-demo capability flags (always reachable) |
 | POST   | `/scenario/store` | Store a scenario in this visitor's memory; with `saveToDisk`, write it to the scenarios folder and the shared catalog instead (admin credential) |
-| POST   | `/compile` | Compile a scenario JSON into the shared catalog under an id that names nothing yet |
+| POST   | `/compile` | Compile a scenario JSON into the shared catalog under an id that names nothing yet; with `"studio": true`, a Studio preparation listed to its maker alone |
+| GET    | `/scenario/source?id=` | The file a scenario was made from, as Studio's creator opens it, and its digest |
+| GET    | `/scenarios/mine` | This visitor's saved drafts and Studio preparations |
+| DELETE | `/scenarios/mine?id=` | Delete this visitor's own draft and Studio preparation of an id |
 | POST   | `/api/quickstart/compile-from-seed` | Start or resume compilation from a brief |
 | POST   | `/api/quickstart/compile-from-seed/status` | Read a job's status and result |
 | POST   | `/api/quickstart/simulate-intervention` | Run a subject under an intervention and return its `RunArtifact` |
-| GET    | `/rate-limit` | The day's run allowance and, on the hosted demo, the compile allowance and host model settings |
+| GET    | `/rate-limit` | The day's run allowance, the hour's chat messages and, on the hosted demo, the compile allowance and host model settings |
+| POST   | `/chat` | Ask one person of a run a question: the caller's live run, the example run or a saved run |
+| GET    | `/chat-example-run.json` | The record of the example run Chat lists and talks with when a visitor has no run on screen |
 | GET    | `/admin-config` | What the dashboard may show: server mode, run caps and bounds, batch concurrency, key presence, the key idle time |
 | GET    | `/leader-prompt` | The exact opening inputs and a sample turn for a written leader in the selected scenario |
 | GET    | `/scenarios` | The scenarios this visitor can run, with their figures, leaders and labels |
 | POST   | `/forget-keys` | Drop the run and chat agents that hold this visitor's keys |
 | POST   | `/api/event` | Hosted demo only: one page view from the consent bar, or one named dashboard or landing page event, forwarded as the public page it names to the site's Plausible count |
 | GET    | `/landing-replay.json` | The digest of the saved pair run the landing page replays on its first screen |
+| GET    | `/api/v1/runs/held?keys=k1,k2` | Which of the launch keys given (up to 50) the server holds for this caller, as a run record or a saved replay: `{ "held": ["k1"] }`. Library asks it of the runs its browser keeps, so a run the server holds is one row and a run kept in the browser only stands in its own group. Gated as the other run-history routes |
+| GET    | `/sessions` | The saved sessions this caller may list (on the hosted demo, their own and the pinned ones). Each row says `recorded`: whether a run record links it by its id (a record that shares only its run key, its link not yet written, does not count). A row no record links, and no admin pinned, carries its `outcome` and `trajectory` read once from its frames, since Library lists it as a row of its own |
 | GET    | `/sessions/examples` | The example runs every visitor may open: each saved session an admin pinned, and the one the landing page replays while the session store holds it. Each answers `{ id, scenarioId, scenarioName, title, createdAt, leaders, turns, costUSD, durationMs, outcome, trajectory }`, read from its saved frames; `outcome` is shaped as in `GET /api/v1/runs?group=run`. Watch and Reports open one as `?replay=<id>` |
 
 ---
@@ -119,6 +126,7 @@ List runs newest-first with optional filters.
 | `scenario` | string | Filter by `scenarioId` |
 | `leader` | string | Filter by `actorConfigHash` |
 | `bundleId` | string | Scope to one Quickstart submission |
+| `runKey` | string | The one run with this run key, or the run one of whose leader records has this `runId` |
 | `q` | string | Full-text match on actor name, archetype and scenario id |
 | `createdFrom` | ISO 8601 instant | Runs made at or after it. With `group=run`, a run counts by its first leader record |
 | `createdBefore` | ISO 8601 instant | Runs made before it, the instant itself left out |
@@ -496,7 +504,12 @@ The body holds exactly `n`, `u` and `p`. `n` names an event in the table. `u` is
 | `tab_change` | A visitor picks a different section in the header's section row or its More menu; links inside a page that open another section are not counted | `to`: `quickstart`, `sim`, `reports`, `studio`, `viz`, `chat`, `library`, `settings`, `about` | No |
 | `mk_tab` | A visitor chooses the other tab of the Run screen's row, Simulation or Digital twin, by press or by key | `to`: `simulation`, `twin` | No |
 | `mk_start` | An enabled Start takes a press, with `qs_start` | `tab`: `simulation`. `key`: `host`, `own`, `server` | No |
-| `lp_demo_open` | The landing page's Run a what-if key, the header's Run key on the landing page, the replay's link to the demo, its Read the whole scenario link or a scenario row's Run this scenario key opens `/sim`, or Run this what-if sends the visitor's own what-if to Quickstart (the text is never in the event); on the digital twin API page, its Run a digital twin key opens the Digital twin tab, counted under `/digital-twin` | `from`: `hero`, `header`, `closing`, `replay`, `replay_scenario`, `scenario`, `size`, `whatif`, `twin_page`. `state`: `run_left`, `no_run_left`, `unknown` | Yes |
+| `library_view` | Library is drawn, by a tab press or by an address that opens on it | `from`: `tab`, `link` | No |
+| `library_run_open` | A run opens in Library's panel | `kind`: `own`, `example`, `browser`. `from`: `table`, `gallery`, `link` | Yes |
+| `library_panel_key` | A key of the open run's panel takes a press | `key`: `watch`, `reports`, `compare`, `export_json`, `export_html`, `export_pdf`, `copy_link` | No |
+| `library_run_check` | The panel's Replay check answers | `result`: `same`, `differs`, `failed`, `refused` (the run's file lacks what a replay needs) | Yes |
+| `library_run_delete` | A run is deleted from its panel | `kept`: `server`, `browser` | Yes |
+| `lp_demo_open` | The landing page's Run a what-if key, the header's Run key on the landing page, the replay's link to the demo, its Read the whole scenario link or a scenario row's Run this scenario key opens `/sim`, or Run this what-if sends the visitor's own what-if to Quickstart (the text is never in the event); on the digital twin API page, its Run a digital twin key or its closing line's link opens the Digital twin tab, counted under `/digital-twin` | `from`: `hero`, `header`, `closing`, `replay`, `replay_scenario`, `scenario`, `size`, `whatif`, `twin_page`, `twin_page_closing`. `state`: `run_left`, `no_run_left`, `unknown` | Yes |
 | `lp_copy` | A press of a copy key on the landing page, or on the digital twin API page, counted under `/digital-twin` | `what`: `install`, `example`, `fork`. `result`: `copied`, `refused` | Yes |
 | `lp_replay` | The landing page's saved-run replay starts by itself, is played, paused or stepped, reaches the verdict, or is played again | `action`: `auto_start`, `play`, `pause`, `step`, `end`, `again`. `motion`: `full`, `reduced` | Yes |
 | `lp_look` | The landing page's look switch | `to`: `light`, `dark` | No |
@@ -504,12 +517,23 @@ The body holds exactly `n`, `u` and `p`. `n` names an event in the table. `u` is
 | `lp_social_open` | One of Frame.dev's social keys in the landing page's foot takes a press | `network`: `x`, `linkedin`, `github`, `discord` | Yes |
 | `page_404` | A missing page is displayed while counting is enabled | `kind`: `page`, `docs` | No |
 | `github_open` | The header's GitHub key takes a press in the dashboard | `from`: `header` | No |
+| `studio_arrive` | Studio's Author tab comes into view, by any way in | `from`: `tab`, `address`, `history`, `edit` | No |
+| `studio_file_open` | A file is dropped or chosen on Studio's Author tab | `kind`: `scenario`, `run`, `bundle`, `refused` | No |
+| `studio_create` | A scenario opens in Studio's scenario creator | `from`: `blank`, `template`, `builtin`, `file`, `yours`, `watch`, `reports`, `run`, `settings` | No |
+| `studio_view` | A visitor chooses another view of the scenario creator | `to`: `form`, `both`, `json`, `preview` | No |
+| `studio_save` | Save takes a press in the scenario creator | `result`: `saved`, `refused_size`, `refused_limit`, `offline`, `failed` | No |
+| `studio_run` | Run takes a press in the scenario creator | `result`: `opened`, `prepared`, `refused_limit`, `failed`. `key`: `host`, `own`, `server` | No |
+| `studio_run_started` | The Run tab accepts a run of the scenario Studio handed to it | `key`: `host`, `own`, `server` | No |
 
 The prompt event records one open. `left` is the first written card and `right` the second, including on the narrow switch. Closing, retrying and moving between parts send no additional event.
 
 `size` gives the number of leaders as a range: 2, 3 to 8, 9 to 24, 25 to 100, or 101 to 300.
 
 `mk_tab` records one choice of the other tab on the Run screen. A press of the tab already chosen, a tab the address opens, a tab the page restores and a press while a run starts send none. `mk_start` goes out with each `qs_start`, once a press: `tab` is the Run tab Start was pressed on, and `key` is who pays for the run, the host's keys (`host`), the visitor's own key (`own`) or the keys of the server the dashboard runs on (`server`).
+
+`studio_run` with `prepared` means the scenario was prepared on this press and the Run tab opened, and `opened` that an earlier preparation was still the version in hand. `studio_run_started` goes out once when Run accepts a run of the scenario the creator handed over, matched by an id this browser tab keeps and never sends; a run of another scenario sends none.
+
+`studio_arrive` goes out once each time Studio's Author tab comes into view: `tab` for a press in the header's section row, `address` for a page loaded or reloaded on an address that names the tab, `history` for the browser's back or forward key onto one, and `edit` for a link that opens a scenario in the creator. A change inside the tab sends none. `studio_file_open` names the kind of file by what it holds, and `studio_create` the way a scenario reached the creator; neither carries a file's name, a title, an id or a typed word.
 
 `qs_view` and `qs_no_run_left_view` count the Simulation tab's first screen when it shows. A page opened on Digital twin sends them once Simulation is chosen, and a return to Simulation along the row sends no second one, nor does the first screen a failed compile brings back; leaving Run for another section and coming back counts a new view, `from_tab`.
 
@@ -555,9 +579,108 @@ The count uses only the assigned public path. The rest of the path, queries, fra
 
 The landing page's first screen replays one saved pair run of Mars Genesis from this file. The dashboard's build writes it from the pinned run in `src/dashboard/src/landing/pinned-run.json` (`buildLandingReplay` in `src/dashboard/src/landing/replayDigest.ts`) into `src/dashboard/dist/landing-replay.json`, and a pinned run that is not a pair of 6 to 8 turns fails the build. It holds the run's session id, scenario, seed and turns; both leaders with their HEXACO profiles; every measure the run tracks (`measures`: each key of its turns' `turn_done.metrics`, in the scenario's order, with its `label`, its `unit` where the label does not say it, its `format` (`number`, `percent`, `currency` or `duration`; a percent is held as a fraction) and which way is `better`, read from the run's scenario file in `scenarios/`); the people both colonies start with and the value of each measure they start with (`start.metrics`, in the order of `measures`: what the run recorded it started with, else the starting colony its opening `active_scenario` event records (the kernel's starts after the launch's own resources), else the roster as the population and the scenario file's declared starts, and a measure with none of these fails the build); for each turn, each timeline's event as the scenario or the event director wrote it, the leader's decision and its outcome class, the tools the departments forged with the judge's verdict and confidence, the population, morale, the value of each measure as the turn ended (`metrics`, in the order of `measures`, `null` where the turn holds none) and each person's state; the run's spend at the end of each turn; the verdict with the turn where the two timelines split; and what the run started from (`input`): the brief it was compiled from (`kind: "brief"`) when its `active_scenario` frame carries one, else the `labels.summary` of its scenario file in `scenarios/` (`kind: "premise"`), and a pinned run with neither fails the build. The pinned run is the team's own, so a brief in it is never a visitor's. The replay's head shows that text under the run's name, the brief in quotation marks, cut at a word to two lines at 1,440 px and three at 390 px, with a Read the whole scenario link to the same place as the replay's own link. Each frame of the replay pairs what happened with a table of every measure in `measures`: turn 0 the values both colonies start with, each turn both colonies' values, the gap and both colonies' trend so far, and the verdict the measures where the colonies end furthest apart. The page asks no model and no saved-run store for anything. A build that holds no digest answers `404`, and the page says no saved run ships with that copy. When this server holds the saved session, the replay's link says "Open this run in the demo" and opens `/sim?replay=<session id>&tab=sim` on Watch at the frame the replay shows (`watchTurn=<turn>`, or `watchTurn=end` at the verdict), and the verdict links to the whole run from turn 1; otherwise it says "Open the demo" and opens `/sim`.
 
+## `POST /chat`
+
+Asks one person of a run a question and answers in that person's voice. The body names the person by id and, optionally, the run:
+
+```json
+{
+  "run": "example",
+  "agentId": "col-erik-lindqvist",
+  "leader": "Aria Chen",
+  "message": "What happened to you at turn 2?",
+  "conversation": "3f0c1a52-9d1e-4a57-b1a6-0c1f3e0b7a11",
+  "history": [{ "role": "user", "content": "What happened to you at turn 2?" }]
+}
+```
+
+- `run` names a run that answers for every visitor: `"example"`, the example run from the record the dashboard's build ships (see `GET /chat-example-run.json`), or the id of a saved run (`GET /sessions`). Without `run` the request reads the caller's own live run, else, while they have none, the anonymous run they watch; `runKey` may then name only that run (403 `not_your_run` otherwise). The dashboard sends the key of the run it shows, so a page that shows one run is never answered from another the server holds for the same visitor, and it sends nothing for a run it loaded from a file or from the browser's history, which the server holds under no name. A request that sends both `run` and `runKey` answers 400.
+- `agentId` is the person's id as the run's `systems_snapshot` and `agent_reactions` events carry it. A person is their id: a name, or a part of one, names nobody. In a named run, an id the run does not hold, or does not hold in the colony of the `leader` named, answers **404** `{ "code": "person_not_in_run" }` and spends none of the hour's messages. Everyone in the colony's latest snapshot can be asked: a person with no reaction of their own is named and given their role, department and age from their line in that snapshot.
+- `leader` is the leader under whom the person lived. A pair run holds one colony of the same people under each leader, and the person answers from that colony's record alone. Without it the route takes the first leader under whom the person reacted, else the first whose latest snapshot lists them. A name that is no leader of the run answers 400.
+- `conversation` is an id the caller makes for one conversation with one person (1 to 64 letters, digits, hyphens or underscores). On a named run each conversation is one visitor's own: the server keys the person's agent by the visitor (the `paracosm_visitor` cookie) and by this id, so two visitors who ask the same person never share a conversation, and a new id starts a conversation that reaches nothing of the old one. A caller that sends no cookie cannot be told from any other such caller, so each of its requests gets an agent of its own, whatever `conversation` it sends: that agent is told the request's `history` and closed once it has answered.
+- `history` is the conversation so far, oldest first, each entry `{ "role": "user" | "assistant", "content" }`: at most 32 entries and 32,768 bytes, and `message` at most 4,096 bytes (413 past either). The server holds a conversation in memory while its agent is in the pool (50 agents by default, the least recently used going first, and none across a restart). When a request reaches an agent the server has just built, the agent is told the conversation in `history` before the new message, so a conversation outlives the agent that held it.
+
+The person remembers the turns they lived: someone who joined or was born after the first turn is told so. A run takes a turn's deaths as the turn begins, before its event, so someone the run lists as dead from turn 5 lived turns 1 to 4: they hold no record of turn 5 or of turn 6 and are told they did not live them.
+
+The answer:
+
+```json
+{
+  "reply": "I was on the water loop when the readings came back.",
+  "aiAuthorship": { "model": "gpt-4o-mini", "fields": ["reply"] },
+  "colonist": "Erik Lindqvist",
+  "agentId": "col-erik-lindqvist",
+  "leader": "Aria Chen",
+  "run": "example",
+  "memorySeeded": 36,
+  "firstMessage": true,
+  "sources": [
+    { "id": "t2-crisis-1", "turn": 2, "year": 2043, "kind": "crisis", "title": "Perchlorate in the Water Loop: Quiet Poison, Slow Fallout", "words": "Trace perchlorate is found in the water loop.", "named": true },
+    { "id": "t2-decision-1", "turn": 2, "year": 2043, "kind": "decision", "title": "Perchlorate in the Water Loop: Quiet Poison, Slow Fallout", "words": "Run the full cycle and re-calibrate on the fly.", "named": false }
+  ],
+  "seconds": 2.1,
+  "limit": 30,
+  "remaining": 29,
+  "resetAt": 1795482000000,
+  "usage": { "totalTokens": 1204, "costUSD": 0.0003, "promptTokens": 1100, "completionTokens": 104, "cacheReadTokens": 0, "cacheCreationTokens": 0 }
+}
+```
+
+`sources` says what the answer drew on. For each question the route picks, by rule, the records of the person that bear on it (at most 5: the records of a turn or a year the question names, the records that share its words, and of those a turn's event first, then the leader's decision and the person's own words, then the departments' reports; with nothing that bears on it, the person's own words and their latest turn). It gives them to the model with the question, each under its id (the turn, the kind and the record's place among that turn's records of that kind, as in `t2-crisis-1`), and asks the model to name, on a last line, the ones its answer rests on. The route reads that line and takes it off `reply`; words the model writes after the line stay in `reply`, and a reply that holds nothing but the line is answered as a failure: **500** where the request was answered whole, a last `failed` event where it was streamed (the stream's head, **200**, went out before the model wrote). `sources` lists every record the model was given, each with `named` true where the model named it; an id the model was not given is dropped, so the list never holds a record the server did not hand over. `kind` is `reaction` for the person's own words at a turn and `crisis`, `department`, `decision` or `outcome` for the colony's record of it. `seconds` is how long the answer took.
+
+A request that carries `"stream": true` is answered as it is written, as server-sent events on the same response (`Content-Type: text/event-stream`):
+
+```
+event: words
+data: {"text":"I was on the water loop "}
+
+event: words
+data: {"text":"when the readings came back."}
+
+event: answer
+data: {"reply":"I was on the water loop when the readings came back.","sources":[...],"seconds":2.1,"usage":{...}}
+```
+
+Each `words` event carries the next piece of the answer. The last event is `answer`, whose data is the whole answer as shown above (the finished `reply`, `sources`, `seconds`, `usage`, the hour's figures), or `failed` with `{ "error": "The answer could not be finished.", "code": "failed" }` where the model failed, or wrote nothing but the records line, after the stream opened; the error's own text is logged on the server and never sent. The line the model ends its reply on to name its records is held back from the `words` from its first letter; it is the route's to read. A request that is refused before the model is asked (every row of the table below) is answered in JSON with its status, streamed or not. Closing the connection ends the model's stream: the Chat tab's Stop does that and keeps the words that arrived. An agent that cannot stream answers whole, and its words go out as one `words` event.
+
+```bash
+curl -sN localhost:3456/chat -H 'Content-Type: application/json' -d '{
+  "run": "example", "agentId": "col-erik-lindqvist", "leader": "Aria Chen",
+  "conversation": "my-first-conversation", "message": "What happened to you at turn 2?", "stream": true
+}'
+```
+
+`limit`, `remaining` and `resetAt` are the hour's chat messages of the caller's internet address after this one, the figures `GET /rate-limit` reads as `chat`; they are absent where the chat ran on the caller's own provider key or the server sets no limit. `run` is present when the request named one.
+
+A request that is not answered says why in `code`, beside `error`:
+
+| Status | `code` | When |
+|--------|--------|------|
+| 400 | `bad_request` | `agentId` or `message` is missing |
+| 400 | `bad_run` | `run` is neither `"example"` nor an id of letters, digits and hyphens, or the request sends `run` and `runKey` together |
+| 400 | `bad_conversation` | `conversation` is not 1 to 64 letters, digits, hyphens or underscores |
+| 400 | `bad_leader` | `leader` is no leader of the run |
+| 400 | `no_run` | The request named no run and the server holds no live run of the caller's |
+| 403 | `not_your_run` | `runKey` is not the key of the run the request would read |
+| 413 | `too_long` | `message` is over 4,096 bytes, or `history` is over 32 entries or 32,768 bytes |
+| 404 | `no_example_run` | `run` is `"example"` and this copy's build ships no record |
+| 404 | `run_gone` | `run` names a saved run the session store does not hold, also one it held when an earlier question was answered |
+| 404 | `person_not_in_run` | The named run holds no person with that id, under any leader or under the `leader` named |
+| 409 | `run_cleared` | The caller's live run was cleared while the request was in flight |
+| 409 | `keys_forgotten` | The caller's keys were forgotten (`POST /forget-keys`) while the agent their key was building was not yet ready; the agent is closed and sent nothing |
+| 429 | `limit_visitor` | The hour's messages of the caller's address are spent (30 by default, `CHAT_RATE_LIMIT`); `limit`, `remaining` and `resetAt` say when sending opens again |
+| 429 | `limit_demo` | The hour's messages across every address are spent (500 by default, `CHAT_RATE_LIMIT_GLOBAL`) |
+| 429 | `busy` | The server is answering as many chats at once as it allows (4 by default, `CHAT_CONCURRENCY`) |
+
+A session store that cannot be read answers **500** with no `code`: the request can be sent again, and it spends no message. A request that brings the caller's own provider key (`apiKey` or `anthropicKey`) is not counted against the hour's messages; `POST /forget-keys` closes the agents such a key built for the visitor, on a named run as on their own. The hosted demo's rules on keys, on pages of another site and on which provider answers are under [Base URL and gating](#base-url-and-gating).
+
+## `GET /chat-example-run.json`
+
+The record of the example run, the saved Mars Genesis pair run the landing page plays, cut to what Chat reads: for each leader, every `systems_snapshot` with each person's id, name, department, role, rank, age, partner and children; every `agent_reactions` with each person's own words and trait scores; each turn's event (`turn_start`), each department's summary (`specialist_done`), the leader's decision (`decision_made`) and how the turn ended (`outcome`). The dashboard's build writes it from `src/dashboard/src/landing/chat-example-run.json` (cut from a saved run's replay by `scripts/cut-chat-example-run.mjs`) into `src/dashboard/dist/chat-example-run.json`. The Chat tab fetches it only when it opens with no run on screen, and `POST /chat` with `run: "example"` answers from the same file, so the example run needs no session store. A copy whose build holds none answers `404`, and Chat says the example run could not be loaded.
+
 ## `GET /rate-limit`
 
-The Run tab reads this for the notice beside Start. It reports the day's run allowance for the caller's internet address: `allowed`, `remaining`, `limit` and `resetAt` (Unix time in milliseconds), with `resetAtISO` for the same instant. On the hosted demo it also names what a run on the host's keys uses: `turns`, the most turns such a run takes, `provider`, and `models`. The address below is a documentation address and the reset time is an example.
+The Run tab reads this for the notice beside Start, and the Chat tab for the line under its message field. It reports the day's run allowance for the caller's internet address: `allowed`, `remaining`, `limit` and `resetAt` (Unix time in milliseconds), with `resetAtISO` for the same instant. `chat` holds the hour's chat messages of the same address (`limit`, `remaining` and `resetAt`), read without spending one; while they are spent it also holds `scope`, `address` when the caller's own hour is spent and `demo` when the hour's total across every address is. On the hosted demo it also names what a run on the host's keys uses: `turns`, the most turns such a run takes, `provider`, and `models`. The address below is a documentation address and the reset time is an example.
 
 ```json
 {
@@ -567,6 +690,7 @@ The Run tab reads this for the notice beside Start. It reports the day's run all
   "limit": 1,
   "resetAt": 1795478400000,
   "resetAtISO": "2026-11-24T00:00:00.000Z",
+  "chat": { "limit": 30, "remaining": 30, "resetAt": 1795395600000 },
   "turns": 6,
   "provider": "openai",
   "models": {
@@ -581,7 +705,7 @@ The Run tab reads this for the notice beside Start. It reports the day's run all
 
 `models` gives the model each simulation role runs on: `commander`, `departments`, `judge`, `director` and `agentReactions`. Several roles can share a model. The notice beside Start names the provider and each model once. A run on the visitor's own provider key runs on that key's provider and does not use the allowance.
 
-A local or platform server with a limiter answers with the allowance alone.
+A local or platform server with a limiter answers with the two allowances alone.
 
 ```json
 {
@@ -590,7 +714,8 @@ A local or platform server with a limiter answers with the allowance alone.
   "remaining": 0,
   "limit": 1,
   "resetAt": 1795478400000,
-  "resetAtISO": "2026-11-24T00:00:00.000Z"
+  "resetAtISO": "2026-11-24T00:00:00.000Z",
+  "chat": { "limit": 30, "remaining": 30, "resetAt": 1795395600000 }
 }
 ```
 
@@ -668,7 +793,7 @@ All responses carry `Content-Type: application/json`, `Cache-Control: no-store` 
 
 ## `GET /sim/scenario/:id`
 
-The home page's Run this scenario keys. The address makes the scenario `:id` the visitor's pick, as `POST /scenario/switch` does, and answers **302** to `/sim?tab=quickstart` with the rest of the query kept, so the Run tab opens on that scenario. An id no scenario has, or a stored scenario that is not runnable yet (a source JSON that still needs Compile), is dropped: the answer is the same redirect with no pick, and the visitor's existing pick stays as it was. A stored scenario still loading after a restart answers **503** with `Retry-After: 5` and a page that asks again by itself after 5 seconds, so the address is kept and no other scenario opens. A scenario whose id percent-encodes to more than 1024 bytes cannot be held as a pick: the address answers **400** with a page that says so and asks for the scenario to be stored again under a shorter id, since `POST /scenario/switch` refuses that id too. The Digital Twin's row links to `/sim?tab=quickstart&make=twin&twin=t2d-glp1-protocol`, the Run tab's Digital twin side, since its world is not a scenario a visitor picks: `twin=t2d-glp1-protocol` opens the side with that scenario's example chosen and its subject and intervention filled, and leaves the address once applied.
+The home page's Run this scenario keys. The address makes the scenario `:id` the visitor's pick, as `POST /scenario/switch` does, and answers **302** to `/sim?tab=quickstart` with the rest of the query kept and `pick=<id>` added beside its `Set-Cookie`, so the Run tab opens on that scenario and the page knows the scenario the link named in a browser that keeps no cookie. An id no scenario has, or a stored scenario that is not runnable yet (a source JSON that still needs Compile), is dropped: the answer is the same redirect with no pick, and the visitor's existing pick stays as it was. A stored scenario still loading after a restart answers **503** with `Retry-After: 5` and a page that asks again by itself after 5 seconds, so the address is kept and no other scenario opens. A scenario whose id percent-encodes to more than 1024 bytes cannot be held as a pick: the address answers **400** with a page that says so and asks for the scenario to be stored again under a shorter id, since `POST /scenario/switch` refuses that id too. The Digital Twin's row links to `/sim?tab=quickstart&make=twin&twin=t2d-glp1-protocol`, the Run tab's Digital twin side, since its world is not a scenario a visitor picks: `twin=t2d-glp1-protocol` opens the side with that scenario's example chosen and its subject and intervention filled, and leaves the address once applied.
 
 ## `GET /scenarios`
 
@@ -700,6 +825,55 @@ Lists the scenarios this visitor can run, and `active`, the visitor's pick. A ho
 - A compiled row carries `compiledAt`. On the hosted demo its brief (`seedText`) goes only to the visitor who compiled it. `runCount` counts the scenario's recorded runs where the server keeps run history.
 - The list joins the shared catalog and the runnable scenarios this visitor stored with [`POST /scenario/store`](#post-scenariostore). Another visitor's stored scenarios and pick never appear in it. The answer carries `Cache-Control: no-store` and `Vary: Cookie`.
 
+## `GET /scenario/source`
+
+Studio's creator reads a scenario's file here, to open it as the visitor's copy, or as itself when it is the visitor's own. `?id=` names the scenario. The answer is `{ "id", "kind", "digest", "source" }`: `source` is the file, `digest` its `scenarioSourceDigest` (`sha256:` and 64 hexadecimal characters, of the file's JSON with no spaces and its keys in the file's order), and `kind` where the file came from, the first that holds the id:
+
+- `draft`: this visitor's own saved draft (`POST /scenario/store`);
+- `studio`: a Studio preparation's file as sent, or `compiled`: the file another `POST /compile` was sent;
+- `builtin` or `disk`: a built-in's or a scenarios-folder scenario's own file, as the server last read or saved it (Mars Genesis and Lunar Outpost from the engine's own copies, so any server answers them);
+- the catalog's `source` with the package less its hooks, for a scenario written on Run's Write your own or restored at boot;
+- `file`: a scenario file in the scenarios folder that no catalog holds (T2D + GLP-1 Care).
+
+With `shipped=1` the route skips this visitor's own draft and answers the scenario every visitor sees; Studio's rows of the built-ins read it so. The answer carries `Cache-Control: no-store` and `Vary: Cookie`.
+
+**Status codes**
+
+- `200`: the answer above
+- `400 id required`: no `id`
+- `403 private`: a compiled scenario its maker keeps to themselves
+- `404`: no scenario has the id
+- `503`: a scenario still loading after a restart, with `Retry-After: 5`
+
+## `GET /scenarios/mine`
+
+Lists this visitor's own scenarios: the drafts they saved and their Studio preparations, each id once, the newest edit first. A request with no visitor cookie owns none.
+
+```json
+{
+  "visitor": true,
+  "limit": 10,
+  "drafts": 1,
+  "scenarios": [
+    { "id": "harbour-evacuation", "name": "Harbour Evacuation", "draft": true, "prepared": true, "savedAt": "2026-12-10T17:20:00.000Z", "preparedAt": "2026-12-10T17:21:00.000Z" }
+  ]
+}
+```
+
+`visitor` is `false` for a request with no visitor cookie. `limit` is the drafts a visitor keeps at most (`MEMORY_SCENARIOS_PER_VISITOR`) and `drafts` how many they keep. The answer carries `Cache-Control: no-store` and `Vary: Cookie`.
+
+## `DELETE /scenarios/mine`
+
+`?id=` names the scenario. Deletes this visitor's own saved draft and own Studio preparation of that id, and nothing another visitor keeps. A deleted preparation leaves the catalog as one that leaves to make room does: a request that names it answers as for an unknown id, and for 31 days, or until the server restarts, its id is no other visitor's to compile or prepare; its maker may prepare it again. The answer is `{ "deleted": "<id>", "draft": true, "prepared": false }`, saying which of the two it deleted.
+
+**Status codes**
+
+- `200`: deleted
+- `400 id required`: no `id`
+- `403 no_visitor`: a request with no visitor cookie
+- `404 not_found`: this visitor holds neither a draft nor a preparation of the id
+- `409 in_use`: the preparation is compiling, or a run in flight plays it; a finished run keeps its own copy of the scenario and does not hold the delete
+
 ## `POST /forget-keys`
 
 Settings uses this endpoint when the visitor selects **Forget my keys**. It needs no request body. The server drops the run held for this visitor's dashboard cookie, stops it if it is running, and closes its pooled chat agents. On a local server, a visitor with no run of their own chats on the shared run they watch: its chat agents are closed and the run stays. A Digital Twin run's engine takes no stop signal, so a twin run in flight runs to its end, as it does after Clear. The response reports `runConfigsDropped` and `chatAgentsDropped`. Saved replays and run history remain available.
@@ -708,9 +882,9 @@ Model and search keys entered in Settings are kept for the current browser tab, 
 
 ## `POST /scenario/store`
 
-The dashboard's scenario editor route. Any visitor can store a scenario JSON in memory. The stored scenario is the visitor's own: the visitor is the `paracosm_visitor` cookie the dashboard gives a browser, and every caller that sends no such cookie is one visitor, the anonymous one. A `paracosm_visitor` cookie whose value is not a UUID counts as no cookie, so that caller is the anonymous visitor too. When the JSON is a runnable scenario package, that visitor's `GET /scenarios` lists it with `source: "memory"`, and their `GET /scenarios/:id`, `POST /scenario/switch`, `GET /scenario?id=`, `POST /setup` and the Quickstart routes take its id. No other visitor lists, reads or runs it, and `GET /admin-config` lists each visitor's own stored ids under `memoryScenarios`.
+The dashboard's scenario editor route. Any visitor can store a scenario JSON in memory. The stored scenario is the visitor's own: the visitor is the `paracosm_visitor` cookie the dashboard gives a browser, and a caller that sends no such cookie, or one whose value is not a UUID, is answered `403` with `{ "error": "no_visitor" }` and nothing is kept for it, since every such caller would share one store. When the JSON is a runnable scenario package, that visitor's `GET /scenarios` lists it with `source: "memory"`, and their `GET /scenarios/:id`, `POST /scenario/switch`, `GET /scenario?id=`, `POST /setup` and the Quickstart routes take its id. No other visitor lists, reads or runs it, and `GET /admin-config` lists each visitor's own stored ids under `memoryScenarios`.
 
-A memory store never takes an id the shared catalog holds (a built-in such as `mars-genesis`, a scenario from the scenarios folder, or a compiled one), nor the id of a saved compiled draft the server is still re-compiling after a restart: the server answers `409` and the visitor gives their copy an id of its own.
+A memory store never takes an id the shared catalog holds (a built-in such as `mars-genesis`, a scenario from the scenarios folder, or a compiled one), nor the id of a saved compiled draft the server is still re-compiling after a restart, nor an id another visitor is preparing in Studio: the server answers `409` and the visitor gives their copy an id of its own. A visitor's own Studio preparation is the exception: they save a draft beside it under its id, and `GET /scenario/source` answers them that draft.
 
 The memory store holds a scenario of at most 256 KiB of JSON (`MEMORY_SCENARIO_MAX_BYTES`), at most 10 scenarios a visitor (`MEMORY_SCENARIOS_PER_VISITOR`), at most 20 for one address, every visitor id that address sends together (`MEMORY_SCENARIOS_PER_ADDRESS`; the address is the one the rate limiter keys on), and at most 100 in all (`MEMORY_SCENARIOS_CAP`). A visitor at any of those counts can still store over an id of their own. A stored scenario leaves the store:
 
@@ -721,7 +895,7 @@ The memory store holds a scenario of at most 256 KiB of JSON (`MEMORY_SCENARIO_M
 
 With `saveToDisk: true` the server writes the scenario to `<scenarios folder>/<id>.json`, where the boot loader reads it after a restart, and, when it is runnable, puts it in the catalog every visitor reads; it does not also hold it in memory. The disk write takes the admin credential the `/admin/*` routes take: the server started with `ADMIN_WRITE=true` and `ADMIN_TOKEN` set, and the request's `X-Admin-Token` header equal to `ADMIN_TOKEN` (compared in constant time). Its id must be 1 to 128 letters, digits, hyphens or underscores, starting with a letter or digit, and must name one file directly in the scenarios folder. A refused request stores nothing, in memory or on disk.
 
-The dashboard sends the header from the token an operator enters in Settings, in the Admin Token field. The field shows only when `GET /admin-config` answers `adminWrite: true`. It is a password field with Save and Clear; the token is kept in that browser's localStorage under `paracosm:adminToken` (in memory until the page reloads, where the browser cannot store it) and is sent as `X-Admin-Token` on four calls only: this disk write (Save to Disk in the scenario editor), `POST /admin/data/wipe` (Delete server data, under Stored data in Settings and in the run actions menu while a run is open), and `POST /scenarios/:id/rename` and `DELETE /admin/scenarios/:id` (Rename and Delete in a scenario's details). A `401` from any of the four clears the token it was sent with, and its message ends by saying where to enter the token. A token saved while the call was out is not the refused one: it is kept, and the message says the server refused the token the call was sent with and that the newer one is saved. A request header carries characters up to U+00FF only, so Save refuses a token holding any other character, or a control character, and says which characters a token may hold: U+0020 to U+007E and U+00A0 to U+00FF. A call that finds such a token stored clears it with the same words and sends nothing. Clear local data, under Stored data in Settings and in the run actions menu while a run is open, clears that browser's cached data, with a token saved or not, and sends `POST /clear`, which lets go of that browser's own run on the server and stops it when it is running, so a reload does not replay the events just cleared; run history, saved sessions and output files are kept. Its question says so. Clear this list, under Kept in this browser in Library, sends the same `POST /clear` as well as emptying that browser's saved-runs ring, and its question says so too. Delete server data, beside Clear local data in both places, shows only where `adminWrite` is true and a token is saved; it sends `POST /admin/data/wipe` with `wipeRuns`, `wipeSessions` and `wipeOutput`, after a question that says it deletes the server's stored runs, saved sessions and run output files for every visitor, and that every page showing a finished run the server holds, the asking page included, empties its view of it: the wipe drops those runs and tells their pages with `run_cleared`. A finished Digital Twin's result is a view of its run and empties with it. A run in progress keeps running. When the dashboard's `GET /admin-config` request fails, it asks again after 2 seconds, then at twice the gap up to 15 seconds, and at once when the run actions menu opens or Settings shows Stored data. When the wipe's answer does not arrive or cannot be read, the dashboard says the outcome could not be confirmed. When the server answers the wipe with an error of its own (a `5xx` other than the `503` of a server with no `ADMIN_TOKEN`), the dashboard shows the error and says the server may have deleted some of its data before it: the wipe deletes store by store and restores nothing.
+The dashboard sends the header from the token an operator enters in Settings, in the Admin Token field. The field shows only when `GET /admin-config` answers `adminWrite: true`. It is a password field with Save and Clear; the token is kept in that browser's localStorage under `paracosm:adminToken` (in memory until the page reloads, where the browser cannot store it) and is sent as `X-Admin-Token` on four calls only: this disk write (Save to Disk in the scenario editor), `POST /admin/data/wipe` (Delete server data, under Stored data in Settings and in the run actions menu while a run is open), and `POST /scenarios/:id/rename` and `DELETE /admin/scenarios/:id` (Rename and Delete in a scenario's details). A `401` from any of the four clears the token it was sent with, and its message ends by saying where to enter the token. A token saved while the call was out is not the refused one: it is kept, and the message says the server refused the token the call was sent with and that the newer one is saved. A request header carries characters up to U+00FF only, so Save refuses a token holding any other character, or a control character, and says which characters a token may hold: U+0020 to U+007E and U+00A0 to U+00FF. A call that finds such a token stored clears it with the same words and sends nothing. Clear local data, under Stored data in Settings and in the run actions menu while a run is open, clears that browser's cached data, with a token saved or not, and sends `POST /clear`, which lets go of that browser's own run on the server and stops it when it is running, so a reload does not replay the events just cleared; run history, saved sessions and output files are kept. Its question says so. Delete server data, beside Clear local data in both places, shows only where `adminWrite` is true and a token is saved; it sends `POST /admin/data/wipe` with `wipeRuns`, `wipeSessions` and `wipeOutput`, after a question that says it deletes the server's stored runs, saved sessions and run output files for every visitor, and that every page showing a finished run the server holds, the asking page included, empties its view of it: the wipe drops those runs and tells their pages with `run_cleared`. A finished Digital Twin's result is a view of its run and empties with it. A run in progress keeps running. When the dashboard's `GET /admin-config` request fails, it asks again after 2 seconds, then at twice the gap up to 15 seconds, and at once when the run actions menu opens or Settings shows Stored data. When the wipe's answer does not arrive or cannot be read, the dashboard says the outcome could not be confirmed. When the server answers the wipe with an error of its own (a `5xx` other than the `503` of a server with no `ADMIN_TOKEN`), the dashboard shows the error and says the server may have deleted some of its data before it: the wipe deletes store by store and restores nothing.
 
 **Request body**
 
@@ -742,7 +916,8 @@ The dashboard sends the header from the token an operator enters in Settings, in
 - `200` — stored (and written, when `savedToDisk` is `true`)
 - `400 scenario with id required` — no `scenario` or no `scenario.id`
 - `400 The scenario id must be a string.` — a memory store whose id is not a string
-- `409` — a memory store under an id the shared catalog holds, or the id of a saved compiled draft still re-compiling after a restart
+- `403 no_visitor` — a memory store from a request with no visitor cookie; nothing is kept
+- `409` — a memory store under an id the shared catalog holds (other than the caller's own Studio preparation), the id of a saved compiled draft still re-compiling after a restart, or an id another visitor is preparing in Studio
 - `400 Invalid scenario id for a disk write` — `saveToDisk` with an id outside the pattern above (a path separator, a dot, a percent sign, a null byte, over 128 characters, or not a string)
 - `401 Invalid or missing X-Admin-Token header` — `saveToDisk` without the header or with a wrong token
 - `403 ADMIN_WRITE not enabled on this server` — `saveToDisk` on a server started without `ADMIN_WRITE=true`
@@ -760,11 +935,17 @@ The shared catalog holds at most 50 compiled scenarios (`COMPILED_SCENARIOS_CAP`
 
 The scenario editor's compile route. It compiles the scenario JSON in `scenario` and puts the result in the shared catalog under the JSON's `id`, with `source: "compiled"`, where every visitor's `GET /scenarios` lists it. It becomes nobody's pick: the editor that compiled it posts `/scenario/switch` with the id. The catalog holds at most 50 compiled scenarios; past that one leaves, as the boot paragraph under [`POST /scenario/store`](#post-scenariostore) says.
 
+With `"studio": true` the compile is a Studio preparation, as Studio's Run sends it. It needs a visitor cookie (`403 no_visitor` without one). `GET /scenarios` lists it to its maker alone, and any visitor who names its id opens it (`GET /scenario?id=`, `POST /scenario/switch`, `GET /sim/scenario/:id`). Its maker prepares it again under the same id, the earlier preparation answering until the new one is done; a second preparation of the id while one compiles answers `409`. A preparation is held in memory and never written to disk, so a restart drops it. The file as sent and its digest are kept for [`GET /scenario/source`](#get-scenariosource), and a run of it records that digest as `metadata.scenario.sourceDigest`.
+
+A file that names its knowledge by `knowledgeRef` (`mars-knowledge.json` or `lunar-knowledge.json`) is compiled with that bundle in its place, Studio preparation or not.
+
 A compile never replaces a scenario. The server answers `409` when the id is taken, which is any of:
 
-- the shared catalog holds it: a built-in, a scenario from the scenarios folder, or a compiled scenario, whoever compiled it, the caller included;
+- the shared catalog holds it: a built-in, a scenario from the scenarios folder, or a compiled scenario, whoever compiled it, the caller included, except a Studio preparation its own maker prepares again;
 - it is the id of a saved compiled draft the server is still re-compiling after a restart;
-- it is the id of a compiled scenario that left the catalog to make room, for 31 days after it left or until the server restarts;
+- it is the id of a scenario file this package ships that the server read, in a catalog or not (`t2d-glp1-protocol`, whose Studio row opens that file for every visitor);
+- another visitor is preparing it in Studio;
+- it is the id of a compiled scenario that left the catalog to make room, or of a Studio preparation another visitor deleted, for 31 days after it left or until the server restarts (a visitor who deleted their own preparation prepares its id again);
 - another visitor holds it in memory (`POST /scenario/store`).
 
 The refusal comes before the stream starts, before the compiler runs and before the request counts toward the day's compiles. To change a compiled scenario, compile it under a new id. An id that only the caller stored in memory is free: the compiled scenario lands in the catalog and the stored copy leaves the memory store.
@@ -779,7 +960,7 @@ The Quickstart compile (`POST /api/quickstart/compile-from-seed`) picks the scen
 { "scenario": { "id": "deep-ocean-station", "...": "..." }, "seedText": "optional grounding text", "webSearch": true }
 ```
 
-Optional fields: `provider`, `model`, `seedText`, `seedUrl`, `webSearch` (default `true`), `maxSearches`, `apiKey`, `anthropicKey`.
+Optional fields: `provider`, `model`, `seedText`, `seedUrl`, `webSearch` (default `true`), `maxSearches`, `apiKey`, `anthropicKey`, `studio` (a Studio preparation, as above).
 
 **200 response**
 
@@ -790,6 +971,7 @@ A `text/event-stream`: `status`, one `progress` event per hook, a `compile_valid
 - `200`: the stream above
 - `400 scenario JSON object required`: no `scenario` object in the body
 - `413 A scenario sent to /compile is at most 256 KiB of JSON.`: the `scenario` is over 256 KiB (262,144 bytes) of JSON; refused before the 409 check, the stream and the day's compiles
+- `403 no_visitor`: a Studio preparation from a request with no visitor cookie
 - `403 cross_site_refused`: on the hosted demo, a request from a page on another site with no key of its own, or with a seed the host's search or scraping keys would read
 - `409 "<id>" is taken on this server. Give your scenario an id of its own.`: the id is taken, as above
 - `429`: on the hosted demo, the address is past its compiles for the day and the request carries no API key of its own
@@ -838,7 +1020,7 @@ minutes and can resume the same job within its ten-minute window.
 
 ## `POST /api/quickstart/simulate-intervention`
 
-Run a digital twin with one subject, one intervention and one leader. The endpoint streams turns to the dashboard like `/setup` and returns the `RunArtifact` when the run ends. For the TypeScript equivalent, see [`DigitalTwin.intervene()`](../README.md#digital-twins-subjects-and-interventions).
+Run a digital twin with one subject, one intervention and one leader. The endpoint streams turns to the dashboard like `/setup` and returns the `RunArtifact` when the run ends. For the TypeScript equivalent, see [`DigitalTwin.intervene()`](../README.md#digital-twins-subjects-and-interventions). The [digital twin API page](https://paracosm.agentos.sh/digital-twin) shows the request, the response and how to run the control arm.
 
 **Request body**
 
@@ -858,6 +1040,7 @@ Run a digital twin with one subject, one intervention and one leader. The endpoi
     "duration": { "value": 7, "unit": "days" },
     "adherenceProfile": { "expected": 0.9, "risks": ["skips the worked example"] }
   },
+  "scenarioId": "product-first-week",
   "options": { "maxTurns": 2, "seed": 11, "costPreset": "economy" }
 }
 ```
@@ -866,7 +1049,7 @@ Run a digital twin with one subject, one intervention and one leader. The endpoi
 - `intervention` (required): `id` (1 to 80 characters), `name` (1 to 120), `description` (1 to 600), optional `duration` (`{value, unit}`) and optional `adherenceProfile` (`{expected` from 0 to 1, `risks?}`).
 - The route keeps only these fields. Any other field is dropped before the run, including a subject's `personality` and `conditions` and an intervention's `category`, `mechanism` and `targetBehaviors`. `DigitalTwin.intervene()` in TypeScript accepts those fields.
 - `leader` (optional): `name`, `archetype`, the six HEXACO scores from 0 to 1 in `hexaco`, and optional `unit`, `instructions` and `description` ([Leader orders](#leader-orders-on-simulation-requests)). Absent, the run is led by a cautious, methodical evaluator.
-- `scenarioId` (optional, 3 to 80 characters): a scenario on this server. Absent, the run is in the Digital Twin's world, compiled from `scenarios/t2d-glp1-protocol.json` ([Base URL and gating](#base-url-and-gating) says who pays for that compile).
+- `scenarioId` (optional, 3 to 80 characters): a scenario on this server. The example names `product-first-week`, the bundled scenario of one person's first week with a tool (`scenarios/product-first-week.json`), whose measures are setup done, minutes to a first result, sessions a week, minutes a session, the return the next day, confidence, frustration, sessions cut short and the chance of quitting. The server reads it from `scenarios/` with no model call. Absent, the run is in the Digital Twin's world, compiled from `scenarios/t2d-glp1-protocol.json`, whose measures are a patient's ([Base URL and gating](#base-url-and-gating) says who pays for that compile).
 - `runKey` (optional, 8 to 64 of `A-Z`, `a-z`, `0-9`, `_`, `-`): the key the run opens with, so a page can tell its own run on the stream. Absent, the server makes one.
 - `options` (optional): `maxTurns` from 1 to 6 (default 2), `seed` (an integer, default 11) and `costPreset` (`economy` or `quality`, default `economy`). A host-paid run on the hosted demo runs the smaller of `maxTurns` and the demo's turn cap, on the demo's models and the `economy` preset whatever `options` names, so the default of 2 turns stays 2 under a cap of 6.
 - `apiKey` and `anthropicKey` (optional): the caller's own provider keys, routed as [Base URL and gating](#base-url-and-gating) says.
