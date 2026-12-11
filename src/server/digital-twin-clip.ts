@@ -47,10 +47,24 @@ export function captionLines(vtt: string): string[] {
     const rows = block.split('\n').map((row) => row.trim()).filter(Boolean);
     const timing = rows.findIndex((row) => row.includes('-->'));
     if (timing === -1) continue;
-    const text = rows.slice(timing + 1).join(' ').replace(/<[^>]*>/g, '').trim();
+    const text = cueText(rows.slice(timing + 1).join(' '));
     if (text) lines.push(text);
   }
   return lines;
+}
+
+/**
+ * A cue's words with its WebVTT tags (`<v Name>`, `<i>`, `<c.x>`, timestamps)
+ * taken out. Tags are removed until none is left, so a tag hidden inside
+ * another cannot rebuild one, and any angle bracket that remains goes too.
+ */
+function cueText(cue: string): string {
+  let text = cue;
+  for (let before = ''; before !== text; ) {
+    before = text;
+    text = text.replace(/<[^<>]*>/g, '');
+  }
+  return text.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
 }
 
 /**

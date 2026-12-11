@@ -43,6 +43,13 @@ test('a captions track gives its cue lines in order, with no header, timing, not
   assert.deepEqual(captionLines('WEBVTT\n'), []);
 });
 
+test('a cue\'s tags come out whole, a tag hidden inside another included, and no angle bracket is left', () => {
+  const vtt = 'WEBVTT\n\n00:00.000 --> 00:02.000\n<v Narrator><i>The</i> run</v> <<b>script>starts\n\n00:02.000 --> 00:04.000\na < b and c > d\n';
+  const lines = captionLines(vtt);
+  assert.deepEqual(lines, ['The run starts', 'a b and c d']);
+  for (const line of lines) assert.doesNotMatch(line, /[<>]/);
+});
+
 test('a build reads its clip: all three files, the poster alone, or none', () => {
   const dir = mkdtempSync(join(tmpdir(), 'paracosm-twin-clip-'));
   try {
@@ -76,7 +83,7 @@ test('the page writes the clip under its keys: metadata only, no control over th
   assert.match(video, /\splaysinline\b/);
   assert.doesNotMatch(video, /\scontrols\b|\sautoplay\b/, 'no control drawn over the poster, nothing plays by itself');
   assert.match(video, /\sposter="\/demo\/digital-twin-first-week-poster\.jpg"/);
-  assert.match(video, new RegExp(`\\saria-label="${TWIN_CLIP_WORDS.name.replace("'", '&#39;')}"`));
+  assert.match(video, new RegExp(`\\saria-label="${TWIN_CLIP_WORDS.name.split("'").join('&#39;')}"`));
   const sources = [...figure.matchAll(/<source src="([^"]+)" type="([^"]+)">/g)].map((m) => [m[1], m[2]]);
   assert.deepEqual(sources, [['/demo/digital-twin-first-week.webm', 'video/webm'], ['/demo/digital-twin-first-week.mp4', 'video/mp4']]);
   assert.match(figure, /<track kind="captions" src="\/demo\/digital-twin-first-week\.vtt" srclang="en" label="English">/);
