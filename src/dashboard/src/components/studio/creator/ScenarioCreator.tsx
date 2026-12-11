@@ -222,6 +222,7 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
   );
   /** The id this browser keeps the scenario under, once it keeps it. */
   const keptAs = React.useRef<string | undefined>(kept?.id);
+  const keepNow = React.useRef<(holds: { saved?: { text: string; at: number }; preparedDigest?: string }) => void>(() => {});
   /** Puts the Id field in hand: in the form where it shows, else on the id's line of the JSON. */
   const changeId = () => {
     const inForm = () => panes.current?.querySelector<HTMLElement>(`[data-field-path="${CSS.escape(fieldDomKey(['id']))}"] input`);
@@ -251,7 +252,13 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
     setId: next => setText(setJsonValue(text, ['id'], next) ?? text),
     sharedId: id => keptByAnother(id, keptAs.current),
     changeId,
-    onKept: setServerHolds,
+    // What the server now holds is kept in this browser at once: Run leaves
+    // for the Run tab before an effect would write it, and the back key
+    // reopens the scenario from this copy.
+    onKept: (holds) => {
+      setServerHolds(holds);
+      keepNow.current(holds);
+    },
   });
 
   // --- The browser's copy: the scenario as typed, kept under its id after each check. ---
@@ -275,6 +282,9 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
     const result = keepScenario({ id, title: scenarioTitleOf(value, filename), text: version, editedAt: editedAt.current, problems, ...holds }, keptAs.current);
     keptAs.current = id;
     return result;
+  };
+  keepNow.current = (holds) => {
+    if (!deleted.current) setRoom(keepVersion(checkedText.current, count, holds));
   };
   React.useEffect(() => {
     if (deleted.current) return;

@@ -1000,11 +1000,13 @@ for (const width of [390, 1440]) {
         if (width < 1100) await viewTab(page, 'Form').click().catch(() => undefined);
         await field(page, 'Title').fill(second.title);
         await expect(field(page, 'Id')).toHaveValue(second.id);
+        await expect.poll(() => keptTitle(second.id)).toBe(second.title);
         await field(page, 'Id').fill(first.id);
         await field(page, 'One-line summary').fill('The second scenario, under the first one\'s id.');
-        await expect.poll(() => keptTitle(second.id)).toBe(second.title);
-        await page.waitForTimeout(600);
+        // The check follows a change by 300 ms, and the browser's copy follows the check.
+        await page.waitForTimeout(800);
         expect(await keptTitle(first.id)).toBe(first.title);
+        expect(await keptTitle(second.id)).toBe(second.title);
         await save.click();
         await expect(page.getByText('You have a scenario with this id.', { exact: false })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Save over it', exact: true })).toBeVisible();
