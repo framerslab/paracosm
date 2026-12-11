@@ -24,7 +24,7 @@ import { BUILTIN_STARTS, copyOfScenario, scenarioText } from './creator/startSce
 import { freeId, keptScenario, readKept, type KeptScenario } from './creator/creatorStore.js';
 import { scenarioFromHref } from './creator/creatorView.js';
 import { setJsonValue } from './creator/jsonEdit.js';
-import { kindLine, notAStudioFile } from './fileKind.js';
+import { bundleRefused, kindLine, notAStudioFile } from './fileKind.js';
 import { looksLikeScenario } from './creator/scenarioShape.js';
 import { studioArrivalFrom } from './studioArrival.js';
 import { sendEvent } from '../../analytics/send.js';
@@ -226,10 +226,17 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
       )
     ) {
       sendEvent('studio_file_open', { kind: 'run' });
+      // The kind line waits for Watch's reader: a file it refuses shows its reason alone.
+      const refused = await openRun(file);
+      if (refused) return refused;
       setKind(kindLine(file.name, 'run_watch'));
-      return openRun(file);
+      return;
     }
     sendEvent('studio_file_open', { kind: 'refused' });
+    // A bundle in its wrapper that the reader refused (no runs, a run it cannot read) keeps the reader's reason.
+    if (value && typeof value === 'object' && !Array.isArray(value) && Array.isArray((value as { artifacts?: unknown }).artifacts)) {
+      return bundleRefused(file.name, input.message);
+    }
     return notAStudioFile(file.name, value);
   }
 

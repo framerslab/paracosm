@@ -198,6 +198,9 @@ export function ScenarioForm({ text, root, check, syntaxLine, onEdit, onTie, car
   const remove = React.useCallback((path: JsonPath) => apply(current => removeJsonValue(current, path)), [apply]);
 
   const form: FormContext = { root, problems, readOnly, set, remove, tie: onTie, marked: caret?.key ?? null };
+  /** The last link to a field (a press in the preview, the caret line's link), for the Leaders section to bring its leader into view. */
+  const [linked, setLinked] = React.useState<{ path: JsonPath; n: number } | null>(null);
+  const link = (path: JsonPath) => setLinked(prev => ({ path, n: (prev?.n ?? 0) + 1 }));
 
   // --- Basics ---
   const id = textOf(valueAt(root, ['id']));
@@ -297,6 +300,7 @@ export function ScenarioForm({ text, root, check, syntaxLine, onEdit, onTie, car
     if (!reach) return undefined;
     const section = sectionOf(reach.path);
     if (section) setOpen(prev => (prev[section] ? prev : { ...prev, [section]: true }));
+    link(reach.path);
     let second = 0;
     const first = window.requestAnimationFrame(() => {
       second = window.requestAnimationFrame(() => {
@@ -342,8 +346,11 @@ export function ScenarioForm({ text, root, check, syntaxLine, onEdit, onTie, car
                   <button
                     type="button"
                     className={styles.inlineLink}
+                    // The press keeps the JSON's focus, so this line (the caret's) stays until the click lands.
+                    onMouseDown={(event) => event.preventDefault()}
                     onClick={() => {
                       setOpen(prev => ({ ...prev, [caretSection]: true }));
+                      link(caret.path);
                       window.requestAnimationFrame(() => {
                         const field = nearestField(caret.path);
                         field?.scrollIntoView({ block: 'center' });
@@ -443,6 +450,7 @@ export function ScenarioForm({ text, root, check, syntaxLine, onEdit, onTie, car
             onRemove={index => set(leadersAt, leaders.filter((_, at) => at !== index))}
             phone={phone}
             demoLeaders={demoLeaders}
+            reveal={linked}
           />
         </Section>
 

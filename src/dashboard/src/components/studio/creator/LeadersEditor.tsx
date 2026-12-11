@@ -29,6 +29,13 @@ import { SCENARIO_SOURCE_LIMITS } from '../../../../../engine/schema/scenario-so
 export const TRAIT_STEP = 0.05;
 /** How many rows of the list from three leaders are drawn at a time. */
 export const LEADER_ROWS_DRAWN = 40;
+/**
+ * Below this width of the section (the pane's split moved toward the form's
+ * edge), the name and Gap columns narrow so each leader's figure keeps room.
+ */
+export const LEADERS_TIGHT_WIDTH = 420;
+/** Below this width of the section, a pair shows one leader at a time behind the switch of two names, as on a phone. */
+export const LEADERS_ONE_AT_A_TIME_WIDTH = 350;
 
 type Json = Record<string, unknown>;
 
@@ -83,14 +90,54 @@ export function traitSpread(leaders: ReadonlyArray<{ name: string; traits: Parti
   return `highest ${high.name} ${twoPlaces(high.value)} · lowest ${low.name} ${twoPlaces(low.value)}`;
 }
 
-function traitsOf(entry: unknown): Partial<Record<HexacoTrait, number>> {
+/**
+ * A leader's traits the comparisons count: the figures from 0 to 1. A figure
+ * outside them is a problem the field names, and never the widest gap, the
+ * highest or the lowest.
+ */
+export function traitsOf(entry: unknown): Partial<Record<HexacoTrait, number>> {
   const hexaco = isObject(entry) && isObject(entry.hexaco) ? entry.hexaco : {};
   const out: Partial<Record<HexacoTrait, number>> = {};
   for (const trait of TRAIT_ORDER) {
     const value = figureOf(hexaco[trait]);
-    if (value !== null) out[trait] = value;
+    if (value !== null && value >= 0 && value <= 1) out[trait] = value;
   }
   return out;
+}
+
+/**
+ * What a trait field's typed text writes: a figure ("0.5", ".5" and "0." are
+ * figures), the trait's removal for an empty field (each trait is optional),
+ * or nothing yet for a draft such as ".".
+ */
+export function traitWrite(raw: string): { figure: number } | 'clear' | null {
+  if (raw === '') return 'clear';
+  if (/^(\d+\.?\d*|\.\d+)$/.test(raw)) return { figure: Number(raw) };
+  return null;
+}
+
+/** Where the leader at `at` stands after the one at `from` moves to `to`. */
+export function followMove(at: number | null, from: number, to: number): number | null {
+  if (at === null) return null;
+  if (at === from) return to;
+  if (from < at && to >= at) return at - 1;
+  if (from > at && to <= at) return at + 1;
+  return at;
+}
+
+/** Where the leader at `at` stands after the one at `index` is removed; null when it is that one. */
+export function followRemove(at: number | null, index: number): number | null {
+  if (at === null || at === index) return null;
+  return at > index ? at - 1 : at;
+}
+
+/**
+ * Why Remove is off for a list of `count` leaders: at two, the pair a run
+ * starts with. One leader is a problem, and Remove takes the list to none,
+ * which Run fills at the start.
+ */
+export function removeOff(count: number): string | undefined {
+  return count === SCENARIO_SOURCE_LIMITS.minLeaders ? `A run needs ${SCENARIO_SOURCE_LIMITS.minLeaders} leaders.` : undefined;
 }
 
 /** A trait's figure field: any value from 0 to 1, shown as the file writes it; Up and Down move it by 0.05. */
@@ -117,7 +164,8 @@ function TraitField({ path, name, under }: { path: JsonPath; name: string; under
           const raw = event.target.value.trim();
           if (!/^\d*\.?\d*$/.test(raw)) return;
           setDraft(raw);
-          if (/^\d+(\.\d+)?$/.test(raw)) form.set(path, Number(raw));
+          const write = traitWrite(raw);
+          if (write !== null && write !== 'clear') form.set(path, write.figure);
         }}
         onKeyDown={(event) => {
           if (form.readOnly || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
@@ -126,7 +174,11 @@ function TraitField({ path, name, under }: { path: JsonPath; name: string; under
           form.set(path, steppedTrait(value ?? 0.5, event.key === 'ArrowUp' ? 1 : -1));
         }}
         onFocus={() => form.tie(path)}
-        onBlur={() => setDraft(null)}
+        onBlur={() => {
+          // An emptied field takes the trait out of the file: each trait is optional.
+          if (draft !== null && traitWrite(draft) === 'clear' && held !== undefined && !form.readOnly) form.remove(path);
+          setDraft(null);
+        }}
       />
       <ScoreBar score={value !== null && value >= 0 && value <= 1 ? value : undefined} short />
       {problem && <p id={`${id}-problem`} className={styles.problem}><span aria-hidden="true">⚠ </span>{problem}</p>}
@@ -135,9 +187,12 @@ function TraitField({ path, name, under }: { path: JsonPath; name: string; under
   );
 }
 
-/** A leader's orders, a row that opens to a field of six lines. */
-function OrdersRow({ path, name }: { path: JsonPath; name: string }): JSX.Element {
+/** A leader's orders, a row that opens to a field of six lines; `reveal` (a count that grows) opens it for a link to its field. */
+function OrdersRow({ path, name, reveal }: { path: JsonPath; name: string; reveal?: number }): JSX.Element {
   const [open, setOpen] = React.useState(false);
+  React.useLayoutEffect(() => {
+    if (reveal) setOpen(true);
+  }, [reveal]);
   const id = React.useId();
   const words = `${name}'s orders`;
   return (
@@ -165,10 +220,17 @@ export interface LeadersEditorProps {
   phone: boolean;
   /** How many leaders the free demo plays, on the host's key; null otherwise. */
   demoLeaders: number | null;
+  /**
+   * A link to a field of the file (the JSON's caret line, a press in the
+   * preview): when it is a leader's, that leader comes into view (the
+   * switch's name, the list's row, its orders) before the field takes the
+   * focus. `n` grows with each link.
+   */
+  reveal?: { path: JsonPath; n: number } | null;
 }
 
 /** The Leaders section's body. */
-export function LeadersEditor({ leadersAt, leaders, onAdd, onMove, onRemove, phone, demoLeaders }: LeadersEditorProps): JSX.Element {
+export function LeadersEditor({ leadersAt, leaders, onAdd, onMove, onRemove, phone, demoLeaders, reveal = null }: LeadersEditorProps): JSX.Element {
   const form = useForm();
   const named = leaders.map((entry, index) => ({
     index,
@@ -178,23 +240,75 @@ export function LeadersEditor({ leadersAt, leaders, onAdd, onMove, onRemove, pho
   }));
   const addOff = leaders.length >= SCENARIO_SOURCE_LIMITS.maxLeaders ? `${SCENARIO_SOURCE_LIMITS.maxLeaders} leaders at most` : undefined;
   const listProblem = form.problems.get(pathKey(leadersAt));
-  const menu = (index: number, name: string) => (
-    <RowMenu
-      of={name}
-      items={[
-        { label: 'Move up', inactive: index === 0 ? 'It is the first.' : undefined, onChoose: () => onMove(index, index - 1) },
-        { label: 'Move down', inactive: index === leaders.length - 1 ? 'It is the last.' : undefined, onChoose: () => onMove(index, index + 1) },
-        { label: 'Remove', inactive: leaders.length <= SCENARIO_SOURCE_LIMITS.minLeaders ? 'A run needs 2 leaders.' : undefined, onChoose: () => onRemove(index) },
-      ]}
-    />
-  );
-
   const [shownLeader, setShownLeader] = React.useState(0);
   const [find, setFind] = React.useState('');
   const [openRow, setOpenRow] = React.useState<number | null>(null);
   const [drawn, setDrawn] = React.useState(LEADER_ROWS_DRAWN);
   const [active, setActive] = React.useState(0);
+  const [ordersReveal, setOrdersReveal] = React.useState<{ index: number; n: number } | null>(null);
   const listId = React.useId();
+  const needle = find.trim().toLowerCase();
+  const matches = (leader: { name: string; archetype: string }, words: string) => !words || leader.name.toLowerCase().includes(words) || leader.archetype.toLowerCase().includes(words);
+
+  // The open leader and the one in view follow a move and a removal, so the fields stay on the same leader.
+  const menu = (index: number, name: string) => (
+    <RowMenu
+      of={name}
+      items={[
+        { label: 'Move up', inactive: index === 0 ? 'It is the first.' : undefined, onChoose: () => moveLeader(index, index - 1) },
+        { label: 'Move down', inactive: index === leaders.length - 1 ? 'It is the last.' : undefined, onChoose: () => moveLeader(index, index + 1) },
+        { label: 'Remove', inactive: removeOff(leaders.length), onChoose: () => removeLeader(index) },
+      ]}
+    />
+  );
+  const moveLeader = (from: number, to: number) => {
+    onMove(from, to);
+    setOpenRow(at => followMove(at, from, to));
+    setShownLeader(at => followMove(at, from, to) ?? 0);
+  };
+  const removeLeader = (index: number) => {
+    onRemove(index);
+    setOpenRow(at => followRemove(at, index));
+    setShownLeader(at => followRemove(at, index) ?? 0);
+  };
+
+  // A link to a leader's field: that leader comes into view before the field is looked for.
+  React.useLayoutEffect(() => {
+    if (!reveal) return;
+    const { path } = reveal;
+    if (path.length <= leadersAt.length || leadersAt.some((part, at) => path[at] !== part)) return;
+    const index = path[leadersAt.length];
+    if (typeof index !== 'number' || !named[index]) return;
+    if (leaders.length >= 3) {
+      if (!matches(named[index], needle)) setFind('');
+      setOpenRow(index);
+    } else {
+      setShownLeader(index);
+    }
+    if (path[leadersAt.length + 1] === 'instructions') setOrdersReveal({ index, n: reveal.n });
+  }, [reveal]);
+
+  // The section's own width, which the split between the panes moves.
+  const [width, setWidth] = React.useState<number | null>(null);
+  const watcher = React.useRef<ResizeObserver | null>(null);
+  const measure = React.useCallback((element: HTMLDivElement | null) => {
+    watcher.current?.disconnect();
+    watcher.current = null;
+    if (!element) return;
+    // A closed section measures 0: the last width stands until it opens.
+    const first = element.getBoundingClientRect().width;
+    if (first > 0) setWidth(first);
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(entries => {
+      const box = entries[0]?.contentRect;
+      if (box && box.width > 0) setWidth(box.width);
+    });
+    observer.observe(element);
+    watcher.current = observer;
+  }, []);
+  const oneAtATime = phone || (width !== null && width < LEADERS_ONE_AT_A_TIME_WIDTH);
+  const tight = !phone && width !== null && width < LEADERS_TIGHT_WIDTH;
+  const ordersRevealOf = (index: number) => (ordersReveal?.index === index ? ordersReveal.n : undefined);
 
   const head = (
     <div className={styles.head}>
@@ -213,9 +327,11 @@ export function LeadersEditor({ leadersAt, leaders, onAdd, onMove, onRemove, pho
           aria-label="Find a leader"
           value={find}
           onChange={(event) => {
+            const words = event.target.value.trim().toLowerCase();
             setFind(event.target.value);
             setDrawn(LEADER_ROWS_DRAWN);
             setActive(0);
+            if (openRow !== null && named[openRow] && !matches(named[openRow], words)) setOpenRow(null);
           }}
         />
       )}
@@ -241,8 +357,7 @@ export function LeadersEditor({ leadersAt, leaders, onAdd, onMove, onRemove, pho
 
   // From three: a list with a find field, one leader open at a time.
   if (leaders.length >= 3) {
-    const needle = find.trim().toLowerCase();
-    const found = named.filter(leader => !needle || leader.name.toLowerCase().includes(needle) || leader.archetype.toLowerCase().includes(needle));
+    const found = named.filter(leader => matches(leader, needle));
     const rows = found.slice(0, drawn);
     const at = Math.min(active, Math.max(0, rows.length - 1));
     return (
@@ -272,14 +387,20 @@ export function LeadersEditor({ leadersAt, leaders, onAdd, onMove, onRemove, pho
           }}
           onKeyDown={(event) => {
             const move = (to: number) => {
-              const next = Math.max(0, Math.min(rows.length - 1, to));
-              if (next >= drawn - 1 && drawn < found.length) setDrawn(drawn + LEADER_ROWS_DRAWN);
+              const next = Math.max(0, Math.min(found.length - 1, to));
+              if (next >= drawn - 1 && drawn < found.length) setDrawn(Math.max(drawn + LEADER_ROWS_DRAWN, next + 1));
               setActive(next);
+              const target = found[next];
+              if (target) {
+                window.requestAnimationFrame(() => {
+                  document.getElementById(`${listId}-leader-${target.index}`)?.scrollIntoView({ block: 'nearest' });
+                });
+              }
             };
             if (event.key === 'ArrowDown') move(at + 1);
             else if (event.key === 'ArrowUp') move(at - 1);
             else if (event.key === 'Home') move(0);
-            else if (event.key === 'End') move(rows.length - 1);
+            else if (event.key === 'End') move(found.length - 1);
             else if (event.key === 'Enter' && rows[at]) setOpenRow(openRow === rows[at].index ? null : rows[at].index);
             else return;
             event.preventDefault();
@@ -318,7 +439,7 @@ export function LeadersEditor({ leadersAt, leaders, onAdd, onMove, onRemove, pho
                 </label>
               ))}
             </div>
-            <OrdersRow path={[...leadersAt, openRow, 'instructions']} name={named[openRow].name} />
+            <OrdersRow key={openRow} path={[...leadersAt, openRow, 'instructions']} name={named[openRow].name} reveal={ordersRevealOf(openRow)} />
           </div>
         )}
       </div>
@@ -328,13 +449,13 @@ export function LeadersEditor({ leadersAt, leaders, onAdd, onMove, onRemove, pho
   // One or two: side by side, the traits in one table with a Gap column.
   const pair = named.slice(0, 2);
   const { gaps, widest } = pair.length === 2 ? traitGaps(pair[0].traits, pair[1].traits) : { gaps: {}, widest: null };
-  const inView = phone ? [pair[Math.min(shownLeader, pair.length - 1)]] : pair;
+  const inView = oneAtATime ? [pair[Math.min(shownLeader, pair.length - 1)]] : pair;
   const other = (leader: typeof pair[number]) => pair.find(entry => entry.index !== leader.index);
   return (
-    <div className={styles.leaders}>
+    <div className={styles.leaders} ref={measure} data-tight={tight || undefined}>
       {head}
       {listProblem && <p className={styles.problem}><span aria-hidden="true">⚠ </span>{listProblem}</p>}
-      {phone && pair.length === 2 && (
+      {oneAtATime && pair.length === 2 && (
         <div role="tablist" aria-label="Leader in view" className={styles.switch}>
           {pair.map((leader, position) => (
             <button
@@ -364,7 +485,7 @@ export function LeadersEditor({ leadersAt, leaders, onAdd, onMove, onRemove, pho
           <tr>
             <th scope="col" className={styles.traitHead}><span className={styles.hidden}>Trait</span></th>
             {inView.map(leader => <th key={leader.index} scope="col" className={styles.leaderHead} translate="no">{leader.name}</th>)}
-            {!phone && pair.length === 2 && <th scope="col" className={styles.gapHead}>Gap</th>}
+            {!oneAtATime && pair.length === 2 && <th scope="col" className={styles.gapHead}>Gap</th>}
           </tr>
         </thead>
         <tbody>
@@ -377,7 +498,7 @@ export function LeadersEditor({ leadersAt, leaders, onAdd, onMove, onRemove, pho
                 {inView.map(leader => {
                   const partner = other(leader);
                   const partnerFigure = partner?.traits[trait];
-                  const under = phone && partner && partnerFigure !== undefined
+                  const under = oneAtATime && partner && partnerFigure !== undefined
                     ? `${partner.name} ${twoPlaces(partnerFigure)}${gap !== undefined ? ` · gap ${twoPlaces(gap)}${isWidest ? ' · widest' : ''}` : ''}`
                     : undefined;
                   return (
@@ -386,7 +507,7 @@ export function LeadersEditor({ leadersAt, leaders, onAdd, onMove, onRemove, pho
                     </td>
                   );
                 })}
-                {!phone && pair.length === 2 && (
+                {!oneAtATime && pair.length === 2 && (
                   <td className={styles.gap} aria-label={gap !== undefined ? `${TRAIT_NAMES[trait]}, gap ${twoPlaces(gap)}${isWidest ? ', widest' : ''}` : undefined}>
                     {gap !== undefined ? `${twoPlaces(gap)}${isWidest ? ' · widest' : ''}` : ''}
                   </td>
@@ -397,7 +518,7 @@ export function LeadersEditor({ leadersAt, leaders, onAdd, onMove, onRemove, pho
         </tbody>
       </table>
       <div className={styles.ordersRows}>
-        {pair.map(leader => <OrdersRow key={leader.index} path={[...leadersAt, leader.index, 'instructions']} name={leader.name} />)}
+        {pair.map(leader => <OrdersRow key={leader.index} path={[...leadersAt, leader.index, 'instructions']} name={leader.name} reveal={ordersRevealOf(leader.index)} />)}
       </div>
     </div>
   );

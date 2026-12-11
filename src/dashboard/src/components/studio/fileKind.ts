@@ -28,6 +28,16 @@ export function notAStudioFile(name: string, value: unknown): string {
   return `${name} is not a scenario, a saved run or a bundle${lacks.length > 0 ? `: it holds ${listWords(lacks)}` : ''}.${found}`;
 }
 
+/**
+ * What the file area answers for a bundle of runs (`{ "artifacts": [...] }`)
+ * that Studio cannot open: the file's name and the reader's own reason
+ * ("Bundle is empty", "Bundle item 2: ...").
+ */
+export function bundleRefused(name: string, reason: string): string {
+  const said = reason.trim();
+  return `${name} is a bundle Studio cannot open. ${/[.!?]$/.test(said) ? said : `${said}.`}`;
+}
+
 /** The kind line: what a file read on the tab is, and where it opens. */
 export function kindLine(name: string, kind: 'scenario' | 'run_watch' | 'run_studio' | 'bundle', runs = 0): string {
   if (kind === 'scenario') return `${name} is a scenario. It opens here to edit.`;

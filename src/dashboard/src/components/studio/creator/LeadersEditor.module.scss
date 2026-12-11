@@ -345,6 +345,24 @@
   gap: 4px;
 }
 
+// A section under 420 px wide on a wide screen (the split moved toward the
+// form's edge): the name and Gap columns narrow, and the fields' inner
+// space with them, so each leader's figure keeps its room. Under 350 px the
+// pair shows one leader at a time (LeadersEditor's LEADERS_ONE_AT_A_TIME_WIDTH).
+.leaders[data-tight] {
+  .traitHead {
+    inline-size: 140px;
+  }
+
+  .gapHead {
+    inline-size: 72px;
+  }
+
+  .traitInput {
+    padding-inline: 6px;
+  }
+}
+
 @media (max-width: 599.98px) {
   .traitHead {
     inline-size: 120px;
