@@ -655,8 +655,11 @@ button.link {
   .list {
     margin-block-start: 0;
 
+    // The panel cuts what stands outside its edge, so each ring is drawn inward: a row's, or the list's own
+    // while no row of it is active or chosen (a department just opened, or the chosen row not drawn).
     &:focus-visible .rowActive,
-    &:focus-visible:not(:has(.rowActive)) .rowChosen { outline-offset: calc(-1 * var(--focus-ring-width)); }
+    &:focus-visible:not(:has(.rowActive)) .rowChosen,
+    &:focus-visible:not(:has(.rowActive)):not(:has(.rowChosen)) { outline-offset: calc(-1 * var(--focus-ring-width)); }
   }
 }
 

@@ -210,6 +210,24 @@ test.describe('Chat at the largest runs @chat', () => {
             await expect(key).toBeFocused();
           });
 
+          await test.step('the key names the popover it opens, and Escape closes it with focus on the key', async () => {
+            expect(await key.getAttribute('aria-controls')).toBeNull();
+            await key.click();
+            await expect(search).toBeFocused();
+            const controls = await key.getAttribute('aria-controls');
+            expect(controls).toBeTruthy();
+            await expect(page.locator(`[id="${controls}"]`).getByRole('listbox')).toBeVisible();
+            // Shift+Tab from the search reaches the key, which stands before the popover; Escape there closes it too.
+            await page.keyboard.press('Shift+Tab');
+            await expect(key).toBeFocused();
+            await expect(picker).toBeVisible();
+            await page.keyboard.press('Escape');
+            await expect(picker).toHaveCount(0);
+            await expect(key).toBeFocused();
+            await expect(key).toHaveAttribute('aria-expanded', 'false');
+            expect(await key.getAttribute('aria-controls')).toBeNull();
+          });
+
           await test.step('a colony with nobody yet says so and is not chosen', async () => {
             await key.click();
             const empty = rows.nth(3);
@@ -313,6 +331,23 @@ test.describe('Chat at the largest runs @chat', () => {
             await page.screenshot({ path: `${PICTURES}/department-open-${size.width}-${look}.png`, animations: 'disabled' });
           });
 
+          await test.step("Tab reaches the open department's list, whose focus ring stands inside its scroller while no row is active or chosen", async () => {
+            await fold('Engineering', engineers.length).focus();
+            await page.keyboard.press('Tab');
+            await expect(list).toBeFocused();
+            expect(await list.getAttribute('aria-activedescendant')).toBeNull();
+            await expect(list.locator('[aria-selected="true"]')).toHaveCount(0);
+            const ring = await list.evaluate(node => {
+              const style = getComputedStyle(node);
+              return { shown: node.matches(':focus-visible'), line: style.outlineStyle, width: parseFloat(style.outlineWidth), offset: parseFloat(style.outlineOffset) };
+            });
+            expect(ring.shown).toBe(true);
+            expect(ring.line).toBe('solid');
+            expect(ring.width).toBeGreaterThan(0);
+            // The scroller cuts what stands outside its edge: the ring is drawn inward.
+            expect(ring.offset).toBeLessThanOrEqual(-ring.width);
+          });
+
           await test.step('the arrow keys reach the last person of the department, and still 40 rows are drawn', async () => {
             await list.focus();
             await page.keyboard.press('End');
@@ -399,12 +434,20 @@ test.describe('Chat at the largest runs @chat', () => {
       await key.click();
       const menu = log.getByRole('menu', { name: 'Ask the same…', exact: true });
       await expect(menu.getByRole('menuitem')).toHaveText(['Under another leader', 'Of someone else', 'Close']);
+      // The log says each message once as it is added; the menu that opens in it is no message.
+      const liveness = (node: Element) => node.closest('[aria-live]')?.getAttribute('aria-live') ?? null;
+      await expect(log).toHaveAttribute('aria-live', 'polite');
+      expect(await menu.getByRole('menuitem').first().evaluate(liveness)).toBe('off');
       await menu.getByRole('menuitem', { name: 'Under another leader', exact: true }).click();
       await expect(menu).toHaveCount(0);
 
       const picker = pickerOf(page);
       const search = picker.getByRole('combobox', { name: 'Find a colony…', exact: true });
       await expect(search).toBeFocused();
+      // Nor is the picker, whose rows change as its list scrolls; its rows stand inside the log all the same.
+      expect(await picker.evaluate(node => node.closest('[role="log"]') !== null)).toBe(true);
+      expect(await picker.getByRole('option').first().evaluate(liveness)).toBe('off');
+      expect(await search.evaluate(liveness)).toBe('off');
       // Every other colony Mira lives in: all but the one on screen and the one with nobody yet.
       await expect(picker.getByRole('option')).toHaveCount(22);
       await expect(picker.getByRole('option').first()).toHaveAccessibleName('Dietrich Voss, 2 of 24, The Engineer, 3 people');

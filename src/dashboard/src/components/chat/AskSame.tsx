@@ -124,6 +124,8 @@ export function AskSame({ leaders, total, settlement, onUnder, onSomeoneElse, in
           className={styles.askMenu}
           role="menu"
           aria-label={words.ASK_THE_SAME}
+          // The menu is no message of the conversation's log it opens in: the log does not say it as an addition.
+          aria-live="off"
           onKeyDown={event => {
             if (event.key === 'Escape') {
               event.stopPropagation();

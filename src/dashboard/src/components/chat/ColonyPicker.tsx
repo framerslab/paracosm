@@ -123,7 +123,10 @@ export function ColonyPopover({ colonies, total, chosen, settlement, className, 
   const name = `${settlement.charAt(0).toUpperCase()}${settlement.slice(1)}`;
 
   return (
-    <div ref={popover} id={id} className={`${styles.pickerPopover} ${className}`} data-colony-picker="" onKeyDown={onKeyDown}>
+    // The popover is no message: under an answer it opens inside the conversation's log, which says each
+    // message once as it is added, and its rows change as its list scrolls. aria-live="off" keeps them out
+    // of what the log says; "No colony matches" is a status of its own and is still heard.
+    <div ref={popover} id={id} className={`${styles.pickerPopover} ${className}`} data-colony-picker="" aria-live="off" onKeyDown={onKeyDown}>
       <div className={styles.pickerHead}>
         <input
           ref={search}
@@ -167,7 +170,8 @@ export function ColonyPopover({ colonies, total, chosen, settlement, className, 
           className={styles.pickerList}
           onScroll={event => {
             const top = event.currentTarget.scrollTop;
-            setScrollTop(top);
+            // Kept by whole rows: the rows drawn change only when the first row in view does, so a scroll within a row draws nothing again.
+            setScrollTop(Math.floor(top / ROW) * ROW);
             // The row the keys are on stays among the rows in view, so Enter never chooses a row out of sight.
             const first = Math.ceil(top / ROW);
             const last = Math.max(first, Math.floor((top + event.currentTarget.clientHeight) / ROW) - 1);
@@ -236,6 +240,7 @@ interface ColonyPickerProps {
 export function ColonyPicker({ colonies, total, chosen, label, settlement, onChoose }: ColonyPickerProps) {
   const [open, setOpen] = useState(false);
   const key = useRef<HTMLButtonElement>(null);
+  const popoverId = useId();
   // The colony's name, then its place among the colonies, which takes a line of its own where the key is narrow.
   const cut = label.lastIndexOf(', ');
 
@@ -247,8 +252,16 @@ export function ColonyPicker({ colonies, total, chosen, label, settlement, onCho
         className={styles.pickerKey}
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-controls={open ? popoverId : undefined}
         aria-label={label}
         onClick={() => setOpen(current => !current)}
+        // Escape on the key closes the popover too (Shift+Tab from its search reaches the key); focus stays on the key.
+        onKeyDown={event => {
+          if (event.key !== 'Escape' || !open) return;
+          event.preventDefault();
+          event.stopPropagation();
+          setOpen(false);
+        }}
       >
         <span className={styles.pickerWords}>
           <span>{cut < 0 ? label : label.slice(0, cut + 1)}</span>
@@ -260,6 +273,7 @@ export function ColonyPicker({ colonies, total, chosen, label, settlement, onCho
       </button>
       {open && (
         <ColonyPopover
+          id={popoverId}
           colonies={colonies}
           total={total}
           chosen={chosen}

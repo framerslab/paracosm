@@ -2040,7 +2040,8 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                               ref={foldScroller}
                               id={panelId}
                               className={styles.foldRows}
-                              onScroll={event => setFoldTop(event.currentTarget.scrollTop)}
+                              // Kept by whole rows: the panel draws again only when the first row in view changes.
+                              onScroll={event => setFoldTop(Math.floor(event.currentTarget.scrollTop / rowSize) * rowSize)}
                             >
                               <div
                                 ref={listRef}
