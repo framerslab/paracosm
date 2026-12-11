@@ -32,9 +32,8 @@
  *   of the request, and a refused copy of the TypeScript example said in
  *   its pane; the docs link; the request and the response side by side at
  *   1,440 px and stacked at 390 and 768 px;
- * - feature 4: "One run, two arms" and where each arm runs; this build,
- *   which holds no recording, shows the figure's frame, the two arm names
- *   and "The recorded run is not in this build."; the page written with a
+ * - feature 4: "One run, two arms" and where each arm runs; this build
+ *   draws the recorded run (assets/digital-twin-recording.json); the page written with a
  *   recording of test data at 1, 2 and 6 turns draws With the change over
  *   Control with a turn over the same turn at 1,440 px, and at 390 px a
  *   switch of two radios that the arrow keys move, each value with the
@@ -56,6 +55,7 @@ import { test, expect, type Browser, type BrowserContextOptions, type Locator, t
 import { mkdirSync } from 'node:fs';
 import { TWIN_REQUEST, TWIN_RESPONSE, TWIN_TYPESCRIPT } from '../../src/server/digital-twin-example.js';
 import { sitePageHtml } from '../../src/server/site-pages.js';
+import { readTwinRecording } from '../../src/server/digital-twin-recording.js';
 import { twinRecordingFixture } from '../support/twin-recording-fixture.js';
 import { failures, measureText, saidOf, spacingFaults } from '../support/readability.js';
 import { footOf } from '../support/site-foot.js';
@@ -648,7 +648,7 @@ async function withRecording(page: Page, turns: number): Promise<void> {
   }));
 }
 
-test('one run, two arms says where each arm runs, and this build shows the figure\'s empty state', async ({ browser }) => {
+test('one run, two arms says where each arm runs, and this build draws the recorded run', async ({ browser }) => {
   const { page, errors, close } = await open(browser, 'light', { viewport: { width: 1440, height: 900 } });
   try {
     await page.goto(PATH);
@@ -659,7 +659,10 @@ test('one run, two arms says where each arm runs, and this build shows the figur
     await expect(figure).toBeVisible();
     await expect(figure).toContainText('With the change');
     await expect(figure).toContainText('Control');
-    await expect(figure).toContainText('The recorded run is not in this build.');
+    const recording = readTwinRecording();
+    expect(recording, 'assets/digital-twin-recording.json passes its schema').not.toBeNull();
+    await expect(figure).toContainText(recording!.arms.treated.turns[0].decision);
+    await expect(figure).not.toContainText('The recorded run is not in this build.');
     expect(failures(await measureText(page, section)).map(saidOf)).toEqual([]);
     expect(errors).toEqual([]);
   } finally {

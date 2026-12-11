@@ -195,7 +195,12 @@ const SimulateInterventionSchema = z.object({
   anthropicKey: ProviderKeyField,
 });
 
-const DEFAULT_DIGITAL_TWIN_LEADER: ActorConfig = {
+/**
+ * The leader a digital twin run takes when its request names none: the
+ * Digital twin tab's run, and both arms of the worked example's recording
+ * (scripts/record-twin-recording.ts).
+ */
+export const DEFAULT_DIGITAL_TWIN_LEADER: ActorConfig = {
   name: 'Cautious Methodical Evaluator',
   archetype: 'The Methodical Evaluator',
   unit: 'Lab leadership',

@@ -25,9 +25,11 @@
  *
  * "One run, two arms" (feature 4) draws the worked example's recording: the
  * shared start, then each arm's turns, each value with the other arm's
- * under it, every figure from the recording and none typed. A build with no
- * recording, or one that fails its schema, shows the frame, the two arm
- * names and "The recorded run is not in this build.". "What a twin run
+ * under it, every figure from the recording and none typed. This build holds
+ * the recording (assets/digital-twin-recording.json, made by
+ * scripts/record-twin-recording.ts). A page with no recording, or one that
+ * fails its schema, shows the frame, the two arm names and "The recorded
+ * run is not in this build.". "What a twin run
  * tells you" (feature 6) says what a run is for, what the seed fixes and the
  * demo's limits, read from the server, then the ways on.
  */
@@ -43,7 +45,8 @@ import { DIGITAL_TWIN_UPDATED, DIGITAL_TWIN_WORDS, SITE_PAGE_PATHS, sitePageAt, 
 import { TwinRecordingSchema, readTwinRecording } from '../../src/server/digital-twin-recording.js';
 import { twinRecordingFixture } from '../../tests-e2e/support/twin-recording-fixture.js';
 import { writeFileSync } from 'node:fs';
-import { TWIN_REQUEST, TWIN_RESPONSE, TWIN_RUN_TURNS, TWIN_TYPESCRIPT, highlightCode } from '../../src/server/digital-twin-example.js';
+import { TWIN_REQUEST, TWIN_RESPONSE, TWIN_RUN_TURNS, TWIN_SCENARIO_ID, TWIN_TYPESCRIPT, highlightCode } from '../../src/server/digital-twin-example.js';
+import { DEFAULT_DIGITAL_TWIN_LEADER } from '../../src/server/routes/quickstart.js';
 import { DEMO_EXECUTION } from '../../src/cli/sim-config.js';
 
 const root = resolve(import.meta.dirname, '..', '..');
@@ -395,12 +398,30 @@ test('one run, two arms: the heading, the two arms said in words, and where each
   assert.ok(arms.includes("Over HTTP and in the demo's tab, a run is the arm with the change. The control arm runs from TypeScript with twin.simulate()."));
 });
 
-test('a build with no recording shows the figure\'s frame, the two arm names and one sentence', () => {
-  assert.equal(readTwinRecording(), null, 'this build holds no recording yet');
-  const html = page(PATH);
+test('a page with no recording shows the figure\'s frame, the two arm names and one sentence', () => {
+  const html = pageWith(null);
   const figure = between(html, '<figure class="sp-figure sp-figure-empty"', '</figure>');
   assert.match(figure, /aria-label="The worked example, turn by turn, with the change and as the control"/);
   assert.equal(wordsOf(figure), 'With the change Control The recorded run is not in this build.');
+});
+
+test('this build holds the worked example\'s recording, both arms from one subject, leader and seed in the first-week scenario, and draws it', () => {
+  const recording = readTwinRecording();
+  assert.ok(recording, 'assets/digital-twin-recording.json passes its schema');
+  assert.equal(recording.scenario.id, TWIN_SCENARIO_ID);
+  assert.equal(recording.subject.id, 'persona-dana');
+  assert.equal(recording.intervention.id, 'three-step-setup');
+  assert.equal(recording.leader.name, DEFAULT_DIGITAL_TWIN_LEADER.name);
+  assert.equal(recording.seed, 11);
+  assert.equal(recording.arms.treated.turns.length, TWIN_RUN_TURNS);
+  for (const arm of [recording.arms.treated, recording.arms.control]) {
+    for (const turn of arm.turns) assert.doesNotMatch(turn.decision, /option_[a-z0-9]/i, 'a decision is said in words, never an option id');
+  }
+  const figure = between(page(PATH), '<figure class="sp-figure"', '</figure>');
+  assert.doesNotMatch(figure, /not in this build/);
+  for (const turn of [...recording.arms.treated.turns, ...recording.arms.control.turns]) {
+    assert.ok(figure.includes(turn.decision.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string))), `turn ${turn.turn}: ${turn.decision}`);
+  }
 });
 
 test('a recording that fails its schema, or whose arms do not match, is treated as absent', () => {

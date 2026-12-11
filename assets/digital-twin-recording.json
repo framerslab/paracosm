@@ -1,0 +1,332 @@
+{
+  "recordedAt": "2026-12-11",
+  "version": "0.9.0+f13e9c62",
+  "seed": 11,
+  "scenario": {
+    "id": "product-first-week",
+    "name": "First Week With a Tool"
+  },
+  "subject": {
+    "id": "persona-dana",
+    "name": "Dana Okafor"
+  },
+  "intervention": {
+    "id": "three-step-setup",
+    "name": "Three-step setup"
+  },
+  "leader": {
+    "name": "Cautious Methodical Evaluator"
+  },
+  "start": [
+    {
+      "id": "setupDone",
+      "label": "Setup Done",
+      "value": 10,
+      "unit": "%"
+    },
+    {
+      "id": "minutesToFirstResult",
+      "label": "Minutes to a First Result",
+      "value": 24,
+      "unit": "min"
+    },
+    {
+      "id": "sessionsPerWeek",
+      "label": "Sessions a Week",
+      "value": 4,
+      "unit": "sessions"
+    },
+    {
+      "id": "minutesPerSession",
+      "label": "Minutes a Session",
+      "value": 10,
+      "unit": "min"
+    },
+    {
+      "id": "returnsNextDay",
+      "label": "Comes Back Next Day",
+      "value": 45,
+      "unit": "%"
+    },
+    {
+      "id": "confidence",
+      "label": "Confidence",
+      "value": 35,
+      "unit": "%"
+    },
+    {
+      "id": "frustration",
+      "label": "Frustration",
+      "value": 40,
+      "unit": "%"
+    },
+    {
+      "id": "sessionsCutShort",
+      "label": "Sessions Cut Short",
+      "value": 50,
+      "unit": "%"
+    },
+    {
+      "id": "quitRisk",
+      "label": "Chance of Quitting",
+      "value": 35,
+      "unit": "%"
+    }
+  ],
+  "arms": {
+    "treated": {
+      "runId": "first-week-the-methodical-evaluator-1796954048708",
+      "seed": 11,
+      "subjectId": "persona-dana",
+      "turns": [
+        {
+          "turn": 1,
+          "decision": "Three questions + worked example.",
+          "measures": [
+            {
+              "id": "setupDone",
+              "label": "Setup Done",
+              "value": 37,
+              "unit": "%"
+            },
+            {
+              "id": "minutesToFirstResult",
+              "label": "Minutes to a First Result",
+              "value": 17.3,
+              "unit": "min"
+            },
+            {
+              "id": "sessionsPerWeek",
+              "label": "Sessions a Week",
+              "value": 4,
+              "unit": "sessions"
+            },
+            {
+              "id": "minutesPerSession",
+              "label": "Minutes a Session",
+              "value": 10,
+              "unit": "min"
+            },
+            {
+              "id": "returnsNextDay",
+              "label": "Comes Back Next Day",
+              "value": 45,
+              "unit": "%"
+            },
+            {
+              "id": "confidence",
+              "label": "Confidence",
+              "value": 41,
+              "unit": "%"
+            },
+            {
+              "id": "frustration",
+              "label": "Frustration",
+              "value": 40,
+              "unit": "%"
+            },
+            {
+              "id": "sessionsCutShort",
+              "label": "Sessions Cut Short",
+              "value": 45,
+              "unit": "%"
+            },
+            {
+              "id": "quitRisk",
+              "label": "Chance of Quitting",
+              "value": 35,
+              "unit": "%"
+            }
+          ]
+        },
+        {
+          "turn": 2,
+          "decision": "Follow the worked example to complete one mini-task this break.",
+          "measures": [
+            {
+              "id": "setupDone",
+              "label": "Setup Done",
+              "value": 45,
+              "unit": "%"
+            },
+            {
+              "id": "minutesToFirstResult",
+              "label": "Minutes to a First Result",
+              "value": 17.3,
+              "unit": "min"
+            },
+            {
+              "id": "sessionsPerWeek",
+              "label": "Sessions a Week",
+              "value": 4,
+              "unit": "sessions"
+            },
+            {
+              "id": "minutesPerSession",
+              "label": "Minutes a Session",
+              "value": 11.1,
+              "unit": "min"
+            },
+            {
+              "id": "returnsNextDay",
+              "label": "Comes Back Next Day",
+              "value": 45,
+              "unit": "%"
+            },
+            {
+              "id": "confidence",
+              "label": "Confidence",
+              "value": 54,
+              "unit": "%"
+            },
+            {
+              "id": "frustration",
+              "label": "Frustration",
+              "value": 34,
+              "unit": "%"
+            },
+            {
+              "id": "sessionsCutShort",
+              "label": "Sessions Cut Short",
+              "value": 39,
+              "unit": "%"
+            },
+            {
+              "id": "quitRisk",
+              "label": "Chance of Quitting",
+              "value": 24,
+              "unit": "%"
+            }
+          ]
+        }
+      ]
+    },
+    "control": {
+      "runId": "first-week-the-methodical-evaluator-1796954131983",
+      "seed": 11,
+      "subjectId": "persona-dana",
+      "turns": [
+        {
+          "turn": 1,
+          "decision": "Full setup checklist now.",
+          "measures": [
+            {
+              "id": "setupDone",
+              "label": "Setup Done",
+              "value": 33,
+              "unit": "%"
+            },
+            {
+              "id": "minutesToFirstResult",
+              "label": "Minutes to a First Result",
+              "value": 17.6,
+              "unit": "min"
+            },
+            {
+              "id": "sessionsPerWeek",
+              "label": "Sessions a Week",
+              "value": 4,
+              "unit": "sessions"
+            },
+            {
+              "id": "minutesPerSession",
+              "label": "Minutes a Session",
+              "value": 10,
+              "unit": "min"
+            },
+            {
+              "id": "returnsNextDay",
+              "label": "Comes Back Next Day",
+              "value": 45,
+              "unit": "%"
+            },
+            {
+              "id": "confidence",
+              "label": "Confidence",
+              "value": 41,
+              "unit": "%"
+            },
+            {
+              "id": "frustration",
+              "label": "Frustration",
+              "value": 40,
+              "unit": "%"
+            },
+            {
+              "id": "sessionsCutShort",
+              "label": "Sessions Cut Short",
+              "value": 50,
+              "unit": "%"
+            },
+            {
+              "id": "quitRisk",
+              "label": "Chance of Quitting",
+              "value": 35,
+              "unit": "%"
+            }
+          ]
+        },
+        {
+          "turn": 2,
+          "decision": "Single-tap “Start now” continuation; queue remaining quality steps for later. Show a contextual troubleshooting card for today’s blocker.",
+          "measures": [
+            {
+              "id": "setupDone",
+              "label": "Setup Done",
+              "value": 40,
+              "unit": "%"
+            },
+            {
+              "id": "minutesToFirstResult",
+              "label": "Minutes to a First Result",
+              "value": 15.6,
+              "unit": "min"
+            },
+            {
+              "id": "sessionsPerWeek",
+              "label": "Sessions a Week",
+              "value": 4,
+              "unit": "sessions"
+            },
+            {
+              "id": "minutesPerSession",
+              "label": "Minutes a Session",
+              "value": 9.2,
+              "unit": "min"
+            },
+            {
+              "id": "returnsNextDay",
+              "label": "Comes Back Next Day",
+              "value": 45,
+              "unit": "%"
+            },
+            {
+              "id": "confidence",
+              "label": "Confidence",
+              "value": 50,
+              "unit": "%"
+            },
+            {
+              "id": "frustration",
+              "label": "Frustration",
+              "value": 38,
+              "unit": "%"
+            },
+            {
+              "id": "sessionsCutShort",
+              "label": "Sessions Cut Short",
+              "value": 49,
+              "unit": "%"
+            },
+            {
+              "id": "quitRisk",
+              "label": "Chance of Quitting",
+              "value": 37,
+              "unit": "%"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
