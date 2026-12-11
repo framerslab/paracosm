@@ -15,6 +15,8 @@ import { drewOn, eventsOf, readSources, type AnswerSource } from './answerEvents
 export interface KeptMessage {
   role: 'user' | 'person';
   text: string;
+  /** A question's asking, by its own id. */
+  id?: string;
   model?: string;
   sources?: AnswerSource[] | null;
   seconds?: number;
@@ -22,8 +24,8 @@ export interface KeptMessage {
   cost?: number;
   stopped?: boolean;
   noticeBefore?: boolean;
-  /** The conversation the answer's question was put to again, whose answer stands beside this one, and its id then. */
-  beside?: { thread: string; leader: string; personId: string; at?: number; conversation?: string };
+  /** The conversation the answer's question was put to again, whose answer stands beside this one, and the asking there. */
+  beside?: { thread: string; leader: string; personId: string; at?: number; asking?: string };
 }
 
 /** One conversation as session storage holds it. */
@@ -61,6 +63,7 @@ function messageOf(value: unknown): KeptMessage | null {
   const message = value as Partial<Record<keyof KeptMessage, unknown>> | null;
   if ((message?.role !== 'user' && message?.role !== 'person') || typeof message.text !== 'string') return null;
   const kept: KeptMessage = { role: message.role, text: message.text };
+  if (typeof message.id === 'string') kept.id = message.id;
   const number = (field: unknown) => (typeof field === 'number' && Number.isFinite(field) ? field : undefined);
   if (typeof message.model === 'string') kept.model = message.model;
   if (message.sources !== undefined) kept.sources = readSources(message.sources);
@@ -72,13 +75,13 @@ function messageOf(value: unknown): KeptMessage | null {
   if (cost !== undefined) kept.cost = cost;
   if (message.stopped === true) kept.stopped = true;
   if (message.noticeBefore === true) kept.noticeBefore = true;
-  const beside = message.beside as Partial<Record<'thread' | 'leader' | 'personId' | 'at' | 'conversation', unknown>> | null | undefined;
+  const beside = message.beside as Partial<Record<'thread' | 'leader' | 'personId' | 'at' | 'asking', unknown>> | null | undefined;
   if (typeof beside?.thread === 'string' && typeof beside.leader === 'string' && typeof beside.personId === 'string') {
     const at = number(beside.at);
     kept.beside = {
       thread: beside.thread, leader: beside.leader, personId: beside.personId,
       ...(at !== undefined ? { at } : {}),
-      ...(typeof beside.conversation === 'string' ? { conversation: beside.conversation } : {}),
+      ...(typeof beside.asking === 'string' ? { asking: beside.asking } : {}),
     };
   }
   return kept;

@@ -36,6 +36,7 @@ import { AnswerEvents } from './AnswerEvents';
 import { AskSame } from './AskSame';
 import { WarningGlyph } from './WarningGlyph';
 import { copyHead, readSources, reportsNamed, type AnswerSource } from './answerEvents';
+import { pairedAskingAt } from './pairing';
 import { readAnswerStream } from './answerStream';
 import {
   hasLinkOrigin, sendAnswer, sendChatOpen, sendMessageSend, sendPersonChoose, takeLinkOrigin,
@@ -57,6 +58,8 @@ import styles from './ChatPanel.module.scss';
 interface ChatMessage {
   role: 'user' | 'person';
   text: string;
+  /** A question's asking, by its own id: each time a question is put is a new one. */
+  id?: string;
   /** The model the server names for an answer. */
   model?: string;
   /** The records the model was given for an answer, each marked named or not; null where the server sent none. */
@@ -72,10 +75,11 @@ interface ChatMessage {
   noticeBefore?: boolean;
   /**
    * The conversation an answer's question was put to again: that answer
-   * stands beside this one. `conversation` is that conversation's id when
-   * the question was put: a Clear gives it a new one, and the pairing ends.
+   * stands beside this one. `asking` is the id of that asking: a refusal or
+   * a Clear takes it away, and the same words asked there again are another
+   * asking, so the pairing ends.
    */
-  beside?: { thread: string; leader: string; personId: string; at?: number; conversation?: string };
+  beside?: { thread: string; leader: string; personId: string; at?: number; asking?: string };
 }
 
 /** What stands in a conversation after a question that got no answer. */
@@ -778,7 +782,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     return !transportError;
   };
 
-  const ask = async (question: string, toColony: ChatColony, person: ChatPerson, how: 'typed' | 'question' = 'typed') => {
+  const ask = async (question: string, toColony: ChatColony, person: ChatPerson, how: 'typed' | 'question' = 'typed', asking = newConversationId()) => {
     // No message passes what the route takes, whoever wrote it: the field, or a question built from the run's own words.
     const message = words.withinBytes(question.trim());
     const key = threadKey(toColony.leader, person.id);
@@ -848,7 +852,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     pinned.current = true;
     setThreads(previous => new Map(previous).set(key, [
       ...(previous.get(key) ?? []),
-      { role: 'user', text: message, ...(noticeAgain ? { noticeBefore: true } : {}) },
+      { role: 'user', text: message, id: asking, ...(noticeAgain ? { noticeBefore: true } : {}) },
     ]));
     setNotes(previous => {
       const next = new Map(previous);
@@ -996,7 +1000,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
       setThreads(previous => {
         const list = [...(previous.get(key) ?? [])];
         for (let index = list.length - 1; index >= 0; index--) {
-          if (list[index].role === 'user' && list[index].text === message) {
+          if (list[index].role === 'user' && list[index].id === asking) {
             list.splice(index, 1);
             break;
           }
@@ -1450,20 +1454,10 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     | { state: 'answering' }
     | { state: 'unanswered'; kind: ThreadNote['kind'] }
     | { state: 'gone' } => {
-    // The other conversation was cleared since: whatever it holds now is another asking.
-    if (beside.conversation !== undefined && conversationIds.current.get(beside.thread) !== beside.conversation) return { state: 'gone' };
     const list = threads.get(beside.thread) ?? [];
-    // A pairing kept before the place was recorded: the latest asking of the same words.
-    let at = beside.at ?? -1;
-    if (beside.at === undefined) {
-      for (let index = list.length - 1; index >= 0; index--) {
-        if (list[index].role === 'user' && list[index].text === question) {
-          at = index;
-          break;
-        }
-      }
-    }
-    const asked = at >= 0 && list[at]?.role === 'user' && list[at].text === question;
+    // The asking itself, by its id: one refused and taken back, or cleared, is not there, and the same words asked again are another.
+    const at = pairedAskingAt(list, beside, question);
+    const asked = at >= 0;
     if (asked && list[at + 1]?.role === 'person') return { state: 'answered', message: list[at + 1] };
     if (asked && pending.has(beside.thread)) return { state: 'answering' };
     const why = notes.get(beside.thread);
@@ -1488,22 +1482,18 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
       return false;
     }
     setBesideNote(null);
-    // The pairing is bound to that conversation as it is now, by its id, which the question then goes under.
-    let conversation = conversationIds.current.get(thread);
-    if (!conversation) {
-      conversation = newConversationId();
-      conversationIds.current.set(thread, conversation);
-    }
+    // The pairing is bound to this asking, by its own id.
+    const asking = newConversationId();
     // The question is asked again there as it is, also where it failed before and went back to that field.
     setDraftOf(thread, current => (current.trim() === question ? '' : current));
     setThreads(previous => {
       const list = previous.get(from);
       if (!list?.[index]) return previous;
       const next = [...list];
-      next[index] = { ...next[index], beside: { thread, leader: toColony.leader, personId: person.id, at: there.length, conversation } };
+      next[index] = { ...next[index], beside: { thread, leader: toColony.leader, personId: person.id, at: there.length, asking } };
       return new Map(previous).set(from, next);
     });
-    void ask(question, toColony, person, 'question');
+    void ask(question, toColony, person, 'question', asking);
     return true;
   };
   const backToOne = (index: number) => {

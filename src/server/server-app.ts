@@ -1508,19 +1508,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   /** How many times each visitor has asked the server to forget their keys: a chat reads it before and after it builds an agent. */
   const keysForgotten = new Map<string, number>();
   /**
-   * The conversations a visitor cleared, by visitor and id, each with the
-   * clear's place in the order of clears and its time: a `/chat` request
-   * still building the conversation's agent when a later clear arrives
-   * closes that agent rather than keep it. The order, not the clock, tells
-   * later from earlier, so a clear in the same millisecond as a request is
-   * still later. The map holds the clears oldest first: one is let go after
-   * ten minutes, longer than any request lives, and past
-   * `CONVERSATION_CLEARS_HELD` the oldest go first, so many clears never
-   * make each one slower.
+   * The `/chat` requests in flight for each conversation of a visitor, by
+   * visitor and id. A clear marks every one of them, and a request still
+   * building the conversation's agent when it is marked closes that agent
+   * rather than keep it. A request leaves its set as it ends, so the map
+   * holds no more than the requests in flight, nothing is kept once they
+   * end, and a clear reaches a request at any moment of its life.
    */
-  const conversationsCleared = new Map<string, { order: number; at: number }>();
-  let conversationClears = 0;
-  const CONVERSATION_CLEARS_HELD = 10_000;
+  const chatsInFlight = new Map<string, Set<{ cleared: boolean }>>();
   const clearedMark = (visitor: string, conversation: string): string => `${visitor}\u0000${conversation}`;
 
   // Bound each run's event buffer. At 300 actors × 20 turns a buffer
@@ -4538,19 +4533,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           return;
         }
         const visitorId = readVisitorId(req);
+        // Each request of the conversation still in flight is told: one still building its agent closes it.
         if (visitorId !== ANONYMOUS_VISITOR) {
-          const now = Date.now();
-          // Oldest first: the walk lets go of the expired clears at the front, and of the oldest
-          // past the most held, and ends at the first it keeps.
-          for (const [held, clear] of conversationsCleared) {
-            if (now - clear.at <= 600_000 && conversationsCleared.size < CONVERSATION_CLEARS_HELD) break;
-            conversationsCleared.delete(held);
-          }
-          // A conversation cleared again goes to the end, as the newest clear.
-          const mark = clearedMark(visitorId, conversation);
-          conversationsCleared.delete(mark);
-          conversationClears += 1;
-          conversationsCleared.set(mark, { order: conversationClears, at: now });
+          for (const request of chatsInFlight.get(clearedMark(visitorId, conversation)) ?? []) request.cleared = true;
         }
         // A caller with no cookie holds no agent past its answer. A live
         // run's agents are the visitor's where the run is their own: the
@@ -4569,6 +4554,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
 
     if (req.url === '/chat' && req.method === 'POST') {
       let inflightSlot = false;
+      /** This request among its conversation's requests in flight, while it is. */
+      let inFlight: { mark: string; request: { cleared: boolean } } | null = null;
       try {
         const parsed = JSON.parse(await readBody(req, maxRequestBodyBytes));
         const {
@@ -4648,9 +4635,13 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         const forgottenBefore = keysForgotten.get(chatVisitor) ?? 0;
         const keysForgottenSince = (): boolean => (keysForgotten.get(chatVisitor) ?? 0) !== forgottenBefore;
         // Whether this visitor has cleared this conversation since this request arrived.
-        const clearsBefore = conversationClears;
-        const conversationClearedSince = (): boolean => typeof conversationId === 'string'
-          && (conversationsCleared.get(clearedMark(chatVisitor, conversationId))?.order ?? 0) > clearsBefore;
+        if (typeof conversationId === 'string' && chatVisitor !== ANONYMOUS_VISITOR) {
+          const mark = clearedMark(chatVisitor, conversationId);
+          const request = { cleared: false };
+          chatsInFlight.set(mark, (chatsInFlight.get(mark) ?? new Set()).add(request));
+          inFlight = { mark, request };
+        }
+        const conversationClearedSince = (): boolean => inFlight?.request.cleared ?? false;
         if (chatRunKey !== undefined && chatRunKey !== null && chatRunKey !== liveRuns.watched(chatVisitor)?.key) {
           res.writeHead(403, { 'Content-Type': 'application/json', ...corsHeaders });
           res.end(JSON.stringify({ error: 'Not your run', code: 'not_your_run' }));
@@ -5079,6 +5070,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // exit before chatInflight++, so we'd otherwise decrement
         // somebody else's slot.
         if (inflightSlot) chatInflight--;
+        // The request leaves its conversation's set; an empty set leaves the map.
+        if (inFlight) {
+          const held = chatsInFlight.get(inFlight.mark);
+          held?.delete(inFlight.request);
+          if (held?.size === 0) chatsInFlight.delete(inFlight.mark);
+        }
       }
       return;
     }
