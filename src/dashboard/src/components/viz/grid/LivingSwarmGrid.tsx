@@ -98,7 +98,7 @@ interface LivingSwarmGridProps {
    *  this panel becomes sole focus or both return to side-by-side. */
   onToggleFocus?: (side: 'a' | 'b') => void;
   /** Invoked when the user chooses "Open chat" inside the popover. */
-  onOpenChat?: (colonistName: string) => void;
+  onOpenChat?: (colonistName: string, agentId?: string) => void;
   /**
    * Active event-kind filter from the EventChronicle strip. When set
    * to anything other than `'all'`, flares whose kind doesn't match

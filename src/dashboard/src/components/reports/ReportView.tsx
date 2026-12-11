@@ -46,6 +46,7 @@ import { TabLoading } from '../layout/lazyTab';
 import { useReveal } from '../shared/Loading';
 import { runTabStart } from '../layout/runTabStart';
 import { useOnline } from '../quickstart/first-screen/useOnline';
+import { TalkWithLink } from '../chat/TalkWithLink';
 import styles from './ReportView.module.scss';
 import { emitLaunched } from '../../scenario-sync';
 
@@ -713,8 +714,8 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
 
             {/* Per-turn shared sections: colony state + agent voices */}
             <div className={`responsive-grid-2 ${styles.footerGrid}`}>
-              <TurnSharedFooter data={a} name={nameA} sideColor="var(--vis)" showQuotes={reportPlan.footerSections.includes('quotes')} />
-              <TurnSharedFooter data={b} name={nameB} sideColor="var(--eng)" showQuotes={reportPlan.footerSections.includes('quotes')} />
+              <TurnSharedFooter data={a} name={nameA} sideColor="var(--vis)" showQuotes={reportPlan.footerSections.includes('quotes')} colony={0} />
+              <TurnSharedFooter data={b} name={nameB} sideColor="var(--eng)" showQuotes={reportPlan.footerSections.includes('quotes')} colony={1} />
             </div>
           </section>
         );
@@ -805,6 +806,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
                     name={actorName}
                     sideColor={sideColor}
                     showQuotes={reportPlan.footerSections.includes('quotes')}
+                    colony={idx}
                   />
                 );
               })}
@@ -1097,7 +1099,7 @@ function EventSide({ block, eventIndex, totalEvents, name, sideColor, sections }
   );
 }
 
-function TurnSharedFooter({ data, name, sideColor, showQuotes }: { data: TurnData; name: string; sideColor: string; showQuotes: boolean }) {
+function TurnSharedFooter({ data, name, sideColor, showQuotes, colony }: { data: TurnData; name: string; sideColor: string; showQuotes: boolean; /** The colony's place among the run's, from 0: a person's name links to Chat in it. */ colony: number }) {
   const systems = data.metrics as Record<string, number> | undefined;
   if (!systems && (!showQuotes || data.reactions.length === 0)) return <div />;
 
@@ -1130,7 +1132,14 @@ function TurnSharedFooter({ data, name, sideColor, showQuotes }: { data: TurnDat
             {data.reactions.map((r, i) => (
               <div key={i} className={styles.reactionItem}>
                 <div className={styles.reactionHead}>
-                  <span className={styles.reactionName} style={sideStyle}>{String(r.name)}</span>
+                  <TalkWithLink
+                    agentId={typeof r.agentId === 'string' ? r.agentId : undefined}
+                    name={String(r.name ?? '')}
+                    colony={colony}
+                    from="reports"
+                    className={styles.reactionName}
+                    style={sideStyle}
+                  />
                   <span
                     className={styles.moodPill}
                     style={{ '--mood-color': moodColors[String(r.mood)] || 'var(--text-3)' } as CSSProperties}

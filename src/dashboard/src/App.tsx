@@ -64,6 +64,8 @@ import { useOnline } from './components/quickstart/first-screen/useOnline';
 import { useMediaQuery } from './components/viz/grid/useMediaQuery';
 import type { RunArtifact } from '../../engine/schema/index.js';
 import { ChatPanel } from './components/chat/ChatPanel';
+import { ChatLinksContext, type ChatLinks } from './components/chat/TalkWithLink';
+import { noteLinkOrigin } from './components/chat/chatEvents';
 import type { SettingsPanelProps } from './components/settings/SettingsPanel';
 import type { StudioTabProps } from './components/studio/StudioTab';
 // The About tab has no panel here: setActiveTab sends it to the landing page at /
@@ -75,6 +77,7 @@ import { HowItWorksCard } from './components/quickstart/first-screen/HowItWorksC
 import { RunTurnsProvider } from './components/quickstart/first-screen/runTurns';
 import {
   createDashboardTabHref,
+  createChatPlaceHref,
   createRunSectionHref,
   createSettingsKeyHref,
   createToolLogHref,
@@ -940,10 +943,39 @@ function AppContent() {
   // ChatPanel can read it on mount or on hashchange, then switches
   // tabs. Hash survives the tab switch so preselection works even
   // though ChatPanel re-renders when the chat tab becomes active.
-  const navigateToChat = useCallback((colonistName: string) => {
+  // A person's name on Watch, in Reports and on Visualization's person card
+  // opens Chat with that person chosen. The address names the colony and the
+  // person, as choosing them in Chat does; Chat reads it as it becomes the
+  // open tab. A saved run keeps the name it was opened by, and the visitor's
+  // own live run is named `live`.
+  const chatRunName = replaySessionId ? null : sse.runKey ? 'live' : null;
+  const chatLinks = useMemo<ChatLinks>(() => {
+    const hrefFor = (agentId: string, colony: number) => createChatPlaceHref(window.location.href, { run: chatRunName, colony, agent: agentId });
+    return {
+      hrefFor,
+      open: (agentId, colony) => {
+        window.history.replaceState(window.history.state, '', hrefFor(agentId, colony));
+        setActiveTab('chat');
+      },
+      leaderOf: colony => {
+        const id = gameState.actorIds[colony];
+        return id === undefined ? undefined : gameState.actors[id]?.leader?.name || id;
+      },
+      settlement: scenario.labels.settlementNoun || 'colony',
+    };
+  }, [chatRunName, gameState.actorIds, gameState.actors, scenario.labels.settlementNoun, setActiveTab]);
+
+  // Visualization's person card: by the person's id and colony where the
+  // card knows them, else by name, the link older runs carry.
+  const navigateToChat = useCallback((colonistName: string, agentId?: string, colony?: number) => {
+    noteLinkOrigin('viz');
+    if (agentId && colony !== undefined) {
+      chatLinks.open(agentId, colony);
+      return;
+    }
     window.location.hash = `chat=${encodeURIComponent(colonistName)}`;
     setActiveTab('chat');
-  }, [setActiveTab]);
+  }, [chatLinks, setActiveTab]);
 
   const handleCopySummary = useCallback(() => {
     // Generalised to N actors. Pair runs render the existing two-actor
@@ -1453,6 +1485,7 @@ function AppContent() {
     <DashboardNavigationContext.Provider value={navigateTab}>
      <RunStartContext.Provider value={showNewRun}>
       <ScenarioContext.Provider value={scenario}>
+      <ChatLinksContext.Provider value={chatLinks}>
       <ScenarioReadyContext.Provider value={scenarioReady}>
       <ScenarioLoadContext.Provider value={scenarioLoad}>
        <CitationRegistryContext.Provider value={citationRegistry}>
@@ -1801,6 +1834,7 @@ function AppContent() {
                   savedRunRead={sse.replayDone}
                   savedRunFailed={replayOnScreen !== null && sse.status === 'error'}
                   onRetrySavedRun={sse.reconnect}
+                  feedRead={sse.feedRead}
                   onChatUsage={handleChatUsage}
                   onStartRun={() => setActiveTab('quickstart')}
                   onAddKey={() => {
@@ -1897,6 +1931,7 @@ function AppContent() {
        </CitationRegistryContext.Provider>
       </ScenarioLoadContext.Provider>
       </ScenarioReadyContext.Provider>
+      </ChatLinksContext.Provider>
       </ScenarioContext.Provider>
      </RunStartContext.Provider>
     </DashboardNavigationContext.Provider>

@@ -1507,6 +1507,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   let chatAgentPool: typeof import('../runtime/agents/chat-agents.js') | undefined;
   /** How many times each visitor has asked the server to forget their keys: a chat reads it before and after it builds an agent. */
   const keysForgotten = new Map<string, number>();
+  /**
+   * The conversations a visitor cleared, by visitor and id, with the time:
+   * a `/chat` request still building the conversation's agent when the
+   * clear arrives closes that agent rather than keep it. An entry is let go
+   * after ten minutes, longer than any request lives.
+   */
+  const conversationsCleared = new Map<string, number>();
+  const clearedMark = (visitor: string, conversation: string): string => `${visitor}\u0000${conversation}`;
 
   // Bound each run's event buffer. At 300 actors × 20 turns a buffer
   // approaches 100k events at ~1-3KB per SSE message: 150MB+ resident in
@@ -2922,7 +2930,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     }
 
     if (serverMode === 'hosted_demo' && req.method === 'POST' &&
-        (req.url?.startsWith('/api/quickstart/') || req.url === '/scenario/switch' || req.url === '/forget-keys') &&
+        (req.url?.startsWith('/api/quickstart/') || req.url === '/scenario/switch' || req.url === '/forget-keys' || req.url === '/chat/forget') &&
         fromAnotherSite(req, allowedOrigins)) {
       writeCrossSiteRefusal(res);
       return;
@@ -4510,6 +4518,39 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
 
     // Rate limit status endpoint
     // Post-simulation colonist chat
+    // POST /chat/forget: lets go of the agents that hold one conversation
+    // of the caller's. The Chat tab's Clear gives the conversation a new id
+    // at once, so no later question reaches the cleared one; this closes
+    // the agent that still holds what was said in it.
+    if (req.url === '/chat/forget' && req.method === 'POST') {
+      try {
+        const { conversation } = JSON.parse(await readBody(req, maxRequestBodyBytes));
+        if (typeof conversation !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(conversation)) {
+          res.writeHead(400, { 'Content-Type': 'application/json', ...PER_VISITOR_HEADERS });
+          res.end(JSON.stringify({ error: 'conversation must be 1 to 64 letters, digits, hyphens or underscores', code: 'bad_conversation' }));
+          return;
+        }
+        const visitorId = readVisitorId(req);
+        if (visitorId !== ANONYMOUS_VISITOR) {
+          const now = Date.now();
+          for (const [mark, at] of conversationsCleared) if (now - at > 600_000) conversationsCleared.delete(mark);
+          conversationsCleared.set(clearedMark(visitorId, conversation), now);
+        }
+        // A caller with no cookie holds no agent past its answer. A live
+        // run's agents are the visitor's where the run is their own: the
+        // anonymous run a server shares with every browser that watches it
+        // is not one visitor's to clear.
+        const dropped = visitorId === ANONYMOUS_VISITOR
+          ? 0
+          : chatAgentPool?.clearPoolOfConversation(conversation, { visitor: visitorId, runKey: liveRuns.current(visitorId)?.key }) ?? 0;
+        res.writeHead(200, { 'Content-Type': 'application/json', ...PER_VISITOR_HEADERS });
+        res.end(JSON.stringify({ dropped }));
+      } catch (err) {
+        writeJsonError(res, err, 400);
+      }
+      return;
+    }
+
     if (req.url === '/chat' && req.method === 'POST') {
       let inflightSlot = false;
       try {
@@ -4590,6 +4631,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // Whether this visitor has asked the server to forget their keys since this request arrived.
         const forgottenBefore = keysForgotten.get(chatVisitor) ?? 0;
         const keysForgottenSince = (): boolean => (keysForgotten.get(chatVisitor) ?? 0) !== forgottenBefore;
+        // Whether this visitor has cleared this conversation since this request arrived.
+        const chatArrivedAt = Date.now();
+        const conversationClearedSince = (): boolean => typeof conversationId === 'string'
+          && (conversationsCleared.get(clearedMark(chatVisitor, conversationId)) ?? 0) > chatArrivedAt;
         if (chatRunKey !== undefined && chatRunKey !== null && chatRunKey !== liveRuns.watched(chatVisitor)?.key) {
           res.writeHead(403, { 'Content-Type': 'application/json', ...corsHeaders });
           res.end(JSON.stringify({ error: 'Not your run', code: 'not_your_run' }));
@@ -4875,7 +4920,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           apiKey: chatCredentials.apiKey,
           anthropicKey: chatCredentials.anthropicKey,
           visitorKeyIdleMs: STALE_BUFFER_MS,
-          isRunDropped: () => (chatRun?.dropped ?? false) || keysForgottenSince(),
+          isRunDropped: () => (chatRun?.dropped ?? false) || keysForgottenSince() || conversationClearedSince(),
           ...(chatRouting ? { stayOnProvider: true } : {}),
           settlementNoun: namedSource?.settlementNoun ?? runLabels?.settlementNoun,
           populationNoun: namedSource?.populationNoun ?? runLabels?.populationNoun,
@@ -4895,14 +4940,17 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // would hold a key they took back. The pool refuses to keep one
         // (isRunDropped), and one that was kept is closed and sent nothing.
         const built = await getOrCreateChatAgent(profile, memories, agentOptions).catch((error: unknown) => {
-          if (keysForgottenSince()) return null;
+          if (keysForgottenSince() || conversationClearedSince()) return null;
           throw error;
         });
-        if (!built || keysForgottenSince()) {
+        if (!built || keysForgottenSince() || conversationClearedSince()) {
           built?.release?.();
           if (built && !options.chatAgent) chatAgents.dropChatAgent(chatAgents.chatAgentPoolKey(profile, agentOptions));
           res.writeHead(409, { 'Content-Type': 'application/json', ...corsHeaders });
-          res.end(JSON.stringify({ error: 'Your keys were forgotten while this answer was being prepared.', code: 'keys_forgotten' }));
+          res.end(JSON.stringify(keysForgottenSince()
+            ? { error: 'Your keys were forgotten while this answer was being prepared.', code: 'keys_forgotten' }
+            // The visitor cleared the conversation while its agent was being built: it is closed and sent nothing.
+            : { error: 'This conversation was cleared while this answer was being prepared.', code: 'conversation_cleared' }));
           return;
         }
         const { session, isNew, release, model } = built;
