@@ -20,7 +20,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { heldRun, mars, settingsBody, waitFor, withVisitors } from './helpers/run-server.js';
+import { heldRun, mars, readReplay, settingsBody, waitFor, withVisitors } from './helpers/run-server.js';
 import { templateScenario } from './helpers/scenario-template.js';
 import { scenarioSourceDigest, scenarioSourceDigestOf } from '../../src/engine/schema/index.js';
 import type { ScenarioPackage } from '../../src/engine/types.js';
@@ -366,3 +366,33 @@ test('a compile whose request is cut is told to stop and is not kept', async () 
     },
   });
 });
+
+test('a run\'s first frame names the digest of the scenario source it plays, as GET /scenario/source answers it', async () => {
+  const handed: Json[] = [];
+  const held = heldRun();
+  await withVisitors(async ({ cookied }) => {
+    const v = cookied();
+    const id = 'first-frame-digest';
+    assert.equal((await prepare(v, templateScenario(id))).status, 200);
+    const { digest } = await v.json<SourceAnswer>(`/scenario/source?id=${id}`);
+    const run = await v.post('/setup', { ...settingsBody(mars), scenarioId: id });
+    assert.equal(run.status, 200, await run.text());
+    await waitFor(() => held.runs[0], 'the run');
+    const replay = await readReplay(v);
+    assert.equal(replay[0]?.event, 'active_scenario');
+    assert.equal(replay[0].data.id, id);
+    assert.equal(replay[0].data.sourceDigest, digest);
+  }, { compileScenario: compileStub(handed), runner: held.runner });
+});
+
+test('GET /schema/scenario-source.json answers the scenario source schema as a JSON Schema file', async () => {
+  await withVisitors(async ({ visitor }) => {
+    const res = await visitor().get('/schema/scenario-source.json');
+    assert.equal(res.status, 200);
+    assert.match(String(res.headers.get('content-type')), /^application\/schema\+json/);
+    const schema = await res.json() as { title?: string; required?: string[] };
+    assert.equal(schema.title, 'Paracosm scenario file');
+    assert.ok(schema.required?.includes('id'));
+  });
+});
+

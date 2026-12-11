@@ -60,6 +60,7 @@ import {
   withScenarioSourceDefaults,
   SCENARIO_KNOWLEDGE_FILES,
   forgetScenarioSourceDigest,
+  scenarioSourceJsonSchema,
 } from '../engine/schema/scenario-source.js';
 import {
   EXAMPLE_CHAT_RUN,
@@ -1109,6 +1110,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   const preparedSources = new Map<string, { source: Record<string, unknown>; digest: string; preparedAt: number }>();
   /** The Studio preparations compiling now, by id, and the visitor preparing each. */
   const studioPreparing = new Map<string, string>();
+  /** The scenario source schema as JSON Schema text, made at its first request. */
+  let scenarioSourceSchemaText: string | null = null;
   /** Whether GET /scenarios lists the compiled entry `id` to this request's visitor. */
   const listedTo = (id: string, req: IncomingMessage): boolean =>
     canReadCompiled(id, req) && (!studioMakers.has(id) || studioMakers.get(id) === readVisitorId(req));
@@ -3154,6 +3157,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     // copy of, a Download saves, and Edit this scenario compares with a
     // run's digest. GET /scenario?id= keeps answering Run's projection,
     // which leaves out the world, the events, the effects and more.
+    // The scenario source schema as a JSON Schema file, for a person's own editor.
+    if (req.method === 'GET' && req.url === '/schema/scenario-source.json') {
+      scenarioSourceSchemaText ??= JSON.stringify(scenarioSourceJsonSchema(), null, 2);
+      res.writeHead(200, { 'Content-Type': 'application/schema+json; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+      res.end(scenarioSourceSchemaText);
+      return;
+    }
+
     if (req.method === 'GET' && (req.url === '/scenario/source' || req.url?.startsWith('/scenario/source?'))) {
       const headers = { 'Content-Type': 'application/json', ...PER_VISITOR_HEADERS };
       let id = '';
@@ -3191,8 +3202,13 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         return;
       }
       const digest = found.digest ?? scenarioSourceDigestNow(found.source);
+      // A scenario a model compiled carries the compiler's mark, as Run's
+      // projection does, so a copy made from it keeps the mark.
+      const entry = found.kind === 'draft' ? undefined : customScenarioCatalog.get(id);
+      const sources = entry ? hookSourcesOf(entry.scenario) : null;
+      const provenance = sources && Object.keys(sources.hooks).length > 0 ? makeRunProvenance({ compiler: sources.model }) : undefined;
       res.writeHead(200, headers);
-      res.end(JSON.stringify({ id, kind: found.kind, digest, source: found.source }));
+      res.end(JSON.stringify({ id, kind: found.kind, digest, source: found.source, ...(provenance ? { provenance } : {}) }));
       return;
     }
 
@@ -6573,6 +6589,8 @@ if (bar) mountSiteHeader(bar);
       // flight is replaced as this one opens, dropped (its later events go
       // nowhere) and stopped.
       const replacing = liveRuns.current(visitorId);
+      // The run's first frame names the version of its scenario it plays.
+      noteRunSourceDigest(runScenario);
       const run = liveRuns.open({
         visitorId,
         runKey: hooks?.runKey,

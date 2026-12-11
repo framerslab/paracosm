@@ -1106,6 +1106,65 @@ for (const width of [390, 1440]) {
         await expect(page.getByRole('button', { name: 'Open another file', exact: true })).toBeVisible();
       });
 
+      test('Edit this scenario opens a built-in as the visitor\'s copy and says so; a second press offers the copy this browser keeps', async ({ page }) => {
+        await page.goto('/sim?tab=studio&edit=mars-genesis&from=watch&played=none');
+        await expect(creator(page).getByRole('heading', { name: 'Mars Genesis copy', level: 2, exact: true })).toBeVisible();
+        await expect(page.getByTestId('kind-line')).toContainText(
+          "Mars Genesis is built in. This is your copy, under the id mars-genesis-copy. This run's file does not say which version of Mars Genesis it played. This is the version the server holds now.",
+        );
+        await expect(page).not.toHaveURL(/[?&]edit=/);
+        await page.goto('/sim?tab=studio&edit=mars-genesis&from=run');
+        await expect(page.getByTestId('kind-line')).toContainText(/^You have a copy of Mars Genesis from /);
+        await page.getByTestId('kind-line').getByRole('button', { name: 'Open it', exact: true }).click();
+        await expect(creator(page).getByRole('heading', { name: 'Mars Genesis copy', level: 2, exact: true })).toBeVisible();
+        await showJson(page);
+        expect(JSON.parse(await jsonField(page).inputValue()).id).toBe('mars-genesis-copy');
+        // A scenario the server holds no more, that this browser never kept.
+        await page.goto('/sim?tab=studio&edit=harbour-evacuation-gone&from=reports&played=none');
+        await expect(page.getByText('This run played harbour-evacuation-gone, which this server holds no more and this browser never kept. Drop its file, or start from a built-in.', { exact: true })).toBeVisible();
+      });
+
+      test('the scenario file reference opens from the start, the JSON pane\'s foot row and each section, and opens the creator at a section', async ({ page }) => {
+        await page.goto(studio);
+        const named = 'Scenario file reference, opens in a new tab';
+        await expect(page.getByRole('link', { name: named, exact: true })).toHaveAttribute('href', /docs\/SCENARIO_FILE\.md$/);
+        await startRow(page, 'Template').click();
+        await showJson(page);
+        const foot = page.getByTestId('json-foot');
+        if (width < 600) await foot.getByRole('button', { name: 'More', exact: true }).click();
+        const link = foot.getByRole(width < 600 ? 'menuitem' : 'link', { name: named, exact: true });
+        await expect(link).toHaveAttribute('href', /docs\/SCENARIO_FILE\.md$/);
+        await expect(link).toHaveAttribute('target', '_blank');
+        if (width < 600) await page.keyboard.press('Escape');
+        // Each section's help glyph opens the reference at that section.
+        if (width < 1100) await viewTab(page, 'Form').click();
+        await expect(formPane(page).getByRole('link', { name: 'About Measures in the reference, opens in a new tab', exact: true }))
+          .toHaveAttribute('href', /docs\/SCENARIO_FILE\.md#measures$/);
+        // The reference's Edit this part in Studio opens the scenario last open here, with that section in view.
+        await page.goto(`${studio}&section=measures`);
+        await expect(creator(page).getByRole('heading', { name: 'My scenario', level: 2, exact: true })).toBeVisible();
+        await expect(section(page, 'Measures')).toHaveAttribute('aria-expanded', 'true');
+        await expect(page).not.toHaveURL(/[?&]section=/);
+      });
+
+      test('Settings says where scenarios are made, and Ground it holds what a preparation reads besides the file', async ({ page }) => {
+        await page.goto('/sim?tab=settings');
+        const line = page.getByTestId('settings-scenarios-line');
+        await expect(line).toHaveText('Scenarios are made and edited in Studio. Open Studio');
+        await expect(page.getByRole('textbox', { name: 'Scenario JSON editor' })).toHaveCount(0);
+        await line.getByRole('link', { name: 'Open Studio', exact: true }).click();
+        await expect(page.getByRole('tab', { name: 'Author', exact: true })).toHaveAttribute('aria-selected', 'true');
+        await startRow(page, 'Template').click();
+        await keys(page).getByRole('button', { name: 'More', exact: true }).click();
+        await page.getByRole('menuitem', { name: /^Ground it/ }).click();
+        const ground = page.getByRole('region', { name: 'Ground it', exact: true });
+        await ground.getByRole('textbox', { name: 'Brief', exact: true }).fill('A harbour town floods every spring.');
+        await ground.getByRole('checkbox', { name: 'Search the web' }).check();
+        await expect(ground.getByRole('textbox', { name: 'Searches, at most', exact: true })).toHaveValue('5');
+        await ground.getByRole('button', { name: 'Close Ground it', exact: true }).click();
+        await expect(ground).toHaveCount(0);
+      });
+
       test('a saved scenario opens again from its address and from Your scenarios, and Delete asks first', async ({ page }) => {
         await page.goto(STUDIO_RUN_SERVER + studio);
         // With nothing saved, one outlined row stands where a saved scenario will.

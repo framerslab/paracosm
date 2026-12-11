@@ -536,6 +536,22 @@ export const ScenarioSourceSchema = ScenarioSourceShape.superRefine((value, ctx)
 export type ScenarioSource = z.infer<typeof ScenarioSourceSchema>;
 
 /**
+ * The scenario source schema as a JSON Schema document, for a person's own
+ * editor (`GET /schema/scenario-source.json`). It holds each part's shape
+ * and bounds; the checks that tie parts together (a header entry naming a
+ * measure, two leaders with one name) are the check's own and are not in it.
+ */
+export function scenarioSourceJsonSchema(): Record<string, unknown> {
+  const schema = z.toJSONSchema(ScenarioSourceSchema, { unrepresentable: 'any', io: 'input' }) as Record<string, unknown>;
+  return {
+    ...schema,
+    $id: 'https://paracosm.agentos.sh/schema/scenario-source.json',
+    title: 'Paracosm scenario file',
+    description: 'A scenario file as Studio, POST /scenario/store and POST /compile check it. Reference: https://github.com/framerslab/paracosm/blob/master/docs/SCENARIO_FILE.md',
+  };
+}
+
+/**
  * Check a scenario file against {@link ScenarioSourceSchema} and list every
  * problem, each once, with its path and its rule in words. The ties between
  * parts are checked even where the shape fails, so one check lists both.

@@ -7,7 +7,6 @@ import { leaderUnit, type ScenarioLabelsInput } from '../../hooks/useScenarioLab
 import { getActorColorVar } from '../../hooks/useGameState';
 import { ActorConfig, type ActorFormData } from './ActorConfig';
 import { actorForLaunch } from '../../run-payload';
-import { ScenarioEditor } from './ScenarioEditor';
 import { AdminTokenField } from './AdminTokenField';
 import { LoadPriorRunsCTA } from './LoadPriorRunsCTA';
 import { EventLogPanel } from '../log/EventLogPanel';
@@ -1077,9 +1076,10 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
         <StoredDataControls onClearLocal={onClearLocal} onWipeServer={onWipeServer} onOpen={onOpenStoredData} />
       )}
 
-      {/* Scenario Editor: create, import, export, compile. Its own
-          /admin-config answer also sets the Admin Token field's gate above. */}
-      <ScenarioEditor onAdminWrite={setAdminWrite} />
+      {/* Scenarios are made and edited in Studio: one line where the editor stood. */}
+      <p className={styles.scenariosLine} data-testid="settings-scenarios-line">
+        Scenarios are made and edited in Studio. <a href="/sim?tab=studio">Open Studio</a>
+      </p>
 
       {/* Launch */}
       <div className={`responsive-stack ${styles.launchRow}`}>

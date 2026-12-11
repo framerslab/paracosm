@@ -17,6 +17,8 @@
 import * as React from 'react';
 import styles from './JsonPane.module.scss';
 import { formatJson, pathAt, placeOfOffset, readJson, type TextPlace } from './jsonLines.js';
+import { SCENARIO_REFERENCE } from './scenarioReference.js';
+import { useOnline } from '../../quickstart/first-screen/useOnline.js';
 import { SCENARIO_MAX_BYTES, sizeWords, type ScenarioCheck } from './scenarioCheck.js';
 
 /** What a screen reader is told about leaving the field, and the line under it on first focus. */
@@ -108,6 +110,7 @@ export const JsonPane = React.forwardRef<JsonPaneHandle, JsonPaneProps>(function
   const [told, setTold] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
   const [moreOpen, setMoreOpen] = React.useState(false);
+  const online = useOnline();
   // Escape arms the next Tab to leave the field in place of indenting.
   const leaving = React.useRef(false);
   const moreKey = React.useRef<HTMLButtonElement>(null);
@@ -309,6 +312,25 @@ export const JsonPane = React.forwardRef<JsonPaneHandle, JsonPaneProps>(function
     </button>
   );
 
+  // The scenario file reference, in a new tab: the last stop of the foot row, inside More on a phone.
+  const referenceKey = (menu: boolean) => (online ? (
+    <a
+      role={menu ? 'menuitem' : undefined}
+      className={styles.footLink}
+      href={SCENARIO_REFERENCE}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label="Scenario file reference, opens in a new tab"
+      onClick={() => setMoreOpen(false)}
+    >
+      Scenario file reference
+    </a>
+  ) : (
+    <span className={styles.footLink} role={menu ? 'menuitem' : undefined} aria-disabled="true">
+      Scenario file reference <span className={styles.formatNote}>Opens when you are back online.</span>
+    </span>
+  ));
+
   return (
     <div
       className={styles.pane}
@@ -391,6 +413,7 @@ export const JsonPane = React.forwardRef<JsonPaneHandle, JsonPaneProps>(function
             {!parses && <span id={`${id}-format-note`} className={styles.formatNote}>{FORMAT_NEEDS_SYNTAX}</span>}
             {formatKey(false)}
             {copyKey(false)}
+            {referenceKey(false)}
           </span>
         )}
         {phone && (
@@ -412,6 +435,7 @@ export const JsonPane = React.forwardRef<JsonPaneHandle, JsonPaneProps>(function
                 {!parses && <p id={`${id}-format-note`} className={styles.moreLine}>{FORMAT_NEEDS_SYNTAX}</p>}
                 {formatKey(true)}
                 {copyKey(true)}
+                {referenceKey(true)}
               </div>
             )}
           </span>

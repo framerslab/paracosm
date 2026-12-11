@@ -32,6 +32,12 @@ by the service, `own` for a visitor-key run and `server` for a server-paid
 run. A missing value means the payer is unknown. Reconnecting reads the
 same run facts.
 
+The frame also carries `sourceDigest`, the digest of the scenario source the
+run plays (`sha256:` and 64 hexadecimal characters, as `GET /scenario/source`
+answers it and the run's file records as `metadata.scenario.sourceDigest`),
+when the server recorded one. Studio's Edit this scenario compares it with
+the digest the source route answers now.
+
 For an accepted pair, `active_scenario.startingColony` can carry the shared
 turn-zero roster. It contains `scenarioId`, `seed`, `turn: 0`, `time`, `agents`,
 the initial population, morale and world metrics, `births`, `deaths`,
@@ -93,6 +99,7 @@ A local server and `platform_api` mode answer every caller that reaches the rout
 | POST   | `/scenario/store` | Store a scenario in this visitor's memory; with `saveToDisk`, write it to the scenarios folder and the shared catalog instead (admin credential) |
 | POST   | `/compile` | Compile a scenario JSON into the shared catalog under an id that names nothing yet; with `"studio": true`, a Studio preparation listed to its maker alone |
 | GET    | `/scenario/source?id=` | The file a scenario was made from, as Studio's creator opens it, and its digest |
+| GET    | `/schema/scenario-source.json` | The scenario source schema as a JSON Schema file |
 | GET    | `/scenarios/mine` | This visitor's saved drafts and Studio preparations |
 | DELETE | `/scenarios/mine?id=` | Delete this visitor's own draft and Studio preparation of an id |
 | POST   | `/api/quickstart/compile-from-seed` | Start or resume compilation from a brief |
@@ -817,6 +824,10 @@ With `shipped=1` the route skips this visitor's own draft and answers the scenar
 - `403 private`: a compiled scenario its maker keeps to themselves
 - `404`: no scenario has the id
 - `503`: a scenario still loading after a restart, with `Retry-After: 5`
+
+## `GET /schema/scenario-source.json`
+
+The scenario source schema that Studio's check, `POST /scenario/store` and `POST /compile` read, as a JSON Schema document (`application/schema+json`), for a person's own editor. It holds each part's shape and bounds; the checks that tie parts together (a header entry naming a measure, two leaders with one name) are the check's own and are not in it. The [scenario file reference](SCENARIO_FILE.md) names each part with its rule.
 
 ## `GET /scenarios/mine`
 
