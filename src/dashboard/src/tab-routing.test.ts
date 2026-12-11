@@ -150,3 +150,28 @@ test('leaving the Run tab drops its section; Run settings opens Settings on the 
   assert.equal(settingsKeyFocusField(settings), null);
   assert.equal(requestsRunSettingsFocus('http://localhost:3456/sim?tab=quickstart&focus=run-settings'), false);
 });
+
+test('a scenario and a view in the address belong to the tab that wrote them', () => {
+  const at = (href: string, tab: Parameters<typeof createDashboardTabHref>[1]) => new URL(createDashboardTabHref(href, tab)).searchParams;
+  // Between two other tabs both pass, as a key link's way back to Run needs.
+  const backToRun = at('http://localhost:3456/sim?scenario=lunar-outpost&size=2&tab=settings', 'quickstart');
+  assert.equal(backToRun.get('scenario'), 'lunar-outpost');
+  assert.equal(backToRun.get('size'), '2');
+  assert.equal(at('http://localhost:3456/sim?tab=library&view=gallery&scenario=mars-genesis', 'reports').get('view'), 'gallery');
+  assert.equal(at('http://localhost:3456/sim?tab=library&view=gallery&scenario=mars-genesis', 'reports').get('scenario'), 'mars-genesis');
+  // The scenario open in Studio's creator and its view leave the address with the Studio tab.
+  const leaving = at('http://localhost:3456/sim?tab=studio&scenario=my-scenario&view=json', 'library');
+  assert.equal(leaving.get('scenario'), null);
+  assert.equal(leaving.get('view'), null);
+  // Another tab's scenario opens nothing in the creator, and its own view is kept for the way back.
+  const entering = at('http://localhost:3456/sim?tab=library&scenario=mars-genesis&view=gallery', 'studio');
+  assert.equal(entering.get('scenario'), null);
+  assert.equal(entering.get('view'), 'gallery');
+  // On the Studio tab itself both stay.
+  const staying = at('http://localhost:3456/sim?tab=studio&scenario=my-scenario&view=json', 'studio');
+  assert.equal(staying.get('scenario'), 'my-scenario');
+  assert.equal(staying.get('view'), 'json');
+  // An address with no tab named is the Run tab's.
+  assert.equal(at('http://localhost:3456/sim?scenario=lunar-outpost', 'sim').get('scenario'), 'lunar-outpost');
+  assert.equal(at('http://localhost:3456/sim?scenario=lunar-outpost', 'studio').get('scenario'), null);
+});

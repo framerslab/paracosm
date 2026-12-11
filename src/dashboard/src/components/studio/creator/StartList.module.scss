@@ -149,3 +149,91 @@
     overflow-y: auto;
   }
 }
+
+// Your scenarios: a row and its More at the row's right end.
+.yourRow {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+
+  & + & {
+    border-block-start: 1px solid var(--edge-control);
+  }
+}
+
+.rowMore {
+  min-block-size: var(--frame-target-size);
+  min-inline-size: var(--frame-target-size);
+  margin-inline: 4px;
+  padding: 6px 12px;
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  background: var(--bg-card);
+  color: var(--text-1);
+  font: 600 var(--font-read) / 1.4 var(--sans);
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--amber);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
+.rowMenu {
+  position: absolute;
+  inset-block-start: calc(100% - 6px);
+  inset-inline-end: 4px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  inline-size: 240px;
+  max-inline-size: calc(100vw - 48px);
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  background: var(--bg-card);
+}
+
+.rowMenuItem {
+  min-block-size: 48px;
+  padding: 6px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text-1);
+  font: 400 var(--font-read-body) / 1.4 var(--sans);
+  text-align: start;
+  cursor: pointer;
+
+  &:hover:not([aria-disabled='true']) {
+    background: var(--bg-input);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: -2px;
+  }
+
+  &[aria-disabled='true'] {
+    color: var(--start-quiet);
+    cursor: not-allowed;
+  }
+}
+
+// With nothing saved, one outlined row stands where a saved scenario will.
+.emptyRow {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-block-size: 64px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px dashed var(--edge-control);
+  border-radius: 6px;
+  color: var(--start-quiet);
+  font: 400 var(--font-read) / 1.4 var(--sans);
+}
+

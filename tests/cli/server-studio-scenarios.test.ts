@@ -57,7 +57,7 @@ async function prepare(v: Visitor, scenario: Json): Promise<{ status: number; te
 test('GET /scenario/source answers a built-in\'s own file and its digest; GET /scenario keeps answering Run\'s projection', async () => {
   await withVisitors(async ({ cookied, visitor }) => {
     const v = cookied();
-    for (const [id, file] of [['mars-genesis', 'mars.json'], ['lunar-outpost', 'lunar.json'], ['atlas-lab', 'atlas-lab.json'], ['t2d-glp1-protocol', 't2d-glp1-protocol.json']] as const) {
+    for (const [id, file] of [['mars-genesis', 'mars.json'], ['lunar-outpost', 'lunar.json'], ['atlas-lab', 'atlas-lab.json'], ['t2d-glp1-protocol', 't2d-glp1-protocol.json'], ['product-first-week', 'product-first-week.json']] as const) {
       const res = await v.get(`/scenario/source?id=${id}`);
       assert.equal(res.status, 200, id);
       assert.equal(res.headers.get('cache-control'), 'no-store');
@@ -324,4 +324,45 @@ test('a maker\'s delete waits only for a run in flight, and the id stays theirs 
     assert.equal(again.status, 200, 'its maker prepares it again');
     assert.match(again.text, /event: complete/);
   }, { compileScenario: compileStub(handed), runner: held.runner });
+});
+
+test('a compile whose request is cut is told to stop and is not kept', async () => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let handedSignal: AbortSignal | undefined;
+  let started!: () => void;
+  const compiling = new Promise<void>((resolve) => { started = resolve; });
+  await withVisitors(async ({ cookied }) => {
+    const v = cookied();
+    const id = 'stopped-preparation';
+    const cut = new AbortController();
+    // Stop in Studio's creator ends the request while the compile is at work.
+    const request = v.get('/compile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scenario: templateScenario(id), studio: true, webSearch: false }),
+      signal: cut.signal,
+    }).then(res => res.text()).catch(() => undefined);
+    await compiling;
+    cut.abort();
+    await request;
+    await waitFor(() => handedSignal?.aborted, 'the compile to be told to stop');
+    release();
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal((await v.get(`/scenario?id=${id}`)).status, 404, 'what was compiled is not kept');
+    assert.deepEqual((await v.json<MineAnswer>('/scenarios/mine')).scenarios, []);
+    // The id is free again: its maker prepares it afresh, and this time it is kept.
+    assert.equal((await prepare(v, templateScenario(id))).status, 200);
+    assert.equal((await v.get(`/scenario?id=${id}`)).status, 200);
+  }, {
+    compileScenario: async (json, options) => {
+      const signal = (options as { signal?: AbortSignal }).signal;
+      if (handedSignal === undefined) {
+        handedSignal = signal;
+        started();
+        await held;
+      }
+      return { ...json, hooks: {} } as unknown as ScenarioPackage;
+    },
+  });
 });

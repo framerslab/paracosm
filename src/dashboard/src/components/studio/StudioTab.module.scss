@@ -169,6 +169,20 @@
   }
 }
 
+// Your scenarios over the files line. Below 1,100 px it stands first, over Start from.
+.startSide {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-inline-size: 0;
+  order: -1;
+}
+
+.notFound {
+  margin: 0;
+  font: 400 var(--font-read-body) / 1.55 var(--sans);
+}
+
 @media (min-width: 600px) and (max-width: 1099.98px) {
   .startColumns {
     max-inline-size: 560px;
@@ -181,7 +195,8 @@
     gap: 0;
   }
 
-  .filesLine {
+  .startSide {
+    order: 0;
     margin-inline-start: 24px;
     padding-inline-start: 24px;
     border-inline-start: 1px solid var(--edge-control);

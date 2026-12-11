@@ -292,6 +292,16 @@ export default defineConfig({
           stdout: 'pipe',
           stderr: 'pipe',
         },
+        // The scripted runner with a compile that calls no model, for the
+        // spec that saves, prepares and runs a scenario from Studio's creator.
+        {
+          command: 'PORT=3495 STUDIO_COMPILE_STUB=1 STUB_STEP_MS=300 npx tsx tests-e2e/support/stub-runner-server.ts',
+          url: 'http://127.0.0.1:3495/health',
+          timeout: 180_000,
+          reuseExistingServer: !process.env.CI,
+          stdout: 'pipe',
+          stderr: 'pipe',
+        },
         ...[
           { port: 3476, hosted: true, base: false },
           { port: 3477, hosted: false, base: false },
