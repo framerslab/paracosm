@@ -259,6 +259,13 @@ Lines added while building, where the code asked for something the spec did not 
 - **Build step 11, a link the server holds no scenario for.** The Run tab's line names the linked scenario only when the server answers for it. An address whose `pick=` names nothing the server holds, or one the read failed for, says nothing of a link, and Run shows its default alone.
 - **Build step 11, pick= on the Run tab.** The Run tab reads `pick=` once the scenario has loaded and takes it out of the address whether or not its line shows, so a reload never reads a pick the cookie already holds.
 
+- **Build steps 12 and 13, one pull request.** The leaders' table and the kind line are the last parts of the form and of the tab's one way to open a file; each is small and neither waits on the other.
+- **Build step 12, the trait fields.** A trait's field shows the figure as the file's parsed value writes it (`0.97`), and Up and Down step it by 0.05 from where it stands, held to 0 and 1, so 0.97 goes up to 1 and down to 0.92. A figure the person has not changed keeps its value; the JSON's edit rewrites only the line of the trait that changed.
+- **Build step 12, one leader or two.** A file that names one leader shows that leader's column with no Gap column, beside the problem "a run needs 2 leaders"; Remove is off at two.
+- **Build step 12, the demo's leaders.** "The free demo plays the first 2 leaders." reads its figure from the server's `demoCaps.maxActors` (`GET /admin-config`) on the host's key, from three leaders, and is left out where the demo plays them all.
+- **Build step 13, a saved run.** A run file the run schema reads (`parseStudioInput.ts`) opens in Studio's viewer with Promote and Compare, as on master, so its kind line says "Opening it in Studio…"; a file of recorded frames opens on Watch and says "Opening it on Watch…". The loaded bar names it "Saved run" and its key reads "Open another file".
+- **Build step 13, a file that is none of the three.** The sentence names what it lacks of each kind (an id, events, runs) and the first three keys it holds, so a file that holds `labels` alone says so.
+
 ## What the review of this round changed
 
 The automated reviews on pull request #523 raised 15 findings against this round's first push and 14 threads against the fold of those (rows 16 to 29). Each was checked against the code at master 3b3ea61, the base of this branch, whose own commits touch this folder alone, or against `FEATURES.md`. All 29 hold, one of them in part. Each row gives the finding, the line that decides it and what changed in this folder.

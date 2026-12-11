@@ -27,6 +27,9 @@ import { removeJsonValue, setJsonValue, valueAt } from './jsonEdit.js';
 import { pathKey, type JsonPath } from './jsonLines.js';
 import { fieldSentence, problemCount, type ScenarioCheck } from './scenarioCheck.js';
 import { SCENARIO_SOURCE_LIMITS } from '../../../../../engine/schema/scenario-source.js';
+import { LeadersEditor } from './LeadersEditor.js';
+import { useServerFactsIfProvided } from '../../quickstart/first-screen/useServerFacts.js';
+import { payer, readLaunchSettings, safeLocalStorage } from '../../quickstart/first-screen/effectiveLaunch.js';
 
 type Json = Record<string, unknown>;
 
@@ -217,6 +220,9 @@ export function ScenarioForm({ text, root, check, syntaxLine, onEdit, onTie, car
   // --- Leaders ---
   const leadersAt = leadersPath(root);
   const leaders = listAt(root, leadersAt);
+  // On the host's key, how many leaders the free demo plays: the server's own figure.
+  const facts = useServerFactsIfProvided();
+  const demoLeaders = facts && payer(facts, readLaunchSettings(safeLocalStorage()).overrides) === 'host' ? facts.adminConfig.demoCaps?.maxActors ?? null : null;
   const addLeader = () => {
     const leader = { name: '', archetype: '', hexaco: { openness: 0.5, conscientiousness: 0.5, extraversion: 0.5, agreeableness: 0.5, emotionality: 0.5, honestyHumility: 0.5 }, instructions: '' };
     if (!Array.isArray(valueAt(root, ['presets'])) || listAt(root, ['presets']).length === 0) {
@@ -429,41 +435,15 @@ export function ScenarioForm({ text, root, check, syntaxLine, onEdit, onTie, car
         </Section>
 
         <Section name="Leaders" count={leaders.length} problems={problemsIn('Leaders')} open={open.Leaders} onToggle={() => toggle('Leaders')}>
-          <div className={styles.listHead}>
-            <p className={styles.listNote}>{leaders.length === 0 ? 'This file names no leaders, so Run writes them at the start. Add the two leaders a run starts with.' : 'The leaders a run starts with.'}</p>
-            <AddKey
-              label="Add a leader"
-              inactive={leaders.length >= SCENARIO_SOURCE_LIMITS.maxLeaders ? `${SCENARIO_SOURCE_LIMITS.maxLeaders} leaders at most` : undefined}
-              onAdd={addLeader}
-            />
-          </div>
-          {problems.get(pathKey(leadersAt)) && <ListProblem sentence={problems.get(pathKey(leadersAt))!} />}
-          <ol className={styles.rows} aria-label="Leaders">
-            {leaders.map((entry, index) => {
-              const name = isObject(entry) ? textOf(entry.name) : '';
-              return (
-                <li key={index} className={styles.row} aria-label={`${name || 'Leader'}, leader ${index + 1} of ${leaders.length}`}>
-                  <div className={styles.rowFields} data-kind="leader">
-                    <TextField path={[...leadersAt, index, 'name']} label="Name" />
-                    <TextField path={[...leadersAt, index, 'archetype']} label="Archetype" />
-                    <TextField path={[...leadersAt, index, 'instructions']} label="Orders" rows={3} hint="What this leader is told before the first turn." />
-                  </div>
-                  <RowMenu
-                    of={name || `leader ${index + 1}`}
-                    items={[
-                      { label: 'Move up', inactive: index === 0 ? 'It is the first.' : undefined, onChoose: () => moveIn(leadersAt, index, index - 1) },
-                      { label: 'Move down', inactive: index === leaders.length - 1 ? 'It is the last.' : undefined, onChoose: () => moveIn(leadersAt, index, index + 1) },
-                      {
-                        label: 'Remove',
-                        inactive: leaders.length === SCENARIO_SOURCE_LIMITS.minLeaders ? 'A run needs 2 leaders.' : undefined,
-                        onChoose: () => set(leadersAt, leaders.filter((_, at) => at !== index)),
-                      },
-                    ]}
-                  />
-                </li>
-              );
-            })}
-          </ol>
+          <LeadersEditor
+            leadersAt={leadersAt}
+            leaders={leaders}
+            onAdd={addLeader}
+            onMove={(from, to) => moveIn(leadersAt, from, to)}
+            onRemove={index => set(leadersAt, leaders.filter((_, at) => at !== index))}
+            phone={phone}
+            demoLeaders={demoLeaders}
+          />
         </Section>
 
         <Section name="Measures" count={measures.length} problems={problemsIn('Measures')} open={open.Measures} onToggle={() => toggle('Measures')}>
