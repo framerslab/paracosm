@@ -106,6 +106,9 @@ if (EDIT) {
   // The recording is read and never moved or removed.
   webm = path.resolve(EDIT);
   if (!existsSync(webm)) giveUp(`--edit ${EDIT}: no such file`);
+  // The new files replace the old ones in --out at the end, so a source among them would be lost.
+  const outputs = [`${NAME}.mp4`, `${NAME}.webm`, `${NAME}-poster.jpg`, `${NAME}.vtt`, 'segments.json'].map((file) => path.join(OUT, file));
+  if (outputs.includes(webm)) giveUp(`--edit ${EDIT} is one of the files the edit writes; copy it elsewhere first`);
 } else {
   videoDir = mkdtempSync(path.join(OUT, '.recording-'));
   const browser = await chromium.launch({ headless: process.env.DEMO_HEADED !== '1' });
