@@ -34,6 +34,8 @@ import { ColonyMap, MAP_RING_LIMIT } from './ColonyMap';
 import { PersonTurns } from './PersonTurns';
 import { AnswerEvents } from './AnswerEvents';
 import { AskSame } from './AskSame';
+import { ColonyPicker, type PickerColony } from './ColonyPicker';
+import { ROWS_DRAWN, rowWindow, scrollToRow } from './rowWindow';
 import { WarningGlyph } from './WarningGlyph';
 import { copyHead, readSources, reportsNamed, type AnswerSource } from './answerEvents';
 import { pairedAskingAt } from './pairing';
@@ -131,6 +133,14 @@ const LIVE_RUN = 'live';
 /** A run on screen the server holds under no name: its people are listed and cannot answer. */
 const DETACHED_RUN = 'detached';
 const NO_COLONIES: ChatColony[] = [];
+const NO_PEOPLE: ChatPerson[] = [];
+/** From this many people a colony, Living and Died switch the list and its departments stand folded. */
+const LARGE_COLONY = 200;
+/** The height of a row in a window of rows, in px: a living person's two lines, and a dead person's three. */
+const LIVING_ROW = 56;
+const DIED_ROW = 76;
+/** The most of an open department in view, in px: six rows of the living. */
+const FOLD_VIEW = 336;
 /** Whether no panel of this page load has shown yet: the first to show while it mounts was opened by the address. */
 let firstMount = true;
 /** A place the address names, as one string: two addresses that name the same place read the same. */
@@ -298,7 +308,58 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   const found = useMemo(() => (colony ? findPeople(colony.people, query) : []), [colony, query]);
   const finding = query.trim() !== '';
   const foundIds = useMemo(() => (finding ? new Set(found.map(person => person.id)) : null), [finding, found]);
-  const departments = useMemo(() => departmentsOf(found), [found]);
+  // A colony of 200 people or more: Living and Died switch the list, and
+  // its departments stand folded, one open at a time, the open one's rows
+  // drawn 40 at a time inside a scroller of their own.
+  const large = (colony?.people.length ?? 0) >= LARGE_COLONY;
+  const [lifeShown, setLifeShown] = useState<'living' | 'died'>('living');
+  const [openDepartment, setOpenDepartment] = useState<string | null>(null);
+  const [foldTop, setFoldTop] = useState(0);
+  const foldScroller = useRef<HTMLDivElement>(null);
+  /** Set while the open department is still to scroll to the chosen person. */
+  const showChosen = useRef(false);
+  const foundLiving = useMemo(() => found.filter(person => person.alive).length, [found]);
+  const shown = useMemo(
+    () => (large ? found.filter(person => person.alive === (lifeShown === 'living')) : found),
+    [large, found, lifeShown],
+  );
+  const departments = useMemo(() => departmentsOf(shown), [shown]);
+  /** Folded where there are more rows than are drawn at a time; a find that leaves 40 or fewer stands open, as in a small colony. */
+  const folded = large && shown.length > ROWS_DRAWN;
+  const openPeople = folded ? departments.find(department => department.id === openDepartment)?.people ?? NO_PEOPLE : NO_PEOPLE;
+  const rowSize = lifeShown === 'died' ? DIED_ROW : LIVING_ROW;
+
+  // The side with nobody to show gives way to the side that has them.
+  useEffect(() => {
+    if (large && shown.length === 0 && found.length > 0) setLifeShown(side => (side === 'living' ? 'died' : 'living'));
+  }, [large, shown.length, found.length]);
+  /** Counts each choice of a person, also of the one already chosen: their row is shown again. */
+  const [chosenAgain, setChosenAgain] = useState(0);
+  // A new department, a new side or a list that folds starts at its head:
+  // the rows drawn follow a scroller that is new too.
+  useEffect(() => setFoldTop(0), [openDepartment, lifeShown, folded]);
+  // The chosen person's side and department stand open: when they are
+  // chosen, chosen again, and when a live run moves them (a death, another
+  // department).
+  const chosenAlive = selected?.alive;
+  const chosenDepartment = selected?.department;
+  useEffect(() => {
+    if (!large || chosenAlive === undefined || chosenDepartment === undefined) return;
+    setLifeShown(chosenAlive ? 'living' : 'died');
+    setOpenDepartment(chosenDepartment);
+    showChosen.current = true;
+  }, [large, selectedId, colonyIndex, chosenAlive, chosenDepartment, chosenAgain]);
+  // And the open department scrolls to them, once its rows are there.
+  useEffect(() => {
+    const scroller = foldScroller.current;
+    // Not while the list is off screen, as on a phone behind the conversation: it has no height to scroll by.
+    if (!showChosen.current || !folded || !scroller || scroller.clientHeight === 0) return;
+    const at = openPeople.findIndex(person => person.id === selectedId);
+    if (at < 0) return;
+    showChosen.current = false;
+    scroller.scrollTop = scrollToRow(at, rowSize, scroller.scrollTop, scroller.clientHeight);
+    scroller.scrollIntoView({ block: 'nearest' });
+  });
   const starters = useMemo<ChatStarter[]>(() => (colony ? startersOf(colony) : []), [colony]);
 
   // Conversations, one a person a leader a run, kept while the page is open.
@@ -560,6 +621,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     focusNext.current = focus;
     setFocusTick(tick => tick + 1);
     setSelectedId(person.id);
+    setChosenAgain(count => count + 1);
     setAloneNote(null);
     setPersonMissing(false);
     setOtherBrowser(false);
@@ -1296,7 +1358,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   const cannotSend = spent ? sendOff : !online ? words.OFFLINE : '';
 
   // The list's rows in the order they stand, for the arrow keys.
-  const rows = departments.flatMap(department => department.people);
+  const rows = folded ? openPeople : departments.flatMap(department => department.people);
   const onListKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (rows.length === 0) return;
     const at = rows.findIndex(person => person.id === (activeRowId ?? selectedId));
@@ -1317,7 +1379,56 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     } else return;
     event.preventDefault();
     setActiveRowId(rows[next].id);
-    document.getElementById(rowDomId(rows[next].id))?.scrollIntoView({ block: 'nearest' });
+    const scroller = folded ? foldScroller.current : null;
+    if (scroller) {
+      // The row may not be drawn yet: the scroller is moved by the row's place.
+      scroller.scrollTop = scrollToRow(next, rowSize, scroller.scrollTop, scroller.clientHeight);
+    } else {
+      document.getElementById(rowDomId(rows[next].id))?.scrollIntoView({ block: 'nearest' });
+    }
+  };
+
+  /** One person's row of the list; in a window of rows it has one height and says its place among them all. */
+  const personRow = (person: ChatPerson, windowed?: { place: number; of: number }) => {
+    if (!colony) return null;
+    const asked = threads.get(threadKey(colony.leader, person.id))?.length ?? 0;
+    const chosen = person.id === selectedId;
+    return (
+      <div
+        key={person.id}
+        id={rowDomId(person.id)}
+        role="option"
+        aria-selected={chosen}
+        aria-label={words.rowName(person)}
+        aria-posinset={windowed?.place}
+        aria-setsize={windowed?.of}
+        className={[
+          styles.row,
+          windowed ? styles.rowFixed : '',
+          chosen ? styles.rowChosen : '',
+          person.id === activeRowId ? styles.rowActive : '',
+        ].filter(Boolean).join(' ')}
+        style={windowed ? { blockSize: rowSize } : undefined}
+        data-person={person.id}
+        onClick={() => pressPerson(person)}
+      >
+        <span className={styles.rowWords}>
+          <span className={styles.name} translate="no">{person.name}</span>
+          <span className={styles.quiet}>{words.rowLine(person)}</span>
+          {!person.alive && (
+            <span className={styles.died}>
+              <svg className={styles.diedRing} viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false">
+                <circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+              </svg>
+              {words.diedWords(person)}
+            </span>
+          )}
+        </span>
+        {asked > 0 && !chosen && (
+          <span className={styles.count}>{`${asked} ${asked === 1 ? 'message' : 'messages'}`}</span>
+        )}
+      </div>
+    );
   };
 
   const [turnsOpen, setTurnsOpen] = useState(false);
@@ -1466,6 +1577,13 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
 
   // ---- The same question again: under another leader, or of someone else.
   const leaderNameOf = (leader: string) => state.actors[leader]?.leader?.name || leader;
+  /** A colony as the picker lists it. */
+  const pickerColony = (index: number): PickerColony => ({
+    index,
+    leader: leaderNameOf(colonies[index].leader),
+    archetype: colonies[index].archetype,
+    people: colonies[index].people.length,
+  });
   /** The other colonies the chosen person lives in: the same id under the same name. */
   const otherHomes = selected
     ? colonies.map((_, index) => index).filter(index => index !== colonyIndex
@@ -1797,20 +1915,16 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                 })}
               </div>
             ) : (
-              <label className={styles.colonyPick}>
-                <span className={styles.quiet}>{`${settlement.charAt(0).toUpperCase()}${settlement.slice(1)}`}</span>
-                <select
-                  className={styles.select}
-                  value={colonyIndex}
-                  onChange={event => chooseColony(Number(event.target.value))}
-                >
-                  {colonies.map((candidate, index) => (
-                    <option key={candidate.leader} value={index} disabled={candidate.people.length === 0}>
-                      {`${words.colonyName(candidate.leader, settlement)}, ${index + 1} of ${colonies.length} · ${words.peopleCount(candidate.people.length)}`}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div className={styles.colonyPick}>
+                <ColonyPicker
+                  colonies={colonies.map((_, index) => pickerColony(index))}
+                  total={colonies.length}
+                  chosen={colonyIndex}
+                  label={words.colonyOf(leaderNameOf(colony.leader), settlement, colonyIndex + 1, colonies.length)}
+                  settlement={settlement}
+                  onChoose={chooseColony}
+                />
+              </div>
             )}
 
             <input
@@ -1868,63 +1982,112 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                 </button>
               </div>
             ) : (
-              <div
-                ref={listRef}
-                className={styles.list}
-                role="listbox"
-                tabIndex={0}
-                aria-label={`People of ${words.colonyName(colony.leader, settlement)}`}
-                aria-activedescendant={activeRowId ? rowDomId(activeRowId) : undefined}
-                onKeyDown={onListKey}
-              >
-                {departments.map(department => {
-                  const groupId = `${listId}-dept-${department.id.replace(/[^A-Za-z0-9_-]/g, '_')}`;
-                  return (
-                    <div key={department.id} role="group" aria-labelledby={groupId} className={styles.department}>
-                      <div className={styles.departmentHead}>
-                        <span id={groupId} className={styles.name}>{department.name}</span>
-                        <span className={styles.count}>{department.people.length}</span>
-                      </div>
-                      {department.people.map(person => {
-                        const asked = threads.get(threadKey(colony.leader, person.id))?.length ?? 0;
-                        const chosen = person.id === selectedId;
-                        return (
-                          <div
-                            key={person.id}
-                            id={rowDomId(person.id)}
-                            role="option"
-                            aria-selected={chosen}
-                            aria-label={words.rowName(person)}
-                            className={[
-                              styles.row,
-                              chosen ? styles.rowChosen : '',
-                              person.id === activeRowId ? styles.rowActive : '',
-                            ].filter(Boolean).join(' ')}
-                            data-person={person.id}
-                            onClick={() => pressPerson(person)}
+              <>
+                {large && (
+                  <div className={styles.lifeSwitch} role="tablist" aria-label={words.LIVING_OR_DIED}>
+                    {(['living', 'died'] as const).map(side => {
+                      const count = side === 'living' ? foundLiving : found.length - foundLiving;
+                      return (
+                        <button
+                          key={side}
+                          type="button"
+                          role="tab"
+                          className={styles.besideTab}
+                          aria-selected={lifeShown === side}
+                          disabled={count === 0}
+                          onClick={() => {
+                            setLifeShown(side);
+                            setFoldTop(0);
+                            setActiveRowId(null);
+                          }}
+                        >
+                          {side === 'living' ? words.livingCount(count) : words.diedCount(count)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                {folded ? (
+                  <div className={styles.foldList}>
+                    {departments.map(department => {
+                      const open = department.id === openDepartment;
+                      const panelId = `${listId}-fold-${department.id.replace(/[^A-Za-z0-9_-]/g, '_')}`;
+                      const drawn = rowWindow(department.people.length, rowSize, open ? foldTop : 0, FOLD_VIEW);
+                      const activeAt = open && activeRowId ? department.people.findIndex(person => person.id === activeRowId) : -1;
+                      return (
+                        <div key={department.id} className={styles.fold}>
+                          <button
+                            type="button"
+                            className={styles.foldKey}
+                            aria-expanded={open}
+                            aria-controls={open ? panelId : undefined}
+                            aria-label={words.departmentCount(department.name, department.people.length)}
+                            onClick={() => {
+                              setOpenDepartment(open ? null : department.id);
+                              setFoldTop(0);
+                              setActiveRowId(null);
+                            }}
                           >
-                            <span className={styles.rowWords}>
-                              <span className={styles.name} translate="no">{person.name}</span>
-                              <span className={styles.quiet}>{words.rowLine(person)}</span>
-                              {!person.alive && (
-                                <span className={styles.died}>
-                                  <svg className={styles.diedRing} viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false">
-                                    <circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
-                                  </svg>
-                                  {words.diedWords(person)}
-                                </span>
-                              )}
-                            </span>
-                            {asked > 0 && !chosen && (
-                              <span className={styles.count}>{`${asked} ${asked === 1 ? 'message' : 'messages'}`}</span>
-                            )}
+                            <svg viewBox="0 0 8 12" width="8" height="12" aria-hidden="true" focusable="false">
+                              <path d="m1 1 5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                            <span className={styles.name}>{department.name}</span>
+                            <span className={styles.count}>{department.people.length.toLocaleString('en-US')}</span>
+                          </button>
+                          {open && (
+                            <div
+                              key={`${department.id}-${lifeShown}`}
+                              ref={foldScroller}
+                              id={panelId}
+                              className={styles.foldRows}
+                              // Kept by whole rows: the panel draws again only when the first row in view changes.
+                              onScroll={event => setFoldTop(Math.floor(event.currentTarget.scrollTop / rowSize) * rowSize)}
+                            >
+                              <div
+                                ref={listRef}
+                                className={styles.list}
+                                role="listbox"
+                                tabIndex={0}
+                                aria-label={`${department.name}, people of ${words.colonyName(colony.leader, settlement)}`}
+                                aria-activedescendant={activeAt >= drawn.first && activeAt < drawn.end && activeRowId ? rowDomId(activeRowId) : undefined}
+                                onKeyDown={onListKey}
+                                style={{ paddingBlockStart: drawn.above, paddingBlockEnd: drawn.below }}
+                              >
+                                {department.people.slice(drawn.first, drawn.end).map((person, offset) => (
+                                  personRow(person, { place: drawn.first + offset + 1, of: department.people.length })
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div
+                    ref={listRef}
+                    className={styles.list}
+                    role="listbox"
+                    tabIndex={0}
+                    aria-label={`People of ${words.colonyName(colony.leader, settlement)}`}
+                    aria-activedescendant={activeRowId ? rowDomId(activeRowId) : undefined}
+                    onKeyDown={onListKey}
+                  >
+                    {departments.map(department => {
+                      const groupId = `${listId}-dept-${department.id.replace(/[^A-Za-z0-9_-]/g, '_')}`;
+                      return (
+                        <div key={department.id} role="group" aria-labelledby={groupId} className={styles.department}>
+                          <div className={styles.departmentHead}>
+                            <span id={groupId} className={styles.name}>{department.name}</span>
+                            <span className={styles.count}>{department.people.length}</span>
                           </div>
-                        );
-                      })}
-                    </div>
-                  );
-                })}
-              </div>
+                          {department.people.map(person => personRow(person))}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
             )}
           </>
         )}
@@ -2021,6 +2184,16 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                   </div>
                 </div>
               )}
+              {phone && colonies.length > 2 && otherHomes.length > 0 && (
+                <ColonyPicker
+                  colonies={[colonyIndex, ...otherHomes].sort((a, b) => a - b).map(pickerColony)}
+                  total={colonies.length}
+                  chosen={colonyIndex}
+                  label={words.underOf(leaderNameOf(colony.leader), colonyIndex + 1, colonies.length)}
+                  settlement={settlement}
+                  onChoose={chooseColony}
+                />
+              )}
               {!besideMessages && (
                 <p className={styles.folds}>
                   <button type="button" className={styles.textKey} aria-expanded={livedOpen} onClick={() => toggleHeadPart(livedOpen, setLivedOpen)}>
@@ -2114,7 +2287,9 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                       <div key={index} className={styles.answer} data-ai-model={message.model}>
                         {own(selected.name, (
                           <AskSame
-                            leaders={otherHomes.map(home => ({ index: home, name: leaderNameOf(colonies[home].leader) }))}
+                            leaders={otherHomes.map(pickerColony)}
+                            total={colonies.length}
+                            settlement={settlement}
                             onUnder={home => {
                               const went = askBeside(index, home, selected);
                               if (went) {

@@ -114,6 +114,62 @@ export function rowName(person: ChatPerson): string {
   ].filter(Boolean).join(', ');
 }
 
+// ---- The large run: the colony picker, and the list of a colony of 200 people or more.
+
+/** What a colony's row and tab say while the colony lists nobody. */
+export const NOBODY_YET = 'Nobody until turn 1 ends';
+/** The row of Ask the same…'s menu that opens the picker, from 3 colonies. */
+export const UNDER_ANOTHER = 'Under another leader';
+/** The name of the switch between the living and the dead of a colony of 200 people or more. */
+export const LIVING_OR_DIED = 'Living or died';
+
+/** "a" or "an" before a scenario's own noun. */
+function article(noun: string): string {
+  return /^[aeiou]/i.test(noun) ? 'an' : 'a';
+}
+
+/** The picker's search field: "Find a colony…". */
+export function findColony(settlement: string): string {
+  return `Find ${article(settlement)} ${settlement}…`;
+}
+
+/** What the picker says when its search matches no colony: "No colony matches". */
+export function noColony(settlement: string): string {
+  return `No ${settlement} matches`;
+}
+
+/** The picker's key in the people column: "Aria Chen's colony, 1 of 24". */
+export function colonyOf(leader: string, settlement: string, place: number, total: number): string {
+  return `${colonyName(leader, settlement)}, ${place} of ${total}`;
+}
+
+/** The picker's key in a conversation's head on a phone: "Under Aria Chen, 1 of 24". */
+export function underOf(leader: string, place: number, total: number): string {
+  return `Under ${leader}, ${place} of ${total}`;
+}
+
+/** A row of the picker for a screen reader: "Dietrich Voss, 2 of 24, The Engineer, 55 people". */
+export function colonyRowName(leader: string, place: number, total: number, archetype: string, people: number): string {
+  return [leader, `${place} of ${total}`, archetype, people === 0 ? NOBODY_YET.toLowerCase() : peopleCount(people)]
+    .filter(Boolean)
+    .join(', ');
+}
+
+/** One key of the switch over a large colony's list: "Living 1,640". */
+export function livingCount(count: number): string {
+  return `Living ${count.toLocaleString('en-US')}`;
+}
+
+/** The other key of that switch: "Died 360". */
+export function diedCount(count: number): string {
+  return `Died ${count.toLocaleString('en-US')}`;
+}
+
+/** A folded department's key for a screen reader: "Engineering, 412 people". */
+export function departmentCount(name: string, count: number): string {
+  return `${name}, ${peopleCount(count)}`;
+}
+
 /** A starting row's second line: "Engineer since turn 1", "Born at turn 2". */
 export function starterLine(person: ChatPerson): string {
   if (!person.joinedKnown) return person.role;

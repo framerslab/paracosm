@@ -345,6 +345,23 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # Chat at the largest runs: the colony picker with its search from 3
+      # colonies, 40 rows drawn at a time at 300; a colony of 2,000 with
+      # Living and Died, folded departments and a window of 40 rows; the
+      # picker under Ask the same… and in a phone's conversation head.
+      - name: Chat large run end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/chat-large-run.spec.ts --project=chromium-desktop
+
+      - name: Upload the Chat large run pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chat-large-run-pictures
+          path: test-pictures/chat-large-run/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Load link end-to-end test
         run: npx playwright test tests-e2e/specs/load-link.spec.ts --project=chromium-desktop
 

@@ -3,21 +3,28 @@
  * question again, to the same person as they lived under another leader,
  * or to someone else of the colony, so the two answers stand side by side.
  *
- * The key opens a short menu: one row a leader the person also lives
- * under ("Under Dietrich Voss"), "Of someone else", and Close. The menu
- * stands under the row at the row's width, and closes by Escape, a press
- * outside it and Close, with focus back on the key.
+ * The key opens a short menu: the leader the person also lives under
+ * ("Under Dietrich Voss"), or "Under another leader" where there are two
+ * or more, which opens the colony picker with its search; "Of someone
+ * else"; and Close. The menu stands under the row at the row's width, and
+ * closes by Escape, a press outside it and Close, with focus back on the
+ * key; so does the picker.
  *
  * Design: docs/design/chat-redesign-2026-12-06, FEATURES.md feature 8.
  */
 import { useEffect, useId, useRef, useState } from 'react';
+import { ColonyPopover, type PickerColony } from './ColonyPicker';
 import { focusKeyAfter } from './focusBack';
 import * as words from './chatWords';
 import styles from './ChatPanel.module.scss';
 
 interface AskSameProps {
-  /** The other colonies the person lives in, by their place among the run's colonies and their leader's name. */
-  leaders: ReadonlyArray<{ index: number; name: string }>;
+  /** The other colonies the person lives in. */
+  leaders: readonly PickerColony[];
+  /** How many colonies the run holds. */
+  total: number;
+  /** The scenario's word for a colony. */
+  settlement: string;
   /**
    * Asks the same person the same question as they lived under that leader.
    * Returns whether the question went: where it did, focus goes to the
@@ -34,9 +41,11 @@ interface AskSameProps {
   note: string;
 }
 
-export function AskSame({ leaders, onUnder, onSomeoneElse, inactive, note }: AskSameProps) {
+export function AskSame({ leaders, total, settlement, onUnder, onSomeoneElse, inactive, note }: AskSameProps) {
   const menuId = useId();
   const [open, setOpen] = useState(false);
+  /** The picker of another leader, open in the menu's place. */
+  const [picking, setPicking] = useState(false);
   const key = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
 
@@ -56,13 +65,15 @@ export function AskSame({ leaders, onUnder, onSomeoneElse, inactive, note }: Ask
   }, [open]);
 
   // Nothing can be asked now (the hour's last free message went from the
-  // field while the menu stood open): the menu closes. Focus on one of its
-  // rows would fall to the page with it, and the key is off: it goes to the
-  // conversation the key stands in. Focus elsewhere stays where it is.
+  // field while the menu stood open): the menu closes, and the picker of
+  // another leader with it. Focus on one of their rows would fall to the
+  // page with them, and the key is off: it goes to the conversation the key
+  // stands in. Focus elsewhere stays where it is.
   useEffect(() => {
     if (inactive === '') return;
-    const inside = menu.current?.contains(document.activeElement) ?? false;
+    const inside = [menu.current, document.getElementById(`${menuId}-leaders`)].some(element => element?.contains(document.activeElement) ?? false);
     setOpen(false);
+    setPicking(false);
     if (inside) key.current?.closest<HTMLElement>('[role="log"]')?.focus();
   }, [inactive]);
 
@@ -84,18 +95,23 @@ export function AskSame({ leaders, onUnder, onSomeoneElse, inactive, note }: Ask
         ref={key}
         type="button"
         className={styles.textKey}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
+        // What the key has open: its menu, or the picker of another leader that took the menu's place.
+        aria-haspopup={picking ? 'listbox' : 'menu'}
+        aria-expanded={open || picking}
+        aria-controls={open ? menuId : picking ? `${menuId}-leaders` : undefined}
         aria-label={inactive ? `${words.ASK_THE_SAME}, ${inactive}` : undefined}
         disabled={inactive !== ''}
-        onClick={() => setOpen(current => !current)}
+        onClick={() => {
+          if (picking) setPicking(false);
+          else setOpen(current => !current);
+        }}
         // Escape on the key closes what it has open too, as on a row of the menu; focus stays on the key.
         onKeyDown={event => {
-          if (event.key !== 'Escape' || !open) return;
+          if (event.key !== 'Escape' || (!open && !picking)) return;
           event.preventDefault();
           event.stopPropagation();
           setOpen(false);
+          setPicking(false);
         }}
       >
         {words.ASK_THE_SAME}
@@ -108,6 +124,8 @@ export function AskSame({ leaders, onUnder, onSomeoneElse, inactive, note }: Ask
           className={styles.askMenu}
           role="menu"
           aria-label={words.ASK_THE_SAME}
+          // The menu is no message of the conversation's log it opens in: the log does not say it as an addition.
+          aria-live="off"
           onKeyDown={event => {
             if (event.key === 'Escape') {
               event.stopPropagation();
@@ -122,11 +140,16 @@ export function AskSame({ leaders, onUnder, onSomeoneElse, inactive, note }: Ask
             rows[(at + (event.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length]?.focus();
           }}
         >
-          {leaders.map(leader => (
-            <button key={leader.index} type="button" role="menuitem" className={styles.askRow} onClick={() => pick(() => onUnder(leader.index))}>
-              {words.underLeader(leader.name)}
+          {leaders.length === 1 && (
+            <button type="button" role="menuitem" className={styles.askRow} onClick={() => pick(() => onUnder(leaders[0].index))}>
+              {words.underLeader(leaders[0].leader)}
             </button>
-          ))}
+          )}
+          {leaders.length > 1 && (
+            <button type="button" role="menuitem" aria-haspopup="listbox" className={styles.askRow} onClick={() => pick(() => setPicking(true))}>
+              {words.UNDER_ANOTHER}
+            </button>
+          )}
           <button type="button" role="menuitem" className={styles.askRow} onClick={() => pick(onSomeoneElse)}>
             {words.OF_SOMEONE_ELSE}
           </button>
@@ -134,6 +157,27 @@ export function AskSame({ leaders, onUnder, onSomeoneElse, inactive, note }: Ask
             {words.CLOSE}
           </button>
         </div>
+      )}
+      {picking && (
+        <ColonyPopover
+          id={`${menuId}-leaders`}
+          colonies={leaders}
+          total={total}
+          chosen={null}
+          settlement={settlement}
+          className={styles.pickerFlow}
+          keyRef={key}
+          onChoose={index => {
+            setPicking(false);
+            // A colony chosen in the moment asking stopped asks nothing; where the question could not go, focus returns to the key.
+            if (inactive !== '') return;
+            if (!onUnder(index)) key.current?.focus();
+          }}
+          onClose={how => {
+            setPicking(false);
+            focusKeyAfter(key.current, how);
+          }}
+        />
       )}
     </>
   );
