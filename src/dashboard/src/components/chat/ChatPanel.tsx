@@ -353,13 +353,16 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     showChosen.current = true;
   }, [large, selectedId, colonyIndex, chosenAlive, chosenDepartment, chosenAgain]);
   // A department's scroller that opens anew starts at its head: as Find
-  // empties and the list folds again, on the other side and back, or as the
-  // department is opened again. Where the chosen person is in it, it opens
-  // on them as well. (Declared before the scroll below, which reads it in
-  // the same commit.)
+  // empties and the list folds again, as a search that left the department
+  // out empties, on the other side and back, or as the department is opened
+  // again. Where the chosen person is in it, it opens on them as well. The
+  // scroller stands while its department does, so a search that narrows the
+  // department moves nothing. (Declared before the scroll below, which reads
+  // it in the same commit.)
+  const openScroller = folded && openPeople !== NO_PEOPLE ? `${openDepartment}|${side}` : null;
   useEffect(() => {
-    if (folded && selectedId !== null) showChosen.current = true;
-  }, [folded, side, openDepartment, selectedId]);
+    if (openScroller !== null && selectedId !== null) showChosen.current = true;
+  }, [openScroller, selectedId]);
   // And the open department scrolls to them, once its rows are there.
   useEffect(() => {
     const scroller = foldScroller.current;
