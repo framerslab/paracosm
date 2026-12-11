@@ -52,8 +52,12 @@ export function getDashboardTabAndSubFromHref(href: string): { tab: DashboardTab
   return { tab: 'quickstart' };
 }
 
+/** The views Studio's scenario creator names in the address (`view=`), which another tab's `view` (Library's gallery) is not. */
+const STUDIO_CREATOR_VIEWS: ReadonlySet<string> = new Set(['form', 'both', 'json', 'preview']);
+
 export function createDashboardTabHref(currentHref: string, tab: Exclude<DashboardTab, 'about'>): string {
   const url = new URL(currentHref);
+  const from = getDashboardTabAndSubFromHref(currentHref).tab;
   url.searchParams.set('tab', tab);
   // Drop ?sub= when navigating between parent tabs — only Studio and
   // Settings consume it. Without this, leaving Studio with sub=branches
@@ -62,10 +66,14 @@ export function createDashboardTabHref(currentHref: string, tab: Exclude<Dashboa
   url.searchParams.delete('focus');
   // The Run tab's own section names no other tab's view.
   if (tab !== 'quickstart') url.searchParams.delete(RUN_SECTION_PARAM);
-  // Nor do the scenario open in Studio's creator and its view.
-  if (tab !== 'studio') {
-    url.searchParams.delete('view');
+  // `scenario` names the scenario open in Studio's creator on the Studio
+  // tab, and on every other tab what that tab reads it as (the scenario a
+  // link opened Run with, the one Library lists runs of). It crosses
+  // neither way between Studio and another tab, and passes between two
+  // other tabs as it always has. Studio's own views leave with it.
+  if ((from === 'studio') !== (tab === 'studio')) {
     url.searchParams.delete('scenario');
+    if (STUDIO_CREATOR_VIEWS.has(url.searchParams.get('view') ?? '')) url.searchParams.delete('view');
   }
   url.hash = '';
   return url.toString();
