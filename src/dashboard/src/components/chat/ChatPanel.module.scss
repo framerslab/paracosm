@@ -155,6 +155,17 @@ p.quiet { margin-block-start: 4px; }
   &:focus-visible { @include focus-ring; }
 }
 
+// A link that acts inside the page alone, for a run no address names: a
+// key drawn as the link is.
+button.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
 // A text key is words: underlined on hover and focus, 44 px tall on a
 // phone, never a small outlined box.
 .textKey {
@@ -528,6 +539,12 @@ p.quiet { margin-block-start: 4px; }
 
   &:hover { background: var(--bg-card); }
   &:focus-visible { @include focus-ring; }
+
+  // Inactive while there is no connection: the words stay in the ink, and the row takes no press.
+  &:disabled {
+    background: none;
+    cursor: default;
+  }
 }
 
 .starterWords {
@@ -649,6 +666,159 @@ p.quiet { margin-block-start: 4px; }
   white-space: nowrap;
 }
 
+// The head's two disclosures below 1,100 px, in one row.
+.folds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  margin: 8px 0 0;
+}
+
+// From 1,100 px the person's turns stand at the left of the messages and
+// hold their place while the messages scroll.
+.conversationBody {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.spineColumn {
+  box-sizing: border-box;
+  inline-size: 260px;
+  flex-shrink: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 16px 16px 24px;
+  border-inline-end: var(--frame-rule-width) solid var(--chat-edge);
+  scrollbar-width: thin;
+
+  @media (min-width: $wide) { inline-size: 300px; }
+}
+
+.thread {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.spine {
+  display: grid;
+  gap: 12px;
+
+  // Above the messages, below 1,100 px.
+  .scroller > & {
+    max-inline-size: 760px;
+    margin-block-end: 16px;
+    padding-block-end: 16px;
+    border-block-end: var(--frame-rule-width) solid var(--chat-edge);
+  }
+}
+
+.spineHeading {
+  margin: 0;
+  font-family: var(--sans);
+  letter-spacing: normal;
+  font-size: var(--font-read);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-1);
+}
+
+.spineList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.spineTurn,
+.spineGap {
+  position: relative;
+  padding-block-end: 12px;
+
+  // The line the marks stand on.
+  &::before {
+    content: '';
+    position: absolute;
+    inset-block: 20px 0;
+    inset-inline-start: 5px;
+    inline-size: var(--frame-rule-width);
+    background: var(--chat-edge);
+  }
+
+  &:last-child { padding-block-end: 0; }
+  &:last-child::before { display: none; }
+}
+
+.spineGap {
+  padding-inline-start: 28px;
+
+  &::before { inset-block-start: 0; }
+}
+
+.spineHead {
+  position: relative;
+  display: grid;
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding: 0 0 0 28px;
+  border: 0;
+  background: none;
+  color: var(--text-1);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+
+  &:hover .turnTitle { text-decoration: underline; text-underline-offset: 3px; }
+  &:focus-visible { @include focus-ring; }
+}
+
+.spineTurn[data-open='true'] .turnMark { background: var(--text-1); }
+
+// A turn the answer in view drew on: a flat mark in the accent, no halo.
+.spineTurn[data-lit] .turnMark { background: var(--amber); }
+
+.spineRecord {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  padding: 4px 0 4px 28px;
+
+  .quiet { margin: 0; }
+}
+
+.spineQuote {
+  margin: 0;
+  color: var(--text-1);
+  font-size: var(--font-read-body);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.spineFoot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  margin: 0;
+}
+
+.about { min-inline-size: 0; }
+
+.aboutList {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-1);
+  font-size: var(--font-read);
+  line-height: 1.4;
+
+  .textKey { min-block-size: 0; font-weight: 600; text-decoration: underline; text-decoration-color: var(--chat-edge); text-underline-offset: 3px; }
+}
+
 .scroller {
   flex: 1;
   min-height: 0;
@@ -681,6 +851,49 @@ p.quiet { margin-block-start: 4px; }
   line-height: 1.55;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+// A question, under the notice where the conversation has been open past three hours.
+.askedBlock {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+// Questions built from the person's own turns: rows of words, each a key,
+// the event a question is about under it and, from 1,100 px, at its right.
+.questions {
+  display: grid;
+  max-inline-size: 760px;
+  margin-block-start: 16px;
+}
+
+.questionKey {
+  display: grid;
+  gap: 2px 24px;
+  align-items: center;
+  inline-size: 100%;
+  min-block-size: 48px;
+  padding: 10px 4px;
+  border: 0;
+  border-block-end: var(--frame-rule-width) solid var(--chat-edge);
+  background: none;
+  color: var(--text-1);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+
+  &:first-child { border-block-start: var(--frame-rule-width) solid var(--chat-edge); }
+  &:hover { background: var(--bg-card); }
+  &:focus-visible { @include focus-ring; }
+
+  .quiet { margin: 0; }
+
+  @media (min-width: $desktop) {
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+
+    .questionEvent { text-align: end; }
+  }
 }
 
 // The answer is what the screen is for: the ink at 18 px, with no box.
@@ -726,7 +939,8 @@ p.quiet { margin-block-start: 4px; }
   @media (max-width: $phone) { padding: 12px 16px 0; }
 }
 
-.conversation > .problem { padding: 8px 24px; }
+// The field, what stands over it and the line under it are the thread's own.
+.thread > .problem { padding: 8px 24px; }
 
 .field {
   flex: 1;
@@ -755,7 +969,8 @@ p.quiet { margin-block-start: 4px; }
 
   &:focus-visible { @include focus-ring; }
 
-  &:disabled {
+  &:disabled,
+  &[aria-disabled='true'] {
     border-color: var(--chat-edge);
     background: var(--bg-card);
     color: var(--chat-quiet);
@@ -769,5 +984,101 @@ p.quiet { margin-block-start: 4px; }
   @media (max-width: $phone) { padding: 0 16px; }
 }
 
-.conversation > .allowance { margin-block: 8px 12px; }
-.fieldRow:last-child { padding-block-end: 12px; }
+.thread > .allowance { margin-block: 8px 0; }
+// The thread ends 12 px under its last line, whichever that is.
+.thread { padding-block-end: 12px; }
+
+// How much room a message has left, under the field; it takes no room while it says nothing.
+p.lengthLine {
+  margin: 0;
+  padding: 0 24px;
+  font-variant-numeric: tabular-nums;
+
+  &:not(:empty) { margin-block-start: 8px; }
+
+  @media (max-width: $phone) { padding: 0 16px; }
+}
+
+// ------------------------------------------- the events an answer drew on
+
+// One row of keys under a finished answer.
+.answerKeys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 24px;
+  margin: 8px 0 0;
+}
+
+.answerMeta {
+  margin: 0;
+  font-size: var(--font-read);
+  line-height: 1.4;
+  color: var(--chat-quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.answerEvents {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin-block-start: 8px;
+  padding-inline-start: 12px;
+  border-inline-start: var(--frame-rule-width) solid var(--chat-edge);
+
+  .quiet { margin: 0; }
+}
+
+// Below 1,100 px the turns an answer drew on stand under it as a short
+// line of their own. Past six turns the line scrolls inside itself.
+.answerTurns {
+  display: grid;
+  gap: 12px;
+  inline-size: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  &[data-many] {
+    max-block-size: 30rem;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
+
+.answerTurn {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  padding-inline-start: 28px;
+
+  .turnMark { background: var(--amber); }
+  &[data-unlit] .turnMark { background: var(--chat-edge); }
+}
+
+// The hairlines from the answer in view to the turns it drew on: 1 px, in
+// the accent, drawn for one answer at a time.
+.hairlines {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  pointer-events: none;
+
+  path {
+    fill: none;
+    stroke: var(--amber);
+    stroke-width: 1;
+  }
+}
+
+.conversationBody { position: relative; }
+
+.answerRecord {
+  display: grid;
+  gap: 2px;
+}
+
+.turnTag[data-turn-tag] { justify-self: start; }
+

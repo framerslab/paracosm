@@ -71,6 +71,8 @@ import {
   readChatExampleRun,
   type ChatRunSource,
 } from './chat-runs.js';
+import { questionWithRecords, readNamedRecords, recordsForQuestion, sourcesOf } from './chat-sources.js';
+import { openAnswerStream, replyAsWritten, type ChatSession } from './chat-stream.js';
 import type { QuickstartRefusal } from './routes/quickstart.js';
 import {
   aggregateSchemaRetries,
@@ -4895,28 +4897,60 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // what was said. The request carries the conversation so far, so
         // the new agent is told it with the first message it gets.
         const earlier = isNew ? earlierChatMessages(history, String(message)) : [];
+        // The records of the person that bear on this question go to the
+        // model with it, each under its id, and the model names the ones
+        // its answer rests on. The route knows what it gave, so the answer
+        // can say what it drew on.
+        const given = recordsForQuestion(memories, String(message));
+        const asked = questionWithRecords(String(message), given);
         const outgoing = earlier.length > 0
-          ? `${chatHistoryPreamble(earlier, profile.name)}\n\n${String(message)}`
-          : message;
+          ? `${chatHistoryPreamble(earlier, profile.name)}\n\n${asked}`
+          : asked;
 
         // Send message through the agent session (full history + memory + RAG automatic)
-        const result = await session.send(outgoing).finally(() => {
+        const askedAt = Date.now();
+        // A request that carries `stream: true` is answered as it is
+        // written: the head goes out now, the words as the model writes
+        // them, and everything a whole answer carries as the last event.
+        const answerStream = parsed.stream === true ? openAnswerStream(res, corsHeaders) : null;
+        const result = await (answerStream
+          ? replyAsWritten(session as unknown as ChatSession, outgoing, answerStream)
+          : session.send(outgoing)
+        ).finally(() => {
           release?.();
           if (anonymousOnNamedRun && !options.chatAgent) chatAgents.dropChatAgent(chatAgents.chatAgentPoolKey(profile, agentOptions));
         });
+        // The caller went away mid-answer (Stop on the page): nobody is left to write to.
+        if (answerStream?.gone) return;
         const { model: responseModel, modelId } = result as { model?: unknown; modelId?: unknown };
         const reportedModel = responseModel ?? modelId;
         const chatModel = typeof reportedModel === 'string' && reportedModel.trim() ? reportedModel : model;
+        const seconds = Math.round((Date.now() - askedAt) / 100) / 10;
+        // The reply ends on the line that names the records it rests on:
+        // the line is read and taken off the answer. An id the model was
+        // not given is dropped.
+        const replied = readNamedRecords(String(result.text ?? ''), given);
+        // A reply that holds nothing but that line is no answer: the request fails, and the page offers it again.
+        if (!replied.answer) throw new Error('The model wrote no answer.');
+        const turnTitles = new Map<number, string>();
+        for (const e of simEvents as any[]) {
+          if (e.type === 'turn_start' && typeof e.data?.turn === 'number' && e.data.title && e.data.title !== 'Director generating...') {
+            turnTitles.set(e.data.turn, String(e.data.title));
+          }
+        }
 
         // Surface per-turn token usage + cost so the dashboard footer
         // can fold chat spend into the run-total display. Without this,
         // the cost readout only reflected the simulation pipeline and
         // users racked up chat charges invisibly.
         const usage = (result as { usage?: { totalTokens?: number; costUSD?: number; promptTokens?: number; completionTokens?: number; cacheReadTokens?: number; cacheCreationTokens?: number } }).usage ?? {};
-        res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({
-          reply: result.text,
+        const answer = {
+          reply: replied.answer,
           ...(chatModel ? { aiAuthorship: { model: chatModel, fields: ['reply'] } } : {}),
+          // Every record the model was given for this question, each marked
+          // named or not, and how long the answer took.
+          sources: sourcesOf(given, replied.named, turnTitles),
+          seconds,
           colonist: profile.name,
           agentId: personId,
           ...(leaderName ? { leader: leaderName } : {}),
@@ -4939,9 +4973,24 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             cacheReadTokens: usage.cacheReadTokens ?? 0,
             cacheCreationTokens: usage.cacheCreationTokens ?? 0,
           },
-        }));
+        };
+        if (answerStream) {
+          answerStream.end('answer', answer);
+        } else {
+          res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(answer));
+        }
       } catch (err) {
-        writeJsonError(res, err, 500);
+        if (!res.headersSent) {
+          writeJsonError(res, err, 500);
+        } else if (!res.writableEnded) {
+          // A streamed answer failed after its head went out: the stream
+          // says so in a fixed sentence and ends; what went wrong (a
+          // provider's own error text among it) is logged here only.
+          console.error('[chat] streamed answer failed:', err);
+          res.write(`event: failed\ndata: ${JSON.stringify({ error: 'The answer could not be finished.', code: 'failed' })}\n\n`);
+          res.end();
+        }
       } finally {
         // Only release if THIS request actually claimed a slot.
         // Early-return paths (validation failures, rate-limit 429s)

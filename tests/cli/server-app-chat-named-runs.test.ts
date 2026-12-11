@@ -45,10 +45,17 @@ const CARLOS = 'col-carlos-fernandez';
 
 interface AgentCall { profile: ColonistProfile; memories: ColonistMemoryEntry[]; opts: ChatAgentOptions; key: string }
 
+/** The question inside what an agent was sent: the route sends it under the records it bears on. */
+const askedOf = (sent: string): string => /^You are asked: (.*)$/m.exec(sent)?.[1] ?? sent;
+/** The ids of the records an agent was sent with a question. */
+const givenOf = (sent: string): string[] => [...sent.matchAll(/^\[(t\d+-[a-z]+-\d+)\]/gm)].map(match => match[1]);
+
 /** A stub agent factory that keeps one session a pool key and records what each session was sent. */
 function stubAgents() {
   const calls: AgentCall[] = [];
   const sent = new Map<string, string[]>();
+  /** Replies the next sends give, in order, before the stub's own. */
+  const replies: string[] = [];
   const chatAgent = async (profile: ColonistProfile, memories: ColonistMemoryEntry[], opts: ChatAgentOptions) => {
     const key = chatAgentPoolKey(profile, opts);
     calls.push({ profile, memories, opts, key });
@@ -60,12 +67,12 @@ function stubAgents() {
       session: {
         send: async (message: string) => {
           sent.get(key)!.push(message);
-          return { text: `Stub answer ${sent.get(key)!.length} from ${profile.name}.`, usage: {} };
+          return { text: replies.shift() ?? `Stub answer ${sent.get(key)!.length} from ${profile.name}.`, usage: {} };
         },
       },
     };
   };
-  return { calls, sent, chatAgent, forget: (key: string) => sent.delete(key) };
+  return { calls, sent, replies, chatAgent, forget: (key: string) => sent.delete(key) };
 }
 
 function serverWith(agents: ReturnType<typeof stubAgents>, more: RunServerOptions = {}): RunServerOptions {
@@ -172,9 +179,10 @@ test("two visitors who ask the same person keep conversations of their own, and 
     assert.notEqual(a1.key, b1.key, 'each visitor talks to an agent of their own');
     assert.equal(a1.key, a2.key, "a visitor's conversation goes on with the same agent");
     assert.notEqual(a1.key, c1.key, 'a new conversation id is a new agent');
-    assert.deepEqual(agents.sent.get(a1.key), ['Remember the word harbour.', 'And what was the word?']);
-    assert.deepEqual(agents.sent.get(b1.key), ['What word did I give you?'], "the second visitor's agent was sent none of the first's words");
-    assert.deepEqual(agents.sent.get(c1.key), ['A fresh start.']);
+    assert.deepEqual(agents.sent.get(a1.key)!.map(askedOf), ['Remember the word harbour.', 'And what was the word?']);
+    assert.deepEqual(agents.sent.get(b1.key)!.map(askedOf), ['What word did I give you?']);
+    assert.ok(!agents.sent.get(b1.key)![0].includes('harbour'), "the second visitor's agent was sent none of the first's words");
+    assert.deepEqual(agents.sent.get(c1.key)!.map(askedOf), ['A fresh start.']);
   }, serverWith(agents));
 });
 
@@ -191,7 +199,7 @@ test('callers that send no cookie never share an agent, whatever conversation id
     const keys = agents.calls.map(call => call.key);
     assert.equal(new Set(keys).size, 3, 'each request of a caller with no cookie is an agent of its own');
     for (const key of keys) assert.equal(agents.sent.get(key)!.length, 1);
-    assert.deepEqual(agents.sent.get(keys[1]), ['What word did I give you?']);
+    assert.deepEqual(agents.sent.get(keys[1])!.map(askedOf), ['What word did I give you?']);
   }, serverWith(agents));
 });
 
@@ -206,7 +214,8 @@ test('a conversation the server let go is told what was said so far, from the hi
     });
     const reply = (await one.json() as { reply: string }).reply;
     const key = agents.calls[0].key;
-    assert.deepEqual(agents.sent.get(key), [first], 'a first message goes as it was typed');
+    assert.deepEqual(agents.sent.get(key)!.map(askedOf), [first], 'a first message goes with its records and no earlier word');
+    assert.ok(!agents.sent.get(key)![0].includes('Visitor:'));
 
     agents.forget(key);
     const followUp = 'And who was with you?';
@@ -218,7 +227,8 @@ test('a conversation the server let go is told what was said so far, from the hi
     const [rebuilt] = agents.sent.get(key)!;
     assert.ok(rebuilt.includes(`Visitor: ${first}`), 'the earlier question');
     assert.ok(rebuilt.includes(`Erik Lindqvist: ${reply}`), 'the earlier answer, under his name');
-    assert.ok(rebuilt.endsWith(followUp), 'then the new message');
+    assert.equal(askedOf(rebuilt), followUp, 'then the new message');
+    assert.ok(rebuilt.indexOf(`Visitor: ${first}`) < rebuilt.indexOf(`You are asked: ${followUp}`), 'the conversation so far comes first');
     assert.equal(rebuilt.split(followUp).length, 2, 'the new message is said once');
 
     // The agent is held again: the next message goes as it was typed.
@@ -227,7 +237,8 @@ test('a conversation the server let go is told what was said so far, from the hi
       history: [{ role: 'user', content: first }, { role: 'assistant', content: reply }],
     });
     assert.equal(three.status, 200);
-    assert.equal(agents.sent.get(key)![1], 'Thank you.');
+    assert.equal(askedOf(agents.sent.get(key)![1]), 'Thank you.');
+    assert.ok(!agents.sent.get(key)![1].includes('Visitor:'), 'an agent that is held is told no history again');
   }, serverWith(agents));
 });
 
@@ -423,4 +434,150 @@ test('the record is served to the page, and a copy that ships none says so', asy
     assert.equal(res.status, 404);
     assert.deepEqual(await res.json(), { error: 'No example run ships with this copy.', code: 'no_example_run' });
   }, serverWith(agents, { extra: { chatExampleRunPath: `${RECORD_PATH}.absent` } }));
+});
+
+test('an answer says which of the records the model was given it drew on, and never one it was not given', async () => {
+  const agents = stubAgents();
+  await withVisitors(async ({ cookied }) => {
+    const v = cookied();
+    const ask = (message: string) => v.post('/chat', { run: 'example', agentId: ERIK, leader: ARIA, conversation: 'conv-sources', message });
+
+    // The model names one record it was given, one of his records it was not given, and an id that is no record.
+    agents.replies.push('We ran the full cycle anyway. It failed.\nDrew on: [t2-crisis-1], [t5-reaction-1], [t99-crisis-1]');
+    const first = await (await ask('What happened to you at turn 2?')).json() as {
+      reply: string; seconds: number; sources: Array<{ id: string; turn: number; year: number; kind: string; title: string; words: string; named: boolean }>;
+    };
+    assert.equal(first.reply, 'We ran the full cycle anyway. It failed.', 'the line that names the records leaves the answer');
+    const sentFirst = agents.sent.get(agents.calls[0].key)![0];
+    assert.deepEqual(givenOf(sentFirst), ['t2-crisis-1', 't2-department-1', 't2-department-2', 't2-department-3', 't2-decision-1']);
+    assert.deepEqual(first.sources.map(source => source.id), givenOf(sentFirst), 'every record given, and no other');
+    assert.deepEqual(first.sources.filter(source => source.named).map(source => source.id), ['t2-crisis-1']);
+    assert.deepEqual(
+      { turn: first.sources[0].turn, year: first.sources[0].year, kind: first.sources[0].kind, title: first.sources[0].title },
+      { turn: 2, year: 2043, kind: 'crisis', title: 'Perchlorate in the Water Loop: Quiet Poison, Slow Fallout' },
+    );
+    assert.equal(typeof first.seconds, 'number');
+
+    // Another question is given other records, and its answer holds those alone.
+    agents.replies.push('The dose curve held.\nDrew on: [t5-reaction-1], [t2-crisis-1]');
+    const second = await (await ask('What happened to you at turn 5?')).json() as typeof first;
+    const sentSecond = agents.sent.get(agents.calls[0].key)![1];
+    assert.deepEqual(second.sources.map(source => source.id), givenOf(sentSecond));
+    assert.ok(second.sources.every(source => source.turn === 5));
+    assert.deepEqual(second.sources.filter(source => source.named).map(source => source.id), ['t5-reaction-1']);
+
+    // A reply that names nothing: every record given, none named.
+    agents.replies.push('I would rather not say.');
+    const third = await (await ask('What happened to you at turn 3?')).json() as typeof first;
+    assert.equal(third.reply, 'I would rather not say.');
+    assert.equal(third.sources.length, 5);
+    assert.ok(third.sources.every(source => !source.named));
+  }, serverWith(agents));
+});
+
+
+/** A streamed answer's events, in the order they came. */
+async function eventsOf(res: Response): Promise<Array<{ event: string; data: any }>> {
+  return (await res.text()).split('\n\n').filter(Boolean).map(frame => ({
+    event: /^event: (.*)$/m.exec(frame)![1],
+    data: JSON.parse(/^data: (.*)$/m.exec(frame)![1]),
+  }));
+}
+
+/** An agent factory whose session streams its reply in the pieces given, each a part of the model's stream. */
+function streamingAgent(parts: Array<{ type: string; text?: string; error?: Error }>) {
+  const sent: string[] = [];
+  const chatAgent = async () => ({
+    isNew: true,
+    model: 'stub-chat',
+    session: {
+      send: async () => {
+        throw new Error('a session that streams is not asked for a whole reply');
+      },
+      stream: (message: string) => {
+        sent.push(message);
+        return {
+          fullStream: (async function* () {
+            for (const part of parts) yield part;
+          })(),
+          text: Promise.resolve(parts.map(part => part.text ?? '').join('')),
+          usage: Promise.resolve({ totalTokens: 77, costUSD: 0 }),
+          responseModel: Promise.resolve('stub-stream-model'),
+        };
+      },
+    },
+  });
+  return { sent, chatAgent: chatAgent as unknown as ReturnType<typeof stubAgents>['chatAgent'] };
+}
+
+test('an answer asked for as it is written arrives as words and then whole, and the line that names its records is never among the words', async () => {
+  // The naming line arrives split across two pieces of the stream.
+  const streaming = streamingAgent(['We ran ', 'the full cycle anyway.\nIt failed.', '\n\nDrew', ' on: [t2-crisis-1], [t99-crisis-1]'].map(text => ({ type: 'text', text })));
+  await withVisitors(async ({ cookied }) => {
+    const res = await cookied().post('/chat', {
+      run: 'example', agentId: ERIK, leader: ARIA, conversation: 'conv-stream', message: 'What happened to you at turn 2?', stream: true,
+    });
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type') ?? '', /^text\/event-stream/);
+    const events = await eventsOf(res);
+    const words = events.filter(entry => entry.event === 'words').map(entry => entry.data.text as string);
+    assert.ok(words.length >= 2, 'the words arrive in pieces');
+    assert.equal(words.join(''), 'We ran the full cycle anyway.\nIt failed.');
+    assert.deepEqual(events.map(entry => entry.event).filter(name => name !== 'words'), ['answer'], 'one last event carries the whole answer');
+    const answer = events[events.length - 1].data;
+    assert.equal(answer.reply, 'We ran the full cycle anyway.\nIt failed.');
+    assert.deepEqual(answer.sources.filter((source: { named: boolean }) => source.named).map((source: { id: string }) => source.id), ['t2-crisis-1']);
+    assert.deepEqual(answer.aiAuthorship, { model: 'stub-stream-model', fields: ['reply'] });
+    assert.equal(answer.usage.totalTokens, 77);
+    assert.equal(typeof answer.seconds, 'number');
+    assert.equal(answer.remaining, 29, "the hour's allowance rides the last event");
+    assert.equal(askedOf(streaming.sent[0]), 'What happened to you at turn 2?');
+  }, serverWith(stubAgents(), { maxSimsPerDay: 5, env: { CHAT_RATE_LIMIT: '30' }, extra: { chatAgent: streaming.chatAgent } }));
+});
+
+test('a session that cannot stream sends its whole reply as one piece of words', async () => {
+  const agents = stubAgents();
+  agents.replies.push('We ran the full cycle anyway.\nDrew on: [t2-crisis-1]');
+  await withVisitors(async ({ cookied }) => {
+    const res = await cookied().post('/chat', { run: 'example', agentId: ERIK, leader: ARIA, message: 'What happened to you at turn 2?', stream: true });
+    const events = await eventsOf(res);
+    assert.deepEqual(events.map(entry => entry.event), ['words', 'answer']);
+    assert.equal(events[0].data.text, 'We ran the full cycle anyway.');
+    assert.equal(events[1].data.reply, 'We ran the full cycle anyway.');
+  }, serverWith(agents));
+});
+
+test('a streamed answer that fails after its first words ends on an event that says so, in a fixed sentence', async () => {
+  const streaming = streamingAgent([{ type: 'text', text: 'We ran ' }, { type: 'error', error: new Error('the provider hung up') }]);
+  await withVisitors(async ({ cookied }) => {
+    const res = await cookied().post('/chat', { run: 'example', agentId: ERIK, leader: ARIA, message: 'What happened to you at turn 2?', stream: true });
+    assert.equal(res.status, 200, 'the head went out before the model failed');
+    const events = await eventsOf(res);
+    assert.deepEqual(events.map(entry => entry.event), ['words', 'failed']);
+    assert.equal(events[1].data.code, 'failed');
+    assert.equal(events[1].data.error, 'The answer could not be finished.', 'a fixed sentence goes out');
+    assert.doesNotMatch(JSON.stringify(events[1].data), /provider hung up/, "the provider's own error text stays on the server");
+  }, serverWith(stubAgents(), { extra: { chatAgent: streaming.chatAgent } }));
+});
+
+test('a streamed reply that holds nothing but the line that names its records ends on failed, not on an empty answer', async () => {
+  const streaming = streamingAgent([{ type: 'text', text: 'Drew on: [t2-crisis-1]' }]);
+  await withVisitors(async ({ cookied }) => {
+    const res = await cookied().post('/chat', { run: 'example', agentId: ERIK, leader: ARIA, message: 'What happened to you at turn 2?', stream: true });
+    assert.equal(res.status, 200, 'the head went out before the model wrote');
+    const events = await eventsOf(res);
+    assert.deepEqual(events.map(entry => entry.event), ['failed'], 'no words and no answer: the line is the route\'s to read');
+    assert.deepEqual(events[0].data, { error: 'The answer could not be finished.', code: 'failed' });
+  }, serverWith(stubAgents(), { extra: { chatAgent: streaming.chatAgent } }));
+});
+
+test('a request refused before the model is asked is answered in JSON with its status, streamed or not', async () => {
+  const agents = stubAgents();
+  await withVisitors(async ({ cookied }) => {
+    const res = await cookied().post('/chat', { run: 'example', agentId: 'col-nobody', leader: ARIA, message: 'Hello?', stream: true });
+    assert.equal(res.status, 404);
+    assert.match(res.headers.get('content-type') ?? '', /^application\/json/);
+    assert.deepEqual(await res.json(), { error: 'That person is not in this run.', code: 'person_not_in_run' });
+    assert.equal(agents.calls.length, 0);
+  }, serverWith(agents));
 });
