@@ -1082,6 +1082,17 @@ for (const width of [390, 1440]) {
         expect(copied).toBe(address);
         await expect(creator(page)).toContainText(address.replace(/^http:\/\//, ''));
 
+        // A version saved after the preparation: the line says the link opens the older one, and a change in hand leaves the line standing.
+        if (width < 1100) await viewTab(page, 'Form').click().catch(() => undefined);
+        await field(page, 'One-line summary').fill('Saved after Run prepared it.');
+        await keys(page).getByRole('button', { name: 'Save', exact: true }).click();
+        await expect(creator(page)).toContainText('Saved just now');
+        const older = page.getByTestId('link-line');
+        await expect(older).toHaveText(/^The link opens the version Run last prepared(, from \d{1,2}:\d{2} [AP]M)?\. Press Run to bring it up to date\.$/);
+        await field(page, 'One-line summary').fill('Changed again, and not saved.');
+        await expect(creator(page)).toContainText('Unsaved changes · kept in this browser');
+        await expect(older).toHaveText(/^The link opens the version Run last prepared/);
+
         // The copied address in another browser that keeps cookies: the link's answer gives it its pick, and Run opens the scenario.
         const fresh = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: look });
         try {
