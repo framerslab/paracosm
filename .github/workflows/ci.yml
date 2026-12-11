@@ -34,7 +34,9 @@ jobs:
     # both pass.
     name: Build and test (main)
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    # The full suite takes 110 to 125 minutes when several pull requests share
+    # the runners; at 120 the job was cut a few steps before its end.
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
