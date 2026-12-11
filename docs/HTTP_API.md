@@ -622,6 +622,28 @@ The answer:
 
 `sources` says what the answer drew on. For each question the route picks, by rule, the records of the person that bear on it (at most 5: the records of a turn or a year the question names, the records that share its words, and of those a turn's event first, then the leader's decision and the person's own words, then the departments' reports; with nothing that bears on it, the person's own words and their latest turn). It gives them to the model with the question, each under its id (the turn, the kind and the record's place among that turn's records of that kind, as in `t2-crisis-1`), and asks the model to name, on a last line, the ones its answer rests on. The route reads that line and takes it off `reply`; words the model writes after the line stay in `reply`, and a reply that holds nothing but the line is answered as a failure (**500**). `sources` lists every record the model was given, each with `named` true where the model named it; an id the model was not given is dropped, so the list never holds a record the server did not hand over. `kind` is `reaction` for the person's own words at a turn and `crisis`, `department`, `decision` or `outcome` for the colony's record of it. `seconds` is how long the answer took.
 
+A request that carries `"stream": true` is answered as it is written, as server-sent events on the same response (`Content-Type: text/event-stream`):
+
+```
+event: words
+data: {"text":"I was on the water loop "}
+
+event: words
+data: {"text":"when the readings came back."}
+
+event: answer
+data: {"reply":"I was on the water loop when the readings came back.","sources":[...],"seconds":2.1,"usage":{...}}
+```
+
+Each `words` event carries the next piece of the answer. The last event is `answer`, whose data is the whole answer as shown above (the finished `reply`, `sources`, `seconds`, `usage`, the hour's figures), or `failed` with `{ "error", "code": "failed" }` where the model failed after the stream opened. The line the model ends its reply on to name its records is held back from the `words` from its first letter; it is the route's to read. A request that is refused before the model is asked (every row of the table below) is answered in JSON with its status, streamed or not. Closing the connection ends the model's stream: the Chat tab's Stop does that and keeps the words that arrived. An agent that cannot stream answers whole, and its words go out as one `words` event.
+
+```bash
+curl -sN localhost:3456/chat -H 'Content-Type: application/json' -d '{
+  "run": "example", "agentId": "col-erik-lindqvist", "leader": "Aria Chen",
+  "conversation": "my-first-conversation", "message": "What happened to you at turn 2?", "stream": true
+}'
+```
+
 `limit`, `remaining` and `resetAt` are the hour's chat messages of the caller's internet address after this one, the figures `GET /rate-limit` reads as `chat`; they are absent where the chat ran on the caller's own provider key or the server sets no limit. `run` is present when the request named one.
 
 A request that is not answered says why in `code`, beside `error`:

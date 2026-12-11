@@ -174,7 +174,10 @@ export function AnswerEvents({
           {copied === 'yes' ? 'Copied' : 'Copy answer'}
         </button>
       </p>
-      <p className={styles.answerMeta}>{answeredBy(model, seconds, tokens, cost)}</p>
+      {/* The line needs something to say: an answer whose last event did not arrive carries none of the three. */}
+      {(model !== undefined || seconds !== undefined || tokens !== undefined) && (
+        <p className={styles.answerMeta}>{answeredBy(model, seconds, tokens, cost)}</p>
+      )}
       {/* The answer stands; only the records it drew on did not arrive with it. */}
       {sources === null && <p className={styles.problem}><WarningGlyph />{EVENTS_UNREAD}</p>}
       <span className="sr-only" role="status">{copied === 'yes' ? 'Copied' : ''}</span>

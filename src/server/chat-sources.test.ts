@@ -8,7 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { extractColonistMemories } from '../runtime/agents/chat-agents.js';
-import { questionWithRecords, readNamedRecords, recordsForQuestion, sourcesOf } from './chat-sources.js';
+import { answerLengthSoFar, questionWithRecords, readNamedRecords, recordsForQuestion, sourcesOf } from './chat-sources.js';
 
 const record = JSON.parse(
   readFileSync(new URL('../dashboard/src/landing/chat-example-run.json', import.meta.url), 'utf-8'),
@@ -99,4 +99,38 @@ test('an answer carries every record the model was given, each marked named or n
   ]);
   assert.equal(sources[0].title, 'Perchlorate in the Water Loop: Quiet Poison, Slow Fallout');
   assert.match(sources[4].words, /^My body doesn’t care about morale/);
+});
+
+test('a reply still being written is sent as far as it is answer: the line that names the records is held back from its first letter', () => {
+  const sent = (soFar: string) => soFar.slice(0, answerLengthSoFar(soFar));
+  assert.equal(sent('We ran the full'), 'We ran the full');
+  assert.equal(sent('We ran the full cycle.\nIt failed.'), 'We ran the full cycle.\nIt failed.');
+  // A last line that could yet become the naming line waits, with the blank lines before it.
+  assert.equal(sent('It failed.\n\nD'), 'It failed.');
+  assert.equal(sent('It failed.\n\nDrew'), 'It failed.');
+  assert.equal(sent('It failed.\nDrew on'), 'It failed.');
+  assert.equal(sent('It failed.\nDrew on: [t2-crisis-1], [t2-dec'), 'It failed.');
+  assert.equal(sent('It failed.\n**Drew on:** [t2-crisis-1]'), 'It failed.');
+  assert.equal(sent('It failed.\n  drew on : none'), 'It failed.');
+  // A line that only begins like it is answer once it reads otherwise.
+  assert.equal(sent('It failed.\nDrewer'), 'It failed.\nDrewer');
+  assert.equal(sent('It failed.\nDrew on what I saw'), 'It failed.\nDrew on what I saw');
+  assert.equal(sent('It failed.\nDr. Tanaka said so.'), 'It failed.\nDr. Tanaka said so.');
+  assert.equal(sent(''), '');
+  // What is sent never passes what readNamedRecords keeps as the answer.
+  const whole = 'We ran the full cycle anyway.\nIt failed.\n\nDrew on: [t2-crisis-1]';
+  const { answer } = readNamedRecords(whole, []);
+  for (let end = 0; end <= whole.length; end++) assert.ok(answer.startsWith(sent(whole.slice(0, end))), whole.slice(0, end));
+});
+
+test('the line that names records stays held back when the model writes on after it', () => {
+  const answer = 'We ran the full cycle.';
+  // A newline after the line, and a list of ids that runs on to the next line.
+  assert.equal(answerLengthSoFar(`${answer}\nDrew on: [t2-crisis-1],\n`), answer.length);
+  assert.equal(answerLengthSoFar(`${answer}\nDrew on: [t2-crisis-1],\n[t2-dec`), answer.length);
+  assert.equal(answerLengthSoFar(`${answer}\n\nDrew on: none\n\nOne more thing`), answer.length);
+  // A sentence of the answer that begins with the same words is held while it is written, and shown once it is whole.
+  const spoken = `${answer}\nDrew on: my years on the loop.`;
+  assert.equal(answerLengthSoFar(spoken), answer.length);
+  assert.equal(answerLengthSoFar(`${spoken}\nThat is all`), `${spoken}\nThat is all`.length);
 });

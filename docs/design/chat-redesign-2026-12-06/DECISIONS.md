@@ -302,3 +302,26 @@ Steps 4 and 5 (the records an answer drew on, from the route and on the screen):
 - **A press on an open turn closes it, also a turn the answer in view opened.** It stays closed until another answer comes into view.
 - **A copied answer whose events did not arrive says so**, never that it drew on none.
 
+Step 3 (the conversation: the answer as it is written, Stop, the bytes left, no connection, the notice again):
+
+- **The answer is sent as it is written only to a request that asks for it.** `POST /chat` with `stream: true` answers as server-sent events on the request's own response: `words` events, then one `answer` event with everything a whole answer carries. A request without it is answered whole in JSON as before, so the route's other callers see no change. A refusal before the model is asked (a limit, a run the server does not hold) is JSON with its status either way, so the screen's sentences for them read the same fields.
+- **The line that names an answer's records never reaches the screen.** The model ends its reply on "Drew on: ..."; the route holds back the last line of the reply in flight while it is, or could yet become, that line, from its first letter, and the last event carries the answer without it.
+- **Stop closes the request.** The server ends the model's stream when the caller goes away, and the page keeps the words that arrived as the answer, under "Stopped. The part that arrived is kept.", with no row of keys: a stopped answer named no records. An answer stopped before any word arrived says "Stopped before any of the answer arrived. Your question is kept." and puts the question back in the field, a sentence the list does not have.
+- **Send's name says why it is inactive**: "Send, nothing typed yet". While an answer is being written the same key reads Stop, so focus stays where the press left it.
+- **The field cuts what passes 4,096 bytes at a whole character**: a paste that would pass the limit loses its tail, never half of a character of two to four bytes.
+- **A question sent with no connection waits in its field**, not in the conversation: when the connection is back the page sends what the field then holds, so an edit made while offline is what is sent. The browser's own report of the connection is what the page reads; a request that fails while the browser reports a connection is a failed answer, with Try again.
+- **Words that arrived without the event that ends the answer stand as the answer**, under "This answer's events could not be read.": the connection dropped after the last word and before the records.
+- **"This conversation is full" still waits for Clear** (step 10), as the first step recorded: the page sends the latest messages that fit the route's limits, so a long conversation is never refused.
+- **Words that arrived before the connection dropped stand as the answer too**, under "This answer's events could not be read.", whether the stream ended early or broke.
+- **A question that waits for the connection is sent to the run it was typed in.** One typed to a person of the example run is never sent to the run that came on screen since; and where nothing is left to send, the sentence that says a question waits goes.
+- **Send is inactive by its state, not by the browser's own switch**, so the key that was Stop keeps focus when the answer ends with nothing typed; it takes no press meanwhile.
+- **An answer still being written when its run leaves the screen is stopped**, and a caller who left before the stream opened is not answered: the model is not asked.
+
+Step 7 (questions from the person's own turns):
+
+- **The questions stand at the end of the messages, above the field, and scroll with them.** Three rows fixed over the field would take 150 px or more from the messages on a phone each time the field is empty; at the end of the messages they are the last thing in view after an answer and leave the messages their room. They stand outside the log, so a question standing again is not read out as a new message.
+- **A question counts as asked when the conversation holds it as it was sent.** A question whose answer failed is back in the field and stands among the three again once the field is empty.
+- **A question's key is a row with a rule under it**, as a starting row of the first screen is, with no chevron: the question in the ink at 15 px and weight 600, its event in the quiet tone under it and, from 1,100 px, at its right on the same line.
+- **A question names only a turn the run shows to be the person's.** Where the run does not say when someone joined, their turns begin at the first snapshot that holds them; someone already dead there, at a turn the run does not date, is asked what they remember of the run. The line of turns follows the same rule.
+- **A long decision is cut at a word, at about 300 characters, for the question that names it**, in its row and in what is sent, and no message passes the 4,096 bytes the route takes, whoever wrote it.
+

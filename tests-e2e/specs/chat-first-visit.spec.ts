@@ -213,7 +213,9 @@ for (const look of ['dark', 'light'] as const) {
           const message = field(page, 'Yuki');
           await expect(message).toHaveAttribute('placeholder', 'Ask Yuki…');
           await expect(message).toHaveAccessibleDescription(NOTICE);
-          const send = chat.getByRole('button', { name: 'Send', exact: true });
+          // With nothing typed Send is inactive, and its name says why.
+          const send = chat.getByRole('button', { name: 'Send, nothing typed yet', exact: true });
+          await expect(send).toBeDisabled();
           const [box, key] = await Promise.all([message.boundingBox(), send.boundingBox()]);
           expect(Math.abs((box!.y + box!.height / 2) - (key!.y + key!.height / 2))).toBeLessThan(2);
           expect(box!.height).toBeGreaterThanOrEqual(48);
