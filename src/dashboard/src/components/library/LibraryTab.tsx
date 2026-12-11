@@ -67,6 +67,8 @@ export const EXAMPLES_STALLED = 'The example runs are taking longer than usual.'
 export const SAVED_FAILED = 'Your saved replays did not load.';
 /** What the Library says when the run a link names could not be read (the server did not answer). */
 export const RUN_FAILED = 'This run did not load.';
+/** A link's second run whose source did not answer: the comparison waits, with Retry. */
+export const PARTNER_FAILED = 'The second run did not load.';
 /** The foot of the list: where runs are kept, and the link that says more. */
 export const KEPT_FOOT = 'Runs are kept for this browser. If you clear its data or use another browser, they are not listed here. Export a run to keep it as a file.';
 export const WHERE_RUNS_ARE_KEPT = 'Where runs are kept';
@@ -245,10 +247,10 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     setChoosing(null);
     setSelectedKey(current => {
       if (current === null || current.startsWith(EXAMPLE_PREFIX)) setExamplesClosed(true);
-      // Focus goes back to the run's row; the example a first visit opens
-      // by itself, named by no key, is the first row.
+      // Focus goes back to the run's row or card, whichever opened it; the
+      // example a first visit opens by itself, named by no key, is the first row.
       requestAnimationFrame(() => (current
-        ? document.querySelector<HTMLElement>(`#tabpanel-library tr[data-run-key="${CSS.escape(current)}"]`)
+        ? document.querySelector<HTMLElement>(`#tabpanel-library [data-run-card][data-run-key="${CSS.escape(current)}"]`)
         : document.querySelector<HTMLElement>('#tabpanel-library tbody tr[data-run-card]'))?.focus());
       return null;
     });
@@ -275,6 +277,8 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   React.useEffect(() => {
     const onPop = () => {
       const params = new URLSearchParams(window.location.search);
+      // A second run being picked belongs to the run open before: the back key ends the picking.
+      setChoosing(null);
       setSelectedKey(params.get('runId'));
       setWithKey(params.get('with'));
       setView(params.get('view') === 'gallery' ? 'gallery' : 'table');
@@ -412,19 +416,37 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   const partnerListed = withKey === null ? null : knownRows.find(row => opens(row, withKey)) ?? null;
   const partnerRemembered = withKey !== null && opens(rememberedPartner.current, withKey) ? rememberedPartner.current : null;
   const partnerLookupKey = withKey !== null && !partnerListed && !partnerRemembered && listAnswered && !/^(example|saved|browser):/.test(withKey) ? withKey : null;
-  const partnerLookup = useRunByKey(partnerLookupKey);
+  const [partnerAttempt, setPartnerAttempt] = React.useState(0);
+  const partnerLookup = useRunByKey(partnerLookupKey, partnerAttempt);
   const partnerLooked = partnerLookup.status === 'found' ? ownRow(partnerLookup.run, names) : null;
   const partner = partnerListed ?? partnerRemembered ?? partnerLooked;
   if (partner) rememberedPartner.current = partner;
-  // A run beside it that no source holds once each has answered: the
-  // comparison gives way to the open run's panel, and the address follows.
-  const partnerGone = withKey !== null && partner === null && (
-    partnerLookupKey !== null ? partnerLookup.status === 'none' || partnerLookup.status === 'failed'
-      : withKey.startsWith(EXAMPLE_PREFIX) ? examples.examples !== null || Boolean(examples.error)
-        : withKey.startsWith('saved:') ? sessionsRead || sessions.status === 'error'
-          : withKey.startsWith('browser:'));
+  // A source that did not answer is not a run missing: the link keeps its
+  // second run and says so, with Retry for that source.
+  const partnerFailed = withKey !== null && partner === null && (
+    partnerLookupKey !== null ? partnerLookup.status === 'failed'
+      : withKey.startsWith(EXAMPLE_PREFIX) ? examples.examples === null && Boolean(examples.error)
+        : withKey.startsWith('saved:') ? sessions.status === 'error' : false);
+  const retryPartner = () => {
+    if (partnerLookupKey !== null) setPartnerAttempt(value => value + 1);
+    else examples.retry();
+  };
+  // The same run named twice (a run and one of its leader records) is one run, not two.
+  const partnerSame = partner !== null && selectedFound !== null && partner.key === selectedFound.key;
+  // A run beside it that no source holds once each has answered, the runs
+  // this browser keeps included once they are known: the comparison gives
+  // way to the open run's panel, and the address follows.
+  const partnerGone = partnerSame || (withKey !== null && partner === null && !partnerFailed && (
+    partnerLookupKey !== null ? partnerLookup.status === 'none'
+      : withKey.startsWith(EXAMPLE_PREFIX) ? examples.examples !== null
+        : withKey.startsWith('saved:') ? sessionsRead
+          : withKey.startsWith('browser:') ? held.held !== null && sessionsKnown : false));
   React.useEffect(() => { if (partnerGone) setWithKey(null); }, [partnerGone]);
-  const comparing = selectedFound !== null && partner !== null;
+  // A saved replay's list that did not load already says so, with its Retry, above the list.
+  const partnerProblem = partnerFailed && !withKey?.startsWith('saved:')
+    ? <LoadProblem className={styles.error} message={PARTNER_FAILED} onRetry={retryPartner} />
+    : null;
+  const comparing = selectedFound !== null && partner !== null && !partnerSame;
   // Compare needs a second run among them all, whatever the filters leave
   // in view: the visitor's own runs as the server counts them across every
   // scenario, the browser's and the saved ones, and the examples. While
@@ -584,6 +606,7 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
                 <LoadProblem className={styles.error} message={SAVED_FAILED} onRetry={sessions.refresh} />
               )}
               {lookupProblem}
+              {partnerProblem}
               {headBrowser.length > 0 && (
                 <div className={styles.group}>
                   <p className={styles.groupLine}>{`Kept in this browser only, ${headBrowser.length.toLocaleString()}`}</p>
@@ -648,7 +671,7 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
                 />
               )}
               {pastLast && pastLast.page === page && <p className={styles.said} role="status">{pastLast.words}</p>}
-              {!examplesChosen && groups.answer && (
+              {!examplesChosen && groups.answer && groups.countFresh && (
                 <Pager page={page} count={groups.answer.pageCount} total={groups.answer.total} pageSize={filters.limit ?? PAGE_SIZE}
                   phone={phone} onPage={(n) => setFilters({ ...filters, offset: (n - 1) * (filters.limit ?? PAGE_SIZE) })} />
               )}

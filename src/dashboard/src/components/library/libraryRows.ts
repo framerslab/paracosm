@@ -265,6 +265,8 @@ export function exampleRow(example: ExampleRun, names: ReadonlyMap<string, strin
     kind: 'example',
     scenario: example.scenarioName ?? scenarioName(example.scenarioId ?? 'run', names),
     leaders: example.leaders.slice(0, 2).map(name => ({ name, aiName: false })),
+    // The row names two leaders; a search reads every one.
+    searchLeaders: [...example.leaders],
     leaderCount: example.leaders.length,
     turns: example.turns,
     createdAt: example.createdAt,

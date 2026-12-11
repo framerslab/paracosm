@@ -3062,6 +3062,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // old link, a saved replay's id, an imported run's own id); never one
         // with a control character.
         if (runKey.length === 0 || runKey.length > 500 || /[\u0000-\u001f\u007f]/.test(runKey)) return notFound();
+        // A run the server still holds in memory that has ended and settled
+        // its save: a delete cannot race it, and it is let go with its run.
+        const settled = (run: LiveRun): boolean =>
+          !run.inFlight && !run.saving && run.pendingLink === null && !liveRuns.finishedUnsaved().includes(run);
+        const inProgress = () => {
+          res.writeHead(409, { 'Content-Type': 'application/json', ...corsHeaders });
+          res.end(JSON.stringify({ error: 'run_in_progress', runKey }));
+        };
         // The run's records, read before anything goes: its replay and its
         // files are removed first and its records last, so a delete that
         // stops part way leaves the records that name what is left, and the
@@ -3083,15 +3091,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           // A run still running, or whose save is under way, would write its
           // records or its replay back after the delete: it waits until it ends.
           const launchKeys = [...new Set(records.map(record => record.runKey).filter((key): key is string => Boolean(key)))];
-          const unsettled = new Set(liveRuns.finishedUnsaved());
           if (launchKeys.some(key => {
             const run = liveRuns.get(key);
-            return run !== undefined && (run.inFlight || run.saving || run.pendingLink !== null || unsettled.has(run));
-          })) {
-            res.writeHead(409, { 'Content-Type': 'application/json', ...corsHeaders });
-            res.end(JSON.stringify({ error: 'run_in_progress', runKey }));
-            return;
-          }
+            return run !== undefined && !settled(run);
+          })) return inProgress();
           // The files to remove, each checked before anything goes: a check
           // the file system could not make stops the delete with nothing gone.
           const removable: string[] = [];
@@ -3120,17 +3123,26 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           // /results?run= and /events?run= no longer answer with it; its
           // viewers are told it is cleared. Its state is read again here:
           // only a run that has ended and settled its save is let go.
-          const unsettledNow = new Set(liveRuns.finishedUnsaved());
           for (const key of launchKeys) {
             const run = liveRuns.get(key);
-            if (run && !run.inFlight && !run.saving && run.pendingLink === null && !unsettledNow.has(run)) liveRuns.clear(run, 'deleted');
+            if (run && settled(run)) liveRuns.clear(run, 'deleted');
           }
           res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders });
           res.end(JSON.stringify({ deleted: { records: deleted?.length ?? 0, files, sessions } }));
           return;
         }
-        // A key no record holds names a saved replay no record holds.
-        if (!sessionStore || !await sessionStore.deleteSession(runKey, owner)) return notFound();
+        // A key no record holds names a saved replay no record holds (a
+        // server whose run history is off, or a record that failed to go
+        // in), and the run it was saved from, while the server holds it in
+        // memory: that run waits until it settles, and goes with its replay.
+        if (!sessionStore) return notFound();
+        const replayLaunch = (await sessionStore.runKeysOf([runKey])).get(runKey);
+        const replayRun = replayLaunch !== undefined ? liveRuns.get(replayLaunch) : undefined;
+        if (replayLaunch !== undefined && replayRun !== undefined && !settled(replayRun)
+          && (await sessionStore.heldRunKeys([replayLaunch], owner)).has(replayLaunch)) return inProgress();
+        if (!await sessionStore.deleteSession(runKey, owner)) return notFound();
+        const replayRunNow = replayLaunch !== undefined ? liveRuns.get(replayLaunch) : undefined;
+        if (replayRunNow && settled(replayRunNow)) liveRuns.clear(replayRunNow, 'deleted');
         res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders });
         res.end(JSON.stringify({ deleted: { records: 0, files: 0, sessions: 1 } }));
       } catch (err) {

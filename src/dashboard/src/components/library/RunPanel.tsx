@@ -805,7 +805,7 @@ export function RunPanel(props: RunPanelProps) {
       {runLive && copyEntry && !row.sessionId && <p id={waitsId} className={styles.note}>{WATCH_WAITS}</p>}
       {!ownCohort && props.compareInactive && <p id={compareId} className={styles.note}>{COMPARE_NEEDS_TWO}</p>}
       {ownCohort && leadersCompared && (
-        <LeadersComparison runKey={row.key} onOpenLeader={runId => setLeader(Math.max(0, (row.runIds ?? []).indexOf(runId)))} />
+        <LeadersComparison runKey={row.key} onOpenLeader={runId => chooseLeader(Math.max(0, (row.runIds ?? []).indexOf(runId)))} />
       )}
       <div role="status" className={styles.status}>
         {replay.state.kind === 'same' && REPLAY_SAME}

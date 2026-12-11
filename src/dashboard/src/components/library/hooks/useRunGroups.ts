@@ -40,18 +40,28 @@ export function runGroupsQuery(filters: RunsListFilters, now = new Date()): stri
   return p.toString();
 }
 
+/** A list's query without its page: two queries that differ only in their page list the same runs. */
+function withoutPage(query: string): string {
+  const params = new URLSearchParams(query);
+  params.delete('page');
+  return params.toString();
+}
+
 /**
  * Reads the visitor's runs again whenever the filters or `version` change.
  * `answer` keeps the last rows until the next ones arrive; `fresh` is true
  * only while `answer` answers the filters asked now, so what it says of
  * the list (its page count) is never read for a list it does not hold, as
- * after the back key, before that list's own answer comes.
+ * after the back key, before that list's own answer comes. `countFresh` is
+ * true while `answer` answers the same list at any page, so its page count
+ * holds while the next page loads and not while another filter's does.
  */
 export function useRunGroups(filters: RunsListFilters, version: number): {
   answer: RunGroupsAnswer | null;
   loading: boolean;
   error: string | null;
   fresh: boolean;
+  countFresh: boolean;
 } {
   const [answer, setAnswer] = React.useState<RunGroupsAnswer | null>(null);
   const [answered, setAnswered] = React.useState<string | null>(null);
@@ -90,5 +100,11 @@ export function useRunGroups(filters: RunsListFilters, version: number): {
     return () => ctrl.abort();
   }, [query, version]);
 
-  return { answer, loading, error, fresh: answered === query && !loading };
+  return {
+    answer,
+    loading,
+    error,
+    fresh: answered === query && !loading,
+    countFresh: answered !== null && withoutPage(answered) === withoutPage(query),
+  };
 }

@@ -101,7 +101,7 @@ function Row({ row, open, first, onOpen }: { row: LibraryRow; open: boolean; fir
       data-run-id={row.openId}
       data-run-key={row.key}
       data-kind={row.kind}
-      aria-label={rowName(row)}
+      aria-label={first ? `${rowName(row)}, first run in comparison` : rowName(row)}
       aria-current={open ? 'true' : undefined}
       onClick={() => onOpen(row)}
       onKeyDown={event => {

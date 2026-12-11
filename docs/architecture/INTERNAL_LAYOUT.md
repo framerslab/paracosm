@@ -98,6 +98,7 @@ When you need a helper used by both engine and runtime, place it in `src/llm/` i
 - Class names: PascalCase (`WorldModel`, `EventDirector`, `AgentMemory`)
 - Function names: camelCase (`runSimulation`, `generateValidatedObject`)
 - snake_case is not used anywhere
+- The dashboard (`src/dashboard/`, its own React project) names a file after what it exports: a component's file, its stylesheet and its test in PascalCase (`RunPanel.tsx`, `RunPanel.module.scss`, `RunComparison.test.tsx`), a hook's or a helper module's in camelCase (`useRunGroups.ts`, `libraryRows.ts`); its folders stay kebab-case
 
 ## Where new code goes
 

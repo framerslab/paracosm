@@ -1,11 +1,12 @@
 /**
  * How a run kept in this browser reads as a row's outcome: the turn a
  * failed run failed at, and the verdict a fork of one leader keeps from
- * its parent, which is not the fork's own.
+ * its parent, which is not the fork's own. An example's row names two
+ * leaders and a search reads every one.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { browserRow, rowInScenario, savedRow } from './libraryRows.js';
+import { browserRow, exampleRow, rowInScenario, rowMatches, savedRow } from './libraryRows.js';
 import type { LocalHistoryEntry } from '../../hooks/useLocalHistory.helpers';
 import type { SimEvent } from '../../hooks/useSSE';
 
@@ -61,4 +62,16 @@ test('a saved replay whose stored scenario name differs from its id is one of th
   const older = savedRow({ id: 'replay-2', createdAt: 1, eventCount: 0, scenarioName: 'Mars Genesis' }, names);
   assert.equal(rowInScenario(older, 'mars-genesis', names), true);
   assert.equal(rowInScenario(older, undefined, names), true);
+});
+
+test('an example of three leaders names two and is found by a search for the third', () => {
+  const example: Parameters<typeof exampleRow>[0] = {
+    id: 'example-3', title: 'Three leaders', createdAt: Date.parse('2026-12-08T09:00:00.000Z'),
+    leaders: ['Aria Chen', 'Dietrich Voss', 'Priya Nair'], outcome: { kind: 'none' }, trajectory: [],
+  };
+  const row = exampleRow(example, new Map());
+  assert.deepEqual(row.leaders.map(leader => leader.name), ['Aria Chen', 'Dietrich Voss']);
+  assert.equal(row.leaderCount, 3);
+  assert.equal(rowMatches(row, 'priya'), true);
+  assert.equal(rowMatches(row, 'nobody'), false);
 });

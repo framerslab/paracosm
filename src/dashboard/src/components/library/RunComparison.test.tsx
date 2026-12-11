@@ -52,7 +52,8 @@ const row = (createdAt: number, key: string): LibraryRow => ({
 });
 
 test('the switch names two runs by their day, two of one day by their time, and two of one minute by which is first', () => {
-  const morning = Date.parse('2026-12-08T09:00:00.000Z');
+  // 09:00 in the machine's own zone, so the hour after it is on the same local day wherever the test runs.
+  const morning = new Date(2026, 11, 8, 9).getTime();
   const day = (at: number) => `${dateWords(at).day} ${dateWords(at).year}`;
   const time = (at: number) => `${day(at)}, ${dateWords(at).time}`;
   const dayBefore = morning - 86_400_000;
