@@ -560,10 +560,13 @@ const clipState = (page: Page) => clipVideo(page).evaluate((video: HTMLVideoElem
   duration: video.duration,
 }));
 
-test('feature 3, QA 1 and 2: the clip shows its poster, nothing plays, and only its metadata is fetched before a press', async ({ browser }) => {
+test('feature 3, QA 1 and 2: the clip shows its poster, nothing plays, and nothing of the clip is fetched before a press', async ({ browser }) => {
   for (const [look, viewport] of [['light', { width: 1440, height: 900 }], ['dark', { width: 390, height: 844 }]] as const) {
     const { page, errors, close } = await open(browser, look, { viewport });
     try {
+      // The network log before any press: the poster loads, the clip's files do not.
+      const fetched: string[] = [];
+      page.on('request', (request) => { if (/\/demo\/digital-twin-first-week\.(?:mp4|webm)$/.test(new URL(request.url()).pathname)) fetched.push(request.url()); });
       await page.goto(PATH);
       await ready(page);
       await expect(clipVideo(page)).toBeVisible();
@@ -575,8 +578,10 @@ test('feature 3, QA 1 and 2: the clip shows its poster, nothing plays, and only 
       expect(state.paused, 'nothing plays before a press').toBe(true);
       expect(state.time).toBe(0);
       expect(state.controls, 'no control is drawn over the poster').toBe(false);
-      expect(state.preload).toBe('metadata');
-      if (Number.isFinite(state.duration)) expect(state.buffered, 'less than the whole clip is fetched before a press').toBeLessThan(state.duration);
+      // At about half a megabyte, a metadata preload reads the whole clip, so the page preloads none of it.
+      expect(state.preload).toBe('none');
+      expect(state.buffered, 'nothing of the clip is buffered before a press').toBe(0);
+      expect(fetched, 'no request for the clip before a press').toEqual([]);
       if (viewport.width === 390) {
         // The first 120 px of the clip are inside the first 844 px of a phone.
         const box = await clipVideo(page).boundingBox();

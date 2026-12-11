@@ -71,7 +71,7 @@ test('the page writes the clip under its keys: metadata only, no control over th
   assert.ok(html.indexOf('<div class="sp-ways">') < html.indexOf('<figure class="sp-clip">'));
   assert.ok(html.indexOf('<figure class="sp-clip">') < html.indexOf('<section class="lp-sec sp-call"'));
   const video = figure.match(/<video\b[^>]*>/)?.[0] ?? '';
-  assert.match(video, /\spreload="metadata"/, 'only the metadata before a press');
+  assert.match(video, /\spreload="none"/, 'nothing of the clip is fetched before a press');
   assert.match(video, /\smuted\b/);
   assert.match(video, /\splaysinline\b/);
   assert.doesNotMatch(video, /\scontrols\b|\sautoplay\b/, 'no control drawn over the poster, nothing plays by itself');
