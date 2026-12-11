@@ -516,6 +516,23 @@ test.describe('Chat at the largest runs @chat', () => {
             await expect(row).toHaveAttribute('aria-selected', 'true');
           });
 
+          await test.step("a search that leaves out the chosen person's department, and keeps the list folded, shows them again once emptied", async () => {
+            // "Engineer" finds the 572 living engineers alone: still folded, with no Medical in it.
+            const engineersFound = matching('Engineer');
+            expect(engineersFound.every(agent => agent.department === 'engineering')).toBe(true);
+            expect(found.department).not.toBe('engineering');
+            await find.fill('Engineer');
+            await expect(fold('Engineering', engineersFound.filter(agent => agent.alive).length)).toBeVisible();
+            await expect(chat.getByRole('button', { name: /^Medical, / })).toHaveCount(0);
+            await find.fill('');
+            const department = found.department.charAt(0).toUpperCase() + found.department.slice(1);
+            await expect(fold(department, inDepartment(living, found.department).length)).toHaveAttribute('aria-expanded', 'true');
+            const row = rosters.locator(`[role="option"][data-person="${found.agentId}"]`);
+            await expect(row).toBeVisible();
+            await expect.poll(() => standsInView(row)).toBe(true);
+            await expect(row).toHaveAttribute('aria-selected', 'true');
+          });
+
           expect(await pageScrolls(page)).toBe(false);
         } finally {
           await context.close();
