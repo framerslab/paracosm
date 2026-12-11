@@ -209,12 +209,14 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
     };
     setStartNote(null);
     setKind({ text: openingWords });
-    let answer: { kind?: string; digest?: string; source?: unknown; provenance?: unknown } | null = null;
+    // The answer's type is named: `typeof answer` here would read the `null` it starts as.
+    type SourceAnswer = { kind?: string; digest?: string; source?: unknown; provenance?: unknown };
+    let answer: SourceAnswer | null = null;
     let status = 0;
     try {
       const res = await fetch(`/scenario/source?${new URLSearchParams({ id: request.id })}`, { cache: 'no-store' });
       status = res.status;
-      if (res.ok) answer = await res.json() as typeof answer;
+      if (res.ok) answer = await res.json() as SourceAnswer;
     } catch {
       status = -1;
     }
