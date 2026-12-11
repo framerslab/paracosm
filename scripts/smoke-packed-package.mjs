@@ -80,6 +80,9 @@ const REQUIRED_FILES = [
   'assets/demo/calm-2026-12-03.vtt',
   'assets/demo/e2e-2026-12-03-chapters.vtt',
   'assets/demo/calm-2026-12-03-chapters.vtt',
+  // The digital twin API page's clip: its poster and captions track (the clip's address goes to the hosted copy).
+  'assets/demo/digital-twin-first-week-poster.jpg',
+  'assets/demo/digital-twin-first-week.vtt',
   // The home page's scenario rows: each Run key picks one of these.
   'scenarios/atlas-lab.json',
   'scenarios/corporate-quarterly.json',
