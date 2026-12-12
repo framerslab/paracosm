@@ -354,12 +354,17 @@ for (const look of LOOKS) {
           if (size === PHONE) {
             const widths = await gridOf(page, turn).evaluate(canvas => {
               const field = canvas.parentElement!;
-              const region = field.parentElement!;
-              const style = getComputedStyle(region);
+              const content = canvas.closest('.viz-content')!;
+              // The panel's padding: the grid's region's own, and the page
+              // frame's gutter on the rows that hold it (assets/site-header.css).
+              let padding = 0;
+              for (let box = field.parentElement; box && box !== content; box = box.parentElement) {
+                const style = getComputedStyle(box);
+                padding += parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+              }
               return {
                 field: field.getBoundingClientRect().width,
-                available: canvas.closest('.viz-content')!.clientWidth -
-                  parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+                available: content.clientWidth - padding,
               };
             });
             expect.soft(Math.abs(widths.field - widths.available), `T${turn}, words ${words}: the grid fills the phone panel within its padding`).toBeLessThanOrEqual(1);

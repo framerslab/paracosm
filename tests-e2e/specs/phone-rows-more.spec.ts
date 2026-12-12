@@ -534,17 +534,18 @@ test('the event row shows its Previous and Next keys as soon as its parts are wi
   });
   // A strip whose room inside its padding is 8 px short of what the row
   // needs: its own width is the parts' width less 8 px, plus its padding
-  // and the row's margins.
-  const first = await measure();
-  const target = first.needed - 8 + first.inside;
-  let at = first;
-  for (let i = 0; i < 3 && Math.abs(at.box - target) > 0.5; i += 1) {
-    await page.setViewportSize({ width: Math.round(at.viewport + target - at.box), height: 844 });
+  // and the row's margins. The strip's padding is the page frame's inset
+  // (assets/site-header.css), which grows with the window from 1,248 px,
+  // so each step reads it again at the width it sets.
+  const target = (read: Awaited<ReturnType<typeof measure>>) => read.needed - 8 + read.inside;
+  let at = await measure();
+  for (let i = 0; i < 6 && Math.abs(at.box - target(at)) > 0.5; i += 1) {
+    await page.setViewportSize({ width: Math.round(at.viewport + target(at) - at.box), height: 844 });
     await painted(page);
     at = await measure();
   }
   // The test's own ground: the strip stands at that width, and the row's parts do not fit in it.
-  expect(Math.abs(at.box - target), `the strip is ${at.box} px wide, the ${target} px that leaves the row 8 px short (window ${at.viewport} px)`).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(at.box - target(at)), `the strip is ${at.box} px wide, the ${target(at)} px that leaves the row 8 px short (window ${at.viewport} px)`).toBeLessThanOrEqual(0.5);
   await picture(page, `${at.viewport}-dark-viz-event-row-8px-short`, row, 220);
   const read = await readRow(row);
   expect(read.scrollWidth, `the row's parts (${read.scrollWidth} px) are wider than the row (${read.clientWidth} px)`).toBeGreaterThan(read.clientWidth + 1);

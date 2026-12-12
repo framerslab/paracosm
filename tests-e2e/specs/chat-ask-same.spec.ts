@@ -8,7 +8,9 @@
  * messages are 720 px wide or more, each under what tells them apart and
  * with its own row of keys; below that one shows at a time, with the first
  * line of the other under it. On a phone the conversation's head carries
- * the two leaders as a switch.
+ * the two leaders as a switch. In the page frame (issue #582) the person's
+ * turns, which stand beside the messages from 1,100 px, fold into the head
+ * while two answers stand beside each other, so the answers keep that room.
  *
  * The server is the first-visit spec's (tests-e2e/support/chat-example-server.ts).
  *
@@ -99,7 +101,13 @@ for (const look of ['dark', 'light'] as const) {
         await expect(menu).toHaveCount(0);
       });
 
+      // The person's turns: the column at the left of the messages, or the head's key that opens them.
+      const turnsColumn = chat.getByRole('complementary', { name: 'What Erik lived through', exact: true });
+      const turnsKey = chat.getByRole('button', { name: 'What Erik lived through', exact: true });
+
       await test.step('Under Dietrich Voss asks the same person in the other colony, and the two answers stand side by side', async () => {
+        await expect(turnsColumn).toBeVisible();
+        await expect(turnsKey).toHaveCount(0);
         await key.click();
         await log.getByRole('menuitem', { name: 'Under Dietrich Voss', exact: true }).click();
         const first = half(page, 'Erik under Aria Chen');
@@ -113,6 +121,9 @@ for (const look of ['dark', 'light'] as const) {
         const [a, b] = await Promise.all([first.boundingBox(), second.boundingBox()]);
         expect(Math.abs(a!.y - b!.y)).toBeLessThan(2);
         expect(b!.x).toBeGreaterThanOrEqual(a!.x + a!.width);
+        // The two take the messages' whole room: the person's turns fold into the head while they stand.
+        await expect(turnsColumn).toHaveCount(0);
+        await expect(turnsKey).toHaveAttribute('aria-expanded', 'false');
         await expect(log.getByText(QUESTION, { exact: true })).toHaveCount(1);
         // Each half has its own row of keys and its own events.
         await expect(first.getByRole('button', { name: 'Copy answer', exact: true })).toBeVisible();
@@ -133,6 +144,9 @@ for (const look of ['dark', 'light'] as const) {
         await half(page, 'Erik under Aria Chen').getByRole('button', { name: 'Back to one answer', exact: true }).click();
         await expect(half(page, 'Erik under Dietrich Voss')).toHaveCount(0);
         await expect(log.getByRole('button', { name: 'Ask the same…', exact: true })).toBeVisible();
+        // One answer again: the person's turns stand back at the left of the messages.
+        await expect(turnsColumn).toBeVisible();
+        await expect(turnsKey).toHaveCount(0);
         await chat.getByRole('tab', { name: "Dietrich Voss's colony, 55 people", exact: true }).click();
         await expect(chat.getByText("Senior Structural Engineer, Engineering · Dietrich Voss's colony · Simulated person", { exact: true })).toBeVisible();
         await expect(logOf(page).getByText(QUESTION, { exact: true })).toBeVisible();
