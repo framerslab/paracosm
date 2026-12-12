@@ -10,6 +10,10 @@ import * as React from 'react';
 import { computeGameState, type GameState } from '../../../hooks/useGameState';
 import { migrateLegacyEventShape } from '../../../hooks/migrateLegacyEventShape';
 import type { SimEvent } from '../../../hooks/useSSE';
+import { keepLast } from '../offline.js';
+
+/** The last saved replays read, shown as read while the browser is offline. */
+const lastRead = new Map<string, GameState>();
 
 /** The run's events from a saved replay's frames: its `sim` events and its `status` events, in order. */
 export function eventsFromFrames(text: string): SimEvent[] {
@@ -60,14 +64,18 @@ export function useSavedRun(sessionId: string | null): {
     fetch(`/sessions/${encodeURIComponent(sessionId)}/replay`, { signal: ctrl.signal })
       .then(r => r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`)))
       .then(text => {
-        setState(computeGameState(eventsFromFrames(text), true));
+        const read = computeGameState(eventsFromFrames(text), true);
+        keepLast(lastRead, sessionId, read);
+        setState(read);
         setLoading(false);
       })
       .catch((err: Error) => {
-        if (err.name !== 'AbortError') {
-          setError(err.message);
-          setLoading(false);
-        }
+        if (err.name === 'AbortError') return;
+        // The read did not reach the server: offline, a replay read before shows as it was read.
+        const before = navigator.onLine === false ? lastRead.get(sessionId) : undefined;
+        if (before) setState(before);
+        else setError(err.message);
+        setLoading(false);
       });
     return () => ctrl.abort();
   }, [sessionId, attempt]);

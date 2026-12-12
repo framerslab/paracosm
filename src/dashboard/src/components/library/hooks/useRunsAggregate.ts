@@ -16,12 +16,15 @@ export interface RunsAggregate {
  */
 export function useRunsAggregate(filters: { mode?: string; scenario?: string; leader?: string; q?: string; createdFrom?: string; createdBefore?: string } = {}, refreshKey = 0): {
   stats: RunsAggregate | null;
+  /** When `stats` was read, in milliseconds. */
+  readAt: number | null;
   loading: boolean;
   error: string | null;
   /** Reads the figures again, after a failed or stalled read. */
   retry: () => void;
 } {
   const [stats, setStats] = React.useState<RunsAggregate | null>(null);
+  const [readAt, setReadAt] = React.useState<number | null>(null);
   // Loading from the first render: the request starts in an effect, and a
   // first paint with no figures and no error is a read under way.
   const [loading, setLoading] = React.useState(() => typeof fetch !== 'undefined');
@@ -44,12 +47,12 @@ export function useRunsAggregate(filters: { mode?: string; scenario?: string; le
     if (filters.createdBefore) qs.set('createdBefore', filters.createdBefore);
     fetch('/api/v1/runs/aggregate?' + qs.toString(), { signal: ctrl.signal })
       .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
-      .then((data: RunsAggregate) => { setStats(data); setLoading(false); })
+      .then((data: RunsAggregate) => { setStats(data); setReadAt(Date.now()); setLoading(false); })
       .catch(err => { if (err.name !== 'AbortError') { setError(err.message); setLoading(false); } });
     return () => ctrl.abort();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queryKey, refreshKey, attempt]);
 
   const retry = React.useCallback(() => setAttempt(value => value + 1), []);
-  return { stats, loading, error, retry };
+  return { stats, readAt, loading, error, retry };
 }
