@@ -48,8 +48,49 @@
   border-block-end: 1px solid var(--edge-control);
 }
 
+.sectionRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .sectionHead {
+  flex: 1;
+  min-inline-size: 0;
   margin: 0;
+}
+
+// A section's help glyph: a question mark in a circle at the end of its heading row, 44 px.
+.help {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: 50%;
+  color: var(--form-quiet, var(--text-2));
+  font: 600 var(--font-read) / 1 var(--sans);
+  text-decoration: none;
+
+  > span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 24px;
+    block-size: 24px;
+    border: 1.5px solid currentColor;
+    border-radius: 50%;
+  }
+
+  &:any-link:hover > span {
+    border-color: var(--amber);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
 }
 
 // A section's heading: a key across the pane's width, 48 px tall.

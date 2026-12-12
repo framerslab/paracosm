@@ -189,6 +189,43 @@
   border-block-start: 1px solid var(--edge-control);
 }
 
+// From 600 px the foot is a grid. In a wide pane it is one row: the place, the size, the keys, the
+// reference. In a narrow one it is two, the place level with the keys and the size with the reference;
+// a syntax problem's sentence then takes a row of its own.
+@media (min-width: 600px) {
+  .pane {
+    container: json-pane / inline-size;
+  }
+
+  .foot[data-grid] {
+    display: grid;
+    grid-template-areas: 'place size keys reference';
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+
+    > .place { grid-area: place; }
+    > .size { grid-area: size; }
+    > .footKeys { grid-area: keys; justify-self: end; }
+    > .footReference { grid-area: reference; justify-self: end; min-inline-size: 0; }
+  }
+
+  @container json-pane (max-width: 699.98px) {
+    .foot[data-grid] {
+      grid-template-areas:
+        'place keys'
+        'size reference';
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0 16px;
+    }
+
+    .foot[data-grid]:has(> .place[data-syntax]) {
+      grid-template-areas:
+        'place place'
+        'keys keys'
+        'size reference';
+    }
+  }
+}
+
 // The line shown from the first focus stands over the foot row, under one rule.
 .leave[data-shown] ~ .foot {
   border-block-start: 0;
@@ -201,6 +238,11 @@
   &[data-syntax] {
     color: var(--text-1);
   }
+}
+
+// The size alone stays whole; past the most it is a sentence, which wraps.
+.size:not([data-over]) {
+  white-space: nowrap;
 }
 
 .size[data-over] {
@@ -221,6 +263,7 @@
 }
 
 .footKey {
+  flex: none;
   min-block-size: var(--frame-target-size);
   min-inline-size: 72px;
   padding: 6px 14px;
@@ -273,4 +316,29 @@
   margin: 0;
   color: var(--pane-quiet);
   font: 400 var(--font-read) / 1.4 var(--sans);
+}
+
+// The scenario file reference: a link at the end of the foot row, 44 px tall.
+.footLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: var(--frame-target-size);
+  padding: 6px 4px;
+  color: var(--text-1);
+  font: 600 var(--font-read) / 1.4 var(--sans);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+
+  // Offline it carries a sentence, which wraps.
+  &[aria-disabled='true'] {
+    flex-wrap: wrap;
+    gap: 0 6px;
+    text-decoration: none;
+  }
 }
