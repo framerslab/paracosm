@@ -103,6 +103,12 @@
   white-space: nowrap;
 }
 
+// The scenario's name is the row's link, drawn as the row's words: the row is the target, and shows it.
+a.scenarioName {
+  color: inherit;
+  text-decoration: none;
+}
+
 .second {
   display: block;
   font-size: var(--font-read);

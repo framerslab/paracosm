@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { createWatchTurnHref, watchTurnFromHref, type WatchTurn } from '../tab-routing';
+import { createWatchTurnHref, watchPlayFromHref, watchTurnFromHref, type WatchTurn } from '../tab-routing';
 
 /** Playback multipliers for frames already in the buffer. */
 export const RUN_SPEEDS = [0.5, 1, 2, 4] as const;
@@ -17,6 +17,8 @@ interface Cursor {
   paused: boolean;
   endSeen: boolean;
   reached: Reached;
+  /** The address asked to play from its turn (`watchPlay=1`): playback starts once the whole run is in. */
+  autoplay: boolean;
 }
 
 /** One run's shared playback state and actions. */
@@ -47,8 +49,11 @@ export interface RunPlayhead {
  */
 export const TURN_STEP_MS = 2_000;
 
-function fresh(identity: string | null, position: WatchTurn | null = null): Cursor {
-  return { identity, mode: position === null ? 'follow' : 'hold', position, speed: 1, paused: position !== null, endSeen: false, reached: 'following' };
+function fresh(identity: string | null, position: WatchTurn | null = null, autoplay = false): Cursor {
+  return {
+    identity, mode: position === null ? 'follow' : 'hold', position, speed: 1, paused: position !== null, endSeen: false, reached: 'following',
+    autoplay: autoplay && typeof position === 'number',
+  };
 }
 
 function restore(identity: string): WatchTurn | null {
@@ -57,12 +62,17 @@ function restore(identity: string): WatchTurn | null {
   return watchTurnFromHref(window.location.href);
 }
 
+/** Whether the address asks to play from its turn, for a run the page has not played yet. */
+function restorePlay(): boolean {
+  return !window.history.state?.watchPlayback && watchPlayFromHref(window.location.href);
+}
+
 /** Keeps a single playhead above the two views, scoped to the recorded run. */
 export function useRunPlayhead(identity: string | null, arrivedTurns: readonly number[], endReady: boolean): RunPlayhead {
   const [started, setStarted] = useState(identity !== null);
-  const [cursor, setCursor] = useState(() => fresh(identity, identity ? restore(identity) : null));
+  const [cursor, setCursor] = useState(() => fresh(identity, identity ? restore(identity) : null, identity ? restorePlay() : false));
   if (cursor.identity !== identity) {
-    setCursor(fresh(identity, !started && identity ? restore(identity) : null));
+    setCursor(fresh(identity, !started && identity ? restore(identity) : null, !started && identity ? restorePlay() : false));
     if (!started && identity) setStarted(true);
   }
   const current = cursor.identity === identity ? cursor : fresh(identity);
@@ -89,6 +99,13 @@ export function useRunPlayhead(identity: string | null, arrivedTurns: readonly n
       watchPlayback: { identity, mode: current.mode },
     }, '', url);
   }, [identity, selected, current.mode, waitingForAddress]);
+
+  // An address that asks to play (`watchPlay=1`) holds its turn until the whole run is in, then plays from it.
+  useEffect(() => {
+    if (!current.autoplay || !identity || !endReady || selected === null || selected === 'end') return;
+    setCursor(latest => latest.identity === identity && latest.autoplay
+      ? { ...latest, autoplay: false, mode: 'replay', position: selected, paused: false, reached: 'following' } : latest);
+  }, [current.autoplay, identity, endReady, selected]);
 
   useEffect(() => {
     if (selected !== 'end' || current.endSeen || !identity) return;

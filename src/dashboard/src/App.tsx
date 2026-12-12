@@ -93,6 +93,9 @@ import {
 } from './tab-routing';
 import styles from './App.module.scss';
 
+/** The session storage key under which the landing page keeps the time a run key was pressed (assets/landing-replay.js). */
+const RUN_KEY_PRESSED_AT = 'paracosm:run-key-pressed-at';
+
 const ReportView = lazyTab(() => import('./components/reports/ReportView'), 'ReportView');
 const StudioTab = lazyTab<StudioTabProps, 'StudioTab'>(
   () => import('./components/studio/StudioTab'), 'StudioTab',
@@ -1396,6 +1399,21 @@ function AppContent() {
     }
     return [...turns].sort((a, b) => a - b);
   }, [gameState, pairWatch]);
+  // Turn 1 of a live run that a landing page key started has reached Watch:
+  // its time from the press, which assets/landing-replay.js keeps for this tab.
+  const firstTurnIn = pairTurns.length > 0 && replaySessionId === null;
+  useEffect(() => {
+    if (!firstTurnIn) return;
+    let pressedAt = Number.NaN;
+    try {
+      pressedAt = Number(window.sessionStorage.getItem(RUN_KEY_PRESSED_AT));
+      window.sessionStorage.removeItem(RUN_KEY_PRESSED_AT);
+    } catch {
+      return;
+    }
+    const took = Date.now() - pressedAt;
+    if (Number.isFinite(took) && took >= 0 && took < 10 * 60_000) sendRunEvent('first_turn_seen', took);
+  }, [firstTurnIn]);
   const stoppedPair = pairWatch && (gameState.isAborted || sse.isAborted);
   // Older saved streams can finish without sending a verdict or the live
   // feed's replay marker. Their recorded completion still ends playback.

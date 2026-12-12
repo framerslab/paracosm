@@ -20,6 +20,8 @@ const EVENTS = Object.freeze({
   qs_how_open: rule(false, {}),
   qs_no_run_left_view: rule(true, {}),
   qs_no_run_left_action: rule(true, { action: ['replay_last', 'add_key'] }),
+  // A run key's press with no free run left plays a saved run on Watch in its place.
+  saved_run_shown_instead: rule(true, { reason: ['no_free_run'] }),
   qs_pair_switch: rule(false, { to: ['1', '2'] }),
   qs_prompt_open: rule(true, { side: ['left', 'right'] }),
   watch_view: rule(true, { size: ['pair', 'cohort_small', 'cohort_large'], state: ['running', 'ended', 'saved'] }, false),
@@ -95,6 +97,8 @@ const RUN_EVENTS = [
   'simulation_started', 'simulation_finished', 'simulation_failed',
   'simulation_forked', 'simulation_saved', 'simulation_replayed',
   'scenario_compiled', 'daily_limit_reached', 'keys_added',
+  // Turn 1 of a run a landing page key started reached Watch: its time from the press.
+  'first_turn_seen',
 ] as const;
 
 /** The dashboard's numeric events. */

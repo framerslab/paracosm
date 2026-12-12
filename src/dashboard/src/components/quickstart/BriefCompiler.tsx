@@ -6,15 +6,17 @@ import { CompileRequestError, compileScenarioWithPolling, type CompileScenarioRe
 import { formatResetTime } from './first-screen/launchFailure';
 import { readReplacedBrief, readSimulationBrief, writeReplacedBrief, writeSimulationBrief } from './builder-draft';
 import { WarningGlyph } from './first-screen/marks';
+import { failOnePress, playSavedRunInstead, setOnePressStage, takeOnePress } from './first-screen/onePress';
 import type { Payer } from './first-screen/effectiveLaunch';
 import { useOnline } from './first-screen/useOnline';
-import { useServerFacts } from './first-screen/useServerFacts';
+import { noFreeRunLeft, useServerFacts } from './first-screen/useServerFacts';
 import {
   CHOOSE_ANOTHER,
   DOMAIN_HELP,
   DOMAIN_LABEL,
   DOMAIN_PLACEHOLDER,
   LOADED_LOADING,
+  atLimitReset,
   countOf,
   loadedNoText,
   loadedShown,
@@ -37,6 +39,12 @@ const MIN = 200;
 const MAX = 50_000;
 const MB = 1024 * 1024;
 const RESUME_MS = 10 * 60 * 1000;
+/** What a compile that did not start says on Watch: the brief is too short, or is not ready to send. */
+const COMPILE_NOT_STARTED = `A what-if needs at least ${MIN} characters to build a scenario from it.`;
+/** What a compile refused at the day's limit says on Watch. */
+const COMPILE_LIMIT = 'No scenario compile is left today for your internet address. Add your own API key in Settings to compile more.';
+/** What a compile the page stopped waiting for says. */
+const COMPILE_STOPPED = 'The compile was stopped.';
 
 /** The scenario on screen as this section shows it: its name, and its own text once the page knows it. */
 export interface LoadedScenario {
@@ -68,6 +76,13 @@ interface Props {
   onBusy: (busy: boolean) => void;
   goToDraft: { current: () => void };
   focusCompile?: boolean;
+  /**
+   * A run key's press brought a what-if in the address (onePress.ts): the
+   * brief compiles it with no press of Compile and loads the scenario it
+   * makes, and the page that loads it starts the run. Each stage, and what
+   * stops it, is said on Watch.
+   */
+  onePress?: boolean;
 }
 interface KeptDraft { brief: string; link?: string; pdf?: string; title?: string }
 /**
@@ -84,7 +99,7 @@ function replacedByChoice(brief: string): Replaced | null {
 }
 
 /** Keeps the brief and its compile job mounted across Run and Watch. */
-export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, link, payer, size, locked, onBrief, onLink, onBusy, goToDraft, focusCompile = false }: Props) {
+export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, link, payer, size, locked, onBrief, onLink, onBusy, goToDraft, focusCompile = false, onePress = false }: Props) {
   const id = useId();
   const [source, setSource] = useState<Source>('Write');
   const [url, setUrl] = useState(link ?? '');
@@ -321,14 +336,15 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
     }
   }
 
-  async function compile() {
-    if (held || waiting.current || !validateSeedText(brief).ok) return;
+  /** Compiles the brief: answers null once the scenario is ready, else the words for what stopped it. */
+  async function compile(): Promise<string | null> {
+    if (held || waiting.current || !validateSeedText(brief).ok) return COMPILE_NOT_STARTED;
     const saved = job.current;
     const resume = saved && Date.now() - saved.at < RESUME_MS ? saved : null;
-    if (limited && !resume) return;
+    if (limited && !resume) return COMPILE_LIMIT;
     const keys = sessionProviderKeys(readTabKeyOverrides());
     const transport = visitorKeyTransportError(keys);
-    if (transport) { setProblem(transport); return; }
+    if (transport) { setProblem(transport); return transport; }
     const controller = new AbortController();
     waiting.current = controller;
     setProblem('');
@@ -353,26 +369,32 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
       setResult(compiled);
       sendEvent('mk_compiled', { result: 'done' });
       sendRunEvent('scenario_compiled', Date.now() - (resume?.at ?? now));
+      return null;
     } catch (error) {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) return COMPILE_STOPPED;
+      let words: string;
       if (error instanceof CompileRequestError) {
         job.current = null;
         if (error.status === 429) {
           setLimitRefusal(error.body.resetAt ?? quota?.resetAt ?? Date.now() + RESUME_MS);
           sendEvent('mk_compiled', { result: 'refused_limit' });
-          return;
+          return COMPILE_LIMIT;
         }
-        setProblem(error.status === 503 && error.body.capacity
+        words = error.status === 503 && error.body.capacity
           ? `The server is compiling ${error.body.capacity} other scenarios. Try again in a minute.`
-          : `The compile failed: ${error.message} Press Compile to try again.`);
+          : `The compile failed: ${error.message} Press Compile to try again.`;
+        setProblem(words);
       } else if (error instanceof Error && error.message.startsWith('Compile is taking longer')) {
-        setProblem('The compile is taking longer than 5 minutes. The server keeps working; press Compile again in a minute to pick up its result.');
+        words = 'The compile is taking longer than 5 minutes. The server keeps working; press Compile again in a minute to pick up its result.';
+        setProblem(words);
         sendEvent('mk_compiled', { result: 'timeout' });
-        return;
+        return words;
       } else {
-        setProblem('Could not reach the compiler. Check your connection and press Compile again.');
+        words = 'Could not reach the compiler. Check your connection and press Compile again.';
+        setProblem(words);
       }
       sendEvent('mk_compiled', { result: 'failed' });
+      return words;
     } finally {
       waiting.current = null;
       setSince(undefined);
@@ -380,8 +402,9 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
       void refreshCount();
     }
   }
-  async function load() {
-    if (!result || held) return;
+  /** Loads the compiled scenario with the page's reload: answers false when it could not. */
+  async function load(): Promise<boolean> {
+    if (!result || held) return false;
     setLoading(true);
     setProblem('');
     try {
@@ -396,11 +419,45 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
       const current = new URL(window.location.href);
       current.searchParams.delete('prompt');
       window.location.replace(current.href);
+      return true;
     } catch {
       setProblem('The scenario could not be loaded. Press Load it to try again.');
       setLoading(false);
+      return false;
     }
   }
+
+  // A run key's press with a what-if: once the server has said whose keys and the day's counts, the brief
+  // compiles with no press of Compile; with no free run left the saved run plays in its place, and what stops
+  // the compile is said on Watch. The scenario it makes loads at once, and the page that loads it starts the run.
+  const autoCompile = useRef(onePress);
+  const autoLoad = useRef(false);
+  const factsRead = facts.rateLimit.status !== 'loading' && (payer === 'own' || facts.adminConfig.status !== 'loading');
+  useEffect(() => {
+    if (!autoCompile.current || !factsRead) return;
+    autoCompile.current = false;
+    if (!takeOnePress()) return;
+    if (payer === 'host' && noFreeRunLeft(facts)) {
+      const answer = facts.rateLimit.answer;
+      void playSavedRunInstead({ id: null, name: null }, atLimitReset(answer ? formatResetTime(answer.resetAt) || undefined : undefined));
+      return;
+    }
+    setOnePressStage({ kind: 'compiling' });
+    // Asked for before the compile starts: its result can draw before the compile's own answer is read.
+    autoLoad.current = true;
+    void compile().then((stopped) => {
+      if (stopped === null) return;
+      autoLoad.current = false;
+      void failOnePress(null, stopped);
+    });
+  }, [factsRead]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!autoLoad.current || !result || held) return;
+    autoLoad.current = false;
+    void load().then((loadedIt) => {
+      if (!loadedIt) void failOnePress(null, 'The scenario was built from your what-if, but it did not load. Open the Run tab and press Load it.');
+    });
+  }, [result, held]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const selected = SOURCES.indexOf(source);
   const deficit = Math.max(0, MIN - length);

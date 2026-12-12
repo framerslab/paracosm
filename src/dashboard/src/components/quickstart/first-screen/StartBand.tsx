@@ -26,10 +26,18 @@
  * refused press finds, two paragraphs take the notice's place: the reset
  * time with its zone beside a clock face whose hands show it, then what
  * the visitor can do. A filled key in Start's place replays the visitor's
- * last run, or the team's run of a pair when this browser has none, and
- * calls no model; with neither, no filled key stands there. The link to
- * Settings' API key field is under it. A saved-run list that did not load
- * is said in the key's place with a Try again key.
+ * last run, or the team's run of a pair when this browser has none, or
+ * else the server's example run of the scenario (or of Mars Genesis), and
+ * calls no model; with none of them, no filled key stands there. The link
+ * to Settings' API key field is under it.
+ *
+ * A page a run key opened (`start=1`, onePress.ts) presses Start itself once
+ * the band can act, whatever draft the brief keeps, and with no free run
+ * left plays the scenario's saved run in Start's place; a run that does not
+ * start is said on Watch, where the page shows.
+ *
+ * A saved-run list that did not load is said in the key's place with a Try
+ * again key.
  *
  * The key's bar stays at the bottom edge of the view while its place in
  * the page is below the visible area, above the consent bar when that
@@ -83,6 +91,7 @@ import {
 import { BrokenLinkMark, WarningGlyph } from './marks';
 import { useOnline } from './useOnline';
 import { noFreeRunLeft, useServerFacts, type RateLimitState, type ServerFacts, type SessionRow } from './useServerFacts';
+import { failOnePress, forgetOnePressAddress, playSavedRunInstead, takeOnePress, useSavedRun, type SavedRun } from './onePress';
 import {
   ADD_KEY_IN_SETTINGS,
   CLEAR_DRAFT,
@@ -164,6 +173,12 @@ export interface StartBandProps {
    * scenario: Start is held, with a link to the draft and a key that clears it.
    */
   draft?: { compiling?: boolean; onGo: () => void; onClear: () => void } | null;
+  /**
+   * A run key opened the page to start this scenario (onePress.ts): the band
+   * presses Start itself once it can, held draft or not, and with no free
+   * run left plays the scenario's saved run in its place.
+   */
+  onePress?: boolean;
 }
 
 /** What the key is doing between a press and the run's opening. */
@@ -549,7 +564,12 @@ function launchFailureReason(failure: LaunchFailureInput, kind: LaunchFailureKin
   return 'other';
 }
 
-export function StartBand({ entry, shown = true, impressions, size, onStart, onBusy, draft = null }: StartBandProps) {
+/** A saved run the server offers, as the team's run key names it. */
+function savedRunRow(run: SavedRun): SessionRow {
+  return { id: run.id, createdAt: run.createdAt ?? 0, eventCount: 0, scenarioId: run.scenarioId, scenarioName: run.scenarioName, turnCount: run.turns };
+}
+
+export function StartBand({ entry, shown = true, impressions, size, onStart, onBusy, draft = null, onePress = false }: StartBandProps) {
   const scenario = useScenarioContext();
   const ready = useScenarioReady();
   const { failed } = useScenarioLoad();
@@ -589,8 +609,14 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
     if (stage === null) pressed.current = false;
   }, [stage]);
 
-  const press = async () => {
-    if (pressed.current || state !== 'ready' || !launch) return;
+  // With no free run left, a run key's press plays the scenario's saved run: none left is said only when there is none.
+  const noRunLeftWords = () => atLimitReset(rateLimit.status === 'ready' && rateLimit.answer ? formatResetTime(rateLimit.answer.resetAt) || undefined : undefined);
+  const savedRunInstead = () => {
+    void playSavedRunInstead({ id: scenario.id, name: scenario.labels.name }, noRunLeftWords());
+  };
+
+  const press = async (forKey = false) => {
+    if (pressed.current || !(state === 'ready' || forKey && state === 'held') || !launch) return;
     pressed.current = true;
     const started = performance.now();
     const bucket = sizeBucket(launch.size);
@@ -615,6 +641,7 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
           sendRunEvent('simulation_failed', performance.now() - started);
           setStage(null);
           onBusy?.(false);
+          if (forKey) savedRunInstead();
           return;
         }
         if (fresh.status === 'ready') {
@@ -651,14 +678,18 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
       const reason = launchFailureReason(outcome.failure, kind, who);
       sendEvent('run_failed', { reason });
       sendRunEvent('simulation_failed', performance.now() - started);
-      if (kind === 'limit' && who === 'host') {
+      const visible: VisibleFailure | null = kind === 'limit' && who === 'host' ? null
+        : reason === 'key_refused' ? 'key_refused' : kind === 'limit' ? 'other' : kind;
+      if (visible === null) {
         // The day's limit was met since the count was read: say it as the limit, with the reset time read again.
         // The refusal names when the day's count resets; a server that leaves it out leaves the count read before the press.
         const named = outcome.failure.body?.resetAt;
         facts.markLimitMet(typeof named === 'number' && Number.isInteger(named) && named > 0 ? named : dayResetAt);
         void rateLimit.refresh();
+        if (forKey) savedRunInstead();
       } else {
-        setFailure(reason === 'key_refused' ? 'key_refused' : kind === 'limit' ? 'other' : kind);
+        setFailure(visible);
+        if (forKey) void failOnePress(scenario.id, FAILURE_WORDS[visible]);
       }
       setStage(null);
       onBusy?.(false);
@@ -666,8 +697,28 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
     // With no failure the page is on its way to the run: the key stays as it is until the page leaves.
   };
 
+  // A run key's press: once the band can act, it presses Start, or with no free run left plays the saved run.
+  // A scenario that did not load, or a page offline, is said on Watch.
+  useEffect(() => {
+    if (!onePress) return;
+    if (state === 'ready' || state === 'held') {
+      if (!takeOnePress()) return;
+      // A reload while the run opens starts no second one.
+      forgetOnePressAddress();
+      void press(true);
+    } else if (state === 'limit') {
+      if (takeOnePress()) savedRunInstead();
+    } else if (state === 'unloaded' || state === 'offline') {
+      if (takeOnePress()) void failOnePress(scenario.id, state === 'offline' ? START_WHEN_ONLINE : RUN_DID_NOT_START);
+    }
+    // Acts on the band's state alone: each press and saved run reads the render it is called from.
+  }, [onePress, state]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const { sessions } = facts;
   const choice = sessions.status === 'ready' ? atLimitChoice(sessions.rows) : { kind: 'neither' as const };
+  // At the limit with neither a run of this browser's nor the team's: the server's example run of the scenario, or of Mars Genesis.
+  const example = useSavedRun(scenario.id, state === 'limit' && sessions.status === 'ready' && choice.kind === 'neither');
+  const limitChoice = choice.kind !== 'neither' ? choice : example ? { kind: 'team' as const, row: savedRunRow(example.run) } : null;
 
   if (state === 'limit') {
     // The reset time as the server last said it; none when the count could not be read again.
@@ -689,7 +740,7 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
             <p className={styles.sentence} data-text="body" data-testid="at-limit-reset" role="status">{reset}</p>
           </div>
           <p className={styles.sentence} data-text="body" data-testid="at-limit-after">
-            {atLimitAfter(sessions.status === 'ready' && sessions.rows.length > 0)}
+            {atLimitAfter(sessions.status === 'ready' && (sessions.rows.length > 0 || limitChoice !== null))}
           </p>
         </div>
         <span ref={place} className={styles.place} aria-hidden="true" data-testid="start-band-place" />
@@ -715,7 +766,7 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
                   </button>
                 </div>
               )
-              : choice.kind !== 'neither' && <ReplayKey choice={choice} />}
+              : limitChoice && <ReplayKey choice={limitChoice} />}
             <a
               className={styles.textLink}
               data-testid="add-key-link"

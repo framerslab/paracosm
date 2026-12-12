@@ -5,7 +5,11 @@
  * scenario with its day, the leaders, then turns, cost and outcome.
  *
  * A row is one target: pressing it, or Enter, opens the run; the arrow keys
- * move from row to row. While the first rows load, the table's header
+ * move from row to row. Its scenario's name is a link to the run's own
+ * address in the Library, so the row holds a real link at every width: a
+ * plain press opens the run in place, as the row does, and a press with a
+ * modifier key opens the address in a new tab. The row stays the one stop of
+ * the Tab key. While the first rows load, the table's header
  * stands over six rows drawn as outlines at their final height.
  *
  * @module paracosm/dashboard/library/RunTable
@@ -69,6 +73,15 @@ function TableHead({ sort, onSort }: { sort?: RunTableProps['sort']; onSort?: Ru
   );
 }
 
+/** The run's own address in the Library: the tab with the run open. */
+function runHref(row: LibraryRow): string {
+  const url = new URL(typeof window === 'undefined' ? 'http://localhost/sim' : window.location.href);
+  url.searchParams.set('tab', 'library');
+  url.searchParams.set('runId', row.key);
+  url.hash = '';
+  return `${url.pathname}${url.search}`;
+}
+
 /** Moves focus to the row before or after `from`. */
 function focusSibling(from: HTMLElement, step: 1 | -1): void {
   const rows = Array.from(from.closest('tbody')?.querySelectorAll<HTMLElement>('tr[data-run-card]') ?? []);
@@ -119,7 +132,15 @@ function Row({ row, open, first, onOpen }: { row: LibraryRow; open: boolean; fir
       }}
     >
       <td className={styles.scenario}>
-        <span className={styles.scenarioName}>{row.scenario}</span>
+        <a className={styles.scenarioName} href={runHref(row)} tabIndex={-1} onClick={event => {
+          // A press with a modifier key opens the address in a new tab, and leaves the row as it is.
+          if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+            event.stopPropagation();
+            return;
+          }
+          // A plain press opens the run in place: the row's own press does it.
+          event.preventDefault();
+        }}>{row.scenario}</a>
         {row.kind === 'example' && <span className={styles.second}>Example run</span>}
         {first && <span className={styles.second}>First</span>}
       </td>

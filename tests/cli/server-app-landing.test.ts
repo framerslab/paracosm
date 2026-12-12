@@ -104,7 +104,8 @@ test('the landing page tells a visitor what to use today', () => {
   assert.match(getStarted, /href="\/docs"/, 'the section must link the API reference');
   const first = html.slice(html.indexOf('<section class="lp-first"'), html.indexOf('</section>', html.indexOf('<section class="lp-first"')));
   assert.match(first, /npm install paracosm/, 'the first screen must carry the install line');
-  assert.match(first, /<a class="lp-key" href="\/sim"/, 'the first screen must link the hosted dashboard');
+  // One press starts a run: the key opens Watch, where the demo starts it (start=1).
+  assert.match(first, /<a class="lp-key" href="\/sim\?start=1"/, 'the first screen must start a run in the hosted dashboard');
 });
 
 /** The markup from `open` up to the first `close` after it. */
@@ -228,6 +229,7 @@ test('Bring your own what-if is a form that opens Quickstart with its text, befo
   assert.match(form, /^<form\b[^>]*\saction="\/sim"/, 'the form must send to /sim');
   assert.match(form, /^<form\b[^>]*\smethod="get"/, 'the form must send a GET');
   assert.match(form, /<input type="hidden" name="tab" value="quickstart">/, 'the form must carry tab=quickstart');
+  assert.match(form, /<input type="hidden" name="start" value="1">/, 'the form must carry start=1: the demo compiles the what-if and starts its run');
   const field = form.match(/<textarea\b[^>]*>/)?.[0] ?? '';
   assert.match(field, /\sname="prompt"/, 'the field must send the prompt');
   assert.match(field, /\sid="lp-own-field"/);
@@ -252,7 +254,7 @@ test('Bring your own what-if is a form that opens Quickstart with its text, befo
  */
 const TWIN_ROW_SCENARIOS = new Set(['t2d-glp1-protocol', 'product-first-week']);
 
-test('each scenario row carries a Run this scenario key that opens /sim on that scenario, outside its summary, with no SCENARIO tag', async () => {
+test('each scenario row carries a Run this scenario key that starts that scenario on /sim, outside its summary, with no SCENARIO tag', async () => {
   const scenarios = section('scenarios');
   const ids = readdirSync(resolve(root, 'scenarios'))
     .filter((name) => name.endsWith('.json'))
@@ -269,11 +271,11 @@ test('each scenario row carries a Run this scenario key that opens /sim on that 
     if (TWIN_ROW_SCENARIOS.has(id)) {
       assert.equal(key[1], `/sim?tab=quickstart&amp;make=twin&amp;twin=${id}`, `${id}: the key must open the Run tab's Digital twin side on this scenario`);
     } else {
-      assert.equal(key[1], `/sim/scenario/${id}`, `${id}: the key must open the Run tab on this scenario`);
-      // Followed on the server, the key makes this scenario the visitor's pick.
+      assert.equal(key[1], `/sim/scenario/${id}?start=1`, `${id}: the key must start this scenario's run (start=1)`);
+      // Followed on the server, the key makes this scenario the visitor's pick, and the dashboard starts its run.
       const picked = await fetch(`${localSite}${key[1]}`, { redirect: 'manual' });
-      assert.equal(picked.status, 302, `${id}: the key's address must redirect to the Run tab`);
-      assert.equal(picked.headers.get('location'), `/sim?tab=quickstart&pick=${encodeURIComponent(id)}`, `${id}: the redirect must open the Run tab, naming the scenario it picked`);
+      assert.equal(picked.status, 302, `${id}: the key's address must redirect to the dashboard`);
+      assert.equal(picked.headers.get('location'), `/sim?start=1&tab=quickstart&pick=${encodeURIComponent(id)}`, `${id}: the redirect must keep start=1 and name the scenario it picked`);
       assert.match(picked.headers.getSetCookie().join('\n'), new RegExp(`paracosm_scenario=${encodeURIComponent(id)};`), `${id}: the key must pick this scenario`);
     }
     assert.equal(key[2], name, `${id}: the key's hidden words must name the scenario`);
