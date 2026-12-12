@@ -12,6 +12,7 @@ import {
   BLANK_SCENARIO_TEXT,
   BUILTIN_STARTS,
   TEMPLATE_SCENARIO_TEXT,
+  copyAsItsSource,
   copyOfScenario,
   figuresOf,
   scenarioText,
@@ -64,6 +65,16 @@ test('a built-in opens as a copy that differs from its file by its id and its ti
   assert.equal(mars.knowledgeRef, 'mars-knowledge.json');
   assert.equal(copyOfScenario(mars).knowledgeRef, 'mars-knowledge.json', 'the copy keeps its knowledge by reference');
   assert.equal(copyOfScenario({ ...mars, id: 'a'.repeat(64) }).id, `${'a'.repeat(59)}-copy`, 'the copy of a scenario with the longest id has an id of its own');
+});
+
+test('a copy nobody has changed reads as the version it was made from, and one with edits or a title of its own does not', () => {
+  const mars = scenarioFile('mars.json');
+  const copy = copyOfScenario(mars) as Record<string, any>;
+  assert.equal(copyAsItsSource(scenarioText(copy), mars), JSON.stringify(mars));
+  assert.equal(copyAsItsSource(scenarioText({ ...copy, id: 'mars-genesis-copy-2' }), mars), JSON.stringify(mars), 'its id is no edit');
+  assert.notEqual(copyAsItsSource(scenarioText({ ...copy, setup: { ...copy.setup, defaultTurns: 7 } }), mars), JSON.stringify(mars));
+  assert.notEqual(copyAsItsSource(scenarioText({ ...copy, labels: { ...copy.labels, name: 'Red Dawn' } }), mars), JSON.stringify(mars));
+  assert.equal(copyAsItsSource('{ "id": ', mars), '{ "id": ', 'text that does not parse is left as it is');
 });
 
 test('a row\'s figures and summary are read from the scenario\'s own file', () => {

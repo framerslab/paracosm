@@ -74,6 +74,25 @@ export function copyOfScenario(source: Record<string, unknown>): Record<string, 
   return copy;
 }
 
+/**
+ * A copy's file with what {@link copyOfScenario} changed put back: the
+ * source's id, and its title where the title is still the copy's. A copy
+ * nobody has changed reads as the version it was made from.
+ */
+export function copyAsItsSource(text: string, source: Record<string, unknown>): string {
+  let copy: unknown;
+  try {
+    copy = JSON.parse(text);
+  } catch {
+    return text;
+  }
+  if (!isObject(copy)) return text;
+  const back: Record<string, unknown> = { ...copy, id: source.id };
+  const sourceName = isObject(source.labels) ? source.labels.name : undefined;
+  if (isObject(copy.labels) && copy.labels.name === `${sourceName} copy`) back.labels = { ...copy.labels, name: sourceName };
+  return JSON.stringify(back);
+}
+
 /** A row's figures as Run writes them: "100 people · 5 departments · 6 turns". */
 export function figuresOf(source: unknown): string | null {
   if (!isObject(source)) return null;

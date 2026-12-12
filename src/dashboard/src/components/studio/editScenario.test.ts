@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { scenarioSourceDigest } from '../../../../engine/schema/scenario-source.js';
 import { digestOfText } from './creator/fileDigest.js';
-import { KEPT_BY_MAKER, arrivalWords, editRequestFrom, editScenarioHref, heldNowhere, hrefWithoutEdit, isCopyId, notAnswered } from './editScenario.js';
+import { KEPT_BY_MAKER, arrivalWords, editRequestFrom, editScenarioHref, heldNowhere, hrefWithoutEdit, notAnswered, withEdit } from './editScenario.js';
 
 const digest = `sha256:${'a'.repeat(64)}`;
 const other = `sha256:${'b'.repeat(64)}`;
@@ -50,13 +50,13 @@ test('the digest of a file\'s text is the digest the server writes, whatever the
   assert.equal(await digestOfText('{ "id": '), '');
 });
 
-test('the copies of a scenario are found by their ids, and a copy of a copy is not one of them', () => {
-  assert.equal(isCopyId('mars-genesis-copy', 'mars-genesis-copy'), true);
-  assert.equal(isCopyId('mars-genesis-copy-2', 'mars-genesis-copy'), true);
-  assert.equal(isCopyId('mars-genesis-copy-copy', 'mars-genesis-copy'), false);
-  assert.equal(isCopyId('mars-genesis', 'mars-genesis-copy'), false);
-  const longest = `${'a'.repeat(59)}-copy`;
-  assert.equal(isCopyId(`${longest.slice(0, 62)}-2`, longest), true);
+test('opened in the page, the request joins the address in hand, and is taken out again with the rest left as it was', () => {
+  const held = 'https://x.test/sim?tab=studio&replay=run-1';
+  const asked = withEdit(held, { id: 'mars-genesis', from: 'watch', played: digest });
+  assert.deepEqual(editRequestFrom(asked), { id: 'mars-genesis', from: 'watch', played: digest });
+  assert.equal(hrefWithoutEdit(asked), held);
+  // A request that names no run takes no version over from the one before it.
+  assert.deepEqual(editRequestFrom(withEdit(asked, { id: 'lunar-outpost', from: 'run' })), { id: 'lunar-outpost', from: 'run' });
 });
 
 test('a server that did not answer for a scenario is never said to hold it no more', () => {

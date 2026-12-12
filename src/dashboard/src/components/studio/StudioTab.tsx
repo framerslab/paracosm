@@ -20,15 +20,15 @@ import { parseStudioValue, type StudioInput } from './parseStudioInput.js';
 import { ScenarioCreator } from './creator/ScenarioCreator.js';
 import { StartList } from './creator/StartList.js';
 import { YourScenarios, type YourRow } from './creator/YourScenarios.js';
-import { BUILTIN_STARTS, copyOfScenario, scenarioText } from './creator/startScenarios.js';
+import { BUILTIN_STARTS, copyAsItsSource, copyOfScenario, scenarioText } from './creator/startScenarios.js';
 import { freeId, keptScenario, readKept, whenWords, type KeptScenario } from './creator/creatorStore.js';
 import { scenarioFromHref } from './creator/creatorView.js';
 import { setJsonValue } from './creator/jsonEdit.js';
 import { bundleRefused, kindLine, notAStudioFile } from './fileKind.js';
 import { looksLikeScenario } from './creator/scenarioShape.js';
 import { studioArrivalFrom } from './studioArrival.js';
-import { KEPT_BY_MAKER, arrivalWords, editRequestFrom, heldNowhere, hrefWithoutEdit, isCopyId, notAnswered, type EditRequest } from './editScenario.js';
-import { readMine } from './creator/scenarioServer.js';
+import { KEPT_BY_MAKER, OPENS_ONLINE, arrivalWords, editRequestFrom, heldNowhere, hrefWithoutEdit, notAnswered, type EditRequest } from './editScenario.js';
+import { keptFromServer, readMine } from './creator/scenarioServer.js';
 import { digestOfText } from './creator/fileDigest.js';
 import { sendEvent } from '../../analytics/send.js';
 import type { RunArtifact } from '../../../../engine/schema/index.js';
@@ -74,7 +74,8 @@ export interface StudioTabProps {
 
 /** Opens saved Watch runs and shows Studio's artifact viewer and Branches. */
 export function StudioTab({ initialSubTab = 'author', openedByAddress = false, beginFile, openRun, runLive, openingRun }: StudioTabProps): JSX.Element {
-  const [subTab, setSubTab] = React.useState<StudioSubTab>(initialSubTab);
+  // Edit this scenario opens on the Author tab, whatever tab the page was loaded on.
+  const [subTab, setSubTab] = React.useState<StudioSubTab>(() => (typeof window !== 'undefined' && editRequestFrom(window.location.href) ? 'author' : initialSubTab));
   // The way this visit reached the tab, read once when the tab mounts.
   const [arrivedFrom] = React.useState(() => {
     const way = studioArrivalFrom(openedByAddress);
@@ -106,27 +107,33 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
     setSubTabUrlParam(next === 'author' ? null : next);
   }, []);
   const [loaded, setLoaded] = React.useState<LoadedState | null>(null);
-  /** The scenario open in the creator: its text, what its head shows until it has a title, and the browser's copy when it opened from one. */
-  const [scenario, setScenario] = React.useState<{ text: string; filename: string; kept?: KeptScenario | null; opened: number } | null>(null);
+  /** The scenario open in the creator: its text, what its head shows until it has a title, the browser's copy when it opened from one, and the scenario it is a new copy of. */
+  const [scenario, setScenario] = React.useState<{ text: string; filename: string; kept?: KeptScenario | null; copyOf?: string; opened: number } | null>(null);
   /** The id an address named that neither this browser nor this server holds. */
   const [notFound, setNotFound] = React.useState<string | null>(null);
   /** The start view's sentence for a scenario Edit this scenario could not open. */
   const [startNote, setStartNote] = React.useState<string | null>(null);
+  /** An Edit this scenario request made offline, which opens when the connection is back. */
+  const [waiting, setWaiting] = React.useState<EditRequest | null>(null);
 
   /**
-   * Counts each scenario opened or closed, so a scenario that is still
-   * being read from the server when the visitor opens another, or leaves
-   * the creator, opens over nothing.
+   * Counts each scenario or run opened or closed, so a scenario that is
+   * still being read from the server when the visitor opens another, opens
+   * a run's file or leaves the creator, opens over nothing.
    */
   const openCount = React.useRef(0);
+
+  /** An offer in the kind line (Open it, Start a new copy, Try again) belongs to the request that made it: another scenario opened takes it away. */
+  const dropOffer = () => setKind(prev => (prev?.keys ? null : prev));
 
   /**
    * Opens a new scenario in the creator. Its id is its own: where this
    * browser already keeps a scenario under the id, the new one takes the
    * next free id, so no scenario kept here is written over.
    */
-  const openNew = React.useCallback((opened: { text: string; filename: string }) => {
+  const openNew = React.useCallback((opened: { text: string; filename: string; copyOf?: string }) => {
     openCount.current += 1;
+    dropOffer();
     let text = opened.text;
     try {
       const id = (JSON.parse(text) as { id?: unknown }).id;
@@ -136,12 +143,13 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
       // Text that does not parse opens as it is, with its syntax problem listed.
     }
     setNotFound(null);
-    setScenario({ text, filename: opened.filename, kept: null, opened: Date.now() });
+    setScenario({ text, filename: opened.filename, kept: null, copyOf: opened.copyOf, opened: Date.now() });
   }, []);
 
   /** Opens a scenario of the visitor's own: from this browser's copy, or by its id from the server. */
   const openYours = React.useCallback(async (id: string, title: string): Promise<boolean> => {
     openCount.current += 1;
+    dropOffer();
     const opening = openCount.current;
     const kept = keptScenario(id);
     if (kept) {
@@ -154,7 +162,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
       // The visitor opened another scenario, or left this one, while the file was read: that choice stands.
       if (opening !== openCount.current) return true;
       if (!res.ok) return false;
-      const answer = await res.json() as { kind?: string; source?: unknown };
+      const answer = await res.json() as { kind?: string; digest?: string; source?: unknown };
       if (opening !== openCount.current) return true;
       if (typeof answer.source !== 'object' || answer.source === null) return false;
       const own = answer.kind === 'draft' || answer.kind === 'studio';
@@ -162,12 +170,12 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
       const source = own ? answer.source : copyOfScenario(answer.source as Record<string, unknown>);
       const text = scenarioText(source);
       if (!own) {
-        openNew({ text, filename: `${title} copy` });
+        openNew({ text, filename: `${title} copy`, copyOf: id });
         return true;
       }
       const at = Date.now();
       setNotFound(null);
-      setScenario({ text, filename: title, kept: { id, title, text, editedAt: at, problems: 0, saved: { text, at } }, opened: at });
+      setScenario({ text, filename: title, kept: keptFromServer({ id, title, text, kind: answer.kind ?? '', digest: answer.digest ?? '', now: at }), opened: at });
       return true;
     } catch {
       return opening !== openCount.current;
@@ -204,7 +212,10 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
       setKind(prev => (prev?.text === openingWords ? null : prev));
       return true;
     };
+    /** The server gave no file it could stand by: the line says so beside a key that asks again. */
+    const again = (status: number) => setKind({ text: notAnswered(request.id, status), keys: [{ label: 'Try again', run: () => { void openEdit(request); } }] });
     setStartNote(null);
+    setWaiting(null);
     setKind({ text: openingWords });
     // The answer's type is named: `typeof answer` here would read the `null` it starts as.
     type SourceAnswer = { kind?: string; digest?: string; source?: unknown };
@@ -213,9 +224,9 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
     try {
       const res = await fetch(`/scenario/source?${new URLSearchParams({ id: request.id })}`, { cache: 'no-store' });
       status = res.status;
-      if (res.ok) answer = await res.json() as SourceAnswer;
+      if (res.ok) answer = await res.json() as SourceAnswer | null;
     } catch {
-      status = -1;
+      // No answer, or one that does not parse: `answer` stays null.
     }
     if (passed()) return;
     const kept = keptScenario(request.id);
@@ -228,61 +239,93 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
         setScenario({ text: kept.text, filename: kept.title, kept, opened: Date.now() });
         return;
       }
-      if (status === 403 || status === 404 || status === -1) {
+      if (status === 403 || status === 404) {
         setKind(null);
-        setStartNote(status === 403 ? KEPT_BY_MAKER : status === -1 ? 'Opens when you are back online.' : heldNowhere(request.id));
+        setStartNote(status === 403 ? KEPT_BY_MAKER : heldNowhere(request.id));
         return;
       }
-      // Still loading after a restart, or a failure: the server may well hold it.
-      setKind({ text: notAnswered(request.id, status), keys: [{ label: 'Try again', run: () => { void openEdit(request); } }] });
+      if (status === 0 && navigator.onLine === false) {
+        setKind(null);
+        setStartNote(OPENS_ONLINE);
+        setWaiting(request);
+        return;
+      }
+      // Still loading after a restart, no answer, or a failure: the server may well hold it.
+      again(status);
       return;
     }
     const source = answer.source as Record<string, unknown>;
+    const sourceKind = answer.kind ?? '';
     const labels = typeof source.labels === 'object' && source.labels !== null ? source.labels as { name?: unknown } : {};
     const name = typeof labels.name === 'string' && labels.name.trim() ? labels.name.trim() : request.id;
     const digest = typeof answer.digest === 'string' ? answer.digest : '';
     // The visitor's own: kept in this browser, or a draft or preparation of theirs on the server.
-    const mine = kept ? null : await readMine();
+    // The source route answers a preparation to anyone who names it, so the visitor's list says whose it is.
+    const mine = !kept && (sourceKind === 'draft' || sourceKind === 'studio') ? await readMine() : null;
     if (passed()) return;
-    const own = !!kept || answer.kind === 'draft' || !!mine?.rows.some(row => row.id === request.id);
-    if (own) {
+    if (!kept && sourceKind === 'studio' && !mine) {
+      again(0);
+      return;
+    }
+    const row = mine?.rows.find(entry => entry.id === request.id);
+    if (kept || sourceKind === 'draft' || (sourceKind === 'studio' && row)) {
       const at = Date.now();
       const text = kept?.text ?? scenarioText(source);
-      setScenario({ text, filename: name, kept: kept ?? { id: request.id, title: name, text, editedAt: at, problems: 0, saved: { text, at } }, opened: at });
+      setScenario({ text, filename: name, kept: kept ?? keptFromServer({ id: request.id, title: name, text, kind: sourceKind, digest, row, now: at }), opened: at });
       // The browser's copy opens with its edits, so the line speaks of the server's version only where the two are one.
       const heldBy = kept && keptDigest !== digest ? 'browser' as const : 'server' as const;
-      const words = arrivalWords({ name, kind: answer.kind ?? '', builtin: false, copyId: null, digest: heldBy === 'browser' ? keptDigest : digest, heldBy, played: request.played });
+      const words = arrivalWords({ name, kind: sourceKind, builtin: false, copyId: null, digest: heldBy === 'browser' ? keptDigest : digest, heldBy, played: request.played });
       setKind(words ? { text: words } : null);
       return;
     }
-    const builtin = answer.kind === 'builtin' || BUILTIN_STARTS.some(start => start.id === request.id);
+    const builtin = sourceKind === 'builtin' || BUILTIN_STARTS.some(start => start.id === request.id);
     const copy = copyOfScenario(source);
     const openCopy = () => {
+      openCount.current += 1;
       const copyId = freeId(String(copy.id), new Set(Object.keys(readKept())));
       const text = scenarioText({ ...copy, id: copyId });
-      setScenario({ text, filename: `${name} copy`, kept: null, opened: Date.now() });
-      const words = arrivalWords({ name, kind: answer!.kind ?? '', builtin, copyId, digest, played: request.played });
+      setScenario({ text, filename: `${name} copy`, kept: null, copyOf: request.id, opened: Date.now() });
+      const words = arrivalWords({ name, kind: sourceKind, builtin, copyId, digest, played: request.played });
       setKind(words ? { text: words } : null);
     };
-    // A copy this browser already keeps: offered first, with a new copy beside it.
-    const earlier = Object.values(readKept()).filter(entry => isCopyId(entry.id, String(copy.id)))
+    // A copy of it this browser already keeps: offered first, with a new copy beside it.
+    const earlier = Object.values(readKept()).filter(entry => entry.copyOf === request.id)
       .sort((a, b) => b.editedAt - a.editedAt)[0];
-    if (earlier) {
-      setKind({
-        text: `You have a copy of ${name} from ${whenWords(earlier.editedAt)}.`,
-        keys: [
-          { label: 'Open it', run: () => { setKind(null); void openYours(earlier.id, earlier.title); } },
-          { label: 'Start a new copy', run: openCopy },
-        ],
-      });
+    if (!earlier) {
+      openCopy();
       return;
     }
-    openCopy();
-  }, [openYours]);
-  // The sentence for a scenario that could not open goes once another file has opened.
+    /** Opens the copy kept here, and says whether it is the version the run played: a copy differs from its source by its id and its title. */
+    const openKept = async () => {
+      openCount.current += 1;
+      const at = openCount.current;
+      const entry = keptScenario(earlier.id) ?? earlier;
+      const made = await digestOfText(copyAsItsSource(entry.text, source));
+      if (at !== openCount.current) return;
+      const words = arrivalWords({ name, kind: '', builtin: false, copyId: null, digest: made, heldBy: made === digest ? 'server' : 'browser', played: request.played });
+      setScenario({ text: entry.text, filename: entry.title, kept: entry, opened: Date.now() });
+      setKind(words ? { text: words } : null);
+    };
+    setKind({
+      text: `You have a copy of ${name} from ${whenWords(earlier.editedAt)}.`,
+      keys: [
+        { label: 'Open it', run: () => { void openKept(); } },
+        { label: 'Start a new copy', run: openCopy },
+      ],
+    });
+  }, []);
+  // The sentence for a scenario that could not open goes once another file has opened, and with it the wait for the connection.
   React.useEffect(() => {
-    if (scenario || loaded) setStartNote(null);
+    if (!scenario && !loaded) return;
+    setStartNote(null);
+    setWaiting(null);
   }, [scenario, loaded]);
+  React.useEffect(() => {
+    if (!waiting) return undefined;
+    const back = () => { void openEdit(waiting); };
+    window.addEventListener('online', back);
+    return () => window.removeEventListener('online', back);
+  }, [waiting, openEdit]);
   React.useEffect(() => {
     const request = editRequestFrom(window.location.href);
     if (!request) return;
@@ -307,6 +350,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
     const input = parseStudioValue(value, file.size);
     if (input.kind !== 'error') {
       sendEvent('studio_file_open', { kind: input.kind === 'bundle' ? 'bundle' : 'run' });
+      openCount.current += 1;
       setKind({ text: input.kind === 'bundle' ? kindLine(file.name, 'bundle', input.artifacts.length) : kindLine(file.name, 'run_studio') });
       setLoaded({ input, filename: file.name, promote: null });
       return;
@@ -325,7 +369,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
       const builtin = BUILTIN_STARTS.some(({ id }) => id === (value as { id?: unknown }).id);
       setKind({ text: kindLine(file.name, 'scenario') });
       openNew(builtin
-        ? { text: scenarioText(copyOfScenario(value as Record<string, unknown>)), filename: file.name }
+        ? { text: scenarioText(copyOfScenario(value as Record<string, unknown>)), filename: file.name, copyOf: String((value as { id?: unknown }).id) }
         : { text, filename: file.name });
       return;
     }
@@ -342,6 +386,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
       // The kind line waits for Watch's reader: a file it refuses shows its reason alone.
       const refused = await openRun(file);
       if (refused) return refused;
+      openCount.current += 1;
       setKind({ text: kindLine(file.name, 'run_watch') });
       return;
     }
@@ -446,6 +491,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
             initialText={scenario.text}
             filename={scenario.filename}
             kept={scenario.kept}
+            copyOf={scenario.copyOf ?? scenario.kept?.copyOf}
             onClose={() => {
               openCount.current += 1;
               setScenario(null);

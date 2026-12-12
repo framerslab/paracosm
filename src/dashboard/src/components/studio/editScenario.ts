@@ -22,11 +22,20 @@ export interface EditRequest {
   played?: string | null;
 }
 
-/** The address of Edit this scenario. */
+/** The address of Edit this scenario, on its own: what its link holds, for a new tab or a copied address. */
 export function editScenarioHref(request: EditRequest): string {
-  const params = new URLSearchParams({ tab: 'studio', edit: request.id, from: request.from });
-  if (request.played !== undefined) params.set('played', request.played ?? 'none');
-  return `/sim?${params.toString()}`;
+  const url = new URL(withEdit('https://paracosm.invalid/sim?tab=studio', request));
+  return `${url.pathname}${url.search}`;
+}
+
+/** An address on Studio with an Edit this scenario request added; what else it names (the replay on Watch) stays. */
+export function withEdit(studioHref: string, request: EditRequest): string {
+  const url = new URL(studioHref);
+  url.searchParams.set('edit', request.id);
+  url.searchParams.set('from', request.from);
+  if (request.played === undefined) url.searchParams.delete('played');
+  else url.searchParams.set('played', request.played ?? 'none');
+  return url.toString();
 }
 
 /** The Edit this scenario request an address holds, or null. */
@@ -53,18 +62,6 @@ export function hrefWithoutEdit(href: string): string {
   const url = new URL(href);
   for (const key of ['edit', 'from', 'played']) url.searchParams.delete(key);
   return url.toString();
-}
-
-/**
- * True for an id the copies of one scenario take: the copy's own
- * (`mars-genesis-copy`), or the next free one (`mars-genesis-copy-2`) as
- * `freeId` writes it. A copy of the copy (`mars-genesis-copy-copy`) is
- * another scenario's.
- */
-export function isCopyId(id: string, copyId: string): boolean {
-  if (id === copyId) return true;
-  const suffix = /-\d+$/.exec(id)?.[0];
-  return suffix !== undefined && id === `${copyId.slice(0, 64 - suffix.length)}${suffix}`;
 }
 
 /**
@@ -110,7 +107,10 @@ export function heldNowhere(id: string): string {
   return `This run played ${id}, which this server holds no more and this browser never kept. Drop its file, or start from a built-in.`;
 }
 
-/** The line for a scenario the server could not answer for now, beside a Try again key: it holds it, or may. */
+/** The start view's sentence while the browser is offline: the scenario opens by itself when the connection is back. */
+export const OPENS_ONLINE = 'Opens when you are back online.';
+
+/** The line for a scenario the server could not answer for now (`status` 0 for no answer), beside a Try again key: it holds it, or may. */
 export function notAnswered(id: string, status: number): string {
   return status === 503
     ? `The server is still loading ${id} after a restart. Try again in a few seconds.`

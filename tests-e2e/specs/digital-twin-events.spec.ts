@@ -248,6 +248,17 @@ test.describe('Digital Twin events @twin', () => {
     await expect(status.getByLabel('1 validation fallback', { exact: true })).toBeVisible();
   });
 
+  test('the run menu opens the twin\'s own scenario in Studio, and Back returns to its result', async ({ page }) => {
+    await startRun(page);
+    await expect(result(page)).toBeVisible();
+    await page.getByRole('button', { name: 'Open run actions menu' }).click();
+    await page.getByRole('menuitem', { name: 'Edit this scenario', exact: true }).click();
+    // The page's scenario is another: the copy is of the one the twin played.
+    await expect(page.getByTestId('kind-line')).toContainText('This is your copy, under the id t2d-glp1-protocol-copy.');
+    await page.goBack();
+    await expect(result(page)).toBeVisible();
+  });
+
   test('a page that did not run it stays without it', async ({ page, browser, baseURL }) => {
     const other = await browser.newContext({ baseURL });
     try {

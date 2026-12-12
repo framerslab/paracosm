@@ -30,7 +30,8 @@ export type StartFrom = 'blank' | 'template' | 'builtin';
 /** What the start list tells Studio's Author tab when a row is opened. */
 export interface StartListProps {
   /** Opens a scenario's text in the creator. */
-  onOpen: (scenario: { text: string; filename: string }, from: StartFrom) => void;
+  /** Opens a row; a built-in's opens as a copy, which names the built-in (`copyOf`). */
+  onOpen: (scenario: { text: string; filename: string; copyOf?: string }, from: StartFrom) => void;
 }
 
 /** A built-in's file as the source route answered it, or why it did not. */
@@ -147,7 +148,7 @@ export function StartList({ onOpen }: StartListProps): JSX.Element {
       const source = await readSource(builtin.id);
       if (!mounted.current) return;
       setSources(prev => ({ ...prev, [builtin.id]: { state: 'ready', source } }));
-      onOpen({ text: scenarioText(copyOfScenario(source)), filename: `${builtin.name} copy` }, 'builtin');
+      onOpen({ text: scenarioText(copyOfScenario(source)), filename: `${builtin.name} copy`, copyOf: builtin.id }, 'builtin');
     } catch {
       if (mounted.current) setNotOpened(builtin.id);
     } finally {

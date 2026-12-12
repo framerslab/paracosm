@@ -53,7 +53,7 @@ import { useToolRegistry, ToolRegistryContext } from './hooks/useToolRegistry';
 import { ForgeViewProvider } from './components/forge/ForgeViewProvider';
 import { runActionsAnchor, TopBar } from './components/layout/TopBar';
 import { ServerFactsProvider } from './components/quickstart/first-screen/useServerFacts';
-import { editScenarioHref } from './components/studio/editScenario';
+import { withEdit, type EditRequest } from './components/studio/editScenario';
 import { TAB_NAMES } from './components/layout/frameWords';
 import { lazyTab } from './components/layout/lazyTab';
 import { ProviderErrorBanner } from './components/layout/ProviderErrorBanner';
@@ -150,10 +150,13 @@ export function useScenarioLoad(): ScenarioLoad {
  * filtered to that forged tool's events by its whole name (a trace's Show
  * in Event Log); `logActor` keeps the log to
  * that actor's events, since two actors of a run can forge tools of one name.
+ * `edit` opens Studio's creator on a scenario (Edit this scenario), as a step
+ * of its own in the page's history.
  */
 export interface DashboardNavigationOptions {
   logTool?: string;
   logActor?: string;
+  edit?: EditRequest;
 }
 type DashboardNavigate = (tab: Exclude<DashboardTab, 'about'>, options?: DashboardNavigationOptions) => void;
 const DashboardNavigationContext = createContext<DashboardNavigate | null>(null);
@@ -459,6 +462,13 @@ function AppContent() {
       setSettingsInitialSubTab('log');
       setActiveTabState('settings');
       window.history.replaceState(window.history.state, '', createToolLogHref(window.location.href, options.logTool ?? '', options.logActor));
+      return;
+    }
+    if (options?.edit) {
+      // In this page, so Back finds the run as it was left: one opened from
+      // a file, or a file waiting for a live run to end, is held here alone.
+      window.history.pushState(window.history.state, '', withEdit(createDashboardTabHref(window.location.href, 'studio'), options.edit));
+      setActiveTabState('studio');
       return;
     }
     setActiveTab(tab);
@@ -1338,6 +1348,8 @@ function AppContent() {
 
   // A Digital Twin can run in a different scenario and use its own event feed.
   const showsDigitalTwin = interventionRunning !== null || interventionArtifact !== null;
+  // The run whose scenario Edit this scenario opens: on Watch, the twin it shows, which may play another scenario than the page's.
+  const editFacts = activeTab === 'sim' && showsDigitalTwin ? sse.ownRun?.runFacts ?? sse.runFacts : sse.runFacts;
   // A twin the provider stopped, or a signal cancelled, returns its partial
   // artifact marked as the server marks its stream: aborted.
   const stoppedArtifact = interventionArtifact as (RunArtifact & { aborted?: unknown; providerError?: unknown }) | null;
@@ -1538,12 +1550,12 @@ function AppContent() {
             onRunActionsOpen={handleRunActionsOpen}
             onWatchStop={canStop && action !== 'stop' && phoneHead && sse.runFacts?.payer !== 'own' ? askStop : undefined}
             onRunDetails={showRunHead && sse.runKey ? () => openRunHeadPanel('details') : undefined}
-            onEditScenario={(activeTab === 'sim' || activeTab === 'reports') && sse.runFacts?.scenarioId
-              ? () => window.location.assign(editScenarioHref({
-                id: sse.runFacts!.scenarioId!,
+            onEditScenario={(activeTab === 'sim' || activeTab === 'reports') && editFacts?.scenarioId
+              ? () => navigateTab('studio', { edit: {
+                id: editFacts.scenarioId!,
                 from: activeTab === 'reports' ? 'reports' : 'watch',
-                played: sse.runFacts!.sourceDigest ?? null,
-              }))
+                played: editFacts.sourceDigest ?? null,
+              } })
               : undefined}
             onHowItWorks={toggleHowItWorks}
             howItWorksOpen={howItWorksOpen}

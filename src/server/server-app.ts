@@ -6738,14 +6738,20 @@ if (bar) mountSiteHeader(bar);
       // server is at its cap), the replacement of the visitor's current run,
       // and the run's active_scenario event, so /setup can answer 503 before
       // any run exists.
-      const runScenario = hooks?.scenario ?? marsScenario;
+      // The run's own copy of its scenario: an administrator's rename
+      // changes the catalog's entry in place and lets its digest go, and a
+      // run that waits or plays meanwhile keeps the name and the version it
+      // started with, in its first frame and in its file alike.
+      const catalogued = hooks?.scenario ?? marsScenario;
+      noteRunSourceDigest(catalogued);
+      const runScenario: ScenarioPackage = { ...catalogued };
+      const playedDigest = scenarioSourceDigestOf(catalogued);
+      if (playedDigest) recordScenarioSourceDigest(runScenario, playedDigest);
       const visitorId = hooks?.visitorId ?? ANONYMOUS_VISITOR;
       // Run pressed while running means start over: the visitor's run in
       // flight is replaced as this one opens, dropped (its later events go
       // nowhere) and stopped.
       const replacing = liveRuns.current(visitorId);
-      // The run's first frame names the version of its scenario it plays.
-      noteRunSourceDigest(runScenario);
       const run = liveRuns.open({
         visitorId,
         runKey: hooks?.runKey,
@@ -6800,8 +6806,6 @@ if (bar) mountSiteHeader(bar);
           // hooks + content. Fork path (Spec 2B) dispatches to
           // runForkSimulation instead of the pair runner when the
           // config carries a forkFrom reference.
-          // The run's file names the version of the scenario it played.
-          noteRunSourceDigest(runScenario);
           if (config.forkFrom) {
             await startFork(config, runBroadcast, signal, runScenario, hooks?.onArtifact, { outputDir: runsDir, searchEnv: hooks?.searchEnv });
           } else if (config.actors.length >= 3) {
