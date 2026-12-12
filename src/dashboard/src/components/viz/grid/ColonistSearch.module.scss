@@ -6,7 +6,9 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px;
+  // A band across the window; its words and keys in the page frame (assets/site-header.css).
+  padding: 4px var(--page-inset);
+  padding-inline-end: var(--viz-inset-end, var(--page-inset));
   background: var(--bg-deep);
   border-bottom: 1px solid var(--border);
 }

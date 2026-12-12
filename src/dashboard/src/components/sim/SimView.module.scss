@@ -316,7 +316,9 @@
   flex: none;
   gap: var(--frame-gap);
   min-width: 0;
-  padding: var(--frame-side-padding);
+  // The page frame (assets/site-header.css): a turn's panels start and end
+  // where the header's row does, as the verdict's do.
+  padding: var(--frame-side-padding) var(--page-inset);
   font: 400 var(--font-read)/1.4 var(--sans);
   color: var(--text-1);
   background: var(--bg-deep);

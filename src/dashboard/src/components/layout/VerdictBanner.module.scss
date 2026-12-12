@@ -3,7 +3,8 @@
 @use '../../theme/typography' as typo;
 
 .banner {
-  margin: 8px 16px 4px;
+  // A card in the page frame (assets/site-header.css).
+  margin: 8px var(--page-inset) 4px;
   padding: 14px 18px;
   background: linear-gradient(
     135deg,
@@ -184,7 +185,7 @@
     gap: 10px;
     padding: 12px 14px;
     position: relative;
-    margin: 6px 8px 4px;
+    margin: 6px var(--page-inset) 4px;
   }
 
   .winnerLabel {
@@ -237,7 +238,8 @@
   align-items: center;
   gap: var(--frame-gap);
   justify-content: space-between;
-  padding-inline: var(--frame-side-padding);
+  // A band across the window; its words and keys in the page frame (assets/site-header.css).
+  padding-inline: var(--page-inset);
   color: var(--text-2);
   background: var(--bg-deep);
   border-block-end: var(--frame-rule-width) solid var(--edge-control);

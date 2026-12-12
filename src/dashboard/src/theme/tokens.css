@@ -163,12 +163,15 @@
     --sans: 'Inter', 'Inter Fallback', system-ui, -apple-system, sans-serif;
     --mono: 'JetBrains Mono', 'JetBrains Mono Fallback', 'SF Mono', Menlo, 'Cascadia Code', monospace;
 
-    /* === PAGE FRAME === */
+    /* === PAGE FRAME ===
+       The column and its side gutter are the site's one frame, --page-max
+       and --page-gutter of assets/site-header.css, which every page reads
+       (TopBar.tsx brings that sheet into the dashboard's own). */
     --frame-row-height: 56px;
     --frame-target-size: 44px;
     --frame-skip-width: 200px;
-    --frame-column: 1200px;
-    --frame-side-padding: 16px;
+    --frame-column: var(--page-max);
+    --frame-side-padding: var(--page-gutter);
     --frame-gap: 8px;
     --frame-rule-width: 1px;
     --frame-glyph-size: 24px;
@@ -373,10 +376,6 @@
   }
   @media (min-width: 1440px) {
     :root { --font-display: 40px; }
-  }
-
-  @media (min-width: 600px) {
-    :root { --frame-side-padding: 24px; }
   }
 
   /* === LIGHT MODE — warm sepia, aged parchment, WCAG AA compliant === */
@@ -736,7 +735,8 @@
   @media (max-width: 768px) {
     body { font-size: 11px; }
 
-    .responsive-grid-2 { grid-template-columns: 1fr !important; }
+    /* One column the width of its page: a wide field in a cell does not widen the page past its frame. */
+    .responsive-grid-2 { grid-template-columns: minmax(0, 1fr) !important; }
     .responsive-grid-3 { grid-template-columns: 1fr 1fr !important; }
     .responsive-grid-4 { grid-template-columns: 1fr 1fr !important; }
     .responsive-stack { flex-direction: column !important; }
@@ -771,8 +771,8 @@
     /* About page padding */
     .about-content { padding: 16px !important; }
 
-    /* Settings padding */
-    .settings-content { padding: 16px !important; }
+    /* Settings padding: the page frame's inset at the sides (assets/site-header.css) */
+    .settings-content { padding: 16px var(--page-inset) !important; }
 
     /* Timeline stacks */
     .timeline-row { flex-direction: column !important; max-height: 200px !important; }

@@ -11,7 +11,9 @@
 .banner {
   font-family: var(--mono);
   font-size: var(--font-xs);
-  padding: 8px 16px;
+  // A band across the window above the header; its words and keys in the
+  // page frame (assets/site-header.css).
+  padding: 8px var(--page-inset);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -72,7 +74,7 @@
 // banner is visibly distinct in both themes.
 .notFoundBanner {
   @extend .banner;
-  padding: 12px 16px;
+  padding: 12px var(--page-inset);
   font-size: var(--font-sm);
   background: var(--bg-elevated);
   color: var(--text-1);
@@ -149,5 +151,5 @@
   display: flex;
   justify-content: flex-end;
   gap: 4px;
-  padding: 4px var(--frame-side-padding, 16px);
+  padding: 4px var(--page-inset);
 }

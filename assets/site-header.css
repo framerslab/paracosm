@@ -7,6 +7,28 @@
    set here, so each page's own styles leave the row the same.
    ========================================================================== */
 
+/* The page frame and the spacing scale every page shares: the landing page,
+   the dashboard's tabs, the site's pages, the blog and the API docs read
+   them from this sheet.
+   - --page-max is the column every page's content stands in, centred, with
+     --page-gutter at least at each side (16 px on a phone, 24 px from
+     600 px): the header's row, each page's content and the foot start and
+     end at the same edges, 120 and 1,320 px at 1,440 px.
+   - --page-inset is the side padding that puts the content of a block as
+     wide as the window in that column.
+   - --space-section is the space between a page's sections and above its
+     first one, --space-card the padding inside a card or a panel, and
+     --space-heading the space between a heading and its text. */
+:root {
+  --page-max: 1200px;
+  --page-gutter: 16px;
+  --page-inset: max(var(--page-gutter), calc((100vw - var(--page-max)) / 2));
+  --space-section: 24px;
+  --space-card: 16px;
+  --space-heading: 8px;
+}
+@media (min-width: 600px) { :root { --page-gutter: 24px; } }
+
 :root {
   --sh-ground: #0a0806;
   --sh-panel: #14110e;
@@ -87,17 +109,15 @@ html.light {
 }
 
 .sh-row {
-  --sh-pad: 16px;
   display: flex;
   align-items: center;
   flex-wrap: nowrap;
   gap: 8px;
-  max-width: calc(1200px + 2 * var(--sh-pad));
+  max-width: calc(var(--page-max) + 2 * var(--page-gutter));
   height: 55px;
   margin: 0 auto;
-  padding: 0 var(--sh-pad);
+  padding: 0 var(--page-gutter);
 }
-@media (min-width: 600px) { .sh-row { --sh-pad: 24px; } }
 
 .sh-row > * { flex-shrink: 0; }
 .sh-row :focus-visible,
@@ -314,9 +334,9 @@ html.light .sh-moon { display: block; }
 
 .sh-look-note:empty { display: none; }
 .sh-look-note {
-  max-width: 1200px;
+  max-width: calc(var(--page-max) + 2 * var(--page-gutter));
   margin: 0 auto;
-  padding: 6px 16px 10px;
+  padding: 6px var(--page-gutter) 10px;
   color: var(--sh-ink);
   font: 400 15px/1.4 var(--sh-sans);
 }
@@ -477,8 +497,8 @@ html.light .sh-moon { display: block; }
    word is 15 px, on every page and under every pointer.
    ========================================================================== */
 footer.ft {
-  --ft-pad: 16px;
-  --ft-column: 1200px;
+  --ft-pad: var(--page-gutter);
+  --ft-column: var(--page-max);
   --ft-small: 15px;
   box-sizing: border-box;
   /* The API docs' own sheet caps a footer's height; this one is as tall as its rows. */
@@ -491,7 +511,6 @@ footer.ft {
   font: 400 var(--ft-small)/1.4 var(--sh-sans);
   text-align: left;
 }
-@media (min-width: 600px) { footer.ft { --ft-pad: 24px; } }
 .ft .ft-inner {
   box-sizing: border-box;
   display: grid;

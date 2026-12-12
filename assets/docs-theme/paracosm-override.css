@@ -64,10 +64,13 @@ header.tsd-page-toolbar {
 .tsd-page-title {
   display: none !important;
 }
-/* Restore col-content to grid so display:none doesn't break layout */
+/* Restore col-content to grid so display:none doesn't break layout. Its
+   right edge is the page frame's (assets/site-header.css): TypeDoc's own
+   padding stays at its left, beside the menu's rule. */
 .col-content {
   grid-area: content !important;
   min-width: 0 !important;
+  padding-inline-end: 0 !important;
 }
 
 /* ═══ The site's one header (assets/site-header.css) stands in the page's flow, sticky at the top ═══ */
@@ -76,6 +79,14 @@ body { padding-top: 0 !important; margin: 0 !important; }
 html { scroll-padding-top: 72px; }
 
 /* ═══ Layout: hide "On This Page" toc, 2-column grid ═══ */
+/* The page frame (assets/site-header.css): the reference's menu and its
+   page start and end where the header's row does. */
+.container {
+  max-width: calc(var(--page-max) + 2 * var(--page-gutter)) !important;
+  margin-inline: auto !important;
+  padding-inline: var(--page-gutter) !important;
+  box-sizing: border-box;
+}
 .page-menu { display: none !important; }
 .col-sidebar { display: contents !important; }
 .container-main {
@@ -116,10 +127,10 @@ html { scroll-padding-top: 72px; }
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  max-width: 1248px;
+  max-width: calc(var(--page-max) + 2 * var(--page-gutter));
   min-height: 56px;
   margin: 0 auto;
-  padding: 6px 24px;
+  padding: 6px var(--page-gutter);
   font-family: 'Inter', system-ui, sans-serif;
 }
 .pdh-first:focus { outline: none; }
@@ -145,15 +156,17 @@ html { scroll-padding-top: 72px; }
 }
 .pdh-search:hover { border-color: var(--color-text); }
 .pdh-search:focus-visible { outline: 2px solid var(--color-link); outline-offset: 2px; }
-@media (max-width: 599.98px) { .pdh-first { padding: 6px 16px; } }
 
 /* ═══ The docs home's heading and lead (scripts/docs-home-head.mjs writes them on modules.html) ═══ */
+/* The heading and lead keep a reading measure; the row under them, the
+   reference's version and its Search key, runs the page's width, as it does
+   on every other page of the reference. */
 .pdh-home {
-  max-width: 72ch;
   margin: 8px 0 32px;
   overflow-wrap: anywhere;
   font-family: 'Inter', system-ui, sans-serif;
 }
+.pdh-home-title, .pdh-home-lead { max-width: 72ch; }
 .pdh-home-title {
   margin: 0 0 12px;
   font-size: 32px;
@@ -189,7 +202,7 @@ dialog#tsd-search[open] {
   padding: 0 !important;
   inset: 72px 16px auto !important;
   width: auto !important;
-  max-width: 1200px !important;
+  max-width: var(--page-max) !important;
   max-height: calc(100dvh - 88px) !important;
   margin: 0 auto !important;
   overflow: hidden auto !important;

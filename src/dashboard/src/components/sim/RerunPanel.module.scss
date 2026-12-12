@@ -9,7 +9,8 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
-  padding: 8px 16px;
+  // A band across the window; its words and key in the page frame (assets/site-header.css).
+  padding: 8px var(--page-inset);
   background: var(--bg-panel);
   border-top: 1px solid var(--border);
   font-family: var(--mono);
@@ -65,7 +66,7 @@
 // primary action of the panel instead of a tucked-right chip.
 @media (max-width: 600px) {
   .panel {
-    padding: 10px 14px;
+    padding-block: 10px;
     gap: 8px;
   }
 
