@@ -775,7 +775,12 @@ ends well inside the turn's hold. A turn jumped to by its mark, a held turn
 and the verdict opened at once show without motion, and under
 `prefers-reduced-motion` nothing moves and figures change in place. A screen
 reader hears each turn once, as it comes on screen, from the run line's live
-region. The dashboard counts `replay_played`, `turn_reached` and
+region. On a phone (under 600 px) a playing run gets the screen: while its
+turns play, the RE-RUN band and the Evidence bar fold away, the saved-run
+line is one row ("Saved run of <scenario>" opening its full sentence) and
+each colony's card keeps only its people line over a map at least 420 px
+tall (`runGetsScreen` in `SimView.tsx`); paused on a turn and at the verdict
+they stand as they are. The dashboard counts `replay_played`, `turn_reached` and
 `verdict_seen` (src/analytics/first-screen-events.ts). Playback reaches its
 end at the run's `complete`: a verdict the run sends comes before it, and a
 run with no verdict (`complete` carrying `verdictSkipped`, or a verdict call

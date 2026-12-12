@@ -59,7 +59,7 @@ function hexacoOf(leader: LeaderInfo | null | undefined) {
 
 export function WatchGridPanels({
   state, place = 0, onSelectPlace, turn, paused, startingColony, final,
-  onLeader, onRetry, heading, decisions, layout, motion = false,
+  onLeader, onRetry, heading, decisions, layout, motion = false, runGetsScreen = false,
 }: {
   state: GameState;
   place?: number;
@@ -67,6 +67,12 @@ export function WatchGridPanels({
   paused?: boolean;
   /** The turn comes by playback after the turn before it: each colony's people move in from their places then. */
   motion?: boolean;
+  /**
+   * A phone while the run plays (#581): each colony's card head keeps only its
+   * people line (the leader's tab and the turn's heading say the rest) and its
+   * map is at least 420 px tall.
+   */
+  runGetsScreen?: boolean;
   startingColony?: RunFacts['startingColony'];
   onSelectPlace?: (place: number) => void;
   final?: boolean;
@@ -121,7 +127,8 @@ export function WatchGridPanels({
   };
 
   return (
-    <div className={styles.pair} data-watch-place={layout === 'report' ? undefined : place + 1} data-layout={layout} data-final={final} data-testid="watch-grid">
+    <div className={styles.pair} data-watch-place={layout === 'report' ? undefined : place + 1} data-layout={layout} data-final={final}
+      data-run-gets-screen={phone && runGetsScreen || undefined} data-testid="watch-grid">
       {onSelectPlace && <OneRowScroller label="leaders" role="tablist" ariaLabel="Shown colony" className={styles.placeSwitch} rowClassName={styles.placeRow}>
         {actorIds.map((id, index) => {
           const leader = state.actors[id]?.leader;
@@ -159,7 +166,11 @@ export function WatchGridPanels({
         const figures = `${people} ${people === 1 ? 'person' : 'people'} in ${bands} ${bands === 1 ? 'department' : 'departments'}`;
         const named = <AiWritten authored={leader?.aiAuthorship?.fields.includes('name') === true}>{name}</AiWritten>;
         const year = shown && startTime !== undefined ? ` · Year ${shown.time - startTime}` : '';
-        const header = (
+        const header = phone && runGetsScreen ? (
+          <div className={styles.panelHead}>
+            {shown && <span data-type-role="quiet">{figures}</span>}
+          </div>
+        ) : (
           <div className={styles.panelHead}>
             <span data-type-role="label">{index + 1}</span>
             {onLeader ? <button type="button" className={styles.leaderKey} data-type-role="leader-name"

@@ -11,7 +11,7 @@
  * neutral background and AA-compliant token colors for muted text.
  */
 import * as React from 'react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useScenarioContext, useScenarioReady } from '../../App';
 import type { StoredSessionMeta } from '../../hooks/useSessions';
 import { createSettingsKeyHref } from '../../tab-routing';
@@ -27,6 +27,11 @@ void React; // dashboard SSR tests run without the automatic JSX runtime
 interface ReplayBannerProps {
   replaySessionId: string;
   watch?: boolean;
+  /**
+   * On Watch, a phone while the run plays (#581): the line is one row, "Saved
+   * run of <scenario>" with its keys, and its full sentence opens from it.
+   */
+  compact?: boolean;
 }
 
 function formatTimestamp(ts: number): string {
@@ -75,7 +80,10 @@ export function ReplayBanner(props: ReplayBannerProps) {
   return <ReplayBannerContent key={props.replaySessionId} {...props} />;
 }
 
-function ReplayBannerContent({ replaySessionId, watch = false }: ReplayBannerProps) {
+function ReplayBannerContent({ replaySessionId, watch = false, compact = false }: ReplayBannerProps) {
+  // The compact row's full sentence, opened from the row.
+  const [sentenceOpen, setSentenceOpen] = useState(false);
+  const sentenceId = useId();
   const storageKey = `paracosm:replay-banner:${replaySessionId}`;
   // A saved run a run key played in place of a run, as the address says, read once.
   const [instead] = useState(() => (typeof window === 'undefined' ? null : readInstead(window.location.href)));
@@ -160,11 +168,35 @@ function ReplayBannerContent({ replaySessionId, watch = false }: ReplayBannerPro
       ? `${meta.leaderA} and ${meta.leaderB}` : formatRoster(meta);
     const label = roster && meta?.scenarioName
       ? `${roster} on ${meta.scenarioName}` : meta?.title ?? meta?.scenarioName ?? roster;
+    const sentence = instead
+      ? <SavedRunInsteadLine scenario={meta?.scenarioName} asked={instead.asked} />
+      : <p role="status" aria-atomic="true">
+        Watching a saved run{label ? `: ${label}` : ''}{meta?.createdAt ? `, saved ${formatTimestamp(meta.createdAt)}` : ''}. No model is called.
+      </p>;
+    if (compact) {
+      // One row while the run plays on a phone: the line opens its full sentence, Leave and Close stand beside it.
+      return (
+        <section className={watchStyles.runHead} aria-label="Run">
+          <div className={styles.compactRow}>
+            <button type="button" className={styles.compactLine} aria-expanded={sentenceOpen} aria-controls={sentenceId}
+              onClick={() => setSentenceOpen(open => !open)}>
+              {meta?.scenarioName ? `Saved run of ${meta.scenarioName}` : 'Saved run'}
+            </button>
+            <div className={styles.actions}>
+              <button type="button" className={watchStyles.runKey} aria-label={leaveLabel} onClick={leaveReplay}>Leave</button>
+              <button type="button" className={styles.bannerKey} aria-label="Close replay banner"
+                onClick={() => changePresentation('closed')}>×</button>
+            </div>
+          </div>
+          <div id={sentenceId} className={styles.compactSentence} hidden={!sentenceOpen}>{sentence}</div>
+        </section>
+      );
+    }
     if (instead) {
       return (
         <section className={watchStyles.runHead} aria-label="Run">
           <div className={watchStyles.savedRun}>
-            <SavedRunInsteadLine scenario={meta?.scenarioName} asked={instead.asked} />
+            {sentence}
             {actions(watchStyles.runKey)}
           </div>
         </section>
@@ -173,9 +205,7 @@ function ReplayBannerContent({ replaySessionId, watch = false }: ReplayBannerPro
     return (
       <section className={watchStyles.runHead} aria-label="Run">
         <div className={watchStyles.savedRun}>
-          <p role="status" aria-atomic="true">
-            Watching a saved run{label ? `: ${label}` : ''}{meta?.createdAt ? `, saved ${formatTimestamp(meta.createdAt)}` : ''}. No model is called.
-          </p>
+          {sentence}
           {actions(watchStyles.runKey)}
         </div>
       </section>

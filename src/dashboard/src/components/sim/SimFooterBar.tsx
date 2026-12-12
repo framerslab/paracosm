@@ -17,6 +17,11 @@ interface SimFooterBarProps {
    *  (side-by-side / constellation) so it sits with the bottom evidence
    *  bar instead of taking its own row above the leaders. */
   layoutToggle?: ReactNode;
+  /**
+   * The bar folds away while it stays mounted (a phone while a run plays,
+   * SimView): its keys are out of the way, and a dialog it opened stays open.
+   */
+  folded?: boolean;
 }
 
 /**
@@ -34,7 +39,7 @@ interface SimFooterBarProps {
  * with its Previous and Next keys. The hint is not a key: it follows the
  * row, on the row's line when there is room and on a line of its own below.
  */
-export function SimFooterBar({ citationRegistry, toolRegistry, layoutToggle }: SimFooterBarProps) {
+export function SimFooterBar({ citationRegistry, toolRegistry, layoutToggle, folded = false }: SimFooterBarProps) {
   const provenance = useRunExportProvenance();
   const [open, setOpen] = useState<null | 'refs'>(null);
   const close = useCallback(() => setOpen(null), []);
@@ -58,7 +63,7 @@ export function SimFooterBar({ citationRegistry, toolRegistry, layoutToggle }: S
 
   return (
     <>
-      <div role="region" aria-label="Simulation evidence" className={styles.bar}>
+      <div role="region" aria-label="Simulation evidence" className={styles.bar} hidden={folded}>
         <OneRowScroller label="evidence keys" className={styles.keys} rowClassName={styles.keysRow}>
           <span className={styles.label}>Evidence</span>
           {refsCount > 0 && (

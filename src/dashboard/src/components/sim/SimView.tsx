@@ -38,6 +38,7 @@ import { runTabStart } from '../layout/runTabStart';
 import { useOnline } from '../quickstart/first-screen/useOnline';
 import { SimLayoutToggle, type SimLayout } from './SimLayoutToggle';
 import { ConstellationView } from './ConstellationView';
+import { useMediaQuery } from '../viz/grid/useMediaQuery';
 import { ActorTable } from './ActorTable';
 import { DistributionPanel } from './DistributionPanel';
 import { ActorDrillInModal } from './ActorDrillInModal';
@@ -195,6 +196,11 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   const atEnd = pair && playhead.selected === 'end';
   const turn = typeof playhead.selected === 'number' ? playhead.selected : playhead.newest ?? 1;
   const paused = playhead.mode === 'hold' || atEnd || (stoppedPair && playhead.mode !== 'replay');
+  // On a phone a playing run gets the screen (#581): while a pair's turns play, the RE-RUN band and the
+  // Evidence bar fold away and each colony's card shows its map at full height. Paused on a turn, at the
+  // verdict and from 600 px they stand as they are.
+  const phone = useMediaQuery('(width < 600px)');
+  const runGetsScreen = phone && pair && playhead.mode === 'replay' && typeof playhead.selected === 'number';
   // What was on screen at the last render: a turn that follows the turn before it while the run plays (by
   // playback or as a live turn arrives) moves in, and so does the verdict after a turn; a page that opens on a
   // turn, a turn jumped to by its mark and a held turn do not (#581).
@@ -295,7 +301,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     : null;
   const grid = (heading?: ReactNode, decisions?: ReactNode[]) => <WatchGridPanels
     state={state} place={place} onSelectPlace={selectPlace} turn={playhead.selected === null ? 0 : turn} paused={paused}
-    motion={!paused && turnFollows}
+    motion={!paused && turnFollows} runGetsScreen={runGetsScreen}
     final={atEnd && !showingStack} startingColony={runFacts?.startingColony}
     heading={heading} decisions={decisions} onRetry={retryColony}
     onLeader={id => {
@@ -564,6 +570,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
         {[verdictPanel, pair ? pairBody : cohortBody]}
       </div>
       <SimFooterBar
+        folded={runGetsScreen}
         citationRegistry={citationRegistry}
         toolRegistry={toolRegistry}
         layoutToggle={pair ? undefined : (
@@ -577,7 +584,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
 
       {/* Re-run-with-seed+1 epilogue. Extracted to its own file in F4
           batch 2 to satisfy audit finding F8 (modular concerns). */}
-      <RerunPanel enabled={state.isComplete && !state.isRunning && !(atEnd && verdict)} />
+      <RerunPanel enabled={state.isComplete && !state.isRunning && !(atEnd && verdict) && !runGetsScreen} />
 
       {/* Drill-in surface for constellation / actor-table clicks. For
           5+ actor runs a dock beside the page with no focus trap; for

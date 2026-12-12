@@ -171,6 +171,14 @@
   flex: 1 0 auto;
 }
 
+// A phone while the run plays (data-run-gets-screen): the colony's map takes
+// the screen the folded bands give back, at least 420 px tall.
+@media (width < 600px) {
+  .pair[data-run-gets-screen] .panel div[data-testid^='living-colony-field-'] {
+    min-block-size: 420px;
+  }
+}
+
 @media (width < 600px) {
   .pair[data-watch-place='1'] .column[data-place='2'],
   .pair[data-watch-place='2'] .column[data-place='1'] {

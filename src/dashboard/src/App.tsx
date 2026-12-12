@@ -1724,7 +1724,9 @@ function AppContent() {
                   className={styles.tabPanel}
                 >
                   {replaySessionId && sse.status !== 'replay_not_found' &&
-                    <ReplayBanner watch replaySessionId={replaySessionId} />}
+                    <ReplayBanner watch replaySessionId={replaySessionId}
+                      // On a phone a playing run gets the screen (#581): the saved-run line is one row while its turns play.
+                      compact={phoneHead && pairWatch && playhead.mode === 'replay' && typeof playhead.selected === 'number'} />}
                   {showRunHead &&
                     <PairRunHead facts={sse.runFacts} scenario={scenario.labels.name} turns={turns}
                       status={runState} warning={offline || (sse.isAborted && !readerStopped)}
