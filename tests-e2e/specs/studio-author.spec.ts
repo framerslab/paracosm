@@ -1520,13 +1520,13 @@ for (const width of [390, 1440]) {
         await expect(brief).toBeFocused();
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
         // A search alone reads nothing, and the panel says so until a brief or a link stands beside it.
-        const line = ground.getByTestId('ground-line');
+        const said = ground.getByTestId('ground-line');
         await ground.getByRole('checkbox', { name: 'Search the web' }).check();
-        await expect(line).toHaveText('A search starts from the brief or the link. Add one.');
+        await expect(said).toHaveText('A search starts from the brief or the link. Add one.');
         await brief.fill('A harbour town floods every spring.');
-        await expect(line).toHaveText('');
+        await expect(said).toHaveText('');
         await ground.getByRole('textbox', { name: 'Link', exact: true }).fill('https://example.org/harbour');
-        await expect(line).toHaveText("The link's page is read. If it cannot be, the brief is read instead.");
+        await expect(said).toHaveText("The link's page is read. If it cannot be, the brief is read instead.");
         // Closing it gives the focus back to More, and it opens again as it was left.
         await ground.getByRole('button', { name: 'Close Ground it', exact: true }).click();
         await expect(ground).toHaveCount(0);
