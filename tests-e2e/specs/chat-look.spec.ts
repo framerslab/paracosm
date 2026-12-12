@@ -168,6 +168,13 @@ for (const look of ['dark', 'light'] as const) {
             const ratio = await contrastOf(locator, placeholder);
             expect(ratio, `${what}: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(7);
           }
+          // The check sees a faded group: Chat faded as a whole to 0.2 takes the notice under 7:1, though the
+          // notice's own opacity stays 1. Reduced motion still moves opacity over 0.01 ms, so both reads wait for it.
+          const notice = quiet[0][1];
+          await chat.evaluate(node => { (node as HTMLElement).style.opacity = '0.2'; });
+          await expect.poll(() => contrastOf(notice)).toBeLessThan(7);
+          await chat.evaluate(node => { (node as HTMLElement).style.opacity = ''; });
+          await expect.poll(() => chat.evaluate(node => getComputedStyle(node).opacity)).toBe('1');
         });
 
         await test.step("rule 3: Find takes the field's tone, the card's in the light look, never pure white", async () => {
