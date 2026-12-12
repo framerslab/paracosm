@@ -26,11 +26,13 @@ export function frameCount(page: Page, type: string): Promise<number> {
 /** Send frames over HTTP without ending the response that delivered them. */
 export async function openHeldFeed(page: Page, initial: string[]) {
   let stream: ServerResponse | undefined;
+  /** The frames a browser that connects is handed first, as the server's buffer replays them. */
+  let replayed = initial;
   const server = createServer((_req, response) => {
     response.setHeader('Access-Control-Allow-Origin', '*');
     stream = response;
     stream.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
-    stream.write(initial.join(''));
+    stream.write(replayed.join(''));
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -45,6 +47,10 @@ export async function openHeldFeed(page: Page, initial: string[]) {
     send(...frames: string[]) {
       if (!stream) throw new Error('The browser has not connected to the test feed.');
       stream.write(frames.join(''));
+    },
+    /** Hands a browser that connects from now on these frames first, as a reload is handed the server's buffer. */
+    replay(...frames: string[]) {
+      replayed = frames;
     },
     close() {
       server.closeAllConnections();
