@@ -721,7 +721,8 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
   const pressStage = useOnePressStage();
   useEffect(() => {
     if (!onePress) return;
-    if (takeOnePressConfirm('start')) {
+    // The visitor's yes waits until Start can act (back online, say), then starts the run once.
+    if ((state === 'ready' || state === 'held') && takeOnePressConfirm('start')) {
       void press(true);
       return;
     }

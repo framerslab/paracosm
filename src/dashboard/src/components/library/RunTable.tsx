@@ -78,8 +78,10 @@ function runHref(row: LibraryRow): string {
   const url = new URL(typeof window === 'undefined' ? 'http://localhost/sim' : window.location.href);
   url.searchParams.set('tab', 'library');
   url.searchParams.set('runId', row.key);
-  // Opened in place, a run is open on its own: the run it was compared with stays out of its address.
+  // Opened in place, a run is open on its own: the run it was compared with stays out of its address,
+  // and so does a run key's ask to start a run, which a link opened in a new tab would act on again.
   url.searchParams.delete('with');
+  url.searchParams.delete('start');
   url.hash = '';
   return `${url.pathname}${url.search}`;
 }
