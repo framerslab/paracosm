@@ -537,7 +537,7 @@ test('the run identifies its payer and stops only its own run', async ({ browser
       }
       await release(page, runKey, 'usage', 3);
       await expect(page.getByRole('slider', { name: 'Run line' })).toHaveAttribute('aria-valuenow', '3');
-      await expect(run.getByRole('status')).toHaveText('Turn 4 is on its way.');
+      await expect(run.getByRole('status')).toHaveText('Turn 4 is running.');
       await page.evaluate(save => {
         if (save) sessionStorage.setItem('paracosm:keyOverrides', '{"openai":"sk-fixture"}');
         else sessionStorage.removeItem('paracosm:keyOverrides');
@@ -613,7 +613,7 @@ test('the run identifies its payer and stops only its own run', async ({ browser
     await expect(page.getByText('You are offline. Turns that arrive while you are away show when you are back.')).toBeVisible();
     await expect(page.getByRole('slider', { name: 'Run line' })).toHaveAttribute('aria-valuenow', '1');
     await context.setOffline(false);
-    await expect(page.getByText('Turn 2 is on its way.')).toBeVisible();
+    await expect(page.getByText('Turn 2 is running.')).toBeVisible();
     for (const [status, body, message] of [
       [403, {}, 'Stop did not reach the server.'],
       [200, { cleared: true, runKey: 'wrong-run' }, 'Stop did not reach the server.'],

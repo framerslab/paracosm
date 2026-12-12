@@ -1523,7 +1523,8 @@ function AppContent() {
     runState = `The run stopped at turn ${sse.abortReason?.completedTurns ?? lastTurn}: ${explanation}.`;
   } else if (shownRunComplete) runState = 'The run is over.';
   else if (offline) runState = 'You are offline. Turns that arrive while you are away show when you are back.';
-  else if (newest !== null) runState = newest >= turns ? 'All turns have arrived.' : `Turn ${newest + 1} is on its way.`;
+  // While the next turn runs, Watch holds the newest one and says which turn is running.
+  else if (newest !== null) runState = newest >= turns ? 'All turns have arrived.' : `Turn ${newest + 1} is running.`;
   const watchEntered = useRef<string | null>(null);
   const watchEndSeen = useRef(new Set<string>());
   const viewingPair = activeTab === 'sim' && (showRunHead || pairWatch);

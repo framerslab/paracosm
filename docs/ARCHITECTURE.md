@@ -761,8 +761,8 @@ the Library's Watch key, the landing page's saved run), the address becomes
 `watchTurn=1&watchPlay=1` as the page loads (`savedRunPlayHref` in
 `tab-routing.ts`), so it opens on turn 1 and plays from there once its
 frames are in; an address that names a turn opens on that turn and holds it.
-A live run shows each turn as it arrives, and the run's head says which turn
-is on its way. After the last turn the verdict comes in as the run's reveal,
+A live run shows each turn as it arrives; while the next one runs Watch holds
+the newest turn and the run's head says "Turn N is running." After the last turn the verdict comes in as the run's reveal,
 and the play key reads Watch it again, which plays from turn 1.
 
 Between two turns that come by playback, Watch moves rather than swaps:

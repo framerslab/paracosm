@@ -193,7 +193,7 @@ export function PairTurn({ data, turn, maxTurns, noun, place, grid, figures, met
       {!grid && turnHeading}
       {data.crises.length === 0 && <>
         {grid?.(turnHeading, [])}
-        <p className={styles.watchWaiting}>{stopped ? `The run stopped before turn ${turn} came.` : `Turn ${turn} is on its way.`}</p>
+        <p className={styles.watchWaiting}>{stopped ? `The run stopped before turn ${turn} came.` : `Turn ${turn} is running.`}</p>
       </>}
       {data.crises.map(({ index, sides }) => {
         const a = sides[0]?.crisis;
