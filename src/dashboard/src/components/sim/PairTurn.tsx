@@ -137,7 +137,7 @@ function Decision({ name, nameAuthored, side, place, noun, metrics, firstStamp, 
   );
 }
 
-export function PairTurn({ data, turn, maxTurns, noun, place, grid, figures, metrics, reportHref, openReport, firstEvidence, stopped = false }: {
+export function PairTurn({ data, turn, maxTurns, noun, place, grid, figures, metrics, reportHref, openReport, firstEvidence, stopped = false, motion = false }: {
   data: PairTurnData;
   turn: number;
   maxTurns: number;
@@ -151,8 +151,15 @@ export function PairTurn({ data, turn, maxTurns, noun, place, grid, figures, met
   firstEvidence: boolean;
   /** The run stopped: work that never came reads as stopped, not pending. */
   stopped?: boolean;
+  /**
+   * The turn comes by playback (played or followed, not jumped to): its
+   * crises slide in and its decisions follow. Read once, as the turn comes on
+   * screen.
+   */
+  motion?: boolean;
 }) {
   const phone = useMediaQuery('(width < 600px)');
+  const [moving] = useState(motion);
   const label = `Turn ${turn}${maxTurns > 0 ? ` of ${maxTurns}` : ''}`;
   const heading = `${label}${data.time !== undefined ? `, ${data.time}` : ''}`;
   // The phone shows one colony: its heading names that colony's crisis.
@@ -182,7 +189,7 @@ export function PairTurn({ data, turn, maxTurns, noun, place, grid, figures, met
   });
 
   return (
-    <section className={styles.watchTurn} aria-label={label} data-watch-place={place + 1}>
+    <section className={styles.watchTurn} aria-label={label} data-watch-place={place + 1} data-watch-motion={moving ? 'play' : undefined}>
       {!grid && turnHeading}
       {data.crises.length === 0 && <>
         {grid?.(turnHeading, [])}

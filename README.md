@@ -383,7 +383,7 @@ colony's own grid. Use the colony switch to compare the two sides on a phone.
 
 Press **Pause** to hold the turn and its grids while the simulation continues.
 Use the run line or step keys to read turns that have arrived. **Play** shows
-the arrived turns one at a time from the turn on screen, 2 seconds a turn, and
+the arrived turns one at a time from the turn on screen, 6 seconds a turn, and
 **Speed** sets that pace to 0.5x, 1x, 2x or 4x. **Latest** takes you back to
 the newest turn. Watch and Visualization share the chosen turn and the
 playback. The figure histories compare both colonies using each scenario's
@@ -392,9 +392,10 @@ readings.
 The verdict follows the final turn on **Watch**. It shows the outcome, where
 the leaders split, both final colonies and the judge's scores. Open **How the
 judge reasoned** when the run includes an explanation. Use **See the full
-report** to open the same run in **Reports**, or **Play from turn 1** to
-play the recorded turns back from the first. A saved run opens here, at its
-end, since all its turns arrive at once. If the run finishes without a
+report** to open the same run in **Reports**, or **Watch it again** to
+play the recorded turns back from the first. A saved run opened on Watch
+plays from turn 1, a turn about every 6 seconds at 1x, and its verdict comes
+after the last turn; a link that names a turn opens on that turn. If the run finishes without a
 judgment, Watch keeps the final figures and says no verdict came back.
 
 **Stop** asks for confirmation and leaves the turns that already arrived

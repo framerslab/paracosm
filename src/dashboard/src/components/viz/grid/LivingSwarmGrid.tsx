@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import type { TurnSnapshot, ClusterMode, CellSnapshot } from '../viz-types.js';
 import styles from './LivingSwarmGrid.module.scss';
-import { computeGridPositions } from './gridPositions.js';
+import { MOVE_MS, computeGridPositions, easeOut, fadesBetween, peopleMotion, placesBetween, type PeopleMotion } from './gridPositions.js';
 import { drawGlyphs } from './GlyphLayer.js';
 import { drawFlares } from './FlareLayer.js';
 import { drawHud } from './HudLayer.js';
@@ -287,7 +287,11 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
    * the tab a smooth "curtain rise" on mount without requiring any
    * per-frame redraw. Reduced-motion users get instant reveal.
    */
-  const [revealed, setRevealed] = useState(reducedMotion || paused);
+  // A turn that comes by playback opens with its people already moving from
+  // their places at the turn before (see `motion` below): no curtain covers it.
+  const movesIn = !paused && !resting && !reducedMotion && snapshot !== undefined
+    && previousSnapshot !== undefined && previousSnapshot.turn < snapshot.turn;
+  const [revealed, setRevealed] = useState(reducedMotion || paused || movesIn);
   const revealCoverRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (reducedMotion) {
@@ -412,6 +416,37 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     if (!snapshot || size.w === 0) return new Map<string, { x: number; y: number }>();
     return computeGridPositions(snapshot.cells, modeClusterMode, size.w, size.h);
   }, [snapshot, modeClusterMode, size.w, size.h]);
+
+  // Between two turns each person moves from their place at the turn before
+  // to their place at this turn, the newly born fade in and the dead fade out,
+  // over MOVE_MS with a strong ease-out, well inside the turn's hold (#581).
+  // Only a step of one turn that comes while the panel plays moves: a held
+  // panel (a turn jumped to by its mark, a paused playhead), a jump of more
+  // than one turn, a change of size or mode, a panel at rest and reduced
+  // motion draw the turn's places at once. A turn is compared with the turn
+  // this panel last drew or, on a panel that mounts with the turn (Watch
+  // draws each turn's page afresh), with the turn before it.
+  const [shownPlaces, setShownPlaces] = useState<{ turn: number; layout: string } | null>(null);
+  const [motion, setMotion] = useState<PeopleMotion | null>(null);
+  if (snapshot && positions.size > 0) {
+    const layout = `${modeClusterMode}|${size.w}x${size.h}`;
+    if (shownPlaces === null || shownPlaces.turn !== snapshot.turn || shownPlaces.layout !== layout) {
+      const previous = previousSnapshot;
+      const turnChanged = shownPlaces === null || shownPlaces.turn !== snapshot.turn;
+      const step = turnChanged && previous !== undefined && previous.turn < snapshot.turn
+        && (shownPlaces === null || shownPlaces.turn === previous.turn);
+      setShownPlaces({ turn: snapshot.turn, layout });
+      setMotion(step && previous && !paused && !resting && !reducedMotion
+        ? peopleMotion(previous.cells, snapshot.cells, computeGridPositions(previous.cells, modeClusterMode, size.w, size.h), performance.now())
+        : null);
+    }
+  }
+  // The frame loop draws each step of the move; a held panel stands at the turn's places.
+  const moveProgress = motion ? (performance.now() - motion.start) / MOVE_MS : 1;
+  const moving = motion !== null && moveProgress < 1 && !paused && !reducedMotion;
+  const drawnPlaces = moving ? placesBetween(motion, positions, easeOut(moveProgress)) : positions;
+  const drawnFades = moving ? fadesBetween(motion, easeOut(moveProgress)) : undefined;
+  const drawnCells = moving && snapshot && motion.leaving.length > 0 ? [...snapshot.cells, ...motion.leaving] : snapshot?.cells;
 
   const deptCentersOverlay = useMemo(() => {
     if (!snapshot) return new Map<string, { x: number; y: number }>();
@@ -780,8 +815,8 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     if (mode !== 'ecology')
       drawGlyphs(
         ctx,
-        snapshot.cells,
-        positions,
+        drawnCells ?? snapshot.cells,
+        drawnPlaces,
         resolvedSide,
         glyphIntensity,
         divergedIds,
@@ -796,6 +831,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         labelBg,
         textSize,
         maxAlwaysOnNames ?? (watchLabels ? 3 : undefined),
+        drawnFades,
       );
     // Mode-specific overlays. Each runs AFTER the base layers so its
     // own visual signature rides on top of the RD backdrop, and
@@ -957,6 +993,9 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     domNames,
     lookTick,
     maxAlwaysOnNames,
+    drawnCells,
+    drawnPlaces,
+    drawnFades,
   ]);
 
   const onMouseMove = useCallback(
@@ -1269,7 +1308,8 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
           <div ref={peopleRef} className={styles.people} onKeyDown={onPeopleKeyDown}>
             <svg className={styles.nameLines} width={size.w} height={size.h} aria-hidden="true" focusable="false">
               {people.map(cell => {
-                const pos = positions.get(cell.agentId);
+                // The line runs from the ring where it is drawn now, moving with it between two turns.
+                const pos = drawnPlaces.get(cell.agentId);
                 const place = namePlaces.get(cell.agentId);
                 const s = nameSizes.get(cell.agentId);
                 if (!pos || !place || !s) return null;
@@ -1306,8 +1346,8 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
                   data-standing={standing ? 'true' : 'false'}
                   data-measured={measured ? 'true' : 'false'}
                   data-active={active ? 'true' : undefined}
-                  data-ring-x={pos.x}
-                  data-ring-y={pos.y}
+                  data-ring-x={drawnPlaces.get(cell.agentId)?.x ?? pos.x}
+                  data-ring-y={drawnPlaces.get(cell.agentId)?.y ?? pos.y}
                   tabIndex={cell.agentId === rovingPerson ? 0 : -1}
                   translate="no"
                   style={{ '--name-left': `${at.left}px`, '--name-top': `${at.top}px` } as CSSProperties}

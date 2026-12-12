@@ -373,24 +373,24 @@ test('one playhead follows the pair from Watch into Viz', async ({ browser }, in
     await expect(missingPower.getByText('This run did not send Power.', { exact: true })).toBeVisible();
     await expect(key('Forward')).toBeDisabled();
 
-    // Playback holds a turn 2 seconds at 1x: 4 seconds at 0.5x. The page's
+    // Playback holds a turn 6 seconds at 1x: 12 seconds at 0.5x. The page's
     // clock keeps running between the jumps below, so each wait that must not
-    // advance leaves a second or more of the step unspent.
+    // advance leaves a few seconds of the step unspent.
     for (const speed of ['4x', '2x', '1x', '0.5x']) await pace(speed);
     await page.clock.install();
     await line.press('Home');
     await turn(1);
     await key('Play').click();
-    await page.clock.fastForward(3_000);
+    await page.clock.fastForward(9_000);
     await turn(1);
-    await page.clock.fastForward(1_000);
+    await page.clock.fastForward(3_000);
     await turn(2);
     await key('Pause').click();
     await pace('1x');
     await key('Play').click();
-    await page.clock.fastForward(1_000);
+    await page.clock.fastForward(3_000);
     await turn(2);
-    await page.clock.fastForward(1_000);
+    await page.clock.fastForward(3_000);
     await turn(3);
     await key('Pause').click();
     await key('Turn 4 is in').click();
@@ -426,10 +426,10 @@ test('one playhead follows the pair from Watch into Viz', async ({ browser }, in
     await expect(key('Forward')).toHaveCount(0);
     await expect(key('Latest')).toHaveCount(0);
     await expect(watch.getByText('Stored water protected the colony.', { exact: true })).toBeVisible();
-    await key('Play from turn 1').click();
+    await key('Watch it again').click();
     await turn(1);
     await expect(key('Latest')).toHaveCount(0);
-    await page.clock.fastForward(2_000);
+    await page.clock.fastForward(6_000);
     await turn(2);
     await key('Back').click();
     await turn(1);
@@ -1090,7 +1090,7 @@ async function readPictureMatrix(page: Page, runKey: string, width: number, look
     await expect(page.getByText(/The verdict is in\. Press Latest/)).toBeVisible();
     await page.getByRole('button', { name: 'Latest', exact: true }).click();
     await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
-    await expect(page.getByRole('button', { name: 'Play from turn 1' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Watch it again' })).toBeVisible();
   }
   const headline = 'Stored water protected the colony.';
   const verdict = page.getByRole('main', { name: 'Watch', exact: true }).getByText(headline, { exact: true });
@@ -1547,7 +1547,7 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
       for (const part of [order[1], order[3], order[4]]) expect(part.height).toBeGreaterThanOrEqual(44);
       await captureVerdict(page, 'verdict-win-dark');
       // The replay goes back to turn 1, and the end mark returns to the verdict.
-      await watch.getByRole('button', { name: 'Play from turn 1', exact: true }).click();
+      await watch.getByRole('button', { name: 'Watch it again', exact: true }).click();
       await expect(line).toHaveAttribute('aria-valuenow', '1');
       await line.locator('[data-run-mark="end"]').click();
       await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
@@ -1633,7 +1633,7 @@ test('the verdict keeps its run’s fiction note and reads each recorded field o
         return id;
       }, { timeout: 30_000 }).not.toBe('');
       expect((await context.request.post('/scenario/switch', { data: { id: 'mars-genesis' } })).ok()).toBe(true);
-      await page.goto(`/sim?replay=${encodeURIComponent(id)}&tab=sim`);
+      await page.goto(`/sim?replay=${encodeURIComponent(id)}&tab=sim&watchTurn=end`);
       await expect(page.getByRole('slider', { name: 'Run line' })).toHaveAttribute('aria-valuetext', 'Verdict', { timeout: 30_000 });
       await expect(verdict.getByRole('heading', { name: `${winner} wins.`, exact: true })).toBeVisible();
       await expect(verdict.getByText(note, { exact: true })).toBeVisible();

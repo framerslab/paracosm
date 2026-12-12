@@ -410,7 +410,9 @@ export const CLOSE = 'Close';
 /**
  * The card's six lines: the rules of a run. The fourth names the run's
  * turns and the scenario's word for a settlement; until the scenario has
- * loaded it reads "After the last turn" and "each side". The sixth says how
+ * loaded it reads "After the last turn" and "each side". The fifth says how
+ * Watch plays a pair's run, turn by turn at the playhead's pace
+ * (TURN_STEP_MS in hooks/useRunPlayhead.ts). The sixth says how
  * many leaders run at a time only where the server has said so: a figure it
  * has not sent is left out.
  */
@@ -423,7 +425,7 @@ export function howItWorksLines(o: { turns?: number; settlement?: string; batch?
     'On each turn an AI leader reads the event and its departments’ reports, picks a bold or a safe option and writes why. Its rule is to take the bold option when that option’s chance reaches the leader’s bar, a number set by its personality. It breaks the rule only for a fact the odds leave out, and names that fact.',
     'RISKY or SAFE says which option it took. WIN or LOSS says whether it paid off.',
     `${after} a verdict names the winner or a tie, says why, and scores each ${settlement} 0${NBSP}to${NBSP}10 for survival, prosperity, morale and innovation.`,
-    'With two leaders, picking a winner is optional and changes nothing in the run.',
+    `With two leaders, picking a winner is optional and changes nothing in the run. Watch plays the run one turn every 6${NBSP}seconds: each colony’s people move to their new places and its figures count to their new values. Pause holds a turn, the speed key plays from 0.5x to${NBSP}4x, and the verdict comes after the last turn.`,
     `With 3${NBSP}or more leaders, each runs the scenario on its own${atATime}. The report ranks them in quarters on morale, population and deaths, with no single winner.`,
   ];
 }

@@ -9,6 +9,8 @@ import {
   createSettingsKeyHref,
   createToolLogHref,
   createWatchTurnHref,
+  savedRunPlayHref,
+  watchPlayFromHref,
   watchTurnFromHref,
   getDashboardTabFromHref,
   getRunSectionFromHref,
@@ -91,6 +93,20 @@ test('Watch turn addresses survive tab changes and preserve the replay and other
   for (const invalid of ['0', '1.5', '-1', '01', '101', '1e1', 'NaN']) {
     assert.equal(watchTurnFromHref(href.replace('#', '&watchTurn=' + invalid + '#')), null, invalid);
   }
+});
+
+test('a saved run opened on Watch with no turn plays from turn 1; a named turn, another tab or a live run keep their address', () => {
+  const shared = 'http://localhost:3456/sim?replay=abc&tab=sim#top';
+  const played = savedRunPlayHref(shared);
+  assert.equal(played, 'http://localhost:3456/sim?replay=abc&tab=sim&watchTurn=1&watchPlay=1#top');
+  assert.equal(watchTurnFromHref(played!), 1);
+  assert.equal(watchPlayFromHref(played!), true);
+  assert.equal(savedRunPlayHref(played!), null);
+  assert.equal(savedRunPlayHref('http://localhost:3456/sim?replay=abc&tab=sim&watchTurn=4'), null);
+  assert.equal(savedRunPlayHref('http://localhost:3456/sim?replay=abc&tab=sim&watchTurn=end'), null);
+  assert.equal(savedRunPlayHref('http://localhost:3456/sim?replay=abc&tab=reports'), null);
+  assert.equal(savedRunPlayHref('http://localhost:3456/sim?replay=abc&tab=viz'), null);
+  assert.equal(savedRunPlayHref('http://localhost:3456/sim?tab=sim'), null);
 });
 
 test('the Settings recovery address preserves a held turn and its existing focus suffix', () => {

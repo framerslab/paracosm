@@ -162,7 +162,8 @@ async function openFromLibrary(browser: Browser, size: { width: number; height: 
   if (await reject.isVisible()) await reject.click();
   const example = page.locator('#tabpanel-library tbody tr[data-run-card]').filter({ hasText: 'Mars Genesis' }).first();
   await expect(example).toBeVisible({ timeout: 30_000 });
-  await example.click();
+  // A first visit opens the example beside the list from 600 px; on a phone the row's press opens it.
+  if (size.width < 600) await example.click();
   const watch = page.getByTestId('library-run-panel').getByRole('link', { name: 'Watch', exact: true });
   await expect(watch).toHaveAttribute('href', /[?&]replay=/);
   await watch.click();

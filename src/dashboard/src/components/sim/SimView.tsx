@@ -308,7 +308,10 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     a: figureValue(row.sides[0], row.metric),
     b: figureValue(row.sides[1], row.metric),
   })) : [];
-  const figures = <PairFigures rows={figureRows} names={names} authored={authoredNames} turn={figureTurn}
+  // A turn that comes by playback moves: its people, its figures and its crises (#581). A turn jumped to by its
+  // mark, a held turn and the verdict opened at once do not.
+  const motion = !paused;
+  const figures = <PairFigures rows={figureRows} names={names} authored={authoredNames} turn={figureTurn} count={motion}
     place={place} chosen={figureSelection?.run === shownRun ? figureSelection?.id : undefined}
     choose={id => setFigureSelection({ run: shownRun, id })}
     reportHref={createDashboardTabHref(window.location.href, 'reports')}
@@ -328,6 +331,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     grid={pending ? undefined : grid()}
     figures={pending ? undefined : figures}
     pending={pending}
+    reveal={playhead.mode !== 'hold'}
     onReport={onOpenReport}
     onAllTurns={() => {
       setStack(shownRun ?? '');
@@ -358,6 +362,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
         reportHref={reportHref}
         firstEvidence={!firstEvidence || firstEvidence.run !== shownRun || firstEvidence.turn === turn}
         stopped={stoppedPair}
+        motion={motion}
         openReport={openReportTurn ? event => {
           if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           event.preventDefault();

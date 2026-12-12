@@ -2125,6 +2125,37 @@ td.lp-m-trend { padding-left: 8px; }
 /* What stays of the old first screen sits under the new one. */
 .hero.hero-rest { min-height: 0; padding-top: 48px; }
 
+/* A frame played in (not stepped to) comes in as Watch's turns do, each move
+   with a strong ease-out and well inside the frame's 6 s: the crises slide
+   in, people born since the turn before grow in, the dead fade to their
+   outline, people who changed department slide into their row, and the gap
+   marks and trend lines draw in (assets/landing-replay.js counts the figures).
+   Transforms and opacity only, so nothing under the panel moves. */
+.lp-cell-a { --lp-cell-fill: var(--lp-side-a); }
+.lp-cell-b { --lp-cell-fill: var(--lp-side-b); }
+@media (prefers-reduced-motion: no-preference) {
+  .lp-stage[data-motion="play"] {
+    --lp-move: cubic-bezier(0.23, 1, 0.32, 1);
+    --lp-move-time: 520ms;
+  }
+  .lp-stage[data-motion="play"] .lp-side :is(.lp-tag, .lp-event, .lp-decision, .lp-outcome-row) {
+    animation: lp-slide-in var(--lp-move-time) var(--lp-move) both;
+  }
+  .lp-stage[data-motion="play"] .lp-side-b :is(.lp-tag, .lp-event, .lp-decision, .lp-outcome-row) { animation-delay: 70ms; }
+  .lp-stage[data-motion="play"] .lp-cell[data-change="born"] { animation: lp-cell-born 640ms var(--lp-move) 180ms both; }
+  .lp-stage[data-motion="play"] .lp-cell[data-change="died"] { animation: lp-cell-died 720ms ease-out 180ms both; }
+  .lp-stage[data-motion="play"] .lp-cell[data-change="moved"] { animation: lp-cell-moved 640ms var(--lp-move) 180ms both; }
+  .lp-stage[data-motion="play"] .lp-m-gap .lp-swatch { animation: lp-gap-slide var(--lp-move-time) var(--lp-move) both; }
+  .lp-stage[data-motion="play"] .lp-trend { animation: lp-trend-draw 760ms ease-out both; }
+  .lp-stage[data-motion="play"] > .lp-frame-verdict { animation: lp-slide-in 560ms var(--lp-move) both; }
+}
+@keyframes lp-slide-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes lp-cell-born { from { opacity: 0; transform: scale(0.2); } }
+@keyframes lp-cell-died { from { background: var(--lp-cell-fill); border-color: transparent; opacity: 1; } }
+@keyframes lp-cell-moved { from { opacity: 0; transform: translateX(-10px); } }
+@keyframes lp-gap-slide { from { opacity: 0; transform: translateX(-8px); } }
+@keyframes lp-trend-draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+
 @media (prefers-reduced-motion: reduce) {
   .lp-key, .lp-cell, .lp-play, .lp-prev, .lp-next, .lp-retry { transition: none; }
   .lp-key:active, .lp-play:active, .lp-prev:active, .lp-next:active, .lp-retry:active { transform: none; }

@@ -57,6 +57,9 @@
 
 .value {
   color: var(--text-1);
+  // A figure wraps between its number and its unit, never inside a word.
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 .loading {
@@ -220,6 +223,19 @@
   .chart svg g, .sparkline svg g {
     animation: chart-redraw var(--figure-redraw-duration) ease-out;
   }
+}
+
+// A turn that comes by playback: each leader's end label (the gap between
+// the two) slides from where it stood at the turn before, with a strong
+// ease-out, well inside the turn's hold.
+@media (prefers-reduced-motion: no-preference) {
+  .endLabel[data-slide] {
+    animation: figure-end-slide 720ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+}
+
+@keyframes figure-end-slide {
+  from { inset-block-start: var(--end-from); }
 }
 
 @keyframes chart-redraw {

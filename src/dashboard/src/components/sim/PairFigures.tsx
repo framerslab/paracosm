@@ -1,7 +1,7 @@
-import { useEffect, useId, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useId, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
 import { AiWritten } from '../shared/AiWritten';
 import { OneRowScroller } from '../shared/OneRowScroller';
-import { useMediaQuery } from '../viz/grid/useMediaQuery';
+import { REDUCED_MOTION_QUERY, useMediaQuery } from '../viz/grid/useMediaQuery';
 import { formatHeaderMetric, headerMetricValue } from '../layout/StatsBar.helpers';
 import { figureChange, figureLag, figureSent, figureValue, type FigurePoint, type FigureSide, type PairFigureRow } from './pair-figures';
 import styles from './PairFigures.module.scss';
@@ -12,6 +12,58 @@ const places = [0, 1] as const;
 type Place = typeof places[number];
 type PairNames = readonly [string, string];
 type AuthoredNames = readonly [boolean, boolean];
+
+/** How long a figure takes to count from its value at the turn before to this turn's: well inside a turn's hold. */
+const COUNT_MS = 900;
+
+/**
+ * A figure's value as the figure column prints it. The number and its unit
+ * stand apart at an ordinary space, so a narrow column wraps between them and
+ * never inside the unit's word ("23.3 months" never breaks as "month" and "s").
+ */
+function columnValue(side: FigureSide, metric: PairFigureRow['metric']): string {
+  return figureValue(side, metric).replace('\u00a0', ' ');
+}
+
+/**
+ * The reading the figure column shows while its turn comes in: with `count`,
+ * the value counts from the leader's reading at the turn before to this
+ * turn's, easing out; otherwise, and under reduced motion, this turn's value
+ * at once. `count` is read once, as the turn comes on screen.
+ */
+function useCountedReading(reading: FigureSide, metric: PairFigureRow['metric'], count: boolean): FigureSide {
+  const reduced = useMediaQuery(REDUCED_MOTION_QUERY);
+  const [counting] = useState(count && !reduced);
+  const target = reading.value;
+  // The change is in the figure's display units: back in the recorded units, the reading at the turn before.
+  const scale = headerMetricValue(1, metric) || 1;
+  const from = target === undefined || reading.change === undefined ? undefined : target - reading.change / scale;
+  const moves = counting && from !== undefined && target !== undefined && from !== target;
+  const [shown, setShown] = useState(moves ? from : target);
+  useEffect(() => {
+    if (!moves || from === undefined || target === undefined) {
+      setShown(target);
+      return;
+    }
+    let frame = 0;
+    const start = performance.now();
+    const step = (now: number) => {
+      const progress = Math.min(1, (now - start) / COUNT_MS);
+      const eased = 1 - (1 - progress) ** 3;
+      setShown(progress === 1 ? target : from + (target - from) * eased);
+      if (progress < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [moves, from, target]);
+  return shown === target ? reading : { ...reading, value: shown };
+}
+
+/** One leader's figure in the figure column, counted in as its turn comes by playback. */
+function FigureNumber({ reading, metric, count }: { reading: FigureSide; metric: PairFigureRow['metric']; count: boolean }) {
+  const shown = useCountedReading(reading, metric, count);
+  return <span data-type-role="figure">{columnValue(shown, metric)}</span>;
+}
 
 function higherMark() {
   return <> <span className={styles.higher} aria-hidden="true">▴</span><span className="sr-only">higher</span></>;
@@ -39,11 +91,33 @@ function segments(history: FigurePoint[]) {
   return runs;
 }
 
-function Chart({ row, names, authored, shown }: {
+/** Where each leader's end label stands down the chart, in percent, for these histories. */
+function endOffsets(histories: readonly FigurePoint[][]): readonly [number, number] {
+  const values = histories.flatMap(history => history.filter(defined).map(point => point.value));
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const y = (value: number) => min === max ? 50 : 8 + 84 * (max - value) / (max - min);
+  const endpoint = (place: Place) => {
+    const point = histories[place].findLast(defined);
+    return point ? y(point.value) : 50;
+  };
+  const ends = places.toSorted((a, b) => endpoint(a) - endpoint(b));
+  const endOffset = (place: Place) => {
+    const upper = ends[0] === place;
+    return upper
+      ? Math.max(16, Math.min(endpoint(place), endpoint(ends[1]) - 36, 48))
+      : Math.min(84, Math.max(endpoint(place), endpoint(ends[0]) + 36, 52));
+  };
+  return [endOffset(0), endOffset(1)];
+}
+
+function Chart({ row, names, authored, shown, slide = false }: {
   row: PairFigureRow;
   names: PairNames;
   authored: AuthoredNames;
   shown?: Place;
+  /** The turn comes by playback: each end label slides from where it stood at the turn before. */
+  slide?: boolean;
 }) {
   const histories = row.sides.map(side => side.history);
   const values = histories.flatMap(history => history.filter(defined).map(point => point.value));
@@ -59,17 +133,10 @@ function Chart({ row, names, authored, shown }: {
   };
   const missingTurns = histories[0].some((point, i, list) => i > 0 && point.turn > list[i - 1].turn + 1);
 
-  const endpoint = (place: Place) => {
-    const point = histories[place].findLast(defined);
-    return point ? y(point.value) : 50;
-  };
-  const ends = places.toSorted((a, b) => endpoint(a) - endpoint(b));
-  const endOffset = (place: Place) => {
-    const upper = ends[0] === place;
-    return upper
-      ? Math.max(16, Math.min(endpoint(place), endpoint(ends[1]) - 36, 48))
-      : Math.min(84, Math.max(endpoint(place), endpoint(ends[0]) + 36, 52));
-  };
+  const offsets = endOffsets(histories);
+  const earlier = histories.map(history => history.slice(0, -1));
+  const before = slide && earlier.every(history => history.some(defined)) ? endOffsets(earlier) : null;
+  const endOffset = (place: Place) => offsets[place];
 
   return (
     <div className={shown === undefined ? styles.chart : styles.sparkline} role="img"
@@ -92,7 +159,8 @@ function Chart({ row, names, authored, shown }: {
         })}
       </svg>
       {shown === undefined && <div className={styles.endLabels} aria-hidden="true">
-        {places.map(place => <div className={styles.endLabel} key={place} style={{ insetBlockStart: `${endOffset(place)}%` }}>
+        {places.map(place => <div className={styles.endLabel} key={place} data-slide={before && before[place] !== endOffset(place) ? '' : undefined}
+          style={{ insetBlockStart: `${endOffset(place)}%`, ...(before && { '--end-from': `${before[place]}%` }) } as CSSProperties}>
           <span className={styles.pattern} data-pattern={place === 0 ? 'solid' : 'dashed'} />
           <span data-type-role="label">{place + 1}</span>
           <span data-type-role="leader-name"><AiWritten authored={authored[place]}>{names[place]}</AiWritten></span>
@@ -110,7 +178,7 @@ function defaultFigure(rows: PairFigureRow[]): PairFigureRow | undefined {
   return rows.reduce<PairFigureRow | undefined>((selected, row) => !selected || gap(row) > gap(selected) ? row : selected, undefined);
 }
 
-export function PairFigures({ rows, names, authored, turn, place, chosen, choose, reportHref, onReport }: {
+export function PairFigures({ rows, names, authored, turn, place, chosen, choose, reportHref, onReport, count = false }: {
   rows: PairFigureRow[];
   names: PairNames;
   authored: AuthoredNames;
@@ -120,9 +188,13 @@ export function PairFigures({ rows, names, authored, turn, place, chosen, choose
   choose: (id: string) => void;
   reportHref: string;
   onReport: () => void;
+  /** The turn comes by playback: each figure counts from its value at the turn before (read once, on screen). */
+  count?: boolean;
 }) {
   const id = useId();
   const phone = useMediaQuery('(width < 600px)');
+  // Read once, as the turn comes on screen.
+  const [counting] = useState(count);
   const shown = place === 1 ? 1 : 0;
   const displayed = rows.slice(0, maximumRows);
   const selected = displayed.find(row => row.metric.id === chosen) ?? defaultFigure(displayed);
@@ -183,7 +255,7 @@ export function PairFigures({ rows, names, authored, turn, place, chosen, choose
                 <li className={styles.reading} key={metric.id} data-figure={metric.id}>
                   <span className={styles.label} data-type-role="quiet">{label}</span>{' '}
                   {reading.loading ? <span className={styles.loading} aria-label="Loading figure" /> :
-                    <span className={styles.value}><span data-type-role="figure">{figureValue(reading, metric)}</span>
+                    <span className={styles.value}><FigureNumber reading={reading} metric={metric} count={counting} />
                       {higher === side && higherMark()}
                     </span>}
                   {change && <span className={styles.change} data-type-role="quiet">{change}</span>}
@@ -219,7 +291,7 @@ export function PairFigures({ rows, names, authored, turn, place, chosen, choose
           })}
         </OneRowScroller>
         <div role="tabpanel" id={`${id}-panel`} aria-labelledby={selectedTabId}>
-          <Chart row={selected} names={names} authored={authored} />
+          <Chart row={selected} names={names} authored={authored} slide={counting} />
         </div>
       </>}
     </section>

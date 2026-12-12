@@ -37,7 +37,8 @@ export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, verdict 
   const showLatest = !endSeen && !stopped;
   const canLatest = showLatest && (endReady || newest !== null && selected !== newest);
   const playing = mode !== 'hold' && !atEnd && (!stopped || mode === 'replay');
-  const playLabel = atEnd ? 'Play from turn 1' : playing ? 'Pause' : 'Play';
+  // At the verdict the key plays the run again from turn 1.
+  const playLabel = atEnd ? 'Watch it again' : playing ? 'Pause' : 'Play';
   const valueText = atEnd ? 'Verdict' : onScreen === 0 ? 'Waiting for turn 1'
     : `Turn ${onScreen} of ${total} on screen${stopped && onScreen === newest ? '. The run stopped here.' : ''}`;
   const buttonLabel = newest !== null && selected !== newest && !endReady ? `Turn ${newest} is in` : 'Latest';
@@ -254,7 +255,8 @@ export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, verdict 
         <span className={styles.compactTurn} data-many={markCount > 8 || undefined} aria-hidden="true">
           {atEnd ? 'Verdict' : onScreen > 0 ? `Turn ${onScreen} of ${total}` : 'Waiting for turn 1'}
         </span>
-        <span className="sr-only" aria-live="polite">{newest !== null ? `Turn ${newest} of ${total}` : ''}</span>
+        {/* A screen reader hears each turn once, as it comes on screen, with its crisis; then the verdict. */}
+        <span className="sr-only" aria-live="polite">{atEnd ? 'Verdict' : onScreen > 0 ? `${turnTitle(onScreen).label}. Turn ${onScreen} of ${total}.` : ''}</span>
         <div className={styles.keys} data-watch-play-keys>
           {!atEnd && <button type="button" className={`${styles.key} ${styles.back}`} aria-label="Back" title="Back" disabled={!hasBack} onClick={() => step(-1, true)}>
             <span aria-hidden="true">‹</span><span className={styles.word}>Back</span>

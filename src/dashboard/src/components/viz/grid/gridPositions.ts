@@ -198,3 +198,68 @@ export function computeGridPositions(
   if (mode === 'age') return positionAge(cells, width, height);
   return positionDepartments(cells, width, height);
 }
+
+/**
+ * How long people take to move from their places at the turn before to their
+ * places at this turn, in milliseconds: long enough to follow one person
+ * across the field, and well inside a turn's hold (TURN_STEP_MS).
+ */
+export const MOVE_MS = 1_800;
+
+/** A strong ease-out: people leave their old places at once and settle gently into their new ones. */
+export function easeOut(progress: number): number {
+  const t = Math.max(0, Math.min(1, progress));
+  return 1 - (1 - t) ** 3;
+}
+
+/** One move of a colony's people between two turns. */
+export interface PeopleMotion {
+  /** When the move began, on the page's clock (performance.now). */
+  start: number;
+  /** Each person's place at the turn before, at the field's size now. */
+  from: Map<string, GridPosition>;
+  /** People alive now who were not alive at the turn before: they fade in at their place. */
+  arriving: Set<string>;
+  /** People alive at the turn before who are dead or gone now, drawn alive at their old place while they fade out. */
+  leaving: CellSnapshot[];
+}
+
+/** The move from the turn before's roster and places to this turn's, beginning at `start`. */
+export function peopleMotion(
+  previous: readonly CellSnapshot[],
+  current: readonly CellSnapshot[],
+  from: Map<string, GridPosition>,
+  start: number,
+): PeopleMotion {
+  const before = new Map(previous.map(c => [c.agentId, c] as const));
+  const now = new Map(current.map(c => [c.agentId, c] as const));
+  const arriving = new Set(current.filter(c => c.alive && before.get(c.agentId)?.alive !== true).map(c => c.agentId));
+  const leaving = previous.filter(c => c.alive && now.get(c.agentId)?.alive !== true).map(c => ({ ...c, alive: true }));
+  return { start, from, arriving, leaving };
+}
+
+/**
+ * Where each person is drawn `eased` of the way (0 to 1) from their place at
+ * the turn before to their place now. A person with no place before stands at
+ * their place now; a person leaving stays at their old place.
+ */
+export function placesBetween(motion: PeopleMotion, to: Map<string, GridPosition>, eased: number): Map<string, GridPosition> {
+  const drawn = new Map<string, GridPosition>();
+  for (const [id, end] of to) {
+    const begin = motion.from.get(id);
+    drawn.set(id, begin ? { x: begin.x + (end.x - begin.x) * eased, y: begin.y + (end.y - begin.y) * eased } : end);
+  }
+  for (const cell of motion.leaving) {
+    const begin = motion.from.get(cell.agentId);
+    if (begin) drawn.set(cell.agentId, begin);
+  }
+  return drawn;
+}
+
+/** How strongly each arriving and leaving person is drawn `eased` of the way through the move: 0 unseen, 1 whole. */
+export function fadesBetween(motion: PeopleMotion, eased: number): Map<string, number> {
+  const fades = new Map<string, number>();
+  for (const id of motion.arriving) fades.set(id, eased);
+  for (const cell of motion.leaving) fades.set(cell.agentId, 1 - eased);
+  return fades;
+}
