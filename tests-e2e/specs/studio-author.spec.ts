@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, test, type FileChooser, type Page } from '@playwright/test';
+import { expect, test, type FileChooser, type Locator, type Page } from '@playwright/test';
 import { lookOf, openTab, SERVERS } from '../support/frame.js';
 import { FIGURES, measureText } from '../support/readability.js';
 import { openRun, runPanel } from '../support/library.js';
@@ -150,6 +150,23 @@ test('a file drop works with a legacy drag type list', async ({ page }) => {
 });
 
 const waitingNote = (page: Page) => area(page).getByText('A run opens once the run on screen ends.', { exact: true });
+
+/** The preview's figures line as drawn: one row a line, each the figures and shown dots on it, in order. */
+async function figureRows(line: Locator): Promise<string[]> {
+  return line.evaluate(element => {
+    const rows: { y: number; parts: string[] }[] = [];
+    for (const part of Array.from(element.querySelectorAll<HTMLElement>('button, [aria-hidden="true"]'))) {
+      if (getComputedStyle(part).visibility === 'hidden') continue;
+      const box = part.getBoundingClientRect();
+      const y = box.top + box.height / 2;
+      const kind = part.tagName === 'BUTTON' ? 'figure' : 'dot';
+      const row = rows.find(entry => Math.abs(entry.y - y) < 8);
+      if (row) row.parts.push(kind);
+      else rows.push({ y, parts: [kind] });
+    }
+    return rows.sort((a, b) => a.y - b.y).map(row => row.parts.join(' '));
+  });
+}
 
 async function routeMarsRuns(page: Page, currentRun: () => { key: string; finished: boolean }) {
   const { events } = JSON.parse(savedRun.toString());
@@ -1033,6 +1050,32 @@ for (const width of [390, 1440]) {
         const fromCaret = await jsonField(page).evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.value.indexOf('}', el.selectionStart) + 1));
         expect(fromCaret.trimStart().startsWith('{')).toBe(true);
         expect(fromCaret).toContain(`"name": ${JSON.stringify(secondName)}`);
+      });
+
+      test('the preview\'s figures line starts and ends every line with a figure, and a dot shows only between two on one line', async ({ page }) => {
+        await page.goto(studio);
+        await startRow(page, 'Mars Genesis').click();
+        const shown = page.getByRole('region', { name: 'On Run this shows as', exact: true });
+        if (width < 600) await viewTab(page, 'Preview').click();
+        const line = shown.getByTestId('preview-figures');
+        await expect(line).toHaveText('100 people · 5 departments · 6 turns · up to 2 events a turn');
+        // Each line: a figure, then any number of (dot, figure); never a dot first or last, never two figures with no dot.
+        const drawnRight = (rows: string[]) => rows.every(row => /^figure( dot figure)*$/.test(row))
+          && rows.join(' ').split(' ').filter(part => part === 'figure').length === 4;
+        await expect.poll(async () => drawnRight(await figureRows(line))).toBe(true);
+        // Narrower and narrower, so the line wraps after each figure in turn.
+        let most = 0;
+        for (const px of [320, 280, 240, 200, 160]) {
+          await line.evaluate((element, max) => { element.style.maxWidth = `${max}px`; }, px);
+          await expect.poll(async () => {
+            const rows = await figureRows(line);
+            most = Math.max(most, rows.length);
+            return drawnRight(rows) ? 'right' : rows.join(' | ');
+          }).toBe('right');
+        }
+        expect(most).toBeGreaterThanOrEqual(3);
+        // The words a reader takes from the line keep every dot.
+        await expect(line).toHaveText('100 people · 5 departments · 6 turns · up to 2 events a turn');
       });
 
       test('the preview of Blank and of a scenario that names no key people', async ({ page }) => {

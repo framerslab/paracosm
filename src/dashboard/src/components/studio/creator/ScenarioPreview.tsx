@@ -144,6 +144,28 @@ export function ScenarioPreview({ value, stale, place, onField, onJson }: Scenar
     setClamped(!!el && !whole && el.scrollHeight > el.clientHeight + 1);
   }, [facts.brief?.words, whole, shut, place]);
 
+  // The figures line: marks the last figure on each line as drawn, again whenever the line or a figure changes size.
+  const figuresLine = React.useRef<HTMLParagraphElement>(null);
+  React.useLayoutEffect(() => {
+    const line = figuresLine.current;
+    if (!line) return undefined;
+    const items = Array.from(line.querySelectorAll<HTMLElement>('[data-figure-item]'));
+    const mark = () => {
+      items.forEach((item, index) => {
+        const next = items[index + 1];
+        const ends = !next || next.offsetTop >= item.offsetTop + item.offsetHeight / 2;
+        if (ends) item.setAttribute('data-line-end', '');
+        else item.removeAttribute('data-line-end');
+      });
+    };
+    mark();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const watch = new ResizeObserver(mark);
+    watch.observe(line);
+    items.forEach(item => watch.observe(item));
+    return () => watch.disconnect();
+  }, [facts.figures, shut, place]);
+
   // The demo's line: on the host's key, Run's own sentence for what the free demo plays of this scenario.
   let demo: string | null = null;
   if (serverFacts && facts.figures) {
@@ -166,14 +188,17 @@ export function ScenarioPreview({ value, stale, place, onField, onJson }: Scenar
       <span translate="no">{facts.title ?? UNTITLED}</span>
     </button>
   );
+  // Each dot rides with the figure before it, so no line starts with one; the
+  // dot of the last figure on a line is hidden (its room kept, so the line
+  // breaks where it did), so no line ends with one.
   const figures = (
-    <p className={styles.figures} data-testid="preview-figures">
+    <p className={styles.figures} data-testid="preview-figures" ref={figuresLine}>
       {facts.figures
-        ? facts.figures.map((part, index) => (
-          <React.Fragment key={index}>
-            {index > 0 && <span aria-hidden="true" className={styles.dot}> · </span>}
+        ? facts.figures.map((part, index, all) => (
+          <span key={index} className={styles.figureItem} data-figure-item="">
             <button type="button" className={styles.figure} onClick={() => onField(part.path)}>{part.words}</button>
-          </React.Fragment>
+            {index < all.length - 1 && <span aria-hidden="true" className={styles.dot}> · </span>}
+          </span>
         ))
         : <span>{EMPTY_FIGURES}</span>}
     </p>
