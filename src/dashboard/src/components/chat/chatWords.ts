@@ -114,6 +114,62 @@ export function rowName(person: ChatPerson): string {
   ].filter(Boolean).join(', ');
 }
 
+// ---- The large run: the colony picker, and the list of a colony of 200 people or more.
+
+/** What a colony's row and tab say while the colony lists nobody. */
+export const NOBODY_YET = 'Nobody until turn 1 ends';
+/** The row of Ask the same…'s menu that opens the picker, from 3 colonies. */
+export const UNDER_ANOTHER = 'Under another leader';
+/** The name of the switch between the living and the dead of a colony of 200 people or more. */
+export const LIVING_OR_DIED = 'Living or died';
+
+/** "a" or "an" before a scenario's own noun. */
+function article(noun: string): string {
+  return /^[aeiou]/i.test(noun) ? 'an' : 'a';
+}
+
+/** The picker's search field: "Find a colony…". */
+export function findColony(settlement: string): string {
+  return `Find ${article(settlement)} ${settlement}…`;
+}
+
+/** What the picker says when its search matches no colony: "No colony matches". */
+export function noColony(settlement: string): string {
+  return `No ${settlement} matches`;
+}
+
+/** The picker's key in the people column: "Aria Chen's colony, 1 of 24". */
+export function colonyOf(leader: string, settlement: string, place: number, total: number): string {
+  return `${colonyName(leader, settlement)}, ${place} of ${total}`;
+}
+
+/** The picker's key in a conversation's head on a phone: "Under Aria Chen, 1 of 24". */
+export function underOf(leader: string, place: number, total: number): string {
+  return `Under ${leader}, ${place} of ${total}`;
+}
+
+/** A row of the picker for a screen reader: "Dietrich Voss, 2 of 24, The Engineer, 55 people". */
+export function colonyRowName(leader: string, place: number, total: number, archetype: string, people: number): string {
+  return [leader, `${place} of ${total}`, archetype, people === 0 ? NOBODY_YET.toLowerCase() : peopleCount(people)]
+    .filter(Boolean)
+    .join(', ');
+}
+
+/** One key of the switch over a large colony's list: "Living 1,640". */
+export function livingCount(count: number): string {
+  return `Living ${count.toLocaleString('en-US')}`;
+}
+
+/** The other key of that switch: "Died 360". */
+export function diedCount(count: number): string {
+  return `Died ${count.toLocaleString('en-US')}`;
+}
+
+/** A folded department's key for a screen reader: "Engineering, 412 people". */
+export function departmentCount(name: string, count: number): string {
+  return `${name}, ${peopleCount(count)}`;
+}
+
 /** A starting row's second line: "Engineer since turn 1", "Born at turn 2". */
 export function starterLine(person: ChatPerson): string {
   if (!person.joinedKnown) return person.role;
@@ -330,6 +386,113 @@ export function sendName(reason: string): string {
 /** The name of the group of questions built from a person's own turns: "Questions from Erik's turns". */
 export function questionsName(person: ChatPerson): string {
   return `Questions from ${firstName(person.name)}'s turns`;
+}
+
+/** The link in a limit's sentence that opens Settings on the key field. */
+export const ADD_A_KEY = 'Add a key in Settings';
+/** What the conversation says when the host's key takes no chat. */
+export const HOST_CLOSED = "Chat on the host's key is closed right now. Add your own key in Settings to talk.";
+
+/** Why Send is inactive while the hour's free messages are spent: "off until 4:05 PM PST". */
+export function offUntil(resetAt: number): string {
+  return `off until ${timeInZone(resetAt)}`;
+}
+
+/** What stands above the list when the address names a person the run does not hold. */
+export const NOT_IN_RUN = 'That person is not in this run.';
+/** What stands above the example run's people when the address names a run that was another browser's own. */
+export const OTHER_BROWSER = 'That run was live in another browser and was not saved. This is the example run.';
+/** The key that leaves the example run, opened by its address, for the people of the run on screen. */
+export const RUN_ON_SCREEN = 'Talk with the people of the run on screen';
+
+/** The page's title while a person is chosen: "Erik Lindqvist, Chat, Paracosm". */
+export function pageTitle(person: ChatPerson): string {
+  return `${person.name}, Chat, Paracosm`;
+}
+
+/** The three keys at the right of a conversation's head, and the key that holds them where the head is narrow. */
+export const COPY = 'Copy';
+export const COPIED = 'Copied';
+export const DOWNLOAD = 'Download';
+export const CLEAR = 'Clear';
+export const MORE = 'More';
+/** The key that closes the sheet More opens. */
+export const CLOSE = 'Close';
+/** The two keys of Clear's question. */
+export const CLEAR_IT = 'Clear it';
+export const KEEP_IT = 'Keep it';
+/** Said once, to a screen reader too, after a conversation is cleared. */
+export const CLEARED = 'Cleared.';
+/** Why each of the three keys is inactive while nothing has been asked. */
+export const NOTHING_TO = { copy: 'Nothing to copy', download: 'Nothing to download', clear: 'Nothing to clear' } as const;
+/** What stands under the head when the clipboard refused the conversation. */
+export const COPY_REFUSED = 'Could not copy. Select the text, or download it.';
+/** What stands under the head, once, when this browser's storage is full or off. */
+export const STORAGE_OFF = 'This browser is not keeping conversations, so a reload starts them empty. Download one to keep it.';
+/** Why Send is inactive in a conversation that has reached the most the route takes. */
+export const CONVERSATION_FULL_REASON = 'this conversation is full';
+
+/** Clear's question: "Clear this conversation with Erik?" */
+export function clearQuestion(person: ChatPerson): string {
+  return `Clear this conversation with ${firstName(person.name)}?`;
+}
+
+/** What a conversation says when it holds as much as the route takes: "This conversation is full. Clear it to go on with Erik." */
+export function conversationFull(person: ChatPerson): string {
+  return `This conversation is full. Clear it to go on with ${firstName(person.name)}.`;
+}
+
+/** The name of the sheet More opens. */
+export function moreName(person: ChatPerson): string {
+  return `The conversation with ${person.name}`;
+}
+
+/** The key under an answer that puts its question again. */
+export const ASK_THE_SAME = 'Ask the same…';
+/** The menu's row that asks someone else of the colony. */
+export const OF_SOMEONE_ELSE = 'Of someone else';
+/** What stands over the list while someone else is being chosen for a question. */
+export const CHOOSE_WHO_ELSE = 'Choose who else to ask';
+/** The key that leaves two answers side by side for the one that was there first. */
+export const BACK_TO_ONE = 'Back to one answer';
+/** The words before the two leaders of the head's switch on a phone, and the switch's name. */
+export const LIVED_UNDER = 'Lived under';
+/** The name of the switch between two people's answers to one question. */
+export const TWO_ANSWERS = 'Two answers';
+
+/** A leader's row of the menu, and the name over that half of two answers: "Under Dietrich Voss". */
+export function underLeader(leader: string): string {
+  return `Under ${leader}`;
+}
+
+/** One half of two answers, and one tab of the head's switch, for a screen reader: "Erik under Aria Chen". */
+export function halfName(person: ChatPerson, leader: string): string {
+  return `${firstName(person.name)} under ${leader}`;
+}
+
+/** The key on a phone that leaves the choice of someone else for the conversation: "Back to Erik". */
+export function backTo(person: ChatPerson): string {
+  return `Back to ${firstName(person.name)}`;
+}
+
+/** What one half says when the same person could not answer as they lived under the other leader. */
+export function couldNotAnswerUnder(person: ChatPerson, leader: string): string {
+  return `${firstName(person.name)} could not answer under ${leader}.`;
+}
+
+/** Said beside Ask the same… when the person asked is still answering another question in that conversation. */
+export function stillAnswering(person: ChatPerson): string {
+  return `${firstName(person.name)} is answering another question there. Ask again when that answer is here.`;
+}
+
+/** Said beside Ask the same… when the conversation the question would go to holds as much as the route takes. */
+export function otherFull(person: ChatPerson): string {
+  return `That conversation with ${firstName(person.name)} is full. Clear it to ask there.`;
+}
+
+/** What asking again uses, said beside the key from 5 free messages left: "Uses 1 of your 5 free messages left". */
+export function usesOne(remaining: number): string {
+  return remaining === 1 ? 'Uses your last free message this hour' : `Uses 1 of your ${remaining} free messages left`;
 }
 
 /** Why Send is inactive while the field is empty. */

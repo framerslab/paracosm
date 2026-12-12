@@ -190,13 +190,14 @@ test('its canonical link names https://paracosm.agentos.sh/digital-twin, once', 
   assert.doesNotMatch(head(), /noindex/i);
 });
 
-test('its Open Graph tags carry the title, the description, the address and the site\'s share card', () => {
+test('its Open Graph tags carry the title, the description, the address and the clip\'s poster', () => {
   const meta = (property: string) => [...head().matchAll(new RegExp(`<meta property="${property}" content="([^"]*)">`, 'g'))].map((m) => wordsOf(m[1]));
   assert.deepEqual(meta('og:title'), [TITLE]);
   assert.deepEqual(meta('og:description'), [DESCRIPTION]);
   assert.deepEqual(meta('og:url'), [ADDRESS]);
-  assert.deepEqual(meta('og:image'), [`${ORIGIN}/brand/social/paracosm-social-1200x630.png`]);
-  // The share card is the one the About page carries.
+  // The page's picture is its clip's poster: the worked example's result in the Digital twin tab.
+  assert.deepEqual(meta('og:image'), [`${ORIGIN}/demo/digital-twin-first-week-poster.jpg`]);
+  // The other pages keep the site's share card.
   assert.ok(page('/about').includes(`<meta property="og:image" content="${ORIGIN}/brand/social/paracosm-social-1200x630.png">`));
   assert.match(head(), /<meta name="twitter:card" content="summary_large_image">/);
   assert.ok(head().includes(`<meta name="twitter:title" content="${TITLE}">`));

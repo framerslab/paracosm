@@ -286,13 +286,173 @@ button.link {
   font-variant-numeric: tabular-nums;
 }
 
-.colonyPick {
-  display: grid;
-  gap: 4px;
-  margin-block-start: 16px;
+.colonyPick { margin-block-start: 16px; }
+
+// The colony picker, from 3 colonies: a key that shows the chosen colony,
+// and the popover it opens, a search over the list of colonies.
+.picker {
+  position: relative;
+  min-inline-size: 0;
 }
 
-.select,
+.pickerKey {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding: 6px 12px;
+  border: var(--frame-rule-width) solid var(--chat-edge);
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--font-read-body);
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: start;
+  cursor: pointer;
+
+  svg {
+    flex-shrink: 0;
+    color: var(--chat-quiet);
+  }
+
+  &[aria-expanded='true'] svg { transform: rotate(180deg); }
+  &:hover { background: var(--bg-card); }
+  &:focus-visible { @include focus-ring; }
+}
+
+// The colony's name, then its place among the colonies; the place takes a
+// line of its own where the two do not fit in one.
+.pickerWords {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.pickerOf {
+  font-size: var(--font-read);
+  font-weight: 400;
+  color: var(--chat-quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.pickerPopover {
+  display: grid;
+  gap: 8px;
+  box-sizing: border-box;
+  padding: 8px;
+  border: var(--frame-rule-width) solid var(--chat-edge);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+}
+
+// Over what follows the key, at the key's width.
+.pickerOver {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: calc(100% + 4px);
+  z-index: 3;
+}
+
+// In the page's flow, a row of its own under an answer's keys.
+.pickerFlow {
+  flex-basis: 100%;
+  margin-block-start: 4px;
+}
+
+.pickerHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  .find {
+    flex: 1;
+    min-inline-size: 0;
+    margin-block-start: 0;
+  }
+}
+
+.pickerNone {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  padding: 4px;
+}
+
+// Six rows in view, fewer in a short window; the list scrolls up and down inside itself.
+.pickerList {
+  max-block-size: min(336px, 50vh);
+  overflow: hidden auto;
+  scrollbar-width: thin;
+}
+
+.pickerRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  block-size: 56px;
+  padding: 4px 8px 4px 12px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+
+  &:hover { background: var(--bg-panel); }
+  &[aria-disabled='true'] { cursor: default; }
+}
+
+// The row the arrow keys are on, while the search field holds focus.
+.pickerRowActive {
+  outline: var(--focus-ring-width) solid var(--amber);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.pickerPlace {
+  flex-shrink: 0;
+  min-inline-size: 2.2em;
+  font-size: var(--font-read);
+  line-height: 1.4;
+  color: var(--chat-quiet);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.oneLine {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// A colony's archetype and its count of people on one line: the archetype
+// gives way first, and the count stands whole. Only where the line is too
+// narrow for the count alone (a narrow screen with wide letter spacing) is
+// the count cut, inside the row and with an ellipsis; the row's name says it whole.
+.pickerFacts {
+  display: flex;
+  min-inline-size: 0;
+}
+
+.pickerCount {
+  flex-shrink: 0;
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// The dot between the archetype and the count goes with the count, so an archetype cut to nothing leaves no dot behind it.
+.oneLine + .pickerCount::before {
+  content: '·';
+  padding-inline: 0.4em;
+}
+
 .find,
 .field {
   box-sizing: border-box;
@@ -306,12 +466,6 @@ button.link {
 
   &::placeholder { color: var(--chat-quiet); opacity: 1; }
   &:focus-visible { @include focus-ring; }
-}
-
-.select {
-  inline-size: 100%;
-  min-block-size: 44px;
-  padding: 0 8px;
 }
 
 .find {
@@ -462,6 +616,88 @@ button.link {
   margin-block-start: 16px;
 
   .outlinedRow { inline-size: 100%; }
+}
+
+// ---- A colony of 200 people or more.
+
+// Living and Died: two keys in one row over the list, each with its count.
+.lifeSwitch {
+  display: flex;
+  gap: 0 20px;
+  margin-block-start: 12px;
+  border-block-end: var(--frame-rule-width) solid var(--chat-edge);
+
+  .besideTab {
+    margin-block-end: calc(-1 * var(--frame-rule-width));
+    font-variant-numeric: tabular-nums;
+  }
+
+  .besideTab:disabled { cursor: default; }
+}
+
+.foldList { margin-block-start: 8px; }
+
+.fold { border-block-end: var(--frame-rule-width) solid var(--chat-edge); }
+
+// A department folded to one row: its name and its count, over its people.
+.foldKey {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 48px;
+  padding: 0 8px 0 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-1);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+
+  svg {
+    flex-shrink: 0;
+    color: var(--chat-quiet);
+  }
+
+  .name { flex: 1; min-inline-size: 0; }
+
+  &[aria-expanded='true'] svg { transform: rotate(90deg); }
+  &:hover { background: var(--bg-card); }
+  &:focus-visible { @include focus-ring; }
+}
+
+// The open department's people: six rows in view, scrolling inside themselves.
+.foldRows {
+  max-block-size: 336px;
+  margin-block-end: 8px;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+
+  .list {
+    margin-block-start: 0;
+
+    // The panel cuts what stands outside its edge, so each ring is drawn inward: a row's, or the list's own
+    // while no row of it is active or chosen (a department just opened, or the chosen row not drawn).
+    &:focus-visible .rowActive,
+    &:focus-visible:not(:has(.rowActive)) .rowChosen,
+    &:focus-visible:not(:has(.rowActive)):not(:has(.rowChosen)) { outline-offset: calc(-1 * var(--focus-ring-width)); }
+  }
+}
+
+// A row of a window of rows: one height, each line cut to the row's width.
+.rowFixed {
+  min-block-size: 0;
+  padding-block: 4px;
+  overflow: hidden;
+
+  .name,
+  .quiet {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
 // ------------------------------------------------------ the first screen
@@ -624,6 +860,9 @@ button.link {
 // ----------------------------------------------------- the conversation
 
 .conversation {
+  // The head's keys fold into More by the conversation's own width, whatever stands beside it.
+  container: conversation / inline-size;
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -643,6 +882,82 @@ button.link {
   align-items: center;
   gap: 16px;
   min-inline-size: 0;
+}
+
+// Copy, Download and Clear at the right of the name, from 560 px of conversation.
+.headKeys {
+  display: flex;
+  flex-shrink: 0;
+  gap: 0 20px;
+}
+
+// Below that one key holds the three.
+.moreKey { display: none; flex-shrink: 0; }
+
+// Clear's question, in the keys' place.
+.clearAsk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 20px;
+  color: var(--text-1);
+  font-size: var(--font-read);
+  line-height: 1.4;
+}
+
+.clearKeys {
+  display: flex;
+  flex-shrink: 0;
+  gap: 0 20px;
+}
+
+@container conversation (max-width: 559.98px) {
+  .headRow { flex-wrap: wrap; }
+  .headKeys { display: none; }
+  .moreKey { display: inline-flex; }
+  // The question takes a row of its own under the name.
+  .clearAsk { flex-basis: 100%; }
+}
+
+// The sheet More opens: it fills the conversation's width from its bottom
+// edge and scrolls up and down only.
+.sheetBack {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  background: color-mix(in srgb, var(--bg-deep) 72%, transparent);
+}
+
+.sheet {
+  box-sizing: border-box;
+  display: grid;
+  inline-size: 100%;
+  max-block-size: 80%;
+  overflow: hidden auto;
+  padding: 4px 16px 12px;
+  border-block-start: var(--frame-rule-width) solid var(--chat-edge);
+  background: var(--bg-card);
+  scrollbar-width: thin;
+}
+
+.sheetRow {
+  min-block-size: 48px;
+  padding: 0;
+  border: 0;
+  border-block-end: var(--frame-rule-width) solid var(--chat-edge);
+  background: none;
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--font-read);
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+
+  &:last-child { border-block-end: 0; }
+  &:focus-visible { @include focus-ring; }
+  &:disabled { color: var(--chat-quiet); cursor: default; }
 }
 
 .peopleKey {
@@ -884,8 +1199,9 @@ button.link {
   cursor: pointer;
 
   &:first-child { border-block-start: var(--frame-rule-width) solid var(--chat-edge); }
-  &:hover { background: var(--bg-card); }
+  &:hover:not(:disabled) { background: var(--bg-card); }
   &:focus-visible { @include focus-ring; }
+  &:disabled { cursor: default; }
 
   .quiet { margin: 0; }
 
@@ -985,6 +1301,154 @@ button.link {
 }
 
 .thread > .allowance { margin-block: 8px 0; }
+// The sentence for a spent hour: over the field's row, and on the first screen over the people to start with.
+.limit {
+  max-inline-size: 36em;
+  margin-block-start: 12px;
+
+  .thread > & {
+    box-sizing: border-box;
+    max-inline-size: none;
+    margin: 0;
+    padding: 12px 24px 0;
+    border-block-start: var(--frame-rule-width) solid var(--chat-edge);
+
+    @media (max-width: $phone) { padding: 12px 16px 0; }
+
+    // The rule that opens the field's row is this block's own.
+    + .fieldRow { border-block-start: 0; }
+  }
+}
+
+// A link drawn as a text key: underlined, as a link is.
+.keyLink {
+  text-decoration: underline;
+  text-decoration-color: var(--chat-edge);
+  text-underline-offset: 3px;
+
+  &:hover { text-decoration-color: currentColor; }
+}
+
+// ------------------------------------------------ the same question again
+
+// The menu Ask the same… opens: a row of its own under the keys, at the row's width.
+.askMenu {
+  display: grid;
+  flex-basis: 100%;
+  max-block-size: 15rem;
+  margin-block-start: 4px;
+  overflow: hidden auto;
+  border-block: var(--frame-rule-width) solid var(--chat-edge);
+  scrollbar-width: thin;
+}
+
+.askRow {
+  min-block-size: 44px;
+  padding: 0 4px;
+  border: 0;
+  border-block-end: var(--frame-rule-width) solid var(--chat-edge);
+  background: none;
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--font-read);
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+
+  &:last-child { border-block-end: 0; }
+  &:hover { background: var(--bg-card); }
+  &:focus-visible { @include focus-ring; }
+}
+
+// Over the list while someone else is being chosen for a question.
+.choosing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+  margin: 0 0 12px;
+}
+
+// "Lived under" and the two leaders, in one row of the head on a phone.
+.livedUnder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+  margin-block-start: 4px;
+
+  .quiet { margin: 0; }
+}
+
+// Two keys that say which of two answers shows; the accent underlines the chosen one and sets no word.
+.besideSwitch {
+  display: flex;
+  gap: 0 20px;
+}
+
+.besideTab {
+  min-block-size: 44px;
+  padding: 0 2px;
+  border: 0;
+  border-block-end: 3px solid transparent;
+  background: none;
+  color: var(--chat-quiet);
+  font: inherit;
+  font-size: var(--font-read);
+  font-weight: 600;
+  cursor: pointer;
+
+  &[aria-selected='true'] {
+    border-block-end-color: var(--amber);
+    color: var(--text-1);
+  }
+
+  &:focus-visible { @include focus-ring; }
+}
+
+// Two answers to one question. They stand side by side where the messages
+// are 720 px wide or more, and one at a time below that, each with the
+// first line of the other under it.
+.thread { container: thread / inline-size; }
+
+.beside {
+  display: grid;
+  gap: 12px;
+}
+
+.half { min-inline-size: 0; }
+
+.beside[data-shown='0'] .half[data-half='1'],
+.beside[data-shown='1'] .half[data-half='0'] { display: none; }
+
+.peek {
+  display: block;
+  max-inline-size: 100%;
+  margin-block-start: 8px;
+  overflow: hidden;
+  color: var(--chat-quiet);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container thread (min-width: 720px) {
+  .beside {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0 24px;
+  }
+
+  .beside > .besideSwitch,
+  .beside .peek { display: none; }
+
+  .beside[data-shown] .half[data-half] { display: block; }
+
+  .half + .half {
+    padding-inline-start: 24px;
+    border-inline-start: var(--frame-rule-width) solid var(--chat-edge);
+  }
+}
+
 // The thread ends 12 px under its last line, whichever that is.
 .thread { padding-block-end: 12px; }
 

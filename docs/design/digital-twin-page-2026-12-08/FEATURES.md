@@ -119,7 +119,7 @@ One worked example runs through the page, the same one `README.md` and `docs/HTT
   - What the clip shows (a fold under the clip that opens in place): closed; open, the clip's caption lines as a list; focus, the ring
 - States:
   - empty: a build with no clip file shows the poster as a plain picture with its caption and no player
-  - loading: only the clip's metadata is fetched before a press; after a press the poster stays under the browser's own progress ring until the first frame
+  - loading: nothing of the clip is fetched before a press (at about half a megabyte, a metadata preload reads the whole file, so the player preloads none); after a press the poster stays under the browser's own progress ring until the first frame
   - error: the poster stays and "The clip did not load. The picture shows the same run's result." stands under it
   - offline: as error; the poster, already loaded, stays
   - at a limit: none: the clip is a file and no allowance counts it
@@ -139,7 +139,7 @@ One worked example runs through the page, the same one `README.md` and `docs/HTT
   - errors: "The clip did not load. The picture shows the same run's result." in text under the poster
 - QA:
   1. Open the page and wait -> the poster shows and nothing plays, 1440 px, light, any visitor
-  2. Read the network log before any press -> no more than the clip's metadata was fetched, 390 px, dark, any visitor
+  2. Read the network log before any press -> no request for the clip's files was made, 390 px, dark, any visitor
   3. Press Play the clip -> the clip plays with captions visible and the key reads "Pause the clip"; press it again -> the clip pauses, 1440 px, dark, keyboard only
   4. Set the system to reduced motion and open the page -> the poster until a press, 390 px, light, any visitor
   5. Block the clip's address and press Play the clip -> "The clip did not load. The picture shows the same run's result." under the poster, 1440 px, light, any visitor

@@ -1,7 +1,8 @@
 /**
  * The digital twin API page at /digital-twin (src/server/site-pages.ts): the
  * Copy keys of its install line and its code panes, the API request key's
- * landing on "The call", and the counts of its presses.
+ * landing on "The call", the clip's Play the clip key, and the counts of its
+ * presses.
  *
  * The page works with scripts off: its links open their pages and every
  * line of code can be selected. This script shows each Copy key, which
@@ -175,6 +176,71 @@
       refused: 'The browser did not copy the code. Select it and copy it.',
     }, function (result) {
       send('lp_copy', { what: 'example', result: result }, true);
+    });
+  });
+
+  // ------------------------------------------------------------------ clip
+
+  // The clip of the worked example: Play the clip plays it and reads Pause the
+  // clip while it plays, with its pressed state; the player's own controls
+  // show once it plays, and an ended clip goes back to its poster. A clip
+  // that does not load leaves the poster and says so under it. No event is
+  // counted for the clip.
+  all(doc, 'main .sp-clip').forEach(function (figure) {
+    var video = figure.querySelector('video');
+    var key = figure.querySelector('.sp-clip-play');
+    var error = figure.querySelector('.sp-clip-error');
+    if (!video || !key || !error) return;
+    var showing = function (playing) {
+      key.textContent = playing ? 'Pause the clip' : 'Play the clip';
+      key.setAttribute('aria-pressed', playing ? 'true' : 'false');
+    };
+    var failed = function () {
+      error.hidden = false;
+      video.removeAttribute('controls');
+      showing(false);
+    };
+    // A source's error does not bubble: it is heard on the way down. A captions
+    // track that does not load leaves the clip playable.
+    video.addEventListener('error', function (event) {
+      var target = event && event.target;
+      if (target && target.tagName === 'TRACK') return;
+      failed();
+    }, true);
+    video.addEventListener('play', function () { showing(true); });
+    // The error line goes only once frames play: a press on a clip with no
+    // source left fires play and then nothing more. A later source that plays
+    // after an earlier one failed fires no new play, so frames playing also
+    // bring back the controls and the key's Pause state.
+    video.addEventListener('playing', function () {
+      error.hidden = true;
+      video.controls = true;
+      showing(true);
+    });
+    video.addEventListener('pause', function () { showing(false); });
+    video.addEventListener('ended', function () {
+      video.removeAttribute('controls');
+      showing(false);
+      video.load();
+    });
+    key.hidden = false;
+    key.addEventListener('click', function () {
+      // A clip whose every source failed waits for a new one; a fresh load
+      // tries them again, so a second press fails (or plays) again too. It
+      // comes first: a failed play leaves the clip unpaused, and the load
+      // pauses it, so the press plays and does not pause.
+      if (video.networkState === 3) video.load();
+      if (!video.paused && !video.ended) {
+        video.pause();
+        return;
+      }
+      video.controls = true;
+      var started;
+      try { started = video.play(); } catch (problem) { failed(); return; }
+      if (started && typeof started.catch === 'function') started.catch(function (problem) {
+        // A press that a later pause interrupted is not a failure.
+        if (!problem || problem.name !== 'AbortError') failed();
+      });
     });
   });
 

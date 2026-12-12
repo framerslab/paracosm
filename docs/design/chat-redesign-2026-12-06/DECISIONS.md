@@ -272,7 +272,7 @@ Steps 1 and 2 (the server for named runs and the first visit), built as one pull
 - **Two colonies can give one id to two different people.** A child born in the same year under each leader can take the same id: in the example run `col-born-2066-8807` is Sol Tanaka under Aria Chen and Sol Yamamoto under Dietrich Voss. Inside a colony an id is one person, as decision 2 says; across colonies the same person is the same id under the same name, which is what the other colony's tab checks before it keeps someone chosen.
 - **A run whose snapshots begin after its first turn says nothing of when the people of its earliest snapshot joined or died.** A buffer that dropped its oldest frames, or a run that captured the last snapshot alone, would otherwise say everyone joined at that turn. Such a person's row holds their role alone, and the server gives them the whole run's records.
 - **A run that holds no snapshot lists the people who reacted**, the list today's screen shows, since there is no roster to read.
-- **From 3 colonies a plain select chooses the colony** until step 12 builds the picker with its search.
+- **From 3 colonies a plain select chooses the colony** until step 12 builds the picker with its search (built).
 - **The saved example run was made before runs marked which words a model wrote**, so its titles and decisions carry no mark for machines; a run made since carries the mark on a model-written title and decision in the first screen's rows and turns. Every answer carries it.
 - **A person not in a named run answers 404 and spends no message.** A live run's request that names a person by id is answered as before. A caller that sent a name, or a part of one, in `agentId` sends the person's id instead: the route matches ids alone, for a live run as for a named one.
 - **A person who died at turn 5 lived turns 1 to 4.** The kernel takes a turn's births and deaths as the turn begins (`kernel.advanceTurn`, before the turn's event is written, `src/runtime/orchestrator/index.ts`), so the snapshot that first lists someone as dead is of a turn whose event they did not live. The head's line reads "Carlos Fernandez died at turn 5 and answers from turns 1 to 4.", where the list's words give "turns 1 to 5"; the person is given the records of turns 1 to 4 and told they did not live turn 5. A row still says "Died turn 5", the turn the run records the death at.
@@ -284,7 +284,7 @@ Step 6 (the chosen person's line of turns):
 - **A turn's record is the leader's decision as the run wrote it, then how the turn ended**: "Aria Chen decided: Run the full cycle and re-calibrate on the fly. It failed: 1 died, 9 were born." The list's example retells the decision in the past tense ("The colony ran the full cycle and re-calibrated on the fly"), which no rule can do to a sentence a model wrote; the run's own words are quoted.
 - **About says where a person was born in the run's own terms**: "Born in the colony" or "Came to the colony from outside", from the one fact the run keeps (native-born or not). The list's "Born on Earth" names a place the run's data does not hold, and reads wrong in a scenario that is not set off Earth.
 - **The example run's turns link to Watch only where the server holds the run's saved session.** The record names the session it was cut from; the page asks the server once whether it holds it, and draws "Open turn 2 on Watch" only then. A run on screen always links, and the link opens Watch inside the page at that turn and colony.
-- **A long line of turns is compacted now; the 40-at-a-time window waits for step 12.** Past 10 turns the line shows the first turn, the latest three and every opened turn, with each run of turns between them as one row that opens in place, and All N turns shows the whole line. A run has at most 100 turns.
+- **A long line of turns is compacted now; the 40-at-a-time window was left for step 12, which draws the whole line (see step 12).** Past 10 turns the line shows the first turn, the latest three and every opened turn, with each run of turns between them as one row that opens in place, and All N turns shows the whole line. A run has at most 100 turns.
 
 Steps 4 and 5 (the records an answer drew on, from the route and on the screen):
 
@@ -325,3 +325,94 @@ Step 7 (questions from the person's own turns):
 - **A question names only a turn the run shows to be the person's.** Where the run does not say when someone joined, their turns begin at the first snapshot that holds them; someone already dead there, at a turn the run does not date, is asked what they remember of the run. The line of turns follows the same rule.
 - **A long decision is cut at a word, at about 300 characters, for the question that names it**, in its row and in what is sent, and no message passes the 4,096 bytes the route takes, whoever wrote it.
 
+Step 8 (the free messages and the visitor's own key):
+
+- **The limit's sentence is said once, over the field, and holds in every conversation.** The hour belongs to the visitor's address, not to one conversation: the sentence, the inactive Send, the waiting questions and, on the first screen, the waiting people to start with all read one figure, the server's. A sentence written into one conversation's messages would be missing from the next person's.
+- **Send goes inactive when the server says none is left, before a refusal.** The answer to the last free message carries `remaining: 0`, so the sentence stands as soon as that answer does. A message refused because someone else on the network spent the hour stays in the field under the same sentence.
+- **"Add a key in Settings" is a link under the sentence**, 44 px tall on a phone, that opens Settings on the key field; the sentence's own words name the key and are not themselves the link.
+- **The host-key refusal carries a code.** `POST /chat` answered 503 with the server's sentence alone where the hosted demo's host holds no key; it now adds `code: host_closed`, so the screen says it in its own words beside the link to Settings.
+- **The demo-wide limit never shows its own figure.** Its refusal carries the demo's 500 as `limit`; the screen says when to try again and counts nothing as the visitor's.
+- **The people of the visitor's own live run are asked until the server refuses.** A run started on the visitor's keys is answered on those keys, which another tab of the same browser may not hold, and the server alone knows; a refusal holds for its hour.
+- **The answer that takes the hour's last message across every address says so** (`scope: "demo"`), so the page waits with everyone without a refused question first.
+- **A refusal that arrives late, for an hour already past, changes nothing**, and a read made at an hour's end that still shows that hour is made again shortly: a browser's clock can run ahead of the server's.
+- **While the hour is spent, Try again leaves a failed answer's line**: nothing can be sent, and the sentence over the field says when sending opens again. The tab's own key is read when a question is sent, so one that waited for a connection goes out on it also while Chat is behind another tab.
+
+Step 9, first part (the address):
+
+- **`run` is `example` or `live`; a saved run is named by `replay`.** The dashboard opens a saved run from `replay=<id>`, and that value loads the run in any browser, so the address of a saved run's person is that address with `colony` and `agent` added. A second name for the same run would be a second thing to keep true.
+- **A link that names the example run shows the example run, whatever run is on screen.** A returning visitor's browser restores their last run, so a shared example link would otherwise open a person of another run under the same id, or nobody. The example run's people are listed with one key, "Talk with the people of the run on screen", that leads back; the list has no word for this.
+- **A link to another browser's live run chooses nobody.** A person of that run can share an id with one of the example run; the sentence stands over the example run's people and the address is rewritten to name the example run.
+- **The first screen's address names the run and the colony.** It is written in place when the people arrive, so the back key from the first person chosen returns to the first screen. Choosing a person adds an entry; the colony tabs change the address in place.
+- **Leaving Chat takes the three values out of the address**, so no other tab carries a person it does not show; coming back writes the person on screen again.
+- **A new run chooses nobody.** A run that starts while Chat is open finds the address as the run before it wrote it, naming that run's person, and the new run can hold someone of the same id. The address a panel of another run wrote is not read: the new run starts on its first screen and writes its own place. An address no panel of the page wrote (a reload, a link, the back key) is read as before.
+- **The address follows the people on screen.** Where the example run stood in until the run's own people arrived, the address the panel wrote for the stand-in is rewritten for the run, so a reload opens the run. A link to a live run is not judged another browser's until the page has read its feed: the visitor's own run may be on its way, and its people read the address.
+- **A person is looked for where the address says, and nowhere else.** A run that is not the one shown, or a colony this run does not hold, says "That person is not in this run."; someone of the same id elsewhere is never opened in their place. The back key that brings another tab's address leaves that address as it is.
+
+Step 10 (keep, clear and take away):
+
+- **Conversations are kept by run in session storage**, the latest 50 of a run, each with the id the server keys the visitor's session by, so a reload goes on in the same conversation on the server where its agent is still held, and is rebuilt from the history where it is not. A question still waiting for its answer is not kept. A run this browser alone holds (loaded from a file) has no name to keep conversations under.
+- **Clear asks the server to let one conversation go through a route of its own, `POST /chat/forget`.** The pool had no way to close one conversation: it closed a run's agents or a visitor's. The route closes the agents under that conversation's id that are the caller's, by their cookie on a named run and by their own live run otherwise. The new id is given in the page first, so Clear holds without a connection.
+- **The head's keys fold into More by the conversation's own width**, measured by the page's styles, so the same rule holds beside the 300 px list on a tablet and on a phone. Clear's question stands where the three keys stood from 560 px, and on a row of its own under the name below that.
+- **"This conversation is full" counts as the route counts**: 32 messages kept, or 32,768 bytes of them with the next one. Now that Clear exists the page stops there and offers Clear, where the first step sent the latest messages that fit. The sentence's Clear is a second way to the same question.
+- **A stopped answer is kept and taken away with its sentence**, "Stopped. The part that arrived is kept.", in place of the events a finished answer lists.
+- **Storage that refuses a run's conversations keeps no older copy of them**, so a conversation cleared since cannot come back with a reload; the page says a reload starts them empty. Every run a panel has shown is kept, the example run's and the run on screen's, so an answer that arrives for one while the other is on screen is not lost.
+- **What a request brings back belongs to the conversation that asked.** Clear gives the conversation a new id, and an answer, a stopped part or a failure of the old one is dropped. On the server, a request still building the conversation's agent when the clear arrives closes it (409 `conversation_cleared`); the clear reaches the visitor's own run alone, and on the hosted demo a request from another site is refused.
+- **A full conversation takes no question from anywhere**: the field, a starting row, a question built from the person's turns or one that waited for a connection. Tab stays among the keys of the sheet More opens.
+
+Step 9, second part (a person's name as a link):
+
+- **A name is a link where the run records the person's id beside it**: beside a person's own words on Watch's event cards and in Reports, and on Visualization's person card. A name the run prints without an id (a promoted department head in a line of text) stays plain words, since a link by name could open the wrong one of two people who share it.
+- **The link's address is Chat's own** (`tab=chat`, `colony`, `agent`), so a press with a modifier key opens the same person in a new tab. In the page it changes the tab in place and Chat reads the address as it opens.
+- **Visualization's card says "Talk with Erik" and passes the person's id and the colony its grid draws.** The link by name (`#chat=Name`) stays for a card that knows no id.
+- **On a phone a linked name's press area is 44 px tall around its line**, drawn by the link itself, so the rows keep their height.
+- **A link pressed for the person already chosen opens their conversation again**: the address is the same and the press is new, so on a phone it leaves the list for the conversation. A link that finds nobody is spent, and a later choice is not counted as its own.
+- **A name's own words stand above every link's press area.** On a phone the areas of two names in rows closer than 44 px meet; a press on a name is always that name's.
+- **Visualization's two grids name the colony they draw**: with a pair picked out of more colonies, the picked leader's own place among the run's.
+- **A link names the person and the colony, and the run only as the address can**: `example`, `live`, or the saved run's own `replay` value. A live run has no name another browser could use, and its key is not put in an address: the route answers a run's key to its own visitor alone.
+
+Step 9, third part (the five named events):
+
+- **`chat_open` says `address` only for a page loaded on Chat.** A panel is mounted with the page and again for each run it shows; the first to show while it mounts was opened by the address, a name pressed on another tab says `link`, and anything else is a change of tab.
+- **The back and forward keys send no `chat_person_choose`.** They return to a person already chosen; the list's `link` is for an address opened or a name pressed.
+- **`chat_answer` says `failed` for every answer that did not arrive and is no limit, no stop and no busy server**: a run the server let go, a saved run that is gone, a closed host key, and a request that failed.
+- **`chat_source_follow` is sent as the link is pressed**, wherever it leads: Watch inside the page for a run on screen, a new address for the example run.
+- **The Privacy page names the Chat events** in its own paragraph, with what they carry and that a recording is never sent their names, and the guide's table of events (`docs/HTTP_API.md`, `POST /api/event`) lists the five with their fixed values.
+- **An answer whose end never arrived is counted as failed**, though its words stand on the screen; a question that waited for a connection keeps how it was asked unless it was edited meanwhile; a message is the first by the conversation itself, not by what of it still fits the route; and a turn's link opened with the middle key is counted as a press is.
+
+Step 11 (the same question again):
+
+- **Side by side is decided by the width of the messages, not of the conversation.** The list asks for two answers side by side where the conversation is 720 px wide; beside a 260 px line of turns that would leave each half 230 px. The two stand side by side where the messages themselves are 720 px wide or more (from about 1,440 px), and one at a time below that, under a switch, each with the first line of the other.
+- **The second answer is a message of its own conversation.** Asking the same under Dietrich Voss puts the question and its answer into the conversation with that person in that colony, as the server holds it, and the first answer points to it; the other colony's tab shows it, and Back to one answer removes only the pairing.
+- **The second answer's turns stand under it at every width.** The line of turns beside the messages is the chosen person's in the colony on screen; the turns the other answer drew on are another life's, or another person's, and are not lit on it.
+- **From 3 colonies the menu lists each other leader the person lives under**, in a list that scrolls, until the picker with its search is built with the large run (step 12: built).
+- **The menu stands under the row of keys, in the page's flow**, at the row's width, so it is never cut by the messages' own scroller on a phone.
+- **A person who lives in one colony alone is said to be born there in the line on what they lived through**: "Born in Aria Chen's colony at turn 2. Lived through 5 turns, ...".
+- **The second answer is the answer to the asking that made the pairing.** The pairing names the place its question took in the other conversation, so an earlier or a later answer to the same words never stands in for it. A pairing whose second answer that conversation no longer holds (it was cleared, or left storage) is over, and the first answer stands alone.
+- **The second half says what the other conversation says**: the answer being written, with its words and a Stop of its own; a stopped answer as the part that arrived; a refusal in its own sentence, with Try again where asking again can work.
+- **A question asked again never sends another conversation's draft.** With no connection it waits as itself; words already in that conversation's field stay there, unsent. Where that conversation is still answering, or is full, the row says so and nothing is asked.
+
+Step 12 (the large run):
+
+- **The picker's key reads the colony and its place, and the place takes a line of its own where the key is narrow.** "Aria Chen's colony, 1 of 24" is 267 px at 18 px and the key's words have 224 px in a 300 px column, so the place ("1 of 24", at 15 px) wraps under the name there and stands beside it from a 340 px column.
+- **A row of the picker is the place figure, the leader over the archetype and the count of people**, 56 px high, six in view. A colony that lists nobody yet says "Nobody until turn 1 ends" and is not chosen.
+- **The search is over the leader and the archetype**, the two things a row shows that tell colonies apart. Enter chooses the row the arrow keys are on.
+- **After a press outside, focus returns to the key unless the press landed on another control**, which keeps the focus it was given.
+- **Folded means more than 40 rows.** A colony of 200 people or more shows Living and Died; its departments are keys, one open at a time, and the open one's people scroll inside 336 px, 40 rows drawn. A find that leaves 40 rows or fewer on the side shown stands open under its departments, as in a small colony, so one match is never behind a folded row.
+- **Living and Died count what Find matches**, and the side with no match gives way to the side that has one. A side with nobody is an inactive key.
+- **A row of a window of rows has one height**: 56 px for the living (two lines) and 76 px for the dead (the third line says the turn they died); each line is cut to the row's width.
+- **The chosen person's side and department open, scrolled to their row**, when they are chosen from Find, a ring, a link or the address.
+- **Under another leader opens the picker from two other colonies.** A person who lives in one other colony keeps the row that names its leader, one press fewer.
+- **The picker under an answer stands in the page's flow**, as the menu does; over the people and in a phone's head it stands over what follows its key.
+- **Two answers at a time, at every width**: side by side from 720 px of messages, one at a time below that (step 11). Three side by side on a wide screen is not built: a third asking takes the second's place beside the first, and every other colony's answer is in that colony's own conversation, one press away in the picker.
+- **All N turns draws the whole line of turns.** A run has at most 100 turns, a turn's row opens to its record at a height of its own, and a window of rows needs one height; 100 rows cost nothing to draw. The line scrolls inside the conversation's own column.
+
+Step 13 (the guides read whole against the finished screen):
+
+- **`docs/COOKBOOK.md` and `docs/HTTP_API.md` held what the screen and the route do**: every quoted sentence, figure and refusal code was read against `chatWords.ts`, `answerEvents.ts`, `TalkWithLink.tsx` and the route. The Cookbook gains the state a live run's first turn shows ("Turn 1 is running. This run's people answer here when it ends.").
+- **`docs/ARCHITECTURE.md` said the Chat tab opens once a run's first turn is done.** Chat always has people now: until that turn ends it offers the example run's. The section also gains where the rest of the conversation lives: the stream, the kept conversations and Clear, the address, the large run's picker and windows, and the named events.
+
+The review of steps 8 to 11, read against the code:
+
+- **A run of three colonies or more opens a turn on Watch by a key, never by a link.** Watch's address names a pair's place (`watchPlace`, 1 or 2) and a pair's turn (`watchTurn`, read by the playhead such a run does not have), so a link opened in a new tab would land on another colony and no turn. The key opens Watch in the page at that turn's row, and a run of more than 50 colonies opens there side by side, the layout that has turn rows.
+- **A person's name on Watch, in Reports and on Visualization is a key, not a link, for a run that has no address of its own.** A run loaded from a file or restored from this browser's history keeps the page's address, which can still name the saved run it replaced; a link opened elsewhere would choose whoever answers to the same id in that run.
+- **Two answers side by side are bound to the asking itself, by its own id.** A refusal takes the question back and a Clear takes the conversation away; the same words asked there again are another asking, with another id, and never stand in for the answer that was compared. A Try again is a new asking, and the pairing follows it.

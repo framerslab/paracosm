@@ -123,6 +123,7 @@ import { handlePublicDemoRoute } from './routes/public-demo.js';
 import { siteHeaderHtml, siteLookScript, siteSkipHtml } from '../../assets/site-header.js';
 import { TWIN_RUN_TURNS } from './digital-twin-example.js';
 import { buildTwinRecording } from './digital-twin-recording.js';
+import { readTwinClip, TWIN_CLIP_FILES } from './digital-twin-clip.js';
 import { SITE_PAGE_PATHS, missingPageHtml, scenarioPickPageHtml, siteFooterHtml, sitePageAt, sitePageHtml } from './site-pages.js';
 import { BLOG_ORIGIN, BLOG_PATH, HOSTED_BLOG, blogFeedXml, blogIndexHtml, blogPostHtml, blogRequestAt, pageCount, pageHref, servedPosts } from './blog/blog.js';
 import { handlePlatformApiRoute } from './routes/platform-api.js';
@@ -1517,6 +1518,16 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   let chatAgentPool: typeof import('../runtime/agents/chat-agents.js') | undefined;
   /** How many times each visitor has asked the server to forget their keys: a chat reads it before and after it builds an agent. */
   const keysForgotten = new Map<string, number>();
+  /**
+   * The `/chat` requests in flight for each conversation of a visitor, by
+   * visitor and id. A clear marks every one of them, and a request still
+   * building the conversation's agent when it is marked closes that agent
+   * rather than keep it. A request leaves its set as it ends, so the map
+   * holds no more than the requests in flight, nothing is kept once they
+   * end, and a clear reaches a request at any moment of its life.
+   */
+  const chatsInFlight = new Map<string, Set<{ cleared: boolean }>>();
+  const clearedMark = (visitor: string, conversation: string): string => `${visitor}\u0000${conversation}`;
 
   // Bound each run's event buffer. At 300 actors × 20 turns a buffer
   // approaches 100k events at ~1-3KB per SSE message: 150MB+ resident in
@@ -2728,9 +2739,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
    * Answers a request the hosted model policy refuses (hosted-model-policy.ts):
    * a host-paid request on a hosted demo whose host holds no OpenAI key.
    */
-  const writeHostedRefusal = (res: ServerResponse, refusal: { status: number; error: string }): void => {
+  const writeHostedRefusal = (res: ServerResponse, refusal: { status: number; error: string }, code?: string): void => {
     res.writeHead(refusal.status, { 'Content-Type': 'application/json', ...corsHeaders });
-    res.end(JSON.stringify({ error: refusal.error }));
+    res.end(JSON.stringify({ error: refusal.error, ...(code ? { code } : {}) }));
   };
 
   const writeCrossSiteRefusal = (res: ServerResponse): void => {
@@ -2932,7 +2943,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     }
 
     if (serverMode === 'hosted_demo' && req.method === 'POST' &&
-        (req.url?.startsWith('/api/quickstart/') || req.url === '/scenario/switch' || req.url === '/forget-keys') &&
+        (req.url?.startsWith('/api/quickstart/') || req.url === '/scenario/switch' || req.url === '/forget-keys' || req.url === '/chat/forget') &&
         fromAnotherSite(req, allowedOrigins)) {
       writeCrossSiteRefusal(res);
       return;
@@ -4642,8 +4653,42 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
 
     // Rate limit status endpoint
     // Post-simulation colonist chat
+    // POST /chat/forget: lets go of the agents that hold one conversation
+    // of the caller's. The Chat tab's Clear gives the conversation a new id
+    // at once, so no later question reaches the cleared one; this closes
+    // the agent that still holds what was said in it.
+    if (req.url === '/chat/forget' && req.method === 'POST') {
+      try {
+        const { conversation } = JSON.parse(await readBody(req, maxRequestBodyBytes));
+        if (typeof conversation !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(conversation)) {
+          res.writeHead(400, { 'Content-Type': 'application/json', ...PER_VISITOR_HEADERS });
+          res.end(JSON.stringify({ error: 'conversation must be 1 to 64 letters, digits, hyphens or underscores', code: 'bad_conversation' }));
+          return;
+        }
+        const visitorId = readVisitorId(req);
+        // Each request of the conversation still in flight is told: one still building its agent closes it.
+        if (visitorId !== ANONYMOUS_VISITOR) {
+          for (const request of chatsInFlight.get(clearedMark(visitorId, conversation)) ?? []) request.cleared = true;
+        }
+        // A caller with no cookie holds no agent past its answer. A live
+        // run's agents are the visitor's where the run is their own: the
+        // anonymous run a server shares with every browser that watches it
+        // is not one visitor's to clear.
+        const dropped = visitorId === ANONYMOUS_VISITOR
+          ? 0
+          : chatAgentPool?.clearPoolOfConversation(conversation, { visitor: visitorId, runKey: liveRuns.current(visitorId)?.key }) ?? 0;
+        res.writeHead(200, { 'Content-Type': 'application/json', ...PER_VISITOR_HEADERS });
+        res.end(JSON.stringify({ dropped }));
+      } catch (err) {
+        writeJsonError(res, err, 400);
+      }
+      return;
+    }
+
     if (req.url === '/chat' && req.method === 'POST') {
       let inflightSlot = false;
+      /** This request among its conversation's requests in flight, while it is. */
+      let inFlight: { mark: string; request: { cleared: boolean } } | null = null;
       try {
         const parsed = JSON.parse(await readBody(req, maxRequestBodyBytes));
         const {
@@ -4722,6 +4767,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // Whether this visitor has asked the server to forget their keys since this request arrived.
         const forgottenBefore = keysForgotten.get(chatVisitor) ?? 0;
         const keysForgottenSince = (): boolean => (keysForgotten.get(chatVisitor) ?? 0) !== forgottenBefore;
+        // Whether this visitor has cleared this conversation since this request arrived.
+        if (typeof conversationId === 'string' && chatVisitor !== ANONYMOUS_VISITOR) {
+          const mark = clearedMark(chatVisitor, conversationId);
+          const request = { cleared: false };
+          chatsInFlight.set(mark, (chatsInFlight.get(mark) ?? new Set()).add(request));
+          inFlight = { mark, request };
+        }
+        const conversationClearedSince = (): boolean => inFlight?.request.cleared ?? false;
         if (chatRunKey !== undefined && chatRunKey !== null && chatRunKey !== liveRuns.watched(chatVisitor)?.key) {
           res.writeHead(403, { 'Content-Type': 'application/json', ...corsHeaders });
           res.end(JSON.stringify({ error: 'Not your run', code: 'not_your_run' }));
@@ -4767,7 +4820,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         });
         if (chatRouting?.payer === 'refused') {
           console.log('  [demo-mode] /chat refused: a host-paid chat needs the host OpenAI key');
-          writeHostedRefusal(res, chatRouting);
+          // The page says this refusal in its own words, with the way on: the visitor's own key.
+          writeHostedRefusal(res, chatRouting, 'host_closed');
           return;
         }
 
@@ -5006,7 +5060,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           apiKey: chatCredentials.apiKey,
           anthropicKey: chatCredentials.anthropicKey,
           visitorKeyIdleMs: STALE_BUFFER_MS,
-          isRunDropped: () => (chatRun?.dropped ?? false) || keysForgottenSince(),
+          isRunDropped: () => (chatRun?.dropped ?? false) || keysForgottenSince() || conversationClearedSince(),
           ...(chatRouting ? { stayOnProvider: true } : {}),
           settlementNoun: namedSource?.settlementNoun ?? runLabels?.settlementNoun,
           populationNoun: namedSource?.populationNoun ?? runLabels?.populationNoun,
@@ -5026,14 +5080,17 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // would hold a key they took back. The pool refuses to keep one
         // (isRunDropped), and one that was kept is closed and sent nothing.
         const built = await getOrCreateChatAgent(profile, memories, agentOptions).catch((error: unknown) => {
-          if (keysForgottenSince()) return null;
+          if (keysForgottenSince() || conversationClearedSince()) return null;
           throw error;
         });
-        if (!built || keysForgottenSince()) {
+        if (!built || keysForgottenSince() || conversationClearedSince()) {
           built?.release?.();
           if (built && !options.chatAgent) chatAgents.dropChatAgent(chatAgents.chatAgentPoolKey(profile, agentOptions));
           res.writeHead(409, { 'Content-Type': 'application/json', ...corsHeaders });
-          res.end(JSON.stringify({ error: 'Your keys were forgotten while this answer was being prepared.', code: 'keys_forgotten' }));
+          res.end(JSON.stringify(keysForgottenSince()
+            ? { error: 'Your keys were forgotten while this answer was being prepared.', code: 'keys_forgotten' }
+            // The visitor cleared the conversation while its agent was being built: it is closed and sent nothing.
+            : { error: 'This conversation was cleared while this answer was being prepared.', code: 'conversation_cleared' }));
           return;
         }
         const { session, isNew, release, model } = built;
@@ -5109,7 +5166,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           // sent the new hour's figures, read without spending a message.
           ...(chatAllowance && rateLimiter ? (() => {
             const now = rateLimiter.checkChat(IpRateLimiter.getIp(req, clientIpHeader));
-            return now.scope === 'demo' ? chatAllowance : { limit: now.limit, remaining: now.remaining, resetAt: now.resetAt };
+            // The answer that takes the hour's last message across every address says so, so the page waits with everyone.
+            return now.scope === 'demo'
+              ? { limit: now.limit, remaining: 0, resetAt: now.resetAt, scope: 'demo' }
+              : { limit: now.limit, remaining: now.remaining, resetAt: now.resetAt };
           })() : {}),
           usage: {
             totalTokens: usage.totalTokens ?? 0,
@@ -5143,6 +5203,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // exit before chatInflight++, so we'd otherwise decrement
         // somebody else's slot.
         if (inflightSlot) chatInflight--;
+        // The request leaves its conversation's set; an empty set leaves the map.
+        if (inFlight) {
+          const held = chatsInFlight.get(inFlight.mark);
+          held?.delete(inFlight.request);
+          if (held?.size === 0) chatsInFlight.delete(inFlight.mark);
+        }
       }
       return;
     }
@@ -6205,7 +6271,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       }
       // An npm installation keeps the poster and tracks locally and plays the hosted cut.
       if (serverMode !== 'hosted_demo'
-        && (demoRequestPath === '/demo/e2e-2026-12-03.mp4' || demoRequestPath === '/demo/calm-2026-12-03.mp4')) {
+        && (demoRequestPath === '/demo/e2e-2026-12-03.mp4' || demoRequestPath === '/demo/calm-2026-12-03.mp4'
+          || demoRequestPath === `/demo/${TWIN_CLIP_FILES.video}` || demoRequestPath === `/demo/${TWIN_CLIP_FILES.webm}`)) {
         res.writeHead(302, { Location: `https://paracosm.agentos.sh${demoRequestPath}` });
         res.end();
         return;
@@ -6437,6 +6504,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         twinTurns: serverMode === 'hosted_demo' ? Math.min(TWIN_RUN_TURNS, DEMO_EXECUTION.maxTurns) : TWIN_RUN_TURNS,
         // The worked example's recording, which only the digital twin API page draws.
         twinRecording: sitePage === 'digital-twin' ? buildTwinRecording() : null,
+        // The worked example's clip under the page's keys, from assets/demo/.
+        twinClip: sitePage === 'digital-twin' ? readTwinClip(resolve(__dirname, '..', '..', 'assets', 'demo'), { hosted: serverMode === 'hosted_demo' }) : null,
       });
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
       res.end(siteAnalytics ? withSiteAnalytics(markup, analyticsPage(req, SITE_PAGE_PATHS[sitePage])) : markup);

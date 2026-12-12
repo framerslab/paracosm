@@ -581,3 +581,18 @@ test('a request refused before the model is asked is answered in JSON with its s
     assert.equal(agents.calls.length, 0);
   }, serverWith(agents));
 });
+
+test("a hosted demo whose host holds no key refuses a chat on the host's key by name, and spends no message", async () => {
+  const agents = stubAgents();
+  await withVisitors(async ({ cookied }) => {
+    const v = cookied();
+    const res = await v.post('/chat', { run: 'example', agentId: ERIK, leader: ARIA, message: 'What happened to you at turn 2?' });
+    assert.equal(res.status, 503);
+    const refusal = await res.json() as { error: string; code: string };
+    assert.equal(refusal.code, 'host_closed');
+    assert.match(refusal.error, /OpenAI/);
+    assert.equal(agents.calls.length, 0, 'no agent was built');
+    const limits = await v.json<{ chat: { limit: number; remaining: number } }>('/rate-limit');
+    assert.equal(limits.chat.remaining, limits.chat.limit, "none of the hour's messages is spent");
+  }, serverWith(agents, { maxSimsPerDay: 5, env: { PARACOSM_HOSTED_DEMO: 'true', OPENAI_API_KEY: '', ANTHROPIC_API_KEY: '' } }));
+});

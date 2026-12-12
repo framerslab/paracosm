@@ -200,7 +200,8 @@ test('a turn of a run of three colonies opens on Watch at that turn\'s row', asy
   await person(page).click();
   const turns = chat(page).getByRole('list', { name: `Turns ${PERSON} lived through`, exact: true });
   await turns.getByRole('button', { name: /^Turn 1, / }).click();
-  await turns.getByRole('link', { name: 'Open turn 1 on Watch', exact: true }).click();
+  // Watch's address names a pair's place and turn alone: such a run's turn opens by a key.
+  await turns.getByRole('button', { name: 'Open turn 1 on Watch', exact: true }).click();
   await expect(page).toHaveURL(/[?&]tab=sim(&|$)/);
   await expect(chat(page)).toBeHidden();
   // Such a run has no playhead: Watch's grid shows every turn, and the one asked for is brought into view with focus on its heading.
@@ -216,11 +217,48 @@ test('a turn of a run of more than 50 colonies opens on Watch at that turn\'s ro
   await person(page).click();
   const turns = chat(page).getByRole('list', { name: `Turns ${PERSON} lived through`, exact: true });
   await turns.getByRole('button', { name: /^Turn 2, / }).click();
-  await turns.getByRole('link', { name: 'Open turn 2 on Watch', exact: true }).click();
+  // Watch's address names a pair's place and turn alone: such a run's turn opens by a key.
+  await turns.getByRole('button', { name: 'Open turn 2 on Watch', exact: true }).click();
   await expect(page).toHaveURL(/[?&]tab=sim(&|$)/);
   // Such a run opens Watch on the constellation, which has no turn rows: a turn asked for from Chat opens the layout that has them.
   await expect(page.locator('#turn-row-2-h')).toBeFocused();
   await expect(page.locator('#turn-row-2')).toBeInViewport();
+});
+
+test("a live run on the host's key: the answer that spends the hour's last free message turns Send off at once, with no refusal first", async ({ page }) => {
+  const body = runStream('chat-run-spent', 'steady');
+  await page.route('**/events', route => route.fulfill({ status: 200, headers: { 'Content-Type': 'text/event-stream' }, body }));
+  const resetAt = Date.now() + 30 * 60 * 1000;
+  // The hour as the page reads it when Chat opens: one free message left.
+  await page.route('**/rate-limit', route => route.fulfill({
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chat: { limit: 30, remaining: 1, resetAt, scope: 'address' } }),
+  }));
+  // The server counts the answer against the hour, so it carries the hour's figures: none left.
+  const chatRequests: Request[] = [];
+  await page.route('**/chat', route => {
+    const request = route.request();
+    if (request.method() !== 'POST') return route.fallback();
+    chatRequests.push(request);
+    return route.fulfill({
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reply: 'The storm took the east array.', colonist: PERSON, limit: 30, remaining: 0, resetAt }),
+    });
+  });
+  await page.goto('/sim?tab=sim');
+  await openTab(page, 'chat');
+  await person(page).click();
+  await input(page).fill(FIRST_MESSAGE);
+  await input(page).press('Enter');
+  await expect(thread(page).getByText('The storm took the east array.', { exact: true })).toBeVisible();
+  await expect(chat(page).getByText(/^You have used this hour's 30 free messages, which everyone on your network shares\./)).toBeVisible();
+  // What is typed now waits in the field: nothing more is sent to be refused.
+  await input(page).fill('And after the storm?');
+  await input(page).press('Enter');
+  await expect(input(page)).toHaveValue('And after the storm?');
+  expect(chatRequests).toHaveLength(1);
 });
 
 test.describe('Chat threads per run @chat', () => {
@@ -385,6 +423,8 @@ test.describe('Chat threads per run @chat', () => {
     await page.evaluate(session => {
       const url = new URL(window.location.href);
       url.searchParams.set('replay', session);
+      // The saved session's own address names no person of the run that was on screen.
+      for (const name of ['run', 'colony', 'agent']) url.searchParams.delete(name);
       window.history.pushState({}, '', url.toString());
       window.dispatchEvent(new PopStateEvent('popstate'));
     }, SESSION);

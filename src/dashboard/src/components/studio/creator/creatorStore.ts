@@ -28,6 +28,10 @@ export interface KeptScenario {
   saved?: { text: string; at: number };
   /** The digest of the version Run last prepared; absent for one never prepared. */
   preparedDigest?: string;
+  /** When Run last prepared it, in milliseconds; absent for one never prepared. */
+  preparedAt?: number;
+  /** The id it was prepared under, which its link opens; absent for one never prepared, or kept before the id was recorded. */
+  preparedId?: string;
 }
 
 const STORE_KEY = 'paracosm:studioScenarios';

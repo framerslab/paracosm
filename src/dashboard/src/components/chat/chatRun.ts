@@ -484,7 +484,7 @@ function when(turn: ChatTurn): string {
  * @param colony The colony the person lives in.
  * @param person The person.
  */
-export function livedLine(colony: ChatColony, person: ChatPerson): string {
+export function livedLine(colony: ChatColony, person: ChatPerson, onlyIn?: string): string {
   const lived = livedTurns(colony, person);
   if (lived.length === 0) return person.diedTurn !== undefined ? `${person.name} died at turn ${person.diedTurn}.` : '';
   const first = lived[0];
@@ -494,7 +494,12 @@ export function livedLine(colony: ChatColony, person: ChatPerson): string {
       ? `${person.name} died at turn ${person.diedTurn} and answers from turn ${first.turn}.`
       : `${person.name} died at turn ${person.diedTurn} and answers from turns ${first.turn} to ${last.turn}.`;
   }
-  const start = person.joinedKnown ? `${person.born ? 'Born' : 'Joined'} at turn ${person.joinedTurn}. ` : '';
+  // Someone born in one colony alone is said to be: the other colony's tab has nobody of that name to show.
+  const start = !person.joinedKnown
+    ? ''
+    : person.born && onlyIn
+      ? `Born in ${onlyIn} at turn ${person.joinedTurn}. `
+      : `${person.born ? 'Born' : 'Joined'} at turn ${person.joinedTurn}. `;
   if (lived.length === 1) return `${start}Lived through 1 turn, ${first.title} ${when(first)}.`;
   const count = lived.length === colony.turns.length ? `all ${lived.length} turns` : `${lived.length} turns`;
   return `${start}Lived through ${count}, from ${shortTitle(first.title)} ${when(first)} to ${shortTitle(last.title)} ${when(last)}.`;
