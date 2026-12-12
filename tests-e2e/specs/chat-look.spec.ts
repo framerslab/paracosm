@@ -52,10 +52,12 @@ const chatOf = (page: Page) => page.getByRole('region', { name: 'Talk with the p
 
 /**
  * The contrast of an element's words on the ground they stand on, by the
- * WCAG formula: the element's own colour (or its placeholder's) over its
- * nearest grounds, the translucent ones laid over the first opaque one. A
- * translucent ink, and a placeholder's own opacity, are laid over that
- * ground too, so faded words measure as faded.
+ * WCAG formula. The pixel under the words and the one beside them are each
+ * composited as CSS draws them, from the element up to the canvas: every
+ * ancestor's ground beneath what it holds, and every opacity fading its
+ * whole group, the element's own and its ancestors' (CSS Color 4). The
+ * words' layer carries the ink's alpha and a placeholder's own opacity, so
+ * faded words measure as faded, whatever faded them.
  */
 function contrastOf(locator: Locator, placeholder = false): Promise<number> {
   return locator.evaluate((element, ofPlaceholder) => {
@@ -75,29 +77,29 @@ function contrastOf(locator: Locator, placeholder = false): Promise<number> {
     const inkStyle = getComputedStyle(element, ofPlaceholder ? '::placeholder' : null);
     const ink = parse(inkStyle.color);
     if (!ink) throw new Error(`no colour read for ${element.outerHTML.slice(0, 120)}`);
-    // How much of the ink shows: its own alpha, the placeholder's opacity, and the element's.
-    const shown = ink.a * (ofPlaceholder ? Number(inkStyle.opacity || 1) : 1) * Number(getComputedStyle(element).opacity || 1);
-    const layers: Array<{ r: number; g: number; b: number; a: number }> = [];
-    for (let node: Element | null = element; node; node = node.parentElement) {
-      const ground = parse(getComputedStyle(node).backgroundColor);
-      if (ground && ground.a > 0) {
-        layers.push(ground);
-        if (ground.a >= 1) break;
+    // The words as a layer of their own: the ink's alpha and, for a placeholder, its own opacity.
+    const words = ink.a * (ofPlaceholder ? Number(inkStyle.opacity || 1) : 1);
+    type Premultiplied = { r: number; g: number; b: number; a: number };
+    // One pixel as drawn: `top` under each ground in turn, each group faded by its opacity, then on the white canvas.
+    const drawn = (top: Premultiplied) => {
+      let layer = top;
+      for (let node: Element | null = element; node; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        const ground = parse(style.backgroundColor) ?? { r: 0, g: 0, b: 0, a: 0 };
+        const under = 1 - layer.a;
+        layer = {
+          r: layer.r + ground.r * ground.a * under,
+          g: layer.g + ground.g * ground.a * under,
+          b: layer.b + ground.b * ground.a * under,
+          a: layer.a + ground.a * under,
+        };
+        const opacity = Number(style.opacity || 1);
+        layer = { r: layer.r * opacity, g: layer.g * opacity, b: layer.b * opacity, a: layer.a * opacity };
       }
-    }
-    let ground = { r: 255, g: 255, b: 255 };
-    for (const layer of layers.reverse()) {
-      ground = {
-        r: layer.r * layer.a + ground.r * (1 - layer.a),
-        g: layer.g * layer.a + ground.g * (1 - layer.a),
-        b: layer.b * layer.a + ground.b * (1 - layer.a),
-      };
-    }
-    const seen = {
-      r: ink.r * shown + ground.r * (1 - shown),
-      g: ink.g * shown + ground.g * (1 - shown),
-      b: ink.b * shown + ground.b * (1 - shown),
+      return { r: layer.r + 255 * (1 - layer.a), g: layer.g + 255 * (1 - layer.a), b: layer.b + 255 * (1 - layer.a) };
     };
+    const ground = drawn({ r: 0, g: 0, b: 0, a: 0 });
+    const seen = drawn({ r: ink.r * words, g: ink.g * words, b: ink.b * words, a: words });
     const [high, low] = [luminance(seen), luminance(ground)].sort((x, y) => y - x);
     return (high + 0.05) / (low + 0.05);
   }, placeholder);
