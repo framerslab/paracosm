@@ -24,7 +24,7 @@
  *
  * @module paracosm/dashboard/quickstart/first-screen/onePress
  */
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { sendEvent } from '../../../analytics/send';
 
 /** The address parameter a run key sets: `start=1`. */
@@ -140,11 +140,17 @@ export function savedRunInsteadWords(o: { scenario?: string; asked?: string | nu
   return `No free run is left today${missing} so this is ${run}.${back}`;
 }
 
+/** How long the server's example runs may take to answer before the read counts as failed. */
+const EXAMPLES_WAIT_MS = 10_000;
+
 let examplesRead: Promise<SavedRun[]> | null = null;
-/** The server's example runs, read once a page; a read that failed is asked again next time. */
+/** The server's example runs, read once a page; a read that failed or stalled is asked again next time. */
 export function readExamples(): Promise<SavedRun[]> {
   if (!examplesRead) {
-    examplesRead = fetch('/sessions/examples')
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), EXAMPLES_WAIT_MS);
+    examplesRead = fetch('/sessions/examples', { signal: ctrl.signal })
+      .finally(() => clearTimeout(timer))
       .then(res => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
       .then((data: { examples?: SavedRun[] }) => (Array.isArray(data.examples) ? data.examples : []))
       .catch((err: unknown) => {
@@ -155,16 +161,33 @@ export function readExamples(): Promise<SavedRun[]> {
   return examplesRead;
 }
 
-/** The saved run of a scenario (or its fallback) once the server's examples are read; null until then, or with none. */
-export function useSavedRun(scenarioId: string | null, enabled: boolean): { run: SavedRun; fallback: boolean } | null {
+/**
+ * The saved run of a scenario (or its fallback) once the server's examples
+ * are read (`chosen`, null until then or with none), whether the read failed,
+ * and a retry that reads them again.
+ */
+export function useSavedRun(scenarioId: string | null, enabled: boolean): {
+  chosen: { run: SavedRun; fallback: boolean } | null;
+  failed: boolean;
+  retry: () => void;
+} {
   const [examples, setExamples] = useState<SavedRun[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!enabled || examples !== null) return;
     let live = true;
-    readExamples().then(list => { if (live) setExamples(list); }, () => undefined);
+    readExamples().then(
+      list => { if (live) { setExamples(list); setFailed(false); } },
+      () => { if (live) setFailed(true); },
+    );
     return () => { live = false; };
-  }, [enabled, examples]);
-  return enabled && examples ? chooseSavedRun(examples, scenarioId) : null;
+  }, [enabled, examples, attempt]);
+  const retry = useCallback(() => {
+    setFailed(false);
+    setAttempt(value => value + 1);
+  }, []);
+  return { chosen: enabled && examples ? chooseSavedRun(examples, scenarioId) : null, failed: enabled && failed, retry };
 }
 
 // ---------------------------------------------------------------- the press
@@ -218,8 +241,8 @@ export function pressedInThisTab(now = Date.now()): boolean {
   }
 }
 
-/** Forgets the home page's press: a press that ended in no run times no first turn. */
-function forgetPressTime(): void {
+/** Forgets the home page's press: a press that ended in no run, and a run started on the Run tab, time no first turn. */
+export function forgetPressTime(): void {
   try { window.sessionStorage.removeItem(RUN_KEY_PRESSED_AT); } catch { /* storage is optional */ }
 }
 
@@ -294,10 +317,16 @@ export async function playSavedRunInstead(scenario: { id: string | null }, words
   window.location.replace(savedRunHref(window.location.origin, chosen.run.id, { asked: askedId }));
 }
 
-/** Says on Watch that the run did not start, with the saved run of the scenario (or its fallback) to play instead. */
+/**
+ * Says on Watch that the run did not start, at once, then adds the saved
+ * run of the scenario (or its fallback) to play instead once the server's
+ * examples answer.
+ */
 export async function failOnePress(scenarioId: string | null, words: string): Promise<void> {
   forgetOnePressAddress();
   forgetPressTime();
+  const failed: OnePressStage = { kind: 'failed', words, savedRun: null };
+  setOnePressStage(failed);
   let savedRun: string | null = null;
   try {
     const chosen = chooseSavedRun(await readExamples(), scenarioId);
@@ -305,7 +334,8 @@ export async function failOnePress(scenarioId: string | null, words: string): Pr
   } catch {
     savedRun = null;
   }
-  setOnePressStage({ kind: 'failed', words, savedRun });
+  // Only while Watch still says this failure: one left behind, or said since, is not changed.
+  if (savedRun && stage === failed) setOnePressStage({ kind: 'failed', words, savedRun });
 }
 
 // A press nothing has acted on once the server's answers should have come is said on Watch.

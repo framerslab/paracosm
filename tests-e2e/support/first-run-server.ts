@@ -27,6 +27,11 @@
  * The hosted demo refuses a run on the host's keys when it holds no OpenAI
  * key (hosted-model-policy.ts), so the server holds a stand-in one. Its
  * folders are temporary ones and it keeps no run history.
+ *
+ * Each test stops its runs when it ends (POST /clear). A run whose page
+ * closed is also aborted 20 seconds after its last stream disconnected, past
+ * the hand-off reload a press makes, and the server holds eight runs at once,
+ * so the two workers and their retries never meet the run cap.
  */
 import { once } from 'node:events';
 import { mkdirSync, mkdtempSync } from 'node:fs';
@@ -82,6 +87,8 @@ const server = createMarsServer({
     OPENAI_API_KEY: 'sk-first-run-stand-in',
   },
   maxSimsPerDay: 1,
+  maxRuns: 8,
+  disconnectGraceMs: 20_000,
   siteAnalyticsIds: { ga: '', clarity: '' },
   sessionStore,
   runHistoryStore: createNoopRunHistoryStore(),

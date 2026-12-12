@@ -80,6 +80,8 @@ function ReplayBannerContent({ replaySessionId, watch = false }: ReplayBannerPro
   // A saved run a run key played in place of a run, as the address says, read once.
   const [instead] = useState(() => (typeof window === 'undefined' ? null : readInstead(window.location.href)));
   const [presentation, setPresentation] = useState<'open' | 'minimized' | 'closed'>(() => {
+    // A saved run played in place of a run says so: an earlier visit's closed banner does not hide that line.
+    if (instead) return 'open';
     try {
       const saved = sessionStorage.getItem(storageKey);
       if (saved === 'closed' || saved === 'minimized') return saved;

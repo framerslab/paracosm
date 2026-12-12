@@ -375,6 +375,8 @@
     var figure = function (n) { return n.toLocaleString('en-US'); };
     form.noValidate = true;
     field.removeAttribute('maxlength');
+    // The script says how many characters a short what-if needs; the attribute holds it with scripts off.
+    field.removeAttribute('minlength');
 
     /** The bytes the form puts in the address for this text: line breaks go as CR LF. */
     function sent(text) {
