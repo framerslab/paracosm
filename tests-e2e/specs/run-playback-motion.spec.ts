@@ -26,6 +26,14 @@
  * - Under reduced motion no person is ever drawn between two places, and the
  *   turns advance at the same pace.
  * - No figure in the figure column wraps inside a word at 390 or 1440 px.
+ * - On a phone the run gets the screen while it plays: at 390 px in both
+ *   looks, one second into turn 2, the colony map is at least 420 px tall on
+ *   screen, the RE-RUN band and the Evidence bar are folded away, and the
+ *   saved-run line is one line whose full sentence opens from it. Paused on
+ *   turn 3 the bands and the sentence are back; at the verdict the sentence
+ *   and the Evidence bar show and the verdict view keeps no RE-RUN band, as
+ *   before. At
+ *   1440 px the bands and the sentence show while the run plays.
  *
  * No timer is faked: the clock is the browser's own, so the pace the tests
  * read is the pace a visitor gets. Each journey saves its pictures into
@@ -44,6 +52,9 @@ const TURNS = 6;
 const MOVED_PX = 8;
 
 test.use({ baseURL: SERVER });
+
+/** The RE-RUN band's words. */
+const RERUN_WORDS = 'Spin up a new run with the same leaders + scenario, seed bumped by one.';
 
 /** What the run line reads on a turn. */
 const lineAt = (turn: number): string => `Turn ${turn} of ${TURNS} on screen`;
@@ -154,6 +165,25 @@ function wrappedFigures(page: Page): Promise<string[]> {
   });
 }
 
+/**
+ * How much of the shown colony's map is on screen, in pixels down its middle:
+ * each row of the field whose middle point the page hit-tests to the field's
+ * own panel (not a band drawn over it, nor anything scrolled out of view).
+ */
+function mapOnScreen(page: Page): Promise<number> {
+  return page.locator('#tabpanel-sim [data-testid="watch-grid-panel"]').filter({ visible: true }).first().evaluate(panel => {
+    const field = panel.querySelector('canvas')?.parentElement;
+    if (!field) return 0;
+    const box = field.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    let rows = 0;
+    for (let y = Math.max(0, Math.ceil(box.top)); y < Math.min(window.innerHeight, box.bottom); y++) {
+      if (panel.contains(document.elementFromPoint(x, y))) rows++;
+    }
+    return rows;
+  });
+}
+
 async function openFromLibrary(browser: Browser, size: { width: number; height: number }, look: 'light' | 'dark', reduced: boolean): Promise<Page> {
   const context = await browser.newContext({ baseURL: SERVER, viewport: size, deviceScaleFactor: 2, locale: 'en-US', timezoneId: 'UTC' });
   await context.addInitScript(theme => { window.localStorage.setItem('paracosm-theme', theme); }, look);
@@ -243,6 +273,14 @@ for (const { size, look } of [
         expect(await wrappedFigures(page)).toEqual([]);
       });
 
+      if (size.width === 1440) {
+        await test.step('at 1440 px the RE-RUN band, the Evidence bar and the saved-run sentence show while the run plays', async () => {
+          await expect(page.getByText(RERUN_WORDS, { exact: true })).toBeVisible();
+          await expect(page.getByRole('region', { name: 'Simulation evidence', exact: true })).toBeVisible();
+          await expect(page.getByRole('region', { name: 'Run', exact: true }).getByText(/^Watching a saved run/)).toBeVisible();
+        });
+      }
+
       if (size.width === 1440 && look === 'light') {
         await test.step('a press on a turn\'s mark jumps there with no motion replayed', async () => {
           const fromMark = (await samplesOf(page)).length;
@@ -273,6 +311,67 @@ for (const { size, look } of [
           await expect(line).toHaveAttribute('aria-valuetext', lineAt(1));
         });
       }
+    } finally {
+      await page.context().close();
+    }
+  });
+}
+
+for (const look of ['light', 'dark'] as const) {
+  test(`on a phone the run gets the screen while it plays, at 390 px in ${look}`, async ({ browser }) => {
+    test.setTimeout(150_000);
+    mkdirSync(PICTURES, { recursive: true });
+    const page = await openFromLibrary(browser, { width: 390, height: 844 }, look, false);
+    const picture = (name: string) => page.screenshot({ path: `${PICTURES}/${name}-390-${look}.png` });
+    try {
+      const line = page.getByRole('slider', { name: 'Run line' });
+      const runHead = page.getByRole('region', { name: 'Run', exact: true });
+      const sentence = runHead.getByText(/^Watching a saved run/);
+      const rerun = page.getByText(RERUN_WORDS, { exact: true });
+      const evidence = page.getByRole('region', { name: 'Simulation evidence', exact: true });
+
+      await test.step('one second into turn 2 the map is at least 420 px tall on screen, with no RE-RUN band or Evidence bar', async () => {
+        await expect.poll(async () => firstAt(await samplesOf(page), lineAt(2)), { message: 'turn 2 comes by 8 s', timeout: 30_000 }).toBeDefined();
+        const turnTwo = firstAt(await samplesOf(page), lineAt(2))!;
+        await page.waitForFunction(at => performance.now() >= at + 1_000, turnTwo);
+        await picture('phone-turn-2-at-1s');
+        expect(await mapOnScreen(page), 'the colony map is at least 420 px tall on screen').toBeGreaterThanOrEqual(420);
+        await expect(rerun).toBeHidden();
+        await expect(evidence).toBeHidden();
+      });
+
+      await test.step('the saved-run line is one line, and its full sentence opens from it', async () => {
+        const opener = runHead.getByRole('button', { name: /^Saved run/ });
+        await expect(opener).toHaveAttribute('aria-expanded', 'false');
+        await expect(sentence).toBeHidden();
+        const rows = await runHead.evaluate(head => new Set([...head.querySelectorAll('button, [role="button"]')]
+          .filter(key => key.getBoundingClientRect().width > 0).map(key => Math.round(key.getBoundingClientRect().top))).size);
+        expect(rows, 'the line and its keys stand on one row').toBe(1);
+        await expect(runHead.getByRole('button', { name: 'Leave the replay', exact: true })).toBeVisible();
+        await opener.click();
+        await expect(opener).toHaveAttribute('aria-expanded', 'true');
+        await expect(sentence).toBeVisible();
+        await opener.click();
+        await expect(sentence).toBeHidden();
+      });
+
+      await test.step('paused on turn 3 the RE-RUN band, the Evidence bar and the full sentence are back', async () => {
+        await page.locator('[data-run-mark="3"]').click();
+        await expect(line).toHaveAttribute('aria-valuetext', lineAt(3));
+        await expect(rerun).toBeVisible();
+        await expect(evidence).toBeVisible();
+        await expect(sentence).toBeVisible();
+        await picture('phone-paused-turn-3');
+      });
+
+      await test.step('at the verdict the full sentence and the Evidence bar show, and the verdict view keeps no RE-RUN band', async () => {
+        await page.locator('[data-run-mark="end"]').click();
+        await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
+        await expect(sentence).toBeVisible();
+        await expect(evidence).toBeVisible();
+        await expect(rerun).toBeHidden();
+        await picture('phone-verdict');
+      });
     } finally {
       await page.context().close();
     }
