@@ -71,7 +71,7 @@ export function figuresOf(stats: { totalRuns: number; totalCostUSD: number; tota
 }
 
 export function HeroStatsStrip(props: HeroStatsStripProps): JSX.Element | null {
-  const { stats, readAt, loading, error, retry } = useRunsAggregate(props.filters, props.refreshKey);
+  const { stats, readAt, current, loading, error, retry } = useRunsAggregate(props.filters, props.refreshKey);
   const online = useOnline();
   // The placeholder only before the first figures arrive: a refresh or a
   // new filter keeps the figures on screen until the new ones replace them.
@@ -101,8 +101,9 @@ export function HeroStatsStrip(props: HeroStatsStripProps): JSX.Element | null {
   }, [stats, loading]);
 
   // Offline, a read that fails says nothing new: the figures last read stay,
-  // with the time they were read. With none read, the sentence over the list says why.
-  if (!online && !stats) return null;
+  // with the time they were read. With none read for these filters (figures
+  // of an earlier search are not this list's), the sentence over the list says why.
+  if (!online && (!stats || !current)) return null;
 
   if (online && (error || (waiting && phase === 'stalled') || (refreshing && refreshPhase === 'stalled'))) {
     return (

@@ -15,6 +15,8 @@ export const OFFLINE_KEPT = 'You are offline. Runs kept on the server show when 
 export const OFFLINE_EXAMPLES = 'You are offline. Example runs load when you are back online.';
 /** In the panel of a run not read before. */
 export const OFFLINE_RUN = 'You are offline. This run opens when you are back online.';
+/** Over the list, where a link names a second run beside the open one that was not read before. */
+export const OFFLINE_PARTNER = 'You are offline. The second run opens when you are back online.';
 
 /** A control's name, which says when it is inactive because the browser is offline. */
 export function offlineName(name: string, online: boolean): string {

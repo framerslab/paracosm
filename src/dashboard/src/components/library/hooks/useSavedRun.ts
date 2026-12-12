@@ -54,6 +54,8 @@ export function useSavedRun(sessionId: string | null): {
   /** True while what is shown is an earlier read's, the server out of reach: it is owed a read back online. */
   fromMemory: boolean;
   retry: () => void;
+  /** Reads the replay again and keeps what is shown until the answer comes: the connection returned. */
+  refresh: () => void;
   /** Changes with each Retry, so a loading part starts its count over. */
   attempt: number;
 } {
@@ -76,8 +78,9 @@ export function useSavedRun(sessionId: string | null): {
     fetch(`/sessions/${encodeURIComponent(sessionId)}/replay`, { signal: ctrl.signal })
       .then(r => {
         if (r.ok) return r.text();
-        // The server answered without it: what was kept of it goes too.
-        forgetSavedRun(sessionId);
+        // The server says it no longer has it: what was kept of it goes too.
+        // Any other error leaves the read kept, to show offline as it was read.
+        if (r.status === 404 || r.status === 410) forgetSavedRun(sessionId);
         setState(null);
         throw new Error(`HTTP ${r.status}`);
       })
@@ -102,5 +105,9 @@ export function useSavedRun(sessionId: string | null): {
   }, [sessionId, attempt]);
 
   const retry = React.useCallback(() => setAttempt(value => value + 1), []);
-  return { state, loading, error, fromMemory, retry, attempt };
+  const refresh = React.useCallback(() => {
+    remembered.current = sessionId;
+    setAttempt(value => value + 1);
+  }, [sessionId]);
+  return { state, loading, error, fromMemory, retry, refresh, attempt };
 }

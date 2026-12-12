@@ -40,7 +40,7 @@ import { RunTable } from './RunTable.js';
 import { RunPanel } from './RunPanel.js';
 import { RunComparison } from './RunComparison.js';
 import { useOnline } from '../quickstart/first-screen/useOnline';
-import { offlineName, OFFLINE_EXAMPLES, OFFLINE_KEPT, OFFLINE_LIST, OFFLINE_RUN } from './offline.js';
+import { offlineName, OFFLINE_EXAMPLES, OFFLINE_KEPT, OFFLINE_LIST, OFFLINE_PARTNER, OFFLINE_RUN } from './offline.js';
 import { browserRow, dateWords, exampleRow, leadersWords, ownRow, rowInScenario, rowMatches, savedRow, scenarioName, sortWords, type LibraryRow } from './libraryRows.js';
 
 /** A run's day, as the choosing line names it: "8 Dec". */
@@ -464,9 +464,10 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
         : withKey.startsWith('saved:') ? sessionsRead
           : withKey.startsWith('browser:') ? held.held !== null && sessionsKnown : false));
   React.useEffect(() => { if (partnerGone) setWithKey(null); }, [partnerGone]);
-  const partnerProblem = partnerFailed && online
-    ? <LoadProblem className={styles.error} message={PARTNER_FAILED} onRetry={retryPartner} />
-    : null;
+  // Offline, the second run waits for the connection, which reads it again by itself.
+  const partnerProblem = !partnerFailed ? null
+    : online ? <LoadProblem className={styles.error} message={PARTNER_FAILED} onRetry={retryPartner} />
+      : <p className={styles.offline} role="status">{OFFLINE_PARTNER}</p>;
   const comparing = selectedFound !== null && partner !== null && !partnerSame;
   // Compare needs a second run among them all, whatever the filters leave
   // in view: the visitor's own runs as the server counts them across every

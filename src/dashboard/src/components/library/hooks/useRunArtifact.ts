@@ -16,9 +16,11 @@ export interface RunArtifactResult {
   fromMemory: boolean;
   /** Reads the run again, after a failed or stalled read. */
   retry: () => void;
+  /** Reads the run again and keeps what is shown until the answer comes: the connection returned. */
+  refresh: () => void;
 }
 
-type Read = Omit<RunArtifactResult, 'retry'>;
+type Read = Omit<RunArtifactResult, 'retry' | 'refresh'>;
 
 /** The last runs read, shown as read while the browser is offline. */
 const lastRead = new Map<string, Read>();
@@ -31,11 +33,15 @@ export function forgetRunArtifact(runId: string): void {
 export function useRunArtifact(runId: string | null): RunArtifactResult {
   const [attempt, setAttempt] = React.useState(0);
   const retry = React.useCallback(() => setAttempt(value => value + 1), []);
-  const [state, setState] = React.useState<Omit<RunArtifactResult, 'retry'>>({
+  const [state, setState] = React.useState<Read>({
     record: null, artifact: null, loading: false, error: null, status: null, fromMemory: false,
   });
   // The run whose earlier read is on screen: reading it again leaves it there until the answer comes.
   const remembered = React.useRef<string | null>(null);
+  const refresh = React.useCallback(() => {
+    remembered.current = runId;
+    setAttempt(value => value + 1);
+  }, [runId]);
 
   React.useEffect(() => {
     if (!runId || typeof fetch === 'undefined') {
@@ -85,5 +91,5 @@ export function useRunArtifact(runId: string | null): RunArtifactResult {
     return () => ctrl.abort();
   }, [runId, attempt]);
 
-  return { ...state, retry };
+  return { ...state, retry, refresh };
 }

@@ -457,7 +457,7 @@ function Colonies({ state }: { state: GameState }) {
 /** A saved replay's colonies, read whole from the session store. */
 function SavedColonies({ sessionId, alone }: { sessionId: string; /** True where no leader's file under it says the run waits for the connection. */ alone: boolean }) {
   const saved = useSavedRun(sessionId);
-  const online = useBackOnline(saved.state === null || saved.fromMemory, saved.retry);
+  const online = useBackOnline(saved.refresh);
   const waiting = saved.loading && !saved.state;
   const phase = useLoadingPhase(waiting, { key: 'library-run-panel', restart: saved.attempt });
   const reveal = useReveal('library-run-panel', Boolean(saved.state));
@@ -475,14 +475,18 @@ function SavedColonies({ sessionId, alone }: { sessionId: string; /** True where
   return saved.state ? <div className={reveal}><Colonies state={saved.state} /></div> : null;
 }
 
-/** Whether the browser is online; a read still owed as the connection returns is asked again. */
-function useBackOnline(owed: boolean, read: () => void): boolean {
+/**
+ * Whether the browser is online. As the connection returns, the open run is
+ * read again, whatever it shows (a read from before the drop, one from
+ * memory, or none), and what it shows stays until the answer comes.
+ */
+function useBackOnline(refresh: () => void): boolean {
   const online = useOnline();
   const was = React.useRef(online);
   React.useEffect(() => {
-    if (online && !was.current && owed) read();
+    if (online && !was.current) refresh();
     was.current = online;
-  }, [online, owed, read]);
+  }, [online, refresh]);
   return online;
 }
 
@@ -492,8 +496,8 @@ function LeaderDetail({ runId, onLoaded, onMissing }: {
   onLoaded: (loaded: { artifact: import('../../../../engine/schema/index.js').RunArtifact; verdict: Record<string, unknown> | null }) => void;
   onMissing: () => void;
 }) {
-  const { record, artifact, verdict, loading, error, status, fromMemory, retry } = useRunArtifact(runId);
-  const online = useBackOnline(artifact === null || fromMemory, retry);
+  const { record, artifact, verdict, loading, error, status, retry, refresh } = useRunArtifact(runId);
+  const online = useBackOnline(refresh);
   const reveal = useReveal('library-run-leader', Boolean(artifact && record));
   React.useEffect(() => {
     if (artifact) onLoaded({ artifact, verdict: (verdict ?? null) as Record<string, unknown> | null });
