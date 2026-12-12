@@ -12,6 +12,8 @@
  * @module paracosm/dashboard/studio/creator/creatorStore
  */
 
+import type { Grounding } from './grounding.js';
+
 /** A scenario this browser keeps. */
 export interface KeptScenario {
   /** The id its file carries. */
@@ -32,8 +34,12 @@ export interface KeptScenario {
   preparedAt?: number;
   /** The id it was prepared under, which its link opens; absent for one never prepared, or kept before the id was recorded. */
   preparedId?: string;
+  /** What that preparation was grounded in besides the file (`groundKey`); absent for nothing. */
+  preparedGround?: string;
   /** The id of the scenario it was made a copy of; absent for one made any other way. */
   copyOf?: string;
+  /** What Ground it holds for it: its brief, its link and its search; absent while it holds nothing. */
+  grounding?: Grounding;
 }
 
 const STORE_KEY = 'paracosm:studioScenarios';

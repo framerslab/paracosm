@@ -464,3 +464,16 @@ test('a scenario prepared in Studio takes no rename: its name is its file\'s, an
     rmSync(scenarioDir, { recursive: true, force: true });
   }
 });
+
+test('the maker\'s list says whether a preparation read a brief or a link besides its file', async () => {
+  const handed: Json[] = [];
+  await withVisitors(async ({ cookied }) => {
+    const v = cookied();
+    for (const [id, seed] of [['from-its-file', {}], ['from-a-brief', { seedText: 'A harbour town floods every spring.' }], ['from-a-blank', { seedText: '  ' }]] as const) {
+      const res = await v.post('/compile', { scenario: templateScenario(id), studio: true, webSearch: false, ...seed });
+      assert.match(await res.text(), /event: complete/);
+    }
+    const rows = (await v.json<{ scenarios: Array<{ id: string; grounded?: boolean }> }>('/scenarios/mine')).scenarios;
+    assert.deepEqual(Object.fromEntries(rows.map(row => [row.id, row.grounded])), { 'from-its-file': undefined, 'from-a-brief': true, 'from-a-blank': undefined });
+  }, { compileScenario: compileStub(handed) });
+});

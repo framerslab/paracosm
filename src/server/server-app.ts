@@ -1110,7 +1110,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   /** The visitor whose Studio preparation made each Studio-prepared scenario. */
   const studioMakers = new Map<string, string>();
   /** The source each scenario prepared through POST /compile was sent, and its digest. */
-  const preparedSources = new Map<string, { source: Record<string, unknown>; digest: string; preparedAt: number }>();
+  const preparedSources = new Map<string, { source: Record<string, unknown>; digest: string; preparedAt: number; grounded?: boolean }>();
   /** The Studio preparations compiling now, by id, and the visitor preparing each. */
   const studioPreparing = new Map<string, string>();
   /** Whether GET /scenarios lists the compiled entry `id` to this request's visitor. */
@@ -3209,8 +3209,13 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         return;
       }
       const digest = found.digest ?? scenarioSourceDigestNow(found.source);
+      // A scenario a model compiled carries the compiler's mark, as Run's
+      // projection does, so a copy made from it keeps the mark.
+      const entry = found.kind === 'draft' ? undefined : customScenarioCatalog.get(id);
+      const sources = entry ? hookSourcesOf(entry.scenario) : null;
+      const provenance = sources && Object.keys(sources.hooks).length > 0 ? makeRunProvenance({ compiler: sources.model }) : undefined;
       res.writeHead(200, headers);
-      res.end(JSON.stringify({ id, kind: found.kind, digest, source: found.source }));
+      res.end(JSON.stringify({ id, kind: found.kind, digest, source: found.source, ...(provenance ? { provenance } : {}) }));
       return;
     }
 
@@ -3219,7 +3224,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     // newest edit first. A request with no visitor cookie owns none.
     if (req.method === 'GET' && (req.url === '/scenarios/mine' || req.url?.startsWith('/scenarios/mine?'))) {
       const visitorId = readVisitorId(req);
-      interface MineRow { id: string; name: string; draft: boolean; prepared: boolean; savedAt?: string; preparedAt?: string; editedAt: number }
+      interface MineRow { id: string; name: string; draft: boolean; prepared: boolean; savedAt?: string; preparedAt?: string; grounded?: boolean; editedAt: number }
       const rows = new Map<string, MineRow>();
       if (visitorId !== ANONYMOUS_VISITOR) {
         for (const [id, held] of ownMemoryScenarios(req) ?? new Map<string, MemoryScenario>()) {
@@ -3232,7 +3237,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           if (maker !== visitorId || !entry) continue;
           const preparedAt = preparedSources.get(id)?.preparedAt ?? compiledEntryInfo.get(id)?.enteredAt ?? 0;
           const row = rows.get(id) ?? { id, name: entry.scenario.labels?.name || id, draft: false, prepared: false, editedAt: 0 };
-          rows.set(id, { ...row, prepared: true, preparedAt: new Date(preparedAt).toISOString(), editedAt: Math.max(row.editedAt, preparedAt) });
+          rows.set(id, { ...row, prepared: true, preparedAt: new Date(preparedAt).toISOString(), ...(preparedSources.get(id)?.grounded ? { grounded: true } : {}), editedAt: Math.max(row.editedAt, preparedAt) });
         }
       }
       const scenarios = [...rows.values()]
@@ -3652,6 +3657,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         ...(hostedDemo ? {
           run: { minActors: MIN_SIMULATION_ACTORS, maxActors: MAX_SIMULATION_ACTORS, maxTurns: MAX_SIMULATION_TURNS },
           batch: { maxConcurrency: defaultBatchConcurrency },
+          compile: { maxSearches: HOSTED_COMPILE_MAX_SEARCHES },
         } : {}),
         memoryScenarios: [...(ownMemoryScenarios(req)?.keys() ?? [])],
         keys: {
@@ -4278,7 +4284,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // through the host's scraping key (FIRECRAWL_API_KEY) whatever
         // webSearch says, so an own-key compile from one counts too, and
         // past the limit it is refused.
+        // Whether the compile reads a brief or a link besides the file: its maker's list says so.
+        const compileGrounded = [seedText, seedUrl].some(seed => typeof seed === 'string' && seed.trim() !== '');
         let compileWebSearch = webSearch ?? true;
+        // True once the search asked for is left out: the answer says so, and the page does not take the result for a searched one.
+        let searchSkipped = false;
         let compileMaxSearches = maxSearches;
         if (isHostedDemoCompile) {
           const requested = typeof maxSearches === 'number' && Number.isFinite(maxSearches) ? Math.floor(maxSearches) : HOSTED_COMPILE_MAX_SEARCHES;
@@ -4309,6 +4319,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
               return;
             }
             if (!decision.allowed) {
+              searchSkipped = compileWebSearch !== false;
               compileWebSearch = false;
               console.log(`  [rate-limit] /compile: own model key past the compile limit; compiling without the host's web search`);
             }
@@ -4420,7 +4431,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // The file as sent, its digest and, for a Studio preparation, its
         // maker: GET /scenario/source answers the file, a run of the package
         // records the digest, and GET /scenarios lists it to its maker alone.
-        preparedSources.set(compiled.id, { source: scenarioJson as Record<string, unknown>, digest: preparedDigest, preparedAt: Date.now() });
+        preparedSources.set(compiled.id, { source: scenarioJson as Record<string, unknown>, digest: preparedDigest, preparedAt: Date.now(), grounded: compileGrounded });
         recordScenarioSourceDigest(compiled, preparedDigest);
         if (studioPreparation) studioMakers.set(compiled.id, compileVisitor);
         else studioMakers.delete(compiled.id);
@@ -4450,7 +4461,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           totalFallbacks: compileSnap.fallbacks.length,
         })}\n\n`);
 
-        res.write(`event: complete\ndata: ${JSON.stringify({ id: compiled.id, version: compiled.version, departments: compiled.departments.length, hooks: Object.keys(compiled.hooks).filter(k => (compiled.hooks as any)[k]).length })}\n\n`);
+        res.write(`event: complete\ndata: ${JSON.stringify({ id: compiled.id, version: compiled.version, departments: compiled.departments.length, hooks: Object.keys(compiled.hooks).filter(k => (compiled.hooks as any)[k]).length, ...(searchSkipped ? { searchSkipped } : {}) })}\n\n`);
         res.end();
       } catch (err) {
         if (!res.headersSent) {

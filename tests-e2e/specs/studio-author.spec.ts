@@ -1504,6 +1504,121 @@ for (const width of [390, 1440]) {
         await forget(page, id);
       });
 
+      test('Settings says where scenarios are made, and Ground it holds what a preparation reads besides the file', async ({ page }) => {
+        await page.goto('/sim?tab=settings');
+        const line = page.getByTestId('settings-scenarios-line');
+        await expect(line).toHaveText('Scenarios are made and edited in Studio. Open Studio');
+        await expect(page.getByRole('textbox', { name: 'Scenario JSON editor' })).toHaveCount(0);
+        await line.getByRole('link', { name: 'Open Studio', exact: true }).click();
+        await expect(page.getByRole('tab', { name: 'Author', exact: true })).toHaveAttribute('aria-selected', 'true');
+        await startRow(page, 'Template').click();
+        await keys(page).getByRole('button', { name: 'More', exact: true }).click();
+        await page.getByRole('menuitem', { name: /^Ground it/ }).click();
+        // It opens under the keys with its first field in hand, inside the screen's width.
+        const ground = page.getByRole('region', { name: 'Ground it', exact: true });
+        const brief = ground.getByRole('textbox', { name: 'Brief', exact: true });
+        await expect(brief).toBeFocused();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+        // A search alone reads nothing, and the panel says so until a brief or a link stands beside it.
+        const said = ground.getByTestId('ground-line');
+        await ground.getByRole('checkbox', { name: 'Search the web' }).check();
+        await expect(said).toHaveText('A search starts from the brief or the link. Add one.');
+        await brief.fill('A harbour town floods every spring.');
+        await expect(said).toHaveText('');
+        await ground.getByRole('textbox', { name: 'Link', exact: true }).fill('https://example.org/harbour');
+        await expect(said).toHaveText("The link's page is read. If it cannot be, the brief is read instead.");
+        // Closing it gives the focus back to More, and it opens again as it was left.
+        await ground.getByRole('button', { name: 'Close Ground it', exact: true }).click();
+        await expect(ground).toHaveCount(0);
+        await expect(keys(page).getByRole('button', { name: 'More', exact: true })).toBeFocused();
+        await keys(page).getByRole('button', { name: 'More', exact: true }).click();
+        await page.getByRole('menuitem', { name: /^Ground it/ }).click();
+        await expect(brief).toHaveValue('A harbour town floods every spring.');
+      });
+
+      test('Searches stops at the hosted demo\'s most, and a version prepared without a brief is prepared again with one', async ({ page }, testInfo) => {
+        test.setTimeout(120_000);
+        // The server under test is not the hosted demo: its answer is given the hosted demo's most searches, when the test lets it.
+        let letConfig = () => {};
+        let config = Promise.resolve();
+        await page.route('**/admin-config', async (route) => {
+          const answer = await route.fetch();
+          await config;
+          await route.fulfill({ json: { ...await answer.json(), compile: { maxSearches: 5 } } });
+        });
+        await page.goto(STUDIO_RUN_SERVER + studio);
+        await startRow(page, 'Template').click();
+        // An id of each attempt's own: a retry is another visitor.
+        const title = `Ground ${width} ${look} ${testInfo.retry}`;
+        const id = `ground-${width}-${look}-${testInfo.retry}`;
+        if (width < 1100) await viewTab(page, 'Form').click().catch(() => undefined);
+        await field(page, 'Title').fill(title);
+        await expect(field(page, 'Id')).toHaveValue(id);
+        await expect(problems(page).getByRole('status')).toHaveText('No problems');
+        const opened = new RegExp(`/sim\\?tab=quickstart(&pick=${id})?$`);
+        const run = keys(page).getByRole('button', { name: 'Run', exact: true });
+        await run.click();
+        await expect(page).toHaveURL(opened, { timeout: 30_000 });
+
+        // The same version again: prepared, until a brief is given. The server's most searches are not known yet.
+        config = new Promise<void>((resolve) => { letConfig = resolve; });
+        await page.goto(`${STUDIO_RUN_SERVER}${studio}&scenario=${id}`);
+        await expect(page.getByText('Prepared. Run opens it on the Run tab.')).toBeVisible();
+        await keys(page).getByRole('button', { name: 'More', exact: true }).click();
+        await page.getByRole('menuitem', { name: /^Ground it/ }).click();
+        const ground = page.getByRole('region', { name: 'Ground it', exact: true });
+        await ground.getByRole('checkbox', { name: 'Search the web' }).check();
+        const searches = ground.getByRole('textbox', { name: 'Searches', exact: true });
+        await expect(searches).toHaveValue('5');
+        await searches.fill('12');
+        await expect(searches).toHaveValue('12');
+        letConfig();
+        await expect(searches).toHaveValue('5');
+        await searches.fill('6');
+        await expect(searches).toHaveValue('5');
+        await expect(ground.getByText('5 searches at most on the hosted demo.', { exact: true })).toBeVisible();
+        await expect(ground.getByRole('button', { name: 'More searches', exact: true })).toHaveAttribute('aria-disabled', 'true');
+        await ground.getByRole('button', { name: 'Fewer searches', exact: true }).click();
+        await expect(searches).toHaveValue('4');
+        await expect(page.getByText('Prepared. Run opens it on the Run tab.')).toBeVisible();
+        await ground.getByRole('textbox', { name: 'Brief', exact: true }).fill('A harbour town floods every spring.');
+        await expect(page.getByText('Prepared. Run opens it on the Run tab.')).toHaveCount(0);
+        // The link still opens the preparation made before, and says so.
+        await expect(page.getByTestId('link-line')).toContainText('The link opens the version Run last prepared');
+
+        // Run prepares it again, with the brief and the search as they stand. A brief changed meanwhile keeps the creator open.
+        let letAnswer = () => {};
+        const answered = new Promise<void>((resolve) => { letAnswer = resolve; });
+        await page.route('**/compile', async (route) => {
+          const answer = await route.fetch();
+          await answered;
+          await route.fulfill({ response: answer });
+        });
+        const asked = page.waitForRequest(request => new URL(request.url()).pathname === '/compile' && request.method() === 'POST');
+        await run.click();
+        expect((await asked).postDataJSON()).toMatchObject({
+          studio: true, seedText: 'A harbour town floods every spring.', webSearch: true, maxSearches: 4,
+        });
+        const brief = ground.getByRole('textbox', { name: 'Brief', exact: true });
+        await brief.fill('A harbour town floods every autumn.');
+        letAnswer();
+        await expect(page.getByText('Ground it changed while Run prepared the scenario, so the Run tab did not open.')).toBeVisible({ timeout: 30_000 });
+        await page.unroute('**/compile');
+        await run.click();
+        await expect(page).toHaveURL(opened, { timeout: 30_000 });
+
+        // The draft reopens with its grounding, prepared with it; without it, it is to be prepared again.
+        await page.goto(`${STUDIO_RUN_SERVER}${studio}&scenario=${id}`);
+        await expect(page.getByText('Prepared. Run opens it on the Run tab.')).toBeVisible();
+        await keys(page).getByRole('button', { name: 'More', exact: true }).click();
+        await page.getByRole('menuitem', { name: /^Ground it/ }).click();
+        await expect(brief).toHaveValue('A harbour town floods every autumn.');
+        await expect(searches).toHaveValue('4');
+        await brief.fill('');
+        await expect(page.getByText('Prepared. Run opens it on the Run tab.')).toHaveCount(0);
+        await forget(page, id);
+      });
+
       test('a saved scenario opens again from its address and from Your scenarios, and Delete asks first', async ({ page }) => {
         await page.goto(STUDIO_RUN_SERVER + studio);
         // With nothing saved, one outlined row stands where a saved scenario will.
@@ -1704,6 +1819,47 @@ for (const width of [390, 1440]) {
         else await expect(area(page).getByRole('button', { name: 'Choose a file', exact: true })).toBeVisible();
         await page.evaluate(() => document.fonts.ready);
         await page.screenshot({ path: `test-pictures/studio-author/${capture}-edit-${width}-${look}.png` });
+      });
+
+      test('captures where Settings held the scenario editor @studio-author-picture', async ({ page }) => {
+        test.skip(!capture, 'Capture workflow only');
+        await page.goto('/sim?tab=settings');
+        // Before, the editor stands in Settings; after, one line that says where scenarios are made.
+        if (capture === 'after') {
+          const line = page.getByTestId('settings-scenarios-line');
+          await expect(line).toBeVisible();
+          await line.evaluate(el => el.scrollIntoView({ block: 'center' }));
+        } else {
+          await expect(page.locator('#root .sh-bar[data-measured]')).toBeVisible();
+          await page.getByRole('textbox', { name: 'Scenario JSON editor' }).first().scrollIntoViewIfNeeded({ timeout: 10_000 }).catch(() => undefined);
+        }
+        await page.evaluate(() => document.fonts.ready);
+        await page.screenshot({ path: `test-pictures/studio-author/${capture}-settings-${width}-${look}.png` });
+      });
+
+      test('captures the creator\'s More @studio-author-picture', async ({ page }) => {
+        test.skip(!capture, 'Capture workflow only');
+        await page.goto(studio);
+        await startRow(page, 'Template').click();
+        await expect(creator(page).getByRole('heading', { name: 'My scenario', level: 2, exact: true })).toBeVisible();
+        await keys(page).getByRole('button', { name: 'More', exact: true }).click();
+        await expect(page.getByRole('menu', { name: 'More for this scenario', exact: true })).toBeVisible();
+        await page.evaluate(() => document.fonts.ready);
+        await page.screenshot({ path: `test-pictures/studio-author/${capture}-more-${width}-${look}.png` });
+      });
+
+      test('captures Ground it @studio-author-picture', async ({ page }) => {
+        // New with this step: there is nothing of it to draw before.
+        test.skip(capture !== 'after', 'Capture workflow only');
+        await page.goto(studio);
+        await startRow(page, 'Template').click();
+        await keys(page).getByRole('button', { name: 'More', exact: true }).click();
+        await page.getByRole('menuitem', { name: /^Ground it/ }).click();
+        const ground = page.getByRole('region', { name: 'Ground it', exact: true });
+        await ground.getByRole('textbox', { name: 'Brief', exact: true }).fill('A harbour town floods every spring. The council has one season to choose between a wall and moving the lower streets.');
+        await ground.getByRole('checkbox', { name: 'Search the web' }).check();
+        await page.evaluate(() => document.fonts.ready);
+        await page.screenshot({ path: `test-pictures/studio-author/${capture}-ground-${width}-${look}.png` });
       });
 
       test('captures a scenario file with two problems @studio-author-picture', async ({ page }) => {

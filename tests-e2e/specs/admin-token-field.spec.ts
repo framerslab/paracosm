@@ -17,6 +17,7 @@
  */
 import { test, expect, type Browser, type Locator, type Page, type Request } from '@playwright/test';
 import { openTab } from '../support/frame.js';
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
@@ -30,8 +31,15 @@ const ADMIN_BASE = 'http://127.0.0.1:3461';
 /** The token tests-e2e/support/admin-write-server.ts starts with; it guards temporary folders only. */
 const TOKEN = 'e2e-admin-token';
 const TOKEN_KEY = 'paracosm:adminToken';
-const submarine = readFileSync(path.resolve(__dirname, '../../scenarios/submarine.json'), 'utf-8');
-const SCENARIO_ID = (JSON.parse(submarine) as { id: string }).id;
+/**
+ * The scenario saved to disk: Deep Ocean Station's file under an id and a
+ * title of its own, so Studio opens it as itself rather than as a copy of
+ * the built-in.
+ */
+const SCENARIO_ID = 'e2e-disk-station';
+const SCENARIO_NAME = 'E2E Disk Station';
+const shipped = JSON.parse(readFileSync(path.resolve(__dirname, '../../scenarios/submarine.json'), 'utf-8')) as { labels: Record<string, unknown> };
+const submarine = JSON.stringify({ ...shipped, id: SCENARIO_ID, labels: { ...shipped.labels, name: SCENARIO_NAME } }, null, 2);
 
 const WHERE = 'Enter it in Settings, under Admin Token, and press Save.';
 const REFUSED = `Disk write refused: the admin token is missing or wrong. ${WHERE}`;
@@ -85,8 +93,8 @@ const COMPILED_ID = 'e2e-compiled-scenario';
 const COMPILED_NAME = 'E2E Compiled Scenario';
 
 const settingsLaunch = (page: Page) => page.getByRole('button', { name: /Launch simulation|Loading scenario/i });
-const editor = (page: Page) => page.getByRole('textbox', { name: 'Scenario JSON editor' });
-const saveToDisk = (page: Page) => page.getByRole('button', { name: 'Save scenario to disk' });
+const scenariosLine = (page: Page) => page.getByTestId('settings-scenarios-line');
+const creatorHead = (page: Page) => page.getByRole('region', { name: 'Scenario in the creator', exact: true });
 const tokenGroup = (page: Page) => page.getByRole('group', { name: 'Admin Token' });
 const tokenInput = (page: Page) => page.locator('#admin-token');
 const saveToken = (page: Page) => page.getByRole('button', { name: 'Save admin token' });
@@ -103,15 +111,28 @@ async function openSettings(page: Page, base: string): Promise<void> {
   await expect(settingsLaunch(page)).toBeEnabled();
 }
 
-/**
- * Puts the real scenario in the editor. The editor loads the active scenario
- * on its own first; filling before that load lands would be overwritten.
- */
-async function fillEditor(page: Page): Promise<void> {
-  await expect(editor(page)).toHaveValue(/"id"/);
-  await editor(page).fill(submarine);
-  await expect(editor(page)).toHaveValue(new RegExp(`"id": "${SCENARIO_ID}"`));
-  await expect(saveToDisk(page)).toBeEnabled();
+/** Opens the scenario in Studio's creator from its file, on `base`. */
+async function openInStudio(page: Page, base: string): Promise<void> {
+  await page.goto(`${base}/sim?tab=studio`);
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByRole('button', { name: 'Choose a file', exact: true }).click(),
+  ]);
+  await chooser.setFiles({ name: `${SCENARIO_ID}.json`, mimeType: 'application/json', buffer: Buffer.from(submarine) });
+  await expect(creatorHead(page).getByRole('heading', { name: SCENARIO_NAME, level: 2, exact: true })).toBeVisible();
+}
+
+/** Back to Studio in the same page, and the scenario open again from Your scenarios. */
+async function reopenInStudio(page: Page): Promise<void> {
+  await openTab(page, 'studio');
+  await page.getByRole('region', { name: /^Your scenarios/ }).getByRole('option', { name: new RegExp(`^${SCENARIO_NAME}`) }).click();
+  await expect(creatorHead(page).getByRole('heading', { name: SCENARIO_NAME, level: 2, exact: true })).toBeVisible();
+}
+
+/** Save to this server's disk, in the creator's More. */
+async function saveToDisk(page: Page): Promise<void> {
+  await page.getByRole('group', { name: 'Save and run', exact: true }).getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: /^Save to this server's disk/ }).click();
 }
 
 /** Every request the page sends, kept for the checks on where the token went. */
@@ -224,11 +245,10 @@ test.describe('Admin token field @admin', () => {
     // Two seconds of slack for a file system that keeps coarse write times.
     const startedAt = Date.now() - 2000;
     const requests = recordRequests(page);
-    await openSettings(page, ADMIN_BASE);
-    await fillEditor(page);
+    await openInStudio(page, ADMIN_BASE);
 
     // No token entered: the server answers 401 and the page says where the token goes.
-    await saveToDisk(page).click();
+    await saveToDisk(page);
     await expect(page.getByText(REFUSED)).toBeVisible();
     expect(requests.filter(isDiskWrite).map(request => request.headers()['x-admin-token'])).toEqual([undefined]);
     // The refusal is what a person acts on, so it reads at 13 px or more like the field it names.
@@ -236,6 +256,7 @@ test.describe('Admin token field @admin', () => {
     expect(refusalPx, 'the refusal text size').toBeGreaterThanOrEqual(13);
 
     // The field is a password field with a name, and it does not autofill.
+    await openTab(page, 'settings');
     await expect(tokenInput(page)).toHaveAttribute('type', 'password');
     await expect(tokenInput(page)).toHaveAttribute('autocomplete', 'off');
     await expect(tokenInput(page)).toHaveAccessibleName('Token for this server');
@@ -248,9 +269,18 @@ test.describe('Admin token field @admin', () => {
     await expect(tokenInput(page)).toHaveValue('');
     expect(await page.evaluate(key => window.localStorage.getItem(key), TOKEN_KEY)).toBe(TOKEN);
 
-    await saveToDisk(page).click();
+    await reopenInStudio(page);
+    // The page's lists of scenarios are told to read the catalog again.
+    await page.evaluate(() => {
+      window.addEventListener('paracosm:scenario-updated', () => {
+        const held = window as Window & { catalogReads?: number };
+        held.catalogReads = (held.catalogReads ?? 0) + 1;
+      });
+    });
+    await saveToDisk(page);
     await expect(page.getByText(SAVED)).toBeVisible();
     await expect(page.getByText(REFUSED)).toHaveCount(0);
+    expect(await page.evaluate(() => (window as Window & { catalogReads?: number }).catalogReads)).toBe(1);
     // The server wrote the scenario into its own scenarios folder, whole. Read
     // again on a miss: another test may be saving the same file at this moment.
     await expect(() => {
@@ -267,14 +297,35 @@ test.describe('Admin token field @admin', () => {
     expect(requests.filter(request => request.url().includes(TOKEN))).toEqual([]);
 
     // Cleared: gone from the browser, and the next disk write is refused with the same words.
+    await openTab(page, 'settings');
     await clearToken(page).click();
     await expect(tokenStatus(page)).toHaveText(/No token is saved in this browser/);
     expect(await page.evaluate(key => window.localStorage.getItem(key), TOKEN_KEY)).toBeNull();
-    // The save reloaded the active scenario into the editor; whichever scenario it holds, the write is refused first.
-    await expect(saveToDisk(page)).toBeEnabled();
-    await saveToDisk(page).click();
+    await reopenInStudio(page);
+    await saveToDisk(page);
     await expect(page.getByText(REFUSED)).toBeVisible();
     expect(requests.filter(isDiskWrite).map(request => request.headers()['x-admin-token'])).toEqual([undefined, TOKEN, undefined]);
+  });
+
+  test('a scenario saved to disk ready to run is run as it stands, after a reload too: no save and no preparation under an id the catalog holds', async ({ page }) => {
+    await saveTokenInSettings(page, TOKEN);
+    await openInStudio(page, ADMIN_BASE);
+    const requests = recordRequests(page);
+    // The server's answer for a file that holds everything a run needs, and the pick of it.
+    await page.route('**/scenario/store', route => route.fulfill({ json: { stored: true, id: SCENARIO_ID, savedToDisk: true, adminWrite: true, switchable: true } }));
+    await page.route('**/scenario/switch', route => route.fulfill({ json: { active: SCENARIO_ID } }));
+    const digest = `sha256:${createHash('sha256').update(JSON.stringify(JSON.parse(submarine))).digest('hex')}`;
+    await page.route(url => url.pathname === '/scenario/source' && url.searchParams.get('id') === SCENARIO_ID && url.searchParams.get('shipped') === '1',
+      route => route.fulfill({ json: { id: SCENARIO_ID, kind: 'file', digest, source: JSON.parse(submarine) } }));
+    await saveToDisk(page);
+    await expect(page.getByText(`Saved "${SCENARIO_ID}" to disk at scenarios/${SCENARIO_ID}.json and loaded it into the live scenario catalog.`)).toBeVisible();
+    await page.reload();
+    await expect(creatorHead(page).getByRole('heading', { name: SCENARIO_NAME, level: 2, exact: true })).toBeVisible();
+    const opened = page.waitForRequest(request => new URL(request.url()).pathname === `/sim/scenario/${SCENARIO_ID}`);
+    await page.getByRole('group', { name: 'Save and run', exact: true }).getByRole('button', { name: 'Run', exact: true }).click();
+    await opened;
+    expect(requests.filter(isDiskWrite), 'the disk save is the one write').toHaveLength(1);
+    expect(requests.filter(request => new URL(request.url()).pathname === '/compile')).toEqual([]);
   });
 
   test('the field is one row from 320 px up, with phone-size targets and text of 13 px or more', async ({ page }) => {
@@ -416,8 +467,15 @@ test.describe('Admin token field @admin', () => {
     await saveToken(page).click();
     await expect(tokenStatus(page)).toHaveText(/kept only until this page reloads/);
 
-    await fillEditor(page);
-    await saveToDisk(page).click();
+    // The token is held for the page, so the scenario opens in Studio without a reload.
+    await openTab(page, 'studio');
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      page.getByRole('button', { name: 'Choose a file', exact: true }).click(),
+    ]);
+    await chooser.setFiles({ name: `${SCENARIO_ID}.json`, mimeType: 'application/json', buffer: Buffer.from(submarine) });
+    await expect(creatorHead(page).getByRole('heading', { name: SCENARIO_NAME, level: 2, exact: true })).toBeVisible();
+    await saveToDisk(page);
     await expect(page.getByText(SAVED)).toBeVisible();
   });
 
@@ -731,10 +789,11 @@ test.describe('Admin token field @admin', () => {
     await openSettings(page, ADMIN_BASE);
     await expect(tokenStatus(page)).toHaveText(/A token is saved in this browser/);
 
-    await fillEditor(page);
-    await saveToDisk(page).click();
+    await openInStudio(page, ADMIN_BASE);
+    await saveToDisk(page);
 
     await expect(page.getByText(`${UNSENDABLE} ${WHERE}`)).toBeVisible();
+    await openTab(page, 'settings');
     await expect(tokenStatus(page)).toHaveText(/No token is saved in this browser/);
     expect(await storedToken(page)).toBeNull();
     expect(requests.filter(isDiskWrite)).toEqual([]);
@@ -777,9 +836,16 @@ test.describe('Admin token field @admin', () => {
     await saveToken(page).click();
     await expect(tokenStatus(page)).toHaveText(/kept only until this page reloads/);
 
-    // The disk write carries the token just entered, not the older one.
-    await fillEditor(page);
-    await saveToDisk(page).click();
+    // The disk write carries the token just entered, not the older one. It is
+    // held for the page, so the scenario opens in Studio without a reload.
+    await openTab(page, 'studio');
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      page.getByRole('button', { name: 'Choose a file', exact: true }).click(),
+    ]);
+    await chooser.setFiles({ name: `${SCENARIO_ID}.json`, mimeType: 'application/json', buffer: Buffer.from(submarine) });
+    await expect(creatorHead(page).getByRole('heading', { name: SCENARIO_NAME, level: 2, exact: true })).toBeVisible();
+    await saveToDisk(page);
     await expect.poll(() => requests.filter(isDiskWrite).map(request => request.headers()['x-admin-token'])).toEqual([TOKEN]);
     await expect(page.getByText(SAVED)).toBeVisible();
     // The older token is gone from storage, so a reload does not bring it back.
@@ -795,42 +861,22 @@ test.describe('Admin token field @admin', () => {
       if (route.request().method() === 'POST' && ++diskWrites === 1) await heldBack;
       await route.continue();
     });
-    await openSettings(page, ADMIN_BASE);
-    await fillEditor(page);
+    await openInStudio(page, ADMIN_BASE);
 
     // Sent with no token, and still on its way.
-    await saveToDisk(page).click();
+    await saveToDisk(page);
     await expect.poll(() => diskWrites).toBe(1);
 
-    // The token is entered while that request is out.
-    await tokenInput(page).fill(TOKEN);
-    await saveToken(page).click();
-    await expect(tokenStatus(page)).toHaveText(/A token is saved in this browser/);
+    // A token is saved while that request is out, as Settings in another tab saves it.
+    await page.evaluate(([key, value]) => window.localStorage.setItem(key, value), [TOKEN_KEY, TOKEN]);
 
-    // The server refuses the first request. The token entered since is not the one it refused.
+    // The server refuses the first request. The token saved since is not the one it refused.
     letGo();
     await expect(page.getByText(REFUSED)).toBeVisible();
-    await expect(tokenStatus(page)).toHaveText(/A token is saved in this browser/);
     expect(await page.evaluate(key => window.localStorage.getItem(key), TOKEN_KEY)).toBe(TOKEN);
 
-    await saveToDisk(page).click();
+    await saveToDisk(page);
     await expect(page.getByText(SAVED)).toBeVisible();
-  });
-
-  test('the field shows when either of the two admin-config requests fails', async ({ page }) => {
-    // Settings and its scenario editor each ask GET /admin-config on load. One
-    // of the two is failed on each load, so on one load Save to Disk shows from
-    // the editor's answer alone; the field it needs has to show there too.
-    let asked = 0;
-    let failed = 0;
-    await page.route(`${ADMIN_BASE}/admin-config`, route => (++asked === failed ? route.abort() : route.continue()));
-    for (const nth of [1, 2]) {
-      asked = 0;
-      failed = nth;
-      await openSettings(page, ADMIN_BASE);
-      await expect.poll(() => asked, `load ${nth}: both requests went out`).toBeGreaterThanOrEqual(2);
-      await expect(tokenInput(page), `load ${nth}: request ${nth} failed`).toBeVisible();
-    }
   });
 
   test('a server with admin writes off shows no token field', async ({ page }) => {
@@ -838,10 +884,9 @@ test.describe('Admin token field @admin', () => {
     test.skip(config.adminWrite, 'This server runs with admin writes on; the check reads one with them off.');
     await page.goto('/sim?tab=settings');
     await expect(settingsLaunch(page)).toBeEnabled();
-    await expect(editor(page)).toBeVisible();
+    await expect(scenariosLine(page)).toHaveText('Scenarios are made and edited in Studio. Open Studio');
     await expect(tokenGroup(page)).toHaveCount(0);
     await expect(tokenInput(page)).toHaveCount(0);
-    await expect(saveToDisk(page)).toHaveCount(0);
 
     // A token left in this browser does not bring the server action into Settings.
     await page.evaluate(key => window.localStorage.setItem(key, 'a-token-from-elsewhere'), TOKEN_KEY);

@@ -309,8 +309,9 @@ test('/compile on the hosted demo bounds the searches a compile runs, with or wi
         seedText: `brief ${i}`,
         maxSearches: 200,
       });
-      await res.text();
+      const complete = /event: complete\ndata: (.*)/.exec(await res.text());
       assert.equal(res.status, 200);
+      assert.equal(JSON.parse(complete![1]).searchSkipped, captured[i].webSearch === false ? true : undefined, `compile ${i} says whether its search was left out`);
     }
   });
   assert.equal(captured.length, 7);
