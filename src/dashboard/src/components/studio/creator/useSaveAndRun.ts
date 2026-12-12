@@ -20,11 +20,12 @@ import { buildScenarioCompileRequest } from '../../settings/scenarioCompileReque
 import { hasSessionProviderKey, sessionProviderKeys } from '../../settings/sessionProviderKeys.js';
 import { freeId, idOfText, readKept } from './creatorStore.js';
 import { ADMIN_TOKEN_HEADER, ADMIN_TOKEN_WHERE, clearAdminToken, dropUnsendableAdminToken, readAdminToken } from '../../../admin-token.js';
-import { NO_GROUNDING, groundKey, linkLimitWords, type Grounding } from './grounding.js';
+import { NO_GROUNDING, dayUsed, groundKey, linkLimitWords, type Grounding } from './grounding.js';
 import { sizeWords, SCENARIO_MAX_BYTES } from './scenarioCheck.js';
 import { emitScenarioUpdated } from '../../../scenario-sync.js';
 import {
   PREPARED_PARTS,
+  catalogHolds,
   chooseScenario,
   prepareScenario,
   readMine,
@@ -155,8 +156,6 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
   const [mostSearches, setMostSearches] = React.useState<number | null>(null);
   /** What the known preparation was grounded in (`groundKey`); empty for nothing. */
   const [preparedGround, setPreparedGround] = React.useState(initial?.preparedDigest ? initial.preparedGround ?? '' : '');
-  /** The version an administrator's save put in the server's catalog, ready to run as it stands. */
-  const [published, setPublished] = React.useState<{ id: string; text: string } | null>(null);
   const groundingNow = React.useRef(grounding);
   groundingNow.current = grounding;
   const [free, setFree] = React.useState<SaveAndRun['free']>(null);
@@ -174,8 +173,8 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
     initial?.saved ? idOfText(initial.saved.text) ?? id : initial?.preparedDigest ? id : undefined,
   );
   // What the handlers read at the moment they run.
-  const now = React.useRef({ text, scenario, id, title, problems, saved, preparedDigest, preparedAt, preparedId, preparedGround, published });
-  now.current = { text, scenario, id, title, problems, saved, preparedDigest, preparedAt, preparedId, preparedGround, published };
+  const now = React.useRef({ text, scenario, id, title, problems, saved, preparedDigest, preparedAt, preparedId, preparedGround });
+  now.current = { text, scenario, id, title, problems, saved, preparedDigest, preparedAt, preparedId, preparedGround };
   /** What the server holds now, with the parts `over` changes; a part given as undefined is let go. */
   const holdsNow = (over: ServerHolds = {}): ServerHolds => ({
     saved: now.current.saved ?? undefined,
@@ -326,8 +325,7 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
   const payer: PreparePayer = ownKey ? 'own' : hosted === true ? 'host' : 'server';
   // On the visitor's own key past the day's count the host's search does not run, so until the
   // count comes back a preparation made without the search is the one these fields ask for.
-  const searchOff = ownKey && mostSearches !== null && free !== null && free.remaining === 0;
-  const groundOf = (held: Grounding): string => groundKey(searchOff ? { ...held, webSearch: false } : held);
+  const groundOf = (held: Grounding): string => groundKey(ownKey && mostSearches !== null && dayUsed(free) ? { ...held, webSearch: false } : held);
   const groundOfNow = React.useRef(groundOf);
   groundOfNow.current = groundOf;
 
@@ -428,22 +426,26 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
       const groundedIn = groundingNow.current;
       const ground = groundOfNow.current(groundedIn);
       setNote(null);
-      // A version an administrator put in the catalog runs as it stands: its id is the catalog's now,
-      // which takes no visitor's save or preparation.
-      const inCatalog = ground === '' && at.published !== null && at.published.id === at.id && at.published.text === at.text;
-      if (!inCatalog && !(await save())) return;
       const scenarioId = at.id;
-      const versionDigest = await scenarioSourceDigest(at.scenario);
+      // No digest can be computed on a page over plain http: the version is then prepared each time.
+      const versionDigest = await scenarioSourceDigest(at.scenario).catch(() => '');
       if (!alive.current) return;
       let result: 'opened' | 'prepared' = 'opened';
       // The digest this browser kept says the version was prepared. The server holds a preparation
       // in memory, so it is asked: when it no longer opens the scenario, the version is prepared again.
       // A version prepared with another brief, link or search is prepared again with the one in hand.
-      const asPrepared = now.current.preparedGround === ground;
-      let chosen = (inCatalog || (asPrepared && now.current.preparedDigest === versionDigest)) && await chooseScenario(scenarioId);
+      const known = versionDigest !== '' && now.current.preparedDigest === versionDigest && now.current.preparedGround === ground;
+      // A version every visitor's catalog holds (a built-in's own file, one an administrator saved to
+      // disk) runs as it stands: its id takes no visitor's save or preparation.
+      let chosen = !known && ground === '' && await catalogHolds(scenarioId, versionDigest) && await chooseScenario(scenarioId);
       if (!alive.current) return;
-      if (!chosen && !inCatalog) {
-        if (asPrepared && now.current.preparedDigest === versionDigest) {
+      if (!chosen) {
+        if (!(await save()) || !alive.current) return;
+        chosen = known && await chooseScenario(scenarioId);
+        if (!alive.current) return;
+      }
+      if (!chosen) {
+        if (known) {
           setPreparedDigest(null);
           setPreparedAt(null);
           setPreparedId(null);
@@ -553,7 +555,6 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
       if (data.savedToDisk) {
         // The catalog changed: Settings' list, and the page's own scenario when it is this one, read it again.
         emitScenarioUpdated(window);
-        if (data.switchable) setPublished({ id: at.id, text: at.text });
         setNote({
           of: 'save',
           ok: true,
@@ -585,15 +586,15 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
     letGo,
     saving,
     preparing,
-    prepared: (digest !== null && digest === preparedDigest && preparedGround === groundOf(grounding))
-      || (published !== null && published.id === id && published.text === text && groundOf(grounding) === ''),
+    prepared: digest !== null && digest === preparedDigest && preparedGround === groundOf(grounding),
     // The link opens the id a preparation was made under: one known for another id is no link of this one.
     preparedAt: linkAt,
     // It is behind when the saved file is another version, or Ground it holds what the preparation was not made with.
     linkStale: linkAt !== null && preparedDigest !== null
       && ((savedDigest !== null && savedDigest !== preparedDigest) || preparedGround !== groundOf(grounding)),
     payer,
-    free,
+    // Past its reset the day's count is whole again, whether or not the server was asked since.
+    free: free !== null && free.remaining === 0 && !dayUsed(free) ? { ...free, remaining: free.limit } : free,
     note,
     save,
     serverId: () => heldAs.current,

@@ -17,6 +17,7 @@
  */
 import { test, expect, type Browser, type Locator, type Page, type Request } from '@playwright/test';
 import { openTab } from '../support/frame.js';
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
@@ -306,15 +307,20 @@ test.describe('Admin token field @admin', () => {
     expect(requests.filter(isDiskWrite).map(request => request.headers()['x-admin-token'])).toEqual([undefined, TOKEN, undefined]);
   });
 
-  test('a scenario saved to disk ready to run is run as it stands: no save and no preparation under an id the catalog holds', async ({ page }) => {
+  test('a scenario saved to disk ready to run is run as it stands, after a reload too: no save and no preparation under an id the catalog holds', async ({ page }) => {
     await saveTokenInSettings(page, TOKEN);
     await openInStudio(page, ADMIN_BASE);
     const requests = recordRequests(page);
     // The server's answer for a file that holds everything a run needs, and the pick of it.
     await page.route('**/scenario/store', route => route.fulfill({ json: { stored: true, id: SCENARIO_ID, savedToDisk: true, adminWrite: true, switchable: true } }));
     await page.route('**/scenario/switch', route => route.fulfill({ json: { active: SCENARIO_ID } }));
+    const digest = `sha256:${createHash('sha256').update(JSON.stringify(JSON.parse(submarine))).digest('hex')}`;
+    await page.route(url => url.pathname === '/scenario/source' && url.searchParams.get('id') === SCENARIO_ID && url.searchParams.get('shipped') === '1',
+      route => route.fulfill({ json: { id: SCENARIO_ID, kind: 'file', digest, source: JSON.parse(submarine) } }));
     await saveToDisk(page);
     await expect(page.getByText(`Saved "${SCENARIO_ID}" to disk at scenarios/${SCENARIO_ID}.json and loaded it into the live scenario catalog.`)).toBeVisible();
+    await page.reload();
+    await expect(creatorHead(page).getByRole('heading', { name: SCENARIO_NAME, level: 2, exact: true })).toBeVisible();
     const opened = page.waitForRequest(request => new URL(request.url()).pathname === `/sim/scenario/${SCENARIO_ID}`);
     await page.getByRole('group', { name: 'Save and run', exact: true }).getByRole('button', { name: 'Run', exact: true }).click();
     await opened;

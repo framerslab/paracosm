@@ -1,7 +1,7 @@
 /** Ground it: what a preparation is grounded in, the Searches field and the panel's sentences. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NO_GROUNDING, groundKey, groundLine, isUngrounded, linkLimitWords, mostSearchesWords, readGrounding, searchesTyped } from './grounding.js';
+import { GROUNDED_ELSEWHERE, NO_GROUNDING, dayUsed, groundKey, groundLine, isUngrounded, linkLimitWords, mostSearchesWords, readGrounding, searchesTyped } from './grounding.js';
 
 const brief = { ...NO_GROUNDING, seedText: 'A harbour town floods every spring.' };
 
@@ -31,6 +31,17 @@ test('what Ground it holds is read back from the browser\'s record, and a record
   assert.equal(isUngrounded({ ...NO_GROUNDING, webSearch: true }), false);
   assert.deepEqual(readGrounding(JSON.parse(JSON.stringify(brief))), brief);
   for (const held of [undefined, null, 'brief', {}, { ...brief, maxSearches: 5 }]) assert.deepEqual(readGrounding(held), NO_GROUNDING);
+});
+
+test('the day\'s count is used until its reset, and no longer', () => {
+  assert.equal(dayUsed({ remaining: 0, resetAt: 2_000 }, 1_000), true);
+  assert.equal(dayUsed({ remaining: 0, resetAt: 2_000 }, 2_000), false);
+  assert.equal(dayUsed({ remaining: 1, resetAt: 2_000 }, 1_000), false);
+  assert.equal(dayUsed(null), false);
+});
+
+test('a preparation grounded in another browser matches nothing this one holds', () => {
+  for (const held of [NO_GROUNDING, brief, { ...brief, webSearch: true }]) assert.notEqual(groundKey(held), GROUNDED_ELSEWHERE);
 });
 
 test('the panel says what its fields will not do as they stand', () => {

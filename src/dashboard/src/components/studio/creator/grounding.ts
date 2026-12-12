@@ -31,6 +31,14 @@ export function groundKey(grounding: Grounding): string {
   return JSON.stringify([brief, link, grounding.webSearch ? grounding.maxSearches : 'no search']);
 }
 
+/** What the record of a preparation says of one grounded where this browser cannot see: it matches nothing Ground it holds here. */
+export const GROUNDED_ELSEWHERE = 'grounded elsewhere';
+
+/** True while the day's count is used: it says none is left, and its reset is still to come. */
+export function dayUsed(free: { remaining: number; resetAt: number } | null, now: number = Date.now()): boolean {
+  return free !== null && free.remaining === 0 && now < free.resetAt;
+}
+
 /** True while Ground it holds nothing a visitor typed or ticked. */
 export function isUngrounded(grounding: Grounding): boolean {
   return !grounding.seedText && !grounding.seedUrl && !grounding.webSearch && grounding.maxSearches === NO_GROUNDING.maxSearches;
