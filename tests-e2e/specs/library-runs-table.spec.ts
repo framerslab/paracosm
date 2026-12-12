@@ -2036,12 +2036,23 @@ test.describe('offline', () => {
   test('feature 5: a search whose answer had not come as the connection dropped claims no match', async ({ page, context }) => {
     await open(page, RUNS, WIDE, 'light', '&q=zzzz');
     await expect(panel(page).getByText('No run matches “zzzz”.')).toBeVisible();
-    await page.route(url => url.pathname === '/api/v1/runs' && url.searchParams.get('q') === 'Aria', () => new Promise<void>(() => undefined), { times: 1 });
+    // The new search's request is under way as the connection drops, and fails with it.
+    let drop: () => void = () => undefined;
+    const dropped = new Promise<void>(resolve => { drop = resolve; });
+    await page.route(url => url.pathname === '/api/v1/runs' && url.searchParams.get('q') === 'Aria', async route => {
+      await dropped;
+      await route.abort('internetdisconnected');
+    }, { times: 1 });
     const asked = page.waitForRequest(request => new URL(request.url()).searchParams.get('q') === 'Aria');
     await panel(page).getByLabel(/^Search runs/).fill('Aria');
     await asked;
     await context.setOffline(true);
+    const failed = page.waitForEvent('requestfailed', request => new URL(request.url()).pathname === '/api/v1/runs' && request.url().includes('q=Aria'));
+    drop();
+    await failed;
     await expect(panel(page).getByText(OFFLINE_LIST)).toBeVisible();
+    // The list has settled: no placeholder stands for a read under way.
+    await expect(panel(page).getByTestId('library-table-placeholder')).toHaveCount(0);
     await expect(panel(page).getByText(/^No run matches/)).toHaveCount(0);
     await context.setOffline(false);
     await expect(rows(page).first()).toBeVisible();
