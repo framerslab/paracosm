@@ -326,7 +326,7 @@ cp .env.example .env  # add OPENAI_API_KEY or ANTHROPIC_API_KEY
 npm run dashboard     # opens http://localhost:3456
 ```
 
-The dashboard ships a scenario editor for writing, importing, compiling, and running custom worlds from the browser, plus the live Branches view for forks.
+The dashboard ships Studio, a creator for writing, opening, checking and running custom worlds from the browser, plus the live Branches view for forks.
 
 ### Run: Simulation and Digital twin
 

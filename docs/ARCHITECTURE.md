@@ -863,11 +863,11 @@ Source scenarios (`<name>.json`) are sparse authoring files. They must be **comp
 
 Dashboard flow:
 
-1. Paste or load JSON into the Scenario Editor.
-2. Click **Compile**: watches the SSE progress stream (`compile_hook` events per hook generated). Cost is billed against the user-supplied API key when provided, else the host's.
-3. After `compile_done`, the compiled scenario is added to `customScenarioCatalog` and selected for the visitor who compiled it. Open Run and press Start to launch it.
+1. Open Studio (`/sim?tab=studio`), start from a built-in, a file or a blank scenario, and write it in the form or in the JSON beside it. Problems show as you type.
+2. Press **Run**: it saves the scenario, then prepares it (`POST /compile` with `"studio": true`), showing each hook as it is generated (`compile_hook` events). Cost is billed against the user-supplied API key when provided, else the host's.
+3. After `compile_done`, the prepared scenario becomes the visitor's chosen one and the Run tab opens at its link. Press Start to launch it.
 
-**Store** saves a JSON draft. Start runs the selected scenario, which is Mars by default. **Compile** generates the hooks and selects the compiled scenario.
+**Save** keeps the scenario as the visitor's own draft (`POST /scenario/store`), listed under Your scenarios. Run prepares a version once; a version already prepared opens Run at once.
 
 Programmatic flow:
 
