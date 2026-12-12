@@ -48,11 +48,11 @@ export default defineConfig({
     // pictures, the site polish spec, which sets each width it checks, and the
     // About, FAQ and Contact pages spec, and the site heads spec. So does the
     // first run spec, which sets each width it presses a run key at.
-    { name: 'chromium-tablet',  testIgnore: /run-screen|chat-first-visit|chat-person-turns|chat-answer-events|chat-conversation|chat-questions|chat-free-messages|chat-address|chat-keep|chat-links|chat-events|chat-ask-same|chat-large-run|chat-look|ai-marks|digital-twin-events|run-status-events|run-per-visitor|dashboard-display|toolbox-log-and-share-link|forged-tool-view|viz-living-grid|sim-first-screen|first-screen-events|full-prompt|settings-key-field|sim-frame|mobile-responsive|phone-rows-and-grid-window|phone-rows-more|saved-run-replay|watch-reports-first-paint|loading-placeholders|library-runs-table|watch-replay-playback|run-view-toast-and-log-chip|viz-rows-type|landing-first-screen|landing-below-first-screen|landing-full-page|site-header|site-header-pictures|site-polish|builder-tabs|builder-compile|site-pages|site-heads|digital-twin-page|first-run-one-press/, use: { ...devices['Desktop Chrome'], viewport: { width: 768, height: 1024 } } },
+    { name: 'chromium-tablet',  testIgnore: /run-screen|chat-first-visit|chat-person-turns|chat-answer-events|chat-conversation|chat-questions|chat-free-messages|chat-address|chat-keep|chat-links|chat-events|chat-ask-same|chat-large-run|chat-look|ai-marks|digital-twin-events|run-status-events|run-per-visitor|dashboard-display|toolbox-log-and-share-link|forged-tool-view|viz-living-grid|sim-first-screen|first-screen-events|full-prompt|settings-key-field|sim-frame|mobile-responsive|phone-rows-and-grid-window|phone-rows-more|saved-run-replay|watch-reports-first-paint|loading-placeholders|library-runs-table|watch-replay-playback|run-view-toast-and-log-chip|viz-rows-type|landing-first-screen|landing-below-first-screen|landing-full-page|site-header|site-header-pictures|site-polish|builder-tabs|builder-compile|site-pages|site-heads|digital-twin-page|first-run-one-press|run-playback-motion/, use: { ...devices['Desktop Chrome'], viewport: { width: 768, height: 1024 } } },
     // Pixel 5 ships with the Chromium engine in Playwright's device
     // catalogue. iPhone 13 would force the webkit channel, which we
     // don't bundle (only chromium is installed via test:e2e:install).
-    { name: 'chromium-mobile',  testIgnore: /run-screen|chat-first-visit|chat-person-turns|chat-answer-events|chat-conversation|chat-questions|chat-free-messages|chat-address|chat-keep|chat-links|chat-events|chat-ask-same|chat-large-run|chat-look|ai-marks|digital-twin-events|run-status-events|run-per-visitor|dashboard-display|toolbox-log-and-share-link|forged-tool-view|viz-living-grid|sim-first-screen|first-screen-events|full-prompt|settings-key-field|sim-frame|mobile-responsive|phone-rows-and-grid-window|phone-rows-more|saved-run-replay|watch-reports-first-paint|loading-placeholders|library-runs-table|watch-replay-playback|run-view-toast-and-log-chip|viz-rows-type|landing-first-screen|landing-below-first-screen|landing-full-page|site-header|site-header-pictures|site-polish|builder-tabs|builder-compile|site-pages|site-heads|digital-twin-page|first-run-one-press/, use: { ...devices['Pixel 5'] } },
+    { name: 'chromium-mobile',  testIgnore: /run-screen|chat-first-visit|chat-person-turns|chat-answer-events|chat-conversation|chat-questions|chat-free-messages|chat-address|chat-keep|chat-links|chat-events|chat-ask-same|chat-large-run|chat-look|ai-marks|digital-twin-events|run-status-events|run-per-visitor|dashboard-display|toolbox-log-and-share-link|forged-tool-view|viz-living-grid|sim-first-screen|first-screen-events|full-prompt|settings-key-field|sim-frame|mobile-responsive|phone-rows-and-grid-window|phone-rows-more|saved-run-replay|watch-reports-first-paint|loading-placeholders|library-runs-table|watch-replay-playback|run-view-toast-and-log-chip|viz-rows-type|landing-first-screen|landing-below-first-screen|landing-full-page|site-header|site-header-pictures|site-polish|builder-tabs|builder-compile|site-pages|site-heads|digital-twin-page|first-run-one-press|run-playback-motion/, use: { ...devices['Pixel 5'] } },
   ],
   webServer: process.env.PARACOSM_E2E_BASE_URL
     ? undefined
@@ -272,6 +272,17 @@ export default defineConfig({
         {
           command: 'PORT=3468 npx tsx tests-e2e/support/six-turn-run-server.ts',
           url: 'http://127.0.0.1:3468/health',
+          timeout: 180_000,
+          reuseExistingServer: !process.env.CI,
+          stdout: 'pipe',
+          stderr: 'pipe',
+        },
+        // One finished Mars Genesis pair run of six turns stored as an example
+        // run, whose people change departments, die and are born between turns,
+        // for the spec that plays a saved run on Watch as motion.
+        {
+          command: 'PORT=3501 npx tsx tests-e2e/support/playback-run-server.ts',
+          url: 'http://127.0.0.1:3501/health',
           timeout: 180_000,
           reuseExistingServer: !process.env.CI,
           stdout: 'pipe',

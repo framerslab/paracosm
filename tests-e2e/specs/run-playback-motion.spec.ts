@@ -1,0 +1,304 @@
+/**
+ * A saved run on Watch plays as motion, turn by turn, at a pace a person can
+ * follow (issue #581).
+ *
+ * The page talks to the real server over HTTP
+ * (tests-e2e/support/playback-run-server.ts): one finished Mars Genesis pair
+ * run of six turns is stored there as an example run every visitor may open.
+ * Between its turns people change departments, one person in each colony dies
+ * and one child is born, and every figure changes, so each turn has places to
+ * move to and figures to count.
+ *
+ * - From the Library, the example run's Watch key opens Watch on turn 1 and
+ *   plays it: still on turn 1 at 3 s, on turn 2 by 8 s, at 1440 px in the
+ *   light look and at 390 px in the dark one (and the other two pairings for
+ *   the pictures).
+ * - One second into turn 2 the people whose place changed stand between
+ *   their place at turn 1 and their place at turn 2. The page records, on
+ *   every frame from the document's start, the run line and the place each
+ *   person's ring is drawn at (the key over the field that names the person
+ *   stands at its ring), so the test reads what the canvas drew frame by
+ *   frame.
+ * - Pressing a turn's mark jumps there with no motion replayed; at 4x the
+ *   last turns play to the verdict, which offers Watch it again from turn 1.
+ * - Under reduced motion no person is ever drawn between two places, and the
+ *   turns advance at the same pace.
+ * - No figure in the figure column wraps inside a word at 390 or 1440 px.
+ *
+ * No timer is faked: the clock is the browser's own, so the pace the tests
+ * read is the pace a visitor gets. Each journey saves its pictures into
+ * test-pictures/run-playback-motion/, which CI uploads.
+ */
+import { mkdirSync } from 'node:fs';
+import { test, expect, type Browser, type Page } from '@playwright/test';
+
+test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stored run lives on a local server of its own.');
+
+const SERVER = 'http://127.0.0.1:3501';
+const PICTURES = 'test-pictures/run-playback-motion';
+const TURNS = 6;
+/** A person whose ring moved less than this between two turns did not change place. */
+const MOVED_PX = 8;
+
+test.use({ baseURL: SERVER });
+
+/** What the run line reads on a turn. */
+const lineAt = (turn: number): string => `Turn ${turn} of ${TURNS} on screen`;
+
+interface Sample {
+  /** Milliseconds since the document started. */
+  at: number;
+  /** The run line's value text. */
+  line: string;
+  /** Where each person's ring is drawn, by colony place and person: [x, y] in the field's pixels. */
+  places: Record<string, [number, number]>;
+}
+
+/** Records, from the document's start, on every frame, the run line and each person's drawn place on Watch. */
+function recordPlayback(): void {
+  const samples: Sample[] = [];
+  (window as unknown as { __playback: Sample[] }).__playback = samples;
+  let last = '';
+  const read = () => {
+    const line = document.querySelector('[role="slider"][aria-label="Run line"]')?.getAttribute('aria-valuetext') ?? '';
+    const places: Record<string, [number, number]> = {};
+    document.querySelectorAll<HTMLElement>('[data-testid="watch-grid-panel"] [data-person]').forEach(person => {
+      const colony = person.closest('[data-testid="watch-grid-panel"]')?.getAttribute('data-place') ?? '';
+      places[`${colony}:${person.dataset.person}`] = [Number(person.dataset.ringX), Number(person.dataset.ringY)];
+    });
+    const key = `${line}|${JSON.stringify(places)}`;
+    if (key !== last) {
+      last = key;
+      samples.push({ at: Math.round(performance.now()), line, places });
+    }
+    requestAnimationFrame(read);
+  };
+  requestAnimationFrame(read);
+}
+
+function samplesOf(page: Page): Promise<Sample[]> {
+  return page.evaluate(() => (window as unknown as { __playback?: Sample[] }).__playback ?? []);
+}
+
+/** The page's own clock, in the samples' terms. */
+function nowOf(page: Page): Promise<number> {
+  return page.evaluate(() => Math.round(performance.now()));
+}
+
+/** The runs of the run line, in order: each value it read and when it first read it. */
+function lineRuns(samples: Sample[]): Array<{ line: string; at: number }> {
+  const runs: Array<{ line: string; at: number }> = [];
+  for (const sample of samples) if (runs.at(-1)?.line !== sample.line) runs.push({ line: sample.line, at: sample.at });
+  return runs;
+}
+
+function said(samples: Sample[]): string {
+  return lineRuns(samples).map(run => `${run.at} ms: "${run.line}"`).join('\n');
+}
+
+/** When the run line first read `line`, or undefined. */
+function firstAt(samples: Sample[], line: string): number | undefined {
+  return samples.find(sample => sample.line === line)?.at;
+}
+
+const distance = (a: [number, number], b: [number, number]): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+/**
+ * The people drawn at a place between `from` and `to` in `sample`: more than a
+ * pixel from either end and near the straight way between them. Only people
+ * whose place changed by more than MOVED_PX between the two count.
+ */
+function between(sample: Sample, from: Sample, to: Sample): string[] {
+  const moving: string[] = [];
+  for (const [person, end] of Object.entries(to.places)) {
+    const start = from.places[person];
+    const now = sample.places[person];
+    if (!start || !now || distance(start, end) <= MOVED_PX) continue;
+    const fromStart = distance(start, now);
+    const toEnd = distance(now, end);
+    if (fromStart > 1 && toEnd > 1 && fromStart + toEnd <= 1.25 * distance(start, end)) moving.push(person);
+  }
+  return moving;
+}
+
+/** The people whose place changed by more than MOVED_PX between two samples. */
+function moved(from: Sample, to: Sample): string[] {
+  return Object.entries(to.places).filter(([person, end]) => from.places[person] && distance(from.places[person], end) > MOVED_PX)
+    .map(([person]) => person);
+}
+
+/** Each word of a figure in Watch's figure column that the page laid out on more than one line. */
+function wrappedFigures(page: Page): Promise<string[]> {
+  return page.getByTestId('pair-figures').first().evaluate(root => {
+    const broken: string[] = [];
+    const figures = root.querySelectorAll('[data-type-role="figure"]');
+    if (figures.length === 0) broken.push('no figure is drawn');
+    figures.forEach(figure => {
+      const walker = document.createTreeWalker(figure, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const text = node.textContent ?? '';
+        for (const word of text.matchAll(/\S+/g)) {
+          const range = document.createRange();
+          const from = word.index ?? 0;
+          range.setStart(node, from);
+          range.setEnd(node, from + word[0].length);
+          const lines = new Set([...range.getClientRects()].filter(box => box.width > 0).map(box => Math.round(box.top)));
+          if (lines.size > 1) broken.push(`"${word[0]}" of "${figure.textContent}" on ${lines.size} lines`);
+        }
+      }
+    });
+    return broken;
+  });
+}
+
+async function openFromLibrary(browser: Browser, size: { width: number; height: number }, look: 'light' | 'dark', reduced: boolean): Promise<Page> {
+  const context = await browser.newContext({ baseURL: SERVER, viewport: size, deviceScaleFactor: 2, locale: 'en-US', timezoneId: 'UTC' });
+  await context.addInitScript(theme => { window.localStorage.setItem('paracosm-theme', theme); }, look);
+  const page = await context.newPage();
+  if (reduced) await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(recordPlayback);
+  await page.goto('/sim?tab=library');
+  const reject = page.getByRole('button', { name: 'Reject all', exact: true });
+  if (await reject.isVisible()) await reject.click();
+  const example = page.locator('#tabpanel-library tbody tr[data-run-card]').filter({ hasText: 'Mars Genesis' }).first();
+  await expect(example).toBeVisible({ timeout: 30_000 });
+  await example.click();
+  const watch = page.getByTestId('library-run-panel').getByRole('link', { name: 'Watch', exact: true });
+  await expect(watch).toHaveAttribute('href', /[?&]replay=/);
+  await watch.click();
+  await expect(page).toHaveURL(/[?&]tab=sim/);
+  return page;
+}
+
+for (const { size, look } of [
+  { size: { width: 1440, height: 900 }, look: 'light' },
+  { size: { width: 390, height: 844 }, look: 'dark' },
+  { size: { width: 1440, height: 900 }, look: 'dark' },
+  { size: { width: 390, height: 844 }, look: 'light' },
+] as const) {
+  test(`the Library's example run opens on turn 1 on Watch and plays as motion at ${size.width} px in ${look}`, async ({ browser }) => {
+    test.setTimeout(150_000);
+    mkdirSync(PICTURES, { recursive: true });
+    const page = await openFromLibrary(browser, size, look, false);
+    const picture = (name: string) => page.screenshot({ path: `${PICTURES}/${name}-${size.width}-${look}.png` });
+    try {
+      const watch = page.locator('#tabpanel-sim');
+      const line = page.getByRole('slider', { name: 'Run line' });
+      await expect(line).toBeVisible({ timeout: 30_000 });
+      await page.waitForTimeout(1_500);
+      await picture('opened');
+
+      let turnOne = 0;
+      await test.step('it opens on turn 1, and holds turn 1 for a reader', async () => {
+        await expect.poll(async () => firstAt(await samplesOf(page), lineAt(1)), { message: 'Watch opens on turn 1', timeout: 30_000 }).toBeDefined();
+        const samples = await samplesOf(page);
+        turnOne = firstAt(samples, lineAt(1))!;
+        const before = lineRuns(samples).filter(run => run.at < turnOne).map(run => run.line);
+        expect(before.filter(value => value !== '' && value !== 'Waiting for turn 1'), `nothing comes before turn 1\n${said(samples)}`).toEqual([]);
+        await page.waitForFunction(at => performance.now() >= at + 3_000, turnOne);
+        await picture('turn-1-at-3s');
+        const atThree = await samplesOf(page);
+        expect(lineRuns(atThree).filter(run => run.at >= turnOne).map(run => run.line), `still on turn 1 at 3 s\n${said(atThree)}`)
+          .toEqual([lineAt(1)]);
+      });
+
+      let turnTwo = 0;
+      await test.step('turn 2 comes by 8 s, and one second into it the people move between their places', async () => {
+        await expect.poll(async () => firstAt(await samplesOf(page), lineAt(2)), { message: 'turn 2 comes by 8 s', timeout: 10_000 }).toBeDefined();
+        let samples = await samplesOf(page);
+        turnTwo = firstAt(samples, lineAt(2))!;
+        expect(turnTwo - turnOne, `turn 1 holds about 6 s, and turn 2 comes by 8 s\n${said(samples)}`).toBeLessThanOrEqual(8_000);
+        expect(turnTwo - turnOne, `turn 1 holds about 6 s\n${said(samples)}`).toBeGreaterThanOrEqual(5_000);
+
+        await page.waitForFunction(at => performance.now() >= at + 1_000, turnTwo);
+        const capturedAt = await nowOf(page);
+        await picture('turn-2-at-1s');
+        await page.waitForFunction(at => performance.now() >= at + 3_500, turnTwo);
+        await picture('turn-2-settled');
+
+        samples = await samplesOf(page);
+        const lastOfOne = samples.filter(sample => sample.line === lineAt(1) && Object.keys(sample.places).length > 0).at(-1);
+        const settled = samples.filter(sample => sample.line === lineAt(2)).at(-1);
+        expect(lastOfOne, 'the people of turn 1 were drawn').toBeDefined();
+        expect(settled, 'the people of turn 2 were drawn').toBeDefined();
+        const movers = moved(lastOfOne!, settled!);
+        expect(movers.length, 'people changed place between turn 1 and turn 2').toBeGreaterThan(0);
+        const during = samples.filter(sample => sample.line === lineAt(2) && sample.at > turnTwo && sample.at < turnTwo + 2_500);
+        const inMotion = during.filter(sample => between(sample, lastOfOne!, settled!).length > 0);
+        expect(inMotion.length, `frames draw people between their places\n${said(samples)}`).toBeGreaterThan(2);
+        const atCapture = samples.filter(sample => sample.line === lineAt(2) && sample.at <= capturedAt).at(-1);
+        expect(atCapture && between(atCapture, lastOfOne!, settled!).length, 'one second into turn 2 people stand between their places')
+          .toBeGreaterThan(0);
+        expect(inMotion.at(-1)!.at - turnTwo, 'the move ends well before the turn does').toBeLessThan(3_000);
+        await expect(watch.getByRole('region', { name: `Turn 2 of ${TURNS}` })).toBeVisible();
+      });
+
+      await test.step('no figure in the figure column wraps inside a word', async () => {
+        expect(await wrappedFigures(page)).toEqual([]);
+      });
+
+      if (size.width === 1440 && look === 'light') {
+        await test.step('a press on a turn\'s mark jumps there with no motion replayed', async () => {
+          const fromMark = (await samplesOf(page)).length;
+          await page.locator(`[data-run-mark="4"]`).click();
+          await expect(line).toHaveAttribute('aria-valuetext', lineAt(4));
+          await page.waitForTimeout(2_000);
+          const jumped = (await samplesOf(page)).slice(fromMark - 1);
+          const before = jumped[0];
+          const after = jumped.at(-1)!;
+          expect(after.line).toBe(lineAt(4));
+          const drawnBetween = jumped.filter(sample => sample.line === lineAt(4) && between(sample, before, after).length > 0);
+          expect(drawnBetween.length, 'nobody is drawn between places after a jump').toBe(0);
+          await expect(page.locator('[data-watch-play-keys] button[aria-pressed]')).toHaveAttribute('aria-pressed', 'false');
+        });
+
+        await test.step('at 4x the last turns play to the verdict, which offers Watch it again from turn 1', async () => {
+          const keys = page.locator('[data-watch-play-keys]');
+          await keys.getByRole('button', { name: /^Speed,/ }).click();
+          await page.getByRole('menu', { name: 'Pace of the turns that have arrived' }).getByRole('menuitemradio', { name: '4x', exact: true }).click();
+          await keys.getByRole('button', { name: 'Play', exact: true }).click();
+          await expect(line).toHaveAttribute('aria-valuetext', 'Verdict', { timeout: 20_000 });
+          await expect(page.locator('#watch-verdict-outcome')).toBeVisible();
+          const again = keys.getByRole('button', { name: 'Watch it again', exact: true });
+          await expect(again).toBeVisible();
+          await page.waitForTimeout(800);
+          await picture('verdict');
+          await again.click();
+          await expect(line).toHaveAttribute('aria-valuetext', lineAt(1));
+        });
+      }
+    } finally {
+      await page.context().close();
+    }
+  });
+}
+
+test('under reduced motion no person moves between places, and the turns keep the same pace', async ({ browser }) => {
+  test.setTimeout(120_000);
+  mkdirSync(PICTURES, { recursive: true });
+  const page = await openFromLibrary(browser, { width: 1440, height: 900 }, 'light', true);
+  try {
+    await expect.poll(async () => firstAt(await samplesOf(page), lineAt(1)), { message: 'Watch opens on turn 1', timeout: 30_000 }).toBeDefined();
+    const turnOne = firstAt(await samplesOf(page), lineAt(1))!;
+    await page.waitForFunction(at => performance.now() >= at + 3_000, turnOne);
+    expect(lineRuns(await samplesOf(page)).filter(run => run.at >= turnOne).map(run => run.line)).toEqual([lineAt(1)]);
+
+    await expect.poll(async () => firstAt(await samplesOf(page), lineAt(2)), { message: 'turn 2 comes by 8 s', timeout: 10_000 }).toBeDefined();
+    const turnTwo = firstAt(await samplesOf(page), lineAt(2))!;
+    expect(turnTwo - turnOne).toBeGreaterThanOrEqual(5_000);
+    expect(turnTwo - turnOne).toBeLessThanOrEqual(8_000);
+    await page.waitForFunction(at => performance.now() >= at + 1_000, turnTwo);
+    await page.screenshot({ path: `${PICTURES}/turn-2-at-1s-reduced-1440-light.png` });
+    await page.waitForFunction(at => performance.now() >= at + 3_000, turnTwo);
+
+    const samples = await samplesOf(page);
+    const lastOfOne = samples.filter(sample => sample.line === lineAt(1) && Object.keys(sample.places).length > 0).at(-1)!;
+    const settled = samples.filter(sample => sample.line === lineAt(2)).at(-1)!;
+    expect(moved(lastOfOne, settled).length, 'people changed place between turn 1 and turn 2').toBeGreaterThan(0);
+    const drawnBetween = samples.filter(sample => sample.line === lineAt(2) && between(sample, lastOfOne, settled).length > 0);
+    expect(drawnBetween.map(sample => sample.at), 'no frame draws anyone between places').toEqual([]);
+    expect(await wrappedFigures(page)).toEqual([]);
+  } finally {
+    await page.context().close();
+  }
+});

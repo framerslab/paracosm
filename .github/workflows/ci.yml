@@ -493,6 +493,27 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # A saved run on Watch plays as motion: the Library's example run opens
+      # on turn 1 and holds each turn about 6 s, people move between their
+      # places one second into a turn (and never under reduced motion), a
+      # turn's mark jumps with no motion, the verdict offers Watch it again,
+      # and no figure wraps inside a word at 390 or 1440 px.
+      - name: Run playback motion end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/run-playback-motion.spec.ts --project=chromium-desktop
+
+      # Watch as it opens, turn 1 at 3 s, one second into turn 2 (people
+      # between places), turn 2 settled and the verdict, at 390 and 1440 px in
+      # both looks, and one second into turn 2 under reduced motion.
+      - name: Upload the run playback motion pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: run-playback-motion-pictures
+          path: test-pictures/run-playback-motion/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Toolbox log key and share link end-to-end test
         run: npx playwright test tests-e2e/specs/toolbox-log-and-share-link.spec.ts --project=chromium-desktop
 
