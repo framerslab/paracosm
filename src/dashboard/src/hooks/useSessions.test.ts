@@ -18,6 +18,25 @@ function endpoint(lists: Array<Array<{ id: string; createdAt: number; eventCount
   return { load, calls: () => calls };
 }
 
+test('a refresh that fails keeps the sessions read before, and says it failed', async () => {
+  const answers: Array<() => Promise<Response>> = [
+    async () => new Response(JSON.stringify({ sessions: [{ id: 'kept', createdAt: 1, eventCount: 3 }] }), { status: 200 }),
+    async () => { throw new TypeError('Failed to fetch'); },
+    async () => new Response('{}', { status: 500 }),
+    async () => new Response(JSON.stringify({ sessions: [] }), { status: 200 }),
+  ];
+  const store = createSavedSessionsStore(() => answers.shift()!());
+  await store.refresh();
+  for (const failure of ['the connection dropped', 'the server failed']) {
+    await store.refresh();
+    assert.equal(store.getSnapshot().status, 'error', failure);
+    assert.deepEqual(store.getSnapshot().sessions.map(s => s.id), ['kept'], failure);
+  }
+  // An answer that holds none is an answer.
+  await store.refresh();
+  assert.deepEqual(store.getSnapshot(), { sessions: [], status: 'ready' });
+});
+
 test('a save that lands refreshes the one list every mounted picker reads', async () => {
   const older = { id: 'older', createdAt: 1, eventCount: 10 };
   const fresh = { id: 'new', createdAt: 2, eventCount: 12 };

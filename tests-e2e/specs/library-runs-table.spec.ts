@@ -1985,6 +1985,131 @@ test.describe('offline', () => {
     for (const name of ['Replay', 'Export']) await expect(runPanel(page).getByRole('button', { name, exact: true })).toBeDisabled();
   });
 
+  /** Answers a leader's file read with the fixture's run, and counts the reads. */
+  async function serveFile(page: Page, runId: string): Promise<() => number> {
+    const artifact = JSON.parse(readFileSync(new URL('../../tests/fixtures/runArtifact-v0.8-turn-loop.json', import.meta.url), 'utf8')) as Record<string, unknown>;
+    let reads = 0;
+    await page.route(url => url.pathname === `/api/v1/runs/${runId}`, route => {
+      reads += 1;
+      return route.fulfill({ json: { record: { runId, actorName: 'Aria Chen', createdAt: '2026-12-08T09:14:00.000Z', scenarioId: 'mars-genesis' }, artifact } });
+    });
+    return () => reads;
+  }
+
+  test('feature 9: a run shown as it was read before is read again back online, and stays shown while it is', async ({ page, context }) => {
+    const reads = await serveFile(page, 'fixture-run-1-leader-1');
+    await open(page, RUNS, WIDE, 'light');
+    await rows(page).first().click();
+    const leader = runPanel(page).getByTestId('library-run-leader');
+    await expect(leader).toBeVisible();
+    await page.keyboard.press('Escape');
+    // The read made offline does not reach the server.
+    await page.unrouteAll({ behavior: 'wait' });
+    await context.setOffline(true);
+    await rows(page).first().click();
+    await expect(leader).toBeVisible();
+    const again = await serveFile(page, 'fixture-run-1-leader-1');
+    expect(reads()).toBe(1);
+    const examples = page.waitForRequest(request => new URL(request.url()).pathname === '/sessions/examples');
+    await context.setOffline(false);
+    await expect.poll(again).toBe(1);
+    await examples;
+    await expect(leader).toBeVisible();
+  });
+
+  test('feature 11: a run deleted is not shown from memory while offline', async ({ page, context }) => {
+    await serveFile(page, 'fixture-run-1-leader-1');
+    await page.route(url => url.pathname.startsWith('/api/v1/runs/by-key/'), route => route.fulfill({ json: { deleted: { records: 2, files: 0, sessions: 0 } } }));
+    await open(page, RUNS, WIDE, 'light');
+    await rows(page).first().click();
+    await expect(runPanel(page).getByTestId('library-run-leader')).toBeVisible();
+    await runPanel(page).getByRole('button', { name: 'Delete', exact: true }).click();
+    await page.getByRole('alertdialog', { name: 'Delete this run?' }).getByRole('button', { name: 'Delete this run' }).click();
+    await expect(panel(page).getByText('Run deleted.', { exact: true }).first()).toBeVisible();
+    await page.unrouteAll({ behavior: 'wait' });
+    await context.setOffline(true);
+    await rows(page).filter({ hasText: '8 Dec' }).first().click();
+    await expect(runPanel(page).getByText(OFFLINE_RUN)).toBeVisible();
+    await expect(runPanel(page).getByTestId('library-run-leader')).toHaveCount(0);
+  });
+
+  test('feature 5: a search whose answer had not come as the connection dropped claims no match', async ({ page, context }) => {
+    await open(page, RUNS, WIDE, 'light', '&q=zzzz');
+    await expect(panel(page).getByText('No run matches “zzzz”.')).toBeVisible();
+    await page.route(url => url.pathname === '/api/v1/runs' && url.searchParams.get('q') === 'Aria', () => new Promise<void>(() => undefined), { times: 1 });
+    const asked = page.waitForRequest(request => new URL(request.url()).searchParams.get('q') === 'Aria');
+    await panel(page).getByLabel(/^Search runs/).fill('Aria');
+    await asked;
+    await context.setOffline(true);
+    await expect(panel(page).getByText(OFFLINE_LIST)).toBeVisible();
+    await expect(panel(page).getByText(/^No run matches/)).toHaveCount(0);
+    await context.setOffline(false);
+    await expect(rows(page).first()).toBeVisible();
+  });
+
+  test('features 9 to 11: what was open as the connection dropped asks the server nothing: the question, the Export menu and the leaders\' pins', async ({ page, context }) => {
+    await serveFile(page, 'fixture-run-1-leader-1');
+    await open(page, RUNS, WIDE, 'light');
+    await rows(page).first().click();
+    const exportKey = runPanel(page).getByRole('button', { name: 'Export', exact: true });
+    await expect(exportKey).toBeEnabled();
+    await exportKey.click();
+    const menu = page.getByRole('menu', { name: 'Export' });
+    await expect(menu).toBeVisible();
+    await context.setOffline(true);
+    await expect(menu).toHaveCount(0);
+    await context.setOffline(false);
+    await expect(exportKey).toBeEnabled();
+    await expect(menu).toHaveCount(0);
+    await runPanel(page).getByRole('button', { name: 'Delete', exact: true }).click();
+    const question = page.getByRole('alertdialog', { name: 'Delete this run?' });
+    const confirm = question.getByRole('button', { name: 'Delete this run' });
+    await expect(confirm).toBeEnabled();
+    await context.setOffline(true);
+    await expect(confirm).toBeDisabled();
+    await expect(question.getByText('Delete is inactive while offline.')).toBeVisible();
+    await context.setOffline(false);
+    await expect(confirm).toBeEnabled();
+    await question.getByRole('button', { name: 'Keep it' }).click();
+    // Leaders pinned offline are read once the connection is back.
+    await rows(page).filter({ hasText: '12 leaders' }).click();
+    await runPanel(page).getByRole('button', { name: 'Compare', exact: true }).click();
+    const pin = runPanel(page).getByRole('checkbox', { name: 'Pin Leader 2 to compare' });
+    await expect(pin).toBeVisible();
+    await context.setOffline(true);
+    await pin.check();
+    const pinned = runPanel(page).getByRole('region', { name: 'Pinned runs side-by-side' });
+    await expect(pinned.getByText('Loads when you are back online.')).toBeVisible();
+    const reads = await serveFile(page, 'fixture-run-3-leader-2');
+    await context.setOffline(false);
+    await expect.poll(reads).toBe(1);
+    await expect(pinned.getByRole('region', { name: 'Decision rationale comparison' })).toBeVisible();
+  });
+
+  test('features 4 and 5: the Filters sheet and a popover open as the connection drops stay closed back online, and take no focus', async ({ page, context }) => {
+    await open(page, RUNS, PHONE, 'light');
+    await panel(page).getByRole('button', { name: 'Filters', exact: true }).click();
+    const sheet = page.getByRole('dialog', { name: 'Filters', exact: true });
+    await expect(sheet).toBeVisible();
+    await context.setOffline(true);
+    await expect(sheet).toHaveCount(0);
+    await rows(page).first().click();
+    await expect(runPanel(page).getByRole('heading', { level: 3 })).toBeFocused();
+    await context.setOffline(false);
+    await expect(runPanel(page).getByText(OFFLINE_RUN)).toHaveCount(0);
+    await expect(sheet).toHaveCount(0);
+    await expect(runPanel(page).getByRole('heading', { level: 3 })).toBeFocused();
+    await open(page, RUNS, WIDE, 'light');
+    await panel(page).getByRole('button', { name: 'Date range, All', exact: true }).click();
+    const popover = page.getByRole('dialog', { name: 'Date range', exact: true });
+    await expect(popover).toBeVisible();
+    await context.setOffline(true);
+    await expect(popover).toHaveCount(0);
+    await context.setOffline(false);
+    await expect(panel(page).getByRole('button', { name: 'Date range, All', exact: true })).toBeEnabled();
+    await expect(popover).toHaveCount(0);
+  });
+
   test('feature 2: a first visit whose examples have not come says they load when back online, and then lists them', async ({ page, context }) => {
     let online = false;
     await page.route(url => url.pathname === '/sessions/examples', route => online ? route.continue() : route.abort('internetdisconnected'));
