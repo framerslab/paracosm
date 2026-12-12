@@ -72,6 +72,7 @@ test('a copy nobody has changed reads as the version it was made from, and one w
   const copy = copyOfScenario(mars) as Record<string, any>;
   assert.equal(copyAsItsSource(scenarioText(copy), mars), JSON.stringify(mars));
   assert.equal(copyAsItsSource(scenarioText({ ...copy, id: 'mars-genesis-copy-2' }), mars), JSON.stringify(mars), 'its id is no edit');
+  assert.equal(copyAsItsSource(scenarioText(copy), { ...mars, labels: { ...mars.labels, name: 'Mars Renamed' } }), JSON.stringify(mars), 'nor is a rename of its source since');
   assert.notEqual(copyAsItsSource(scenarioText({ ...copy, setup: { ...copy.setup, defaultTurns: 7 } }), mars), JSON.stringify(mars));
   assert.notEqual(copyAsItsSource(scenarioText({ ...copy, labels: { ...copy.labels, name: 'Red Dawn' } }), mars), JSON.stringify(mars));
   assert.equal(copyAsItsSource('{ "id": ', mars), '{ "id": ', 'text that does not parse is left as it is');

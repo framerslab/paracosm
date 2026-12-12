@@ -974,6 +974,15 @@ for (const width of [390, 1440]) {
         await expect(page).toHaveURL(/[?&]tab=quickstart(&|$)/);
         // Run is as it was left: its reader still open on the scenario.
         await expect(page.getByTestId('scenario-reader')).toBeVisible();
+        // Pressed again, the copy kept here is offered; Back and Forward meet the offer as it stood.
+        await edit.click();
+        const offer = page.getByTestId('kind-line');
+        await expect(offer).toContainText(/^You have a copy of Mars Genesis from /);
+        await page.goBack();
+        await expect(page.getByTestId('scenario-reader')).toBeVisible();
+        await page.goForward();
+        await expect(offer).toContainText(/^You have a copy of Mars Genesis from /);
+        await expect(offer.getByRole('button', { name: 'Open it', exact: true })).toBeVisible();
         expect(await page.evaluate(() => (window as Window & { stayed?: boolean }).stayed)).toBe(true);
       });
 
@@ -1441,7 +1450,7 @@ for (const width of [390, 1440]) {
         await expect(page.getByTestId('kind-line')).toContainText('This is your copy, under the id atlas-lab-copy-2.');
       });
 
-      test('a scenario the visitor prepared, which this browser never kept, opens as itself: prepared, and not yet saved', async ({ page }, testInfo) => {
+      test('a scenario the visitor prepared, which this browser never kept, opens as itself: prepared, and not yet saved', async ({ page, browser }, testInfo) => {
         await page.goto(STUDIO_RUN_SERVER + studio);
         await expect(startRow(page, 'Template')).toBeVisible();
         const title = `Elsewhere ${width} ${look} ${testInfo.retry}`;
@@ -1468,6 +1477,18 @@ for (const width of [390, 1440]) {
         await expect(creator(page)).toContainText('Draft · kept in this browser');
         await keys(page).getByRole('button', { name: 'Save', exact: true }).click();
         await expect(creator(page)).toContainText('Saved just now');
+
+        // Another visitor who follows its address gets a copy of their own, never the maker's scenario as theirs.
+        const other = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: look, reducedMotion: 'reduce' });
+        try {
+          const theirs = await other.newPage();
+          await theirs.goto(`${STUDIO_RUN_SERVER}${studio}&scenario=${id}`);
+          await expect(theirs).toHaveURL(new RegExp(`[?&]scenario=${id}-copy(&|$)`));
+          await expect(creator(theirs)).toContainText('Draft · kept in this browser');
+          await expect(theirs.getByText('Prepared. Run opens it on the Run tab.')).toHaveCount(0);
+        } finally {
+          await other.close();
+        }
         await forget(page, id);
       });
 

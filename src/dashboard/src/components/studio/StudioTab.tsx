@@ -157,28 +157,39 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
       setScenario({ text: kept.text, filename: kept.title, kept, opened: Date.now() });
       return true;
     }
+    /** The server gave no file it could stand by: the line says so beside a key that asks again. */
+    const again = (status: number): true => {
+      setKind({ text: notAnswered(id, status), keys: [{ label: 'Try again', run: () => { void openYours(id, title); } }] });
+      return true;
+    };
+    // The visitor opened another scenario, or left this one, while the server was read: that choice stands.
+    const passed = () => opening !== openCount.current;
     try {
-      const res = await fetch(`/scenario/source?${new URLSearchParams({ id })}`);
-      // The visitor opened another scenario, or left this one, while the file was read: that choice stands.
-      if (opening !== openCount.current) return true;
-      if (!res.ok) return false;
+      const res = await fetch(`/scenario/source?${new URLSearchParams({ id })}`, { cache: 'no-store' });
+      if (passed()) return true;
+      if (res.status === 403 || res.status === 404) return false;
+      if (!res.ok) return again(res.status);
       const answer = await res.json() as { kind?: string; digest?: string; source?: unknown };
-      if (opening !== openCount.current) return true;
-      if (typeof answer.source !== 'object' || answer.source === null) return false;
-      const own = answer.kind === 'draft' || answer.kind === 'studio';
+      if (passed()) return true;
+      if (typeof answer.source !== 'object' || answer.source === null) return again(res.status);
+      const sourceKind = answer.kind ?? '';
+      // The source route answers a preparation to anyone who names it, so the visitor's list says whose it is.
+      const mine = sourceKind === 'draft' || sourceKind === 'studio' ? await readMine() : null;
+      if (passed()) return true;
+      if (sourceKind === 'studio' && !mine) return again(0);
+      const row = mine?.rows.find(entry => entry.id === id);
       // The visitor's own scenario opens as itself; any other opens as their copy.
-      const source = own ? answer.source : copyOfScenario(answer.source as Record<string, unknown>);
-      const text = scenarioText(source);
-      if (!own) {
-        openNew({ text, filename: `${title} copy`, copyOf: id });
+      if (sourceKind !== 'draft' && !(sourceKind === 'studio' && row)) {
+        openNew({ text: scenarioText(copyOfScenario(answer.source as Record<string, unknown>)), filename: `${title} copy`, copyOf: id });
         return true;
       }
       const at = Date.now();
+      const text = scenarioText(answer.source);
       setNotFound(null);
-      setScenario({ text, filename: title, kept: keptFromServer({ id, title, text, kind: answer.kind ?? '', digest: answer.digest ?? '', now: at }), opened: at });
+      setScenario({ text, filename: title, kept: keptFromServer({ id, title, text, kind: sourceKind, digest: answer.digest ?? '', row, now: at }), opened: at });
       return true;
     } catch {
-      return opening !== openCount.current;
+      return passed() || again(0);
     }
   }, [openNew]);
 
@@ -319,6 +330,8 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
     if (!scenario && !loaded) return;
     setStartNote(null);
     setWaiting(null);
+    // The request stays in the address until a file answers it: Back and Forward, or a reload, meet an offer or a Try again as it stood.
+    if (editRequestFrom(window.location.href)) window.history.replaceState(window.history.state, '', hrefWithoutEdit(window.location.href));
   }, [scenario, loaded]);
   React.useEffect(() => {
     if (!waiting) return undefined;
@@ -329,7 +342,6 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
   React.useEffect(() => {
     const request = editRequestFrom(window.location.href);
     if (!request) return;
-    window.history.replaceState(window.history.state, '', hrefWithoutEdit(window.location.href));
     sendEvent('studio_create', { from: request.from });
     void openEdit(request);
     // The address is read once, when the tab opens.

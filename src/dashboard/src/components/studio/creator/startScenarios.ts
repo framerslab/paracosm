@@ -76,8 +76,9 @@ export function copyOfScenario(source: Record<string, unknown>): Record<string, 
 
 /**
  * A copy's file with what {@link copyOfScenario} changed put back: the
- * source's id, and its title where the title is still the copy's. A copy
- * nobody has changed reads as the version it was made from.
+ * source's id, and the title without its " copy". A copy nobody has changed
+ * reads as the version it was made from, though its source has been renamed
+ * since.
  */
 export function copyAsItsSource(text: string, source: Record<string, unknown>): string {
   let copy: unknown;
@@ -88,8 +89,9 @@ export function copyAsItsSource(text: string, source: Record<string, unknown>): 
   }
   if (!isObject(copy)) return text;
   const back: Record<string, unknown> = { ...copy, id: source.id };
-  const sourceName = isObject(source.labels) ? source.labels.name : undefined;
-  if (isObject(copy.labels) && copy.labels.name === `${sourceName} copy`) back.labels = { ...copy.labels, name: sourceName };
+  if (isObject(copy.labels) && typeof copy.labels.name === 'string' && copy.labels.name.endsWith(' copy')) {
+    back.labels = { ...copy.labels, name: copy.labels.name.slice(0, -' copy'.length) };
+  }
   return JSON.stringify(back);
 }
 
