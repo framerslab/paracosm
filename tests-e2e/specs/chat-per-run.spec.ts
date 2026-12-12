@@ -317,24 +317,34 @@ test("a person chosen in the example run stays chosen when the visitor's live ru
 
 // The choice holds the example run whenever it is made: also once the page
 // has heard of the visitor's run and before that run's people arrive, in the
-// panel those people then arrive in. The run is named first, alone or with its
-// colonies while turn 1 runs; nobody of it is listed until turn 1 ends.
-for (const { when, meanwhile } of [
-  { when: 'while the example run still stands in for it', meanwhile: false },
-  { when: "while its turn 1 runs, from the example run's people meanwhile", meanwhile: true },
-]) {
+// panel those people then arrive in. The run is named alone or with its
+// colonies while turn 1 runs, after Chat has opened on the example run or
+// before Chat opens; nobody of it is listed until turn 1 ends.
+for (const { when, named } of [
+  { when: 'while the example run still stands in for it', named: 'alone' },
+  { when: "while its turn 1 runs, from the example run's people meanwhile", named: 'with its colonies' },
+  { when: "on Chat opened while its turn 1 runs, from the example run's people meanwhile", named: 'before Chat' },
+] as const) {
   test(`a person chosen in the example run once the visitor's live run is named stays chosen when its people arrive: ${when}`, async ({ page }) => {
-    const feed = await openHeldFeed(page, [NO_RUN_STREAM]);
+    const [opening, starting, parallel, ...turns] = runFrames('chat-run-named', 'steady');
+    const feed = await openHeldFeed(page, [named === 'before Chat'
+      ? [sse('connected', {}), opening, starting, parallel, sse('replay_done', {})].join('')
+      : NO_RUN_STREAM]);
     try {
-      await page.goto('/sim?tab=chat');
-      await expect(exampleLine(page)).toBeVisible({ timeout: 30_000 });
-      await expect.poll(() => inAddress(page, 'run')).toBe('example');
-
-      const [opening, starting, parallel, ...turns] = runFrames('chat-run-named', 'steady');
-      feed.send(opening, ...(meanwhile ? [starting, parallel] : []));
-      await expect.poll(() => frameCount(page, 'active_scenario')).toBe(1);
-      await drawn(page);
-      if (meanwhile) {
+      if (named === 'before Chat') {
+        await page.goto('/sim?tab=sim');
+        await expect.poll(() => frameCount(page, 'active_scenario')).toBe(1);
+        await drawn(page);
+        await openTab(page, 'chat');
+      } else {
+        await page.goto('/sim?tab=chat');
+        await expect(exampleLine(page)).toBeVisible({ timeout: 30_000 });
+        await expect.poll(() => inAddress(page, 'run')).toBe('example');
+        feed.send(opening, ...(named === 'with its colonies' ? [starting, parallel] : []));
+        await expect.poll(() => frameCount(page, 'active_scenario')).toBe(1);
+        await drawn(page);
+      }
+      if (named !== 'alone') {
         await expect(chat(page).getByText(BEFORE_TURN_ONE, { exact: true })).toBeVisible();
         await chat(page).getByRole('button', { name: "Talk with the example run's people meanwhile", exact: true }).click();
       }
@@ -345,7 +355,7 @@ for (const { when, meanwhile } of [
       await expect.poll(() => inAddress(page, 'agent')).toBe('col-erik-lindqvist');
 
       // Turn 1 runs: the colonies are named, and nobody of the run is listed yet.
-      feed.send(...(meanwhile ? [] : [starting, parallel]), turns[0]);
+      feed.send(...(named === 'alone' ? [starting, parallel] : []), turns[0]);
       await expect.poll(() => frameCount(page, 'sim')).toBe(1);
       await drawn(page);
       await expect(erik).toHaveAttribute('aria-selected', 'true');
@@ -355,7 +365,7 @@ for (const { when, meanwhile } of [
       feed.send(...turns.slice(1));
       await expect.poll(() => frameCount(page, 'sim')).toBe(4);
       await drawn(page);
-      if (meanwhile && test.info().project.name === 'chromium-desktop') {
+      if (named === 'before Chat' && test.info().project.name === 'chromium-desktop') {
         const size = page.viewportSize();
         for (const [width, height] of [[390, 844], [1440, 900]]) {
           await page.setViewportSize({ width, height });
