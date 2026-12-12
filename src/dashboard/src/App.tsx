@@ -92,7 +92,7 @@ import {
   type RunSection,
 } from './tab-routing';
 import styles from './App.module.scss';
-import { RUN_KEY_PRESSED_AT } from './components/quickstart/first-screen/onePress';
+import { readExamples, RUN_KEY_PRESSED_AT } from './components/quickstart/first-screen/onePress';
 
 const ReportView = lazyTab(() => import('./components/reports/ReportView'), 'ReportView');
 const StudioTab = lazyTab<StudioTabProps, 'StudioTab'>(
@@ -1330,7 +1330,7 @@ function AppContent() {
     } catch {
       /* silent */
     }
-    history.push({
+    const copy = {
       events: sse.events,
       results: sse.results,
       verdict: sse.verdict,
@@ -1340,7 +1340,20 @@ function AppContent() {
       runKey: sse.runKey,
       // The saved replay on screen: none for a file opened over a replay, whose address still names it.
       replayId: replayOnScreen,
-    });
+    };
+    if (replayOnScreen === null) {
+      history.push(copy);
+      return;
+    }
+    // A replay of one of the server's example runs (GET /sessions/examples),
+    // watched or played in place of a run, is no run of the visitor's: no
+    // copy of it is kept. When the examples cannot be read the copy is kept,
+    // and the Library lets it go once it reads them.
+    const replayed = replayOnScreen;
+    readExamples().then(
+      examples => { if (!examples.some(example => example.id === replayed)) history.push(copy); },
+      () => history.push(copy),
+    );
   }, [
     sse.isComplete,
     sse.runKey,

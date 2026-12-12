@@ -55,7 +55,7 @@ import { useDashboardNavigation } from '../../App';
 import { createDashboardTabHref } from '../../tab-routing';
 import { useMediaQuery } from '../viz/grid/useMediaQuery';
 import { useSessions } from '../../hooks/useSessions';
-import type { LocalHistoryEntry } from '../../hooks/useLocalHistory.helpers';
+import { keptRunKind, type LocalHistoryEntry } from '../../hooks/useLocalHistory.helpers';
 import { LoadProblem, useLoadingPhase } from '../shared/Loading.js';
 import { sendEvent } from '../../analytics/send';
 
@@ -165,18 +165,37 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   const instants = React.useMemo(() => rangeInstants(range), [JSON.stringify(range), day]); // eslint-disable-line react-hooks/exhaustive-deps
   const filtersActive = Boolean(filters.q || filters.mode || filters.scenarioId || filters.actorConfigHash || rangeActive(range));
 
+  // The examples are read on every visit: Compare can set one beside a run of the visitor's.
+  const examples = useExampleRuns(true);
+
   // The runs this browser keeps: those the server holds too are rows of the
   // server's list (joined by the launch key); a copy of a replay the
-  // visitor's list holds is that replay's own; the rest, a copy of someone
-  // else's replay or of one the server let go included, stand in their own group.
+  // visitor's list holds is that replay's own; a copy of one of the server's
+  // example runs is no run of the visitor's (keptRunKind); the rest, a copy
+  // of someone else's replay or of one the server let go included, stand in
+  // their own group.
   const history = React.useMemo(() => savedRuns?.history ?? [], [savedRuns?.history]);
   const launchKeys = React.useMemo(() => history.map(entry => entry.runKey).filter((key): key is string => Boolean(key)), [history]);
   const held = useHeldKeys(launchKeys, version);
   const sessionsKnown = sessions.status !== 'loading';
   const listedReplays = React.useMemo(() => new Set(sessions.sessions.map(meta => meta.id)), [sessions.sessions]);
+  // The examples' ids once read; none when the read failed, so a copy of a replay waits on them no longer.
+  const exampleIds = React.useMemo(() => examples.examples ? new Set(examples.examples.map(example => example.id))
+    : examples.error ? new Set<string>() : null, [examples.examples, examples.error]);
   const browserRows = React.useMemo(() => held.held === null || !sessionsKnown ? [] : history
-    .filter(entry => !(entry.replayId && listedReplays.has(entry.replayId)) && !(entry.runKey && held.held!.has(entry.runKey)))
-    .map(entry => browserRow(entry, names)), [history, held.held, sessionsKnown, listedReplays, names]);
+    .filter(entry => keptRunKind(entry, { saved: listedReplays, examples: exampleIds }) === 'listed' && !(entry.runKey && held.held!.has(entry.runKey)))
+    .map(entry => browserRow(entry, names)), [history, held.held, sessionsKnown, listedReplays, exampleIds, names]);
+  // A copy of an example run this browser holds from before is let go once
+  // the visitor's own list is read (or the server keeps none), so a copy of
+  // a replay the visitor saved stays.
+  const ownListRead = sessions.status === 'ready' || sessions.status === 'unavailable';
+  const exampleCopies = React.useMemo(() => !ownListRead ? [] : history
+    .filter(entry => keptRunKind(entry, { saved: listedReplays, examples: exampleIds }) === 'example'), [history, ownListRead, listedReplays, exampleIds]);
+  const removeCopy = React.useRef(savedRuns?.onRemove);
+  removeCopy.current = savedRuns?.onRemove;
+  React.useEffect(() => {
+    for (const entry of exampleCopies) removeCopy.current?.(entry);
+  }, [exampleCopies]);
   // Saved replays of the visitor's that no run record holds.
   const savedRows = React.useMemo(() => sessions.sessions
     // A saved replay a record links is listed through its record; one the
@@ -202,8 +221,6 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   const firstVisit = groups.answer !== null && groups.answer.total === 0 && !filtersActive && !groups.error
     && sessionsRead && held.held !== null && browserRows.length === 0 && savedRows.length === 0;
   const [selectedKey, setSelectedKey] = React.useState<string | null>(() => new URLSearchParams(window.location.search).get('runId'));
-  // The examples are read on every visit: Compare can set one beside a run of the visitor's.
-  const examples = useExampleRuns(true);
   // The examples "Example runs" lists: a read that waits past the stall time gives way to Retry, as on a first visit,
   // also a read again (a Retry) while the examples of an earlier read are held.
   const chosenExamplesPhase = useLoadingPhase(examplesChosen && (examples.loading || examples.examples === null) && !examples.error, { key: 'library-examples', restart: examples.attempt });

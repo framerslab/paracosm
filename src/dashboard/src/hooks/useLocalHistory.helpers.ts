@@ -71,6 +71,28 @@ export interface LocalHistoryEntry {
 }
 
 /**
+ * How the Library reads one kept run against the saved replays it knows:
+ * - `listed`: a run of the visitor's, or a copy of a replay neither the
+ *   visitor's list nor the server's examples hold; a row of its own.
+ * - `saved`: a copy of a replay the visitor's own list holds, listed through
+ *   that replay.
+ * - `example`: a copy of one of the server's example runs
+ *   (GET /sessions/examples), which every visitor may watch and is no run of
+ *   this visitor's: no row, and its storage is let go.
+ * - `waiting`: a copy of another replay while the examples are not read
+ *   (`examples` null), so it is not yet known which of the two it is.
+ */
+export function keptRunKind(
+  entry: Pick<LocalHistoryEntry, 'replayId'>,
+  replays: { saved: ReadonlySet<string>; examples: ReadonlySet<string> | null },
+): 'listed' | 'saved' | 'example' | 'waiting' {
+  if (!entry.replayId) return 'listed';
+  if (replays.saved.has(entry.replayId)) return 'saved';
+  if (replays.examples === null) return 'waiting';
+  return replays.examples.has(entry.replayId) ? 'example' : 'listed';
+}
+
+/**
  * Read the ring from storage. Returns `[]` on missing / malformed /
  * non-array payloads — never throws.
  */

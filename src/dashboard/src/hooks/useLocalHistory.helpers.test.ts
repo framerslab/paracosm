@@ -13,6 +13,7 @@ import {
   summarizeEvents,
   migrateLegacySlot,
   makeHistoryId,
+  keptRunKind,
   type LocalHistoryEntry,
   type StorageLike,
 } from './useLocalHistory.helpers.js';
@@ -205,4 +206,27 @@ test('makeHistoryId: produces monotonically increasing ids across rapid calls', 
   await new Promise(r => setTimeout(r, 2));
   const b = makeHistoryId();
   assert.ok(b >= a);
+});
+
+// -- keptRunKind ----------------------------------------------------------
+
+test('keptRunKind: a run of the visitor\'s, with no replay, is listed whatever the examples are', () => {
+  const saved = new Set(['saved-1']);
+  assert.equal(keptRunKind({}, { saved, examples: null }), 'listed');
+  assert.equal(keptRunKind({}, { saved, examples: new Set(['example-1']) }), 'listed');
+});
+
+test('keptRunKind: a copy of a replay the visitor saved is that replay\'s, also when the server lists it as an example', () => {
+  const saved = new Set(['saved-1']);
+  assert.equal(keptRunKind({ replayId: 'saved-1' }, { saved, examples: null }), 'saved');
+  assert.equal(keptRunKind({ replayId: 'saved-1' }, { saved, examples: new Set(['saved-1']) }), 'saved');
+});
+
+test('keptRunKind: a copy of an example run is told apart once the examples are read', () => {
+  const saved = new Set<string>();
+  assert.equal(keptRunKind({ replayId: 'example-1' }, { saved, examples: null }), 'waiting');
+  assert.equal(keptRunKind({ replayId: 'example-1' }, { saved, examples: new Set(['example-1']) }), 'example');
+  // A copy of another visitor's replay stays a row of its own; none read is no example.
+  assert.equal(keptRunKind({ replayId: 'shared-1' }, { saved, examples: new Set(['example-1']) }), 'listed');
+  assert.equal(keptRunKind({ replayId: 'example-1' }, { saved, examples: new Set() }), 'listed');
 });
