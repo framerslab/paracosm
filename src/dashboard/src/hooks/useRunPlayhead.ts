@@ -69,8 +69,14 @@ function restorePlay(): boolean {
   return watchPlayFromHref(window.location.href);
 }
 
-/** Keeps a single playhead above the two views, scoped to the recorded run. */
-export function useRunPlayhead(identity: string | null, arrivedTurns: readonly number[], endReady: boolean): RunPlayhead {
+/**
+ * Keeps a single playhead above the two views, scoped to the recorded run.
+ *
+ * @param endReady The run's end (its verdict) can be shown after its last turn.
+ * @param runIn The whole run is in: its end is ready, or it stopped and every turn it played has arrived. An
+ *   address that asks to play (`watchPlay=1`) starts playback then.
+ */
+export function useRunPlayhead(identity: string | null, arrivedTurns: readonly number[], endReady: boolean, runIn = endReady): RunPlayhead {
   const [started, setStarted] = useState(identity !== null);
   const [cursor, setCursor] = useState(() => fresh(identity, identity ? restore(identity) : null, identity ? restorePlay() : false));
   if (cursor.identity !== identity) {
@@ -106,13 +112,13 @@ export function useRunPlayhead(identity: string | null, arrivedTurns: readonly n
   // and the ask leaves the address: a reload from then on holds the turn it reached. A press of a playback key
   // before then answers the ask instead.
   useEffect(() => {
-    if (!current.autoplay || !identity || !endReady || selected === null || selected === 'end') return;
+    if (!current.autoplay || !identity || !runIn || selected === null || selected === 'end') return;
     setCursor(latest => latest.identity === identity && latest.autoplay
       ? { ...latest, autoplay: false, mode: 'replay', position: selected, paused: false, reached: 'following' } : latest);
     const url = new URL(window.location.href);
     url.searchParams.delete('watchPlay');
     window.history.replaceState(window.history.state, '', url.toString());
-  }, [current.autoplay, identity, endReady, selected]);
+  }, [current.autoplay, identity, runIn, selected]);
 
   useEffect(() => {
     if (selected !== 'end' || current.endSeen || !identity) return;
