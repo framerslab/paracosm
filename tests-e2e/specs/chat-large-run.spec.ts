@@ -257,6 +257,11 @@ test.describe('Chat at the largest runs @chat', () => {
             const fieldTone = await fieldToneOf(chat, look);
             if (look === 'light') expect(fieldTone).not.toBe('rgb(255, 255, 255)');
             expect(await groundOf(key)).toBe(fieldTone);
+            // Under the pointer the key takes a tone of its own in either look, never pure white. Reduced motion
+            // still moves the fill over 0.01 ms, so the tone is read once it has moved.
+            await key.hover();
+            await expect.poll(() => groundOf(key)).not.toBe(fieldTone);
+            if (look === 'light') expect(await groundOf(key)).not.toBe('rgb(255, 255, 255)');
             await key.click();
             await expect(key).toHaveAttribute('aria-expanded', 'true');
             await expect(search).toBeFocused();
