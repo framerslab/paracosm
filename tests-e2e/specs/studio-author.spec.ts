@@ -926,6 +926,29 @@ for (const width of [390, 1440]) {
         await page.getByRole('button', { name: /^Start/ }).first().click();
         expect((await started).status()).toBe(200);
         await expect(page.getByRole('main', { name: 'Watch', exact: true })).toBeVisible({ timeout: 30_000 });
+
+        // Watch's run menu carries Edit this scenario: the scenario the run plays opens in the creator as itself, since it is
+        // the visitor's own, and with no line of a copy or of an earlier version, since the run plays the version in hand.
+        await page.getByRole('button', { name: 'Open run actions menu' }).click();
+        await page.getByRole('menuitem', { name: 'Edit this scenario', exact: true }).click();
+        await expect(creator(page).getByRole('heading', { name: title, level: 2, exact: true })).toBeVisible({ timeout: 30_000 });
+        await expect(page).not.toHaveURL(/[?&]edit=/);
+        await showJson(page);
+        expect(JSON.parse(await jsonField(page).inputValue()).id).toBe(id);
+        await expect(page.getByTestId('kind-line')).toHaveCount(0);
+      });
+
+      test('the reader of a scenario on Run carries Edit this scenario, which opens it in the creator as the visitor\'s copy', async ({ page }) => {
+        await page.goto('/sim?tab=quickstart');
+        await page.getByTestId('scenario-read-all').click();
+        const edit = page.getByTestId('scenario-reader').getByRole('link', { name: 'Edit this scenario', exact: true });
+        await expect(edit).toHaveAttribute('href', '/sim?tab=studio&edit=mars-genesis&from=run');
+        await edit.click();
+        await expect(creator(page).getByRole('heading', { name: 'Mars Genesis copy', level: 2, exact: true })).toBeVisible();
+        // Run names no run, so the line says whose the scenario is and nothing of a version played.
+        await expect(page.getByTestId('kind-line')).toContainText('Mars Genesis is built in. This is your copy, under the id mars-genesis-copy.');
+        await expect(page.getByTestId('kind-line')).not.toContainText('This run');
+        await expect(page).not.toHaveURL(/[?&]edit=/);
       });
 
       test('the preview draws the scenario in hand as Run shows it, follows each valid change and goes to the part pressed', async ({ page }) => {
@@ -1272,6 +1295,24 @@ for (const width of [390, 1440]) {
         await expect(page.getByRole('button', { name: 'Open another file', exact: true })).toBeVisible();
       });
 
+      test('Edit this scenario opens a built-in as the visitor\'s copy and says so; a second press offers the copy this browser keeps', async ({ page }) => {
+        await page.goto('/sim?tab=studio&edit=mars-genesis&from=watch&played=none');
+        await expect(creator(page).getByRole('heading', { name: 'Mars Genesis copy', level: 2, exact: true })).toBeVisible();
+        await expect(page.getByTestId('kind-line')).toContainText(
+          "Mars Genesis is built in. This is your copy, under the id mars-genesis-copy. This run's file does not say which version of Mars Genesis it played. This is the version the server holds now.",
+        );
+        await expect(page).not.toHaveURL(/[?&]edit=/);
+        await page.goto('/sim?tab=studio&edit=mars-genesis&from=run');
+        await expect(page.getByTestId('kind-line')).toContainText(/^You have a copy of Mars Genesis from /);
+        await page.getByTestId('kind-line').getByRole('button', { name: 'Open it', exact: true }).click();
+        await expect(creator(page).getByRole('heading', { name: 'Mars Genesis copy', level: 2, exact: true })).toBeVisible();
+        await showJson(page);
+        expect(JSON.parse(await jsonField(page).inputValue()).id).toBe('mars-genesis-copy');
+        // A scenario the server holds no more, that this browser never kept.
+        await page.goto('/sim?tab=studio&edit=harbour-evacuation-gone&from=reports&played=none');
+        await expect(page.getByText('This run played harbour-evacuation-gone, which this server holds no more and this browser never kept. Drop its file, or start from a built-in.', { exact: true })).toBeVisible();
+      });
+
       test('a saved scenario opens again from its address and from Your scenarios, and Delete asks first', async ({ page }) => {
         await page.goto(STUDIO_RUN_SERVER + studio);
         // With nothing saved, one outlined row stands where a saved scenario will.
@@ -1462,6 +1503,16 @@ for (const width of [390, 1440]) {
         await leaders.evaluate(el => el.scrollIntoView({ block: 'start' }));
         await page.evaluate(() => document.fonts.ready);
         await page.screenshot({ path: `test-pictures/studio-author/${capture}-leaders-${width}-${look}.png` });
+      });
+
+      test('captures a scenario opened by Edit this scenario @studio-author-picture', async ({ page }) => {
+        test.skip(!capture, 'Capture workflow only');
+        await page.goto('/sim?tab=studio&edit=mars-genesis&from=run');
+        // Before, the address opens the tab's start; after, the scenario as the visitor's copy with its arrival line.
+        if (capture === 'after') await expect(page.getByTestId('kind-line')).toContainText('Mars Genesis is built in.');
+        else await expect(area(page).getByRole('button', { name: 'Choose a file', exact: true })).toBeVisible();
+        await page.evaluate(() => document.fonts.ready);
+        await page.screenshot({ path: `test-pictures/studio-author/${capture}-edit-${width}-${look}.png` });
       });
 
       test('captures a scenario file with two problems @studio-author-picture', async ({ page }) => {

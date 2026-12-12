@@ -20,7 +20,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { heldRun, mars, settingsBody, waitFor, withVisitors } from './helpers/run-server.js';
+import { heldRun, mars, readReplay, settingsBody, waitFor, withVisitors } from './helpers/run-server.js';
 import { templateScenario } from './helpers/scenario-template.js';
 import { scenarioSourceDigest, scenarioSourceDigestOf } from '../../src/engine/schema/index.js';
 import type { ScenarioPackage } from '../../src/engine/types.js';
@@ -365,4 +365,22 @@ test('a compile whose request is cut is told to stop and is not kept', async () 
       return { ...json, hooks: {} } as unknown as ScenarioPackage;
     },
   });
+});
+
+test('a run\'s first frame names the digest of the scenario source it plays, as GET /scenario/source answers it', async () => {
+  const handed: Json[] = [];
+  const held = heldRun();
+  await withVisitors(async ({ cookied }) => {
+    const v = cookied();
+    const id = 'first-frame-digest';
+    assert.equal((await prepare(v, templateScenario(id))).status, 200);
+    const { digest } = await v.json<SourceAnswer>(`/scenario/source?id=${id}`);
+    const run = await v.post('/setup', { ...settingsBody(mars), scenarioId: id });
+    assert.equal(run.status, 200, await run.text());
+    await waitFor(() => held.runs[0], 'the run');
+    const replay = await readReplay(v);
+    assert.equal(replay[0]?.event, 'active_scenario');
+    assert.equal(replay[0].data.id, id);
+    assert.equal(replay[0].data.sourceDigest, digest);
+  }, { compileScenario: compileStub(handed), runner: held.runner });
 });

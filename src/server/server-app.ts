@@ -6744,6 +6744,8 @@ if (bar) mountSiteHeader(bar);
       // flight is replaced as this one opens, dropped (its later events go
       // nowhere) and stopped.
       const replacing = liveRuns.current(visitorId);
+      // The run's first frame names the version of its scenario it plays.
+      noteRunSourceDigest(runScenario);
       const run = liveRuns.open({
         visitorId,
         runKey: hooks?.runKey,

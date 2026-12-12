@@ -29,7 +29,7 @@ import { randomUUID } from 'node:crypto';
 import { appendFileSync, createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { publicResultFrame, readRunProvenance, recordedRunProvenance, withoutBrief, withRunProvenance } from './services/run-record.js';
-import { makeRunProvenance, type RunProvenance } from '../engine/schema/index.js';
+import { makeRunProvenance, scenarioSourceDigestOf, type RunProvenance } from '../engine/schema/index.js';
 import type { BroadcastFn } from '../cli/pair-runner.js';
 import type { NormalizedSimulationConfig } from '../cli/sim-config.js';
 import type { StartingColony } from '../runtime/orchestrator/snapshot-agents.js';
@@ -707,9 +707,13 @@ export class LiveRunRegistry {
     // scenario's fiction note goes with the run, so its verdict reads the
     // run's own note after the visitor switches scenarios.
     const fictionNote = typeof input.scenario.labels?.fictionNote === 'string' ? input.scenario.labels.fictionNote.trim() : '';
+    // The digest of the scenario's source, where the server recorded it, so
+    // Edit this scenario can say whether the file it opens is the one played.
+    const sourceDigest = scenarioSourceDigestOf(input.scenario);
     this.broadcastFor(run)('active_scenario', {
       id: input.scenario.id,
       name: run.scenarioName,
+      ...(sourceDigest ? { sourceDigest } : {}),
       ...(fictionNote ? { fictionNote } : {}),
       ...(input.startingColony ? { startingColony: input.startingColony } : {}),
       ...(input.headerMetrics ? { headerMetrics: input.headerMetrics } : {}),
