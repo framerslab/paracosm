@@ -35,8 +35,7 @@
  *   saved-run line is one line whose full sentence opens from it. Paused on
  *   turn 3 the bands and the sentence are back; at the verdict the sentence
  *   and the Evidence bar show and the verdict view keeps no RE-RUN band, as
- *   before. At
- *   1440 px the bands and the sentence show while the run plays.
+ *   before. At 1440 px the bands and the sentence show while the run plays.
  *
  * No timer is faked: the clock is the browser's own, so the pace the tests
  * read is the pace a visitor gets. Each journey saves its pictures into
