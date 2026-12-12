@@ -282,16 +282,30 @@ for (const { when, held } of [
   });
 }
 
+/** Erik's row in the list of the example run's people. */
+const erikRow = (page: Page) => chat(page).getByRole('option', { name: /^Erik Lindqvist,/ });
+
+/**
+ * Erik is the one chosen: his conversation is open, and where the people
+ * stand beside it, from 600 px, his row is the chosen one. On a phone the
+ * conversation is the whole screen and the list is hidden, so it is read once
+ * People leads back to it.
+ */
+async function expectErikChosen(page: Page) {
+  await expect(chat(page).getByRole('heading', { name: 'Erik Lindqvist', exact: true })).toBeVisible();
+  if (!onPhone(page)) await expect(erikRow(page)).toHaveAttribute('aria-selected', 'true');
+}
+
 /**
  * Erik, chosen in the example run, is still chosen now that the run's own
  * people are here, and the key over the list leads to them: the address names
  * the example run and Erik until the key is pressed, and the run's own after.
  */
 async function expectExampleKept(page: Page) {
-  const erik = chat(page).getByRole('option', { name: /^Erik Lindqvist,/ });
-  await expect(erik).toHaveAttribute('aria-selected', 'true');
+  await expectErikChosen(page);
   // On a phone the conversation is the whole screen: the people, and the key over them, are one press back.
   if (onPhone(page)) await chat(page).getByRole('button', { name: 'People', exact: true }).click();
+  await expect(erikRow(page)).toHaveAttribute('aria-selected', 'true');
   const toRun = chat(page).getByRole('button', { name: 'Talk with the people of the run on screen', exact: true });
   await expect(toRun).toBeVisible();
   await expect(person(page)).toHaveCount(0);
@@ -308,9 +322,8 @@ test("a person chosen in the example run stays chosen when the visitor's live ru
   try {
     await page.goto('/sim?tab=chat');
     await expect(exampleLine(page)).toBeVisible({ timeout: 30_000 });
-    const erik = chat(page).getByRole('option', { name: /^Erik Lindqvist,/ });
-    await erik.click();
-    await expect(erik).toHaveAttribute('aria-selected', 'true');
+    await erikRow(page).click();
+    await expectErikChosen(page);
     await expect.poll(() => inAddress(page, 'agent')).toBe('col-erik-lindqvist');
 
     await feedAnswered(page);
@@ -358,16 +371,15 @@ for (const { when, named } of [
         await chat(page).getByRole('button', { name: "Talk with the example run's people meanwhile", exact: true }).click();
       }
       await expect(exampleLine(page)).toBeVisible();
-      const erik = chat(page).getByRole('option', { name: /^Erik Lindqvist,/ });
-      await erik.click();
-      await expect(erik).toHaveAttribute('aria-selected', 'true');
+      await erikRow(page).click();
+      await expectErikChosen(page);
       await expect.poll(() => inAddress(page, 'agent')).toBe('col-erik-lindqvist');
 
       // Turn 1 runs: the colonies are named, and nobody of the run is listed yet.
       feed.send(...(named === 'alone' ? [starting, parallel] : []), turns[0]);
       await expect.poll(() => frameCount(page, 'sim')).toBe(1);
       await drawn(page);
-      await expect(erik).toHaveAttribute('aria-selected', 'true');
+      await expectErikChosen(page);
       await expect(chat(page).getByText(BEFORE_TURN_ONE, { exact: true })).toHaveCount(0);
 
       // Turn 1 ends: the run's people arrive on the same connection.
