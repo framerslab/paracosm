@@ -1324,12 +1324,17 @@ function AppContent() {
       scenario.labels.shortName, sse.runKey ?? replaySessionId, sse.events.length, sse.isAborted, sse.provenance,
     ]);
     const storageKey = 'paracosm:lastCachedRunFingerprint';
-    try {
-      if (sessionStorage.getItem(storageKey) === fingerprint) return;
-      sessionStorage.setItem(storageKey, fingerprint);
-    } catch {
-      /* silent */
-    }
+    // Notes the run as handled, unless it already was: true when it was.
+    // Storage that cannot be read handles every run.
+    const handledBefore = (): boolean => {
+      try {
+        if (sessionStorage.getItem(storageKey) === fingerprint) return true;
+        sessionStorage.setItem(storageKey, fingerprint);
+      } catch {
+        /* silent */
+      }
+      return false;
+    };
     const copy = {
       events: sse.events,
       results: sse.results,
@@ -1342,17 +1347,24 @@ function AppContent() {
       replayId: replayOnScreen,
     };
     if (replayOnScreen === null) {
-      history.push(copy);
+      if (!handledBefore()) history.push(copy);
       return;
     }
     // A replay of one of the server's example runs (GET /sessions/examples),
     // watched or played in place of a run, is no run of the visitor's: no
     // copy of it is kept. When the examples cannot be read the copy is kept,
-    // and the Library lets it go once it reads them.
+    // and the Library lets it go once it reads them. The run is noted as
+    // handled only once that is known, so a reload during the read still
+    // keeps the copy of a replay that is no example.
+    try {
+      if (sessionStorage.getItem(storageKey) === fingerprint) return;
+    } catch {
+      /* silent */
+    }
     const replayed = replayOnScreen;
     readExamples().then(
-      examples => { if (!examples.some(example => example.id === replayed)) history.push(copy); },
-      () => history.push(copy),
+      examples => { if (!handledBefore() && !examples.some(example => example.id === replayed)) history.push(copy); },
+      () => { if (!handledBefore()) history.push(copy); },
     );
   }, [
     sse.isComplete,

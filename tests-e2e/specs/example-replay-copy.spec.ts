@@ -156,15 +156,13 @@ async function runEnded(page: Page, before: string | null = null): Promise<void>
     .not.toBe(before);
 }
 
-/** The runs the browser's run history keeps. */
+/** The runs the browser's run history keeps: none when it holds none, and a failed test when what it holds is no list. */
 const keptCopies = (page: Page): Promise<KeptCopy[]> => page.evaluate((key) => {
-  try {
-    const raw = window.localStorage.getItem(key);
-    const parsed: unknown = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed.map((entry: { replayId?: string; runKey?: string }) => ({ replayId: entry.replayId, runKey: entry.runKey })) : [];
-  } catch {
-    return [];
-  }
+  const raw = window.localStorage.getItem(key);
+  if (raw === null) return [];
+  const parsed: unknown = JSON.parse(raw);
+  if (!Array.isArray(parsed)) throw new Error(`the run history holds no list: ${raw.slice(0, 80)}`);
+  return parsed.map((entry: { replayId?: string; runKey?: string }) => ({ replayId: entry.replayId, runKey: entry.runKey }));
 }, HISTORY_KEY);
 
 /** The ids of the kept copies that are copies of one of `exampleIds`. */

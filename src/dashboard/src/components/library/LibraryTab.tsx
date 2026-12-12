@@ -179,9 +179,13 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   const held = useHeldKeys(launchKeys, version);
   const sessionsKnown = sessions.status !== 'loading';
   const listedReplays = React.useMemo(() => new Set(sessions.sessions.map(meta => meta.id)), [sessions.sessions]);
-  // The examples' ids once read; none when the read failed, so a copy of a replay waits on them no longer.
+  // A copy of a replay the visitor's list does not hold waits on the examples' read, past the stall time no longer.
+  const copiesOnExamples = examples.examples === null && !examples.error
+    && history.some(entry => Boolean(entry.replayId) && !listedReplays.has(entry.replayId!));
+  const copiesPhase = useLoadingPhase(copiesOnExamples, { restart: examples.attempt });
+  // The examples' ids once read; none when the read failed or stalled, so a copy of a replay waits on them no longer.
   const exampleIds = React.useMemo(() => examples.examples ? new Set(examples.examples.map(example => example.id))
-    : examples.error ? new Set<string>() : null, [examples.examples, examples.error]);
+    : examples.error || copiesPhase === 'stalled' ? new Set<string>() : null, [examples.examples, examples.error, copiesPhase]);
   const browserRows = React.useMemo(() => held.held === null || !sessionsKnown ? [] : history
     .filter(entry => keptRunKind(entry, { saved: listedReplays, examples: exampleIds }) === 'listed' && !(entry.runKey && held.held!.has(entry.runKey)))
     .map(entry => browserRow(entry, names)), [history, held.held, sessionsKnown, listedReplays, exampleIds, names]);
