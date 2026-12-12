@@ -728,7 +728,7 @@ button.link {
   align-content: start;
   gap: 32px;
   min-height: 0;
-  padding: 24px;
+  padding: 24px var(--chat-pad-end) 24px 24px;
   overflow-y: auto;
   scrollbar-width: thin;
 
