@@ -319,6 +319,9 @@ for (const width of [390, 1440]) {
           if (way === 'close') await confirmation.getByRole('button', { name: 'Close load confirmation' }).click();
           await expect(confirmation).toBeHidden();
         }
+        // The last load's read of the scenario may still be on its way when
+        // the test ends: its patch is no longer needed.
+        await page.unrouteAll({ behavior: 'ignoreErrors' });
       });
 
       test('the recorded run cost breakdown dismisses three ways', async ({ page }) => {

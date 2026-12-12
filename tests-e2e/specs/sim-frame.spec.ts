@@ -189,7 +189,12 @@ test('the RUN menu leaves, and saved runs are in Library', async ({ page }) => {
   expect(replay.searchParams.get('replay')).toBeTruthy();
   expect(replay.searchParams.get('tab')).toBe('sim');
   await watch.click();
-  await expect(page).toHaveURL(replay.href);
+  // The run opens on Watch on turn 1 and plays from there, so its address
+  // names the turn on screen beside the run.
+  await expect(page).toHaveURL(url => url.pathname === replay.pathname
+    && url.searchParams.get('replay') === replay.searchParams.get('replay')
+    && url.searchParams.get('tab') === 'sim'
+    && /^\d+$/.test(url.searchParams.get('watchTurn') ?? ''));
   await expect(replayStatus(page)).toBeVisible();
 });
 
