@@ -10,7 +10,7 @@
  * and a first visit on a server that stores no example (3494).
  */
 import { test, expect, type Page, type Route } from '@playwright/test';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FIGURES, failures, measureText } from '../support/readability.js';
 import { keptRows } from '../support/library.js';
@@ -1257,6 +1257,8 @@ test.describe('delete a run', () => {
       await expect(question).toContainText('Mars Genesis, 5 Dec 2026, Aria Chen and Dietrich Voss. Deleting removes its record, its file and its replay from this server and this browser. A file you exported stays yours.');
       await expect(question).toContainText('This server is yours: deleting removes the run for everyone who uses it.');
       await expect(question.getByRole('button', { name: 'Keep it' })).toBeFocused();
+      // The question's title is in the Library's reading face, as every heading of the tab is.
+      await expect(question.getByRole('heading', { name: 'Delete this run?' })).toHaveCSS('font-family', /^"?Inter/);
       if (way === 'Escape') await page.keyboard.press('Escape');
       if (way === 'outside') {
         // The window's corner is the shared header's: the question's backdrop covers it.
@@ -1525,6 +1527,112 @@ test.describe('compare two runs', () => {
     await expect(comparison(page).locator('thead th').nth(1)).toContainText('7 Dec 2026');
   });
 
+  test('feature 10: the comparison draws each run\'s line at 1440, 768 and 390 px', async ({ page }) => {
+    for (const width of [1440, 768, 390]) {
+      await open(page, RUNS, { width, height: 900 }, 'light', '&runId=fixture-run-1&with=fixture-run-4');
+      const row = comparison(page).getByRole('row', { name: /^Trajectory/ });
+      await expect(row.getByRole('img', { name: 'Trajectory, 6 points, from 0.42 to 0.55' }), `${width} px`).toBeVisible();
+      if (width === 390) await comparison(page).getByRole('tab').nth(1).click();
+      await expect(row.getByRole('img', { name: 'Trajectory, 3 points, from 0.42 to 0.37' }), `${width} px`).toBeVisible();
+    }
+  });
+
+  test('feature 10: a run of 12 leaders is titled by their count, and its cells stand whole in the panel at 1440, 768, 390 and 320 px', async ({ page }) => {
+    for (const width of [1440, 768, 390, 320]) {
+      await open(page, RUNS, { width, height: 900 }, 'light', '&runId=fixture-run-3');
+      await expect(runPanel(page)).toHaveAccessibleName('Lunar Outpost, 12 leaders');
+      await runPanel(page).getByRole('button', { name: 'Compare', exact: true }).click();
+      const cells = runPanel(page).getByRole('region', { name: 'Bundle members grid' }).locator('article');
+      await expect(cells).toHaveCount(12);
+      const layout = await runPanel(page).evaluate(el => {
+        const inner = el.getBoundingClientRect();
+        const articles = [...el.querySelectorAll('article')];
+        return {
+          overflow: el.scrollWidth - el.clientWidth,
+          past: articles.filter(cell => cell.getBoundingClientRect().right > inner.right + 1 || cell.getBoundingClientRect().left < inner.left - 1).length,
+          keys: articles.flatMap(cell => [...cell.querySelectorAll('button, label')].map(key => Math.round(key.getBoundingClientRect().height))),
+        };
+      });
+      expect(layout.overflow, `${width} px`).toBeLessThanOrEqual(0);
+      expect(layout.past, `${width} px`).toBe(0);
+      expect(Math.min(...layout.keys), `${width} px`).toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  for (const look of ['light', 'dark'] as const) {
+    test(`feature 10: every word of both comparisons reads at its figure, pinned leaders included, ${look}`, async ({ page }) => {
+      const artifact = JSON.parse(readFileSync(new URL('../../tests/fixtures/runArtifact-v0.8-turn-loop.json', import.meta.url), 'utf8')) as Record<string, unknown>;
+      // Leaders 2 and 3 have their files; leader 4's is gone.
+      await page.route(url => /\/api\/v1\/runs\/fixture-run-3-leader-[23]$/.test(url.pathname), route => route.fulfill({ json: { artifact } }));
+      for (const size of [WIDE, PHONE]) {
+        await open(page, RUNS, size, look, '&runId=fixture-run-1&with=fixture-run-4');
+        await comparison(page).getByRole('button', { name: 'Show the values' }).click();
+        const pair = await measureText(page, comparison(page));
+        expect(pair.length).toBeGreaterThan(20);
+        expect(failures(pair), JSON.stringify(failures(pair).slice(0, 5))).toEqual([]);
+        await open(page, RUNS, size, look, '&runId=fixture-run-3');
+        await runPanel(page).getByRole('button', { name: 'Compare', exact: true }).click();
+        for (const name of ['Leader 2', 'Leader 3', 'Leader 4']) await runPanel(page).getByRole('checkbox', { name: `Pin ${name} to compare` }).check();
+        const leaders = runPanel(page).getByRole('region', { name: 'The run\'s leaders compared' });
+        await expect(leaders.getByRole('region', { name: 'Timeline comparison' })).toBeVisible();
+        await expect(leaders.getByText('This leader\u2019s file did not load.')).toBeVisible();
+        await expect(leaders.getByText(/HTTP/)).toHaveCount(0);
+        await leaders.getByRole('button', { name: 'Show the values' }).click();
+        const words = (await measureText(page, leaders)).filter(t => /[\p{L}\p{N}]/u.test(t.text));
+        expect(words.length).toBeGreaterThan(40);
+        expect(failures(words), JSON.stringify(failures(words).slice(0, 8))).toEqual([]);
+        expect(await leaders.evaluate(el => el.scrollWidth - el.clientWidth), `${size.width} px`).toBeLessThanOrEqual(0);
+      }
+    });
+  }
+
+  test('feature 10, QA 3: on a phone the runs take the width the measures\' names leave', async ({ page }) => {
+    await open(page, RUNS, PHONE, 'light', '&runId=fixture-run-1&with=fixture-run-4');
+    const row = comparison(page).getByRole('row', { name: /^Leaders/ });
+    const name = (await row.getByRole('rowheader').boundingBox())!;
+    const figure = (await row.locator('td').boundingBox())!;
+    expect(name.width).toBeLessThanOrEqual(150);
+    expect(figure.width).toBeGreaterThan(200);
+  });
+
+  test('feature 10: Show the values opens the two lines\' points as rows, at 1440 and 390 px', async ({ page }) => {
+    for (const size of [WIDE, PHONE]) {
+      await open(page, RUNS, size, 'light', '&runId=fixture-run-1&with=fixture-run-4');
+      const point = comparison(page).getByRole('row', { name: /^Point \d/ });
+      const key = comparison(page).getByRole('button', { name: 'Show the values' });
+      await expect(key).toHaveAttribute('aria-expanded', 'false');
+      expect((await key.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await expect(point).toHaveCount(0);
+      await key.click();
+      // Six points beside three: the shorter line says which points it has no value for.
+      await expect(point).toHaveCount(6);
+      await expect(point.first().locator('td')).toHaveText(size === WIDE ? ['0.42', '0.42'] : ['0.420.42']);
+      await expect(point.nth(2).locator('td')).toHaveText(size === WIDE ? ['0.47', '0.37'] : ['0.470.37']);
+      await expect(point.last().locator('td')).toHaveText(size === WIDE ? ['0.55', 'No value'] : ['0.55No value']);
+      await comparison(page).getByRole('button', { name: 'Hide the values' }).click();
+      await expect(point).toHaveCount(0);
+    }
+  });
+
+  test('feature 10: a run whose record holds no line says so beside the one that does', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'dark', '&runId=fixture-run-1&with=fixture-run-12');
+    const cells = comparison(page).getByRole('row', { name: /^Trajectory/ }).locator('td');
+    await expect(cells.nth(0).getByRole('img')).toBeVisible();
+    await expect(cells.nth(1)).toHaveText('Not recorded');
+  });
+
+  test('feature 10: the leaders compared show their lines\' values, a row a leader', async ({ page }) => {
+    for (const size of [WIDE, PHONE]) {
+      await open(page, RUNS, size, 'light', '&runId=fixture-run-3');
+      await runPanel(page).getByRole('button', { name: 'Compare', exact: true }).click();
+      await runPanel(page).getByRole('button', { name: 'Show the values' }).click();
+      const values = runPanel(page).getByRole('region', { name: 'Each leader\'s values' });
+      await expect(values.locator('tbody tr')).toHaveCount(12);
+      await expect(values.getByRole('row', { name: /^Sarah Lindgren/ })).toHaveText('Sarah Lindgren0.42 · 0.45 · 0.47 · 0.5 · 0.53 · 0.55 · 0.58 · 0.61');
+      expect(await values.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    }
+  });
+
   test('feature 10, QA 4: with one run and no example, Compare is inactive and says why', async ({ page }) => {
     await open(page, SHARED, WIDE, 'light');
     await rows(page).first().click();
@@ -1708,6 +1816,43 @@ test.describe('the gallery', () => {
     await panel(page).getByRole('group', { name: 'View' }).getByRole('button', { name: 'Gallery' }).click();
     await expect(cards.first()).toHaveAttribute('data-run-key', 'fixture-run-7');
     await expect(cards.first()).toHaveAccessibleName(/\$6\.20/);
+  });
+
+  test('feature 8: each card draws its run\'s line across its box: over the words at 1440 and 768 px, at their left 96 px wide at 390 px', async ({ page }) => {
+    for (const width of [1440, 768, 390]) {
+      await open(page, RUNS, { width, height: 900 }, 'light', '&view=gallery');
+      const card = panel(page).getByRole('list', { name: 'Runs' }).locator('[data-run-card]').first();
+      const line = card.getByRole('img', { name: 'Trajectory, 6 points, from 0.42 to 0.55' });
+      await expect(line, `${width} px`).toBeVisible();
+      const box = await card.evaluate(el => {
+        const svg = el.querySelector('svg')!.getBoundingClientRect();
+        const path = el.querySelector('svg path')!.getBoundingClientRect();
+        const words = [...el.querySelectorAll('span')].find(span => span.textContent === 'Mars Genesis')!.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        const edge = el.getBoundingClientRect();
+        return {
+          svg: { left: svg.left, right: svg.right, bottom: svg.bottom, width: svg.width, height: svg.height },
+          path: { width: path.width, height: path.height },
+          words: { left: words.left, top: words.top },
+          inner: {
+            left: edge.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft),
+            right: edge.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight),
+          },
+        };
+      });
+      expect(Math.abs(box.svg.left - box.inner.left), `${width} px`).toBeLessThanOrEqual(1);
+      expect(box.svg.height, `${width} px`).toBeCloseTo(48, 0);
+      // The drawn line, not its box alone, runs the box's width.
+      expect(box.path.width, `${width} px`).toBeGreaterThan(box.svg.width * 0.9);
+      expect(box.path.height, `${width} px`).toBeGreaterThan(36);
+      if (width === 390) {
+        expect(box.svg.width).toBeCloseTo(96, 0);
+        expect(box.words.left).toBeGreaterThan(box.svg.right);
+      } else {
+        expect(Math.abs(box.svg.right - box.inner.right), `${width} px`).toBeLessThanOrEqual(1);
+        expect(box.words.top, `${width} px`).toBeGreaterThanOrEqual(box.svg.bottom);
+      }
+    }
   });
 
   test('feature 8, QA 4: at 390 px one card a row, the switch in the title row, no key inside a card', async ({ page }) => {
