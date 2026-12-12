@@ -1066,7 +1066,9 @@ for (const width of [390, 1440]) {
         // Narrower and narrower, so the line wraps after each figure in turn.
         let most = 0;
         for (const px of [320, 280, 240, 200, 160]) {
+          // The look's reduced motion gives every change a transition, however short: the width is read once it has taken.
           await line.evaluate((element, max) => { element.style.maxWidth = `${max}px`; }, px);
+          await expect.poll(() => line.evaluate(element => element.getBoundingClientRect().width)).toBeLessThanOrEqual(px + 0.5);
           await expect.poll(async () => {
             const rows = await figureRows(line);
             most = Math.max(most, rows.length);
