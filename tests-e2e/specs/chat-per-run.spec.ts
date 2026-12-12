@@ -270,7 +270,7 @@ for (const { when, held } of [
       if (held && test.info().project.name === 'chromium-desktop') {
         for (const [width, height] of [[390, 844], [1440, 900]]) {
           await page.setViewportSize({ width, height });
-          await page.screenshot({ path: `test-pictures/chat-per-run/live-run-arrived-${width}-dark.png`, animations: 'disabled' });
+          await page.screenshot({ path: `test-pictures/chat-per-run/live-run-arrived-${width}-light.png`, animations: 'disabled' });
         }
       }
       await page.reload();
@@ -379,7 +379,7 @@ for (const { when, named } of [
         for (const [width, height] of [[390, 844], [1440, 900]]) {
           await page.setViewportSize({ width, height });
           await drawn(page);
-          await page.screenshot({ path: `test-pictures/chat-per-run/example-choice-kept-${width}-dark.png`, animations: 'disabled' });
+          await page.screenshot({ path: `test-pictures/chat-per-run/example-choice-kept-${width}-light.png`, animations: 'disabled' });
         }
         if (size) await page.setViewportSize(size);
         await drawn(page);
