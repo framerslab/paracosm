@@ -170,6 +170,12 @@ const exampleLine = (page: Page) => chat(page).getByText(/^This is the example r
 const inAddress = (page: Page, name: string) => new URL(page.url()).searchParams.get(name);
 /** Whether the page is a phone's width, where a chosen person's conversation is the whole screen. */
 const onPhone = (page: Page) => (page.viewportSize()?.width ?? 1280) < 600;
+/**
+ * Waits for the feed the test holds open to have answered the page: the
+ * example run stands in before it does, so a frame sent earlier has no
+ * connection to go to.
+ */
+const feedAnswered = (page: Page) => expect.poll(() => frameCount(page, 'replay_done')).toBe(1);
 /** Two frames of the page, so what the feed just handed it is drawn. */
 const drawn = (page: Page) => page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 const BEFORE_TURN_ONE = "Turn 1 is running. This run's people answer here when it ends.";
@@ -253,6 +259,7 @@ for (const { when, held } of [
       await expect(exampleLine(page)).toBeVisible({ timeout: 30_000 });
       await expect.poll(() => inAddress(page, 'run')).toBe('example');
 
+      if (!held) await feedAnswered(page);
       arrive();
       await expect(person(page)).toBeVisible({ timeout: 20_000 });
       await expect(exampleLine(page)).toHaveCount(0);
@@ -306,6 +313,7 @@ test("a person chosen in the example run stays chosen when the visitor's live ru
     await expect(erik).toHaveAttribute('aria-selected', 'true');
     await expect.poll(() => inAddress(page, 'agent')).toBe('col-erik-lindqvist');
 
+    await feedAnswered(page);
     feed.send(...runFrames('chat-run-meanwhile', 'steady'));
     await expect.poll(() => frameCount(page, 'sim')).toBe(4);
     await drawn(page);
@@ -340,6 +348,7 @@ for (const { when, named } of [
         await page.goto('/sim?tab=chat');
         await expect(exampleLine(page)).toBeVisible({ timeout: 30_000 });
         await expect.poll(() => inAddress(page, 'run')).toBe('example');
+        await feedAnswered(page);
         feed.send(opening, ...(named === 'with its colonies' ? [starting, parallel] : []));
         await expect.poll(() => frameCount(page, 'active_scenario')).toBe(1);
         await drawn(page);
