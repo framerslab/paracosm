@@ -38,10 +38,16 @@ $wide: 1440px;
   font-size: var(--font-read-body);
   line-height: 1.55;
 
+  // The conversation's own padding at its right: 24 px, and none from
+  // 600 px, where the layout's inset is the gutter.
+  --chat-pad-end: 24px;
+
   // The page frame (assets/site-header.css): from 600 px the people column
-  // starts and the conversation ends where the header's row does. A phone's
-  // one screen keeps the gutter inside its own padding.
+  // starts and the conversation ends where the header's row does, its words
+  // and its rules alike. A phone's one screen keeps the gutter inside its
+  // own padding.
   @media (min-width: $tablet) {
+    --chat-pad-end: 0px;
     padding-inline: var(--page-inset);
   }
 
@@ -886,7 +892,7 @@ button.link {
 }
 
 .head {
-  padding: 16px 24px 12px;
+  padding: 16px var(--chat-pad-end) 12px 24px;
   border-block-end: var(--frame-rule-width) solid var(--chat-edge);
 
   @media (max-width: $phone) { padding: 8px 16px 12px; }
@@ -1153,7 +1159,7 @@ button.link {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 16px 24px;
+  padding: 16px var(--chat-pad-end) 16px 24px;
   scrollbar-width: thin;
 
   @media (max-width: $phone) { padding: 16px; }
@@ -1264,14 +1270,14 @@ button.link {
   display: flex;
   align-items: stretch;
   gap: 8px;
-  padding: 12px 24px 0;
+  padding: 12px var(--chat-pad-end) 0 24px;
   border-block-start: var(--frame-rule-width) solid var(--chat-edge);
 
   @media (max-width: $phone) { padding: 12px 16px 0; }
 }
 
 // The field, what stands over it and the line under it are the thread's own.
-.thread > .problem { padding: 8px 24px; }
+.thread > .problem { padding: 8px var(--chat-pad-end) 8px 24px; }
 
 .field {
   flex: 1;
@@ -1310,7 +1316,7 @@ button.link {
 }
 
 .allowance {
-  padding: 0 24px;
+  padding: 0 var(--chat-pad-end) 0 24px;
 
   @media (max-width: $phone) { padding: 0 16px; }
 }
@@ -1325,7 +1331,7 @@ button.link {
     box-sizing: border-box;
     max-inline-size: none;
     margin: 0;
-    padding: 12px 24px 0;
+    padding: 12px var(--chat-pad-end) 0 24px;
     border-block-start: var(--frame-rule-width) solid var(--chat-edge);
 
     @media (max-width: $phone) { padding: 12px 16px 0; }
@@ -1470,7 +1476,7 @@ button.link {
 // How much room a message has left, under the field; it takes no room while it says nothing.
 p.lengthLine {
   margin: 0;
-  padding: 0 24px;
+  padding: 0 var(--chat-pad-end) 0 24px;
   font-variant-numeric: tabular-nums;
 
   &:not(:empty) { margin-block-start: 8px; }

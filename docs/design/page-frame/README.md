@@ -23,6 +23,9 @@ The header's row is `--page-max` plus a gutter at each side, centred, so its hom
 - A block that stands in the column, such as the Run tab's first screen, takes `max-inline-size: var(--page-max)` and `margin-inline: auto` inside a parent padded by the gutter.
 - Visualization's scrolling area keeps a scrollbar gutter, so its grid does not resize when a scrollbar comes and goes. Its rows give that gutter's width back from their right inset (`--viz-inset-end` in `SwarmViz.module.scss`).
 - Watch draws its play bar, the turn on screen, the verdict and its foot bars in the column, so the panels keep their edges whether the run plays or stands at its verdict.
+- Chat's people column starts and its conversation ends at the column's edges from 600 px; the conversation keeps no padding of its own at its right there.
+- The API docs' container is the column; TypeDoc's content keeps its own padding at its left, beside the menu's rule, and none at its right.
+- The Library's tab is never wider than the column, so its "wide" layout (the open run at 60 per cent, from 1,440 px of tab) no longer applies: from 1,100 px the list and the open run stand at 44 and 56 per cent.
 
 ## The Library's one run
 

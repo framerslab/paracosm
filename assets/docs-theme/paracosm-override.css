@@ -64,10 +64,13 @@ header.tsd-page-toolbar {
 .tsd-page-title {
   display: none !important;
 }
-/* Restore col-content to grid so display:none doesn't break layout */
+/* Restore col-content to grid so display:none doesn't break layout. Its
+   right edge is the page frame's (assets/site-header.css): TypeDoc's own
+   padding stays at its left, beside the menu's rule. */
 .col-content {
   grid-area: content !important;
   min-width: 0 !important;
+  padding-inline-end: 0 !important;
 }
 
 /* ═══ The site's one header (assets/site-header.css) stands in the page's flow, sticky at the top ═══ */

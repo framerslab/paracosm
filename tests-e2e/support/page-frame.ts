@@ -8,10 +8,11 @@
  * that draws nothing (a wrapper) does not count, so a framed wrapper whose
  * words stand inset still reads as inset. A band across the whole window
  * (a bar's ground and its rule) does not count either, though what it holds
- * does; a box that runs past the window's edges is no band. What a
- * scrolling row clips is measured as clipped. The header, the
- * site's foot, the consent bar and anything fixed to the window are left
- * out.
+ * does, and a box that fills a scrolling area as wide as the window, up to
+ * its scrollbar's gutter, is such a band. A box that runs past the window's
+ * edges is no band. What a scrolling row clips is measured as clipped. The
+ * header, the site's foot, the consent bar and anything fixed to the window
+ * are left out.
  */
 import type { Page } from '@playwright/test';
 
@@ -87,6 +88,17 @@ function measureFrame(options) {
     clips.set(parent, clip);
     return clip;
   };
+  // The inner box of the nearest ancestor that scrolls, with its scrollbar's gutter left out.
+  const scrollAreaOf = (el) => {
+    for (let parent = el.parentElement; parent && parent !== document.documentElement; parent = parent.parentElement) {
+      const style = getComputedStyle(parent);
+      if (/(auto|scroll)/.test(style.overflowX) || /(auto|scroll)/.test(style.overflowY)) {
+        const box = parent.getBoundingClientRect();
+        return { left: box.left + parent.clientLeft, right: box.left + parent.clientLeft + parent.clientWidth };
+      }
+    }
+    return null;
+  };
   let left = Infinity;
   let right = -Infinity;
   let first = '';
@@ -114,8 +126,12 @@ function measureFrame(options) {
     if (shown.right - shown.left <= 2 || shown.bottom - shown.top <= 2) continue;
     if (shown.bottom <= top + 1 || shown.top >= bottom) continue;
     // A band exactly across the window: its ground and its rules are the band's, not the page's
-    // content. A box that runs past the window's edges is no band: it is drawn outside the frame.
+    // content. So is a box that fills a scrolling area as wide as the window, a scrollbar's gutter
+    // stopping it short of the right edge. A box that runs past the window's edges is no band:
+    // it is drawn outside the frame.
     if (Math.abs(box.left) <= 0.5 && Math.abs(box.right - width) <= 0.5) continue;
+    const area = Math.abs(box.left) <= 0.5 ? scrollAreaOf(el) : null;
+    if (area && Math.abs(area.left) <= 0.5 && width - area.right <= 20 && Math.abs(box.right - area.right) <= 0.5) continue;
     if (shown.left < left) { left = shown.left; first = name(el); }
     if (shown.right > right) { right = shown.right; last = name(el); }
     if (shown.left < headerLeft - 1 || shown.right > headerRight + 1) {
