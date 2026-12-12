@@ -430,6 +430,29 @@ button.link {
   white-space: nowrap;
 }
 
+// A colony's archetype and its count of people on one line: the archetype
+// gives way first, and the count stands whole. Only where the line is too
+// narrow for the count alone (a narrow screen with wide letter spacing) is
+// the count cut, inside the row and with an ellipsis; the row's name says it whole.
+.pickerFacts {
+  display: flex;
+  min-inline-size: 0;
+}
+
+.pickerCount {
+  flex-shrink: 0;
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// The dot between the archetype and the count goes with the count, so an archetype cut to nothing leaves no dot behind it.
+.oneLine + .pickerCount::before {
+  content: '·';
+  padding-inline: 0.4em;
+}
+
 .find,
 .field {
   box-sizing: border-box;
