@@ -58,12 +58,12 @@ interface LoadedState {
   promote: PromoteResult | null;
 }
 
-/** The Studio tab's entry point and dashboard file picker. */
 /** A scenario's file as the visitor's copy. A copy of a scenario a model compiled keeps the compiler's mark. */
 function markedCopy(source: Record<string, unknown>, provenance: unknown): Record<string, unknown> {
   return { ...copyOfScenario(source), ...(provenance ? { provenance } : {}) };
 }
 
+/** The Studio tab's entry point and dashboard file picker. */
 export interface StudioTabProps {
   beginFile: (opener?: HTMLButtonElement) => () => boolean;
   openRun: (file: File) => Promise<string | void>;
