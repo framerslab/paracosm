@@ -185,6 +185,9 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   const browserRows = React.useMemo(() => held.held === null || !sessionsKnown ? [] : history
     .filter(entry => keptRunKind(entry, { saved: listedReplays, examples: exampleIds }) === 'listed' && !(entry.runKey && held.held!.has(entry.runKey)))
     .map(entry => browserRow(entry, names)), [history, held.held, sessionsKnown, listedReplays, exampleIds, names]);
+  // A copy of a replay not yet told apart (the examples still being read) holds back the first visit, so it does not flash.
+  const copiesWaiting = React.useMemo(() => history.some(entry => keptRunKind(entry, { saved: listedReplays, examples: exampleIds }) === 'waiting'),
+    [history, listedReplays, exampleIds]);
   // A copy of an example run this browser holds from before is let go once
   // the visitor's own list is read (or the server keeps none), so a copy of
   // a replay the visitor saved stays.
@@ -219,7 +222,7 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   // tells nothing, so it never makes a first visit.
   const sessionsRead = sessions.status === 'ready' || sessions.status === 'unavailable';
   const firstVisit = groups.answer !== null && groups.answer.total === 0 && !filtersActive && !groups.error
-    && sessionsRead && held.held !== null && browserRows.length === 0 && savedRows.length === 0;
+    && sessionsRead && held.held !== null && !copiesWaiting && browserRows.length === 0 && savedRows.length === 0;
   const [selectedKey, setSelectedKey] = React.useState<string | null>(() => new URLSearchParams(window.location.search).get('runId'));
   // The examples "Example runs" lists: a read that waits past the stall time gives way to Retry, as on a first visit,
   // also a read again (a Retry) while the examples of an earlier read are held.
