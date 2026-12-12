@@ -355,6 +355,16 @@ for (const { when, meanwhile } of [
       feed.send(...turns.slice(1));
       await expect.poll(() => frameCount(page, 'sim')).toBe(4);
       await drawn(page);
+      if (meanwhile && test.info().project.name === 'chromium-desktop') {
+        const size = page.viewportSize();
+        for (const [width, height] of [[390, 844], [1440, 900]]) {
+          await page.setViewportSize({ width, height });
+          await drawn(page);
+          await page.screenshot({ path: `test-pictures/chat-per-run/example-choice-kept-${width}-dark.png`, animations: 'disabled' });
+        }
+        if (size) await page.setViewportSize(size);
+        await drawn(page);
+      }
       await expectExampleKept(page);
     } finally {
       feed.close();
