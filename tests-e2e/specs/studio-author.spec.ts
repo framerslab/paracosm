@@ -1514,12 +1514,76 @@ for (const width of [390, 1440]) {
         await startRow(page, 'Template').click();
         await keys(page).getByRole('button', { name: 'More', exact: true }).click();
         await page.getByRole('menuitem', { name: /^Ground it/ }).click();
+        // It opens under the keys with its first field in hand, inside the screen's width.
         const ground = page.getByRole('region', { name: 'Ground it', exact: true });
-        await ground.getByRole('textbox', { name: 'Brief', exact: true }).fill('A harbour town floods every spring.');
+        const brief = ground.getByRole('textbox', { name: 'Brief', exact: true });
+        await expect(brief).toBeFocused();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+        // A search alone reads nothing, and the panel says so until a brief or a link stands beside it.
+        const line = ground.getByTestId('ground-line');
         await ground.getByRole('checkbox', { name: 'Search the web' }).check();
-        await expect(ground.getByRole('textbox', { name: 'Searches, at most', exact: true })).toHaveValue('5');
+        await expect(line).toHaveText('A search starts from the brief or the link. Add one.');
+        await brief.fill('A harbour town floods every spring.');
+        await expect(line).toHaveText('');
+        await ground.getByRole('textbox', { name: 'Link', exact: true }).fill('https://example.org/harbour');
+        await expect(line).toHaveText("The link's page is read. If it cannot be, the brief is read instead.");
+        // Closing it gives the focus back to More, and it opens again as it was left.
         await ground.getByRole('button', { name: 'Close Ground it', exact: true }).click();
         await expect(ground).toHaveCount(0);
+        await expect(keys(page).getByRole('button', { name: 'More', exact: true })).toBeFocused();
+        await keys(page).getByRole('button', { name: 'More', exact: true }).click();
+        await page.getByRole('menuitem', { name: /^Ground it/ }).click();
+        await expect(brief).toHaveValue('A harbour town floods every spring.');
+      });
+
+      test('Searches stops at the hosted demo\'s most, and a version prepared without a brief is prepared again with one', async ({ page }, testInfo) => {
+        test.setTimeout(120_000);
+        // The server under test is not the hosted demo: its answer is given the hosted demo's most searches.
+        await page.route('**/admin-config', async (route) => {
+          const answer = await route.fetch();
+          await route.fulfill({ json: { ...await answer.json(), compile: { maxSearches: 5 } } });
+        });
+        await page.goto(STUDIO_RUN_SERVER + studio);
+        await startRow(page, 'Template').click();
+        // An id of each attempt's own: a retry is another visitor.
+        const title = `Ground ${width} ${look} ${testInfo.retry}`;
+        const id = `ground-${width}-${look}-${testInfo.retry}`;
+        if (width < 1100) await viewTab(page, 'Form').click().catch(() => undefined);
+        await field(page, 'Title').fill(title);
+        await expect(field(page, 'Id')).toHaveValue(id);
+        await expect(problems(page).getByRole('status')).toHaveText('No problems');
+        const opened = new RegExp(`/sim\\?tab=quickstart(&pick=${id})?$`);
+        const run = keys(page).getByRole('button', { name: 'Run', exact: true });
+        await run.click();
+        await expect(page).toHaveURL(opened, { timeout: 30_000 });
+
+        // The same version again: prepared, until a brief is given.
+        await page.goto(`${STUDIO_RUN_SERVER}${studio}&scenario=${id}`);
+        await expect(page.getByText('Prepared. Run opens it on the Run tab.')).toBeVisible();
+        await keys(page).getByRole('button', { name: 'More', exact: true }).click();
+        await page.getByRole('menuitem', { name: /^Ground it/ }).click();
+        const ground = page.getByRole('region', { name: 'Ground it', exact: true });
+        await ground.getByRole('checkbox', { name: 'Search the web' }).check();
+        const searches = ground.getByRole('textbox', { name: 'Searches', exact: true });
+        await expect(searches).toHaveValue('5');
+        await searches.fill('6');
+        await expect(searches).toHaveValue('5');
+        await expect(ground.getByText('5 searches at most on the hosted demo.', { exact: true })).toBeVisible();
+        await expect(ground.getByRole('button', { name: 'More searches', exact: true })).toHaveAttribute('aria-disabled', 'true');
+        await ground.getByRole('button', { name: 'Fewer searches', exact: true }).click();
+        await expect(searches).toHaveValue('4');
+        await expect(page.getByText('Prepared. Run opens it on the Run tab.')).toBeVisible();
+        await ground.getByRole('textbox', { name: 'Brief', exact: true }).fill('A harbour town floods every spring.');
+        await expect(page.getByText('Prepared. Run opens it on the Run tab.')).toHaveCount(0);
+
+        // Run prepares it again, with the brief and the search as they stand.
+        const asked = page.waitForRequest(request => new URL(request.url()).pathname === '/compile' && request.method() === 'POST');
+        await run.click();
+        expect((await asked).postDataJSON()).toMatchObject({
+          studio: true, seedText: 'A harbour town floods every spring.', webSearch: true, maxSearches: 4,
+        });
+        await expect(page).toHaveURL(opened, { timeout: 30_000 });
+        await forget(page, id);
       });
 
       test('a saved scenario opens again from its address and from Your scenarios, and Delete asks first', async ({ page }) => {
@@ -1749,6 +1813,20 @@ for (const width of [390, 1440]) {
         await expect(page.getByRole('menu', { name: 'More for this scenario', exact: true })).toBeVisible();
         await page.evaluate(() => document.fonts.ready);
         await page.screenshot({ path: `test-pictures/studio-author/${capture}-more-${width}-${look}.png` });
+      });
+
+      test('captures Ground it @studio-author-picture', async ({ page }) => {
+        // New with this step: there is nothing of it to draw before.
+        test.skip(capture !== 'after', 'Capture workflow only');
+        await page.goto(studio);
+        await startRow(page, 'Template').click();
+        await keys(page).getByRole('button', { name: 'More', exact: true }).click();
+        await page.getByRole('menuitem', { name: /^Ground it/ }).click();
+        const ground = page.getByRole('region', { name: 'Ground it', exact: true });
+        await ground.getByRole('textbox', { name: 'Brief', exact: true }).fill('A harbour town floods every spring. The council has one season to choose between a wall and moving the lower streets.');
+        await ground.getByRole('checkbox', { name: 'Search the web' }).check();
+        await page.evaluate(() => document.fonts.ready);
+        await page.screenshot({ path: `test-pictures/studio-author/${capture}-ground-${width}-${look}.png` });
       });
 
       test('captures a scenario file with two problems @studio-author-picture', async ({ page }) => {

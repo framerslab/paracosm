@@ -158,7 +158,7 @@ export type PrepareOutcome =
   | { kind: 'prepared'; id: string }
   | { kind: 'stopped' }
   /** The day's free preparations from this address are used. */
-  | { kind: 'limit'; message?: string }
+  | { kind: 'limit'; message?: string; limit?: number; resetAt?: number }
   | { kind: 'no_visitor' }
   /** A part failed, or the server ended the stream with an error. */
   | { kind: 'failed'; message: string; part?: string }
@@ -197,7 +197,7 @@ export async function prepareScenario(
   if (!res.ok) {
     const body = await bodyOf(res);
     const message = textOf(body.error);
-    if (res.status === 429) return { kind: 'limit', message };
+    if (res.status === 429) return { kind: 'limit', message, limit: numberOf(body.limit), resetAt: numberOf(body.resetAt) };
     if (res.status === 403 && body.error === 'no_visitor') return { kind: 'no_visitor' };
     return { kind: 'refused', status: res.status, message };
   }

@@ -20,14 +20,16 @@ export function buildScenarioCompileRequest(options: BuildScenarioCompileRequest
   const trimmedModel = options.model?.trim();
   const maxSearches = Number.parseInt(options.maxSearches, 10);
 
-  if (trimmedSeedUrl) {
-    request.seedUrl = trimmedSeedUrl;
-  } else if (trimmedSeedText) {
-    request.seedText = trimmedSeedText;
-  }
+  // Both go when both are given: the server reads the link's page, and the
+  // brief in its place when the page cannot be read.
+  if (trimmedSeedUrl) request.seedUrl = trimmedSeedUrl;
+  if (trimmedSeedText) request.seedText = trimmedSeedText;
 
   if (Number.isFinite(maxSearches) && maxSearches > 0) {
     request.maxSearches = maxSearches;
+  } else if (maxSearches === 0) {
+    // No searches asked for is no search: left out, the server would run its own most.
+    request.webSearch = false;
   }
 
   if (trimmedProvider) {

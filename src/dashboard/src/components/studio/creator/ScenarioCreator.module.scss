@@ -228,6 +228,11 @@
     block-size: max(420px, calc(100dvh - 250px));
   }
 
+  // Ground it takes its room (about 230 px) from the panes while it is open.
+  .creator[data-ground] .work {
+    block-size: max(320px, calc(100dvh - 480px));
+  }
+
   .formPane,
   .jsonPane {
     min-block-size: 0;
@@ -465,82 +470,4 @@
       min-block-size: 0;
     }
   }
-}
-
-// Ground it: what Run's preparation reads besides the file, in place under the row of keys.
-.ground {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px 16px;
-  border: 1px solid var(--edge-control);
-  border-radius: 8px;
-  background: var(--bg-card);
-}
-
-.groundHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.groundTitle {
-  margin: 0;
-  font: 600 var(--font-read-body) / 1.4 var(--sans);
-}
-
-.groundClose {
-  inline-size: 44px;
-  block-size: 44px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-2);
-  font-size: 22px;
-  cursor: pointer;
-
-  &:focus-visible {
-    outline: 2px solid var(--amber);
-    outline-offset: -2px;
-  }
-}
-
-.groundLead {
-  margin: 0;
-  color: var(--creator-quiet);
-  font: 400 var(--font-read) / 1.4 var(--sans);
-}
-
-.groundField {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font: 600 var(--font-read) / 1.4 var(--sans);
-
-  textarea,
-  input {
-    box-sizing: border-box;
-    inline-size: 100%;
-    min-block-size: 48px;
-    padding: 8px 12px;
-    border: 1px solid var(--edge-control);
-    border-radius: 6px;
-    background: var(--bg-input);
-    color: var(--text-1);
-    font: 400 var(--font-read-body) / 1.4 var(--sans);
-
-    &:focus-visible {
-      outline: 2px solid var(--amber);
-      outline-offset: 2px;
-    }
-  }
-}
-
-.groundTick {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-block-size: 44px;
-  font: 400 var(--font-read-body) / 1.4 var(--sans);
 }

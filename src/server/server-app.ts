@@ -3657,6 +3657,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         ...(hostedDemo ? {
           run: { minActors: MIN_SIMULATION_ACTORS, maxActors: MAX_SIMULATION_ACTORS, maxTurns: MAX_SIMULATION_TURNS },
           batch: { maxConcurrency: defaultBatchConcurrency },
+          compile: { maxSearches: HOSTED_COMPILE_MAX_SEARCHES },
         } : {}),
         memoryScenarios: [...(ownMemoryScenarios(req)?.keys() ?? [])],
         keys: {

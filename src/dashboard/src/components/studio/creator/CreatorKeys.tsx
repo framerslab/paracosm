@@ -170,6 +170,7 @@ export function KeysRow({ state, problems, broken, phone, more, lineId, link }: 
       <button
         type="button"
         ref={moreKey}
+        id={`${lineId}-more-key`}
         className={styles.key}
         aria-haspopup="menu"
         aria-expanded={moreOpen}

@@ -24,7 +24,9 @@ import { personPathNow } from './previewFacts.js';
 import { keepScenario, dropKept, idOfText, keptByAnother, whenWords, type KeepResult, type KeptScenario } from './creatorStore.js';
 import { setJsonValue } from './jsonEdit.js';
 import { deleteMine } from './scenarioServer.js';
-import { NO_GROUNDING, useSaveAndRun, type Grounding, type ServerHolds } from './useSaveAndRun.js';
+import { GroundIt } from './GroundIt.js';
+import { NO_GROUNDING, type Grounding } from './grounding.js';
+import { useSaveAndRun, type ServerHolds } from './useSaveAndRun.js';
 import { JsonPane, type JsonPaneHandle } from './JsonPane.js';
 import { ProblemsList } from './ProblemsList.js';
 import { ScenarioForm, sectionOf } from './ScenarioForm.js';
@@ -438,7 +440,14 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
       { label: copied ? 'Link copied' : 'Copy link', inactive: copyOff, onChoose: () => { void copyLink(); } },
     ] : []),
     { label: 'Duplicate', inactive: read.ok ? undefined : 'Fix the syntax problem first.', onChoose: () => onDuplicate(text) },
-    { label: 'Ground it', onChoose: () => setGroundOpen(true) },
+    {
+      label: 'Ground it',
+      onChoose: () => {
+        setGroundOpen(true);
+        // Open already: its first field takes the focus, as when it opens.
+        document.getElementById(`${lineId}-ground-brief`)?.focus();
+      },
+    },
     ...(saveRun.adminWrite ? [{
       label: 'Save to this server\'s disk',
       inactive: count > 0 || !read.ok ? 'Fix the problems first.' : undefined,
@@ -498,6 +507,7 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
       className={styles.creator}
       data-problems={count}
       data-view={view}
+      data-ground={groundOpen || undefined}
       onKeyDown={(event) => {
         if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
         const key = event.key.toLowerCase();
@@ -569,33 +579,18 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
         </p>
       )}
       {groundOpen && (
-        <section className={styles.ground} aria-labelledby={`${lineId}-ground`}>
-          <div className={styles.groundHead}>
-            <h3 id={`${lineId}-ground`} className={styles.groundTitle}>Ground it</h3>
-            <button type="button" className={styles.groundClose} aria-label="Close Ground it" onClick={() => setGroundOpen(false)}>
-              <span aria-hidden="true">×</span>
-            </button>
-          </div>
-          <p className={styles.groundLead}>What Run's preparation reads besides the file: a brief, a page and a search of the web.</p>
-          <label className={styles.groundField}>
-            <span>Brief</span>
-            <textarea rows={4} value={grounding.seedText} onChange={event => setGrounding({ ...grounding, seedText: event.target.value })} />
-          </label>
-          <label className={styles.groundField}>
-            <span>Link</span>
-            <input type="url" value={grounding.seedUrl} placeholder="https://" onChange={event => setGrounding({ ...grounding, seedUrl: event.target.value })} />
-          </label>
-          <label className={styles.groundTick}>
-            <input type="checkbox" checked={grounding.webSearch} onChange={event => setGrounding({ ...grounding, webSearch: event.target.checked })} />
-            <span>Search the web</span>
-          </label>
-          {grounding.webSearch && (
-            <label className={styles.groundField}>
-              <span>Searches, at most</span>
-              <input type="text" inputMode="numeric" value={grounding.maxSearches} onChange={event => setGrounding({ ...grounding, maxSearches: event.target.value.replace(/[^0-9]/g, '') })} />
-            </label>
-          )}
-        </section>
+        <GroundIt
+          id={`${lineId}-ground`}
+          grounding={grounding}
+          onChange={setGrounding}
+          onClose={() => {
+            setGroundOpen(false);
+            document.getElementById(`${lineId}-more-key`)?.focus();
+          }}
+          most={saveRun.mostSearches}
+          ownKeyOnHosted={saveRun.payer === 'own' && saveRun.mostSearches !== null}
+          free={saveRun.free}
+        />
       )}
       {previewPlace === 'band' && preview}
       {deleteNote && (

@@ -59,6 +59,11 @@ interface LoadedState {
 }
 
 /** The Studio tab's entry point and dashboard file picker. */
+/** A scenario's file as the visitor's copy. A copy of a scenario a model compiled keeps the compiler's mark. */
+function markedCopy(source: Record<string, unknown>, provenance: unknown): Record<string, unknown> {
+  return { ...copyOfScenario(source), ...(provenance ? { provenance } : {}) };
+}
+
 export interface StudioTabProps {
   beginFile: (opener?: HTMLButtonElement) => () => boolean;
   openRun: (file: File) => Promise<string | void>;
@@ -174,7 +179,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
       if (passed()) return true;
       if (res.status === 403 || res.status === 404) return false;
       if (!res.ok) return again(res.status);
-      const answer = await res.json() as { kind?: string; digest?: string; source?: unknown };
+      const answer = await res.json() as { kind?: string; digest?: string; source?: unknown; provenance?: unknown };
       if (passed()) return true;
       if (typeof answer.source !== 'object' || answer.source === null) return again(res.status);
       const sourceKind = answer.kind ?? '';
@@ -185,7 +190,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
       const row = mine?.rows.find(entry => entry.id === id);
       // The visitor's own scenario opens as itself; any other opens as their copy.
       if (sourceKind !== 'draft' && !(sourceKind === 'studio' && row)) {
-        openNew({ text: scenarioText(copyOfScenario(answer.source as Record<string, unknown>)), filename: `${title} copy`, copyOf: id });
+        openNew({ text: scenarioText(markedCopy(answer.source as Record<string, unknown>, answer.provenance)), filename: `${title} copy`, copyOf: id });
         return true;
       }
       const at = Date.now();
@@ -320,8 +325,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
       return;
     }
     const builtin = sourceKind === 'builtin' || BUILTIN_STARTS.some(start => start.id === request.id);
-    // A copy of a scenario a model compiled keeps the compiler's mark.
-    const copy: Record<string, unknown> = { ...copyOfScenario(source), ...(answer.provenance ? { provenance: answer.provenance } : {}) };
+    const copy = markedCopy(source, answer.provenance);
     const openCopy = () => {
       openCount.current += 1;
       const copyId = freeId(String(copy.id), new Set(Object.keys(readKept())));

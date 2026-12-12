@@ -162,10 +162,11 @@ test('hosted admin settings match the runner', async () => {
     const cohorts: NormalizedSimulationConfig[] = [];
     await withVisitors(async api => {
       const v = api.cookied();
-      const answer = await v.json<{ demoCaps: { maxActors: number }; run: unknown; batch: { maxConcurrency: number } }>('/admin-config');
+      const answer = await v.json<{ demoCaps: { maxActors: number }; run: unknown; batch: { maxConcurrency: number }; compile: unknown }>('/admin-config');
       assert.equal(answer.demoCaps.maxActors, DEMO_EXECUTION.maxActors);
       assert.deepEqual(answer.run, { minActors: 2, maxActors: 300, maxTurns: 100 });
       assert.deepEqual(answer.batch, { maxConcurrency: concurrency });
+      assert.deepEqual(answer.compile, { maxSearches: 5 }, 'the most searches one compile runs on the hosted demo');
       const body = settingsBody(mars);
       const [first] = body.actors;
       const launch = async (economics: object, expected: number) => {
