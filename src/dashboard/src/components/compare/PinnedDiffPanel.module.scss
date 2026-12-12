@@ -44,8 +44,12 @@
 .statusRow {
   @include words.words;
   display: flex;
-  gap: 0.5rem;
-  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+  margin: 0;
+  color: var(--text-1);
+
+  strong { font-weight: 600; }
 }
 
 .loading {
