@@ -972,7 +972,8 @@ for (const width of [390, 1440]) {
         await expect(page).not.toHaveURL(/[?&]edit=/);
         await page.goBack();
         await expect(page).toHaveURL(/[?&]tab=quickstart(&|$)/);
-        await expect(page.getByTestId('scenario-read-all').or(page.getByTestId('scenario-reader')).first()).toBeVisible();
+        // Run is as it was left: its reader still open on the scenario.
+        await expect(page.getByTestId('scenario-reader')).toBeVisible();
         expect(await page.evaluate(() => (window as Window & { stayed?: boolean }).stayed)).toBe(true);
       });
 
