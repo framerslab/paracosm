@@ -149,6 +149,13 @@ interface LivingSwarmGridProps {
   resting?: boolean;
   /** Freeze the pictured colony while the playhead is held. */
   paused?: boolean;
+  /**
+   * The panel mounts with a turn that came by playback after the turn before
+   * it (Watch draws each turn's page afresh): its people move in from their
+   * places at that turn. Read once, as the panel mounts. A panel that stays
+   * mounted (Visualization's) moves its people at each step of one turn.
+   */
+  enterMotion?: boolean;
 }
 
 /** The live tile strength of a playing panel, by look; see the note where the tiles draw. */
@@ -228,6 +235,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     maxAlwaysOnNames,
     resting = false,
     paused = false,
+    enterMotion = false,
   } = props;
   const isFocused = focusedSide === side;
   const hasHeader = header !== undefined;
@@ -289,7 +297,8 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
    */
   // A turn that comes by playback opens with its people already moving from
   // their places at the turn before (see `motion` below): no curtain covers it.
-  const movesIn = !paused && !resting && !reducedMotion && snapshot !== undefined
+  const [mayMoveIn] = useState(enterMotion);
+  const movesIn = mayMoveIn && !paused && !resting && !reducedMotion && snapshot !== undefined
     && previousSnapshot !== undefined && previousSnapshot.turn < snapshot.turn;
   const [revealed, setRevealed] = useState(reducedMotion || paused || movesIn);
   const revealCoverRef = useRef<HTMLDivElement>(null);
@@ -424,8 +433,9 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
   // panel (a turn jumped to by its mark, a paused playhead), a jump of more
   // than one turn, a change of size or mode, a panel at rest and reduced
   // motion draw the turn's places at once. A turn is compared with the turn
-  // this panel last drew or, on a panel that mounts with the turn (Watch
-  // draws each turn's page afresh), with the turn before it.
+  // this panel last drew or, on a panel that mounts with a turn that came by
+  // playback (`enterMotion`: Watch draws each turn's page afresh), with the
+  // turn before it; a panel that opens on a turn draws it still.
   const [shownPlaces, setShownPlaces] = useState<{ turn: number; layout: string } | null>(null);
   const [motion, setMotion] = useState<PeopleMotion | null>(null);
   if (snapshot && positions.size > 0) {
@@ -434,7 +444,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
       const previous = previousSnapshot;
       const turnChanged = shownPlaces === null || shownPlaces.turn !== snapshot.turn;
       const step = turnChanged && previous !== undefined && previous.turn < snapshot.turn
-        && (shownPlaces === null || shownPlaces.turn === previous.turn);
+        && (shownPlaces === null ? mayMoveIn : shownPlaces.turn === previous.turn);
       setShownPlaces({ turn: snapshot.turn, layout });
       setMotion(step && previous && !paused && !resting && !reducedMotion
         ? peopleMotion(previous.cells, snapshot.cells, computeGridPositions(previous.cells, modeClusterMode, size.w, size.h), performance.now())

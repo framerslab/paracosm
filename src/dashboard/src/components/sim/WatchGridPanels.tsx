@@ -59,12 +59,14 @@ function hexacoOf(leader: LeaderInfo | null | undefined) {
 
 export function WatchGridPanels({
   state, place = 0, onSelectPlace, turn, paused, startingColony, final,
-  onLeader, onRetry, heading, decisions, layout,
+  onLeader, onRetry, heading, decisions, layout, motion = false,
 }: {
   state: GameState;
   place?: number;
   turn?: number;
   paused?: boolean;
+  /** The turn comes by playback after the turn before it: each colony's people move in from their places then. */
+  motion?: boolean;
   startingColony?: RunFacts['startingColony'];
   onSelectPlace?: (place: number) => void;
   final?: boolean;
@@ -178,6 +180,7 @@ export function WatchGridPanels({
               <LivingSwarmGrid
                 snapshot={shown}
                 paused={paused || shown?.turn === 0}
+                enterMotion={motion}
                 previousSnapshot={snaps.at(-2)}
                 snapshotHistory={snaps}
                 actorName={shown ? `${name}'s colony at turn ${shown.turn}: ${figures}. Morale ${Math.round(shown.morale * 100)}%.` : `${name}'s colony, waiting for its roster.`}

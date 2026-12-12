@@ -195,6 +195,16 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   const atEnd = pair && playhead.selected === 'end';
   const turn = typeof playhead.selected === 'number' ? playhead.selected : playhead.newest ?? 1;
   const paused = playhead.mode === 'hold' || atEnd || (stoppedPair && playhead.mode !== 'replay');
+  // What was on screen at the last render: a turn that follows the turn before it while the run plays (by
+  // playback or as a live turn arrives) moves in, and so does the verdict after a turn; a page that opens on a
+  // turn, a turn jumped to by its mark and a held turn do not (#581).
+  const lastShown = useRef<{ run: string | null | undefined; position: typeof playhead.selected } | null>(null);
+  const followsOnScreen = lastShown.current !== null && lastShown.current.run === shownRun;
+  const turnFollows = followsOnScreen && typeof playhead.selected === 'number' && lastShown.current?.position === playhead.selected - 1;
+  const verdictFollows = followsOnScreen && atEnd && typeof lastShown.current?.position === 'number';
+  useEffect(() => {
+    lastShown.current = { run: shownRun, position: playhead.selected };
+  });
   const focusTurn = () => {
     setStack(null);
     requestAnimationFrame(() => document.getElementById('watch-turn-heading')?.focus({ preventScroll: true }));
@@ -285,6 +295,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     : null;
   const grid = (heading?: ReactNode, decisions?: ReactNode[]) => <WatchGridPanels
     state={state} place={place} onSelectPlace={selectPlace} turn={playhead.selected === null ? 0 : turn} paused={paused}
+    motion={!paused && turnFollows}
     final={atEnd && !showingStack} startingColony={runFacts?.startingColony}
     heading={heading} decisions={decisions} onRetry={retryColony}
     onLeader={id => {
@@ -310,7 +321,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   })) : [];
   // A turn that comes by playback moves: its people, its figures and its crises (#581). A turn jumped to by its
   // mark, a held turn and the verdict opened at once do not.
-  const motion = !paused;
+  const motion = !paused && turnFollows;
   const figures = <PairFigures rows={figureRows} names={names} authored={authoredNames} turn={figureTurn} count={motion}
     place={place} chosen={figureSelection?.run === shownRun ? figureSelection?.id : undefined}
     choose={id => setFigureSelection({ run: shownRun, id })}
@@ -331,7 +342,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     grid={pending ? undefined : grid()}
     figures={pending ? undefined : figures}
     pending={pending}
-    reveal={playhead.mode !== 'hold'}
+    reveal={playhead.mode !== 'hold' && verdictFollows}
     onReport={onOpenReport}
     onAllTurns={() => {
       setStack(shownRun ?? '');

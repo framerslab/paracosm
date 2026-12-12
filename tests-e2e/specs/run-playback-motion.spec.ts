@@ -62,7 +62,7 @@ function recordPlayback(): void {
   const read = () => {
     const line = document.querySelector('[role="slider"][aria-label="Run line"]')?.getAttribute('aria-valuetext') ?? '';
     const places: Record<string, [number, number]> = {};
-    document.querySelectorAll<HTMLElement>('[data-testid="watch-grid-panel"] [data-person]').forEach(person => {
+    document.querySelectorAll<HTMLElement>('#tabpanel-sim [data-testid="watch-grid-panel"] [data-person]').forEach(person => {
       const colony = person.closest('[data-testid="watch-grid-panel"]')?.getAttribute('data-place') ?? '';
       places[`${colony}:${person.dataset.person}`] = [Number(person.dataset.ringX), Number(person.dataset.ringY)];
     });
