@@ -18,6 +18,12 @@
  * (`paracosm:lastCachedRunFingerprint`); the specs wait for that note, so
  * they read the Library only once the run on screen has ended.
  *
+ * On the hosted demo the example watched in place of a run is the landing
+ * page's saved run, which no visitor's own list (GET /sessions) holds; this
+ * server keeps its examples as pinned sessions, which every visitor's list
+ * holds. Done when 1 and 3 answer the visitor's list without the examples, as
+ * the hosted demo does; Done when 2 reads the pinned examples as they are.
+ *
  * Done when:
  * 1. Fresh browser, home page, no free run left: Run this scenario on Lunar
  *    Outpost plays its saved run; once it has ended, the Library at 390 and
@@ -122,6 +128,24 @@ async function examplesByScenario(page: Page): Promise<Map<string, string>> {
   return new Map(answer.examples.map(example => [example.scenarioId ?? '', example.id]));
 }
 
+/**
+ * Answers the visitor's own list (GET /sessions) without the example runs, as
+ * the hosted demo answers it for the example a visitor watches in place of a
+ * run: the landing page's saved run (GET /sessions/examples lists it), which
+ * no visitor's list holds. This server keeps its examples as pinned sessions,
+ * which every visitor's list holds; Done when 2 reads them as they are.
+ */
+async function examplesInNoOwnList(page: Page, exampleIds: Iterable<string>): Promise<void> {
+  const ids = new Set(exampleIds);
+  await page.route(url => url.pathname === '/sessions', async (route: Route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const response = await route.fetch();
+    const body = await response.json() as { sessions?: Array<{ id: string }> };
+    const sessions = Array.isArray(body.sessions) ? body.sessions.filter(meta => !ids.has(meta.id)) : body.sessions;
+    await route.fulfill({ response, json: { ...body, sessions } });
+  });
+}
+
 /** The run the history effect handled last, or null before any run on screen ended. */
 const handledRun = (page: Page): Promise<string | null> =>
   page.evaluate((key) => window.sessionStorage.getItem(key), HANDLED_KEY);
@@ -186,6 +210,7 @@ for (const width of WIDTHS) {
       await noFreeRunLeft(page);
       const examples = await examplesByScenario(page);
       expect(examples.size, 'the server keeps two example runs').toBe(2);
+      await examplesInNoOwnList(page, examples.values());
       await openHome(page, width, look);
       await runKey(page, 'lunar-outpost').click();
       await expect(page).toHaveURL(url => url.searchParams.get('tab') === 'sim' && url.searchParams.get('replay') === examples.get('lunar-outpost'));
@@ -249,6 +274,7 @@ for (const [width, look] of [[1440, 'light'], [390, 'dark']] as const) {
   copyTest(`Done when 3: a run the visitor started stays kept in this browser, also after watching an example run, at ${width} px in the ${look} look`, async ({ page }) => {
     test.setTimeout(240_000);
     const examples = await examplesByScenario(page);
+    await examplesInNoOwnList(page, examples.values());
 
     // The visitor's own run, on the day's free run.
     await openHome(page, width, look);

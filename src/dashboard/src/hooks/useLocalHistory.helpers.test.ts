@@ -216,10 +216,15 @@ test('keptRunKind: a run of the visitor\'s, with no replay, is listed whatever t
   assert.equal(keptRunKind({}, { saved, examples: new Set(['example-1']) }), 'listed');
 });
 
-test('keptRunKind: a copy of a replay the visitor saved is that replay\'s, also when the server lists it as an example', () => {
+test('keptRunKind: a copy of a replay the visitor saved is that replay\'s, before and after the examples are read', () => {
   const saved = new Set(['saved-1']);
   assert.equal(keptRunKind({ replayId: 'saved-1' }, { saved, examples: null }), 'saved');
-  assert.equal(keptRunKind({ replayId: 'saved-1' }, { saved, examples: new Set(['saved-1']) }), 'saved');
+  assert.equal(keptRunKind({ replayId: 'saved-1' }, { saved, examples: new Set(['example-1']) }), 'saved');
+});
+
+test('keptRunKind: a copy of a pinned example, which every visitor\'s list holds, is an example\'s once the examples are read', () => {
+  const saved = new Set(['pinned-1']);
+  assert.equal(keptRunKind({ replayId: 'pinned-1' }, { saved, examples: new Set(['pinned-1']) }), 'example');
 });
 
 test('keptRunKind: a copy of an example run is told apart once the examples are read', () => {

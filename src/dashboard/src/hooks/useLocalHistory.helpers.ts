@@ -74,22 +74,25 @@ export interface LocalHistoryEntry {
  * How the Library reads one kept run against the saved replays it knows:
  * - `listed`: a run of the visitor's, or a copy of a replay neither the
  *   visitor's list nor the server's examples hold; a row of its own.
- * - `saved`: a copy of a replay the visitor's own list holds, listed through
- *   that replay.
  * - `example`: a copy of one of the server's example runs
  *   (GET /sessions/examples), which every visitor may watch and is no run of
- *   this visitor's: no row, and its storage is let go.
- * - `waiting`: a copy of another replay while the examples are not read
- *   (`examples` null), so it is not yet known which of the two it is.
+ *   this visitor's: no row, and its storage is let go. An example the
+ *   visitor's list also holds (a pinned session, listed to every visitor) is
+ *   still an example.
+ * - `saved`: a copy of a replay the visitor's own list holds, listed through
+ *   that replay.
+ * - `waiting`: a copy of a replay the visitor's list does not hold while the
+ *   examples are not read (`examples` null), so it is not yet known whether
+ *   it is an example's.
  */
 export function keptRunKind(
   entry: Pick<LocalHistoryEntry, 'replayId'>,
   replays: { saved: ReadonlySet<string>; examples: ReadonlySet<string> | null },
 ): 'listed' | 'saved' | 'example' | 'waiting' {
   if (!entry.replayId) return 'listed';
+  if (replays.examples?.has(entry.replayId)) return 'example';
   if (replays.saved.has(entry.replayId)) return 'saved';
-  if (replays.examples === null) return 'waiting';
-  return replays.examples.has(entry.replayId) ? 'example' : 'listed';
+  return replays.examples === null ? 'waiting' : 'listed';
 }
 
 /**
