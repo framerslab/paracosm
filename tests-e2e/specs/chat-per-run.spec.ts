@@ -125,6 +125,9 @@ function cohortStream(runKey: string, colonies = 3): string {
   ].join('');
 }
 
+/** A feed that holds no run: the page connects, is handed nothing, and the stream ends. */
+const NO_RUN_STREAM = [sse('connected', {}), sse('replay_done', {})].join('');
+
 /** Answers each /chat POST here and keeps its request. */
 async function answerChat(page: Page): Promise<Request[]> {
   const chatRequests: Request[] = [];
@@ -148,6 +151,11 @@ const input = (page: Page) => chat(page).getByRole('textbox', { name: 'Message t
 /** The line a person's conversation opens under: who they are, and under which leader they lived. */
 const headLine = (page: Page, leader = leaders[0].name) =>
   chat(page).getByText(`Engineer, Engineering · ${leader}'s colony · Simulated person`, { exact: true });
+
+/** The sentence over the people of the example run, which stands in while the page holds no run. */
+const exampleLine = (page: Page) => chat(page).getByText(/^This is the example run, the one the home page plays\./);
+/** One parameter of the page's address. */
+const inAddress = (page: Page, name: string) => new URL(page.url()).searchParams.get(name);
 
 const FIRST_MESSAGE = 'What did the dust storm do to the habitat?';
 const NO_SUCH_RUN = "The server has let this run go, so its people cannot answer. Start a new run, or talk with the example run's people.";
@@ -191,6 +199,65 @@ async function expectFreshThread(page: Page, chatRequests: Request[]) {
     { role: 'user', content: 'How is the colony now?' },
   ]);
 }
+
+// Chat can open before the page knows of the visitor's live run: the feed has
+// not answered yet, or the run starts later, from another tab. The example
+// run's people stand in until then, and the address names them.
+for (const { when, held } of [
+  { when: "the page's feed answers after Chat has opened", held: true },
+  { when: 'the run starts while Chat is open', held: false },
+]) {
+  test(`the visitor's live run takes the place of the example run that stood in: ${when}`, async ({ page }) => {
+    let arrived = false;
+    let arrive = () => {};
+    const arrival = new Promise<void>(resolve => {
+      arrive = () => {
+        arrived = true;
+        resolve();
+      };
+    });
+    await page.route('**/events', async route => {
+      if (held) await arrival;
+      await route.fulfill({
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+        body: arrived ? runStream('chat-run-late', 'steady') : NO_RUN_STREAM,
+      });
+    });
+    await page.goto('/sim?tab=chat');
+    await expect(exampleLine(page)).toBeVisible({ timeout: 30_000 });
+    await expect.poll(() => inAddress(page, 'run')).toBe('example');
+
+    arrive();
+    await expect(person(page)).toBeVisible({ timeout: 20_000 });
+    await expect(exampleLine(page)).toHaveCount(0);
+    // The address follows the people on screen, so a reload opens them and not the stand-in.
+    await expect.poll(() => inAddress(page, 'run')).toBe('live');
+    await page.reload();
+    await expect(person(page)).toBeVisible({ timeout: 30_000 });
+    await expect(exampleLine(page)).toHaveCount(0);
+  });
+}
+
+test("a person chosen in the example run stays chosen when the visitor's live run arrives, with a key to that run's people", async ({ page }) => {
+  let body = NO_RUN_STREAM;
+  await page.route('**/events', route => route.fulfill({ status: 200, headers: { 'Content-Type': 'text/event-stream' }, body }));
+  await page.goto('/sim?tab=chat');
+  await expect(exampleLine(page)).toBeVisible({ timeout: 30_000 });
+  const erik = chat(page).getByRole('option', { name: /^Erik Lindqvist,/ });
+  await erik.click();
+  await expect(erik).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(() => inAddress(page, 'agent')).toBe('col-erik-lindqvist');
+
+  body = runStream('chat-run-meanwhile', 'steady');
+  const toRun = chat(page).getByRole('button', { name: 'Talk with the people of the run on screen', exact: true });
+  await expect(toRun).toBeVisible({ timeout: 20_000 });
+  await expect(erik).toHaveAttribute('aria-selected', 'true');
+  await expect(person(page)).toHaveCount(0);
+  await toRun.click();
+  await expect(person(page)).toBeVisible();
+  await expect(exampleLine(page)).toHaveCount(0);
+});
 
 test('a turn of a run of three colonies opens on Watch at that turn\'s row', async ({ page }) => {
   const body = cohortStream('chat-run-cohort');
