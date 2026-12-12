@@ -322,7 +322,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   // A turn that comes by playback moves: its people, its figures and its crises (#581). A turn jumped to by its
   // mark, a held turn and the verdict opened at once do not.
   const motion = !paused && turnFollows;
-  const figures = <PairFigures rows={figureRows} names={names} authored={authoredNames} turn={figureTurn} count={motion}
+  const figures = <PairFigures rows={figureRows} names={names} authored={authoredNames} turn={figureTurn} count={motion} paused={paused}
     place={place} chosen={figureSelection?.run === shownRun ? figureSelection?.id : undefined}
     choose={id => setFigureSelection({ run: shownRun, id })}
     reportHref={createDashboardTabHref(window.location.href, 'reports')}

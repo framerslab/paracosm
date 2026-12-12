@@ -196,7 +196,7 @@ function defaultFigure(rows: PairFigureRow[]): PairFigureRow | undefined {
   return rows.reduce<PairFigureRow | undefined>((selected, row) => !selected || gap(row) > gap(selected) ? row : selected, undefined);
 }
 
-export function PairFigures({ rows, names, authored, turn, place, chosen, choose, reportHref, onReport, count = false }: {
+export function PairFigures({ rows, names, authored, turn, place, chosen, choose, reportHref, onReport, count = false, paused = false }: {
   rows: PairFigureRow[];
   names: PairNames;
   authored: AuthoredNames;
@@ -208,12 +208,20 @@ export function PairFigures({ rows, names, authored, turn, place, chosen, choose
   onReport: () => void;
   /** The turn comes by playback: each figure counts from its value at the turn before (read once, on screen). */
   count?: boolean;
+  /** Playback is paused now. Pause ends the turn's count for good (see `stilled`). */
+  paused?: boolean;
 }) {
   const id = useId();
   const phone = useMediaQuery('(width < 600px)');
   // Read once, as the turn comes on screen, with when it came.
   const [counting] = useState(count);
   const [entered] = useState(() => performance.now());
+  // Pause ends the turn's count for good, as it ends the people's move: a figure counting stops at this turn's
+  // value, one put on screen after (the other colony chosen on a phone) shows its value at once, and Play does
+  // not count again.
+  const [stilled, setStilled] = useState(paused);
+  if (paused && !stilled) setStilled(true);
+  const countsNow = counting && !stilled && !paused;
   const shown = place === 1 ? 1 : 0;
   const displayed = rows.slice(0, maximumRows);
   const selected = displayed.find(row => row.metric.id === chosen) ?? defaultFigure(displayed);
@@ -274,7 +282,7 @@ export function PairFigures({ rows, names, authored, turn, place, chosen, choose
                 <li className={styles.reading} key={metric.id} data-figure={metric.id}>
                   <span className={styles.label} data-type-role="quiet">{label}</span>{' '}
                   {reading.loading ? <span className={styles.loading} aria-label="Loading figure" /> :
-                    <span className={styles.value}><FigureNumber reading={reading} metric={metric} count={counting} turn={turn} entered={entered} />
+                    <span className={styles.value}><FigureNumber reading={reading} metric={metric} count={countsNow} turn={turn} entered={entered} />
                       {higher === side && higherMark()}
                     </span>}
                   {change && <span className={styles.change} data-type-role="quiet">{change}</span>}

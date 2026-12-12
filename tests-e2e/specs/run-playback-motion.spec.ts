@@ -22,7 +22,8 @@
  * - Pressing a turn's mark jumps there with no motion replayed; at 4x the
  *   last turns play to the verdict, which offers Watch it again from turn 1.
  * - Pause in the middle of a move ends it: after Play nobody is drawn between
- *   two places again.
+ *   two places again. On a phone, the other colony chosen after Pause while
+ *   the turn's figures still count shows its figures at their values at once.
  * - Under reduced motion no person is ever drawn between two places, and the
  *   turns advance at the same pace.
  * - No figure in the figure column wraps inside a word at 390 or 1440 px.
@@ -300,6 +301,55 @@ test('Pause in the middle of a move ends it: after Play nobody is drawn between 
     // A frame already on its way when Pause landed may still draw the move.
     expect(samples.filter(sample => sample.at > pausedAt + 150 && drawnBetween(sample)).map(sample => sample.at),
       'nobody is drawn between places after Pause, nor after Play').toEqual([]);
+  } finally {
+    await page.context().close();
+  }
+});
+
+test('on a phone, the other colony chosen after Pause while the turn\'s figures still count shows its figures at once', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const page = await openFromLibrary(browser, { width: 390, height: 844 }, 'light', false);
+  try {
+    const keys = page.locator('[data-watch-play-keys]');
+    const other = page.locator('#tabpanel-sim').getByRole('tablist', { name: 'Shown colony' }).getByRole('tab').nth(1);
+    await expect(other).toBeVisible({ timeout: 30_000 });
+    // From here, on every frame: when, which colony is shown, and the figure column's figures.
+    await page.evaluate(() => {
+      const frames: Array<{ at: number; place: number; figures: string[] }> = [];
+      (window as unknown as { __figures: typeof frames }).__figures = frames;
+      let last = '';
+      const read = () => {
+        const tabs = [...document.querySelectorAll('#tabpanel-sim [role="tablist"][aria-label="Shown colony"] [role="tab"]')];
+        const place = tabs.findIndex(tab => tab.getAttribute('aria-selected') === 'true');
+        const figures = [...document.querySelectorAll('#tabpanel-sim [data-testid="pair-figures"] [data-type-role="figure"]')]
+          .map(figure => figure.textContent ?? '');
+        const key = `${place}|${figures.join('|')}`;
+        if (key !== last) {
+          last = key;
+          frames.push({ at: Math.round(performance.now()), place, figures });
+        }
+        requestAnimationFrame(read);
+      };
+      requestAnimationFrame(read);
+    });
+    await expect.poll(async () => firstAt(await samplesOf(page), lineAt(2)),
+      { message: 'turn 2 comes by 8 s', timeout: 30_000, intervals: [50] }).toBeDefined();
+    const turnTwo = firstAt(await samplesOf(page), lineAt(2))!;
+    await keys.getByRole('button', { name: 'Pause', exact: true }).click();
+    await other.click();
+    await expect(other).toHaveAttribute('aria-selected', 'true');
+    const framesOf = () => page.evaluate(() =>
+      (window as unknown as { __figures?: Array<{ at: number; place: number; figures: string[] }> }).__figures ?? []);
+    const switchedAt = (await framesOf()).find(frame => frame.at >= turnTwo && frame.place === 1 && frame.figures.length > 0)?.at;
+    expect(switchedAt, 'the other colony\'s figures were drawn').toBeDefined();
+    // Turn 2's figures count for 0.9 s from when the turn came on screen.
+    expect(switchedAt! - turnTwo, 'the other colony came on screen while turn 2\'s figures still counted').toBeLessThan(900);
+    await page.waitForFunction(at => performance.now() >= at + 1_500, switchedAt!);
+    await expect(page.getByRole('slider', { name: 'Run line' })).toHaveAttribute('aria-valuetext', lineAt(2));
+    const shown = (await framesOf()).filter(frame => frame.at >= switchedAt! && frame.place === 1 && frame.figures.length > 0);
+    const settled = shown.at(-1)!.figures;
+    expect(shown.filter(frame => frame.figures.join('|') !== settled.join('|')).map(frame => `${frame.at} ms: ${frame.figures.join(', ')}`),
+      `every frame of the other colony shows its turn 2 figures: ${settled.join(', ')}`).toEqual([]);
   } finally {
     await page.context().close();
   }
