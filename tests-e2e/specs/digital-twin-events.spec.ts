@@ -584,6 +584,14 @@ async function showAtlasResult(page: Page, artifact = atlasArtifact): Promise<vo
   await expect(result(page)).toBeVisible();
 }
 
+test('a twin result that came by its answer alone opens its own scenario from the run menu', async ({ page }) => {
+  await showAtlasResult(page);
+  await page.getByRole('button', { name: 'Open run actions menu' }).click();
+  await page.getByRole('menuitem', { name: 'Edit this scenario', exact: true }).click();
+  // The result's file names its scenario, and no version of it.
+  await expect(page.getByTestId('kind-line')).toContainText("under the id corporate-quarterly-copy. This run's file does not say which version of");
+});
+
 test('the Atlas Lab twin prints its founding year as written', async ({ page }) => {
   await showAtlasResult(page);
   const subject = resultPanel(page).getByText('Atlas Lab', { exact: true }).locator('..');

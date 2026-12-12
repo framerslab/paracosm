@@ -25,6 +25,8 @@ export interface SavedScenarioStamp {
   id: string;
   version: string;
   shortName: string;
+  /** The digest of the scenario source the run played, where its first frame named it. */
+  sourceDigest?: string;
 }
 
 /**

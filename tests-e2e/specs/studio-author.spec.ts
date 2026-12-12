@@ -1378,6 +1378,18 @@ for (const width of [390, 1440]) {
         );
         await showJson(page);
         expect(JSON.parse(await jsonField(page).inputValue()).id).toBe('mars-genesis-copy');
+        // The server gives no file for it: the copy kept here is offered all the same, and the line says why.
+        const noFile = editSource('mars-genesis');
+        await page.route(noFile, route => route.fulfill({ status: 404, json: { error: 'Unknown scenario: mars-genesis' } }));
+        await page.goto('/sim?tab=studio&edit=mars-genesis&from=watch&played=none');
+        await expect(page.getByTestId('kind-line')).toContainText(/^This server holds Mars Genesis no more\. You have a copy of Mars Genesis from /);
+        await expect(page.getByText(/this browser never kept/)).toHaveCount(0);
+        await page.getByTestId('kind-line').getByRole('button', { name: 'Open it', exact: true }).click();
+        await expect(creator(page).getByRole('heading', { name: 'Mars Genesis copy', level: 2, exact: true })).toBeVisible();
+        await expect(page.getByTestId('kind-line')).toContainText(
+          "This run's file does not say which version of Mars Genesis it played. This is the version this browser keeps.",
+        );
+        await page.unroute(noFile);
         // A scenario this browser alone keeps opens from its copy, and the line says whose version it is.
         await page.goto('/sim?tab=studio&edit=mars-genesis-copy&from=watch&played=none');
         await expect(creator(page).getByRole('heading', { name: 'Mars Genesis copy', level: 2, exact: true })).toBeVisible();

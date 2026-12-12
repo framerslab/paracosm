@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { scenarioSourceDigest } from '../../../../engine/schema/scenario-source.js';
 import { digestOfText } from './creator/fileDigest.js';
-import { KEPT_BY_MAKER, arrivalWords, editRequestFrom, editScenarioHref, heldNowhere, hrefWithoutEdit, notAnswered, withEdit } from './editScenario.js';
+import { KEPT_BY_MAKER, arrivalWords, copyHereWords, editRequestFrom, editScenarioHref, heldNowhere, hrefWithoutEdit, notAnswered, withEdit } from './editScenario.js';
 
 const digest = `sha256:${'a'.repeat(64)}`;
 const other = `sha256:${'b'.repeat(64)}`;
@@ -62,4 +62,13 @@ test('opened in the page, the request joins the address in hand, and is taken ou
 test('a server that did not answer for a scenario is never said to hold it no more', () => {
   assert.equal(notAnswered('harbour-evacuation', 503), 'The server is still loading harbour-evacuation after a restart. Try again in a few seconds.');
   assert.equal(notAnswered('harbour-evacuation', 500), 'harbour-evacuation did not open. Try again in a few seconds.');
+});
+
+test('a copy this browser keeps is offered when the server gives no file, and the line says why', () => {
+  const at = { id: 'mars-genesis', name: 'Mars Genesis', when: 'today at 9:30 AM' };
+  assert.equal(copyHereWords({ ...at, status: 404, offline: false }), 'This server holds Mars Genesis no more. You have a copy of Mars Genesis from today at 9:30 AM.');
+  assert.equal(copyHereWords({ ...at, status: 403, offline: false }), 'The maker of Mars Genesis keeps it to themselves. You have a copy of Mars Genesis from today at 9:30 AM.');
+  assert.equal(copyHereWords({ ...at, status: 0, offline: true }), 'You are offline. You have a copy of Mars Genesis from today at 9:30 AM.');
+  assert.equal(copyHereWords({ ...at, status: 503, offline: false }), 'The server is still loading mars-genesis after a restart. Try again in a few seconds. You have a copy of Mars Genesis from today at 9:30 AM.');
+  assert.equal(copyHereWords({ ...at, status: 0, offline: false }), 'mars-genesis did not open. Try again in a few seconds. You have a copy of Mars Genesis from today at 9:30 AM.');
 });

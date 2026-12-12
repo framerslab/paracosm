@@ -2159,6 +2159,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     }
     try {
       const raw = JSON.parse(readFileSync(scenarioPath, 'utf-8')) as Record<string, unknown>;
+      // The version a twin run plays is its file's, as GET /scenario/source
+      // answers it: the compiled package differs from the file in shape.
+      const rawDigest = scenarioSourceDigestNow(raw);
       const compiled = await compileScenarioReal(raw, calls
         ? {
             provider: calls.provider,
@@ -2169,6 +2172,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             stayOnProvider: true,
           }
         : { provider: 'openai', model: 'gpt-5.4-mini', cache: true });
+      recordScenarioSourceDigest(compiled, rawDigest);
       // Two compiles on different keys may both end: the first one's world is kept.
       digitalTwinWorld ??= WorldModel.fromScenario(compiled);
       console.log(`  [digital-twin] Compiled + cached ${compiled.id} (${compiled.labels?.name ?? 'unnamed'})`);
@@ -3460,6 +3464,18 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         }));
         return;
       }
+      // A scenario prepared in Studio takes its name from its file, which its
+      // maker edits in Studio and Run prepares again; it is never persisted,
+      // and a rename here would leave the maker's saved draft behind it.
+      if (studioMakers.has(id)) {
+        res.writeHead(400, { 'Content-Type': 'application/json', ...corsHeaders });
+        res.end(JSON.stringify({
+          error: 'cannot_rename_studio_preparation',
+          id,
+          message: 'A scenario prepared in Studio takes its name from its file. Change its title in Studio, and Run prepares it again.',
+        }));
+        return;
+      }
       let body: { name?: unknown } = {};
       try {
         const raw = await readBody(req, maxRequestBodyBytes);
@@ -3512,13 +3528,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       // Re-persist so the rename survives a server restart. The
       // existing seedText metadata is preserved across the write —
       // we re-read the meta map so the on-disk file never loses the
-      // original seed prompt the user submitted. A Studio preparation is
-      // never persisted, as retireCompiled says: its new name lasts as
-      // long as it does.
+      // original seed prompt the user submitted.
       const existingMeta = compiledScenarioMeta.get(id);
-      const persistResult = studioMakers.has(id)
-        ? null
-        : persistCompiledScenario(scenarioDir, sc, existingMeta?.seedText ?? null, keep);
+      const persistResult = persistCompiledScenario(scenarioDir, sc, existingMeta?.seedText ?? null, keep);
       if (persistResult) {
         compiledScenarioMeta.set(id, persistResult.meta);
       }

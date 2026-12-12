@@ -27,7 +27,7 @@ import { setJsonValue } from './creator/jsonEdit.js';
 import { bundleRefused, kindLine, notAStudioFile } from './fileKind.js';
 import { looksLikeScenario } from './creator/scenarioShape.js';
 import { studioArrivalFrom } from './studioArrival.js';
-import { KEPT_BY_MAKER, OPENS_ONLINE, arrivalWords, editRequestFrom, heldNowhere, hrefWithoutEdit, notAnswered, type EditRequest } from './editScenario.js';
+import { KEPT_BY_MAKER, OPENS_ONLINE, arrivalWords, copyHereWords, editRequestFrom, heldNowhere, hrefWithoutEdit, notAnswered, type EditRequest } from './editScenario.js';
 import { keptFromServer, readMine } from './creator/scenarioServer.js';
 import { digestOfText } from './creator/fileDigest.js';
 import { sendEvent } from '../../analytics/send.js';
@@ -70,6 +70,11 @@ export interface StudioTabProps {
   initialSubTab?: StudioSubTab;
   /** Whether the page was loaded on an address that names this tab. */
   openedByAddress?: boolean;
+}
+
+/** The copy of `id` this browser keeps that was edited last (`copyOf` records what a copy was made from), if any. */
+function latestCopyOf(id: string): KeptScenario | undefined {
+  return Object.values(readKept()).filter(entry => entry.copyOf === id).sort((a, b) => b.editedAt - a.editedAt)[0];
 }
 
 /** Opens saved Watch runs and shows Studio's artifact viewer and Branches. */
@@ -250,6 +255,31 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
         setScenario({ text: kept.text, filename: kept.title, kept, opened: Date.now() });
         return;
       }
+      // A copy of it this browser keeps opens without the server: the line says why the server's does not, and offers the copy.
+      const copyHere = latestCopyOf(request.id);
+      if (copyHere) {
+        const offline = status === 0 && navigator.onLine === false;
+        const name = copyHere.title.endsWith(' copy') ? copyHere.title.slice(0, -' copy'.length) : request.id;
+        const openHere = () => {
+          openCount.current += 1;
+          const entry = keptScenario(copyHere.id) ?? copyHere;
+          setScenario({ text: entry.text, filename: entry.title, kept: entry, opened: Date.now() });
+          // No file of the server's to compare it with: the line claims no version but says whose this one is.
+          const words = arrivalWords({ name, kind: '', builtin: false, copyId: null, digest: '', heldBy: 'browser', played: request.played });
+          setKind(words ? { text: words } : null);
+        };
+        const asks = status !== 403 && status !== 404 && !offline;
+        setKind({
+          text: copyHereWords({ id: request.id, name, status, offline, when: whenWords(copyHere.editedAt) }),
+          keys: [
+            { label: 'Open it', run: openHere },
+            ...(asks ? [{ label: 'Try again', run: () => { void openEdit(request); } }] : []),
+          ],
+        });
+        // Offline, the request is asked again once the connection is back, unless the copy has opened by then.
+        if (offline) setWaiting(request);
+        return;
+      }
       if (status === 403 || status === 404) {
         setKind(null);
         setStartNote(status === 403 ? KEPT_BY_MAKER : heldNowhere(request.id));
@@ -300,8 +330,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
       setKind(words ? { text: words } : null);
     };
     // A copy of it this browser already keeps: offered first, with a new copy beside it.
-    const earlier = Object.values(readKept()).filter(entry => entry.copyOf === request.id)
-      .sort((a, b) => b.editedAt - a.editedAt)[0];
+    const earlier = latestCopyOf(request.id);
     if (!earlier) {
       openCopy();
       return;

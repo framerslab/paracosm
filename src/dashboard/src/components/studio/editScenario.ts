@@ -117,5 +117,21 @@ export function notAnswered(id: string, status: number): string {
     : `${id} did not open. Try again in a few seconds.`;
 }
 
+/**
+ * The line for a scenario the server gave no file for (`status` 0 for no
+ * answer) when this browser keeps a copy of it: why the server's version
+ * does not open, then the copy that opens without it.
+ */
+export function copyHereWords(o: { id: string; name: string; status: number; offline: boolean; when: string }): string {
+  const why = o.status === 404
+    ? `This server holds ${o.name} no more.`
+    : o.status === 403
+      ? `The maker of ${o.name} keeps it to themselves.`
+      : o.status === 0 && o.offline
+        ? 'You are offline.'
+        : notAnswered(o.id, o.status);
+  return `${why} You have a copy of ${o.name} from ${o.when}.`;
+}
+
 /** The start view's sentence for a scenario its maker keeps to themselves. */
 export const KEPT_BY_MAKER = 'This run played a scenario its maker keeps to themselves. Ask them for its file, or start from a built-in.';
