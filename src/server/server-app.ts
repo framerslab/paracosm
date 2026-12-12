@@ -3500,12 +3500,25 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       sc.labels = { ...sc.labels, name: sanitized };
       // The source changed: the next run reads its digest again.
       forgetScenarioSourceDigest(sc);
+      // The file GET /scenario/source answers takes the name too: the
+      // renamed scenario is a new version, with a digest of its own that
+      // the next run records.
+      const prepared = preparedSources.get(id);
+      if (prepared) {
+        const labels = isJsonObject(prepared.source.labels) ? prepared.source.labels : {};
+        const source = { ...prepared.source, labels: { ...labels, name: sanitized } };
+        preparedSources.set(id, { ...prepared, source, digest: scenarioSourceDigestNow(source) });
+      }
       // Re-persist so the rename survives a server restart. The
       // existing seedText metadata is preserved across the write —
       // we re-read the meta map so the on-disk file never loses the
-      // original seed prompt the user submitted.
+      // original seed prompt the user submitted. A Studio preparation is
+      // never persisted, as retireCompiled says: its new name lasts as
+      // long as it does.
       const existingMeta = compiledScenarioMeta.get(id);
-      const persistResult = persistCompiledScenario(scenarioDir, sc, existingMeta?.seedText ?? null, keep);
+      const persistResult = studioMakers.has(id)
+        ? null
+        : persistCompiledScenario(scenarioDir, sc, existingMeta?.seedText ?? null, keep);
       if (persistResult) {
         compiledScenarioMeta.set(id, persistResult.meta);
       }

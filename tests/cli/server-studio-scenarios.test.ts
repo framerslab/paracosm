@@ -18,7 +18,9 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { heldRun, mars, readReplay, settingsBody, waitFor, withVisitors } from './helpers/run-server.js';
 import { templateScenario } from './helpers/scenario-template.js';
@@ -390,34 +392,45 @@ test('a run keeps the name and the version it started with when its scenario is 
   const held = heldRun();
   let played: ScenarioPackage | undefined;
   const token = 'rename-mid-run-token';
-  await withVisitors(async ({ cookied, base }) => {
-    const v = cookied();
-    const id = 'renamed-mid-run';
-    assert.equal((await prepare(v, templateScenario(id))).status, 200);
-    const before = await v.json<SourceAnswer>(`/scenario/source?id=${id}`);
-    const run = await v.post('/setup', { ...settingsBody(mars), scenarioId: id });
-    assert.equal(run.status, 200, await run.text());
-    await waitFor(() => held.runs[0], 'the run');
-    const name = played!.labels.name;
+  // The server's own scenario folder, so a file it writes stays with this test.
+  const scenarioDir = mkdtempSync(join(tmpdir(), 'paracosm-rename-mid-run-'));
+  try {
+    await withVisitors(async ({ cookied, base }) => {
+      const v = cookied();
+      const id = 'renamed-mid-run';
+      assert.equal((await prepare(v, templateScenario(id))).status, 200);
+      const before = await v.json<SourceAnswer>(`/scenario/source?id=${id}`);
+      const run = await v.post('/setup', { ...settingsBody(mars), scenarioId: id });
+      assert.equal(run.status, 200, await run.text());
+      await waitFor(() => held.runs[0], 'the run');
+      const name = played!.labels.name;
 
-    const renamed = await fetch(`${base}/scenarios/${id}/rename`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Admin-Token': token },
-      body: JSON.stringify({ name: 'Another name' }),
+      const renamed = await fetch(`${base}/scenarios/${id}/rename`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Token': token },
+        body: JSON.stringify({ name: 'Another name' }),
+      });
+      assert.equal(renamed.status, 200, await renamed.text());
+      const after = await v.json<SourceAnswer>(`/scenario/source?id=${id}`);
+      assert.notEqual(after.digest, before.digest, 'the rename is a new version');
+      assert.equal((after.source.labels as Json).name, 'Another name', 'the file answered carries the new name');
+      // A Studio preparation is never written to disk, renamed or not.
+      assert.deepEqual(readdirSync(scenarioDir, { recursive: true }).map(String).filter(file => file.includes(id)), []);
+
+      // The run in hand: its file reads the name and the digest of the scenario it was given.
+      assert.equal(played!.labels.name, name);
+      assert.equal(scenarioSourceDigestOf(played!), before.digest);
+      assert.equal((await readReplay(v))[0].data.sourceDigest, before.digest);
+    }, {
+      env: { ADMIN_WRITE: 'true', ADMIN_TOKEN: token },
+      scenarioDir,
+      compileScenario: compileStub(handed),
+      runner: (config, broadcast, scenario, signal) => {
+        played = scenario;
+        return held.runner(config, broadcast, scenario, signal);
+      },
     });
-    assert.equal(renamed.status, 200, await renamed.text());
-    assert.notEqual((await v.json<SourceAnswer>(`/scenario/source?id=${id}`)).digest, before.digest, 'the rename is a new version');
-
-    // The run in hand: its file reads the name and the digest of the scenario it was given.
-    assert.equal(played!.labels.name, name);
-    assert.equal(scenarioSourceDigestOf(played!), before.digest);
-    assert.equal((await readReplay(v))[0].data.sourceDigest, before.digest);
-  }, {
-    env: { ADMIN_WRITE: 'true', ADMIN_TOKEN: token },
-    compileScenario: compileStub(handed),
-    runner: (config, broadcast, scenario, signal) => {
-      played = scenario;
-      return held.runner(config, broadcast, scenario, signal);
-    },
-  });
+  } finally {
+    rmSync(scenarioDir, { recursive: true, force: true });
+  }
 });
