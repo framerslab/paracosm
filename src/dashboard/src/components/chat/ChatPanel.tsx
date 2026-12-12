@@ -656,6 +656,11 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     setOtherBrowser(false);
     setPhoneView('conversation');
     setActiveRowId(person.id);
+    // Someone chosen while the example run stands in, or meanwhile while
+    // turn 1 runs, asks for that run: when the run's own people arrive, the
+    // conversation in view stays, with the key to them over the list. This
+    // holds in this panel and in one mounted for the run alike.
+    if (isExample && !exampleAsked) setExampleAsked(true);
     pinned.current = true;
     if (at.write !== false) writePlace(at.colony ?? colonyIndex, person.id, 'push');
   };
