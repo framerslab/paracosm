@@ -1,4 +1,4 @@
-@use '../../../theme/typography' as typo;
+@use '../words' as words;
 
 .diffSection {
   background: var(--bg-card);
@@ -17,14 +17,14 @@
 }
 
 .diffTitle {
-  @include typo.section-label;
+  @include words.head;
   margin: 0;
-  color: var(--text-3);
+  color: var(--forge-quiet);
 }
 
 .diffEmpty {
-  color: var(--text-3);
-  font-size: var(--font-sm);
+  color: var(--forge-quiet);
+  font-size: var(--font-read);
   font-style: italic;
   margin: 0;
 }
@@ -36,11 +36,11 @@
   gap: 0.5rem;
   align-items: center;
   grid-template-columns: 130px 1fr;
-  font-family: var(--mono);
+  font-family: var(--sans);
 }
 
 .fingerprintLabel {
-  font-size: var(--font-xs);
+  font-size: var(--font-read);
   color: var(--text-2);
   word-break: break-word;
 }
@@ -72,19 +72,21 @@
   align-items: stretch;
 }
 .timelineTurn {
-  font-family: var(--mono);
-  font-size: var(--font-xs);
-  color: var(--text-3);
+  font-family: var(--sans);
+  font-size: var(--font-read);
+  color: var(--forge-quiet);
   padding: 0.4rem 0;
   border-top: 1px solid var(--glass-border);
 }
 .timelineCell {
-  font-size: var(--font-sm);
+  font-size: var(--font-read);
   color: var(--text-2);
   padding: 0.4rem 0.5rem;
   border-top: 1px solid var(--glass-border);
   background: var(--bg-deep);
   border-radius: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* ── Decision rationale ──────────────────────────────── */
@@ -97,19 +99,20 @@
   background: var(--bg-deep);
   border-radius: 4px;
   padding: 0.6rem 0.7rem;
-  font-size: var(--font-sm);
+  font-size: var(--font-read);
   color: var(--text-2);
   max-height: 320px;
+  min-width: 0;
   overflow-y: auto;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
 }
 .rationaleEntry { margin-bottom: 0.75rem; }
 .rationaleEntry:last-child { margin-bottom: 0; }
 .rationaleTurn {
-  font-family: var(--mono);
-  font-size: var(--font-3xs);
-  color: var(--amber);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-family: var(--sans);
+  font-size: var(--font-read);
+  color: var(--forge-quiet);
 }
 .rationaleDecision {
   font-weight: 600;
@@ -138,8 +141,8 @@
   gap: 0.25rem;
 }
 .metricLabel {
-  @include typo.micro;
-  color: var(--text-3);
+  @include words.head;
+  color: var(--forge-quiet);
 }
 .metricSparkline {
   width: 100%;

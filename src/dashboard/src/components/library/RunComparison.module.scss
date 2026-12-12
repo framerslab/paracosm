@@ -108,13 +108,39 @@
 
   thead th { border-bottom-color: var(--edge-control); }
 
+  // The layout is fixed, so the first row sets the columns: 9rem for the measures' names, the rest for the runs.
+  thead th:first-child { width: 9rem; }
+
   tbody th {
-    width: 9rem;
     font-weight: 600;
     color: var(--forge-quiet);
   }
 
   svg { color: var(--amber); }
+}
+
+// "Show the values", under the word Trajectory: a key drawn as the
+// Library's links are, 44 px tall, so it fits the measures' column.
+.valuesKey {
+  display: block;
+  min-height: 44px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: var(--text-1);
+  font: 600 var(--font-read)/1.3 var(--sans);
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--edge-control);
+  text-underline-offset: 3px;
+  cursor: pointer;
+
+  &:hover { text-decoration-color: var(--text-1); }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
 }
 
 .headFirst {

@@ -1,15 +1,15 @@
-@use '../../theme/typography' as typo;
+@use './words' as words;
 
 .cell {
   background: var(--bg-card);
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--edge-control);
   border-radius: 8px;
   padding: 0.75rem;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
   transition: border-color 200ms ease, box-shadow 200ms ease;
-  min-width: 240px;
+  min-width: 0;
 }
 
 .cell.pinned {
@@ -30,19 +30,15 @@
 }
 
 .name {
-  @include typo.card-title;
+  @include words.head;
   margin: 0;
   color: var(--text-1);
-  text-transform: none; // proper-noun cell name; preserve original casing
-  letter-spacing: normal;
 }
 
 .archetype {
   margin: 2px 0 0;
-  font-size: var(--font-xs);
-  color: var(--text-3);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-size: var(--font-read);
+  color: var(--forge-quiet);
 }
 
 .pinLabel {
@@ -50,8 +46,11 @@
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  font-size: var(--font-xl);
-  color: var(--text-3);
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  font: 600 var(--font-read)/1 var(--sans);
+  color: var(--forge-quiet);
   user-select: none;
 }
 
@@ -78,7 +77,7 @@
   outline-offset: 2px;
 }
 
-.pinned .pinLabel span { color: var(--amber); }
+.pinned .pinLabel span { color: var(--text-1); }
 
 .sparkline {
   width: 100%;
@@ -91,39 +90,43 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-3);
-  font-family: var(--mono);
-  font-size: var(--font-xs);
+  color: var(--forge-quiet);
+  font-family: var(--sans);
+  font-size: var(--font-read);
 }
 
 .foot {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  font-family: var(--mono);
-  font-size: var(--font-xs);
-  color: var(--text-3);
 }
 
-.cost, .duration {
-  background: var(--bg-deep);
-  padding: 2px 6px;
-  border-radius: 4px;
+// The leader's cost over its run time, beside Open.
+.facts {
+  @include words.words;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--forge-quiet);
 }
 
 .openBtn {
   margin-left: auto;
   background: none;
-  border: 1px solid var(--glass-border);
-  color: var(--text-2);
-  font-family: var(--mono);
-  font-size: var(--font-xs);
+  min-width: 64px;
+  min-height: 44px;
+  border: 1px solid var(--edge-control);
+  color: var(--text-1);
+  font-family: var(--sans);
+  font-size: var(--font-read);
   padding: 4px 8px;
   border-radius: 4px;
   cursor: pointer;
   transition: border-color 200ms ease, color 200ms ease;
 }
-.openBtn:hover {
-  border-color: var(--amber);
-  color: var(--amber);
+.openBtn:hover { background: var(--bg-deep); }
+.openBtn:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
 }

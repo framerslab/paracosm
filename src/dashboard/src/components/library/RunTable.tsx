@@ -138,7 +138,7 @@ function Row({ row, open, first, onOpen }: { row: LibraryRow; open: boolean; fir
       <td className={styles.cost}>{costWords(row.costUSD)}</td>
       <td className={styles.outcome}>
         <span className={styles.outcomeWords}>{outcomeWords(row.outcome)}</span>
-        <Trajectory points={row.trajectory} />
+        <Trajectory points={row.trajectory} className={styles.trajectory} />
       </td>
     </tr>
   );

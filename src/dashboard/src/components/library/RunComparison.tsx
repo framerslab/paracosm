@@ -4,6 +4,7 @@
  * with the two runs as its columns. Either run may be an example. On a
  * phone one run shows at a time, behind a two-key switch naming them by
  * date, and under each figure the other run's figure in the quiet tone.
+ * "Show the values" opens the two lines' points as rows under them.
  *
  * Swap changes the columns' sides; Close comparison returns to the first
  * run's panel. The two runs live in the address as `runId` and `with`.
@@ -16,16 +17,7 @@ import { Trajectory } from './Trajectory.js';
 import { LoadProblem } from '../shared/Loading.js';
 import { useSavedRun } from './hooks/useSavedRun.js';
 import type { GameState } from '../../hooks/useGameState';
-import { costWords, dateWords, leadersWords, outcomeWords, turnsWords, type LibraryRow } from './libraryRows.js';
-
-/** A run time in words. */
-function runTime(ms: number | undefined): string {
-  if (ms === undefined || !Number.isFinite(ms) || ms <= 0) return 'Not recorded';
-  const seconds = Math.round(ms / 1000);
-  const minutes = Math.floor(seconds / 60);
-  if (minutes >= 60) return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
-  return minutes > 0 ? `${minutes} min ${seconds % 60} s` : `${seconds} s`;
-}
+import { costWords, dateWords, HIDE_VALUES, leadersWords, outcomeWords, pointWords, runTimeWords, SHOW_VALUES, turnsWords, type LibraryRow } from './libraryRows.js';
 
 /**
  * Each colony at the run's last turn, in words: "Aria Chen: 37 of 53
@@ -105,6 +97,7 @@ export function RunComparison({ first, second, phone, onSwap, onClose }: {
   const switchId = React.useId();
   const tabRefs = [React.useRef<HTMLButtonElement>(null), React.useRef<HTMLButtonElement>(null)];
   const [shown, setShown] = React.useState(0);
+  const [valuesShown, setValuesShown] = React.useState(false);
   React.useEffect(() => { headingRef.current?.focus(); }, [first.key, second.key]);
   const colonies = [useColonies(first), useColonies(second)];
   const runs = [first, second];
@@ -124,16 +117,32 @@ export function RunComparison({ first, second, phone, onSwap, onClose }: {
     setShown(next);
     tabRefs[next].current?.focus();
   };
+  // A run of fewer than two points has no line, and no values to show.
+  const drawn = (row: LibraryRow) => row.trajectory.length >= 2 ? row.trajectory : [];
+  const lineCell = (row: LibraryRow): React.ReactNode => drawn(row).length > 0
+    ? <Trajectory key={row.key} points={row.trajectory} width={120} height={32} /> : 'Not recorded';
+  const points = Math.max(drawn(first).length, drawn(second).length);
+  const point = (row: LibraryRow, index: number) => drawn(row)[index] === undefined ? 'No value' : pointWords(drawn(row)[index]!);
   const short = (row: LibraryRow) => `${row.scenario}, ${dateWords(row.createdAt).day}`;
-  const measures: Array<{ name: string; values: [React.ReactNode, React.ReactNode] }> = [
+  const measures: Array<{ name: string; values: [React.ReactNode, React.ReactNode]; key?: React.ReactNode }> = [
     { name: 'Scenario', values: [first.scenario, second.scenario] },
     { name: 'Date', values: [dateWords(first.createdAt).full, dateWords(second.createdAt).full] },
     { name: 'Leaders', values: [leadersWords(first), leadersWords(second)] },
     { name: 'Turns', values: [turnsWords(first.turns).figure, turnsWords(second.turns).figure] },
     { name: 'Cost', values: [costWords(first.costUSD), costWords(second.costUSD)] },
-    { name: 'Run time', values: [runTime(first.durationMs), runTime(second.durationMs)] },
+    { name: 'Run time', values: [runTimeWords(first.durationMs) ?? 'Not recorded', runTimeWords(second.durationMs) ?? 'Not recorded'] },
     { name: 'Outcome', values: [outcomeWords(first.outcome), outcomeWords(second.outcome)] },
-    { name: 'Trajectory', values: [<Trajectory key="a" points={first.trajectory} width={120} height={32} />, <Trajectory key="b" points={second.trajectory} width={120} height={32} />] },
+    {
+      name: 'Trajectory',
+      values: [lineCell(first), lineCell(second)],
+      key: points > 0 && (
+        <button type="button" className={styles.valuesKey} aria-expanded={valuesShown} onClick={() => setValuesShown(value => !value)}>
+          {valuesShown ? HIDE_VALUES : SHOW_VALUES}
+        </button>
+      ),
+    },
+    ...Array.from({ length: valuesShown ? points : 0 }, (_, index): { name: string; values: [string, string] } => (
+      { name: `Point ${index + 1}`, values: [point(first, index), point(second, index)] })),
     { name: 'Colonies at the last turn', values: [coloniesCell(0), coloniesCell(1)] },
   ];
   return (
@@ -177,7 +186,7 @@ export function RunComparison({ first, second, phone, onSwap, onClose }: {
         <tbody>
           {measures.map(measure => (
             <tr key={measure.name}>
-              <th scope="row">{measure.name}</th>
+              <th scope="row" aria-label={measure.name}>{measure.name}{measure.key}</th>
               {phone ? (
                 <td>
                   <span>{measure.values[shown]}</span>

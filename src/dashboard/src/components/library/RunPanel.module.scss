@@ -187,6 +187,49 @@
   color: var(--forge-quiet);
 }
 
+// A run's leaders' lines as figures, behind their key.
+.valuesHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.valuesBox {
+  max-height: 320px;
+  margin-top: 0.5rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
+.valuesTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-read);
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+
+  th,
+  td {
+    padding: 0.5rem 0.5rem 0.5rem 0;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid color-mix(in srgb, var(--edge-control) 45%, transparent);
+  }
+
+  thead th {
+    color: var(--forge-quiet);
+    border-bottom-color: var(--edge-control);
+  }
+
+  th { font-weight: 600; }
+}
+
 // The replay's place as the server names it, under its sentence.
 .place {
   display: block;
@@ -366,9 +409,8 @@
 
   h4 {
     margin: 0;
-    font-size: var(--font-read-body);
-    font-weight: 600;
-    line-height: 1.4;
+    font: 600 var(--font-read-body)/1.4 var(--sans);
+    letter-spacing: normal;
   }
 }
 

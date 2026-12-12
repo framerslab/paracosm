@@ -1,4 +1,4 @@
-@use '../../theme/typography' as typo;
+@use './words' as words;
 
 .panel {
   display: flex;
@@ -9,10 +9,10 @@
 }
 
 .empty {
-  @include typo.caption;
+  @include words.words;
   padding: 1.5rem;
   text-align: center;
-  color: var(--text-3);
+  color: var(--forge-quiet);
   border: 1px dashed var(--glass-border);
   border-radius: 8px;
 }
@@ -26,32 +26,32 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .column h4 {
-  @include typo.card-title;
+  @include words.head;
   margin: 0;
   color: var(--text-1);
-  text-transform: none; // proper-noun column header; preserve original casing
-  letter-spacing: normal;
 }
 
 .archetype {
-  @include typo.section-label;
-  color: var(--text-3);
+  @include words.head;
+  color: var(--forge-quiet);
 }
 
 .statusRow {
-  @include typo.caption;
+  @include words.words;
   display: flex;
   gap: 0.5rem;
   align-items: center;
 }
 
 .loading {
-  color: var(--text-3);
+  color: var(--forge-quiet);
 }
 
 .error {
-  color: rgb(255, 130, 100);
+  color: var(--text-1);
 }

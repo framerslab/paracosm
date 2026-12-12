@@ -342,11 +342,28 @@ export function rowName(row: LibraryRow): string {
   ].filter(Boolean).join(', ');
 }
 
+/** A run time in words: "4 min 9 s", "1 h 3 min". */
+export function runTimeWords(ms: number | undefined): string | null {
+  if (ms === undefined || !Number.isFinite(ms) || ms <= 0) return null;
+  const seconds = Math.round(ms / 1000);
+  const minutes = Math.floor(seconds / 60);
+  if (minutes >= 60) return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+  return minutes > 0 ? `${minutes} min ${seconds % 60} s` : `${seconds} s`;
+}
+
 /** The name of a run's trajectory line: "Trajectory, 8 points, from 0.42 to 0.61". */
 export function trajectoryName(points: readonly number[]): string {
-  const fmt = (value: number) => value.toLocaleString(undefined, { maximumFractionDigits: 2 });
-  return `Trajectory, ${points.length} points, from ${fmt(points[0]!)} to ${fmt(points[points.length - 1]!)}`;
+  return `Trajectory, ${points.length} points, from ${pointWords(points[0]!)} to ${pointWords(points[points.length - 1]!)}`;
 }
+
+/** One point of a trajectory as a figure of two decimals at most. */
+export function pointWords(value: number): string {
+  return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
+
+/** The key that shows a trajectory's values in words and figures, and the same key once they are shown. */
+export const SHOW_VALUES = 'Show the values';
+export const HIDE_VALUES = 'Hide the values';
 
 /** Each column's name, as its header and the Sort by list write it. */
 export const COLUMN_WORDS: Record<RunSortKey, string> = {

@@ -76,7 +76,7 @@ export function RunGallery({ rows, loading, onOpen, openKey = null, compact = fa
               }}
             >
               <span className={styles.line}>
-                {row.trajectory.length >= 2 ? <Trajectory points={row.trajectory} width={160} height={48} /> : <span className={styles.noLine} />}
+                {row.trajectory.length >= 2 ? <Trajectory points={row.trajectory} width={160} height={48} fill /> : <span className={styles.noLine} />}
               </span>
               <span className={styles.words}>
                 <span className={styles.scenario}>{row.scenario}</span>

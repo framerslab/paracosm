@@ -13,13 +13,18 @@ export interface PinnedDiffPanelProps {
   members: RunRecord[];
 }
 
+/** A read's problem in words: a server's refusal by its status says nothing to a reader, so it reads as the file that did not load. */
+function problemWords(error: string): string {
+  return /^HTTP \d+$/.test(error) ? 'This leader\u2019s file did not load.' : error;
+}
+
 export function PinnedDiffPanel({ pinnedIds, members }: PinnedDiffPanelProps): JSX.Element {
   const { artifacts, loading, errors } = useBundleArtifacts(pinnedIds);
 
   if (pinnedIds.length === 0) {
     return (
       <section className={styles.empty} aria-label="Pinned diff">
-        <p>Pin 2-3 cells above with the ☆ toggle to compare them side-by-side.</p>
+        <p>Pin two or three above to set them side by side.</p>
       </section>
     );
   }
@@ -33,7 +38,7 @@ export function PinnedDiffPanel({ pinnedIds, members }: PinnedDiffPanelProps): J
     .map((id) => artifacts[id])
     .filter((a): a is NonNullable<typeof a> => !!a);
 
-  const headStyle = { gridTemplateColumns: `repeat(${pinnedRecords.length}, 1fr)` } as React.CSSProperties;
+  const headStyle = { gridTemplateColumns: `repeat(${pinnedRecords.length}, minmax(0, 1fr))` } as React.CSSProperties;
 
   return (
     <section className={styles.panel} aria-label="Pinned runs side-by-side">
@@ -44,7 +49,7 @@ export function PinnedDiffPanel({ pinnedIds, members }: PinnedDiffPanelProps): J
             {r.actorArchetype && <span className={styles.archetype}>{r.actorArchetype}</span>}
             <div className={styles.statusRow}>
               {loading[r.runId] && <span className={styles.loading}>loading…</span>}
-              {errors[r.runId] && <span className={styles.error}>{errors[r.runId]}</span>}
+              {errors[r.runId] && <span className={styles.error}>{problemWords(errors[r.runId]!)}</span>}
             </div>
           </div>
         ))}

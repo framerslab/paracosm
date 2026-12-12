@@ -1,0 +1,17 @@
+// The comparison's words, in the dialog and in the Library's panel: the
+// reading face at 15 px, its smallest size on these screens, in sentence
+// case. A heading or a label differs by its weight alone; the quiet tone
+// (--forge-quiet) marks what stands beside a figure.
+@mixin words {
+  font-family: var(--sans);
+  font-size: var(--font-read);
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+@mixin head {
+  @include words;
+  font-weight: 600;
+}

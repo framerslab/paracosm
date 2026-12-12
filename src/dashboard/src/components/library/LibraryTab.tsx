@@ -39,7 +39,7 @@ import { RunGallery } from './RunGallery.js';
 import { RunTable } from './RunTable.js';
 import { RunPanel } from './RunPanel.js';
 import { RunComparison } from './RunComparison.js';
-import { browserRow, dateWords, exampleRow, ownRow, rowInScenario, rowMatches, savedRow, scenarioName, sortWords, type LibraryRow } from './libraryRows.js';
+import { browserRow, dateWords, exampleRow, leadersWords, ownRow, rowInScenario, rowMatches, savedRow, scenarioName, sortWords, type LibraryRow } from './libraryRows.js';
 
 /** A run's day, as the choosing line names it: "8 Dec". */
 function dateWordsOf(row: LibraryRow): string {
@@ -458,7 +458,8 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     : row.launchKey ? history.find(entry => entry.runKey === row.launchKey) : undefined;
   const titleOf = (row: LibraryRow) => row.title
     || examples.examples?.find(example => `${EXAMPLE_PREFIX}${example.id}` === row.key)?.title
-    || `${row.scenario}${row.leaders.length > 0 ? `, ${row.leaders.map(leader => leader.name).join(' and ')}` : ''}`;
+    // From three leaders up the list holds the first two names alone, so the title counts them.
+    || `${row.scenario}${row.leaderCount >= 3 ? `, ${leadersWords(row)}` : row.leaders.length > 0 ? `, ${row.leaders.map(leader => leader.name).join(' and ')}` : ''}`;
   const panelFor = (row: LibraryRow, fullWidth: boolean) => (
     <RunPanel
       key={row.key}

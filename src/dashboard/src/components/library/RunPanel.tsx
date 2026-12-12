@@ -43,7 +43,7 @@ import { LeadersComparison } from './LeadersComparison.js';
 
 /** Why Compare is inactive: the visitor's runs and the examples together are one run. */
 export const COMPARE_NEEDS_TWO = 'Compare needs a second run.';
-import { costWords, dateWords, leadersWords, outcomeWords, turnsWords, type LibraryRow } from './libraryRows.js';
+import { costWords, dateWords, leadersWords, outcomeWords, runTimeWords, turnsWords, type LibraryRow } from './libraryRows.js';
 
 /** What the panel says when the run's file did not load. */
 export const RUN_FILE_FAILED = 'This run’s file did not load.';
@@ -60,15 +60,6 @@ export const REPLACE_QUESTION = 'Replace the run on screen with this one?';
 /** The words of the Replay key's results. */
 export const REPLAY_SAME = 'The replay gave the same result, step for step.';
 export const REPLAY_FAILED = 'The replay did not run. Try again.';
-
-/** A run time in words: "4 min 9 s", "1 h 3 min". */
-function runTimeWords(ms: number | undefined): string | null {
-  if (ms === undefined || !Number.isFinite(ms) || ms <= 0) return null;
-  const seconds = Math.round(ms / 1000);
-  const minutes = Math.floor(seconds / 60);
-  if (minutes >= 60) return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
-  return minutes > 0 ? `${minutes} min ${seconds % 60} s` : `${seconds} s`;
-}
 
 /** A tab's address for a saved replay: `replay=<id>` on Watch or Reports. */
 function replayHref(id: string, tab: 'sim' | 'reports'): string {

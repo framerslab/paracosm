@@ -1,4 +1,4 @@
-@use '../../../theme/typography' as typo;
+@use '../words' as words;
 
 .summaryGrid {
   display: grid;
@@ -18,21 +18,21 @@
 
 .summaryEmpty {
   font-style: italic;
-  color: var(--text-3);
-  font-size: var(--font-sm);
+  color: var(--forge-quiet);
+  font-size: var(--font-read);
 }
 
 .summaryStats {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  font-family: var(--mono);
-  font-size: var(--font-sm);
+  font-family: var(--sans);
+  font-size: var(--font-read);
   color: var(--text-2);
 
   strong {
     color: var(--text-1);
-    font-weight: 700;
+    font-weight: 600;
   }
 }
 
@@ -43,8 +43,8 @@
 }
 
 .summaryLabel {
-  @include typo.field-label;
-  color: var(--text-3);
+  @include words.head;
+  color: var(--forge-quiet);
 }
 
 .summaryList {
@@ -54,22 +54,20 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-family: var(--mono);
-  font-size: var(--font-xs);
+  font-family: var(--sans);
+  font-size: var(--font-read);
 
   li {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
     color: var(--text-2);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
   }
 }
 
 .summaryCount {
-  color: var(--text-3);
-  font-size: var(--font-xs);
+  color: var(--forge-quiet);
+  font-size: var(--font-read);
 }
 
 .divBlock {
@@ -81,21 +79,21 @@
 }
 
 .divTitle {
-  @include typo.section-label;
-  color: var(--text-3);
+  @include words.head;
+  color: var(--forge-quiet);
   margin: 0;
 }
 
 .divMeta {
-  color: var(--text-4);
+  color: var(--forge-quiet);
   letter-spacing: normal;
   text-transform: none;
 }
 
 .divNote {
   margin: 0;
-  font-size: var(--font-xs);
-  color: var(--text-3);
+  font-size: var(--font-read);
+  color: var(--forge-quiet);
   line-height: 1.5;
 }
 
@@ -118,7 +116,7 @@
 }
 
 .aliveOnlyHead {
-  @include typo.field-label;
+  @include words.head;
   color: var(--text-2);
   display: flex;
   align-items: baseline;
@@ -126,8 +124,8 @@
 }
 
 .aliveOnlyCount {
-  color: var(--text-3);
-  font-size: var(--font-xs);
+  color: var(--forge-quiet);
+  font-size: var(--font-read);
   letter-spacing: normal;
   text-transform: none;
 }
@@ -139,19 +137,19 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-family: var(--mono);
-  font-size: var(--font-xs);
+  font-family: var(--sans);
+  font-size: var(--font-read);
   color: var(--text-2);
 }
 
 .aliveOnlyMore {
-  color: var(--text-3);
+  color: var(--forge-quiet);
   font-style: italic;
 }
 
 .aliveOnlyEmpty {
-  color: var(--text-4);
-  font-family: var(--mono);
+  color: var(--forge-quiet);
+  font-family: var(--sans);
 }
 
 .moodTable {
@@ -162,15 +160,15 @@
 }
 
 .moodHead {
-  @include typo.field-label;
-  color: var(--text-3);
+  @include words.head;
+  color: var(--forge-quiet);
   padding-bottom: 4px;
   border-bottom: 1px solid var(--border);
 }
 
 .moodAgent {
   font-family: var(--sans);
-  font-size: var(--font-sm);
+  font-size: var(--font-read);
   color: var(--text-1);
   font-weight: 500;
   overflow: hidden;
@@ -179,9 +177,7 @@
 }
 
 .moodCell {
-  font-family: var(--mono);
-  font-size: var(--font-xs);
+  font-family: var(--sans);
+  font-size: var(--font-read);
   color: var(--text-2);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
